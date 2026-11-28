@@ -9,6 +9,7 @@ import mtc.semantic.types as types
 import mtc.strings
 import mtc.c_backend.reachability as reachability
 import mtc.c_backend.c_backend as c_backend
+import mtc.c_backend.equality as equality
 import mtc.c_backend.slice as slice_emitter
 import mtc.c_backend.task as task_emitter
 
@@ -290,9 +291,9 @@ function emit_program_bodies(
             i += 1
         c_backend.emit_line(e, "")
     if e.variant_eq_set.len() > 0 or e.struct_eq_set.len() > 0:
-        c_backend.emit_equality_forward_decls(e, program)
-        c_backend.emit_variant_equality_helpers(e)
-        c_backend.emit_struct_equality_helpers(e, program)
+        equality.emit_equality_forward_decls(e, program)
+        equality.emit_variant_equality_helpers(e)
+        equality.emit_struct_equality_helpers(e, program)
     if slice_has_str or slice_has_str_index or slice_has_str_concat or slice_span_types.len() > 0:
         slice_emitter.emit_slice_helpers(e, slice_has_str, slice_has_str_index, slice_has_str_concat, slice_span_types)
     if program.constants.len > 0:

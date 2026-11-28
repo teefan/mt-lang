@@ -8,6 +8,7 @@ import mtc.ir as ir
 import mtc.semantic.types as types
 import mtc.strings
 import mtc.c_backend.c_backend as c_backend
+import mtc.c_backend.equality as equality
 
 
 public function render_expr(e: ref[c_backend.Emitter], ep: ptr[ir.Expr]) -> str:
@@ -47,7 +48,7 @@ public function render_expr(e: ref[c_backend.Emitter], ep: ptr[ir.Expr]) -> str:
                     return strings.join_two("!", wrap_expr(e, un.operand))
                 return strings.join_two(un.operator, wrap_expr(e, un.operand))
             ir.Expr.expr_binary as bin:
-                if c_backend.is_str_equality(bin.operator, bin.left, bin.right):
+                if equality.is_str_equality(bin.operator, bin.left, bin.right):
                     let call = strings.join_five(
                         "mt_str_equal(",
                         render_expr(e, bin.left),
@@ -58,9 +59,9 @@ public function render_expr(e: ref[c_backend.Emitter], ep: ptr[ir.Expr]) -> str:
                     if bin.operator == "!=":
                         return strings.join_two("!", call)
                     return call
-                if c_backend.is_variant_equality(bin.operator, bin.left, bin.right, e):
+                if equality.is_variant_equality(bin.operator, bin.left, bin.right, e):
                     return render_variant_equality(e, bin.operator, bin.left, bin.right)
-                if c_backend.is_struct_equality(bin.operator, bin.left, bin.right, e):
+                if equality.is_struct_equality(bin.operator, bin.left, bin.right, e):
                     return render_struct_equality(e, bin.operator, bin.left, bin.right)
                 if c_backend.is_nullable_null_comparison(bin.operator, bin.left, bin.right):
                     return render_nullable_null_comparison(e, bin.operator, bin.left, bin.right)
@@ -364,7 +365,7 @@ public function render_nullable_null_comparison(
 ## (`mt_struct_eq_<c_name>(left, right)`); `!=` is negated by the caller.
 public function render_struct_equality(e: ref[c_backend.Emitter], operator: str, left: ptr[ir.Expr], right: ptr[ir.Expr]) -> str:
     let cname = c_backend.c_type(c_backend.expr_result_type(left))
-    let fn_name = c_backend.struct_equality_helper_name(cname)
+    let fn_name = equality.struct_equality_helper_name(cname)
     let call = strings.join_five(strings.join_two(fn_name, "("), c_backend.render_expr(e, left), ", ", c_backend.render_expr(e, right), ")")
     if operator == "!=":
         return strings.join_two("!", call)
@@ -376,7 +377,7 @@ public function render_struct_equality(e: ref[c_backend.Emitter], operator: str,
 ## is inserted by the caller.
 public function render_variant_equality(e: ref[c_backend.Emitter], operator: str, left: ptr[ir.Expr], right: ptr[ir.Expr]) -> str:
     let variant_name = c_backend.variant_c_name_for_type(c_backend.expr_result_type(left))
-    let fn_name = c_backend.variant_equality_helper_name(variant_name)
+    let fn_name = equality.variant_equality_helper_name(variant_name)
     let call = strings.join_five(strings.join_two(fn_name, "("), c_backend.render_expr(e, left), ", ", c_backend.render_expr(e, right), ")")
     if operator == "!=":
         return strings.join_two("!", call)

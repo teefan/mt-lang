@@ -11,6 +11,7 @@ import mtc.semantic.types as types
 import mtc.c_backend.reachability as reachability
 import mtc.c_backend.program as program_emitter
 import mtc.c_backend.c_backend as c_backend
+import mtc.c_backend.equality as equality
 import mtc.c_backend.slice as slice_emitter
 
 
@@ -140,7 +141,7 @@ public function generate_c_impl(
 
     # Pre-scan functions for aggregate equality to know which helpers to emit
     # and whether the str-equality helper is required by a helper body.
-    c_backend.scan_variant_equality(ref_of(e), funcs, program)
+    equality.scan_variant_equality(ref_of(e), funcs, program)
 
     # Slice helpers (`mt_str_slice`, `mt_span_slice_<T>`) used by the program.
     var slice_has_str = false
@@ -179,7 +180,7 @@ public function generate_c_impl(
         funcs,
         has_str_literals
     ) or use_fatal or use_fatal_str or c_backend.aggregates_use_str(program) or c_backend.gen_variants_have_str(ref_of(gen_variants)) or use_entry_argv or slice_has_str or slice_has_str_index or slice_has_str_concat
-    let use_str_equality = c_backend.uses_str_equality(funcs) or c_backend.equality_helpers_need_str(ref_of(e), program)
+    let use_str_equality = equality.uses_str_equality(funcs) or equality.equality_helpers_need_str(ref_of(e), program)
     var simd_types = c_backend.collect_simd_types(funcs, program)
     if e.split_mode:
         e.split_target = 1
