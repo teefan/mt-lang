@@ -9,6 +9,7 @@ import mtc.semantic.types as types
 import mtc.strings
 import mtc.c_backend.reachability as reachability
 import mtc.c_backend.c_backend as c_backend
+import mtc.c_backend.index_helpers as index_helpers
 import mtc.c_backend.equality as equality
 import mtc.c_backend.slice as slice_emitter
 import mtc.c_backend.task as task_emitter
@@ -253,15 +254,15 @@ function emit_program_bodies(
         let ty_ptr = checked_index_types.get(i) else:
             break
         unsafe:
-            let name = c_backend.checked_array_index_helper_name(read(ty_ptr))
+            let name = index_helpers.checked_array_index_helper_name(read(ty_ptr))
             if not emitted_helpers.contains(name):
                 emitted_helpers.set(name, true)
-                c_backend.emit_checked_index_helper(e, read(ty_ptr), false)
+                index_helpers.emit_checked_index_helper(e, read(ty_ptr), false)
                 c_backend.emit_line(e, "")
-            let nullable_name = c_backend.nullable_array_index_helper_name(read(ty_ptr))
+            let nullable_name = index_helpers.nullable_array_index_helper_name(read(ty_ptr))
             if not emitted_helpers.contains(nullable_name):
                 emitted_helpers.set(nullable_name, true)
-                c_backend.emit_checked_index_helper(e, read(ty_ptr), true)
+                index_helpers.emit_checked_index_helper(e, read(ty_ptr), true)
                 c_backend.emit_line(e, "")
         i += 1
     i = 0
@@ -270,15 +271,15 @@ function emit_program_bodies(
         let ty_ptr = checked_span_index_types.get(i) else:
             break
         unsafe:
-            let name = c_backend.checked_span_index_helper_name(read(ty_ptr))
+            let name = index_helpers.checked_span_index_helper_name(read(ty_ptr))
             if not emitted_span_helpers.contains(name):
                 emitted_span_helpers.set(name, true)
-                c_backend.emit_checked_span_index_helper(e, read(ty_ptr), false)
+                index_helpers.emit_checked_span_index_helper(e, read(ty_ptr), false)
                 c_backend.emit_line(e, "")
-            let nullable_name = c_backend.nullable_span_index_helper_name(read(ty_ptr))
+            let nullable_name = index_helpers.nullable_span_index_helper_name(read(ty_ptr))
             if not emitted_span_helpers.contains(nullable_name):
                 emitted_span_helpers.set(nullable_name, true)
-                c_backend.emit_checked_span_index_helper(e, read(ty_ptr), true)
+                index_helpers.emit_checked_span_index_helper(e, read(ty_ptr), true)
                 c_backend.emit_line(e, "")
         i += 1
     if has_str_literals:

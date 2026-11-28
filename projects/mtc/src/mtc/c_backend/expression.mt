@@ -8,6 +8,7 @@ import mtc.ir as ir
 import mtc.semantic.types as types
 import mtc.strings
 import mtc.c_backend.c_backend as c_backend
+import mtc.c_backend.index_helpers as index_helpers
 import mtc.c_backend.equality as equality
 
 
@@ -120,7 +121,7 @@ public function render_expr(e: ref[c_backend.Emitter], ep: ptr[ir.Expr]) -> str:
             ir.Expr.expr_checked_index as ci:
                 return strings.join_five(
                     "(*",
-                    c_backend.checked_array_index_helper_name(ci.receiver_type),
+                    index_helpers.checked_array_index_helper_name(ci.receiver_type),
                     "(",
                     c_backend.wrap_member_receiver(e, ci.receiver),
                     strings.join_three(", ", render_expr(e, ci.index), "))")
@@ -128,14 +129,14 @@ public function render_expr(e: ref[c_backend.Emitter], ep: ptr[ir.Expr]) -> str:
             ir.Expr.expr_checked_span_index as cs:
                 return strings.join_five(
                     "(*",
-                    c_backend.checked_span_index_helper_name(cs.receiver_type),
+                    index_helpers.checked_span_index_helper_name(cs.receiver_type),
                     "(",
                     render_expr(e, cs.receiver),
                     strings.join_three(", ", render_expr(e, cs.index), "))")
                 )
             ir.Expr.expr_nullable_index as ni:
                 return strings.join_five(
-                    c_backend.nullable_array_index_helper_name(ni.receiver_type),
+                    index_helpers.nullable_array_index_helper_name(ni.receiver_type),
                     "(",
                     c_backend.wrap_member_receiver(e, ni.receiver),
                     ", ",
@@ -143,7 +144,7 @@ public function render_expr(e: ref[c_backend.Emitter], ep: ptr[ir.Expr]) -> str:
                 )
             ir.Expr.expr_nullable_span_index as ns:
                 return strings.join_five(
-                    c_backend.nullable_span_index_helper_name(ns.receiver_type),
+                    index_helpers.nullable_span_index_helper_name(ns.receiver_type),
                     "(",
                     render_expr(e, ns.receiver),
                     ", ",
@@ -337,7 +338,7 @@ public function render_address_of(e: ref[c_backend.Emitter], ep: ptr[ir.Expr]) -
         match read(ep):
             ir.Expr.expr_checked_index as ci:
                 return strings.join_four(
-                    c_backend.checked_array_index_helper_name(ci.receiver_type),
+                    index_helpers.checked_array_index_helper_name(ci.receiver_type),
                     "(",
                     c_backend.wrap_member_receiver(e, ci.receiver),
                     strings.join_three(", ", c_backend.render_expr(e, ci.index), ")")
