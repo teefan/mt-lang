@@ -1,5 +1,93 @@
 import std.mem.heap as heap
 
+var drop_count: int = 0
+
+struct DropCounter:
+    value: int
+
+extending DropCounter:
+    public editable function release() -> void:
+        drop_count += 1
+
+
+function drop_one() -> void:
+    let value = heap.must_alloc[DropCounter](1)
+    unsafe:
+        read(value).value = 1
+
+
+function move_drop_once() -> void:
+    let source = heap.must_alloc[DropCounter](1)
+    let moved = source
+    unsafe:
+        read(moved).value = 2
+
+
+function consume_drop(value: own[DropCounter]) -> void:
+    unsafe:
+        read(value).value = 3
+
+
+function pass_drop_once() -> void:
+    let value = heap.must_alloc[DropCounter](1)
+    consume_drop(value)
+
+
+function make_drop() -> own[DropCounter]:
+    let value = heap.must_alloc[DropCounter](1)
+    unsafe:
+        read(value).value = 4
+    return value
+
+
+function return_drop_once() -> void:
+    let value = make_drop()
+    unsafe:
+        read(value).value = 5
+
+
+function assign_drop_old() -> void:
+    var value = heap.must_alloc[DropCounter](1)
+    value = heap.must_alloc[DropCounter](1)
+    unsafe:
+        read(value).value = 6
+
+
+@[test]
+function test_own_drop_hook_runs_once() -> void:
+    drop_count = 0
+    drop_one()
+    expect_eq(drop_count, 1)
+
+
+@[test]
+function test_own_move_releases_once() -> void:
+    drop_count = 0
+    move_drop_once()
+    expect_eq(drop_count, 1)
+
+
+@[test]
+function test_own_call_transfer_releases_once() -> void:
+    drop_count = 0
+    pass_drop_once()
+    expect_eq(drop_count, 1)
+
+
+@[test]
+function test_own_return_transfer_releases_once() -> void:
+    drop_count = 0
+    return_drop_once()
+    expect_eq(drop_count, 1)
+
+
+@[test]
+function test_own_assignment_releases_old_and_new() -> void:
+    drop_count = 0
+    assign_drop_old()
+    expect_eq(drop_count, 2)
+
+
 @[test]
 function test_own_move_and_borrow() -> void:
     let source = heap.must_alloc[int](1)
@@ -8,7 +96,6 @@ function test_own_move_and_borrow() -> void:
     unsafe:
         read(raw) = 7
         expect(read(raw) == 7, "own borrow remains writable")
-    heap.release(moved)
 
 
 @[test]
@@ -17,7 +104,6 @@ function test_own_move_through_return() -> void:
     unsafe:
         read(value) = 9
         expect(read(value) == 9, "returned own value is usable")
-    heap.release(value)
 
 
 function make_owned() -> own[int]:

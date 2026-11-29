@@ -188,7 +188,6 @@ extending String:
             let destination = data + current_len
             if copied != null:
                 heap.copy_bytes(destination, copied, suffix.len)
-                heap.release(copied)
             else:
                 heap.copy_bytes(destination, ptr[ubyte]<-suffix.data, suffix.len)
 

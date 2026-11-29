@@ -37,7 +37,6 @@ public function load_options_json(
             unsafe: read(root_ptr) = parsed.value
             let obj = unsafe: read(root_ptr).as_object() else:
                 json.release_value(unsafe: read(root_ptr))
-                heap.release(root_ptr)
                 return Result[
                     ptr[json.Value],
                     string.String
@@ -73,7 +72,6 @@ public function load_options_json(
 
 public function release_options_json(root: ptr[json.Value]) -> void:
     json.release_value(unsafe: read(root))
-    heap.release(root)
 
 
 function json_string(obj: ptr[json.Object], key: str) -> str:

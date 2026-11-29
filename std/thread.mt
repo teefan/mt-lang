@@ -1,3 +1,4 @@
+import std.iter as iter
 import std.libuv as libuv
 import std.mem.heap as heap
 import std.str as text
@@ -52,10 +53,10 @@ public function spawn_raw(entry: fn(arg: ptr[void]) -> void, arg: ptr[void]) -> 
     state.entry = entry
     state.arg = arg
 
-    let status_code = libuv.thread_create(handle, thread_entry_raw, unsafe: ptr[void]<-state)
+    let status_code = libuv.thread_create(handle, thread_entry_raw, iter.own_to_ptr(state))
     if status_code != 0:
-        heap.release(state)
-        heap.release(handle)
+        heap.release(unsafe: ptr[void]<-state)
+        heap.release(unsafe: ptr[NativeThreadHandle]<-handle)
         return Result[Thread, Error].failure(error = libuv_error(status_code))
 
     return Result[Thread, Error].success(value = Thread(handle = handle))
@@ -66,10 +67,10 @@ public function spawn(run: fn() -> void) -> Result[Thread, Error]:
     let state = heap.must_alloc_zeroed[VoidStartState](1)
     state.run = run
 
-    let status_code = libuv.thread_create(handle, thread_entry_void, unsafe: ptr[void]<-state)
+    let status_code = libuv.thread_create(handle, thread_entry_void, iter.own_to_ptr(state))
     if status_code != 0:
-        heap.release(state)
-        heap.release(handle)
+        heap.release(unsafe: ptr[void]<-state)
+        heap.release(unsafe: ptr[NativeThreadHandle]<-handle)
         return Result[Thread, Error].failure(error = libuv_error(status_code))
 
     return Result[Thread, Error].success(value = Thread(handle = handle))
@@ -89,7 +90,7 @@ extending Thread:
         if status_code != 0:
             fatal(c"thread release detach failed")
 
-        heap.release(handle)
+        heap.release(unsafe: ptr[NativeThreadHandle]<-handle)
         this.handle = null
 
 
@@ -108,7 +109,7 @@ extending Thread:
         if status_code != 0:
             return Result[bool, Error].failure(error = libuv_error(status_code))
 
-        heap.release(handle)
+        heap.release(unsafe: ptr[NativeThreadHandle]<-handle)
         this.handle = null
         return Result[bool, Error].success(value = true)
 

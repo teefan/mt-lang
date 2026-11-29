@@ -369,13 +369,15 @@
     "wasm_shell": "wasm_shell"
   },
   "dead_exports": {
-    "unused": [],
+    "unused": [
+      "projects/mtc/src/mtc/semantic/diagnostics.mt:95:function:own_cleanup_heap_import_message"
+    ],
     "test_only": [
       "projects/mtc/src/mtc/linter/fix_engine.mt:60:function:is_fixable",
       "projects/mtc/src/mtc/linter/linter.mt:195:function:lint_source",
       "projects/mtc/src/mtc/parser/parser.mt:920:function:parse_reporting",
       "projects/mtc/src/mtc/pretty_printer/ir_formatter.mt:41:function:format_program",
-      "projects/mtc/src/mtc/semantic/control_flow/graph.mt:552:function:flow_create",
+      "projects/mtc/src/mtc/semantic/control_flow/graph.mt:551:function:flow_create",
       "projects/mtc/src/mtc/semantic/types.mt:1346:function:nominal_key",
       "projects/mtc/src/mtc/sexpr.mt:1107:function:dump_ir"
     ]
@@ -1605,8 +1607,8 @@
     ]
   },
   "sizes": {
-    "total_code": 149000,
-    "functions_over_limit": 40,
+    "total_code": 149538,
+    "functions_over_limit": 42,
     "files_over_limit": 14,
     "files": {
       "projects/mtc/src/mtc/bindgen.mt": {
@@ -1640,10 +1642,10 @@
         "max_function": 101
       },
       "projects/mtc/src/mtc/bindgen/options_json.mt": {
-        "lines": 196,
-        "code": 168,
+        "lines": 194,
+        "code": 166,
         "max_line": 119,
-        "max_function": 53
+        "max_function": 52
       },
       "projects/mtc/src/mtc/browser.mt": {
         "lines": 26,
@@ -1922,8 +1924,8 @@
         "max_function": 40
       },
       "projects/mtc/src/mtc/linter/constprop.mt": {
-        "lines": 840,
-        "code": 683,
+        "lines": 837,
+        "code": 680,
         "max_line": 116,
         "max_function": 116
       },
@@ -1934,8 +1936,8 @@
         "max_function": 91
       },
       "projects/mtc/src/mtc/linter/linter.mt": {
-        "lines": 6996,
-        "code": 5708,
+        "lines": 7001,
+        "code": 5710,
         "max_line": 203,
         "max_function": 188
       },
@@ -2030,8 +2032,8 @@
         "max_function": 63
       },
       "projects/mtc/src/mtc/lowering/async_cps.mt": {
-        "lines": 2863,
-        "code": 2410,
+        "lines": 2866,
+        "code": 2413,
         "max_line": 126,
         "max_function": 372
       },
@@ -2072,10 +2074,10 @@
         "max_function": 134
       },
       "projects/mtc/src/mtc/lowering/declarations.mt": {
-        "lines": 488,
-        "code": 390,
+        "lines": 518,
+        "code": 420,
         "max_line": 126,
-        "max_function": 126
+        "max_function": 135
       },
       "projects/mtc/src/mtc/lowering/driver.mt": {
         "lines": 408,
@@ -2126,8 +2128,8 @@
         "max_function": 87
       },
       "projects/mtc/src/mtc/lowering/lowering.mt": {
-        "lines": 11822,
-        "code": 8713,
+        "lines": 12133,
+        "code": 8969,
         "max_line": 157,
         "max_function": 162
       },
@@ -2144,8 +2146,8 @@
         "max_function": 271
       },
       "projects/mtc/src/mtc/lowering/monomorphized.mt": {
-        "lines": 1662,
-        "code": 1371,
+        "lines": 1665,
+        "code": 1374,
         "max_line": 323,
         "max_function": 229
       },
@@ -2168,8 +2170,8 @@
         "max_function": 155
       },
       "projects/mtc/src/mtc/lowering/statements.mt": {
-        "lines": 1666,
-        "code": 1303,
+        "lines": 1672,
+        "code": 1309,
         "max_line": 154,
         "max_function": 207
       },
@@ -2306,8 +2308,8 @@
         "max_function": 92
       },
       "projects/mtc/src/mtc/lsp/hover_docs.mt": {
-        "lines": 619,
-        "code": 596,
+        "lines": 621,
+        "code": 598,
         "max_line": 288,
         "max_function": 267
       },
@@ -2468,8 +2470,8 @@
         "max_function": 46
       },
       "projects/mtc/src/mtc/main.mt": {
-        "lines": 4188,
-        "code": 3401,
+        "lines": 4187,
+        "code": 3400,
         "max_line": 277,
         "max_function": 204
       },
@@ -2600,14 +2602,14 @@
         "max_function": 72
       },
       "projects/mtc/src/mtc/parser/expression_forms.mt": {
-        "lines": 284,
-        "code": 242,
+        "lines": 285,
+        "code": 243,
         "max_line": 156,
         "max_function": 50
       },
       "projects/mtc/src/mtc/parser/expressions.mt": {
-        "lines": 415,
-        "code": 355,
+        "lines": 416,
+        "code": 356,
         "max_line": 120,
         "max_function": 75
       },
@@ -2624,8 +2626,8 @@
         "max_function": 84
       },
       "projects/mtc/src/mtc/parser/specialization.mt": {
-        "lines": 424,
-        "code": 372,
+        "lines": 425,
+        "code": 373,
         "max_line": 119,
         "max_function": 134
       },
@@ -2636,8 +2638,8 @@
         "max_function": 31
       },
       "projects/mtc/src/mtc/parser/statements.mt": {
-        "lines": 965,
-        "code": 889,
+        "lines": 966,
+        "code": 890,
         "max_line": 150,
         "max_function": 105
       },
@@ -2666,8 +2668,8 @@
         "max_function": 39
       },
       "projects/mtc/src/mtc/semantic/analyzer.mt": {
-        "lines": 11089,
-        "code": 8548,
+        "lines": 11296,
+        "code": 8720,
         "max_line": 184,
         "max_function": 129
       },
@@ -2690,14 +2692,14 @@
         "max_function": 93
       },
       "projects/mtc/src/mtc/semantic/control_flow/graph.mt": {
-        "lines": 732,
-        "code": 535,
+        "lines": 730,
+        "code": 533,
         "max_line": 120,
-        "max_function": 41
+        "max_function": 40
       },
       "projects/mtc/src/mtc/semantic/diagnostics.mt": {
-        "lines": 368,
-        "code": 260,
+        "lines": 382,
+        "code": 268,
         "max_line": 120,
         "max_function": 11
       },
@@ -2714,10 +2716,10 @@
         "max_function": 59
       },
       "projects/mtc/src/mtc/semantic/member_calls.mt": {
-        "lines": 775,
-        "code": 620,
+        "lines": 844,
+        "code": 680,
         "max_line": 135,
-        "max_function": 146
+        "max_function": 153
       },
       "projects/mtc/src/mtc/semantic/preassign.mt": {
         "lines": 235,
@@ -2796,6 +2798,6 @@
   "markers": [],
   "tests": {
     "projects": 23,
-    "test_mt": 112
+    "test_mt": 114
   }
 }

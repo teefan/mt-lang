@@ -424,7 +424,9 @@ public function builtin_type(name: str) -> Option[HoverDoc]:
             docs = "Owning heap pointer: `own[T]`. Auto-dereferences like `ref`. " +
                 "Storable, returnable, nullable, and move-only. Allocated via " +
                 "`heap.must_alloc[T](count)`; initialization, assignment, return, " +
-                "and own parameters transfer, while pointer borrows do not."
+                "and own parameters transfer, while pointer borrows do not. " +
+                "Own locals/parameters auto-release when the pointee is primitive " +
+                "or has a release() hook; fields remain container-owned."
         ))
     if name.equal("ref"):
         return Option[HoverDoc].some(value = HoverDoc(

@@ -2,6 +2,7 @@
 ## control flow, match, defer, unsafe, parallel/gather, emit, and the inline
 ## forms).  Extracted from parser.mt.
 
+import std.mem.heap as heap
 import std.string as string
 import std.vec as vec
 

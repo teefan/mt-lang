@@ -101,7 +101,7 @@ textual counting cannot see aliasing or dynamic dispatch, and names are matched
 globally (two modules exporting the same name can mask each other). Existing
 candidates are frozen; a **new** one fails `--strict`.
 
-Current baseline after session 224: **0 unused, 7 intentionally test-only**. Historical candidates were:
+Current baseline after session 226: **0 unused, 7 intentionally test-only**. Historical candidates were:
 `c_backend.CBackendError`, `lowering.LoweringError`, `lowering/async.mt` type
 helpers, `lsp/navigation.mt analysis_for_document`/`ast_for_document`,
 `ir.TypeId`, and the `packages/*` helpers.
@@ -139,13 +139,13 @@ affected the local loop only.
 
 ### Size, markers, tests
 
-- **149,000 code lines**; **40 functions ≥ 200 lines** (the tidy pass wraps
+- **149,538 code lines**; **40 functions ≥ 200 lines** (the tidy pass wraps
   long signatures/expressions, so raw spans grew; the three pre-format
   functions were `binding_at` 385, `collect_binding_flags` 211, and
   `resolve_cursor` 200); **14 files ≥ 2,000 code lines**. The ratchet counts
   these, so a refactor cannot trade one long function for another.
 - **0 marker comments** (`TODO`/`FIXME`/`XXX`/`HACK`); any new one fails.
-- Test trees: **23** files in `projects/mtc/test`, **112** in `test/mt`. The
+- Test trees: **23** files in `projects/mtc/test`, **114** in `test/mt`. The
   ratchet fails if either count drops (silent-skip protection).
 
 ## 3. The refactor protocol
@@ -214,11 +214,11 @@ Review the baseline diff like code: it should shrink or be explained. Never
 refresh it to silence a check. The invariants (layering, naming, markers) do
 not depend on line counts, so ordinary feature commits do not need a refresh.
 
-## 6. Current baseline (session 224, 2026-11-29)
+## 6. Current baseline (session 226, 2026-11-29)
 
 | Metric | Value |
 | --- | --- |
-| source files / lines / code lines | 197 / 182,319 / 149,000 |
+| source files / lines / code lines | 197 / 182,965 / 149,538 |
 | layering edges / violations | 119 / 0 |
 | naming violations | 0 |
 | vocabulary violations | 0 |
@@ -228,7 +228,7 @@ not depend on line counts, so ordinary feature commits do not need a refresh.
 | functions ≥ 200 lines | 40 |
 | files ≥ 2,000 code lines | 14 |
 | markers | 0 |
-| test files (projects/mtc / test/mt) | 23 / 112 |
+| test files (projects/mtc / test/mt) | 23 / 114 |
 
 Session 170 refreshed the baseline after Wave 0: the B3 strict-assignability
 closure (the remaining strict pairs and imported-generic invariance), callable

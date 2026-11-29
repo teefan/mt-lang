@@ -39,7 +39,7 @@ examples:              313 .mt files
   SDL3 examples:        34
   Box2D examples:       30
   Box3D examples:       14
-test/mt:               112 test files
+test/mt:               114 test files
 projects/mtc/test:      23 test files
 conformance:            26 cases
 ```
@@ -132,9 +132,9 @@ Evidence:
   `detach` (82), `dyn[` (26), `foreign function` (35), `event` (119), and
   `simd[` (13).
 
-### O4. There are no language destructors or automatic resource cleanup
+### O4. Language destructors and automatic resource cleanup
 
-**Status: Confirmed.**
+**Status: Resolved for automatically managed `own[T]`; fields remain manual.**
 
 Cleanup is manual: `defer`, explicit `release`/free calls, and allocator
 choice. There is no destructor, `drop`, `deinit`, or automatic RAII surface in
@@ -534,7 +534,7 @@ wrapper kind and the `Result` error type. New compile-fail fixtures:
 - `test/mt/diagnostics/propagate_incompatible_return.mt`
 - `test/mt/diagnostics/propagate_error_mismatch.mt`
 
-The `mtc test test/mt` suite now reports **112 test files, 0 failed** (including the move-only regression).
+The `mtc test test/mt` suite now reports **114 test files, 0 failed** (including the move-only regression).
 
 ### O22. `?` inside `defer` was accepted despite the documented restriction
 
@@ -621,7 +621,7 @@ The first ownership slice landed: direct `own[T]` locals/parameters/returns and
 error. Borrowing through `ptr[T]`/`const_ptr[T]` remains legal. Automatic scope
 release and user-defined drop hooks are still pending; `heap.release` remains
 explicit. Tests: `own_test.mt`, `own_use_after_move.mt`, and
-`own_argument_move.mt`. The `?` syntax replacement is now complete: `try expr` is the only propagation form.
+`own_argument_move.mt`; automatic cleanup and release hooks are covered by the session-226 lifetime tests. The `?` syntax replacement is now complete: `try expr` is the only propagation form.
 
 ### Session 224 — `try` propagation and seed transition
 
@@ -630,3 +630,11 @@ propagation form, while `T?` remains nullability. The parser/formatter/
 completion/docs/examples/tests were migrated, and the try-aware compiler was
 used to refresh the bootstrap seed so the old seed is no longer required to
 parse the tree.
+
+### Session 226 — automatic `own[T]` scope release and release hooks
+
+Plain own locals and own parameters now auto-release when the pointee is primitive or a
+concrete type with a no-argument `release()` hook. The generated cleanup runs
+the hook and then frees through `std.mem.heap.release_bytes`; moves null the
+source, so cleanup cannot double-free a transferred value. Own fields remain
+container-owned, and plain structs without a `release()` hook remain manual.

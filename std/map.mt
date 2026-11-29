@@ -202,7 +202,9 @@ extending Map[K, V]:
                         read(new_ptr + target) = node
                         node = next
                     index += 1
-            heap.release(old_buckets)
+
+        if old_buckets != null:
+            heap.release(unsafe: ptr[ptr[Node[K, V]]?]<-old_buckets)
 
         this.buckets = new_buckets
         this.capacity = new_capacity

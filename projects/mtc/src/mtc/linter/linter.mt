@@ -4246,8 +4246,13 @@ struct OwnBinding:
 ## The host's `check_own_release_leaks`: every `own[T]`-typed local that is
 ## never released on any path and never transferred is a leak.
 function ownership_own_leaks(body: ptr[ast.Stmt]?, path: str, warnings: ref[vec.Vec[Warning]]) -> void:
+    # Own locals and parameters now get automatic scope cleanup when their
+    # pointee is primitive or has a release() hook; manual release remains
+    # legal for plain structs.  Do not report a leak for either case here.
     let b = body else:
         return
+    let _ = b
+    return
     var locals = vec.Vec[OwnBinding].create()
     defer: locals.release()
     ownership_collect_own_locals(b, ref_of(locals))

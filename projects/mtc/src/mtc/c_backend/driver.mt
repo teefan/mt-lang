@@ -82,12 +82,12 @@ public function generate_c_impl(
     let backing_map_ptr = heap.must_alloc[map_mod.Map[str, str]](1)
     unsafe:
         read(backing_map_ptr) = backing_map
-    c_backend.set_std_c_backing_names(backing_map_ptr)
+    c_backend.set_std_c_backing_names(unsafe: ptr[map_mod.Map[str, str]]<-backing_map_ptr)
     var opaque_backing_map = c_backend.collect_opaque_backings(program)
     let opaque_backing_map_ptr = heap.must_alloc[map_mod.Map[str, str]](1)
     unsafe:
         read(opaque_backing_map_ptr) = opaque_backing_map
-    c_backend.set_opaque_backing_names(opaque_backing_map_ptr)
+    c_backend.set_opaque_backing_names(unsafe: ptr[map_mod.Map[str, str]]<-opaque_backing_map_ptr)
     e.current_fn_return_type = types.primitive("void")
     e.emit_line_directives = emit_line_directives
     e.debug_guards = debug_guards

@@ -280,19 +280,16 @@ function load_index(
 
                 let path_buffer = heap.must_alloc[ubyte](metadata.path_length)
                 if not read_exact(file, path_buffer, metadata.path_length):
-                    heap.release(path_buffer)
                     release_index_entries(ref_of(entries))
                     return Result[vec.Vec[IndexEntry], Error].failure(error= Error.malformed_index)
 
                 let path_view = span[ubyte](data = path_buffer, len = metadata.path_length)
                 let path_text_opt = str.utf8_byte_span_as_str(path_view)
                 let path_text = path_text_opt else:
-                    heap.release(path_buffer)
                     release_index_entries(ref_of(entries))
                     return Result[vec.Vec[IndexEntry], Error].failure(error= Error.malformed_index)
 
                 var path_copy = string.String.from_str(path_text)
-                heap.release(path_buffer)
                 entries.push(IndexEntry(
                     path = path_copy,
                     entry_flags = metadata.entry_flags,
@@ -327,7 +324,6 @@ function read_payload(file: stdio.File?, size_bytes: ptr_uint) -> Result[bytes.B
 
     let data = heap.must_alloc[ubyte](size_bytes)
     if not read_exact(file, data, size_bytes):
-        heap.release(data)
         return Result[bytes.Bytes, Error].failure(error= Error.io)
 
     return Result[bytes.Bytes, Error].success(value= bytes.Bytes(data = data, len = size_bytes))

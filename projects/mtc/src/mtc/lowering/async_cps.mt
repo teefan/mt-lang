@@ -288,6 +288,8 @@ public function lower_async_fn(
     ctx.format_state.cstr_backed.clear()
     var saved_current_fn = ctx.current_function_linkage
     ctx.current_function_linkage = link_base
+    let saved_function_key = ctx.current_function_key
+    ctx.current_function_key = name
     # Reset async CPS state so a no-await function (or the next function) never
     # inherits a previous has-await function's frame state.
     ctx.async_cps_active = false
@@ -485,6 +487,7 @@ public function lower_async_fn(
         functions
     )
     ctx.current_function_linkage = saved_current_fn
+    ctx.current_function_key = saved_function_key
 
 
 ## Build the resume function's body: frame cast, parameter bindings, and either

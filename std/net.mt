@@ -445,7 +445,6 @@ function socket_address_from_sockaddr(address: ptr[NativeSockAddr]?, length: ptr
         result.kind = AddressKind.ipv6
         return Result[SocketAddress, Error].success(value= result)
 
-    heap.release(storage)
     return Result[SocketAddress, Error].failure(error= invalid_address_error("unsupported socket address family"))
 
 
@@ -1233,7 +1232,7 @@ function write_on_impl(handle: ptr[NativeTcpHandle]?, content: span[ubyte]) -> T
         unsafe:
             heap.release_bytes(ptr[void]<-req)
             read(state).req = null
-            heap.release(buffers)
+            heap.release(unsafe: ptr[NativeBuffer]<-buffers)
             read(state).buffers = null
             var payload = read(state).data
             payload.release()
@@ -1267,7 +1266,7 @@ function stream_read_set_waiter(
 function stream_read_reset_buffer(state: ptr[ReadState]) -> void:
     let buffer = unsafe: read(state).buffer
     if buffer != null:
-        heap.release(buffer)
+        heap.release(unsafe: ptr[ubyte]<-buffer)
 
     unsafe:
         read(state).buffer = null
@@ -1957,7 +1956,7 @@ function udp_send_impl(
         unsafe:
             heap.release_bytes(ptr[void]<-req)
             read(state).req = null
-            heap.release(buffers)
+            heap.release(unsafe: ptr[NativeBuffer]<-buffers)
             read(state).buffers = null
             var payload = read(state).data
             payload.release()
@@ -1979,7 +1978,7 @@ function udp_send_impl(
         unsafe:
             heap.release_bytes(ptr[void]<-req)
             read(state).req = null
-            heap.release(buffers)
+            heap.release(unsafe: ptr[NativeBuffer]<-buffers)
             read(state).buffers = null
             var payload = read(state).data
             payload.release()
@@ -2009,7 +2008,7 @@ function udp_send_impl(
 
             heap.release_bytes(ptr[void]<-req)
             read(state).req = null
-            heap.release(buffers)
+            heap.release(unsafe: ptr[NativeBuffer]<-buffers)
             read(state).buffers = null
             var payload = read(state).data
             payload.release()

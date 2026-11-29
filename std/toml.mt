@@ -145,13 +145,11 @@ public function release_value(value: Value) -> void:
     if nested_array != null:
         unsafe:
             read(nested_array).release()
-            heap.release(nested_array)
 
     let nested_object = value.object_value
     if nested_object != null:
         unsafe:
             read(nested_object).release()
-            heap.release(nested_object)
 
 
 function value_as_string(value: Value) -> Option[str]:
@@ -814,7 +812,6 @@ function parse_array(parser: ref[Parser]) -> Result[ptr[Array]?, ParseError]:
         match value_result:
             Result.failure as payload:
                 read(array_ptr).release()
-                heap.release(array_ptr)
                 return Result[ptr[Array]?, ParseError].failure(error= payload.error)
             Result.success as payload:
                 read(array_ptr).values.push(payload.value)
@@ -826,7 +823,6 @@ function parse_array(parser: ref[Parser]) -> Result[ptr[Array]?, ParseError]:
             return Result[ptr[Array]?, ParseError].success(value= array_ptr)
 
         read(array_ptr).release()
-        heap.release(array_ptr)
         return Result[ptr[Array]?, ParseError].failure(error= parse_error(parser, "expected ',' or ']'"))
 
 
@@ -847,7 +843,6 @@ function parse_inline_object(parser: ref[Parser]) -> Result[ptr[Object]?, ParseE
         match key_result:
             Result.failure as payload:
                 read(object_ptr).release()
-                heap.release(object_ptr)
                 return Result[ptr[Object]?, ParseError].failure(error= payload.error)
             Result.success as key_payload:
                 var key = key_payload.value
@@ -855,7 +850,6 @@ function parse_inline_object(parser: ref[Parser]) -> Result[ptr[Object]?, ParseE
                 if not parser_consume_byte(parser, byte_equal):
                     key.release()
                     read(object_ptr).release()
-                    heap.release(object_ptr)
                     return Result[ptr[Object]?, ParseError].failure(error= parse_error(parser, "expected '='"))
 
                 parser_skip_inline_space(parser)
@@ -864,7 +858,6 @@ function parse_inline_object(parser: ref[Parser]) -> Result[ptr[Object]?, ParseE
                     Result.failure as payload:
                         key.release()
                         read(object_ptr).release()
-                        heap.release(object_ptr)
                         return Result[ptr[Object]?, ParseError].failure(error= payload.error)
                     Result.success as value_payload:
                         let key_text = key.as_str()
@@ -875,7 +868,6 @@ function parse_inline_object(parser: ref[Parser]) -> Result[ptr[Object]?, ParseE
                             key.release()
                             release_value(value_payload.value)
                             read(object_ptr).release()
-                            heap.release(object_ptr)
                             return Result[ptr[Object]?, ParseError].failure(error= duplicate_error)
 
                         read(object_ptr).entries.push(Entry(key = key, value = value_payload.value))
@@ -887,7 +879,6 @@ function parse_inline_object(parser: ref[Parser]) -> Result[ptr[Object]?, ParseE
                     return Result[ptr[Object]?, ParseError].success(value= object_ptr)
 
                 read(object_ptr).release()
-                heap.release(object_ptr)
                 return Result[ptr[Object]?, ParseError].failure(error= parse_error(parser, "expected ',' or '}'"))
 
 

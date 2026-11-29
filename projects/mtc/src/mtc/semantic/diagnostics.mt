@@ -82,6 +82,20 @@ public function moved_value_message(name: str) -> str:
     return buf.as_str()
 
 
+## A direct release of an automatically managed own binding.
+public function manual_own_release_message(name: str) -> str:
+    var buf = string.String.create()
+    buf.append("own value ")
+    buf.append(name)
+    buf.append(" is released automatically; use a ptr[T] borrow for manual ownership escape")
+    return buf.as_str()
+
+
+## Automatic cleanup needs the heap runtime available to link its free.
+public function own_cleanup_heap_import_message() -> str:
+    return "automatic own release requires import std.mem.heap"
+
+
 ## The host's `validate_read_call_arguments!`.
 public function read_arity_message(got: ptr_uint) -> str:
     var buf = string.String.create()

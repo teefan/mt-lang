@@ -3777,7 +3777,6 @@ function release_heap_profile(profile: ptr[profile_mod.Profile]) -> void:
     unsafe:
         var value = read(profile)
         profile_mod.release(ref_of(value))
-    heap.release(profile)
 
 
 ## Move one file's profile into the timing entries (a no-op without a profile).

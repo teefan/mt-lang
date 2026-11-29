@@ -18,8 +18,6 @@ function test_heap_allocation_wrappers() -> void:
     expect(grown != null, "resize returns non-null")
     expect(zeroed != null, "alloc_zeroed returns non-null")
     expect(raw_grown != null, "resize_bytes returns non-null")
-    heap.release(grown)
-    heap.release(zeroed)
     heap.release_bytes(raw_grown)
 
 
@@ -39,7 +37,6 @@ function test_heap_contract_edges() -> void:
 
     let matrix = heap.alloc_aligned[Mat4](1)
     expect(matrix != null, "alloc_aligned non-null")
-    heap.release(matrix)
 
     expect(heap.alloc[Mat4](1) == null, "unaligned alloc of aligned type is null")
 
@@ -49,7 +46,6 @@ function test_heap_contract_edges() -> void:
     var copy_ok = false
     unsafe:
         copy_ok = read(copied + 0) == ubyte<-10 and read(copied + 1) == ubyte<-20 and read(copied + 2) == ubyte<-30
-    heap.release(copied)
     expect(copy_ok)
 
 
@@ -71,7 +67,6 @@ function test_heap_must_alloc_zeroed_zero_count_aborts() -> void:
 @[test] @[expect_fatal]
 function test_heap_must_resize_zero_count_aborts() -> void:
     let bytes = heap.must_alloc[int](1)
-    defer: heap.release(bytes)
     let _ = heap.must_resize(bytes, 0)
 
 

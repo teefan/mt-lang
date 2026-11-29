@@ -2,6 +2,7 @@
 ## specialization rather than an index access (mirrors Ruby
 ## parser/expressions.rb).  Extracted from parser.mt.
 
+import std.mem.heap as heap
 import std.str
 import std.vec as vec
 

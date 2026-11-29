@@ -280,6 +280,7 @@ function create_lowering_context(
         spec_in_progress = map_mod.Map[str, bool].create(),
         type_substitution = map_mod.Map[str, types.Type].create(),
         current_function_linkage = "",
+        current_function_key = "",
         pre_instantiated_context = true,
         pending_synthetic_functions = vec.Vec[ir.Function].create(),
         pending_external_structs = vec.Vec[ir.ExternalStructLayout].create(),
@@ -332,6 +333,8 @@ function create_lowering_context(
         void_ty = types.primitive("void"),
         ptr_void_ty = types.generic_type(name = "ptr", args = lowering.sp_type(types.primitive("void"))),
         opaque_keys = collect_opaque_keys(prog_analyses),
+        suppress_own_move_wrapper = false,
+        pending_param_cleanups = vec.Vec[span[ir.Stmt]].create(),
     )
 
 

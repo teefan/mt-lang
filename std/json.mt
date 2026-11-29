@@ -130,13 +130,11 @@ public function release_value(value: Value) -> void:
     if nested_array != null:
         unsafe:
             read(nested_array).release()
-        heap.release(nested_array)
 
     let nested_object = value.object_value
     if nested_object != null:
         unsafe:
             read(nested_object).release()
-        heap.release(nested_object)
 
 
 function value_as_boolean(value: Value) -> Option[bool]:
@@ -181,20 +179,17 @@ function convert_raw_array(item: ptr[cjson.JSON]) -> Result[Value, Error]:
     let count = cjson.get_array_size(item)
     if count < 0:
         read(array_ptr).release()
-        heap.release(array_ptr)
         return Result[Value, Error].failure(error = error_message("json array size failed"))
 
     var index: int = 0
     while index < count:
         let child = cjson.get_array_item(item, index) else:
             read(array_ptr).release()
-            heap.release(array_ptr)
             return Result[Value, Error].failure(error = error_message("json array item missing"))
 
         match convert_raw_value(child):
             Result.failure as payload:
                 read(array_ptr).release()
-                heap.release(array_ptr)
                 return Result[Value, Error].failure(error = payload.error)
             Result.success as payload:
                 read(array_ptr).values.push(payload.value)
@@ -213,13 +208,11 @@ function convert_raw_object(item: ptr[cjson.JSON]) -> Result[Value, Error]:
         let current = child
         let key_ptr = unsafe: ptr[char]?<-read(current).string else:
             read(object_ptr).release()
-            heap.release(object_ptr)
             return Result[Value, Error].failure(error = error_message("json object key missing"))
 
         match convert_raw_value(current):
             Result.failure as payload:
                 read(object_ptr).release()
-                heap.release(object_ptr)
                 return Result[Value, Error].failure(error = payload.error)
             Result.success as payload:
                 read(object_ptr).entries.push(Entry(

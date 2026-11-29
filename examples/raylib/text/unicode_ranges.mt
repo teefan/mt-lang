@@ -11,7 +11,6 @@ function add_codepoint_range(font: ref[rl.Font], font_path: str, start: int, sto
     let current_range_size = read(font).glyphCount
     let updated_codepoint_count = current_range_size + range_size
     let updated_codepoints = heap.must_alloc_zeroed[int](ptr_uint<-updated_codepoint_count)
-    defer: heap.release(updated_codepoints)
 
     var index = 0
     while index < current_range_size:

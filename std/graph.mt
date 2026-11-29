@@ -165,7 +165,6 @@ extending Graph[T]:
                             queue.push_back(e.to)
                 i += 1
 
-        heap.release(visited)
         queue.release()
         return order
 
@@ -200,7 +199,6 @@ extending Graph[T]:
                             stack.push_back(e.to)
                 i += 1
 
-        heap.release(visited)
         stack.release()
         return order
 
@@ -244,7 +242,6 @@ extending Graph[T]:
                             queue.push_back(e.to)
                 j += 1
 
-        heap.release(in_degree)
         queue.release()
         return order
 
@@ -313,8 +310,6 @@ extending Graph[T]:
                 pos[e.from] += 1
             i += 1
 
-        heap.release(counts)
-        heap.release(pos)
 
         # The dense graph owns an independent copy of the node values: Vec
         # copies are shallow (they share the data pointer), so handing
@@ -436,7 +431,6 @@ extending DenseGraph[T]:
                         queue.push_back(next)
                 i += 1
 
-        heap.release(visited)
         queue.release()
         return order
 
@@ -476,7 +470,6 @@ extending DenseGraph[T]:
                         stack.push_back(next)
                 i += 1
 
-        heap.release(visited)
         stack.release()
         return order
 
@@ -542,7 +535,6 @@ extending DenseGraph[T]:
                         queue.push_back(next)
                 k += 1
 
-        heap.release(in_degree)
         queue.release()
         return order
 
@@ -691,8 +683,6 @@ extending DenseGraph[T]:
                 j += 1
 
         pq.release()
-        heap.release(g_score)
-        heap.release(came_from)
         return path
 
 

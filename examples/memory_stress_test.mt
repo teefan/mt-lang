@@ -274,12 +274,10 @@ function own_nullable_flow() -> int:
 
 function own_to_span_coercion() -> span[ubyte]:
     let raw = heap.must_alloc[ubyte](64)
-    defer: heap.release(raw)
-    return span[ubyte](data = raw, len = 64)
+    return span[ubyte](data = unsafe: ptr[ubyte]<-raw, len = 64)
 
 function own_to_ptr_param(dest: ptr[int]) -> void:
     let owned = heap.must_alloc[int](1)
-    defer: heap.release(owned)
     unsafe:
         read(dest) = read(owned)
 
@@ -344,12 +342,10 @@ function safe_double_release_prevention() -> int:
 
 function zero_length_span() -> span[int]:
     let backing = heap.must_alloc[int](1)
-    defer: heap.release(backing)
-    return span[int](data = backing, len = 0)
+    return span[int](data = unsafe: ptr[int]<-backing, len = 0)
 
 function heap_backed_span() -> span[int]:
     let owned = heap.must_alloc[int](3)
-    defer: heap.release(owned)
     unsafe:
         read(owned) = 10
         read(owned + 1) = 20
@@ -388,9 +384,6 @@ function ptr_of_struct_field_demo() -> int:
 
 function nullable_own_guard() -> int:
     let owned: own[int]? = heap.alloc[int](1)
-    defer:
-        if owned != null:
-            heap.release(owned)
     let handle = owned else:
         return -1
     unsafe:
@@ -399,9 +392,6 @@ function nullable_own_guard() -> int:
 function nullable_own_flow_control() -> int:
     let a: own[int]? = null
     let b: own[int]? = heap.alloc[int](1)
-    defer:
-        heap.release(a)
-        heap.release(b)
     if a == null and b != null:
         unsafe:
             return read(b)
@@ -437,7 +427,6 @@ function get_on_in_bounds() -> int:
 
 function own_to_raw_alias() -> int:
     let owned = heap.must_alloc[int](1)
-    defer: heap.release(owned)
     let raw: ptr[int] = owned
     unsafe:
         read(raw) = 99

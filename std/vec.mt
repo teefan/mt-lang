@@ -191,7 +191,6 @@ extending Vec[T]:
                 while index < values.len:
                     read(destination + index) = read(copied_ptr + index)
                     index += 1
-                heap.release(copied)
             else:
                 var index: ptr_uint = 0
                 while index < values.len:

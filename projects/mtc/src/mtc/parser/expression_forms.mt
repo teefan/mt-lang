@@ -2,6 +2,7 @@
 ## the `T<-expr` prefix cast.  Extracted from parser.mt.
 
 import std.vec as vec
+import std.mem.heap as heap
 
 import mtc.lexer.token_kinds as tk
 import mtc.lexer.token as token_mod

@@ -1146,7 +1146,13 @@ let q = quat(x = 0.0, y = 0.0, z = 0.0, w = 1.0)
   - nullable: `own[T]?` lowers to a nullable `T*`; `null` is the absent value
   - storable in struct/variant fields and returnable from functions — unlike `ref[T]`, `own[T]` has no non-owning restriction
   - move-only: initialization, assignment, return, and passing to another `own` parameter transfer the value; using a moved binding is an error. Borrowing through `ptr[T]`/`const_ptr[T]` does not move it.
-  - created via `heap.must_alloc[T](count)` (returns `own[T]`) or `heap.alloc[T](count)` (returns `own[T]?`); freed via `heap.release(ptr)`. Automatic scope release is not implemented yet; release explicitly.
+  - created via `heap.must_alloc[T](count)` (returns `own[T]`) or `heap.alloc[T](count)` (returns `own[T]?`).
+  - plain owned locals and own parameters release automatically at scope exit when `T` is primitive or has a concrete no-argument `release()` method: the compiler calls `T.release(value)` (the drop hook), then frees the allocation through `heap.release_bytes`. Nullable own values are guarded.
+  - plain structs without a `release()` hook and generic pointees remain manually managed; the container/field owner calls `heap.release` (or the containing type's `release()`).
+  - `own[T]` fields are not auto-dropped; the containing type's `release()` owns them.
+  - a moved source is nulled at the transfer, so automatic cleanup never frees it twice.
+  - a direct `heap.release(own_binding)` is rejected for automatically managed pointees. Use a `ptr[T]` cast or `own_to_ptr` for a manual ownership escape; that transfer disables automatic cleanup.
+  - automatic cleanup requires `import std.mem.heap as heap`; the compiler emits the region-aware free through that module.
   - compiles to plain `T*` in C, with auto-deref handled at the language level
 - `ref[T]`
   - receiver-modifier type: passes a stored value by reference, allowing methods to mutate the underlying storage

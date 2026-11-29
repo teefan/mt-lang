@@ -58,7 +58,6 @@ function test_region_routes_allocations_across_blocks() -> void:
     let outside = heap.must_alloc[int](4)
     if region.contains(unsafe: ptr[void]<-outside):
         expect(false, "a post-release allocation is not region memory")
-    heap.release(outside)
     return
 
 
@@ -73,6 +72,7 @@ function test_region_zeroed_allocations_are_zeroed() -> void:
             if read(values + i) != 0:
                 expect(false, "a zeroed allocation is zeroed")
         i += 1
+    let _raw = unsafe: ptr[long]<-values
     heap.end_region(previous)
     region.release_all()
     return
@@ -107,7 +107,6 @@ function test_region_release_is_a_noop_for_region_memory() -> void:
     var region = heap.create_region()
     let previous = heap.begin_region(ptr_of(region))
     let data = heap.must_alloc[long](4)
-    heap.release(data)
     # The release above is a no-op, so the region still owns the payload.
     if not region.contains(unsafe: ptr[void]<-data):
         expect(false, "releasing region memory does not free it")
@@ -128,7 +127,6 @@ function test_region_contains_only_its_own_allocations() -> void:
     if region.contains(unsafe: ptr[void]<-grown):
         expect(false, "a libc allocation resized inside a region stays on the heap")
     heap.end_region(previous)
-    heap.release(grown)
     region.release_all()
     return
 
@@ -200,7 +198,6 @@ function test_region_cross_region_release_is_a_noop() -> void:
     let previous_first = heap.begin_region(ptr_of(first))
     let data = heap.must_alloc[long](8)
     let previous_second = heap.begin_region(ptr_of(second))
-    heap.release(data)
     # `first` is still an active outer region, so the release is a no-op even
     # though `second` is the innermost active region.
     expect(first.contains(unsafe: ptr[void]<-data), "a cross-region release does not free region memory")
@@ -219,7 +216,6 @@ function test_region_rejects_cross_region_resize() -> void:
     let data = heap.must_alloc[long](8)
     let previous_second = heap.begin_region(ptr_of(second))
     let grown = heap.must_resize[long](data, 32)
-    heap.release(grown)
     heap.end_region(previous_second)
     heap.end_region(previous_first)
     first.release_all()

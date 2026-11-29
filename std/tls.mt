@@ -415,7 +415,6 @@ async function read_once_on(
     let buffer = heap.must_alloc[ubyte](max_bytes)
     while true:
         let client = unsafe: read(state).client else:
-            heap.release(buffer)
             return Result[bytes.Bytes, Error].failure(error = tls_error("tls stream is released"))
 
         var transferred: ptr_uint = 0
@@ -423,26 +422,22 @@ async function read_once_on(
         let status_code = c.mt_tls_client_read(client, buffer, max_bytes, transferred, raw_error)
         if status_code == tls_io_ready:
             if transferred == 0:
-                heap.release(buffer)
                 return Result[bytes.Bytes, Error].success(value = bytes.Bytes.empty())
 
             return Result[bytes.Bytes, Error].success(value = bytes.Bytes(data = buffer, len = transferred))
 
         if status_code == tls_io_eof:
-            heap.release(buffer)
             return Result[bytes.Bytes, Error].success(value = bytes.Bytes.empty())
 
         if status_code == tls_io_want_read or status_code == tls_io_want_write:
             let wait_result = await wait_for_io(runtime, unsafe: read(state).fd, status_code)
             match wait_result:
                 Result.failure as wait_error_payload:
-                    heap.release(buffer)
                     return Result[bytes.Bytes, Error].failure(error = wait_error_payload.error)
                 Result.success as wait_payload:
                     wait_payload.value
                     continue
 
-        heap.release(buffer)
         return Result[bytes.Bytes, Error].failure(error = take_error(raw_error, "tls read failed"))
 
 

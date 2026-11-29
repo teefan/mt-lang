@@ -131,7 +131,9 @@ extending Deque[T]:
                     read(new_ptr + index) = read(old_ptr + source_index)
                     index += 1
 
-        heap.release(old_data)
+        if old_data != null:
+            heap.release(unsafe: ptr[T]<-old_data)
+
         this.data = new_data
         this.head = 0
         this.capacity = new_capacity
@@ -160,7 +162,6 @@ extending Deque[T]:
                     read(new_ptr + index) = read(old_ptr + source_index)
                     index += 1
 
-        heap.release(old_data)
         this.data = new_data
         this.head = 0
         this.capacity = this.len

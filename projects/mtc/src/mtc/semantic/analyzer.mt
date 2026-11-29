@@ -30,6 +30,7 @@ import mtc.semantic.diagnostics as diag
 import mtc.semantic.emit_expansion as emit_ex
 import mtc.semantic.scope as sscope
 import mtc.c_naming as naming
+import mtc.strings
 
 ## When false, the analyzer skips the fact maps that only the LSP consumes
 ## (`flow_types`, `local_decl_types`, `destructure_types`, …).  The compiler
@@ -360,8 +361,19 @@ public struct Context:
     ## The enclosing function/method/proc body's declared return type (before
     ## async lifting).  `expr?` checks its failure return against this.
     current_return_type: types.Type
+    ## The semantic key of the body being checked; scopes ownership transfers
+    ## to the declaring function instead of leaking them to same-named locals.
+    current_function_key: str
     resolved_expr_types: map_mod.Map[ptr_uint, types.Type]
     resolved_call_kinds: map_mod.Map[ptr_uint, str]
+    ## Source identifier nodes whose own value is transferred by a move.  The
+    ## lowering wraps each of these reads in a temp-and-null statement
+    ## expression, so scope cleanup cannot free a moved value.
+    own_move_exprs: map_mod.Map[ptr_uint, bool]
+    ## Own bindings transferred to a raw-pointer slot or escaping through a raw
+    ## pointer.  They are owned by that raw destination/manual caller and do not
+    ## get automatic scope cleanup.
+    own_transfer_names: map_mod.Map[str, bool]
     ## The receiver type of a member access whose receiver is not a plain
     ## name/field chain (`read(p).method`, `make().field`, `a[0].b`), keyed by
     ## the member name's position (`binding_key`).  The LSP's text-based
@@ -486,6 +498,10 @@ public struct Analysis:
     interfaces: map_mod.Map[str, span[ast.InterfaceMethod]]
     resolved_expr_types: map_mod.Map[ptr_uint, types.Type]
     resolved_call_kinds: map_mod.Map[ptr_uint, str]
+    ## See `Context.own_move_exprs`.
+    own_move_exprs: map_mod.Map[ptr_uint, bool]
+    ## See `Context.own_transfer_names`.
+    own_transfer_names: map_mod.Map[str, bool]
     ## See `Context.member_receiver_types`.
     member_receiver_types: map_mod.Map[ptr_uint, types.Type]
     ## See `Context.local_decl_types`.
@@ -677,6 +693,8 @@ public function check_module_opts(
         interfaces = ctx.interfaces,
         resolved_expr_types = ctx.resolved_expr_types,
         resolved_call_kinds = ctx.resolved_call_kinds,
+        own_move_exprs = ctx.own_move_exprs,
+        own_transfer_names = ctx.own_transfer_names,
         member_receiver_types = ctx.member_receiver_types,
         local_decl_types = ctx.local_decl_types,
         destructure_types = ctx.destructure_types,
@@ -788,8 +806,11 @@ function create_context(
         inside_async = false,
         inside_defer_block = false,
         current_return_type = types.Type.ty_error,
+        current_function_key = "",
         resolved_expr_types = map_mod.Map[ptr_uint, types.Type].create(),
         resolved_call_kinds = map_mod.Map[ptr_uint, str].create(),
+        own_move_exprs = map_mod.Map[ptr_uint, bool].create(),
+        own_transfer_names = map_mod.Map[str, bool].create(),
         member_receiver_types = map_mod.Map[ptr_uint, types.Type].create(),
         expected_type_hint = types.Type.ty_error,
         statement_line = 0,
@@ -1716,7 +1737,7 @@ function register_prelude_arm_field(
 
 ## The payload struct's name for a variant arm (`Option` + `some` -> `Option_some`),
 ## the key of `arm_payload_field_types` and the `name` of the payload type.
-function payload_struct_key(variant_name: str, arm: str) -> str:
+public function payload_struct_key(variant_name: str, arm: str) -> str:
     var buf = string.String.create()
     buf.append(variant_name)
     buf.append("_")
@@ -3309,6 +3330,8 @@ function check_method_body(
     target_type_name: ptr[ast.TypeRef],
     node: ptr_uint
 ) -> void:
+    let saved_function_key = ctx.current_function_key
+    ctx.current_function_key = m.name
     var receiver_generic = false
     unsafe:
         receiver_generic = read(target_type_name).arguments.len > 0
@@ -3376,6 +3399,7 @@ function check_method_body(
     ctx.suppress_binding_records = false
     ctx.type_params.clear()
     ctx.suppressed_type_names.clear()
+    ctx.current_function_key = saved_function_key
 
 
 ## The declaration-pass id of a function/method parameter (0 when generic or
@@ -3402,6 +3426,8 @@ function check_function_body(
 ) -> void:
     let b = body else:
         return
+    let saved_function_key = ctx.current_function_key
+    ctx.current_function_key = name
     let is_generic = type_params.len > 0
     ctx.suppress_binding_records = is_generic
     if not is_generic:
@@ -3469,6 +3495,7 @@ function check_function_body(
     ctx.suppress_binding_records = false
     ctx.type_params.clear()
     ctx.suppressed_type_names.clear()
+    ctx.current_function_key = saved_function_key
 
 
 function check_definite_assignment(ctx: ref[Context], params: span[ast.Param], body: ptr[ast.Stmt]) -> void:
@@ -3911,7 +3938,9 @@ function check_return_stmt(
         ctx.expected_type_hint = chk.ret
         let vt = infer_expr(ctx, scope, rv)
         ctx.expected_type_hint = ret_saved_hint
-        mark_own_move(scope, rv, chk.ret)
+        mark_own_move(ctx, scope, rv, chk.ret)
+        if types.is_raw_pointer(chk.ret):
+            mark_own_transfer(ctx, scope, rv)
         if incompatible_value_with_consts(ctx, chk.ret, vt, rv, ref_of(ctx.const_values)):
             let rl = expr_source_line(rv)
             if rl == 0:
@@ -4062,7 +4091,9 @@ function check_assignment_stmt(
     let vt = infer_expr(ctx, scope, value)
     ctx.expected_type_hint = assign_saved_hint
     if operator == "=":
-        mark_own_move(scope, value, target_ty)
+        mark_own_move(ctx, scope, value, target_ty)
+        if types.is_raw_pointer(target_ty) and types.is_own_type(vt):
+            mark_own_transfer(ctx, scope, value)
         if incompatible_value_with_consts(ctx, target_ty, vt, value, ref_of(ctx.const_values)):
             report(ctx, line, column, assign_message(target_ty, vt))
     else if types.is_str(target_ty) and operator == "+=":
@@ -5680,7 +5711,7 @@ function check_local(
     let storage_ty = if has_guard and is_let: value_type else: final_ty
     scope_set_storage(scope, name, storage_ty)
     if value != null:
-        mark_own_move(scope, value, final_ty)
+        mark_own_move(ctx, scope, value, final_ty)
     if not name.equal("_"):
         scope_set_binding_id(scope, name, statement_binding_id)
         record_binding_type(ctx, statement_binding_id, final_ty)
@@ -5994,6 +6025,8 @@ function infer_expr_inner(ctx: ref[Context], scope: ref[sscope.Scope], ep: ptr[a
                 let source = infer_expr(ctx, scope, c.expression)
                 ctx.expected_type_hint = cast_saved_hint
                 let target = resolve_type(ctx, c.target_type)
+                if types.is_raw_pointer(target) and types.is_own_type(source):
+                    mark_own_transfer(ctx, scope, c.expression)
                 check_cast_call(ctx, c.expression, source, target, c.line, c.column)
                 return target
             ast.Expr.expr_member_access as ma:
@@ -7029,10 +7062,172 @@ function infer_tuple_literal(ctx: ref[Context], scope: ref[sscope.Scope], ep: pt
     return types.tuple_type(elements = elements.as_span(), field_names = field_names)
 
 
+## The identifier inside the argument of `heap.release_and_null(ref_of(x))`,
+## or the direct argument of `heap.release(x)`.  A raw-pointer cast is a manual
+## escape and is not recognized here.
+function own_release_argument_identifier(ep: ptr[ast.Expr]) -> Option[str]:
+    unsafe:
+        match read(ep):
+            ast.Expr.expr_identifier as id:
+                return Option[str].some(value = id.name)
+            ast.Expr.expr_call as call:
+                match read(call.callee):
+                    ast.Expr.expr_identifier as id:
+                        if (id.name == "ref_of" or id.name == "ptr_of") and call.args.len == 1:
+                            match read(read(call.args.data + 0).arg_value):
+                                ast.Expr.expr_identifier as inner:
+                                    return Option[str].some(value = inner.name)
+                                _:
+                                    pass
+                    _:
+                        pass
+            _:
+                pass
+    return Option[str].none
+
+
+## True when automatic cleanup is emitted for this own type: primitives and
+## concrete pointees with a release() hook.  Plain structs and generic pointees
+## remain manually managed.
+function own_type_has_auto_cleanup(ctx: ref[Context], ty: types.Type) -> bool:
+    var base = ty
+    if types.is_nullable_type(base):
+        base = types.unwrap_nullable(base)
+    if not types.is_own_type(base):
+        return false
+    let pointee = types.pointer_element(base)
+    match pointee:
+        types.Type.ty_primitive:
+            return true
+        types.Type.ty_generic as g:
+            let g_bp = unsafe: read(g.payload)
+            if g_bp.args.len > 0:
+                return false
+        types.Type.ty_imported as im:
+            let im_bp = unsafe: read(im.payload)
+            if im_bp.args.len > 0:
+                return false
+        _:
+            pass
+    var type_name = ""
+    var module_name = ""
+    match pointee:
+        types.Type.ty_named as n:
+            let n_np = unsafe: read(n.payload)
+            type_name = n_np.name
+            module_name = n_np.module_name
+        types.Type.ty_imported as im:
+            let im_bp = unsafe: read(im.payload)
+            type_name = im_bp.name
+            module_name = im_bp.module_name
+        _:
+            return false
+    let key = method_key(type_name, "release")
+    if module_name.len == 0 or module_name.equal(ctx.module_name):
+        if ctx.method_sigs.contains(key):
+            return true
+    let imported = ctx.imported_modules else:
+        return false
+    unsafe:
+        var entries = read(imported).entries()
+        while entries.next():
+            let binding = read(entries.current().value)
+            if binding.method_sigs.contains(key):
+                return true
+    return false
+
+
+## Reject a direct manual release of an owned binding.  Automatic cleanup owns
+## locals and parameters; manual ownership escape must go through a raw pointer.
+function check_direct_own_release(
+    ctx: ref[Context],
+    scope: ref[sscope.Scope],
+    callee: ptr[ast.Expr],
+    args: span[ast.Argument]
+) -> void:
+    if args.len == 0:
+        return
+    unsafe:
+        match read(callee):
+            ast.Expr.expr_member_access as ma:
+                if ma.member_name != "release" and ma.member_name != "release_and_null":
+                    return
+                match read(ma.receiver):
+                    ast.Expr.expr_identifier as module_id:
+                        let module_ptr = ctx.import_aliases.get(module_id.name)
+                        if module_ptr == null or not read(module_ptr).equal("std.mem.heap"):
+                            return
+                        match own_release_argument_identifier(read(args.data + 0).arg_value):
+                            Option.some as name:
+                                let ty_ptr = scope_get(scope, name.value)
+                                if ty_ptr != null and own_type_has_auto_cleanup(ctx, read(ty_ptr)):
+                                    report(
+                                        ctx,
+                                        ma.line,
+                                        ma.column,
+                                        diag.manual_own_release_message(name.value)
+                                    )
+                            Option.none:
+                                pass
+                    _:
+                        pass
+            _:
+                pass
+
+
+## Record an owned value transferred into a raw-pointer slot.  Unlike a move,
+## the binding is not marked moved: both branches of an if/else may store the
+## same node into a raw container field.  The lowering still wraps each source
+## read in a temp-and-null expression, and the scope cleanup sees null.
+public function mark_own_transfer(ctx: ref[Context], scope: ref[sscope.Scope], source: ptr[ast.Expr]) -> void:
+    unsafe:
+        match read(source):
+            ast.Expr.expr_identifier as id:
+                let source_ty_ptr = scope_get(scope, id.name)
+                if source_ty_ptr != null and types.is_own_type(read(source_ty_ptr)):
+                    let key = strings.join_three(ctx.current_function_key, ":", id.name)
+                    ctx.own_transfer_names.set(key, true)
+            ast.Expr.expr_prefix_cast as pc:
+                mark_own_transfer(ctx, scope, pc.expression)
+            ast.Expr.expr_unsafe as u:
+                mark_own_transfer(ctx, scope, u.expression)
+            _:
+                pass
+
+
+
+## Mark ownership escapes for the heap/tracking APIs that consume the old
+## allocation before returning a new one or recording a manual free.
+function check_own_consuming_call(ctx: ref[Context], scope: ref[sscope.Scope], callee: ptr[ast.Expr], args: span[ast.Argument]) -> void:
+    unsafe:
+        match read(callee):
+            ast.Expr.expr_member_access as ma:
+                match read(ma.receiver):
+                    ast.Expr.expr_identifier as module_id:
+                        let module_ptr = ctx.import_aliases.get(module_id.name)
+                        if module_ptr == null:
+                            return
+                        let module_name = read(module_ptr)
+                        var arg_index: ptr_uint = 999
+                        if module_name.equal("std.mem.heap"):
+                            if ma.member_name == "resize" or ma.member_name == "must_resize":
+                                arg_index = 0
+                            else if ma.member_name == "release_bytes":
+                                arg_index = 0
+                        else if module_name.equal("std.mem.tracking") and (ma.member_name == "release_bytes" or ma.member_name == "release"):
+                            arg_index = 1
+                        if arg_index < args.len:
+                            mark_own_transfer(ctx, scope, read(args.data + arg_index).arg_value)
+                    _:
+                        pass
+            _:
+                pass
+
+
 ## Record an ownership transfer when an own binding is initialized, returned,
 ## assigned, or passed to an own parameter.  Own-to-raw-pointer coercions are
 ## borrows and do not move.
-function mark_own_move(scope: ref[sscope.Scope], source: ptr[ast.Expr], expected: types.Type) -> void:
+public function mark_own_move(ctx: ref[Context], scope: ref[sscope.Scope], source: ptr[ast.Expr], expected: types.Type) -> void:
     if not types.is_own_type(expected):
         return
     unsafe:
@@ -7041,6 +7236,7 @@ function mark_own_move(scope: ref[sscope.Scope], source: ptr[ast.Expr], expected
                 let source_ty_ptr = scope_get(scope, id.name)
                 if source_ty_ptr != null and types.is_own_type(read(source_ty_ptr)):
                     sscope.scope_set_moved(scope, id.name)
+                    ctx.own_move_exprs.set(reinterpret[ptr_uint](source), true)
             _:
                 pass
 
@@ -7412,7 +7608,13 @@ function infer_and_check_call(
         if i < expected.len:
             let hint_ptr = expected.get(i)
             if hint_ptr != null:
-                mark_own_move(scope, arg.arg_value, unsafe: read(hint_ptr))
+                let expected_ty = unsafe: read(hint_ptr)
+                mark_own_move(ctx, scope, arg.arg_value, expected_ty)
+                var arg_ty = types.Type.ty_error
+                if i < arg_types.len:
+                    arg_ty = unsafe: read(arg_types.data + i)
+                if types.is_raw_pointer(expected_ty) and types.is_own_type(arg_ty):
+                    mark_own_transfer(ctx, scope, arg.arg_value)
         match arg.arg_name:
             Option.some:
                 any_named = true
@@ -7423,6 +7625,8 @@ function infer_and_check_call(
     ctx.expected_type_hint = saved_hint
     let arg_span = arg_types.as_span()
 
+    check_direct_own_release(ctx, scope, callee, effective_args)
+    check_own_consuming_call(ctx, scope, callee, effective_args)
     check_str_construction_unsafe(ctx, scope, callee)
 
     match try_imported_call(ctx, scope, callee, effective_args, arg_span, any_named):
@@ -10094,6 +10298,9 @@ function check_construction(
                     ctx.expected_type_hint = field_ty
                     let vt = infer_expr(ctx, scope, arg.arg_value)
                     ctx.expected_type_hint = saved_hint
+                    mark_own_move(ctx, scope, arg.arg_value, field_ty)
+                    if types.is_raw_pointer(field_ty) and types.is_own_type(vt):
+                        mark_own_transfer(ctx, scope, arg.arg_value)
                     if incompatible_value_with_consts(ctx, field_ty, vt, arg.arg_value, ref_of(ctx.const_values)):
                         report(ctx, line, column, field_type_mismatch_message(struct_name, nm.value, field_ty, vt))
             _:

@@ -538,12 +538,16 @@ public function lower_plain_local_stmt(
                 else:
                     hoist_collected
                 lowering.record_or_emit_local_cleanups(ctx, output, local_cleanups.cleanups)
+                let owned = lowering.own_init_is_owned(ctx, loc.name, ty, init)
                 ctx.locals.push(lowering.LocalBinding(
                     name = loc.name,
                     c_name = c_name,
                     ty = ty,
-                    pointer = Option[bool].some(value = false)
+                    pointer = Option[bool].some(value = false),
+                    owned = owned
                 ))
+                if owned:
+                    lowering.register_own_cleanup(ctx, c_name, ty)
                 if format.cstr_backed_binding(ctx, ty, init, value_expr):
                     ctx.format_state.cstr_backed.set(c_name, true)
                 # A proc-containing local owns a reference: its release runs as a
@@ -701,6 +705,8 @@ function lower_assignment_stmt(ctx: ref[lowering.LoweringContext], output: ref[v
                     lowering.external_numeric_assignment_target(ctx, asg.target),
                 )
                 format.update_cstr_metadata_for_assignment_mt(ctx, asg.target, asg.value, value, asg.operator)
+                if asg.operator == "=":
+                    lowering.release_own_assignment_target(ctx, output, asg.target, asg.value)
                 # Native math compound assignment (`a += b`, `a *= 2.0`): the C
                 # aggregate structs have no operators, so expand component-wise
                 # and emit a plain assignment.

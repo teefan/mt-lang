@@ -1,6 +1,7 @@
 ## Expressions — the precedence-climbing expression parser and its
 ## specialization-target disambiguation.  Extracted from parser.mt.
 
+import std.mem.heap as heap
 import std.vec as vec
 
 import mtc.lexer.token_kinds as tk

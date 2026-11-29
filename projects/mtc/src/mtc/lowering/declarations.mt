@@ -95,6 +95,8 @@ public function lower_extending_block(
                 # pointer lives in the frame field and the C declarator (the
                 # host's `param_type` vs `field_type` split).
                 recv_opt = Option[types.Type].some(value = receiver_ty)
+            let saved_async_key = ctx.current_function_key
+            ctx.current_function_key = m.name
             async_cps.lower_async_fn(
                 ctx,
                 m.name,
@@ -107,6 +109,7 @@ public function lower_extending_block(
                 functions,
                 false
             )
+            ctx.current_function_key = saved_async_key
             mi += 1
             continue
         functions.push(lower_method(ctx, c_name, receiver_ty, m))
@@ -118,6 +121,7 @@ public function lower_extending_block(
 
 function lower_method(ctx: ref[lowering.LoweringContext], c_name: str, receiver_ty: types.Type, m: ast.Method) -> ir.Function:
     ctx.locals.clear()
+    ctx.pending_param_cleanups.clear()
     ctx.counters.temp = 0
     ctx.format_state.dest_name = ""
     ctx.format_state.counter.clear()
@@ -125,6 +129,8 @@ function lower_method(ctx: ref[lowering.LoweringContext], c_name: str, receiver_
     ctx.format_state.cstr_backed.clear()
     var saved_current_fn = ctx.current_function_linkage
     ctx.current_function_linkage = c_name
+    let saved_function_key = ctx.current_function_key
+    ctx.current_function_key = m.name
     let sig = type_helpers.find_fn_sig(ctx, m.name)
 
     var ir_params = vec.Vec[ir.Param].create()
@@ -168,8 +174,13 @@ function lower_method(ctx: ref[lowering.LoweringContext], c_name: str, receiver_
             name = p.name,
             c_name = c_pname,
             ty = param_ty,
-            pointer = Option[bool].some(value = is_ptr)
+            pointer = Option[bool].some(value = is_ptr),
+            owned = types.is_own_type(param_ty)
         ))
+        if not lowering.own_name_is_transferred(ctx, p.name):
+            let cleanup = lowering.own_cleanup_stmts(ctx, c_pname, param_ty)
+            if cleanup.len() > 0:
+                ctx.pending_param_cleanups.push(cleanup.as_span())
         pi += 1
 
     let ret_ty = type_helpers.resolve_return_type(ctx, sig, m.return_type)
@@ -178,6 +189,7 @@ function lower_method(ctx: ref[lowering.LoweringContext], c_name: str, receiver_
     let body_stmts = lowering.prepend_param_setup(ref_of(param_setup), lowering.lower_function_body(ctx, m.body))
     ctx.current_fn_return_type = saved_fn_ret
     ctx.current_function_linkage = saved_current_fn
+    ctx.current_function_key = saved_function_key
 
     return ir.Function(
         source_module = Option[str].none,
@@ -203,6 +215,7 @@ public function lower_function(
     public_export: bool
 ) -> ir.Function:
     ctx.locals.clear()
+    ctx.pending_param_cleanups.clear()
     ctx.counters.temp = 0
     ctx.format_state.dest_name = ""
     ctx.format_state.counter.clear()
@@ -210,6 +223,8 @@ public function lower_function(
     ctx.format_state.cstr_backed.clear()
     var saved_current_fn = ctx.current_function_linkage
     ctx.current_function_linkage = naming.qualified_c_name(ctx.module_name, name)
+    let saved_function_key = ctx.current_function_key
+    ctx.current_function_key = name
     let sig = type_helpers.find_fn_sig(ctx, name)
 
     var ir_params = vec.Vec[ir.Param].create()
@@ -233,8 +248,13 @@ public function lower_function(
             name = p.name,
             c_name = c_name,
             ty = param_ty,
-            pointer = Option[bool].some(value = f_ptr)
+            pointer = Option[bool].some(value = f_ptr),
+            owned = types.is_own_type(param_ty)
         ))
+        if not lowering.own_name_is_transferred(ctx, p.name):
+            let cleanup = lowering.own_cleanup_stmts(ctx, c_name, param_ty)
+            if cleanup.len() > 0:
+                ctx.pending_param_cleanups.push(cleanup.as_span())
         pi += 1
 
     var ret_ty = type_helpers.resolve_return_type(ctx, sig, return_type)
@@ -247,6 +267,7 @@ public function lower_function(
     ctx.current_fn_return_type = saved_fn_ret
     ctx.inside_async = false
     ctx.current_function_linkage = saved_current_fn
+    ctx.current_function_key = saved_function_key
 
     return ir.Function(
         source_module = Option[str].none,
@@ -277,6 +298,7 @@ public function lower_specialized_method(
 ) -> ir.Function:
     let m = gm.method
     ctx.locals.clear()
+    ctx.pending_param_cleanups.clear()
     ctx.counters.temp = 0
     ctx.format_state.dest_name = ""
     ctx.format_state.counter.clear()
@@ -284,6 +306,8 @@ public function lower_specialized_method(
     ctx.format_state.cstr_backed.clear()
     var saved_current_fn = ctx.current_function_linkage
     ctx.current_function_linkage = method_c
+    let saved_function_key = ctx.current_function_key
+    ctx.current_function_key = m.name
     # Nested instances are analyzer-created only when the body was validated
     # (see `lower_specialized_function`).
     var saved_pre_instantiated = ctx.pre_instantiated_context
@@ -357,8 +381,13 @@ public function lower_specialized_method(
             name = p.name,
             c_name = c_pname,
             ty = p_ty,
-            pointer = Option[bool].some(value = is_ptr)
+            pointer = Option[bool].some(value = is_ptr),
+            owned = types.is_own_type(p_ty)
         ))
+        if not lowering.own_name_is_transferred(ctx, p.name):
+            let cleanup = lowering.own_cleanup_stmts(ctx, c_pname, p_ty)
+            if cleanup.len() > 0:
+                ctx.pending_param_cleanups.push(cleanup.as_span())
         pi += 1
 
     var ret_ty = ctx.void_ty
@@ -379,6 +408,7 @@ public function lower_specialized_method(
     ctx.current_fn_return_type = saved_fn_ret
     ctx.type_substitution = saved_sub
     ctx.current_function_linkage = saved_current_fn
+    ctx.current_function_key = saved_function_key
     ctx.pre_instantiated_context = saved_pre_instantiated
 
     return ir.Function(

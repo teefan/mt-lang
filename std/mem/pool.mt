@@ -60,7 +60,6 @@ public function create_aligned(slot_size_bytes: ptr_uint, slot_count: ptr_uint, 
         fatal(c"pool.create occupancy out of memory")
 
     let next_free = heap.alloc[ptr_uint](slot_count) else:
-        heap.release(occupancy)
         heap.release_bytes(memory)
         fatal(c"pool.create free list out of memory")
 

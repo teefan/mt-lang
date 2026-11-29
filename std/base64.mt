@@ -130,7 +130,6 @@ public function decode(text_value: str) -> Result[bytes.Bytes, Error]:
         let c0 = text_value.byte_at(index)
         index += 1
         let raw0_opt = lookup(c0) else:
-            heap.release(output)
             return Result[bytes.Bytes, Error].failure(error = error_message("base64: invalid character"))
         let raw0 = raw0_opt
 
@@ -139,7 +138,6 @@ public function decode(text_value: str) -> Result[bytes.Bytes, Error]:
             let c1 = text_value.byte_at(index)
             index += 1
             let raw1_opt = lookup(c1) else:
-                heap.release(output)
                 return Result[bytes.Bytes, Error].failure(error = error_message("base64: invalid character"))
             raw1 = raw1_opt
 
@@ -148,7 +146,6 @@ public function decode(text_value: str) -> Result[bytes.Bytes, Error]:
             let c2 = text_value.byte_at(index)
             index += 1
             let raw2_opt = lookup(c2) else:
-                heap.release(output)
                 return Result[bytes.Bytes, Error].failure(error = error_message("base64: invalid character"))
             raw2 = raw2_opt
 
@@ -157,7 +154,6 @@ public function decode(text_value: str) -> Result[bytes.Bytes, Error]:
             let c3 = text_value.byte_at(index)
             index += 1
             let raw3_opt = lookup(c3) else:
-                heap.release(output)
                 return Result[bytes.Bytes, Error].failure(error = error_message("base64: invalid character"))
             raw3 = raw3_opt
 

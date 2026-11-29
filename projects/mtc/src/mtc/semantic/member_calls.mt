@@ -24,6 +24,12 @@ public function check_member_call(
     line: ptr_uint,
     column: ptr_uint
 ) -> types.Type:
+    match variant_receiver_name(ctx, scope, receiver, method_name):
+        Option.some as variant_name:
+            mark_variant_arm_moves(ctx, scope, variant_name.value, method_name, args, arg_types)
+        Option.none:
+            pass
+
     match imported_static_member(ctx, scope, receiver, method_name, line, column):
         Option.some as imported_static:
             return imported_static.value
@@ -33,6 +39,7 @@ public function check_member_call(
     match static_type_receiver(ctx, scope, receiver):
         Option.some as tn:
             analyzer.check_static_member(ctx, tn.value, method_name, line, column)
+            mark_variant_arm_moves(ctx, scope, tn.value, method_name, args, arg_types)
             return types.named_type(name = tn.value, module_name = ctx.module_name, linkage_name = Option[str].none)
         Option.none:
             pass
@@ -159,6 +166,68 @@ public function check_member_call(
         Option.none:
             pass
     return check_typed_method_call(ctx, member_recv, method_name, args, arg_types, any_named, line, column)
+
+## The variant type named by an unshadowed receiver if `arm_name` is one of its
+## payload arms.  Covers prelude Result/Option and local variants.
+function variant_receiver_name(
+    ctx: ref[analyzer.Context],
+    scope: ref[sscope.Scope],
+    receiver: ptr[ast.Expr],
+    arm_name: str
+) -> Option[str]:
+    unsafe:
+        match read(receiver):
+            ast.Expr.expr_identifier as id:
+                if analyzer.scope_get(scope, id.name) != null:
+                    return Option[str].none
+                let key = analyzer.payload_struct_key(id.name, arm_name)
+                if ctx.arm_payload_field_types.contains(key):
+                    return Option[str].some(value = id.name)
+            ast.Expr.expr_specialization as spec:
+                match read(spec.callee):
+                    ast.Expr.expr_identifier as id:
+                        if analyzer.scope_get(scope, id.name) == null:
+                            let key = analyzer.payload_struct_key(id.name, arm_name)
+                            if ctx.arm_payload_field_types.contains(key):
+                                return Option[str].some(value = id.name)
+                    _:
+                        pass
+            _:
+                pass
+    return Option[str].none
+
+
+## An own value stored in a variant arm's payload transfers ownership to the
+## resulting variant value, exactly like a struct construction field.
+function mark_variant_arm_moves(
+    ctx: ref[analyzer.Context],
+    scope: ref[sscope.Scope],
+    variant_name: str,
+    arm_name: str,
+    args: span[ast.Argument],
+    arg_types: span[types.Type]
+) -> void:
+    let key = analyzer.payload_struct_key(variant_name, arm_name)
+    let fields_ptr = ctx.arm_payload_field_types.get(key) else:
+        return
+    let fields = unsafe: read(fields_ptr)
+    var i: ptr_uint = 0
+    while i < args.len:
+        let arg = unsafe: read(args.data + i)
+        match arg.arg_name:
+            Option.some as name:
+                if i < arg_types.len and types.is_own_type(unsafe: read(arg_types.data + i)):
+                    analyzer.mark_own_transfer(ctx, scope, arg.arg_value)
+                var fi: ptr_uint = 0
+                while fi < fields.len:
+                    let field = unsafe: read(fields.data + fi)
+                    if field.name == name.value:
+                        break
+                    fi += 1
+            Option.none:
+                pass
+        i += 1
+
 
 ## Resolve and check a method call against a known receiver type (local or
 ## imported): argument-check the signature and flow its return type, or fall back

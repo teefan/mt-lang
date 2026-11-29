@@ -1348,7 +1348,7 @@ let q = quat(x = 0.0, y = 0.0, z = 0.0, w = 1.0)</code></pre>
       <tr><th>Constructor</th><th>Description</th></tr>
       <tr><td><code>ptr[T]</code></td><td>Raw writable pointer</td></tr>
       <tr><td><code>const_ptr[T]</code></td><td>Raw read-only pointer</td></tr>
-      <tr><td><code>own[T]</code></td><td>Owning heap pointer — auto-dereferences like <code>ref</code> but storable, returnable, nullable, and move-only. Created via <code>heap.must_alloc[T](count)</code>; initialization, assignment, return, and own parameters transfer, while pointer borrows do not. Compiles to <code>T*</code>.</td></tr>
+      <tr><td><code>own[T]</code></td><td>Owning heap pointer — auto-dereferences like <code>ref</code> but storable, returnable, nullable, and move-only. Created via <code>heap.must_alloc[T](count)</code>; initialization, assignment, return, and own parameters transfer, while pointer borrows do not. Plain own locals and own parameters auto-release when the pointee is primitive or has a concrete <code>release()</code> hook; moves null the source, own fields remain container-owned, and plain structs without a hook stay manual. Compiles to <code>T*</code>.</td></tr>
       <tr><td><code>ref[T]</code></td><td>Safe non-null writable alias</td></tr>
       <tr><td><code>span[T]</code></td><td>Pointer + length view (<code>{ data, len }</code>)</td></tr>
       <tr><td><code>array[T, N]</code></td><td>Fixed-size array</td></tr>
@@ -2492,7 +2492,7 @@ ignore:
       <tr><td><code>prefer-inline-if</code></td><td>hint</td><td>&mdash;</td><td>Block-form <code>if</code>/<code>else</code> with single-statement branches can be written inline</td></tr>
       <tr><td><code>prefer-inline-methods</code></td><td>hint</td><td>yes</td><td>Methods on a struct can be written inline inside the struct declaration</td></tr>
       <tr><td><code>prefer-is-variant</code></td><td>hint</td><td>&mdash;</td><td>A match that maps one variant arm to a boolean can be <code>expr is Arm</code></td></tr>
-      <tr><td><code>prefer-own-ptr</code></td><td>hint</td><td>&mdash;</td><td>Pointer binding used only inside <code>unsafe</code> could be <code>own[T]</code> for auto-deref</td></tr>
+      <tr><td><code>prefer-own-ptr</code></td><td>hint</td><td>&mdash;</td><td>Pointer binding used only inside <code>unsafe</code> could be <code>own[T]</code> for auto-deref and scope release</td></tr>
       <tr><td><code>prefer-or-pattern</code></td><td>hint</td><td>&mdash;</td><td>Adjacent match arms with identical bodies can merge with <code>|</code></td></tr>
       <tr><td><code>prefer-struct-with</code></td><td>hint</td><td>&mdash;</td><td>Field copies from another value can use <code>.with(...)</code></td></tr>
       <tr><td><code>prefer-try</code></td><td>hint</td><td>&mdash;</td><td>A match that only propagates the failure branch can use <code>try expr</code></td></tr>

@@ -148,6 +148,10 @@ public struct LocalBinding:
     # leaves unset (frame_builder.rb's `async_resume_env_for`).
     pointer: Option[bool]
     projection: BindingProjection
+    ## True when this binding owns its own allocation and gets automatic
+    ## scope-exit cleanup.  Field reads and unsafe raw-pointer escapes are not
+    ## owned locals.
+    owned: bool
 
 ## One lexical block's pending `defer` cleanups, in the order they were
 ## encountered.  Each `cleanups` entry is one already-lowered defer's statement
@@ -389,6 +393,9 @@ public struct LoweringContext:
     # the driver's wave ordering uses to place instances exactly when the host's
     # `lower_functions` fixpoint does.  Empty outside a function body.
     current_function_linkage: str
+    ## Semantic function key for ownership-transfer lookups.  Mirrors the key
+    ## the analyzer stores in `Analysis.own_transfer_names`.
+    current_function_key: str
     # Whether the body currently being lowered is analyzer-instantiated source.
     # A specialization created in this context is pre-instantiated too (the
     # host's analyzer recursively analyzes generic instance bodies); synthesized
@@ -580,6 +587,12 @@ public struct LoweringContext:
     # nullable over an opaque base (`FILE?`) lowers to a nullable C pointer
     # rather than an invalid value-optional struct over an incomplete C type.
     opaque_keys: map_mod.Map[str, bool]
+    ## Suppress the own-move read-and-null wrapper while lowering an expression
+    ## only to discover its type.  A speculative pass must not consume a value.
+    suppress_own_move_wrapper: bool
+    ## Cleanup spans for owned parameters, recorded by the function declaration
+    ## lowering before the body opens its defer stack.
+    pending_param_cleanups: vec.Vec[span[ir.Stmt]]
 
 ## Per-event runtime linkage information.  Each declared `event Name[N]`
 ## produces one of these; it drives the synthetic slot struct, event struct,
@@ -1404,9 +1417,233 @@ public function append_cleanup_stmts(output: ref[vec.Vec[ir.Stmt]], cleanups: ve
 ## pass takes the same inline forms a lazily-evaluated region uses.
 function speculative_expr_type(ctx: ref[LoweringContext], ep: ptr[ast.Expr]) -> types.Type:
     let saved = suspend_stmt_setup(ctx)
+    let saved_suppress = ctx.suppress_own_move_wrapper
+    ctx.suppress_own_move_wrapper = true
     let ty = ir_expr_type(lower_expr(ctx, ep))
+    ctx.suppress_own_move_wrapper = saved_suppress
     resume_stmt_setup(ctx, saved)
     return ty
+
+
+## True when the module imports `target` under any alias.
+function imports_module(ctx: ref[LoweringContext], target: str) -> bool:
+    var values = ctx.analysis.imports.values()
+    while true:
+        let value_ptr = values.next() else:
+            return false
+        if unsafe: read(value_ptr).equal(target):
+            return true
+
+
+## The pointee type of an own value, after unwrapping nullability.
+function own_pointee_type(ty: types.Type) -> types.Type:
+    var base = ty
+    if types.is_nullable_type(base):
+        base = types.unwrap_nullable(base)
+    return types.pointer_element(base)
+
+
+## Generic pointees need a monomorphized release specialization; the lowering
+## resolver currently returns the unspecialized C name, so skip the hook and
+## free the own allocation only.  Concrete std types (String, Bytes, Arena, …)
+## still get their release hook.
+## Automatic cleanup is safe for primitives and for concrete pointees with an
+## explicit release() hook.  Parser/IR AST nodes and other plain structs keep
+## their existing manual lifetimes; their pointers are often stored in raw AST
+## fields and are not self-owned values.
+function own_cleanup_allowed(ctx: ref[LoweringContext], pointee: types.Type) -> bool:
+    match pointee:
+        types.Type.ty_primitive:
+            return true
+        _:
+            pass
+    if own_pointee_has_generic_args(pointee):
+        return false
+    match resolve_method_info(ctx, pointee, "release"):
+        Option.some:
+            return true
+        Option.none:
+            return false
+
+
+function own_pointee_has_generic_args(pointee: types.Type) -> bool:
+    match pointee:
+        types.Type.ty_generic as g:
+            let g_bp = unsafe: read(g.payload)
+            return g_bp.args.len > 0
+        types.Type.ty_imported as im:
+            let im_bp = unsafe: read(im.payload)
+            return im_bp.args.len > 0
+        _:
+            return false
+
+
+## Build automatic cleanup statements for an owned binding:
+##
+##     if value != NULL:
+##         T.release(value)       # when T has a no-arg release()
+##         heap.release_bytes(value)
+##
+## The hook cleans the pointee's internal resources; the heap runtime frees the
+## own allocation itself (region-aware).
+public function own_cleanup_stmts(
+    ctx: ref[LoweringContext],
+    c_name: str,
+    ty: types.Type
+) -> vec.Vec[ir.Stmt]:
+    var cleanup = vec.Vec[ir.Stmt].create()
+    if not types.is_own_type(ty):
+        return cleanup
+    let pointee = own_pointee_type(ty)
+    if not own_cleanup_allowed(ctx, pointee):
+        return cleanup
+    if not imports_module(ctx, "std.mem.heap"):
+        fail_lowering_cstr(ctx, c"automatic own release requires import std.mem.heap")
+        return cleanup
+    let recv = alloc_expr(ir.Expr.expr_name(
+        name = c_name,
+        ty = ty,
+        pointer = Option[bool].some(value = false)
+    ))
+    var body = vec.Vec[ir.Stmt].create()
+    match resolve_method_info(ctx, pointee, "release"):
+        Option.some as mi:
+            if (
+                not own_pointee_has_generic_args(pointee)
+                and mi.value.method_kind != ast.MethodKind.mk_static
+                and not mi.value.is_async
+                and mi.value.params.len == 0
+            ):
+                match build_receiver_arg(ctx, recv, mi.value.method_kind, mi.value.is_async):
+                    Option.some as receiver_arg:
+                        body.push(ir.Stmt.stmt_expression(
+                            expression = alloc_expr(ir.Expr.expr_call(
+                                callee = mi.value.c_name,
+                                arguments = single_expr_span(receiver_arg.value),
+                                ty = ctx.void_ty
+                            )),
+                            line = 0,
+                            source_path = ""
+                        ))
+                    Option.none:
+                        pass
+        Option.none:
+            pass
+    var free_args = vec.Vec[ir.Expr].create()
+    unsafe:
+        free_args.push(read(alloc_expr(ir.Expr.expr_cast(
+            target_type = ctx.ptr_void_ty,
+            expression = recv,
+            ty = ctx.ptr_void_ty
+        ))))
+    body.push(ir.Stmt.stmt_expression(
+        expression = alloc_expr(ir.Expr.expr_call(
+            callee = "std_mem_heap_release_bytes",
+            arguments = free_args.as_span(),
+            ty = ctx.void_ty
+        )),
+        line = 0,
+        source_path = ""
+    ))
+    cleanup.push(ir.Stmt.stmt_if(
+        condition = alloc_expr(ir.Expr.expr_binary(
+            operator = "!=",
+            left = recv,
+            right = alloc_expr(ir.Expr.expr_null_literal(ty = ty)),
+            ty = ctx.bool_ty
+        )),
+        then_body = body.as_span(),
+        else_body = Option[span[ir.Stmt]].none
+    ))
+    return cleanup
+
+
+## Register cleanup for an owned binding at its declaration.
+public function register_own_cleanup(
+    ctx: ref[LoweringContext],
+    c_name: str,
+    ty: types.Type
+) -> void:
+    let cleanup = own_cleanup_stmts(ctx, c_name, ty)
+    if cleanup.len() > 0:
+        record_defer(ctx, cleanup.as_span())
+
+
+## Release the previous value of an owned assignment target before overwriting
+## it.  The target's own scope cleanup stays registered for the new value.
+public function release_own_assignment_target(
+    ctx: ref[LoweringContext],
+    output: ref[vec.Vec[ir.Stmt]],
+    target_ast: ptr[ast.Expr],
+    value_ast: ptr[ast.Expr]
+) -> void:
+    unsafe:
+        match read(target_ast):
+            ast.Expr.expr_identifier as target_id:
+                match type_helpers.find_local_binding(ctx, target_id.name):
+                    Option.some as binding:
+                        if not binding.value.owned:
+                            return
+                        match binding.value.projection:
+                            BindingProjection.plain:
+                                pass
+                            _:
+                                return
+                        match read(value_ast):
+                            ast.Expr.expr_identifier as value_id:
+                                if value_id.name == target_id.name:
+                                    return
+                            _:
+                                pass
+                        let cleanup = own_cleanup_stmts(ctx, binding.value.c_name, binding.value.ty)
+                        var i: ptr_uint = 0
+                        while i < cleanup.len():
+                            let stmt = cleanup.get(i) else:
+                                break
+                            output.push(unsafe: read(stmt))
+                            i += 1
+                    Option.none:
+                        pass
+            _:
+                pass
+
+
+## True when a plain local initializer transfers a provably owned allocation.
+## Field reads, indexes, and unsafe casts are borrows/manual escapes.
+public function own_name_is_transferred(ctx: ref[LoweringContext], name: str) -> bool:
+    let key = strings.join_three(ctx.current_function_key, ":", name)
+    return ctx.analysis.own_transfer_names.contains(key)
+
+
+public function own_init_is_owned(
+    ctx: ref[LoweringContext],
+    name: str,
+    ty: types.Type,
+    init: ptr[ast.Expr]?
+) -> bool:
+    if not types.is_own_type(ty):
+        return false
+    if own_name_is_transferred(ctx, name):
+        return false
+    let ep = init else:
+        return true
+    unsafe:
+        match read(ep):
+            ast.Expr.expr_call:
+                return true
+            ast.Expr.expr_specialization:
+                return true
+            ast.Expr.expr_identifier as id:
+                match type_helpers.find_local_binding(ctx, id.name):
+                    Option.some as binding:
+                        return binding.value.owned
+                    Option.none:
+                        return false
+            ast.Expr.expr_null_literal:
+                return true
+            _:
+                return false
+
 
 
 ## A one-statement span, for recording a hoisted cleanup as a defer group.
@@ -1588,12 +1825,26 @@ function async_body_always_terminates(body_ptr: ptr[ast.Stmt]?) -> bool:
 public function lower_function_body(ctx: ref[LoweringContext], body_ptr: ptr[ast.Stmt]?) -> span[ir.Stmt]:
     let saved = ctx.defer_stack
     let saved_flow = ctx.flow_scopes
+    let saved_param_cleanups = ctx.pending_param_cleanups
     ctx.defer_stack = vec.Vec[DeferGroup].create()
     ctx.flow_scopes = vec.Vec[map_mod.Map[str, types.Type]].create()
-    let result = lower_block(ctx, body_ptr)
+    push_defer_scope(ctx)
+    var pi: ptr_uint = 0
+    while pi < saved_param_cleanups.len():
+        let cleanup = saved_param_cleanups.get(pi) else:
+            break
+        record_defer(ctx, unsafe: read(cleanup))
+        pi += 1
+    ctx.pending_param_cleanups = vec.Vec[span[ir.Stmt]].create()
+    var result = vec.Vec[ir.Stmt].create()
+    append_span_stmts(ref_of(result), lower_block(ctx, body_ptr))
+    if not stmts_terminate(result.as_span()):
+        flush_top_defers(ctx, ref_of(result))
+    pop_defer_scope(ctx)
     ctx.defer_stack = saved
     ctx.flow_scopes = saved_flow
-    return result
+    ctx.pending_param_cleanups = saved_param_cleanups
+    return result.as_span()
 
 
 struct StmtLocation:
@@ -11732,7 +11983,67 @@ public function single_ty_span(t: types.Type) -> span[types.Type]:
 ## expressions module; keeping a lowering wrapper preserves the existing call
 ## surface across the expression and statement modules.
 public function lower_expr(ctx: ref[LoweringContext], ep: ptr[ast.Expr]) -> ptr[ir.Expr]:
-    return expr_mod.lower_expr(ctx, ep)
+    let lowered = expr_mod.lower_expr(ctx, ep)
+    if ctx.suppress_own_move_wrapper:
+        return lowered
+    let key = unsafe: reinterpret[ptr_uint](ep)
+    if not ctx.analysis.own_move_exprs.contains(key):
+        return lowered
+    unsafe:
+        match read(ep):
+            ast.Expr.expr_identifier as id:
+                match type_helpers.find_local_binding(ctx, id.name):
+                    Option.some as binding:
+                        match binding.value.projection:
+                            BindingProjection.plain:
+                                return wrap_own_move_read(ctx, binding.value, lowered)
+                            _:
+                                pass
+                    Option.none:
+                        pass
+            _:
+                pass
+    return lowered
+
+
+## Lower a moved own read as `({ T tmp = source; source = NULL; tmp; })`.
+## The scope cleanup checks for NULL, so the moved source cannot be freed twice.
+function wrap_own_move_read(
+    ctx: ref[LoweringContext],
+    binding: LocalBinding,
+    lowered: ptr[ir.Expr]
+) -> ptr[ir.Expr]:
+    let temp = fresh_c_temp_name(ctx, "own_move")
+    let temp_c = utils.c_local_name(temp)
+    let temp_ty = ir_expr_type(lowered)
+    let temp_ref = alloc_expr(ir.Expr.expr_name(
+        name = temp_c,
+        ty = temp_ty,
+        pointer = Option[bool].some(value = false)
+    ))
+    var setup = vec.Vec[ir.Stmt].create()
+    setup.push(ir.Stmt.stmt_local(
+        name = temp,
+        linkage_name = temp_c,
+        ty = temp_ty,
+        value = lowered,
+        line = 0,
+        source_path = ""
+    ))
+    setup.push(ir.Stmt.stmt_assignment(
+        target = alloc_expr(ir.Expr.expr_name(
+            name = binding.c_name,
+            ty = binding.ty,
+            pointer = binding.pointer
+        )),
+        operator = "=",
+        value = alloc_expr(ir.Expr.expr_null_literal(ty = binding.ty))
+    ))
+    return alloc_expr(ir.Expr.expr_stmt_expr(
+        setup = setup.as_span(),
+        result = temp_ref,
+        ty = temp_ty
+    ))
 
 ## Call lowering now lives in the extracted calls module; preserve the public
 ## lowering entry point used by expression and control-flow modules.
