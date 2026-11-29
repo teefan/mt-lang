@@ -663,3 +663,10 @@ compile-time surface is one branch form smaller.
 `when` is now the only compile-time branch form. `inline if` was migrated to
 `when` with `true`/`false` arms across std, examples, stress fixtures, and
 parser tests. Inline loops remain.
+
+### Session 236 — own binding cleanup
+
+Destructured own elements (including `_` discards) and fresh match-expression
+locals now get automatic scope cleanup. Provenance stays conservative: only
+fresh calls/specializations/null and fresh aggregate literals own their
+elements; borrowed identifiers, member reads, and casts remain manual.

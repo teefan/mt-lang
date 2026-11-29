@@ -1691,6 +1691,26 @@ public function own_name_is_transferred(ctx: ref[LoweringContext], name: str) ->
     return ctx.analysis.own_transfer_names.contains(key)
 
 
+## True when an expression produces a fresh owned allocation (or null) whose
+## ownership can be transferred to a new binding.  Identifier moves are handled
+## by `own_init_is_owned`; this helper deliberately excludes them so match arms
+## and destructured tuple elements cannot introduce a second cleanup for a
+## source binding the analyzer has not marked moved.
+public function own_expr_is_fresh_owned(ep: ptr[ast.Expr]) -> bool:
+    unsafe:
+        match read(ep):
+            ast.Expr.expr_call:
+                return true
+            ast.Expr.expr_specialization:
+                return true
+            ast.Expr.expr_null_literal:
+                return true
+            ast.Expr.expr_unsafe as u:
+                return own_expr_is_fresh_owned(u.expression)
+            _:
+                return false
+
+
 public function own_init_is_owned(
     ctx: ref[LoweringContext],
     name: str,

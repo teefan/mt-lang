@@ -421,6 +421,21 @@ function infer_match_arm_type(ctx: ref[lowering.LoweringContext], arms: span[ast
     return types.Type.ty_error
 
 
+## A match-expression local owns its result only when every arm produces a
+## fresh owned allocation (or null).  Borrowed identifiers and casts stay
+## manual so no second cleanup is registered for a source binding.
+function match_arms_are_fresh_owned(arms: span[ast.MatchExprArm]) -> bool:
+    if arms.len == 0:
+        return false
+    var i: ptr_uint = 0
+    while i < arms.len:
+        let arm = unsafe: read(arms.data + i)
+        if not lowering.own_expr_is_fresh_owned(arm.value):
+            return false
+        i += 1
+    return true
+
+
 public function lower_match_expression_local(
     ctx: ref[lowering.LoweringContext],
     output: ref[vec.Vec[ir.Stmt]],
@@ -475,12 +490,16 @@ public function lower_match_expression_local(
         source_path = ctx.analysis.source_path
     ))
 
+    let owned = types.is_own_type(ty) and match_arms_are_fresh_owned(arms)
     ctx.locals.push(lowering.LocalBinding(
         name = name,
         c_name = c_name,
         ty = ty,
-        pointer = Option[bool].some(value = false)
+        pointer = Option[bool].some(value = false),
+        owned = owned
     ))
+    if owned:
+        lowering.register_own_cleanup(ctx, c_name, ty)
 
 
 ## Lower a match expression so each arm assigns its value to `result_ref`, using

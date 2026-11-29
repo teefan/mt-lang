@@ -1591,6 +1591,21 @@ public function lower_guard_local(
     ))
 
 
+## Whether a destructured element is a fresh owned value that the new binding
+## may release.  A tuple/array literal is inspected element-wise; a fresh
+## aggregate call owns all of its own-typed members.  Borrowed identifiers and
+## manual casts stay non-owning.
+function destructure_element_is_fresh_owned(value: ptr[ast.Expr], index: ptr_uint) -> bool:
+    unsafe:
+        match read(value):
+            ast.Expr.expr_expression_list as el:
+                if index < el.elements.len:
+                    return lowering.own_expr_is_fresh_owned(el.elements.data + index)
+                return false
+            _:
+                return lowering.own_expr_is_fresh_owned(value)
+
+
 public function lower_destructure(
     ctx: ref[lowering.LoweringContext],
     output: ref[vec.Vec[ir.Stmt]],
@@ -1617,12 +1632,6 @@ public function lower_destructure(
         var binding: str
         unsafe:
             binding = read(bindings.data + i)
-        # `_` discards bind nothing — skip them (emitting a local for each would
-        # collide, and there is no name to reference).  Mirrors Ruby's
-        # `next if name == "_"`.
-        if binding == "_":
-            i += 1
-            continue
         var member_name: str
         var member_ty: types.Type
         match type_name:
@@ -1655,6 +1664,24 @@ public function lower_destructure(
             pointer = Option[bool].some(value = false)
         ))
         let member = lowering.alloc_expr(ir.Expr.expr_member(receiver = receiver, member = member_name, ty = member_ty))
+        let owned = types.is_own_type(member_ty) and destructure_element_is_fresh_owned(val, i)
+        # `_` binds nothing, but a fresh owned element still needs a hidden
+        # cleanup local; otherwise destructuring a tuple of own values leaks
+        # every discarded member.
+        if binding == "_":
+            if owned:
+                let discard_c = lowering.fresh_c_temp_name(ctx, "destructure_discard")
+                output.push(ir.Stmt.stmt_local(
+                    name = "_",
+                    linkage_name = discard_c,
+                    ty = member_ty,
+                    value = member,
+                    line = 0,
+                    source_path = ""
+                ))
+                lowering.register_own_cleanup(ctx, discard_c, member_ty)
+            i += 1
+            continue
         let binding_c = utils.c_local_name(binding)
         output.push(ir.Stmt.stmt_local(
             name = binding,
@@ -1668,6 +1695,9 @@ public function lower_destructure(
             name = binding,
             c_name = binding_c,
             ty = member_ty,
-            pointer = Option[bool].some(value = false)
+            pointer = Option[bool].some(value = false),
+            owned = owned
         ))
+        if owned:
+            lowering.register_own_cleanup(ctx, binding_c, member_ty)
         i += 1

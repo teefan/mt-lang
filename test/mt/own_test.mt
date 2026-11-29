@@ -60,6 +60,35 @@ function assign_drop_old() -> void:
         read(value).value = 6
 
 
+function destructure_drop_twice() -> void:
+    let (a, b) = (make_drop(), make_drop())
+    unsafe:
+        read(a).value = 10
+        read(b).value = 11
+
+
+function match_drop_once() -> void:
+    let value = match 1:
+        1: make_drop()
+        _: make_drop()
+    unsafe:
+        read(value).value = 12
+
+
+function destructure_discard_drop_once() -> void:
+    let (kept, _) = (make_drop(), make_drop())
+    unsafe:
+        read(kept).value = 13
+
+
+function destructure_move_once() -> void:
+    let (a, b) = (make_drop(), make_drop())
+    let c = a
+    unsafe:
+        read(c).value = 14
+        read(b).value = 15
+
+
 function guard_drop_once() -> void:
     let value = heap.alloc[DropCounter](1) else:
         return
@@ -117,6 +146,34 @@ function test_own_return_transfer_releases_once() -> void:
 function test_own_assignment_releases_old_and_new() -> void:
     drop_count = 0
     assign_drop_old()
+    expect_eq(drop_count, 2)
+
+
+@[test]
+function test_own_destructure_releases_each_binding() -> void:
+    drop_count = 0
+    destructure_drop_twice()
+    expect_eq(drop_count, 2)
+
+
+@[test]
+function test_own_match_expression_releases_once() -> void:
+    drop_count = 0
+    match_drop_once()
+    expect_eq(drop_count, 1)
+
+
+@[test]
+function test_own_destructure_discard_releases_once() -> void:
+    drop_count = 0
+    destructure_discard_drop_once()
+    expect_eq(drop_count, 2)
+
+
+@[test]
+function test_own_destructure_move_releases_once() -> void:
+    drop_count = 0
+    destructure_move_once()
     expect_eq(drop_count, 2)
 
 
