@@ -73,6 +73,15 @@ public function propagation_error_type_message(expected: types.Type, got: types.
     return buf.as_str()
 
 
+## An `own` binding was moved and then used again.
+public function moved_value_message(name: str) -> str:
+    var buf = string.String.create()
+    buf.append("use of moved value ")
+    buf.append(name)
+    buf.append("; own values are move-only")
+    return buf.as_str()
+
+
 ## The host's `validate_read_call_arguments!`.
 public function read_arity_message(got: ptr_uint) -> str:
     var buf = string.String.create()

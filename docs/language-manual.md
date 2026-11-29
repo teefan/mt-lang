@@ -1145,7 +1145,8 @@ let q = quat(x = 0.0, y = 0.0, z = 0.0, w = 1.0)
   - owning heap pointer: like `ptr[T]` but auto-dereferences (no `unsafe: read()` needed for field/method access)
   - nullable: `own[T]?` lowers to a nullable `T*`; `null` is the absent value
   - storable in struct/variant fields and returnable from functions — unlike `ref[T]`, `own[T]` has no non-owning restriction
-  - created via `heap.must_alloc[T](count)` (returns `own[T]`) or `heap.alloc[T](count)` (returns `own[T]?`); freed via `heap.release(ptr)`
+  - move-only: initialization, assignment, return, and passing to another `own` parameter transfer the value; using a moved binding is an error. Borrowing through `ptr[T]`/`const_ptr[T]` does not move it.
+  - created via `heap.must_alloc[T](count)` (returns `own[T]`) or `heap.alloc[T](count)` (returns `own[T]?`); freed via `heap.release(ptr)`. Automatic scope release is not implemented yet; release explicitly.
   - compiles to plain `T*` in C, with auto-deref handled at the language level
 - `ref[T]`
   - receiver-modifier type: passes a stored value by reference, allowing methods to mutate the underlying storage

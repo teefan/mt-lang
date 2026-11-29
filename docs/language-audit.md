@@ -39,7 +39,7 @@ examples:              313 .mt files
   SDL3 examples:        34
   Box2D examples:       30
   Box3D examples:       14
-test/mt:               109 test files
+test/mt:               112 test files
 projects/mtc/test:      23 test files
 conformance:            26 cases
 ```
@@ -537,7 +537,7 @@ wrapper kind and the `Result` error type. New compile-fail fixtures:
 - `test/mt/diagnostics/propagate_incompatible_return.mt`
 - `test/mt/diagnostics/propagate_error_mismatch.mt`
 
-The `mtc test test/mt` suite now reports **109 test files, 0 failed**.
+The `mtc test test/mt` suite now reports **112 test files, 0 failed** (including the move-only regression).
 
 ### O22. `?` inside `defer` was accepted despite the documented restriction
 
@@ -615,3 +615,14 @@ The self-host, standard library, and example corpus support that conclusion.
 It is **not “all features”** in the absolute sense, and it is **not free of
 confusing syntax**. Its core is strong; its next round should be subtraction
 and lifetime completion, not more surface area.
+
+## Post-audit implementation
+
+### Session 223 — move-only `own[T]`
+
+The first ownership slice landed: direct `own[T]` locals/parameters/returns and
+`own` call arguments are move-only, and using a moved binding is a semantic
+error. Borrowing through `ptr[T]`/`const_ptr[T]` remains legal. Automatic scope
+release and user-defined drop hooks are still pending; `heap.release` remains
+explicit. Tests: `own_test.mt`, `own_use_after_move.mt`, and
+`own_argument_move.mt`. The `?` syntax replacement has not started yet.

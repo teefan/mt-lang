@@ -101,7 +101,7 @@ textual counting cannot see aliasing or dynamic dispatch, and names are matched
 globally (two modules exporting the same name can mask each other). Existing
 candidates are frozen; a **new** one fails `--strict`.
 
-Current baseline after session 222: **0 unused, 7 intentionally test-only**. Historical candidates were:
+Current baseline after session 223: **0 unused, 7 intentionally test-only**. Historical candidates were:
 `c_backend.CBackendError`, `lowering.LoweringError`, `lowering/async.mt` type
 helpers, `lsp/navigation.mt analysis_for_document`/`ast_for_document`,
 `ir.TypeId`, and the `packages/*` helpers.
@@ -111,7 +111,7 @@ helpers, `lsp/navigation.mt analysis_for_document`/`ast_for_document`,
 Normalized 12-line windows (comments/blanks stripped, literals replaced with
 `S`/`N`) hashed across all functions. Overlapping windows make the cluster count
 large; `duplicated_lines` is the ratcheted metric. Current baseline:
-**8,349 duplicated lines in 1,217 window clusters**.  The session-165 tidy
+**8,348 duplicated lines in 1,217 window clusters**.  The session-165 tidy
 formatting pass mechanically raised this count: wrapped lines repeat the same
 emission/frame windows more often (see §6); it is layout, not a behavior
 regression.  Session 125 fixed the
@@ -139,13 +139,13 @@ affected the local loop only.
 
 ### Size, markers, tests
 
-- **148,905 code lines**; **40 functions ≥ 200 lines** (the tidy pass wraps
+- **148,995 code lines**; **40 functions ≥ 200 lines** (the tidy pass wraps
   long signatures/expressions, so raw spans grew; the three pre-format
   functions were `binding_at` 385, `collect_binding_flags` 211, and
   `resolve_cursor` 200); **14 files ≥ 2,000 code lines**. The ratchet counts
   these, so a refactor cannot trade one long function for another.
 - **0 marker comments** (`TODO`/`FIXME`/`XXX`/`HACK`); any new one fails.
-- Test trees: **23** files in `projects/mtc/test`, **109** in `test/mt`. The
+- Test trees: **23** files in `projects/mtc/test`, **112** in `test/mt`. The
   ratchet fails if either count drops (silent-skip protection).
 
 ## 3. The refactor protocol
@@ -214,21 +214,21 @@ Review the baseline diff like code: it should shrink or be explained. Never
 refresh it to silence a check. The invariants (layering, naming, markers) do
 not depend on line counts, so ordinary feature commits do not need a refresh.
 
-## 6. Current baseline (session 222, 2026-11-29)
+## 6. Current baseline (session 223, 2026-11-29)
 
 | Metric | Value |
 | --- | --- |
-| source files / lines / code lines | 197 / 182,200 / 148,905 |
+| source files / lines / code lines | 197 / 182,312 / 148,995 |
 | layering edges / violations | 119 / 0 |
 | naming violations | 0 |
 | vocabulary violations | 0 |
 | alias violations | 0 (197 modules) |
 | dead exports (unused / test-only) | 0 / 7 |
-| duplication (windows / duplicated lines) | 1,217 / 8,349 (window 12) |
+| duplication (windows / duplicated lines) | 1,217 / 8,348 (window 12) |
 | functions ≥ 200 lines | 40 |
 | files ≥ 2,000 code lines | 14 |
 | markers | 0 |
-| test files (projects/mtc / test/mt) | 23 / 109 |
+| test files (projects/mtc / test/mt) | 23 / 112 |
 
 Session 170 refreshed the baseline after Wave 0: the B3 strict-assignability
 closure (the remaining strict pairs and imported-generic invariance), callable

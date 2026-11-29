@@ -3911,6 +3911,7 @@ function check_return_stmt(
         ctx.expected_type_hint = chk.ret
         let vt = infer_expr(ctx, scope, rv)
         ctx.expected_type_hint = ret_saved_hint
+        mark_own_move(scope, rv, chk.ret)
         if incompatible_value_with_consts(ctx, chk.ret, vt, rv, ref_of(ctx.const_values)):
             let rl = expr_source_line(rv)
             if rl == 0:
@@ -4045,6 +4046,12 @@ function check_assignment_stmt(
     line: ptr_uint,
     column: ptr_uint
 ) -> void:
+    unsafe:
+        match read(target):
+            ast.Expr.expr_identifier as tid:
+                sscope.scope_clear_moved(scope, tid.name)
+            _:
+                pass
     let tt = infer_expr(ctx, scope, target)
     let target_ty = assign_target_type(scope, target, tt)
     # The target's type is the value's expected type (the host's
@@ -4055,6 +4062,7 @@ function check_assignment_stmt(
     let vt = infer_expr(ctx, scope, value)
     ctx.expected_type_hint = assign_saved_hint
     if operator == "=":
+        mark_own_move(scope, value, target_ty)
         if incompatible_value_with_consts(ctx, target_ty, vt, value, ref_of(ctx.const_values)):
             report(ctx, line, column, assign_message(target_ty, vt))
     else if types.is_str(target_ty) and operator == "+=":
@@ -5671,6 +5679,8 @@ function check_local(
     scope_set(scope, name, final_ty)
     let storage_ty = if has_guard and is_let: value_type else: final_ty
     scope_set_storage(scope, name, storage_ty)
+    if value != null:
+        mark_own_move(scope, value, final_ty)
     if not name.equal("_"):
         scope_set_binding_id(scope, name, statement_binding_id)
         record_binding_type(ctx, statement_binding_id, final_ty)
@@ -6370,6 +6380,8 @@ function infer_identifier(
 ) -> types.Type:
     let local = scope_get(scope, name)
     if local != null:
+        if sscope.scope_is_moved(scope, name):
+            report_at(ctx, line, column, name.len, diag.moved_value_message(name))
         record_identifier_site(ctx, node_key, scope_get_binding_id(scope, name))
         unsafe:
             return read(local)
@@ -7017,6 +7029,22 @@ function infer_tuple_literal(ctx: ref[Context], scope: ref[sscope.Scope], ep: pt
     return types.tuple_type(elements = elements.as_span(), field_names = field_names)
 
 
+## Record an ownership transfer when an own binding is initialized, returned,
+## assigned, or passed to an own parameter.  Own-to-raw-pointer coercions are
+## borrows and do not move.
+function mark_own_move(scope: ref[sscope.Scope], source: ptr[ast.Expr], expected: types.Type) -> void:
+    if not types.is_own_type(expected):
+        return
+    unsafe:
+        match read(source):
+            ast.Expr.expr_identifier as id:
+                let source_ty_ptr = scope_get(scope, id.name)
+                if source_ty_ptr != null and types.is_own_type(read(source_ty_ptr)):
+                    sscope.scope_set_moved(scope, id.name)
+            _:
+                pass
+
+
 function infer_unary(ctx: ref[Context], scope: ref[sscope.Scope], op: str, operand: ptr[ast.Expr]) -> types.Type:
     let ot = infer_expr(ctx, scope, operand)
     if op == "not":
@@ -7381,6 +7409,10 @@ function infer_and_check_call(
                 unsafe:
                     ctx.expected_type_hint = read(hint_ptr)
         arg_types.push(infer_expr(ctx, scope, arg.arg_value))
+        if i < expected.len:
+            let hint_ptr = expected.get(i)
+            if hint_ptr != null:
+                mark_own_move(scope, arg.arg_value, unsafe: read(hint_ptr))
         match arg.arg_name:
             Option.some:
                 any_named = true

@@ -4181,7 +4181,10 @@ function specialization_docs(name: str) -> str:
     if name.equal("const_ptr"):
         return "`const_ptr[T]` is a read-only pointer. Does not require `unsafe` for dereference."
     if name.equal("own"):
-        return "`own[T]` is an owning heap pointer. Auto-dereferences like `ref`. Storable, returnable, and nullable. Allocated via `heap.must_alloc[T](count)`."
+        return "`own[T]` is an owning heap pointer. Auto-dereferences like `ref`. " +
+            "Storable, returnable, nullable, and move-only. Allocated via " +
+            "`heap.must_alloc[T](count)`; initialization, assignment, return, " +
+            "and own parameters transfer, while pointer borrows do not."
     if name.equal("Task"):
         return "`Task[T]` is an async task future. Returned by `async function`. Use `await` to unwrap, or `aio.wait`/`aio.run` to drive."
     if name.equal("atomic"):

@@ -383,7 +383,7 @@
   "duplication": {
     "window": 12,
     "windows": 1217,
-    "duplicated_lines": 8349,
+    "duplicated_lines": 8348,
     "fingerprints": [
       "002fb4df97ff948a6090fcfb44207ade01b6bf50",
       "006f5e73a29259e9584d62badf531ddb0bacc8bf",
@@ -1605,7 +1605,7 @@
     ]
   },
   "sizes": {
-    "total_code": 148905,
+    "total_code": 148995,
     "functions_over_limit": 40,
     "files_over_limit": 14,
     "files": {
@@ -2306,8 +2306,8 @@
         "max_function": 92
       },
       "projects/mtc/src/mtc/lsp/hover_docs.mt": {
-        "lines": 616,
-        "code": 593,
+        "lines": 619,
+        "code": 596,
         "max_line": 288,
         "max_function": 267
       },
@@ -2330,8 +2330,8 @@
         "max_function": 86
       },
       "projects/mtc/src/mtc/lsp/navigation.mt": {
-        "lines": 6067,
-        "code": 4762,
+        "lines": 6070,
+        "code": 4765,
         "max_line": 206,
         "max_function": 226
       },
@@ -2666,10 +2666,10 @@
         "max_function": 39
       },
       "projects/mtc/src/mtc/semantic/analyzer.mt": {
-        "lines": 11057,
-        "code": 8521,
+        "lines": 11089,
+        "code": 8548,
         "max_line": 184,
-        "max_function": 127
+        "max_function": 129
       },
       "projects/mtc/src/mtc/semantic/call_arguments.mt": {
         "lines": 447,
@@ -2696,8 +2696,8 @@
         "max_function": 41
       },
       "projects/mtc/src/mtc/semantic/diagnostics.mt": {
-        "lines": 359,
-        "code": 254,
+        "lines": 368,
+        "code": 260,
         "max_line": 120,
         "max_function": 11
       },
@@ -2726,10 +2726,10 @@
         "max_function": 78
       },
       "projects/mtc/src/mtc/semantic/scope.mt": {
-        "lines": 195,
-        "code": 146,
+        "lines": 260,
+        "code": 197,
         "max_line": 89,
-        "max_function": 31
+        "max_function": 37
       },
       "projects/mtc/src/mtc/semantic/type_compatibility.mt": {
         "lines": 787,
@@ -2796,6 +2796,6 @@
   "markers": [],
   "tests": {
     "projects": 23,
-    "test_mt": 109
+    "test_mt": 112
   }
 }
