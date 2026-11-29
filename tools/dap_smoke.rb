@@ -479,7 +479,13 @@ def run_real_lldb_session(workdir, source, into)
   begin
     r = client.request("initialize", { "adapterID" => "milk-tea", "clientID" => "dap_smoke" })
     into["lldb-real initialize"] = summarize(r)
-    into["lldb-real launch(.mt)"] = summarize(client.request("launch", { "program" => source, "backend" => "lldb-dap", "stopOnEntry" => false }))
+    client.drain(0.1)
+    # VS Code sends configurationDone after the initialized event; lldb-dap
+    # may withhold the launch response until then.  Do not block on launch.
+    client.notify("launch", { "program" => source, "backend" => "lldb-dap", "stopOnEntry" => false })
+    initialized = client.wait_for_event("initialized", timeout: 10)
+    into["lldb-real initialized after launch"] = initialized ? "yes" : "no"
+    into["lldb-real launch(.mt)"] = initialized ? "ok (deferred)" : "no initialized"
     into["lldb-real setBreakpoints"] = summarize(client.request("setBreakpoints", { "source" => { "path" => source }, "breakpoints" => [{ "line" => 4 }] }))
     into["lldb-real configurationDone"] = summarize(client.request("configurationDone", {}))
     stop = client.wait_for_stopped_reason("breakpoint", timeout: 25)
@@ -568,6 +574,7 @@ bad_rows = keys.reject { |k| k == "stderr" }
                 .select { |k| results[k].to_s.start_with?("exception:") }
 checks = {}
 unless skipped
+  checks["lldb-real initialized after launch"] = results["lldb-real initialized after launch"] == "yes"
   checks["lldb-real breakpoint stop"] = results["lldb-real breakpoint stop"] == "breakpoint"
   checks["lldb-real frame0 name"] = results["lldb-real frame0 name"] == "add"
   checks["lldb-real terminated"] = results["lldb-real terminated"] == true

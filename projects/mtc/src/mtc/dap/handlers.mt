@@ -126,12 +126,9 @@ function dispatch_lldb(
         lldb_policy.forward_command(ses, lldb_backend_ref, seq, msg.seq, command, msg.arguments)
 
 
-## Initialize — returns capabilities + initialized event.
+## Initialize — returns capabilities; initialized is sent on launch/attach.
 function handle_initialize(ses: ref[session.Session], seq: ptr_uint, msg: proto.Message) -> void:
     wire.write_response(seq, msg.seq, session.ADAPTER_CAPABILITIES)
-
-    let init_seq = ses.reserve_seq()
-    wire.write_event(init_seq, "initialized", "{}")
 
 
 ## Launch — resolves/builds the program, selects the effective backend
@@ -188,6 +185,9 @@ function handle_launch(
     ses.runnable_path = string.String.from_str(resolved.runnable_path.as_str())
     ses.stop_on_entry = stop_on_entry
     ses.launched = true
+
+    let init_seq = ses.reserve_seq()
+    wire.write_event(init_seq, "initialized", "")
 
     if use_lldb:
         ses.backend_kind.release()
@@ -255,6 +255,8 @@ function handle_attach(
 
     ses.backend_kind.release()
     ses.backend_kind = string.String.from_str("lldb-dap")
+    let init_seq = ses.reserve_seq()
+    wire.write_event(init_seq, "initialized", "")
     let stop_on_entry = bool_arg(msg.arguments, "stopOnEntry", true)
     lldb_policy.start_debugging(
         ses,

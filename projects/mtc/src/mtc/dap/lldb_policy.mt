@@ -20,7 +20,7 @@ import mtc.dap.session as session
 import mtc.dap.utilities as util
 import mtc.dap.wire as wire
 
-const REQUEST_TIMEOUT_SECONDS: ptr_uint = 5
+const REQUEST_TIMEOUT_SECONDS: ptr_uint = 30
 const REVERSE_TIMEOUT_SECONDS: ptr_uint = 15
 
 
@@ -51,8 +51,6 @@ public function initialize_backend(
         var caps = merged_capabilities(backend)
         defer: caps.release()
         wire.write_response_command(seq, req_seq, "initialize", caps.as_str())
-        let event_seq = ses.reserve_seq()
-        wire.write_event(event_seq, "initialized", "")
         return
 
     var init_args = initialize_arguments(arguments)
@@ -138,7 +136,10 @@ public function configuration_done(
     req_seq: ptr_uint,
 ) -> void:
     ses.configuration_done = true
-    if backend.has_pending_start or (backend.start_pending and not backend.config_ready):
+    # Once the launch request has been sent, lldb-dap may wait for
+    # configurationDone before answering launch.  Defer only while the
+    # adapter initialize is pending or no launch can have been sent yet.
+    if backend.has_pending_start or (not backend.start_pending and not backend.initialized):
         backend.has_deferred_config = true
         backend.deferred_config_client_seq = req_seq
         return
@@ -151,7 +152,7 @@ public function configuration_done(
 function flush_deferred_configuration(ses: ref[session.Session], backend: ref[lldb.Backend]) -> void:
     if not backend.has_deferred_config:
         return
-    if backend.has_pending_start or (backend.start_pending and not backend.config_ready):
+    if backend.has_pending_start or (not backend.start_pending and not backend.initialized):
         return
     backend.has_deferred_config = false
     proceed_configuration(ses, backend, backend.deferred_config_client_seq)
@@ -341,8 +342,6 @@ function dispatch_response(
             var caps = merged_capabilities(backend)
             defer: caps.release()
             wire.write_response_command(ses.reserve_seq(), pending.client_seq, "initialize", caps.as_str())
-            let event_seq = ses.reserve_seq()
-            wire.write_event(event_seq, "initialized", "")
         else:
             var message = backend_error_message(msg)
             defer: message.release()

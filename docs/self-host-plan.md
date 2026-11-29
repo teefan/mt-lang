@@ -7536,3 +7536,31 @@ Verified with the seed-built dev compiler: self suite **22/0**, `test/mt`
 **88/0**, `examples/multithreading_test.mt` and `examples/async_stress_test.mt`
 pass, LSP conformance **38/38**, valgrind **0 errors**.  The bootstrap fixed
 point and the recorded oracles are re-run at the next batch.
+
+### Session 220 — DAP VS Code launch-ordering audit
+
+- Audited the reported F5 failure in `~/Projects/MilkTea/SimpleGame`.  The VS
+  Code log showed the first `initialize` timing out at 5 s and the second
+  session sending `launch` but never receiving a response; the client then
+  disconnected.  The project has no `.vscode/launch.json`, but the extension's
+  `resolveDebugConfiguration` correctly supplied `${file}` and the workspace
+  cwd, so the missing file was not the cause.
+- Three bridge defects were confirmed with a direct DAP probe:
+  1. the adapter request deadline was 5 s, too short for a cold lldb-dap
+     startup / raylib target launch (raised to 30 s);
+  2. the client `initialized` event was emitted during `initialize`, before VS
+     Code's launch listener was active, so VS Code never sent
+     `configurationDone` (now emitted on launch/attach);
+  3. `configurationDone` was gated on the launch response even though lldb-dap
+     may wait for `configurationDone` before answering launch (now forwarded
+     once the adapter is initialized and the launch has been sent).
+- `tools/dap_smoke.rb` now follows VS Code's ordering (launch → initialized →
+  breakpoints/configurationDone) and asserts that `initialized` arrives after
+  launch.  A direct probe against `SimpleGame/src/main.mt` returns launch
+  success in **2.57 s**; the program builds in **0.13 s** once cached.
+- Residual, not fixed here: launch builds the `.mt` source synchronously inside
+  `handle_launch`, so a cold build has no progress output before the adapter
+  starts.
+
+**Verified:** DAP gate — dev + IR verify **23/0**, self-host suite **23/0**,
+structural ratchet **ok**, bootstrap fixed point, DAP smoke + async probe green.
