@@ -2788,10 +2788,9 @@ function stmt_value(ctx: ref[SexprContext], sp: ptr[ast.Stmt]) -> SexprValue:
                     len_field("else_column", x.else_column),
                 ))
             ast.Stmt.stmt_while as x:
-                return node("AST::WhileStmt", fields6(
+                return node("AST::WhileStmt", fields5(
                     field_value("condition", expr_value(ctx, x.condition)),
                     body_field_or_nil(ctx, "body", x.body),
-                    field_bool("inline", x.is_inline),
                     field_line(x.line),
                     len_field("column", x.column),
                     len_field("length", x.length),

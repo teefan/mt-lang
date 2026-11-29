@@ -481,17 +481,6 @@ function append_emit_declaration_stmt(
                         f.body,
                         first
                     )
-            ast.Stmt.stmt_while as w:
-                if w.is_inline:
-                    append_emit_declaration_symbols(
-                        json_out,
-                        deferred_out,
-                        deferred_first,
-                        analysis,
-                        source,
-                        w.body,
-                        first
-                    )
             _:
                 pass
 

@@ -1560,15 +1560,11 @@ function render_stmt_rest(target: ref[string.String], s: ast.Stmt, prefix: str, 
             last = 1
             if has_body:
                 last = 2
-            if x.is_inline:
-                last = 3
             render_expr_member(target, unsafe: read(x.condition), prefix + cp, last == 1, "condition")
             if has_body:
                 let bp = body_ptr
                 if bp != null:
                     render_block_array(target, unsafe: read(bp), prefix + cp, last == 2, "body")
-            if x.is_inline:
-                render_bool_leaf(target, prefix + cp, last == 3, "inline", true)
         ast.Stmt.stmt_for as x:
             var has_name = false
             var first_name = ""

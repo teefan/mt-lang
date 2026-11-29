@@ -1,4 +1,4 @@
-## Compile-time inline control flow — `when`, inline while/for, and
+## Compile-time inline control flow — `when`, inline for, and
 ## inline-for substitution and condition folding.  Extracted from
 ## lowering/lowering.mt.
 
@@ -46,36 +46,6 @@ public function lower_when_stmt(
                 lowering.lower_block_stmts(ctx, output, eb)
         Option.none:
             pass
-
-
-## Lower an `inline while` statement.  Evaluate the condition at compile time;
-## if constantly true, unroll the loop body (capped at MAX_INLINE_WHILE_ITERS).
-## Mirrors Ruby's lower_inline_while_stmt.
-const MAX_INLINE_WHILE_ITERS: ptr_uint = 10000
-
-
-public function lower_inline_while(
-    ctx: ref[lowering.LoweringContext],
-    output: ref[vec.Vec[ir.Stmt]],
-    condition: ptr[ast.Expr],
-    body_ptr: ptr[ast.Stmt]?
-) -> void:
-    let body = body_ptr else:
-        return
-    var iter: ptr_uint = 0
-    while iter < MAX_INLINE_WHILE_ITERS:
-        match const_eval.try_evaluate_const_expr(ctx, condition):
-            Option.some as val:
-                match val.value:
-                    comptime_types.ConstValue.cv_bool as bv:
-                        if not bv.value:
-                            return
-                    _:
-                        return
-            Option.none:
-                return
-        lowering.lower_block_stmts(ctx, output, body)
-        iter += 1
 
 
 ## Lower an `inline for` statement: evaluate the iterable at compile time and

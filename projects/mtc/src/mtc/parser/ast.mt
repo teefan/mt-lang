@@ -328,7 +328,7 @@ public variant Stmt:
                     column: ptr_uint)
     stmt_if(branches: span[IfBranch], else_body: ptr[Stmt]?, line: ptr_uint,
             else_line: ptr_uint, else_column: ptr_uint)
-    stmt_while(condition: ptr[Expr], body: ptr[Stmt]?, is_inline: bool, line: ptr_uint,
+    stmt_while(condition: ptr[Expr], body: ptr[Stmt]?, line: ptr_uint,
                column: ptr_uint, length: ptr_uint)
     stmt_for(bindings: span[ForBinding], iterables: span[Expr], body: ptr[Stmt]?,
              is_inline: bool, threaded: bool, line: ptr_uint, column: ptr_uint)

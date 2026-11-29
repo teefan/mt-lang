@@ -659,7 +659,6 @@ Supported statements:
 - `match`
 - `when` — compile-time conditional; only the chosen branch is type-checked and emitted
 - `inline for` — loop over a compile-time-known array, unrolled at compile time
-- `inline while` — loop with a compile-time-known condition, unrolled at compile time
 - `unsafe`
 - `static_assert`
 - `for`
@@ -671,7 +670,7 @@ Supported statements:
 - `continue`
 - `return`
 - `defer`
-- `emit` — compile-time code generation; only valid inside `const function` or `inline for/while/if/match` bodies
+- `emit` — compile-time code generation; only valid inside `const function` or `inline for` bodies
 - expression statement
 
 ### 4.1 If
@@ -1004,19 +1003,6 @@ Rules:
 
 - The iterable must be a compile-time-known array. The most common source is a reflection builtin (`fields_of`, `members_of`, `attributes_of`). A literal array is also accepted.
 - The loop is unrolled once per element at compile time.
-
-### 4.9 Inline while
-
-```mt
-inline while n < 1024:
-    n = n * 2
-```
-
-Rules:
-
-- The condition must be a compile-time constant.
-- The loop unrolls to a fixed number of iterations, capped at 10,000.
-- A non-terminating `inline while` is a compile error.
 
 ## 5. Expressions
 

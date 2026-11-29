@@ -3859,7 +3859,7 @@ function check_stmt_inner(ctx: ref[Context], scope: ref[sscope.Scope], chk: Chec
             ast.Stmt.stmt_if as i:
                 check_if_stmt(ctx, scope, chk, i.branches, i.else_body)
             ast.Stmt.stmt_while as w:
-                check_while_stmt(ctx, scope, chk, w.is_inline, w.condition, w.body, w.line, w.column)
+                check_while_stmt(ctx, scope, chk, w.condition, w.body, w.line, w.column)
             ast.Stmt.stmt_for as fr:
                 scope_enter(scope)
                 bind_for_binding_types(ctx, scope, fr.bindings, fr.iterables, fr.threaded)
@@ -3998,19 +3998,11 @@ function check_while_stmt(
     ctx: ref[Context],
     scope: ref[sscope.Scope],
     chk: CheckFlags,
-    is_inline: bool,
     condition: ptr[ast.Expr],
     body: ptr[ast.Stmt]?,
     line: ptr_uint,
     column: ptr_uint
 ) -> void:
-    if is_inline:
-        match evaluate_const_expr(ctx, condition):
-            Option.none:
-                report(ctx, line, column, "inline while condition must be a compile-time constant")
-                return
-            Option.some:
-                pass
     check_condition(ctx, scope, condition, "while", line, column)
     # The body runs only while the condition holds, so its truthy
     # refinements are in scope there (`while p != null: read(p)…`),

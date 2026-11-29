@@ -506,13 +506,12 @@ Supported statements:
 - `while`
 - `when` — compile-time conditional; only the chosen branch is type-checked and emitted
 - `inline for` — loop over a compile-time-known array, unrolled at compile time
-- `inline while` — loop with a compile-time-known condition, unrolled at compile time
 - `pass`
 - `break`
 - `continue`
 - `return`
 - `defer`
-- `emit` — only inside `const function` or `inline for/while/if/match` bodies
+- `emit` — only inside `const function` or `inline for` bodies
 - expression statement
 
 Rules:
@@ -708,15 +707,6 @@ inline for field in fields_of(Particle):
 ```
 
 - The iterable must be a compile-time-known array (from reflection builtins or a literal array).
-
-`inline while` unrolls a loop with a compile-time-known condition:
-
-```mt
-inline while n < 1024:
-    n = n * 2
-```
-
-- The condition must be a compile-time constant. The loop unrolls to a fixed number of iterations.
 
 `when` can branch on a compile-time boolean or type comparison:
 

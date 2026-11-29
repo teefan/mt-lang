@@ -381,12 +381,11 @@ function test_parses_inline_for() -> void:
 
 
 @[test]
-function test_parses_inline_while() -> void:
+function test_parses_single_line_while() -> void:
     var source = <<-SRC
         const ROUNDED -> int:
             var n: int = 1
-            inline while n < 1024:
-                n = n * 2
+            while n < 1024: n = n * 2
             return n
     SRC
     check_parse(source)

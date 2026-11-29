@@ -88,8 +88,5 @@ function collect_emit_from_stmt(sp: ptr[ast.Stmt], emitted: ref[vec.Vec[ast.Decl
             ast.Stmt.stmt_for as f:
                 if f.is_inline:
                     collect_emit_from_body(f.body, emitted)
-            ast.Stmt.stmt_while as w:
-                if w.is_inline:
-                    collect_emit_from_body(w.body, emitted)
             _:
                 pass

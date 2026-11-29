@@ -1456,7 +1456,7 @@ function all_fields_floats() -> bool:
 
 const ROUNDED_UP -> int:
     var n: int = 1
-    inline while n < 1024:
+    while n < 1024:
         n = n * 2
     return n
 

@@ -141,7 +141,7 @@ history.
 | Imported bindings | **29/29 verified** by the native `imported-bindings --all --check`; **Box2D is 3.2.0** (`178495ba…`, tag `v3.2.0`) and the raw module is reproducible (session 158; the host parity report is retired) |
 | Bindgen | the native `mtc bindgen` / `bindings` commands are the generator of record; `bindings/raw/<name>.json` holds the option tables, `bindings/nullable/<name>.json` the `?` policies, and `tools/rebind_binding.rb` reproduces a raw module; the host reproducibility harness is retired |
 | Compiler throughput | **`emit-c` 4.6 s** and full `build` 20.0 s with the release-profile compiler (session 155); the debug bootstrap compiler measures 11.5 s / 25.9 s (session 152; the session-72 row read 17.1 s / 32.7 s, and the archived host measured 54.3 s / 76.3 s); `bootstrap --fast` 2.6 min.  C output unchanged |
-| **Refactoring safety** | structural guard: 197 files / 149,458 code lines; 119 edges / **0 layering violations**; **0 naming, 0 alias / vocabulary violations**; **0 unused + 7 intentionally test-only** public declarations; 8,322 duplicated lines / 1,215 clusters; **40 functions ≥ 200 lines**; **14 files ≥ 2,000 code lines**; 0 markers; tests 23/114 (887 + 390 `@[test]` functions).  Protocol `docs/refactoring.md`; baseline `tools/refactor_baseline.json`; one command: `tools/gates.sh --areas refactor --run` (baseline refreshed session 236 for own-binding cleanup) |
+| **Refactoring safety** | structural guard: 197 files / 149,364 code lines; 119 edges / **0 layering violations**; **0 naming, 0 alias / vocabulary violations**; **0 unused + 7 intentionally test-only** public declarations; 8,322 duplicated lines / 1,215 clusters; **40 functions ≥ 200 lines**; **14 files ≥ 2,000 code lines**; 0 markers; tests 23/114 (886 + 391 `@[test]` functions).  Protocol `docs/refactoring.md`; baseline `tools/refactor_baseline.json`; one command: `tools/gates.sh --areas refactor --run` (baseline refreshed session 238 for inline-while removal) |
 | Gate planning | `tools/gates.sh` area inference covers `lexer/` (→ `parser`), `main/` (→ `cli`), `bindgen/` (→ `bindings`) and every other `projects/mtc/src/mtc/` path (→ `compiler_core`, the full behaviour set).  An unclassified path is a hard error naming the file; previously it planned **zero** gates and exited 0 (session 159) |
 | Bootstrap `-j` | **removed** (session 159).  The flag was parsed, capped and warned about but never passed to a build command — a stage build is one whole-program `mtc build`.  `release.sh -j` removed with it; `bootstrap.sh -j 4` now errors |
 
@@ -7779,3 +7779,12 @@ strict ratchet refreshed at **149,458 code lines**.
   `14bdc109c02a391cc9643379b4f0f77ace6b024e145b5d4372a6ac6268a4d36e`).
 - Bootstrap fixed point holds; self-host 23/0, `test/mt` 114/0, examples
   311/311, conformance 26/26, CLI 231/231, LSP 38/38, split full green.
+
+### Session 238 — remove `inline while`
+
+Removed the `inline while` form. Single-line `while cond: stmt` is now
+ordinary runtime syntax; previously the shared `is_inline` flag incorrectly
+lowered it as compile-time unrolling. Constant-folding loops inside `const`
+blocks use plain `while`. `inline for` remains the sole compile-time loop.
+`test/mt` **114/0**, self-host **23/0**, examples **311/311**; strict ratchet
+refreshed at **149,364 code lines**.

@@ -207,7 +207,7 @@ public function language_keyword(name: str) -> Option[HoverDoc]:
     if name.equal("inline"):
         return Option[HoverDoc].some(value = HoverDoc(
             signature = "inline",
-            docs = "Compile-time unrolling modifier: `inline for` (loop unrolling) and `inline while`. Only the active branch emits code."
+            docs = "Compile-time unrolling modifier: `inline for` (loop unrolling). Only the active branch emits code."
         ))
     if name.equal("emit"):
         return Option[HoverDoc].some(value = HoverDoc(

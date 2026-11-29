@@ -72,7 +72,7 @@ public function stmts_structural_equal(a: ptr[ast.Stmt]?, b: ptr[ast.Stmt]?) -> 
             ast.Stmt.stmt_while as wa:
                 match read(b):
                     ast.Stmt.stmt_while as wb:
-                        return wa.is_inline == wb.is_inline and exprs_structural_equal(
+                        return exprs_structural_equal(
                             wa.condition,
                             wb.condition
                         ) and stmts_structural_equal(wa.body, wb.body)

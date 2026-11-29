@@ -303,43 +303,23 @@ function test_generic_function_is_monomorphized() -> void:
     return
 
 # =============================================================================
-#  Inline-while compile-time unrolling
+#  Single-line while remains a runtime loop
 # =============================================================================
 
 
 @[test]
-function test_inline_while_literal_unrolled_no_c_while() -> void:
+function test_single_line_while_emits_runtime_loop() -> void:
     var source = <<-SRC
         function main() -> int:
-            inline while 5 > 0:
-                return 42
-            return 0
+            var n: int = 3
+            while n > 0: n -= 1
+            return n
     SRC
     var c = compile_to_c(source)
     defer: c.release()
     let text = c.as_str()
-    # Unrolled: no C while loop keyword in the output.
-    if text.contains_substring("while") or text.contains_substring("While"):
-        expect(false, "inline while should be unrolled, but C output contains 'while'")
-    expect_contains(text, "return 42")
-    return
-
-
-@[test]
-function test_inline_while_const_condition_unrolled() -> void:
-    var source = <<-SRC
-        const N: int = 3
-        function main() -> int:
-            var total: int = 0
-            inline while N > 0:
-                return 10
-            return 0
-    SRC
-    var c = compile_to_c(source)
-    defer: c.release()
-    let text = c.as_str()
-    if text.contains_substring("while") or text.contains_substring("While"):
-        expect(false, "inline while with const condition should be unrolled")
+    if not text.contains_substring("while"):
+        expect(false, "single-line while should emit a runtime loop")
     return
 
 # =============================================================================

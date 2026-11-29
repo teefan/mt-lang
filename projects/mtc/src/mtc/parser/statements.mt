@@ -83,11 +83,8 @@ public function parse_statement(s: ref[pstate.ParserState]) -> ptr[ast.Stmt]:
     else if pstate.match_kind(s, tk.TokenKind.tk_emit):
         return parse_emit_stmt(s)
     else if pstate.match_kind(s, tk.TokenKind.tk_inline):
-        let inline_tok = pstate.previous_token(s)
         if pstate.match_kind(s, tk.TokenKind.tk_for):
             return parse_inline_for_stmt(s)
-        else if pstate.match_kind(s, tk.TokenKind.tk_while):
-            return parse_inline_while_stmt(s, inline_tok)
         return parse_expression_stmt(s)
     else:
         return parse_expression_stmt(s)
@@ -339,23 +336,11 @@ function parse_while_stmt(s: ref[pstate.ParserState]) -> ptr[ast.Stmt]:
         cn = read(start_tok).column
     var condition = expressions.parse_expr(s)
     parser.consume_or_sync(s, tk.TokenKind.colon, c"expected ':' after while condition")
-    var is_inline = false
-    var body: ptr[ast.Stmt] = parser.alloc_stmt(s)
-    if pstate.match_kind(s, tk.TokenKind.newline):
-        pstate.consume(s, tk.TokenKind.indent, c"expected indented while body")
-        var body_span = declarations.parse_block_body(s)
-        pstate.consume(s, tk.TokenKind.dedent, c"expected end of while body")
-        unsafe:
-            read(body) = ast.Stmt.stmt_block(statements = body_span)
-    else:
-        is_inline = true
-        body = parse_statement(s)
-        parser.consume_end_of_statement(s)
+    var body = parse_block_or_inline_stmt(s)
     var node = parser.alloc_stmt(s)
     read(node) = ast.Stmt.stmt_while(
         condition = condition,
         body = body,
-        is_inline = is_inline,
         line = ln,
         column = cn,
         length = 5
@@ -860,31 +845,4 @@ function parse_inline_for_stmt(s: ref[pstate.ParserState]) -> ptr[ast.Stmt]:
     unsafe:
         read(node) = ast.Stmt.stmt_for(bindings = bindings_span, iterables = iterables_span,
             body = body, is_inline = true, threaded = false, line = ln, column = cn)
-    return node
-
-
-function parse_inline_while_stmt(s: ref[pstate.ParserState], inline_tok: ptr[token_mod.Token]) -> ptr[ast.Stmt]:
-    var ln: ptr_uint
-    var cn: ptr_uint
-    unsafe:
-        ln = read(inline_tok).line
-        cn = read(inline_tok).column
-    var condition = expressions.parse_expr(s)
-    pstate.consume(s, tk.TokenKind.colon, c"expected ':' after while condition")
-    pstate.consume(s, tk.TokenKind.newline, c"expected newline")
-    pstate.consume(s, tk.TokenKind.indent, c"expected indented body")
-    var body_span = declarations.parse_block_body(s)
-    pstate.consume(s, tk.TokenKind.dedent, c"expected end of body")
-    var body = parser.alloc_stmt(s)
-    unsafe:
-        read(body) = ast.Stmt.stmt_block(statements = body_span)
-    var node = parser.alloc_stmt(s)
-    read(node) = ast.Stmt.stmt_while(
-        condition = condition,
-        body = body,
-        is_inline = true,
-        line = ln,
-        column = cn,
-        length = 6
-    )
     return node

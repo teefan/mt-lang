@@ -1273,8 +1273,7 @@ function emit_statement(f: ref[Formatter], st: ast.Stmt) -> void:
                 emit_stmt_body(f, ieb)
                 f.indent -= 1
         ast.Stmt.stmt_while as w:
-            let prefix = if w.is_inline: "inline while " else: "while "
-            emit_line(f, strings.join_three(prefix, rx(f, w.condition, 0), ":"))
+            emit_line(f, strings.join_three("while ", rx(f, w.condition, 0), ":"))
             f.indent += 1
             emit_stmt_body(f, w.body)
             f.indent -= 1

@@ -75,12 +75,12 @@ public function entity_kind_count() -> int:
     return count
 
 # ---------------------------------------------------------------------------
-# inline while — compile-time bounded loop
+# while — compile-time bounded loop inside a const block
 # ---------------------------------------------------------------------------
 
 public const NEXT_POW2 -> int:
     var n: int = 1
-    inline while n < 256:
+    while n < 256:
         n = n * 2
     return n
 

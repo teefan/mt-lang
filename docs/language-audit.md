@@ -334,14 +334,14 @@ with `?` was false; only `Option`/`Result` are accepted. That claim was removed.
 
 **Status: Confirmed.**
 
-`when`, `inline for`, `inline while`, and
+`when`, `inline for`, and
 `const function` all participate in compile-time evaluation or branch
 elimination. There are meaningful differences, but the user has several
 related forms to choose from.
 
 Evidence:
 
-- `docs/language-manual.md` §4.7 (`when`), §4.8–4.9 (`inline for/while`), and §3.7a (`const function`).
+- `docs/language-manual.md` §4.7 (`when`), §4.8 (`inline for`), and §3.7a (`const function`).
 - `docs/language-design.md` §Generics (lines 722–758) cites the same
   compile-time surface.
 - The keyword list contains both `when` and `inline`.
@@ -654,7 +654,7 @@ first element; that remains the container's responsibility.
 ### Session 232 — remove `inline match`
 
 The overlapping `inline match` statement form was removed. Its examples now
-use `when`; `inline for` and `inline while` remained at that point. Parser, AST,
+use `when`; `inline for` remained at that point. Parser, AST,
 lowering, formatter, LSP, and documentation paths were removed, and the
 compile-time surface is one branch form smaller.
 
@@ -670,3 +670,9 @@ Destructured own elements (including `_` discards) and fresh match-expression
 locals now get automatic scope cleanup. Provenance stays conservative: only
 fresh calls/specializations/null and fresh aggregate literals own their
 elements; borrowed identifiers, member reads, and casts remain manual.
+
+### Session 238 — remove `inline while`
+
+The `inline while` form was removed. `while` with a single-line body is now
+ordinary runtime syntax again; the previous shared `is_inline` flag had made
+it compile-time unrolling. `inline for` remains the only compile-time loop.

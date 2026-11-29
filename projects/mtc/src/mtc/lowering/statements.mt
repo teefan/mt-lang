@@ -775,9 +775,6 @@ function lower_while_stmt(ctx: ref[lowering.LoweringContext], output: ref[vec.Ve
     unsafe:
         match read(sp):
             ast.Stmt.stmt_while as w:
-                if w.is_inline:
-                    inline_mod.lower_inline_while(ctx, output, w.condition, w.body)
-                    return
                 # Async CPS: an await in the loop condition must be re-evaluated
                 # (and may suspend) each iteration.  The host normalizer also
                 # restructures an await-free condition that contains `and`/`or`

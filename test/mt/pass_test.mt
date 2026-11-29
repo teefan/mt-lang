@@ -23,3 +23,8 @@ function test_pass_statements_are_no_ops() -> void:
         _:
             expect(false, "match selected wildcard")
 
+@[test]
+function test_single_line_while_runs_at_runtime() -> void:
+    var count: int = 0
+    while count < 3: count += 1
+    expect_eq(count, 3)
