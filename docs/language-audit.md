@@ -645,3 +645,10 @@ A nullable guard's hidden storage and a `try` success binding from a fresh call
 now receive the same automatic cleanup as plain own locals. The cleanup is
 suppressed when the value is transferred to a raw field, avoiding the
 double-free case that requires a source null at the transfer.
+
+### Session 230 — generic own release hooks
+
+Concrete generic pointees such as `own[GenericDrop[int]]` now resolve and emit
+their monomorphized `release()` method before freeing. Generic element storage
+(`own[T]` inside a generic container) is freed without calling a hook on the
+first element; that remains the container's responsibility.

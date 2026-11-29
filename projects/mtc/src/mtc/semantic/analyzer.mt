@@ -7087,8 +7087,7 @@ function own_release_argument_identifier(ep: ptr[ast.Expr]) -> Option[str]:
 
 
 ## True when automatic cleanup is emitted for this own type: primitives and
-## concrete pointees with a release() hook.  Plain structs and generic pointees
-## remain manually managed.
+## pointees with a release() hook, including concrete generic instances.
 function own_type_has_auto_cleanup(ctx: ref[Context], ty: types.Type) -> bool:
     var base = ty
     if types.is_nullable_type(base):
@@ -7099,14 +7098,6 @@ function own_type_has_auto_cleanup(ctx: ref[Context], ty: types.Type) -> bool:
     match pointee:
         types.Type.ty_primitive:
             return true
-        types.Type.ty_generic as g:
-            let g_bp = unsafe: read(g.payload)
-            if g_bp.args.len > 0:
-                return false
-        types.Type.ty_imported as im:
-            let im_bp = unsafe: read(im.payload)
-            if im_bp.args.len > 0:
-                return false
         _:
             pass
     var type_name = ""
@@ -7120,6 +7111,9 @@ function own_type_has_auto_cleanup(ctx: ref[Context], ty: types.Type) -> bool:
             let im_bp = unsafe: read(im.payload)
             type_name = im_bp.name
             module_name = im_bp.module_name
+        types.Type.ty_generic as g:
+            let g_bp = unsafe: read(g.payload)
+            type_name = g_bp.name
         _:
             return false
     let key = method_key(type_name, "release")

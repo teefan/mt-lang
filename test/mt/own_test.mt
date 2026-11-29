@@ -9,6 +9,13 @@ extending DropCounter:
     public editable function release() -> void:
         drop_count += 1
 
+struct GenericDrop[T]:
+    value: T
+
+extending GenericDrop[T]:
+    public editable function release() -> void:
+        drop_count += 1
+
 
 function drop_one() -> void:
     let value = heap.must_alloc[DropCounter](1)
@@ -72,6 +79,12 @@ function try_drop_once() -> Result[bool, int]:
     return Result[bool, int].success(value = true)
 
 
+function generic_drop_once() -> void:
+    let value = heap.must_alloc[GenericDrop[int]](1)
+    unsafe:
+        read(value).value = 9
+
+
 @[test]
 function test_own_drop_hook_runs_once() -> void:
     drop_count = 0
@@ -118,6 +131,13 @@ function test_own_guard_releases_once() -> void:
 function test_own_try_releases_once() -> void:
     drop_count = 0
     let _ = try_drop_once()
+    expect_eq(drop_count, 1)
+
+
+@[test]
+function test_own_generic_pointee_hook() -> void:
+    drop_count = 0
+    generic_drop_once()
     expect_eq(drop_count, 1)
 
 

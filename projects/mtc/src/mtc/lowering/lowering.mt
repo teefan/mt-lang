@@ -1478,6 +1478,45 @@ function own_pointee_has_generic_args(pointee: types.Type) -> bool:
             return false
 
 
+## Resolve and emit a monomorphized release() call for a concrete generic
+## pointee (`own[Box[int]]`, `own[GenericDrop[T]]` after substitution).
+function generic_own_release_call(
+    ctx: ref[LoweringContext],
+    recv: ptr[ir.Expr],
+    pointee: types.Type
+) -> Option[ptr[ir.Expr]]:
+    let info = generic_receiver_info(ctx, pointee) else:
+        return Option[ptr[ir.Expr]].none
+    let gm = find_generic_method_in_module(ctx, info.owner_name, "release", info.owner_module) else:
+        return Option[ptr[ir.Expr]].none
+    if gm.method.is_async or gm.method.method_params.len != 0:
+        return Option[ptr[ir.Expr]].none
+    var struct_module = info.owner_module
+    if struct_module.len == 0:
+        struct_module = gm.owner_module
+        var sai: ptr_uint = 0
+        while sai < ctx.program_analyses.len:
+            var sa: analyzer.Analysis
+            unsafe:
+                sa = read(ctx.program_analyses.data + sai)
+            if struct_in_source(sa, info.owner_name) or sa.structs.contains(info.owner_name):
+                struct_module = sa.module_name
+                break
+            sai += 1
+    let method_c = monomorphized_method_c_name(struct_module, info, gm, "release")
+    if not ctx.caches.specializations.contains(method_c) and not ctx.spec_in_progress.contains(method_c):
+        ensure_monomorphized_method(ctx, method_c, info, gm, ctx.pre_instantiated_context)
+    match build_receiver_arg(ctx, recv, gm.method.method_kind, false):
+        Option.some as recv_arg:
+            return Option[ptr[ir.Expr]].some(value = alloc_expr(ir.Expr.expr_call(
+                callee = method_c,
+                arguments = single_expr_span(recv_arg.value),
+                ty = ctx.void_ty
+            )))
+        Option.none:
+            return Option[ptr[ir.Expr]].none
+
+
 ## Build automatic cleanup statements for an owned binding:
 ##
 ##     if value != NULL:
@@ -1494,41 +1533,64 @@ public function own_cleanup_stmts(
     var cleanup = vec.Vec[ir.Stmt].create()
     if not types.is_own_type(ty):
         return cleanup
-    let pointee = own_pointee_type(ty)
-    if not own_cleanup_allowed(ctx, pointee):
-        return cleanup
-    if not imports_module(ctx, "std.mem.heap"):
-        fail_lowering_cstr(ctx, c"automatic own release requires import std.mem.heap")
-        return cleanup
+    # `own[T]` in a generic container is element storage, not one owner value:
+    # never synthesize a release hook for the first element.
+    match own_pointee_type(ty):
+        types.Type.ty_var:
+            return cleanup
+        _:
+            pass
+    let concrete_ty = monomorphized.substitute_type_params(ctx, ty, ref_of(ctx.type_substitution))
+    let pointee = own_pointee_type(concrete_ty)
     let recv = alloc_expr(ir.Expr.expr_name(
         name = c_name,
-        ty = ty,
+        ty = concrete_ty,
         pointer = Option[bool].some(value = false)
     ))
     var body = vec.Vec[ir.Stmt].create()
-    match resolve_method_info(ctx, pointee, "release"):
-        Option.some as mi:
-            if (
-                not own_pointee_has_generic_args(pointee)
-                and mi.value.method_kind != ast.MethodKind.mk_static
-                and not mi.value.is_async
-                and mi.value.params.len == 0
-            ):
-                match build_receiver_arg(ctx, recv, mi.value.method_kind, mi.value.is_async):
-                    Option.some as receiver_arg:
-                        body.push(ir.Stmt.stmt_expression(
-                            expression = alloc_expr(ir.Expr.expr_call(
-                                callee = mi.value.c_name,
-                                arguments = single_expr_span(receiver_arg.value),
-                                ty = ctx.void_ty
-                            )),
-                            line = 0,
-                            source_path = ""
-                        ))
-                    Option.none:
-                        pass
-        Option.none:
-            pass
+    if ctx.type_substitution.len() > 0:
+        # Generic element storage (`own[T]` inside a generic container) is an
+        # array, not one T.  Free the allocation, but never call T.release() on
+        # its first element.
+        pass
+    else if own_pointee_has_generic_args(pointee):
+        match generic_own_release_call(ctx, recv, pointee):
+            Option.some as hook_call:
+                body.push(ir.Stmt.stmt_expression(
+                    expression = hook_call.value,
+                    line = 0,
+                    source_path = ""
+                ))
+            Option.none:
+                return cleanup
+    else:
+        if not own_cleanup_allowed(ctx, pointee):
+            return cleanup
+        match resolve_method_info(ctx, pointee, "release"):
+            Option.some as mi:
+                if (
+                    mi.value.method_kind != ast.MethodKind.mk_static
+                    and not mi.value.is_async
+                    and mi.value.params.len == 0
+                ):
+                    match build_receiver_arg(ctx, recv, mi.value.method_kind, mi.value.is_async):
+                        Option.some as receiver_arg:
+                            body.push(ir.Stmt.stmt_expression(
+                                expression = alloc_expr(ir.Expr.expr_call(
+                                    callee = mi.value.c_name,
+                                    arguments = single_expr_span(receiver_arg.value),
+                                    ty = ctx.void_ty
+                                )),
+                                line = 0,
+                                source_path = ""
+                            ))
+                        Option.none:
+                            pass
+            Option.none:
+                pass
+    if not imports_module(ctx, "std.mem.heap"):
+        fail_lowering_cstr(ctx, c"automatic own release requires import std.mem.heap")
+        return cleanup
     var free_args = vec.Vec[ir.Expr].create()
     unsafe:
         free_args.push(read(alloc_expr(ir.Expr.expr_cast(
@@ -1549,7 +1611,7 @@ public function own_cleanup_stmts(
         condition = alloc_expr(ir.Expr.expr_binary(
             operator = "!=",
             left = recv,
-            right = alloc_expr(ir.Expr.expr_null_literal(ty = ty)),
+            right = alloc_expr(ir.Expr.expr_null_literal(ty = concrete_ty)),
             ty = ctx.bool_ty
         )),
         then_body = body.as_span(),
