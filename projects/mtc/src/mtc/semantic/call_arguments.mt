@@ -371,3 +371,77 @@ function expected_repeated(ty: types.Type, arg_count: ptr_uint) -> vec.Vec[types
         hints.push(ty)
         i += 1
     return hints
+
+public function unify(pattern: types.Type, actual: types.Type, subs: ref[map_mod.Map[str, types.Type]]) -> void:
+    match pattern:
+        types.Type.ty_var as v:
+            if subs.get(v.name) == null:
+                subs.set(v.name, actual)
+        types.Type.ty_nullable as pn:
+            var inner_actual = actual
+            match actual:
+                types.Type.ty_nullable as an:
+                    inner_actual = unsafe: read(an.base)
+                _:
+                    pass
+            unify(unsafe: read(pn.base), inner_actual, subs)
+        types.Type.ty_generic as pg:
+            let pg_bp = unsafe: read(pg.payload)
+            if pg_bp.name == "ref" and pg_bp.args.len == 1:
+                unify(unsafe: read(pg_bp.args.data + 0), analyzer.unwrap_ref(actual), subs)
+            else:
+                match actual:
+                    types.Type.ty_generic as ag:
+                        let ag_bp = unsafe: read(ag.payload)
+                        if (pg_bp.name == "ptr" or pg_bp.name == "const_ptr") and ag_bp.name == "own" and pg_bp.args.len >= 1 and ag_bp.args.len >= 1:
+                            unsafe:
+                                unify(read(pg_bp.args.data + 0), read(ag_bp.args.data + 0), subs)
+                        else if pg_bp.name == ag_bp.name and pg_bp.args.len == ag_bp.args.len:
+                            var i: ptr_uint = 0
+                            while i < pg_bp.args.len:
+                                unsafe:
+                                    unify(read(pg_bp.args.data + i), read(ag_bp.args.data + i), subs)
+                                i += 1
+                    _:
+                        pass
+        types.Type.ty_imported as pi:
+            let pi_bp = unsafe: read(pi.payload)
+            # An imported generic type in a signature (`iter_filter[T]` takes
+            # `Iter[T]`): unify the type arguments so the call's type parameters
+            # bind from the argument types.
+            match actual:
+                types.Type.ty_imported as ai:
+                    let ai_bp = unsafe: read(ai.payload)
+                    if pi_bp.name == ai_bp.name and pi_bp.args.len == ai_bp.args.len:
+                        var i: ptr_uint = 0
+                        while i < pi_bp.args.len:
+                            unsafe:
+                                unify(read(pi_bp.args.data + i), read(ai_bp.args.data + i), subs)
+                            i += 1
+                types.Type.ty_generic as ag:
+                    let ag_bp = unsafe: read(ag.payload)
+                    if pi_bp.name == ag_bp.name and pi_bp.args.len == ag_bp.args.len:
+                        var j: ptr_uint = 0
+                        while j < pi_bp.args.len:
+                            unsafe:
+                                unify(read(pi_bp.args.data + j), read(ag_bp.args.data + j), subs)
+                            j += 1
+                _:
+                    pass
+        types.Type.ty_function as pf:
+            let pf_ft = unsafe: read(pf.payload)
+            match actual:
+                types.Type.ty_function as af:
+                    let af_ft = unsafe: read(af.payload)
+                    if pf_ft.params.len == af_ft.params.len:
+                        var pi2: ptr_uint = 0
+                        while pi2 < pf_ft.params.len:
+                            unsafe:
+                                unify(read(pf_ft.params.data + pi2), read(af_ft.params.data + pi2), subs)
+                            pi2 += 1
+                        unsafe:
+                            unify(read(pf_ft.return_type), read(af_ft.return_type), subs)
+                _:
+                    pass
+        _:
+            pass

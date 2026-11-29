@@ -14,7 +14,7 @@ history.
 
 ## Contents
 
-- [Status at a glance](#status-at-a-glance-session-217-2026-11-26)
+- [Status at a glance](#status-at-a-glance-session-218-2026-11-26)
 - [Handoff](#handoff-session-158)
 - [LSP enhancement plan](./lsp-enhancement-plan.md) (session 144 audit)
 - [Host retirement program](#host-retirement-program)
@@ -112,7 +112,7 @@ history.
 - [Risks and notes](#risks-and-notes)
 - [Provenance](#provenance)
 
-## Status at a glance (session 217, 2026-11-26)
+## Status at a glance (session 218, 2026-11-26)
 
 | Area | State |
 | --- | --- |
@@ -7480,6 +7480,24 @@ examples **311/311**.
   9 for the module header/imports; duplicated lines stay 8,349 with 1,217
   windows.  Long-function and large-file counts are unchanged.
 - All C output and behavior oracles are unchanged.
+
+**Verified with the compiler-core gate:** dev + IR verify **23/0**; bootstrap
+fixed point; `test/mt` **106/0**; strict **0**; conformance **26/26**; split
+full; watch **100 rebuilds**; CLI **231/231**; diagnostics/lint **0 differ**;
+examples **311/311**.
+
+### Session 218 — call unification; rejected type-order boundary
+
+- Moved the recursive `unify` type-substitution helper into
+  `semantic/call_arguments.mt` (447 lines total).  Analyzer call sites route
+  through the module; `unwrap_ref` remains on the analyzer.
+- `semantic/analyzer.mt` drops from 11,019 to 10,944 physical lines.  Code
+  and duplication totals are unchanged (148,799 code lines; 8,349 / 1,217);
+  long-function and large-file counts are unchanged.
+- A separately attempted `c_backend/type_order.mt` extraction was **rejected
+  and reverted**: cross-module `TypeNode` ordering produced invalid generated
+  C (`mt_span_error`/missing prototypes).  It was not committed.
+- All behavior oracles are green.
 
 **Verified with the compiler-core gate:** dev + IR verify **23/0**; bootstrap
 fixed point; `test/mt` **106/0**; strict **0**; conformance **26/26**; split
