@@ -570,12 +570,14 @@ function make_buffer[N: int]() -&gt; str_buffer[N]:
     var buf: str_buffer[N]
     return buf
 
-## ── inline if with a compile-time type comparison ───────────────────
+## ── when with a compile-time type comparison ────────────────────────
 function size_label[T]() -&gt; str:
-    inline if T == int:
-        return "32-bit"
-    inline if T == float:
-        return "float"
+    when T == int:
+        true:
+            return "32-bit"
+    when T == float:
+        true:
+            return "float"
     return "other"
 
 ## ── Error handling with Result[T, E] ────────────────────────────────
@@ -626,7 +628,7 @@ async function load_scores() -&gt; int:
     let b = await fetch_score(2)
     return a + b
 
-## ── Compile-time constants for inline if ─────────────────────────────
+## ── Compile-time constants for when ──────────────────────────────────
 const DEBUG: bool = false
 
 ## ── when: compile-time conditional (only the chosen branch is emitted) ──
@@ -842,9 +844,10 @@ function main() -&gt; int:
     inline for field in fields_of(Entity.Stats):
         io.print_line(f"field: #{field.name}")
 
-    ## inline if: dead branch elimination (dead branch may reference nonexistent symbols)
-    inline if DEBUG:
-        io.print_line("debug mode")
+    ## when: dead branch elimination (dead branch may reference nonexistent symbols)
+    when DEBUG:
+        true:
+            io.print_line("debug mode")
 
     ## Foreign FFI, when, and inline-if type dispatch
     let parsed_int = parse_int_foreign("42")
@@ -886,7 +889,7 @@ function main() -&gt; int:
 </div>
 
   <div class="callout tip">
-    <strong>Tip:</strong> This example covers imports, constants, <code>const function</code>, type aliases, enums, flags, structs (nested, attributed), variants, interfaces, foreign functions (<code>external</code> / <code>foreign function</code>), <code>extending</code> methods, generics with constraints, value parameter generics, <code>Result</code> error handling with <code>?</code> and guard binding, events, closures (<code>proc</code>), <code>async</code>/<code>await</code>, concurrency (<code>parallel for</code>, <code>parallel:</code>, <code>detach</code> + <code>gather</code>, <code>atomic[T]</code>), native vector types, arrays, spans, collections, <code>for</code>/<code>while</code>/<code>match</code>/<code>if</code>, variant membership test (<code>is</code>), parallel <code>for</code>, <code>defer</code>, <code>unsafe</code>, <code>ref[T]</code>, <code>own[T]</code>, <code>dyn[Interface]</code>, format strings, heredocs, <code>str_buffer</code>, compile-time reflection, <code>when</code>, <code>inline for</code>/<code>inline if</code> (including type comparison), struct <code>==</code>/<code>!=</code>, <code>static_assert</code>, and explicit casts. See the sections below for full details on each feature.
+    <strong>Tip:</strong> This example covers imports, constants, <code>const function</code>, type aliases, enums, flags, structs (nested, attributed), variants, interfaces, foreign functions (<code>external</code> / <code>foreign function</code>), <code>extending</code> methods, generics with constraints, value parameter generics, <code>Result</code> error handling with <code>?</code> and guard binding, events, closures (<code>proc</code>), <code>async</code>/<code>await</code>, concurrency (<code>parallel for</code>, <code>parallel:</code>, <code>detach</code> + <code>gather</code>, <code>atomic[T]</code>), native vector types, arrays, spans, collections, <code>for</code>/<code>while</code>/<code>match</code>/<code>if</code>, variant membership test (<code>is</code>), parallel <code>for</code>, <code>defer</code>, <code>unsafe</code>, <code>ref[T]</code>, <code>own[T]</code>, <code>dyn[Interface]</code>, format strings, heredocs, <code>str_buffer</code>, compile-time reflection, <code>when</code>, <code>inline for</code> and <code>when</code> (including type comparison), struct <code>==</code>/<code>!=</code>, <code>static_assert</code>, and explicit casts. See the sections below for full details on each feature.
   </div>
 </section>
 
@@ -926,7 +929,7 @@ external function InitWindow(width: int, height: int, title: cstr) -> void</code
 </div>
 
   <h3>Module Resolution</h3>
-  <p>Module lookup resolves <code class="code-inline">a.b.c</code> to <code class="code-inline">a/b/c.mt</code>. For an active target platform <code>P</code>, the compiler prefers <code>a/b/c.P.mt</code> and falls back to <code>a/b/c.mt</code>. Platform-specific files still map to module <code class="code-inline">name</code>. Valid platform suffixes: <code>linux</code>, <code>windows</code>, <code>wasm</code>. There is no <code>#if</code> or <code>#ifdef</code> — use <code>when</code>, <code>inline if</code>, or platform-specific file variants instead.</p>
+  <p>Module lookup resolves <code class="code-inline">a.b.c</code> to <code class="code-inline">a/b/c.mt</code>. For an active target platform <code>P</code>, the compiler prefers <code>a/b/c.P.mt</code> and falls back to <code>a/b/c.mt</code>. Platform-specific files still map to module <code class="code-inline">name</code>. Valid platform suffixes: <code>linux</code>, <code>windows</code>, <code>wasm</code>. There is no <code>#if</code> or <code>#ifdef</code> — use <code>when</code> or platform-specific file variants instead.</p>
 <div class="code-wrap">
 <button class="copy-btn" onclick="copyCode(this)">Copy</button>
 <pre><code>import std.str
@@ -1756,19 +1759,6 @@ const AREA: int = R.area()   ## folded to 200 at compile time</code></pre>
 <button class="copy-btn" onclick="copyCode(this)">Copy</button>
 <pre><code>inline for field in fields_of(Particle):
     static_assert(field.type == float, "Particle fields must be float")</code></pre>
-</div>
-
-  <h3>inline if</h3>
-  <p>Only the chosen branch is emitted; dead branch may reference nonexistent symbols. Supports <code>else</code> and <code>else if</code> branches with the same dead-branch elimination. A compile-time <strong>type comparison</strong> is a valid condition &mdash; <code>T == int</code> (a bare type parameter) or <code>field.type == float</code> (a reflected field type) &mdash; which enables type-based dispatch in generic bodies.</p>
-<div class="code-wrap">
-<button class="copy-btn" onclick="copyCode(this)">Copy</button>
-<pre><code>const DEBUG_RENDER: bool = false
-
-function draw() -> void:
-    inline if DEBUG_RENDER:
-        debug_overlay()
-    else:
-        normal_draw()</code></pre>
 </div>
 
   <h3>inline while</h3>

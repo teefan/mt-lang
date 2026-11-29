@@ -1,4 +1,4 @@
-## Compile-time inline control flow — `when`, inline if/while/for, and
+## Compile-time inline control flow — `when`, inline while/for, and
 ## inline-for substitution and condition folding.  Extracted from
 ## lowering/lowering.mt.
 
@@ -46,44 +46,6 @@ public function lower_when_stmt(
                 lowering.lower_block_stmts(ctx, output, eb)
         Option.none:
             pass
-
-
-## Lower an `inline if` statement.  Evaluate the condition; if true, emit
-## the then-branch; otherwise emit the else branch (if present).
-public function lower_inline_if_statement(
-    ctx: ref[lowering.LoweringContext],
-    output: ref[vec.Vec[ir.Stmt]],
-    branches: span[ast.IfBranch],
-    else_body: ptr[ast.Stmt]?
-) -> void:
-    if branches.len == 0:
-        return
-    # Each `else if` is its own branch with its own condition; evaluate them in
-    # order and emit the first branch whose compile-time condition is true.
-    var i: ptr_uint = 0
-    while i < branches.len:
-        var br: ast.IfBranch
-        unsafe:
-            br = read(branches.data + i)
-        match const_eval.try_evaluate_const_expr(ctx, br.condition):
-            Option.some as val:
-                match val.value:
-                    comptime_types.ConstValue.cv_bool as bv:
-                        if bv.value:
-                            lowering.lower_block_stmts(ctx, output, br.body)
-                            return
-                        # False: fall through to the next `else if` / `else`.
-                    _:
-                        # Non-bool discriminant: cannot select a branch.
-                        return
-            Option.none:
-                # Can't evaluate at compile time: emit nothing (like Ruby).
-                return
-        i += 1
-    # No branch condition held: emit the trailing `else` body, if any.
-    let el = else_body
-    if el != null:
-        lowering.lower_block_stmts(ctx, output, el)
 
 
 ## Lower an `inline while` statement.  Evaluate the condition at compile time;

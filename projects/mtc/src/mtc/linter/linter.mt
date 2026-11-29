@@ -2311,7 +2311,6 @@ function visit_stmt(stmt: ptr[ast.Stmt], path: str, warnings: ref[vec.Vec[Warnin
                     check_prefer_inline_if(
                         iff.branches,
                         iff.else_body,
-                        iff.is_inline,
                         iff.line,
                         iff.else_line,
                         path,
@@ -2680,14 +2679,11 @@ function mk_missing_return_msg(name: str) -> str:
 function check_prefer_inline_if(
     branches: span[ast.IfBranch],
     else_body: ptr[ast.Stmt]?,
-    is_inline: bool,
     line: ptr_uint,
     else_line: ptr_uint,
     path: str,
     warnings: ref[vec.Vec[Warning]]
 ) -> void:
-    if is_inline:
-        return
     if not rules_redundant_else.block_is_nonempty(else_body):
         return
     var bi: ptr_uint = 0

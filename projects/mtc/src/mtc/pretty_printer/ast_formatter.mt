@@ -1250,7 +1250,7 @@ function emit_statement(f: ref[Formatter], st: ast.Stmt) -> void:
         ast.Stmt.stmt_assignment as a:
             emit_line(f, strings.join_five(rx(f, a.target, 0), " ", a.operator, " ", rx(f, a.value, 0)))
         ast.Stmt.stmt_if as i:
-            let iprefix = if i.is_inline: "inline if " else: "if "
+            let iprefix = "if "
             var first = true
             var bi: ptr_uint = 0
             while bi < i.branches.len:

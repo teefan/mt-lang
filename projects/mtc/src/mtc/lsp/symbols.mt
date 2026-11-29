@@ -492,30 +492,6 @@ function append_emit_declaration_stmt(
                         w.body,
                         first
                     )
-            ast.Stmt.stmt_if as iff:
-                if iff.is_inline:
-                    var bi: ptr_uint = 0
-                    while bi < iff.branches.len:
-                        append_emit_declaration_symbols(
-                            json_out,
-                            deferred_out,
-                            deferred_first,
-                            analysis,
-                            source,
-                            ptr[ast.Stmt]<-read(iff.branches.data + bi).body,
-                            first
-                        )
-                        bi += 1
-                    if iff.else_body != null:
-                        append_emit_declaration_symbols(
-                            json_out,
-                            deferred_out,
-                            deferred_first,
-                            analysis,
-                            source,
-                            iff.else_body,
-                            first
-                        )
             _:
                 pass
 

@@ -660,7 +660,6 @@ Supported statements:
 - `when` — compile-time conditional; only the chosen branch is type-checked and emitted
 - `inline for` — loop over a compile-time-known array, unrolled at compile time
 - `inline while` — loop with a compile-time-known condition, unrolled at compile time
-- `inline if` — if with a compile-time-known condition; only the chosen branch is type-checked and emitted
 - `unsafe`
 - `static_assert`
 - `for`
@@ -990,6 +989,7 @@ Rules:
 - The discriminant must be a compile-time constant.
 - Only the chosen branch is type-checked and emitted. The other branches are not checked.
 - `else` is required when the discriminant is not a finite type. `else` is optional only when the discriminant is an enum and every member is covered.
+- A `bool` condition is a valid discriminant; use `true:` and `false:` arms. Compile-time type comparisons (`T == int`, `field.type == float`) are also valid discriminants.
 - `when` may appear at module level to conditionally include declarations, imports, or type definitions.
 - There is no `when` expression form.
 
@@ -1017,25 +1017,6 @@ Rules:
 - The condition must be a compile-time constant.
 - The loop unrolls to a fixed number of iterations, capped at 10,000.
 - A non-terminating `inline while` is a compile error.
-
-### 4.10 Inline if
-
-```mt
-const DEBUG_RENDER: bool = false
-
-function draw() -> void:
-    inline if DEBUG_RENDER:
-        debug_overlay()
-    else:
-        normal_draw()
-```
-
-Rules:
-
-- The condition must be a compile-time constant `bool`.
-- A compile-time **type comparison** is a valid condition: `T == int`, `field.type == float`, etc., where `T` is a generic type parameter (substituted at specialization) and `field.type` is a reflected field type. This enables type-based dispatch in generic bodies (e.g. `std.fmt.format_value[T]`).
-- Only the chosen branch is type-checked and emitted. The dead branch may reference types and symbols that do not exist.
-- `inline if` supports `else` and `else if` branches with the same dead-branch elimination.
 
 ## 5. Expressions
 

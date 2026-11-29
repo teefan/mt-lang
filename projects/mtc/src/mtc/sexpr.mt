@@ -2779,10 +2779,9 @@ function stmt_value(ctx: ref[SexprContext], sp: ptr[ast.Stmt]) -> SexprValue:
                 var else_body_field = field_nil("else_body")
                 if x.else_body != null:
                     else_body_field = field_value("else_body", stmts_of_ptr(ctx, x.else_body))
-                return node("AST::IfStmt", fields7(
+                return node("AST::IfStmt", fields6(
                     field_value("branches", if_branches_value(ctx, x.branches)),
                     else_body_field,
-                    field_bool("inline", x.is_inline),
                     field_line(x.line),
                     field_nil("column"),
                     len_field("else_line", x.else_line),

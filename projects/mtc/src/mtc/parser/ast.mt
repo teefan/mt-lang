@@ -326,7 +326,7 @@ public variant Stmt:
                else_binding_line: ptr_uint, else_binding_column: ptr_uint)
     stmt_assignment(target: ptr[Expr], operator: str, value: ptr[Expr], line: ptr_uint,
                     column: ptr_uint)
-    stmt_if(branches: span[IfBranch], else_body: ptr[Stmt]?, is_inline: bool, line: ptr_uint,
+    stmt_if(branches: span[IfBranch], else_body: ptr[Stmt]?, line: ptr_uint,
             else_line: ptr_uint, else_column: ptr_uint)
     stmt_while(condition: ptr[Expr], body: ptr[Stmt]?, is_inline: bool, line: ptr_uint,
                column: ptr_uint, length: ptr_uint)

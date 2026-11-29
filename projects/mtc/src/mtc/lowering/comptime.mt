@@ -1813,7 +1813,7 @@ public function const_binary_op(
                 comptime_types.ConstValue.cv_int as ri:
                     # Comparison operators yield a bool; arithmetic/bitwise yield
                     # an int.  Without this split, `SELECTOR == 2` would evaluate
-                    # to `cv_int(1)` and an `inline if` (which only accepts
+                    # to `cv_int(1)` and a `when` (which only accepts
                     # `cv_bool`) would drop both branches.
                     if const_eval.is_const_comparison_op(op):
                         return Option[comptime_types.ConstValue].some(value = comptime_types.ConstValue.cv_bool(value = lowering.apply_int_op(

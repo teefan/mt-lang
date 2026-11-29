@@ -479,7 +479,7 @@ function statements_demo() -> int:
     else:
         result = 3
 
-    # --- inline if (single-statement body)
+    # --- single-line if (single-statement body)
     if result > 0: result = 100 else: result = -1
 
     var count: int = 3
@@ -1478,16 +1478,19 @@ function favorite_label() -> str:
 const DEBUG_RENDER: bool = false
 
 function maybe_debug_draw() -> void:
-    inline if DEBUG_RENDER:
-        global_counter += 1
+    when DEBUG_RENDER:
+        true:
+            global_counter += 1
 
-# --- inline if with type comparison ---
+# --- when with type comparison ---
 
 function type_label[T]() -> str:
-    inline if T == int:
-        return "int32"
-    inline if T == float:
-        return "float32"
+    when T == int:
+        true:
+            return "int32"
+    when T == float:
+        true:
+            return "float32"
     return "other"
 
 # --- .type in type position (type-constructor arguments) ---

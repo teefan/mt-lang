@@ -1088,9 +1088,6 @@ function lower_if_stmt(ctx: ref[lowering.LoweringContext], output: ref[vec.Vec[i
     unsafe:
         match read(sp):
             ast.Stmt.stmt_if as iff:
-                if iff.is_inline:
-                    inline_mod.lower_inline_if_statement(ctx, output, iff.branches, iff.else_body)
-                    return
                 # Async CPS: hoist an await in a single `if` condition into
                 # preceding statements (the condition is evaluated exactly once).
                 # else-if chains with awaits in later conditions are left to the

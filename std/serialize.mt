@@ -18,8 +18,9 @@ public attribute[struct] serializable()
 ## resolved at compile time; the false branch emits a C `_Static_assert` in the
 ## specialized function, so `mtc build`/`run` fails before any bytes move.
 function require_serializable[T]() -> void:
-    inline if not has_attribute(T, serializable):
-        static_assert(false, "serialize.pack requires @[serializable] on T")
+    when not has_attribute(T, serializable):
+        true:
+            static_assert(false, "serialize.pack requires @[serializable] on T")
 
 
 function raw_unpack_error(message: str) -> bin.Error:

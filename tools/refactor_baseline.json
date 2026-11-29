@@ -1605,7 +1605,7 @@
     ]
   },
   "sizes": {
-    "total_code": 149524,
+    "total_code": 149407,
     "functions_over_limit": 42,
     "files_over_limit": 14,
     "files": {
@@ -1934,10 +1934,10 @@
         "max_function": 91
       },
       "projects/mtc/src/mtc/linter/linter.mt": {
-        "lines": 7001,
-        "code": 5710,
+        "lines": 6997,
+        "code": 5706,
         "max_line": 203,
-        "max_function": 188
+        "max_function": 187
       },
       "projects/mtc/src/mtc/linter/nullcheck.mt": {
         "lines": 693,
@@ -2114,8 +2114,8 @@
         "max_function": 82
       },
       "projects/mtc/src/mtc/lowering/inline.mt": {
-        "lines": 511,
-        "code": 423,
+        "lines": 473,
+        "code": 395,
         "max_line": 155,
         "max_function": 55
       },
@@ -2168,8 +2168,8 @@
         "max_function": 155
       },
       "projects/mtc/src/mtc/lowering/statements.mt": {
-        "lines": 1676,
-        "code": 1313,
+        "lines": 1673,
+        "code": 1310,
         "max_line": 154,
         "max_function": 207
       },
@@ -2234,10 +2234,10 @@
         "max_function": 55
       },
       "projects/mtc/src/mtc/lsp/debug_ast.mt": {
-        "lines": 2795,
-        "code": 2493,
+        "lines": 2791,
+        "code": 2489,
         "max_line": 152,
-        "max_function": 182
+        "max_function": 178
       },
       "projects/mtc/src/mtc/lsp/debug_info.mt": {
         "lines": 1566,
@@ -2408,8 +2408,8 @@
         "max_function": 70
       },
       "projects/mtc/src/mtc/lsp/symbols.mt": {
-        "lines": 1860,
-        "code": 1586,
+        "lines": 1836,
+        "code": 1562,
         "max_line": 123,
         "max_function": 338
       },
@@ -2636,8 +2636,8 @@
         "max_function": 31
       },
       "projects/mtc/src/mtc/parser/statements.mt": {
-        "lines": 937,
-        "code": 863,
+        "lines": 890,
+        "code": 818,
         "max_line": 150,
         "max_function": 105
       },
@@ -2702,9 +2702,9 @@
         "max_function": 11
       },
       "projects/mtc/src/mtc/semantic/emit_expansion.mt": {
-        "lines": 103,
-        "code": 80,
-        "max_line": 105,
+        "lines": 95,
+        "code": 72,
+        "max_line": 99,
         "max_function": 29
       },
       "projects/mtc/src/mtc/semantic/expressions.mt": {
@@ -2744,8 +2744,8 @@
         "max_function": 185
       },
       "projects/mtc/src/mtc/sexpr.mt": {
-        "lines": 3308,
-        "code": 2874,
+        "lines": 3307,
+        "code": 2873,
         "max_line": 140,
         "max_function": 208
       },

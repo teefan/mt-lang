@@ -91,13 +91,5 @@ function collect_emit_from_stmt(sp: ptr[ast.Stmt], emitted: ref[vec.Vec[ast.Decl
             ast.Stmt.stmt_while as w:
                 if w.is_inline:
                     collect_emit_from_body(w.body, emitted)
-            ast.Stmt.stmt_if as iff:
-                if iff.is_inline:
-                    var bi: ptr_uint = 0
-                    while bi < iff.branches.len:
-                        collect_emit_from_body(ptr[ast.Stmt]<-read(iff.branches.data + bi).body, emitted)
-                        bi += 1
-                    if iff.else_body != null:
-                        collect_emit_from_body(iff.else_body, emitted)
             _:
                 pass

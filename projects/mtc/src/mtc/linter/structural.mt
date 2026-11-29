@@ -193,7 +193,7 @@ public function stmt_if_equal(a: ast.Stmt, b: ast.Stmt) -> bool:
         ast.Stmt.stmt_if as ia:
             match b:
                 ast.Stmt.stmt_if as ib:
-                    if ia.is_inline != ib.is_inline or ia.branches.len != ib.branches.len:
+                    if ia.branches.len != ib.branches.len:
                         return false
                     unsafe:
                         var i: ptr_uint = 0

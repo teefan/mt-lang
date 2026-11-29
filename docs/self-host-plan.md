@@ -141,7 +141,7 @@ history.
 | Imported bindings | **29/29 verified** by the native `imported-bindings --all --check`; **Box2D is 3.2.0** (`178495ba…`, tag `v3.2.0`) and the raw module is reproducible (session 158; the host parity report is retired) |
 | Bindgen | the native `mtc bindgen` / `bindings` commands are the generator of record; `bindings/raw/<name>.json` holds the option tables, `bindings/nullable/<name>.json` the `?` policies, and `tools/rebind_binding.rb` reproduces a raw module; the host reproducibility harness is retired |
 | Compiler throughput | **`emit-c` 4.6 s** and full `build` 20.0 s with the release-profile compiler (session 155); the debug bootstrap compiler measures 11.5 s / 25.9 s (session 152; the session-72 row read 17.1 s / 32.7 s, and the archived host measured 54.3 s / 76.3 s); `bootstrap --fast` 2.6 min.  C output unchanged |
-| **Refactoring safety** | structural guard: 197 files / 149,524 code lines; 119 edges / **0 layering violations**; **0 naming, 0 alias / vocabulary violations**; **0 unused + 7 intentionally test-only** public declarations; 8,322 duplicated lines / 1,215 clusters; **40 functions ≥ 200 lines**; **14 files ≥ 2,000 code lines**; 0 markers; tests 23/114 (872 + 376 `@[test]` functions).  Protocol `docs/refactoring.md`; baseline `tools/refactor_baseline.json`; one command: `tools/gates.sh --areas refactor --run` (baseline refreshed session 232 for inline-match removal) |
+| **Refactoring safety** | structural guard: 197 files / 149,407 code lines; 119 edges / **0 layering violations**; **0 naming, 0 alias / vocabulary violations**; **0 unused + 7 intentionally test-only** public declarations; 8,322 duplicated lines / 1,215 clusters; **40 functions ≥ 200 lines**; **14 files ≥ 2,000 code lines**; 0 markers; tests 23/114 (872 + 376 `@[test]` functions).  Protocol `docs/refactoring.md`; baseline `tools/refactor_baseline.json`; one command: `tools/gates.sh --areas refactor --run` (baseline refreshed session 234 for inline-if removal) |
 | Gate planning | `tools/gates.sh` area inference covers `lexer/` (→ `parser`), `main/` (→ `cli`), `bindgen/` (→ `bindings`) and every other `projects/mtc/src/mtc/` path (→ `compiler_core`, the full behaviour set).  An unclassified path is a hard error naming the file; previously it planned **zero** gates and exited 0 (session 159) |
 | Bootstrap `-j` | **removed** (session 159).  The flag was parsed, capped and warned about but never passed to a build command — a stage build is one whole-program `mtc build`.  `release.sh -j` removed with it; `bootstrap.sh -j 4` now errors |
 
@@ -5781,7 +5781,7 @@ ones:
     HEAD, so it is a pre-existing host-facts artifact, not a session-73
     regression.
   - `examples/reflection_advanced.mt:65` — host-only `constant-condition`
-    (`inline if DEBUG_OFF:` branch assignment).  The host's analyzer does not
+    (`when DEBUG_OFF:` branch assignment).  The host's analyzer does not
     bind expressions in the non-chosen inline branch, so its constant
     propagation keeps `count = 0` and reports the following `if count != 0` as
     always false; the self's name-keyed facts see the assignment and (correctly)
@@ -6223,7 +6223,7 @@ diagnostics **504 / 0 differ**, lint **667 / 0 differ**.
 `has_attribute` now resolves at compile time for type, `field_of`, and
 `callable_of` targets.  The former lowering fallback returned `true`
 unconditionally; the resolver now reads the recorded attribute applications in
-const initializers (`try_const_call_ir`), `inline if`
+const initializers (`try_const_call_ir`), `when`
 (`try_evaluate_const_expr`), and `static_assert` (`try_const_eval_bool`).
 Applications match on the bare name, so `@[alias.serializable]` matches
 `serializable`.
@@ -7725,7 +7725,7 @@ is freed without an element hook. `test/mt` remains **114/0**, self-host
 ### Session 232 — remove `inline match`
 
 Removed the redundant `inline match` statement form. Examples and stress
-fixtures use `when`; `inline for`, `inline while`, and `inline if` remain.
+fixtures use `when`; `inline for` and `inline while` remain.
 Parser/AST/lowering/formatter/LSP/docs paths were removed. `test/mt` remains
 **114/0**, self-host **23/0**, examples **311/311**; strict ratchet ok.
 
@@ -7740,3 +7740,10 @@ Parser/AST/lowering/formatter/LSP/docs paths were removed. `test/mt` remains
   `b9a99344aad5a34c9ac9bdbd8079659e32ceff4cf69aa7af0d3621f7fe1ad6ff`).
 - Bootstrap fixed point holds; self-host 23/0, `test/mt` 114/0, examples
   311/311, conformance 26/26, CLI 231/231, LSP 38/38, split full green.
+
+### Session 234 — remove `inline if`
+
+`when` is now the only compile-time branch form. Migrated all `inline if`
+uses to `when` with `true`/`false` arms; removed parser/AST/lowering/formatter/
+LSP/linter plumbing. `test/mt` remains **114/0**, self-host **23/0**, examples
+**311/311**, split full green; strict ratchet ok.

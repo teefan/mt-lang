@@ -88,8 +88,6 @@ public function parse_statement(s: ref[pstate.ParserState]) -> ptr[ast.Stmt]:
             return parse_inline_for_stmt(s)
         else if pstate.match_kind(s, tk.TokenKind.tk_while):
             return parse_inline_while_stmt(s, inline_tok)
-        else if pstate.match_kind(s, tk.TokenKind.tk_if):
-            return parse_inline_if_stmt(s)
         return parse_expression_stmt(s)
     else:
         return parse_expression_stmt(s)
@@ -280,7 +278,7 @@ function parse_if_stmt(s: ref[pstate.ParserState]) -> ptr[ast.Stmt]:
     var node = parser.alloc_stmt(s)
     unsafe:
         read(node) = ast.Stmt.stmt_if(branches = branches_span, else_body = else_body,
-            is_inline = false, line = start_ln, else_line = else_ln, else_column = else_col)
+            line = start_ln, else_line = else_ln, else_column = else_col)
     return node
 
 
@@ -889,49 +887,4 @@ function parse_inline_while_stmt(s: ref[pstate.ParserState], inline_tok: ptr[tok
         column = cn,
         length = 6
     )
-    return node
-
-
-function parse_inline_if_stmt(s: ref[pstate.ParserState]) -> ptr[ast.Stmt]:
-    let start_tok = pstate.previous_token(s)
-    var start_ln: ptr_uint
-    var start_cn: ptr_uint
-    unsafe:
-        start_ln = read(start_tok).line
-        start_cn = read(start_tok).column
-    var condition = expressions.parse_expr(s)
-    pstate.consume(s, tk.TokenKind.colon, c"expected ':' after if condition")
-    var then_body = parse_block_or_inline_stmt(s)
-    var branches = vec.Vec[ast.IfBranch].create()
-    var branch = ast.IfBranch(condition = condition, body = then_body, line = start_ln, column = start_cn, length = 2)
-    branches.push(branch)
-    var else_body: ptr[ast.Stmt]? = null
-    while pstate.match_kind(s, tk.TokenKind.tk_else):
-        if pstate.match_kind(s, tk.TokenKind.tk_if):
-            let elif_tok = pstate.previous_token(s)
-            var elif_ln: ptr_uint = 0
-            var elif_cn: ptr_uint = 0
-            unsafe:
-                elif_ln = read(elif_tok).line
-                elif_cn = read(elif_tok).column
-            condition = expressions.parse_expr(s)
-            pstate.consume(s, tk.TokenKind.colon, c"expected ':' after elif condition")
-            var elif_body = parse_block_or_inline_stmt(s)
-            var elif_branch = ast.IfBranch(
-                condition = condition,
-                body = elif_body,
-                line = elif_ln,
-                column = elif_cn,
-                length = 2
-            )
-            branches.push(elif_branch)
-        else:
-            pstate.consume(s, tk.TokenKind.colon, c"expected ':' after else")
-            else_body = parse_block_or_inline_stmt(s)
-            break
-    var branches_span = branches.as_span()
-    var node = parser.alloc_stmt(s)
-    unsafe:
-        read(node) = ast.Stmt.stmt_if(branches = branches_span, else_body = else_body,
-            is_inline = true, line = start_ln, else_line = 0, else_column = 0)
     return node

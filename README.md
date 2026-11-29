@@ -429,7 +429,7 @@ configure(host = "remote", debug = true)   # port=8080
 
 `const function`:
 
-A `const function` is evaluable at compile time. Its body follows the same restrictions as a block-bodied `const`. When called from a compile-time context (`const`, `when`, `inline if`, `inline for`), the call is constant-folded:
+A `const function` is evaluable at compile time. Its body follows the same restrictions as a block-bodied `const`. When called from a compile-time context (`const`, `when`, `inline for`), the call is constant-folded:
 
 ```mt
 const function square(x: int) -> int:
@@ -507,7 +507,6 @@ Supported statements:
 - `when` — compile-time conditional; only the chosen branch is type-checked and emitted
 - `inline for` — loop over a compile-time-known array, unrolled at compile time
 - `inline while` — loop with a compile-time-known condition, unrolled at compile time
-- `inline if` — if with a compile-time-known condition; only the chosen branch is type-checked and emitted
 - `pass`
 - `break`
 - `continue`
@@ -719,20 +718,18 @@ inline while n < 1024:
 
 - The condition must be a compile-time constant. The loop unrolls to a fixed number of iterations.
 
-`inline if` branches on a compile-time-known boolean condition:
+`when` can branch on a compile-time boolean or type comparison:
 
 ```mt
 const DEBUG_RENDER: bool = false
 
 function draw() -> void:
-    inline if DEBUG_RENDER:
-        debug_overlay()
+    when DEBUG_RENDER:
+        true:
+            debug_overlay()
 ```
 
-- The condition must be a compile-time constant.
-- A compile-time **type comparison** is a valid condition: `T == int`, `field.type == float`, etc., where `T` is a generic type parameter and `field.type` is a reflected field type — enabling type-based dispatch in generic bodies.
-- Only the chosen branch is type-checked and emitted. The dead branch may reference types and symbols that do not exist.
-- `inline if` supports `else` and `else if` branches; the chosen branch follows the same dead-elimination rule.
+- `when` type-checks and emits only the chosen branch; the dead branch may reference types and symbols that do not exist.
 
 ## 9. Expressions And Operators
 

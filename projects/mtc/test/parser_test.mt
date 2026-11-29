@@ -393,29 +393,6 @@ function test_parses_inline_while() -> void:
 
 
 @[test]
-function test_parses_inline_if() -> void:
-    var source = <<-SRC
-        function draw() -> void:
-            inline if DEBUG:
-                overlay()
-            else:
-                normalize()
-    SRC
-    check_parse(source)
-
-
-@[test]
-function test_parses_inline_if_type_compare() -> void:
-    var source = <<-SRC
-        function label[T]() -> str:
-            inline if T == int:
-                return "int"
-            return "other"
-    SRC
-    check_parse(source)
-
-
-@[test]
 function test_parses_match_with_pipe() -> void:
     var source = <<-SRC
         function test() -> int:

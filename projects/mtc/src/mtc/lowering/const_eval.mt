@@ -1534,7 +1534,7 @@ public function try_evaluate_const_expr(
                 if id.name == "false":
                     return Option[comptime_types.ConstValue].some(value = comptime_types.ConstValue.cv_bool(value = false))
                 # A bare type name or an in-scope generic type parameter evaluates
-                # to a compile-time type value, enabling `inline if T == int` and
+                # to a compile-time type value, enabling `when T == int` and
                 # `field.type == float` dispatch.
                 match comptime.comptime_identifier_type(ctx, id.name):
                     Option.some as tv:

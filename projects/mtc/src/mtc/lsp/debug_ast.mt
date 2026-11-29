@@ -1535,24 +1535,20 @@ function render_stmt_rest(target: ref[string.String], s: ast.Stmt, prefix: str, 
                 last = 1
             if has_else:
                 last = 2
-            if x.is_inline:
-                last = 3
             if x.else_line > 0:
-                last = 4
+                last = 3
             if x.else_column > 0:
-                last = 5
+                last = 4
             if x.branches.len > 0:
                 render_if_branch_array(target, x.branches, prefix + cp, last == 1, "branches")
             if has_else:
                 let bp = else_ptr
                 if bp != null:
                     render_block_array(target, unsafe: read(bp), prefix + cp, last == 2, "else_body")
-            if x.is_inline:
-                render_bool_leaf(target, prefix + cp, last == 3, "inline", true)
             if x.else_line > 0:
-                render_int_leaf(target, prefix + cp, last == 4, "else_line", x.else_line)
+                render_int_leaf(target, prefix + cp, last == 3, "else_line", x.else_line)
             if x.else_column > 0:
-                render_int_leaf(target, prefix + cp, last == 5, "else_column", x.else_column)
+                render_int_leaf(target, prefix + cp, last == 4, "else_column", x.else_column)
         ast.Stmt.stmt_while as x:
             ast_header(target, prefix, is_last, "WhileStmt", false, "", x.line, x.column)
             let cp = if is_last: "   " else: "│  "

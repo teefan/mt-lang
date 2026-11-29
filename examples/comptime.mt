@@ -189,8 +189,9 @@ function backend_label() -> str:
 const DEBUG_RENDER: bool = false
 
 function maybe_debug_gate() -> int:
-    inline if DEBUG_RENDER:
-        return 1
+    when DEBUG_RENDER:
+        true:
+            return 1
     return 0
 
 struct Particle:

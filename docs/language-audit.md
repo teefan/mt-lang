@@ -334,14 +334,14 @@ with `?` was false; only `Option`/`Result` are accepted. That claim was removed.
 
 **Status: Confirmed.**
 
-`when`, `inline if`, `inline for`, `inline while`, and
+`when`, `inline for`, `inline while`, and
 `const function` all participate in compile-time evaluation or branch
 elimination. There are meaningful differences, but the user has several
 related forms to choose from.
 
 Evidence:
 
-- `docs/language-manual.md` §4.7 (`when`), §4.8–4.10 (`inline for/while/if`), and §3.7a (`const function`).
+- `docs/language-manual.md` §4.7 (`when`), §4.8–4.9 (`inline for/while`), and §3.7a (`const function`).
 - `docs/language-design.md` §Generics (lines 722–758) cites the same
   compile-time surface.
 - The keyword list contains both `when` and `inline`.
@@ -490,7 +490,7 @@ The broad syntax is calm and readable, but the overlapping surfaces above
 create avoidable ambiguity. The strongest examples are:
 
 1. `?` meaning both nullable and propagation.
-2. `when`/`inline if` still overlap as compile-time branch selection; `inline match` was removed in session 232.
+2. `when` is the single compile-time branch selection form; `inline match` and `inline if` were removed in sessions 232–234.
 3. inline struct methods versus `extending` blocks.
 4. `<-` casts versus `->` returns and `as` patterns/boundaries.
 5. four text categories and six pointer-like memory forms.
@@ -590,8 +590,7 @@ If the goal is “simple, readable, game-capable language,” I would prioritize
    data is open.
 4. **Keep `?` for nullability only.** The `try expr` migration is complete;
    do not reintroduce postfix propagation.
-5. **Collapse compile-time conditionals.** One `when`/`inline if` surface is
-   enough; `const function` can remain the constant-evaluation primitive.
+5. **Collapse compile-time conditionals.** `when` is now the only compile-time branch form; `const function` remains the constant-evaluation primitive.
 6. **Pick one canonical method placement.** Keep the other as editor-only
    sugar or delete it.
 7. **Review `<-`.** If the goal is readability, a word form is easier to teach
@@ -655,6 +654,12 @@ first element; that remains the container's responsibility.
 ### Session 232 — remove `inline match`
 
 The overlapping `inline match` statement form was removed. Its examples now
-use `when`; `inline for`, `inline while`, and `inline if` remain. Parser, AST,
+use `when`; `inline for` and `inline while` remained at that point. Parser, AST,
 lowering, formatter, LSP, and documentation paths were removed, and the
 compile-time surface is one branch form smaller.
+
+### Session 234 — remove `inline if`
+
+`when` is now the only compile-time branch form. `inline if` was migrated to
+`when` with `true`/`false` arms across std, examples, stress fixtures, and
+parser tests. Inline loops remain.

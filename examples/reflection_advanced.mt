@@ -1,6 +1,6 @@
 ## Milk Tea Advanced Compile-Time & Reflection Baseline
 ##
-## Exercises new compile-time features: inline if, expression-based
+## Exercises new compile-time features: when, expression-based
 ## size_of/offset_of/align_of, fields_of, generic struct hashing,
 ## and serialize pack/unpack. Each section returns a unique exit code.
 
@@ -50,53 +50,60 @@ struct NestedContainer:
     priority: ushort
 
 # ---------------------------------------------------------------------------
-# 3  inline if
+# 3  when
 # ---------------------------------------------------------------------------
 
-function test_inline_if_true() -> int:
+function test_when_true() -> int:
     var count: int = 0
-    inline if DEBUG_ON:
-        count = count + 1
+    when DEBUG_ON:
+        true:
+            count = count + 1
     if count != 1:
         return 100
     return 0
 
 
-function test_inline_if_false() -> int:
+function test_when_false() -> int:
     var count: int = 0
-    inline if DEBUG_OFF:
-        count = 1
+    when DEBUG_OFF:
+        true:
+            count = 1
     if count != 0:
         return 101
     return 0
 
 
-function test_inline_if_chain() -> int:
+function test_when_chain() -> int:
     var count: int = 0
-    inline if SELECTOR == 1:
-        count = 1
-    inline if SELECTOR == 2:
-        count = 2
+    when SELECTOR == 1:
+        true:
+            count = 1
+    when SELECTOR == 2:
+        true:
+            count = 2
     if count != 2:
         return 102
     return 0
 
 
-function test_inline_if_and_or() -> int:
+function test_when_and_or() -> int:
     var count: int = 0
-    inline if (SELECTOR == 2) and (SELECTOR != 1):
-        count = 1
-    inline if (SELECTOR == 1) or (SELECTOR == 2):
-        count = count * 10
+    when (SELECTOR == 2) and (SELECTOR != 1):
+        true:
+            count = 1
+    when (SELECTOR == 1) or (SELECTOR == 2):
+        true:
+            count = count * 10
     if count != 10:
         return 103
     return 0
 
 
-function test_inline_if_not() -> int:
+function test_when_not() -> int:
     var count: int = 0
-    inline if not DEBUG_OFF:
-        count = 7
+    when not DEBUG_OFF:
+        true:
+            count = 7
     if count != 7:
         return 104
     return 0
@@ -293,7 +300,7 @@ function test_serialize_too_short() -> int:
             return 504
 
 # ---------------------------------------------------------------------------
-# 9  inline for + inline if combined
+# 9  inline for + when combined
 # ---------------------------------------------------------------------------
 
 function test_inline_for_if[T]() -> int:
@@ -359,12 +366,15 @@ function reflect_constrained[T implements Measurable](value: ref[T]) -> int:
 
 
 function pick_int[N: int]() -> type:
-    inline if N <= 1:
-        return ubyte
-    inline if N <= 2:
-        return ushort
-    inline if N <= 4:
-        return uint
+    when N <= 1:
+        true:
+            return ubyte
+    when N <= 2:
+        true:
+            return ushort
+    when N <= 4:
+        true:
+            return uint
     return ulong
 
 
@@ -412,22 +422,27 @@ function test_const_function() -> int:
     return 0
 
 # ---------------------------------------------------------------------------
-# 13  Type-level dispatch — inline if with field.type comparison
+# 13  Type-level dispatch — when with field.type comparison
 # ---------------------------------------------------------------------------
 
 function typed_sizes[T]() -> ptr_uint:
     var total: ptr_uint = 0
     inline for field in fields_of(T):
-        inline if field.type == float:
-            total = total + 4z
-        else if field.type == uint:
-            total = total + 4z
-        else if field.type == ushort:
-            total = total + 2z
-        else if field.type == ubyte:
-            total = total + 1z
-        else if field.type == byte:
-            total = total + 1z
+        when field.type == float:
+            true:
+                total = total + 4z
+        when field.type == uint:
+            true:
+                total = total + 4z
+        when field.type == ushort:
+            true:
+                total = total + 2z
+        when field.type == ubyte:
+            true:
+                total = total + 1z
+        when field.type == byte:
+            true:
+                total = total + 1z
     return total
 
 
@@ -457,12 +472,14 @@ function reflective_equal[T](a: const_ptr[T], b: const_ptr[T]) -> bool:
     return true
 
 
-# `inline if T == int` dispatches on a bare type parameter at compile time.
+# `when T == int` dispatches on a bare type parameter at compile time.
 function type_code[T]() -> int:
-    inline if T == int:
-        return 1
-    else if T == float:
-        return 2
+    when T == int:
+        true:
+            return 1
+    when T == float:
+        true:
+            return 2
     return 0
 
 
@@ -504,19 +521,19 @@ function test_format_value() -> int:
 function main() -> int:
     var code: int = 0
 
-    code = test_inline_if_true()
+    code = test_when_true()
     if code != 0:
         return code
-    code = test_inline_if_false()
+    code = test_when_false()
     if code != 0:
         return code
-    code = test_inline_if_chain()
+    code = test_when_chain()
     if code != 0:
         return code
-    code = test_inline_if_and_or()
+    code = test_when_and_or()
     if code != 0:
         return code
-    code = test_inline_if_not()
+    code = test_when_not()
     if code != 0:
         return code
 

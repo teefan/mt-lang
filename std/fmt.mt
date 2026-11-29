@@ -237,49 +237,80 @@ public function to_string_int(value: int) -> string.String:
 # of such fields are unsupported (they fail at specialization).
 public function format_value[T](output: ref[string.String], value: const_ptr[T]) -> void:
     unsafe:
-        inline if T == int:
-            append_int(output, read(ptr[int]<-value))
-        else if T == uint:
-            append_uint(output, read(ptr[uint]<-value))
-        else if T == long:
-            append_long(output, read(ptr[long]<-value))
-        else if T == ulong:
-            append_ulong(output, read(ptr[ulong]<-value))
-        else if T == ptr_uint:
-            append_ptr_uint(output, read(ptr[ptr_uint]<-value))
-        else if T == ptr_int:
-            append_long(output, long<-read(ptr[ptr_int]<-value))
-        else if T == byte:
-            append_int(output, int<-read(ptr[byte]<-value))
-        else if T == short:
-            append_int(output, int<-read(ptr[short]<-value))
-        else if T == ubyte:
-            append_uint(output, uint<-read(ptr[ubyte]<-value))
-        else if T == ushort:
-            append_uint(output, uint<-read(ptr[ushort]<-value))
-        else if T == char:
-            append_int(output, int<-read(ptr[char]<-value))
-        else if T == bool:
-            append_bool(output, read(ptr[bool]<-value))
-        else if T == float:
-            append_float(output, read(ptr[float]<-value))
-        else if T == double:
-            append_double(output, read(ptr[double]<-value))
-        else if T == str:
-            append_str(output, read(ptr[str]<-value))
-        else if T == cstr:
-            append_cstr(output, read(ptr[cstr]<-value))
-        else:
-            output.append("{ ")
-            var first = true
-            inline for field in fields_of(T):
-                if not first:
-                    output.append(", ")
+        when T == int:
+            true:
+                append_int(output, read(ptr[int]<-value))
+                return
+        when T == uint:
+            true:
+                append_uint(output, read(ptr[uint]<-value))
+                return
+        when T == long:
+            true:
+                append_long(output, read(ptr[long]<-value))
+                return
+        when T == ulong:
+            true:
+                append_ulong(output, read(ptr[ulong]<-value))
+                return
+        when T == ptr_uint:
+            true:
+                append_ptr_uint(output, read(ptr[ptr_uint]<-value))
+                return
+        when T == ptr_int:
+            true:
+                append_long(output, long<-read(ptr[ptr_int]<-value))
+                return
+        when T == byte:
+            true:
+                append_int(output, int<-read(ptr[byte]<-value))
+                return
+        when T == short:
+            true:
+                append_int(output, int<-read(ptr[short]<-value))
+                return
+        when T == ubyte:
+            true:
+                append_uint(output, uint<-read(ptr[ubyte]<-value))
+                return
+        when T == ushort:
+            true:
+                append_uint(output, uint<-read(ptr[ushort]<-value))
+                return
+        when T == char:
+            true:
+                append_int(output, int<-read(ptr[char]<-value))
+                return
+        when T == bool:
+            true:
+                append_bool(output, read(ptr[bool]<-value))
+                return
+        when T == float:
+            true:
+                append_float(output, read(ptr[float]<-value))
+                return
+        when T == double:
+            true:
+                append_double(output, read(ptr[double]<-value))
+                return
+        when T == str:
+            true:
+                append_str(output, read(ptr[str]<-value))
+                return
+        when T == cstr:
+            true:
+                append_cstr(output, read(ptr[cstr]<-value))
+                return
+        output.append("{ ")
+        var first = true
+        inline for field in fields_of(T):
+            if not first:
+                output.append(", ")
 
-                first = false
-                output.append(field.name)
-                output.append(" = ")
-                let offset = offset_of(T, field)
-                format_value[field.type](output, const_ptr[field.type]<-(ptr[ubyte]<-value + offset))
+            first = false
+            output.append(field.name)
+            output.append(" = ")
+            let offset = offset_of(T, field)
+            format_value[field.type](output, const_ptr[field.type]<-(ptr[ubyte]<-value + offset))
 
-            output.append(" }")
+        output.append(" }")

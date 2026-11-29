@@ -102,14 +102,15 @@ public function mode_label() -> str:
             return "projectile_mode"
 
 # ---------------------------------------------------------------------------
-# inline if — compile-time conditional with dead-branch elimination
+# when — compile-time conditional with dead-branch elimination
 # ---------------------------------------------------------------------------
 
 public const DEBUG_ENABLED: bool = false
 
 public function debug_log(message: str) -> void:
-    inline if DEBUG_ENABLED:
-        pass
+    when DEBUG_ENABLED:
+        true:
+            pass
 
 # ---------------------------------------------------------------------------
 # type-returning function (compile-time type selection)
