@@ -79,4 +79,5 @@ public function keyword_kind(lexeme: str) -> tk.TokenKind:
         "variant": tk.TokenKind.tk_variant
         "when": tk.TokenKind.tk_when
         "while": tk.TokenKind.tk_while
+        "try": tk.TokenKind.tk_try
         _: tk.TokenKind.identifier

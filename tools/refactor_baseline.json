@@ -1605,7 +1605,7 @@
     ]
   },
   "sizes": {
-    "total_code": 148995,
+    "total_code": 149003,
     "functions_over_limit": 40,
     "files_over_limit": 14,
     "files": {
@@ -1886,10 +1886,10 @@
         "max_function": 107
       },
       "projects/mtc/src/mtc/lexer/keywords.mt": {
-        "lines": 82,
-        "code": 76,
+        "lines": 83,
+        "code": 77,
         "max_line": 72,
-        "max_function": 75
+        "max_function": 76
       },
       "projects/mtc/src/mtc/lexer/lexer.mt": {
         "lines": 1361,
@@ -1898,14 +1898,14 @@
         "max_function": 195
       },
       "projects/mtc/src/mtc/lexer/token.mt": {
-        "lines": 155,
-        "code": 141,
+        "lines": 156,
+        "code": 142,
         "max_line": 108,
-        "max_function": 126
+        "max_function": 127
       },
       "projects/mtc/src/mtc/lexer/token_kinds.mt": {
-        "lines": 151,
-        "code": 124,
+        "lines": 152,
+        "code": 125,
         "max_line": 70,
         "max_function": 0
       },
@@ -2606,8 +2606,8 @@
         "max_function": 50
       },
       "projects/mtc/src/mtc/parser/expressions.mt": {
-        "lines": 412,
-        "code": 354,
+        "lines": 419,
+        "code": 359,
         "max_line": 120,
         "max_function": 79
       },

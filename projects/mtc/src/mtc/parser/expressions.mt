@@ -234,6 +234,13 @@ public function parse_unary(s: ref[pstate.ParserState]) -> ptr[ast.Expr]:
         var node = parser.alloc_expr(s)
         read(node) = ast.Expr.expr_await(expression = operand)
         return node
+    # Transitional syntax: `try expr` is the future propagation spelling; the
+    # postfix `expr?` parser remains until the seed can parse `try`.
+    if pstate.match_kind(s, tk.TokenKind.tk_try):
+        var operand = parse_unary(s)
+        var node = parser.alloc_expr(s)
+        read(node) = ast.Expr.expr_unary_op(operator = "?", operand = operand)
+        return node
     if pstate.match_kind(s, tk.TokenKind.tk_detach):
         var detach_line: ptr_uint
         var detach_col: ptr_uint

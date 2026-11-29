@@ -149,3 +149,4 @@ public enum TokenKind: ubyte
     tk_variant = 120
     tk_when = 121
     tk_while = 122
+    tk_try = 123

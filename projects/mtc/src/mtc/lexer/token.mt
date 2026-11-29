@@ -152,4 +152,5 @@ public function kind_name(kind: tk.TokenKind) -> str:
         tk.TokenKind.tk_variant: "variant"
         tk.TokenKind.tk_when: "when"
         tk.TokenKind.tk_while: "while"
+        tk.TokenKind.tk_try: "try"
         _: "unknown"
