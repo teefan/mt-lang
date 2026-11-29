@@ -660,7 +660,6 @@ Supported statements:
 - `when` — compile-time conditional; only the chosen branch is type-checked and emitted
 - `inline for` — loop over a compile-time-known array, unrolled at compile time
 - `inline while` — loop with a compile-time-known condition, unrolled at compile time
-- `inline match` — match with a compile-time-known scrutinee, unrolled at compile time
 - `inline if` — if with a compile-time-known condition; only the chosen branch is type-checked and emitted
 - `unsafe`
 - `static_assert`
@@ -1019,25 +1018,7 @@ Rules:
 - The loop unrolls to a fixed number of iterations, capped at 10,000.
 - A non-terminating `inline while` is a compile error.
 
-### 4.10 Inline match
-
-```mt
-inline match TARGET_BACKEND:
-    Backend.gl:
-        gl_draw(item)
-    Backend.metal:
-        metal_draw(item)
-    Backend.vulkan:
-        vk_draw(item)
-```
-
-Rules:
-
-- The scrutinee must be a compile-time constant.
-- Only the chosen arm is type-checked and emitted.
-- An `inline match` is not required to be exhaustive; unchosen arms are dropped.
-
-### 4.11 Inline if
+### 4.10 Inline if
 
 ```mt
 const DEBUG_RENDER: bool = false

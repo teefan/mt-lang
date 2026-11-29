@@ -2808,10 +2808,9 @@ function stmt_value(ctx: ref[SexprContext], sp: ptr[ast.Stmt]) -> SexprValue:
                     len_field("column", x.column),
                 ))
             ast.Stmt.stmt_match as x:
-                return node("AST::MatchStmt", fields6(
+                return node("AST::MatchStmt", fields5(
                     field_value("expression", expr_value(ctx, x.scrutinee)),
                     field_value("arms", match_arms_value(ctx, x.arms)),
-                    field_bool("inline", x.is_inline),
                     field_line(x.line),
                     len_field("column", x.column),
                     field_uint("length", 5),

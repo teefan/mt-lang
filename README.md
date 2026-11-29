@@ -507,7 +507,6 @@ Supported statements:
 - `when` — compile-time conditional; only the chosen branch is type-checked and emitted
 - `inline for` — loop over a compile-time-known array, unrolled at compile time
 - `inline while` — loop with a compile-time-known condition, unrolled at compile time
-- `inline match` — match with a compile-time-known scrutinee, unrolled at compile time
 - `inline if` — if with a compile-time-known condition; only the chosen branch is type-checked and emitted
 - `pass`
 - `break`
@@ -719,8 +718,6 @@ inline while n < 1024:
 ```
 
 - The condition must be a compile-time constant. The loop unrolls to a fixed number of iterations.
-
-`inline match` unrolls a match with a compile-time-known scrutinee; only the chosen arm emits code. It is not required to be exhaustive.
 
 `inline if` branches on a compile-time-known boolean condition:
 

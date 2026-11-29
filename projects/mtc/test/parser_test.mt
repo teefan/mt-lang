@@ -393,19 +393,6 @@ function test_parses_inline_while() -> void:
 
 
 @[test]
-function test_parses_inline_match() -> void:
-    var source = <<-SRC
-        function label() -> str:
-            inline match COLOR:
-                Color.red:
-                    return "red"
-                Color.blue:
-                    return "blue"
-    SRC
-    check_parse(source)
-
-
-@[test]
 function test_parses_inline_if() -> void:
     var source = <<-SRC
         function draw() -> void:

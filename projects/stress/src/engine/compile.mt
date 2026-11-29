@@ -85,13 +85,13 @@ public const NEXT_POW2 -> int:
     return n
 
 # ---------------------------------------------------------------------------
-# inline match — compile-time dispatch
+# when — compile-time dispatch
 # ---------------------------------------------------------------------------
 
 public const MODE: types.EntityKind = types.EntityKind.player
 
 public function mode_label() -> str:
-    inline match MODE:
+    when MODE:
         types.EntityKind.player:
             return "player_mode"
         types.EntityKind.enemy:

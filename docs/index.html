@@ -1771,17 +1771,6 @@ function draw() -> void:
         normal_draw()</code></pre>
 </div>
 
-  <h3>inline match</h3>
-  <p>Not required to be exhaustive; only the chosen arm emits code.</p>
-<div class="code-wrap">
-<button class="copy-btn" onclick="copyCode(this)">Copy</button>
-<pre><code>inline match TARGET_BACKEND:
-    Backend.gl:
-        gl_draw(item)
-    Backend.vulkan:
-        vk_draw(item)</code></pre>
-</div>
-
   <h3>inline while</h3>
   <p>The condition must be a compile-time constant. The loop unrolls to a fixed number of iterations, <strong>capped at 10,000</strong>. A non-terminating <code>inline while</code> (condition that never becomes false) is a compile error.</p>
 <div class="code-wrap">

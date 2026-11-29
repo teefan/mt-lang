@@ -516,20 +516,6 @@ function append_emit_declaration_stmt(
                             iff.else_body,
                             first
                         )
-            ast.Stmt.stmt_match as m:
-                if m.is_inline:
-                    var ai: ptr_uint = 0
-                    while ai < m.arms.len:
-                        append_emit_declaration_symbols(
-                            json_out,
-                            deferred_out,
-                            deferred_first,
-                            analysis,
-                            source,
-                            read(m.arms.data + ai).body,
-                            first
-                        )
-                        ai += 1
             _:
                 pass
 

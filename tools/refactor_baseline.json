@@ -384,8 +384,8 @@
   },
   "duplication": {
     "window": 12,
-    "windows": 1217,
-    "duplicated_lines": 8348,
+    "windows": 1215,
+    "duplicated_lines": 8322,
     "fingerprints": [
       "002fb4df97ff948a6090fcfb44207ade01b6bf50",
       "006f5e73a29259e9584d62badf531ddb0bacc8bf",
@@ -1024,7 +1024,6 @@
       "8361142aded62380c9c6e6db17765ec1b5c311b7",
       "83a28867d1cab09e08793ebed1481f8d2aa07c4d",
       "83b1e53fecb9de03080e21bf81a9cd057cade9cc",
-      "83c97a3f58faa4534922fb85a0842507aefc9e32",
       "842505d91b3e5fa9b51cdefd4bbc31156f2746b9",
       "843046182785c7051e9965e6af3028b92852ee66",
       "84753ba27c26a9040054f57a39c44744c65b71ac",
@@ -1129,7 +1128,6 @@
       "9b3c7dbc8f3e5ec9fcde031eb3e8c2c1906139cb",
       "9b5bd6c57c43af4d53b747b53b6f16b5d94a50b6",
       "9b89fc29263f76cfa2ad47fa465c820944427e6e",
-      "9b982ad7b2b1c01fcc588d9d5a92b81372a13046",
       "9beb8af972c26fce92c5f776ec32ae4047120144",
       "9bfd9747cf8c99d58054cb6d2bf9492e2b47ed24",
       "9c1144afa85b1bbb720df55c344f3a2319a4aa2d",
@@ -1607,7 +1605,7 @@
     ]
   },
   "sizes": {
-    "total_code": 149611,
+    "total_code": 149524,
     "functions_over_limit": 42,
     "files_over_limit": 14,
     "files": {
@@ -2116,8 +2114,8 @@
         "max_function": 82
       },
       "projects/mtc/src/mtc/lowering/inline.mt": {
-        "lines": 546,
-        "code": 455,
+        "lines": 511,
+        "code": 423,
         "max_line": 155,
         "max_function": 55
       },
@@ -2170,8 +2168,8 @@
         "max_function": 155
       },
       "projects/mtc/src/mtc/lowering/statements.mt": {
-        "lines": 1679,
-        "code": 1316,
+        "lines": 1676,
+        "code": 1313,
         "max_line": 154,
         "max_function": 207
       },
@@ -2236,10 +2234,10 @@
         "max_function": 55
       },
       "projects/mtc/src/mtc/lsp/debug_ast.mt": {
-        "lines": 2799,
-        "code": 2497,
+        "lines": 2795,
+        "code": 2493,
         "max_line": 152,
-        "max_function": 186
+        "max_function": 182
       },
       "projects/mtc/src/mtc/lsp/debug_info.mt": {
         "lines": 1566,
@@ -2410,8 +2408,8 @@
         "max_function": 70
       },
       "projects/mtc/src/mtc/lsp/symbols.mt": {
-        "lines": 1874,
-        "code": 1600,
+        "lines": 1860,
+        "code": 1586,
         "max_line": 123,
         "max_function": 338
       },
@@ -2638,8 +2636,8 @@
         "max_function": 31
       },
       "projects/mtc/src/mtc/parser/statements.mt": {
-        "lines": 966,
-        "code": 890,
+        "lines": 937,
+        "code": 863,
         "max_line": 150,
         "max_function": 105
       },
@@ -2704,8 +2702,8 @@
         "max_function": 11
       },
       "projects/mtc/src/mtc/semantic/emit_expansion.mt": {
-        "lines": 109,
-        "code": 86,
+        "lines": 103,
+        "code": 80,
         "max_line": 105,
         "max_function": 29
       },
@@ -2746,8 +2744,8 @@
         "max_function": 185
       },
       "projects/mtc/src/mtc/sexpr.mt": {
-        "lines": 3309,
-        "code": 2875,
+        "lines": 3308,
+        "code": 2874,
         "max_line": 140,
         "max_function": 208
       },

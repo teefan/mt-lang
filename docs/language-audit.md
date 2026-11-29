@@ -334,15 +334,14 @@ with `?` was false; only `Option`/`Result` are accepted. That claim was removed.
 
 **Status: Confirmed.**
 
-`when`, `inline if`, `inline match`, `inline for`, `inline while`, and
+`when`, `inline if`, `inline for`, `inline while`, and
 `const function` all participate in compile-time evaluation or branch
 elimination. There are meaningful differences, but the user has several
 related forms to choose from.
 
 Evidence:
 
-- `docs/language-manual.md` §4.7 (`when`), §4.8–4.11 (`inline for/while/match/
-  if`), and §3.7a (`const function`).
+- `docs/language-manual.md` §4.7 (`when`), §4.8–4.10 (`inline for/while/if`), and §3.7a (`const function`).
 - `docs/language-design.md` §Generics (lines 722–758) cites the same
   compile-time surface.
 - The keyword list contains both `when` and `inline`.
@@ -491,7 +490,7 @@ The broad syntax is calm and readable, but the overlapping surfaces above
 create avoidable ambiguity. The strongest examples are:
 
 1. `?` meaning both nullable and propagation.
-2. `when`/`inline if`/`inline match` all doing compile-time branch selection.
+2. `when`/`inline if` still overlap as compile-time branch selection; `inline match` was removed in session 232.
 3. inline struct methods versus `extending` blocks.
 4. `<-` casts versus `->` returns and `as` patterns/boundaries.
 5. four text categories and six pointer-like memory forms.
@@ -652,3 +651,10 @@ Concrete generic pointees such as `own[GenericDrop[int]]` now resolve and emit
 their monomorphized `release()` method before freeing. Generic element storage
 (`own[T]` inside a generic container) is freed without calling a hook on the
 first element; that remains the container's responsibility.
+
+### Session 232 — remove `inline match`
+
+The overlapping `inline match` statement form was removed. Its examples now
+use `when`; `inline for`, `inline while`, and `inline if` remain. Parser, AST,
+lowering, formatter, LSP, and documentation paths were removed, and the
+compile-time surface is one branch form smaller.

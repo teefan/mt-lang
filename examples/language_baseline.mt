@@ -1467,7 +1467,7 @@ enum Palette: ubyte
 const FAVORITE_COLOR: Palette = Palette.red
 
 function favorite_label() -> str:
-    inline match FAVORITE_COLOR:
+    when FAVORITE_COLOR:
         Palette.red:
             return "warm"
         Palette.green:

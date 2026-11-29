@@ -88,8 +88,6 @@ public function parse_statement(s: ref[pstate.ParserState]) -> ptr[ast.Stmt]:
             return parse_inline_for_stmt(s)
         else if pstate.match_kind(s, tk.TokenKind.tk_while):
             return parse_inline_while_stmt(s, inline_tok)
-        else if pstate.match_kind(s, tk.TokenKind.tk_match):
-            return parse_inline_match_stmt(s)
         else if pstate.match_kind(s, tk.TokenKind.tk_if):
             return parse_inline_if_stmt(s)
         return parse_expression_stmt(s)
@@ -461,7 +459,6 @@ function parse_match_stmt(s: ref[pstate.ParserState]) -> ptr[ast.Stmt]:
     read(node) = ast.Stmt.stmt_match(
         scrutinee = scrutinee,
         arms = arms_span,
-        is_inline = false,
         line = m_ln,
         column = m_cn
     )
@@ -892,32 +889,6 @@ function parse_inline_while_stmt(s: ref[pstate.ParserState], inline_tok: ptr[tok
         column = cn,
         length = 6
     )
-    return node
-
-
-function parse_inline_match_stmt(s: ref[pstate.ParserState]) -> ptr[ast.Stmt]:
-    let start_tok = pstate.previous_token(s)
-    var ln: ptr_uint
-    var cn: ptr_uint
-    unsafe:
-        ln = read(start_tok).line
-        cn = read(start_tok).column
-    var scrutinee = expressions.parse_expr(s)
-    pstate.consume(s, tk.TokenKind.colon, c"expected ':' after match expression")
-    pstate.consume(s, tk.TokenKind.newline, c"expected newline")
-    pstate.consume(s, tk.TokenKind.indent, c"expected indented match body")
-    parser.skip_newlines(s)
-    var arms = vec.Vec[ast.MatchArm].create()
-    while not pstate.check(s, tk.TokenKind.dedent) and not parser.eof(s):
-        parser.skip_newlines(s)
-        parse_match_arm_into(s, ref_of(arms))
-        if s.panic:
-            parser.recover_match_arm(s)
-        parser.skip_newlines(s)
-    pstate.consume(s, tk.TokenKind.dedent, c"expected end of match body")
-    var arms_span = arms.as_span()
-    var node = parser.alloc_stmt(s)
-    read(node) = ast.Stmt.stmt_match(scrutinee = scrutinee, arms = arms_span, is_inline = true, line = ln, column = cn)
     return node
 
 

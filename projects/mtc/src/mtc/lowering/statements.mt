@@ -1133,9 +1133,6 @@ function lower_match_stmt(ctx: ref[lowering.LoweringContext], output: ref[vec.Ve
     unsafe:
         match read(sp):
             ast.Stmt.stmt_match as m:
-                if m.is_inline:
-                    inline_mod.lower_inline_match_statement(ctx, output, m.scrutinee, m.arms)
-                    return
                 # In an async CPS body, an `await` embedded in the match scrutinee
                 # (`match await expr: ...`) must be hoisted to a frame field and
                 # split into a suspend/resume point before the switch is emitted;

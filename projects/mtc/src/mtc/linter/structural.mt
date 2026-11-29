@@ -83,7 +83,7 @@ public function stmts_structural_equal(a: ptr[ast.Stmt]?, b: ptr[ast.Stmt]?) -> 
             ast.Stmt.stmt_match as ma:
                 match read(b):
                     ast.Stmt.stmt_match as mb:
-                        if ma.is_inline != mb.is_inline or ma.arms.len != mb.arms.len:
+                        if ma.arms.len != mb.arms.len:
                             return false
                         if not exprs_structural_equal(ma.scrutinee, mb.scrutinee):
                             return false

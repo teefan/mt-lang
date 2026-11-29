@@ -1303,7 +1303,7 @@ function emit_statement(f: ref[Formatter], st: ast.Stmt) -> void:
             emit_stmt_body(f, fr.body)
             f.indent -= 1
         ast.Stmt.stmt_match as m:
-            let mprefix = if m.is_inline: "inline match " else: "match "
+            let mprefix = "match "
             emit_line(f, strings.join_three(mprefix, rx(f, m.scrutinee, 0), ":"))
             f.indent += 1
             var mi: ptr_uint = 0

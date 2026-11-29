@@ -1615,13 +1615,9 @@ function render_stmt_rest(target: ref[string.String], s: ast.Stmt, prefix: str, 
             last = 1
             if x.arms.len > 0:
                 last = 2
-            if x.is_inline:
-                last = 3
             render_expr_member(target, unsafe: read(x.scrutinee), prefix + cp, last == 1, "expression")
             if x.arms.len > 0:
                 render_match_arm_array(target, x.arms, prefix + cp, last == 2, "arms")
-            if x.is_inline:
-                render_bool_leaf(target, prefix + cp, last == 3, "inline", true)
         ast.Stmt.stmt_break as x:
             ast_header(target, prefix, is_last, "BreakStmt", false, "", x.line, x.column)
         ast.Stmt.stmt_continue as x:

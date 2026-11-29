@@ -99,11 +99,5 @@ function collect_emit_from_stmt(sp: ptr[ast.Stmt], emitted: ref[vec.Vec[ast.Decl
                         bi += 1
                     if iff.else_body != null:
                         collect_emit_from_body(iff.else_body, emitted)
-            ast.Stmt.stmt_match as m:
-                if m.is_inline:
-                    var ai: ptr_uint = 0
-                    while ai < m.arms.len:
-                        collect_emit_from_body(read(m.arms.data + ai).body, emitted)
-                        ai += 1
             _:
                 pass

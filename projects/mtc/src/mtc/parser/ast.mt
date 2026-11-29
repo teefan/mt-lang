@@ -332,7 +332,7 @@ public variant Stmt:
                column: ptr_uint, length: ptr_uint)
     stmt_for(bindings: span[ForBinding], iterables: span[Expr], body: ptr[Stmt]?,
              is_inline: bool, threaded: bool, line: ptr_uint, column: ptr_uint)
-    stmt_match(scrutinee: ptr[Expr], arms: span[MatchArm], is_inline: bool, line: ptr_uint,
+    stmt_match(scrutinee: ptr[Expr], arms: span[MatchArm], line: ptr_uint,
                column: ptr_uint)
     stmt_ret(value: ptr[Expr]?, line: ptr_uint, column: ptr_uint, length: ptr_uint)
     stmt_break(line: ptr_uint, column: ptr_uint)

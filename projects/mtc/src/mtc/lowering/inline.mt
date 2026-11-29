@@ -1,4 +1,4 @@
-## Compile-time inline control flow — `when`, inline if/match/while/for, and
+## Compile-time inline control flow — `when`, inline if/while/for, and
 ## inline-for substitution and condition folding.  Extracted from
 ## lowering/lowering.mt.
 
@@ -85,41 +85,6 @@ public function lower_inline_if_statement(
     if el != null:
         lowering.lower_block_stmts(ctx, output, el)
 
-
-## Lower an `inline match` statement.  Evaluate the scrutinee and only emit
-## the matching arm's body.  If no arm matches, emit the wildcard or nothing.
-public function lower_inline_match_statement(
-    ctx: ref[lowering.LoweringContext],
-    output: ref[vec.Vec[ir.Stmt]],
-    scrutinee: ptr[ast.Expr],
-    arms: span[ast.MatchArm]
-) -> void:
-    match const_eval.try_evaluate_const_expr(ctx, scrutinee):
-        Option.some as val:
-            var i: ptr_uint = 0
-            while i < arms.len:
-                var arm: ast.MatchArm
-                unsafe:
-                    arm = read(arms.data + i)
-                if arm.pattern == null:
-                    if arm.body != null:
-                        unsafe:
-                            lowering.lower_block_stmts(ctx, output, ptr[ast.Stmt]<-arm.body)
-                    return
-                let pattern_ptr = arm.pattern else:
-                    return
-                match const_eval.try_evaluate_const_expr(ctx, pattern_ptr):
-                    Option.some as pv:
-                        if comptime.const_values_equal(val.value, pv.value):
-                            if arm.body != null:
-                                unsafe:
-                                    lowering.lower_block_stmts(ctx, output, ptr[ast.Stmt]<-arm.body)
-                            return
-                    Option.none:
-                        pass
-                i += 1
-        Option.none:
-            pass
 
 ## Lower an `inline while` statement.  Evaluate the condition at compile time;
 ## if constantly true, unroll the loop body (capped at MAX_INLINE_WHILE_ITERS).
