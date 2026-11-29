@@ -262,7 +262,7 @@ let lowered = lower(parsed)?
 return Result[Output, Error].success(value= lowered)
 ```
 
-- `expr?` requires `Option[T]` or `Result[T, E]` with a non-`void` success type. Any variant with matching arm structure (`some(value: T)`/`none` or `success(value: T)`/`failure(error: E)`) also works.
+- `expr?` requires `Option[T]` or `Result[T, E]` with a non-`void` success type. Custom variants with matching arm names are not accepted in v1.
 - on success, `expr?` evaluates to the unwrapped `T`
 - on failure, `expr?` returns `Option[_].none` or `Result[_, E].failure(error= ...)` from the enclosing function or proc
 - as an expression statement, `expr?` also accepts `Option[void]` or `Result[void, E]`; success continues and failure returns early

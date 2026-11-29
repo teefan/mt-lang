@@ -108,39 +108,39 @@ const screen_width: int = 1280
 const screen_height: int = 720
 
 struct Player:
-	position: rl.Vector2
-	velocity: rl.Vector2
-	radius: float
+    position: rl.Vector2
+    velocity: rl.Vector2
+    radius: float
 
 extending Player:
-	editable function update(dt: float):
-		this.position.x += this.velocity.x * dt
-		this.position.y += this.velocity.y * dt
+    editable function update(dt: float):
+        this.position.x += this.velocity.x * dt
+        this.position.y += this.velocity.y * dt
 
 function main() -> int:
-	rl.init_window(screen_width, screen_height, "Milk Tea")
-	defer: rl.close_window()
+    rl.init_window(screen_width, screen_height, "Milk Tea")
+    defer: rl.close_window()
 
-	var player = Player(
-		position = rl.Vector2(x = 400.0, y = 300.0),
-		velocity = rl.Vector2(x = 140.0, y = 100.0),
-		radius = 18.0,
-	)
+    var player = Player(
+        position = rl.Vector2(x = 400.0, y = 300.0),
+        velocity = rl.Vector2(x = 140.0, y = 100.0),
+        radius = 18.0,
+    )
 
-	while not rl.window_should_close():
-		let dt = rl.get_frame_time()
-		player.update(dt)
+    while not rl.window_should_close():
+        let dt = rl.get_frame_time()
+        player.update(dt)
 
-		rl.begin_drawing()
-		defer: rl.end_drawing()
+        rl.begin_drawing()
+        defer: rl.end_drawing()
 
-		rl.clear_background(rl.BLACK)
-		rl.draw_circle_v(player.position, player.radius, rl.GOLD)
+        rl.clear_background(rl.BLACK)
+        rl.draw_circle_v(player.position, player.radius, rl.GOLD)
 
-	return 0
+    return 0
 ```
 
-For long expressions, the preferred style is the Python-like one: wrap inside delimiters so the continuation is structurally obvious. Operator-led continuation is supported, but it should remain the secondary style for cases where it is already clear.
+For long expressions, the preferred style is the Python-like one: wrap inside delimiters so the continuation is structurally obvious. Trailing-operator continuation is supported, but it should remain the secondary style for cases where it is already clear.
 
 ## Syntax and readability rules
 
@@ -166,17 +166,17 @@ const gravity: float = 9.81
 type EntityId = uint
 
 struct Body:
-	id: EntityId
-	mass: float
-	velocity: float
+    id: EntityId
+    mass: float
+    velocity: float
 
 enum BodyKind: ubyte
-	dynamic = 1
-	static = 2
+    dynamic = 1
+    static = 2
 
 flags DrawFlags: uint
-	visible = 1 << 0
-	selected = 1 << 1
+    visible = 1 << 0
+    selected = 1 << 1
 ```
 
 ### Variables
@@ -220,16 +220,16 @@ Guard binding is part of the local declaration surface:
 
 ```mt
 let handle = maybe_handle else:
-	return 1
+    return 1
 
 let image = load_image(path) else:
-	return 1
+    return 1
 
 let config = load_config() else as error:
-	return error
+    return error
 
 let _ = initialize_runtime() else:
-	return 1
+    return 1
 ```
 
 The initializer may be `T?`, `Option[T]`, or `Result[T, E]`. For nullable inputs the bound name is the non-null `T`; for `Option[T]` it is the `some.value`; for `Result[T, E]` it is the `success.value`, and `else as error:` optionally binds the `failure.error` value for the failure path. Use `let _ = expr else:` when the success path should be checked but not bound, including `Result[void, E]`. The `else` block must terminate control flow.
@@ -240,12 +240,12 @@ Public items should always spell their types out.
 
 ```mt
 function clamp(value: float, min_value: float, max_value: float) -> float:
-	if value < min_value:
-		return min_value
-	else if value > max_value:
-		return max_value
-	else:
-		return value
+    if value < min_value:
+        return min_value
+    else if value > max_value:
+        return max_value
+    else:
+        return value
 ```
 
 There is no overloading. One function name maps to one callable symbol.
@@ -256,19 +256,19 @@ Methods are syntax sugar over namespaced functions. They do not imply objects, i
 
 ```mt
 struct Camera:
-	position: Vec2
-	zoom: float
+    position: Vec2
+    zoom: float
 
 extending Camera:
-	editable function move_by(delta: Vec2):
-		this.position.x += delta.x
-		this.position.y += delta.y
+    editable function move_by(delta: Vec2):
+        this.position.x += delta.x
+        this.position.y += delta.y
 
-	function world_scale() -> float:
-		return this.zoom
+    function world_scale() -> float:
+        return this.zoom
 
-	static function origin() -> Camera:
-		return Camera(position = Vec2(x = 0.0, y = 0.0), zoom = 1.0)
+    static function origin() -> Camera:
+        return Camera(position = Vec2(x = 0.0, y = 0.0), zoom = 1.0)
 ```
 
 Lowering rule, in emitted C:
@@ -295,19 +295,19 @@ They do not introduce inheritance, hidden dispatch, or a second object model. Ru
 
 ```mt
 interface Damageable:
-	editable function take_damage(amount: int) -> void
-	function is_alive() -> bool
+    editable function take_damage(amount: int) -> void
+    function is_alive() -> bool
 
 struct NPC implements Damageable:
-	name: str
-	hp: int
+    name: str
+    hp: int
 
 extending NPC:
-	editable function take_damage(amount: int):
-		this.hp -= amount
+    editable function take_damage(amount: int):
+        this.hp -= amount
 
-	function is_alive() -> bool:
-		return this.hp > 0
+    function is_alive() -> bool:
+        return this.hp > 0
 ```
 
 Conformance belongs on the nominal type declaration, not on an `extending` block.
@@ -331,17 +331,17 @@ Generic constraints use the same word form:
 
 ```mt
 function deal_area_damage[T implements Damageable](targets: span[T], amount: int):
-	for i in 0..targets.len:
-		if targets[i].is_alive():
-			targets[i].take_damage(amount)
+    for i in 0..targets.len:
+        if targets[i].is_alive():
+            targets[i].take_damage(amount)
 ```
 
 When one type parameter needs multiple interfaces, join them with `and` inside the type-parameter clause:
 
 ```mt
 function update_and_draw[T implements Updatable and Drawable](value: ref[T]):
-	value.update()
-	value.draw()
+    value.update()
+    value.draw()
 ```
 
 Canonical hash, equality, and ordering hooks remain associated functions `T.hash(value: const_ptr[T]) -> uint`, `T.equal(left: const_ptr[T], right: const_ptr[T]) -> bool`, and `T.order(left: const_ptr[T], right: const_ptr[T]) -> int`. The built-in `hash[T](...)`, `equal[T](...)`, and `order[T](...)` forms lower directly to those associated functions after borrowing safe lvalues or forwarding existing refs and pointers.
@@ -374,29 +374,29 @@ This is deliberate. Interfaces are nominal contracts, and generic interfaces are
 
 ```mt
 if ready:
-	start_game()
+    start_game()
 else if wants_menu:
-	open_menu()
+    open_menu()
 else:
-	show_intro()
+    show_intro()
 
 while running:
-	tick()
+    tick()
 
 for i in 0..count:
-	update_enemy(i)
+    update_enemy(i)
 
 for body in bodies:
-	simulate(body)
+    simulate(body)
 
 for entity, position in entities, positions:
-	integrate(entity, position)
+    integrate(entity, position)
 
 match event.kind:
-	EventKind.quit:
-		return 0
-	EventKind.resize:
-		resize(event.width, event.height)
+    EventKind.quit:
+        return 0
+    EventKind.resize:
+        resize(event.width, event.height)
 ```
 
 Rules:
@@ -429,10 +429,10 @@ Milk Tea should include a small number of control-flow features that materially 
 
 ```mt
 function load_texture(path: str) -> Result[Texture, LoadError]:
-	let texture = rl.load_texture(path)
-	defer: rl.unload_texture(texture)
+    let texture = rl.load_texture(path)
+    defer: rl.unload_texture(texture)
 
-	return Result[Texture, LoadError].success(value= texture)
+    return Result[Texture, LoadError].success(value= texture)
 ```
 
 #### `unsafe`
@@ -449,8 +449,8 @@ function load_texture(path: str) -> Result[Texture, LoadError]:
 let p = unsafe: pixels + offset
 
 unsafe:
-	let pixel = read(ptr[uint]<-p)
-	pixels = p
+    let pixel = read(ptr[uint]<-p)
+    pixels = p
 ```
 
 The point is not to forbid sharp tools. The point is to mark them.
@@ -462,11 +462,11 @@ Milk Tea has a task surface today, but it is intentionally narrow and explicit.
 
 ```mt
 async function child() -> int:
-	return 41
+    return 41
 
 async function parent() -> int:
-	let value = await child()
-	return value + 1
+    let value = await child()
+    return value + 1
 ```
 
 Current implemented shape:
@@ -631,23 +631,23 @@ Structs are plain data. Field order is preserved.
 
 ```mt
 struct Vec2:
-	x: float
-	y: float
+    x: float
+    y: float
 ```
 
 Structs may contain nested struct declarations, which become independently named types scoped inside the parent:
 
 ```mt
 struct Rectangle:
-	x: float
-	y: float
+    x: float
+    y: float
 
-	struct Edge:
-		start: float
-		end: float
+    struct Edge:
+        start: float
+        end: float
 
-	top_edge: Edge
-	left_edge: Edge
+    top_edge: Edge
+    left_edge: Edge
 ```
 
 Nested structs are full types, not inline anonymous members. Their qualified name is `Parent.Nested`
@@ -661,9 +661,9 @@ Enums use an integer backing type, defaulting to `int` when omitted; members aut
 
 ```mt
 enum WeaponKind: ubyte
-	sword = 1
-	bow = 2
-	wand = 3
+    sword = 1
+    bow = 2
+    wand = 3
 ```
 
 #### Flags
@@ -672,9 +672,9 @@ Flags are named bitmasks with an integer backing type (defaulting to `int` when 
 
 ```mt
 flags WindowFlags: uint
-	fullscreen = 1 << 0
-	vsync = 1 << 1
-	borderless = 1 << 2
+    fullscreen = 1 << 0
+    vsync = 1 << 1
+    borderless = 1 << 2
 ```
 
 #### Unions
@@ -683,9 +683,9 @@ Unions are allowed for FFI and low-level storage.
 
 ```mt
 union Value:
-	i: int
-	f: float
-	raw: ptr[void]
+    i: int
+    f: float
+    raw: ptr[void]
 ```
 
 Unions are untagged storage. The current implementation does not track an active field, so switching views is a low-level operation by design rather than a checked safe surface.
@@ -696,9 +696,9 @@ Variants are tagged unions. Each arm optionally carries named payload fields.
 
 ```mt
 variant Token:
-	ident(text: str)
-	number(value: int)
-	eof
+    ident(text: str)
+    number(value: int)
+    eof
 ```
 
 Arm constructors follow the same field-assignment form as struct literals. No-payload arms are bare member expressions. Match on a variant uses `as name` to bind a payload arm's fields. Generic variants are supported through specializations like `Box[int].some(value = 1)`.
@@ -740,19 +740,19 @@ Example:
 
 ```mt
 struct Slice[T]:
-	data: ptr[T]
-	len: ptr_uint
+    data: ptr[T]
+    len: ptr_uint
 
 function first[T](items: Slice[T]) -> ptr[T]?:
-	if items.len == 0:
-		return null
-	return items.data
+    if items.len == 0:
+        return null
+    return items.data
 
 function capacity_of[N](buffer: str_buffer[N]) -> ptr_uint:
-	return buffer.capacity()
+    return buffer.capacity()
 
 function explicit_capacity(buffer: str_buffer[32]) -> ptr_uint:
-	return capacity_of[32](buffer)
+    return capacity_of[32](buffer)
 ```
 
 Explicit specialization arguments may be type references like `bytes_for[int](4)` or numeric literals like `capacity_of[32](buffer)` when the generic parameter is used in a literal slot such as `str_buffer[N]` or `array[T, N]`.
@@ -793,7 +793,7 @@ For bit reinterpretation, use a separate form inside `unsafe`:
 
 ```mt
 unsafe:
-	let bits = reinterpret[uint](value)
+    let bits = reinterpret[uint](value)
 ```
 
 Binary arithmetic and numeric comparison operators may promote primitive operands to a common type locally.
@@ -809,9 +809,9 @@ Example:
 let newline = char<-10
 
 unsafe:
-	buffer[0] = 65
-	buffer[1] = newline
-	let code = int<-buffer[0]
+    buffer[0] = 65
+    buffer[1] = newline
+    let code = int<-buffer[0]
 ```
 
 ### Literals
@@ -858,8 +858,8 @@ Typed locals without `= ...` remain the declaration form for zero-initialized st
 
 ```mt
 let player = Player(
-	position = Vec2(x = 10.0, y = 20.0),
-	velocity = Vec2(x = 0.0, y = 0.0),
+    position = Vec2(x = 10.0, y = 20.0),
+    velocity = Vec2(x = 0.0, y = 0.0),
 )
 
 let origin = Player()
@@ -891,10 +891,10 @@ Heap allocation is always explicit and allocator-driven.
 import std.mem.heap as heap
 
 function spawn_enemy(start: Vec2) -> own[Enemy]:
-	let enemy = heap.must_alloc[Enemy](1)
-	enemy.position = start
-	enemy.health = 100
-	return enemy
+    let enemy = heap.must_alloc[Enemy](1)
+    enemy.position = start
+    enemy.health = 100
+    return enemy
 ```
 
 The default heap allocation functions return nullable pointers because C allocation can fail: `alloc_bytes`, `alloc_zeroed_bytes`, `resize_bytes`, `alloc[T]`, `alloc_zeroed[T]`, and `resize[T]` all return `...?`. Code that wants explicit error handling checks for `null`. Code that wants simple fail-fast behavior uses `must_alloc*` or `must_resize*`, which fatal on allocation failure.
@@ -921,7 +921,7 @@ let position_ptr = ptr_of(position_ref)
 position_ref.x += 1
 
 unsafe:
-	position_ptr.x += 1
+    position_ptr.x += 1
 ```
 
 Rules for safe references:
@@ -973,8 +973,8 @@ Raw pointers are necessary. Spans are the readable everyday view.
 
 ```mt
 span[T] is conceptually:
-	data: ptr[T]
-	len: ptr_uint
+    data: ptr[T]
+    len: ptr_uint
 ```
 
 `span[T]` should be built into the language surface as a standard view type because it is the right default for arrays, buffers, decoded file content, vertex streams, and audio samples.
@@ -1078,15 +1078,15 @@ Example:
 
 
 enum LoadError: ubyte
-	file_not_found = 1
-	invalid_format = 2
+    file_not_found = 1
+    invalid_format = 2
 
 function load_level(path: str, arena: ptr[Arena]) -> Result[Level, LoadError]:
-	let json = read_text_file(path, arena)
-	if json == null:
-		return Result[Level, LoadError].failure(error= LoadError.file_not_found)
+    let json = read_text_file(path, arena)
+    if json == null:
+        return Result[Level, LoadError].failure(error= LoadError.file_not_found)
 
-	return parse_level(json)
+    return parse_level(json)
 ```
 
 No implicit exception paths. Every failure path is visible in the type or the code.
@@ -1142,14 +1142,14 @@ link "raylib"
 include "raylib.h"
 
 struct Vector2:
-	x: float
-	y: float
+    x: float
+    y: float
 
 struct Color:
-	r: ubyte
-	g: ubyte
-	b: ubyte
-	a: ubyte
+    r: ubyte
+    g: ubyte
+    b: ubyte
+    a: ubyte
 
 external function InitWindow(width: int, height: int, title: cstr) -> void
 external function WindowShouldClose() -> bool
@@ -1442,12 +1442,12 @@ The language must expose a small set of layout controls for interop and SIMD-fri
 ```mt
 @[packed]
 struct FileHeader:
-	magic: array[ubyte, 4]
-	version: ushort
+    magic: array[ubyte, 4]
+    version: ushort
 
 @[align(16)]
 struct Mat4:
-	m: array[float, 16]
+    m: array[float, 16]
 ```
 
 Required controls:
@@ -1482,31 +1482,31 @@ Milk Tea:
 
 ```mt
 struct Player:
-	position: Vec2
-	velocity: Vec2
+    position: Vec2
+    velocity: Vec2
 
 extending Player:
-	editable function update(dt: float):
-		this.position.x += this.velocity.x * dt
-		this.position.y += this.velocity.y * dt
+    editable function update(dt: float):
+        this.position.x += this.velocity.x * dt
+        this.position.y += this.velocity.y * dt
 ```
 
 Target C:
 
 ```c
 typedef struct game_Vec2 {
-	float x;
-	float y;
+    float x;
+    float y;
 } game_Vec2;
 
 typedef struct game_Player {
-	game_Vec2 position;
-	game_Vec2 velocity;
+    game_Vec2 position;
+    game_Vec2 velocity;
 } game_Player;
 
 static void game_Player_update(game_Player* this, float dt) {
-	this->position.x += this->velocity.x * dt;
-	this->position.y += this->velocity.y * dt;
+    this->position.x += this->velocity.x * dt;
+    this->position.y += this->velocity.y * dt;
 }
 ```
 

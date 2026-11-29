@@ -354,6 +354,12 @@ public struct Context:
     unsafe_statement_lines: vec.Vec[ptr_uint]
     required_unsafe_lines: map_mod.Map[ptr_uint, bool]
     inside_async: bool
+    ## True while checking a `defer` body.  Postfix `?` is rejected here even
+    ## though it is otherwise checked against `current_return_type`.
+    inside_defer_block: bool
+    ## The enclosing function/method/proc body's declared return type (before
+    ## async lifting).  `expr?` checks its failure return against this.
+    current_return_type: types.Type
     resolved_expr_types: map_mod.Map[ptr_uint, types.Type]
     resolved_call_kinds: map_mod.Map[ptr_uint, str]
     ## The receiver type of a member access whose receiver is not a plain
@@ -780,6 +786,8 @@ function create_context(
         unsafe_statement_lines = vec.Vec[ptr_uint].create(),
         required_unsafe_lines = map_mod.Map[ptr_uint, bool].create(),
         inside_async = false,
+        inside_defer_block = false,
+        current_return_type = types.Type.ty_error,
         resolved_expr_types = map_mod.Map[ptr_uint, types.Type].create(),
         resolved_call_kinds = map_mod.Map[ptr_uint, str].create(),
         member_receiver_types = map_mod.Map[ptr_uint, types.Type].create(),
@@ -3345,6 +3353,8 @@ function check_method_body(
     let rt = m.return_type
     if rt != null:
         ret = resolve_type(ctx, rt)
+    let saved_return_type = ctx.current_return_type
+    ctx.current_return_type = ret
     ctx.inside_async = m.is_async
     # The host's `run_nullability_pre_pass` runs for method bodies too: build the
     # body's control-flow graph and solve the non-null dataflow before checking,
@@ -3361,6 +3371,7 @@ function check_method_body(
     check_stmt(ctx, ref_of(scope), check_flags(ret, false, false, false), m.body, null)
     ctx.flow_active = false
     ctx.inside_async = false
+    ctx.current_return_type = saved_return_type
     check_definite_assignment(ctx, m.method_params, m.body)
     ctx.suppress_binding_records = false
     ctx.type_params.clear()
@@ -3436,6 +3447,8 @@ function check_function_body(
     let rt = return_type
     if rt != null:
         ret = resolve_type(ctx, rt)
+    let saved_return_type = ctx.current_return_type
+    ctx.current_return_type = ret
     # The host's `run_nullability_pre_pass`: build the body's control-flow graph
     # and solve the non-null dataflow before checking any statement, so every
     # statement's check sees the narrowing that all incoming paths prove.
@@ -3450,6 +3463,7 @@ function check_function_body(
     ctx.inside_async = is_async
     check_stmt(ctx, ref_of(scope), check_flags(ret, false, false, false), b, null)
     ctx.inside_async = false
+    ctx.current_return_type = saved_return_type
     ctx.flow_active = false
     check_definite_assignment(ctx, params, b)
     ctx.suppress_binding_records = false
@@ -3723,9 +3737,12 @@ function check_flags(ret: types.Type, inside_loop: bool, inside_defer: bool, ins
 function check_body(ctx: ref[Context], scope: ref[sscope.Scope], chk: CheckFlags, body: ptr[ast.Stmt]?) -> void:
     let b = body else:
         return
+    let saved_inside_defer = ctx.inside_defer_block
+    ctx.inside_defer_block = chk.inside_defer
     scope_enter(scope)
     check_stmt(ctx, scope, chk, b, null)
     scope_leave(scope)
+    ctx.inside_defer_block = saved_inside_defer
 
 
 ## When `narrowed_name` is set, wrap the body check with a scope frame that
@@ -6638,7 +6655,10 @@ function check_proc_body(
             scope_set_param(scope, pname)
         i += 1
     let proc_flags = check_flags(ret, false, false, false)
+    let saved_return_type = ctx.current_return_type
+    ctx.current_return_type = ret
     check_body(ctx, scope, proc_flags, b)
+    ctx.current_return_type = saved_return_type
     scope_leave(scope)
 
 
@@ -7005,14 +7025,107 @@ function infer_unary(ctx: ref[Context], scope: ref[sscope.Scope], op: str, opera
         return ot
     if op == "?":
         # The try operator propagates the failure and yields the success type
-        # (`Result[T, E]?` and `Option[T]?` both give `T`), exactly like a
+        # (`Result[T, E]` and `Option[T]` both give `T`), exactly like a
         # guard-unwrapped binding.  A bare nullable is not a propagation
         # source; the host reports at the enclosing statement's anchor.
+        if ctx.inside_defer_block:
+            report(
+                ctx,
+                ctx.statement_line,
+                ctx.statement_column,
+                diag.propagation_defer_message()
+            )
+            return types.Type.ty_error
         if not types.contains_error(ot) and not is_option_or_result(ot):
             report(ctx, ctx.statement_line, ctx.statement_column, diag.propagation_message(ot))
             return types.Type.ty_error
+        let source_name = propagation_wrapper_name(ot)
+        let expected_name = propagation_wrapper_name(ctx.current_return_type)
+        if not propagation_return_matches(ctx.current_return_type, ot):
+            if source_name == "Result" and expected_name == "Result":
+                report(
+                    ctx,
+                    ctx.statement_line,
+                    ctx.statement_column,
+                    diag.propagation_error_type_message(
+                        propagation_wrapper_arg(ctx.current_return_type, 1),
+                        propagation_wrapper_arg(ot, 1)
+                    )
+                )
+            else:
+                report(
+                    ctx,
+                    ctx.statement_line,
+                    ctx.statement_column,
+                    diag.propagation_return_message(ctx.current_return_type)
+                )
+            return types.Type.ty_error
         return unwrap_nullable_type(ot)
     return types.Type.ty_error
+
+
+## The concrete `Option`/`Result` wrapper name of `t`, or `""` when `t` is
+## not one of those wrappers.
+function propagation_wrapper_name(t: types.Type) -> str:
+    match t:
+        types.Type.ty_generic as g:
+            let g_bp = unsafe: read(g.payload)
+            if g_bp.name == "Option" or g_bp.name == "Result":
+                return g_bp.name
+            return ""
+        types.Type.ty_imported as im:
+            let im_bp = unsafe: read(im.payload)
+            if im_bp.name == "Option" or im_bp.name == "Result":
+                return im_bp.name
+            return ""
+        _:
+            return ""
+
+
+## The type argument at `index` of a concrete `Option`/`Result` wrapper.
+function propagation_wrapper_arg(t: types.Type, index: ptr_uint) -> types.Type:
+    match t:
+        types.Type.ty_generic as g:
+            let g_bp = unsafe: read(g.payload)
+            if index < g_bp.args.len:
+                return unsafe: read(g_bp.args.data + index)
+            return types.Type.ty_error
+        types.Type.ty_imported as im:
+            let im_bp = unsafe: read(im.payload)
+            if index < im_bp.args.len:
+                return unsafe: read(im_bp.args.data + index)
+            return types.Type.ty_error
+        _:
+            return types.Type.ty_error
+
+
+## Result propagation must preserve the error type.  Unresolved types stay
+## permissive, as they do in the rest of the analyzer.
+function propagation_error_types_match(expected: types.Type, source: types.Type) -> bool:
+    if types.contains_error(expected) or types.contains_error(source):
+        return true
+    if types.contains_type_var(expected) or types.contains_type_var(source):
+        return true
+    return types.type_equals(expected, source)
+
+
+## `expr?` may return only through an `Option`/`Result` function/method/proc;
+## a `Result` source additionally needs the enclosing error type.
+function propagation_return_matches(expected: types.Type, source: types.Type) -> bool:
+    if types.contains_error(expected) or types.contains_type_var(expected):
+        return true
+    let source_name = propagation_wrapper_name(source)
+    let expected_name = propagation_wrapper_name(expected)
+    if source_name == "Option":
+        return expected_name == "Option"
+    if source_name == "Result":
+        if expected_name != "Result":
+            return false
+        return propagation_error_types_match(
+            propagation_wrapper_arg(expected, 1),
+            propagation_wrapper_arg(source, 1)
+        )
+    return false
 
 
 ## Resolve the parameter list a call's named arguments map onto.  False means

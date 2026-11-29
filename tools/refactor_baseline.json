@@ -1605,7 +1605,7 @@
     ]
   },
   "sizes": {
-    "total_code": 148799,
+    "total_code": 148905,
     "functions_over_limit": 40,
     "files_over_limit": 14,
     "files": {
@@ -1742,10 +1742,10 @@
         "max_function": 120
       },
       "projects/mtc/src/mtc/dap/handlers.mt": {
-        "lines": 695,
-        "code": 566,
+        "lines": 697,
+        "code": 568,
         "max_line": 113,
-        "max_function": 88
+        "max_function": 91
       },
       "projects/mtc/src/mtc/dap/lldb_backend.mt": {
         "lines": 359,
@@ -1754,10 +1754,10 @@
         "max_function": 40
       },
       "projects/mtc/src/mtc/dap/lldb_policy.mt": {
-        "lines": 2357,
-        "code": 2040,
+        "lines": 2356,
+        "code": 2036,
         "max_line": 147,
-        "max_function": 176
+        "max_function": 174
       },
       "projects/mtc/src/mtc/dap/process_backend.mt": {
         "lines": 49,
@@ -2666,8 +2666,8 @@
         "max_function": 39
       },
       "projects/mtc/src/mtc/semantic/analyzer.mt": {
-        "lines": 10944,
-        "code": 8427,
+        "lines": 11057,
+        "code": 8521,
         "max_line": 184,
         "max_function": 127
       },
@@ -2696,8 +2696,8 @@
         "max_function": 41
       },
       "projects/mtc/src/mtc/semantic/diagnostics.mt": {
-        "lines": 335,
-        "code": 240,
+        "lines": 359,
+        "code": 254,
         "max_line": 120,
         "max_function": 11
       },
@@ -2796,6 +2796,6 @@
   "markers": [],
   "tests": {
     "projects": 23,
-    "test_mt": 106
+    "test_mt": 109
   }
 }

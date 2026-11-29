@@ -1,0 +1,617 @@
+# Milk Tea Language Audit
+
+Date: 2026-11-29
+Commit: `0d859397` (`release: 0.7.2`)
+Scope: `docs/language-design.md`, `docs/language-manual.md`, `projects/mtc`,
+`std/`, `examples/`, and the language tests.
+
+This is an implementation-backed audit, not a feature wish list. Each point is
+marked:
+
+- **Confirmed** — directly supported by the manual/source/tests/probe.
+- **Qualified** — true with an important boundary or exception.
+- **Judgment** — an evaluative conclusion, with the evidence stated.
+
+## Verdict
+
+**As a language core, Milk Tea is sufficient for a broad class of systems
+software and games.** It is self-hosting, has a substantial standard library,
+and has real game/audio/physics/network bindings.
+
+**It is not literally “all features needed” for every kind of software or
+game.** The remaining language-level gaps are resource lifetimes, strict
+encapsulation, stronger concurrent-safety guarantees, and platform reach.
+Missing engines, editors, asset stores, console SDKs, and hot-reload state
+preservation are ecosystem/tooling gaps, not language primitives.
+
+**The syntax is mostly simple and readable, but it is not “no confusing
+syntax.”** The main issues are overlapping surfaces, not a large grammar.
+
+## Evidence summary
+
+Measured at this commit:
+
+```text
+projects/mtc/src/mtc:  197 .mt files, 182,063 lines
+std:                   194 .mt modules
+examples:              313 .mt files
+  raylib examples:     219
+  SDL3 examples:        34
+  Box2D examples:       30
+  Box3D examples:       14
+test/mt:               109 test files
+projects/mtc/test:      23 test files
+conformance:            26 cases
+```
+
+The self-host contains the compiler, lexer, parser, semantic analyzer, loader,
+IR verifier, C backend, LSP, DAP, formatter, linter, package manager, CLI, and
+docs server. Feature use is substantial, not ceremonial: for example, a
+textual count over `projects/mtc/src/mtc` finds `ref[` 4,033 times, `span[`
+1,896 times, `defer` 2,143 times, `unsafe` 7,096 times, and `match` 4,024
+times. These are textual counts, not semantic call counts, but they show the
+language is used at scale.
+
+Game-facing evidence is not just “the language can print”:
+
+- `std/raylib.mt` is a generated imported-binding surface with windowing,
+  drawing, models, audio, input, and asset APIs.
+- `std/input.mt`, `std/linear_algebra.mt`, `std/raygui.mt`, `std/sdl3.mt`,
+  `std/box2d.mt`, `std/box3d.mt`, `std/miniaudio.mt`, and `std/flecs.mt` cover
+  input mapping, math, UI, physics, audio, and ECS.
+- `examples/raylib/` contains 219 programs spanning windows, cameras, input,
+  audio, models, shaders, rendering, and file loading.
+- `examples/box2d/` and `examples/box3d/` contain 44 physics examples.
+
+## Observations and verification
+
+### O1. The language is self-hosting at real scale
+
+**Status: Confirmed.**
+
+`projects/mtc/src/mtc` is 197 `.mt` files and 182,063 lines. The self-host
+implements the full compiler pipeline and developer tooling without a second
+implementation language.
+
+Evidence:
+
+- File counts: `find projects/mtc/src/mtc -type f -name '*.mt' | wc -l`
+  and `find ... | xargs wc -l`.
+- Module inventory: `projects/mtc/src/mtc/` contains `lexer/`, `parser/`,
+  `semantic/`, `lowering/`, `c_backend/`, `lsp/`, `dap/`, `linter/`,
+  `formatter/`, `packages/`, `loader/`, and `bindgen/`.
+- The repository's own build contract is the native self-host; there is no
+  Ruby host compiler in the active tree.
+
+This is the strongest evidence that the language is expressive enough for
+large, low-level, long-lived software.
+
+### O2. Game and systems coverage is broad enough to be credible
+
+**Status: Confirmed, with the ecosystem caveat below.**
+
+The standard library and examples cover the core systems a game needs:
+windowing, input, 2D/3D math, sprites/models/shaders, audio, UI, physics, ECS,
+assets, files, networking, jobs, and debugging.
+
+Evidence:
+
+- `std/raylib.mt` exposes the raylib API through `foreign function`
+  declarations; `std/raygui.mt`, `std/sdl3.mt`, `std/box2d.mt`,
+  `std/box3d.mt`, `std/miniaudio.mt`, and `std/flecs.mt` cover the other major
+  game-facing surfaces.
+- Example counts: 219 raylib, 34 SDL3, 30 Box2D, 14 Box3D.
+- `docs/language-design.md` §FFI defines the C interop model that makes these
+  bindings possible; `std/raylib.mt` is generated from it.
+
+This does **not** prove a complete game engine or asset pipeline exists. Those
+are ecosystem products, not language features.
+
+### O3. The core language has the expected general-purpose mechanisms
+
+**Status: Confirmed.**
+
+The manual defines and the self-host uses:
+
+- static primitive, struct, array, span, pointer, and nullable types;
+- variants, enums, flags, unions, opaque handles, and exhaustive `match`;
+- generic structs, variants, functions, methods, interfaces, and `dyn`;
+- `Result`/`Option`, `let ... else`, and `?` propagation;
+- modules, packages, imports, circular imports, and platform variants;
+- `async`/`await`, `parallel for`, `parallel:`, `detach`/`gather`, atomics,
+  threads, and events;
+- C FFI, bindgen, imported foreign declarations, and explicit ABI layout.
+
+Evidence:
+
+- `docs/language-manual.md` §§3–11.
+- `docs/language-design.md` §§Type system, Memory model, FFI design.
+- Self-host imports: `std.vec` 159 references, `std.string` 145, `std.str`
+  136, `std.map` 56, `std.fmt` 51, `std.json` 44, `std.fs` 43.
+- Self-host feature usage includes `async function` (35 textual occurrences),
+  `detach` (82), `dyn[` (26), `foreign function` (35), `event` (119), and
+  `simd[` (13).
+
+### O4. There are no language destructors or automatic resource cleanup
+
+**Status: Confirmed.**
+
+Cleanup is manual: `defer`, explicit `release`/free calls, and allocator
+choice. There is no destructor, `drop`, `deinit`, or automatic RAII surface in
+the language.
+
+Evidence:
+
+- `docs/language-design.md` §`defer` (lines 426–434) only guarantees
+  scope-exit code, not automatic destruction.
+- `docs/language-manual.md` §3.2 and §4.4 define `defer`; §6.2 defines
+  `own[T]` as a pointer-like value created by `heap.must_alloc` and freed by
+  `heap.release`.
+- `docs/language-design.md` §Memory model (lines 886–911) is explicitly
+  allocator-driven.
+- `docs/language-manual.md` §12.2 has linter warnings
+  `owning-release-leak` and `owning-release-double`; these are hints, not
+  enforcement.
+- A repository search for `destructor|deinit|drop` finds the SDL TLS
+  *callback* and prose uses of “drop,” not a language destructor.
+
+This is the biggest language-level gap for game resources such as textures,
+audio devices, GPU handles, and file mappings.
+
+### O5. Encapsulation is weak: no `private`, and struct fields are open data
+
+**Status: Confirmed.**
+
+`private` is not a keyword. `public` controls declaration export, not a full
+access-control system. Struct fields cannot be individually marked public;
+fields of an exported struct are readable across modules.
+
+Evidence:
+
+- `projects/mtc/src/mtc/lexer/keywords.mt` lists `public` but no `private`.
+- `docs/language-manual.md` §3.1: `public` is supported for exportable
+  declarations; §13.9: `public` on struct members is only allowed on event
+  declarations, not fields.
+- `projects/mtc/test/module_loader_test.mt:1045`
+  (`test_cross_module_field_access_valid_is_clean`) shows cross-module field
+  access is accepted.
+- `projects/mtc/test/module_loader_test.mt:866` and `:933` show some
+  cross-module private/unknown calls are deliberately left permissive; by
+  contrast, `:1085` shows a private method call is flagged as “unknown
+  method.”
+- A top-level probe with `private function hidden()` fails at parse time:
+  `error[parse/error]: expected declaration` at the `private` token.
+
+This is defensible for data-oriented game code, where plain data is the point.
+It is not enough for large APIs that need invariants and hidden representation.
+
+### O6. `ref[T]` is safe but deliberately non-escaping
+
+**Status: Confirmed.**
+
+`ref[T]` is a non-null, writable alias to one live object. It cannot be stored,
+returned, nested in containers, captured by `proc`, or used in raw external
+declarations. That prevents dangling references, but limits library design.
+
+Evidence:
+
+- `docs/language-manual.md` §3.3 (lines 284–294) and §13.4.
+- `docs/language-design.md` §Pointers and references (lines 927–939).
+- The manual explicitly states that `ref` is not a general ownership/borrowing
+  solution: references are non-escaping and cannot be returned.
+
+This is a real tradeoff, not a bug. It means intrusive structures and
+long-lived borrowed views generally use `ptr[T]`, `own[T]`, or a handle index
+instead.
+
+### O7. There is no user-defined operator overloading
+
+**Status: Confirmed.**
+
+The design explicitly excludes it. Built-in numeric vectors, matrices, and
+SIMD values have operators, but a user-defined type cannot define arithmetic
+operators of its own.
+
+Evidence:
+
+- `docs/language-design.md` §Non-goals, line 26: “No operator overloading
+  beyond the built-in operators.”
+- `docs/language-manual.md` §5.3–5.4 lists built-in operators only; no operator
+  declaration form exists.
+- `docs/language-manual.md` §6.1 defines native `vecN`, `matN`, and `quat`
+  operators.
+
+For game code this is mostly fine because the built-in vector/matrix/quaternion
+types cover common math. It is a limit for fixed-point, color, fixed-size
+decimal, or custom engine math types.
+
+### O8. Concurrency is expressive but not a complete safety model
+
+**Status: Qualified.**
+
+Milk Tea has real structured concurrency, but not a `Send`/`Sync`-style
+type-level model. The compiler rejects some unsafe captures; raw pointers,
+shared globals, and manually shared state can still race.
+
+Evidence:
+
+- `docs/language-manual.md` §4.3a–c defines `parallel for`, `parallel:`, and
+  `detach`/`gather`, including `ref[T]` capture rejection and single-writer
+  checks.
+- `docs/language-design.md` §Concurrency (lines 483–505) says there is no
+  hidden thread pool and captures are checked, but the checks are source-level.
+- `docs/language-manual.md` §6.2 limits `atomic[T]` to primitive integers and
+  `bool`.
+- No `Send`/`Sync` marker types exist in the language manual, keyword list, or
+  compiler source; concurrency safety is not encoded in the type system.
+
+This is workable for disciplined game/engine code and for the self-host's
+worker use, but it is not memory-safe concurrency by construction.
+
+### O9. Interfaces are deliberately narrow
+
+**Status: Confirmed.**
+
+Interfaces are nominal method-set contracts. They cannot have default
+implementations, async methods, or methods with their own type parameters.
+Bare interface names are not storage types; runtime polymorphism requires
+`dyn[Interface]`.
+
+Evidence:
+
+- `docs/language-design.md` §Interfaces (lines 291–364).
+- `docs/language-manual.md` §3.5 and §13.1.
+- `docs/language-manual.md` §6.2 defines `dyn[Interface]` as the explicit
+  fat-pointer runtime form.
+
+This keeps dispatch explicit and avoids a second object model. It also means
+interfaces are less useful as a general abstraction tool than traits/type
+classes in larger languages.
+
+### O10. Platform reach is limited
+
+**Status: Confirmed for first-class platform variants; Qualified for the C
+backend.**
+
+Source platform suffixes and build targets are Linux, Windows, and WASM. There
+is no first-class macOS, mobile, or console target in the resolver or release
+tooling. The release archive is Linux x86_64.
+
+Evidence:
+
+- `projects/mtc/src/mtc/loader/path_resolver.mt:19–54` defines exactly
+  `linux`, `windows`, and `wasm` suffixes.
+- `docs/build-guide.md` §§platform/variants lists the same three.
+- `README.md` installation instructions name a Linux x86_64 archive.
+- `docs/language-manual.md` §3.4 notes that `packed`/`align` currently use
+  GNU-style attributes and `cl.exe` is not supported; Clang/MinGW are the
+  Windows path.
+
+The C backend could be extended to other targets, but that is not the current
+language/toolchain contract.
+
+### O11. Text is UTF-8 but byte-indexed
+
+**Status: Confirmed.**
+
+`str` is a UTF-8 string view, but `s[i]` reads a byte and slices use byte
+offsets; the language checks UTF-8 boundaries on slices, not grapheme
+boundaries. This is efficient and explicit, but internationalized UI/text code
+needs care.
+
+Evidence:
+
+- `docs/language-manual.md` §8 (lines 1341–1345): `s[i]` reads the byte at
+  `i` as `ubyte`; `s[start..stop]` uses byte offsets and checks UTF-8
+  code-unit boundaries.
+- `docs/language-design.md` §Primitive types (lines 547–553) states that every
+  `str` must be valid UTF-8 and that indexing is byte-oriented.
+- `docs/language-design.md` §Composite types (line 603) repeats the UTF-8
+  boundary rule.
+
+This is a reasonable systems-language choice, but “simple text handling” for
+non-ASCII UI is not automatic.
+
+### O12. `?` has two unrelated meanings
+
+**Status: Confirmed.**
+
+`T?` means nullable. Postfix `expr?` means Option/Result propagation. They are
+different operations sharing the same punctuation.
+
+Evidence:
+
+- `docs/language-manual.md` §3.2 (lines 257–273) defines postfix `expr?`.
+- `docs/language-manual.md` §6.3 (lines 1169–1177) defines `T?` nullability.
+- A probe using `let c: int? = null` and `let b = fallible()?` is accepted by
+  `mtc check`; the compiler accepts both meanings in the same function.
+
+This is the clearest syntax-consistency issue in the language. It is learnable,
+but it violates the design's “one job, one canonical surface” claim.
+
+The manual and README also claimed that arbitrary variants with matching arm
+names worked with `?`; the compiler accepts only `Option` and `Result`.
+That claim was removed from both documents in this pass.
+
+### O13. Compile-time conditional surfaces overlap
+
+**Status: Confirmed.**
+
+`when`, `inline if`, `inline match`, `inline for`, `inline while`, and
+`const function` all participate in compile-time evaluation or branch
+elimination. There are meaningful differences, but the user has several
+related forms to choose from.
+
+Evidence:
+
+- `docs/language-manual.md` §4.7 (`when`), §4.8–4.11 (`inline for/while/match/
+  if`), and §3.7a (`const function`).
+- `docs/language-design.md` §Generics (lines 722–758) cites the same
+  compile-time surface.
+- The keyword list contains both `when` and `inline`.
+
+A smaller language would have one compile-time conditional plus one
+constant-evaluation function form, not four adjacent branch-elimination
+spellings.
+
+### O14. There are two documented method placements
+
+**Status: Confirmed.**
+
+Methods can be written inside a struct body or in a separate `extending`
+block. The manual explicitly says the two forms lower to identical C.
+
+Evidence:
+
+- `docs/language-manual.md` §3.6 (lines 489–519): inline form and equivalent
+  extending form.
+- `docs/language-design.md` §Methods (lines 253–289) describes the same
+  lowering.
+- The self-host uses `extending` frequently (154 textual occurrences).
+
+This is useful sugar, but it is a second spelling for the same concept and
+weakens the “one canonical surface” rule.
+
+### O15. Text, memory, initialization, and concurrency surfaces are broad
+
+**Status: Confirmed.**
+
+Each surface is justified individually, but together they create a large
+learning surface:
+
+- **Text:** `str`, `cstr`, `str_buffer[N]`, `std.string.String`,
+  `array[char, N]`, `span[char]`.
+- **Memory:** `ref[T]`, `own[T]`, `ptr[T]`, `const_ptr[T]`, `span[T]`,
+  `dyn[I]`, and nullable pointer forms.
+- **Initialization/absence:** `zero[T]`, `default[T]`, `Type()`, `null`,
+  `Option[T]`, `Result[T, E]`.
+- **Concurrency:** `async`/`await`, `parallel for`, `parallel:`,
+  `detach`/`gather`, `std.jobs`, events, atomics, mutexes/conditions.
+
+Evidence:
+
+- Text: `docs/language-design.md` “One job, one canonical surface” lines 67–75;
+  manual §8.
+- Memory: design lines 913–968; manual §6.2.
+- Initialization: design lines 187–191; manual §7.
+- Concurrency: manual §4.3a–c, §10, §11; `std/jobs.mt`, `std/async.mt`,
+  `std/sync.mt`.
+
+This is the opposite failure mode from “too many features”: the grammar is
+small, but the number of named surfaces is large.
+
+### O16. The cast syntax is unusual
+
+**Status: Confirmed; Judgment on readability.**
+
+Milk Tea uses `T<-expr` for conversion, `->` for returns, and `as` for
+patterns and foreign boundaries. `T<-expr` is explicit but visually easy to
+misread as an assignment-like operator.
+
+Evidence:
+
+- `docs/language-design.md` §Casts (lines 782–815).
+- `docs/language-manual.md` §2.4 lists `->` as a type marker and §5.1 lists
+  casts; the manual uses `<-` throughout.
+- `std/linear_algebra.mt` contains examples such as
+  `float<-math.sqrt(double<-this.length_squared())`.
+
+This is not a correctness problem; it is a readability cost.
+
+### O17. The design and manual disagreed on line continuation and tabs
+
+**Status: Confirmed; fixed in this pass.**
+
+The design previously said operator-led continuation is supported, while the
+manual says a physical line beginning with an operator is a hard error. The
+design examples also used tabs, while the manual and lexer reject tabs.
+
+Evidence of the prior conflict:
+
+- The old `docs/language-design.md` line 143 said “Operator-led continuation
+  is supported.”
+- `docs/language-manual.md` lines 88–96: starting a new physical line with an
+  operator is a hard error; continue by ending the previous line with the
+  operator.
+- The old design example used tab indentation.
+- `docs/language-manual.md` line 63: tabs are rejected.
+- Probe: a file with a tab indentation fails with
+  `error[lex/error]: tabs are not allowed; use 4 spaces for indentation`.
+
+Fix applied: the design now says “Trailing-operator continuation is
+supported,” and its examples use spaces. This is a documentation fix; the
+manual was authoritative, as `README.md` states.
+
+### O18. There is no language-level hot reload or runtime reflection
+
+**Status: Qualified.**
+
+`mtc watch` rebuilds on source changes and can run the rebuilt binary, but it
+does not preserve live game state or hot-swap code. Reflection builtins are
+compile-time (field/member/attribute handles), not a runtime type system.
+
+Evidence:
+
+- `README.md` line 1317: `mtc watch` polls source files, re-parses/re-analyzes,
+  forks a build child, and `--run` executes the rebuilt binary after a
+  successful build. This is rebuild-and-restart, not live state migration.
+- `projects/mtc/src/mtc/main/watch_cli.mt` implements file snapshot/diff
+  polling.
+- `docs/language-manual.md` §7.0 is titled “Compile-time reflection builtins”;
+  the API is `fields_of`, `members_of`, `attributes_of`, `field_of`, etc.
+- The design's non-goals exclude a general macro system, but `emit` and the
+  compile-time surface provide bounded code generation.
+
+These are tooling/ecosystem boundaries rather than core language omissions.
+
+### O19. “All features needed for all software/games” is not true
+
+**Status: Judgment.**
+
+The language has the general-purpose mechanisms needed for a large class of
+systems and game code, and the self-host proves that. It does not have every
+capability that every software/game project needs.
+
+The remaining gaps are:
+
+- automatic resource lifetime management;
+- enforced encapsulation and visibility;
+- affine ownership and a borrow checker;
+- type-level concurrency safety;
+- operator overloading for user math types;
+- first-class macOS/mobile/console targets;
+- engine/editor/asset pipeline/console SDKs (ecosystem, explicitly outside
+  the “language only” question).
+
+The first four are language/semantics questions. The last three are tooling,
+platform, or ecosystem questions.
+
+### O20. “No confusing syntax” is not achieved
+
+**Status: Judgment.**
+
+The broad syntax is calm and readable, but the overlapping surfaces above
+create avoidable ambiguity. The strongest examples are:
+
+1. `?` meaning both nullable and propagation.
+2. `when`/`inline if`/`inline match` all doing compile-time branch selection.
+3. inline struct methods versus `extending` blocks.
+4. `<-` casts versus `->` returns and `as` patterns/boundaries.
+5. four text categories and six pointer-like memory forms.
+6. no `private`, with open exported fields.
+
+This does not make Milk Tea hard to read. It makes it harder to learn than the
+design document claims.
+
+### O21. `?` propagation was not checked against the enclosing return type
+
+**Status: Confirmed defect; fixed in this pass.**
+
+The manual requires `expr?` to return `Option[_]` or `Result[_, E]` from an
+enclosing function with a compatible result type. Before the fix, the checker
+accepted an incompatible enclosing return type and the C backend emitted
+invalid C.
+
+Evidence of the prior defect:
+
+- Manual rule: `docs/language-manual.md` §3.2 (lines 265–272): “the enclosing
+  function or proc must return a compatible type — `Option[_]` or
+  `Result[_, E]` with the same error type `E`.”
+- The parser represents `expr?` as an ordinary unary operator:
+  `projects/mtc/src/mtc/parser/expressions.mt:346`.
+- A probe with `function main() -> int: let b = fallible()?` returned
+  `mtc check` success (`rc=0`).
+- Building the same probe failed in the generated C, which contained a return
+  of a `Result` initializer from an `int32_t` function:
+  `error: field name not in record or union initializer` /
+  `int32_t_kind_failure undeclared`.
+- The valid shape — a non-`main` function returning
+  `Result[int, int]`, with `main` handling it through `else:` — checks and
+  builds successfully. (`main` itself cannot return `Result`; the entrypoint
+  must return `int` or `void`.)
+
+Fix applied: the analyzer records the enclosing function/method/proc return
+type in `Context.current_return_type`, and `infer_unary` checks both the
+wrapper kind and the `Result` error type. New compile-fail fixtures:
+
+- `test/mt/diagnostics/propagate_incompatible_return.mt`
+- `test/mt/diagnostics/propagate_error_mismatch.mt`
+
+The `mtc test test/mt` suite now reports **109 test files, 0 failed**.
+
+### O22. `?` inside `defer` was accepted despite the documented restriction
+
+**Status: Confirmed; fixed in this pass.**
+
+The manual says `expr?` is not allowed inside `defer`. The checker previously
+accepted it; this pass adds `Context.inside_defer_block`, set from `CheckFlags`
+for every body check, and rejects `?` there. Nested procs created inside a
+`defer` still reset the flag, so their own bodies can legally use `?`.
+
+Evidence:
+
+- Manual rule: `docs/language-manual.md` §3.2, “`expr?` is not allowed inside
+  `defer` blocks.”
+- Before the fix, a probe with `defer: let value = fallible()?` checked
+  successfully.
+- After the fix it reports
+  `propagation is not allowed inside a defer block`.
+- A nested `proc() -> Result[int, int]` created inside the same defer still
+  checks successfully, confirming the new callable boundary.
+- Fixture: `test/mt/diagnostics/propagate_in_defer.mt`.
+
+## What is genuinely strong
+
+- The C FFI story is excellent for a young language. Raw `external` files,
+  `foreign function` declarations, boundary projections, `out`/`inout`,
+  `consuming`, bindgen, and layout controls are a coherent system.
+- Data-oriented design is not just rhetoric: value structs, arrays, spans,
+  SoA, SIMD, arenas, pools, and explicit allocation are all first-class or
+  standard-library-supported.
+- The generated C is intended to be inspectable; the self-host's C backend and
+  tests enforce that direction.
+- The language avoids the biggest game-language footguns: hidden GC pauses,
+  hidden allocation in ordinary values, implicit truthiness, and hidden
+  dispatch. `dyn` and captured `proc` environments are explicit exceptions.
+- Structured concurrency is visible in source. `parallel for`, `parallel:`,
+  and `detach`/`gather` are comprehensible and compile to real OS threads.
+- The self-host and 219 raylib examples are much stronger evidence than a
+  feature table.
+
+## Recommended priorities
+
+If the goal is “simple, readable, game-capable language,” I would prioritize:
+
+1. **Keep the `?` regressions green.** The checker now rejects an incompatible
+   failure return, a mismatched Result error type, and use inside `defer`;
+   retain those compile-fail fixtures. This was a soundness bug, not a style
+   issue.
+2. **Finish resource lifetimes.** Add destructors/RAII, or make `own[T]`
+   meaningfully affine with automatic release. `defer` is not enough for
+   every texture, audio stream, and GPU handle.
+3. **Decide whether visibility is advisory or enforced.** Add `private` and
+   enforce exported fields/methods, or document plainly that all exported
+   data is open.
+4. **Give `?` one job.** Keep it for nullable types or for propagation, not
+   both. A word form such as `try expr` would remove the highest-friction
+   ambiguity.
+5. **Collapse compile-time conditionals.** One `when`/`inline if` surface is
+   enough; `const function` can remain the constant-evaluation primitive.
+6. **Pick one canonical method placement.** Keep the other as editor-only
+   sugar or delete it.
+7. **Review `<-`.** If the goal is readability, a word form is easier to teach
+   than a left-pointing cast.
+8. **Reduce the named surface count before adding features.** The language is
+   already expressive; its main risk is accumulating parallel spellings.
+9. **Add platform targets deliberately.** macOS/mobile/console are not language
+   semantics, but they determine whether “games” means indie desktop/web or a
+   broader production target.
+
+## Bottom line
+
+Milk Tea is **already a real language for real games and systems software**.
+The self-host, standard library, and example corpus support that conclusion.
+
+It is **not “all features”** in the absolute sense, and it is **not free of
+confusing syntax**. Its core is strong; its next round should be subtraction
+and lifetime completion, not more surface area.

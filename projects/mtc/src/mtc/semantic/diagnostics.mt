@@ -49,6 +49,30 @@ public function propagation_message(got: types.Type) -> str:
     return buf.as_str()
 
 
+## Postfix `?` is forbidden inside `defer` cleanup bodies.
+public function propagation_defer_message() -> str:
+    return "propagation is not allowed inside a defer block"
+
+
+## Postfix `?` must return the failure through an Option/Result enclosing
+## function, method, or proc.
+public function propagation_return_message(expected: types.Type) -> str:
+    var buf = string.String.create()
+    buf.append("propagation requires an Option or Result return type, got ")
+    buf.append(types.type_to_string(expected))
+    return buf.as_str()
+
+
+## A Result propagation must preserve the enclosing Result's error type.
+public function propagation_error_type_message(expected: types.Type, got: types.Type) -> str:
+    var buf = string.String.create()
+    buf.append("propagation error type mismatch: expected ")
+    buf.append(types.type_to_string(expected))
+    buf.append(", got ")
+    buf.append(types.type_to_string(got))
+    return buf.as_str()
+
+
 ## The host's `validate_read_call_arguments!`.
 public function read_arity_message(got: ptr_uint) -> str:
     var buf = string.String.create()
