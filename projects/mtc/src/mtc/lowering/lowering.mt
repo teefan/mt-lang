@@ -1426,7 +1426,7 @@ function speculative_expr_type(ctx: ref[LoweringContext], ep: ptr[ast.Expr]) -> 
 
 
 ## True when the module imports `target` under any alias.
-function imports_module(ctx: ref[LoweringContext], target: str) -> bool:
+public function imports_module(ctx: ref[LoweringContext], target: str) -> bool:
     var values = ctx.analysis.imports.values()
     while true:
         let value_ptr = values.next() else:
@@ -1567,6 +1567,20 @@ public function register_own_cleanup(
     let cleanup = own_cleanup_stmts(ctx, c_name, ty)
     if cleanup.len() > 0:
         record_defer(ctx, cleanup.as_span())
+
+
+## True when a guard / `try` initializer is a fresh call.  The caller only
+## treats it as owning when the storage/success type is own; a member read or
+## cast stays a borrow/manual escape.
+public function own_expr_is_fresh_call(ep: ptr[ast.Expr]) -> bool:
+    unsafe:
+        match read(ep):
+            ast.Expr.expr_call:
+                return true
+            ast.Expr.expr_specialization:
+                return true
+            _:
+                return false
 
 
 ## Release the previous value of an owned assignment target before overwriting
@@ -2366,6 +2380,13 @@ public function lower_propagate_let(
         ty = success_ty,
         pointer = Option[bool].some(value = false)
     ))
+    if (
+        types.is_own_type(success_ty)
+        and own_expr_is_fresh_call(operand)
+        and not own_name_is_transferred(ctx, name)
+        and imports_module(ctx, "std.mem.heap")
+    ):
+        register_own_cleanup(ctx, c_name, success_ty)
 
 
 ## Lower `target = expr?` (assignment form of `?` propagation).  Mirrors
@@ -11996,6 +12017,8 @@ public function lower_expr(ctx: ref[LoweringContext], ep: ptr[ast.Expr]) -> ptr[
                     Option.some as binding:
                         match binding.value.projection:
                             BindingProjection.plain:
+                                return wrap_own_move_read(ctx, binding.value, lowered)
+                            BindingProjection.nullable_storage:
                                 return wrap_own_move_read(ctx, binding.value, lowered)
                             _:
                                 pass

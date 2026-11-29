@@ -1534,6 +1534,13 @@ public function lower_guard_local(
                 line = guard_line,
                 source_path = guard_path
             ))
+            if (
+                types.is_own_type(storage_ty)
+                and lowering.own_expr_is_fresh_call(value_ptr)
+                and not lowering.own_name_is_transferred(ctx, name)
+                and lowering.imports_module(ctx, "std.mem.heap")
+            ):
+                lowering.register_own_cleanup(ctx, storage_c, storage_ty)
             storage_ref = lowering.alloc_expr(ir.Expr.expr_name(
                 name = storage_c,
                 ty = storage_ty,

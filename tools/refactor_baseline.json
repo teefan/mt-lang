@@ -1607,7 +1607,7 @@
     ]
   },
   "sizes": {
-    "total_code": 149538,
+    "total_code": 149563,
     "functions_over_limit": 42,
     "files_over_limit": 14,
     "files": {
@@ -2128,8 +2128,8 @@
         "max_function": 87
       },
       "projects/mtc/src/mtc/lowering/lowering.mt": {
-        "lines": 12133,
-        "code": 8969,
+        "lines": 12156,
+        "code": 8987,
         "max_line": 157,
         "max_function": 162
       },
@@ -2170,8 +2170,8 @@
         "max_function": 155
       },
       "projects/mtc/src/mtc/lowering/statements.mt": {
-        "lines": 1672,
-        "code": 1309,
+        "lines": 1679,
+        "code": 1316,
         "max_line": 154,
         "max_function": 207
       },

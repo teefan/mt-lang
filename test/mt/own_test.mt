@@ -53,6 +53,25 @@ function assign_drop_old() -> void:
         read(value).value = 6
 
 
+function guard_drop_once() -> void:
+    let value = heap.alloc[DropCounter](1) else:
+        return
+    unsafe:
+        read(value).value = 7
+
+
+function try_drop_result() -> Result[own[DropCounter], int]:
+    let value = heap.must_alloc[DropCounter](1)
+    return Result[own[DropCounter], int].success(value = value)
+
+
+function try_drop_once() -> Result[bool, int]:
+    let value = try try_drop_result()
+    unsafe:
+        read(value).value = 8
+    return Result[bool, int].success(value = true)
+
+
 @[test]
 function test_own_drop_hook_runs_once() -> void:
     drop_count = 0
@@ -86,6 +105,20 @@ function test_own_assignment_releases_old_and_new() -> void:
     drop_count = 0
     assign_drop_old()
     expect_eq(drop_count, 2)
+
+
+@[test]
+function test_own_guard_releases_once() -> void:
+    drop_count = 0
+    guard_drop_once()
+    expect_eq(drop_count, 1)
+
+
+@[test]
+function test_own_try_releases_once() -> void:
+    drop_count = 0
+    let _ = try_drop_once()
+    expect_eq(drop_count, 1)
 
 
 @[test]

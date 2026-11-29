@@ -1148,6 +1148,7 @@ let q = quat(x = 0.0, y = 0.0, z = 0.0, w = 1.0)
   - move-only: initialization, assignment, return, and passing to another `own` parameter transfer the value; using a moved binding is an error. Borrowing through `ptr[T]`/`const_ptr[T]` does not move it.
   - created via `heap.must_alloc[T](count)` (returns `own[T]`) or `heap.alloc[T](count)` (returns `own[T]?`).
   - plain owned locals and own parameters release automatically at scope exit when `T` is primitive or has a concrete no-argument `release()` method: the compiler calls `T.release(value)` (the drop hook), then frees the allocation through `heap.release_bytes`. Nullable own values are guarded.
+  - a nullable guard's hidden storage and a `try` success binding from a fresh call are released the same way; a value transferred to a raw field disables that cleanup.
   - plain structs without a `release()` hook and generic pointees remain manually managed; the container/field owner calls `heap.release` (or the containing type's `release()`).
   - `own[T]` fields are not auto-dropped; the containing type's `release()` owns them.
   - a moved source is nulled at the transfer, so automatic cleanup never frees it twice.

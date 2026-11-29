@@ -638,3 +638,10 @@ concrete type with a no-argument `release()` hook. The generated cleanup runs
 the hook and then frees through `std.mem.heap.release_bytes`; moves null the
 source, so cleanup cannot double-free a transferred value. Own fields remain
 container-owned, and plain structs without a `release()` hook remain manual.
+
+### Session 228 — guard and `try` lifetime completion
+
+A nullable guard's hidden storage and a `try` success binding from a fresh call
+now receive the same automatic cleanup as plain own locals. The cleanup is
+suppressed when the value is transferred to a raw field, avoiding the
+double-free case that requires a source null at the transfer.
