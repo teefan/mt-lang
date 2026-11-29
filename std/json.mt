@@ -363,7 +363,7 @@ function build_raw_value(value: Value) -> Result[ptr[cjson.JSON], Error]:
 
 
 function render_with_mode(value: Value, pretty: bool) -> Result[string.String, Error]:
-    let raw_value = build_raw_value(value)?
+    let raw_value = (try build_raw_value(value))
     defer: cjson.delete(raw_value)
 
     if pretty:

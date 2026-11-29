@@ -485,7 +485,7 @@ function parse_long_option_impl(
 
         match inline_value:
             Option.some as inline_payload:
-                let _ = set_option_value(result, spec, inline_payload.value)?
+                let _ = (try set_option_value(result, spec, inline_payload.value))
                 return Result[ptr_uint, Error].success(value= consumed)
             Option.none:
                 pass
@@ -494,7 +494,7 @@ function parse_long_option_impl(
             let missing = fmt.format(f"--#{spec.long_name}")
             return Result[ptr_uint, Error].failure(error= require_value_arg(missing.as_str()))
 
-        let _ = set_option_value(result, spec, value_arg)?
+        let _ = (try set_option_value(result, spec, value_arg))
         consumed = 2z
         return Result[ptr_uint, Error].success(value= consumed)
 
@@ -504,7 +504,7 @@ function parse_long_option_impl(
         Option.none:
             pass
 
-    let _ = set_option_flag(result, spec)?
+    let _ = (try set_option_flag(result, spec))
     return Result[ptr_uint, Error].success(value= 1z)
 
 
@@ -528,18 +528,18 @@ function parse_short_option_impl(
 
             if short_index + 1 < arg.len:
                 let value = arg.slice(short_index + 1, arg.len - short_index - 1)
-                let _ = set_option_value(result, spec, value)?
+                let _ = (try set_option_value(result, spec, value))
                 return Result[ptr_uint, Error].success(value= consumed)
 
             let value_arg = next_arg else:
                 let missing = fmt.format(f"-#{short_name}")
                 return Result[ptr_uint, Error].failure(error= require_value_arg(missing.as_str()))
 
-            let _ = set_option_value(result, spec, value_arg)?
+            let _ = (try set_option_value(result, spec, value_arg))
             consumed = 2z
             return Result[ptr_uint, Error].success(value= consumed)
 
-        let _ = set_option_flag(result, spec)?
+        let _ = (try set_option_flag(result, spec))
 
         short_index += 1
 

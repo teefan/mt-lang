@@ -111,8 +111,8 @@ public function close_reader(reader: ref[Reader]) -> void:
 
 
 public function load_image(reader: pack.Reader, logical_path: str) -> Result[rl.Image, Error]:
-    let file_type = detect_file_type(logical_path)?
-    var data = map_pack_result(reader.read_bytes(logical_path))?
+    let file_type = (try detect_file_type(logical_path))
+    var data = (try map_pack_result(reader.read_bytes(logical_path)))
     defer: data.release()
 
     let image = rl.load_image_from_memory(file_type, data.as_span())
@@ -123,7 +123,7 @@ public function load_image(reader: pack.Reader, logical_path: str) -> Result[rl.
 
 
 public function load_texture(reader: pack.Reader, logical_path: str) -> Result[rl.Texture2D, Error]:
-    let image = load_image(reader, logical_path)?
+    let image = (try load_image(reader, logical_path))
     defer: rl.unload_image(image)
 
     let texture = rl.load_texture_from_image(image)
@@ -134,8 +134,8 @@ public function load_texture(reader: pack.Reader, logical_path: str) -> Result[r
 
 
 public function load_wave(reader: pack.Reader, logical_path: str) -> Result[rl.Wave, Error]:
-    let file_type = detect_file_type(logical_path)?
-    var data = map_pack_result(reader.read_bytes(logical_path))?
+    let file_type = (try detect_file_type(logical_path))
+    var data = (try map_pack_result(reader.read_bytes(logical_path)))
     defer: data.release()
 
     let wave = rl.load_wave_from_memory(file_type, data.as_span())
@@ -146,7 +146,7 @@ public function load_wave(reader: pack.Reader, logical_path: str) -> Result[rl.W
 
 
 public function load_sound(reader: pack.Reader, logical_path: str) -> Result[rl.Sound, Error]:
-    let wave = load_wave(reader, logical_path)?
+    let wave = (try load_wave(reader, logical_path))
     defer: rl.unload_wave(wave)
 
     let sound = rl.load_sound_from_wave(wave)
@@ -157,8 +157,8 @@ public function load_sound(reader: pack.Reader, logical_path: str) -> Result[rl.
 
 
 public function load_music(reader: pack.Reader, logical_path: str) -> Result[PackedMusic, Error]:
-    let file_type = detect_file_type(logical_path)?
-    var data = map_pack_result(reader.read_bytes(logical_path))?
+    let file_type = (try detect_file_type(logical_path))
+    var data = (try map_pack_result(reader.read_bytes(logical_path)))
     let span = data.as_span()
     let music = rl.load_music_stream_from_memory(file_type, span.data, int<-span.len)
     if rl.is_music_valid(music):

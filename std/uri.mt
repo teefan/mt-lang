@@ -19,7 +19,7 @@ public function path_from_file_uri(uri: str) -> Option[string.String]:
         return Option[string.String].none
 
     let encoded_path = uri.slice(FILE_URI_PREFIX.len, uri.len - FILE_URI_PREFIX.len)
-    var decoded = percent_decode(encoded_path)?
+    var decoded = (try percent_decode(encoded_path))
     match owned_utf8_view(decoded):
         Option.none:
             decoded.release()

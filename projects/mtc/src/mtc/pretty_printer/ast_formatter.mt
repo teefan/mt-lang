@@ -1580,7 +1580,8 @@ function render_expr(f: ref[Formatter], e: ast.Expr, parent: int) -> str:
             return wrap(strings.join_five(left, " ", x.operator, " ", right), parent, cur)
         ast.Expr.expr_unary_op as x:
             if x.operator == "?":
-                return wrap(strings.join_two(render_postfix(f, x.operand), "?"), parent, POSTFIX_PRECEDENCE)
+                let operand = rx(f, x.operand, UNARY_PRECEDENCE)
+                return wrap(strings.join_two("try ", operand), parent, UNARY_PRECEDENCE)
             let operand = rx(f, x.operand, UNARY_PRECEDENCE)
             var utext = ""
             if x.operator == "not" or x.operator == "out" or x.operator == "in" or x.operator == "inout":
@@ -1741,7 +1742,7 @@ function postfix_expr(e: ast.Expr) -> bool:
         ast.Expr.expr_call:
             return true
         ast.Expr.expr_unary_op as u:
-            return u.operator == "?"
+            return false
         _:
             return false
 

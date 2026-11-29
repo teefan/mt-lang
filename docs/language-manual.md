@@ -254,21 +254,21 @@ let (_, _, title) = triple   # _ discard may repeat
 
 Tuple destructuring binds each element by position. Struct destructuring binds each field by name against the source struct's declared field order.
 
-Postfix Result/Option propagation:
+`try` Result/Option propagation:
 
 ```mt
-let parsed = parse(input)?
-let lowered = lower(parsed)?
+let parsed = try parse(input)
+let lowered = try lower(parsed)
 return Result[Output, Error].success(value= lowered)
 ```
 
-- `expr?` requires `Option[T]` or `Result[T, E]` with a non-`void` success type. Custom variants with matching arm names are not accepted in v1.
-- on success, `expr?` evaluates to the unwrapped `T`
-- on failure, `expr?` returns `Option[_].none` or `Result[_, E].failure(error= ...)` from the enclosing function or proc
-- as an expression statement, `expr?` also accepts `Option[void]` or `Result[void, E]`; success continues and failure returns early
-- `expr?` is only allowed inside function and proc bodies
+- `try expr` requires `Option[T]` or `Result[T, E]` with a non-`void` success type. Custom variants with matching arm names are not accepted in v1.
+- on success, `try expr` evaluates to the unwrapped `T`
+- on failure, `try expr` returns `Option[_].none` or `Result[_, E].failure(error= ...)` from the enclosing function or proc
+- as an expression statement, `try expr` also accepts `Option[void]` or `Result[void, E]`; success continues and failure returns early
+- `try expr` is only allowed inside function and proc bodies
 - inside `async` functions, failure completes the task early
-- `expr?` is not allowed inside `defer` blocks
+- `try expr` is not allowed inside `defer` blocks
 - the enclosing function or proc must return a compatible type — `Option[_]` or `Result[_, E]` with the same error type `E`
 - `let _ = expr else:` is still useful when you need an explicit `else` block or `else as error:` binding
 
@@ -1502,8 +1502,8 @@ function on_resize(evt: ResizeEvent) -> void:
     stdio.print_line(f"resize -> #{evt.width}x#{evt.height}")
 
 function attach(window: ref[Window]) -> Result[void, EventError]:
-    let closed_sub = window.closed.subscribe(on_close)?
-    let resized_sub = window.resized.subscribe(on_resize)?
+    let closed_sub = try window.closed.subscribe(on_close)
+    let resized_sub = try window.resized.subscribe(on_resize)
 
     defer: window.closed.unsubscribe(closed_sub)
     defer: window.resized.unsubscribe(resized_sub)
@@ -1554,7 +1554,7 @@ The auto-fix column corresponds to `mtc lint --fix`. `unused-import` is intentio
 | `prefer-own-ptr` | hint | — | Pointer binding used only inside `unsafe` could be `own[T]` for auto-deref |
 | `prefer-or-pattern` | hint | — | Adjacent match arms with identical bodies can merge with `\|` |
 | `prefer-struct-with` | hint | — | Field copies from another value can use `.with(...)` |
-| `prefer-try` | hint | — | A match that only propagates the failure branch can use `expr?` |
+| `prefer-try` | hint | — | A match that only propagates the failure branch can use `try expr` |
 | `prefer-var-else` | hint | yes | Nullable guard can be rewritten as `var ... else:` |
 | `redundant-bool-compare` | hint | yes | Comparing a boolean expression to `true`/`false` is redundant |
 | `redundant-cast` | hint | yes | Explicit cast where implicit widening already works |
@@ -1684,7 +1684,7 @@ The compiler intentionally rejects the following patterns. These are design cons
 - `return` is not allowed inside `defer` blocks
 - `match` on enum/variant must be exhaustive unless `_` is present; `match` on integer or `str` requires `_`
 - `let ... else:` and `var ... else:` require `T?`, `Option[T]`, or `Result[T, E]`; the `else` block must terminate control flow
-- `?` propagation is only allowed inside function and proc bodies, not in `defer` blocks
+- `try` propagation is only allowed inside function and proc bodies, not in `defer` blocks
 - `await` is only allowed inside async functions
 
 ### 13.9 Declaration restrictions

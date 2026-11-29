@@ -1605,7 +1605,7 @@
     ]
   },
   "sizes": {
-    "total_code": 149003,
+    "total_code": 149000,
     "functions_over_limit": 40,
     "files_over_limit": 14,
     "files": {
@@ -2606,10 +2606,10 @@
         "max_function": 50
       },
       "projects/mtc/src/mtc/parser/expressions.mt": {
-        "lines": 419,
-        "code": 359,
+        "lines": 415,
+        "code": 355,
         "max_line": 120,
-        "max_function": 79
+        "max_function": 75
       },
       "projects/mtc/src/mtc/parser/literal_parsing.mt": {
         "lines": 438,
@@ -2648,8 +2648,8 @@
         "max_function": 10
       },
       "projects/mtc/src/mtc/pretty_printer/ast_formatter.mt": {
-        "lines": 1934,
-        "code": 1644,
+        "lines": 1935,
+        "code": 1645,
         "max_line": 119,
         "max_function": 185
       },

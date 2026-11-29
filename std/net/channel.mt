@@ -277,7 +277,7 @@ async function send_connected_packet(
     var framed = build_packet(sequence, ack, ack_bits, packet_flags, content)
     defer: framed.release()
 
-    (await socket.send(framed.as_span()))?
+    (try (await socket.send(framed.as_span())))
     return Result[bool, net.Error].success(value = true)
 
 
@@ -299,7 +299,7 @@ async function send_packet_to(
     var framed = build_packet(sequence, ack, ack_bits, packet_flags, content)
     defer: framed.release()
 
-    (await socket.send_to(framed.as_span(), destination))?
+    (try (await socket.send_to(framed.as_span(), destination)))
     return Result[bool, net.Error].success(value = true)
 
 
@@ -339,7 +339,7 @@ function get_or_create_peer(host: ref[Host], address: net.SocketAddress) -> Resu
                 fatal(c"udp channel host peer lookup missing storage")
             return Result[ptr[PeerState], net.Error].success(value = peer_ptr)
         Option.none:
-            let addr = address.copy()?
+            let addr = (try address.copy())
             host.peers.push(PeerState(address = addr, protocol = create_protocol_state()))
             let peer_ptr = host.peers.last() else:
                 fatal(c"udp channel host peer insertion missing storage")
@@ -356,7 +356,7 @@ public function connect_on(
     remote_address: net.SocketAddress,
     config: Config
 ) -> Result[Channel, net.Error]:
-    var socket = net.udp_bind_on(runtime, local_address)?
+    var socket = (try net.udp_bind_on(runtime, local_address))
     match socket.connect(remote_address):
         Result.failure as connect_payload:
             socket.release()
@@ -384,7 +384,7 @@ public function listen_on(
     local_address: net.SocketAddress,
     config: Config
 ) -> Result[Host, net.Error]:
-    let socket = net.udp_bind_on(runtime, local_address)?
+    let socket = (try net.udp_bind_on(runtime, local_address))
     return Result[Host, net.Error].success(value = Host(
         socket = socket,
         config = config,
@@ -444,7 +444,7 @@ extending Channel:
 
         let protocol = ptr_of(this.protocol)
         let sequence = allocate_sequence(protocol)
-        (await send_connected_packet(this.socket, protocol, sequence, 0, content))?
+        (try (await send_connected_packet(this.socket, protocol, sequence, 0, content)))
         return Result[uint, net.Error].success(value = sequence)
 
 
@@ -464,7 +464,7 @@ extending Channel:
             ))
 
         let sequence = allocate_sequence(protocol)
-        (await send_connected_packet(this.socket, protocol, sequence, reliable_flag, content))?
+        (try (await send_connected_packet(this.socket, protocol, sequence, reliable_flag, content)))
         unsafe: read(protocol).pending_reliable.push(PendingReliable(
             sequence = sequence,
             payload = bytes.Bytes.copy(content),
@@ -474,16 +474,16 @@ extending Channel:
 
 
     public async editable function recv() -> Result[Option[Message], net.Error]:
-        var packet = (await this.socket.recv(this.config.max_payload_bytes + header_bytes))?
+        var packet = (try (await this.socket.recv(this.config.max_payload_bytes + header_bytes)))
         defer: packet.release()
 
-        let header = decode_header(packet)?
+        let header = (try decode_header(packet))
         let protocol = ptr_of(this.protocol)
         remove_acked_pending(protocol, header.ack, header.ack_bits)
         let is_new = mark_received(protocol, header.sequence)
         let is_reliable = (header.packet_flags & reliable_flag) != 0
         if is_reliable:
-            (await send_connected_ack_only(this.socket, protocol))?
+            (try (await send_connected_ack_only(this.socket, protocol)))
 
         if (header.packet_flags & ack_only_flag) != 0:
             return Result[Option[Message], net.Error].success(value = Option[Message].none)
@@ -515,13 +515,13 @@ extending Channel:
                 index += 1
                 continue
 
-            (await send_connected_packet(
+            (try (await send_connected_packet(
                 this.socket,
                 protocol,
                 unsafe: read(entry_ptr).sequence,
                 reliable_flag,
                 unsafe: read(entry_ptr).payload.as_span()
-            ))?
+            )))
             unsafe: read(entry_ptr).last_sent_frame = frame
             resent += 1
 
@@ -576,17 +576,17 @@ extending Host:
                 message = string.String.from_str("udp channel payload exceeds configured maximum")
             ))
 
-        let peer_ptr = get_or_create_peer(ref_of(this), destination)?
+        let peer_ptr = (try get_or_create_peer(ref_of(this), destination))
         let protocol = unsafe: ptr_of(read(peer_ptr).protocol)
         let sequence = allocate_sequence(protocol)
-        (await send_packet_to(
+        (try (await send_packet_to(
             this.socket,
             unsafe: read(peer_ptr).address,
             protocol,
             sequence,
             0,
             content
-        ))?
+        )))
         return Result[uint, net.Error].success(value = sequence)
 
 
@@ -601,7 +601,7 @@ extending Host:
                 message = string.String.from_str("udp channel payload exceeds configured maximum")
             ))
 
-        let peer_ptr = get_or_create_peer(ref_of(this), destination)?
+        let peer_ptr = (try get_or_create_peer(ref_of(this), destination))
         let protocol = unsafe: ptr_of(read(peer_ptr).protocol)
         let pending_len = unsafe: read(protocol).pending_reliable.len()
         if pending_len >= pending_window_limit(this.config):
@@ -611,14 +611,14 @@ extending Host:
             ))
 
         let sequence = allocate_sequence(protocol)
-        (await send_packet_to(
+        (try (await send_packet_to(
             this.socket,
             unsafe: read(peer_ptr).address,
             protocol,
             sequence,
             reliable_flag,
             content
-        ))?
+        )))
         unsafe: read(protocol).pending_reliable.push(PendingReliable(
             sequence = sequence,
             payload = bytes.Bytes.copy(content),
@@ -628,7 +628,7 @@ extending Host:
 
 
     public async editable function recv() -> Result[Option[HostMessage], net.Error]:
-        var datagram = (await this.socket.recv_from(this.config.max_payload_bytes + header_bytes))?
+        var datagram = (try (await this.socket.recv_from(this.config.max_payload_bytes + header_bytes)))
 
         let header_result = decode_header(datagram.data)
         match header_result:
@@ -709,14 +709,14 @@ extending Host:
                     index += 1
                     continue
 
-                (await send_packet_to(
+                (try (await send_packet_to(
                     this.socket,
                     unsafe: read(peer_ptr).address,
                     protocol,
                     unsafe: read(entry_ptr).sequence,
                     reliable_flag,
                     unsafe: read(entry_ptr).payload.as_span()
-                ))?
+                )))
                 unsafe: read(entry_ptr).last_sent_frame = frame
                 resent += 1
 

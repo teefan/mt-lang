@@ -4,7 +4,7 @@ function fallible() -> Result[int, int]:
 
 function consume() -> Result[int, int]:
     defer:
-        let value = fallible()?
+        let value = (try fallible())
     return Result[int, int].success(value = 0)
 
 function main() -> int:

@@ -289,7 +289,7 @@ function append_header(
     mode: int,
     size_bytes: ptr_uint
 ) -> Result[bool, Error]:
-    let parts = split_ustar_path(archive_path)?
+    let parts = (try split_ustar_path(archive_path))
     var header = zero[array[ubyte, 512]]
     let header_ptr = ptr_of(header[0])
 
@@ -513,10 +513,10 @@ function read_text_field(input: span[ubyte], offset: ptr_uint, field_len: ptr_ui
 
 
 function parse_entry(input: span[ubyte], offset: ptr_uint) -> Result[ParsedEntry, Error]:
-    var name = read_text_field(input, offset + 0, 100)?
+    var name = (try read_text_field(input, offset + 0, 100))
     defer: name.release()
 
-    var prefix = read_text_field(input, offset + 345, 155)?
+    var prefix = (try read_text_field(input, offset + 345, 155))
     defer: prefix.release()
 
     let name_text = name.as_str()
@@ -658,34 +658,34 @@ public function extract(archive: span[ubyte], destination_root: str) -> Result[b
     if archive.len % block_size != 0:
         return Result[bool, Error].failure(error = error_message("tar archive size must be a multiple of 512 bytes"))
 
-    fs.create_directories(destination_root).map_error(take_fs_error)?
+    (try fs.create_directories(destination_root).map_error(take_fs_error))
 
     var offset: ptr_uint = 0
     while offset < archive.len:
         if block_is_zero(archive, offset):
             return Result[bool, Error].success(value = true)
 
-        var entry = parse_entry(archive, offset)?
+        var entry = (try parse_entry(archive, offset))
         defer: entry.release()
 
-        var destination_path = checked_destination_path(destination_root, entry.path.as_str())?
+        var destination_path = (try checked_destination_path(destination_root, entry.path.as_str()))
         defer: destination_path.release()
 
         if entry.kind == EntryKind.directory:
-            fs.create_directories(destination_path.as_str()).map_error(take_fs_error)?
+            (try fs.create_directories(destination_path.as_str()).map_error(take_fs_error))
 
-            fs.set_permissions(destination_path.as_str(), entry.mode).map_error(take_fs_error)?
+            (try fs.set_permissions(destination_path.as_str(), entry.mode).map_error(take_fs_error))
         else:
             let parent = path_ops.dirname(destination_path.as_str())
-            fs.create_directories(parent).map_error(take_fs_error)?
+            (try fs.create_directories(parent).map_error(take_fs_error))
 
             let file_data = unsafe: span[ubyte](
                 data = archive.data + entry.data_offset,
                 len = entry.size
             )
-            fs.write_bytes(destination_path.as_str(), file_data).map_error(take_fs_error)?
+            (try fs.write_bytes(destination_path.as_str(), file_data).map_error(take_fs_error))
 
-            fs.set_permissions(destination_path.as_str(), entry.mode).map_error(take_fs_error)?
+            (try fs.set_permissions(destination_path.as_str(), entry.mode).map_error(take_fs_error))
 
         let entry_payload_size = padded_size(entry.size)
         if offset > heap.ptr_uint_max - block_size - entry_payload_size:
@@ -697,6 +697,6 @@ public function extract(archive: span[ubyte], destination_root: str) -> Result[b
 
 
 public function extract_gzip(archive: span[ubyte], destination_root: str) -> Result[bool, Error]:
-    var decoded = gzip.decompress_bytes(archive).map_error(take_gzip_error)?
+    var decoded = (try gzip.decompress_bytes(archive).map_error(take_gzip_error))
     defer: decoded.release()
     return extract(decoded.as_span(), destination_root)

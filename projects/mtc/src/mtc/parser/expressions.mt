@@ -350,10 +350,6 @@ function parse_postfix(s: ref[pstate.ParserState]) -> ptr[ast.Expr]:
             var node = parser.alloc_expr(s)
             read(node) = ast.Expr.expr_call(callee = left, args = args)
             left = node
-        else if pstate.match_kind(s, tk.TokenKind.question):
-            var node = parser.alloc_expr(s)
-            read(node) = ast.Expr.expr_unary_op(operator = "?", operand = left)
-            left = node
         else:
             break
     return left

@@ -756,7 +756,7 @@ function guard_demo() -> Result[int, GuardError]:
         return Result[int, GuardError].failure(error = GuardError.missing)
 
     # --- ? propagation on Result
-    let parsed = Result[int, GuardError].success(value = 5)?
+    let parsed = (try Result[int, GuardError].success(value = 5))
     let v = parsed
     return Result[int, GuardError].success(value = v + safe.load_at(0))
 
@@ -832,7 +832,7 @@ function result_methods_demo() -> int:
     return total
 
 function propagate_option(opt: Option[int]) -> Option[int]:
-    let value = opt?
+    let value = (try opt)
     return Option[int].some(value = value * 2)
 
 # =============================================================================

@@ -187,7 +187,7 @@ function safe_array_indexing(arr: array[int, 4]) -> int:
 # ---------------------------------------------------------------------------
 
 function postfix_result_propagation(input: Result[int, bool]) -> Result[int, bool]:
-    let value = input?
+    let value = (try input)
     return Result[int, bool].success(value = value)
 
 function postfix_void_success_expression(input: Result[void, bool]) -> Result[int, bool]:
@@ -438,7 +438,7 @@ function get_on_in_bounds() -> int:
 function own_to_raw_alias() -> int:
     let owned = heap.must_alloc[int](1)
     defer: heap.release(owned)
-    let raw = owned
+    let raw: ptr[int] = owned
     unsafe:
         read(raw) = 99
         return read(owned)

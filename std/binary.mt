@@ -158,7 +158,7 @@ function reader_check_remaining(reader: ref[Reader], count: ptr_uint) -> Result[
 
 
 function reader_read_byte(reader: ref[Reader]) -> Result[ubyte, Error]:
-    reader_check_remaining(reader, 1)?
+    (try reader_check_remaining(reader, 1))
     let value = unsafe: read(reader.data.data + reader.position)
     reader.position += 1
     return Result[ubyte, Error].success(value = value)
@@ -170,7 +170,7 @@ extending Reader:
 
 
     public editable function read_ushort() -> Result[ushort, Error]:
-        reader_check_remaining(ref_of(this), 2)?
+        (try reader_check_remaining(ref_of(this), 2))
         let low = ushort<-unsafe: read(this.data.data + this.position)
         let high = ushort<-unsafe: read(this.data.data + this.position + 1)
         this.position += 2
@@ -178,7 +178,7 @@ extending Reader:
 
 
     public editable function read_uint() -> Result[uint, Error]:
-        reader_check_remaining(ref_of(this), 4)?
+        (try reader_check_remaining(ref_of(this), 4))
         var value: uint = 0
         unsafe:
             let b0 = uint<-read(this.data.data + this.position)
@@ -191,7 +191,7 @@ extending Reader:
 
 
     public editable function read_ulong() -> Result[ulong, Error]:
-        reader_check_remaining(ref_of(this), 8)?
+        (try reader_check_remaining(ref_of(this), 8))
         var value: ulong = 0
         unsafe:
             let b0 = ulong<-read(this.data.data + this.position)
@@ -211,37 +211,37 @@ extending Reader:
 
 
     public editable function read_byte() -> Result[byte, Error]:
-        let value = this.read_ubyte()?
+        let value = (try this.read_ubyte())
         return Result[byte, Error].success(value = byte<-value)
 
 
     public editable function read_short() -> Result[short, Error]:
-        let value = this.read_ushort()?
+        let value = (try this.read_ushort())
         return Result[short, Error].success(value = short<-value)
 
 
     public editable function read_int() -> Result[int, Error]:
-        let value = this.read_uint()?
+        let value = (try this.read_uint())
         return Result[int, Error].success(value = int<-value)
 
 
     public editable function read_long() -> Result[long, Error]:
-        let value = this.read_ulong()?
+        let value = (try this.read_ulong())
         return Result[long, Error].success(value = long<-value)
 
 
     public editable function read_float() -> Result[float, Error]:
-        let value = this.read_uint()?
+        let value = (try this.read_uint())
         return Result[float, Error].success(value = unsafe: reinterpret[float](value))
 
 
     public editable function read_double() -> Result[double, Error]:
-        let value = this.read_ulong()?
+        let value = (try this.read_ulong())
         return Result[double, Error].success(value = unsafe: reinterpret[double](value))
 
 
     public editable function read_bool() -> Result[bool, Error]:
-        let value = this.read_ubyte()?
+        let value = (try this.read_ubyte())
         if value == 0:
             return Result[bool, Error].success(value = false)
         if value == 1:
@@ -253,7 +253,7 @@ extending Reader:
         if count == 0:
             return Result[bytes.Bytes, Error].success(value = bytes.Bytes.empty())
 
-        reader_check_remaining(ref_of(this), count)?
+        (try reader_check_remaining(ref_of(this), count))
         unsafe:
             let result = bytes.Bytes.copy(span[ubyte](
                 data = this.data.data + this.position,
@@ -268,7 +268,7 @@ extending Reader:
             let empty = span[ubyte](data = this.data.data, len = 0)
             return Result[span[ubyte], Error].success(value = empty)
 
-        reader_check_remaining(ref_of(this), count)?
+        (try reader_check_remaining(ref_of(this), count))
         unsafe:
             let result = span[ubyte](data = this.data.data + this.position, len = count)
             this.position += count
@@ -276,11 +276,11 @@ extending Reader:
 
 
     public editable function read_str() -> Result[string.String, Error]:
-        let length = ptr_uint<-this.read_uint()?
+        let length = ptr_uint<-(try this.read_uint())
         if length == 0:
             return Result[string.String, Error].success(value = string.String.create())
 
-        var data = this.read_bytes(length)?
+        var data = (try this.read_bytes(length))
         let str_opt = text.utf8_byte_span_as_str(data.as_span())
         match str_opt:
             Option.none:
@@ -296,7 +296,7 @@ extending Reader:
 
 
     public editable function skip(count: ptr_uint) -> Result[bool, Error]:
-        reader_check_remaining(ref_of(this), count)?
+        (try reader_check_remaining(ref_of(this), count))
         this.position += count
         return Result[bool, Error].success(value = true)
 

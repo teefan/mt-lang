@@ -590,10 +590,10 @@ function load_entity(id: EntityId) -&gt; Result[Entity, LoadError]:
         value = Entity.create(id, EntityKind.player, "Hero"),
     )
 
-## Postfix ? propagation (enclosing must return compatible Result or Option)
+## try propagation (enclosing must return compatible Result or Option)
 function load_pair() -&gt; Result[bool, LoadError]:
-    let first = load_entity(1)?
-    let second = load_entity(2)?
+    let first = try load_entity(1)
+    let second = try load_entity(2)
     io.print_line(f"Loaded #{first.name} and #{second.name}")
     return Result[bool, LoadError].success(value = true)
 
@@ -1091,12 +1091,12 @@ let _ = initialize_runtime() else:
     return 1</code></pre>
 </div>
 
-  <h3>Postfix Result/Option Propagation (<code>?</code>)</h3>
-  <p><code>expr?</code> unwraps <code>Option[T]</code> or <code>Result[T, E]</code> on success; on failure (None or failure(error)), returns early from the enclosing function or proc. Only allowed inside function and proc bodies.</p>
+  <h3>Result/Option Propagation (<code>try</code>)</h3>
+  <p><code>try expr</code> unwraps <code>Option[T]</code> or <code>Result[T, E]</code> on success; on failure (None or failure(error)), returns early from the enclosing function or proc. Only allowed inside function and proc bodies.</p>
 <div class="code-wrap">
 <button class="copy-btn" onclick="copyCode(this)">Copy</button>
-<pre><code>let parsed = parse(input)?
-let lowered = lower(parsed)?
+<pre><code>let parsed = try parse(input)
+let lowered = try lower(parsed)
 return Result[Output, Error].success(value = lowered)</code></pre>
 </div>
 </section>
@@ -2126,7 +2126,7 @@ let r = aio.result(task)</code></pre>
 </div>
 
   <h3>Limitations</h3>
-  <p><code>await</code> is supported inside <code>if</code> expressions and bodies, <code>while</code> bodies and conditions, <code>for</code> bodies and iterables, <code>match</code> discriminants and arms, <code>let ... else:</code> initializers and else bodies, <code>unsafe</code> blocks, short-circuit <code>and</code>/<code>or</code> expressions, and assignment targets. <code>defer</code> is supported in async functions, including cleanup bodies that <code>await</code>. <code>async main</code> pre-lift return type must be <code>int</code> or <code>void</code>. <code>?</code> propagation inside async functions completes the task early on failure.</p>
+  <p><code>await</code> is supported inside <code>if</code> expressions and bodies, <code>while</code> bodies and conditions, <code>for</code> bodies and iterables, <code>match</code> discriminants and arms, <code>let ... else:</code> initializers and else bodies, <code>unsafe</code> blocks, short-circuit <code>and</code>/<code>or</code> expressions, and assignment targets. <code>defer</code> is supported in async functions, including cleanup bodies that <code>await</code>. <code>async main</code> pre-lift return type must be <code>int</code> or <code>void</code>. <code>try</code> propagation inside async functions completes the task early on failure.</p>
 </section>
 
 <!-- ────────────────────────────────────────────────────────────────────────── -->
@@ -2221,10 +2221,10 @@ struct Window:
 <div class="code-wrap">
 <button class="copy-btn" onclick="copyCode(this)">Copy</button>
 <pre><code>## Subscribe
-let sub = window.closed.subscribe(on_close)?
+let sub = try window.closed.subscribe(on_close)
 
 ## One-shot
-let once = window.resized.subscribe_once(on_resize)?
+let once = try window.resized.subscribe_once(on_resize)
 
 ## Unsubscribe
 window.closed.unsubscribe(sub)
@@ -2266,8 +2266,8 @@ function on_close() -> void:
     io.print_line("closed")
 
 function attach(window: ref[Window]) -> Result[void, EventError]:
-    let closed_sub = window.closed.subscribe(on_close)?
-    let resized_sub = window.resized.subscribe(on_resize)?
+    let closed_sub = try window.closed.subscribe(on_close)
+    let resized_sub = try window.resized.subscribe(on_resize)
 
     defer: window.closed.unsubscribe(closed_sub)
     defer: window.resized.unsubscribe(resized_sub)
@@ -2495,7 +2495,7 @@ ignore:
       <tr><td><code>prefer-own-ptr</code></td><td>hint</td><td>&mdash;</td><td>Pointer binding used only inside <code>unsafe</code> could be <code>own[T]</code> for auto-deref</td></tr>
       <tr><td><code>prefer-or-pattern</code></td><td>hint</td><td>&mdash;</td><td>Adjacent match arms with identical bodies can merge with <code>|</code></td></tr>
       <tr><td><code>prefer-struct-with</code></td><td>hint</td><td>&mdash;</td><td>Field copies from another value can use <code>.with(...)</code></td></tr>
-      <tr><td><code>prefer-try</code></td><td>hint</td><td>&mdash;</td><td>A match that only propagates the failure branch can use <code>expr?</code></td></tr>
+      <tr><td><code>prefer-try</code></td><td>hint</td><td>&mdash;</td><td>A match that only propagates the failure branch can use <code>try expr</code></td></tr>
       <tr><td><code>prefer-var-else</code></td><td>hint</td><td>yes</td><td>Nullable guard can be rewritten as <code>var ... else:</code></td></tr>
       <tr><td><code>redundant-bool-compare</code></td><td>hint</td><td>yes</td><td>Comparing a boolean expression to <code>true</code>/<code>false</code> is redundant</td></tr>
       <tr><td><code>redundant-cast</code></td><td>hint</td><td>yes</td><td>Explicit cast where implicit widening already works</td></tr>
@@ -2546,7 +2546,7 @@ ignore:
   <ul style="margin-left:1.25rem;margin-bottom:1rem">
     <li><code>break</code> and <code>continue</code> must be inside loops</li>
     <li><code>return</code> not allowed inside <code>defer</code> blocks</li>
-    <li><code>?</code> propagation not allowed inside <code>defer</code> blocks</li>
+    <li><code>try</code> propagation not allowed inside <code>defer</code> blocks</li>
     <li><code>match</code> on enum/variant must be exhaustive unless <code>_</code> present; match on <code>int</code>/<code>str</code> requires <code>_</code></li>
     <li><code>let ... else:</code> else block must terminate control flow</li>
   </ul>

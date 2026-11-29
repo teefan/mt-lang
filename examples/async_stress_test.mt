@@ -84,7 +84,7 @@ async function inner_fail_async() -> Result[int, int]:
 
 
 async function outer_prop_async() -> Result[int, int]:
-    let v = (await inner_fail_async())?
+    let v = (try (await inner_fail_async()))
     return Result[int, int].success(value = v)
 
 

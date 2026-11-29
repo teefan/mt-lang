@@ -87,11 +87,11 @@ function let_else_nullable(nv: int?) -> int:
 # =========================================================================
 
 function propagate_option(opt: Option[int]) -> Option[int]:
-    let value = opt?
+    let value = (try opt)
     return Option[int].some(value = value * 2)
 
 function propagate_result(res: Result[int, int]) -> Result[int, int]:
-    let value = res?
+    let value = (try res)
     return Result[int, int].success(value = value + 1)
 
 function propagate_chained(
@@ -100,7 +100,7 @@ function propagate_chained(
 ) -> Result[int, int]:
     let v = first else:
         return Result[int, int].failure(error = -1)
-    let w = second?
+    let w = (try second)
     return Result[int, int].success(value = v + w)
 
 # =========================================================================

@@ -305,7 +305,7 @@ function poll_on(runtime: aio.Runtime, fd: int, events: int) -> Task[Result[int,
 
 async function wait_for_io(runtime: aio.Runtime, fd: int, status_code: int) -> Result[bool, Error]:
     let poll_result = await poll_on(runtime, fd, poll_events_for_status(status_code))
-    poll_result?
+    (try poll_result)
     return Result[bool, Error].success(value = true)
 
 
@@ -333,7 +333,7 @@ function end_stream_operation(state: ptr[StreamState]) -> void:
 
 
 async function handshake_on(runtime: aio.Runtime, state_raw: ptr[StreamState]?) -> Result[bool, Error]:
-    let state = begin_stream_operation(state_raw)?
+    let state = (try begin_stream_operation(state_raw))
     defer: end_stream_operation(state)
 
     while true:
@@ -347,7 +347,7 @@ async function handshake_on(runtime: aio.Runtime, state_raw: ptr[StreamState]?) 
 
         if status_code == tls_io_want_read or status_code == tls_io_want_write:
             let wait_result = await wait_for_io(runtime, unsafe: read(state).fd, status_code)
-            wait_result?
+            (try wait_result)
             continue
 
         if status_code == tls_io_eof:
@@ -364,7 +364,7 @@ async function write_on(
     if content.len == 0:
         return Result[ptr_uint, Error].success(value = 0)
 
-    let state = begin_stream_operation(state_raw)?
+    let state = (try begin_stream_operation(state_raw))
     defer: end_stream_operation(state)
 
     var offset: ptr_uint = 0
@@ -390,7 +390,7 @@ async function write_on(
 
         if status_code == tls_io_want_read or status_code == tls_io_want_write:
             let wait_result = await wait_for_io(runtime, unsafe: read(state).fd, status_code)
-            wait_result?
+            (try wait_result)
             continue
 
         if status_code == tls_io_eof:
@@ -409,7 +409,7 @@ async function read_once_on(
     if max_bytes == 0:
         return Result[bytes.Bytes, Error].failure(error = tls_error("tls read requires max_bytes > 0"))
 
-    let state = begin_stream_operation(state_raw)?
+    let state = (try begin_stream_operation(state_raw))
     defer: end_stream_operation(state)
 
     let buffer = heap.must_alloc[ubyte](max_bytes)
@@ -447,7 +447,7 @@ async function read_once_on(
 
 
 async function shutdown_on(runtime: aio.Runtime, state_raw: ptr[StreamState]?) -> Result[bool, Error]:
-    let state = begin_stream_operation(state_raw)?
+    let state = (try begin_stream_operation(state_raw))
     defer: end_stream_operation(state)
 
     while true:
@@ -461,7 +461,7 @@ async function shutdown_on(runtime: aio.Runtime, state_raw: ptr[StreamState]?) -
 
         if status_code == tls_io_want_read or status_code == tls_io_want_write:
             let wait_result = await wait_for_io(runtime, unsafe: read(state).fd, status_code)
-            wait_result?
+            (try wait_result)
             continue
 
         return Result[bool, Error].failure(error = take_error(raw_error, "tls shutdown failed"))

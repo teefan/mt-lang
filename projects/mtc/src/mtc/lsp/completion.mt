@@ -47,12 +47,12 @@ const KIND_ENUM_MEMBER: int = 22
 const MAX_COMPLETION_ITEMS: ptr_uint = 200
 
 ## The host's `COMPLETION_KEYWORDS`, in its order.
-const COMPLETION_KEYWORDS: array[str, 47] = array[str, 47](
+const COMPLETION_KEYWORDS: array[str, 48] = array[str, 48](
     "let", "var", "const", "function", "async", "struct", "enum", "flags", "variant", "union",
     "type", "interface", "opaque", "if", "while", "for", "match", "return", "import", "public",
     "static", "extending", "external", "fn", "event", "attribute", "defer", "break", "continue", "pass",
     "unsafe", "consuming", "implements", "include", "link", "foreign", "proc", "editable", "in", "out",
-    "inout", "as", "when", "inline", "await", "static_assert", "emit",
+    "inout", "as", "when", "inline", "await", "try", "static_assert", "emit",
 )
 
 ## The host's `TYPE_CONSTRUCTOR_KEYWORDS`, in its order.

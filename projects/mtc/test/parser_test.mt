@@ -840,7 +840,7 @@ function test_parses_adjacent_strings() -> void:
 function test_parses_question_propagation() -> void:
     var source = <<-SRC
         function test() -> Option[int]:
-            let parsed = parseInt("42")?
+            let parsed = (try parseInt("42"))
             return Option[int].some(value = parsed)
     SRC
     check_parse(source)

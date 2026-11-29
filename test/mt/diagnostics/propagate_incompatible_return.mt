@@ -3,5 +3,5 @@ function fallible() -> Result[int, int]:
     return Result[int, int].success(value = 1)
 
 function main() -> int:
-    let value = fallible()?
+    let value = (try fallible())
     return value

@@ -238,7 +238,7 @@ function write_stdout_sequence(sequence: string.String, fallback: str) -> Result
     if sequence.len != 0:
         data = unsafe: const_ptr[ubyte]<-sequence.data
 
-    write_stdout_bytes(data, sequence.len, fallback)?
+    (try write_stdout_bytes(data, sequence.len, fallback))
     return Result[bool, Error].success(value= true)
 
 
@@ -830,7 +830,7 @@ extending Terminal:
 
 
     public editable function refresh_size() -> Result[Size, Error]:
-        let size = get_size_internal()?
+        let size = (try get_size_internal())
         this.size = size
         return Result[Size, Error].success(value= this.size)
 
@@ -859,7 +859,7 @@ extending Terminal:
         if this.raw_mode:
             return Result[bool, Error].success(value= true)
 
-        let value = raw_mode_enter()?
+        let value = (try raw_mode_enter())
         this.raw_mode = value
         return Result[bool, Error].success(value= true)
 
@@ -868,7 +868,7 @@ extending Terminal:
         if not this.raw_mode:
             return Result[bool, Error].success(value= true)
 
-        let value = raw_mode_leave()?
+        let value = (try raw_mode_leave())
         this.raw_mode = false
         return Result[bool, Error].success(value= value)
 
@@ -877,7 +877,7 @@ extending Terminal:
         if this.alternate_screen:
             return Result[bool, Error].success(value= true)
 
-        let value = enter_alternate_screen()?
+        let value = (try enter_alternate_screen())
         this.alternate_screen = value
         return Result[bool, Error].success(value= true)
 
@@ -886,7 +886,7 @@ extending Terminal:
         if not this.alternate_screen:
             return Result[bool, Error].success(value= true)
 
-        let value = leave_alternate_screen()?
+        let value = (try leave_alternate_screen())
         this.alternate_screen = false
         return Result[bool, Error].success(value= value)
 
@@ -895,7 +895,7 @@ extending Terminal:
         if this.cursor_hidden:
             return Result[bool, Error].success(value= true)
 
-        let value = hide_cursor()?
+        let value = (try hide_cursor())
         this.cursor_hidden = value
         return Result[bool, Error].success(value= true)
 
@@ -904,7 +904,7 @@ extending Terminal:
         if not this.cursor_hidden:
             return Result[bool, Error].success(value= true)
 
-        let value = show_cursor()?
+        let value = (try show_cursor())
         this.cursor_hidden = false
         return Result[bool, Error].success(value= value)
 
@@ -913,7 +913,7 @@ extending Terminal:
         if this.mouse_enabled:
             return Result[bool, Error].success(value= true)
 
-        let value = enable_mouse()?
+        let value = (try enable_mouse())
         this.mouse_enabled = value
         return Result[bool, Error].success(value= true)
 
@@ -922,14 +922,14 @@ extending Terminal:
         if not this.mouse_enabled:
             return Result[bool, Error].success(value= true)
 
-        let value = disable_mouse()?
+        let value = (try disable_mouse())
         this.mouse_enabled = false
         return Result[bool, Error].success(value= value)
 
 
     public editable function poll_event(timeout_ms: int) -> Result[Option[Event], Error]:
         if stdin_is_tty():
-            let current = get_size_internal()?
+            let current = (try get_size_internal())
             if current.width != this.size.width or current.height != this.size.height:
                 this.size = current
                 return Result[Option[Event], Error].success(value= Option[Event].some(value = resize_event(current)))
@@ -938,7 +938,7 @@ extending Terminal:
         if ev.is_some():
             return Result[Option[Event], Error].success(value= Option[Event].some(value= ev.unwrap()))
 
-        var bytes = read_stdin(timeout_ms)?
+        var bytes = (try read_stdin(timeout_ms))
         defer: bytes.release()
         if not bytes.is_empty():
             this.input.append_span(bytes.as_span())

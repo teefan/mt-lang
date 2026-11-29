@@ -312,26 +312,23 @@ Evidence:
 This is a reasonable systems-language choice, but “simple text handling” for
 non-ASCII UI is not automatic.
 
-### O12. `?` has two unrelated meanings
+### O12. `?` has one meaning after the `try` migration
 
-**Status: Confirmed.**
+**Status: Confirmed in the original audit; resolved in session 224.**
 
-`T?` means nullable. Postfix `expr?` means Option/Result propagation. They are
-different operations sharing the same punctuation.
+`T?` remains nullable; propagation is now `try expr`. The original audit found
+the two meanings sharing the same punctuation.
 
 Evidence:
 
-- `docs/language-manual.md` §3.2 (lines 257–273) defines postfix `expr?`.
-- `docs/language-manual.md` §6.3 (lines 1169–1177) defines `T?` nullability.
-- A probe using `let c: int? = null` and `let b = fallible()?` is accepted by
-  `mtc check`; the compiler accepts both meanings in the same function.
+- The original manual defined postfix `expr?`; `T?` was separately defined as
+  nullability.
+- The source now uses `try expr` for propagation and `T?` only for nullability.
+- The parser, formatter, completion list, docs, examples, and tests were
+  migrated in session 224.
 
-This is the clearest syntax-consistency issue in the language. It is learnable,
-but it violates the design's “one job, one canonical surface” claim.
-
-The manual and README also claimed that arbitrary variants with matching arm
-names worked with `?`; the compiler accepts only `Option` and `Result`.
-That claim was removed from both documents in this pass.
+The previous documentation claim that arbitrary matching-arm variants worked
+with `?` was false; only `Option`/`Result` are accepted. That claim was removed.
 
 ### O13. Compile-time conditional surfaces overlap
 
@@ -592,9 +589,8 @@ If the goal is “simple, readable, game-capable language,” I would prioritize
 3. **Decide whether visibility is advisory or enforced.** Add `private` and
    enforce exported fields/methods, or document plainly that all exported
    data is open.
-4. **Give `?` one job.** Keep it for nullable types or for propagation, not
-   both. A word form such as `try expr` would remove the highest-friction
-   ambiguity.
+4. **Keep `?` for nullability only.** The `try expr` migration is complete;
+   do not reintroduce postfix propagation.
 5. **Collapse compile-time conditionals.** One `when`/`inline if` surface is
    enough; `const function` can remain the constant-evaluation primitive.
 6. **Pick one canonical method placement.** Keep the other as editor-only
@@ -625,4 +621,12 @@ The first ownership slice landed: direct `own[T]` locals/parameters/returns and
 error. Borrowing through `ptr[T]`/`const_ptr[T]` remains legal. Automatic scope
 release and user-defined drop hooks are still pending; `heap.release` remains
 explicit. Tests: `own_test.mt`, `own_use_after_move.mt`, and
-`own_argument_move.mt`. The `?` syntax replacement has not started yet.
+`own_argument_move.mt`. The `?` syntax replacement is now complete: `try expr` is the only propagation form.
+
+### Session 224 — `try` propagation and seed transition
+
+The postfix `expr?` spelling was removed. `try expr` is now the only
+propagation form, while `T?` remains nullability. The parser/formatter/
+completion/docs/examples/tests were migrated, and the try-aware compiler was
+used to refresh the bootstrap seed so the old seed is no longer required to
+parse the tree.

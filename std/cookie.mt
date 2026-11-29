@@ -29,7 +29,7 @@ public function parse_set_cookie(header_value: str) -> Option[Cookie]:
     if part.len == 0:
         return Option[Cookie].none
 
-    var cookie = parse_name_value(part)?
+    var cookie = (try parse_name_value(part))
     match semi:
         Option.none:
             return Option[Cookie].some(value = cookie)

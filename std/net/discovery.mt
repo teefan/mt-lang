@@ -87,29 +87,29 @@ function parse_response(data: span[ubyte]) -> Result[ServerInfo, net.Error]:
 
     var r = bin.reader(data)
 
-    var _bp = r.read_bytes(probe_bytes).map_error(proc(_: bin.Error) -> net.Error:
+    var _bp = (try r.read_bytes(probe_bytes).map_error(proc(_: bin.Error) -> net.Error:
         discovery_error("discovery response malformed header")
-    )?
+    ))
     _bp.release()
 
     var game_port: int = 0
-    game_port = r.read_ushort().map_error(proc(_: bin.Error) -> net.Error:
+    game_port = (try r.read_ushort().map_error(proc(_: bin.Error) -> net.Error:
         discovery_error("discovery response malformed port")
-    )?
+    ))
 
     var player_count: ubyte = 0
-    player_count = r.read_ubyte().map_error(proc(_: bin.Error) -> net.Error:
+    player_count = (try r.read_ubyte().map_error(proc(_: bin.Error) -> net.Error:
         discovery_error("discovery response malformed player_count")
-    )?
+    ))
 
     var max_players: ubyte = 0
-    max_players = r.read_ubyte().map_error(proc(_: bin.Error) -> net.Error:
+    max_players = (try r.read_ubyte().map_error(proc(_: bin.Error) -> net.Error:
         discovery_error("discovery response malformed max_players")
-    )?
+    ))
 
-    let game_name = r.read_str().map_error(proc(_: bin.Error) -> net.Error:
+    let game_name = (try r.read_str().map_error(proc(_: bin.Error) -> net.Error:
         discovery_error("discovery response malformed name")
-    )?
+    ))
     return Result[ServerInfo, net.Error].success(value = ServerInfo(
         address = zero[net.SocketAddress],
         game_port = game_port,

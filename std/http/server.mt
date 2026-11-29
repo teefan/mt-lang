@@ -329,9 +329,9 @@ public async function write_response(stream: net.TcpStream, response: ref[Respon
     header_text.append("\r\nConnection: close\r\n\r\n")
 
     let header_bytes = text.as_byte_span(header_text.as_str())
-    (await stream.write_bytes(header_bytes))?
+    (try (await stream.write_bytes(header_bytes)))
     if response.body.len > 0:
-        (await stream.write_bytes(response.body.as_span()))?
+        (try (await stream.write_bytes(response.body.as_span())))
     return Result[ptr_uint, net.Error].success(value = header_bytes.len + response.body.len)
 
 

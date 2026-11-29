@@ -3470,7 +3470,7 @@ function test_async_embedded_await_temps_and_discards() -> void:
             return Result[int, int].success(value = x)
 
         async function work(flag: bool) -> Result[int, int]:
-            let ok = (await step(1))?
+            let ok = (try (await step(1)))
             let _ = await step(2)
             if flag:
                 return Result[int, int].success(value = ok)
@@ -4456,7 +4456,7 @@ function test_propagate_let_materializes_the_success_local() -> void:
             return Result[ptr[int], Err].success(value = ptr_of(value))
 
         function use(flag: bool) -> int:
-            let raw = make(flag)?
+            let raw = (try make(flag))
             unsafe:
                 return read(raw)
     SRC
@@ -5048,7 +5048,7 @@ function test_propagate_failure_return_has_no_line() -> void:
     ## batch 11).
     var source = <<-SRC
         function f(r: Result[int, int]) -> Result[int, int]:
-            let value = r?
+            let value = (try r)
             return Result[int, int].success(value = value)
     SRC
     var dump = lower_dump_for_source(source)
@@ -5168,7 +5168,7 @@ function test_bare_propagation_reads_the_success_value() -> void:
             return Result[int, int].success(value = 1)
 
         function run() -> Result[bool, int]:
-            step()?
+            (try step())
             return Result[bool, int].success(value = true)
     SRC
     var dump = lower_dump_for_source(source)
@@ -5315,7 +5315,7 @@ function test_cast_propagation_inlines_the_success_projection() -> void:
                 return Result[uint, int].success(value = 7)
 
             public function read_str() -> Result[ptr_uint, int]:
-                let length = ptr_uint<-this.read_uint()?
+                let length = ptr_uint<-(try this.read_uint())
                 return Result[ptr_uint, int].success(value = length)
 
         function main() -> int:
@@ -5448,7 +5448,7 @@ function test_imported_named_type_keeps_its_module_in_qualification() -> void:
 
         function run() -> Result[bool, Error]:
             let r = Result[bool, int].success(value = true)
-            let ok = r.map_error(take)?
+            let ok = (try r.map_error(take))
             return Result[bool, Error].success(value = ok)
 
         function main() -> int:
@@ -5721,9 +5721,9 @@ function test_discard_binding_declares_the_success_value() -> void:
             return Result[int, str].failure(error = "no")
 
         function use_them(flag: bool) -> Result[int, str]:
-            let y = mk(flag)?
-            let _ = mk(flag)?
-            let z = mk(flag)?
+            let y = (try mk(flag))
+            let _ = (try mk(flag))
+            let z = (try mk(flag))
             return Result[int, str].success(value = y + z)
 
         function main() -> int:
