@@ -116,10 +116,10 @@ history.
 
 | Area | State |
 | --- | --- |
-| Compiler | **native self-host only**; the release is **0.16.0** (tag `v0.16.0`); the Ruby host is archived at tag `archive/host-ruby-0.4.26`, and `lib/`, the Ruby `test/**` suite, `milk_tea.gemspec`, `Rakefile`, `Gemfile` and `bin/mtc` are removed (session 143).  The source tree pins **Box2D 3.2.0** (session 158), and the 0.16.0 archive and seed carry it |
-| Bootstrap fixed point | **holds** from the release 0.16.0 seed (`stage2.c == stage3.c`, session 245); self-test suite **23 files / 0 failed**; `build/stage2/mtc test test/mt -I .` **114 / 0**; the shim proof is session 145 (a `ruby` shim that exits 127 is never invoked) |
-| Bootstrap stage0 | **committed seed only**, `vendor/bootstrap/linux-x86_64/mtc` + `mtc.sha256` (`704daca9…`, release 0.16.0); `--bootstrap PATH`/`$MTC_BOOTSTRAP` override; `--allow-ruby-host` is gone |
-| Release archive | **3,803,037 B deterministic tar.gz** (`mtc-0.16.0-linux-x86_64`, `bd7710e8…`), checksummed beside the archive; identical across two packagings; clean-path and clean-container (Ubuntu 24.04) smokes green; includes `install.sh` (versioned prefix + `current` symlink) and `config/`; tagged `v0.16.0`; the version is the authored `cli_help.VERSION`.  The archive and seed carry Box2D 3.2.0 |
+| Compiler | **native self-host only**; the release is **0.17.0** (tag `v0.17.0`); the Ruby host is archived at tag `archive/host-ruby-0.4.26`, and `lib/`, the Ruby `test/**` suite, `milk_tea.gemspec`, `Rakefile`, `Gemfile` and `bin/mtc` are removed (session 143).  The source tree pins **Box2D 3.2.0** (session 158), and the 0.17.0 archive and seed carry it |
+| Bootstrap fixed point | **holds** from the release 0.17.0 seed (`stage2.c == stage3.c`, session 261); self-test suite **23 files / 0 failed**; `build/stage2/mtc test test/mt -I .` **114 / 0**; the shim proof is session 145 (a `ruby` shim that exits 127 is never invoked) |
+| Bootstrap stage0 | **committed seed only**, `vendor/bootstrap/linux-x86_64/mtc` + `mtc.sha256` (`4493911d…`, release 0.17.0); `--bootstrap PATH`/`$MTC_BOOTSTRAP` override; `--allow-ruby-host` is gone |
+| Release archive | **3,804,435 B deterministic tar.gz** (`mtc-0.17.0-linux-x86_64`, `37ebbb6e…`), checksummed beside the archive; identical across two packagings; clean-path and clean-container (Ubuntu 24.04) smokes green; includes `install.sh` (versioned prefix + `current` symlink) and `config/`; tagged `v0.17.0`; the version is the authored `cli_help.VERSION`.  The archive and seed carry Box2D 3.2.0 |
 | Release runtime | Linux x86_64: **glibc ≥ 2.38, zlib, OpenSSL 3**; libuv is linked statically; `tools/release_container_smoke.sh` verifies the archive in a clean Ubuntu 24.04 image; the seed has the same requirements |
 | Analyzer/IR memory | `check main.mt` **413 MiB / 4.9 s**; `lower main.mt` **756 MiB / 10.5 s**; `emit-c main.mt` **860 MiB / 12.3 s**; `build projects/mtc` **903 MiB / 25.9 s** (session 152; `peak_rss.py` reports **KiB** — the MiB figures are that value ÷ 1024).  Path: `Type` boxed 72 → 24 B (session 150), the analyzer's tooling-only `imported_type_members` gated behind `tooling_facts` (−20% on `check`), the IR dump streamed and written straight into one buffer (−66 MiB on `lower`, session 151), `reserve_exact` for known-length vectors and string builders (−42 MiB on `lower`/`emit-c`, session 152), then the emitter's per-generation tables and scratch released at the end of `generate_c` (−9 MiB on `emit-c`, −21 MiB on `build --keep-c`, and ~94 → ~82 MiB per repeated emission; session 153).  The old analyzer const blow-up (**9,228 MiB** on `main.mt`, session 142) and the cross-module async rescan (682 MB of the lower peak, session 149) are gone.  `lowering.mt` check **197 MiB** (session 151 audit).  The release profile has the same peaks with `check` **1.3 s**, `lower` **4.1 s**, `emit-c` **4.6 s**, `build` **20.0 s** (session 155).  All tooling fan-out is capped at **4**. |
 | Multi-file commands | **Flat in the file count, and no longer ~2× a heavy file's peak** (session 152).  The per-file heap region is a bump allocator: it frees everything at once and cannot reuse anything released inside it, so an abandoned temporary lands in the peak.  It buys release of every file *after* the one compiling, so it is now gated on the **file count** (`should_scope_file`, `remaining_after >= 2`): the last two files of a run compile unregioned.  Measured: `check main.mt` + a 60-byte file **422 MiB** (was 958,616 KiB always-regioned; 432,068 never-regioned), 40 small files **372 MiB** (1,367,120 never-regioned), `check projects/mtc` (191 files) **997 MiB** (11,398,120 never-regioned).  The `lower`/`emit-c` 8-heaviest sets pay 2–3% (**1,456 / 1,694 MiB**) because their last two files are heavy.  The old session-151 row (same file twice 946 MiB, `main.mt` + `sexpr.mt` 1,407 MiB) was the ungated region; see *Region gate (session 152)*. |
@@ -7926,3 +7926,15 @@ existing inline methods were migrated to `extending`; the `prefer-inline-methods
 lint/fix rule and its AST/LSP plumbing were removed. `test/mt` **115/0**
 (including a new compile-fail fixture), self-host **23/0**, examples **311/311**;
 strict ratchet refreshed at **149,524 code lines**.
+
+### Session 261 — release 0.17.0
+
+- `cli_help.VERSION` and the banner are **0.17.0**; CLI golden and split
+  assertions moved with it.
+- `tools/release.sh --version 0.17.0 --refresh-seed` produced
+  `dist/mtc-0.17.0-linux-x86_64.tar.gz` (**3,804,435 B**, sha256
+  `37ebbb6ed36305da6a78db5c673a0a1166b17b837a78ef1e1a91e127abad8fd8`).
+- Seed: `vendor/bootstrap/linux-x86_64/mtc` (**6,234,424 B**, sha256
+  `4493911d9e6a5fa6562a5079488a0ed82df9b24c980e1b2d1990f883801eadb3`).
+- Bootstrap fixed point holds; self-host 23/0, `test/mt` 115/0, examples
+  311/311, conformance 26/26, CLI 231/231, LSP 38/38, split full green.
