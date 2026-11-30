@@ -681,3 +681,10 @@ it compile-time unrolling. `inline for` remains the only compile-time loop.
 
 Fresh branches of a conditional initializer now participate in automatic
 `own[T]` cleanup; a conditional with any borrowed branch stays manual.
+
+### Session 242 — match-arm own transfer
+
+Unguarded synchronous variant struct patterns transfer own fields into their
+bindings, null the source payload field, and release at arm exit. Pattern
+fields now carry real payload types, fixing move tracking. Guarded patterns,
+whole-payload aliases, async arms, and recursive fields remain manual.

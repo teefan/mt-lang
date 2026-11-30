@@ -17,6 +17,11 @@ extending GenericDrop[T]:
         drop_count += 1
 
 
+variant OwnBox:
+    some(value: own[DropCounter])
+    none
+
+
 function drop_one() -> void:
     let value = heap.must_alloc[DropCounter](1)
     unsafe:
@@ -79,6 +84,45 @@ function conditional_drop_once() -> void:
     let value = if true: make_drop() else: make_drop()
     unsafe:
         read(value).value = 16
+
+
+function match_arm_fresh_drop_once() -> void:
+    match OwnBox.some(value = make_drop()):
+        OwnBox.some(value):
+            unsafe:
+                read(value).value = 17
+        OwnBox.none:
+            pass
+
+
+function match_arm_local_drop_once() -> void:
+    let boxed = OwnBox.some(value = make_drop())
+    match boxed:
+        OwnBox.some(value):
+            unsafe:
+                read(value).value = 18
+        OwnBox.none:
+            pass
+
+
+function match_arm_move_drop_once() -> void:
+    match OwnBox.some(value = make_drop()):
+        OwnBox.some(value):
+            let moved = value
+            unsafe:
+                read(moved).value = 19
+        OwnBox.none:
+            pass
+
+
+function match_arm_return_drop_once() -> int:
+    match OwnBox.some(value = make_drop()):
+        OwnBox.some(value):
+            unsafe:
+                read(value).value = 20
+            return 1
+        OwnBox.none:
+            return 0
 
 
 function destructure_discard_drop_once() -> void:
@@ -173,6 +217,35 @@ function test_own_match_expression_releases_once() -> void:
 function test_own_conditional_expression_releases_once() -> void:
     drop_count = 0
     conditional_drop_once()
+    expect_eq(drop_count, 1)
+
+
+@[test]
+function test_own_match_arm_fresh_releases_once() -> void:
+    drop_count = 0
+    match_arm_fresh_drop_once()
+    expect_eq(drop_count, 1)
+
+
+@[test]
+function test_own_match_arm_local_releases_once() -> void:
+    drop_count = 0
+    match_arm_local_drop_once()
+    expect_eq(drop_count, 1)
+
+
+@[test]
+function test_own_match_arm_move_releases_once() -> void:
+    drop_count = 0
+    match_arm_move_drop_once()
+    expect_eq(drop_count, 1)
+
+
+@[test]
+function test_own_match_arm_return_releases_once() -> void:
+    drop_count = 0
+    let code = match_arm_return_drop_once()
+    expect_eq(code, 1)
     expect_eq(drop_count, 1)
 
 

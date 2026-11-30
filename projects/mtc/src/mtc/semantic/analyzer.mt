@@ -6499,11 +6499,28 @@ function bind_match_arm_names(
                                     ctx,
                                     binding_key(id.line, id.column)
                                 )
-                                scope_set(scope, id.name, types.Type.ty_error)
-                                scope_set_storage(scope, id.name, types.Type.ty_error)
+                                var field_ty: types.Type = types.Type.ty_error
+                                match match_arm_payload_type(ctx, scrutinee_ty, pattern):
+                                    Option.some as payload_ty:
+                                        match payload_ty.value:
+                                            types.Type.ty_variant_arm_payload as ap:
+                                                let fields = unsafe: read(ap.payload).fields
+                                                var fi: ptr_uint = 0
+                                                while fi < fields.len:
+                                                    let field = unsafe: read(fields.data + fi)
+                                                    if field.name.equal(id.name):
+                                                        field_ty = field.ty
+                                                        break
+                                                    fi += 1
+                                            _:
+                                                pass
+                                    Option.none:
+                                        pass
+                                scope_set(scope, id.name, field_ty)
+                                scope_set_storage(scope, id.name, field_ty)
                                 if not arg_named:
                                     scope_set_binding_id(scope, id.name, arg_id)
-                                    record_binding_type(ctx, arg_id, types.Type.ty_error)
+                                    record_binding_type(ctx, arg_id, field_ty)
                         _:
                             pass
                     i += 1

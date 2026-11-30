@@ -1237,8 +1237,16 @@ function lower_variant_match_goto(
 
             var blk = vec.Vec[ir.Stmt].create()
             var reg_field = ""
+            lowering.push_defer_scope(ctx)
             let payload_ty = variant_arm_payload_binding(variant_name, info.module_name, outer_c, arm_name)
             register_arm_payload_fields(ctx, variant_arm_type_name(outer_c, arm_name), info, arm_name, scrutinee_ty)
+            let transfer_own = (
+                not ctx.inside_async
+                and not ctx.async_cps_active
+                and arm.binding_name.is_none()
+                and not pattern_has_guards(pattern)
+                and lowering.imports_module(ctx, "std.mem.heap")
+            )
             match lowering.variant_arm_info(info, arm_name):
                 Option.some as ai:
                     if ai.value.field_names.len > 0:
@@ -1291,7 +1299,10 @@ function lower_variant_match_goto(
                             ai.value,
                             payload_c,
                             payload_ty,
-                            goto_label
+                            goto_label,
+                            scrut_base,
+                            arm_name,
+                            transfer_own
                         )
                         match arm.binding_name:
                             Option.some as bn:
@@ -1329,6 +1340,9 @@ function lower_variant_match_goto(
                 Option.none:
                     pass
             lowering.append_span_stmts(ref_of(blk), lowering.lower_block(ctx, arm.body))
+            if not lowering.stmts_terminate(blk.as_span()):
+                lowering.flush_top_defers(ctx, ref_of(blk))
+            lowering.pop_defer_scope(ctx)
             if reg_field != "":
                 async_cps.async_register_unused_field(ctx, reg_field, payload_ty)
             blk.push(ir.Stmt.stmt_goto(label = end_label))
@@ -1337,6 +1351,29 @@ function lower_variant_match_goto(
 
     output.push(ir.Stmt.stmt_label(name = next_label))
     output.push(ir.Stmt.stmt_label(name = end_label))
+
+
+## Struct patterns with guards/equality checks bind only after all checks pass;
+## own-field transfer is limited to plain binding patterns so a failed guard
+## never moves a payload out of the scrutinee.
+function pattern_has_guards(pattern: ptr[ast.Expr]) -> bool:
+    unsafe:
+        match read(pattern):
+            ast.Expr.expr_call as cl:
+                var i: ptr_uint = 0
+                while i < cl.args.len:
+                    let arg = read(cl.args.data + i)
+                    if arg.arg_name.is_some():
+                        return true
+                    match read(arg.arg_value):
+                        ast.Expr.expr_binary_op:
+                            return true
+                        _:
+                            pass
+                    i += 1
+            _:
+                pass
+    return false
 
 
 ## Emit `<field_type> <field> = <payload>.<field>;` bindings for each bare
@@ -1350,7 +1387,10 @@ function lower_variant_field_bindings(
     arm_info: lowering.VariantArmInfo,
     payload_c: str,
     payload_ty: types.Type,
-    next_arm_label: str
+    next_arm_label: str,
+    scrut_base: ptr[ir.Expr],
+    arm_name: str,
+    transfer_own: bool
 ) -> void:
     let bool_ty = ctx.bool_ty
     unsafe:
@@ -1446,6 +1486,11 @@ function lower_variant_field_bindings(
                                         value = field_expr
                                     ))
                                 else:
+                                    let owned = (
+                                        transfer_own
+                                        and types.is_own_type(field_ty)
+                                        and not is_recursive_variant_field(payload_ty, field_ty)
+                                    )
                                     blk.push(ir.Stmt.stmt_local(
                                         name = id.name,
                                         linkage_name = bc,
@@ -1458,8 +1503,31 @@ function lower_variant_field_bindings(
                                         name = id.name,
                                         c_name = bc,
                                         ty = field_ty,
-                                        pointer = Option[bool].some(value = false)
+                                        pointer = Option[bool].some(value = false),
+                                        owned = owned
                                     ))
+                                    if owned:
+                                        let source_data = lowering.alloc_expr(ir.Expr.expr_member(
+                                            receiver = scrut_base,
+                                            member = "data",
+                                            ty = types.Type.ty_nil
+                                        ))
+                                        let source_arm = lowering.alloc_expr(ir.Expr.expr_member(
+                                            receiver = source_data,
+                                            member = arm_name,
+                                            ty = payload_ty
+                                        ))
+                                        let source_field = lowering.alloc_expr(ir.Expr.expr_member(
+                                            receiver = source_arm,
+                                            member = id.name,
+                                            ty = field_ty
+                                        ))
+                                        blk.push(ir.Stmt.stmt_assignment(
+                                            target = source_field,
+                                            operator = "=",
+                                            value = lowering.alloc_expr(ir.Expr.expr_null_literal(ty = field_ty))
+                                        ))
+                                        lowering.register_own_cleanup(ctx, bc, field_ty)
                         ast.Expr.expr_binary_op as b:
                             # Guard pattern: `field comparison_op expr` —
                             # skip arm if guard condition is false.
