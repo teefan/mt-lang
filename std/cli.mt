@@ -668,6 +668,10 @@ extending OptionMatch:
         this.value.release()
 
 
+    public editable function drop() -> void:
+        this.release()
+
+
 extending Match:
     public function command() -> Option[str]:
         if not this.has_command:
@@ -717,30 +721,7 @@ extending Match:
     public editable function release() -> void:
         this.command_name.release()
 
-        var option_index: ptr_uint = 0
-        while option_index < this.options.len():
-            let value = this.options.get(option_index)
-            if value == null:
-                break
-
-            unsafe:
-                read(ptr[OptionMatch]<-value).release()
-
-            option_index += 1
-
         this.options.release()
-
-        var positional_index: ptr_uint = 0
-        while positional_index < this.positionals.len():
-            let value = this.positionals.get(positional_index)
-            if value == null:
-                break
-
-            unsafe:
-                read(ptr[string.String]<-value).release()
-
-            positional_index += 1
-
         this.positionals.release()
 
 

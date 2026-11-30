@@ -768,3 +768,11 @@ Documented the three names: `drop()` is the compiler-recognized RAII hook,
 has no compiler meaning (foreign names and explicit callbacks only). Added
 `drop()` to `bytes.Bytes` and `http.Header`; response/header vectors now drop
 elements through the container. `test/mt` 115/0, self-host 23/0, LSP 38/38.
+
+### Session 273 — CLI match ownership fix
+
+`OptionMatch` adopts `drop()` and `Match.release()` now delegates both
+`options` and `positionals` to their vectors. The old explicit loops
+double-freed `Vec[String]` positionals after String adopted drop. Added a
+regression test with a non-empty option and positional set. `test/mt` 115/0,
+self-host 23/0, LSP 38/38.

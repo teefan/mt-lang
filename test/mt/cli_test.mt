@@ -3,6 +3,8 @@
 
 import std.cli as cli
 import std.str as str
+import std.string as string
+import std.vec as vec
 
 
 function expect_value(match_result: cli.Match, name: str, expected: str) -> void:
@@ -101,3 +103,22 @@ function test_cli_parsing_and_help() -> void:
             parsed.release()
             expect(false, "bad args should fail to parse")
 
+@[test]
+function test_cli_match_release_owns_elements() -> void:
+    var options = vec.Vec[cli.OptionMatch].create()
+    options.push(cli.OptionMatch(
+        name = string.String.from_str("config"),
+        present = true,
+        value = string.String.from_str("mtop.toml"),
+        has_value = true,
+    ))
+    var positionals = vec.Vec[string.String].create()
+    positionals.push(string.String.from_str("inspect"))
+    var matched = cli.Match(
+        command_name = string.String.from_str("run"),
+        has_command = true,
+        options = options,
+        positionals = positionals,
+        show_help = false,
+    )
+    matched.release()

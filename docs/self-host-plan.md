@@ -8021,3 +8021,9 @@ Documented `drop()` as the RAII hook, `release()` as manual teardown/fallback,
 and `destroy()` as non-language (foreign names and callbacks). `Bytes` and
 `http.Header` now implement `drop()`; header vectors drop through the
 container. `test/mt` 115/0, self-host 23/0, LSP 38/38.
+
+### Session 273 — CLI match ownership fix
+
+`OptionMatch` adopts `drop()`; `Match.release()` delegates options and
+positionals to their vectors. Removed the manual `Vec[String]` loop that
+double-freed positionals; added a regression test. `test/mt` 115/0.
