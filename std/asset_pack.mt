@@ -594,15 +594,7 @@ function str_view_compare(left: ptr[str], right: ptr[str]) -> int:
 
 
 function release_pack_names(names: ref[vec.Vec[string.String]]) -> void:
-    var i: ptr_uint = 0
-    while i < names.len():
-        let name = names.get(i) else:
-            break
-        unsafe:
-            read(name).release()
-        i += 1
     names.release()
-
 
 function release_pack_entries(entries: ref[vec.Vec[PackSourceEntry]]) -> void:
     var i: ptr_uint = 0

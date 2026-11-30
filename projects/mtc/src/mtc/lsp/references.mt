@@ -273,16 +273,8 @@ function no_skip_location() -> SkipLocation:
 
 ## Release the dedup keys and the list itself.
 function release_seen_entries(seen: ref[vec.Vec[string_mod.String]]) -> void:
-    var si: ptr_uint = 0
-    while si < seen.len():
-        let sp = seen.get(si) else:
-            break
-        unsafe: read(sp).release()
-        si += 1
     seen.release()
 
-
-## True when an identical (path, line, column) entry was already emitted.
 function reference_seen(seen: ref[vec.Vec[string_mod.String]], entry: refidx.ReferenceEntry) -> bool:
     var key = string_mod.String.create()
     defer: key.release()
@@ -1360,10 +1352,5 @@ function static_reference_matches(
 
 
 function release_paths(paths: ref[vec.Vec[string_mod.String]]) -> void:
-    var pi: ptr_uint = 0
-    while pi < paths.len():
-        let pp = paths.get(pi) else:
-            break
-        unsafe: read(pp).release()
-        pi += 1
     paths.release()
+

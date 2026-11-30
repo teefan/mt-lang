@@ -209,18 +209,8 @@ function remove_candidate(cell: ptr[vec.Vec[string.String]], uri: str) -> void:
 
 
 function release_string_vec(values: ref[vec.Vec[string.String]]) -> void:
-    var i: ptr_uint = 0
-    while i < values.len():
-        let entry = values.get(i) else:
-            break
-        unsafe: read(entry).release()
-        i += 1
     values.release()
 
-
-## Drop a document's index: its content changed, so its declaration tokens and
-## names are rebuilt on the next lookup.  The host clears the per-uri token
-## index and re-warms the name candidates the same way.
 public function forget(index: ref[DefinitionIndex], uri: str) -> void:
     var key = string.String.from_str(uri)
     defer: key.release()

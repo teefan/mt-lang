@@ -564,14 +564,7 @@ public function create_resolver(mode: ResolutionMode) -> SourceResolver:
 
 
 public function release_strings(values: ref[vec.Vec[string.String]]) -> void:
-    var i: ptr_uint = 0
-    while i < values.len():
-        let value = values.get(i) else:
-            break
-        unsafe: read(value).release()
-        i += 1
     values.release()
-
 
 public function release_resolved_versions(versions: ref[vec.Vec[ResolvedVersion]]) -> void:
     var i: ptr_uint = 0

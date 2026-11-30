@@ -203,16 +203,8 @@ function diagnostic_path_present(paths: ref[vec.Vec[string.String]], path: str) 
 
 
 function release_diagnostic_paths(paths: ref[vec.Vec[string.String]]) -> void:
-    var i: ptr_uint = 0
-    while i < paths.len():
-        let entry = paths.get(i) else:
-            break
-        unsafe: read(entry).release()
-        i += 1
     paths.release()
 
-
-## One workspace report item: full diagnostics or an `unchanged` cache hit.
 function append_workspace_document_report(
     ws: ref[workspace.Workspace],
     params: json.Value,

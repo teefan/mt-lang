@@ -739,3 +739,12 @@ Added `Vec.release_storage()`: it frees the vector's backing allocation without
 dropping live elements, for transfers where elements are shallow-copied into
 another owner. The LSP symbol outline uses it for field/method child transfer.
 This is the ownership primitive the reverted `String.drop()` adoption needed.
+
+### Session 269 — String adopts the drop hook
+
+`String` implements `drop()`, so owning containers release `Vec[String]`
+elements automatically. All manual `Vec[String]` element loops in the compiler,
+FS, tar, HTTP, OAuth scopes, asset packs, and tests were removed or reduced to
+`vec.release()`. The LSP symbol-child transfer uses `Vec.release_storage()` so
+shallow-copied elements are not dropped by the source container. Full suites,
+examples, LSP conformance, and recorded oracles pass.

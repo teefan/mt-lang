@@ -733,14 +733,7 @@ public function watch_command(args: span[str]) -> int:
         bi += 1
 
     var roots = vec.Vec[string.String].create()
-    defer:
-        var ri: ptr_uint = 0
-        while ri < roots.len():
-            let root_ptr = roots.get(ri) else:
-                break
-            unsafe: read(root_ptr).release()
-            ri += 1
-        roots.release()
+    defer: roots.release()
     roots.push(string.String.from_str(path_ops.dirname(source.as_str())))
     bi = 1
     while bi < build_args.len():

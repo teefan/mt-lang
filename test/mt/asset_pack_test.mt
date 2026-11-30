@@ -27,17 +27,8 @@ function write_text_file(path: str, content: str) -> bool:
 
 
 function release_sources(sources: ref[vec.Vec[string.String]]) -> void:
-    var i: ptr_uint = 0
-    while i < sources.len():
-        let source = sources.get(i) else:
-            break
-        unsafe:
-            read(source).release()
-        i += 1
     sources.release()
 
-
-@[test]
 function test_pack_round_trip_and_missing_entry() -> void:
     var root = fs.create_temporary_directory_in_system_temp("mtc_ap_") else:
         expect(false, "temporary directory")

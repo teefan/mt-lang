@@ -386,14 +386,7 @@ function contains_version(target: ref[vec.Vec[string.String]], candidate: str) -
 
 
 function release_versions(values: ref[vec.Vec[string.String]]) -> void:
-    var i: ptr_uint = 0
-    while i < values.len():
-        let value = values.get(i) else:
-            break
-        unsafe: read(value).release()
-        i += 1
     values.release()
-
 
 function package_versions_for_root(root: str, package_name: str) -> Result[VersionList, string.String]:
     var versions = vec.Vec[string.String].create()

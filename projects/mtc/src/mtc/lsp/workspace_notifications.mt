@@ -162,18 +162,8 @@ function path_list_contains(paths: ref[vec.Vec[string.String]], path: str) -> bo
 
 
 function release_paths(paths: ref[vec.Vec[string.String]]) -> void:
-    var i: ptr_uint = 0
-    while i < paths.len():
-        let entry = paths.get(i) else:
-            break
-        unsafe: read(entry).release()
-        i += 1
     paths.release()
 
-
-## Handle workspace/willRenameFiles.  It is a *request*: answer with a
-## `WorkspaceEdit` that rewrites imports naming the old modules (or `null`),
-## then move the index/cache entries so later queries see the new path.
 public function handle_will_rename_files(ws: ref[workspace.Workspace], params: json.Value, id: json.Value) -> void:
     var pairs = vec.Vec[RenamePair].create()
     defer: release_rename_pairs(ref_of(pairs))

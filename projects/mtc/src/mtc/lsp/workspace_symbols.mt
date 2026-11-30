@@ -203,14 +203,7 @@ function contains_path(paths: ref[vec.Vec[string.String]], path: str) -> bool:
 
 
 function release_paths(paths: ref[vec.Vec[string.String]]) -> void:
-    var i: ptr_uint = 0
-    while i < paths.len():
-        let entry = paths.get(i) else:
-            break
-        unsafe: read(entry).release()
-        i += 1
     paths.release()
-
 
 function contains_case_insensitive(text: str, needle: str) -> bool:
     if needle.len == 0:

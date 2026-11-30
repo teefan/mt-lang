@@ -226,13 +226,6 @@ extending SourceOverride:
     public editable function release() -> void:
         this.name.release()
         this.revision.release()
-        var i: ptr_uint = 0
-        while i < this.sentinels.len():
-            let p = this.sentinels.get(i) else:
-                break
-            unsafe:
-                read(p).release()
-            i += 1
         this.sentinels.release()
 
 ## The file a checkout records its own revision in.  Sentinels alone cannot

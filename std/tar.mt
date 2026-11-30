@@ -70,18 +70,7 @@ function take_gzip_error(raw: gzip.Error) -> Error:
 
 
 function release_string_values(values: ref[vec.Vec[string.String]]) -> void:
-    var index: ptr_uint = 0
-    while index < values.len():
-        let value_ptr = values.get(index) else:
-            fatal(c"tar.release_string_values missing value")
-
-        unsafe:
-            read(value_ptr).release()
-
-        index += 1
-
     values.release()
-
 
 function compare_text(left: str, right: str) -> int:
     var index: ptr_uint = 0

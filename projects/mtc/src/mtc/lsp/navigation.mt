@@ -1444,16 +1444,8 @@ function add_definition_candidate(
 
 
 function release_owned_sources(sources: ref[vec.Vec[string.String]]) -> void:
-    var i: ptr_uint = 0
-    while i < sources.len():
-        let entry = sources.get(i) else:
-            break
-        unsafe: read(entry).release()
-        i += 1
     sources.release()
 
-
-## Quick hover result — no declaration source line, no docs.
 function quick_hover(text: str) -> CursorResult:
     return CursorResult(
         line = 0,
@@ -5858,7 +5850,6 @@ function annotated_type_text(tref: ast.TypeRef, analysis: ref[analyzer.Analysis]
                 break
             unsafe:
                 text.append(read(part_ptr).as_str())
-                read(part_ptr).release()
             gi += 1
         text.append("]")
     if tref.nullable:

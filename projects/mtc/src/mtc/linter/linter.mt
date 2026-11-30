@@ -584,18 +584,8 @@ function release_suppressions(suppressions: ref[vec.Vec[Suppression]]) -> void:
 
 
 function release_strings(strings: ref[vec.Vec[string.String]]) -> void:
-    var i: ptr_uint = 0
-    while i < strings.len():
-        let sp = strings.get(i) else:
-            break
-        unsafe:
-            read(sp).release()
-        i += 1
     strings.release()
 
-# =============================================================================
-## Enclosing loop depth for the visitor — the host's `@loop_depth`, which
-## suppresses the conciseness hints that would rewrite a loop body.
 var lint_loop_depth: ptr_uint = 0
 
 ## Enclosing generic-body depth for the visitor — the host's

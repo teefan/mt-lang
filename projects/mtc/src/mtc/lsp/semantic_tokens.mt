@@ -382,13 +382,6 @@ function release_scan_facts(facts: ref[ScanFacts]) -> void:
 
     # The maps are gone; the key buffers can follow (the composite keys are the
     # only allocated strings — the rest of the keys view the AST or the source).
-    var ki: ptr_uint = 0
-    while ki < facts.key_storage.len():
-        let key_ptr = facts.key_storage.get(ki) else:
-            break
-        unsafe:
-            read(key_ptr).release()
-        ki += 1
     facts.key_storage.release()
 
 

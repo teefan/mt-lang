@@ -158,17 +158,8 @@ function apply_workspace_folders(ws: ref[workspace.Workspace], folders_value: pt
 
 ## Release a vector of owned path strings.
 function release_owned_paths(paths: ref[vec.Vec[string.String]]) -> void:
-    var i: ptr_uint = 0
-    while i < paths.len():
-        let entry = paths.get(i) else:
-            break
-        unsafe: read(entry).release()
-        i += 1
     paths.release()
 
-
-## True when the client advertised dynamic registration for
-## `workspace/didChangeWatchedFiles`.
 function client_supports_watched_files_registration(params: json.Value) -> bool:
     let obj_ptr = params.as_object() else:
         return false

@@ -177,11 +177,5 @@ function parse_uint(value: str) -> ptr_uint:
 
 
 function release_values(values: ref[vec.Vec[string.String]]) -> void:
-    var i: ptr_uint = 0
-    while i < values.len():
-        let vp = values.get(i) else:
-            break
-        unsafe:
-            read(vp).release()
-        i += 1
     values.release()
+

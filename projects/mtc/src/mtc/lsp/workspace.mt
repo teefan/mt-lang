@@ -234,13 +234,6 @@ extending EffectiveModuleRoots:
 
 
     public editable function release() -> void:
-        var i: ptr_uint = 0
-        while i < this.owned.len():
-            let entry = this.owned.get(i) else:
-                break
-            unsafe:
-                read(entry).release()
-            i += 1
         this.owned.release()
         this.views.release()
 
@@ -1203,13 +1196,6 @@ extending Workspace:
         defidx.release(ref_of(this.definition_index))
         refidx.release(ref_of(this.reference_index))
         this.open_docs.release()
-        var oi: ptr_uint = 0
-        while oi < this.open_doc_order.len():
-            let op = this.open_doc_order.get(oi) else:
-                break
-            unsafe:
-                read(op).release()
-            oi += 1
         this.open_doc_order.release()
         this.document_contexts.release()
         release_document_versions(ref_of(this.document_versions))
@@ -1235,14 +1221,7 @@ function module_root_view_contains(views: ref[vec.Vec[str]], candidate: str) -> 
 
 
 function release_dirty_paths(paths: ref[vec.Vec[string.String]]) -> void:
-    var i: ptr_uint = 0
-    while i < paths.len():
-        let p = paths.get(i) else:
-            break
-        unsafe: read(p).release()
-        i += 1
     paths.clear()
-
 
 function release_document_versions(versions: ref[vec.Vec[DocumentVersionEntry]]) -> void:
     var i: ptr_uint = 0
@@ -1602,15 +1581,7 @@ function append_owned_root(path: str, roots: ref[vec.Vec[string.String]]) -> voi
 
 
 function release_module_roots(roots: ref[vec.Vec[string.String]]) -> void:
-    var i: ptr_uint = 0
-    while i < roots.len():
-        let ptr = roots.get(i) else:
-            break
-        unsafe:
-            read(ptr).release()
-        i += 1
     roots.release()
-
 
 function release_diagnostic_cache(cache: ref[DiagnosticCache]) -> void:
     var entries_iter = cache.entries.entries()

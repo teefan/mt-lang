@@ -1004,18 +1004,8 @@ function append_span(json_out: ref[string.String], line: ptr_uint, start_char: p
 
 
 function release_symbol_strings(symbols: ref[vec.Vec[string.String]]) -> void:
-    var i: ptr_uint = 0
-    while i < symbols.len():
-        let sp = symbols.get(i) else:
-            break
-        unsafe:
-            read(sp).release()
-        i += 1
     symbols.release()
 
-
-## `(impls)` and `: backing` and `[generics]`, joined — the host's type-decl
-## detail parts.
 function append_type_decl_detail(
     target: ref[string.String],
     impl_list: span[ast.QualifiedName],

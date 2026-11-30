@@ -63,6 +63,10 @@ extending String:
         this.owns_storage = true
 
 
+    public editable function drop() -> void:
+        this.release()
+
+
     public static function hash(value: const_ptr[String]) -> uint:
         let fnv_offset: uint = 0x811C9DC5
         let fnv_prime: uint = 0x01000193

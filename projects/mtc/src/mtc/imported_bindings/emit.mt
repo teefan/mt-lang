@@ -997,17 +997,7 @@ function add_module_import_for_type(
 
 
 function release_string_vec(v: ref[vec.Vec[string.String]]) -> void:
-    var i: ptr_uint = 0
-    while i < v.len():
-        let p = v.get(i)
-        if p != null:
-            unsafe: read(p).release()
-        i += 1
     v.release()
-
-# =============================================================================
-#  Rename rule metadata helpers
-# =============================================================================
 
 function collect_rule_kinds(rules: vec.Vec[policy.RenameRule]) -> vec.Vec[string.String]:
     var r = vec.Vec[string.String].create()

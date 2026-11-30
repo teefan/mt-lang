@@ -112,12 +112,6 @@ extending PackageManifest:
         this.source_root.release()
         release_option_string(ref_of(this.source_path))
         release_option_string(ref_of(this.output_path))
-        var i: ptr_uint = 0
-        while i < this.assets_paths.len():
-            let asset = this.assets_paths.get(i) else:
-                break
-            unsafe: read(asset).release()
-            i += 1
         this.assets_paths.release()
         release_option_string(ref_of(this.html_template_path))
         var di: ptr_uint = 0
@@ -875,17 +869,7 @@ function push_unique_name(names: ref[vec.Vec[string.String]], name: str) -> void
 
 
 function release_asset_paths(values: ref[vec.Vec[string.String]]) -> void:
-    var i: ptr_uint = 0
-    while i < values.len():
-        let value = values.get(i) else:
-            break
-        unsafe: read(value).release()
-        i += 1
     values.release()
-
-# =============================================================================
-#  Dependencies
-# =============================================================================
 
 function parse_dependencies(
     document: ref[toml.Document],

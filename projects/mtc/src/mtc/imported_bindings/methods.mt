@@ -64,17 +64,7 @@ public function release_method_funcs(v: ref[vec.Vec[MethodFunc]]) -> void:
 
 
 function release_strings(v: ref[vec.Vec[string.String]]) -> void:
-    var i: ptr_uint = 0
-    while i < v.len():
-        let p = v.get(i)
-        if p != null:
-            unsafe: read(p).release()
-        i += 1
     v.release()
-
-# =============================================================================
-#  Generated module scanner
-# =============================================================================
 
 public function scan_generated_module(source: str) -> vec.Vec[MethodFunc]:
     var result = vec.Vec[MethodFunc].create()

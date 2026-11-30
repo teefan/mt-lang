@@ -2792,14 +2792,7 @@ public function find_macro_index(names: ref[vec.Vec[string.String]], name: str) 
 
 
 public function release_macro_names(items: ref[vec.Vec[string.String]]) -> void:
-    var i: ptr_uint = 0
-    while i < items.len():
-        let ip = items.get(i) else:
-            break
-        unsafe: read(ip).release()
-        i += 1
     items.release()
-
 
 public function is_ident_byte(b: ubyte) -> bool:
     return (b >= 'A' and b <= 'Z') or (b >= 'a' and b <= 'z') or (b >= '0' and b <= '9') or b == '_'

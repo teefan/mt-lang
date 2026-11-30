@@ -128,14 +128,7 @@ public struct BindingPolicy:
 # =============================================================================
 
 function release_strings(v: ref[vec.Vec[string.String]]) -> void:
-    var i: ptr_uint = 0
-    while i < v.len():
-        let p = v.get(i)
-        if p != null:
-            unsafe: read(p).release()
-        i += 1
     v.release()
-
 
 function release_imports(v: ref[vec.Vec[ImportSpec]]) -> void:
     var i: ptr_uint = 0

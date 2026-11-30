@@ -586,18 +586,8 @@ function release_load_run(run: ref[LoadRun]) -> void:
 ## freed exactly once; a container that keeps using its slot must replace it.
 function release_paths_vec(paths: vec.Vec[string.String]) -> void:
     var owned = paths
-    var i: ptr_uint = 0
-    while i < owned.len():
-        let path_ptr = owned.get(i) else:
-            break
-        unsafe:
-            read(path_ptr).release()
-        i += 1
     owned.release()
 
-
-## A content fingerprint for the module cache.
-## True when two resolved-import-path lists are element-wise equal.
 function import_paths_equal(left: span[string.String], right: span[string.String]) -> bool:
     if left.len != right.len:
         return false

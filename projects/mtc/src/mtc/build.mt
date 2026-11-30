@@ -1077,15 +1077,7 @@ function push_wasm_preloads(
 
 
 function release_owned_strings(values: ref[vec.Vec[string.String]]) -> void:
-    var index: ptr_uint = 0
-    while index < values.len():
-        let value = values.get(index) else:
-            break
-        unsafe:
-            read(value).release()
-        index += 1
     values.release()
-
 
 function remove_shell_file(path: ref[string.String]) -> void:
     if read(path).len > 0:

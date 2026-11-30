@@ -583,15 +583,7 @@ function sort_strings(values: ref[vec.Vec[string.String]]) -> void:
 
 
 function release_strings(values: ref[vec.Vec[string.String]]) -> void:
-    var i: ptr_uint = 0
-    while i < values.len():
-        let value = values.get(i) else:
-            break
-        unsafe:
-            read(value).release()
-        i += 1
     values.release()
-
 
 function release_asset_paths(values: ref[vec.Vec[string.String]]) -> void:
     release_strings(values)

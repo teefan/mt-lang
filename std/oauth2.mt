@@ -364,17 +364,6 @@ extending Config:
         this.token_url.release()
         this.redirect_uri.release()
 
-        var index: ptr_uint = 0
-        while index < this.scopes.len():
-            let scope_ptr = this.scopes.get(index) else:
-                break
-
-            unsafe:
-                var scope = read(scope_ptr)
-                scope.release()
-
-            index += 1
-
         this.scopes.release()
 
 

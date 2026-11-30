@@ -153,17 +153,7 @@ function release_import_infos(v: ref[vec.Vec[RawImportInfo]]) -> void:
 
 
 function release_string_vec(v: ref[vec.Vec[string.String]]) -> void:
-    var i: ptr_uint = 0
-    while i < v.len():
-        let p = v.get(i)
-        if p != null:
-            unsafe: read(p).release()
-        i += 1
     v.release()
-
-# =============================================================================
-#  Line-level scanning
-# =============================================================================
 
 function strip_indent(line: str) -> str:
     var i: ptr_uint = 0

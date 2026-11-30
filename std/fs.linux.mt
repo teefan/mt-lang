@@ -74,18 +74,7 @@ function validate_utf8_string(text_value: string.String, error_message: str) -> 
 
 
 function release_string_values(values: ref[vec.Vec[string.String]]) -> void:
-    var index: ptr_uint = 0
-    while index < values.len():
-        let value_ptr = values.get(index) else:
-            fatal(c"fs.release_string_values missing value")
-
-        unsafe:
-            read(value_ptr).release()
-
-        index += 1
-
     values.release()
-
 
 function path_kind(path: str) -> int:
     var storage = arena.create(path.len + 1)

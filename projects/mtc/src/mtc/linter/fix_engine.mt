@@ -1143,18 +1143,8 @@ function join_lines(lines: ref[vec.Vec[string.String]]) -> string.String:
 
 
 function release_lines(lines: ref[vec.Vec[string.String]]) -> void:
-    var i: ptr_uint = 0
-    while i < lines.len():
-        let lp = lines.get(i) else:
-            break
-        unsafe:
-            read(lp).release()
-        i += 1
     lines.release()
 
-
-## Delete ` as _` from a match arm line.  Scans the warning line
-## and the next line for the literal substring.
 function redundant_ignored_match_binding_edit(
     lines: ref[vec.Vec[string.String]],
     line_index: ptr_uint
