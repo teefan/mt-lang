@@ -352,17 +352,6 @@ function form_percent_decode(text_value: str) -> Option[string.String]:
 
 
 function release_params(params: ref[vec.Vec[QueryParam]]) -> void:
-    var index: ptr_uint = 0
-    while index < params.len():
-        let current = params.get(index) else:
-            fatal(c"url.release_params missing value")
-
-        unsafe:
-            var param = read(current)
-            param.release()
-
-        index += 1
-
     params.release()
 
 
@@ -370,3 +359,7 @@ extending QueryParam:
     public editable function release() -> void:
         this.key.release()
         this.value.release()
+
+
+    public editable function drop() -> void:
+        this.release()

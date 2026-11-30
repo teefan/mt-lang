@@ -8009,3 +8009,8 @@ symbol-child transfer uses `Vec.release_storage()` for ownership transfer.
 
 `HttpHeader` implements `drop()`, so request/response header vectors release
 elements automatically. `test/mt` 115/0, self-host 23/0, LSP 38/38.
+
+### Session 271 — QueryParam adopts the drop hook
+
+`url.QueryParam` implements `drop()`, so query-parameter vectors release
+elements automatically. `test/mt` 115/0, self-host 23/0, LSP 38/38.

@@ -754,3 +754,9 @@ examples, LSP conformance, and recorded oracles pass.
 `HttpHeader` now implements `drop()`; request and response header vectors
 release their elements through the container instead of explicit loops.
 `test/mt` 115/0, self-host 23/0, LSP 38/38.
+
+### Session 271 — QueryParam adopts the drop hook
+
+`url.QueryParam` implements `drop()`; `release_params` now delegates to
+`vec.release()`, so parsed query vectors drop their elements through the
+container. `test/mt` 115/0, self-host 23/0, LSP 38/38.
