@@ -688,3 +688,10 @@ Unguarded synchronous variant struct patterns transfer own fields into their
 bindings, null the source payload field, and release at arm exit. Pattern
 fields now carry real payload types, fixing move tracking. Guarded patterns,
 whole-payload aliases, async arms, and recursive fields remain manual.
+
+### Session 244 — guarded and aliased match-arm transfer
+
+All pattern guards are evaluated before any arm field moves, enabling transfer
+for guarded arms without moving on a failed guard. Field patterns with
+`as payload` null the alias field as well as the source. Async arms, recursive
+fields, and alias-only arms remain manual.

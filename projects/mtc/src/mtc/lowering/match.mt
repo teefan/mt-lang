@@ -1243,8 +1243,6 @@ function lower_variant_match_goto(
             let transfer_own = (
                 not ctx.inside_async
                 and not ctx.async_cps_active
-                and arm.binding_name.is_none()
-                and not pattern_has_guards(pattern)
                 and lowering.imports_module(ctx, "std.mem.heap")
             )
             match lowering.variant_arm_info(info, arm_name):
@@ -1353,27 +1351,89 @@ function lower_variant_match_goto(
     output.push(ir.Stmt.stmt_label(name = end_label))
 
 
-## Struct patterns with guards/equality checks bind only after all checks pass;
-## own-field transfer is limited to plain binding patterns so a failed guard
-## never moves a payload out of the scrutinee.
-function pattern_has_guards(pattern: ptr[ast.Expr]) -> bool:
+function emit_equality_guard(
+    ctx: ref[lowering.LoweringContext],
+    blk: ref[vec.Vec[ir.Stmt]],
+    payload_c: str,
+    payload_ty: types.Type,
+    arg: ast.Argument,
+    arm_info: lowering.VariantArmInfo,
+    next_arm_label: str
+) -> void:
+    let eq_name = arg.arg_name else:
+        return
+    let field_ty = variant_arm_field_type(arm_info, eq_name)
+    let payload_ref = lowering.alloc_expr(ir.Expr.expr_name(
+        name = payload_c,
+        ty = payload_ty,
+        pointer = Option[bool].some(value = false)
+    ))
+    let left = lowering.alloc_expr(ir.Expr.expr_member(
+        receiver = payload_ref,
+        member = eq_name,
+        ty = field_ty
+    ))
+    let right = lowering.lower_expr(ctx, arg.arg_value)
+    let cond = lowering.alloc_expr(ir.Expr.expr_binary(
+        operator = "!=",
+        left = left,
+        right = right,
+        ty = ctx.bool_ty
+    ))
+    var guard_body = vec.Vec[ir.Stmt].create()
+    guard_body.push(ir.Stmt.stmt_goto(label = next_arm_label))
+    blk.push(ir.Stmt.stmt_if(
+        condition = cond,
+        then_body = guard_body.as_span(),
+        else_body = Option[span[ir.Stmt]].some(value = span[ir.Stmt]())
+    ))
+
+
+function emit_binary_guard(
+    ctx: ref[lowering.LoweringContext],
+    blk: ref[vec.Vec[ir.Stmt]],
+    payload_c: str,
+    payload_ty: types.Type,
+    left: ptr[ast.Expr],
+    operator: str,
+    right: ptr[ast.Expr],
+    arm_info: lowering.VariantArmInfo,
+    next_arm_label: str
+) -> void:
+    var left_name: str = ""
     unsafe:
-        match read(pattern):
-            ast.Expr.expr_call as cl:
-                var i: ptr_uint = 0
-                while i < cl.args.len:
-                    let arg = read(cl.args.data + i)
-                    if arg.arg_name.is_some():
-                        return true
-                    match read(arg.arg_value):
-                        ast.Expr.expr_binary_op:
-                            return true
-                        _:
-                            pass
-                    i += 1
+        match read(left):
+            ast.Expr.expr_identifier as lid:
+                left_name = lid.name
             _:
                 pass
-    return false
+    if left_name == "":
+        return
+    let field_ty = variant_arm_field_type(arm_info, left_name)
+    let payload_ref = lowering.alloc_expr(ir.Expr.expr_name(
+        name = payload_c,
+        ty = payload_ty,
+        pointer = Option[bool].some(value = false)
+    ))
+    let left_expr = lowering.alloc_expr(ir.Expr.expr_member(
+        receiver = payload_ref,
+        member = left_name,
+        ty = field_ty
+    ))
+    let right_expr = lowering.lower_expr(ctx, right)
+    let cond = lowering.alloc_expr(ir.Expr.expr_binary(
+        operator = operator,
+        left = left_expr,
+        right = right_expr,
+        ty = ctx.bool_ty
+    ))
+    var guard_fail = vec.Vec[ir.Stmt].create()
+    guard_fail.push(ir.Stmt.stmt_goto(label = next_arm_label))
+    blk.push(ir.Stmt.stmt_if(
+        condition = cond,
+        then_body = span[ir.Stmt](),
+        else_body = Option[span[ir.Stmt]].some(value = guard_fail.as_span())
+    ))
 
 
 ## Emit `<field_type> <field> = <payload>.<field>;` bindings for each bare
@@ -1392,45 +1452,40 @@ function lower_variant_field_bindings(
     arm_name: str,
     transfer_own: bool
 ) -> void:
-    let bool_ty = ctx.bool_ty
     unsafe:
         match read(pattern):
             ast.Expr.expr_call as cl:
+                # All guards must run before any field move.  A failed guard
+                # must leave the payload untouched for the next arm.
+                var gi: ptr_uint = 0
+                while gi < cl.args.len:
+                    var guard_arg: ast.Argument
+                    guard_arg = read(cl.args.data + gi)
+                    emit_equality_guard(ctx, blk, payload_c, payload_ty, guard_arg, arm_info, next_arm_label)
+                    match read(guard_arg.arg_value):
+                        ast.Expr.expr_binary_op as guard_binary:
+                            emit_binary_guard(
+                                ctx,
+                                blk,
+                                payload_c,
+                                payload_ty,
+                                guard_binary.left,
+                                guard_binary.operator,
+                                guard_binary.right,
+                                arm_info,
+                                next_arm_label
+                            )
+                        _:
+                            pass
+                    gi += 1
                 var i: ptr_uint = 0
                 while i < cl.args.len:
                     var arg: ast.Argument
                     arg = read(cl.args.data + i)
-                    match arg.arg_name:
-                        Option.some as eq_name:
-                            # Equality pattern: `field = expr` —
-                            # skip arm if payload.field != expr.
-                            let field_ty = variant_arm_field_type(arm_info, eq_name.value)
-                            let payload_ref = lowering.alloc_expr(ir.Expr.expr_name(
-                                name = payload_c,
-                                ty = payload_ty,
-                                pointer = Option[bool].some(value = false)
-                            ))
-                            let left = lowering.alloc_expr(ir.Expr.expr_member(
-                                receiver = payload_ref,
-                                member = eq_name.value,
-                                ty = field_ty
-                            ))
-                            let right = lowering.lower_expr(ctx, arg.arg_value)
-                            let cond = lowering.alloc_expr(ir.Expr.expr_binary(
-                                operator = "!=",
-                                left = left,
-                                right = right,
-                                ty = bool_ty
-                            ))
-                            var guard_body = vec.Vec[ir.Stmt].create()
-                            guard_body.push(ir.Stmt.stmt_goto(label = next_arm_label))
-                            blk.push(ir.Stmt.stmt_if(
-                                condition = cond,
-                                then_body = guard_body.as_span(),
-                                else_body = Option[span[ir.Stmt]].some(value = span[ir.Stmt]())
-                            ))
-                        Option.none:
-                            pass
+                    # Equality patterns and guards were handled in the pre-pass.
+                    if arg.arg_name.is_some():
+                        i += 1
+                        continue
                     match read(arg.arg_value):
                         ast.Expr.expr_identifier as id:
                             if not id.name == "_":
@@ -1507,6 +1562,21 @@ function lower_variant_field_bindings(
                                         owned = owned
                                     ))
                                     if owned:
+                                        let payload_ref_owned = lowering.alloc_expr(ir.Expr.expr_name(
+                                            name = payload_c,
+                                            ty = payload_ty,
+                                            pointer = Option[bool].some(value = false)
+                                        ))
+                                        let payload_field = lowering.alloc_expr(ir.Expr.expr_member(
+                                            receiver = payload_ref_owned,
+                                            member = id.name,
+                                            ty = field_ty
+                                        ))
+                                        blk.push(ir.Stmt.stmt_assignment(
+                                            target = payload_field,
+                                            operator = "=",
+                                            value = lowering.alloc_expr(ir.Expr.expr_null_literal(ty = field_ty))
+                                        ))
                                         let source_data = lowering.alloc_expr(ir.Expr.expr_member(
                                             receiver = scrut_base,
                                             member = "data",
@@ -1528,44 +1598,6 @@ function lower_variant_field_bindings(
                                             value = lowering.alloc_expr(ir.Expr.expr_null_literal(ty = field_ty))
                                         ))
                                         lowering.register_own_cleanup(ctx, bc, field_ty)
-                        ast.Expr.expr_binary_op as b:
-                            # Guard pattern: `field comparison_op expr` —
-                            # skip arm if guard condition is false.
-                            # The left side must be a bare identifier (field name);
-                            # we resolve it against the payload struct.
-                            var left_name: str = ""
-                            unsafe:
-                                match read(b.left):
-                                    ast.Expr.expr_identifier as lid:
-                                        left_name = lid.name
-                                    _:
-                                        pass
-                            if left_name != "":
-                                let field_ty = variant_arm_field_type(arm_info, left_name)
-                                let payload_ref = lowering.alloc_expr(ir.Expr.expr_name(
-                                    name = payload_c,
-                                    ty = payload_ty,
-                                    pointer = Option[bool].some(value = false)
-                                ))
-                                let left_expr = lowering.alloc_expr(ir.Expr.expr_member(
-                                    receiver = payload_ref,
-                                    member = left_name,
-                                    ty = field_ty
-                                ))
-                                let right_expr = lowering.lower_expr(ctx, b.right)
-                                let cond = lowering.alloc_expr(ir.Expr.expr_binary(
-                                    operator = b.operator,
-                                    left = left_expr,
-                                    right = right_expr,
-                                    ty = bool_ty
-                                ))
-                                var guard_fail = vec.Vec[ir.Stmt].create()
-                                guard_fail.push(ir.Stmt.stmt_goto(label = next_arm_label))
-                                blk.push(ir.Stmt.stmt_if(
-                                    condition = cond,
-                                    then_body = span[ir.Stmt](),
-                                    else_body = Option[span[ir.Stmt]].some(value = guard_fail.as_span())
-                                ))
                         _:
                             pass
                     i += 1

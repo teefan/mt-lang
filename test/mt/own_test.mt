@@ -22,6 +22,11 @@ variant OwnBox:
     none
 
 
+variant GuardBox:
+    some(value: own[DropCounter], mode: int)
+    none
+
+
 function drop_one() -> void:
     let value = heap.must_alloc[DropCounter](1)
     unsafe:
@@ -123,6 +128,27 @@ function match_arm_return_drop_once() -> int:
             return 1
         OwnBox.none:
             return 0
+
+
+function match_arm_guard_drop_once() -> void:
+    match GuardBox.some(value = make_drop(), mode = 0):
+        GuardBox.some(value, mode > 0):
+            unsafe:
+                read(value).value = 21
+        GuardBox.some(value, mode = 0):
+            unsafe:
+                read(value).value = 22
+        GuardBox.none:
+            pass
+
+
+function match_arm_alias_drop_once() -> void:
+    match OwnBox.some(value = make_drop()):
+        OwnBox.some(value) as payload:
+            unsafe:
+                read(value).value = 23
+        OwnBox.none:
+            pass
 
 
 function destructure_discard_drop_once() -> void:
@@ -246,6 +272,20 @@ function test_own_match_arm_return_releases_once() -> void:
     drop_count = 0
     let code = match_arm_return_drop_once()
     expect_eq(code, 1)
+    expect_eq(drop_count, 1)
+
+
+@[test]
+function test_own_match_arm_guard_releases_once() -> void:
+    drop_count = 0
+    match_arm_guard_drop_once()
+    expect_eq(drop_count, 1)
+
+
+@[test]
+function test_own_match_arm_alias_releases_once() -> void:
+    drop_count = 0
+    match_arm_alias_drop_once()
     expect_eq(drop_count, 1)
 
 
