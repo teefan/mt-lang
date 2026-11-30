@@ -968,10 +968,7 @@ function lower_variant_match(
     scrutinee_ty: types.Type,
     arms: span[ast.MatchArm]
 ) -> void:
-    let alias_goto = (
-        not ctx.async_cps_active
-        and arms_have_own_alias_binding(ctx, arms, variant_name, scrutinee_ty)
-    )
+    let alias_goto = arms_have_own_alias_binding(ctx, arms, variant_name, scrutinee_ty)
     if arms_have_call_pattern(arms) or alias_goto:
         lower_variant_match_goto(ctx, output, scrutinee_expr, variant_name, scrutinee_ty, arms)
     else:
@@ -1359,20 +1356,36 @@ function lower_variant_match_goto(
                                     let gname_ptr = ctx.async_match_binding_names.get(arm_key)
                                     if gname_ptr != null:
                                         reg_field = unsafe: read(ptr[str]<-gname_ptr)
-                                blk.push(ir.Stmt.stmt_local(
-                                    name = bn.value,
-                                    linkage_name = bc,
-                                    ty = payload_ty,
-                                    value = payload_ref,
-                                    line = 0,
-                                    source_path = ""
-                                ))
-                                ctx.locals.push(lowering.LocalBinding(
-                                    name = bn.value,
-                                    c_name = bc,
-                                    ty = payload_ty,
-                                    pointer = Option[bool].some(value = false)
-                                ))
+                                var alias_c = bc
+                                if ctx.async_cps_active:
+                                    let afield = lowering.fresh_c_temp_name(ctx, "match_alias")
+                                    let acname = strings.join_two("__mt_frame->", afield)
+                                    async_cps.async_register_local_field(ctx, bn.value, afield, acname, payload_ty)
+                                    blk.push(ir.Stmt.stmt_assignment(
+                                        target = lowering.alloc_expr(ir.Expr.expr_name(
+                                            name = acname,
+                                            ty = payload_ty,
+                                            pointer = Option[bool].some(value = false)
+                                        )),
+                                        operator = "=",
+                                        value = payload_ref
+                                    ))
+                                    alias_c = acname
+                                else:
+                                    blk.push(ir.Stmt.stmt_local(
+                                        name = bn.value,
+                                        linkage_name = bc,
+                                        ty = payload_ty,
+                                        value = payload_ref,
+                                        line = 0,
+                                        source_path = ""
+                                    ))
+                                    ctx.locals.push(lowering.LocalBinding(
+                                        name = bn.value,
+                                        c_name = bc,
+                                        ty = payload_ty,
+                                        pointer = Option[bool].some(value = false)
+                                    ))
                                 if transfer_own and pattern_is_alias_only(pattern):
                                     var afi: ptr_uint = 0
                                     while afi < ai.value.field_names.len:
@@ -1404,7 +1417,7 @@ function lower_variant_match_goto(
                                             ))
                                             lowering.register_own_cleanup(
                                                 ctx,
-                                                strings.join_three(bc, ".", field_name),
+                                                strings.join_three(alias_c, ".", field_name),
                                                 field_ty
                                             )
                                         afi += 1

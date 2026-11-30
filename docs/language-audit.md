@@ -723,3 +723,8 @@ async alias-only arms, and recursive fields remain manual.
 
 Async `_` discards now use frame-backed hidden cleanup locals and release after
 awaits. Async alias-only arms and recursive fields remain manual.
+
+### Session 256 — async alias match-arm ownership
+
+CPS/await whole-payload aliases are frame-backed and own their own fields,
+releasing after awaits. Recursive fields remain manual.
