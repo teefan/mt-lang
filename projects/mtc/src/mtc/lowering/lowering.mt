@@ -1707,6 +1707,8 @@ public function own_expr_is_fresh_owned(ep: ptr[ast.Expr]) -> bool:
                 return true
             ast.Expr.expr_unsafe as u:
                 return own_expr_is_fresh_owned(u.expression)
+            ast.Expr.expr_if as cond:
+                return own_expr_is_fresh_owned(cond.then_expr) and own_expr_is_fresh_owned(cond.else_expr)
             _:
                 return false
 
@@ -1737,6 +1739,8 @@ public function own_init_is_owned(
                         return false
             ast.Expr.expr_null_literal:
                 return true
+            ast.Expr.expr_if as cond:
+                return own_expr_is_fresh_owned(cond.then_expr) and own_expr_is_fresh_owned(cond.else_expr)
             _:
                 return false
 

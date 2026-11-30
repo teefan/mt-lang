@@ -75,6 +75,12 @@ function match_drop_once() -> void:
         read(value).value = 12
 
 
+function conditional_drop_once() -> void:
+    let value = if true: make_drop() else: make_drop()
+    unsafe:
+        read(value).value = 16
+
+
 function destructure_discard_drop_once() -> void:
     let (kept, _) = (make_drop(), make_drop())
     unsafe:
@@ -160,6 +166,13 @@ function test_own_destructure_releases_each_binding() -> void:
 function test_own_match_expression_releases_once() -> void:
     drop_count = 0
     match_drop_once()
+    expect_eq(drop_count, 1)
+
+
+@[test]
+function test_own_conditional_expression_releases_once() -> void:
+    drop_count = 0
+    conditional_drop_once()
     expect_eq(drop_count, 1)
 
 

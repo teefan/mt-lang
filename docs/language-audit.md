@@ -676,3 +676,8 @@ elements; borrowed identifiers, member reads, and casts remain manual.
 The `inline while` form was removed. `while` with a single-line body is now
 ordinary runtime syntax again; the previous shared `is_inline` flag had made
 it compile-time unrolling. `inline for` remains the only compile-time loop.
+
+### Session 240 — conditional own cleanup
+
+Fresh branches of a conditional initializer now participate in automatic
+`own[T]` cleanup; a conditional with any borrowed branch stays manual.

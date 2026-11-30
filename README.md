@@ -814,7 +814,7 @@ Type constructors:
 
 - `ptr[T]`
 - `const_ptr[T]`
-- `own[T]` — owning heap pointer with auto-deref; storable, returnable, nullable, and move-only (compiles to `T*`). Plain owned locals and own parameters auto-release when `T` is primitive or has a concrete `release()` hook; fresh guard/`try` bindings, fresh destructured own elements, and fresh match-expression locals use the same cleanup, and concrete generic pointees resolve their monomorphized hook. Own fields and plain structs without a hook stay manual.
+- `own[T]` — owning heap pointer with auto-deref; storable, returnable, nullable, and move-only (compiles to `T*`). Plain owned locals and own parameters auto-release when `T` is primitive or has a concrete `release()` hook; fresh guard/`try` bindings, fresh destructured own elements, fresh match-expression locals, and fresh conditional-expression locals use the same cleanup, and concrete generic pointees resolve their monomorphized hook. Own fields and plain structs without a hook stay manual.
 - `ref[T]`
 - `span[T]`
 - `array[T, N]`
