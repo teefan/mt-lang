@@ -969,8 +969,7 @@ function lower_variant_match(
     arms: span[ast.MatchArm]
 ) -> void:
     let alias_goto = (
-        not ctx.inside_async
-        and not ctx.async_cps_active
+        not ctx.async_cps_active
         and arms_have_own_alias_binding(ctx, arms, variant_name, scrutinee_ty)
     )
     if arms_have_call_pattern(arms) or alias_goto:
@@ -1283,8 +1282,7 @@ function lower_variant_match_goto(
             let payload_ty = variant_arm_payload_binding(variant_name, info.module_name, outer_c, arm_name)
             register_arm_payload_fields(ctx, variant_arm_type_name(outer_c, arm_name), info, arm_name, scrutinee_ty)
             let transfer_own = (
-                not ctx.inside_async
-                and not ctx.async_cps_active
+                not ctx.async_cps_active
                 and lowering.imports_module(ctx, "std.mem.heap")
             )
             match lowering.variant_arm_info(info, arm_name):

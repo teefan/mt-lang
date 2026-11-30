@@ -707,3 +707,8 @@ arms remain manual.
 Synchronous `as payload` aliases with own fields now own and release them at
 arm exit; the source fields are nulled, and moving an own field out of the
 alias is rejected. Async arms and recursive fields remain manual.
+
+### Session 250 — async match-arm ownership
+
+Async match arms without awaits now transfer and release own fields. CPS/await
+arms and recursive fields remain manual.

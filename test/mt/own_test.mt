@@ -1,4 +1,5 @@
 import std.mem.heap as heap
+import std.async as aio
 
 var drop_count: int = 0
 
@@ -168,6 +169,16 @@ function match_arm_alias_only_drop_once() -> void:
             pass
 
 
+async function async_match_arm_drop_once() -> int:
+    match OwnBox.some(value = make_drop()):
+        OwnBox.some(value):
+            unsafe:
+                read(value).value = 25
+            return 1
+        OwnBox.none:
+            return 0
+
+
 function destructure_discard_drop_once() -> void:
     let (kept, _) = (make_drop(), make_drop())
     unsafe:
@@ -317,6 +328,16 @@ function test_own_match_arm_discard_releases_once() -> void:
 function test_own_match_arm_alias_only_releases_once() -> void:
     drop_count = 0
     match_arm_alias_only_drop_once()
+    expect_eq(drop_count, 1)
+
+
+@[test]
+function test_own_match_arm_async_no_await_releases_once() -> void:
+    drop_count = 0
+    let body = proc(runtime: aio.Runtime) -> void:
+        let task = async_match_arm_drop_once()
+        let _ = aio.wait_on(runtime, task)
+    aio.run_with_runtime(body)
     expect_eq(drop_count, 1)
 
 
