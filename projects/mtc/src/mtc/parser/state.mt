@@ -46,10 +46,6 @@ public struct ParserState:
     panic_line: ptr_uint
     panic_column: ptr_uint
     panic_message: cstr
-    ## Declarations synthesized while parsing another declaration (inline struct
-    ## methods desugar to an extending block).  The enclosing declaration block
-    ## drains this into its declaration list after each parse.
-    pending_decls: vec.Vec[ast.Decl]
 
 # =============================================================================
 #  Loop guard — per-declaration safety net against parser bugs.

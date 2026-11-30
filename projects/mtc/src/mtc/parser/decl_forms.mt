@@ -57,7 +57,6 @@ public function parse_struct_decl(
     var fields = vec.Vec[ast.Field].create()
     var events = vec.Vec[ast.Decl].create()
     var nested = vec.Vec[ast.Decl].create()
-    var methods = vec.Vec[ast.Method].create()
     while not pstate.check(s, tk.TokenKind.dedent) and not parser.eof(s):
         let member_attrs = parser.parse_attribute_applications(s)
         let member_vis = pstate.match_kind(s, tk.TokenKind.tk_public)
@@ -73,7 +72,8 @@ public function parse_struct_decl(
             unsafe:
                 nested.push(read(parse_struct_decl(s, member_attrs, member_vis)))
         else if struct_member_is_method(s):
-            methods.push(parse_method_def(s, member_attrs, member_vis))
+            pstate.parser_error_naked(s, c"methods must be declared in an extending block")
+            let _discarded = parse_method_def(s, member_attrs, member_vis)
         else:
             fields.push(parse_struct_member(s, member_attrs))
         parser.skip_newlines(s)
@@ -87,30 +87,7 @@ public function parse_struct_decl(
             c_name = c_name, struct_fields = fields.as_span(), struct_events = events.as_span(),
             nested_types = nested.as_span(), struct_attrs = attrs, packed = packed, alignment = alignment,
             visibility = visibility, lifetime_params = lifetime_params, line = ln, column = cn)
-    # Inline struct-body methods desugar to an extending block appended after
-    # the struct declaration, lowering to the same C as an explicit block.
-    if methods.len() > 0:
-        let type_name = make_named_type_ref(s, name, ln, cn)
-        var ext = parser.alloc_decl(s)
-        unsafe:
-            read(ext) = ast.Decl.decl_extending_block(type_name = type_name, methods = methods.as_span(),
-                line = ln, column = cn, is_inline = true)
-        unsafe:
-            s.pending_decls.push(read(ext))
     return node
-
-
-## Move declarations synthesized while parsing another declaration (inline
-## struct methods) into the enclosing declaration list.
-public function drain_pending_decls(s: ref[pstate.ParserState], out_decls: ref[vec.Vec[ast.Decl]]) -> void:
-    var i: ptr_uint = 0
-    while i < s.pending_decls.len():
-        let d = s.pending_decls.get(i) else:
-            break
-        unsafe:
-            out_decls.push(read(d))
-        i += 1
-    s.pending_decls.clear()
 
 
 ## Extract the built-in layout attributes from a declaration's attribute list:
@@ -552,7 +529,7 @@ public function parse_extending_block(s: ref[pstate.ParserState]) -> ptr[ast.Dec
     var node = parser.alloc_decl(s)
     unsafe:
         read(node) = ast.Decl.decl_extending_block(type_name = type_name, methods = methods.as_span(),
-            line = ln, column = cn, is_inline = false)
+            line = ln, column = cn)
     return node
 
 
@@ -578,7 +555,7 @@ function struct_member_is_method(s: ref[pstate.ParserState]) -> bool:
 
 
 ## Parse a method declaration after its attributes and visibility modifier.
-## Shared by `extending` blocks and inline struct-body methods.
+## Shared by `extending` blocks.
 function parse_method_def(
     s: ref[pstate.ParserState],
     attrs: span[ast.AttributeApplication],
@@ -859,7 +836,6 @@ function parse_declaration_block(s: ref[pstate.ParserState]) -> span[ast.Decl]:
         else:
             unsafe:
                 decls.push(read(decl))
-            drain_pending_decls(s, ref_of(decls))
         parser.skip_newlines(s)
     pstate.consume(s, tk.TokenKind.dedent, c"expected end of body")
     return decls.as_span()

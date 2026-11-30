@@ -40,6 +40,7 @@ struct Rect:
     w: int
     h: int
 
+extending Rect:
     const function area() -> int:
         return this.w * this.h
 

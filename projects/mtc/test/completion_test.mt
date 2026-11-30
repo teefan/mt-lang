@@ -70,6 +70,7 @@ function test_doc_text_finds_declarations_with_keywords_and_indentation() -> voi
             ## Field docs.
             value: int
 
+        extending S:
             ## Method docs.
             function method() -> int:
                 return 1

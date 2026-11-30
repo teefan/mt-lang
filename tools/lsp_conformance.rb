@@ -424,6 +424,8 @@ INCOMPLETE_DOT_SOURCE = <<~MT
   struct P:
       x: int
       y: int
+
+  extending P:
       static function origin() -> P:
           return P(x = 0, y = 0)
 
@@ -877,7 +879,7 @@ add_case("completion/incomplete-dot-receiver") do |ctx, client|
   # A trailing dot is a parse error, but completion must still answer from the
   # receiver's inferred type: a call (`make().`), a plain value (`p.`, the text
   # path), and an index expression (`arr[0].`, the analyzer's recorded type).
-  [[10, 19], [11, 14], [13, 19]].each do |line, character|
+  [[12, 19], [13, 14], [15, 19]].each do |line, character|
     list = client.request("textDocument/completion", {
       "textDocument" => { "uri" => path_to_uri(path) },
       "position" => { "line" => line, "character" => character },
@@ -893,7 +895,7 @@ add_case("completion/incomplete-dot-receiver") do |ctx, client|
   # an instance type for the specialization shape.
   list = client.request("textDocument/completion", {
     "textDocument" => { "uri" => path_to_uri(path) },
-    "position" => { "line" => 14, "character" => 14 },
+    "position" => { "line" => 16, "character" => 14 },
   })
   items = list.dig("result", "items") || Array(list["result"])
   labels = Array(items).map { |i| i["label"] }

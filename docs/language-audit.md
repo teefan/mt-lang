@@ -352,21 +352,11 @@ spellings.
 
 ### O14. There are two documented method placements
 
-**Status: Confirmed.**
+**Status: Resolved in session 260.**
 
-Methods can be written inside a struct body or in a separate `extending`
-block. The manual explicitly says the two forms lower to identical C.
-
-Evidence:
-
-- `docs/language-manual.md` §3.6 (lines 489–519): inline form and equivalent
-  extending form.
-- `docs/language-design.md` §Methods (lines 253–289) describes the same
-  lowering.
-- The self-host uses `extending` frequently (154 textual occurrences).
-
-This is useful sugar, but it is a second spelling for the same concept and
-weakens the “one canonical surface” rule.
+`extending` is the only method placement. Inline method declarations inside
+struct bodies are a parse error, and the `prefer-inline-methods` lint/fix rule
+was removed.
 
 ### O15. Text, memory, initialization, and concurrency surfaces are broad
 
@@ -491,7 +481,7 @@ create avoidable ambiguity. The strongest examples are:
 
 1. `?` meaning both nullable and propagation.
 2. `when` is the single compile-time branch selection form; `inline match` and `inline if` were removed in sessions 232–234.
-3. inline struct methods versus `extending` blocks.
+3. `extending` is the only method placement; inline struct methods were removed in session 260.
 4. `<-` casts versus `->` returns and `as` patterns/boundaries.
 5. four text categories and six pointer-like memory forms.
 6. no `private`, with open exported fields.
@@ -733,3 +723,8 @@ releasing after awaits. Recursive fields remain manual.
 
 Recursive own payload fields transfer and release through the normal path;
 non-own recursive payload fields remain manual.
+
+### Session 260 — `extending` is the only method placement
+
+Inline struct-body methods were removed and are now a parse error. Existing
+uses were migrated; `prefer-inline-methods` lint/fix support was deleted.

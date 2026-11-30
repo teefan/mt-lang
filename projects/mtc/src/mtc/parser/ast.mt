@@ -391,7 +391,7 @@ public variant Decl:
                    interface_methods: span[InterfaceMethod], visibility: bool,
                    line: ptr_uint, column: ptr_uint)
     decl_extending_block(type_name: ptr[TypeRef], methods: span[Method], line: ptr_uint,
-                         column: ptr_uint, is_inline: bool)
+                         column: ptr_uint)
     decl_extern_function(name: str, type_params: span[TypeParam],
                          extern_params: span[ForeignParam], return_type: ptr[TypeRef]?,
                          variadic: bool, attrs: span[AttributeApplication],

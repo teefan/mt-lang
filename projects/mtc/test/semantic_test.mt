@@ -3367,6 +3367,9 @@ function test_imported_generic_field_is_substituted() -> void:
 
 const METHOD_SPEC_BASE: str = <<-SRC
 public struct Store:
+    id: int
+
+extending Store:
     public editable function take[T](count: ptr_uint) -> ptr[T]?:
         return null
 SRC

@@ -82,7 +82,6 @@ public function known_rule_codes() -> vec.Vec[str]:
     codes.push("platform-api-drift")
     codes.push("prefer-conditional-expression")
     codes.push("prefer-inline-if")
-    codes.push("prefer-inline-methods")
     codes.push("prefer-is-variant")
     codes.push("prefer-let")
     codes.push("prefer-let-else")
@@ -350,9 +349,6 @@ public function lint_source_with(
     let commas_started = lint_profile_mark()
     rules_trailing_comma.lint_trailing_commas(file.declarations, lexed.tokens.as_span(), path, ref_of(warnings))
     lint_profile_done("rule.trailing_list_comma", commas_started)
-    let inline_methods_started = lint_profile_mark()
-    lint_prefer_inline_methods(file.declarations, path, ref_of(warnings))
-    lint_profile_done("rule.prefer_inline_methods", inline_methods_started)
     let line_long_started = lint_profile_mark()
     lint_line_too_long(source, lexed.tokens, path, max_line_length, ref_of(warnings))
     lint_profile_done("rule.line_too_long", line_long_started)
@@ -598,57 +594,6 @@ function release_strings(strings: ref[vec.Vec[string.String]]) -> void:
     strings.release()
 
 # =============================================================================
-#  prefer-inline-methods — `extending X:` blocks whose receiver struct is
-#  declared in the same file (the methods can be written inline inside the
-#  struct body, which desugars to the identical block).
-# =============================================================================
-
-function lint_prefer_inline_methods(decls: span[ast.Decl], path: str, warnings: ref[vec.Vec[Warning]]) -> void:
-    var struct_names = vec.Vec[str].create()
-    defer: struct_names.release()
-    var i: ptr_uint = 0
-    while i < decls.len:
-        unsafe:
-            match read(decls.data + i):
-                ast.Decl.decl_struct as s:
-                    struct_names.push(s.name)
-                _:
-                    pass
-        i += 1
-    if struct_names.len() == 0:
-        return
-
-    i = 0
-    while i < decls.len:
-        unsafe:
-            match read(decls.data + i):
-                ast.Decl.decl_extending_block as ex:
-                    if not ex.is_inline:
-                        let tr = read(ex.type_name)
-                        if tr.name.parts.len == 1 and tr.arguments.len == 0:
-                            let name = read(tr.name.parts.data)
-                            if rules_doc_tag.names_contains(ref_of(struct_names), name):
-                                # The message buffer is intentionally leaked: the
-                                # warning borrows its bytes (the linter's
-                                # convention for stored messages).
-                                var msg = string.String.create()
-                                msg.append("methods on '")
-                                msg.append(name)
-                                msg.append("' can be written inline inside the struct declaration")
-                                push_warning_at(
-                                    warnings,
-                                    path,
-                                    ex.line,
-                                    ex.column,
-                                    name.len,
-                                    "prefer-inline-methods",
-                                    msg.as_str(),
-                                    "hint"
-                                )
-                _:
-                    pass
-        i += 1
-
 ## Enclosing loop depth for the visitor — the host's `@loop_depth`, which
 ## suppresses the conciseness hints that would rewrite a loop body.
 var lint_loop_depth: ptr_uint = 0

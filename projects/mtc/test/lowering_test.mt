@@ -3994,11 +3994,14 @@ function test_iterator_loop_binding_keeps_the_nullable_storage() -> void:
         struct It:
             i: int
 
+        extending It:
             public function next() -> ptr[int]?:
                 return null
 
         struct Coll:
+            id: int
 
+        extending Coll:
             public function iter() -> It:
                 return It(i = 0)
 

@@ -841,12 +841,10 @@ function parse_embedded_expr(
         panic_line = 0,
         panic_column = 0,
         panic_message = c"",
-        pending_decls = vec.Vec[ast.Decl].create(),
     )
     tokens.release()
     let parsed = expressions.parse_expr(ref_of(sub))
     sub.stream.tokens.release()
-    sub.pending_decls.release()
     return parsed
 
 
@@ -880,7 +878,6 @@ function release_parser_scratch(s: ref[pstate.ParserState]) -> void:
     s.known_import_aliases.release()
     s.known_generic_callable_names.release()
     s.current_type_param_names.release()
-    s.pending_decls.release()
 
 # =============================================================================
 #  Public API
@@ -907,7 +904,6 @@ public function parse(source: str) -> bool:
         panic_line = 0,
         panic_column = 0,
         panic_message = c"",
-        pending_decls = vec.Vec[ast.Decl].create(),
     )
     lexed.release()
     lex_diags.release()
@@ -938,7 +934,6 @@ public function parse_reporting(source: str, errors: ref[vec.Vec[pstate.ParseDia
         panic_line = 0,
         panic_column = 0,
         panic_message = c"",
-        pending_decls = vec.Vec[ast.Decl].create(),
     )
     lexed.release()
     lex_diags.release()
@@ -986,7 +981,6 @@ public function parse_source_reporting(
         panic_line = 0,
         panic_column = 0,
         panic_message = c"",
-        pending_decls = vec.Vec[ast.Decl].create(),
     )
     lexed.release()
     seed_known_names(ref_of(state))
@@ -1036,7 +1030,6 @@ function parse_source_file(s: ref[pstate.ParserState]) -> ast.SourceFile:
         else:
             unsafe:
                 decls.push(read(decl))
-            decl_forms.drain_pending_decls(s, ref_of(decls))
         skip_newlines(s)
 
     return ast.SourceFile(

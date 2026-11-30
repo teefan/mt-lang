@@ -175,8 +175,6 @@ function quick_fix_title(code: str) -> str:
         return "Rewrite as let-else"
     if code.equal("prefer-var-else"):
         return "Rewrite as var-else"
-    if code.equal("prefer-inline-methods"):
-        return "Inline methods into struct"
     if code.equal("trailing-list-comma"):
         return "Remove trailing list comma"
     return ""

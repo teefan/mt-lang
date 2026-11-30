@@ -301,8 +301,6 @@ struct Vec2:
     y: float
 ```
 
-`struct` bodies may also contain `function`, `editable function`, `static function`, `const function`, and `static const function` declarations directly — they desugar to `extending` blocks targeting the enclosing struct. This is pure syntactic sugar and produces identical C code. See §3.6 for the method kind rules.
-
 ```mt
 struct Counter:
     value: int
@@ -488,25 +486,12 @@ Rules:
 
 ### 3.6 Methods
 
-Methods may appear directly inside a struct body (desugared to an `extending` block) or in a separate `extending` declaration. Both forms lower to identical C code.
+Methods are declared in an `extending` block:
 
 ```mt
-# Inline form (sugar)
 struct Counter:
     value: int
 
-    function read() -> int:
-        return this.value
-
-    editable function bump() -> void:
-        this.value += 1
-
-    static function zero() -> Counter:
-        return Counter(value = 0)
-```
-
-```mt
-# Equivalent extending form
 extending Counter:
     function read() -> int:
         return this.value
@@ -518,23 +503,12 @@ extending Counter:
         return Counter(value = 0)
 ```
 
-Kinds:
+Method notes:
 
-- `function` (value receiver)
-- `editable function` (editable receiver)
-- `static function` (no receiver)
-- `const function` (value receiver, compile-time-evaluable)
-- `static const function` (no receiver, compile-time-evaluable)
-
-Names such as `init` and `default` are ordinary static functions. There is no constructor keyword or hidden initializer syntax.
-
-Method capabilities:
-
-- async methods are supported
-- generic methods are supported
-- `const function` and `static const function` methods follow the same compile-time body rules as a block-bodied `const` (§3.2). Called from a compile-time context, the call is constant-folded; they also generate normal runtime functions.
-- `editable const function` and `async const function` are rejected.
-- `const` is not allowed on interface methods.
+- Async methods are supported.
+- Generic methods are supported.
+- There is no constructor keyword. Names like `init` and `default` are ordinary static methods.
+- Inline method declarations inside struct bodies are rejected; use `extending`.
 
 ### 3.7 Functions
 
@@ -1507,7 +1481,6 @@ The auto-fix column corresponds to `mtc lint --fix`. `unused-import` is intentio
 | `prefer-let-else` | hint | yes | Nullable guard can be rewritten as `let ... else:` |
 | `prefer-conditional-expression` | hint | — | Every `if`/`match` branch returns a value or assigns the same variable; rewrite as an expression |
 | `prefer-inline-if` | hint | — | Block-form `if`/`else` with single-statement branches can be written inline |
-| `prefer-inline-methods` | hint | yes | Methods on a struct can be written inline inside the struct declaration |
 | `prefer-is-variant` | hint | — | A match that maps one variant arm to a boolean can be `expr is Arm` |
 | `prefer-own-ptr` | hint | — | Pointer binding used only inside `unsafe` could be `own[T]` for auto-deref |
 | `prefer-or-pattern` | hint | — | Adjacent match arms with identical bodies can merge with `\|` |

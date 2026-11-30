@@ -704,8 +704,6 @@ function emit_declaration_symbol(
                     bdi += 1
                 bi += 1
         ast.Decl.decl_extending_block as ext:
-            if ext.is_inline:
-                return
             let as_written = joined_type_name(ext.type_name)
             let first_part = first_name_part(ext.type_name)
             if as_written.equal(first_part):
@@ -1239,7 +1237,7 @@ function inline_struct_methods(analysis: ref[analyzer.Analysis], name: str) -> s
             decl = read(file.declarations.data + i)
         match decl:
             ast.Decl.decl_extending_block as ext:
-                if ext.is_inline and last_name_part(ext.type_name) == name:
+                if last_name_part(ext.type_name) == name:
                     return ext.methods
             _:
                 pass

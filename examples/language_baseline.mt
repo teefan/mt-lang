@@ -85,6 +85,7 @@ struct Vec2:
     x: float
     y: float
 
+extending Vec2:
     function length_sq() -> float:
         return this.x * this.x + this.y * this.y
 

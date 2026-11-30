@@ -10,7 +10,7 @@
         "diags": []
       },
       "examples/async_stress_test.mt": {
-        "digest": "41e048bd1b0756b7952635b8557eb7181e7f1033bcde28bfc13cddacdb8393e2",
+        "digest": "f808f7086447c34559ccf62201eec0a4bb4bc2324f952a33ab7a6b0e0a0ee9ce",
         "rc": 0,
         "diags": [
           [
@@ -24,170 +24,72 @@
       "examples/box2d/body_move.mt": {
         "digest": "77efe6bca121c5f773782505b711fda9068469bb9b43a0a69cedea8172c62d52",
         "rc": 0,
-        "diags": [
-          [
-            "prefer-inline-methods",
-            "methods on 'BodyMove' can be written inline inside the struct declaration",
-            61,
-            11
-          ]
-        ]
+        "diags": []
       },
       "examples/box2d/body_type.mt": {
         "digest": "9a98b3b42b27d6798e6b4f939a4fbacb57df305299f92a2c329f17da1096ae9f",
         "rc": 0,
-        "diags": [
-          [
-            "prefer-inline-methods",
-            "methods on 'BodyType' can be written inline inside the struct declaration",
-            153,
-            11
-          ]
-        ]
+        "diags": []
       },
       "examples/box2d/bounce_house.mt": {
         "digest": "492ef31b49220250641147eef7cc8f084c1eff1ccc259b078c5c5009b2c167a4",
         "rc": 0,
-        "diags": [
-          [
-            "prefer-inline-methods",
-            "methods on 'BounceHouse' can be written inline inside the struct declaration",
-            69,
-            11
-          ]
-        ]
+        "diags": []
       },
       "examples/box2d/bridge.mt": {
         "digest": "312fe9b954bebbbabe9446527a181512a70658eca7734c94c412ab8eec75aa3d",
         "rc": 0,
-        "diags": [
-          [
-            "prefer-inline-methods",
-            "methods on 'Bridge' can be written inline inside the struct declaration",
-            114,
-            11
-          ]
-        ]
+        "diags": []
       },
       "examples/box2d/chain_shape.mt": {
-        "digest": "da0161496c13bdb491eb67871f8f3b1ee2c72a3dd317b754ba6b4434082b8cb6",
+        "digest": "f4976b20afe80c0a79a662b056cdda4ab6049b133f97b5f7795e0eb84695cc48",
         "rc": 0,
-        "diags": [
-          [
-            "prefer-inline-methods",
-            "methods on 'ChainShape' can be written inline inside the struct declaration",
-            72,
-            11
-          ]
-        ]
+        "diags": []
       },
       "examples/box2d/circle_stack.mt": {
         "digest": "d0e44be422fe8c085135304a1dfaa8227d56d2a94b1c80a06b82a3d9d8c35151",
         "rc": 0,
-        "diags": [
-          [
-            "prefer-inline-methods",
-            "methods on 'CircleStack' can be written inline inside the struct declaration",
-            66,
-            11
-          ]
-        ]
+        "diags": []
       },
       "examples/box2d/common.mt": {
         "digest": "51f22bbf1518cc79dc7ad53069cde2c55534dce11222f6ff9472857b26193118",
         "rc": 0,
-        "diags": [
-          [
-            "prefer-inline-methods",
-            "methods on 'Camera' can be written inline inside the struct declaration",
-            168,
-            11
-          ]
-        ]
+        "diags": []
       },
       "examples/box2d/compound_shapes.mt": {
         "digest": "6331c7ab2210ed33695c3a51949d3f8304cf00966db1f670c96e814f422dadb5",
         "rc": 0,
-        "diags": [
-          [
-            "prefer-inline-methods",
-            "methods on 'CompoundShapes' can be written inline inside the struct declaration",
-            106,
-            11
-          ]
-        ]
+        "diags": []
       },
       "examples/box2d/confined.mt": {
         "digest": "dfbb2210025e66b13a333cd59c1aecbec67cdf831cfeed7f1ffb4c307312ed90",
         "rc": 0,
-        "diags": [
-          [
-            "prefer-inline-methods",
-            "methods on 'Confined' can be written inline inside the struct declaration",
-            73,
-            11
-          ]
-        ]
+        "diags": []
       },
       "examples/box2d/contact.mt": {
         "digest": "27e32c157340e28193b5ff554f7d5b14c42ed6a64cf7a05ed913e1ef07995311",
         "rc": 0,
-        "diags": [
-          [
-            "prefer-inline-methods",
-            "methods on 'ContactEvent' can be written inline inside the struct declaration",
-            71,
-            11
-          ]
-        ]
+        "diags": []
       },
       "examples/box2d/convex_hull.mt": {
         "digest": "1d279fc29a829886c733047724ff0fbf2cbf551d11d04024256adf0db558df08",
         "rc": 0,
-        "diags": [
-          [
-            "prefer-inline-methods",
-            "methods on 'ConvexHull' can be written inline inside the struct declaration",
-            41,
-            11
-          ]
-        ]
+        "diags": []
       },
       "examples/box2d/drop.mt": {
         "digest": "288a0fd45baa099891d2bf9fb037da275dff2228d7907f19040f81c759d916c0",
         "rc": 0,
-        "diags": [
-          [
-            "prefer-inline-methods",
-            "methods on 'Drop' can be written inline inside the struct declaration",
-            50,
-            11
-          ]
-        ]
+        "diags": []
       },
       "examples/box2d/explosion.mt": {
         "digest": "23cc314fd8a1d637807965500897539d5c687b35acc7632e7e13f14b58f61d5e",
         "rc": 0,
-        "diags": [
-          [
-            "prefer-inline-methods",
-            "methods on 'Explosion' can be written inline inside the struct declaration",
-            76,
-            11
-          ]
-        ]
+        "diags": []
       },
       "examples/box2d/falling_hinges.mt": {
         "digest": "a3bc995f3d124224041f986824c2e908f38558a87ffc8ab4d0924c65680d37f2",
         "rc": 0,
-        "diags": [
-          [
-            "prefer-inline-methods",
-            "methods on 'FallingHinges' can be written inline inside the struct declaration",
-            88,
-            11
-          ]
-        ]
+        "diags": []
       },
       "examples/box2d/human.mt": {
         "digest": "161cbd8cdfa05b06536777c1918a010dbf5acde4ebf52e9d1ec0893064ba23cf",
@@ -197,185 +99,80 @@
       "examples/box2d/kinematic.mt": {
         "digest": "3719cf64b881beef222f8856a2c7b1fb3a6eee73f8976b20fa1e8aa96653fbbf",
         "rc": 0,
-        "diags": [
-          [
-            "prefer-inline-methods",
-            "methods on 'Kinematic' can be written inline inside the struct declaration",
-            34,
-            11
-          ]
-        ]
+        "diags": []
       },
       "examples/box2d/mover.mt": {
         "digest": "de6bf2bdb471956081db8b86d96bdce89286e2539f6151d312d0985d0dac126e",
         "rc": 0,
-        "diags": [
-          [
-            "prefer-inline-methods",
-            "methods on 'Mover' can be written inline inside the struct declaration",
-            266,
-            11
-          ]
-        ]
+        "diags": []
       },
       "examples/box2d/prismatic.mt": {
         "digest": "5e12d26adfb2bffcde982b476c3e9fd5157fc1901b26331b559e1089583c1915",
         "rc": 0,
-        "diags": [
-          [
-            "prefer-inline-methods",
-            "methods on 'PrismaticJoint' can be written inline inside the struct declaration",
-            75,
-            11
-          ]
-        ]
+        "diags": []
       },
       "examples/box2d/ragdoll.mt": {
         "digest": "e5d9801fc5ee9a89d8231d867661c5d888fadf895a319ba20a13fee094ef91df",
         "rc": 0,
-        "diags": [
-          [
-            "prefer-inline-methods",
-            "methods on 'Ragdoll' can be written inline inside the struct declaration",
-            44,
-            11
-          ]
-        ]
+        "diags": []
       },
       "examples/box2d/ray_cast.mt": {
         "digest": "dfc2bbd5d8c74269963437000cbd10ebc06cd3336ea54d40fcc030966cc0c770",
         "rc": 0,
-        "diags": [
-          [
-            "prefer-inline-methods",
-            "methods on 'RayCast' can be written inline inside the struct declaration",
-            70,
-            11
-          ]
-        ]
+        "diags": []
       },
       "examples/box2d/revolute.mt": {
         "digest": "c8746528baff56e2019764de4e458fe076daab4781430cf044d6f5850c9d6bbf",
         "rc": 0,
-        "diags": [
-          [
-            "prefer-inline-methods",
-            "methods on 'RevoluteJoint' can be written inline inside the struct declaration",
-            115,
-            11
-          ]
-        ]
+        "diags": []
       },
       "examples/box2d/rounded.mt": {
         "digest": "f11d752549781b43af1044c5c3b206a82ce128e9f048680903a30f7f61ca58cf",
         "rc": 0,
-        "diags": [
-          [
-            "prefer-inline-methods",
-            "methods on 'RoundedShapes' can be written inline inside the struct declaration",
-            52,
-            11
-          ]
-        ]
+        "diags": []
       },
       "examples/box2d/sensor_funnel.mt": {
         "digest": "11779ad5c34ecd0a0c1b2bcd95aa6d3ab2ada6288863540390e4be9aa285eb27",
         "rc": 0,
-        "diags": [
-          [
-            "prefer-inline-methods",
-            "methods on 'SensorFunnel' can be written inline inside the struct declaration",
-            103,
-            11
-          ]
-        ]
+        "diags": []
       },
       "examples/box2d/shape_cast.mt": {
         "digest": "27a8eec11e566da10ce2393aed9c771089300f20ccd63f5bcadd39f35ba6ce76",
         "rc": 0,
-        "diags": [
-          [
-            "prefer-inline-methods",
-            "methods on 'ShapeCast' can be written inline inside the struct declaration",
-            86,
-            11
-          ]
-        ]
+        "diags": []
       },
       "examples/box2d/shape_distance.mt": {
         "digest": "eebb3bbfef65e790c07bb73d007f84c40244f43da8ed8fe0cd71c4864a2f1051",
         "rc": 0,
-        "diags": [
-          [
-            "prefer-inline-methods",
-            "methods on 'ShapeDistance' can be written inline inside the struct declaration",
-            127,
-            11
-          ]
-        ]
+        "diags": []
       },
       "examples/box2d/skinny_box.mt": {
         "digest": "530478052a9c48f0b80179521d0da50802482cf216a687b544a50753aa0ae1ad",
         "rc": 0,
-        "diags": [
-          [
-            "prefer-inline-methods",
-            "methods on 'SkinnyBox' can be written inline inside the struct declaration",
-            44,
-            11
-          ]
-        ]
+        "diags": []
       },
       "examples/box2d/sleep.mt": {
         "digest": "216417dca01661c5450d10f1eafe35d6159da5e00f9e4281b1fd65912665147d",
         "rc": 0,
-        "diags": [
-          [
-            "prefer-inline-methods",
-            "methods on 'Sleep' can be written inline inside the struct declaration",
-            135,
-            11
-          ]
-        ]
+        "diags": []
       },
       "examples/box2d/tiny_pyramid.mt": {
         "digest": "a44d5750423face57a1c0a1a23d842ee288851bb9889beb4cbf2f237470a31cc",
         "rc": 0,
-        "diags": [
-          [
-            "prefer-inline-methods",
-            "methods on 'TinyPyramid' can be written inline inside the struct declaration",
-            45,
-            11
-          ]
-        ]
+        "diags": []
       },
       "examples/box2d/vertical_stack.mt": {
         "digest": "b594f7b11a9346f9c4736eec14f734fac48659592c43d19aa8eee2c92b218b4e",
         "rc": 0,
-        "diags": [
-          [
-            "prefer-inline-methods",
-            "methods on 'VerticalStack' can be written inline inside the struct declaration",
-            77,
-            11
-          ]
-        ]
+        "diags": []
       },
       "examples/box2d/wheel.mt": {
         "digest": "d1842b7214d267ea22cfb42db12f3e05537fa8b13f9485e64946ac06b3151ec4",
         "rc": 0,
-        "diags": [
-          [
-            "prefer-inline-methods",
-            "methods on 'WheelJoint' can be written inline inside the struct declaration",
-            76,
-            11
-          ]
-        ]
+        "diags": []
       },
       "examples/box2d_api_smoke.mt": {
-        "digest": "8f65bba0a3296d50f671873174fa17e54160e5c8d3f872f24dd9f8c1c5f87b7d",
+        "digest": "a08f2a52dadcf3e068ff3b7e2165f95d86b6be7afd74c98e49e41081e160469a",
         "rc": 0,
         "diags": [
           [
@@ -437,12 +234,6 @@
             "line exceeds max length of 120 columns (138); wrap the expression",
             48,
             121
-          ],
-          [
-            "prefer-inline-methods",
-            "methods on 'BodyType' can be written inline inside the struct declaration",
-            43,
-            11
           ]
         ]
       },
@@ -455,12 +246,6 @@
             "line exceeds max length of 120 columns (123); wrap the expression",
             43,
             121
-          ],
-          [
-            "prefer-inline-methods",
-            "methods on 'BoxStack' can be written inline inside the struct declaration",
-            33,
-            11
           ]
         ]
       },
@@ -479,12 +264,6 @@
             "line exceeds max length of 120 columns (138); wrap the expression",
             23,
             121
-          ],
-          [
-            "prefer-inline-methods",
-            "methods on 'CapsuleStack' can be written inline inside the struct declaration",
-            36,
-            11
           ]
         ]
       },
@@ -533,12 +312,6 @@
             "if/else with single-statement branches can be written inline",
             525,
             13
-          ],
-          [
-            "prefer-inline-methods",
-            "methods on 'Camera' can be written inline inside the struct declaration",
-            133,
-            11
           ]
         ]
       },
@@ -557,12 +330,6 @@
             "line exceeds max length of 120 columns (139); wrap the expression",
             19,
             121
-          ],
-          [
-            "prefer-inline-methods",
-            "methods on 'Compound' can be written inline inside the struct declaration",
-            44,
-            11
           ]
         ]
       },
@@ -575,12 +342,6 @@
             "line exceeds max length of 120 columns (127); wrap the expression",
             63,
             121
-          ],
-          [
-            "prefer-inline-methods",
-            "methods on 'DistanceJoint' can be written inline inside the struct declaration",
-            53,
-            11
           ]
         ]
       },
@@ -599,12 +360,6 @@
             "line exceeds max length of 120 columns (128); wrap the expression",
             62,
             121
-          ],
-          [
-            "prefer-inline-methods",
-            "methods on 'PrismaticJoint' can be written inline inside the struct declaration",
-            46,
-            11
           ]
         ]
       },
@@ -629,12 +384,6 @@
             "line exceeds max length of 120 columns (122); wrap the expression",
             51,
             121
-          ],
-          [
-            "prefer-inline-methods",
-            "methods on 'Ragdoll' can be written inline inside the struct declaration",
-            63,
-            11
           ]
         ]
       },
@@ -659,12 +408,6 @@
             "line exceeds max length of 120 columns (166); wrap the expression",
             27,
             121
-          ],
-          [
-            "prefer-inline-methods",
-            "methods on 'RayCast' can be written inline inside the struct declaration",
-            49,
-            11
           ]
         ]
       },
@@ -683,26 +426,13 @@
             "line exceeds max length of 120 columns (127); wrap the expression",
             59,
             121
-          ],
-          [
-            "prefer-inline-methods",
-            "methods on 'RevoluteJoint' can be written inline inside the struct declaration",
-            44,
-            11
           ]
         ]
       },
       "examples/box3d/sensor.mt": {
         "digest": "0adb733fe40b415baad3b05de9e114b1d2025a0fb23442e671f3bab4fa65f39d",
         "rc": 0,
-        "diags": [
-          [
-            "prefer-inline-methods",
-            "methods on 'Sensor' can be written inline inside the struct declaration",
-            44,
-            11
-          ]
-        ]
+        "diags": []
       },
       "examples/box3d/single_box.mt": {
         "digest": "3d5772fa6c62d5faad6197175366901981b0e47bc16f61623d472298b1fb1fdf",
@@ -713,12 +443,6 @@
             "line exceeds max length of 120 columns (123); wrap the expression",
             42,
             121
-          ],
-          [
-            "prefer-inline-methods",
-            "methods on 'SingleBox' can be written inline inside the struct declaration",
-            30,
-            11
           ]
         ]
       },
@@ -731,12 +455,6 @@
             "line exceeds max length of 120 columns (126); wrap the expression",
             46,
             121
-          ],
-          [
-            "prefer-inline-methods",
-            "methods on 'SphereStack' can be written inline inside the struct declaration",
-            36,
-            11
           ]
         ]
       },
@@ -749,17 +467,11 @@
             "line exceeds max length of 120 columns (128); wrap the expression",
             65,
             121
-          ],
-          [
-            "prefer-inline-methods",
-            "methods on 'SphericalJoint' can be written inline inside the struct declaration",
-            46,
-            11
           ]
         ]
       },
       "examples/comptime.mt": {
-        "digest": "cbc36718a7212c04edf4dd1ed0cece444b33b328d44df83c76f21b19a4869e6a",
+        "digest": "20eecee2f7aae5908f40b14b1008e7eb2cef6e674a4fdc236592b3db7aaa6055",
         "rc": 0,
         "diags": []
       },
@@ -815,30 +527,6 @@
             5
           ],
           [
-            "prefer-inline-methods",
-            "methods on 'Counter' can be written inline inside the struct declaration",
-            72,
-            11
-          ],
-          [
-            "prefer-inline-methods",
-            "methods on 'Doubler' can be written inline inside the struct declaration",
-            28,
-            11
-          ],
-          [
-            "prefer-inline-methods",
-            "methods on 'MeasurableCounter' can be written inline inside the struct declaration",
-            255,
-            11
-          ],
-          [
-            "prefer-inline-methods",
-            "methods on 'Summarizer' can be written inline inside the struct declaration",
-            39,
-            11
-          ],
-          [
             "redundant-cast",
             "implicit widening makes this cast redundant: float<-",
             257,
@@ -859,614 +547,590 @@
         ]
       },
       "examples/language_baseline.mt": {
-        "digest": "a69cefe925e4905a9a359056341436b8f5aeac417630f55b5a26642094163e24",
+        "digest": "443ecfc57b9e66c7d20cc3d4a59110c810e71bf9f00a4559bf732e2f69027678",
         "rc": 0,
         "diags": [
           [
             "constant-condition",
             "branch condition is always false",
-            435,
+            436,
             8
           ],
           [
             "constant-condition",
             "branch condition is always false",
-            1388,
+            1389,
             8
           ],
           [
             "constant-condition",
             "branch condition is always true",
-            475,
+            476,
             8
           ],
           [
             "constant-condition",
             "branch condition is always true",
-            477,
+            478,
             13
           ],
           [
             "noop-compound-assignment",
             "compound assignment with identity value has no effect",
-            554,
+            555,
             13
           ],
           [
             "noop-compound-assignment",
             "compound assignment with identity value has no effect",
-            564,
+            565,
             13
           ],
           [
             "noop-compound-assignment",
             "compound assignment with identity value has no effect",
-            582,
+            583,
             13
           ],
           [
             "noop-compound-assignment",
             "compound assignment with identity value has no effect",
-            593,
+            594,
             13
           ],
           [
             "noop-compound-assignment",
             "compound assignment with identity value has no effect",
-            602,
+            603,
             13
           ],
           [
             "noop-compound-assignment",
             "compound assignment with identity value has no effect",
-            630,
+            631,
             13
           ],
           [
             "noop-compound-assignment",
             "compound assignment with identity value has no effect",
-            632,
+            633,
             13
           ],
           [
             "noop-compound-assignment",
             "compound assignment with identity value has no effect",
-            634,
+            635,
             13
           ],
           [
             "noop-compound-assignment",
             "compound assignment with identity value has no effect",
-            698,
+            699,
             13
           ],
           [
             "noop-compound-assignment",
             "compound assignment with identity value has no effect",
-            700,
+            701,
             13
           ],
           [
             "noop-compound-assignment",
             "compound assignment with identity value has no effect",
-            702,
+            703,
             13
           ],
           [
             "noop-compound-assignment",
             "compound assignment with identity value has no effect",
-            711,
+            712,
             13
           ],
           [
             "noop-compound-assignment",
             "compound assignment with identity value has no effect",
-            713,
+            714,
             13
           ],
           [
             "noop-compound-assignment",
             "compound assignment with identity value has no effect",
-            806,
+            807,
             13
           ],
           [
             "noop-compound-assignment",
             "compound assignment with identity value has no effect",
-            813,
+            814,
             13
           ],
           [
             "noop-compound-assignment",
             "compound assignment with identity value has no effect",
-            822,
+            823,
             13
           ],
           [
             "noop-compound-assignment",
             "compound assignment with identity value has no effect",
-            830,
+            831,
             13
           ],
           [
             "noop-compound-assignment",
             "compound assignment with identity value has no effect",
-            1920,
+            1924,
             13
           ],
           [
             "noop-compound-assignment",
             "compound assignment with identity value has no effect",
-            1934,
+            1938,
             13
           ],
           [
             "noop-compound-assignment",
             "compound assignment with identity value has no effect",
-            1940,
+            1944,
             13
           ],
           [
             "prefer-conditional-expression",
             "every if branch assigns to 'result'; rewrite as `let result = if …` expression",
-            475,
+            476,
             5
           ],
           [
             "prefer-conditional-expression",
             "every match branch assigns to 'result'; rewrite as `let result = match …` expression",
-            544,
+            545,
             5
           ],
           [
             "prefer-conditional-expression",
             "every match branch assigns to 'result'; rewrite as `let result = match …` expression",
-            605,
+            606,
             5
           ],
           [
             "prefer-conditional-expression",
             "every match branch assigns to 'result'; rewrite as `let result = match …` expression",
-            1886,
+            1890,
             5
           ],
           [
             "prefer-conditional-expression",
             "every match branch assigns to 'str_result'; rewrite as `let str_result = match …` expression",
-            651,
+            652,
             5
           ],
           [
             "prefer-conditional-expression",
             "every match branch assigns to 'tier'; rewrite as `let tier = match …` expression",
-            615,
+            616,
             5
           ],
           [
             "prefer-inline-if",
             "if/else with single-statement branches can be written inline",
-            475,
+            476,
             5
-          ],
-          [
-            "prefer-inline-methods",
-            "methods on 'Circle' can be written inline inside the struct declaration",
-            1821,
-            11
-          ],
-          [
-            "prefer-inline-methods",
-            "methods on 'Doubler' can be written inline inside the struct declaration",
-            225,
-            11
-          ],
-          [
-            "prefer-inline-methods",
-            "methods on 'DoublerMap' can be written inline inside the struct declaration",
-            1840,
-            11
-          ],
-          [
-            "prefer-inline-methods",
-            "methods on 'NPC' can be written inline inside the struct declaration",
-            195,
-            11
-          ],
-          [
-            "prefer-inline-methods",
-            "methods on 'SimpleRange' can be written inline inside the struct declaration",
-            398,
-            11
-          ],
-          [
-            "prefer-inline-methods",
-            "methods on 'SimpleRangeIter' can be written inline inside the struct declaration",
-            402,
-            11
           ],
           [
             "prefer-let",
             "variable 'b' is never reassigned, prefer 'let'",
-            1626,
+            1630,
             9
           ],
           [
             "prefer-let",
             "variable 'ch' is never reassigned, prefer 'let'",
-            625,
+            626,
             9
           ],
           [
             "prefer-let",
             "variable 'd' is never reassigned, prefer 'let'",
-            1634,
+            1638,
             9
           ],
           [
             "prefer-let",
             "variable 'm' is never reassigned, prefer 'let'",
-            1846,
+            1850,
             9
           ],
           [
             "prefer-let",
             "variable 'm3b' is never reassigned, prefer 'let'",
-            1649,
+            1653,
             9
           ],
           [
             "prefer-let",
             "variable 'm4b' is never reassigned, prefer 'let'",
-            1642,
+            1646,
             9
           ],
           [
             "prefer-let",
             "variable 'mf' is never reassigned, prefer 'let'",
-            596,
+            597,
             9
           ],
           [
             "prefer-let",
             "variable 'mf2' is never reassigned, prefer 'let'",
-            693,
+            694,
             9
           ],
           [
             "prefer-let",
             "variable 'mf3' is never reassigned, prefer 'let'",
-            705,
+            706,
             9
           ],
           [
             "prefer-let",
             "variable 'p' is never reassigned, prefer 'let'",
-            1785,
+            1789,
             9
           ],
           [
             "prefer-let",
             "variable 'pa' is never reassigned, prefer 'let'",
-            518,
-            9
-          ],
-          [
-            "prefer-let",
-            "variable 'pb' is never reassigned, prefer 'let'",
             519,
             9
           ],
           [
             "prefer-let",
+            "variable 'pb' is never reassigned, prefer 'let'",
+            520,
+            9
+          ],
+          [
+            "prefer-let",
             "variable 'qb' is never reassigned, prefer 'let'",
-            1654,
+            1658,
             9
           ],
           [
             "prefer-let",
             "variable 's' is never reassigned, prefer 'let'",
-            1829,
+            1833,
             9
           ],
           [
             "prefer-let",
             "variable 'swapped' is never reassigned, prefer 'let'",
-            1866,
+            1870,
             9
           ],
           [
             "prefer-let",
             "variable 'v1' is never reassigned, prefer 'let'",
-            1864,
+            1868,
             9
           ],
           [
             "prefer-let",
             "variable 'v2' is never reassigned, prefer 'let'",
-            1865,
+            1869,
             9
           ],
           [
             "prefer-let",
             "variable 'values' is never reassigned, prefer 'let'",
-            439,
+            440,
             9
           ],
           [
             "prefer-let",
             "variable 'vec' is never reassigned, prefer 'let'",
-            1870,
+            1874,
             9
           ],
           [
             "prefer-or-pattern",
             "adjacent match arms have identical bodies; merge them with `|`",
-            631,
+            632,
             9
           ],
           [
             "prefer-or-pattern",
             "adjacent match arms have identical bodies; merge them with `|`",
-            699,
+            700,
             20
-          ],
-          [
-            "prefer-or-pattern",
-            "adjacent match arms have identical bodies; merge them with `|`",
-            1475,
-            17
           ],
           [
             "redundant-cast",
             "implicit widening makes this cast redundant: int<-",
-            424,
+            425,
             27
           ],
           [
             "redundant-return",
             "final bare return in void function is redundant",
-            326,
+            327,
             5
           ],
           [
             "redundant-type-annotation",
             "type annotation ': str' is redundant, inferred from initializer",
-            423,
+            424,
             9
           ],
           [
             "redundant-unsafe",
             "unsafe block contains no unsafe operations and can be removed",
-            1780,
+            1784,
             12
           ],
           [
             "self-comparison",
             "'mask_a' is compared to itself — always true",
-            907,
+            908,
             20
           ],
           [
             "self-comparison",
             "'s_idle' is compared to itself — always true",
-            894,
+            895,
             20
           ],
           [
             "unreachable-code",
             "unreachable code",
-            1306,
+            1307,
             5
           ],
           [
             "unused-local",
             "unused local 'and_val'",
-            863,
-            9
-          ],
-          [
-            "unused-local",
-            "unused local 'attr'",
-            286,
-            16
-          ],
-          [
-            "unused-local",
-            "unused local 'bound'",
-            751,
-            9
-          ],
-          [
-            "unused-local",
-            "unused local 'c'",
-            845,
-            9
-          ],
-          [
-            "unused-local",
-            "unused local 'd'",
-            846,
-            9
-          ],
-          [
-            "unused-local",
-            "unused local 'e'",
-            847,
-            9
-          ],
-          [
-            "unused-local",
-            "unused local 'f'",
-            849,
-            9
-          ],
-          [
-            "unused-local",
-            "unused local 'g'",
-            850,
-            9
-          ],
-          [
-            "unused-local",
-            "unused local 'ge'",
-            861,
-            9
-          ],
-          [
-            "unused-local",
-            "unused local 'gt'",
-            860,
-            9
-          ],
-          [
-            "unused-local",
-            "unused local 'h'",
-            851,
-            9
-          ],
-          [
-            "unused-local",
-            "unused local 'h_once'",
-            1221,
-            9
-          ],
-          [
-            "unused-local",
-            "unused local 'i'",
-            489,
-            9
-          ],
-          [
-            "unused-local",
-            "unused local 'i'",
-            852,
-            9
-          ],
-          [
-            "unused-local",
-            "unused local 'iden'",
-            577,
-            28
-          ],
-          [
-            "unused-local",
-            "unused local 'j'",
-            853,
-            9
-          ],
-          [
-            "unused-local",
-            "unused local 'k'",
-            854,
-            9
-          ],
-          [
-            "unused-local",
-            "unused local 'le'",
-            859,
-            9
-          ],
-          [
-            "unused-local",
-            "unused local 'member'",
-            1503,
-            16
-          ],
-          [
-            "unused-local",
-            "unused local 'ne'",
-            857,
-            9
-          ],
-          [
-            "unused-local",
-            "unused local 'not_val'",
-            865,
-            9
-          ],
-          [
-            "unused-local",
-            "unused local 'or_val'",
             864,
             9
           ],
           [
             "unused-local",
+            "unused local 'attr'",
+            287,
+            16
+          ],
+          [
+            "unused-local",
+            "unused local 'bound'",
+            752,
+            9
+          ],
+          [
+            "unused-local",
+            "unused local 'c'",
+            846,
+            9
+          ],
+          [
+            "unused-local",
+            "unused local 'd'",
+            847,
+            9
+          ],
+          [
+            "unused-local",
+            "unused local 'e'",
+            848,
+            9
+          ],
+          [
+            "unused-local",
+            "unused local 'f'",
+            850,
+            9
+          ],
+          [
+            "unused-local",
+            "unused local 'g'",
+            851,
+            9
+          ],
+          [
+            "unused-local",
+            "unused local 'ge'",
+            862,
+            9
+          ],
+          [
+            "unused-local",
+            "unused local 'gt'",
+            861,
+            9
+          ],
+          [
+            "unused-local",
+            "unused local 'h'",
+            852,
+            9
+          ],
+          [
+            "unused-local",
+            "unused local 'h_once'",
+            1222,
+            9
+          ],
+          [
+            "unused-local",
+            "unused local 'i'",
+            490,
+            9
+          ],
+          [
+            "unused-local",
+            "unused local 'i'",
+            853,
+            9
+          ],
+          [
+            "unused-local",
+            "unused local 'iden'",
+            578,
+            28
+          ],
+          [
+            "unused-local",
+            "unused local 'j'",
+            854,
+            9
+          ],
+          [
+            "unused-local",
+            "unused local 'k'",
+            855,
+            9
+          ],
+          [
+            "unused-local",
+            "unused local 'le'",
+            860,
+            9
+          ],
+          [
+            "unused-local",
+            "unused local 'member'",
+            1507,
+            16
+          ],
+          [
+            "unused-local",
+            "unused local 'ne'",
+            858,
+            9
+          ],
+          [
+            "unused-local",
+            "unused local 'not_val'",
+            866,
+            9
+          ],
+          [
+            "unused-local",
+            "unused local 'or_val'",
+            865,
+            9
+          ],
+          [
+            "unused-local",
             "unused local 'sp'",
-            1036,
+            1037,
             9
           ],
           [
             "unused-local",
             "unused local 'value'",
-            741,
+            742,
             9
           ],
           [
             "unused-param",
             "unused parameter 'buf'",
-            1760,
+            1764,
             25
           ],
           [
             "unused-param",
             "unused parameter 'debug'",
-            1802,
+            1806,
             42
           ],
           [
             "unused-param",
             "unused parameter 'error'",
-            816,
+            817,
             59
           ],
           [
             "unused-param",
             "unused parameter 'greeting'",
-            334,
+            335,
             27
           ],
           [
             "unused-param",
             "unused parameter 'host'",
-            1802,
+            1806,
             20
           ],
           [
             "unused-param",
             "unused parameter 'kind'",
-            339,
+            340,
             34
           ],
           [
             "unused-param",
             "unused parameter 'name'",
-            334,
+            335,
             16
           ],
           [
             "unused-param",
             "unused parameter 'port'",
-            1802,
+            1806,
             31
           ]
         ]
       },
       "examples/memory_stress_test.mt": {
-        "digest": "4f55584bc96a06a151e213f1665a869716b4b14c06e316197492f19e311ecef0",
+        "digest": "ff8a82375d8c45304814b6cfe8199a45c812caeabcf7c95decd86ee9f116cc5b",
         "rc": 0,
         "diags": [
           [
             "owning-release-double",
             "owning binding 'owned' may be released more than once",
-            336,
+            334,
             0
           ],
           [
-            "owning-release-leak",
-            "owning binding 'raw' of type 'own[int]' is never released",
-            441,
-            9
+            "redundant-cast",
+            "implicit own->ptr coercion makes this cast redundant: ptr<-",
+            277,
+            39
+          ],
+          [
+            "redundant-cast",
+            "implicit own->ptr coercion makes this cast redundant: ptr<-",
+            345,
+            37
+          ],
+          [
+            "redundant-cast",
+            "integer literal coercion makes this cast redundant: ubyte<-",
+            290,
+            14
+          ],
+          [
+            "redundant-cast",
+            "integer literal coercion makes this cast redundant: ubyte<-",
+            291,
+            14
           ],
           [
             "redundant-cast",
@@ -1475,45 +1139,27 @@
             14
           ],
           [
-            "redundant-cast",
-            "integer literal coercion makes this cast redundant: ubyte<-",
-            293,
-            14
-          ],
-          [
-            "redundant-cast",
-            "integer literal coercion makes this cast redundant: ubyte<-",
-            294,
-            14
+            "redundant-unsafe",
+            "unsafe block contains no unsafe operations and can be removed",
+            349,
+            5
           ],
           [
             "redundant-unsafe",
             "unsafe block contains no unsafe operations and can be removed",
-            353,
+            389,
             5
           ],
           [
             "redundant-unsafe",
             "unsafe block contains no unsafe operations and can be removed",
             396,
-            5
-          ],
-          [
-            "redundant-unsafe",
-            "unsafe block contains no unsafe operations and can be removed",
-            406,
             9
           ],
           [
             "redundant-unsafe",
             "unsafe block contains no unsafe operations and can be removed",
-            442,
-            5
-          ],
-          [
-            "redundant-unsafe",
-            "unsafe block contains no unsafe operations and can be removed",
-            455,
+            444,
             5
           ]
         ]
@@ -1578,7 +1224,7 @@
         ]
       },
       "examples/option_and_result_surface.mt": {
-        "digest": "e727bf2c6cc48b2ecfa53b3f7b532c67d3ed12a25feec5ca06e4c979b2c5c93c",
+        "digest": "f4bfaf4500a6159ff02fa922919590adb28837ff6221b67b189f7b2abae459a4",
         "rc": 0,
         "diags": [
           [
@@ -3657,19 +3303,19 @@
         ]
       },
       "examples/raylib/text/unicode_ranges.mt": {
-        "digest": "2cc1ed4708d6c44116879ed701d82ade59b6d1ace474a38bb2559aff9b78afa8",
+        "digest": "6120a046edb5885b1eb7885a9d474340aa251a56d0a70ee4f8648f5002e54a42",
         "rc": 0,
         "diags": [
           [
             "redundant-unsafe",
             "unsafe block contains no unsafe operations and can be removed",
-            24,
+            23,
             9
           ],
           [
             "redundant-unsafe",
             "unsafe block contains no unsafe operations and can be removed",
-            29,
+            28,
             5
           ]
         ]
@@ -3979,229 +3625,253 @@
         "diags": []
       },
       "examples/reflection_advanced.mt": {
-        "digest": "b8e36eaff9f22856408f6f6b78136522fe9a061969535649be03bb1a6a1d1822",
+        "digest": "6a25429aaf51bad175195fadf2088d71cfb8fdf6aa12e7ff7cab98f771d923bc",
         "rc": 0,
         "diags": [
           [
+            "constant-condition",
+            "branch condition is always false",
+            71,
+            8
+          ],
+          [
+            "constant-condition",
+            "branch condition is always true",
+            61,
+            8
+          ],
+          [
+            "constant-condition",
+            "branch condition is always true",
+            84,
+            8
+          ],
+          [
+            "constant-condition",
+            "branch condition is always true",
+            97,
+            8
+          ],
+          [
+            "constant-condition",
+            "branch condition is always true",
+            107,
+            8
+          ],
+          [
             "dead-assignment",
             "value assigned to 'code' is never read",
-            525,
+            546,
             5
           ],
           [
             "loop-single-iteration",
             "loop body always exits on the first iteration - consider iterating directly without a loop",
-            179,
+            190,
             16
           ],
           [
             "loop-single-iteration",
             "loop body always exits on the first iteration - consider iterating directly without a loop",
-            383,
+            397,
             16
           ],
           [
             "owning-release-leak",
             "owning binding 'empty' of type 'Bytes' is never released",
-            283,
-            9
-          ],
-          [
-            "prefer-inline-methods",
-            "methods on 'TaggedStruct' can be written inline inside the struct declaration",
-            344,
-            11
-          ],
-          [
-            "prefer-let",
-            "variable 'a' is never reassigned, prefer 'let'",
-            216,
+            294,
             9
           ],
           [
             "prefer-let",
             "variable 'a' is never reassigned, prefer 'let'",
-            466,
+            227,
+            9
+          ],
+          [
+            "prefer-let",
+            "variable 'a' is never reassigned, prefer 'let'",
+            487,
             9
           ],
           [
             "prefer-let",
             "variable 'b' is never reassigned, prefer 'let'",
-            217,
+            228,
             9
           ],
           [
             "prefer-let",
             "variable 'b' is never reassigned, prefer 'let'",
-            467,
+            488,
             9
           ],
           [
             "prefer-let",
             "variable 'c' is never reassigned, prefer 'let'",
-            218,
-            9
-          ],
-          [
-            "prefer-let",
-            "variable 'c' is never reassigned, prefer 'let'",
-            468,
-            9
-          ],
-          [
-            "prefer-let",
-            "variable 'data_ptr' is never reassigned, prefer 'let'",
-            193,
-            13
-          ],
-          [
-            "prefer-let",
-            "variable 'e' is never reassigned, prefer 'let'",
-            368,
-            9
-          ],
-          [
-            "prefer-let",
-            "variable 'empty' is never reassigned, prefer 'let'",
-            283,
-            9
-          ],
-          [
-            "prefer-let",
-            "variable 'pa' is never reassigned, prefer 'let'",
-            205,
-            13
-          ],
-          [
-            "prefer-let",
-            "variable 'pa' is never reassigned, prefer 'let'",
             229,
             9
           ],
           [
             "prefer-let",
+            "variable 'c' is never reassigned, prefer 'let'",
+            489,
+            9
+          ],
+          [
+            "prefer-let",
+            "variable 'data_ptr' is never reassigned, prefer 'let'",
+            204,
+            13
+          ],
+          [
+            "prefer-let",
+            "variable 'e' is never reassigned, prefer 'let'",
+            382,
+            9
+          ],
+          [
+            "prefer-let",
+            "variable 'empty' is never reassigned, prefer 'let'",
+            294,
+            9
+          ],
+          [
+            "prefer-let",
+            "variable 'pa' is never reassigned, prefer 'let'",
+            216,
+            13
+          ],
+          [
+            "prefer-let",
+            "variable 'pa' is never reassigned, prefer 'let'",
+            240,
+            9
+          ],
+          [
+            "prefer-let",
             "variable 'pb' is never reassigned, prefer 'let'",
-            206,
+            217,
             13
           ],
           [
             "prefer-let",
             "variable 'pb' is never reassigned, prefer 'let'",
-            230,
+            241,
             9
           ],
           [
             "prefer-let",
             "variable 'prime' is never reassigned, prefer 'let'",
-            189,
+            200,
             9
           ],
           [
             "prefer-let",
             "variable 'r' is never reassigned, prefer 'let'",
-            273,
+            284,
             9
           ],
           [
             "unused-local",
             "unused local 'a'",
-            306,
+            317,
             16
           ],
           [
             "unused-local",
             "unused local 'b'",
-            307,
+            318,
             20
           ],
           [
             "unused-local",
             "unused local 'field'",
-            173,
+            184,
             16
           ],
           [
             "unused-local",
             "unused local 'first'",
-            325,
+            336,
             9
           ],
           [
             "unused-local",
             "unused local 'nf'",
-            538,
+            559,
             9
           ],
           [
             "unused-local",
             "unused local 'nm'",
-            539,
+            560,
             9
           ],
           [
             "unused-local",
             "unused local 'o'",
-            163,
+            174,
             13
           ],
           [
             "unused-local",
             "unused local 'o'",
-            377,
+            391,
             13
           ],
           [
             "unused-local",
             "unused local 'o2'",
-            147,
+            158,
             9
           ],
           [
             "unused-local",
             "unused local 'p'",
-            247,
+            258,
             27
           ],
           [
             "unused-local",
             "unused local 'p'",
-            263,
+            274,
             27
           ],
           [
             "unused-local",
             "unused local 'p'",
-            278,
+            289,
             27
           ],
           [
             "unused-local",
             "unused local 'ptr'",
-            369,
+            383,
             9
           ],
           [
             "unused-local",
             "unused local 's'",
-            131,
+            142,
             9
           ],
           [
             "unused-local",
             "unused local 's'",
-            352,
+            363,
             13
           ],
           [
             "unused-local",
             "unused local 'v'",
-            374,
+            388,
             9
           ],
           [
             "unused-param",
             "unused parameter 'value'",
-            349,
+            360,
             55
           ]
         ]
@@ -4467,85 +4137,79 @@
         ]
       },
       "std/asset_pack.mt": {
-        "digest": "7ce18243b6edab4d52984434abddcfd31a92157b71a124e38f4cffb117e06024",
+        "digest": "c8e38e450631e8af1cd79630b65bd723e760c9e8d43e1ea0fb48dc6724c25312",
         "rc": 0,
         "diags": [
           [
             "line-too-long",
             "line exceeds max length of 120 columns (133); wrap the expression",
-            428,
+            522,
             121
           ],
           [
-            "prefer-inline-methods",
-            "methods on 'Reader' can be written inline inside the struct declaration",
-            99,
+            "owning-release-leak",
+            "owning binding 'entries' of type 'Vec' is never released",
+            243,
+            9
+          ],
+          [
+            "prefer-let",
+            "variable 'path_copy' is never reassigned, prefer 'let'",
+            292,
+            21
+          ],
+          [
+            "prefer-try",
+            "this Result match only propagates the failure branch; consider `expr?`",
+            201,
             11
           ],
           [
             "prefer-try",
             "this Result match only propagates the failure branch; consider `expr?`",
-            122,
-            19
-          ],
-          [
-            "prefer-try",
-            "this Result match only propagates the failure branch; consider `expr?`",
-            128,
-            27
-          ],
-          [
-            "prefer-try",
-            "this Result match only propagates the failure branch; consider `expr?`",
-            171,
+            209,
             11
           ],
           [
             "prefer-try",
             "this Result match only propagates the failure branch; consider `expr?`",
-            179,
-            11
-          ],
-          [
-            "prefer-try",
-            "this Result match only propagates the failure branch; consider `expr?`",
-            187,
+            217,
             11
           ],
           [
             "redundant-cast",
             "cast to same type is redundant: ptr_uint<-",
-            373,
+            467,
             33
           ],
           [
             "redundant-cast",
             "cast to same type is redundant: ptr_uint<-",
-            374,
+            468,
             33
           ],
           [
             "redundant-cast",
             "cast to same type is redundant: ptr_uint<-",
-            384,
+            478,
             37
           ],
           [
             "redundant-cast",
             "cast to same type is redundant: ptr_uint<-",
-            385,
+            479,
             37
           ],
           [
             "redundant-cast",
             "cast to same type is redundant: ptr_uint<-",
-            386,
+            480,
             37
           ],
           [
             "trailing-list-comma",
             "trailing comma in call argument list is redundant",
-            492,
+            586,
             48
           ]
         ]
@@ -4563,14 +4227,7 @@
       "std/async/mailbox.mt": {
         "digest": "70d7e1f721307a2dfbc6bcf249da6dc1438ec16e502fe573153adf8402e180fe",
         "rc": 0,
-        "diags": [
-          [
-            "prefer-inline-methods",
-            "methods on 'Error' can be written inline inside the struct declaration",
-            115,
-            11
-          ]
-        ]
+        "diags": []
       },
       "std/async/runtime.mt": {
         "digest": "75c31acc51cdc6be2a9beb83368b3e7876dff69792a4e5b532747ecfa2f6cd17",
@@ -4578,16 +4235,9 @@
         "diags": []
       },
       "std/base64.mt": {
-        "digest": "f92991756b5c978025ed3e752f0f28b565607bc561b2464c790d47575625841b",
+        "digest": "fd88cc3f166905e4ed2c0d2c051f4f567485b9d5c35718643ac2013b6a445913",
         "rc": 0,
-        "diags": [
-          [
-            "prefer-inline-methods",
-            "methods on 'Error' can be written inline inside the struct declaration",
-            180,
-            11
-          ]
-        ]
+        "diags": []
       },
       "std/behavior_tree.mt": {
         "digest": "3e17305865959549434c4df054b1ff8297c29a57a828b846025302ce0161f0ee",
@@ -4595,26 +4245,14 @@
         "diags": []
       },
       "std/binary.mt": {
-        "digest": "5453b6a85104720180453563c2a01f0f5025684537d00314d5be764622ef7baa",
+        "digest": "be573623e381b8d97f5b2589fa7db4d330b5b015c2061d1a057f3315ba9f7896",
         "rc": 0,
         "diags": [
           [
-            "prefer-inline-methods",
-            "methods on 'Error' can be written inline inside the struct declaration",
-            30,
-            11
-          ],
-          [
-            "prefer-inline-methods",
-            "methods on 'Reader' can be written inline inside the struct declaration",
-            167,
-            11
-          ],
-          [
-            "prefer-inline-methods",
-            "methods on 'Writer' can be written inline inside the struct declaration",
-            35,
-            11
+            "redundant-cast",
+            "parentheses around cast expression are redundant: ptr_uint<-",
+            279,
+            22
           ]
         ]
       },
@@ -4626,14 +4264,7 @@
       "std/bitset.mt": {
         "digest": "b1f0d6ef8adde27f0947591f832660b90942e0b8fb7b318ea5612cad8f84bd68",
         "rc": 0,
-        "diags": [
-          [
-            "prefer-inline-methods",
-            "methods on 'Bitset' can be written inline inside the struct declaration",
-            49,
-            11
-          ]
-        ]
+        "diags": []
       },
       "std/blackboard.mt": {
         "digest": "4c4dfcfb31d948db9dd7a82595c31516d64f8ab7e4d59af354119068eb101b35",
@@ -4658,14 +4289,7 @@
       "std/bytes.mt": {
         "digest": "baf9fbcad5c5c7fd62c4128f6225617af605715faaa58f3478e4fc5c7d51cd42",
         "rc": 0,
-        "diags": [
-          [
-            "prefer-inline-methods",
-            "methods on 'Bytes' can be written inline inside the struct declaration",
-            9,
-            11
-          ]
-        ]
+        "diags": []
       },
       "std/c/box2d.mt": {
         "digest": "9218fb45c3f5e083826e930f8857481ed72949795a3244319dea6e4190f3029d",
@@ -4966,6 +4590,11 @@
         "rc": 0,
         "diags": []
       },
+      "std/c/heap.mt": {
+        "digest": "2b480f634e8eac14f96950edf9a8696c309dfdbead620626e1e8e6dfa12e4a9d",
+        "rc": 0,
+        "diags": []
+      },
       "std/c/libc.mt": {
         "digest": "2f58243d498260273afb7aee6dfff8a8807ffe9f71142642bc6bf4bd708d501c",
         "rc": 0,
@@ -5122,6 +4751,11 @@
       },
       "std/c/pcre2.mt": {
         "digest": "ff4a50c8b3143eb6f7078cebb6d3700082d720d739b49fa2d6e248aeb773d883",
+        "rc": 0,
+        "diags": []
+      },
+      "std/c/posix.mt": {
+        "digest": "565f5a6ac0a169c8a62ae8d5706c0031ebe8b3ca15e27dd5fc6225f8f4dfceae",
         "rc": 0,
         "diags": []
       },
@@ -5294,27 +4928,9 @@
         "diags": []
       },
       "std/cli.mt": {
-        "digest": "3b835f7833e10abe0e8e2f357948638f8d334f88203ddf24f97dd70fdcbfa6f2",
+        "digest": "5ddcd107d60c9dd6727d1744417d3d0793a12cd45fff28dd2d3e6346eaeca446",
         "rc": 0,
         "diags": [
-          [
-            "prefer-inline-methods",
-            "methods on 'Error' can be written inline inside the struct declaration",
-            747,
-            11
-          ],
-          [
-            "prefer-inline-methods",
-            "methods on 'Match' can be written inline inside the struct declaration",
-            671,
-            11
-          ],
-          [
-            "prefer-inline-methods",
-            "methods on 'OptionMatch' can be written inline inside the struct declaration",
-            665,
-            11
-          ],
           [
             "redundant-cast",
             "cast to same type is redundant: ptr<-",
@@ -5337,25 +4953,12 @@
       "std/color.mt": {
         "digest": "c3c13a87144c211b1c0b9c46788f4593b97c405e2c66e2d38fef47165fe88960",
         "rc": 0,
-        "diags": [
-          [
-            "prefer-inline-methods",
-            "methods on 'Color' can be written inline inside the struct declaration",
-            61,
-            11
-          ]
-        ]
+        "diags": []
       },
       "std/cookie.mt": {
-        "digest": "e3a73b5a068ef3bd10d7e0fca4674a46cf5a90fdfc9af73126c2c37644693d8b",
+        "digest": "2bf1ef4a717b80ece4e689e83a0c5d60ffa3373f478b5a102513bb911b4e7b04",
         "rc": 0,
         "diags": [
-          [
-            "prefer-inline-methods",
-            "methods on 'Cookie' can be written inline inside the struct declaration",
-            174,
-            11
-          ],
           [
             "prefer-try",
             "this Option match only propagates the failure branch; consider `expr?`",
@@ -5370,16 +4973,9 @@
         "diags": []
       },
       "std/crypto.mt": {
-        "digest": "317785f6d8eb6644a75ab3208db127053d9a6a4a21caeab95bca88742c2298a8",
+        "digest": "382d67282f8aebb1e0d3502a9967ecd1b309c329afefdd96e0c1e694ec28f76e",
         "rc": 0,
-        "diags": [
-          [
-            "prefer-inline-methods",
-            "methods on 'Error' can be written inline inside the struct declaration",
-            72,
-            11
-          ]
-        ]
+        "diags": []
       },
       "std/cstring.mt": {
         "digest": "94b4eaa80077ebf2c3959762f5a05c8fabc918552b348976eb8f36b2726a51d4",
@@ -5399,23 +4995,10 @@
       "std/curl/runtime.mt": {
         "digest": "fb213b8c9f3cc036810c3e6640334ab67ff283a820948d996135e387beffc97b",
         "rc": 0,
-        "diags": [
-          [
-            "prefer-inline-methods",
-            "methods on 'HttpError' can be written inline inside the struct declaration",
-            33,
-            11
-          ],
-          [
-            "prefer-inline-methods",
-            "methods on 'HttpResponse' can be written inline inside the struct declaration",
-            38,
-            11
-          ]
-        ]
+        "diags": []
       },
       "std/deque.mt": {
-        "digest": "de6fc7d724f7559dd496409716188b4ce24004ed775781a186e6fd0265a1e9e1",
+        "digest": "ad54942d7ca0a13b062f824ccf05292032d7ed2ed3c9ded13471f9a39fb1b22b",
         "rc": 0,
         "diags": []
       },
@@ -5445,33 +5028,14 @@
         "diags": []
       },
       "std/fmt.mt": {
-        "digest": "836c23acf10d33c31fee26954de8b3abd14c07de5ba5384aac4cdefd66b0cacc",
+        "digest": "2bd5d2aeca66673569dff050e94e938e0936fdb82a642b7c82cf9185bbc1ac42",
         "rc": 0,
         "diags": []
       },
       "std/fs.linux.mt": {
         "digest": "0ee0560ad1b97dbbc738c059c46ed43f0ea3b2b004e1265bba9f4d44a8fd98e9",
         "rc": 0,
-        "diags": [
-          [
-            "prefer-inline-methods",
-            "methods on 'Entries' can be written inline inside the struct declaration",
-            114,
-            11
-          ],
-          [
-            "prefer-inline-methods",
-            "methods on 'Error' can be written inline inside the struct declaration",
-            109,
-            11
-          ],
-          [
-            "prefer-inline-methods",
-            "methods on 'Metadata' can be written inline inside the struct declaration",
-            146,
-            11
-          ]
-        ]
+        "diags": []
       },
       "std/fs.windows.mt": {
         "digest": "8e099b77e0137089c4b172823c279f82b9304c182daf047b9baa322c7db7cb73",
@@ -5499,34 +5063,14 @@
         "diags": []
       },
       "std/graph.mt": {
-        "digest": "404b945745656e2aa881ac255cba50403a4a5992af87ca660eec1cbfac096b08",
+        "digest": "626abeb8017ea38e14ee7550a40e5b87aa4fa3baa0f36fc8ab1040e2e67b9434",
         "rc": 0,
-        "diags": [
-          [
-            "prefer-inline-methods",
-            "methods on 'HeapEntry' can be written inline inside the struct declaration",
-            31,
-            11
-          ],
-          [
-            "prefer-inline-methods",
-            "methods on 'ShortestPaths' can be written inline inside the struct declaration",
-            706,
-            11
-          ]
-        ]
+        "diags": []
       },
       "std/gzip.mt": {
         "digest": "dc1877798aa5f452b226fbaea5878cf2b24c0f49bab9fc13b669e02c229d1a67",
         "rc": 0,
-        "diags": [
-          [
-            "prefer-inline-methods",
-            "methods on 'Error' can be written inline inside the struct declaration",
-            45,
-            11
-          ]
-        ]
+        "diags": []
       },
       "std/hash.mt": {
         "digest": "c18cc08a528e5106d09a4346ee8d465d83ef17b40a88272a2ff3c0e44de7481e",
@@ -5542,36 +5086,6 @@
         "digest": "e5f2b5fa82b834b9ce403f5aa344d89813399fc7d2b9ca9821dc5519e6a0ead3",
         "rc": 0,
         "diags": [
-          [
-            "prefer-inline-methods",
-            "methods on 'Error' can be written inline inside the struct declaration",
-            1092,
-            11
-          ],
-          [
-            "prefer-inline-methods",
-            "methods on 'Header' can be written inline inside the struct declaration",
-            1097,
-            11
-          ],
-          [
-            "prefer-inline-methods",
-            "methods on 'ParsedUrl' can be written inline inside the struct declaration",
-            1139,
-            11
-          ],
-          [
-            "prefer-inline-methods",
-            "methods on 'Response' can be written inline inside the struct declaration",
-            1103,
-            11
-          ],
-          [
-            "prefer-inline-methods",
-            "methods on 'ResponseHead' can be written inline inside the struct declaration",
-            1146,
-            11
-          ],
           [
             "prefer-try",
             "this Result match only propagates the failure branch; consider `expr?`",
@@ -5605,7 +5119,7 @@
         ]
       },
       "std/http/server.mt": {
-        "digest": "67af8483e2464e53f0c71d866c1370894ce1b8847c06fbdb372d4cbc15e45c7a",
+        "digest": "22d01e20fe01330756f31592fda5dc31e4125b2126dc537df0a7044a046fc0e1",
         "rc": 0,
         "diags": [
           [
@@ -5619,50 +5133,18 @@
             "line exceeds max length of 120 columns (171)",
             542,
             121
-          ],
-          [
-            "prefer-inline-methods",
-            "methods on 'HttpHeader' can be written inline inside the struct declaration",
-            378,
-            11
-          ],
-          [
-            "prefer-inline-methods",
-            "methods on 'Request' can be written inline inside the struct declaration",
-            357,
-            11
-          ],
-          [
-            "prefer-inline-methods",
-            "methods on 'Response' can be written inline inside the struct declaration",
-            384,
-            11
           ]
         ]
       },
       "std/input.mt": {
         "digest": "e8748b7a9bfdae34e179f42ab7672feeb1a11e8abcfa79c8807801077980eaf8",
         "rc": 0,
-        "diags": [
-          [
-            "prefer-inline-methods",
-            "methods on 'InputMap' can be written inline inside the struct declaration",
-            41,
-            11
-          ]
-        ]
+        "diags": []
       },
       "std/intern.mt": {
         "digest": "b66215c3521413d9548b51e22f3361324e59c9b3c940a7bc5922327b28b39872",
         "rc": 0,
-        "diags": [
-          [
-            "prefer-inline-methods",
-            "methods on 'Interner' can be written inline inside the struct declaration",
-            26,
-            11
-          ]
-        ]
+        "diags": []
       },
       "std/iter.mt": {
         "digest": "b7fbbdcb76271dbd8b25e19e5946d88a0b8740c5e97d35fa881a8fa6c4a74684",
@@ -5672,65 +5154,15 @@
       "std/jobs.mt": {
         "digest": "150d25d1c14a2a82c579362b1ae1b0dec3934b921421f46e7c90e72911def0f3",
         "rc": 0,
-        "diags": [
-          [
-            "prefer-inline-methods",
-            "methods on 'Error' can be written inline inside the struct declaration",
-            196,
-            11
-          ],
-          [
-            "prefer-inline-methods",
-            "methods on 'Pool' can be written inline inside the struct declaration",
-            214,
-            11
-          ],
-          [
-            "prefer-inline-methods",
-            "methods on 'WorkItem' can be written inline inside the struct declaration",
-            201,
-            11
-          ]
-        ]
+        "diags": []
       },
       "std/json.mt": {
-        "digest": "f62d508197047a6933d6bb36699a29e4930056aa3bc4aca14b8e94091645fbb8",
+        "digest": "52fb4b5435bfcc33b34b8b4ab74e433b43cfe9407dc050cd71bc0f261c96939a",
         "rc": 0,
-        "diags": [
-          [
-            "prefer-inline-methods",
-            "methods on 'Array' can be written inline inside the struct declaration",
-            544,
-            11
-          ],
-          [
-            "prefer-inline-methods",
-            "methods on 'Entry' can be written inline inside the struct declaration",
-            440,
-            11
-          ],
-          [
-            "prefer-inline-methods",
-            "methods on 'Error' can be written inline inside the struct declaration",
-            410,
-            11
-          ],
-          [
-            "prefer-inline-methods",
-            "methods on 'Object' can be written inline inside the struct declaration",
-            446,
-            11
-          ],
-          [
-            "prefer-inline-methods",
-            "methods on 'Value' can be written inline inside the struct declaration",
-            415,
-            11
-          ]
-        ]
+        "diags": []
       },
       "std/libc.mt": {
-        "digest": "b5539b79609fb003430d0508f877731a4165e0d6aa4f354c6f3bf018384c0a9a",
+        "digest": "69e24037b6b033df7fd0354f3b838b9c72ff1ab4702fea6a3619d76db7e5e1d7",
         "rc": 0,
         "diags": []
       },
@@ -5745,7 +5177,7 @@
         "diags": []
       },
       "std/linked_map.mt": {
-        "digest": "f08bab37e90a0972407a975c1ea26061844ec5e490bf46cc909a131266cc86aa",
+        "digest": "6756d3d3cbf57b2c78d0999bc32f31945e53a2f127aff57f9df483ba024acdc6",
         "rc": 0,
         "diags": []
       },
@@ -5770,7 +5202,7 @@
         "diags": []
       },
       "std/map.mt": {
-        "digest": "12bbb4fe5c6d901183e8b4a00567de571aedd5eb66bdcc4642dc4d784f9670c2",
+        "digest": "d15e9a7555b3170239b21f4a48aafdc5872a5127ce9456dbf0ce5e1aed049651",
         "rc": 0,
         "diags": []
       },
@@ -5782,14 +5214,7 @@
       "std/mem/arena.mt": {
         "digest": "fc042f62ba386dae32198fae2977a33fe74bab30dff93cb7184746bac008f9bb",
         "rc": 0,
-        "diags": [
-          [
-            "prefer-inline-methods",
-            "methods on 'Arena' can be written inline inside the struct declaration",
-            48,
-            11
-          ]
-        ]
+        "diags": []
       },
       "std/mem/endian.mt": {
         "digest": "a77bf0016ce0beffb06e1fd03fad3a69e2c31ae764e85e9f7620bf407aac9170",
@@ -5797,32 +5222,50 @@
         "diags": []
       },
       "std/mem/heap.mt": {
-        "digest": "c2e5df944f177046800616ebc24525bfa9416e461056124d6623ea2bf1c7be3b",
+        "digest": "a1394e7c15f3f351252d3480f1f001972381d86547133e70cbf5ce805106a526",
         "rc": 0,
         "diags": [
           [
             "line-too-long",
-            "line exceeds max length of 120 columns (128); wrap the expression",
-            235,
+            "line exceeds max length of 120 columns (126)",
+            505,
             121
           ],
           [
-            "prefer-inline-methods",
-            "methods on 'Region' can be written inline inside the struct declaration",
-            82,
-            11
+            "line-too-long",
+            "line exceeds max length of 120 columns (128); wrap the expression",
+            359,
+            121
+          ],
+          [
+            "prefer-inline-if",
+            "if/else with single-statement branches can be written inline",
+            135,
+            9
+          ],
+          [
+            "prefer-let-else",
+            "nullable guard for 'head_raw' can use let ... else",
+            153,
+            8
+          ],
+          [
+            "prefer-let-else",
+            "nullable guard for 'raw' can use let ... else",
+            105,
+            8
           ]
         ]
       },
       "std/mem/pool.mt": {
-        "digest": "fb547a758feec9b95b9b80bc8ee1fe5874952aa4577b0690d50bf6951067f23f",
+        "digest": "db4437702cac0dd3152da894d33a907cca1d8e4eb70a65b5b19461987c4780f8",
         "rc": 0,
         "diags": [
           [
-            "prefer-inline-methods",
-            "methods on 'Pool' can be written inline inside the struct declaration",
-            80,
-            11
+            "redundant-unsafe",
+            "unsafe block contains no unsafe operations and can be removed",
+            66,
+            5
           ]
         ]
       },
@@ -5834,26 +5277,12 @@
       "std/mem/stack.mt": {
         "digest": "6211e83e4ce12e688da57842162b8068684a44d6edc87ac649bab47cb5d054d5",
         "rc": 0,
-        "diags": [
-          [
-            "prefer-inline-methods",
-            "methods on 'Stack' can be written inline inside the struct declaration",
-            21,
-            11
-          ]
-        ]
+        "diags": []
       },
       "std/mem/tracking.mt": {
         "digest": "4ac11cfe0e0d6b959c5cf83d8158134c170303f5d8687e3a6d440132492b682d",
         "rc": 0,
-        "diags": [
-          [
-            "prefer-inline-methods",
-            "methods on 'Tracker' can be written inline inside the struct declaration",
-            22,
-            11
-          ]
-        ]
+        "diags": []
       },
       "std/miniaudio.mt": {
         "digest": "865014ba8e2a198fed30cea97ff1548a2f5dce03f35510bde93adfc59070e1d4",
@@ -5866,147 +5295,73 @@
         "diags": []
       },
       "std/net.mt": {
-        "digest": "9345f61c6b30781a792fb88945ad1e356beeb871b6836a1bfdb390ef3d94748d",
+        "digest": "8a0ada3ac15b98675166f72031343693712e97cf3d34d9a0cbb24379171e735e",
         "rc": 0,
         "diags": [
           [
-            "prefer-inline-methods",
-            "methods on 'Error' can be written inline inside the struct declaration",
-            2667,
-            11
-          ],
-          [
-            "prefer-inline-methods",
-            "methods on 'SocketAddress' can be written inline inside the struct declaration",
-            2672,
-            11
-          ],
-          [
-            "prefer-inline-methods",
-            "methods on 'TcpListener' can be written inline inside the struct declaration",
-            2778,
-            11
-          ],
-          [
-            "prefer-inline-methods",
-            "methods on 'TcpStream' can be written inline inside the struct declaration",
-            2741,
-            11
-          ],
-          [
-            "prefer-inline-methods",
-            "methods on 'UdpDatagram' can be written inline inside the struct declaration",
-            2735,
-            11
-          ],
-          [
-            "prefer-inline-methods",
-            "methods on 'UdpSocket' can be written inline inside the struct declaration",
-            2808,
-            11
-          ],
-          [
             "prefer-try",
             "this Result match only propagates the failure branch; consider `expr?`",
-            2298,
+            2297,
             11
+          ],
+          [
+            "redundant-cast",
+            "implicit own->ptr coercion makes this cast redundant: ptr<-",
+            1235,
+            34
+          ],
+          [
+            "redundant-cast",
+            "implicit own->ptr coercion makes this cast redundant: ptr<-",
+            1269,
+            30
+          ],
+          [
+            "redundant-cast",
+            "implicit own->ptr coercion makes this cast redundant: ptr<-",
+            1959,
+            34
+          ],
+          [
+            "redundant-cast",
+            "implicit own->ptr coercion makes this cast redundant: ptr<-",
+            1981,
+            34
+          ],
+          [
+            "redundant-cast",
+            "implicit own->ptr coercion makes this cast redundant: ptr<-",
+            2011,
+            34
           ]
         ]
       },
       "std/net/channel.mt": {
-        "digest": "da8c88b51887cfd1d3e7a27f2c63b43aaa6462389ab9c8114f04294394c73696",
+        "digest": "cfc540ea9d769cc8f08a4dfa074595e505289c12d8913f968eeedf4a1a5839f4",
         "rc": 0,
-        "diags": [
-          [
-            "prefer-inline-methods",
-            "methods on 'Channel' can be written inline inside the struct declaration",
-            419,
-            11
-          ],
-          [
-            "prefer-inline-methods",
-            "methods on 'Config' can be written inline inside the struct declaration",
-            399,
-            11
-          ],
-          [
-            "prefer-inline-methods",
-            "methods on 'Host' can be written inline inside the struct declaration",
-            533,
-            11
-          ],
-          [
-            "prefer-inline-methods",
-            "methods on 'HostMessage' can be written inline inside the struct declaration",
-            413,
-            11
-          ],
-          [
-            "prefer-inline-methods",
-            "methods on 'Message' can be written inline inside the struct declaration",
-            408,
-            11
-          ]
-        ]
+        "diags": []
       },
       "std/net/clock.mt": {
-        "digest": "e0c0423f11712c3912255bbb380a89ecd2ca4d637cc528752c6440df2f0ee203",
+        "digest": "ef182a65af45f5c9bcf77f9bd12ffeddb0fff3f1836783577fb19d05ba8cf61f",
         "rc": 0,
         "diags": [
           [
-            "prefer-inline-methods",
-            "methods on 'Error' can be written inline inside the struct declaration",
-            39,
-            11
-          ],
-          [
-            "prefer-inline-methods",
-            "methods on 'TickClock' can be written inline inside the struct declaration",
-            212,
-            11
+            "line-too-long",
+            "line exceeds max length of 120 columns (125); wrap the expression",
+            94,
+            121
           ]
         ]
       },
       "std/net/discovery.mt": {
-        "digest": "371ed730224c012d4d0d45611d1d8662261818ddcebbff2ceace9b5f2d2ce4c9",
+        "digest": "47a470e1766970ba5b07218ad2a55e687cb00739f7c806e5e3c859f7d5e3da10",
         "rc": 0,
-        "diags": [
-          [
-            "prefer-inline-methods",
-            "methods on 'ServerInfo' can be written inline inside the struct declaration",
-            24,
-            11
-          ]
-        ]
+        "diags": []
       },
       "std/net/lobby.mt": {
         "digest": "ba2ae1ff704818282932e5858d37e41783ddff505ca0907d6a9ec733362f6b49",
         "rc": 0,
         "diags": [
-          [
-            "prefer-inline-methods",
-            "methods on 'LobbyClient' can be written inline inside the struct declaration",
-            126,
-            11
-          ],
-          [
-            "prefer-inline-methods",
-            "methods on 'LobbyEvent' can be written inline inside the struct declaration",
-            81,
-            11
-          ],
-          [
-            "prefer-inline-methods",
-            "methods on 'LobbyHost' can be written inline inside the struct declaration",
-            86,
-            11
-          ],
-          [
-            "prefer-inline-methods",
-            "methods on 'LobbyInfo' can be written inline inside the struct declaration",
-            68,
-            11
-          ],
           [
             "prefer-try",
             "this Result match only propagates the failure branch; consider `expr?`",
@@ -6024,67 +5379,12 @@
       "std/net/manager.mt": {
         "digest": "d107abea064730fb980f37e4f3697ec4f704feff2a821c71a4c69b7ec1264ea6",
         "rc": 0,
-        "diags": [
-          [
-            "prefer-inline-methods",
-            "methods on 'NetworkConfig' can be written inline inside the struct declaration",
-            61,
-            11
-          ],
-          [
-            "prefer-inline-methods",
-            "methods on 'NetworkEvent' can be written inline inside the struct declaration",
-            69,
-            11
-          ],
-          [
-            "prefer-inline-methods",
-            "methods on 'NetworkManager' can be written inline inside the struct declaration",
-            165,
-            11
-          ],
-          [
-            "prefer-inline-methods",
-            "methods on 'PlayerJoinEvent' can be written inline inside the struct declaration",
-            56,
-            11
-          ]
-        ]
+        "diags": []
       },
       "std/net/mux.mt": {
         "digest": "768803bbdedf306d1b4542880359797f0365adf85586cf0c0a2a2ff7548cd93f",
         "rc": 0,
         "diags": [
-          [
-            "prefer-inline-methods",
-            "methods on 'MuxedConfig' can be written inline inside the struct declaration",
-            79,
-            11
-          ],
-          [
-            "prefer-inline-methods",
-            "methods on 'MuxedConnection' can be written inline inside the struct declaration",
-            167,
-            11
-          ],
-          [
-            "prefer-inline-methods",
-            "methods on 'MuxedMessage' can be written inline inside the struct declaration",
-            87,
-            11
-          ],
-          [
-            "prefer-inline-methods",
-            "methods on 'MuxedSendOptions' can be written inline inside the struct declaration",
-            69,
-            11
-          ],
-          [
-            "prefer-inline-methods",
-            "methods on 'MuxedSession' can be written inline inside the struct declaration",
-            263,
-            11
-          ],
           [
             "prefer-try",
             "this Result match only propagates the failure branch; consider `expr?`",
@@ -6126,43 +5426,12 @@
       "std/net/nat.mt": {
         "digest": "2f8fff9cddd14f2e378e82cb6abc4d211978a78694ac6a0a43e857806592399e",
         "rc": 0,
-        "diags": [
-          [
-            "prefer-inline-methods",
-            "methods on 'Error' can be written inline inside the struct declaration",
-            29,
-            11
-          ],
-          [
-            "prefer-inline-methods",
-            "methods on 'NatResult' can be written inline inside the struct declaration",
-            34,
-            11
-          ]
-        ]
+        "diags": []
       },
       "std/net/packet.mt": {
         "digest": "a71858f930ced26e115d6b49ce8043e9b870bdc5280234c5df1a04b4f8960dbb",
         "rc": 0,
         "diags": [
-          [
-            "prefer-inline-methods",
-            "methods on 'Error' can be written inline inside the struct declaration",
-            125,
-            11
-          ],
-          [
-            "prefer-inline-methods",
-            "methods on 'Listener' can be written inline inside the struct declaration",
-            203,
-            11
-          ],
-          [
-            "prefer-inline-methods",
-            "methods on 'Stream' can be written inline inside the struct declaration",
-            130,
-            11
-          ],
           [
             "prefer-try",
             "this Result match only propagates the failure branch; consider `expr?`",
@@ -6174,73 +5443,17 @@
       "std/net/punch.mt": {
         "digest": "bd908132c4e4315ff13e2829d1c490ddc842cbdcc49fdf6123aa6cb7f2370d98",
         "rc": 0,
-        "diags": [
-          [
-            "prefer-inline-methods",
-            "methods on 'Candidate' can be written inline inside the struct declaration",
-            38,
-            11
-          ],
-          [
-            "prefer-inline-methods",
-            "methods on 'Error' can be written inline inside the struct declaration",
-            33,
-            11
-          ],
-          [
-            "prefer-inline-methods",
-            "methods on 'PunchResult' can be written inline inside the struct declaration",
-            43,
-            11
-          ]
-        ]
+        "diags": []
       },
       "std/net/rpc.mt": {
         "digest": "64b729ab7eb600de8dcf03b9411ef51a2782922aafed2b7dd674f8d7c217edec",
         "rc": 0,
-        "diags": [
-          [
-            "prefer-inline-methods",
-            "methods on 'Error' can be written inline inside the struct declaration",
-            18,
-            11
-          ]
-        ]
+        "diags": []
       },
       "std/net/session.mt": {
         "digest": "14603954478c4c50f485b1abb1103e7980274d2de7c90d3dfb63b00bbfd0a488",
         "rc": 0,
         "diags": [
-          [
-            "prefer-inline-methods",
-            "methods on 'Config' can be written inline inside the struct declaration",
-            186,
-            11
-          ],
-          [
-            "prefer-inline-methods",
-            "methods on 'Connection' can be written inline inside the struct declaration",
-            277,
-            11
-          ],
-          [
-            "prefer-inline-methods",
-            "methods on 'OutgoingMessage' can be written inline inside the struct declaration",
-            600,
-            11
-          ],
-          [
-            "prefer-inline-methods",
-            "methods on 'PeerEvent' can be written inline inside the struct declaration",
-            93,
-            11
-          ],
-          [
-            "prefer-inline-methods",
-            "methods on 'Session' can be written inline inside the struct declaration",
-            606,
-            11
-          ],
           [
             "prefer-try",
             "this Result match only propagates the failure branch; consider `expr?`",
@@ -6264,67 +5477,17 @@
       "std/net/stun.mt": {
         "digest": "1fc5457689f536f305510678fb124cb9fefea252c02eb28995541bcdd5962add",
         "rc": 0,
-        "diags": [
-          [
-            "prefer-inline-methods",
-            "methods on 'Error' can be written inline inside the struct declaration",
-            35,
-            11
-          ],
-          [
-            "prefer-inline-methods",
-            "methods on 'StunResult' can be written inline inside the struct declaration",
-            40,
-            11
-          ]
-        ]
+        "diags": []
       },
       "std/net/sync.mt": {
         "digest": "07b2c45befd029176e072e4803b777c9987cac9dba13679b0fb0d3d09a13f1a5",
         "rc": 0,
-        "diags": [
-          [
-            "prefer-inline-methods",
-            "methods on 'CompressedUbyte' can be written inline inside the struct declaration",
-            118,
-            11
-          ],
-          [
-            "prefer-inline-methods",
-            "methods on 'CompressedUshort' can be written inline inside the struct declaration",
-            98,
-            11
-          ],
-          [
-            "prefer-inline-methods",
-            "methods on 'Lerp' can be written inline inside the struct declaration",
-            69,
-            11
-          ]
-        ]
+        "diags": []
       },
       "std/net/turn.mt": {
         "digest": "a3ff82e381717bfd02762578c6bec8f14425745cf606ac09a3ca7bbe1c6b7470",
         "rc": 0,
         "diags": [
-          [
-            "prefer-inline-methods",
-            "methods on 'Error' can be written inline inside the struct declaration",
-            46,
-            11
-          ],
-          [
-            "prefer-inline-methods",
-            "methods on 'TurnAllocation' can be written inline inside the struct declaration",
-            51,
-            11
-          ],
-          [
-            "prefer-inline-methods",
-            "methods on 'TurnDatagram' can be written inline inside the struct declaration",
-            56,
-            11
-          ],
           [
             "prefer-try",
             "this Result match only propagates the failure branch; consider `expr?`",
@@ -6336,44 +5499,12 @@
       "std/noise.mt": {
         "digest": "491f53088fe95930831fb1b7d4394687411ae5877778142110ad74eb7c65ce52",
         "rc": 0,
-        "diags": [
-          [
-            "prefer-inline-methods",
-            "methods on 'Noise' can be written inline inside the struct declaration",
-            121,
-            11
-          ]
-        ]
+        "diags": []
       },
       "std/oauth2.mt": {
         "digest": "46fe498527fbc2546d0ae6018f7a040c93f4e46af56eda4f5b249c81b385ab16",
         "rc": 0,
-        "diags": [
-          [
-            "prefer-inline-methods",
-            "methods on 'Config' can be written inline inside the struct declaration",
-            359,
-            11
-          ],
-          [
-            "prefer-inline-methods",
-            "methods on 'Error' can be written inline inside the struct declaration",
-            406,
-            11
-          ],
-          [
-            "prefer-inline-methods",
-            "methods on 'PkcePair' can be written inline inside the struct declaration",
-            400,
-            11
-          ],
-          [
-            "prefer-inline-methods",
-            "methods on 'Tokens' can be written inline inside the struct declaration",
-            381,
-            11
-          ]
-        ]
+        "diags": []
       },
       "std/option.mt": {
         "digest": "a8a86f47d9ef1419063b4fdfab9d3a0cf99468142221bf1dedb1c776708becb9",
@@ -6424,48 +5555,6 @@
         "digest": "1d920b5fb17600ab4e12aee24e9e52a77dcb44f59a1c1a71985b1bb6a94d4def",
         "rc": 0,
         "diags": [
-          [
-            "prefer-inline-methods",
-            "methods on 'CaptureResult' can be written inline inside the struct declaration",
-            576,
-            11
-          ],
-          [
-            "prefer-inline-methods",
-            "methods on 'ChildProcess' can be written inline inside the struct declaration",
-            607,
-            11
-          ],
-          [
-            "prefer-inline-methods",
-            "methods on 'ExitStatus' can be written inline inside the struct declaration",
-            564,
-            11
-          ],
-          [
-            "prefer-inline-methods",
-            "methods on 'PreparedCommand' can be written inline inside the struct declaration",
-            764,
-            11
-          ],
-          [
-            "prefer-inline-methods",
-            "methods on 'ProcessError' can be written inline inside the struct declaration",
-            759,
-            11
-          ],
-          [
-            "prefer-inline-methods",
-            "methods on 'PtyProcess' can be written inline inside the struct declaration",
-            694,
-            11
-          ],
-          [
-            "prefer-inline-methods",
-            "methods on 'ReadResult' can be written inline inside the struct declaration",
-            594,
-            11
-          ],
           [
             "prefer-try",
             "this Result match only propagates the failure branch; consider `expr?`",
@@ -6524,14 +5613,7 @@
       "std/random.mt": {
         "digest": "d3a59087b4141a2aaf1cfa465d68c861adf4e4ba24828c7628e4807c76179205",
         "rc": 0,
-        "diags": [
-          [
-            "prefer-inline-methods",
-            "methods on 'Rng' can be written inline inside the struct declaration",
-            29,
-            11
-          ]
-        ]
+        "diags": []
       },
       "std/raygui.mt": {
         "digest": "16272b9544d87d08596f834ad30eed291102095c34070832395690b294383bbf",
@@ -6554,16 +5636,9 @@
         "diags": []
       },
       "std/raylib/packed_assets.mt": {
-        "digest": "b2fd96b380d4ef795685f9cf2d762e866363c21bee0a07419180d6f85ec4e107",
+        "digest": "700b105a60c54f0a15009ec28e5a706acb754b32bb6c635f6239ba9ed5fd93ad",
         "rc": 0,
-        "diags": [
-          [
-            "prefer-inline-methods",
-            "methods on 'PackedMusic' can be written inline inside the struct declaration",
-            32,
-            11
-          ]
-        ]
+        "diags": []
       },
       "std/raylib/runtime.mt": {
         "digest": "a18a03b02a6c421f8f7fdb996e21375474e6d1d802588b1c3922c3eed2e5a1f9",
@@ -6623,7 +5698,7 @@
         "diags": []
       },
       "std/serialize.mt": {
-        "digest": "f557e2018381a40a1322bcf1c8a822892942c982e1a96c1999158b1048333210",
+        "digest": "78db280c9f2d6b06fc24a36123a72f39536deb5d6ab025debbc972b9e3459570",
         "rc": 0,
         "diags": []
       },
@@ -6713,104 +5788,64 @@
         "diags": []
       },
       "std/string.mt": {
-        "digest": "a00d5569a684c13ea0e4d30d697b777f106f868703d69ba33137fe127a24fd06",
+        "digest": "48757187dc9d700bd97db3af310c1f8c80a0856eadd65777ea00710abbdd65dc",
         "rc": 0,
-        "diags": [
-          [
-            "prefer-inline-methods",
-            "methods on 'String' can be written inline inside the struct declaration",
-            13,
-            11
-          ]
-        ]
+        "diags": []
       },
       "std/sync.mt": {
         "digest": "799c5960a2c2162dd78c0e3e253216cef65309e13d86ed71ba8a16010d80edc3",
         "rc": 0,
-        "diags": [
-          [
-            "prefer-inline-methods",
-            "methods on 'AtomicUint' can be written inline inside the struct declaration",
-            168,
-            11
-          ],
-          [
-            "prefer-inline-methods",
-            "methods on 'Condition' can be written inline inside the struct declaration",
-            110,
-            11
-          ],
-          [
-            "prefer-inline-methods",
-            "methods on 'Error' can be written inline inside the struct declaration",
-            84,
-            11
-          ],
-          [
-            "prefer-inline-methods",
-            "methods on 'Mutex' can be written inline inside the struct declaration",
-            89,
-            11
-          ],
-          [
-            "prefer-inline-methods",
-            "methods on 'Semaphore' can be written inline inside the struct declaration",
-            131,
-            11
-          ]
-        ]
+        "diags": []
       },
       "std/tar.mt": {
-        "digest": "27e9e4d6c225618f1ce85421a179528294a0cfc902045fe1b479ce24c4890466",
+        "digest": "9de360369c330867681e1a4bfa645611a7e7a74542202b8899c28cecfe7c06ba",
         "rc": 0,
-        "diags": [
-          [
-            "prefer-inline-methods",
-            "methods on 'Error' can be written inline inside the struct declaration",
-            602,
-            11
-          ],
-          [
-            "prefer-inline-methods",
-            "methods on 'ParsedEntry' can be written inline inside the struct declaration",
-            607,
-            11
-          ]
-        ]
+        "diags": []
       },
       "std/terminal.mt": {
-        "digest": "05ba07ed076d667d2ec6258c824617781a80efba9f52ee77e83779571682b9c5",
+        "digest": "29ebb3ebc33038e88f69fa0592f30c299470154179be55ae4b28476341e54ea3",
         "rc": 0,
-        "diags": [
-          [
-            "prefer-inline-methods",
-            "methods on 'Error' can be written inline inside the struct declaration",
-            981,
-            11
-          ],
-          [
-            "prefer-inline-methods",
-            "methods on 'Terminal' can be written inline inside the struct declaration",
-            820,
-            11
-          ]
-        ]
+        "diags": []
       },
       "std/thread.mt": {
-        "digest": "c617314968562fd8790f71fa61dac7afa2bbaaa97674fb7ab2a6f4ff2d097a29",
+        "digest": "b17c61589f99fce91af6c0694b068a001729a81bcb842ecbf2c6d0d1a2cffdd7",
         "rc": 0,
         "diags": [
           [
-            "prefer-inline-methods",
-            "methods on 'Error' can be written inline inside the struct declaration",
-            78,
-            11
+            "redundant-cast",
+            "cast to same type is redundant: ptr<-",
+            93,
+            30
           ],
           [
-            "prefer-inline-methods",
-            "methods on 'Thread' can be written inline inside the struct declaration",
-            83,
-            11
+            "redundant-cast",
+            "cast to same type is redundant: ptr<-",
+            112,
+            30
+          ],
+          [
+            "redundant-cast",
+            "implicit own->ptr coercion makes this cast redundant: ptr<-",
+            59,
+            30
+          ],
+          [
+            "redundant-cast",
+            "implicit own->ptr coercion makes this cast redundant: ptr<-",
+            73,
+            30
+          ],
+          [
+            "redundant-unsafe",
+            "unsafe block contains no unsafe operations and can be removed",
+            93,
+            22
+          ],
+          [
+            "redundant-unsafe",
+            "unsafe block contains no unsafe operations and can be removed",
+            112,
+            22
           ]
         ]
       },
@@ -6822,125 +5857,70 @@
       "std/timer.mt": {
         "digest": "7b3779f9f283624eb19718916a6d36dff9f0501d3e02dadbd16a1291d87dc191",
         "rc": 0,
-        "diags": [
-          [
-            "prefer-inline-methods",
-            "methods on 'Timer' can be written inline inside the struct declaration",
-            23,
-            11
-          ]
-        ]
+        "diags": []
       },
       "std/tls.mt": {
-        "digest": "c2efbd90a8da0aece97e207851ca72564f1cea9e9c605dd96ffa2100237a699c",
+        "digest": "558e336514662a8d294e36313a6db12441a66760b223461f516241173c41a19c",
         "rc": 0,
         "diags": [
           [
-            "prefer-inline-methods",
-            "methods on 'Error' can be written inline inside the struct declaration",
-            553,
-            11
-          ],
-          [
-            "prefer-inline-methods",
-            "methods on 'Stream' can be written inline inside the struct declaration",
-            558,
-            11
+            "prefer-try",
+            "this Result match only propagates the failure branch; consider `expr?`",
+            434,
+            19
           ]
         ]
       },
       "std/toml.mt": {
-        "digest": "9340bab5444a102de7143d4294d831b1f9c7f0b4b0638e3f4e1259d455f3607d",
+        "digest": "47c1379cade7bb41ce472fe8abdf382a0099b45b88f1c9839da19d6172a9e7ff",
         "rc": 0,
         "diags": [
           [
             "line-too-long",
             "line exceeds max length of 120 columns (123); wrap the expression",
-            874,
+            867,
             121
           ],
           [
-            "prefer-inline-methods",
-            "methods on 'Array' can be written inline inside the struct declaration",
-            270,
-            11
-          ],
-          [
-            "prefer-inline-methods",
-            "methods on 'ArrayTable' can be written inline inside the struct declaration",
-            359,
-            11
-          ],
-          [
-            "prefer-inline-methods",
-            "methods on 'Document' can be written inline inside the struct declaration",
-            388,
-            11
-          ],
-          [
-            "prefer-inline-methods",
-            "methods on 'Entry' can be written inline inside the struct declaration",
-            197,
-            11
-          ],
-          [
-            "prefer-inline-methods",
-            "methods on 'Object' can be written inline inside the struct declaration",
-            203,
-            11
-          ],
-          [
-            "prefer-inline-methods",
-            "methods on 'ParseError' can be written inline inside the struct declaration",
-            192,
-            11
-          ],
-          [
-            "prefer-inline-methods",
-            "methods on 'Table' can be written inline inside the struct declaration",
-            333,
-            11
-          ],
-          [
             "prefer-try",
             "this Result match only propagates the failure branch; consider `expr?`",
-            902,
+            893,
             23
           ],
           [
             "prefer-try",
             "this Result match only propagates the failure branch; consider `expr?`",
-            910,
+            901,
             23
           ],
           [
             "prefer-try",
             "this Result match only propagates the failure branch; consider `expr?`",
-            918,
+            909,
             23
           ],
           [
             "prefer-try",
             "this Result match only propagates the failure branch; consider `expr?`",
-            926,
+            917,
             23
           ],
           [
             "prefer-try",
             "this Result match only propagates the failure branch; consider `expr?`",
-            934,
+            925,
             23
           ],
           [
             "prefer-try",
             "this Result match only propagates the failure branch; consider `expr?`",
-            1002,
+            993,
             11
           ],
           [
             "prefer-try",
             "this Result match only propagates the failure branch; consider `expr?`",
-            1040,
+            1031,
             11
           ]
         ]
@@ -6953,49 +5933,17 @@
       "std/tween.mt": {
         "digest": "189ec27a84d0b2e328b7f101b48d3e4d0048fb4fe316bf16d50f98ed065d8892",
         "rc": 0,
-        "diags": [
-          [
-            "prefer-inline-methods",
-            "methods on 'Tween' can be written inline inside the struct declaration",
-            96,
-            11
-          ],
-          [
-            "prefer-inline-methods",
-            "methods on 'Tween2' can be written inline inside the struct declaration",
-            281,
-            11
-          ],
-          [
-            "prefer-inline-methods",
-            "methods on 'Tween3' can be written inline inside the struct declaration",
-            309,
-            11
-          ],
-          [
-            "prefer-inline-methods",
-            "methods on 'Tween4' can be written inline inside the struct declaration",
-            341,
-            11
-          ]
-        ]
+        "diags": []
       },
       "std/uri.mt": {
-        "digest": "f8df2248929c6ed5808c53b02daa552cd3b5aa7b02725f1ec966948fd34cb4fb",
+        "digest": "2e0c055751aba5d599efe3c8620f2fe8ab164d2f41106de0fe2a6cceef6b01c3",
         "rc": 0,
         "diags": []
       },
       "std/url.mt": {
         "digest": "de35aa60152a90b2fca56e2759f1773ede5ee2024dc2d24dd68bd2f2274fc49d",
         "rc": 0,
-        "diags": [
-          [
-            "prefer-inline-methods",
-            "methods on 'QueryParam' can be written inline inside the struct declaration",
-            369,
-            11
-          ]
-        ]
+        "diags": []
       },
       "std/utility.mt": {
         "digest": "0fedc32a5febb91ad5e092e02dfe15c0e04b8f2ebf487159c2f946b4bb37e996",
@@ -7003,7 +5951,7 @@
         "diags": []
       },
       "std/vec.mt": {
-        "digest": "5a5c7d583e4099742f82a79d9c0099fa723ddae7c4b6d456a9093c9584565e3f",
+        "digest": "5c349ba1f3b959a5a5c36cd2ab5324cf3a3fccc05169c86187f5e0622cde1d62",
         "rc": 0,
         "diags": []
       },

@@ -3,6 +3,9 @@ interface I:
     function f() -> int
 
 struct S implements I:
+    id: int
+
+extending S:
     function f() -> int:
         return 1
 

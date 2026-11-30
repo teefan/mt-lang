@@ -3073,12 +3073,11 @@ function decl_value(ctx: ref[SexprContext], dp: ptr[ast.Decl], raw: bool) -> Sex
                     len_field("column", x.column),
                 ))
             ast.Decl.decl_extending_block as x:
-                return node("AST::ExtendingBlock", fields5(
+                return node("AST::ExtendingBlock", fields4(
                     field_value("type_name", type_ref_value(ctx, read(x.type_name))),
                     field_value("methods", methods_value(ctx, x.methods)),
                     field_line(x.line),
                     len_field("column", x.column),
-                    field_bool("inline", x.is_inline),
                 ))
             ast.Decl.decl_extern_function as x:
                 return node("AST::ExternFunctionDecl", fields9(

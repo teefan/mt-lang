@@ -925,13 +925,9 @@ function render_extending_block(target: ref[string.String], s: ast.Decl, prefix:
             var last: int = 1
             if d.methods.len > 0:
                 last = 2
-            if d.is_inline:
-                last = 3
             render_type_member(target, unsafe: read(d.type_name), prefix + cp, last == 1, "type_name")
             if d.methods.len > 0:
                 render_method_array(target, d.methods, prefix + cp, last == 2, "methods")
-            if d.is_inline:
-                render_bool_leaf(target, prefix + cp, last == 3, "inline", true)
         else:
             return
 
