@@ -1606,7 +1606,7 @@
     ]
   },
   "sizes": {
-    "total_code": 149691,
+    "total_code": 149706,
     "functions_over_limit": 44,
     "files_over_limit": 14,
     "files": {
@@ -2133,10 +2133,10 @@
         "max_function": 162
       },
       "projects/mtc/src/mtc/lowering/match.mt": {
-        "lines": 2391,
-        "code": 1960,
+        "lines": 2406,
+        "code": 1975,
         "max_line": 163,
-        "max_function": 281
+        "max_function": 296
       },
       "projects/mtc/src/mtc/lowering/member_access.mt": {
         "lines": 962,

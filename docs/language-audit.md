@@ -718,3 +718,8 @@ arms and recursive fields remain manual.
 Async named-field match arms transfer through CPS/await lowering, using
 frame-backed payload references and frame-field cleanup. Async `_` discards,
 async alias-only arms, and recursive fields remain manual.
+
+### Session 254 — async discard match-arm ownership
+
+Async `_` discards now use frame-backed hidden cleanup locals and release after
+awaits. Async alias-only arms and recursive fields remain manual.

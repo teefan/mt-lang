@@ -1588,7 +1588,6 @@ function lower_variant_field_bindings(
                                     let field_ty = variant_arm_field_type(arm_info, discard_name)
                                     let owned = (
                                         transfer_own
-                                        and not ctx.async_cps_active
                                         and types.is_own_type(field_ty)
                                         and not is_recursive_variant_field(payload_ty, field_ty)
                                     )
@@ -1604,14 +1603,30 @@ function lower_variant_field_bindings(
                                             member = discard_name,
                                             ty = field_ty
                                         ))
-                                        blk.push(ir.Stmt.stmt_local(
-                                            name = "_",
-                                            linkage_name = discard_c,
-                                            ty = field_ty,
-                                            value = field_expr,
-                                            line = 0,
-                                            source_path = ""
-                                        ))
+                                        var cleanup_name = discard_c
+                                        if ctx.async_cps_active:
+                                            let vfield = strings.join_two("local_", discard_c)
+                                            let vcname = strings.join_two("__mt_frame->", vfield)
+                                            async_cps.async_register_local_field(ctx, discard_c, vfield, vcname, field_ty)
+                                            blk.push(ir.Stmt.stmt_assignment(
+                                                target = lowering.alloc_expr(ir.Expr.expr_name(
+                                                    name = vcname,
+                                                    ty = field_ty,
+                                                    pointer = Option[bool].some(value = false)
+                                                )),
+                                                operator = "=",
+                                                value = field_expr
+                                            ))
+                                            cleanup_name = vcname
+                                        else:
+                                            blk.push(ir.Stmt.stmt_local(
+                                                name = "_",
+                                                linkage_name = discard_c,
+                                                ty = field_ty,
+                                                value = field_expr,
+                                                line = 0,
+                                                source_path = ""
+                                            ))
                                         let payload_field = lowering.alloc_expr(ir.Expr.expr_member(
                                             receiver = payload_ref,
                                             member = discard_name,
@@ -1642,7 +1657,7 @@ function lower_variant_field_bindings(
                                             operator = "=",
                                             value = lowering.alloc_expr(ir.Expr.expr_null_literal(ty = field_ty))
                                         ))
-                                        lowering.register_own_cleanup(ctx, discard_c, field_ty)
+                                        lowering.register_own_cleanup(ctx, cleanup_name, field_ty)
                                 i += 1
                                 continue
                             if not id.name == "_":

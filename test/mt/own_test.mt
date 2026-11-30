@@ -190,6 +190,15 @@ async function async_match_arm_await_drop_once() -> int:
             return 0
 
 
+async function async_match_arm_discard_await_drop_once() -> int:
+    match OwnBox.some(value = make_drop()):
+        OwnBox.some(_):
+            let _ = await aio.sleep(1z)
+            return 1
+        OwnBox.none:
+            return 0
+
+
 function destructure_discard_drop_once() -> void:
     let (kept, _) = (make_drop(), make_drop())
     unsafe:
@@ -357,6 +366,16 @@ function test_own_match_arm_async_await_releases_once() -> void:
     drop_count = 0
     let body = proc(runtime: aio.Runtime) -> void:
         let task = async_match_arm_await_drop_once()
+        let _ = aio.wait_on(runtime, task)
+    aio.run_with_runtime(body)
+    expect_eq(drop_count, 1)
+
+
+@[test]
+function test_own_match_arm_async_discard_await_releases_once() -> void:
+    drop_count = 0
+    let body = proc(runtime: aio.Runtime) -> void:
+        let task = async_match_arm_discard_await_drop_once()
         let _ = aio.wait_on(runtime, task)
     aio.run_with_runtime(body)
     expect_eq(drop_count, 1)
