@@ -8027,3 +8027,8 @@ container. `test/mt` 115/0, self-host 23/0, LSP 38/38.
 `OptionMatch` adopts `drop()`; `Match.release()` delegates options and
 positionals to their vectors. Removed the manual `Vec[String]` loop that
 double-freed positionals; added a regression test. `test/mt` 115/0.
+
+### Session 274 — SocketAddress adopts the drop hook
+
+`net.SocketAddress` implements `drop()`, so resolved-address vectors release
+sockaddr storage automatically. `test/mt` 115/0, self-host 23/0.

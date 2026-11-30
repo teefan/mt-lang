@@ -629,15 +629,6 @@ function resolve_task(state: ptr[ResolveState]) -> Task[Result[SocketAddress, Er
 
 
 function release_socket_addresses(values: ref[vec.Vec[SocketAddress]]) -> void:
-    var index: ptr_uint = 0
-    while index < values.len:
-        let current = values.get(index) else:
-            fatal(c"std.net release_socket_addresses missing value")
-
-        var address = unsafe: read(current)
-        address.release()
-        index += 1
-
     values.release()
 
 
@@ -2673,6 +2664,10 @@ extending SocketAddress:
         heap.release(this.storage)
         this.storage = null
         this.len = 0
+
+
+    public editable function drop() -> void:
+        this.release()
 
 
     public function copy() -> Result[SocketAddress, Error]:

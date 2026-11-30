@@ -776,3 +776,9 @@ elements through the container. `test/mt` 115/0, self-host 23/0, LSP 38/38.
 double-freed `Vec[String]` positionals after String adopted drop. Added a
 regression test with a non-empty option and positional set. `test/mt` 115/0,
 self-host 23/0, LSP 38/38.
+
+### Session 274 — SocketAddress adopts the drop hook
+
+`net.SocketAddress` implements `drop()`, and `release_socket_addresses` now
+delegates to `vec.release()`. Resolved-address vectors drop their sockaddr
+storage through the container. `test/mt` 115/0, self-host 23/0, LSP 38/38.
