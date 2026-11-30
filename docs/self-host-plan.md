@@ -141,7 +141,7 @@ history.
 | Imported bindings | **29/29 verified** by the native `imported-bindings --all --check`; **Box2D is 3.2.0** (`178495ba…`, tag `v3.2.0`) and the raw module is reproducible (session 158; the host parity report is retired) |
 | Bindgen | the native `mtc bindgen` / `bindings` commands are the generator of record; `bindings/raw/<name>.json` holds the option tables, `bindings/nullable/<name>.json` the `?` policies, and `tools/rebind_binding.rb` reproduces a raw module; the host reproducibility harness is retired |
 | Compiler throughput | **`emit-c` 4.6 s** and full `build` 20.0 s with the release-profile compiler (session 155); the debug bootstrap compiler measures 11.5 s / 25.9 s (session 152; the session-72 row read 17.1 s / 32.7 s, and the archived host measured 54.3 s / 76.3 s); `bootstrap --fast` 2.6 min.  C output unchanged |
-| **Refactoring safety** | structural guard: 197 files / 149,484 code lines; 119 edges / **0 layering violations**; **0 naming, 0 alias / vocabulary violations**; **0 unused + 7 intentionally test-only** public declarations; 8,322 duplicated lines / 1,215 clusters; **40 functions ≥ 200 lines**; **14 files ≥ 2,000 code lines**; 0 markers; tests 23/114 (886 + 398 `@[test]` functions).  Protocol `docs/refactoring.md`; baseline `tools/refactor_baseline.json`; one command: `tools/gates.sh --areas refactor --run` (baseline refreshed session 244 for guarded/alias arm transfer) |
+| **Refactoring safety** | structural guard: 197 files / 149,642 code lines; 119 edges / **0 layering violations**; **0 naming, 0 alias / vocabulary violations**; **0 unused + 7 intentionally test-only** public declarations; 8,358 duplicated lines / 1,216 clusters; **40 functions ≥ 200 lines**; **14 files ≥ 2,000 code lines**; 0 markers; tests 23/114 (886 + 400 `@[test]` functions).  Protocol `docs/refactoring.md`; baseline `tools/refactor_baseline.json`; one command: `tools/gates.sh --areas refactor --run` (baseline refreshed session 248 for alias-only arm ownership) |
 | Gate planning | `tools/gates.sh` area inference covers `lexer/` (→ `parser`), `main/` (→ `cli`), `bindgen/` (→ `bindings`) and every other `projects/mtc/src/mtc/` path (→ `compiler_core`, the full behaviour set).  An unclassified path is a hard error naming the file; previously it planned **zero** gates and exited 0 (session 159) |
 | Bootstrap `-j` | **removed** (session 159).  The flag was parsed, capped and warned about but never passed to a build command — a stage build is one whole-program `mtc build`.  `release.sh -j` removed with it; `bootstrap.sh -j 4` now errors |
 
@@ -7862,3 +7862,20 @@ lines**.
   `704daca9aba8c8b3ff390990865e2556c2ae719e485dfa0d8e6bd9aa56f1eb81`).
 - Bootstrap fixed point holds; self-host 23/0, `test/mt` 114/0, examples
   311/311, conformance 26/26, CLI 231/231, LSP 38/38, split full green.
+
+### Session 246 — discard match-arm own fields
+
+A `_` field in a synchronous variant struct pattern now moves a transferable
+own value into a hidden cleanup local, nulls the source and payload fields, and
+releases it at arm exit. Async arms, recursive fields, and whole-payload
+aliases without field patterns remain manual. `test/mt` 114/0, self-host 23/0,
+examples 311/311; strict ratchet refreshed at **149,548 code lines**.
+
+### Session 248 — whole-payload match-arm ownership
+
+A synchronous `as payload` binding with own payload fields now owns those
+fields until arm exit: the source fields are nulled, and the alias fields are
+released through the arm defer scope. Moving an own field out of the alias is
+a compile error ("bind it in the pattern to move"). Async arms and recursive
+fields remain manual. `test/mt` 114/0, self-host 23/0, examples 311/311;
+strict ratchet refreshed at **149,642 code lines**.

@@ -384,8 +384,8 @@
   },
   "duplication": {
     "window": 12,
-    "windows": 1215,
-    "duplicated_lines": 8322,
+    "windows": 1216,
+    "duplicated_lines": 8358,
     "fingerprints": [
       "002fb4df97ff948a6090fcfb44207ade01b6bf50",
       "006f5e73a29259e9584d62badf531ddb0bacc8bf",
@@ -396,6 +396,7 @@
       "0131c6981f4ef65226afad724dd770e67eb41579",
       "019d7d191157b0ffd0fa9a3ad1ab20f26e870de7",
       "01b99fbbd4a067327466bd7c79f43c58e167e178",
+      "01d25800d63a4d510941c4cb2ad10de97dd74278",
       "01f1e62def36d75383a46e33332fe27023736bb7",
       "01fe5916808564d4641f32096db76096a445443d",
       "02355808a3a4b4a1b10ab9be7bec0d00f5ca608b",
@@ -1605,8 +1606,8 @@
     ]
   },
   "sizes": {
-    "total_code": 149484,
-    "functions_over_limit": 43,
+    "total_code": 149642,
+    "functions_over_limit": 44,
     "files_over_limit": 14,
     "files": {
       "projects/mtc/src/mtc/bindgen.mt": {
@@ -2132,10 +2133,10 @@
         "max_function": 162
       },
       "projects/mtc/src/mtc/lowering/match.mt": {
-        "lines": 2185,
-        "code": 1765,
-        "max_line": 119,
-        "max_function": 200
+        "lines": 2342,
+        "code": 1911,
+        "max_line": 163,
+        "max_function": 235
       },
       "projects/mtc/src/mtc/lowering/member_access.mt": {
         "lines": 962,
@@ -2666,8 +2667,8 @@
         "max_function": 39
       },
       "projects/mtc/src/mtc/semantic/analyzer.mt": {
-        "lines": 11299,
-        "code": 8724,
+        "lines": 11311,
+        "code": 8736,
         "max_line": 184,
         "max_function": 129
       },

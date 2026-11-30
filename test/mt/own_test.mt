@@ -151,6 +151,23 @@ function match_arm_alias_drop_once() -> void:
             pass
 
 
+function match_arm_discard_drop_once() -> void:
+    match OwnBox.some(value = make_drop()):
+        OwnBox.some(_):
+            pass
+        OwnBox.none:
+            pass
+
+
+function match_arm_alias_only_drop_once() -> void:
+    match OwnBox.some(value = make_drop()):
+        OwnBox.some as payload:
+            unsafe:
+                read(payload.value).value = 24
+        OwnBox.none:
+            pass
+
+
 function destructure_discard_drop_once() -> void:
     let (kept, _) = (make_drop(), make_drop())
     unsafe:
@@ -286,6 +303,20 @@ function test_own_match_arm_guard_releases_once() -> void:
 function test_own_match_arm_alias_releases_once() -> void:
     drop_count = 0
     match_arm_alias_drop_once()
+    expect_eq(drop_count, 1)
+
+
+@[test]
+function test_own_match_arm_discard_releases_once() -> void:
+    drop_count = 0
+    match_arm_discard_drop_once()
+    expect_eq(drop_count, 1)
+
+
+@[test]
+function test_own_match_arm_alias_only_releases_once() -> void:
+    drop_count = 0
+    match_arm_alias_only_drop_once()
     expect_eq(drop_count, 1)
 
 

@@ -968,10 +968,52 @@ function lower_variant_match(
     scrutinee_ty: types.Type,
     arms: span[ast.MatchArm]
 ) -> void:
-    if arms_have_call_pattern(arms):
+    let alias_goto = (
+        not ctx.inside_async
+        and not ctx.async_cps_active
+        and arms_have_own_alias_binding(ctx, arms, variant_name, scrutinee_ty)
+    )
+    if arms_have_call_pattern(arms) or alias_goto:
         lower_variant_match_goto(ctx, output, scrutinee_expr, variant_name, scrutinee_ty, arms)
     else:
         lower_variant_match_switch(ctx, output, scrutinee_expr, variant_name, scrutinee_ty, arms)
+
+
+## True when an alias-only arm's payload contains an own field that must be
+## cleaned at arm exit.  Other alias-only arms stay on the switch path.
+function arms_have_own_alias_binding(
+    ctx: ref[lowering.LoweringContext],
+    arms: span[ast.MatchArm],
+    variant_name: str,
+    scrutinee_ty: types.Type
+) -> bool:
+    let info_ptr = ctx.variants.get(variant_registry_key(ctx, variant_name, scrutinee_ty)) else:
+        return false
+    let info = unsafe: read(info_ptr)
+    var i: ptr_uint = 0
+    while i < arms.len:
+        let arm = unsafe: read(arms.data + i)
+        if arm.binding_name.is_some():
+            let pattern = arm.pattern
+            if pattern != null and pattern_is_alias_only(pattern):
+                let arm_name = variant_match_arm_name_from_pattern(pattern) else:
+                    i += 1
+                    continue
+                match lowering.variant_arm_info(info, arm_name):
+                    Option.some as ai:
+                        var fi: ptr_uint = 0
+                        while fi < ai.value.field_types.len:
+                            let field_ty = unsafe: read(ai.value.field_types.data + fi)
+                            if types.is_own_type(field_ty) and not is_recursive_variant_field(
+                                variant_arm_payload_binding(variant_name, info.module_name, lowering.variant_base_c_name(scrutinee_ty, ctx.module_name), arm_name),
+                                field_ty
+                            ):
+                                return true
+                            fi += 1
+                    Option.none:
+                        pass
+        i += 1
+    return false
 
 
 ## True when any arm's pattern is a call (a struct-destructure pattern such as
@@ -1333,6 +1375,41 @@ function lower_variant_match_goto(
                                     ty = payload_ty,
                                     pointer = Option[bool].some(value = false)
                                 ))
+                                if transfer_own and pattern_is_alias_only(pattern):
+                                    var afi: ptr_uint = 0
+                                    while afi < ai.value.field_names.len:
+                                        let field_name = unsafe: read(ai.value.field_names.data + afi)
+                                        let field_ty = unsafe: read(ai.value.field_types.data + afi)
+                                        if (
+                                            types.is_own_type(field_ty)
+                                            and not is_recursive_variant_field(payload_ty, field_ty)
+                                        ):
+                                            let source_data = lowering.alloc_expr(ir.Expr.expr_member(
+                                                receiver = scrut_base,
+                                                member = "data",
+                                                ty = types.Type.ty_nil
+                                            ))
+                                            let source_arm = lowering.alloc_expr(ir.Expr.expr_member(
+                                                receiver = source_data,
+                                                member = arm_name,
+                                                ty = payload_ty
+                                            ))
+                                            let source_field = lowering.alloc_expr(ir.Expr.expr_member(
+                                                receiver = source_arm,
+                                                member = field_name,
+                                                ty = field_ty
+                                            ))
+                                            blk.push(ir.Stmt.stmt_assignment(
+                                                target = source_field,
+                                                operator = "=",
+                                                value = lowering.alloc_expr(ir.Expr.expr_null_literal(ty = field_ty))
+                                            ))
+                                            lowering.register_own_cleanup(
+                                                ctx,
+                                                strings.join_three(bc, ".", field_name),
+                                                field_ty
+                                            )
+                                        afi += 1
                             Option.none:
                                 pass
                 Option.none:
@@ -1349,6 +1426,19 @@ function lower_variant_match_goto(
 
     output.push(ir.Stmt.stmt_label(name = next_label))
     output.push(ir.Stmt.stmt_label(name = end_label))
+
+
+## True when an `as payload` arm binds the payload without field patterns, so
+## all own fields can be owned by the alias.
+function pattern_is_alias_only(pattern: ptr[ast.Expr]) -> bool:
+    unsafe:
+        match read(pattern):
+            ast.Expr.expr_member_access:
+                return true
+            ast.Expr.expr_call as cl:
+                return cl.args.len == 0
+            _:
+                return false
 
 
 function emit_equality_guard(
@@ -1488,6 +1578,73 @@ function lower_variant_field_bindings(
                         continue
                     match read(arg.arg_value):
                         ast.Expr.expr_identifier as id:
+                            if id.name == "_":
+                                # A wildcard owns the positional field when it
+                                # is a transferable own value; move it into a
+                                # hidden cleanup local so the arm does not leak.
+                                var discard_name = ""
+                                if i < arm_info.field_names.len:
+                                    discard_name = unsafe: read(arm_info.field_names.data + i)
+                                if discard_name != "":
+                                    let field_ty = variant_arm_field_type(arm_info, discard_name)
+                                    let owned = (
+                                        transfer_own
+                                        and types.is_own_type(field_ty)
+                                        and not is_recursive_variant_field(payload_ty, field_ty)
+                                    )
+                                    if owned:
+                                        let discard_c = lowering.fresh_c_temp_name(ctx, "match_discard")
+                                        let payload_ref = lowering.alloc_expr(ir.Expr.expr_name(
+                                            name = payload_c,
+                                            ty = payload_ty,
+                                            pointer = Option[bool].some(value = false)
+                                        ))
+                                        let field_expr = lowering.alloc_expr(ir.Expr.expr_member(
+                                            receiver = payload_ref,
+                                            member = discard_name,
+                                            ty = field_ty
+                                        ))
+                                        blk.push(ir.Stmt.stmt_local(
+                                            name = "_",
+                                            linkage_name = discard_c,
+                                            ty = field_ty,
+                                            value = field_expr,
+                                            line = 0,
+                                            source_path = ""
+                                        ))
+                                        let payload_field = lowering.alloc_expr(ir.Expr.expr_member(
+                                            receiver = payload_ref,
+                                            member = discard_name,
+                                            ty = field_ty
+                                        ))
+                                        blk.push(ir.Stmt.stmt_assignment(
+                                            target = payload_field,
+                                            operator = "=",
+                                            value = lowering.alloc_expr(ir.Expr.expr_null_literal(ty = field_ty))
+                                        ))
+                                        let source_data = lowering.alloc_expr(ir.Expr.expr_member(
+                                            receiver = scrut_base,
+                                            member = "data",
+                                            ty = types.Type.ty_nil
+                                        ))
+                                        let source_arm = lowering.alloc_expr(ir.Expr.expr_member(
+                                            receiver = source_data,
+                                            member = arm_name,
+                                            ty = payload_ty
+                                        ))
+                                        let source_field = lowering.alloc_expr(ir.Expr.expr_member(
+                                            receiver = source_arm,
+                                            member = discard_name,
+                                            ty = field_ty
+                                        ))
+                                        blk.push(ir.Stmt.stmt_assignment(
+                                            target = source_field,
+                                            operator = "=",
+                                            value = lowering.alloc_expr(ir.Expr.expr_null_literal(ty = field_ty))
+                                        ))
+                                        lowering.register_own_cleanup(ctx, discard_c, field_ty)
+                                i += 1
+                                continue
                             if not id.name == "_":
                                 let field_ty = variant_arm_field_type(arm_info, id.name)
                                 let bc = utils.c_local_name(id.name)

@@ -7240,6 +7240,18 @@ public function mark_own_move(ctx: ref[Context], scope: ref[sscope.Scope], sourc
                 if source_ty_ptr != null and types.is_own_type(read(source_ty_ptr)):
                     sscope.scope_set_moved(scope, id.name)
                     ctx.own_move_exprs.set(reinterpret[ptr_uint](source), true)
+            ast.Expr.expr_member_access as ma:
+                match read(ma.receiver):
+                    ast.Expr.expr_identifier as rid:
+                        let recv_ty_ptr = scope_get(scope, rid.name)
+                        if recv_ty_ptr != null:
+                            match read(recv_ty_ptr):
+                                types.Type.ty_variant_arm_payload:
+                                    report(ctx, ma.line, ma.column, "own field of an aliased payload is borrowed; bind it in the pattern to move")
+                                _:
+                                    pass
+                    _:
+                        pass
             _:
                 pass
 

@@ -695,3 +695,15 @@ All pattern guards are evaluated before any arm field moves, enabling transfer
 for guarded arms without moving on a failed guard. Field patterns with
 `as payload` null the alias field as well as the source. Async arms, recursive
 fields, and alias-only arms remain manual.
+
+### Session 246 — discard match-arm own fields
+
+`_` fields in synchronous variant patterns now transfer and release own values
+through a hidden cleanup local. Async arms, recursive fields, and alias-only
+arms remain manual.
+
+### Session 248 — whole-payload match-arm ownership
+
+Synchronous `as payload` aliases with own fields now own and release them at
+arm exit; the source fields are nulled, and moving an own field out of the
+alias is rejected. Async arms and recursive fields remain manual.
