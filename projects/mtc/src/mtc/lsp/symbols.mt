@@ -1298,7 +1298,7 @@ function append_method_children(
             break
         children.push(unsafe: read(cp))
         mi += 1
-    method_children.release()
+    method_children.release_storage()
 
 
 ## The 1-based column of `name` on `line`, or 0 — extern/foreign declarations
@@ -1376,7 +1376,7 @@ function collect_type_member_children(
             break
         children.push(unsafe: read(c))
         fc += 1
-    field_children.release()
+    field_children.release_storage()
     var ei: ptr_uint = 0
     while ei < events.len:
         var ev: ast.Decl

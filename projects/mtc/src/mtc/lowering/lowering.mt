@@ -1451,6 +1451,29 @@ function own_pointee_type(ty: types.Type) -> types.Type:
 ## explicit release() hook.  Parser/IR AST nodes and other plain structs keep
 ## their existing manual lifetimes; their pointers are often stored in raw AST
 ## fields and are not self-owned values.
+## The RAII destructor hook for a pointee: `drop()` wins over the legacy
+## manual `release()` hook.  Only a synchronous, no-argument instance method
+## qualifies.
+public function resolve_own_destructor(ctx: ref[LoweringContext], pointee: types.Type) -> Option[MethodInfo]:
+    match resolve_method_info(ctx, pointee, "drop"):
+        Option.some as drop_mi:
+            if is_destructor_method(drop_mi.value):
+                return Option[MethodInfo].some(value = drop_mi.value)
+        Option.none:
+            pass
+    match resolve_method_info(ctx, pointee, "release"):
+        Option.some as release_mi:
+            if is_destructor_method(release_mi.value):
+                return Option[MethodInfo].some(value = release_mi.value)
+        Option.none:
+            pass
+    return Option[MethodInfo].none
+
+
+function is_destructor_method(mi: MethodInfo) -> bool:
+    return mi.method_kind != ast.MethodKind.mk_static and not mi.is_async and mi.params.len == 0
+
+
 function own_cleanup_allowed(ctx: ref[LoweringContext], pointee: types.Type) -> bool:
     match pointee:
         types.Type.ty_primitive:
@@ -1459,7 +1482,7 @@ function own_cleanup_allowed(ctx: ref[LoweringContext], pointee: types.Type) -> 
             pass
     if own_pointee_has_generic_args(pointee):
         return false
-    match resolve_method_info(ctx, pointee, "release"):
+    match resolve_own_destructor(ctx, pointee):
         Option.some:
             return true
         Option.none:
@@ -1487,7 +1510,10 @@ function generic_own_release_call(
 ) -> Option[ptr[ir.Expr]]:
     let info = generic_receiver_info(ctx, pointee) else:
         return Option[ptr[ir.Expr]].none
-    let gm = find_generic_method_in_module(ctx, info.owner_name, "release", info.owner_module) else:
+    var gm_opt = find_generic_method_in_module(ctx, info.owner_name, "drop", info.owner_module)
+    if gm_opt.is_none():
+        gm_opt = find_generic_method_in_module(ctx, info.owner_name, "release", info.owner_module)
+    let gm = gm_opt else:
         return Option[ptr[ir.Expr]].none
     if gm.method.is_async or gm.method.method_params.len != 0:
         return Option[ptr[ir.Expr]].none
@@ -1586,26 +1612,21 @@ function own_cleanup_stmts_impl(
     else:
         if not own_cleanup_allowed(ctx, pointee):
             return cleanup
-        match resolve_method_info(ctx, pointee, "release"):
+        match resolve_own_destructor(ctx, pointee):
             Option.some as mi:
-                if (
-                    mi.value.method_kind != ast.MethodKind.mk_static
-                    and not mi.value.is_async
-                    and mi.value.params.len == 0
-                ):
-                    match build_receiver_arg(ctx, recv, mi.value.method_kind, mi.value.is_async):
-                        Option.some as receiver_arg:
-                            body.push(ir.Stmt.stmt_expression(
-                                expression = alloc_expr(ir.Expr.expr_call(
-                                    callee = mi.value.c_name,
-                                    arguments = single_expr_span(receiver_arg.value),
-                                    ty = ctx.void_ty
-                                )),
-                                line = 0,
-                                source_path = ""
-                            ))
-                        Option.none:
-                            pass
+                match build_receiver_arg(ctx, recv, mi.value.method_kind, mi.value.is_async):
+                    Option.some as receiver_arg:
+                        body.push(ir.Stmt.stmt_expression(
+                            expression = alloc_expr(ir.Expr.expr_call(
+                                callee = mi.value.c_name,
+                                arguments = single_expr_span(receiver_arg.value),
+                                ty = ctx.void_ty
+                            )),
+                            line = 0,
+                            source_path = ""
+                        ))
+                    Option.none:
+                        pass
             Option.none:
                 pass
     if not imports_module(ctx, "std.mem.heap"):

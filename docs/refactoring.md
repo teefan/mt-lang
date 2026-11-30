@@ -139,7 +139,7 @@ affected the local loop only.
 
 ### Size, markers, tests
 
-- **149,681 code lines**; **40 functions ≥ 200 lines** (the tidy pass wraps
+- **149,725 code lines**; **40 functions ≥ 200 lines** (the tidy pass wraps
   long signatures/expressions, so raw spans grew; the three pre-format
   functions were `binding_at` 385, `collect_binding_flags` 211, and
   `resolve_cursor` 200); **14 files ≥ 2,000 code lines**. The ratchet counts
@@ -214,11 +214,11 @@ Review the baseline diff like code: it should shrink or be explained. Never
 refresh it to silence a check. The invariants (layering, naming, markers) do
 not depend on line counts, so ordinary feature commits do not need a refresh.
 
-## 6. Current baseline (session 266, 2026-11-29)
+## 6. Current baseline (session 268, 2026-11-29)
 
 | Metric | Value |
 | --- | --- |
-| source files / lines / code lines | 197 / 183,091 / 149,681 |
+| source files / lines / code lines | 197 / 183,142 / 149,725 |
 | layering edges / violations | 119 / 0 |
 | naming violations | 0 |
 | vocabulary violations | 0 |

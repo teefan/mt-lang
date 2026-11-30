@@ -122,6 +122,16 @@ extending Vec[T]:
         this.capacity = 0
 
 
+    ## Free the backing storage without dropping live elements.  Use after every
+    ## element has been moved or shallow-copied into another owner; the caller
+    ## transfers responsibility for those elements to the destination.
+    public editable function release_storage() -> void:
+        heap.release(this.data)
+        this.data = null
+        this.len = 0
+        this.capacity = 0
+
+
     public editable function reserve(min_capacity: ptr_uint) -> void:
         if min_capacity <= this.capacity:
             return

@@ -1071,10 +1071,10 @@ let q = quat(x = 0.0, y = 0.0, z = 0.0, w = 1.0)
   - move-only: initialization, assignment, return, and passing to another `own` parameter transfer the value; using a moved binding is an error. Borrowing through `ptr[T]`/`const_ptr[T]` does not move it.
   - created via `heap.must_alloc[T](count)` (returns `own[T]`) or `heap.alloc[T](count)` (returns `own[T]?`).
   - match-arm own fields transfer out of the variant for synchronous struct patterns. All guards run before any field moves; the source field and a bound whole-payload alias field are nulled, and the field binding is released at arm exit. A discarded (`_`) own field is moved into a hidden cleanup local and released the same way. A synchronous whole-payload `as` alias with own fields owns and releases those fields at arm exit; moving an own field out of the alias is a compile error. Async named-field arms, async `_` discards, and async whole-payload aliases transfer the same way, including CPS/await arms; recursive own fields transfer too. Non-own recursive payload fields remain manual. Pattern fields carry their real payload types for move checking.
-  - plain owned locals and own parameters release automatically at scope exit when `T` is primitive or has a concrete no-argument `release()` method: the compiler calls `T.release(value)` (the drop hook), then frees the allocation through `heap.release_bytes`. Nullable own values are guarded.
+  - plain owned locals and own parameters release automatically at scope exit when `T` is primitive or has a concrete no-argument destructor: the compiler prefers `T.drop(value)` and falls back to `T.release(value)`, then frees the allocation through `heap.release_bytes`. Nullable own values are guarded. The `drop()` hook is the RAII spelling; `release()` remains the manual owner hook used by existing containers and value types.
   - a nullable guard's hidden storage and a `try` success binding from a fresh call are released the same way; a value transferred to a raw field disables that cleanup.
   - fresh destructured own elements, fresh match-expression locals, fresh conditional-expression locals, synchronous match-arm own fields, discarded match-arm own fields, synchronous whole-payload aliases, async named-field arms, async `_` discards, and async whole-payload aliases are released at scope exit; discarded (`_`) fresh own elements are also released. A transferred match-arm field is nulled in the scrutinee before the arm body runs. A destructured element or match arm that is a borrowed identifier, member read, or cast stays manual.
-  - a concrete generic pointee such as `own[GenericDrop[int]]` resolves and calls its monomorphized `release()` hook. `Vec`, `Deque`, `RingBuffer`, and `Box` drop `own` elements through the compiler `drop_element(ptr[T])` intrinsic, including the element's release hook; value-typed elements remain the container’s responsibility.
+  - a concrete generic pointee such as `own[GenericDrop[int]]` resolves and calls its monomorphized `release()` hook. `Vec`, `Deque`, `RingBuffer`, and `Box` drop `own` elements through the compiler `drop_element(ptr[T])` intrinsic. Value elements are dropped only when they declare a no-argument `drop()` hook; existing `release()`-based value types remain manually released by their container.
   - plain structs without a `release()` hook and generic pointees remain manually managed; the container/field owner calls `heap.release` (or the containing type's `release()`).
   - `own[T]` fields are not auto-dropped; the containing type's `release()` owns them.
   - a moved source is nulled at the transfer, so automatic cleanup never frees it twice.
@@ -1170,7 +1170,9 @@ Special recognized callables:
 - `read(r)`
 - `read(p)`
 - `ptr_of(x)`
-- `drop_element(ptr[T])` — container-author intrinsic: drop the `own` value at an address without freeing the element slot
+- `drop_element(ptr[T])` — container-author intrinsic: drop an `own` value or a value element with a `drop()` hook at an address without freeing the element slot
+
+- `Vec.release_storage()` — free a vector's backing allocation without dropping live elements, for move-out transfer to another owner; ordinary `release()`/`clear()` drop each live element
 - `move_value(value)` — container-author intrinsic: transfer a value into storage without retaining the source cleanup
 - `T<-value` — explicit conversion. It is target-first by design (the type appears where the result's type would be written); `as` is reserved for match bindings and foreign boundaries.
 - `reinterpret[T](value)`

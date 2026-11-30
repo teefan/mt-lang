@@ -22,6 +22,16 @@ extending GenericDrop[T]:
         drop_count += 1
 
 
+var drop_hook_count: int = 0
+
+struct DropHook:
+    value: int
+
+extending DropHook:
+    public editable function drop() -> void:
+        drop_hook_count += 1
+
+
 variant OwnBox:
     some(value: own[DropCounter])
     none
@@ -188,6 +198,21 @@ function recursive_own_drop_once() -> void:
             pass
         Chain.end:
             pass
+
+
+function drop_hook_local() -> void:
+    let owned = heap.must_alloc[DropHook](1)
+    unsafe:
+        read(owned).value = 1
+
+
+function drop_hook_containers() -> void:
+    var v = vec.Vec[DropHook].create()
+    v.push(DropHook(value = 1))
+    v.release()
+
+    var b = box_mod.alloc(DropHook(value = 2))
+    b.release()
 
 
 function container_own_drops() -> void:
@@ -418,6 +443,36 @@ function test_own_container_elements_release() -> void:
     drop_count = 0
     container_own_drops()
     expect_eq(drop_count, 6)
+
+
+@[test]
+function test_drop_hook_containers() -> void:
+    drop_hook_count = 0
+    drop_hook_containers()
+    expect_eq(drop_hook_count, 2)
+
+
+@[test]
+function test_drop_hook_owned_scope() -> void:
+    drop_hook_count = 0
+    drop_hook_local()
+    expect_eq(drop_hook_count, 1)
+
+
+@[test]
+function test_vec_release_storage_transfers_elements() -> void:
+    var source = vec.Vec[DropHook].create()
+    source.push(DropHook(value = 1))
+    var destination = vec.Vec[DropHook].create()
+    let slot = source.get(0) else:
+        fatal(c"missing source element")
+    unsafe:
+        destination.push(read(slot))
+    drop_hook_count = 0
+    source.release_storage()
+    expect_eq(drop_hook_count, 0)
+    destination.release()
+    expect_eq(drop_hook_count, 1)
 
 
 @[test]

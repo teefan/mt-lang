@@ -240,12 +240,42 @@ function lower_drop_element_call(
     if types.is_nullable_type(ptr_ty):
         ptr_ty = types.unwrap_nullable(ptr_ty)
     let elem_ty = lowering.qualify_type(ctx, types.pointer_element(ptr_ty))
-    if types.is_error(elem_ty) or types.contains_type_var(elem_ty) or not types.is_own_type(elem_ty):
+    if types.is_error(elem_ty) or types.contains_type_var(elem_ty):
         ctx.hoist.stmt_emitted = true
         return lowering.alloc_expr(ir.Expr.expr_zero_init(ty = ctx.void_ty))
 
     let tmp = lowering.fresh_c_temp_name(ctx, "drop_element")
-    let cleanup = lowering.own_cleanup_stmts_forced(ctx, tmp, elem_ty)
+    var cleanup = vec.Vec[ir.Stmt].create()
+    if types.is_own_type(elem_ty):
+        cleanup = lowering.own_cleanup_stmts_forced(ctx, tmp, elem_ty)
+    else if not lowering.own_pointee_has_generic_args(elem_ty):
+        match lowering.resolve_method_info(ctx, elem_ty, "drop"):
+            Option.some as mi:
+                if (
+                    mi.value.method_kind != ast.MethodKind.mk_static
+                    and not mi.value.is_async
+                    and mi.value.params.len == 0
+                ):
+                    let recv = lowering.alloc_expr(ir.Expr.expr_name(
+                        name = tmp,
+                        ty = elem_ty,
+                        pointer = Option[bool].some(value = false)
+                    ))
+                    match lowering.build_receiver_arg(ctx, recv, mi.value.method_kind, false):
+                        Option.some as recv_arg:
+                            cleanup.push(ir.Stmt.stmt_expression(
+                                expression = lowering.alloc_expr(ir.Expr.expr_call(
+                                    callee = mi.value.c_name,
+                                    arguments = lowering.single_expr_span(recv_arg.value),
+                                    ty = ctx.void_ty
+                                )),
+                                line = 0,
+                                source_path = ""
+                            ))
+                        Option.none:
+                            pass
+            Option.none:
+                pass
     if cleanup.len() == 0:
         ctx.hoist.stmt_emitted = true
         return lowering.alloc_expr(ir.Expr.expr_zero_init(ty = ctx.void_ty))

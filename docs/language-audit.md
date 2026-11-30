@@ -722,3 +722,20 @@ storage. `move_value(value)` marks container store sites as ownership transfers
 so generic own parameters are not cleaned twice. Value-typed elements remain
 the container’s responsibility. `test/mt` 115/0, self-host 23/0, examples
 311/311.
+
+### Session 268 — explicit drop hook
+
+Added an opt-in `drop()` destructor hook. Owned values prefer `drop()` then
+fall back to `release()`; container value elements are auto-dropped only when
+they declare `drop()`. Existing `release()`-based value types and manual
+container loops are unchanged. Copyable value locals without `own` remain
+manual. A prototype that made `String` opt in was reverted: compiler code
+shallow-copies `Vec[String]` elements, so container auto-drop freed live
+copies and broke LSP outline results.
+
+### Session 268 — explicit move-out storage release
+
+Added `Vec.release_storage()`: it frees the vector's backing allocation without
+dropping live elements, for transfers where elements are shallow-copied into
+another owner. The LSP symbol outline uses it for field/method child transfer.
+This is the ownership primitive the reverted `String.drop()` adoption needed.
