@@ -728,3 +728,8 @@ awaits. Async alias-only arms and recursive fields remain manual.
 
 CPS/await whole-payload aliases are frame-backed and own their own fields,
 releasing after awaits. Recursive fields remain manual.
+
+### Session 258 — recursive own match-arm fields
+
+Recursive own payload fields transfer and release through the normal path;
+non-own recursive payload fields remain manual.

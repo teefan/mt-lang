@@ -28,6 +28,15 @@ variant GuardBox:
     none
 
 
+variant Chain:
+    link(next: own[Chain])
+    end
+
+extending Chain:
+    public editable function release() -> void:
+        drop_count += 1
+
+
 function drop_one() -> void:
     let value = heap.must_alloc[DropCounter](1)
     unsafe:
@@ -166,6 +175,14 @@ function match_arm_alias_only_drop_once() -> void:
             unsafe:
                 read(payload.value).value = 24
         OwnBox.none:
+            pass
+
+
+function recursive_own_drop_once() -> void:
+    match Chain.link(next = heap.must_alloc[Chain](1)):
+        Chain.link(next):
+            pass
+        Chain.end:
             pass
 
 
@@ -359,6 +376,13 @@ function test_own_match_arm_discard_releases_once() -> void:
 function test_own_match_arm_alias_only_releases_once() -> void:
     drop_count = 0
     match_arm_alias_only_drop_once()
+    expect_eq(drop_count, 1)
+
+
+@[test]
+function test_own_recursive_field_releases_once() -> void:
+    drop_count = 0
+    recursive_own_drop_once()
     expect_eq(drop_count, 1)
 
 
