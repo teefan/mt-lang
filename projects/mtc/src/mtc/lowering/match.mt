@@ -1281,10 +1281,7 @@ function lower_variant_match_goto(
             lowering.push_defer_scope(ctx)
             let payload_ty = variant_arm_payload_binding(variant_name, info.module_name, outer_c, arm_name)
             register_arm_payload_fields(ctx, variant_arm_type_name(outer_c, arm_name), info, arm_name, scrutinee_ty)
-            let transfer_own = (
-                not ctx.async_cps_active
-                and lowering.imports_module(ctx, "std.mem.heap")
-            )
+            let transfer_own = lowering.imports_module(ctx, "std.mem.heap")
             match lowering.variant_arm_info(info, arm_name):
                 Option.some as ai:
                     if ai.value.field_names.len > 0:
@@ -1299,6 +1296,7 @@ function lower_variant_match_goto(
                             member = arm_name,
                             ty = payload_ty
                         ))
+                        var field_payload_ref = payload_c
                         if ctx.async_cps_active:
                             # Spill the match arm's payload struct to a frame
                             # field so pattern-bindings and `as` binding survive
@@ -1306,6 +1304,7 @@ function lower_variant_match_goto(
                             let mfield = strings.join_two("local_", payload_c)
                             let mcname = strings.join_two("__mt_frame->", mfield)
                             async_cps.async_register_local_field(ctx, payload_c, mfield, mcname, payload_ty)
+                            field_payload_ref = mcname
                             blk.push(ir.Stmt.stmt_assignment(
                                 target = lowering.alloc_expr(ir.Expr.expr_name(
                                     name = mcname,
@@ -1336,6 +1335,7 @@ function lower_variant_match_goto(
                             pattern,
                             ai.value,
                             payload_c,
+                            field_payload_ref,
                             payload_ty,
                             goto_label,
                             scrut_base,
@@ -1346,7 +1346,7 @@ function lower_variant_match_goto(
                             Option.some as bn:
                                 let bc = utils.c_local_name(bn.value)
                                 let payload_ref = lowering.alloc_expr(ir.Expr.expr_name(
-                                    name = payload_c,
+                                    name = field_payload_ref,
                                     ty = payload_ty,
                                     pointer = Option[bool].some(value = false)
                                 ))
@@ -1534,6 +1534,7 @@ function lower_variant_field_bindings(
     pattern: ptr[ast.Expr],
     arm_info: lowering.VariantArmInfo,
     payload_c: str,
+    payload_ref_name: str,
     payload_ty: types.Type,
     next_arm_label: str,
     scrut_base: ptr[ir.Expr],
@@ -1587,13 +1588,14 @@ function lower_variant_field_bindings(
                                     let field_ty = variant_arm_field_type(arm_info, discard_name)
                                     let owned = (
                                         transfer_own
+                                        and not ctx.async_cps_active
                                         and types.is_own_type(field_ty)
                                         and not is_recursive_variant_field(payload_ty, field_ty)
                                     )
                                     if owned:
                                         let discard_c = lowering.fresh_c_temp_name(ctx, "match_discard")
                                         let payload_ref = lowering.alloc_expr(ir.Expr.expr_name(
-                                            name = payload_c,
+                                            name = payload_ref_name,
                                             ty = payload_ty,
                                             pointer = Option[bool].some(value = false)
                                         ))
@@ -1647,7 +1649,7 @@ function lower_variant_field_bindings(
                                 let field_ty = variant_arm_field_type(arm_info, id.name)
                                 let bc = utils.c_local_name(id.name)
                                 let payload_ref = lowering.alloc_expr(ir.Expr.expr_name(
-                                    name = payload_c,
+                                    name = payload_ref_name,
                                     ty = payload_ty,
                                     pointer = Option[bool].some(value = false)
                                 ))
@@ -1686,6 +1688,11 @@ function lower_variant_field_bindings(
                                     let vfield = strings.join_four("local_", payload_c, "_", id.name)
                                     let vcname = strings.join_two("__mt_frame->", vfield)
                                     async_cps.async_register_local_field(ctx, id.name, vfield, vcname, field_ty)
+                                    let owned = (
+                                        transfer_own
+                                        and types.is_own_type(field_ty)
+                                        and not is_recursive_variant_field(payload_ty, field_ty)
+                                    )
                                     blk.push(ir.Stmt.stmt_assignment(
                                         target = lowering.alloc_expr(ir.Expr.expr_name(
                                             name = vcname,
@@ -1695,6 +1702,50 @@ function lower_variant_field_bindings(
                                         operator = "=",
                                         value = field_expr
                                     ))
+                                    ctx.locals.push(lowering.LocalBinding(
+                                        name = id.name,
+                                        c_name = vcname,
+                                        ty = field_ty,
+                                        pointer = Option[bool].some(value = false),
+                                        owned = owned
+                                    ))
+                                    if owned:
+                                        let payload_ref_owned = lowering.alloc_expr(ir.Expr.expr_name(
+                                            name = payload_ref_name,
+                                            ty = payload_ty,
+                                            pointer = Option[bool].some(value = false)
+                                        ))
+                                        let payload_field = lowering.alloc_expr(ir.Expr.expr_member(
+                                            receiver = payload_ref_owned,
+                                            member = id.name,
+                                            ty = field_ty
+                                        ))
+                                        blk.push(ir.Stmt.stmt_assignment(
+                                            target = payload_field,
+                                            operator = "=",
+                                            value = lowering.alloc_expr(ir.Expr.expr_null_literal(ty = field_ty))
+                                        ))
+                                        let source_data = lowering.alloc_expr(ir.Expr.expr_member(
+                                            receiver = scrut_base,
+                                            member = "data",
+                                            ty = types.Type.ty_nil
+                                        ))
+                                        let source_arm = lowering.alloc_expr(ir.Expr.expr_member(
+                                            receiver = source_data,
+                                            member = arm_name,
+                                            ty = payload_ty
+                                        ))
+                                        let source_field = lowering.alloc_expr(ir.Expr.expr_member(
+                                            receiver = source_arm,
+                                            member = id.name,
+                                            ty = field_ty
+                                        ))
+                                        blk.push(ir.Stmt.stmt_assignment(
+                                            target = source_field,
+                                            operator = "=",
+                                            value = lowering.alloc_expr(ir.Expr.expr_null_literal(ty = field_ty))
+                                        ))
+                                        lowering.register_own_cleanup(ctx, vcname, field_ty)
                                 else:
                                     let owned = (
                                         transfer_own
@@ -1718,7 +1769,7 @@ function lower_variant_field_bindings(
                                     ))
                                     if owned:
                                         let payload_ref_owned = lowering.alloc_expr(ir.Expr.expr_name(
-                                            name = payload_c,
+                                            name = payload_ref_name,
                                             ty = payload_ty,
                                             pointer = Option[bool].some(value = false)
                                         ))

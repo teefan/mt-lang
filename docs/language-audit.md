@@ -712,3 +712,9 @@ alias is rejected. Async arms and recursive fields remain manual.
 
 Async match arms without awaits now transfer and release own fields. CPS/await
 arms and recursive fields remain manual.
+
+### Session 252 — CPS match-arm ownership
+
+Async named-field match arms transfer through CPS/await lowering, using
+frame-backed payload references and frame-field cleanup. Async `_` discards,
+async alias-only arms, and recursive fields remain manual.
