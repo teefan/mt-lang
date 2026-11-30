@@ -8032,3 +8032,9 @@ double-freed positionals; added a regression test. `test/mt` 115/0.
 
 `net.SocketAddress` implements `drop()`, so resolved-address vectors release
 sockaddr storage automatically. `test/mt` 115/0, self-host 23/0.
+
+### Session 275 — lobby ownership fix
+
+`LobbyInfo`, `LobbyEvent`, and `PlayerSlot` implement `drop()`, so lobby
+queues and slot vectors release elements through their containers.
+`test/mt` 115/0, self-host 23/0, LSP 38/38.

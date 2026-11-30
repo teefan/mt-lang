@@ -68,14 +68,12 @@ public struct LobbyClient:
 extending LobbyInfo:
     public editable function release() -> void:
         this.name.release()
-        var i: ptr_uint = 0
-        while i < this.player_names.len():
-            let p = this.player_names.get(i) else:
-                return
-            unsafe: read(p).release()
-            i += 1
         this.player_names.release()
         this.game_data.release()
+
+
+    public editable function drop() -> void:
+        this.release()
 
 
 extending LobbyEvent:
@@ -83,11 +81,18 @@ extending LobbyEvent:
         this.player_name.release()
 
 
+    public editable function drop() -> void:
+        this.release()
+
+
+extending PlayerSlot:
+    public editable function drop() -> void:
+        this.player_name.release()
+
+
 extending LobbyHost:
     public editable function release() -> void:
-        release_lobby_queue(ref_of(this.event_queue))
         this.event_queue.release()
-        release_slots(ref_of(this.slots))
         this.slots.release()
         this.info.release()
         this.mux.release()
@@ -125,7 +130,6 @@ extending LobbyHost:
 
 extending LobbyClient:
     public editable function release() -> void:
-        release_lobby_queue(ref_of(this.event_queue))
         this.event_queue.release()
         this.lobby_info.release()
         this.pending_name.release()
@@ -678,25 +682,6 @@ function encode_join_reject(reason: ubyte) -> bytes.Bytes:
     w.write_ubyte(reason)
     return w.finish()
 
-
-function release_lobby_queue(queue: ref[deque.Deque[LobbyEvent]]) -> void:
-    while true:
-        let ev = queue.pop_front()
-        match ev:
-            Option.none:
-                break
-            Option.some as p:
-                var e = p.value
-                e.release()
-
-
-function release_slots(slots: ref[vec.Vec[PlayerSlot]]) -> void:
-    var index: ptr_uint = 0
-    while index < slots.len():
-        let slot_ptr = slots.get(index) else:
-            return
-        unsafe: read(slot_ptr).player_name.release()
-        index += 1
 
 const beacon_magic: array[ubyte, 8] = array[ubyte, 8](0x4D, 0x54, 0x4C, 0x42, 0x59, 0x00, 0x00, 0x00)
 
