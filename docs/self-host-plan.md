@@ -8004,3 +8004,8 @@ used by LSP symbol child transfer. `test/mt` 115/0, self-host 23/0, LSP 38/38.
 elements automatically. Manual string-element loops were removed; LSP
 symbol-child transfer uses `Vec.release_storage()` for ownership transfer.
 `test/mt` 115/0, self-host 23/0, examples 311/311, LSP 38/38.
+
+### Session 270 — HttpHeader adopts the drop hook
+
+`HttpHeader` implements `drop()`, so request/response header vectors release
+elements automatically. `test/mt` 115/0, self-host 23/0, LSP 38/38.

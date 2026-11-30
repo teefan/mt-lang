@@ -748,3 +748,9 @@ FS, tar, HTTP, OAuth scopes, asset packs, and tests were removed or reduced to
 `vec.release()`. The LSP symbol-child transfer uses `Vec.release_storage()` so
 shallow-copied elements are not dropped by the source container. Full suites,
 examples, LSP conformance, and recorded oracles pass.
+
+### Session 270 — HttpHeader adopts the drop hook
+
+`HttpHeader` now implements `drop()`; request and response header vectors
+release their elements through the container instead of explicit loops.
+`test/mt` 115/0, self-host 23/0, LSP 38/38.

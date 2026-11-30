@@ -360,17 +360,6 @@ extending Request:
         this.path.release()
         this.raw_url.release()
 
-        var index: ptr_uint = 0
-        while index < this.headers.len():
-            let header = this.headers.get(index) else:
-                fatal(c"http.server.Request.release missing header")
-
-            unsafe:
-                var h = read(header)
-                h.release()
-
-            index += 1
-
         this.headers.release()
         this.body.release()
 
@@ -381,20 +370,13 @@ extending HttpHeader:
         this.value.release()
 
 
+    public editable function drop() -> void:
+        this.release()
+
+
 extending Response:
     public editable function release() -> void:
         this.reason.release()
-
-        var index: ptr_uint = 0
-        while index < this.headers.len():
-            let header = this.headers.get(index) else:
-                fatal(c"http.server.Response.release missing header")
-
-            unsafe:
-                var h = read(header)
-                h.release()
-
-            index += 1
 
         this.headers.release()
         this.body.release()
