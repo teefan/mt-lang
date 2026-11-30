@@ -511,6 +511,29 @@ Method notes:
 - There is no constructor keyword. Names like `init` and `default` are ordinary static methods.
 - Inline method declarations inside struct bodies are rejected; use `extending`.
 
+### 3.6a Destruction hooks
+
+Milk Tea has two destruction spellings with different jobs:
+
+- `drop()` is the compiler-recognized RAII hook. A no-argument instance method
+  named `drop` is called automatically for `own[T]` cleanup (before the
+  allocator free) and for value elements inside owning containers. When a type
+  has both `drop` and `release`, `drop` wins.
+- `release()` is the manual teardown hook. It remains the explicit public API
+  on standard-library value types and the fallback for `own[T]` when no
+  `drop()` exists. A type that implements both should have `drop()` delegate to
+  `release()`; this keeps manual cleanup and automatic cleanup identical.
+- `destroy()` is not a language hook. It has no compiler meaning. Foreign
+  bindings keep upstream C names such as `glfwDestroyWindow`; an internal
+  type-erased state frame may store a cleanup callback in a field named
+  `destroy`, but that field is invoked explicitly by its owner.
+
+Do not add a third automatic hook. The intended direction is for new owning
+value types to expose `drop()`; existing `release()` methods are migrated only
+after their manual call sites are removed, because automatically calling
+`release()` while callers still call it would double-free.
+
+
 ### 3.7 Functions
 
 ```mt

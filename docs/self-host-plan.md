@@ -8014,3 +8014,10 @@ elements automatically. `test/mt` 115/0, self-host 23/0, LSP 38/38.
 
 `url.QueryParam` implements `drop()`, so query-parameter vectors release
 elements automatically. `test/mt` 115/0, self-host 23/0, LSP 38/38.
+
+### Session 272 — destruction-hook rule
+
+Documented `drop()` as the RAII hook, `release()` as manual teardown/fallback,
+and `destroy()` as non-language (foreign names and callbacks). `Bytes` and
+`http.Header` now implement `drop()`; header vectors drop through the
+container. `test/mt` 115/0, self-host 23/0, LSP 38/38.

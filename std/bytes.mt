@@ -35,6 +35,10 @@ extending Bytes:
         this.len = 0
 
 
+    public editable function drop() -> void:
+        this.release()
+
+
     public function as_span() -> span[ubyte]:
         let data = this.data else:
             return span[ubyte](data = zero[ptr[ubyte]], len = 0)

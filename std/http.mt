@@ -1100,18 +1100,13 @@ extending Header:
         this.value.release()
 
 
+    public editable function drop() -> void:
+        this.release()
+
+
 extending Response:
     public editable function release() -> void:
         this.reason.release()
-
-        var index: ptr_uint = 0
-        while index < this.headers.len:
-            let current = this.headers.get(index) else:
-                fatal(c"http.Response.release missing header")
-
-            var header = unsafe: read(current)
-            header.release()
-            index += 1
 
         this.headers.release()
         this.body.release()
@@ -1146,15 +1141,6 @@ extending ParsedUrl:
 extending ResponseHead:
     editable function release() -> void:
         this.reason.release()
-
-        var index: ptr_uint = 0
-        while index < this.headers.len:
-            let current = this.headers.get(index) else:
-                fatal(c"http.ResponseHead.release missing header")
-
-            var header = unsafe: read(current)
-            header.release()
-            index += 1
 
         this.headers.release()
 

@@ -406,6 +406,12 @@ Method notes:
 - There is no constructor keyword. Names like `init` and `default` are ordinary static methods.
 - Inline method declarations inside struct bodies are rejected; use `extending`.
 
+**Destruction hooks.** `drop()` is the automatic RAII hook for `own[T]` and
+container value elements; `release()` is the explicit manual teardown hook and
+the fallback for `own[T]`. Types with both should have `drop()` delegate to
+`release()`. `destroy()` is not a language hook — it appears only in foreign
+API names and explicit type-erased callbacks.
+
 ## 7. Functions, Externals, And Foreign Functions
 
 Ordinary functions:
