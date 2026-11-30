@@ -10,7 +10,7 @@ public struct Box[T]:
 
 public function alloc[T](value: T) -> Box[T]:
     let storage = heap.must_alloc[T](1)
-    read(storage) = value
+    read(storage) = move_value(value)
     return Box[T](storage = storage)
 
 
@@ -33,7 +33,7 @@ extending Box[T]:
         let storage = this.storage else:
             fatal(c"box.Box.set released box")
 
-        read(storage) = value
+        read(storage) = move_value(value)
 
 
     public function replace(value: T) -> T:
@@ -41,7 +41,7 @@ extending Box[T]:
             fatal(c"box.Box.replace released box")
 
         let previous = read(storage)
-        read(storage) = value
+        read(storage) = move_value(value)
         return previous
 
 
@@ -56,5 +56,8 @@ extending Box[T]:
 
 
     public editable function release() -> void:
+        let storage = this.storage else:
+            return
+        drop_element(ptr[T]<-storage)
         heap.release(this.storage)
         this.storage = null

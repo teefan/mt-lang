@@ -1,5 +1,9 @@
 import std.mem.heap as heap
 import std.async as aio
+import std.vec as vec
+import std.deque as deque
+import std.ring_buffer as ring
+import std.box as box_mod
 
 var drop_count: int = 0
 
@@ -184,6 +188,29 @@ function recursive_own_drop_once() -> void:
             pass
         Chain.end:
             pass
+
+
+function container_own_drops() -> void:
+    var v = vec.Vec[own[DropCounter]].create()
+    v.push(heap.must_alloc[DropCounter](1))
+    v.push(heap.must_alloc[DropCounter](1))
+    v.release()
+
+    var cleared = vec.Vec[own[DropCounter]].create()
+    cleared.push(heap.must_alloc[DropCounter](1))
+    cleared.clear()
+    cleared.release()
+
+    var q = deque.Deque[own[DropCounter]].create()
+    q.push_back(heap.must_alloc[DropCounter](1))
+    q.release()
+
+    var r = ring.RingBuffer[own[DropCounter]].with_capacity(2)
+    r.push(heap.must_alloc[DropCounter](1))
+    r.release()
+
+    var b = box_mod.alloc(heap.must_alloc[DropCounter](1))
+    b.release()
 
 
 async function async_match_arm_drop_once() -> int:
@@ -384,6 +411,13 @@ function test_own_recursive_field_releases_once() -> void:
     drop_count = 0
     recursive_own_drop_once()
     expect_eq(drop_count, 1)
+
+
+@[test]
+function test_own_container_elements_release() -> void:
+    drop_count = 0
+    container_own_drops()
+    expect_eq(drop_count, 6)
 
 
 @[test]

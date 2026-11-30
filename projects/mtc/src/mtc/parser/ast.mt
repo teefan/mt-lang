@@ -120,6 +120,7 @@ public struct Field:
     name: str
     field_type: TypeRef
     attributes: span[AttributeApplication]
+    visibility: bool
     line: ptr_uint
     column: ptr_uint
 

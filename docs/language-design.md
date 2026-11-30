@@ -781,7 +781,7 @@ Built-in vector, matrix, and quaternion types support component-wise arithmetic 
 
 ### Casts
 
-Conversions are explicit. Use `T<-expr` for ordinary conversions.
+Conversions are explicit. Use `T<-expr` for ordinary conversions. The spelling is intentionally target-first: the result type sits where a declared type would, and the left arrow reads as "turn this value into `T`." The original form was `cast[T](expr)`; `T<-expr` was introduced as a shorter spelling and later became canonical because nested casts stayed readable. `as` is reserved for match bindings and foreign boundaries, so casts do not reuse it.
 
 ```mt
 let count64 = ulong<-count32

@@ -93,11 +93,31 @@ extending Deque[T]:
 
 
     public editable function clear() -> void:
+        if this.data != null:
+            let data = this.data else:
+                this.head = 0
+                this.len = 0
+                return
+            var index: ptr_uint = 0
+            unsafe:
+                while index < this.len:
+                    let physical = Deque[T].physical_index(this.head, this.capacity, index)
+                    drop_element(ptr[T]<-data + physical)
+                    index += 1
         this.head = 0
         this.len = 0
 
 
     public editable function release() -> void:
+        if this.data != null:
+            let data = this.data else:
+                return
+            var index: ptr_uint = 0
+            unsafe:
+                while index < this.len:
+                    let physical = Deque[T].physical_index(this.head, this.capacity, index)
+                    drop_element(ptr[T]<-data + physical)
+                    index += 1
         heap.release(this.data)
         this.data = null
         this.head = 0
@@ -177,7 +197,7 @@ extending Deque[T]:
         let tail_index = Deque[T].physical_index(this.head, this.capacity, this.len)
         unsafe:
             let data_ptr = ptr[T]<-data
-            read(data_ptr + tail_index) = value
+            read(data_ptr + tail_index) = move_value(value)
 
         this.len += 1
 
@@ -193,7 +213,7 @@ extending Deque[T]:
 
         unsafe:
             let data_ptr = ptr[T]<-data
-            read(data_ptr + this.head) = value
+            read(data_ptr + this.head) = move_value(value)
 
         this.len += 1
 
@@ -237,7 +257,7 @@ extending Deque[T]:
                     current -= 1
 
             let target = Deque[T].physical_index(this.head, this.capacity, index)
-            read(data_ptr + target) = value
+            read(data_ptr + target) = move_value(value)
 
         this.len += 1
         return true

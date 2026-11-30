@@ -328,6 +328,7 @@ variant Token:
 Rules:
 
 - `struct` and `opaque` may declare nominal interface conformance with `implements`.
+- Struct fields are public by default; `private` makes a field module-local. Private fields are excluded from imported construction and member access. Methods without `public` are module-local; `public` exports them.
 - Methods are declared in `extending` blocks; inline method declarations inside struct bodies are rejected.
 - `attribute[target, ...]` declares reusable declaration attributes for `struct`, `field`, `callable`, `const`, `event`, `enum`, `flags`, `union`, and `variant` targets.
 - Attributes are applied with one or more leading `@[name(...)]` blocks. Built-in `packed`, `align(bytes)`, and `deprecated(message)` are predefined attributes.
@@ -812,7 +813,7 @@ Type constructors:
 
 - `ptr[T]`
 - `const_ptr[T]`
-- `own[T]` — owning heap pointer with auto-deref; storable, returnable, nullable, and move-only (compiles to `T*`). Plain owned locals and own parameters auto-release when `T` is primitive or has a concrete `release()` hook; fresh guard/`try` bindings, fresh destructured own elements, fresh match-expression locals, fresh conditional-expression locals, synchronous match-arm own fields, discarded match-arm own fields, whole-payload aliases with own fields, async named-field arms including CPS/await, async `_` discards, and async whole-payload aliases use the same cleanup; guards run before a field moves, and concrete generic pointees resolve their monomorphized hook. Own fields and plain structs without a hook stay manual.
+- `own[T]` — owning heap pointer with auto-deref; storable, returnable, nullable, and move-only (compiles to `T*`). Plain owned locals and own parameters auto-release when `T` is primitive or has a concrete `release()` hook; fresh guard/`try` bindings, fresh destructured own elements, fresh match-expression locals, fresh conditional-expression locals, synchronous match-arm own fields, discarded match-arm own fields, whole-payload aliases with own fields, async named-field arms including CPS/await, async `_` discards, and async whole-payload aliases use the same cleanup; guards run before a field moves, and concrete generic pointees resolve their monomorphized hook. `Vec`, `Deque`, `RingBuffer`, and `Box` drop their `own` elements through `drop_element`; value-typed elements remain the container’s responsibility. Own fields and plain structs without a hook stay manual.
 - `ref[T]`
 - `span[T]`
 - `array[T, N]`
@@ -868,7 +869,7 @@ Special recognized callables:
 - `read(r)`
 - `read(p)`
 - `ptr_of(x)`
-- `T<-value`
+- `T<-value` — explicit, target-first conversion; `as` is reserved for match bindings and foreign boundaries
 - `reinterpret[T](value)`
 - `zero[T]`
 - `default[T]`

@@ -121,7 +121,8 @@ public function lower_extending_block(
 
 function lower_method(ctx: ref[lowering.LoweringContext], c_name: str, receiver_ty: types.Type, m: ast.Method) -> ir.Function:
     ctx.locals.clear()
-    ctx.pending_param_cleanups.clear()
+    let saved_param_cleanups = ctx.pending_param_cleanups
+    ctx.pending_param_cleanups = vec.Vec[span[ir.Stmt]].create()
     ctx.counters.temp = 0
     ctx.format_state.dest_name = ""
     ctx.format_state.counter.clear()
@@ -190,6 +191,7 @@ function lower_method(ctx: ref[lowering.LoweringContext], c_name: str, receiver_
     ctx.current_fn_return_type = saved_fn_ret
     ctx.current_function_linkage = saved_current_fn
     ctx.current_function_key = saved_function_key
+    ctx.pending_param_cleanups = saved_param_cleanups
 
     return ir.Function(
         source_module = Option[str].none,
@@ -298,7 +300,8 @@ public function lower_specialized_method(
 ) -> ir.Function:
     let m = gm.method
     ctx.locals.clear()
-    ctx.pending_param_cleanups.clear()
+    let saved_param_cleanups = ctx.pending_param_cleanups
+    ctx.pending_param_cleanups = vec.Vec[span[ir.Stmt]].create()
     ctx.counters.temp = 0
     ctx.format_state.dest_name = ""
     ctx.format_state.counter.clear()
@@ -410,6 +413,7 @@ public function lower_specialized_method(
     ctx.current_function_linkage = saved_current_fn
     ctx.current_function_key = saved_function_key
     ctx.pre_instantiated_context = saved_pre_instantiated
+    ctx.pending_param_cleanups = saved_param_cleanups
 
     return ir.Function(
         source_module = Option[str].none,

@@ -5489,7 +5489,7 @@ function is_handle_builtin_name(name: str) -> bool:
 public function is_callable_builtin_name(name: str) -> bool:
     return (
         name == "read" or name == "ptr_of" or name == "const_ptr_of"
-        or name == "ref_of" or name == "get" or name == "fatal"
+        or name == "ref_of" or name == "drop_element" or name == "move_value" or name == "get" or name == "fatal"
         or name == "assert" or name == "expect" or name == "expect_eq"
         or name == "expect_ne" or name == "str"
         or is_handle_builtin_name(name)
@@ -5838,7 +5838,7 @@ function specialization_kind(ctx: ref[Context], callee: ptr[ast.Expr], type_args
 public function is_builtin_call_name(name: str) -> bool:
     return (
         name == "read" or name == "ptr_of" or name == "const_ptr_of" or name == "ref_of"
-        or name == "size_of" or name == "align_of" or name == "fatal"
+        or name == "drop_element" or name == "move_value" or name == "size_of" or name == "align_of" or name == "fatal"
     )
 
 
@@ -10722,6 +10722,32 @@ function try_builtin_call(
             return Option[types.Type].some(value = types.pointer_element(at))
         report(ctx, line, column, diag.read_operand_message(at))
         return Option[types.Type].some(value = types.Type.ty_error)
+    if callee_name == "move_value":
+        if args.len != 1:
+            report(ctx, line, column, "move_value expects one argument")
+            return Option[types.Type].some(value = types.Type.ty_error)
+        let arg = unsafe: read(args.data + 0)
+        let value_ty = infer_expr(ctx, scope, arg.arg_value)
+        unsafe:
+            match read(arg.arg_value):
+                ast.Expr.expr_identifier as id:
+                    let key = strings.join_three(ctx.current_function_key, ":", id.name)
+                    ctx.own_transfer_names.set(key, true)
+                _:
+                    pass
+        return Option[types.Type].some(value = value_ty)
+    if callee_name == "drop_element":
+        if args.len != 1:
+            report(ctx, line, column, "drop_element expects one pointer argument")
+            return Option[types.Type].some(value = types.Type.ty_error)
+        let arg = unsafe: read(args.data + 0)
+        let ptr_ty = infer_expr(ctx, scope, arg.arg_value)
+        if types.is_error(ptr_ty):
+            return Option[types.Type].some(value = types.Type.ty_error)
+        if types.is_error(types.pointer_element(ptr_ty)):
+            report(ctx, line, column, "drop_element expects a pointer argument")
+            return Option[types.Type].some(value = types.Type.ty_error)
+        return Option[types.Type].some(value = types.primitive("void"))
     if callee_name == "ptr_of" or callee_name == "const_ptr_of" or callee_name == "ref_of":
         if args.len != 1:
             return Option[types.Type].none

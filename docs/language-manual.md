@@ -282,6 +282,7 @@ type Callback = fn(level: int, message: cstr) -> void
 Callable and `ref[...]` rules:
 
 - Plain stored `ref[T]` values are rejected in constants, module variables, and nested local storage such as arrays or other generic containers.
+- Struct and union fields are public by default. `private` before a field makes it accessible only inside its declaring module; private fields do not appear in imported construction or member access. Methods are module-local by default; `public` exports them. `private` is also accepted as an explicit spelling for non-exported methods and top-level declarations.
 - In struct or union fields, bare `ref[T]` auto-generates an implicit lifetime parameter. The struct becomes non-owning and inherits ref-like restrictions: allowed as function params and local `let` variables, rejected as returns and module storage. Explicit lifetimes (`ref[@a, T]`) are still supported when the lifetime needs to be shared across fields.
 - Ordinary local bindings may still hold a direct `ref[T]` value, for example `let handle = ref_of(counter)`.
 - `fn(...)` and `proc(...)` parameter types may use `ref[...]` directly in parameter position.
@@ -1073,7 +1074,7 @@ let q = quat(x = 0.0, y = 0.0, z = 0.0, w = 1.0)
   - plain owned locals and own parameters release automatically at scope exit when `T` is primitive or has a concrete no-argument `release()` method: the compiler calls `T.release(value)` (the drop hook), then frees the allocation through `heap.release_bytes`. Nullable own values are guarded.
   - a nullable guard's hidden storage and a `try` success binding from a fresh call are released the same way; a value transferred to a raw field disables that cleanup.
   - fresh destructured own elements, fresh match-expression locals, fresh conditional-expression locals, synchronous match-arm own fields, discarded match-arm own fields, synchronous whole-payload aliases, async named-field arms, async `_` discards, and async whole-payload aliases are released at scope exit; discarded (`_`) fresh own elements are also released. A transferred match-arm field is nulled in the scrutinee before the arm body runs. A destructured element or match arm that is a borrowed identifier, member read, or cast stays manual.
-  - a concrete generic pointee such as `own[GenericDrop[int]]` resolves and calls its monomorphized `release()` hook. Generic element storage (`own[T]` in a generic container body) is freed without calling the hook on an element.
+  - a concrete generic pointee such as `own[GenericDrop[int]]` resolves and calls its monomorphized `release()` hook. `Vec`, `Deque`, `RingBuffer`, and `Box` drop `own` elements through the compiler `drop_element(ptr[T])` intrinsic, including the element's release hook; value-typed elements remain the container’s responsibility.
   - plain structs without a `release()` hook and generic pointees remain manually managed; the container/field owner calls `heap.release` (or the containing type's `release()`).
   - `own[T]` fields are not auto-dropped; the containing type's `release()` owns them.
   - a moved source is nulled at the transfer, so automatic cleanup never frees it twice.
@@ -1169,7 +1170,9 @@ Special recognized callables:
 - `read(r)`
 - `read(p)`
 - `ptr_of(x)`
-- `T<-value`
+- `drop_element(ptr[T])` — container-author intrinsic: drop the `own` value at an address without freeing the element slot
+- `move_value(value)` — container-author intrinsic: transfer a value into storage without retaining the source cleanup
+- `T<-value` — explicit conversion. It is target-first by design (the type appears where the result's type would be written); `as` is reserved for match bindings and foreign boundaries.
 - `reinterpret[T](value)`
 - `zero[T]`
 - `default[T]`

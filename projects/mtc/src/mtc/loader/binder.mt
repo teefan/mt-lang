@@ -16,6 +16,27 @@ import mtc.semantic.analyzer as analyzer
 import mtc.semantic.types as types
 
 
+## Exported fields for one struct/union: `private` fields stay module-local.
+## FieldEntry and ast.Field are positionally aligned.
+function visible_fields(entries: span[analyzer.FieldEntry], ast_fields: span[ast.Field]) -> span[analyzer.FieldEntry]:
+    var has_private = false
+    var ai: ptr_uint = 0
+    while ai < ast_fields.len:
+        if not unsafe: read(ast_fields.data + ai).visibility:
+            has_private = true
+            break
+        ai += 1
+    if not has_private:
+        return entries
+    var visible = vec.Vec[analyzer.FieldEntry].create()
+    var i: ptr_uint = 0
+    while i < entries.len and i < ast_fields.len:
+        if unsafe: read(ast_fields.data + i).visibility:
+            visible.push(unsafe: read(entries.data + i))
+        i += 1
+    return visible.as_span()
+
+
 public function bind_module(analysis: analyzer.Analysis) -> analyzer.ModuleBinding:
     var functions = map_mod.Map[str, analyzer.FnSig].create()
     var structs = map_mod.Map[str, span[analyzer.FieldEntry]].create()
@@ -80,12 +101,12 @@ public function bind_module(analysis: analyzer.Analysis) -> analyzer.ModuleBindi
                 if exports_all or s.visibility:
                     if fields_ptr != null:
                         unsafe:
-                            structs.set(s.name, read(fields_ptr))
+                            structs.set(s.name, visible_fields(read(fields_ptr), s.struct_fields))
                     implemented.set(s.name, s.impl_list)
                 else:
                     if fields_ptr != null:
                         unsafe:
-                            private_structs.set(s.name, read(fields_ptr))
+                            private_structs.set(s.name, visible_fields(read(fields_ptr), s.struct_fields))
             ast.Decl.decl_const as c:
                 let type_ptr = analysis.value_types.get(c.name)
                 if type_ptr != null:
@@ -167,11 +188,11 @@ public function bind_module(analysis: analyzer.Analysis) -> analyzer.ModuleBindi
                     opaque_types.set(u.name, true)
                     if union_fields_ptr != null:
                         unsafe:
-                            unions.set(u.name, read(union_fields_ptr))
+                            unions.set(u.name, visible_fields(read(union_fields_ptr), u.union_fields))
                 else:
                     if union_fields_ptr != null:
                         unsafe:
-                            private_unions.set(u.name, read(union_fields_ptr))
+                            private_unions.set(u.name, visible_fields(read(union_fields_ptr), u.union_fields))
             _:
                 pass
         i += 1

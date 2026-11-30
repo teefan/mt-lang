@@ -60,6 +60,7 @@ public function parse_struct_decl(
     while not pstate.check(s, tk.TokenKind.dedent) and not parser.eof(s):
         let member_attrs = parser.parse_attribute_applications(s)
         let member_vis = pstate.match_kind(s, tk.TokenKind.tk_public)
+        let member_private = if member_vis: false else: parser.match_contextual_word(s, "private")
         # `event`/`struct` are keywords, but they are also valid field names.
         # The host disambiguates with `!parser.check_next(:colon)`: `event: T` is a
         # field, while `event name` / `struct name` start declarations.
@@ -75,7 +76,7 @@ public function parse_struct_decl(
             pstate.parser_error_naked(s, c"methods must be declared in an extending block")
             let _discarded = parse_method_def(s, member_attrs, member_vis)
         else:
-            fields.push(parse_struct_member(s, member_attrs))
+            fields.push(parse_struct_member(s, member_attrs, not member_private))
         parser.skip_newlines(s)
     pstate.consume(s, tk.TokenKind.dedent, c"expected end of struct body")
     var packed = false
@@ -118,7 +119,11 @@ function extract_layout_attributes(
         i += 1
 
 
-public function parse_struct_member(s: ref[pstate.ParserState], attrs: span[ast.AttributeApplication]) -> ast.Field:
+public function parse_struct_member(
+    s: ref[pstate.ParserState],
+    attrs: span[ast.AttributeApplication],
+    visibility: bool
+) -> ast.Field:
     let tok = pstate.peek(s)
     var ln: ptr_uint = 0
     var cn: ptr_uint = 0
@@ -132,7 +137,8 @@ public function parse_struct_member(s: ref[pstate.ParserState], attrs: span[ast.
     let ftype = declarations.parse_type_ref(s)
     parser.consume_end_of_statement(s)
     unsafe:
-        return ast.Field(name = name, field_type = read(ftype), attributes = attrs, line = ln, column = cn)
+        return ast.Field(name = name, field_type = read(ftype), attributes = attrs,
+            visibility = visibility, line = ln, column = cn)
 
 
 ## Parse a comma-separated `implements A, B` list (the `implements` keyword is
@@ -410,7 +416,7 @@ function parse_variant_arm_fields(s: ref[pstate.ParserState]) -> span[ast.Field]
         let ftype = declarations.parse_type_ref(s)
         unsafe:
             fields.push(ast.Field(name = fname, field_type = read(ftype),
-                attributes = span[ast.AttributeApplication](), line = ln, column = cn))
+                attributes = span[ast.AttributeApplication](), visibility = true, line = ln, column = cn))
         if not pstate.match_kind(s, tk.TokenKind.comma):
             break
     pstate.consume(s, tk.TokenKind.rparen, c"expected ')' after variant arm fields")
@@ -536,6 +542,8 @@ public function parse_extending_block(s: ref[pstate.ParserState]) -> ptr[ast.Dec
 function parse_extending_method(s: ref[pstate.ParserState]) -> ast.Method:
     let attrs = parser.parse_attribute_applications(s)
     let visibility = pstate.match_kind(s, tk.TokenKind.tk_public)
+    if not visibility:
+        let _ = parser.match_contextual_word(s, "private")
     return parse_method_def(s, attrs, visibility)
 
 

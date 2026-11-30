@@ -158,32 +158,17 @@ Evidence:
 This is the biggest language-level gap for game resources such as textures,
 audio devices, GPU handles, and file mappings.
 
-### O5. Encapsulation is weak: no `private`, and struct fields are open data
+### O5. Encapsulation was weak: private fields are now enforced
 
-**Status: Confirmed.**
+**Status: Resolved in session 262.**
 
-`private` is not a keyword. `public` controls declaration export, not a full
-access-control system. Struct fields cannot be individually marked public;
-fields of an exported struct are readable across modules.
-
-Evidence:
-
-- `projects/mtc/src/mtc/lexer/keywords.mt` lists `public` but no `private`.
-- `docs/language-manual.md` §3.1: `public` is supported for exportable
-  declarations; §13.9: `public` on struct members is only allowed on event
-  declarations, not fields.
-- `projects/mtc/test/module_loader_test.mt:1045`
-  (`test_cross_module_field_access_valid_is_clean`) shows cross-module field
-  access is accepted.
-- `projects/mtc/test/module_loader_test.mt:866` and `:933` show some
-  cross-module private/unknown calls are deliberately left permissive; by
-  contrast, `:1085` shows a private method call is flagged as “unknown
-  method.”
-- A top-level probe with `private function hidden()` fails at parse time:
-  `error[parse/error]: expected declaration` at the `private` token.
-
-This is defensible for data-oriented game code, where plain data is the point.
-It is not enough for large APIs that need invariants and hidden representation.
+Top-level declarations and methods already had export visibility (`public` or
+module-local). Struct and union fields now also support explicit `private`:
+private fields are emitted only in the declaring module's analysis, never in
+the imported `ModuleBinding`, so imported construction and member access
+cannot reach them. Default field visibility remains public for source
+compatibility. `private` is contextual and can still be used as a field name
+with `private: T`.
 
 ### O6. `ref[T]` is safe but deliberately non-escaping
 
@@ -388,21 +373,14 @@ small, but the number of named surfaces is large.
 
 ### O16. The cast syntax is unusual
 
-**Status: Confirmed; Judgment on readability.**
+**Status: Resolved — keep `T<-expr`.**
 
-Milk Tea uses `T<-expr` for conversion, `->` for returns, and `as` for
-patterns and foreign boundaries. `T<-expr` is explicit but visually easy to
-misread as an assignment-like operator.
-
-Evidence:
-
-- `docs/language-design.md` §Casts (lines 782–815).
-- `docs/language-manual.md` §2.4 lists `->` as a type marker and §5.1 lists
-  casts; the manual uses `<-` throughout.
-- `std/linear_algebra.mt` contains examples such as
-  `float<-math.sqrt(double<-this.length_squared())`.
-
-This is not a correctness problem; it is a readability cost.
+The target-first spelling is intentional: the type appears where a declared type
+would, and the left arrow reads as "turn this value into `T`." History:
+`cast[T](expr)` was the original call-like form; `T<-expr` was added as a
+shorthand (`32fc1c02`) and became canonical (`b9a72de0`). It was kept because
+nested casts remain compact and because `as` is already used for match
+bindings and foreign boundaries. No migration is planned.
 
 ### O17. The design and manual disagreed on line continuation and tabs
 
@@ -482,9 +460,9 @@ create avoidable ambiguity. The strongest examples are:
 1. `?` meaning both nullable and propagation.
 2. `when` is the single compile-time branch selection form; `inline match` and `inline if` were removed in sessions 232–234.
 3. `extending` is the only method placement; inline struct methods were removed in session 260.
-4. `<-` casts versus `->` returns and `as` patterns/boundaries.
+4. `<-` casts versus `->` returns and `as` patterns/boundaries; `<-` is the documented cast-into-type form.
 5. four text categories and six pointer-like memory forms.
-6. no `private`, with open exported fields.
+6. `private` fields are enforced; default field visibility stays public.
 
 This does not make Milk Tea hard to read. It makes it harder to learn than the
 design document claims.
@@ -583,8 +561,8 @@ If the goal is “simple, readable, game-capable language,” I would prioritize
 5. **Collapse compile-time conditionals.** `when` is now the only compile-time branch form; `const function` remains the constant-evaluation primitive.
 6. **Pick one canonical method placement.** Keep the other as editor-only
    sugar or delete it.
-7. **Review `<-`.** If the goal is readability, a word form is easier to teach
-   than a left-pointing cast.
+7. **Review `<-`.** Decision: keep `T<-expr`; it is target-first, compact for
+   nested casts, and keeps `as` for match/boundary roles.
 8. **Reduce the named surface count before adding features.** The language is
    already expressive; its main risk is accumulating parallel spellings.
 9. **Add platform targets deliberately.** macOS/mobile/console are not language
@@ -637,9 +615,9 @@ double-free case that requires a source null at the transfer.
 ### Session 230 — generic own release hooks
 
 Concrete generic pointees such as `own[GenericDrop[int]]` now resolve and emit
-their monomorphized `release()` method before freeing. Generic element storage
-(`own[T]` inside a generic container) is freed without calling a hook on the
-first element; that remains the container's responsibility.
+their monomorphized `release()` method before freeing. Generic containers now
+drop their live `own[T]` elements through `drop_element`; value-typed elements
+remain the container’s responsibility.
 
 ### Session 232 — remove `inline match`
 
@@ -728,3 +706,19 @@ non-own recursive payload fields remain manual.
 
 Inline struct-body methods were removed and are now a parse error. Existing
 uses were migrated; `prefer-inline-methods` lint/fix support was deleted.
+
+### Session 262 — private fields and methods
+
+Private fields are filtered out of every imported `ModuleBinding`, so imported
+construction and member access reject them while same-module access works.
+Private methods and top-level declarations accept the explicit `private`
+spelling; default field visibility remains public.
+
+### Session 266 — generic own element hooks
+
+`Vec`, `Deque`, `RingBuffer`, and `Box` now release live `own[T]` elements
+through a compiler `drop_element(ptr[T])` intrinsic before freeing backing
+storage. `move_value(value)` marks container store sites as ownership transfers
+so generic own parameters are not cleaned twice. Value-typed elements remain
+the container’s responsibility. `test/mt` 115/0, self-host 23/0, examples
+311/311.

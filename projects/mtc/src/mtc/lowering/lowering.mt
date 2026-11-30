@@ -1530,6 +1530,26 @@ public function own_cleanup_stmts(
     c_name: str,
     ty: types.Type
 ) -> vec.Vec[ir.Stmt]:
+    return own_cleanup_stmts_impl(ctx, c_name, ty, false)
+
+
+## Like `own_cleanup_stmts`, but a concrete element type in a generic container
+## still receives its release hook.  Generic element storage is not one owner
+## value, so the ordinary entry point suppresses the hook.
+public function own_cleanup_stmts_forced(
+    ctx: ref[LoweringContext],
+    c_name: str,
+    ty: types.Type
+) -> vec.Vec[ir.Stmt]:
+    return own_cleanup_stmts_impl(ctx, c_name, ty, true)
+
+
+function own_cleanup_stmts_impl(
+    ctx: ref[LoweringContext],
+    c_name: str,
+    ty: types.Type,
+    force_hook: bool
+) -> vec.Vec[ir.Stmt]:
     var cleanup = vec.Vec[ir.Stmt].create()
     if not types.is_own_type(ty):
         return cleanup
@@ -1548,7 +1568,7 @@ public function own_cleanup_stmts(
         pointer = Option[bool].some(value = false)
     ))
     var body = vec.Vec[ir.Stmt].create()
-    if ctx.type_substitution.len() > 0:
+    if ctx.type_substitution.len() > 0 and not force_hook:
         # Generic element storage (`own[T]` inside a generic container) is an
         # array, not one T.  Free the allocation, but never call T.release() on
         # its first element.
@@ -5618,6 +5638,7 @@ public function lower_and_cache_specialization_with_sub(
             var saved_foreign = ctx.foreign_map
             var saved_variants = ctx.variants
             var saved_locals = ctx.locals
+            var saved_param_cleanups = ctx.pending_param_cleanups
             var saved_counter = ctx.counters.temp
             var saved_returns = ctx.function_returns
             var saved_type_subst = ctx.type_substitution
@@ -5732,6 +5753,7 @@ public function lower_and_cache_specialization_with_sub(
             ctx.foreign_map = saved_foreign
             ctx.variants = saved_variants
             ctx.locals = saved_locals
+            ctx.pending_param_cleanups = saved_param_cleanups
             ctx.counters.temp = saved_counter
             ctx.function_returns = saved_returns
             ctx.type_substitution = saved_type_subst
@@ -8046,6 +8068,7 @@ public function ensure_monomorphized_method(
     var saved_foreign = ctx.foreign_map
     var saved_variants = ctx.variants
     var saved_locals = ctx.locals
+    var saved_param_cleanups = ctx.pending_param_cleanups
     var saved_counter = ctx.counters.temp
     var saved_returns = ctx.function_returns
     var saved_sub = ctx.type_substitution
@@ -8141,6 +8164,7 @@ public function ensure_monomorphized_method(
     ctx.foreign_map = saved_foreign
     ctx.variants = saved_variants
     ctx.locals = saved_locals
+    ctx.pending_param_cleanups = saved_param_cleanups
     ctx.counters.temp = saved_counter
     ctx.function_returns = saved_returns
     ctx.type_substitution = saved_sub

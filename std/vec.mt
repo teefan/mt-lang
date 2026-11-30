@@ -95,10 +95,27 @@ extending Vec[T]:
 
 
     public editable function clear() -> void:
+        if this.data != null:
+            let data = this.data else:
+                this.len = 0
+                return
+            var index: ptr_uint = 0
+            unsafe:
+                while index < this.len:
+                    drop_element(ptr[T]<-data + index)
+                    index += 1
         this.len = 0
 
 
     public editable function release() -> void:
+        if this.data != null:
+            let data = this.data else:
+                return
+            var index: ptr_uint = 0
+            unsafe:
+                while index < this.len:
+                    drop_element(ptr[T]<-data + index)
+                    index += 1
         heap.release(this.data)
         this.data = null
         this.len = 0
@@ -222,7 +239,7 @@ extending Vec[T]:
                 let previous = current - 1
                 read(data_ptr + current) = read(data_ptr + previous)
                 current = previous
-            read(data_ptr + index) = value
+            read(data_ptr + index) = move_value(value)
 
         this.len += 1
         return true
@@ -237,7 +254,7 @@ extending Vec[T]:
 
         unsafe:
             let data_ptr = ptr[T]<-data
-            read(data_ptr + this.len) = value
+            read(data_ptr + this.len) = move_value(value)
 
         this.len += 1
 

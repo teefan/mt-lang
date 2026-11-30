@@ -324,6 +324,22 @@ public function is_keyword_token(tok: token_mod.Token) -> bool:
     return tok.kind >= tk.TokenKind.tk_align_of
 
 
+## Match a contextual word such as `private` without making it a global
+## keyword.  A following colon keeps it an ordinary field name (`private: int`).
+public function match_contextual_word(s: ref[pstate.ParserState], word: str) -> bool:
+    let tok = pstate.peek(s) else:
+        return false
+    unsafe:
+        if read(tok).kind != tk.TokenKind.identifier:
+            return false
+        if not token_mod.token_lexeme(read(tok), s.source).equal(word):
+            return false
+    if check_next(s, tk.TokenKind.colon):
+        return false
+    pstate.advance(s)
+    return true
+
+
 public function previous_lexeme(s: ref[pstate.ParserState]) -> str:
     let tok = previous(s) else:
         return ""
@@ -1259,6 +1275,8 @@ public function parse_decl(s: ref[pstate.ParserState]) -> ptr[ast.Decl]:
     s.step_counter = 0
     let attrs = parse_attribute_applications(s)
     let visibility = match_kind(s, tk.TokenKind.tk_public)
+    if not visibility:
+        let _ = match_contextual_word(s, "private")
     if visibility:
         skip_newlines(s)
 
@@ -1333,7 +1351,12 @@ function parse_union_decl(
     skip_newlines(s)
     var fields = vec.Vec[ast.Field].create()
     while not check(s, tk.TokenKind.dedent) and not eof(s):
-        fields.push(decl_forms.parse_struct_member(s, span[ast.AttributeApplication]()))
+        let field_private = match_contextual_word(s, "private")
+        fields.push(decl_forms.parse_struct_member(
+            s,
+            span[ast.AttributeApplication](),
+            not field_private
+        ))
         skip_newlines(s)
     consume(s, tk.TokenKind.dedent, c"expected end of union body")
     var node = alloc_decl(s)

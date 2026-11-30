@@ -3365,6 +3365,47 @@ function test_imported_generic_field_is_substituted() -> void:
     defer: program.release()
     expect_eq(int<-program.diagnostic_count(), 1)
 
+const PRIVATE_FIELD_BASE: str = <<-SRC
+public struct Secret:
+    public id: int
+    private hidden: int
+
+extending Secret:
+    public function reveal(secret: ref[Secret]) -> int:
+        return secret.hidden
+
+    private function hidden_method(secret: ref[Secret]) -> int:
+        return secret.hidden
+SRC
+
+const PRIVATE_FIELD_MAIN: str = <<-SRC
+import base as b
+
+function read_hidden(secret: ref[b.Secret]) -> int:
+    return secret.hidden
+
+function read_hidden_method(secret: ref[b.Secret]) -> int:
+    return secret.hidden_method(secret)
+SRC
+
+
+@[test]
+function test_private_field_is_not_exported() -> void:
+    var root = fs.create_temporary_directory_in_system_temp("mtc_private_field_") else:
+        expect(false, "could not create temp dir")
+    defer: cleanup_dir(ref_of(root))
+    if not write_file(root.as_str(), "base.mt", PRIVATE_FIELD_BASE):
+        expect(false, "could not write base")
+    if not write_file(root.as_str(), "main.mt", PRIVATE_FIELD_MAIN):
+        expect(false, "could not write main")
+
+    var main_path = path_ops.join(root.as_str(), "main.mt")
+    defer: main_path.release()
+    var roots = array[str, 1](root.as_str())
+    var program = loader.check_program(main_path.as_str(), roots.as_span(), resolver.Platform.linux)
+    defer: program.release()
+    expect_eq(int<-program.diagnostic_count(), 2)
+
 const METHOD_SPEC_BASE: str = <<-SRC
 public struct Store:
     id: int
