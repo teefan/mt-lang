@@ -138,7 +138,7 @@ public function record_stamp(
             read(stamp_ptr).modified_seconds = modified_seconds
             read(stamp_ptr).modified_nanoseconds = modified_nanoseconds
         return
-    index.stamps.set(string_mod.String.from_str(path), DocumentStamp(
+    index.stamps.set_owned(string_mod.String.from_str(path), DocumentStamp(
         size = size,
         modified_seconds = modified_seconds,
         modified_nanoseconds = modified_nanoseconds,
@@ -163,7 +163,7 @@ public function note(index: ref[ReferenceIndex], path: str, source: str) -> void
             read(stored_hash) = hash
         drop_document(index, path)
     else:
-        index.hashes.set(string_mod.String.from_str(path), hash)
+        index.hashes.set_owned(string_mod.String.from_str(path), hash)
 
     let allocated = heap.must_alloc[IndexedDocument](1)
     let document = unsafe: ptr[IndexedDocument]<-allocated

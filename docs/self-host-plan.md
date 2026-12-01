@@ -8187,3 +8187,7 @@ eviction keeps region retirement. LSP 38/38, `test/mt` 116/0.
 
 open_docs/document_contexts use release_owned; close releases the removed
 document text. LSP 38/38, `test/mt` 116/0.
+
+### Session 300 — reference index owned-key updates
+
+Reference index stamp/hash updates use set_owned. LSP 38/38, `test/mt` 116/0.

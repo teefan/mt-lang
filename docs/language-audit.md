@@ -944,3 +944,9 @@ quarantine/retirement path. LSP 38/38, `test/mt` 116/0, self-host 23/0.
 Workspace `open_docs` and `document_contexts` maps use `release_owned`.
 Closing a document now releases the removed String value as well as the key.
 LSP 38/38, `test/mt` 116/0, self-host 23/0.
+
+### Session 300 — reference index owned-key updates
+
+Reference index stamp and hash maps use `set_owned`, so replacing an existing
+entry drops the fresh duplicate key. Other cache set sites remove stale entries
+first and do not need owned replacement. LSP 38/38, `test/mt` 116/0.
