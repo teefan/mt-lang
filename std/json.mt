@@ -512,12 +512,13 @@ extending Object:
             return ptr_of(read(entry).value)
 
 
+    ## Deep-owned copy; the caller releases it. Use `get` for a borrowed pointer.
     public function at(key: str) -> Option[Value]:
         let p = this.get(key) else:
             return Option[Value].none
 
         unsafe:
-            return Option[Value].some(value = read(p))
+            return Option[Value].some(value = clone_value(read(p)))
 
 
     public function get_boolean(key: str) -> Option[bool]:
@@ -604,8 +605,13 @@ extending Array:
         return this.values.get(index)
 
 
+    ## Deep-owned copy; the caller releases it. Use `get` for a borrowed pointer.
     public function at(index: ptr_uint) -> Option[Value]:
-        return this.values.at(index)
+        let value_ptr = this.values.get(index) else:
+            return Option[Value].none
+
+        unsafe:
+            return Option[Value].some(value = clone_value(read(value_ptr)))
 
 
     public function get_boolean(index: ptr_uint) -> Option[bool]:

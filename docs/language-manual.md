@@ -529,10 +529,10 @@ Milk Tea has two destruction spellings with different jobs:
   `destroy`, but that field is invoked explicitly by its owner.
 
 `json.Value` and `toml.Value` implement `drop()` recursively, including their
-nested arrays and objects. `Value.at`/`Array.at` still return shallow copies;
-they are borrowed-style reads and callers must not release them independently
-of the owning document. Use `clone_value()` (JSON/TOML) or `Object.clone()` /
-`Array.clone()` to create an independently owned deep copy.
+nested arrays and objects. `Object.at`, `Array.at`, and `ArrayTable.at` return
+independently owned deep copies that the caller releases; use `get` when a
+borrowed pointer is wanted. `clone_value()` and `Object.clone()` / `Array.clone()`
+are available for explicit copying.
 
 Do not add a third automatic hook. The intended direction is for new owning
 value types to expose `drop()`; existing `release()` methods are migrated only

@@ -847,3 +847,10 @@ TOML object-clone ownership tests. `test/mt` 116 files / 0 failed, self-host
 `Box.take()` moves the boxed value out, frees the box allocation without
 dropping the value, and transfers responsibility to the caller. Added a
 drop-hook transfer test. `test/mt` 116 files / 0 failed, self-host 23/0.
+
+### Session 285 — owned at() copies
+
+`json.Object.at`, `json.Array.at`, and `toml.ArrayTable.at` now return deep
+clones; callers release them. `get` remains the borrowed-pointer API. Added
+JSON object/array tests that release the original before rendering the clone.
+`test/mt` 116 files / 0 failed, self-host 23/0, LSP 38/38.

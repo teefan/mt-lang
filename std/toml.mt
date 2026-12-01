@@ -429,8 +429,13 @@ extending ArrayTable:
         return this.tables.get(index)
 
 
+    ## Deep-owned copy; the caller releases it. Use `get` for a borrowed pointer.
     public function at(index: ptr_uint) -> Option[Object]:
-        return this.tables.at(index)
+        let table_ptr = this.tables.get(index) else:
+            return Option[Object].none
+
+        unsafe:
+            return Option[Object].some(value = read(table_ptr).clone())
 
 
     public editable function release() -> void:

@@ -8100,3 +8100,8 @@ self-host 23/0, LSP 38/38.
 
 `Box.take()` moves the boxed value out without dropping it. `test/mt` 116/0,
 self-host 23/0.
+
+### Session 285 — owned at() copies
+
+JSON object/array `at()` and TOML `ArrayTable.at()` now return owned deep
+clones; `get` remains borrowed. `test/mt` 116/0, self-host 23/0.
