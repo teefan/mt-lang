@@ -938,3 +938,9 @@ primitive stamps. LSP 38/38, `test/mt` 116/0, self-host 23/0.
 strings, regions, import paths, dependency versions and analysis/binding nodes.
 `release_module_cache` uses `Map.release_owned`; eviction keeps the
 quarantine/retirement path. LSP 38/38, `test/mt` 116/0, self-host 23/0.
+
+### Session 299 — workspace map owned teardown
+
+Workspace `open_docs` and `document_contexts` maps use `release_owned`.
+Closing a document now releases the removed String value as well as the key.
+LSP 38/38, `test/mt` 116/0, self-host 23/0.

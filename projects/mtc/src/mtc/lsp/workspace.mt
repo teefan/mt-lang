@@ -416,7 +416,11 @@ extending Workspace:
         match path_result:
             Option.some as path_payload:
                 this.untrack_open_path(path_payload.value.as_str())
-                this.open_docs.remove(path_payload.value)
+                match this.open_docs.remove(path_payload.value):
+                    Option.some as old:
+                        old.value.release()
+                    Option.none:
+                        pass
                 this.forget_document_text(path_payload.value.as_str())
                 # A closed document's cached AST/analysis is keyed by its path, so
                 # without this it is retained for the life of the session (the
@@ -1229,9 +1233,9 @@ extending Workspace:
         release_module_roots(ref_of(this.module_roots))
         defidx.release(ref_of(this.definition_index))
         refidx.release(ref_of(this.reference_index))
-        this.open_docs.release()
+        this.open_docs.release_owned()
         this.open_doc_order.release()
-        this.document_contexts.release()
+        this.document_contexts.release_owned()
         release_document_versions(ref_of(this.document_versions))
         release_diagnostic_cache(ref_of(this.diagnostic_cache))
         release_semantic_token_cache(ref_of(this.semantic_token_cache))

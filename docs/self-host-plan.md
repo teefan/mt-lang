@@ -8182,3 +8182,8 @@ Reference index hash/stamp maps use release_owned. LSP 38/38, `test/mt` 116/0.
 
 Module cache final teardown uses ModuleCacheEntry.drop + Map.release_owned;
 eviction keeps region retirement. LSP 38/38, `test/mt` 116/0.
+
+### Session 299 — workspace map owned teardown
+
+open_docs/document_contexts use release_owned; close releases the removed
+document text. LSP 38/38, `test/mt` 116/0.
