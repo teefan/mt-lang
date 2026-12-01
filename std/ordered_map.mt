@@ -241,6 +241,21 @@ extending OrderedMap[K, V]:
         heap.release(node)
 
 
+    static function drop_subtree(node: ptr[Node[K, V]]?) -> void:
+        if node == null:
+            return
+
+        let node_ptr = unsafe: ptr[Node[K, V]]<-node
+        let left = unsafe: read(node_ptr).left
+        let right = unsafe: read(node_ptr).right
+        OrderedMap[K, V].drop_subtree(left)
+        OrderedMap[K, V].drop_subtree(right)
+        unsafe:
+            drop_element(ptr_of(read(node_ptr).key))
+            drop_element(ptr_of(read(node_ptr).value))
+            heap.release(node)
+
+
     static function detach_node(current: ref[OrderedMap[K, V]], node: ptr[Node[K, V]]) -> ptr[Node[K, V]]?:
         let left = unsafe: read(node).left
         let right = unsafe: read(node).right
@@ -335,8 +350,18 @@ extending OrderedMap[K, V]:
         this.len = 0
 
 
+    public editable function clear_owned() -> void:
+        OrderedMap[K, V].drop_subtree(this.root)
+        this.root = null
+        this.len = 0
+
+
     public editable function release() -> void:
         this.clear()
+
+
+    public editable function release_owned() -> void:
+        this.clear_owned()
 
 
     public editable function set(key: K, value: V) -> Option[V]:

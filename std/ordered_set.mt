@@ -223,6 +223,20 @@ extending OrderedSet[T]:
         heap.release(node)
 
 
+    static function drop_subtree(node: ptr[Node[T]]?) -> void:
+        if node == null:
+            return
+
+        let node_ptr = unsafe: ptr[Node[T]]<-node
+        let left = unsafe: read(node_ptr).left
+        let right = unsafe: read(node_ptr).right
+        OrderedSet[T].drop_subtree(left)
+        OrderedSet[T].drop_subtree(right)
+        unsafe:
+            drop_element(ptr_of(read(node_ptr).value))
+            heap.release(node)
+
+
     static function detach_node(current: ref[OrderedSet[T]], node: ptr[Node[T]]) -> ptr[Node[T]]?:
         let left = unsafe: read(node).left
         let right = unsafe: read(node).right
@@ -291,8 +305,18 @@ extending OrderedSet[T]:
         this.len = 0
 
 
+    public editable function clear_owned() -> void:
+        OrderedSet[T].drop_subtree(this.root)
+        this.root = null
+        this.len = 0
+
+
     public editable function release() -> void:
         this.clear()
+
+
+    public editable function release_owned() -> void:
+        this.clear_owned()
 
 
     public editable function insert(value: T) -> bool:

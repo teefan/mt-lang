@@ -883,3 +883,10 @@ value through `drop_element` before freeing nodes, and `Set.release_owned()`
 delegating to the map. Existing `clear`/`release` keep caller-managed
 semantics. Added a string-key/value release test. `test/mt` 116/0, self-host
 23/0, LSP 38/38.
+
+### Session 291 — owned release for linked/ordered maps
+
+`LinkedMap` and `OrderedMap` gain `clear_owned`/`release_owned`; their sets
+gain `release_owned`. Ordered teardown drops each node's key/value through
+`drop_element`; plain clear/release remain caller-managed. `test/mt` 116/0,
+self-host 23/0, LSP 38/38.

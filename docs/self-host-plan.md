@@ -8143,3 +8143,8 @@ cleanup. `test/mt` 116/0, self-host 23/0.
 `Map.clear_owned`/`release_owned` and `Set.release_owned` drop stored elements
 through ownership hooks; plain clear/release remain caller-managed. `test/mt`
 116/0, self-host 23/0.
+
+### Session 291 — owned release for linked/ordered maps
+
+LinkedMap/OrderedMap and their sets gain explicit owned teardown. Plain
+clear/release remain caller-managed. `test/mt` 116/0, self-host 23/0.
