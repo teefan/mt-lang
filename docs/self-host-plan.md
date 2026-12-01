@@ -8158,3 +8158,8 @@ self-host 23/0.
 
 `set_owned`/`insert_owned` provide duplicate-key-safe key ownership without
 changing plain set/insert semantics. `test/mt` 116/0, self-host 23/0.
+
+### Session 294 — owned get-or-insert
+
+`get_or_insert_owned` drops duplicate incoming key/value across map types.
+`test/mt` 116/0, self-host 23/0.

@@ -448,6 +448,29 @@ extending OrderedMap[K, V]:
             return ptr_of(read(node).value)
 
 
+    public editable function get_or_insert_owned(key: K, value: V) -> ptr[V]:
+        let location = OrderedMap[K, V].locate(this, key)
+        if location.found:
+            let node = location.node else:
+                fatal(c"ordered_map.OrderedMap.get_or_insert_owned missing node")
+            unsafe:
+                var owned_key = key
+                var owned_value = value
+                drop_element(ptr_of(owned_key))
+                drop_element(ptr_of(owned_value))
+                return ptr_of(read(ptr[Node[K, V]]<-node).value)
+
+        let inserted = this.set_owned(key, value)
+        match inserted:
+            Option.none:
+                let current = OrderedMap[K, V].locate(this, key).node else:
+                    fatal(c"ordered_map.OrderedMap.get_or_insert_owned missing inserted value")
+                unsafe:
+                    return ptr_of(read(ptr[Node[K, V]]<-current).value)
+            Option.some:
+                fatal(c"ordered_map.OrderedMap.get_or_insert_owned replaced unexpectedly")
+
+
     public editable function remove_entry(key: K) -> Option[RemovedEntry[K, V]]:
         let location = OrderedMap[K, V].locate(this, key)
         if not location.found:

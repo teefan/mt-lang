@@ -903,3 +903,10 @@ Added `Map/LinkedMap/OrderedMap.set_owned` and `Set.insert_owned`: on a
 duplicate key these drop the incoming key through its ownership hook, while
 plain `set`/`insert` retain caller-retained-key semantics on replacement.
 Added a duplicate-key test. `test/mt` 116/0, self-host 23/0, LSP 38/38.
+
+### Session 294 — owned get-or-insert
+
+Added `Map/LinkedMap/OrderedMap.get_or_insert_owned`: when the key already
+exists it drops both incoming key and value and returns the stored value
+pointer; on insert it uses `set_owned`. Added a duplicate-key test.
+`test/mt` 116/0, self-host 23/0, LSP 38/38.

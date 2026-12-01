@@ -309,6 +309,28 @@ extending Map[K, V]:
                 fatal(c"map.Map.get_or_insert replaced unexpectedly")
 
 
+    public editable function get_or_insert_owned(key: K, value: V) -> ptr[V]:
+        let key_hash = hash[K](key)
+        let existing = Map[K, V].find_node(this, key, key_hash)
+        if existing != null:
+            unsafe:
+                var owned_key = key
+                var owned_value = value
+                drop_element(ptr_of(owned_key))
+                drop_element(ptr_of(owned_value))
+                return ptr_of(read(ptr[Node[K, V]]<-existing).value)
+
+        let inserted = this.set_owned(key, value)
+        match inserted:
+            Option.none:
+                let current = Map[K, V].find_node(this, key, key_hash) else:
+                    fatal(c"map.Map.get_or_insert_owned missing inserted value")
+                unsafe:
+                    return ptr_of(read(ptr[Node[K, V]]<-current).value)
+            Option.some:
+                fatal(c"map.Map.get_or_insert_owned replaced unexpectedly")
+
+
     public editable function remove_entry(key: K) -> Option[RemovedEntry[K, V]]:
         if this.len == 0:
             return Option[RemovedEntry[K, V]].none
