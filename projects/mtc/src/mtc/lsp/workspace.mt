@@ -49,6 +49,13 @@ public struct ParseCacheEntry:
     ## (nodes, vectors, strings); freed when the entry is replaced.
     region: heap.Region
 
+
+extending ParseCacheEntry:
+    public editable function drop() -> void:
+        this.source.release()
+        this.region.release_all()
+
+
 ## A loader-backed analysis of one document: the whole import closure is
 ## loaded and bound, which the single-file `analyzer.check_source_file` path
 ## cannot do (imported generics and their members stay unresolved there).
@@ -62,10 +69,23 @@ public struct AnalysisCacheEntry:
     program: loader.Program
     analysis: analyzer.Analysis
 
+
+extending AnalysisCacheEntry:
+    public editable function drop() -> void:
+        this.path.release()
+        this.program.release()
+
+
 struct DiagnosticCacheEntry:
     source_hash: uint
     result_id: string.String
     diagnostics_json: string.String
+
+
+extending DiagnosticCacheEntry:
+    public editable function drop() -> void:
+        this.result_id.release()
+        this.diagnostics_json.release()
 
 ## Workspace state for pull diagnostics.  Caches the last computed
 ## diagnostics per file so subsequent pulls with an unchanged source can
@@ -126,6 +146,13 @@ struct TextCacheEntry:
     ## Byte offset of every line start, for O(line) byte→UTF-16 conversion.
     line_starts: vec.Vec[ptr_uint]
 
+
+extending TextCacheEntry:
+    public editable function drop() -> void:
+        this.source.release()
+        this.line_starts.release()
+
+
 public struct SemanticTokenCacheEntry:
     source_hash: uint
     result_id: string.String
@@ -137,6 +164,13 @@ public struct SemanticTokenCacheEntry:
     ## The data's column encoding; a cached UTF-8 pass must not be replayed to a
     ## UTF-16 client.
     utf16: bool
+
+
+extending SemanticTokenCacheEntry:
+    public editable function drop() -> void:
+        this.result_id.release()
+        this.data.release()
+
 
 public struct Workspace:
     ## The primary root (the first workspace folder); path labels are rendered
@@ -1234,39 +1268,15 @@ function release_document_versions(versions: ref[vec.Vec[DocumentVersionEntry]])
 
 
 function release_text_cache(cache: ref[map_mod.Map[string.String, TextCacheEntry]]) -> void:
-    var entries_iter = cache.entries()
-    while entries_iter.next():
-        let entry = entries_iter.current()
-        unsafe:
-            read(entry.key).release()
-            var entry_value = read(entry.value)
-            entry_value.source.release()
-            entry_value.line_starts.release()
-    cache.release()
+    cache.release_owned()
 
 
 function release_parse_cache(cache: ref[map_mod.Map[string.String, ParseCacheEntry]]) -> void:
-    var entries_iter = cache.entries()
-    while entries_iter.next():
-        let entry = entries_iter.current()
-        unsafe:
-            read(entry.key).release()
-            var entry_value = read(entry.value)
-            entry_value.source.release()
-            entry_value.region.release_all()
-    cache.release()
+    cache.release_owned()
 
 
 function release_analysis_cache(cache: ref[map_mod.Map[string.String, AnalysisCacheEntry]]) -> void:
-    var entries_iter = cache.entries()
-    while entries_iter.next():
-        let entry = entries_iter.current()
-        unsafe:
-            read(entry.key).release()
-            var entry_value = read(entry.value)
-            entry_value.path.release()
-            entry_value.program.release()
-    cache.release()
+    cache.release_owned()
 
 
 ## The parse and single-file analysis of `source` (which must be the document's
@@ -1584,24 +1594,8 @@ function release_module_roots(roots: ref[vec.Vec[string.String]]) -> void:
     roots.release()
 
 function release_diagnostic_cache(cache: ref[DiagnosticCache]) -> void:
-    var entries_iter = cache.entries.entries()
-    while entries_iter.next():
-        let entry = entries_iter.current()
-        unsafe:
-            read(entry.key).release()
-            var entry_value = read(entry.value)
-            entry_value.result_id.release()
-            entry_value.diagnostics_json.release()
-    cache.entries.release()
+    cache.entries.release_owned()
 
 
 function release_semantic_token_cache(cache: ref[map_mod.Map[string.String, SemanticTokenCacheEntry]]) -> void:
-    var entries_iter = cache.entries()
-    while entries_iter.next():
-        let entry = entries_iter.current()
-        unsafe:
-            read(entry.key).release()
-            var entry_value = read(entry.value)
-            entry_value.result_id.release()
-            entry_value.data.release()
-    cache.release()
+    cache.release_owned()

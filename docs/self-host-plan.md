@@ -8163,3 +8163,8 @@ changing plain set/insert semantics. `test/mt` 116/0, self-host 23/0.
 
 `get_or_insert_owned` drops duplicate incoming key/value across map types.
 `test/mt` 116/0, self-host 23/0.
+
+### Session 295 — LSP cache owned teardown
+
+LSP cache entries implement drop(); cache release uses Map.release_owned.
+`test/mt` 116/0, self-host 23/0, LSP 38/38.

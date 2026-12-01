@@ -910,3 +910,11 @@ Added `Map/LinkedMap/OrderedMap.get_or_insert_owned`: when the key already
 exists it drops both incoming key and value and returns the stored value
 pointer; on insert it uses `set_owned`. Added a duplicate-key test.
 `test/mt` 116/0, self-host 23/0, LSP 38/38.
+
+### Session 295 — LSP cache owned teardown
+
+Added `drop()` to `ParseCacheEntry`, `AnalysisCacheEntry`,
+`DiagnosticCacheEntry`, `TextCacheEntry`, and `SemanticTokenCacheEntry`. The
+corresponding cache release helpers now use `Map.release_owned`, dropping map
+keys and entry fields through ownership hooks instead of manual loops.
+`test/mt` 116/0, self-host 23/0, LSP 38/38.
