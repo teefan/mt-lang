@@ -8191,3 +8191,8 @@ document text. LSP 38/38, `test/mt` 116/0.
 ### Session 300 — reference index owned-key updates
 
 Reference index stamp/hash updates use set_owned. LSP 38/38, `test/mt` 116/0.
+
+### Session 301 — declaration-name set owned teardown
+
+Definition-index temporary name set uses release_owned. LSP 38/38,
+`test/mt` 116/0.

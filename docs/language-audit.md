@@ -950,3 +950,9 @@ LSP 38/38, `test/mt` 116/0, self-host 23/0.
 Reference index stamp and hash maps use `set_owned`, so replacing an existing
 entry drops the fresh duplicate key. Other cache set sites remove stale entries
 first and do not need owned replacement. LSP 38/38, `test/mt` 116/0.
+
+### Session 301 — declaration-name set owned teardown
+
+The temporary `Map[String, bool]` declaration-name set in the definition index
+uses `release_owned`, dropping its keys on the local teardown path. LSP 38/38,
+`test/mt` 116/0, self-host 23/0.

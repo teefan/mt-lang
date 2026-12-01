@@ -159,7 +159,7 @@ public function warm_names(index: ref[DefinitionIndex], uri: str, source: str) -
         index.warm_seen.set(string.String.from_str(uri), true)
 
     var names = map_mod.Map[string.String, bool].create()
-    defer: names.release()
+    defer: names.release_owned()
     collect_declared_names(ref_of(names), source)
 
     var name_list = vec.Vec[string.String].create()
