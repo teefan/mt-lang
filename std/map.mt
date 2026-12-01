@@ -165,6 +165,41 @@ extending Map[K, V]:
         this.len = 0
 
 
+    ## Clear while dropping every stored key and value through its ownership
+    ## hook. Use when the map owns those elements; `clear` leaves them to the
+    ## caller.
+    public editable function clear_owned() -> void:
+        if this.len == 0:
+            return
+
+        let buckets = this.buckets else:
+            fatal(c"map.Map.clear_owned missing buckets")
+
+        unsafe:
+            let bucket_ptr = ptr[ptr[Node[K, V]]?]<-buckets
+            var index: ptr_uint = 0
+            while index < this.capacity:
+                var node = read(bucket_ptr + index)
+                while node != null:
+                    let node_ptr = ptr[Node[K, V]]<-node
+                    let next = read(node_ptr).next
+                    drop_element(ptr_of(read(node_ptr).key))
+                    drop_element(ptr_of(read(node_ptr).value))
+                    heap.release(node)
+                    node = next
+                read(bucket_ptr + index) = null
+                index += 1
+
+        this.len = 0
+
+
+    public editable function release_owned() -> void:
+        this.clear_owned()
+        heap.release(this.buckets)
+        this.buckets = null
+        this.capacity = 0
+
+
     public editable function release() -> void:
         this.clear()
         heap.release(this.buckets)

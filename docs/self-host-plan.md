@@ -8137,3 +8137,9 @@ self-host 23/0.
 `Map.remove` drops the stored key; `Set.remove` inherits it. `remove_entry`
 transfers key/value. Map clear/release still require caller-managed key/value
 cleanup. `test/mt` 116/0, self-host 23/0.
+
+### Session 290 — owned map release
+
+`Map.clear_owned`/`release_owned` and `Set.release_owned` drop stored elements
+through ownership hooks; plain clear/release remain caller-managed. `test/mt`
+116/0, self-host 23/0.

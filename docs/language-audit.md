@@ -875,3 +875,11 @@ returning the value; `Set.remove` inherits the fix. `remove_entry` still
 transfers the key and value to the caller. `Map.clear`/`release` still leave
 key/value cleanup to callers pending a full container-ownership migration.
 Added a string-key removal test. `test/mt` 116/0, self-host 23/0, LSP 38/38.
+
+### Session 290 — owned map release
+
+Added `Map.clear_owned()`/`release_owned()`, which drop every stored key and
+value through `drop_element` before freeing nodes, and `Set.release_owned()`
+delegating to the map. Existing `clear`/`release` keep caller-managed
+semantics. Added a string-key/value release test. `test/mt` 116/0, self-host
+23/0, LSP 38/38.

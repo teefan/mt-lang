@@ -211,3 +211,12 @@ function test_map_remove_drops_key_and_returns_value() -> void:
         Option.none:
             expect(false, "map removal failed")
     values.release()
+
+@[test]
+function test_map_release_owned_drops_elements() -> void:
+    var values = map.Map[string.String, string.String].create()
+    var first = values.set(string.String.from_str("a"), string.String.from_str("one"))
+    expect(first.is_none())
+    var second = values.set(string.String.from_str("b"), string.String.from_str("two"))
+    expect(second.is_none())
+    values.release_owned()
