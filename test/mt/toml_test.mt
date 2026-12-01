@@ -129,3 +129,30 @@ function test_toml_object_clone_is_independent() -> void:
                 Option.none:
                     expect(false, "cloned name missing")
             cloned.release()
+
+@[test]
+function test_toml_document_clone_is_independent() -> void:
+    var source = string.String.create()
+    defer: source.release()
+    source.append("name = \"milk\"\n")
+    source.append("[dependencies]\n")
+    source.append("ui = { path = \"ui\" }\n")
+    source.append("[[package]]\n")
+    source.append("id = 1\n")
+    match toml.parse(source.as_str()):
+        Result.failure as payload:
+            var error = payload.error
+            error.release()
+            expect(false, "toml parse failed")
+        Result.success as payload:
+            var document = payload.value
+            var cloned = document.clone()
+            document.release()
+            match cloned.root.get_string("name"):
+                Option.some as name:
+                    expect(name.value.equal("milk"))
+                Option.none:
+                    expect(false, "cloned name missing")
+            expect_eq(int<-cloned.tables.len(), 1)
+            expect_eq(int<-cloned.array_tables.len(), 1)
+            cloned.release()

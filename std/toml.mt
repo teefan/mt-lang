@@ -416,6 +416,13 @@ extending Table:
         this.entries.release()
 
 
+    public function clone() -> Table:
+        return Table(
+            name = string.String.from_str(this.name.as_str()),
+            entries = this.entries.clone()
+        )
+
+
     public editable function drop() -> void:
         this.release()
 
@@ -441,6 +448,21 @@ extending ArrayTable:
     public editable function release() -> void:
         this.name.release()
         this.tables.release()
+
+
+    public function clone() -> ArrayTable:
+        var cloned_tables = vec.Vec[Object].create()
+        var index: ptr_uint = 0
+        while index < this.tables.len():
+            let table_ptr = this.tables.get(index) else:
+                break
+            unsafe:
+                cloned_tables.push(read(table_ptr).clone())
+            index += 1
+        return ArrayTable(
+            name = string.String.from_str(this.name.as_str()),
+            tables = cloned_tables
+        )
 
 
     public editable function drop() -> void:
@@ -510,6 +532,30 @@ extending Document:
         this.root.release()
         this.tables.release()
         this.array_tables.release()
+
+
+    public function clone() -> Document:
+        var cloned_tables = vec.Vec[Table].create()
+        var ti: ptr_uint = 0
+        while ti < this.tables.len():
+            let table_ptr = this.tables.get(ti) else:
+                break
+            unsafe:
+                cloned_tables.push(read(table_ptr).clone())
+            ti += 1
+        var cloned_array_tables = vec.Vec[ArrayTable].create()
+        var ai: ptr_uint = 0
+        while ai < this.array_tables.len():
+            let table_ptr = this.array_tables.get(ai) else:
+                break
+            unsafe:
+                cloned_array_tables.push(read(table_ptr).clone())
+            ai += 1
+        return Document(
+            root = this.root.clone(),
+            tables = cloned_tables,
+            array_tables = cloned_array_tables
+        )
 
 
     public editable function drop() -> void:

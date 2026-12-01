@@ -861,3 +861,9 @@ JSON object/array tests that release the original before rendering the clone.
 snapshot a borrowed or owned `String` without sharing storage. Added a test
 that releases the original before reading the clone. `test/mt` 116/0,
 self-host 23/0, LSP 38/38.
+
+### Session 288 — TOML document cloning
+
+`Table.clone`, `ArrayTable.clone`, and `Document.clone` produce independent
+recursive copies. Added a full-document test that releases the original before
+reading the clone. `test/mt` 116 files / 0 failed, self-host 23/0, LSP 38/38.

@@ -8126,3 +8126,8 @@ before reading the clone. `test/mt` 116/0.
 - Since 0.19.0: private variant payload fields, JSON/TOML recursive value
   drops and nested allocation release, deep clone APIs, owned `at()` copies,
   String clone, Box take, and Deque/RingBuffer move-out storage.
+
+### Session 288 — TOML document cloning
+
+`Table`, `ArrayTable`, and `Document` clone recursively. `test/mt` 116/0,
+self-host 23/0.
