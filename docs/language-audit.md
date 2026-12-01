@@ -925,3 +925,9 @@ keys and entry fields through ownership hooks instead of manual loops.
 releases its document map and warm-seen map with `release_owned`; vector-valued
 candidate/name maps stay explicit because `Vec` has no drop hook. LSP 38/38,
 `test/mt` 116/0, self-host 23/0.
+
+### Session 297 — reference index owned maps
+
+The LSP reference index releases its content-hash and stamp maps with
+`release_owned`, dropping String keys instead of leaking them. Values are
+primitive stamps. LSP 38/38, `test/mt` 116/0, self-host 23/0.

@@ -8173,3 +8173,7 @@ LSP cache entries implement drop(); cache release uses Map.release_owned.
 
 Definition index document/warm-seen maps use release_owned; vector-valued maps
 remain explicit. LSP 38/38, `test/mt` 116/0.
+
+### Session 297 — reference index owned maps
+
+Reference index hash/stamp maps use release_owned. LSP 38/38, `test/mt` 116/0.

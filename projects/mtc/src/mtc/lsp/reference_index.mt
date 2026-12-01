@@ -99,8 +99,8 @@ public function release(index: ref[ReferenceIndex]) -> void:
         release_document(unsafe: read(dp))
         di += 1
     index.documents.release()
-    index.hashes.release()
-    index.stamps.release()
+    index.hashes.release_owned()
+    index.stamps.release_owned()
 
 
 ## True when the recorded disk stamp for `path` equals the observed one, so the
