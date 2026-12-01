@@ -796,3 +796,11 @@ manually releasing elements. `LobbyInfo.release` no longer double-frees its
 implement `drop()`. Releasing a discovery result vector now frees each server
 address and game name; punch result vectors and owned results do the same.
 `test/mt` 115/0, self-host 23/0, LSP 38/38.
+
+### Session 277 — JSON/TOML entry drops
+
+`json.Entry` and `toml.Entry` implement `drop()`; their object-release
+methods now delegate to `entries.release()`. Recursive `Value` auto-drop stays
+disabled because `Value` is still returned as a shallow copy by `at`/`get`
+APIs and requires a separate clone-vs-borrow audit. `test/mt` 115/0,
+self-host 23/0, LSP 38/38.

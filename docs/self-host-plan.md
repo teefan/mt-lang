@@ -8043,3 +8043,9 @@ queues and slot vectors release elements through their containers.
 
 `ServerInfo`, `Candidate`, and `PunchResult` implement `drop()`, so result
 vectors release their SocketAddress and string fields. `test/mt` 115/0.
+
+### Session 277 — JSON/TOML entry drops
+
+`json.Entry` and `toml.Entry` implement `drop()`; object vectors release
+entries through the container. Recursive Value auto-drop remains blocked on
+the copy/borrow audit. `test/mt` 115/0, self-host 23/0.

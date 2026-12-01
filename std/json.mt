@@ -436,6 +436,10 @@ extending Entry:
         release_value(this.value)
 
 
+    public editable function drop() -> void:
+        this.release()
+
+
 extending Object:
     public static function create() -> Object:
         return Object(entries = vec.Vec[Entry].create())
@@ -521,16 +525,6 @@ extending Object:
 
 
     public editable function release() -> void:
-        var index: ptr_uint = 0
-        while index < this.entries.len():
-            let entry = this.entries.get(index) else:
-                fatal(c"json.Object.release missing entry")
-
-            unsafe:
-                read(entry).release()
-
-            index += 1
-
         this.entries.release()
 
 
