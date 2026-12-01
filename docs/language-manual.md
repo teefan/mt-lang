@@ -528,6 +528,11 @@ Milk Tea has two destruction spellings with different jobs:
   type-erased state frame may store a cleanup callback in a field named
   `destroy`, but that field is invoked explicitly by its owner.
 
+`json.Value` and `toml.Value` implement `drop()` recursively, including their
+nested arrays and objects. `Value.at`/`Array.at` still return shallow copies;
+they are borrowed-style reads and callers must not release them independently
+of the owning document.
+
 Do not add a third automatic hook. The intended direction is for new owning
 value types to expose `drop()`; existing `release()` methods are migrated only
 after their manual call sites are removed, because automatically calling

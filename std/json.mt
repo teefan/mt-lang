@@ -430,6 +430,21 @@ extending Value:
         return value_as_object(this)
 
 
+    public editable function drop() -> void:
+        var owned_string = this.string_value
+        owned_string.release()
+
+        let nested_array = this.array_value
+        if nested_array != null:
+            unsafe:
+                read(nested_array).release()
+
+        let nested_object = this.object_value
+        if nested_object != null:
+            unsafe:
+                read(nested_object).release()
+
+
 extending Entry:
     public editable function release() -> void:
         this.key.release()
@@ -590,14 +605,4 @@ extending Array:
 
 
     public editable function release() -> void:
-        var index: ptr_uint = 0
-        while index < this.values.len():
-            let value_ptr = this.values.get(index) else:
-                fatal(c"json.Array.release missing value")
-
-            unsafe:
-                release_value(read(value_ptr))
-
-            index += 1
-
         this.values.release()

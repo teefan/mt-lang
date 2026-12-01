@@ -804,3 +804,11 @@ methods now delegate to `entries.release()`. Recursive `Value` auto-drop stays
 disabled because `Value` is still returned as a shallow copy by `at`/`get`
 APIs and requires a separate clone-vs-borrow audit. `test/mt` 115/0,
 self-host 23/0, LSP 38/38.
+
+### Session 279 — recursive JSON/TOML value drops
+
+`json.Value` and `toml.Value` implement recursive `drop()`. Array release
+delegates `values` to the vector; TOML `Object`, `Table`, `ArrayTable`, and
+`Document` release through their containers. `Value.at`/`Array.at` remain
+borrowed-style shallow copies, documented as non-owning. `test/mt` 115/0,
+self-host 23/0, examples 311/311, LSP 38/38.

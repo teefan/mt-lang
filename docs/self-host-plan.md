@@ -8065,3 +8065,10 @@ the copy/borrow audit. `test/mt` 115/0, self-host 23/0.
 - Since 0.18.0: explicit `drop()` hook, `Vec.release_storage()`, String,
   HttpHeader, QueryParam, OptionMatch, Bytes, SocketAddress, lobby,
   discovery/punch, and JSON/TOML Entry ownership migrations.
+
+### Session 279 — recursive JSON/TOML value drops
+
+`json.Value` and `toml.Value` implement recursive `drop()`; arrays release
+values through the vector, and TOML object/table/document release through
+their containers. `at()` remains a borrowed-style copy. `test/mt` 115/0,
+self-host 23/0, examples 311/311, LSP 38/38.

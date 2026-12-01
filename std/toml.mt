@@ -137,6 +137,22 @@ function object_value(value: ptr[Object]?) -> Value:
     )
 
 
+extending Value:
+    public editable function drop() -> void:
+        var owned_string = this.string_value
+        owned_string.release()
+
+        let nested_array = this.array_value
+        if nested_array != null:
+            unsafe:
+                read(nested_array).release()
+
+        let nested_object = this.object_value
+        if nested_object != null:
+            unsafe:
+                read(nested_object).release()
+
+
 public function release_value(value: Value) -> void:
     var owned = value.string_value
     owned.release()
@@ -259,6 +275,10 @@ extending Object:
         this.entries.release()
 
 
+    public editable function drop() -> void:
+        this.release()
+
+
 extending Array:
     public static function create() -> Array:
         return Array(values = vec.Vec[Value].create())
@@ -309,16 +329,6 @@ extending Array:
 
 
     public editable function release() -> void:
-        var index: ptr_uint = 0
-        while index < this.values.len():
-            let value_ptr = this.values.get(index) else:
-                fatal(c"toml.Array.release missing value")
-
-            unsafe:
-                release_value(read(value_ptr))
-
-            index += 1
-
         this.values.release()
 
 
@@ -348,6 +358,10 @@ extending Table:
         this.entries.release()
 
 
+    public editable function drop() -> void:
+        this.release()
+
+
 extending ArrayTable:
     public function len() -> ptr_uint:
         return this.tables.len()
@@ -363,18 +377,11 @@ extending ArrayTable:
 
     public editable function release() -> void:
         this.name.release()
-
-        var index: ptr_uint = 0
-        while index < this.tables.len():
-            let table_ptr = this.tables.get(index) else:
-                fatal(c"toml.ArrayTable.release missing table")
-
-            unsafe:
-                read(table_ptr).release()
-
-            index += 1
-
         this.tables.release()
+
+
+    public editable function drop() -> void:
+        this.release()
 
 
 extending Document:
@@ -438,29 +445,12 @@ extending Document:
 
     public editable function release() -> void:
         this.root.release()
-
-        var table_index: ptr_uint = 0
-        while table_index < this.tables.len():
-            let table_ptr = this.tables.get(table_index) else:
-                fatal(c"toml.Document.release missing table")
-
-            unsafe:
-                read(table_ptr).release()
-
-            table_index += 1
-
-        var array_table_index: ptr_uint = 0
-        while array_table_index < this.array_tables.len():
-            let table_ptr = this.array_tables.get(array_table_index) else:
-                fatal(c"toml.Document.release missing array table")
-
-            unsafe:
-                read(table_ptr).release()
-
-            array_table_index += 1
-
         this.tables.release()
         this.array_tables.release()
+
+
+    public editable function drop() -> void:
+        this.release()
 
 
 function parse_error(parser: ref[Parser], message: str) -> ParseError:
