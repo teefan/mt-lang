@@ -2,6 +2,7 @@
 # test/std/std_map_test.rb, run by `mtc test`).
 
 import std.map as map
+import std.string as string
 
 struct Key:
     value: int
@@ -193,3 +194,20 @@ function test_map_iterators_and_get_or_insert() -> void:
 
     expect_eq(read_int(values.get(Key(value = 1))), 11)
     expect_eq(read_int(values.get(Key(value = 2))), 21)
+
+@[test]
+function test_map_remove_drops_key_and_returns_value() -> void:
+    var values = map.Map[string.String, string.String].create()
+    var key = string.String.from_str("name")
+    var value = string.String.from_str("milk")
+    let previous = values.set(key, value)
+    expect(previous.is_none())
+    let removed = values.remove(string.String.from_str("name"))
+    match removed:
+        Option.some as payload:
+            expect(payload.value.as_str().equal("milk"))
+            var owned = payload.value
+            owned.release()
+        Option.none:
+            expect(false, "map removal failed")
+    values.release()

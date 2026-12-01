@@ -867,3 +867,11 @@ self-host 23/0, LSP 38/38.
 `Table.clone`, `ArrayTable.clone`, and `Document.clone` produce independent
 recursive copies. Added a full-document test that releases the original before
 reading the clone. `test/mt` 116 files / 0 failed, self-host 23/0, LSP 38/38.
+
+### Session 289 — map remove key ownership
+
+`Map.remove` now drops the owned stored key (via `drop_element`) before
+returning the value; `Set.remove` inherits the fix. `remove_entry` still
+transfers the key and value to the caller. `Map.clear`/`release` still leave
+key/value cleanup to callers pending a full container-ownership migration.
+Added a string-key removal test. `test/mt` 116/0, self-host 23/0, LSP 38/38.

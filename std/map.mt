@@ -298,9 +298,14 @@ extending Map[K, V]:
 
     public editable function remove(key: K) -> Option[V]:
         let removed = this.remove_entry(key)
-        if removed.is_none():
-            return Option[V].none
-        return Option[V].some(value = removed.unwrap().value)
+        match removed:
+            Option.none:
+                return Option[V].none
+            Option.some as payload:
+                var entry = payload.value
+                var owned_key = entry.key
+                drop_element(ptr_of(owned_key))
+                return Option[V].some(value = entry.value)
 
 
 extending Keys[K, V]:

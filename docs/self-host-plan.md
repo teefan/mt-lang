@@ -8131,3 +8131,9 @@ before reading the clone. `test/mt` 116/0.
 
 `Table`, `ArrayTable`, and `Document` clone recursively. `test/mt` 116/0,
 self-host 23/0.
+
+### Session 289 — map remove key ownership
+
+`Map.remove` drops the stored key; `Set.remove` inherits it. `remove_entry`
+transfers key/value. Map clear/release still require caller-managed key/value
+cleanup. `test/mt` 116/0, self-host 23/0.
