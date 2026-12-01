@@ -124,5 +124,9 @@ extending Set[T]:
         return this.values.set(value, true).is_none()
 
 
+    public editable function insert_owned(value: T) -> bool:
+        return this.values.set_owned(value, true).is_none()
+
+
     public editable function remove(value: T) -> bool:
         return this.values.remove(value).is_some()

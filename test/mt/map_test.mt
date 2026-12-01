@@ -220,3 +220,18 @@ function test_map_release_owned_drops_elements() -> void:
     var second = values.set(string.String.from_str("b"), string.String.from_str("two"))
     expect(second.is_none())
     values.release_owned()
+
+@[test]
+function test_map_set_owned_replaces_and_drops_duplicate_key() -> void:
+    var values = map.Map[string.String, string.String].create()
+    let first = values.set_owned(string.String.from_str("key"), string.String.from_str("one"))
+    expect(first.is_none())
+    let second = values.set_owned(string.String.from_str("key"), string.String.from_str("two"))
+    match second:
+        Option.some as payload:
+            var previous = payload.value
+            expect(previous.as_str().equal("one"))
+            previous.release()
+        Option.none:
+            expect(false, "duplicate owned set should return the previous value")
+    values.release_owned()

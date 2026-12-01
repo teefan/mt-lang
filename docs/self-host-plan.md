@@ -8153,3 +8153,8 @@ clear/release remain caller-managed. `test/mt` 116/0, self-host 23/0.
 
 Counter, MultiSet, and LruCache gain release_owned. `test/mt` 116/0,
 self-host 23/0.
+
+### Session 293 — owned map set
+
+`set_owned`/`insert_owned` provide duplicate-key-safe key ownership without
+changing plain set/insert semantics. `test/mt` 116/0, self-host 23/0.

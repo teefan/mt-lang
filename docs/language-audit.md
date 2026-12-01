@@ -896,3 +896,10 @@ self-host 23/0, LSP 38/38.
 `Counter`, `MultiSet`, and `LruCache` gain `release_owned`, delegating to the
 underlying linked map so stored keys/values drop through ownership hooks.
 `test/mt` 116/0, self-host 23/0, LSP 38/38.
+
+### Session 293 — owned map set
+
+Added `Map/LinkedMap/OrderedMap.set_owned` and `Set.insert_owned`: on a
+duplicate key these drop the incoming key through its ownership hook, while
+plain `set`/`insert` retain caller-retained-key semantics on replacement.
+Added a duplicate-key test. `test/mt` 116/0, self-host 23/0, LSP 38/38.

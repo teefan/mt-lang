@@ -246,6 +246,19 @@ extending LinkedMap[K, V]:
         this.capacity = new_capacity
 
 
+    ## Like `set`, but the map owns the incoming key: on a duplicate, drop it.
+    ## Plain `set` leaves the key to the caller when it replaces an existing entry.
+    public editable function set_owned(key: K, value: V) -> Option[V]:
+        let result = this.set(key, value)
+        match result:
+            Option.some:
+                var owned_key = key
+                drop_element(ptr_of(owned_key))
+            Option.none:
+                pass
+        return result
+
+
     public editable function set(key: K, value: V) -> Option[V]:
         let key_hash = hash[K](key)
         let existing = LinkedMap[K, V].find_node(this, key, key_hash)
