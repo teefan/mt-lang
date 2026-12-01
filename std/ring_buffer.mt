@@ -134,6 +134,16 @@ extending RingBuffer[T]:
         this.capacity = 0
 
 
+    ## Free the backing storage without dropping live elements.  Use after every
+    ## element has been moved or shallow-copied into another owner.
+    public editable function release_storage() -> void:
+        heap.release(this.data)
+        this.data = null
+        this.head = 0
+        this.len = 0
+        this.capacity = 0
+
+
 extending Iter[T]:
     public function iter() -> Iter[T]:
         return this

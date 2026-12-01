@@ -820,3 +820,9 @@ fields from imported arm payloads; lowering omits them from imported arm member
 tables; and an unknown field on a payload binding is now diagnosed instead of
 silently returning the error type. Local access remains clean. `test/mt` 115/0,
 self-host 23/0, examples 311/311, LSP 38/38.
+
+### Session 281 — move-out storage for Deque and RingBuffer
+
+`Deque.release_storage()` and `RingBuffer.release_storage()` mirror the Vec
+primitive: free backing storage without dropping transferred elements. Added
+drop-hook transfer tests for both containers. `test/mt` 115/0, self-host 23/0.

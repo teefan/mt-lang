@@ -1200,7 +1200,7 @@ Special recognized callables:
 - `ptr_of(x)`
 - `drop_element(ptr[T])` — container-author intrinsic: drop an `own` value or a value element with a `drop()` hook at an address without freeing the element slot
 
-- `Vec.release_storage()` — free a vector's backing allocation without dropping live elements, for move-out transfer to another owner; ordinary `release()`/`clear()` drop each live element
+- `Vec.release_storage()`, `Deque.release_storage()`, and `RingBuffer.release_storage()` — free a container's backing allocation without dropping live elements, for move-out transfer to another owner; ordinary `release()`/`clear()` drop each live element
 - `move_value(value)` — container-author intrinsic: transfer a value into storage without retaining the source cleanup
 - `T<-value` — explicit conversion. It is target-first by design (the type appears where the result's type would be written); `as` is reserved for match bindings and foreign boundaries.
 - `reinterpret[T](value)`

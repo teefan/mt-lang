@@ -8079,3 +8079,8 @@ Variant arm fields accept `private`/`public`. Private fields are filtered from
 imported arm payloads and lowering member tables; unknown payload fields are
 diagnosed. Local access remains clean. `test/mt` 115/0, self-host 23/0,
 examples 311/311, LSP 38/38.
+
+### Session 281 — move-out storage for Deque and RingBuffer
+
+`Deque` and `RingBuffer` release backing storage without dropping transferred
+elements. `test/mt` 115/0, self-host 23/0.

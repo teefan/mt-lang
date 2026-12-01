@@ -460,6 +460,46 @@ function test_drop_hook_owned_scope() -> void:
 
 
 @[test]
+function test_deque_release_storage_transfers_elements() -> void:
+    var source = deque.Deque[DropHook].create()
+    source.push_back(DropHook(value = 1))
+    source.push_back(DropHook(value = 2))
+    var destination = deque.Deque[DropHook].create()
+    var i: ptr_uint = 0
+    while i < source.len():
+        let slot = source.get(i) else:
+            break
+        unsafe:
+            destination.push_back(read(slot))
+        i += 1
+    drop_hook_count = 0
+    source.release_storage()
+    expect_eq(drop_hook_count, 0)
+    destination.release()
+    expect_eq(drop_hook_count, 2)
+
+
+@[test]
+function test_ring_buffer_release_storage_transfers_elements() -> void:
+    var source = ring.RingBuffer[DropHook].with_capacity(2)
+    source.push(DropHook(value = 1))
+    source.push(DropHook(value = 2))
+    var destination = ring.RingBuffer[DropHook].with_capacity(2)
+    var i: ptr_uint = 0
+    while i < source.len():
+        let slot = source.get(i) else:
+            break
+        unsafe:
+            destination.push(read(slot))
+        i += 1
+    drop_hook_count = 0
+    source.release_storage()
+    expect_eq(drop_hook_count, 0)
+    destination.release()
+    expect_eq(drop_hook_count, 2)
+
+
+@[test]
 function test_vec_release_storage_transfers_elements() -> void:
     var source = vec.Vec[DropHook].create()
     source.push(DropHook(value = 1))
