@@ -975,3 +975,8 @@ owned teardown. LSP 38/38, `test/mt` 116/0, self-host 23/0.
 Added drop-capable `BreakpointList` and `Breakpoint.drop`. The DAP
 source-breakpoint map uses `release_owned`; replacing a source releases the
 previous list through the hook. DAP smoke, LSP 38/38, `test/mt` 116/0.
+
+### Session 305 — single-entry cache drops
+
+`TokenCacheEntry` and `BindingCacheEntry` implement `drop()`; replacement and
+teardown paths share the hook. LSP 38/38, `test/mt` 116/0, self-host 23/0.

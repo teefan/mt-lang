@@ -104,6 +104,12 @@ public struct TokenCacheEntry:
     content_hash: uint
     tokens: vec.Vec[token_mod.Token]
 
+
+extending TokenCacheEntry:
+    public editable function drop() -> void:
+        this.path.release()
+        this.tokens.release()
+
 ## The one-document scope-binding cache.  `collect_bindings` walks the whole
 ## AST and every declaration's source lines; hover resolves a local through it
 ## on every request, so the walk is cached beside its owning source copy (the
@@ -113,6 +119,13 @@ public struct BindingCacheEntry:
     content_hash: uint
     source: string.String
     bindings: vec.Vec[scope_mod.Binding]
+
+
+extending BindingCacheEntry:
+    public editable function drop() -> void:
+        this.path.release()
+        this.source.release()
+        this.bindings.release()
 
 ## A document's current text and content fingerprint.  The `str` view is
 ## produced by one `String.as_str` validation per document version, so the many
@@ -691,8 +704,7 @@ extending Workspace:
     ## Drop the cached token stream (re-rooting the workspace).
     public editable function release_token_cache() -> void:
         var previous = this.token_cache
-        previous.path.release()
-        previous.tokens.release()
+        previous.drop()
         this.token_cache = TokenCacheEntry(
             path = string.String.create(),
             content_hash = 0,
@@ -711,9 +723,7 @@ extending Workspace:
         if this.binding_cache.path.as_str().equal(path) and this.binding_cache.content_hash == current_hash:
             return this.binding_cache.bindings.as_span()
         var previous = this.binding_cache
-        previous.path.release()
-        previous.source.release()
-        previous.bindings.release()
+        previous.drop()
         var stored_source = string.String.from_str(source)
         this.binding_cache = BindingCacheEntry(
             path = string.String.from_str(path),
@@ -726,9 +736,7 @@ extending Workspace:
 
     public editable function release_binding_cache() -> void:
         var previous = this.binding_cache
-        previous.path.release()
-        previous.source.release()
-        previous.bindings.release()
+        previous.drop()
         this.binding_cache = BindingCacheEntry(
             path = string.String.create(),
             content_hash = 0,

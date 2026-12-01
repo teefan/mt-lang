@@ -8211,3 +8211,8 @@ owned teardown. LSP 38/38, `test/mt` 116/0.
 
 DAP source breakpoints use BreakpointList + release_owned. DAP smoke ok,
 LSP 38/38, `test/mt` 116/0.
+
+### Session 305 — single-entry cache drops
+
+Token/binding cache entries implement drop(); replacement and teardown use it.
+LSP 38/38, `test/mt` 116/0.
