@@ -8196,3 +8196,8 @@ Reference index stamp/hash updates use set_owned. LSP 38/38, `test/mt` 116/0.
 
 Definition-index temporary name set uses release_owned. LSP 38/38,
 `test/mt` 116/0.
+
+### Session 302 — definition-index URI lists
+
+Candidate/name maps use drop-capable UriList and owned teardown. LSP 38/38,
+`test/mt` 116/0.

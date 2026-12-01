@@ -956,3 +956,10 @@ first and do not need owned replacement. LSP 38/38, `test/mt` 116/0.
 The temporary `Map[String, bool]` declaration-name set in the definition index
 uses `release_owned`, dropping its keys on the local teardown path. LSP 38/38,
 `test/mt` 116/0, self-host 23/0.
+
+### Session 302 — definition-index URI lists
+
+Added a drop-capable `UriList` for candidate and names-by-URI map values. The
+definition index now releases documents, candidates, names-by-URI, warm order,
+and warm-seen through owned teardown; only the per-document token map keeps a
+manual Vec loop. LSP 38/38, `test/mt` 116/0, self-host 23/0.

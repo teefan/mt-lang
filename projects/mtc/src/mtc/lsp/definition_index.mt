@@ -57,6 +57,42 @@ public struct CandidateDocument:
     uri: str
     source: str
 
+## Owned list of URI strings; gives the candidate/name maps a drop hook.
+public struct UriList:
+    values: vec.Vec[string.String]
+
+extending UriList:
+    public static function create() -> UriList:
+        return UriList(values = vec.Vec[string.String].create())
+
+
+    public function len() -> ptr_uint:
+        return this.values.len()
+
+
+    public function get(index: ptr_uint) -> ptr[string.String]?:
+        return this.values.get(index)
+
+
+    public function as_span() -> span[string.String]:
+        return this.values.as_span()
+
+
+    public editable function push(value: string.String) -> void:
+        this.values.push(value)
+
+
+    public editable function remove(index: ptr_uint) -> Option[string.String]:
+        return this.values.remove(index)
+
+
+    public editable function release() -> void:
+        this.values.release()
+
+
+    public editable function drop() -> void:
+        this.release()
+
 ## One token-pair declaration as the host's `extract_symbols_from_tokens`
 ## reports it: the identifier's name, the LSP SymbolKind of the keyword that
 ## introduced it, and its 1-based position.
@@ -97,10 +133,10 @@ public struct DefinitionIndex:
     documents: map_mod.Map[string.String, DocumentIndex]
     ## The host's `@definition_candidate_uris`: the documents known to declare a
     ## name, in warm order (the order they were first warmed).
-    candidates: map_mod.Map[string.String, vec.Vec[string.String]]
+    candidates: map_mod.Map[string.String, UriList]
     ## The host's `@definition_names_by_uri`: the names each warmed document
     ## registered, so a re-warm can drop the stale ones first.
-    names_by_uri: map_mod.Map[string.String, vec.Vec[string.String]]
+    names_by_uri: map_mod.Map[string.String, UriList]
     ## Every warmed document's path in warm order — the host's
     ## `@indexed_documents.keys` order, which `workspace/symbol` reports in.
     warm_order: vec.Vec[string.String]
@@ -110,8 +146,8 @@ public struct DefinitionIndex:
 public function create() -> DefinitionIndex:
     return DefinitionIndex(
         documents = map_mod.Map[string.String, DocumentIndex].create(),
-        candidates = map_mod.Map[string.String, vec.Vec[string.String]].create(),
-        names_by_uri = map_mod.Map[string.String, vec.Vec[string.String]].create(),
+        candidates = map_mod.Map[string.String, UriList].create(),
+        names_by_uri = map_mod.Map[string.String, UriList].create(),
         warm_order = vec.Vec[string.String].create(),
         warm_seen = map_mod.Map[string.String, bool].create(),
     )
@@ -162,7 +198,7 @@ public function warm_names(index: ref[DefinitionIndex], uri: str, source: str) -
     defer: names.release_owned()
     collect_declared_names(ref_of(names), source)
 
-    var name_list = vec.Vec[string.String].create()
+    var name_list = UriList.create()
     var name_iter = names.keys()
     while true:
         let name_ptr = name_iter.next() else:
@@ -172,13 +208,10 @@ public function warm_names(index: ref[DefinitionIndex], uri: str, source: str) -
 
         let cell = index.candidates.get(name)
         if cell != null:
-            # The stored Vec is a value: push through a local and write it back,
-            # so a reallocation cannot leave the map holding a stale buffer.
-            var uri_list = unsafe: read(cell)
-            uri_list.push(string.String.from_str(uri))
-            unsafe: read(cell) = uri_list
+            unsafe:
+                read(cell).push(string.String.from_str(uri))
         else:
-            var uri_list = vec.Vec[string.String].create()
+            var uri_list = UriList.create()
             uri_list.push(string.String.from_str(uri))
             index.candidates.set(string.String.from_str(name.as_str()), uri_list)
 
@@ -203,14 +236,14 @@ function drop_names(index: ref[DefinitionIndex], uri: str) -> void:
                 if cell != null:
                     remove_candidate(cell, uri)
                 i += 1
-            release_string_vec(ref_of(names))
+            names.release()
         Option.none:
             pass
 
 
 ## Remove one path from a candidate list, releasing the removed string.  The
 ## Vec is stored in the map by value, so the shortened Vec is written back.
-function remove_candidate(cell: ptr[vec.Vec[string.String]], uri: str) -> void:
+function remove_candidate(cell: ptr[UriList], uri: str) -> void:
     var paths = unsafe: read(cell)
     var i: ptr_uint = 0
     while i < paths.len():
@@ -226,9 +259,6 @@ function remove_candidate(cell: ptr[vec.Vec[string.String]], uri: str) -> void:
             return
         i += 1
 
-
-function release_string_vec(values: ref[vec.Vec[string.String]]) -> void:
-    values.release()
 
 public function forget(index: ref[DefinitionIndex], uri: str) -> void:
     var key = string.String.from_str(uri)
@@ -248,25 +278,9 @@ public function forget(index: ref[DefinitionIndex], uri: str) -> void:
 public function release(index: ref[DefinitionIndex]) -> void:
     index.documents.release_owned()
 
-    var name_iter = index.names_by_uri.entries()
-    while name_iter.next():
-        let entry = name_iter.current()
-        unsafe:
-            read(entry.key).release()
-            var names = read(entry.value)
-            release_string_vec(ref_of(names))
-    index.names_by_uri.release()
-
-    var candidate_iter = index.candidates.entries()
-    while candidate_iter.next():
-        let entry = candidate_iter.current()
-        unsafe:
-            read(entry.key).release()
-            var paths = read(entry.value)
-            release_string_vec(ref_of(paths))
-    index.candidates.release()
-
-    release_string_vec(ref_of(index.warm_order))
+    index.names_by_uri.release_owned()
+    index.candidates.release_owned()
+    index.warm_order.release()
     index.warm_seen.release_owned()
 
 
