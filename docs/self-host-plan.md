@@ -8084,3 +8084,8 @@ examples 311/311, LSP 38/38.
 
 `Deque` and `RingBuffer` release backing storage without dropping transferred
 elements. `test/mt` 115/0, self-host 23/0.
+
+### Session 282 — free nested JSON/TOML allocations
+
+JSON/TOML value release now frees nested Array/Object heap allocations as well
+as their contents. `test/mt` 115/0, self-host 23/0.

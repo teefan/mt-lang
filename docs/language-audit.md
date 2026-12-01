@@ -826,3 +826,10 @@ self-host 23/0, examples 311/311, LSP 38/38.
 `Deque.release_storage()` and `RingBuffer.release_storage()` mirror the Vec
 primitive: free backing storage without dropping transferred elements. Added
 drop-hook transfer tests for both containers. `test/mt` 115/0, self-host 23/0.
+
+### Session 282 — free nested JSON/TOML allocations
+
+`release_value` and `Value.drop` now free the heap `Array`/`Object` allocation
+after releasing its contents, closing the nested-value allocation leak. Shallow
+`at()` copies remain borrowed and must not be released. `test/mt` 115/0,
+self-host 23/0, LSP 38/38.

@@ -130,11 +130,13 @@ public function release_value(value: Value) -> void:
     if nested_array != null:
         unsafe:
             read(nested_array).release()
+            heap.release(nested_array)
 
     let nested_object = value.object_value
     if nested_object != null:
         unsafe:
             read(nested_object).release()
+            heap.release(nested_object)
 
 
 function value_as_boolean(value: Value) -> Option[bool]:
@@ -438,11 +440,13 @@ extending Value:
         if nested_array != null:
             unsafe:
                 read(nested_array).release()
+                heap.release(nested_array)
 
         let nested_object = this.object_value
         if nested_object != null:
             unsafe:
                 read(nested_object).release()
+                heap.release(nested_object)
 
 
 extending Entry:
