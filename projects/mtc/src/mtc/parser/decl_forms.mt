@@ -410,13 +410,15 @@ function parse_variant_arm_fields(s: ref[pstate.ParserState]) -> span[ast.Field]
             unsafe:
                 ln = read(tok).line
                 cn = read(tok).column
+        let is_public = pstate.match_kind(s, tk.TokenKind.tk_public)
+        let is_private = if is_public: false else: parser.match_contextual_word(s, "private")
         parser.consume_name_allowing_keywords(s, c"expected field name in variant arm")
         let fname = parser.previous_lexeme(s)
         pstate.consume(s, tk.TokenKind.colon, c"expected ':' after field name")
         let ftype = declarations.parse_type_ref(s)
         unsafe:
             fields.push(ast.Field(name = fname, field_type = read(ftype),
-                attributes = span[ast.AttributeApplication](), visibility = true, line = ln, column = cn))
+                attributes = span[ast.AttributeApplication](), visibility = not is_private, line = ln, column = cn))
         if not pstate.match_kind(s, tk.TokenKind.comma):
             break
     pstate.consume(s, tk.TokenKind.rparen, c"expected ')' after variant arm fields")

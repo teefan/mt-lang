@@ -563,6 +563,16 @@ public function check_member(
                 if field.name == member:
                     return field.ty
                 fi += 1
+            analyzer.report(
+                ctx,
+                line,
+                column,
+                analyzer.unknown_member_message(
+                    if is_method_call: "method" else: "field",
+                    payload.name,
+                    member
+                )
+            )
             return types.Type.ty_error
         types.Type.ty_var as v:
             return analyzer.check_type_var_member(ctx, v.name, member, is_method_call, line, column)

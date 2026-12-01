@@ -11245,6 +11245,9 @@ function register_imported_variant_arm_fields(
                 var f: ast.Field
                 unsafe:
                     f = read(arm.arm_fields.data + fi)
+                if not f.visibility:
+                    fi += 1
+                    continue
                 names.push(f.name)
                 tys.push(qualify_type(ctx, resolve_field_type_ref(ctx, f.field_type)))
                 fi += 1

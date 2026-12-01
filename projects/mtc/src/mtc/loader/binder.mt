@@ -37,6 +37,30 @@ function visible_fields(entries: span[analyzer.FieldEntry], ast_fields: span[ast
     return visible.as_span()
 
 
+## Exported payload fields for one variant arm: private fields stay local.
+## PayloadField and ast.Field are positionally aligned.
+function visible_payload_fields(
+    entries: span[types.PayloadField],
+    ast_fields: span[ast.Field]
+) -> span[types.PayloadField]:
+    var has_private = false
+    var ai: ptr_uint = 0
+    while ai < ast_fields.len:
+        if not unsafe: read(ast_fields.data + ai).visibility:
+            has_private = true
+            break
+        ai += 1
+    if not has_private:
+        return entries
+    var visible = vec.Vec[types.PayloadField].create()
+    var i: ptr_uint = 0
+    while i < entries.len and i < ast_fields.len:
+        if unsafe: read(ast_fields.data + i).visibility:
+            visible.push(unsafe: read(entries.data + i))
+        i += 1
+    return visible.as_span()
+
+
 public function bind_module(analysis: analyzer.Analysis) -> analyzer.ModuleBinding:
     var functions = map_mod.Map[str, analyzer.FnSig].create()
     var structs = map_mod.Map[str, span[analyzer.FieldEntry]].create()
@@ -62,6 +86,11 @@ public function bind_module(analysis: analyzer.Analysis) -> analyzer.ModuleBindi
     var private_member_keys = map_mod.Map[str, bool].create()
     var private_method_sigs = map_mod.Map[str, analyzer.FnSig].create()
     var private_interfaces = map_mod.Map[str, span[ast.InterfaceMethod]].create()
+    var variant_arm_fields = map_mod.Map[str, span[types.PayloadField]].create()
+    var arm_entries = analysis.arm_payload_field_types.entries()
+    while arm_entries.next():
+        let arm_entry = arm_entries.current()
+        variant_arm_fields.set(unsafe: read(arm_entry.key), unsafe: read(arm_entry.value))
     var type_param_names = map_mod.Map[str, span[ast.TypeParam]].create()
     var function_type_params = map_mod.Map[str, span[ast.TypeParam]].create()
     let exports_all = analysis.source_file.module_kind == ast.ModuleKind.module_raw
@@ -147,6 +176,17 @@ public function bind_module(analysis: analyzer.Analysis) -> analyzer.ModuleBindi
                     export_arm_keys(ref_of(member_keys), vr.name, vr.variant_arms)
                     export_arm_case_names(ref_of(match_case_names), vr.name, vr.variant_arms)
                     export_arm_case_names(ref_of(member_names), vr.name, vr.variant_arms)
+                    var arm_i: ptr_uint = 0
+                    while arm_i < vr.variant_arms.len:
+                        let arm = unsafe: read(vr.variant_arms.data + arm_i)
+                        let key = analyzer.payload_struct_key(vr.name, arm.name)
+                        let fields_ptr = variant_arm_fields.get(key)
+                        if fields_ptr != null:
+                            variant_arm_fields.set(
+                                key,
+                                visible_payload_fields(unsafe: read(fields_ptr), arm.arm_fields)
+                            )
+                        arm_i += 1
                 else:
                     private_static_member_types.set(vr.name, true)
                     export_arm_keys(ref_of(private_member_keys), vr.name, vr.variant_arms)
@@ -223,7 +263,7 @@ public function bind_module(analysis: analyzer.Analysis) -> analyzer.ModuleBindi
         private_member_keys = private_member_keys,
         private_method_sigs = private_method_sigs,
         type_param_names = type_param_names,
-        variant_arm_fields = analysis.arm_payload_field_types,
+        variant_arm_fields = variant_arm_fields,
         method_type_params = analysis.method_type_params,
         function_type_params = function_type_params,
         mutating_param_indices = analysis.mutating_param_indices,

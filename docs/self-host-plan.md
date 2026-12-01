@@ -8072,3 +8072,10 @@ the copy/borrow audit. `test/mt` 115/0, self-host 23/0.
 values through the vector, and TOML object/table/document release through
 their containers. `at()` remains a borrowed-style copy. `test/mt` 115/0,
 self-host 23/0, examples 311/311, LSP 38/38.
+
+### Session 280 — private variant-arm payload fields
+
+Variant arm fields accept `private`/`public`. Private fields are filtered from
+imported arm payloads and lowering member tables; unknown payload fields are
+diagnosed. Local access remains clean. `test/mt` 115/0, self-host 23/0,
+examples 311/311, LSP 38/38.

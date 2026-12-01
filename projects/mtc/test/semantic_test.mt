@@ -3406,6 +3406,59 @@ function test_private_field_is_not_exported() -> void:
     defer: program.release()
     expect_eq(int<-program.diagnostic_count(), 2)
 
+const PRIVATE_VARIANT_FIELD_BASE: str = <<-SRC
+public variant Secret:
+    hidden(private code: int)
+    empty
+SRC
+
+const PRIVATE_VARIANT_FIELD_MAIN: str = <<-SRC
+import base as b
+
+function read_hidden(secret: b.Secret) -> int:
+    match secret:
+        b.Secret.hidden as h:
+            return h.code
+        b.Secret.empty:
+            return 0
+SRC
+
+
+@[test]
+function test_private_variant_payload_field_is_not_exported() -> void:
+    var root = fs.create_temporary_directory_in_system_temp("mtc_private_arm_field_") else:
+        expect(false, "could not create temp dir")
+    defer: cleanup_dir(ref_of(root))
+    if not write_file(root.as_str(), "base.mt", PRIVATE_VARIANT_FIELD_BASE):
+        expect(false, "could not write base")
+    if not write_file(root.as_str(), "main.mt", PRIVATE_VARIANT_FIELD_MAIN):
+        expect(false, "could not write main")
+
+    var main_path = path_ops.join(root.as_str(), "main.mt")
+    defer: main_path.release()
+    var roots = array[str, 1](root.as_str())
+    var program = loader.check_program(main_path.as_str(), roots.as_span(), resolver.Platform.linux)
+    defer: program.release()
+    expect_eq(int<-program.diagnostic_count(), 1)
+
+
+@[test]
+function test_private_variant_payload_field_is_readable_locally() -> void:
+    let source = <<-SRC
+        variant Secret:
+            hidden(private code: int)
+            empty
+
+        function read_hidden(secret: Secret) -> int:
+            match secret:
+                Secret.hidden as h:
+                    return h.code
+                Secret.empty:
+                    return 0
+    SRC
+    expect_clean(source)
+
+
 const METHOD_SPEC_BASE: str = <<-SRC
 public struct Store:
     id: int

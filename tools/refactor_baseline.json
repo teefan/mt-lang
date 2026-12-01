@@ -1605,8 +1605,8 @@
     ]
   },
   "sizes": {
-    "total_code": 149519,
-    "functions_over_limit": 44,
+    "total_code": 149570,
+    "functions_over_limit": 45,
     "files_over_limit": 14,
     "files": {
       "projects/mtc/src/mtc/bindgen.mt": {
@@ -1994,10 +1994,10 @@
         "max_function": 219
       },
       "projects/mtc/src/mtc/loader/binder.mt": {
-        "lines": 431,
-        "code": 380,
+        "lines": 471,
+        "code": 416,
         "max_line": 119,
-        "max_function": 193
+        "max_function": 209
       },
       "projects/mtc/src/mtc/loader/errors.mt": {
         "lines": 22,
@@ -2126,8 +2126,8 @@
         "max_function": 87
       },
       "projects/mtc/src/mtc/lowering/lowering.mt": {
-        "lines": 12287,
-        "code": 9088,
+        "lines": 12290,
+        "code": 9091,
         "max_line": 157,
         "max_function": 162
       },
@@ -2588,8 +2588,8 @@
         "max_function": 32
       },
       "projects/mtc/src/mtc/parser/decl_forms.mt": {
-        "lines": 899,
-        "code": 811,
+        "lines": 901,
+        "code": 813,
         "max_line": 120,
         "max_function": 74
       },
@@ -2714,8 +2714,8 @@
         "max_function": 59
       },
       "projects/mtc/src/mtc/semantic/member_calls.mt": {
-        "lines": 844,
-        "code": 680,
+        "lines": 854,
+        "code": 690,
         "max_line": 135,
         "max_function": 153
       },

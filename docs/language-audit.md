@@ -812,3 +812,11 @@ delegates `values` to the vector; TOML `Object`, `Table`, `ArrayTable`, and
 `Document` release through their containers. `Value.at`/`Array.at` remain
 borrowed-style shallow copies, documented as non-owning. `test/mt` 115/0,
 self-host 23/0, examples 311/311, LSP 38/38.
+
+### Session 280 — private variant-arm payload fields
+
+Variant arm fields accept `private`/`public`. The binder omits private payload
+fields from imported arm payloads; lowering omits them from imported arm member
+tables; and an unknown field on a payload binding is now diagnosed instead of
+silently returning the error type. Local access remains clean. `test/mt` 115/0,
+self-host 23/0, examples 311/311, LSP 38/38.

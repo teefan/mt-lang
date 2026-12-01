@@ -282,7 +282,7 @@ type Callback = fn(level: int, message: cstr) -> void
 Callable and `ref[...]` rules:
 
 - Plain stored `ref[T]` values are rejected in constants, module variables, and nested local storage such as arrays or other generic containers.
-- Struct and union fields are public by default. `private` before a field makes it accessible only inside its declaring module; private fields do not appear in imported construction or member access. Methods are module-local by default; `public` exports them. `private` is also accepted as an explicit spelling for non-exported methods and top-level declarations.
+- Struct, union, and variant-arm payload fields are public by default. `private` before a field makes it accessible only inside its declaring module; private fields do not appear in imported construction, payload binding, or member access. Methods are module-local by default; `public` exports them. `private` is also accepted as an explicit spelling for non-exported methods and top-level declarations.
 - In struct or union fields, bare `ref[T]` auto-generates an implicit lifetime parameter. The struct becomes non-owning and inherits ref-like restrictions: allowed as function params and local `let` variables, rejected as returns and module storage. Explicit lifetimes (`ref[@a, T]`) are still supported when the lifetime needs to be shared across fields.
 - Ordinary local bindings may still hold a direct `ref[T]` value, for example `let handle = ref_of(counter)`.
 - `fn(...)` and `proc(...)` parameter types may use `ref[...]` directly in parameter position.
