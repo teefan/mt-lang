@@ -833,3 +833,11 @@ drop-hook transfer tests for both containers. `test/mt` 115/0, self-host 23/0.
 after releasing its contents, closing the nested-value allocation leak. Shallow
 `at()` copies remain borrowed and must not be released. `test/mt` 115/0,
 self-host 23/0, LSP 38/38.
+
+### Session 283 — JSON/TOML deep clone
+
+Added `json.clone_value`, `toml.clone_value`, and object/array `clone()`
+methods for independently owned deep copies. This gives callers a safe
+alternative to the borrowed `at()` shallow copies. Added JSON round-trip and
+TOML object-clone ownership tests. `test/mt` 116 files / 0 failed, self-host
+23/0, LSP 38/38.

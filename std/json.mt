@@ -122,6 +122,34 @@ public function create_object_value() -> Value:
     return object_value(object_ptr)
 
 
+public function clone_value(value: Value) -> Value:
+    match value.kind:
+        ValueKind.null_:
+            return null_value()
+        ValueKind.boolean:
+            return boolean_value(value.boolean_value)
+        ValueKind.number:
+            return number_value(value.number_value)
+        ValueKind.string_:
+            return string_value(string.String.from_str(value.string_value.as_str()))
+        ValueKind.array_:
+            let source = value.array_value
+            if source == null:
+                return array_value(null)
+            let cloned = heap.must_alloc[Array](1)
+            unsafe:
+                read(cloned) = read(source).clone()
+            return array_value(cloned)
+        ValueKind.object_:
+            let source = value.object_value
+            if source == null:
+                return object_value(null)
+            let cloned = heap.must_alloc[Object](1)
+            unsafe:
+                read(cloned) = read(source).clone()
+            return object_value(cloned)
+
+
 public function release_value(value: Value) -> void:
     var owned_string = value.string_value
     owned_string.release()
@@ -532,6 +560,22 @@ extending Object:
             return value_as_object(read(entry).value)
 
 
+    public function clone() -> Object:
+        var result = Object.create()
+        var index: ptr_uint = 0
+        while index < this.entries.len():
+            let entry_ptr = this.entries.get(index) else:
+                break
+            unsafe:
+                let entry = read(entry_ptr)
+                result.entries.push(Entry(
+                    key = string.String.from_str(entry.key.as_str()),
+                    value = clone_value(entry.value)
+                ))
+            index += 1
+        return result
+
+
     public editable function set(key: str, value: Value) -> void:
         let entry = Object.find_entry(this, key)
         if entry != null:
@@ -602,6 +646,18 @@ extending Array:
 
         unsafe:
             return value_as_object(read(value_ptr))
+
+
+    public function clone() -> Array:
+        var result = Array.create()
+        var index: ptr_uint = 0
+        while index < this.values.len():
+            let value_ptr = this.values.get(index) else:
+                break
+            unsafe:
+                result.values.push(clone_value(read(value_ptr)))
+            index += 1
+        return result
 
 
     public editable function push(value: Value) -> void:

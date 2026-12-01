@@ -8089,3 +8089,9 @@ elements. `test/mt` 115/0, self-host 23/0.
 
 JSON/TOML value release now frees nested Array/Object heap allocations as well
 as their contents. `test/mt` 115/0, self-host 23/0.
+
+### Session 283 — JSON/TOML deep clone
+
+Added deep `clone_value()` and object/array clone methods for JSON and TOML,
+so borrowed `at()` copies have a safe owned alternative. `test/mt` 116/0,
+self-host 23/0, LSP 38/38.

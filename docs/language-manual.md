@@ -531,7 +531,8 @@ Milk Tea has two destruction spellings with different jobs:
 `json.Value` and `toml.Value` implement `drop()` recursively, including their
 nested arrays and objects. `Value.at`/`Array.at` still return shallow copies;
 they are borrowed-style reads and callers must not release them independently
-of the owning document.
+of the owning document. Use `clone_value()` (JSON/TOML) or `Object.clone()` /
+`Array.clone()` to create an independently owned deep copy.
 
 Do not add a third automatic hook. The intended direction is for new owning
 value types to expose `drop()`; existing `release()` methods are migrated only

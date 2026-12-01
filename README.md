@@ -411,7 +411,8 @@ container value elements; `release()` is the explicit manual teardown hook and
 the fallback for `own[T]`. Types with both should have `drop()` delegate to
 `release()`. `destroy()` is not a language hook — it appears only in foreign
 API names and explicit type-erased callbacks. `json.Value` and `toml.Value`
-drop recursively; `Value.at` copies are borrowed reads, not owners.
+drop recursively; `Value.at` copies are borrowed reads, not owners, and
+`clone_value()` / `Object.clone()` / `Array.clone()` make owned deep copies.
 
 ## 7. Functions, Externals, And Foreign Functions
 

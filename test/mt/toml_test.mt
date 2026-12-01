@@ -108,3 +108,24 @@ function test_toml_parse_query_render_roundtrip() -> void:
                     expect(broken_error.line == 1z, "error line == 1")
                     expect(broken_error.column != 0z, "error column != 0")
 
+@[test]
+function test_toml_object_clone_is_independent() -> void:
+    var source = string.String.create()
+    defer: source.release()
+    source.append("name = \"milk\"\n")
+    source.append("nested = { ok = true }\n")
+    match toml.parse(source.as_str()):
+        Result.failure as payload:
+            var error = payload.error
+            error.release()
+            expect(false, "toml parse failed")
+        Result.success as payload:
+            var document = payload.value
+            var cloned = document.root.clone()
+            document.release()
+            match cloned.get_string("name"):
+                Option.some as name:
+                    expect(name.value.equal("milk"))
+                Option.none:
+                    expect(false, "cloned name missing")
+            cloned.release()
