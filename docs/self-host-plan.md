@@ -8148,3 +8148,8 @@ through ownership hooks; plain clear/release remain caller-managed. `test/mt`
 
 LinkedMap/OrderedMap and their sets gain explicit owned teardown. Plain
 clear/release remain caller-managed. `test/mt` 116/0, self-host 23/0.
+
+### Session 292 — owned release for map-backed wrappers
+
+Counter, MultiSet, and LruCache gain release_owned. `test/mt` 116/0,
+self-host 23/0.

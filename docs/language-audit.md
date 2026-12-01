@@ -890,3 +890,9 @@ semantics. Added a string-key/value release test. `test/mt` 116/0, self-host
 gain `release_owned`. Ordered teardown drops each node's key/value through
 `drop_element`; plain clear/release remain caller-managed. `test/mt` 116/0,
 self-host 23/0, LSP 38/38.
+
+### Session 292 — owned release for map-backed wrappers
+
+`Counter`, `MultiSet`, and `LruCache` gain `release_owned`, delegating to the
+underlying linked map so stored keys/values drop through ownership hooks.
+`test/mt` 116/0, self-host 23/0, LSP 38/38.

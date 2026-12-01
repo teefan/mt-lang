@@ -56,6 +56,10 @@ extending LruCache[K, V]:
         this.values.release()
 
 
+    public editable function release_owned() -> void:
+        this.values.release_owned()
+
+
     public editable function set(key: K, value: V) -> void:
         this.values.remove(key)
 

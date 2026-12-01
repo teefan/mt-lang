@@ -157,6 +157,10 @@ extending MultiSet[T]:
         this.values.release()
 
 
+    public editable function release_owned() -> void:
+        this.values.release_owned()
+
+
     public editable function reserve(min_capacity: ptr_uint) -> void:
         this.values.reserve(min_capacity)
 

@@ -79,6 +79,11 @@ extending Counter[T]:
         this.total = 0
 
 
+    public editable function release_owned() -> void:
+        this.values.release_owned()
+        this.total = 0
+
+
     public editable function reserve(min_capacity: ptr_uint) -> void:
         this.values.reserve(min_capacity)
 
