@@ -841,3 +841,9 @@ methods for independently owned deep copies. This gives callers a safe
 alternative to the borrowed `at()` shallow copies. Added JSON round-trip and
 TOML object-clone ownership tests. `test/mt` 116 files / 0 failed, self-host
 23/0, LSP 38/38.
+
+### Session 284 — Box move-out
+
+`Box.take()` moves the boxed value out, frees the box allocation without
+dropping the value, and transfers responsibility to the caller. Added a
+drop-hook transfer test. `test/mt` 116 files / 0 failed, self-host 23/0.

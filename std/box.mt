@@ -55,6 +55,18 @@ extending Box[T]:
         return this.storage == null
 
 
+    ## Move the value out and free the box allocation without dropping it.
+    ## The caller becomes responsible for the returned value.
+    public editable function take() -> Option[T]:
+        let storage = this.storage else:
+            return Option[T].none
+
+        let value = read(storage)
+        this.storage = null
+        heap.release(storage)
+        return Option[T].some(value = value)
+
+
     public editable function release() -> void:
         let storage = this.storage else:
             return

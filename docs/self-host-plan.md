@@ -8095,3 +8095,8 @@ as their contents. `test/mt` 115/0, self-host 23/0.
 Added deep `clone_value()` and object/array clone methods for JSON and TOML,
 so borrowed `at()` copies have a safe owned alternative. `test/mt` 116/0,
 self-host 23/0, LSP 38/38.
+
+### Session 284 — Box move-out
+
+`Box.take()` moves the boxed value out without dropping it. `test/mt` 116/0,
+self-host 23/0.

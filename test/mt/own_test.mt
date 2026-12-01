@@ -460,6 +460,20 @@ function test_drop_hook_owned_scope() -> void:
 
 
 @[test]
+function test_box_take_transfers_value() -> void:
+    var source = box_mod.alloc(DropHook(value = 1))
+    drop_hook_count = 0
+    let moved = source.take() else:
+        fatal(c"box take failed")
+    expect_eq(drop_hook_count, 0)
+    source.release()
+    expect_eq(drop_hook_count, 0)
+    var destination = box_mod.alloc(moved)
+    destination.release()
+    expect_eq(drop_hook_count, 1)
+
+
+@[test]
 function test_deque_release_storage_transfers_elements() -> void:
     var source = deque.Deque[DropHook].create()
     source.push_back(DropHook(value = 1))
