@@ -918,3 +918,10 @@ Added `drop()` to `ParseCacheEntry`, `AnalysisCacheEntry`,
 corresponding cache release helpers now use `Map.release_owned`, dropping map
 keys and entry fields through ownership hooks instead of manual loops.
 `test/mt` 116/0, self-host 23/0, LSP 38/38.
+
+### Session 296 — definition index owned teardown
+
+`SymbolEntry` and `DocumentIndex` implement `drop()`. The definition index
+releases its document map and warm-seen map with `release_owned`; vector-valued
+candidate/name maps stay explicit because `Vec` has no drop hook. LSP 38/38,
+`test/mt` 116/0, self-host 23/0.

@@ -66,6 +66,11 @@ public struct SymbolEntry:
     line: ptr_uint
     column: ptr_uint
 
+
+extending SymbolEntry:
+    public editable function drop() -> void:
+        this.name.release()
+
 ## Per-document state: the token-pair index (name → tokens, document order), the
 ## names the document's declaration lines introduce, and the declaration symbols
 ## in document order (the host's `get_symbols`).
@@ -73,6 +78,20 @@ public struct DocumentIndex:
     tokens: map_mod.Map[string.String, vec.Vec[DefinitionToken]]
     names: map_mod.Map[string.String, bool]
     symbols: vec.Vec[SymbolEntry]
+
+
+extending DocumentIndex:
+    public editable function drop() -> void:
+        var keys = this.tokens.keys()
+        while true:
+            let key_ptr = keys.next() else:
+                break
+            let cell = this.tokens.get(unsafe: read(key_ptr)) else:
+                continue
+            unsafe: read(cell).release()
+        this.tokens.release()
+        this.names.release_owned()
+        this.symbols.release()
 
 public struct DefinitionIndex:
     documents: map_mod.Map[string.String, DocumentIndex]
@@ -227,16 +246,7 @@ public function forget(index: ref[DefinitionIndex], uri: str) -> void:
 
 ## Drop every document's index and the map itself (a re-rooted workspace).
 public function release(index: ref[DefinitionIndex]) -> void:
-    var keys = index.documents.keys()
-    while true:
-        let key_ptr = keys.next() else:
-            break
-        let stored = index.documents.get(unsafe: read(key_ptr)) else:
-            continue
-        var doc_index = unsafe: read(stored)
-        release_document_index(ref_of(doc_index))
-    release_map_keys(ref_of(index.documents))
-    index.documents.release()
+    index.documents.release_owned()
 
     var name_iter = index.names_by_uri.entries()
     while name_iter.next():
@@ -257,26 +267,7 @@ public function release(index: ref[DefinitionIndex]) -> void:
     index.candidates.release()
 
     release_string_vec(ref_of(index.warm_order))
-    release_map_keys_bool(ref_of(index.warm_seen))
-    index.warm_seen.release()
-
-
-## Release a map's stored string keys (the values are released by the caller).
-function release_map_keys_bool(values: ref[map_mod.Map[string.String, bool]]) -> void:
-    var iter = values.keys()
-    while true:
-        let key_ptr = iter.next() else:
-            break
-        unsafe: read(key_ptr).release()
-
-
-## Release a map's stored string keys (the values are released by the caller).
-function release_map_keys(values: ref[map_mod.Map[string.String, DocumentIndex]]) -> void:
-    var iter = values.keys()
-    while true:
-        let key_ptr = iter.next() else:
-            break
-        unsafe: read(key_ptr).release()
+    index.warm_seen.release_owned()
 
 
 ## The host's `find_definition_token_global`: the candidates are searched in
@@ -428,22 +419,7 @@ function stored_document(index: ref[DefinitionIndex], uri: str) -> Option[Docume
 
 
 function release_document_index(doc_index: ref[DocumentIndex]) -> void:
-    var keys = doc_index.tokens.keys()
-    while true:
-        let key_ptr = keys.next() else:
-            break
-        let cell = doc_index.tokens.get(unsafe: read(key_ptr)) else:
-            continue
-        unsafe: read(cell).release()
-    doc_index.tokens.release()
-    doc_index.names.release()
-    var si: ptr_uint = 0
-    while si < doc_index.symbols.len():
-        let entry = doc_index.symbols.get(si) else:
-            break
-        unsafe: read(entry).name.release()
-        si += 1
-    doc_index.symbols.release()
+    doc_index.drop()
 
 
 ## Index every identifier that immediately follows a declaration keyword — the

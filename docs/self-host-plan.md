@@ -8168,3 +8168,8 @@ changing plain set/insert semantics. `test/mt` 116/0, self-host 23/0.
 
 LSP cache entries implement drop(); cache release uses Map.release_owned.
 `test/mt` 116/0, self-host 23/0, LSP 38/38.
+
+### Session 296 — definition index owned teardown
+
+Definition index document/warm-seen maps use release_owned; vector-valued maps
+remain explicit. LSP 38/38, `test/mt` 116/0.
