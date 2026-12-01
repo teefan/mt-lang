@@ -8105,3 +8105,8 @@ self-host 23/0.
 
 JSON object/array `at()` and TOML `ArrayTable.at()` now return owned deep
 clones; `get` remains borrowed. `test/mt` 116/0, self-host 23/0.
+
+### Session 286 — String deep clone
+
+`String.clone()` returns an independent owned copy; test releases the source
+before reading the clone. `test/mt` 116/0.

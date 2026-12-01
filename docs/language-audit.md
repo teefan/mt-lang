@@ -854,3 +854,10 @@ drop-hook transfer test. `test/mt` 116 files / 0 failed, self-host 23/0.
 clones; callers release them. `get` remains the borrowed-pointer API. Added
 JSON object/array tests that release the original before rendering the clone.
 `test/mt` 116 files / 0 failed, self-host 23/0, LSP 38/38.
+
+### Session 286 — String deep clone
+
+`String.clone()` returns an independently owned deep copy, so a user can
+snapshot a borrowed or owned `String` without sharing storage. Added a test
+that releases the original before reading the clone. `test/mt` 116/0,
+self-host 23/0, LSP 38/38.

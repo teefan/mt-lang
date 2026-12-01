@@ -60,3 +60,11 @@ function test_str_concat_exceeds_scratch_budget() -> void:
         i += 1
     let text = big.as_str()
     let _ = text + "b"
+
+@[test]
+function test_string_clone_is_independent() -> void:
+    var source = string.String.from_str("milk")
+    var cloned = source.clone()
+    source.release()
+    expect(cloned.as_str().equal("milk"))
+    cloned.release()

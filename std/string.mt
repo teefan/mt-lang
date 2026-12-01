@@ -27,6 +27,11 @@ extending String:
         return result
 
 
+    ## Independent deep copy; the caller owns and releases the result.
+    public function clone() -> String:
+        return String.from_str(this.as_str())
+
+
     public function len() -> ptr_uint:
         return this.len
 
