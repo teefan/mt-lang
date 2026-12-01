@@ -8177,3 +8177,8 @@ remain explicit. LSP 38/38, `test/mt` 116/0.
 ### Session 297 — reference index owned maps
 
 Reference index hash/stamp maps use release_owned. LSP 38/38, `test/mt` 116/0.
+
+### Session 298 — module cache owned teardown
+
+Module cache final teardown uses ModuleCacheEntry.drop + Map.release_owned;
+eviction keeps region retirement. LSP 38/38, `test/mt` 116/0.

@@ -1605,7 +1605,7 @@
     ]
   },
   "sizes": {
-    "total_code": 149528,
+    "total_code": 149531,
     "functions_over_limit": 45,
     "files_over_limit": 14,
     "files": {
@@ -2006,8 +2006,8 @@
         "max_function": 5
       },
       "projects/mtc/src/mtc/loader/module_loader.mt": {
-        "lines": 2065,
-        "code": 1599,
+        "lines": 2071,
+        "code": 1602,
         "max_line": 120,
         "max_function": 263
       },

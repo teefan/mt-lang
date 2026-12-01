@@ -931,3 +931,10 @@ candidate/name maps stay explicit because `Vec` has no drop hook. LSP 38/38,
 The LSP reference index releases its content-hash and stamp maps with
 `release_owned`, dropping String keys instead of leaking them. Values are
 primitive stamps. LSP 38/38, `test/mt` 116/0, self-host 23/0.
+
+### Session 298 — module cache owned teardown
+
+`ModuleCacheEntry` implements `drop()` for immediate final teardown: module
+strings, regions, import paths, dependency versions and analysis/binding nodes.
+`release_module_cache` uses `Map.release_owned`; eviction keeps the
+quarantine/retirement path. LSP 38/38, `test/mt` 116/0, self-host 23/0.

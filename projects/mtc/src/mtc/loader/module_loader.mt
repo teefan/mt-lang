@@ -284,6 +284,19 @@ public struct ModuleCacheEntry:
     parse_region: heap.Region
     analysis_region: heap.Region
 
+
+extending ModuleCacheEntry:
+    public editable function drop() -> void:
+        this.module.module_name.release()
+        this.module.path.release()
+        this.module.source.release()
+        this.parse_region.release_all()
+        this.analysis_region.release_all()
+        this.import_paths.release()
+        this.dep_versions.release()
+        release_entry_nodes(this)
+
+
 ## The workspace-owned cross-program module cache: one entry per resolved module
 ## path, shared by every Program the workspace builds, so an edit re-parses and
 ## re-analyzes only the edited module and its dependents instead of the whole
@@ -358,14 +371,7 @@ public function evict_module_cache_entry(cache: ref[ModuleCache], path: str) -> 
 
 public function release_module_cache(cache: ref[ModuleCache]) -> void:
     drain_retired_regions(cache)
-    var entries_iter = cache.entries.entries()
-    while entries_iter.next():
-        let entry = entries_iter.current()
-        unsafe:
-            read(entry.key).release()
-            var entry_value = read(entry.value)
-            release_module_cache_entry(ref_of(entry_value), null)
-    cache.entries.release()
+    cache.entries.release_owned()
 
 
 ## Free the regions of entries superseded since the last drain.  Called at the
