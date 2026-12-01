@@ -789,3 +789,10 @@ storage through the container. `test/mt` 115/0, self-host 23/0, LSP 38/38.
 host/client release now delegates event deques and slot vectors instead of
 manually releasing elements. `LobbyInfo.release` no longer double-frees its
 `Vec[String]` player names. `test/mt` 115/0, self-host 23/0, LSP 38/38.
+
+### Session 276 — discovery and punch result drops
+
+`net.discovery.ServerInfo`, `net.punch.Candidate`, and `net.punch.PunchResult`
+implement `drop()`. Releasing a discovery result vector now frees each server
+address and game name; punch result vectors and owned results do the same.
+`test/mt` 115/0, self-host 23/0, LSP 38/38.

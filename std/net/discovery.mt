@@ -27,6 +27,10 @@ extending ServerInfo:
         this.game_name.release()
 
 
+    public editable function drop() -> void:
+        this.release()
+
+
 public function build_probe() -> bytes.Bytes:
     var w = bin.Writer.with_capacity(probe_bytes)
     w.write_ubyte(discovery_magic[0])

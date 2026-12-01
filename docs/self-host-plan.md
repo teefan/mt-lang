@@ -8038,3 +8038,8 @@ sockaddr storage automatically. `test/mt` 115/0, self-host 23/0.
 `LobbyInfo`, `LobbyEvent`, and `PlayerSlot` implement `drop()`, so lobby
 queues and slot vectors release elements through their containers.
 `test/mt` 115/0, self-host 23/0, LSP 38/38.
+
+### Session 276 — discovery and punch result drops
+
+`ServerInfo`, `Candidate`, and `PunchResult` implement `drop()`, so result
+vectors release their SocketAddress and string fields. `test/mt` 115/0.

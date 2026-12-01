@@ -40,9 +40,17 @@ extending Candidate:
         this.address.release()
 
 
+    public editable function drop() -> void:
+        this.release()
+
+
 extending PunchResult:
     public editable function release() -> void:
         this.address.release()
+
+
+    public editable function drop() -> void:
+        this.release()
 
 
 function punch_error(code: int, msg: str) -> Error:
