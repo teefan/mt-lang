@@ -20,6 +20,43 @@ public struct Breakpoint:
     verified: bool
     message: string.String
 
+
+extending Breakpoint:
+    public editable function drop() -> void:
+        this.message.release()
+
+
+public struct BreakpointList:
+    values: vec.Vec[Breakpoint]
+
+extending BreakpointList:
+    public static function create() -> BreakpointList:
+        return BreakpointList(values = vec.Vec[Breakpoint].create())
+
+
+    public function len() -> ptr_uint:
+        return this.values.len()
+
+
+    public function get(index: ptr_uint) -> ptr[Breakpoint]?:
+        return this.values.get(index)
+
+
+    public function as_span() -> span[Breakpoint]:
+        return this.values.as_span()
+
+
+    public editable function push(value: Breakpoint) -> void:
+        this.values.push(value)
+
+
+    public editable function release() -> void:
+        this.values.release()
+
+
+    public editable function drop() -> void:
+        this.release()
+
 public struct FunctionBreakpoint:
     id: ptr_uint
     name: string.String
@@ -51,7 +88,7 @@ public struct Session:
     entry_stop_emitted: bool
     backend_kind: string.String
     adapter_path: string.String
-    breakpoints_by_source: map_mod.Map[string.String, vec.Vec[Breakpoint]]
+    breakpoints_by_source: map_mod.Map[string.String, BreakpointList]
     function_breakpoints: vec.Vec[FunctionBreakpoint]
     tmp_dirs: vec.Vec[string.String]
     debug_map: ptr[debug_map.DebugMap]?
@@ -96,7 +133,7 @@ extending Session:
     ## Replace a source's stored breakpoints with fresh ids, in order (the
     ## host's `set_breakpoints`).
     public editable function set_source_breakpoints(source_path: str, lines: span[ptr_uint]) -> void:
-        var entries = vec.Vec[Breakpoint].create()
+        var entries = BreakpointList.create()
         var i: ptr_uint = 0
         while i < lines.len:
             let line = unsafe: read(lines.data + i)
@@ -110,7 +147,7 @@ extending Session:
         var key = string.String.from_str(source_path)
         match this.breakpoints_by_source.set(key, entries):
             Option.some as previous:
-                release_breakpoints(ref_of(previous.value))
+                previous.value.release()
             Option.none:
                 pass
 
@@ -156,7 +193,7 @@ public function create() -> Session:
         entry_stop_emitted = false,
         backend_kind = string.String.from_str("process"),
         adapter_path = string.String.create(),
-        breakpoints_by_source = map_mod.Map[string.String, vec.Vec[Breakpoint]].create(),
+        breakpoints_by_source = map_mod.Map[string.String, BreakpointList].create(),
         function_breakpoints = vec.Vec[FunctionBreakpoint].create(),
         tmp_dirs = vec.Vec[string.String].create(),
         debug_map = null,
@@ -177,18 +214,7 @@ public function release(ses: ref[Session]) -> void:
             unsafe: read(p).release()
         ai += 1
     ses.program_args.release()
-    var entries_iter = ses.breakpoints_by_source.entries()
-    while entries_iter.next():
-        let entry = entries_iter.current()
-        unsafe:
-            var bps = read(entry.value)
-            var bi: ptr_uint = 0
-            while bi < bps.len():
-                let bp_ptr = bps.get(bi)
-                if bp_ptr != null:
-                    read(bp_ptr).message.release()
-                bi += 1
-    ses.breakpoints_by_source.release()
+    ses.breakpoints_by_source.release_owned()
     var fi: ptr_uint = 0
     while fi < ses.function_breakpoints.len():
         let fp = ses.function_breakpoints.get(fi)
@@ -210,13 +236,3 @@ public function release(ses: ref[Session]) -> void:
     ses.variable_contexts.release()
 
 
-## Release a stored breakpoint vector and every entry's message.
-function release_breakpoints(entries: ref[vec.Vec[Breakpoint]]) -> void:
-    var i: ptr_uint = 0
-    while i < entries.len():
-        unsafe:
-            let entry = entries.get(i)
-            if entry != null:
-                read(entry).message.release()
-        i += 1
-    entries.release()

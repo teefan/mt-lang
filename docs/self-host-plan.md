@@ -8206,3 +8206,8 @@ Candidate/name maps use drop-capable UriList and owned teardown. LSP 38/38,
 
 Definition token map values use drop-capable TokenList; DocumentIndex uses
 owned teardown. LSP 38/38, `test/mt` 116/0.
+
+### Session 304 — DAP breakpoint map owned teardown
+
+DAP source breakpoints use BreakpointList + release_owned. DAP smoke ok,
+LSP 38/38, `test/mt` 116/0.

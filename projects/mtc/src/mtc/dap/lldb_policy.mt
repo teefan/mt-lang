@@ -1299,7 +1299,7 @@ function sync_breakpoints(ses: ref[session.Session], backend: ref[lldb.Backend])
             args.release()
 
 
-function build_sync_arguments(source_path: str, breakpoints: ref[vec.Vec[session.Breakpoint]]) -> string.String:
+function build_sync_arguments(source_path: str, breakpoints: ref[session.BreakpointList]) -> string.String:
     var result = string.String.with_capacity(128)
     result.append("{\"source\":{\"path\":")
     append_json_string(ref_of(result), source_path)

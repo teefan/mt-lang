@@ -1778,10 +1778,10 @@
         "max_function": 52
       },
       "projects/mtc/src/mtc/dap/session.mt": {
-        "lines": 222,
+        "lines": 238,
         "code": 184,
         "max_line": 444,
-        "max_function": 43
+        "max_function": 32
       },
       "projects/mtc/src/mtc/dap/utilities.mt": {
         "lines": 177,
