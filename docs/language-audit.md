@@ -963,3 +963,9 @@ Added a drop-capable `UriList` for candidate and names-by-URI map values. The
 definition index now releases documents, candidates, names-by-URI, warm order,
 and warm-seen through owned teardown; only the per-document token map keeps a
 manual Vec loop. LSP 38/38, `test/mt` 116/0, self-host 23/0.
+
+### Session 303 — definition token lists
+
+Added a drop-capable `TokenList` for the definition index's per-name token
+vectors. `DocumentIndex.drop` now releases tokens, names, and symbols through
+owned teardown. LSP 38/38, `test/mt` 116/0, self-host 23/0.

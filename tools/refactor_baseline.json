@@ -1605,7 +1605,7 @@
     ]
   },
   "sizes": {
-    "total_code": 149537,
+    "total_code": 149547,
     "functions_over_limit": 45,
     "files_over_limit": 14,
     "files": {
@@ -2252,8 +2252,8 @@
         "max_function": 25
       },
       "projects/mtc/src/mtc/lsp/definition_index.mt": {
-        "lines": 621,
-        "code": 438,
+        "lines": 648,
+        "code": 448,
         "max_line": 120,
         "max_function": 37
       },

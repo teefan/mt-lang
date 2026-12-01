@@ -107,25 +107,52 @@ extending SymbolEntry:
     public editable function drop() -> void:
         this.name.release()
 
+
+## Owned token list for one name; gives the per-document token map a drop hook.
+public struct TokenList:
+    values: vec.Vec[DefinitionToken]
+
+extending TokenList:
+    public static function create() -> TokenList:
+        return TokenList(values = vec.Vec[DefinitionToken].create())
+
+
+    public function len() -> ptr_uint:
+        return this.values.len()
+
+
+    public function get(index: ptr_uint) -> ptr[DefinitionToken]?:
+        return this.values.get(index)
+
+
+    public function as_span() -> span[DefinitionToken]:
+        return this.values.as_span()
+
+
+    public editable function push(value: DefinitionToken) -> void:
+        this.values.push(value)
+
+
+    public editable function release() -> void:
+        this.values.release()
+
+
+    public editable function drop() -> void:
+        this.release()
+
+
 ## Per-document state: the token-pair index (name → tokens, document order), the
 ## names the document's declaration lines introduce, and the declaration symbols
 ## in document order (the host's `get_symbols`).
 public struct DocumentIndex:
-    tokens: map_mod.Map[string.String, vec.Vec[DefinitionToken]]
+    tokens: map_mod.Map[string.String, TokenList]
     names: map_mod.Map[string.String, bool]
     symbols: vec.Vec[SymbolEntry]
 
 
 extending DocumentIndex:
     public editable function drop() -> void:
-        var keys = this.tokens.keys()
-        while true:
-            let key_ptr = keys.next() else:
-                break
-            let cell = this.tokens.get(unsafe: read(key_ptr)) else:
-                continue
-            unsafe: read(cell).release()
-        this.tokens.release()
+        this.tokens.release_owned()
         this.names.release_owned()
         this.symbols.release()
 
@@ -411,7 +438,7 @@ function warm_document(index: ref[DefinitionIndex], doc: CandidateDocument) -> v
     if index.documents.contains(key):
         return
 
-    var tokens = map_mod.Map[string.String, vec.Vec[DefinitionToken]].create()
+    var tokens = map_mod.Map[string.String, TokenList].create()
     var symbols = vec.Vec[SymbolEntry].create()
     index_tokens(ref_of(tokens), ref_of(symbols), doc.source)
 
@@ -441,7 +468,7 @@ function release_document_index(doc_index: ref[DocumentIndex]) -> void:
 ## since they are part of the stream) — and collect the same pairs as declaration
 ## symbols, in document order (`extract_symbols_from_tokens`).
 function index_tokens(
-    tokens: ref[map_mod.Map[string.String, vec.Vec[DefinitionToken]]],
+    tokens: ref[map_mod.Map[string.String, TokenList]],
     symbols: ref[vec.Vec[SymbolEntry]],
     source: str,
 ) -> void:
@@ -461,7 +488,7 @@ function index_tokens(
             var map_key = string.String.from_str(lexeme)
             let entry = tokens.get(map_key)
             if entry == null:
-                var list = vec.Vec[DefinitionToken].create()
+                var list = TokenList.create()
                 list.push(declaration_token_of(token))
                 tokens.set(map_key, list)
             else:

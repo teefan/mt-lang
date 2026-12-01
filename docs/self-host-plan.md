@@ -8201,3 +8201,8 @@ Definition-index temporary name set uses release_owned. LSP 38/38,
 
 Candidate/name maps use drop-capable UriList and owned teardown. LSP 38/38,
 `test/mt` 116/0.
+
+### Session 303 — definition token lists
+
+Definition token map values use drop-capable TokenList; DocumentIndex uses
+owned teardown. LSP 38/38, `test/mt` 116/0.
