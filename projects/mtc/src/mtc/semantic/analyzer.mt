@@ -10744,7 +10744,7 @@ function try_builtin_call(
         let ptr_ty = infer_expr(ctx, scope, arg.arg_value)
         if types.is_error(ptr_ty):
             return Option[types.Type].some(value = types.Type.ty_error)
-        if not types.is_pointer_type(ptr_ty):
+        if types.is_error(types.pointer_element(ptr_ty)):
             report(ctx, line, column, "drop_element expects a pointer argument")
             return Option[types.Type].some(value = types.Type.ty_error)
         return Option[types.Type].some(value = types.primitive("void"))

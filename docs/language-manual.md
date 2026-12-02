@@ -538,10 +538,6 @@ value types to expose `drop()`; existing `release()` methods are migrated only
 after their manual call sites are removed, because automatically calling
 `release()` while callers still call it would double-free.
 
-`std.ownership.drop_fields(this)` walks a struct's fields through compile-time
-reflection and calls `drop_element` on each, so a `drop()` implementation for
-a struct with `own` or drop-hooked fields can be a single delegate call.
-
 
 ### 3.7 Functions
 

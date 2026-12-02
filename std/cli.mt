@@ -1,7 +1,6 @@
 import std.fmt as fmt
 import std.str as text
 import std.string as string
-import std.ownership as ownership
 import std.vec as vec
 
 const byte_equals: ubyte = 61ub
@@ -665,7 +664,8 @@ public function render_command_help(app: AppSpec, command_name: str) -> Result[s
 
 extending OptionMatch:
     public editable function release() -> void:
-        ownership.drop_fields(this)
+        this.name.release()
+        this.value.release()
 
 
     public editable function drop() -> void:

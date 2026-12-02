@@ -8230,14 +8230,3 @@ Bytes.clone() returns independent storage. `test/mt` 116/0, self-host 23/0.
 
 DocumentVersionEntry implements drop(); vector release handles cleanup.
 LSP 38/38, `test/mt` 116/0.
-
-### Session 309 — reflective field destruction
-
-`std.ownership.drop_fields` releases struct fields via reflection and
-`drop_element`; analyzer/lowering accept reflected pointer element types.
-`test/mt` 116/0, self-host 23/0, DAP/LSP green.
-
-### Session 310 — adopt reflective destroy
-
-Simple two-String value types use ownership.drop_fields. LSP/DAP green,
-`test/mt` 116/0.

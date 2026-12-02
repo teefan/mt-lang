@@ -354,10 +354,6 @@ public function std_registry_lookup(name: str) -> Option[StdEntryInfo]:
         category = "Collections",
         description = "AVL-backed ordered set keyed by the canonical order hook."
     ))
-    if name == "ownership": return Option[StdEntryInfo].some(value = StdEntryInfo(
-        category = "Core & Patterns",
-        description = "Field-wise destructor helpers for user-defined drop implementations."
-    ))
     if name == "parse": return Option[StdEntryInfo].some(value = StdEntryInfo(
         category = "Text & Formatting",
         description = "Numeric string parsing for integers and floats."

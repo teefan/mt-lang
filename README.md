@@ -412,7 +412,7 @@ the fallback for `own[T]`. Types with both should have `drop()` delegate to
 `release()`. `destroy()` is not a language hook — it appears only in foreign
 API names and explicit type-erased callbacks. `json.Value` and `toml.Value`
 drop recursively; `Object.at`/`Array.at` return owned deep copies, `get` is the
-borrowed pointer API, and `clone_value()` / `Object.clone()` / `Array.clone()` support explicit copying; TOML documents/tables clone recursively. `std.ownership.drop_fields(this)` drops a struct's fields through compile-time reflection.
+borrowed pointer API, and `clone_value()` / `Object.clone()` / `Array.clone()` support explicit copying; TOML documents/tables clone recursively.
 
 ## 7. Functions, Externals, And Foreign Functions
 
