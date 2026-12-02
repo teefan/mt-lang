@@ -32,7 +32,8 @@ extending Rng:
         this.state = oldstate * pcg_multiplier + this.increment
         let xorshifted = uint<-(((oldstate >> 18ul) ^ oldstate) >> 27ul)
         let rot = uint<-(oldstate >> 59ul)
-        return (xorshifted >> rot) | (xorshifted << (32u - rot))
+        let left_rot = (32u - rot) & 31u
+        return (xorshifted >> rot) | (xorshifted << left_rot)
 
 
     public editable function next_ulong() -> ulong:

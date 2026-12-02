@@ -22,5 +22,10 @@ function test_short_input_fails() -> void:
     var empty = bytes.Bytes.empty()
     defer: empty.release()
     let decoded = ser.unpack[Pod](empty.as_span())
-    expect(decoded.is_failure())
+    match decoded:
+        Result.failure as payload:
+            var error = payload.error
+            error.release()
+        Result.success:
+            expect(false, "short input must fail")
 
