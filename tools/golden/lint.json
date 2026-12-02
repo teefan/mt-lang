@@ -2428,7 +2428,7 @@
         "output": "clean <ROOT>/std/jobs.mt\n"
       },
       "std/json.mt": {
-        "digest": "d64d9ecabffdd0582eb3d738bba91cd3842093973f705fb1da4d14b9b8c8f041",
+        "digest": "22ae0283a03ddd33c705303d326fc9cd21b9ded1e8d81c2c14bb70d1f2a40836",
         "output": "<ROOT>/std/json.mt:138: prefer-let-else: nullable guard for 'source' can use let ... else\n<ROOT>/std/json.mt:146: prefer-let-else: nullable guard for 'source' can use let ... else\nFound 2 warnings in 1 file.\n"
       },
       "std/libc.mt": {
@@ -2792,7 +2792,7 @@
         "output": "<ROOT>/std/tls.mt:434: prefer-try: this Result match only propagates the failure branch; consider `expr?`\nFound 1 warning in 1 file.\n"
       },
       "std/toml.mt": {
-        "digest": "5eb743b372f6f6144392c1d6ee35528f43984dce25d59285e19a81708ffd53dc",
+        "digest": "9a2688595c39d34c7fb8fca4439c357cfcb1479e3d50a57045d44b7ae523e3e5",
         "output": "<ROOT>/std/toml.mt:169: prefer-let-else: nullable guard for 'source' can use let ... else\n<ROOT>/std/toml.mt:177: prefer-let-else: nullable guard for 'source' can use let ... else\n<ROOT>/std/toml.mt:990: prefer-try: this Result match only propagates the failure branch; consider `expr?`\n<ROOT>/std/toml.mt:998: prefer-try: this Result match only propagates the failure branch; consider `expr?`\n<ROOT>/std/toml.mt:1006: prefer-try: this Result match only propagates the failure branch; consider `expr?`\n<ROOT>/std/toml.mt:1014: prefer-try: this Result match only propagates the failure branch; consider `expr?`\n<ROOT>/std/toml.mt:1022: prefer-try: this Result match only propagates the failure branch; consider `expr?`\n<ROOT>/std/toml.mt:1090: prefer-try: this Result match only propagates the failure branch; consider `expr?`\n<ROOT>/std/toml.mt:1128: prefer-try: this Result match only propagates the failure branch; consider `expr?`\n<ROOT>/std/toml.mt:964: line-too-long: line exceeds max length of 120 columns (123); wrap the expression\nFound 10 warnings in 1 file.\n"
       },
       "std/tracy.mt": {

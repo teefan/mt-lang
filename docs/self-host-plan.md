@@ -8292,3 +8292,8 @@ self-host 23/0.
 
 Leaf values and errors implement drop; containers remain explicit.
 `test/mt` 117/0 (434 tests), self-host 23/0.
+
+### Session 324 — nested generic and JSON/TOML drops
+
+Nested Box/Option drops verified by valgrind; JSON/TOML aggregates implement
+drop. `test/mt` 117/0 (435 tests), self-host 23/0.

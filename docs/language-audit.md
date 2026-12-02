@@ -1085,3 +1085,9 @@ Writer/Error, process CaptureResult, tar ParsedEntry/Error, HTTP parsed
 URL/response head, and the base64/crypto/gzip/jobs/cli/mailbox/net/TLS
 error types. Containers keep explicit teardown. `test/mt` 117/0 (434 tests),
 self-host 23/0, LSP/DAP green.
+
+### Session 324 — nested generic and JSON/TOML aggregate drops
+
+Added nested Box/Option drop tests (valgrind clean). JSON Object/Array and
+TOML Array/Table/ArrayTable/Document implement drop. `test/mt` 117/0
+(435 tests), self-host 23/0, LSP/DAP green.

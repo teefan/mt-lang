@@ -1402,3 +1402,8 @@ public function render(document: Document) -> string.String:
         array_table_index += 1
 
     return output
+
+
+extending Array:
+    public editable function drop() -> void:
+        this.release()

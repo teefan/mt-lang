@@ -676,3 +676,13 @@ extending Array:
 
     public editable function release() -> void:
         this.values.release()
+
+
+extending Object:
+    public editable function drop() -> void:
+        this.release()
+
+
+extending Array:
+    public editable function drop() -> void:
+        this.release()

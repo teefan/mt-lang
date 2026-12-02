@@ -4,6 +4,7 @@ import std.vec as vec
 import std.deque as deque
 import std.ring_buffer as ring
 import std.box as box_mod
+import std.option as option
 import std.ownership as ownership
 import std.string as string
 
@@ -667,3 +668,17 @@ function test_box_drop_through_vector() -> void:
     var boxes = vec.Vec[box_mod.Box[string.String]].create()
     boxes.push(box_mod.alloc[string.String](string.String.from_str("boxed")))
     boxes.release()
+
+@[test]
+function test_nested_generic_drops() -> void:
+    var boxes = vec.Vec[box_mod.Box[option.Option[string.String]]].create()
+    boxes.push(box_mod.alloc[option.Option[string.String]](
+        option.Option[string.String].some(value = string.String.from_str("nested"))
+    ))
+    boxes.release()
+
+    var options = vec.Vec[option.Option[box_mod.Box[string.String]]].create()
+    options.push(option.Option[box_mod.Box[string.String]].some(
+        value = box_mod.alloc[string.String](string.String.from_str("boxed"))
+    ))
+    options.release()
