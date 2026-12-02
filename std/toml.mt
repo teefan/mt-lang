@@ -206,7 +206,15 @@ extending Object:
 
 
     static function find_entry(current: Object, key: str) -> ptr[Entry]?:
-        return current.entries.find(proc(entry: ptr[Entry]) -> bool: unsafe: read(entry).key.as_str().equal(key))
+        var index: ptr_uint = 0
+        while index < current.entries.len():
+            let entry = current.entries.get(index) else:
+                return null
+            unsafe:
+                if read(entry).key.as_str().equal(key):
+                    return entry
+            index += 1
+        return null
 
 
     public function contains(key: str) -> bool:
@@ -934,15 +942,27 @@ function parse_value(parser: ref[Parser]) -> Result[Value, ParseError]:
 
 
 function document_find_table_index(document: ref[Document], name: str) -> Option[ptr_uint]:
-    return document.tables.find_index(
-        proc(table_ptr: ptr[Table]) -> bool: unsafe: read(table_ptr).name.as_str().equal(name)
-    )
+    var index: ptr_uint = 0
+    while index < document.tables.len():
+        let table = document.tables.get(index) else:
+            return Option[ptr_uint].none
+        unsafe:
+            if read(table).name.as_str().equal(name):
+                return Option[ptr_uint].some(value = index)
+        index += 1
+    return Option[ptr_uint].none
 
 
 function document_find_array_table_index(document: ref[Document], name: str) -> Option[ptr_uint]:
-    return document.array_tables.find_index(
-        proc(table_ptr: ptr[ArrayTable]) -> bool: unsafe: read(table_ptr).name.as_str().equal(name)
-    )
+    var index: ptr_uint = 0
+    while index < document.array_tables.len():
+        let table = document.array_tables.get(index) else:
+            return Option[ptr_uint].none
+        unsafe:
+            if read(table).name.as_str().equal(name):
+                return Option[ptr_uint].some(value = index)
+        index += 1
+    return Option[ptr_uint].none
 
 
 function current_object_contains(document: ref[Document], cursor: Cursor, key: str) -> bool:
