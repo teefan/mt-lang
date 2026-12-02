@@ -980,3 +980,10 @@ previous list through the hook. DAP smoke, LSP 38/38, `test/mt` 116/0.
 
 `TokenCacheEntry` and `BindingCacheEntry` implement `drop()`; replacement and
 teardown paths share the hook. LSP 38/38, `test/mt` 116/0, self-host 23/0.
+
+### Session 306 — DAP session vector ownership
+
+Added `FunctionBreakpoint.drop`; DAP session release delegates program args,
+function breakpoints, and temporary directories to their vectors. Removed the
+per-entry String release in `cleanup_tmp_dirs` to avoid double-dropping now that
+`Vec.clear` drops String elements. DAP smoke, LSP 38/38, `test/mt` 116/0.

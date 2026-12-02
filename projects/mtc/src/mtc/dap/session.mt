@@ -62,6 +62,11 @@ public struct FunctionBreakpoint:
     name: string.String
     verified: bool
 
+
+extending FunctionBreakpoint:
+    public editable function drop() -> void:
+        this.name.release()
+
 ## Where a variablesReference came from: its frame and (for a Locals scope)
 ## the function whose C names the bridge rewrites.
 public struct VariableContext:
@@ -126,7 +131,6 @@ extending Session:
                         Result.failure as failure:
                             var error = failure.error
                             error.release()
-                    read(dir_ptr).release()
             i += 1
         this.tmp_dirs.clear()
 
@@ -207,28 +211,10 @@ public function release(ses: ref[Session]) -> void:
     ses.runnable_path.release()
     ses.backend_kind.release()
     ses.adapter_path.release()
-    var ai: ptr_uint = 0
-    while ai < ses.program_args.len():
-        let p = ses.program_args.get(ai)
-        if p != null:
-            unsafe: read(p).release()
-        ai += 1
     ses.program_args.release()
     ses.breakpoints_by_source.release_owned()
-    var fi: ptr_uint = 0
-    while fi < ses.function_breakpoints.len():
-        let fp = ses.function_breakpoints.get(fi)
-        if fp != null:
-            unsafe: read(fp).name.release()
-        fi += 1
     ses.function_breakpoints.release()
 
-    var ti: ptr_uint = 0
-    while ti < ses.tmp_dirs.len():
-        let dir_ptr = ses.tmp_dirs.get(ti)
-        if dir_ptr != null:
-            unsafe: read(dir_ptr).release()
-        ti += 1
     ses.tmp_dirs.release()
 
     ses.clear_debug_map()

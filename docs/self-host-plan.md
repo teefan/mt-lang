@@ -8216,3 +8216,8 @@ LSP 38/38, `test/mt` 116/0.
 
 Token/binding cache entries implement drop(); replacement and teardown use it.
 LSP 38/38, `test/mt` 116/0.
+
+### Session 306 — DAP session vector ownership
+
+Session cleanup uses vector-owned teardown; tmp-dir cleanup no longer
+double-releases String entries. DAP smoke ok, LSP 38/38, `test/mt` 116/0.
