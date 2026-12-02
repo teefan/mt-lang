@@ -8303,3 +8303,9 @@ drop. `test/mt` 117/0 (435 tests), self-host 23/0.
 String.append growth buffer and JSON/TOML lookup closures no longer leak;
 own-to-raw test releases through the raw owner. ASAN clean on ownership
 suites. `test/mt` 117/0 (435 tests), self-host 23/0.
+
+### Session 326 — container sanitizer fixes
+
+Vec.append_span and Deque.shrink_to_fit no longer leak; affected tests
+release their temporary allocations. ASAN clean across container/string/
+heap suites. `test/mt` 117/0 (435 tests), self-host 23/0.

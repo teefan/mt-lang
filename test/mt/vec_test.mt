@@ -213,9 +213,8 @@ function test_vec_search_helpers() -> void:
         Option.some as ignored_payload:
             expect(false, "find_index(99) should be none")
 
-    let threshold = 25
     var any_iter = values.iter()
-    expect(any_iter.any(proc(value: ptr[int]) -> bool: unsafe: read(value) > threshold))
+    expect(any_iter.any(proc(value: ptr[int]) -> bool: unsafe: read(value) > 25))
 
     var all_iter = values.iter()
     expect(all_iter.all(proc(value: ptr[int]) -> bool: unsafe: read(value) % 10 == 0))

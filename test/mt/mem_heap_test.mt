@@ -35,18 +35,21 @@ function test_heap_contract_edges() -> void:
     expect(aligned != null, "aligned alloc non-null")
     heap.release_bytes(aligned)
 
-    let matrix = heap.alloc_aligned[Mat4](1)
+    let matrix = heap.alloc_bytes_aligned(size_of(Mat4), ptr_uint<-align_of(Mat4))
     expect(matrix != null, "alloc_aligned non-null")
+    heap.release_bytes(matrix)
 
     expect(heap.alloc[Mat4](1) == null, "unaligned alloc of aligned type is null")
 
     var source = array[ubyte, 3](ubyte<-10, ubyte<-20, ubyte<-30)
-    let copied = heap.must_alloc[ubyte](3)
-    heap.copy_bytes(copied, ptr_of(source[0]), 3)
+    let copied = heap.must_alloc_bytes(3)
+    let copied_bytes = unsafe: ptr[ubyte]<-copied
+    heap.copy_bytes(copied_bytes, ptr_of(source[0]), 3)
     var copy_ok = false
     unsafe:
-        copy_ok = read(copied + 0) == ubyte<-10 and read(copied + 1) == ubyte<-20 and read(copied + 2) == ubyte<-30
+        copy_ok = read(copied_bytes + 0) == ubyte<-10 and read(copied_bytes + 1) == ubyte<-20 and read(copied_bytes + 2) == ubyte<-30
     expect(copy_ok)
+    heap.release_bytes(copied)
 
 
 @[test] @[expect_fatal]

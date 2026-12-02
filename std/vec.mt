@@ -224,6 +224,7 @@ extending Vec[T]:
                     read(destination + index) = read(values.data + index)
                     index += 1
 
+        heap.release(copied)
         this.len = new_len
 
 

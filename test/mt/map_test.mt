@@ -202,7 +202,9 @@ function test_map_remove_drops_key_and_returns_value() -> void:
     var value = string.String.from_str("milk")
     let previous = values.set(key, value)
     expect(previous.is_none())
-    let removed = values.remove(string.String.from_str("name"))
+    var lookup = string.String.from_str("name")
+    let removed = values.remove(lookup)
+    lookup.release()
     match removed:
         Option.some as payload:
             expect(payload.value.as_str().equal("milk"))

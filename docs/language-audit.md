@@ -1100,3 +1100,11 @@ String.append now releases the buffer; lookups use allocation-free loops.
 Fixed the own-to-raw test to release through its raw owner. ASAN clean for
 own, option/result, JSON, TOML, arena, pool and stack tests. `test/mt`
 117/0 (435 tests), self-host 23/0.
+
+### Session 326 — container sanitizer fixes
+
+Fixed real leaks in Vec.append_span (growth copy buffer) and
+Deque.shrink_to_fit (old backing storage). Cleaned test-owned allocations in
+map/heap/region/vector/binary tests. ASAN is clean for vec, deque, ring,
+queue, stack, priority queue, binary heap, map/set families, string/bytes,
+binary, heap and region suites. `test/mt` 117/0 (435 tests), self-host 23/0.

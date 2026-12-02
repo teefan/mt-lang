@@ -4985,7 +4985,7 @@
         "diags": []
       },
       "std/deque.mt": {
-        "digest": "cd72d8ed5451c048783ab8a759930fe3440420a62f1d011a7b4d13b7efbf8c04",
+        "digest": "417ca48d853f33b316107c705b70ca3968855d1d2c8314c719c0b2ae14873a0b",
         "rc": 0,
         "diags": []
       },
@@ -5969,7 +5969,7 @@
         "diags": []
       },
       "std/vec.mt": {
-        "digest": "a46e94eb561d58018e81e077aab2b6a58ec3afe474fe37aa9680301e9a7ee4cd",
+        "digest": "99506b5834d5ce0c859fe69c674b44fd307698e5cdd992c8f8310dbf578d71a4",
         "rc": 0,
         "diags": []
       },

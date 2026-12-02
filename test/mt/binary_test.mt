@@ -237,8 +237,9 @@ function test_binary_reader_reports_end_of_buffer() -> void:
     expect(not reader.has_more())
 
     match reader.read_ubyte():
-        Result.failure:
-            pass
+        Result.failure as payload:
+            var error = payload.error
+            error.release()
         Result.success:
             expect(false, "read past end should fail")
 
@@ -251,8 +252,9 @@ function test_binary_reader_reports_invalid_bool() -> void:
     var reader = bin.reader(w.as_span())
 
     match reader.read_bool():
-        Result.failure:
-            pass
+        Result.failure as payload:
+            var error = payload.error
+            error.release()
         Result.success:
             expect(false, "invalid bool byte should fail")
 
