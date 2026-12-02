@@ -53,3 +53,8 @@ extending PriorityQueue[T]:
 
     public editable function dequeue() -> Option[T]:
         return this.values.pop()
+
+
+extending PriorityQueue[T]:
+    public editable function drop() -> void:
+        this.release()

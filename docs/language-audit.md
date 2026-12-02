@@ -1125,3 +1125,9 @@ tear down recursively. Migrated module-loader dependency paths, spatial
 grid cells, HTTP headers, OAuth scopes and lobby player names off duplicate
 manual releases. Full ASAN remains clean except the known format-buffer
 tests. `test/mt` 117/0 (435 tests), self-host 23/0.
+
+### Session 329 — sequence container drop hooks
+
+Deque, RingBuffer, Queue, Stack, PriorityQueue, BinaryHeap, Bitset,
+SparseSet and SpatialGrid implement drop. Their owning tests are ASAN
+clean. `test/mt` 117/0 (435 tests), self-host 23/0, LSP/DAP green.

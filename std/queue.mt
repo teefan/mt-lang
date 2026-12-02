@@ -57,3 +57,8 @@ extending Queue[T]:
 
     public editable function dequeue() -> Option[T]:
         return this.values.pop_front()
+
+
+extending Queue[T]:
+    public editable function drop() -> void:
+        this.release()

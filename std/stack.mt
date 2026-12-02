@@ -57,3 +57,8 @@ extending Stack[T]:
 
     public editable function pop() -> Option[T]:
         return this.values.pop_back()
+
+
+extending Stack[T]:
+    public editable function drop() -> void:
+        this.release()

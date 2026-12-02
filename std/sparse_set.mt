@@ -174,3 +174,8 @@ extending Iter[T]:
         let current_index = this.index
         this.index += 1
         return unsafe: ptr[T]<-data + current_index
+
+
+extending SparseSet[T]:
+    public editable function drop() -> void:
+        this.release()

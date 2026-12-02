@@ -2076,11 +2076,11 @@
         "output": "<ROOT>/std/binary.mt:279: redundant-cast: parentheses around cast expression are redundant: ptr_uint<-\nFound 1 warning in 1 file.\n"
       },
       "std/binary_heap.mt": {
-        "digest": "0704ab42b35e8bf83a52403ccc8fc68b9a0203af5c1410f8b62cfcd1df13358f",
+        "digest": "866aa57090932a9d6c2ca369102b45f8fd8f9dca7821e45dcb7c732c1b0e26f8",
         "output": "clean <ROOT>/std/binary_heap.mt\n"
       },
       "std/bitset.mt": {
-        "digest": "b1f0d6ef8adde27f0947591f832660b90942e0b8fb7b318ea5612cad8f84bd68",
+        "digest": "251beeeb3f899f233dfd7d61eed8aba193c6c9017dfdd5e4465f28ab64f39536",
         "output": "clean <ROOT>/std/bitset.mt\n"
       },
       "std/blackboard.mt": {
@@ -2336,7 +2336,7 @@
         "output": "clean <ROOT>/std/curl/runtime.mt\n"
       },
       "std/deque.mt": {
-        "digest": "417ca48d853f33b316107c705b70ca3968855d1d2c8314c719c0b2ae14873a0b",
+        "digest": "eb22cb46ef6f0e843abbfb53baa4f9868927540382aeaa8dd3587b2da5d616e4",
         "output": "clean <ROOT>/std/deque.mt\n"
       },
       "std/encoding.mt": {
@@ -2612,7 +2612,7 @@
         "output": "clean <ROOT>/std/pool.mt\n"
       },
       "std/priority_queue.mt": {
-        "digest": "03f56ce6fa14ab80f575080a02f5476c54a9ab9411ffd046ebb6cdeeeb9d9918",
+        "digest": "8054e4d678c63c49f8bcd59d4fda7214520e2cb2cd9ecb9de40f42f7ecdc9c12",
         "output": "clean <ROOT>/std/priority_queue.mt\n"
       },
       "std/process.mt": {
@@ -2620,7 +2620,7 @@
         "output": "<ROOT>/std/process.mt:431: prefer-try: this Result match only propagates the failure branch; consider `expr?`\n<ROOT>/std/process.mt:472: prefer-try: this Result match only propagates the failure branch; consider `expr?`\n<ROOT>/std/process.mt:506: prefer-try: this Result match only propagates the failure branch; consider `expr?`\n<ROOT>/std/process.mt:541: prefer-try: this Result match only propagates the failure branch; consider `expr?`\n<ROOT>/std/process.mt:: prefer-try: this Result match only propagates the failure branch; consider `expr?`\n<ROOT>/std/process.mt:: prefer-try: this Result match only propagates the failure branch; consider `expr?`\n<ROOT>/std/process.mt:: prefer-try: this Result match only propagates the failure branch; consider `expr?`\n<ROOT>/std/process.mt:653: prefer-try: this Result match only propagates the failure branch; consider `expr?`\n<ROOT>/std/process.mt:670: prefer-try: this Result match only propagates the failure branch; consider `expr?`\n<ROOT>/std/process.mt:: prefer-try: this Result match only propagates the failure branch; consider `expr?`\n<ROOT>/std/process.mt:726: prefer-try: this Result match only propagates the failure branch; consider `expr?`\n<ROOT>/std/process.mt:743: prefer-try: this Result match only propagates the failure branch; consider `expr?`\nFound 12 warnings in 1 file.\n"
       },
       "std/queue.mt": {
-        "digest": "65659e3daa7599e8df847ca227a6b75638306522105bd05ff8ac24f13c198d65",
+        "digest": "9079fe3d4385a6987ff9324d501f9aa1459e6f7f679de7374b62f061d6542e29",
         "output": "clean <ROOT>/std/queue.mt\n"
       },
       "std/random.mt": {
@@ -2664,7 +2664,7 @@
         "output": "<ROOT>/std/result.mt:7: unused-import: unused import 'option'\nFound 1 warning in 1 file.\n"
       },
       "std/ring_buffer.mt": {
-        "digest": "e2dd9de412e58f00b2407a3b72b2694814026ae4a80ccac34b69d9bf2aabf23a",
+        "digest": "f0363d16eccbf7bbeda47a75e6874055a064372f343340a862166f39e098d7d2",
         "output": "clean <ROOT>/std/ring_buffer.mt\n"
       },
       "std/rlgl.mt": {
@@ -2704,11 +2704,11 @@
         "output": "clean <ROOT>/std/simd.mt\n"
       },
       "std/sparse_set.mt": {
-        "digest": "700c5436c96174c8ac162a9ed67e043dd7993b1c4f9839115ce7604193ae0663",
+        "digest": "458ec2e06d1fc0d98635cc2378ad9359df8469716ff282e33aaccbf711a4dfa5",
         "output": "clean <ROOT>/std/sparse_set.mt\n"
       },
       "std/spatial.mt": {
-        "digest": "f68920539058f91ffca07df22bf5f810f31ec719af113630344be492085c9cf2",
+        "digest": "1de6995708d702cfa7e94d6feda1206641984bd67abaaf64d452d7203c2a2e68",
         "output": "clean <ROOT>/std/spatial.mt\n"
       },
       "std/sqlite3.mt": {
@@ -2716,7 +2716,7 @@
         "output": "clean <ROOT>/std/sqlite3.mt\n"
       },
       "std/stack.mt": {
-        "digest": "7e322b3075123712bcce1b3f322935b47b53d3572586a94fe20d432e5a9a195d",
+        "digest": "9dc309328352c58bd941e63e840b14cdf7f51d490a681e16b45f1d3862ee4aa1",
         "output": "clean <ROOT>/std/stack.mt\n"
       },
       "std/stb_image.mt": {

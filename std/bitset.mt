@@ -237,3 +237,8 @@ extending Bitset:
         this.words = null
         this.word_count = 0
         this.bit_count = 0
+
+
+extending Bitset:
+    public editable function drop() -> void:
+        this.release()

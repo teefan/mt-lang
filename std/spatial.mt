@@ -167,3 +167,8 @@ extending SpatialGrid[T]:
             total += unsafe: read(cell_ptr).len()
             i += 1
         return total
+
+
+extending SpatialGrid[T]:
+    public editable function drop() -> void:
+        this.release()

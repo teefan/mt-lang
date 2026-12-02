@@ -8320,3 +8320,8 @@ buffers remain a known leak. `test/mt` 117/0 (435 tests), self-host 23/0.
 
 Vec implements drop; nested Vec and drop_fields owners migrated. Full ASAN
 clean except format buffers. `test/mt` 117/0 (435 tests), self-host 23/0.
+
+### Session 329 — sequence container drop hooks
+
+Add drop to sequence containers; ASAN clean on their tests. `test/mt`
+117/0 (435 tests), self-host 23/0.

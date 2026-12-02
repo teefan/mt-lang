@@ -401,3 +401,8 @@ extending Iter[T]:
         let current_index = this.index
         this.index += 1
         return unsafe: ptr[T]<-data + Deque[T].physical_index(this.head, this.capacity, current_index)
+
+
+extending Deque[T]:
+    public editable function drop() -> void:
+        this.release()

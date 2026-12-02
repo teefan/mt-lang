@@ -155,3 +155,8 @@ extending Iter[T]:
         unsafe:
             let current = ptr[T]<-data + current_index
             return const_ptr_of(read(current))
+
+
+extending BinaryHeap[T]:
+    public editable function drop() -> void:
+        this.release()
