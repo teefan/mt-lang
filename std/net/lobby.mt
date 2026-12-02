@@ -69,7 +69,6 @@ public struct LobbyClient:
 extending LobbyInfo:
     public editable function release() -> void:
         ownership.drop_fields(this)
-        this.player_names.release()
 
 
     public editable function drop() -> void:

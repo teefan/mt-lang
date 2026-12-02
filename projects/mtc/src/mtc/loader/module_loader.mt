@@ -577,13 +577,6 @@ function module_cache_store_analysis(
 ## Release a run's bookkeeping vectors.  Slots whose paths were moved into
 ## cache entries are empty by then, so this frees only what the run still owns.
 function release_load_run(run: ref[LoadRun]) -> void:
-    var i: ptr_uint = 0
-    while i < run.dep_paths.len():
-        let slot = run.dep_paths.get(i) else:
-            break
-        unsafe:
-            release_paths_vec(read(slot))
-        i += 1
     run.dep_paths.release()
 
 

@@ -57,12 +57,6 @@ extending SpatialGrid[T]:
 
 
     public editable function release() -> void:
-        var i: ptr_uint = 0
-        while i < this.cells.len():
-            let cell_ptr = this.cells.get(i) else:
-                break
-            unsafe: read(cell_ptr).release()
-            i += 1
         this.cells.release()
 
 

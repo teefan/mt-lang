@@ -360,7 +360,6 @@ function release_form_fields(fields: ref[vec.Vec[url.FormField]]) -> void:
 extending Config:
     public editable function release() -> void:
         ownership.drop_fields(this)
-        this.scopes.release()
 
 
     public editable function drop() -> void:

@@ -8315,3 +8315,8 @@ heap suites. `test/mt` 117/0 (435 tests), self-host 23/0.
 Fixed Rng.next_uint shift-by-32 UB; cleaned fs/serialize test leaks.
 ASAN clean across container/fs/serialize/async/runtime suites; format
 buffers remain a known leak. `test/mt` 117/0 (435 tests), self-host 23/0.
+
+### Session 328 — Vec drop hook
+
+Vec implements drop; nested Vec and drop_fields owners migrated. Full ASAN
+clean except format buffers. `test/mt` 117/0 (435 tests), self-host 23/0.

@@ -358,7 +358,6 @@ function append_ptr_uint(target: ref[string.String], value: ptr_uint) -> void:
 extending Request:
     public editable function release() -> void:
         ownership.drop_fields(this)
-        this.headers.release()
 
 
     public editable function drop() -> void:
@@ -377,7 +376,6 @@ extending HttpHeader:
 extending Response:
     public editable function release() -> void:
         ownership.drop_fields(this)
-        this.headers.release()
 
 
     public editable function drop() -> void:

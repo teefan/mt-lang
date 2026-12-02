@@ -1112,7 +1112,6 @@ extending Header:
 extending Response:
     public editable function release() -> void:
         ownership.drop_fields(this)
-        this.headers.release()
 
 
     public editable function drop() -> void:

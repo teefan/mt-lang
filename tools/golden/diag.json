@@ -5070,7 +5070,7 @@
         "diags": []
       },
       "std/http.mt": {
-        "digest": "abd2d98114e442604f51257918e7bc3d6b2b47ea61cb19f2d146497e94b2d590",
+        "digest": "762c4357dc40853cdac265a59f35a28b7a9f0658e3c8ce0eac7896f046ae7a08",
         "rc": 0,
         "diags": [
           [
@@ -5094,25 +5094,25 @@
           [
             "prefer-try",
             "this Result match only propagates the failure branch; consider `expr?`",
-            1202,
+            1201,
             11
           ],
           [
             "prefer-try",
             "this Result match only propagates the failure branch; consider `expr?`",
-            1210,
+            1209,
             19
           ]
         ]
       },
       "std/http/server.mt": {
-        "digest": "e56f51d3a71cfb32c7cbd7b3d06eafabd5f6aa675157c5bf093979f6c4561501",
+        "digest": "bf008ac6040f9f57df116fc9063375e9cba622721ff2d06e908ed5f5f2bbd466",
         "rc": 1,
         "diags": [
           [
             "sema/error",
             "unknown callable handle_connection",
-            628,
+            626,
             19
           ]
         ]
@@ -5353,19 +5353,19 @@
         "diags": []
       },
       "std/net/lobby.mt": {
-        "digest": "845da7a27e0ce0608e1d90722491e530f1a93b798ae1119caa7533d99054a433",
+        "digest": "b7a139e0cf0569566997afdb8cad390eb7bbaf51eefbebfd4998b212a92d79d6",
         "rc": 0,
         "diags": [
           [
             "prefer-try",
             "this Result match only propagates the failure branch; consider `expr?`",
-            112,
+            111,
             15
           ],
           [
             "prefer-try",
             "this Result match only propagates the failure branch; consider `expr?`",
-            166,
+            165,
             15
           ]
         ]
@@ -5496,7 +5496,7 @@
         "diags": []
       },
       "std/oauth2.mt": {
-        "digest": "06936a3b019cf0ddd4c8c70127373b39b41477cdd104c514e07899bc4e57b85c",
+        "digest": "c0133a21c11f067e3368a687d90de69a207da8da4f336568d9c7bce96b42ffce",
         "rc": 0,
         "diags": []
       },
@@ -5729,7 +5729,7 @@
         "diags": []
       },
       "std/spatial.mt": {
-        "digest": "0bb1637474af004c5fcbbaea2eef5a1e540758a26415f8f9712f1288d6851ba0",
+        "digest": "f68920539058f91ffca07df22bf5f810f31ec719af113630344be492085c9cf2",
         "rc": 0,
         "diags": []
       },
@@ -5969,7 +5969,7 @@
         "diags": []
       },
       "std/vec.mt": {
-        "digest": "99506b5834d5ce0c859fe69c674b44fd307698e5cdd992c8f8310dbf578d71a4",
+        "digest": "0b5c49003bbc0711715be3124d5cd34c20d89a31eb1178263456bfc8f86def70",
         "rc": 0,
         "diags": []
       },

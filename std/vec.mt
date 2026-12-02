@@ -122,6 +122,10 @@ extending Vec[T]:
         this.capacity = 0
 
 
+    public editable function drop() -> void:
+        this.release()
+
+
     ## Free the backing storage without dropping live elements.  Use after every
     ## element has been moved or shallow-copied into another owner; the caller
     ## transfers responsibility for those elements to the destination.

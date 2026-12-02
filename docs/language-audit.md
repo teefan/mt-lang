@@ -1117,3 +1117,11 @@ fs temporary-root and serialize failure-payload test leaks. ASAN is clean
 for container, map/set, string/bytes, heap/region, fs, URI, serialize,
 async/sync, and runtime suites; format-buffer leaks remain.
 `test/mt` 117/0 (435 tests), self-host 23/0.
+
+### Session 328 — Vec drop hook and nested owner migration
+
+Vec implements drop (release), so Vec fields and Vec[Vec[...]] owners now
+tear down recursively. Migrated module-loader dependency paths, spatial
+grid cells, HTTP headers, OAuth scopes and lobby player names off duplicate
+manual releases. Full ASAN remains clean except the known format-buffer
+tests. `test/mt` 117/0 (435 tests), self-host 23/0.
