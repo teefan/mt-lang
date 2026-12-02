@@ -1008,3 +1008,9 @@ released by one delegate. The analyzer now accepts a pointer with an unresolved
 reflected element type in `drop_element`; lowering resolves the concrete field
 type inside the inline-for body. Added a scoped `own[OwnedFields]` test.
 `test/mt` 116/0, self-host 23/0, DAP/LSP green.
+
+### Session 310 — adopt reflective destroy in simple value types
+
+`HttpHeader`, `http.Header`, `url.QueryParam`, and `cli.OptionMatch` now
+delegate `release()` to `std.ownership.drop_fields(this)` instead of duplicating
+two String releases. LSP/DAP smoke, `test/mt` 116/0, self-host 23/0.

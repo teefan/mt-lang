@@ -2,6 +2,7 @@ import std.bytes as bytes
 import std.fmt as fmt
 import std.mem.heap as heap
 import std.net as net
+import std.ownership as ownership
 import std.str as text
 import std.string as string
 import std.tls as tls
@@ -1096,8 +1097,7 @@ extending Error:
 
 extending Header:
     public editable function release() -> void:
-        this.name.release()
-        this.value.release()
+        ownership.drop_fields(this)
 
 
     public editable function drop() -> void:

@@ -1,5 +1,6 @@
 import std.str as text
 import std.string as string
+import std.ownership as ownership
 import std.vec as vec
 
 
@@ -357,8 +358,7 @@ function release_params(params: ref[vec.Vec[QueryParam]]) -> void:
 
 extending QueryParam:
     public editable function release() -> void:
-        this.key.release()
-        this.value.release()
+        ownership.drop_fields(this)
 
 
     public editable function drop() -> void:

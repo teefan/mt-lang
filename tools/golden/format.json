@@ -2570,8 +2570,8 @@
           "sha256": "f6f50d334f277995d4024bceaaf26c3c0f5ec15299ca57b5f46b4ad25a4f3daf"
         },
         "std/cli.mt": {
-          "digest": "91f895b6fdbad82c96745194cefdf2afec1e9444dc67b277912349ba8a074a75",
-          "sha256": "91f895b6fdbad82c96745194cefdf2afec1e9444dc67b277912349ba8a074a75"
+          "digest": "e77f27f0ec4efad37bef07e7c560bb543b6c90ac4028a24f73c5750b51e7a5b8",
+          "sha256": "e77f27f0ec4efad37bef07e7c560bb543b6c90ac4028a24f73c5750b51e7a5b8"
         },
         "std/cmd.mt": {
           "digest": "419a283b08f86306a2d7ed9fbb0ad180786deb5723476bb975e77b7c1301dbde",
@@ -2678,12 +2678,12 @@
           "sha256": "8bdd2bcc1b236b9e28de7d4bcae2b254f8a493d51d0bdef30654eb70e9316845"
         },
         "std/http.mt": {
-          "digest": "8de8b26b71d07f92cf611974810f511ebc7f42a0d52d7e299d067a62384b0dc7",
-          "sha256": "8de8b26b71d07f92cf611974810f511ebc7f42a0d52d7e299d067a62384b0dc7"
+          "digest": "767a28b6b861862e2924e6f89d02bed182481c8cdabdb9f2e5817699e52ac319",
+          "sha256": "767a28b6b861862e2924e6f89d02bed182481c8cdabdb9f2e5817699e52ac319"
         },
         "std/http/server.mt": {
-          "digest": "9133692a01da8be2031b562aa877269e9a9674c5ca7a9d93120558d5df00467a",
-          "sha256": "9133692a01da8be2031b562aa877269e9a9674c5ca7a9d93120558d5df00467a"
+          "digest": "cf18ba3b1a78ca39fd05d93ba0e2188a578290c9e289914849a166e8b4b4618d",
+          "sha256": "cf18ba3b1a78ca39fd05d93ba0e2188a578290c9e289914849a166e8b4b4618d"
         },
         "std/input.mt": {
           "digest": "e8748b7a9bfdae34e179f42ab7672feeb1a11e8abcfa79c8807801077980eaf8",
@@ -3082,8 +3082,8 @@
           "sha256": "d193b804dbb71c0ed6c8053597f7da01ef30ad51bf895f49189af2987126bd82"
         },
         "std/url.mt": {
-          "digest": "9e6508764373fb869475bb51e1f364a46f204121c1857610eeadd326308feb9b",
-          "sha256": "9e6508764373fb869475bb51e1f364a46f204121c1857610eeadd326308feb9b"
+          "digest": "3a500f5849a3395829f1a214a06c9718376efa8af917152657c01b72cae21b63",
+          "sha256": "3a500f5849a3395829f1a214a06c9718376efa8af917152657c01b72cae21b63"
         },
         "std/utility.mt": {
           "digest": "0fedc32a5febb91ad5e092e02dfe15c0e04b8f2ebf487159c2f946b4bb37e996",
@@ -5940,8 +5940,8 @@
           "sha256": "f6f50d334f277995d4024bceaaf26c3c0f5ec15299ca57b5f46b4ad25a4f3daf"
         },
         "std/cli.mt": {
-          "digest": "91f895b6fdbad82c96745194cefdf2afec1e9444dc67b277912349ba8a074a75",
-          "sha256": "91f895b6fdbad82c96745194cefdf2afec1e9444dc67b277912349ba8a074a75"
+          "digest": "e77f27f0ec4efad37bef07e7c560bb543b6c90ac4028a24f73c5750b51e7a5b8",
+          "sha256": "e77f27f0ec4efad37bef07e7c560bb543b6c90ac4028a24f73c5750b51e7a5b8"
         },
         "std/cmd.mt": {
           "digest": "419a283b08f86306a2d7ed9fbb0ad180786deb5723476bb975e77b7c1301dbde",
@@ -6048,12 +6048,12 @@
           "sha256": "ac3fe1be19aeeadaf27b3c92628e19d1663ccd39e6d9c4918445f974efa8d031"
         },
         "std/http.mt": {
-          "digest": "8de8b26b71d07f92cf611974810f511ebc7f42a0d52d7e299d067a62384b0dc7",
-          "sha256": "8de8b26b71d07f92cf611974810f511ebc7f42a0d52d7e299d067a62384b0dc7"
+          "digest": "767a28b6b861862e2924e6f89d02bed182481c8cdabdb9f2e5817699e52ac319",
+          "sha256": "767a28b6b861862e2924e6f89d02bed182481c8cdabdb9f2e5817699e52ac319"
         },
         "std/http/server.mt": {
-          "digest": "9133692a01da8be2031b562aa877269e9a9674c5ca7a9d93120558d5df00467a",
-          "sha256": "1670c5969cf403128c4b0d55d32a5ea581ac93158b028c3701da41e865801d82"
+          "digest": "cf18ba3b1a78ca39fd05d93ba0e2188a578290c9e289914849a166e8b4b4618d",
+          "sha256": "6d51e3af8fd073867124a655e4c2f96d6551fc60225870b95d4f4654dd2fa98d"
         },
         "std/input.mt": {
           "digest": "e8748b7a9bfdae34e179f42ab7672feeb1a11e8abcfa79c8807801077980eaf8",
@@ -6452,8 +6452,8 @@
           "sha256": "2e0c055751aba5d599efe3c8620f2fe8ab164d2f41106de0fe2a6cceef6b01c3"
         },
         "std/url.mt": {
-          "digest": "9e6508764373fb869475bb51e1f364a46f204121c1857610eeadd326308feb9b",
-          "sha256": "9e6508764373fb869475bb51e1f364a46f204121c1857610eeadd326308feb9b"
+          "digest": "3a500f5849a3395829f1a214a06c9718376efa8af917152657c01b72cae21b63",
+          "sha256": "3a500f5849a3395829f1a214a06c9718376efa8af917152657c01b72cae21b63"
         },
         "std/utility.mt": {
           "digest": "0fedc32a5febb91ad5e092e02dfe15c0e04b8f2ebf487159c2f946b4bb37e996",
@@ -9310,8 +9310,8 @@
           "sha256": "b0a2121a714ab9e260ee164e30b91a1b3df7c5a0edfed3d23d1f035aa5b8577b"
         },
         "std/cli.mt": {
-          "digest": "91f895b6fdbad82c96745194cefdf2afec1e9444dc67b277912349ba8a074a75",
-          "sha256": "7543081bcd69a661c8a1982bc4c472e4a829dd2ab3aebcca623229575ad80676"
+          "digest": "e77f27f0ec4efad37bef07e7c560bb543b6c90ac4028a24f73c5750b51e7a5b8",
+          "sha256": "124413e4a90b410a7a1d0d210e9612de17b54fc1e0a670bb27c06d19890cc08b"
         },
         "std/cmd.mt": {
           "digest": "419a283b08f86306a2d7ed9fbb0ad180786deb5723476bb975e77b7c1301dbde",
@@ -9418,12 +9418,12 @@
           "sha256": "e761f427ad44d3dd6c2a2fd1466ef3ec24666132d91108e1665d4d63a4668447"
         },
         "std/http.mt": {
-          "digest": "8de8b26b71d07f92cf611974810f511ebc7f42a0d52d7e299d067a62384b0dc7",
-          "sha256": "579574e79c4d3c0bd549cc9237a18a04e54d7c9964dedb9e8bf0ede9712cbd21"
+          "digest": "767a28b6b861862e2924e6f89d02bed182481c8cdabdb9f2e5817699e52ac319",
+          "sha256": "fd4b6b10a3f2f558a3e926bba0a15bd6e673fbe7f59f3426c3002bd7f383d85e"
         },
         "std/http/server.mt": {
-          "digest": "9133692a01da8be2031b562aa877269e9a9674c5ca7a9d93120558d5df00467a",
-          "sha256": "37136cfbfe782a91d65cddebbc67469a27ec7d8e450d8d268b6305c86dea4be7"
+          "digest": "cf18ba3b1a78ca39fd05d93ba0e2188a578290c9e289914849a166e8b4b4618d",
+          "sha256": "297438e9057b22e8019ebe5694154c74e60cae88e6cd74ec8fdfd643da101157"
         },
         "std/input.mt": {
           "digest": "e8748b7a9bfdae34e179f42ab7672feeb1a11e8abcfa79c8807801077980eaf8",
@@ -9822,8 +9822,8 @@
           "sha256": "8bc422a0baabaa50a4c7d509c31763dfa6416a80bfe13fa1f2caf0638455df3e"
         },
         "std/url.mt": {
-          "digest": "9e6508764373fb869475bb51e1f364a46f204121c1857610eeadd326308feb9b",
-          "sha256": "9489830982911d1db0ffb2d94eef7eeff332603e6bf05330a7143fcb44c32097"
+          "digest": "3a500f5849a3395829f1a214a06c9718376efa8af917152657c01b72cae21b63",
+          "sha256": "ec3674b159acb284c21a3788c7d104378151b36c5149b144f9ed0da631656820"
         },
         "std/utility.mt": {
           "digest": "0fedc32a5febb91ad5e092e02dfe15c0e04b8f2ebf487159c2f946b4bb37e996",

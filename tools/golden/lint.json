@@ -2296,7 +2296,7 @@
         "output": "clean <ROOT>/std/cjson.mt\n"
       },
       "std/cli.mt": {
-        "digest": "91f895b6fdbad82c96745194cefdf2afec1e9444dc67b277912349ba8a074a75",
+        "digest": "e77f27f0ec4efad37bef07e7c560bb543b6c90ac4028a24f73c5750b51e7a5b8",
         "output": "clean <ROOT>/std/cli.mt\n"
       },
       "std/cmd.mt": {
@@ -2404,11 +2404,11 @@
         "output": "clean <ROOT>/std/htn.mt\n"
       },
       "std/http.mt": {
-        "digest": "8de8b26b71d07f92cf611974810f511ebc7f42a0d52d7e299d067a62384b0dc7",
-        "output": "<ROOT>/std/http.mt:268: prefer-try: this Result match only propagates the failure branch; consider `expr?`\n<ROOT>/std/http.mt:743: prefer-try: this Result match only propagates the failure branch; consider `expr?`\n<ROOT>/std/http.mt:981: prefer-try: this Result match only propagates the failure branch; consider `expr?`\n<ROOT>/std/http.mt:1203: prefer-try: this Result match only propagates the failure branch; consider `expr?`\n<ROOT>/std/http.mt:1195: prefer-try: this Result match only propagates the failure branch; consider `expr?`\nFound 5 warnings in 1 file.\n"
+        "digest": "767a28b6b861862e2924e6f89d02bed182481c8cdabdb9f2e5817699e52ac319",
+        "output": "<ROOT>/std/http.mt:269: prefer-try: this Result match only propagates the failure branch; consider `expr?`\n<ROOT>/std/http.mt:744: prefer-try: this Result match only propagates the failure branch; consider `expr?`\n<ROOT>/std/http.mt:982: prefer-try: this Result match only propagates the failure branch; consider `expr?`\n<ROOT>/std/http.mt:1203: prefer-try: this Result match only propagates the failure branch; consider `expr?`\n<ROOT>/std/http.mt:1195: prefer-try: this Result match only propagates the failure branch; consider `expr?`\nFound 5 warnings in 1 file.\n"
       },
       "std/http/server.mt": {
-        "digest": "9133692a01da8be2031b562aa877269e9a9674c5ca7a9d93120558d5df00467a",
+        "digest": "cf18ba3b1a78ca39fd05d93ba0e2188a578290c9e289914849a166e8b4b4618d",
         "output": "<ROOT>/std/http/server.mt:507: line-too-long: line exceeds max length of 120 columns (165)\n<ROOT>/std/http/server.mt:524: line-too-long: line exceeds max length of 120 columns (171)\nFound 2 warnings in 1 file.\n"
       },
       "std/input.mt": {
@@ -2808,7 +2808,7 @@
         "output": "clean <ROOT>/std/uri.mt\n"
       },
       "std/url.mt": {
-        "digest": "9e6508764373fb869475bb51e1f364a46f204121c1857610eeadd326308feb9b",
+        "digest": "3a500f5849a3395829f1a214a06c9718376efa8af917152657c01b72cae21b63",
         "output": "clean <ROOT>/std/url.mt\n"
       },
       "std/utility.mt": {

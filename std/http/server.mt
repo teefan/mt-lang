@@ -2,6 +2,7 @@ import std.bytes as bytes
 import std.fmt as fmt
 import std.fs as fs
 import std.net as net
+import std.ownership as ownership
 import std.path as path_ops
 import std.stdio as stdio
 import std.str as text
@@ -366,8 +367,7 @@ extending Request:
 
 extending HttpHeader:
     public editable function release() -> void:
-        this.name.release()
-        this.value.release()
+        ownership.drop_fields(this)
 
 
     public editable function drop() -> void:

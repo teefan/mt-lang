@@ -4928,7 +4928,7 @@
         "diags": []
       },
       "std/cli.mt": {
-        "digest": "91f895b6fdbad82c96745194cefdf2afec1e9444dc67b277912349ba8a074a75",
+        "digest": "e77f27f0ec4efad37bef07e7c560bb543b6c90ac4028a24f73c5750b51e7a5b8",
         "rc": 0,
         "diags": []
       },
@@ -5070,25 +5070,25 @@
         "diags": []
       },
       "std/http.mt": {
-        "digest": "8de8b26b71d07f92cf611974810f511ebc7f42a0d52d7e299d067a62384b0dc7",
+        "digest": "767a28b6b861862e2924e6f89d02bed182481c8cdabdb9f2e5817699e52ac319",
         "rc": 0,
         "diags": [
           [
             "prefer-try",
             "this Result match only propagates the failure branch; consider `expr?`",
-            268,
+            269,
             11
           ],
           [
             "prefer-try",
             "this Result match only propagates the failure branch; consider `expr?`",
-            743,
+            744,
             11
           ],
           [
             "prefer-try",
             "this Result match only propagates the failure branch; consider `expr?`",
-            981,
+            982,
             11
           ],
           [
@@ -5106,7 +5106,7 @@
         ]
       },
       "std/http/server.mt": {
-        "digest": "9133692a01da8be2031b562aa877269e9a9674c5ca7a9d93120558d5df00467a",
+        "digest": "cf18ba3b1a78ca39fd05d93ba0e2188a578290c9e289914849a166e8b4b4618d",
         "rc": 1,
         "diags": [
           [
@@ -5959,7 +5959,7 @@
         "diags": []
       },
       "std/url.mt": {
-        "digest": "9e6508764373fb869475bb51e1f364a46f204121c1857610eeadd326308feb9b",
+        "digest": "3a500f5849a3395829f1a214a06c9718376efa8af917152657c01b72cae21b63",
         "rc": 0,
         "diags": []
       },
