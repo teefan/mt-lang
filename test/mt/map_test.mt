@@ -2,6 +2,7 @@
 # test/std/std_map_test.rb, run by `mtc test`).
 
 import std.map as map
+import std.vec as vec
 import std.string as string
 
 struct Key:
@@ -250,3 +251,12 @@ function test_map_get_or_insert_owned_drops_duplicate_inputs() -> void:
     unsafe:
         expect(read(existing).as_str().equal("one"))
     values.release_owned()
+
+@[test]
+function test_map_drop_through_vector() -> void:
+    var maps = vec.Vec[map.Map[string.String, string.String]].create()
+    var inner = map.Map[string.String, string.String].create()
+    let previous = inner.set(string.String.from_str("key"), string.String.from_str("value"))
+    expect(previous.is_none())
+    maps.push(inner)
+    maps.release()

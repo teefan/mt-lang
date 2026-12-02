@@ -368,3 +368,8 @@ extending Iter[T]:
 
         unsafe:
             return const_ptr_of(read(ptr[Node[T]]<-current).value)
+
+
+extending OrderedSet[T]:
+    public editable function drop() -> void:
+        this.release_owned()

@@ -130,3 +130,8 @@ extending Set[T]:
 
     public editable function remove(value: T) -> bool:
         return this.values.remove(value).is_some()
+
+
+extending Set[T]:
+    public editable function drop() -> void:
+        this.release_owned()

@@ -163,3 +163,8 @@ extending Entries[T]:
     public function current() -> Entry[T]:
         let entry = this.values.current()
         return Entry[T](key = entry.key, count = entry.value)
+
+
+extending Counter[T]:
+    public editable function drop() -> void:
+        this.release_owned()

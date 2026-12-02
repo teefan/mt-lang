@@ -8325,3 +8325,8 @@ clean except format buffers. `test/mt` 117/0 (435 tests), self-host 23/0.
 
 Add drop to sequence containers; ASAN clean on their tests. `test/mt`
 117/0 (435 tests), self-host 23/0.
+
+### Session 330 — map/set drop hooks
+
+Map/Set families and caches implement drop_owned. `test/mt` 117/0
+(436 tests), self-host 23/0.

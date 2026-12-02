@@ -77,3 +77,8 @@ extending LruCache[K, V]:
 
     public editable function remove(key: K) -> bool:
         return this.values.remove(key).is_some()
+
+
+extending LruCache[K, V]:
+    public editable function drop() -> void:
+        this.release_owned()

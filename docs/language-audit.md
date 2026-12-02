@@ -1131,3 +1131,10 @@ tests. `test/mt` 117/0 (435 tests), self-host 23/0.
 Deque, RingBuffer, Queue, Stack, PriorityQueue, BinaryHeap, Bitset,
 SparseSet and SpatialGrid implement drop. Their owning tests are ASAN
 clean. `test/mt` 117/0 (435 tests), self-host 23/0, LSP/DAP green.
+
+### Session 330 — map/set drop hooks
+
+Map, Set, LinkedMap, OrderedMap, LinkedSet, OrderedSet, Counter, MultiSet
+and LruCache implement drop via release_owned, so nested owning containers
+drop keys and values. Their ASAN suites are clean. `test/mt` 117/0
+(436 tests), self-host 23/0, LSP/DAP green.

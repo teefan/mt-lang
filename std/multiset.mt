@@ -193,3 +193,8 @@ extending Entries[T]:
     public function current() -> Entry[T]:
         let entry = this.values.current()
         return Entry[T](value = entry.key, count = entry.value)
+
+
+extending MultiSet[T]:
+    public editable function drop() -> void:
+        this.release_owned()

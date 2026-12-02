@@ -436,3 +436,8 @@ extending Entries[K, V]:
         unsafe:
             let node_ptr = ptr[Node[K, V]]<-current
             return Entry[K, V](key = const_ptr_of(read(node_ptr).key), value = ptr_of(read(node_ptr).value))
+
+
+extending LinkedMap[K, V]:
+    public editable function drop() -> void:
+        this.release_owned()
