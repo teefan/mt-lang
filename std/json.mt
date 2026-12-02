@@ -497,7 +497,15 @@ extending Object:
 
 
     static function find_entry(current: Object, key: str) -> ptr[Entry]?:
-        return current.entries.find(proc(entry: ptr[Entry]) -> bool: unsafe: read(entry).key.as_str().equal(key))
+        var index: ptr_uint = 0
+        while index < current.entries.len():
+            let entry = current.entries.get(index) else:
+                return null
+            unsafe:
+                if read(entry).key.as_str().equal(key):
+                    return entry
+            index += 1
+        return null
 
 
     public function len() -> ptr_uint:

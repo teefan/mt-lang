@@ -200,6 +200,7 @@ extending String:
             else:
                 heap.copy_bytes(destination, ptr[ubyte]<-suffix.data, suffix.len)
 
+        heap.release(copied)
         this.len = new_len
 
 

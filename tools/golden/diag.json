@@ -5138,7 +5138,7 @@
         "diags": []
       },
       "std/json.mt": {
-        "digest": "22ae0283a03ddd33c705303d326fc9cd21b9ded1e8d81c2c14bb70d1f2a40836",
+        "digest": "f63683e7b51299de322e1531dfabd6c36ea05cd3a462329a9196de8aa8616dfc",
         "rc": 0,
         "diags": [
           [
@@ -5794,7 +5794,7 @@
         "diags": []
       },
       "std/string.mt": {
-        "digest": "0e5d181ba8e20ce0f810b993fc120751e69d1f53565807cc56fbdb5e38e0c155",
+        "digest": "42fe406f38bb08cb1c86cd0717685f6bc1e858a3fa0a8b2a7a2234a89d138f3d",
         "rc": 0,
         "diags": []
       },
@@ -5878,13 +5878,13 @@
         ]
       },
       "std/toml.mt": {
-        "digest": "9a2688595c39d34c7fb8fca4439c357cfcb1479e3d50a57045d44b7ae523e3e5",
+        "digest": "aba8ca9ba3a3b61ef47304c37e10190f2dac13b8c9ebe43f3bb1f01b7473e25f",
         "rc": 0,
         "diags": [
           [
             "line-too-long",
             "line exceeds max length of 120 columns (123); wrap the expression",
-            964,
+            972,
             121
           ],
           [
@@ -5898,12 +5898,6 @@
             "nullable guard for 'source' can use let ... else",
             177,
             16
-          ],
-          [
-            "prefer-try",
-            "this Result match only propagates the failure branch; consider `expr?`",
-            990,
-            23
           ],
           [
             "prefer-try",
@@ -5932,13 +5926,19 @@
           [
             "prefer-try",
             "this Result match only propagates the failure branch; consider `expr?`",
-            1090,
+            1030,
+            23
+          ],
+          [
+            "prefer-try",
+            "this Result match only propagates the failure branch; consider `expr?`",
+            1110,
             11
           ],
           [
             "prefer-try",
             "this Result match only propagates the failure branch; consider `expr?`",
-            1128,
+            1148,
             11
           ]
         ]

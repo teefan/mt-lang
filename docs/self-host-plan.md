@@ -8297,3 +8297,9 @@ Leaf values and errors implement drop; containers remain explicit.
 
 Nested Box/Option drops verified by valgrind; JSON/TOML aggregates implement
 drop. `test/mt` 117/0 (435 tests), self-host 23/0.
+
+### Session 325 — sanitizer leak fixes
+
+String.append growth buffer and JSON/TOML lookup closures no longer leak;
+own-to-raw test releases through the raw owner. ASAN clean on ownership
+suites. `test/mt` 117/0 (435 tests), self-host 23/0.

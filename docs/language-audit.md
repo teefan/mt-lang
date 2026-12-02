@@ -1091,3 +1091,12 @@ self-host 23/0, LSP/DAP green.
 Added nested Box/Option drop tests (valgrind clean). JSON Object/Array and
 TOML Array/Table/ArrayTable/Document implement drop. `test/mt` 117/0
 (435 tests), self-host 23/0, LSP/DAP green.
+
+### Session 325 — sanitizer leak fixes
+
+LeakSanitizer found two real leaks: String.append never released its growth
+copy buffer, and JSON/TOML object lookups allocated temporary closures.
+String.append now releases the buffer; lookups use allocation-free loops.
+Fixed the own-to-raw test to release through its raw owner. ASAN clean for
+own, option/result, JSON, TOML, arena, pool and stack tests. `test/mt`
+117/0 (435 tests), self-host 23/0.

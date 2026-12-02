@@ -644,7 +644,8 @@ function test_own_move_and_borrow() -> void:
     let raw = unsafe: ptr[int]<-moved
     unsafe:
         read(raw) = 7
-        expect(read(raw) == 7, "own borrow remains writable")
+        expect(read(raw) == 7, "raw owner remains writable")
+    heap.release(raw)
 
 
 @[test]
