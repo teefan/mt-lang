@@ -98,3 +98,11 @@ extending Result[T, E]:
                 return Option[E].none
             Result.failure as payload:
                 return Option[E].some(value = payload.error)
+
+    ## Drops the contained success value or error.
+    public editable function drop() -> void:
+        match this:
+            Result.success as payload:
+                drop_element(ptr_of(payload.value))
+            Result.failure as payload:
+                drop_element(ptr_of(payload.error))

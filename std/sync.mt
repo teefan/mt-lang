@@ -86,6 +86,10 @@ extending Error:
         this.message.release()
 
 
+    public editable function drop() -> void:
+        this.release()
+
+
 extending Mutex:
     public editable function release() -> void:
         let handle = this.handle else:
@@ -93,6 +97,10 @@ extending Mutex:
 
         c.mt_mutex_destroy(handle)
         this.handle = null
+
+
+    public editable function drop() -> void:
+        this.release()
 
 
     public function lock() -> void:
@@ -116,6 +124,10 @@ extending Condition:
         this.handle = null
 
 
+    public editable function drop() -> void:
+        this.release()
+
+
     public function signal() -> void:
         c.mt_condition_signal(condition_handle(this.handle))
 
@@ -135,6 +147,10 @@ extending Semaphore:
 
         c.mt_semaphore_destroy(handle)
         this.handle = null
+
+
+    public editable function drop() -> void:
+        this.release()
 
 
     public function post() -> void:
@@ -172,6 +188,10 @@ extending AtomicUint:
 
         c.mt_atomic_uint_destroy(handle)
         this.handle = null
+
+
+    public editable function drop() -> void:
+        this.release()
 
 
     public function load() -> uint:

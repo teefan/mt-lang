@@ -32,6 +32,14 @@ extending DropHook:
     public editable function drop() -> void:
         drop_hook_count += 1
 
+struct PointerDrop:
+    value: int
+
+extending PointerDrop:
+    public editable function drop() -> void:
+        drop_hook_count += 1
+
+
 struct OwnedFields:
     first: own[DropHook]?
     second: own[DropHook]?
@@ -647,3 +655,8 @@ function test_own_move_through_return() -> void:
 
 function make_owned() -> own[int]:
     return heap.must_alloc[int](1)
+
+@[test]
+function test_vector_of_pointers_does_not_drop_pointees() -> void:
+    var pointers = vec.Vec[ptr[PointerDrop]].create()
+    pointers.release()

@@ -1503,16 +1503,19 @@ function own_pointee_has_generic_args(pointee: types.Type) -> bool:
 
 ## Resolve and emit a monomorphized release() call for a concrete generic
 ## pointee (`own[Box[int]]`, `own[GenericDrop[T]]` after substitution).
-function generic_own_release_call(
+public function generic_drop_call(
     ctx: ref[LoweringContext],
     recv: ptr[ir.Expr],
-    pointee: types.Type
+    pointee: types.Type,
+    allow_release: bool
 ) -> Option[ptr[ir.Expr]]:
     let info = generic_receiver_info(ctx, pointee) else:
         return Option[ptr[ir.Expr]].none
-    var gm_opt = find_generic_method_in_module(ctx, info.owner_name, "drop", info.owner_module)
-    if gm_opt.is_none():
-        gm_opt = find_generic_method_in_module(ctx, info.owner_name, "release", info.owner_module)
+    var method_name = "drop"
+    var gm_opt = find_generic_method_in_module(ctx, info.owner_name, method_name, info.owner_module)
+    if gm_opt.is_none() and allow_release:
+        method_name = "release"
+        gm_opt = find_generic_method_in_module(ctx, info.owner_name, method_name, info.owner_module)
     let gm = gm_opt else:
         return Option[ptr[ir.Expr]].none
     if gm.method.is_async or gm.method.method_params.len != 0:
@@ -1529,7 +1532,7 @@ function generic_own_release_call(
                 struct_module = sa.module_name
                 break
             sai += 1
-    let method_c = monomorphized_method_c_name(struct_module, info, gm, "release")
+    let method_c = monomorphized_method_c_name(struct_module, info, gm, method_name)
     if not ctx.caches.specializations.contains(method_c) and not ctx.spec_in_progress.contains(method_c):
         ensure_monomorphized_method(ctx, method_c, info, gm, ctx.pre_instantiated_context)
     match build_receiver_arg(ctx, recv, gm.method.method_kind, false):
@@ -1600,7 +1603,7 @@ function own_cleanup_stmts_impl(
         # its first element.
         pass
     else if own_pointee_has_generic_args(pointee):
-        match generic_own_release_call(ctx, recv, pointee):
+        match generic_drop_call(ctx, recv, pointee, true):
             Option.some as hook_call:
                 body.push(ir.Stmt.stmt_expression(
                     expression = hook_call.value,

@@ -8271,3 +8271,14 @@ HTTP/OAuth/lobby host-client value structs implement drop. `test/mt` 117/0.
 
 Sockets, child/pty processes, process results/errors and fs errors implement
 drop. `test/mt` 117/0, self-host 23/0.
+
+### Session 320 — handle drop hooks
+
+Synchronization primitives, threads, TLS streams and terminal sessions
+implement drop. `test/mt` 117/0, self-host 23/0.
+
+### Session 321 — generic value drop hooks
+
+Option/Result implement drop; generic drop_element dispatch uses drop-only.
+OAuth Tokens uses drop_fields; pointer elements stay manual. `test/mt`
+117/0 (433 tests), self-host 23/0.

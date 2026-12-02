@@ -978,6 +978,14 @@ extending Terminal:
         this.input.release()
 
 
+    public editable function drop() -> void:
+        this.release()
+
+
 extending Error:
     public editable function release() -> void:
         this.message.release()
+
+
+    public editable function drop() -> void:
+        this.release()

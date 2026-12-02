@@ -81,6 +81,10 @@ extending Error:
         this.message.release()
 
 
+    public editable function drop() -> void:
+        this.release()
+
+
 extending Thread:
     public editable function release() -> void:
         let handle = this.handle else:
@@ -92,6 +96,10 @@ extending Thread:
 
         heap.release(unsafe: ptr[NativeThreadHandle]<-handle)
         this.handle = null
+
+
+    public editable function drop() -> void:
+        this.release()
 
 
     public function joinable() -> bool:

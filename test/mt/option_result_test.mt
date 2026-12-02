@@ -1,6 +1,9 @@
 # In-language tests for std Option/Result (migrated from
 # test/std/std_option_result_test.rb, run by `mtc test`).
 
+import std.string as string
+import std.vec as vec
+
 
 @[test]
 function test_option_some_is_some() -> void:
@@ -56,3 +59,18 @@ function test_result_match() -> void:
             got = payload.value
 
     expect_eq(got, 3)
+
+@[test]
+function test_option_drop_through_vector() -> void:
+    var values = vec.Vec[Option[string.String]].create()
+    values.push(Option[string.String].some(value = string.String.from_str("option")))
+    values.push(Option[string.String].none)
+    values.release()
+
+
+@[test]
+function test_result_drop_through_vector() -> void:
+    var values = vec.Vec[Result[string.String, string.String]].create()
+    values.push(Result[string.String, string.String].success(value = string.String.from_str("ok")))
+    values.push(Result[string.String, string.String].failure(error = string.String.from_str("err")))
+    values.release()

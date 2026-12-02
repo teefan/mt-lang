@@ -369,21 +369,7 @@ extending Config:
 
 extending Tokens:
     public editable function release() -> void:
-        this.access_token.release()
-
-        match this.refresh_token:
-            Option.some as payload:
-                payload.value.release()
-            Option.none:
-                pass
-
-        this.token_type.release()
-
-        match this.id_token:
-            Option.some as payload:
-                payload.value.release()
-            Option.none:
-                pass
+        ownership.drop_fields(this)
 
 
 

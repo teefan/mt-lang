@@ -1057,3 +1057,17 @@ implement `drop()`, delegating to their existing release paths. `test/mt`
 TCP listener/stream, UDP socket, filesystem errors, and process handles/
 results implement `drop()`, delegating to their release paths. `test/mt`
 117/0, self-host 23/0, LSP/DAP green.
+
+### Session 320 — synchronization, thread, TLS and terminal drop hooks
+
+Mutex, Condition, Semaphore, AtomicUint, Thread, TLS Stream, Terminal and their
+error structs implement drop, delegating to release paths. `test/mt` 117/0,
+self-host 23/0, LSP/DAP green.
+
+### Session 321 — generic value drop hooks
+
+Option and Result implement drop, and drop_element now instantiates generic
+value drops (drop only; release remains the own[T] fallback). This fixes
+Vec[Option[String]]/Vec[Result[...]] leaks without auto-releasing nested
+containers or pointer elements. OAuth Tokens uses drop_fields. Valgrind
+reports no leaks. `test/mt` 117/0 (433 tests), self-host 23/0, LSP/DAP green.

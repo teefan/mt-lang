@@ -55,3 +55,11 @@ extending Option[T]:
                 return payload.value
             Option.none:
                 return f()
+
+    ## Drops the contained value when present.
+    public editable function drop() -> void:
+        match this:
+            Option.some as payload:
+                drop_element(ptr_of(payload.value))
+            Option.none:
+                pass

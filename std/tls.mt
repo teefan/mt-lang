@@ -550,6 +550,10 @@ extending Error:
         this.message.release()
 
 
+    public editable function drop() -> void:
+        this.release()
+
+
 extending Stream:
     public editable function release() -> void:
         let state = this.state else:
@@ -570,6 +574,10 @@ extending Stream:
 
         heap.release(state)
         this.state = null
+
+
+    public editable function drop() -> void:
+        this.release()
 
 
     public function write_bytes(content: span[ubyte]) -> Task[Result[ptr_uint, Error]]:

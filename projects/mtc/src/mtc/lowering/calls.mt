@@ -248,7 +248,21 @@ function lower_drop_element_call(
     var cleanup = vec.Vec[ir.Stmt].create()
     if types.is_own_type(elem_ty):
         cleanup = lowering.own_cleanup_stmts_forced(ctx, tmp, elem_ty)
-    else if not lowering.own_pointee_has_generic_args(elem_ty):
+    else if (
+        lowering.own_pointee_has_generic_args(elem_ty)
+        and not types.is_pointer_type(elem_ty)
+        and not types.is_ref_type(elem_ty)
+    ):
+        match lowering.generic_drop_call(ctx, ptr_expr, elem_ty, false):
+            Option.some as drop_call:
+                cleanup.push(ir.Stmt.stmt_expression(
+                    expression = drop_call.value,
+                    line = 0,
+                    source_path = ""
+                ))
+            Option.none:
+                pass
+    else:
         match lowering.resolve_method_info(ctx, elem_ty, "drop"):
             Option.some as mi:
                 if (
