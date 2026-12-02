@@ -2404,12 +2404,12 @@
         "output": "clean <ROOT>/std/htn.mt\n"
       },
       "std/http.mt": {
-        "digest": "582bcca44ac7c0b97ca42949100c5d6b9dbd68b1d7d9f56f78c8c0e1b5ff4d20",
-        "output": "<ROOT>/std/http.mt:269: prefer-try: this Result match only propagates the failure branch; consider `expr?`\n<ROOT>/std/http.mt:744: prefer-try: this Result match only propagates the failure branch; consider `expr?`\n<ROOT>/std/http.mt:982: prefer-try: this Result match only propagates the failure branch; consider `expr?`\n<ROOT>/std/http.mt:1206: prefer-try: this Result match only propagates the failure branch; consider `expr?`\n<ROOT>/std/http.mt:1198: prefer-try: this Result match only propagates the failure branch; consider `expr?`\nFound 5 warnings in 1 file.\n"
+        "digest": "dfc7e3677aff105413e4da7d66b64dfe29d75e81326fa6fd5030d8cec3b20925",
+        "output": "<ROOT>/std/http.mt:269: prefer-try: this Result match only propagates the failure branch; consider `expr?`\n<ROOT>/std/http.mt:744: prefer-try: this Result match only propagates the failure branch; consider `expr?`\n<ROOT>/std/http.mt:982: prefer-try: this Result match only propagates the failure branch; consider `expr?`\n<ROOT>/std/http.mt:1210: prefer-try: this Result match only propagates the failure branch; consider `expr?`\n<ROOT>/std/http.mt:1202: prefer-try: this Result match only propagates the failure branch; consider `expr?`\nFound 5 warnings in 1 file.\n"
       },
       "std/http/server.mt": {
-        "digest": "ba02f8a305d0b065bb2c1b575c0824626b75f4da832679e569319578e2642186",
-        "output": "<ROOT>/std/http/server.mt:501: line-too-long: line exceeds max length of 120 columns (165)\n<ROOT>/std/http/server.mt:518: line-too-long: line exceeds max length of 120 columns (171)\nFound 2 warnings in 1 file.\n"
+        "digest": "e56f51d3a71cfb32c7cbd7b3d06eafabd5f6aa675157c5bf093979f6c4561501",
+        "output": "<ROOT>/std/http/server.mt:509: line-too-long: line exceeds max length of 120 columns (165)\n<ROOT>/std/http/server.mt:526: line-too-long: line exceeds max length of 120 columns (171)\nFound 2 warnings in 1 file.\n"
       },
       "std/input.mt": {
         "digest": "e8748b7a9bfdae34e179f42ab7672feeb1a11e8abcfa79c8807801077980eaf8",
@@ -2524,8 +2524,8 @@
         "output": "clean <ROOT>/std/net/discovery.mt\n"
       },
       "std/net/lobby.mt": {
-        "digest": "4669fff49325cc5ca4900db2d214d5e30f527bae5e691d97d5cccc2eb7311c30",
-        "output": "<ROOT>/std/net/lobby.mt:108: prefer-try: this Result match only propagates the failure branch; consider `expr?`\n<ROOT>/std/net/lobby.mt:: prefer-try: this Result match only propagates the failure branch; consider `expr?`\n<ROOT>/std/net/lobby.mt:158: prefer-try: this Result match only propagates the failure branch; consider `expr?`\n<ROOT>/std/net/lobby.mt:: prefer-try: this Result match only propagates the failure branch; consider `expr?`\n<ROOT>/std/net/lobby.mt:: prefer-try: this Result match only propagates the failure branch; consider `expr?`\n<ROOT>/std/net/lobby.mt:: prefer-try: this Result match only propagates the failure branch; consider `expr?`\n<ROOT>/std/net/lobby.mt:: prefer-try: this Result match only propagates the failure branch; consider `expr?`\n<ROOT>/std/net/lobby.mt:: prefer-try: this Result match only propagates the failure branch; consider `expr?`\n<ROOT>/std/net/lobby.mt:: prefer-try: this Result match only propagates the failure branch; consider `expr?`\nFound 9 warnings in 1 file.\n"
+        "digest": "845da7a27e0ce0608e1d90722491e530f1a93b798ae1119caa7533d99054a433",
+        "output": "<ROOT>/std/net/lobby.mt:112: prefer-try: this Result match only propagates the failure branch; consider `expr?`\n<ROOT>/std/net/lobby.mt:: prefer-try: this Result match only propagates the failure branch; consider `expr?`\n<ROOT>/std/net/lobby.mt:166: prefer-try: this Result match only propagates the failure branch; consider `expr?`\n<ROOT>/std/net/lobby.mt:: prefer-try: this Result match only propagates the failure branch; consider `expr?`\n<ROOT>/std/net/lobby.mt:: prefer-try: this Result match only propagates the failure branch; consider `expr?`\n<ROOT>/std/net/lobby.mt:: prefer-try: this Result match only propagates the failure branch; consider `expr?`\n<ROOT>/std/net/lobby.mt:: prefer-try: this Result match only propagates the failure branch; consider `expr?`\n<ROOT>/std/net/lobby.mt:: prefer-try: this Result match only propagates the failure branch; consider `expr?`\n<ROOT>/std/net/lobby.mt:: prefer-try: this Result match only propagates the failure branch; consider `expr?`\nFound 9 warnings in 1 file.\n"
       },
       "std/net/manager.mt": {
         "digest": "d107abea064730fb980f37e4f3697ec4f704feff2a821c71a4c69b7ec1264ea6",
@@ -2572,7 +2572,7 @@
         "output": "clean <ROOT>/std/noise.mt\n"
       },
       "std/oauth2.mt": {
-        "digest": "52f67573c8a42730fa9145435d3c5bd0c60eea4786a3a8daa6373eb7f95c9ee2",
+        "digest": "349dd34030503a73b4bc7d11d875251a3c363eb3816c238f804f2ec8d523da2c",
         "output": "clean <ROOT>/std/oauth2.mt\n"
       },
       "std/option.mt": {

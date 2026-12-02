@@ -1115,6 +1115,10 @@ extending Response:
         this.headers.release()
 
 
+    public editable function drop() -> void:
+        this.release()
+
+
     public function body_as_str() -> Option[str]:
         return this.body.as_str()
 

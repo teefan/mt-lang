@@ -98,6 +98,10 @@ extending LobbyHost:
         this.mux.release()
 
 
+    public editable function drop() -> void:
+        this.release()
+
+
     public function local_address() -> Result[net.SocketAddress, net.Error]:
         return this.mux.session.local_address()
 
@@ -134,6 +138,10 @@ extending LobbyClient:
         this.lobby_info.release()
         this.pending_name.release()
         this.mux.release()
+
+
+    public editable function drop() -> void:
+        this.release()
 
 
     public function state() -> sess.ConnectionState:

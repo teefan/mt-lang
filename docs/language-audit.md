@@ -1045,3 +1045,9 @@ vector-held tests. `test/mt` 117/0, self-host 23/0, LSP/DAP green.
 OAuth error structs implement `drop()`, delegating to their release paths so
 owning containers can release them. `test/mt` 117/0, self-host 23/0, LSP/DAP
 green.
+
+### Session 318 — remaining owning value drop hooks
+
+HTTP server/client Request/Response, OAuth2 Config, and LobbyHost/LobbyClient
+implement `drop()`, delegating to their existing release paths. `test/mt`
+117/0, self-host 23/0, LSP/DAP green.

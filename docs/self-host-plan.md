@@ -8262,3 +8262,7 @@ Stack and Pool implement drop; vector tests added. `test/mt` 117/0.
 
 Add drop hooks for UdpDatagram, OAuth Tokens/PkcePair and simple errors.
 `test/mt` 117/0, self-host 23/0.
+
+### Session 318 — remaining owning value drop hooks
+
+HTTP/OAuth/lobby host-client value structs implement drop. `test/mt` 117/0.

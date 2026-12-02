@@ -5070,7 +5070,7 @@
         "diags": []
       },
       "std/http.mt": {
-        "digest": "582bcca44ac7c0b97ca42949100c5d6b9dbd68b1d7d9f56f78c8c0e1b5ff4d20",
+        "digest": "dfc7e3677aff105413e4da7d66b64dfe29d75e81326fa6fd5030d8cec3b20925",
         "rc": 0,
         "diags": [
           [
@@ -5094,25 +5094,25 @@
           [
             "prefer-try",
             "this Result match only propagates the failure branch; consider `expr?`",
-            1198,
+            1202,
             11
           ],
           [
             "prefer-try",
             "this Result match only propagates the failure branch; consider `expr?`",
-            1206,
+            1210,
             19
           ]
         ]
       },
       "std/http/server.mt": {
-        "digest": "ba02f8a305d0b065bb2c1b575c0824626b75f4da832679e569319578e2642186",
+        "digest": "e56f51d3a71cfb32c7cbd7b3d06eafabd5f6aa675157c5bf093979f6c4561501",
         "rc": 1,
         "diags": [
           [
             "sema/error",
             "unknown callable handle_connection",
-            620,
+            628,
             19
           ]
         ]
@@ -5353,19 +5353,19 @@
         "diags": []
       },
       "std/net/lobby.mt": {
-        "digest": "4669fff49325cc5ca4900db2d214d5e30f527bae5e691d97d5cccc2eb7311c30",
+        "digest": "845da7a27e0ce0608e1d90722491e530f1a93b798ae1119caa7533d99054a433",
         "rc": 0,
         "diags": [
           [
             "prefer-try",
             "this Result match only propagates the failure branch; consider `expr?`",
-            108,
+            112,
             15
           ],
           [
             "prefer-try",
             "this Result match only propagates the failure branch; consider `expr?`",
-            158,
+            166,
             15
           ]
         ]
@@ -5496,7 +5496,7 @@
         "diags": []
       },
       "std/oauth2.mt": {
-        "digest": "52f67573c8a42730fa9145435d3c5bd0c60eea4786a3a8daa6373eb7f95c9ee2",
+        "digest": "349dd34030503a73b4bc7d11d875251a3c363eb3816c238f804f2ec8d523da2c",
         "rc": 0,
         "diags": []
       },

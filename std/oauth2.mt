@@ -363,6 +363,10 @@ extending Config:
         this.scopes.release()
 
 
+    public editable function drop() -> void:
+        this.release()
+
+
 extending Tokens:
     public editable function release() -> void:
         this.access_token.release()

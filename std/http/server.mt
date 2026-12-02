@@ -361,6 +361,10 @@ extending Request:
         this.headers.release()
 
 
+    public editable function drop() -> void:
+        this.release()
+
+
 extending HttpHeader:
     public editable function release() -> void:
         ownership.drop_fields(this)
@@ -374,6 +378,10 @@ extending Response:
     public editable function release() -> void:
         ownership.drop_fields(this)
         this.headers.release()
+
+
+    public editable function drop() -> void:
+        this.release()
 
 const DEFAULT_PORT: int = 8080
 const READ_BUFFER_SIZE: ptr_uint = 4096
