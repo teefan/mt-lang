@@ -8234,3 +8234,7 @@ LSP 38/38, `test/mt` 116/0.
 ### Session 311 — fs.Entries deep clone
 
 fs.Entries.clone() deep-copies entry names. `test/mt` 117/0, self-host 23/0.
+
+### Session 312 — fs.Entries drop hook
+
+fs.Entries implements drop on both platforms. `test/mt` 117/0.

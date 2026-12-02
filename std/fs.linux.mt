@@ -145,6 +145,10 @@ extending Entries:
         release_string_values(ref_of(this.values))
 
 
+    public editable function drop() -> void:
+        this.release()
+
+
 extending Metadata:
     public function is_file() -> bool:
         return this.kind == MetadataKind.file

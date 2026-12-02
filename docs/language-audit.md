@@ -1005,3 +1005,9 @@ entries through the vector instead of a manual loop. LSP 38/38, `test/mt`
 `fs.Entries` gains `clone()`, deep-copying its owned String names on both Linux
 and Windows. Added a temporary-directory test that releases the original before
 consulting the clone. `test/mt` 117/0, self-host 23/0, LSP/DAP green.
+
+### Session 312 — fs.Entries drop hook
+
+`fs.Entries` implements `drop()` on Linux and Windows, so an owning container
+releases entry names through the vector. Added a vector-held entries test.
+`test/mt` 117/0, self-host 23/0, LSP/DAP green.
