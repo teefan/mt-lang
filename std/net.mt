@@ -2660,6 +2660,10 @@ extending Error:
         ownership.drop_fields(this)
 
 
+    public editable function drop() -> void:
+        this.release()
+
+
 extending SocketAddress:
     public editable function release() -> void:
         heap.release(this.storage)
@@ -2731,6 +2735,10 @@ extending UdpDatagram:
     public editable function release() -> void:
         this.data.release()
         this.source.release()
+
+
+    public editable function drop() -> void:
+        this.release()
 
 
 extending TcpStream:

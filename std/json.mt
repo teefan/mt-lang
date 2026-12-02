@@ -436,6 +436,10 @@ extending Error:
         ownership.drop_fields(this)
 
 
+    public editable function drop() -> void:
+        this.release()
+
+
 extending Value:
     public function is_null() -> bool:
         return this.kind == ValueKind.null_

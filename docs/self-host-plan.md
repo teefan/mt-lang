@@ -8257,3 +8257,8 @@ Arena and Pool implement drop; vector ownership tests added. `test/mt` 117/0.
 ### Session 316 — stack and object-pool drop hooks
 
 Stack and Pool implement drop; vector tests added. `test/mt` 117/0.
+
+### Session 317 — datagram/token/error drop hooks
+
+Add drop hooks for UdpDatagram, OAuth Tokens/PkcePair and simple errors.
+`test/mt` 117/0, self-host 23/0.

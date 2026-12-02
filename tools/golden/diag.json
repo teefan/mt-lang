@@ -5070,7 +5070,7 @@
         "diags": []
       },
       "std/http.mt": {
-        "digest": "be9ca97651c42cfc614b9b199b3a4b3031b65563179e1ef6a188c61a2597e6e4",
+        "digest": "582bcca44ac7c0b97ca42949100c5d6b9dbd68b1d7d9f56f78c8c0e1b5ff4d20",
         "rc": 0,
         "diags": [
           [
@@ -5094,13 +5094,13 @@
           [
             "prefer-try",
             "this Result match only propagates the failure branch; consider `expr?`",
-            1194,
+            1198,
             11
           ],
           [
             "prefer-try",
             "this Result match only propagates the failure branch; consider `expr?`",
-            1202,
+            1206,
             19
           ]
         ]
@@ -5138,7 +5138,7 @@
         "diags": []
       },
       "std/json.mt": {
-        "digest": "7fcb87c0436420a20669f6a49751d963d449c9b6b5ba773838409e388329b98b",
+        "digest": "d64d9ecabffdd0582eb3d738bba91cd3842093973f705fb1da4d14b9b8c8f041",
         "rc": 0,
         "diags": [
           [
@@ -5289,7 +5289,7 @@
         "diags": []
       },
       "std/net.mt": {
-        "digest": "d0a32f6bff13f3edb75d516685177874c1d9885d08582089501f2581f3b1ed67",
+        "digest": "ca211389d7c020db3c462083a5f3c19a331cb8538ea52ecfa9255b3a7d5127d0",
         "rc": 0,
         "diags": [
           [
@@ -5496,7 +5496,7 @@
         "diags": []
       },
       "std/oauth2.mt": {
-        "digest": "e38ab49e03e0a5d9074a177adbb13213835b508504810e68f51393a311a23efb",
+        "digest": "52f67573c8a42730fa9145435d3c5bd0c60eea4786a3a8daa6373eb7f95c9ee2",
         "rc": 0,
         "diags": []
       },
@@ -5878,13 +5878,13 @@
         ]
       },
       "std/toml.mt": {
-        "digest": "9138aecfd2b7025b717ffc7656b1522fdd196a6591ffc5f908c0982abe8cdca3",
+        "digest": "5eb743b372f6f6144392c1d6ee35528f43984dce25d59285e19a81708ffd53dc",
         "rc": 0,
         "diags": [
           [
             "line-too-long",
             "line exceeds max length of 120 columns (123); wrap the expression",
-            960,
+            964,
             121
           ],
           [
@@ -5902,43 +5902,43 @@
           [
             "prefer-try",
             "this Result match only propagates the failure branch; consider `expr?`",
-            986,
+            990,
             23
           ],
           [
             "prefer-try",
             "this Result match only propagates the failure branch; consider `expr?`",
-            994,
+            998,
             23
           ],
           [
             "prefer-try",
             "this Result match only propagates the failure branch; consider `expr?`",
-            1002,
+            1006,
             23
           ],
           [
             "prefer-try",
             "this Result match only propagates the failure branch; consider `expr?`",
-            1010,
+            1014,
             23
           ],
           [
             "prefer-try",
             "this Result match only propagates the failure branch; consider `expr?`",
-            1018,
+            1022,
             23
           ],
           [
             "prefer-try",
             "this Result match only propagates the failure branch; consider `expr?`",
-            1086,
+            1090,
             11
           ],
           [
             "prefer-try",
             "this Result match only propagates the failure branch; consider `expr?`",
-            1124,
+            1128,
             11
           ]
         ]

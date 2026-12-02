@@ -382,6 +382,11 @@ extending Tokens:
                 pass
 
 
+
+    public editable function drop() -> void:
+        this.release()
+
+
 extending PkcePair:
     public editable function release() -> void:
         this.verifier.release()
@@ -391,3 +396,7 @@ extending PkcePair:
 extending Error:
     public editable function release() -> void:
         ownership.drop_fields(this)
+
+
+    public editable function drop() -> void:
+        this.release()

@@ -2404,8 +2404,8 @@
         "output": "clean <ROOT>/std/htn.mt\n"
       },
       "std/http.mt": {
-        "digest": "be9ca97651c42cfc614b9b199b3a4b3031b65563179e1ef6a188c61a2597e6e4",
-        "output": "<ROOT>/std/http.mt:269: prefer-try: this Result match only propagates the failure branch; consider `expr?`\n<ROOT>/std/http.mt:744: prefer-try: this Result match only propagates the failure branch; consider `expr?`\n<ROOT>/std/http.mt:982: prefer-try: this Result match only propagates the failure branch; consider `expr?`\n<ROOT>/std/http.mt:1202: prefer-try: this Result match only propagates the failure branch; consider `expr?`\n<ROOT>/std/http.mt:1194: prefer-try: this Result match only propagates the failure branch; consider `expr?`\nFound 5 warnings in 1 file.\n"
+        "digest": "582bcca44ac7c0b97ca42949100c5d6b9dbd68b1d7d9f56f78c8c0e1b5ff4d20",
+        "output": "<ROOT>/std/http.mt:269: prefer-try: this Result match only propagates the failure branch; consider `expr?`\n<ROOT>/std/http.mt:744: prefer-try: this Result match only propagates the failure branch; consider `expr?`\n<ROOT>/std/http.mt:982: prefer-try: this Result match only propagates the failure branch; consider `expr?`\n<ROOT>/std/http.mt:1206: prefer-try: this Result match only propagates the failure branch; consider `expr?`\n<ROOT>/std/http.mt:1198: prefer-try: this Result match only propagates the failure branch; consider `expr?`\nFound 5 warnings in 1 file.\n"
       },
       "std/http/server.mt": {
         "digest": "ba02f8a305d0b065bb2c1b575c0824626b75f4da832679e569319578e2642186",
@@ -2428,7 +2428,7 @@
         "output": "clean <ROOT>/std/jobs.mt\n"
       },
       "std/json.mt": {
-        "digest": "7fcb87c0436420a20669f6a49751d963d449c9b6b5ba773838409e388329b98b",
+        "digest": "d64d9ecabffdd0582eb3d738bba91cd3842093973f705fb1da4d14b9b8c8f041",
         "output": "<ROOT>/std/json.mt:138: prefer-let-else: nullable guard for 'source' can use let ... else\n<ROOT>/std/json.mt:146: prefer-let-else: nullable guard for 'source' can use let ... else\nFound 2 warnings in 1 file.\n"
       },
       "std/libc.mt": {
@@ -2508,7 +2508,7 @@
         "output": "clean <ROOT>/std/multiset.mt\n"
       },
       "std/net.mt": {
-        "digest": "d0a32f6bff13f3edb75d516685177874c1d9885d08582089501f2581f3b1ed67",
+        "digest": "ca211389d7c020db3c462083a5f3c19a331cb8538ea52ecfa9255b3a7d5127d0",
         "output": "<ROOT>/std/net.mt:1227: redundant-cast: implicit own->ptr coercion makes this cast redundant: ptr<-\n<ROOT>/std/net.mt:1261: redundant-cast: implicit own->ptr coercion makes this cast redundant: ptr<-\n<ROOT>/std/net.mt:1951: redundant-cast: implicit own->ptr coercion makes this cast redundant: ptr<-\n<ROOT>/std/net.mt:1973: redundant-cast: implicit own->ptr coercion makes this cast redundant: ptr<-\n<ROOT>/std/net.mt:2003: redundant-cast: implicit own->ptr coercion makes this cast redundant: ptr<-\n<ROOT>/std/net.mt:2289: prefer-try: this Result match only propagates the failure branch; consider `expr?`\nFound 6 warnings in 1 file.\n"
       },
       "std/net/channel.mt": {
@@ -2572,7 +2572,7 @@
         "output": "clean <ROOT>/std/noise.mt\n"
       },
       "std/oauth2.mt": {
-        "digest": "e38ab49e03e0a5d9074a177adbb13213835b508504810e68f51393a311a23efb",
+        "digest": "52f67573c8a42730fa9145435d3c5bd0c60eea4786a3a8daa6373eb7f95c9ee2",
         "output": "clean <ROOT>/std/oauth2.mt\n"
       },
       "std/option.mt": {
@@ -2792,8 +2792,8 @@
         "output": "<ROOT>/std/tls.mt:434: prefer-try: this Result match only propagates the failure branch; consider `expr?`\nFound 1 warning in 1 file.\n"
       },
       "std/toml.mt": {
-        "digest": "9138aecfd2b7025b717ffc7656b1522fdd196a6591ffc5f908c0982abe8cdca3",
-        "output": "<ROOT>/std/toml.mt:169: prefer-let-else: nullable guard for 'source' can use let ... else\n<ROOT>/std/toml.mt:177: prefer-let-else: nullable guard for 'source' can use let ... else\n<ROOT>/std/toml.mt:986: prefer-try: this Result match only propagates the failure branch; consider `expr?`\n<ROOT>/std/toml.mt:994: prefer-try: this Result match only propagates the failure branch; consider `expr?`\n<ROOT>/std/toml.mt:1002: prefer-try: this Result match only propagates the failure branch; consider `expr?`\n<ROOT>/std/toml.mt:1010: prefer-try: this Result match only propagates the failure branch; consider `expr?`\n<ROOT>/std/toml.mt:1018: prefer-try: this Result match only propagates the failure branch; consider `expr?`\n<ROOT>/std/toml.mt:1086: prefer-try: this Result match only propagates the failure branch; consider `expr?`\n<ROOT>/std/toml.mt:1124: prefer-try: this Result match only propagates the failure branch; consider `expr?`\n<ROOT>/std/toml.mt:960: line-too-long: line exceeds max length of 120 columns (123); wrap the expression\nFound 10 warnings in 1 file.\n"
+        "digest": "5eb743b372f6f6144392c1d6ee35528f43984dce25d59285e19a81708ffd53dc",
+        "output": "<ROOT>/std/toml.mt:169: prefer-let-else: nullable guard for 'source' can use let ... else\n<ROOT>/std/toml.mt:177: prefer-let-else: nullable guard for 'source' can use let ... else\n<ROOT>/std/toml.mt:990: prefer-try: this Result match only propagates the failure branch; consider `expr?`\n<ROOT>/std/toml.mt:998: prefer-try: this Result match only propagates the failure branch; consider `expr?`\n<ROOT>/std/toml.mt:1006: prefer-try: this Result match only propagates the failure branch; consider `expr?`\n<ROOT>/std/toml.mt:1014: prefer-try: this Result match only propagates the failure branch; consider `expr?`\n<ROOT>/std/toml.mt:1022: prefer-try: this Result match only propagates the failure branch; consider `expr?`\n<ROOT>/std/toml.mt:1090: prefer-try: this Result match only propagates the failure branch; consider `expr?`\n<ROOT>/std/toml.mt:1128: prefer-try: this Result match only propagates the failure branch; consider `expr?`\n<ROOT>/std/toml.mt:964: line-too-long: line exceeds max length of 120 columns (123); wrap the expression\nFound 10 warnings in 1 file.\n"
       },
       "std/tracy.mt": {
         "digest": "4def361b8691f8cfc46c7722c5b8f991a1ad5011cbe5819500ec568c0e4cf8c4",

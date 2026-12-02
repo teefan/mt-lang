@@ -1038,3 +1038,10 @@ Added vector-held arena/pool tests. `test/mt` 117/0, self-host 23/0.
 `mem.stack.Stack` and `std.pool.Pool` implement `drop()`, delegating to their
 release paths; container-owned wrappers release storage automatically. Added
 vector-held tests. `test/mt` 117/0, self-host 23/0, LSP/DAP green.
+
+### Session 317 — datagram/token/error drop hooks
+
+`UdpDatagram`, OAuth2 `Tokens` and `PkcePair`, and the JSON/TOML/net/http/
+OAuth error structs implement `drop()`, delegating to their release paths so
+owning containers can release them. `test/mt` 117/0, self-host 23/0, LSP/DAP
+green.

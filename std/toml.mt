@@ -239,6 +239,10 @@ extending ParseError:
         ownership.drop_fields(this)
 
 
+    public editable function drop() -> void:
+        this.release()
+
+
 extending Entry:
     public editable function release() -> void:
         ownership.drop_fields(this)

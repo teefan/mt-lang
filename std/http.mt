@@ -1095,6 +1095,10 @@ extending Error:
         ownership.drop_fields(this)
 
 
+    public editable function drop() -> void:
+        this.release()
+
+
 extending Header:
     public editable function release() -> void:
         this.name.release()
