@@ -993,3 +993,9 @@ per-entry String release in `cleanup_tmp_dirs` to avoid double-dropping now that
 `Bytes.clone()` returns an independently owned copy via `Bytes.copy`. Added a
 test that releases the source before reading the clone. `test/mt` 116/0,
 self-host 23/0, LSP 38/38.
+
+### Session 308 — document version entries
+
+`DocumentVersionEntry` implements drop(); the workspace releases version
+entries through the vector instead of a manual loop. LSP 38/38, `test/mt`
+116/0, self-host 23/0.

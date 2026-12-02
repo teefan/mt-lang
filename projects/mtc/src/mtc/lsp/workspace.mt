@@ -144,6 +144,11 @@ struct DocumentVersionEntry:
     version: ptr_int
 
 
+extending DocumentVersionEntry:
+    public editable function drop() -> void:
+        this.path.release()
+
+
 ## The per-document text cache entry.  An *open* document's `text` is a view
 ## into its `open_docs` buffer (nothing is copied; the entry is dropped on every
 ## open/change/close), while a *closed* document owns `source` and is
@@ -1270,12 +1275,6 @@ function release_dirty_paths(paths: ref[vec.Vec[string.String]]) -> void:
     paths.clear()
 
 function release_document_versions(versions: ref[vec.Vec[DocumentVersionEntry]]) -> void:
-    var i: ptr_uint = 0
-    while i < versions.len():
-        let entry = versions.get(i) else:
-            break
-        unsafe: read(entry).path.release()
-        i += 1
     versions.release()
 
 

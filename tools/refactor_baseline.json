@@ -1605,7 +1605,7 @@
     ]
   },
   "sizes": {
-    "total_code": 149535,
+    "total_code": 149532,
     "functions_over_limit": 45,
     "files_over_limit": 14,
     "files": {
@@ -2444,8 +2444,8 @@
         "max_function": 30
       },
       "projects/mtc/src/mtc/lsp/workspace.mt": {
-        "lines": 1613,
-        "code": 1173,
+        "lines": 1612,
+        "code": 1170,
         "max_line": 122,
         "max_function": 60
       },
