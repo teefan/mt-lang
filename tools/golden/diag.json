@@ -4272,7 +4272,7 @@
         "diags": []
       },
       "std/box.mt": {
-        "digest": "bad0c7e02cb7517cc4eef38b002223c5d0d23c7e4a0522c5c7338f744bd3b8f0",
+        "digest": "41093c5b0a969ca0493f25530e59a893766d773ab8977fcd0a2f84e55f5e2cd5",
         "rc": 0,
         "diags": []
       },
@@ -4943,13 +4943,13 @@
         "diags": []
       },
       "std/cookie.mt": {
-        "digest": "2bf1ef4a717b80ece4e689e83a0c5d60ffa3373f478b5a102513bb911b4e7b04",
+        "digest": "dcd2a96d2eaad401ee131bb32687d5e7130bac691e06f5d0cd5798959831a7cd",
         "rc": 0,
         "diags": [
           [
             "prefer-try",
             "this Option match only propagates the failure branch; consider `expr?`",
-            63,
+            64,
             11
           ]
         ]

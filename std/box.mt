@@ -73,3 +73,7 @@ extending Box[T]:
         drop_element(ptr[T]<-storage)
         heap.release(this.storage)
         this.storage = null
+
+
+    public editable function drop() -> void:
+        this.release()

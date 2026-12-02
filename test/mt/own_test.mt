@@ -5,6 +5,7 @@ import std.deque as deque
 import std.ring_buffer as ring
 import std.box as box_mod
 import std.ownership as ownership
+import std.string as string
 
 var drop_count: int = 0
 
@@ -660,3 +661,9 @@ function make_owned() -> own[int]:
 function test_vector_of_pointers_does_not_drop_pointees() -> void:
     var pointers = vec.Vec[ptr[PointerDrop]].create()
     pointers.release()
+
+@[test]
+function test_box_drop_through_vector() -> void:
+    var boxes = vec.Vec[box_mod.Box[string.String]].create()
+    boxes.push(box_mod.alloc[string.String](string.String.from_str("boxed")))
+    boxes.release()

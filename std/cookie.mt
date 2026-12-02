@@ -1,4 +1,5 @@
 import std.str as text
+import std.ownership as ownership
 import std.string as string
 import std.time as time
 
@@ -173,23 +174,8 @@ function parse_decimal(text_value: str) -> Option[ptr_uint]:
 
 extending Cookie:
     public editable function release() -> void:
-        this.name.release()
-        this.value.release()
+        ownership.drop_fields(this)
 
-        match this.domain:
-            Option.some as payload:
-                payload.value.release()
-            Option.none:
-                pass
 
-        match this.path:
-            Option.some as payload:
-                payload.value.release()
-            Option.none:
-                pass
-
-        match this.same_site:
-            Option.some as payload:
-                payload.value.release()
-            Option.none:
-                pass
+    public editable function drop() -> void:
+        this.release()

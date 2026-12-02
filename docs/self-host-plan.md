@@ -8282,3 +8282,8 @@ implement drop. `test/mt` 117/0, self-host 23/0.
 Option/Result implement drop; generic drop_element dispatch uses drop-only.
 OAuth Tokens uses drop_fields; pointer elements stay manual. `test/mt`
 117/0 (433 tests), self-host 23/0.
+
+### Session 322 — Box and Cookie recursive drops
+
+Box implements drop; Cookie uses drop_fields. `test/mt` 117/0 (434 tests),
+self-host 23/0.

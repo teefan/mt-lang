@@ -1071,3 +1071,9 @@ value drops (drop only; release remains the own[T] fallback). This fixes
 Vec[Option[String]]/Vec[Result[...]] leaks without auto-releasing nested
 containers or pointer elements. OAuth Tokens uses drop_fields. Valgrind
 reports no leaks. `test/mt` 117/0 (433 tests), self-host 23/0, LSP/DAP green.
+
+### Session 322 — Box and Cookie recursive drops
+
+Box[T] implements drop; Cookie uses drop_fields, so optional cookie strings
+release recursively. Added a Vec[Box[String]] regression test; valgrind
+reports no leaks. `test/mt` 117/0 (434 tests), self-host 23/0, LSP/DAP green.
