@@ -4137,7 +4137,7 @@
         ]
       },
       "std/asset_pack.mt": {
-        "digest": "c8e38e450631e8af1cd79630b65bd723e760c9e8d43e1ea0fb48dc6724c25312",
+        "digest": "a7c7e2b56c124a1a943409129bbca3322495a5106fc6b23b5d04d5300baa0f88",
         "rc": 0,
         "diags": [
           [
@@ -4272,7 +4272,7 @@
         "diags": []
       },
       "std/box.mt": {
-        "digest": "79c7273d4557d83f881413278513196b1b7df74b3ca7b82c93c34a543146ee4e",
+        "digest": "bad0c7e02cb7517cc4eef38b002223c5d0d23c7e4a0522c5c7338f744bd3b8f0",
         "rc": 0,
         "diags": []
       },
@@ -4287,7 +4287,7 @@
         "diags": []
       },
       "std/bytes.mt": {
-        "digest": "baf9fbcad5c5c7fd62c4128f6225617af605715faaa58f3478e4fc5c7d51cd42",
+        "digest": "aa8668f9eeac90a928b1f7223d2b53fe8440d50b4c3299b7f7c031211d7cc1da",
         "rc": 0,
         "diags": []
       },
@@ -4928,22 +4928,9 @@
         "diags": []
       },
       "std/cli.mt": {
-        "digest": "5ddcd107d60c9dd6727d1744417d3d0793a12cd45fff28dd2d3e6346eaeca446",
+        "digest": "91f895b6fdbad82c96745194cefdf2afec1e9444dc67b277912349ba8a074a75",
         "rc": 0,
-        "diags": [
-          [
-            "redundant-cast",
-            "cast to same type is redundant: ptr<-",
-            727,
-            22
-          ],
-          [
-            "redundant-cast",
-            "cast to same type is redundant: ptr<-",
-            740,
-            22
-          ]
-        ]
+        "diags": []
       },
       "std/cmd.mt": {
         "digest": "419a283b08f86306a2d7ed9fbb0ad180786deb5723476bb975e77b7c1301dbde",
@@ -4968,7 +4955,7 @@
         ]
       },
       "std/counter.mt": {
-        "digest": "3fc42d281d79fe2bf8749529e412914495e639ac777e215864ce856441342dd2",
+        "digest": "cb13d399b949f69aaa7e29beb0f76f1792143b5f78f82f75089ac7b32a0a06d3",
         "rc": 0,
         "diags": []
       },
@@ -4998,7 +4985,7 @@
         "diags": []
       },
       "std/deque.mt": {
-        "digest": "ad54942d7ca0a13b062f824ccf05292032d7ed2ed3c9ded13471f9a39fb1b22b",
+        "digest": "cd72d8ed5451c048783ab8a759930fe3440420a62f1d011a7b4d13b7efbf8c04",
         "rc": 0,
         "diags": []
       },
@@ -5033,12 +5020,12 @@
         "diags": []
       },
       "std/fs.linux.mt": {
-        "digest": "0ee0560ad1b97dbbc738c059c46ed43f0ea3b2b004e1265bba9f4d44a8fd98e9",
+        "digest": "90f5909a71d9fdb10bc4c16000095fd3879cca21c28102c2593ea61a0de1ea32",
         "rc": 0,
         "diags": []
       },
       "std/fs.windows.mt": {
-        "digest": "8e099b77e0137089c4b172823c279f82b9304c182daf047b9baa322c7db7cb73",
+        "digest": "81c905d8d7b88f3d9a316737aac296f151b8abd8877f91a3c214c7017521e71b",
         "rc": 1,
         "diags": []
       },
@@ -5083,7 +5070,7 @@
         "diags": []
       },
       "std/http.mt": {
-        "digest": "e5f2b5fa82b834b9ce403f5aa344d89813399fc7d2b9ca9821dc5519e6a0ead3",
+        "digest": "8de8b26b71d07f92cf611974810f511ebc7f42a0d52d7e299d067a62384b0dc7",
         "rc": 0,
         "diags": [
           [
@@ -5107,32 +5094,26 @@
           [
             "prefer-try",
             "this Result match only propagates the failure branch; consider `expr?`",
-            1209,
+            1195,
             11
           ],
           [
             "prefer-try",
             "this Result match only propagates the failure branch; consider `expr?`",
-            1217,
+            1203,
             19
           ]
         ]
       },
       "std/http/server.mt": {
-        "digest": "22d01e20fe01330756f31592fda5dc31e4125b2126dc537df0a7044a046fc0e1",
-        "rc": 0,
+        "digest": "9133692a01da8be2031b562aa877269e9a9674c5ca7a9d93120558d5df00467a",
+        "rc": 1,
         "diags": [
           [
-            "line-too-long",
-            "line exceeds max length of 120 columns (165)",
-            525,
-            121
-          ],
-          [
-            "line-too-long",
-            "line exceeds max length of 120 columns (171)",
-            542,
-            121
+            "sema/error",
+            "unknown callable handle_connection",
+            626,
+            19
           ]
         ]
       },
@@ -5157,9 +5138,22 @@
         "diags": []
       },
       "std/json.mt": {
-        "digest": "52fb4b5435bfcc33b34b8b4ab74e433b43cfe9407dc050cd71bc0f261c96939a",
+        "digest": "178a7de90ad272b68a908dfe31392eb6495b1dc42934225004f5df7a20e1aa0f",
         "rc": 0,
-        "diags": []
+        "diags": [
+          [
+            "prefer-let-else",
+            "nullable guard for 'source' can use let ... else",
+            137,
+            16
+          ],
+          [
+            "prefer-let-else",
+            "nullable guard for 'source' can use let ... else",
+            145,
+            16
+          ]
+        ]
       },
       "std/libc.mt": {
         "digest": "69e24037b6b033df7fd0354f3b838b9c72ff1ab4702fea6a3619d76db7e5e1d7",
@@ -5177,7 +5171,7 @@
         "diags": []
       },
       "std/linked_map.mt": {
-        "digest": "6756d3d3cbf57b2c78d0999bc32f31945e53a2f127aff57f9df483ba024acdc6",
+        "digest": "8bf552a6f1590cd4d5bb3d28628618b113e8414cd518fcf694fdd198a615a08b",
         "rc": 0,
         "diags": []
       },
@@ -5187,7 +5181,7 @@
         "diags": []
       },
       "std/linked_set.mt": {
-        "digest": "af37dcafe524cb323c1d8b86d80d362cfd2090478e23351414497eb3f2c6fd70",
+        "digest": "33fb9f58afd6b8d0e6661e315fb4804f6d6f375732834022ebd241970cf3f975",
         "rc": 0,
         "diags": []
       },
@@ -5197,12 +5191,12 @@
         "diags": []
       },
       "std/lru_cache.mt": {
-        "digest": "0a4a66f5fa09a4bb430170ebae21f7e558e8b1f786a737ff8e2daf1f2131c999",
+        "digest": "5f335283dd2043b5152e857800c7047ba6ba4899d377b1f1a538ec2d4cd19691",
         "rc": 0,
         "diags": []
       },
       "std/map.mt": {
-        "digest": "d15e9a7555b3170239b21f4a48aafdc5872a5127ce9456dbf0ce5e1aed049651",
+        "digest": "6c487970cde097eeac5bc3e83510079c9ac5d29fe87737ca7f4b87f32849d326",
         "rc": 0,
         "diags": []
       },
@@ -5290,48 +5284,48 @@
         "diags": []
       },
       "std/multiset.mt": {
-        "digest": "4b1f3bb0f9f0b9fd0231e5c13b42bdd94451fc32f6ca09f1f9da48bbc56dc7ee",
+        "digest": "5533cdc2f6bc04598b9cbf3e9ae761d402fa9f152f18d6dcff73e43a6044aa31",
         "rc": 0,
         "diags": []
       },
       "std/net.mt": {
-        "digest": "8a0ada3ac15b98675166f72031343693712e97cf3d34d9a0cbb24379171e735e",
+        "digest": "482e36c596fb84daa7d6170a916bd22a4a10f5b661cf7e246a307ddcb8bf48e1",
         "rc": 0,
         "diags": [
           [
             "prefer-try",
             "this Result match only propagates the failure branch; consider `expr?`",
-            2297,
+            2288,
             11
           ],
           [
             "redundant-cast",
             "implicit own->ptr coercion makes this cast redundant: ptr<-",
-            1235,
+            1226,
             34
           ],
           [
             "redundant-cast",
             "implicit own->ptr coercion makes this cast redundant: ptr<-",
-            1269,
+            1260,
             30
           ],
           [
             "redundant-cast",
             "implicit own->ptr coercion makes this cast redundant: ptr<-",
-            1959,
+            1950,
             34
           ],
           [
             "redundant-cast",
             "implicit own->ptr coercion makes this cast redundant: ptr<-",
-            1981,
+            1972,
             34
           ],
           [
             "redundant-cast",
             "implicit own->ptr coercion makes this cast redundant: ptr<-",
-            2011,
+            2002,
             34
           ]
         ]
@@ -5354,24 +5348,24 @@
         ]
       },
       "std/net/discovery.mt": {
-        "digest": "47a470e1766970ba5b07218ad2a55e687cb00739f7c806e5e3c859f7d5e3da10",
+        "digest": "2de2b8e0441ae3a908ded6c8edee26665d42a05ef20a059d2e6801f8f0008a63",
         "rc": 0,
         "diags": []
       },
       "std/net/lobby.mt": {
-        "digest": "ba2ae1ff704818282932e5858d37e41783ddff505ca0907d6a9ec733362f6b49",
+        "digest": "7811051c7c40a57aa0ae56b2d43685038a0f4f48ed022331f76aed4e0bce0034",
         "rc": 0,
         "diags": [
           [
             "prefer-try",
             "this Result match only propagates the failure branch; consider `expr?`",
-            103,
+            108,
             15
           ],
           [
             "prefer-try",
             "this Result match only propagates the failure branch; consider `expr?`",
-            154,
+            158,
             15
           ]
         ]
@@ -5441,7 +5435,7 @@
         ]
       },
       "std/net/punch.mt": {
-        "digest": "bd908132c4e4315ff13e2829d1c490ddc842cbdcc49fdf6123aa6cb7f2370d98",
+        "digest": "cbdac8b681da9372991c2937717fecf76aa2052a959808933233d05559bc33b3",
         "rc": 0,
         "diags": []
       },
@@ -5502,7 +5496,7 @@
         "diags": []
       },
       "std/oauth2.mt": {
-        "digest": "46fe498527fbc2546d0ae6018f7a040c93f4e46af56eda4f5b249c81b385ab16",
+        "digest": "19c51533f395dc8109b5dbf52208ec812350cd891958c77a5a8db0baea7ad6ad",
         "rc": 0,
         "diags": []
       },
@@ -5512,14 +5506,26 @@
         "diags": []
       },
       "std/ordered_map.mt": {
-        "digest": "e16f855d0bc704648a8def30062d28c354ed7a121424b6b38fe231249838a3b9",
+        "digest": "187028cc25ab9698b2885697af08550211f97cdfd2798846b49ca4ca00620ff2",
         "rc": 0,
         "diags": []
       },
       "std/ordered_set.mt": {
-        "digest": "87f950dc99817bb624278daba390655e5830640e03387c68c12f0c29732d3c6f",
+        "digest": "8b62d65841c58aeb28f4858996a201a3e312810c0fc5e0aa2ce726198ebc3d02",
         "rc": 0,
         "diags": []
+      },
+      "std/ownership.mt": {
+        "digest": "503da7feb5e88c7488003d2309f24c0fc5fc818da17793eebdbee6d5ddd471e5",
+        "rc": 0,
+        "diags": [
+          [
+            "unused-import",
+            "unused import 'heap'",
+            3,
+            24
+          ]
+        ]
       },
       "std/parse.mt": {
         "digest": "eadc6563d4fab039d338a184863dddb4a4b8092f75f519c61b48c9b2229b0363",
@@ -5668,7 +5674,7 @@
         ]
       },
       "std/ring_buffer.mt": {
-        "digest": "7e2eec066f7fd2f41db870e838540a6b07f0cd5cb242f21b05cd816f908c853f",
+        "digest": "e2dd9de412e58f00b2407a3b72b2694814026ae4a80ccac34b69d9bf2aabf23a",
         "rc": 0,
         "diags": []
       },
@@ -5703,7 +5709,7 @@
         "diags": []
       },
       "std/set.mt": {
-        "digest": "9ca7ed685241f680499ac0512bb6a310f44b5665f5449af6df5d1548df0eadb0",
+        "digest": "792486574aee5c32901832a514b89873b633efb31ad1d4742c2ddfbf44198026",
         "rc": 0,
         "diags": []
       },
@@ -5788,7 +5794,7 @@
         "diags": []
       },
       "std/string.mt": {
-        "digest": "48757187dc9d700bd97db3af310c1f8c80a0856eadd65777ea00710abbdd65dc",
+        "digest": "0e5d181ba8e20ce0f810b993fc120751e69d1f53565807cc56fbdb5e38e0c155",
         "rc": 0,
         "diags": []
       },
@@ -5798,7 +5804,7 @@
         "diags": []
       },
       "std/tar.mt": {
-        "digest": "9de360369c330867681e1a4bfa645611a7e7a74542202b8899c28cecfe7c06ba",
+        "digest": "9411d10155a268843a43620ccd772f8f3e8c1e992a5c8126b8948fac3bbb3c9d",
         "rc": 0,
         "diags": []
       },
@@ -5872,55 +5878,67 @@
         ]
       },
       "std/toml.mt": {
-        "digest": "47c1379cade7bb41ce472fe8abdf382a0099b45b88f1c9839da19d6172a9e7ff",
+        "digest": "5d13cf39c83e0124d6aadf899adabf287f7cb0e71a9258aae9b47c724ee40cfe",
         "rc": 0,
         "diags": [
           [
             "line-too-long",
             "line exceeds max length of 120 columns (123); wrap the expression",
-            867,
+            960,
             121
           ],
           [
+            "prefer-let-else",
+            "nullable guard for 'source' can use let ... else",
+            168,
+            16
+          ],
+          [
+            "prefer-let-else",
+            "nullable guard for 'source' can use let ... else",
+            176,
+            16
+          ],
+          [
             "prefer-try",
             "this Result match only propagates the failure branch; consider `expr?`",
-            893,
+            986,
             23
           ],
           [
             "prefer-try",
             "this Result match only propagates the failure branch; consider `expr?`",
-            901,
+            994,
             23
           ],
           [
             "prefer-try",
             "this Result match only propagates the failure branch; consider `expr?`",
-            909,
+            1002,
             23
           ],
           [
             "prefer-try",
             "this Result match only propagates the failure branch; consider `expr?`",
-            917,
+            1010,
             23
           ],
           [
             "prefer-try",
             "this Result match only propagates the failure branch; consider `expr?`",
-            925,
+            1018,
             23
           ],
           [
             "prefer-try",
             "this Result match only propagates the failure branch; consider `expr?`",
-            993,
+            1086,
             11
           ],
           [
             "prefer-try",
             "this Result match only propagates the failure branch; consider `expr?`",
-            1031,
+            1124,
             11
           ]
         ]
@@ -5941,7 +5959,7 @@
         "diags": []
       },
       "std/url.mt": {
-        "digest": "de35aa60152a90b2fca56e2759f1773ede5ee2024dc2d24dd68bd2f2274fc49d",
+        "digest": "9e6508764373fb869475bb51e1f364a46f204121c1857610eeadd326308feb9b",
         "rc": 0,
         "diags": []
       },
@@ -5951,7 +5969,7 @@
         "diags": []
       },
       "std/vec.mt": {
-        "digest": "5c349ba1f3b959a5a5c36cd2ab5324cf3a3fccc05169c86187f5e0622cde1d62",
+        "digest": "a46e94eb561d58018e81e077aab2b6a58ec3afe474fe37aa9680301e9a7ee4cd",
         "rc": 0,
         "diags": []
       },
