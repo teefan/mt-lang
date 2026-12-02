@@ -2624,7 +2624,7 @@
         "output": "clean <ROOT>/std/queue.mt\n"
       },
       "std/random.mt": {
-        "digest": "d3a59087b4141a2aaf1cfa465d68c861adf4e4ba24828c7628e4807c76179205",
+        "digest": "d8173512544b62826f9a8da1fa13f896eec1a52a2d24a32f38ea5c6c679eafd4",
         "output": "clean <ROOT>/std/random.mt\n"
       },
       "std/raygui.mt": {

@@ -1108,3 +1108,12 @@ Deque.shrink_to_fit (old backing storage). Cleaned test-owned allocations in
 map/heap/region/vector/binary tests. ASAN is clean for vec, deque, ring,
 queue, stack, priority queue, binary heap, map/set families, string/bytes,
 binary, heap and region suites. `test/mt` 117/0 (435 tests), self-host 23/0.
+
+### Session 327 — full ASAN audit and random UB
+
+Full `mtc test test/mt --sanitize` found a real shift-by-32 UB in
+Rng.next_uint; the rotation count now masks the complement. Cleaned
+fs temporary-root and serialize failure-payload test leaks. ASAN is clean
+for container, map/set, string/bytes, heap/region, fs, URI, serialize,
+async/sync, and runtime suites; format-buffer leaks remain.
+`test/mt` 117/0 (435 tests), self-host 23/0.

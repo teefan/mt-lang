@@ -8309,3 +8309,9 @@ suites. `test/mt` 117/0 (435 tests), self-host 23/0.
 Vec.append_span and Deque.shrink_to_fit no longer leak; affected tests
 release their temporary allocations. ASAN clean across container/string/
 heap suites. `test/mt` 117/0 (435 tests), self-host 23/0.
+
+### Session 327 — full ASAN audit and random UB
+
+Fixed Rng.next_uint shift-by-32 UB; cleaned fs/serialize test leaks.
+ASAN clean across container/fs/serialize/async/runtime suites; format
+buffers remain a known leak. `test/mt` 117/0 (435 tests), self-host 23/0.

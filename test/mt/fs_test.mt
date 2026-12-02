@@ -9,6 +9,7 @@ function test_fs_entries_clone_is_independent() -> void:
     var root = fs.create_temporary_directory_in_system_temp("mtc_fsclone_") else:
         expect(false, "temporary directory")
     defer: fs.remove_tree(root.as_str())
+    defer: root.release()
     var file_path = path_ops.join(root.as_str(), "entry.txt")
     defer: file_path.release()
     match fs.write_text(file_path.as_str(), "data"):
@@ -36,6 +37,7 @@ function test_fs_entries_drop_through_vector() -> void:
     var root = fs.create_temporary_directory_in_system_temp("mtc_fsdrop_") else:
         expect(false, "temporary directory")
     defer: fs.remove_tree(root.as_str())
+    defer: root.release()
     var file_path = path_ops.join(root.as_str(), "drop.txt")
     defer: file_path.release()
     match fs.write_text(file_path.as_str(), "data"):
