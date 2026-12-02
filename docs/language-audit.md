@@ -1032,3 +1032,9 @@ self-host 23/0, LSP/DAP green.
 `mem.arena.Arena` and `mem.pool.Pool` implement `drop()`, delegating to their
 release paths, so owning containers release allocators through the container.
 Added vector-held arena/pool tests. `test/mt` 117/0, self-host 23/0.
+
+### Session 316 — stack and object-pool drop hooks
+
+`mem.stack.Stack` and `std.pool.Pool` implement `drop()`, delegating to their
+release paths; container-owned wrappers release storage automatically. Added
+vector-held tests. `test/mt` 117/0, self-host 23/0, LSP/DAP green.

@@ -2492,7 +2492,7 @@
         "output": "clean <ROOT>/std/mem/ptr.mt\n"
       },
       "std/mem/stack.mt": {
-        "digest": "6211e83e4ce12e688da57842162b8068684a44d6edc87ac649bab47cb5d054d5",
+        "digest": "7ff941a12d6a6c355c0fe94e7afc53d4ca20a93b71f6a071191c7aef3d4178b8",
         "output": "clean <ROOT>/std/mem/stack.mt\n"
       },
       "std/mem/tracking.mt": {
@@ -2608,7 +2608,7 @@
         "output": "clean <ROOT>/std/pcre2/runtime.mt\n"
       },
       "std/pool.mt": {
-        "digest": "7915929c740a0608f79c483f52846fef34e0e6709c0a5a2389cec37ecfe4e16e",
+        "digest": "3be8483511429318af4348e3889390b26b542f5758e713a8fcf0cfe8c062ce47",
         "output": "clean <ROOT>/std/pool.mt\n"
       },
       "std/priority_queue.mt": {

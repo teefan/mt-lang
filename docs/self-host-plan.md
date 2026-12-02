@@ -8253,3 +8253,7 @@ Multi-field std structs use drop_fields; container fields remain explicit.
 ### Session 315 — arena and pool drop hooks
 
 Arena and Pool implement drop; vector ownership tests added. `test/mt` 117/0.
+
+### Session 316 — stack and object-pool drop hooks
+
+Stack and Pool implement drop; vector tests added. `test/mt` 117/0.

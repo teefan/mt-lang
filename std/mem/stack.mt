@@ -45,3 +45,7 @@ extending Stack:
 
     public editable function release() -> void:
         this.arena.release()
+
+
+    public editable function drop() -> void:
+        this.release()

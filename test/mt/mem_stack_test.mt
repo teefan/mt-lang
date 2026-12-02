@@ -2,6 +2,7 @@
 # test/std/std_mem_stack_test.rb, run by `mtc test`).
 
 import std.mem.stack as stack
+import std.vec as vec
 
 struct Pair:
     left: int
@@ -63,3 +64,9 @@ function test_mem_stack_aligned_allocation() -> void:
 
     let exhausted = temp.alloc[Mat4](1)
     expect(exhausted == null, "exhausted alloc is null")
+
+@[test]
+function test_stack_drop_through_vector() -> void:
+    var stacks = vec.Vec[stack.Stack].create()
+    stacks.push(stack.create(16))
+    stacks.release()

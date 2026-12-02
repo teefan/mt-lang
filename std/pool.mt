@@ -80,3 +80,7 @@ extending Pool[T]:
     public editable function release() -> void:
         this.free_stack.release()
         heap.release(this.objects)
+
+
+    public editable function drop() -> void:
+        this.release()

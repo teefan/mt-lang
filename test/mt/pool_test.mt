@@ -2,6 +2,7 @@
 ## Run via `mtc test test/mt/`.
 
 import std.pool as pool
+import std.vec as vec
 
 
 struct TestItem:
@@ -128,3 +129,8 @@ function test_pool_count() -> void:
     let _b = p.acquire()
     expect(p.count() == 2, "count after 2 acquires")
 
+@[test]
+function test_object_pool_drop_through_vector() -> void:
+    var pools = vec.Vec[pool.Pool[TestItem]].create()
+    pools.push(pool.Pool[TestItem].create(2))
+    pools.release()
