@@ -113,6 +113,19 @@ extending Entries:
             return Option[str].some(value= read(value_ptr).as_str())
 
 
+    ## Independent deep copy of the entry names; the caller releases it.
+    public function clone() -> Entries:
+        var cloned = vec.Vec[string.String].create()
+        var index: ptr_uint = 0
+        while index < this.values.len():
+            let value_ptr = this.values.get(index) else:
+                break
+            unsafe:
+                cloned.push(string.String.from_str(read(value_ptr).as_str()))
+            index += 1
+        return Entries(values = cloned)
+
+
     public function contains(name: str) -> bool:
         var index: ptr_uint = 0
         while index < this.values.len():

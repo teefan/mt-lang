@@ -999,3 +999,9 @@ self-host 23/0, LSP 38/38.
 `DocumentVersionEntry` implements drop(); the workspace releases version
 entries through the vector instead of a manual loop. LSP 38/38, `test/mt`
 116/0, self-host 23/0.
+
+### Session 311 — fs.Entries deep clone
+
+`fs.Entries` gains `clone()`, deep-copying its owned String names on both Linux
+and Windows. Added a temporary-directory test that releases the original before
+consulting the clone. `test/mt` 117/0, self-host 23/0, LSP/DAP green.
