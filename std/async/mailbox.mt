@@ -189,3 +189,8 @@ extending Mailbox[T]:
         mutex.lock()
         defer: mutex.unlock()
         return unsafe: read(state).queue.is_empty()
+
+
+extending Error:
+    public editable function drop() -> void:
+        this.release()

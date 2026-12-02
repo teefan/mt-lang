@@ -689,3 +689,13 @@ public function extract_gzip(archive: span[ubyte], destination_root: str) -> Res
     var decoded = (try gzip.decompress_bytes(archive).map_error(take_gzip_error))
     defer: decoded.release()
     return extract(decoded.as_span(), destination_root)
+
+
+extending Error:
+    public editable function drop() -> void:
+        this.release()
+
+
+extending ParsedEntry:
+    public editable function drop() -> void:
+        this.release()

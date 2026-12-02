@@ -309,3 +309,13 @@ extending Reader:
 
     public function has_more() -> bool:
         return this.position < this.data.len
+
+
+extending Error:
+    public editable function drop() -> void:
+        this.release()
+
+
+extending Writer:
+    public editable function drop() -> void:
+        this.release()

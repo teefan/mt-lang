@@ -120,3 +120,13 @@ public async function detect_default(
                     defer: alternate.release()
 
                     return await detect(socket, primary, alternate)
+
+
+extending Error:
+    public editable function drop() -> void:
+        this.release()
+
+
+extending NatResult:
+    public editable function drop() -> void:
+        this.release()

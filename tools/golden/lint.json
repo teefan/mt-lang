@@ -2056,7 +2056,7 @@
         "output": "clean <ROOT>/std/async/libuv_runtime.mt\n"
       },
       "std/async/mailbox.mt": {
-        "digest": "70d7e1f721307a2dfbc6bcf249da6dc1438ec16e502fe573153adf8402e180fe",
+        "digest": "42d4167dd6d6d882d6b098a630f64c24bed952ffe86539f096d5239c39c4999c",
         "output": "clean <ROOT>/std/async/mailbox.mt\n"
       },
       "std/async/runtime.mt": {
@@ -2064,7 +2064,7 @@
         "output": "clean <ROOT>/std/async/runtime.mt\n"
       },
       "std/base64.mt": {
-        "digest": "fd88cc3f166905e4ed2c0d2c051f4f567485b9d5c35718643ac2013b6a445913",
+        "digest": "155b728db7b3d046715964709ae6a73dc96139652e4109de8b2b198ead350668",
         "output": "clean <ROOT>/std/base64.mt\n"
       },
       "std/behavior_tree.mt": {
@@ -2072,7 +2072,7 @@
         "output": "clean <ROOT>/std/behavior_tree.mt\n"
       },
       "std/binary.mt": {
-        "digest": "be573623e381b8d97f5b2589fa7db4d330b5b015c2061d1a057f3315ba9f7896",
+        "digest": "c7200b71d110d9b3b58e4fbe1f9901a28709cf8e2141b412dc99381cc423db60",
         "output": "<ROOT>/std/binary.mt:279: redundant-cast: parentheses around cast expression are redundant: ptr_uint<-\nFound 1 warning in 1 file.\n"
       },
       "std/binary_heap.mt": {
@@ -2296,7 +2296,7 @@
         "output": "clean <ROOT>/std/cjson.mt\n"
       },
       "std/cli.mt": {
-        "digest": "91f895b6fdbad82c96745194cefdf2afec1e9444dc67b277912349ba8a074a75",
+        "digest": "8d5f72399fbd1b9c55abe053ca3002ac8944df971ef173ba596c5c73cdd8aaf1",
         "output": "clean <ROOT>/std/cli.mt\n"
       },
       "std/cmd.mt": {
@@ -2316,7 +2316,7 @@
         "output": "clean <ROOT>/std/counter.mt\n"
       },
       "std/crypto.mt": {
-        "digest": "382d67282f8aebb1e0d3502a9967ecd1b309c329afefdd96e0c1e694ec28f76e",
+        "digest": "a62ce9e2c054b46c450bdde5eff3c89bac5561d70f8c3e89b42b473c4b1b8f89",
         "output": "clean <ROOT>/std/crypto.mt\n"
       },
       "std/cstring.mt": {
@@ -2392,7 +2392,7 @@
         "output": "clean <ROOT>/std/graph.mt\n"
       },
       "std/gzip.mt": {
-        "digest": "dc1877798aa5f452b226fbaea5878cf2b24c0f49bab9fc13b669e02c229d1a67",
+        "digest": "c29564dc249d8d211b93cdcd4825836d6b08fcfe356fcced3db40077b55ac026",
         "output": "clean <ROOT>/std/gzip.mt\n"
       },
       "std/hash.mt": {
@@ -2404,7 +2404,7 @@
         "output": "clean <ROOT>/std/htn.mt\n"
       },
       "std/http.mt": {
-        "digest": "dfc7e3677aff105413e4da7d66b64dfe29d75e81326fa6fd5030d8cec3b20925",
+        "digest": "abd2d98114e442604f51257918e7bc3d6b2b47ea61cb19f2d146497e94b2d590",
         "output": "<ROOT>/std/http.mt:269: prefer-try: this Result match only propagates the failure branch; consider `expr?`\n<ROOT>/std/http.mt:744: prefer-try: this Result match only propagates the failure branch; consider `expr?`\n<ROOT>/std/http.mt:982: prefer-try: this Result match only propagates the failure branch; consider `expr?`\n<ROOT>/std/http.mt:1210: prefer-try: this Result match only propagates the failure branch; consider `expr?`\n<ROOT>/std/http.mt:1202: prefer-try: this Result match only propagates the failure branch; consider `expr?`\nFound 5 warnings in 1 file.\n"
       },
       "std/http/server.mt": {
@@ -2424,7 +2424,7 @@
         "output": "clean <ROOT>/std/iter.mt\n"
       },
       "std/jobs.mt": {
-        "digest": "150d25d1c14a2a82c579362b1ae1b0dec3934b921421f46e7c90e72911def0f3",
+        "digest": "c1ff5baf10e63d596dc6f924b3ea2a86f95d32a3ac70266256b2423602fa784a",
         "output": "clean <ROOT>/std/jobs.mt\n"
       },
       "std/json.mt": {
@@ -2516,7 +2516,7 @@
         "output": "clean <ROOT>/std/net/channel.mt\n"
       },
       "std/net/clock.mt": {
-        "digest": "ef182a65af45f5c9bcf77f9bd12ffeddb0fff3f1836783577fb19d05ba8cf61f",
+        "digest": "a709011c8314d348e2bc350da2e695d23fb9b20afbec78ce234f2b53a237a05e",
         "output": "<ROOT>/std/net/clock.mt:94: line-too-long: line exceeds max length of 120 columns (125); wrap the expression\nFound 1 warning in 1 file.\n"
       },
       "std/net/discovery.mt": {
@@ -2536,7 +2536,7 @@
         "output": "<ROOT>/std/net/mux.mt:101: prefer-try: this Result match only propagates the failure branch; consider `expr?`\n<ROOT>/std/net/mux.mt:: prefer-try: this Result match only propagates the failure branch; consider `expr?`\n<ROOT>/std/net/mux.mt:144: prefer-try: this Result match only propagates the failure branch; consider `expr?`\n<ROOT>/std/net/mux.mt:: prefer-try: this Result match only propagates the failure branch; consider `expr?`\n<ROOT>/std/net/mux.mt:201: prefer-try: this Result match only propagates the failure branch; consider `expr?`\n<ROOT>/std/net/mux.mt:222: prefer-try: this Result match only propagates the failure branch; consider `expr?`\n<ROOT>/std/net/mux.mt:: prefer-try: this Result match only propagates the failure branch; consider `expr?`\n<ROOT>/std/net/mux.mt:285: prefer-try: this Result match only propagates the failure branch; consider `expr?`\n<ROOT>/std/net/mux.mt:306: prefer-try: this Result match only propagates the failure branch; consider `expr?`\n<ROOT>/std/net/mux.mt:: prefer-try: this Result match only propagates the failure branch; consider `expr?`\nFound 10 warnings in 1 file.\n"
       },
       "std/net/nat.mt": {
-        "digest": "2f8fff9cddd14f2e378e82cb6abc4d211978a78694ac6a0a43e857806592399e",
+        "digest": "30c83698446e908366b3ac2e858ea7e095f044e2eb3435b68448535a6fd81fa0",
         "output": "clean <ROOT>/std/net/nat.mt\n"
       },
       "std/net/packet.mt": {
@@ -2556,7 +2556,7 @@
         "output": "<ROOT>/std/net/session.mt:: prefer-try: this Result match only propagates the failure branch; consider `expr?`\n<ROOT>/std/net/session.mt:739: prefer-try: this Result match only propagates the failure branch; consider `expr?`\n<ROOT>/std/net/session.mt:764: prefer-try: this Result match only propagates the failure branch; consider `expr?`\n<ROOT>/std/net/session.mt:785: prefer-try: this Result match only propagates the failure branch; consider `expr?`\nFound 4 warnings in 1 file.\n"
       },
       "std/net/stun.mt": {
-        "digest": "1fc5457689f536f305510678fb124cb9fefea252c02eb28995541bcdd5962add",
+        "digest": "551b96a1f90ad32c53f9191af01384a6fb8f631b617563e00e37516991975910",
         "output": "clean <ROOT>/std/net/stun.mt\n"
       },
       "std/net/sync.mt": {
@@ -2564,7 +2564,7 @@
         "output": "clean <ROOT>/std/net/sync.mt\n"
       },
       "std/net/turn.mt": {
-        "digest": "a3ff82e381717bfd02762578c6bec8f14425745cf606ac09a3ca7bbe1c6b7470",
+        "digest": "48301b2eed652a4a42edfc9be4e7557f4e2e5f021c316b19137726079c245c2b",
         "output": "<ROOT>/std/net/turn.mt:419: prefer-try: this Result match only propagates the failure branch; consider `expr?`\nFound 1 warning in 1 file.\n"
       },
       "std/noise.mt": {
@@ -2616,7 +2616,7 @@
         "output": "clean <ROOT>/std/priority_queue.mt\n"
       },
       "std/process.mt": {
-        "digest": "754ece0c4497627caa03eee745ce417a26cefad81498650d85b305f5f1f872b8",
+        "digest": "a4ecfe3fe1d5cab6056292d1b6c17b73612ae9f98e0e39b0d049581a3ccd0bf1",
         "output": "<ROOT>/std/process.mt:431: prefer-try: this Result match only propagates the failure branch; consider `expr?`\n<ROOT>/std/process.mt:472: prefer-try: this Result match only propagates the failure branch; consider `expr?`\n<ROOT>/std/process.mt:506: prefer-try: this Result match only propagates the failure branch; consider `expr?`\n<ROOT>/std/process.mt:541: prefer-try: this Result match only propagates the failure branch; consider `expr?`\n<ROOT>/std/process.mt:: prefer-try: this Result match only propagates the failure branch; consider `expr?`\n<ROOT>/std/process.mt:: prefer-try: this Result match only propagates the failure branch; consider `expr?`\n<ROOT>/std/process.mt:: prefer-try: this Result match only propagates the failure branch; consider `expr?`\n<ROOT>/std/process.mt:653: prefer-try: this Result match only propagates the failure branch; consider `expr?`\n<ROOT>/std/process.mt:670: prefer-try: this Result match only propagates the failure branch; consider `expr?`\n<ROOT>/std/process.mt:: prefer-try: this Result match only propagates the failure branch; consider `expr?`\n<ROOT>/std/process.mt:726: prefer-try: this Result match only propagates the failure branch; consider `expr?`\n<ROOT>/std/process.mt:743: prefer-try: this Result match only propagates the failure branch; consider `expr?`\nFound 12 warnings in 1 file.\n"
       },
       "std/queue.mt": {
@@ -2768,7 +2768,7 @@
         "output": "clean <ROOT>/std/sync.mt\n"
       },
       "std/tar.mt": {
-        "digest": "9411d10155a268843a43620ccd772f8f3e8c1e992a5c8126b8948fac3bbb3c9d",
+        "digest": "75b62caa2c031a224ac8d7e658f0293fcb8a2a50eac249ffe95c4ebc30c09957",
         "output": "<ROOT>/std/tar.mt:: prefer-try: this Result match only propagates the failure branch; consider `expr?`\n<ROOT>/std/tar.mt:: prefer-try: this Result match only propagates the failure branch; consider `expr?`\n<ROOT>/std/tar.mt:: prefer-try: this Result match only propagates the failure branch; consider `expr?`\n<ROOT>/std/tar.mt:: prefer-try: this Result match only propagates the failure branch; consider `expr?`\nFound 4 warnings in 1 file.\n"
       },
       "std/terminal.mt": {

@@ -235,3 +235,8 @@ extending TickClock:
     public function tick_ready() -> bool:
         let elapsed = this.elapsed_ticks()
         return elapsed > this.tick
+
+
+extending Error:
+    public editable function drop() -> void:
+        this.release()

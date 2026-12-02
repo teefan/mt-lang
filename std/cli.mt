@@ -728,3 +728,8 @@ extending Match:
 extending Error:
     public editable function release() -> void:
         this.message.release()
+
+
+extending Error:
+    public editable function drop() -> void:
+        this.release()

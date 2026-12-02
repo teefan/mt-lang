@@ -250,3 +250,13 @@ public async function resolve(
             var local_addr = la.value
             defer: local_addr.release()
             return await resolve_public_address_on(aio.current_runtime(), local_addr, stun_server)
+
+
+extending Error:
+    public editable function drop() -> void:
+        this.release()
+
+
+extending StunResult:
+    public editable function drop() -> void:
+        this.release()

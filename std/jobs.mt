@@ -285,3 +285,8 @@ extending Pool:
 
     public function is_idle() -> bool:
         return this.active_jobs() == 0
+
+
+extending Error:
+    public editable function drop() -> void:
+        this.release()

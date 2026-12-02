@@ -1215,3 +1215,13 @@ public async function request(
                     defer: request_bytes.release()
 
                     return await request_with_transport(parsed, request_bytes.as_span())
+
+
+extending ParsedUrl:
+    public editable function drop() -> void:
+        this.release()
+
+
+extending ResponseHead:
+    public editable function drop() -> void:
+        this.release()

@@ -1077,3 +1077,11 @@ reports no leaks. `test/mt` 117/0 (433 tests), self-host 23/0, LSP/DAP green.
 Box[T] implements drop; Cookie uses drop_fields, so optional cookie strings
 release recursively. Added a Vec[Box[String]] regression test; valgrind
 reports no leaks. `test/mt` 117/0 (434 tests), self-host 23/0, LSP/DAP green.
+
+### Session 323 — leaf value drop hooks
+
+Added drop delegates for remaining leaf-owned values and errors: binary
+Writer/Error, process CaptureResult, tar ParsedEntry/Error, HTTP parsed
+URL/response head, and the base64/crypto/gzip/jobs/cli/mailbox/net/TLS
+error types. Containers keep explicit teardown. `test/mt` 117/0 (434 tests),
+self-host 23/0, LSP/DAP green.

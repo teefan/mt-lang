@@ -8287,3 +8287,8 @@ OAuth Tokens uses drop_fields; pointer elements stay manual. `test/mt`
 
 Box implements drop; Cookie uses drop_fields. `test/mt` 117/0 (434 tests),
 self-host 23/0.
+
+### Session 323 — leaf value drop hooks
+
+Leaf values and errors implement drop; containers remain explicit.
+`test/mt` 117/0 (434 tests), self-host 23/0.

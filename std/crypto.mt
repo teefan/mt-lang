@@ -69,3 +69,8 @@ function hex_digit(value: ubyte) -> ubyte:
 extending Error:
     public editable function release() -> void:
         this.message.release()
+
+
+extending Error:
+    public editable function drop() -> void:
+        this.release()

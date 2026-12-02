@@ -846,3 +846,8 @@ public function spawn_detached_with_env(
     env: span[EnvironmentEntry]
 ) -> Result[int, ProcessError]:
     return spawn_detached_internal(command, cwd, env)
+
+
+extending CaptureResult:
+    public editable function drop() -> void:
+        this.release()

@@ -461,3 +461,18 @@ public async function recv_data(
     return Result[TurnDatagram, Error].failure(
         error = turn_error(err_timeout, "recv from relay timed out")
     )
+
+
+extending Error:
+    public editable function drop() -> void:
+        this.release()
+
+
+extending TurnAllocation:
+    public editable function drop() -> void:
+        this.release()
+
+
+extending TurnDatagram:
+    public editable function drop() -> void:
+        this.release()

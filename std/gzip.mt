@@ -75,3 +75,8 @@ public function decompress_bytes(data: span[ubyte]) -> Result[bytes.Bytes, Error
         return Result[bytes.Bytes, Error].failure(error= take_error(raw_error, "gzip decompress failed"))
 
     return Result[bytes.Bytes, Error].success(value= take_owned_bytes(raw_bytes.data, raw_bytes.len))
+
+
+extending Error:
+    public editable function drop() -> void:
+        this.release()
