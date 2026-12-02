@@ -1,4 +1,5 @@
 import std.async as aio
+import std.ownership as ownership
 import std.binary as bin
 import std.bytes as bytes
 import std.net as net
@@ -23,8 +24,7 @@ public struct ServerInfo:
 
 extending ServerInfo:
     public editable function release() -> void:
-        this.address.release()
-        this.game_name.release()
+        ownership.drop_fields(this)
 
 
     public editable function drop() -> void:

@@ -1,4 +1,5 @@
 import std.base64 as base64
+import std.ownership as ownership
 import std.bytes as bytes
 import std.crypto as crypto
 import std.http as http
@@ -394,4 +395,4 @@ extending PkcePair:
 
 extending Error:
     public editable function release() -> void:
-        this.message.release()
+        ownership.drop_fields(this)

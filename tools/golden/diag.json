@@ -5070,37 +5070,37 @@
         "diags": []
       },
       "std/http.mt": {
-        "digest": "8de8b26b71d07f92cf611974810f511ebc7f42a0d52d7e299d067a62384b0dc7",
+        "digest": "2bfebb9cd1c756e77b4b98a32c8dea34d56a5f49337cfcf7982ad41451f32bda",
         "rc": 0,
         "diags": [
           [
             "prefer-try",
             "this Result match only propagates the failure branch; consider `expr?`",
-            268,
+            269,
             11
           ],
           [
             "prefer-try",
             "this Result match only propagates the failure branch; consider `expr?`",
-            743,
+            744,
             11
           ],
           [
             "prefer-try",
             "this Result match only propagates the failure branch; consider `expr?`",
-            981,
+            982,
             11
           ],
           [
             "prefer-try",
             "this Result match only propagates the failure branch; consider `expr?`",
-            1195,
+            1196,
             11
           ],
           [
             "prefer-try",
             "this Result match only propagates the failure branch; consider `expr?`",
-            1203,
+            1204,
             19
           ]
         ]
@@ -5138,19 +5138,19 @@
         "diags": []
       },
       "std/json.mt": {
-        "digest": "178a7de90ad272b68a908dfe31392eb6495b1dc42934225004f5df7a20e1aa0f",
+        "digest": "7fcb87c0436420a20669f6a49751d963d449c9b6b5ba773838409e388329b98b",
         "rc": 0,
         "diags": [
           [
             "prefer-let-else",
             "nullable guard for 'source' can use let ... else",
-            137,
+            138,
             16
           ],
           [
             "prefer-let-else",
             "nullable guard for 'source' can use let ... else",
-            145,
+            146,
             16
           ]
         ]
@@ -5289,43 +5289,43 @@
         "diags": []
       },
       "std/net.mt": {
-        "digest": "482e36c596fb84daa7d6170a916bd22a4a10f5b661cf7e246a307ddcb8bf48e1",
+        "digest": "d0a32f6bff13f3edb75d516685177874c1d9885d08582089501f2581f3b1ed67",
         "rc": 0,
         "diags": [
           [
             "prefer-try",
             "this Result match only propagates the failure branch; consider `expr?`",
-            2288,
+            2289,
             11
           ],
           [
             "redundant-cast",
             "implicit own->ptr coercion makes this cast redundant: ptr<-",
-            1226,
+            1227,
             34
           ],
           [
             "redundant-cast",
             "implicit own->ptr coercion makes this cast redundant: ptr<-",
-            1260,
+            1261,
             30
           ],
           [
             "redundant-cast",
             "implicit own->ptr coercion makes this cast redundant: ptr<-",
-            1950,
+            1951,
             34
           ],
           [
             "redundant-cast",
             "implicit own->ptr coercion makes this cast redundant: ptr<-",
-            1972,
+            1973,
             34
           ],
           [
             "redundant-cast",
             "implicit own->ptr coercion makes this cast redundant: ptr<-",
-            2002,
+            2003,
             34
           ]
         ]
@@ -5348,7 +5348,7 @@
         ]
       },
       "std/net/discovery.mt": {
-        "digest": "2de2b8e0441ae3a908ded6c8edee26665d42a05ef20a059d2e6801f8f0008a63",
+        "digest": "f9a2b55ae13f7983561ae68132e17806f403b87c6d3ea167e519073b9e566327",
         "rc": 0,
         "diags": []
       },
@@ -5435,7 +5435,7 @@
         ]
       },
       "std/net/punch.mt": {
-        "digest": "cbdac8b681da9372991c2937717fecf76aa2052a959808933233d05559bc33b3",
+        "digest": "4517adf162207ed6107c7a2db3e8b8c346bab78ac8cc2e19a76cc5c411176fee",
         "rc": 0,
         "diags": []
       },
@@ -5496,7 +5496,7 @@
         "diags": []
       },
       "std/oauth2.mt": {
-        "digest": "19c51533f395dc8109b5dbf52208ec812350cd891958c77a5a8db0baea7ad6ad",
+        "digest": "d1613979125ea40c125d7551786e79a0e8b941553ea7d58846324aac3154c532",
         "rc": 0,
         "diags": []
       },
@@ -5514,6 +5514,18 @@
         "digest": "8b62d65841c58aeb28f4858996a201a3e312810c0fc5e0aa2ce726198ebc3d02",
         "rc": 0,
         "diags": []
+      },
+      "std/ownership.mt": {
+        "digest": "a5e1b3d442e897b8b85edea2bed26a121c7ee7a8386175cb4d0a62c56455b19f",
+        "rc": 0,
+        "diags": [
+          [
+            "unused-import",
+            "unused import 'heap'",
+            1,
+            24
+          ]
+        ]
       },
       "std/parse.mt": {
         "digest": "eadc6563d4fab039d338a184863dddb4a4b8092f75f519c61b48c9b2229b0363",
@@ -5866,7 +5878,7 @@
         ]
       },
       "std/toml.mt": {
-        "digest": "5d13cf39c83e0124d6aadf899adabf287f7cb0e71a9258aae9b47c724ee40cfe",
+        "digest": "9138aecfd2b7025b717ffc7656b1522fdd196a6591ffc5f908c0982abe8cdca3",
         "rc": 0,
         "diags": [
           [
@@ -5878,13 +5890,13 @@
           [
             "prefer-let-else",
             "nullable guard for 'source' can use let ... else",
-            168,
+            169,
             16
           ],
           [
             "prefer-let-else",
             "nullable guard for 'source' can use let ... else",
-            176,
+            177,
             16
           ],
           [

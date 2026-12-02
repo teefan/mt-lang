@@ -1,4 +1,5 @@
 import std.bytes as bytes
+import std.ownership as ownership
 import std.fmt as fmt
 import std.mem.heap as heap
 import std.net as net
@@ -1091,7 +1092,7 @@ async function request_with_transport(parsed: ParsedUrl, request_bytes: span[uby
 
 extending Error:
     public editable function release() -> void:
-        this.message.release()
+        ownership.drop_fields(this)
 
 
 extending Header:

@@ -4,6 +4,7 @@ import std.vec as vec
 import std.deque as deque
 import std.ring_buffer as ring
 import std.box as box_mod
+import std.ownership as ownership
 
 var drop_count: int = 0
 
@@ -30,6 +31,14 @@ struct DropHook:
 extending DropHook:
     public editable function drop() -> void:
         drop_hook_count += 1
+
+struct OwnedFields:
+    first: own[DropHook]?
+    second: own[DropHook]?
+
+extending OwnedFields:
+    public editable function drop() -> void:
+        ownership.drop_fields(this)
 
 
 variant OwnBox:
@@ -457,6 +466,20 @@ function test_drop_hook_owned_scope() -> void:
     drop_hook_count = 0
     drop_hook_local()
     expect_eq(drop_hook_count, 1)
+
+
+function owned_fields_scope() -> void:
+    let fields = heap.must_alloc[OwnedFields](1)
+    unsafe:
+        read(fields).first = heap.must_alloc[DropHook](1)
+        read(fields).second = heap.must_alloc[DropHook](1)
+
+
+@[test]
+function test_owned_fields_drop_through_helper() -> void:
+    drop_hook_count = 0
+    owned_fields_scope()
+    expect_eq(drop_hook_count, 2)
 
 
 @[test]

@@ -538,6 +538,12 @@ value types to expose `drop()`; existing `release()` methods are migrated only
 after their manual call sites are removed, because automatically calling
 `release()` while callers still call it would double-free.
 
+`std.ownership.drop_fields(this)` walks a struct's fields through compile-time
+reflection and calls `drop_element` on each. Field types are qualified in the
+declaring module, so imported types such as `String` and nested drop-hooked
+values are handled correctly. Use it from a type's `drop()` for field-wise
+destruction.
+
 
 ### 3.7 Functions
 

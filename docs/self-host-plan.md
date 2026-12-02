@@ -8238,3 +8238,9 @@ fs.Entries.clone() deep-copies entry names. `test/mt` 117/0, self-host 23/0.
 ### Session 312 — fs.Entries drop hook
 
 fs.Entries implements drop on both platforms. `test/mt` 117/0.
+
+### Session 313 — field-wise destruction
+
+Reflected fields resolve in their declaring module; std.ownership.drop_fields is
+safe for imported types. Broad value-struct adoption. `test/mt` 117/0,
+self-host 23/0, DAP/LSP green.

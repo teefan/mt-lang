@@ -1,4 +1,5 @@
 import std.cjson as cjson
+import std.ownership as ownership
 import std.c.cjson as raw
 import std.mem.arena as arena
 import std.str as text
@@ -432,7 +433,7 @@ public function render_pretty(value: Value) -> Result[string.String, Error]:
 
 extending Error:
     public editable function release() -> void:
-        this.message.release()
+        ownership.drop_fields(this)
 
 
 extending Value:
@@ -479,8 +480,7 @@ extending Value:
 
 extending Entry:
     public editable function release() -> void:
-        this.key.release()
-        release_value(this.value)
+        ownership.drop_fields(this)
 
 
     public editable function drop() -> void:

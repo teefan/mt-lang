@@ -1011,3 +1011,11 @@ consulting the clone. `test/mt` 117/0, self-host 23/0, LSP/DAP green.
 `fs.Entries` implements `drop()` on Linux and Windows, so an owning container
 releases entry names through the vector. Added a vector-held entries test.
 `test/mt` 117/0, self-host 23/0, LSP/DAP green.
+
+### Session 313 — field-wise destruction
+
+`fields_of` now selects the declaring analysis/module and qualifies field types
+against it, fixing imported field types and same-named structs across modules.
+`std.ownership.drop_fields` walks fields and invokes `drop_element`; JSON/TOML
+entries, net/http/oauth errors and net result structs adopt it. `test/mt` 117/0,
+self-host 23/0, DAP/LSP green.

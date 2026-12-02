@@ -151,20 +151,145 @@ function comptime_fields_of(
     let type_name: str = comptime_resolve_type_arg_name(ctx, args_data)
     if type_name.len == 0:
         return Option[span[comptime_types.ComptimeElement]].none
-    let entries = comptime_lookup_struct_fields(ctx, type_name) else:
-        return Option[span[comptime_types.ComptimeElement]].none
+    var found: ComptimeStructFields
+    match comptime_resolve_type_arg_type(ctx, args_data):
+        Option.some as resolved:
+            match comptime_lookup_struct_fields_for_type(ctx, resolved.value, type_name):
+                Option.some as fields:
+                    found = fields.value
+                Option.none:
+                    return Option[span[comptime_types.ComptimeElement]].none
+        Option.none:
+            match comptime_lookup_struct_fields_owner(ctx, type_name):
+                Option.some as fields:
+                    found = fields.value
+                Option.none:
+                    return Option[span[comptime_types.ComptimeElement]].none
     var elements = vec.Vec[comptime_types.ComptimeElement].create()
+    let saved_analysis = ctx.analysis
+    let saved_module = ctx.module_name
+    match found.owner_analysis:
+        Option.some as owner:
+            ctx.analysis = unsafe: read(owner.value)
+            ctx.module_name = found.owner_module
+        Option.none:
+            pass
     var ei: ptr_uint = 0
-    while ei < entries.len:
+    while ei < found.entries.len:
         var entry: analyzer.FieldEntry
         unsafe:
-            entry = read(entries.data + ei)
+            entry = read(found.entries.data + ei)
         elements.push(comptime_types.ComptimeElement.ce_struct_field(
             name = entry.name,
             field_type = lowering.qualify_type(ctx, entry.ty)
         ))
         ei += 1
+    ctx.analysis = saved_analysis
+    ctx.module_name = saved_module
     return Option[span[comptime_types.ComptimeElement]].some(value = elements.as_span())
+
+
+## A reflected struct's fields plus the analysis/module that declared it.
+public struct ComptimeStructFields:
+    entries: span[analyzer.FieldEntry]
+    owner_analysis: Option[ptr[analyzer.Analysis]]
+    owner_module: str
+
+
+## The substituted concrete type for a reflected type argument, when the
+## argument is an in-scope generic parameter.  Direct named arguments have no
+## full type here; callers fall back to name lookup.
+function comptime_resolve_type_arg_type(
+    ctx: ref[lowering.LoweringContext],
+    arg_ptr: ptr[ast.Argument]
+) -> Option[types.Type]:
+    let raw = comptime_type_arg_name(arg_ptr)
+    if raw.len == 0:
+        return Option[types.Type].none
+    let subst = ctx.type_substitution.get(raw)
+    if subst != null:
+        return Option[types.Type].some(value = unsafe: read(subst))
+    return Option[types.Type].none
+
+
+## Look up fields by concrete type, using the type's module to distinguish
+## same-named structs in different modules.
+function comptime_lookup_struct_fields_for_type(
+    ctx: ref[lowering.LoweringContext],
+    ty: types.Type,
+    fallback_name: str
+) -> Option[ComptimeStructFields]:
+    var type_name = fallback_name
+    var module_name = ""
+    match ty:
+        types.Type.ty_named as n:
+            let bp = unsafe: read(n.payload)
+            type_name = bp.name
+            module_name = bp.module_name
+        types.Type.ty_imported as im:
+            let bp = unsafe: read(im.payload)
+            type_name = bp.name
+            module_name = bp.module_name
+        _:
+            pass
+    if module_name.len == 0:
+        return comptime_lookup_struct_fields_owner(ctx, type_name)
+    if ctx.module_name == module_name:
+        let local = ctx.analysis.structs.get(type_name)
+        if local != null:
+            return Option[ComptimeStructFields].some(value = ComptimeStructFields(
+                entries = unsafe: read(local),
+                owner_analysis = Option[ptr[analyzer.Analysis]].none,
+                owner_module = module_name,
+            ))
+    var i: ptr_uint = 0
+    while i < ctx.program_analyses.len:
+        var a: analyzer.Analysis
+        unsafe:
+            a = read(ctx.program_analyses.data + i)
+        if a.module_name == module_name:
+            let p = a.structs.get(type_name)
+            if p != null:
+                return Option[ComptimeStructFields].some(value = ComptimeStructFields(
+                    entries = unsafe: read(p),
+                    owner_analysis = Option[ptr[analyzer.Analysis]].some(
+                        value = unsafe: ctx.program_analyses.data + i
+                    ),
+                    owner_module = module_name,
+                ))
+        i += 1
+    return Option[ComptimeStructFields].none
+
+
+## Look up a struct's fields together with the defining analysis, so field
+## types can be qualified against that module's imports.
+public function comptime_lookup_struct_fields_owner(
+    ctx: ref[lowering.LoweringContext],
+    type_name: str
+) -> Option[ComptimeStructFields]:
+    let local = ctx.analysis.structs.get(type_name)
+    if local != null:
+        return Option[ComptimeStructFields].some(value = ComptimeStructFields(
+            entries = unsafe: read(local),
+            owner_analysis = Option[ptr[analyzer.Analysis]].none,
+            owner_module = ctx.module_name,
+        ))
+    var i: ptr_uint = 0
+    while i < ctx.program_analyses.len:
+        var a: analyzer.Analysis
+        unsafe:
+            a = read(ctx.program_analyses.data + i)
+        let p = a.structs.get(type_name)
+        if p != null:
+            return Option[ComptimeStructFields].some(value = ComptimeStructFields(
+                entries = unsafe: read(p),
+                owner_analysis = Option[ptr[analyzer.Analysis]].some(
+                    value = unsafe: ctx.program_analyses.data + i
+                ),
+                owner_module = a.module_name,
+            ))
+        i += 1
+    return Option[ComptimeStructFields].none
 
 
 ## Look up a struct's field list by name, searching the current module first and
@@ -175,19 +300,9 @@ public function comptime_lookup_struct_fields(
     ctx: ref[lowering.LoweringContext],
     type_name: str
 ) -> Option[span[analyzer.FieldEntry]]:
-    let local = ctx.analysis.structs.get(type_name)
-    if local != null:
-        return Option[span[analyzer.FieldEntry]].some(value = unsafe: read(local))
-    var i: ptr_uint = 0
-    while i < ctx.program_analyses.len:
-        var a: analyzer.Analysis
-        unsafe:
-            a = read(ctx.program_analyses.data + i)
-        let p = a.structs.get(type_name)
-        if p != null:
-            return Option[span[analyzer.FieldEntry]].some(value = unsafe: read(p))
-        i += 1
-    return Option[span[analyzer.FieldEntry]].none
+    let found = comptime_lookup_struct_fields_owner(ctx, type_name) else:
+        return Option[span[analyzer.FieldEntry]].none
+    return Option[span[analyzer.FieldEntry]].some(value = found.entries)
 
 
 function comptime_members_of(

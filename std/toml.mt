@@ -1,4 +1,5 @@
 import std.str as text_ops
+import std.ownership as ownership
 import std.fmt as fmt
 import std.string as string
 import std.vec as vec
@@ -235,13 +236,12 @@ function value_as_object(value: Value) -> ptr[Object]?:
 
 extending ParseError:
     public editable function release() -> void:
-        this.message.release()
+        ownership.drop_fields(this)
 
 
 extending Entry:
     public editable function release() -> void:
-        this.key.release()
-        release_value(this.value)
+        ownership.drop_fields(this)
 
 
     public editable function drop() -> void:

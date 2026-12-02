@@ -1,4 +1,5 @@
 import std.async as aio
+import std.ownership as ownership
 import std.binary as bin
 import std.bytes as bytes
 import std.net as net
@@ -32,12 +33,12 @@ public struct Error:
 
 extending Error:
     public editable function release() -> void:
-        this.message.release()
+        ownership.drop_fields(this)
 
 
 extending Candidate:
     public editable function release() -> void:
-        this.address.release()
+        ownership.drop_fields(this)
 
 
     public editable function drop() -> void:
@@ -46,7 +47,7 @@ extending Candidate:
 
 extending PunchResult:
     public editable function release() -> void:
-        this.address.release()
+        ownership.drop_fields(this)
 
 
     public editable function drop() -> void:

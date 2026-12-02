@@ -1,4 +1,5 @@
 import std.async as aio
+import std.ownership as ownership
 import std.async.libuv_runtime as aio_backend
 import std.bytes as bytes
 import std.c.libuv as libuv_c
@@ -2656,7 +2657,7 @@ function listen_on_impl(runtime: aio.Runtime, address: SocketAddress, backlog: i
 
 extending Error:
     public editable function release() -> void:
-        this.message.release()
+        ownership.drop_fields(this)
 
 
 extending SocketAddress:
