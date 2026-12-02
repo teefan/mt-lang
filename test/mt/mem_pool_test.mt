@@ -2,6 +2,7 @@
 # test/std/std_mem_pool_test.rb, run by `mtc test`).
 
 import std.mem.pool as pool
+import std.vec as vec
 
 struct Pair:
     left: int
@@ -92,3 +93,9 @@ function test_pool_empty_without_backing_storage() -> void:
 @[test] @[expect_fatal]
 function test_pool_zero_sized_non_empty_aborts() -> void:
     let _ = pool.create(0, 2)
+
+@[test]
+function test_pool_drop_through_vector() -> void:
+    var pools = vec.Vec[pool.Pool].create()
+    pools.push(pool.create(8, 2))
+    pools.release()

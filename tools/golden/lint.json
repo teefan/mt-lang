@@ -2472,7 +2472,7 @@
         "output": "clean <ROOT>/std/math.mt\n"
       },
       "std/mem/arena.mt": {
-        "digest": "fc042f62ba386dae32198fae2977a33fe74bab30dff93cb7184746bac008f9bb",
+        "digest": "917e54725140c81f19fc0671ba7bfa46bca4c89c9cabacec80dbb074c61a77d7",
         "output": "clean <ROOT>/std/mem/arena.mt\n"
       },
       "std/mem/endian.mt": {
@@ -2484,7 +2484,7 @@
         "output": "<ROOT>/std/mem/heap.mt:105: prefer-let-else: nullable guard for 'raw' can use let ... else\n<ROOT>/std/mem/heap.mt:135: prefer-inline-if: if/else with single-statement branches can be written inline\n<ROOT>/std/mem/heap.mt:153: prefer-let-else: nullable guard for 'head_raw' can use let ... else\n<ROOT>/std/mem/heap.mt:359: line-too-long: line exceeds max length of 120 columns (128); wrap the expression\n<ROOT>/std/mem/heap.mt:505: line-too-long: line exceeds max length of 120 columns (126)\nFound 5 warnings in 1 file.\n"
       },
       "std/mem/pool.mt": {
-        "digest": "db4437702cac0dd3152da894d33a907cca1d8e4eb70a65b5b19461987c4780f8",
+        "digest": "4c31d51b6d55ac0f1d0ead30d57bf28dd1a35896530a2d2e42f9204ce4a62de2",
         "output": "<ROOT>/std/mem/pool.mt:66: redundant-unsafe: unsafe block contains no unsafe operations and can be removed\nFound 1 warning in 1 file.\n"
       },
       "std/mem/ptr.mt": {

@@ -1026,3 +1026,9 @@ HTTP Request/Response/Header, OAuth2 Config, LobbyInfo, LobbyEvent, and
 PlayerSlot now delegate field cleanup to `ownership.drop_fields`; container
 fields (headers, scopes, player names) stay explicit. `test/mt` 117/0,
 self-host 23/0, LSP/DAP green.
+
+### Session 315 — arena and pool drop hooks
+
+`mem.arena.Arena` and `mem.pool.Pool` implement `drop()`, delegating to their
+release paths, so owning containers release allocators through the container.
+Added vector-held arena/pool tests. `test/mt` 117/0, self-host 23/0.

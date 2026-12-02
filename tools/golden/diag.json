@@ -5206,7 +5206,7 @@
         "diags": []
       },
       "std/mem/arena.mt": {
-        "digest": "fc042f62ba386dae32198fae2977a33fe74bab30dff93cb7184746bac008f9bb",
+        "digest": "917e54725140c81f19fc0671ba7bfa46bca4c89c9cabacec80dbb074c61a77d7",
         "rc": 0,
         "diags": []
       },
@@ -5252,7 +5252,7 @@
         ]
       },
       "std/mem/pool.mt": {
-        "digest": "db4437702cac0dd3152da894d33a907cca1d8e4eb70a65b5b19461987c4780f8",
+        "digest": "4c31d51b6d55ac0f1d0ead30d57bf28dd1a35896530a2d2e42f9204ce4a62de2",
         "rc": 0,
         "diags": [
           [

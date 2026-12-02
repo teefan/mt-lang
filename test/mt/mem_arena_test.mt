@@ -3,6 +3,7 @@
 
 import std.mem.arena as arena
 import std.str as str
+import std.vec as vec
 
 struct Pair:
     left: int
@@ -92,3 +93,9 @@ function test_arena_invalid_mark_aborts() -> void:
     let first = scratch.alloc_bytes(8)
     expect(first != null, "alloc non-null")
     scratch.reset(16)
+
+@[test]
+function test_arena_drop_through_vector() -> void:
+    var arenas = vec.Vec[arena.Arena].create()
+    arenas.push(arena.create(16))
+    arenas.release()

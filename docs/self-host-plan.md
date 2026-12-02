@@ -8249,3 +8249,7 @@ self-host 23/0, DAP/LSP green.
 
 Multi-field std structs use drop_fields; container fields remain explicit.
 `test/mt` 117/0, self-host 23/0.
+
+### Session 315 — arena and pool drop hooks
+
+Arena and Pool implement drop; vector ownership tests added. `test/mt` 117/0.
