@@ -55,9 +55,11 @@ function test_region_routes_allocations_across_blocks() -> void:
         i += 1
     heap.end_region(previous)
     region.release_all()
-    let outside = heap.must_alloc[int](4)
-    if region.contains(unsafe: ptr[void]<-outside):
+    let outside = heap.must_alloc_bytes(64)
+    let outside_int = unsafe: ptr[int]<-outside
+    if region.contains(unsafe: ptr[void]<-outside_int):
         expect(false, "a post-release allocation is not region memory")
+    heap.release_bytes(outside)
     return
 
 
@@ -117,17 +119,19 @@ function test_region_release_is_a_noop_for_region_memory() -> void:
 
 @[test]
 function test_region_contains_only_its_own_allocations() -> void:
-    let outside = heap.must_alloc[long](8)
+    let outside = heap.must_alloc_bytes(64)
+    let outside_long = unsafe: ptr[long]<-outside
     var region = heap.create_region()
     let previous = heap.begin_region(ptr_of(region))
-    if region.contains(unsafe: ptr[void]<-outside):
+    if region.contains(unsafe: ptr[void]<-outside_long):
         expect(false, "a libc allocation is not region memory")
     # Resizing a libc allocation inside a region must stay on the libc heap.
-    let grown = heap.must_resize[long](outside, 32)
-    if region.contains(unsafe: ptr[void]<-grown):
+    let grown = heap.must_resize_bytes(outside, 256)
+    if region.contains(grown):
         expect(false, "a libc allocation resized inside a region stays on the heap")
     heap.end_region(previous)
     region.release_all()
+    heap.release_bytes(grown)
     return
 
 

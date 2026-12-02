@@ -182,6 +182,7 @@ extending Deque[T]:
                     read(new_ptr + index) = read(old_ptr + source_index)
                     index += 1
 
+        heap.release(old_data)
         this.data = new_data
         this.head = 0
         this.capacity = this.len
