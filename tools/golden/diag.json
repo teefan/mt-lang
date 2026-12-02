@@ -5070,7 +5070,7 @@
         "diags": []
       },
       "std/http.mt": {
-        "digest": "2bfebb9cd1c756e77b4b98a32c8dea34d56a5f49337cfcf7982ad41451f32bda",
+        "digest": "be9ca97651c42cfc614b9b199b3a4b3031b65563179e1ef6a188c61a2597e6e4",
         "rc": 0,
         "diags": [
           [
@@ -5094,25 +5094,25 @@
           [
             "prefer-try",
             "this Result match only propagates the failure branch; consider `expr?`",
-            1196,
+            1194,
             11
           ],
           [
             "prefer-try",
             "this Result match only propagates the failure branch; consider `expr?`",
-            1204,
+            1202,
             19
           ]
         ]
       },
       "std/http/server.mt": {
-        "digest": "9133692a01da8be2031b562aa877269e9a9674c5ca7a9d93120558d5df00467a",
+        "digest": "ba02f8a305d0b065bb2c1b575c0824626b75f4da832679e569319578e2642186",
         "rc": 1,
         "diags": [
           [
             "sema/error",
             "unknown callable handle_connection",
-            626,
+            620,
             19
           ]
         ]
@@ -5353,7 +5353,7 @@
         "diags": []
       },
       "std/net/lobby.mt": {
-        "digest": "7811051c7c40a57aa0ae56b2d43685038a0f4f48ed022331f76aed4e0bce0034",
+        "digest": "4669fff49325cc5ca4900db2d214d5e30f527bae5e691d97d5cccc2eb7311c30",
         "rc": 0,
         "diags": [
           [
@@ -5496,7 +5496,7 @@
         "diags": []
       },
       "std/oauth2.mt": {
-        "digest": "d1613979125ea40c125d7551786e79a0e8b941553ea7d58846324aac3154c532",
+        "digest": "e38ab49e03e0a5d9074a177adbb13213835b508504810e68f51393a311a23efb",
         "rc": 0,
         "diags": []
       },

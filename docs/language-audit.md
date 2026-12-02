@@ -1019,3 +1019,10 @@ against it, fixing imported field types and same-named structs across modules.
 `std.ownership.drop_fields` walks fields and invokes `drop_element`; JSON/TOML
 entries, net/http/oauth errors and net result structs adopt it. `test/mt` 117/0,
 self-host 23/0, DAP/LSP green.
+
+### Session 314 — adopt reflective destruction in HTTP/OAuth/lobby structs
+
+HTTP Request/Response/Header, OAuth2 Config, LobbyInfo, LobbyEvent, and
+PlayerSlot now delegate field cleanup to `ownership.drop_fields`; container
+fields (headers, scopes, player names) stay explicit. `test/mt` 117/0,
+self-host 23/0, LSP/DAP green.

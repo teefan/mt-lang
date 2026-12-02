@@ -1,4 +1,5 @@
 import std.async as aio
+import std.ownership as ownership
 import std.binary as bin
 import std.bytes as bytes
 import std.deque as deque
@@ -67,9 +68,8 @@ public struct LobbyClient:
 
 extending LobbyInfo:
     public editable function release() -> void:
-        this.name.release()
+        ownership.drop_fields(this)
         this.player_names.release()
-        this.game_data.release()
 
 
     public editable function drop() -> void:
@@ -78,7 +78,7 @@ extending LobbyInfo:
 
 extending LobbyEvent:
     public editable function release() -> void:
-        this.player_name.release()
+        ownership.drop_fields(this)
 
 
     public editable function drop() -> void:
@@ -87,7 +87,7 @@ extending LobbyEvent:
 
 extending PlayerSlot:
     public editable function drop() -> void:
-        this.player_name.release()
+        ownership.drop_fields(this)
 
 
 extending LobbyHost:

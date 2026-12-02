@@ -8244,3 +8244,8 @@ fs.Entries implements drop on both platforms. `test/mt` 117/0.
 Reflected fields resolve in their declaring module; std.ownership.drop_fields is
 safe for imported types. Broad value-struct adoption. `test/mt` 117/0,
 self-host 23/0, DAP/LSP green.
+
+### Session 314 — reflective destruction in HTTP/OAuth/lobby
+
+Multi-field std structs use drop_fields; container fields remain explicit.
+`test/mt` 117/0, self-host 23/0.

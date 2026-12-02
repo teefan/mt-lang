@@ -359,12 +359,7 @@ function release_form_fields(fields: ref[vec.Vec[url.FormField]]) -> void:
 
 extending Config:
     public editable function release() -> void:
-        this.client_id.release()
-        this.client_secret.release()
-        this.authorize_url.release()
-        this.token_url.release()
-        this.redirect_uri.release()
-
+        ownership.drop_fields(this)
         this.scopes.release()
 
 

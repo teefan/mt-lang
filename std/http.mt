@@ -1107,10 +1107,8 @@ extending Header:
 
 extending Response:
     public editable function release() -> void:
-        this.reason.release()
-
+        ownership.drop_fields(this)
         this.headers.release()
-        this.body.release()
 
 
     public function body_as_str() -> Option[str]:

@@ -2678,12 +2678,12 @@
           "sha256": "8bdd2bcc1b236b9e28de7d4bcae2b254f8a493d51d0bdef30654eb70e9316845"
         },
         "std/http.mt": {
-          "digest": "2bfebb9cd1c756e77b4b98a32c8dea34d56a5f49337cfcf7982ad41451f32bda",
-          "sha256": "2bfebb9cd1c756e77b4b98a32c8dea34d56a5f49337cfcf7982ad41451f32bda"
+          "digest": "be9ca97651c42cfc614b9b199b3a4b3031b65563179e1ef6a188c61a2597e6e4",
+          "sha256": "be9ca97651c42cfc614b9b199b3a4b3031b65563179e1ef6a188c61a2597e6e4"
         },
         "std/http/server.mt": {
-          "digest": "9133692a01da8be2031b562aa877269e9a9674c5ca7a9d93120558d5df00467a",
-          "sha256": "9133692a01da8be2031b562aa877269e9a9674c5ca7a9d93120558d5df00467a"
+          "digest": "ba02f8a305d0b065bb2c1b575c0824626b75f4da832679e569319578e2642186",
+          "sha256": "ba02f8a305d0b065bb2c1b575c0824626b75f4da832679e569319578e2642186"
         },
         "std/input.mt": {
           "digest": "e8748b7a9bfdae34e179f42ab7672feeb1a11e8abcfa79c8807801077980eaf8",
@@ -2798,8 +2798,8 @@
           "sha256": "f9a2b55ae13f7983561ae68132e17806f403b87c6d3ea167e519073b9e566327"
         },
         "std/net/lobby.mt": {
-          "digest": "7811051c7c40a57aa0ae56b2d43685038a0f4f48ed022331f76aed4e0bce0034",
-          "sha256": "68bf9c8b508f3dc24c8da536f1087a024032cf5af0de2b47b4fb1e343de966b1"
+          "digest": "4669fff49325cc5ca4900db2d214d5e30f527bae5e691d97d5cccc2eb7311c30",
+          "sha256": "cb5f43c0c5638472bd935405842ef1494a78ca99da720d7e23f4c2602052e6b9"
         },
         "std/net/manager.mt": {
           "digest": "d107abea064730fb980f37e4f3697ec4f704feff2a821c71a4c69b7ec1264ea6",
@@ -2846,8 +2846,8 @@
           "sha256": "491f53088fe95930831fb1b7d4394687411ae5877778142110ad74eb7c65ce52"
         },
         "std/oauth2.mt": {
-          "digest": "d1613979125ea40c125d7551786e79a0e8b941553ea7d58846324aac3154c532",
-          "sha256": "d1613979125ea40c125d7551786e79a0e8b941553ea7d58846324aac3154c532"
+          "digest": "e38ab49e03e0a5d9074a177adbb13213835b508504810e68f51393a311a23efb",
+          "sha256": "e38ab49e03e0a5d9074a177adbb13213835b508504810e68f51393a311a23efb"
         },
         "std/option.mt": {
           "digest": "a8a86f47d9ef1419063b4fdfab9d3a0cf99468142221bf1dedb1c776708becb9",
@@ -6052,12 +6052,12 @@
           "sha256": "ac3fe1be19aeeadaf27b3c92628e19d1663ccd39e6d9c4918445f974efa8d031"
         },
         "std/http.mt": {
-          "digest": "2bfebb9cd1c756e77b4b98a32c8dea34d56a5f49337cfcf7982ad41451f32bda",
-          "sha256": "2bfebb9cd1c756e77b4b98a32c8dea34d56a5f49337cfcf7982ad41451f32bda"
+          "digest": "be9ca97651c42cfc614b9b199b3a4b3031b65563179e1ef6a188c61a2597e6e4",
+          "sha256": "be9ca97651c42cfc614b9b199b3a4b3031b65563179e1ef6a188c61a2597e6e4"
         },
         "std/http/server.mt": {
-          "digest": "9133692a01da8be2031b562aa877269e9a9674c5ca7a9d93120558d5df00467a",
-          "sha256": "1670c5969cf403128c4b0d55d32a5ea581ac93158b028c3701da41e865801d82"
+          "digest": "ba02f8a305d0b065bb2c1b575c0824626b75f4da832679e569319578e2642186",
+          "sha256": "bba87e63111c39924ad703871d4c475e12e4b21477130df145ccff4095306df4"
         },
         "std/input.mt": {
           "digest": "e8748b7a9bfdae34e179f42ab7672feeb1a11e8abcfa79c8807801077980eaf8",
@@ -6172,8 +6172,8 @@
           "sha256": "f9a2b55ae13f7983561ae68132e17806f403b87c6d3ea167e519073b9e566327"
         },
         "std/net/lobby.mt": {
-          "digest": "7811051c7c40a57aa0ae56b2d43685038a0f4f48ed022331f76aed4e0bce0034",
-          "sha256": "96ec1458658efe02b131ac9eba9f0958379c5b05dfee1459bc925236c7704f23"
+          "digest": "4669fff49325cc5ca4900db2d214d5e30f527bae5e691d97d5cccc2eb7311c30",
+          "sha256": "eea2afa45f87b4c7e37177911d42cdfc793cbe96fcaa0f7e2577694989dff16d"
         },
         "std/net/manager.mt": {
           "digest": "d107abea064730fb980f37e4f3697ec4f704feff2a821c71a4c69b7ec1264ea6",
@@ -6220,8 +6220,8 @@
           "sha256": "3756e76a7cf3f10ec07fdec8d5949b0b2abe8f6efa08ca17d4460d49b5fa3a92"
         },
         "std/oauth2.mt": {
-          "digest": "d1613979125ea40c125d7551786e79a0e8b941553ea7d58846324aac3154c532",
-          "sha256": "d1613979125ea40c125d7551786e79a0e8b941553ea7d58846324aac3154c532"
+          "digest": "e38ab49e03e0a5d9074a177adbb13213835b508504810e68f51393a311a23efb",
+          "sha256": "e38ab49e03e0a5d9074a177adbb13213835b508504810e68f51393a311a23efb"
         },
         "std/option.mt": {
           "digest": "a8a86f47d9ef1419063b4fdfab9d3a0cf99468142221bf1dedb1c776708becb9",
@@ -9426,12 +9426,12 @@
           "sha256": "e761f427ad44d3dd6c2a2fd1466ef3ec24666132d91108e1665d4d63a4668447"
         },
         "std/http.mt": {
-          "digest": "2bfebb9cd1c756e77b4b98a32c8dea34d56a5f49337cfcf7982ad41451f32bda",
-          "sha256": "92383feb69375df591f52bd2edb7d0b26c97970589967ebd6859f619526b5dfa"
+          "digest": "be9ca97651c42cfc614b9b199b3a4b3031b65563179e1ef6a188c61a2597e6e4",
+          "sha256": "cea32ffa86c37cc5fdb3b096b2b6e029d5187d22a9e0a4dbae987916b3794caf"
         },
         "std/http/server.mt": {
-          "digest": "9133692a01da8be2031b562aa877269e9a9674c5ca7a9d93120558d5df00467a",
-          "sha256": "37136cfbfe782a91d65cddebbc67469a27ec7d8e450d8d268b6305c86dea4be7"
+          "digest": "ba02f8a305d0b065bb2c1b575c0824626b75f4da832679e569319578e2642186",
+          "sha256": "205732ffb37791e63b58337892c162bde6673c6a96c49bb8b71f64f33c64177e"
         },
         "std/input.mt": {
           "digest": "e8748b7a9bfdae34e179f42ab7672feeb1a11e8abcfa79c8807801077980eaf8",
@@ -9546,8 +9546,8 @@
           "sha256": "e2fb17e3929dff1e17e37039c10a8f356c46f3458c9061a74bb9d7f3d0b588ef"
         },
         "std/net/lobby.mt": {
-          "digest": "7811051c7c40a57aa0ae56b2d43685038a0f4f48ed022331f76aed4e0bce0034",
-          "sha256": "57cad8830f346c074ac8283da732e8c66043a0af1e1a32c58ad9e03bd0763a90"
+          "digest": "4669fff49325cc5ca4900db2d214d5e30f527bae5e691d97d5cccc2eb7311c30",
+          "sha256": "0a71ea8ec6a1c433709f322dd7df015db4a7d01e958bc5b7a2b6dfc4495fec86"
         },
         "std/net/manager.mt": {
           "digest": "d107abea064730fb980f37e4f3697ec4f704feff2a821c71a4c69b7ec1264ea6",
@@ -9594,8 +9594,8 @@
           "sha256": "241d6828a68cc2311b526c27035f13f481b8b60cb406ebd80c5f11027d15c0b8"
         },
         "std/oauth2.mt": {
-          "digest": "d1613979125ea40c125d7551786e79a0e8b941553ea7d58846324aac3154c532",
-          "sha256": "8b5fa57d6205fa014a5547cea34d3976b6915f7987648f66af89ffc4d39e43e5"
+          "digest": "e38ab49e03e0a5d9074a177adbb13213835b508504810e68f51393a311a23efb",
+          "sha256": "d4cb511e16f559439274f4a59152b5cc8672d74d1002577b7db7192e2fc4be93"
         },
         "std/option.mt": {
           "digest": "a8a86f47d9ef1419063b4fdfab9d3a0cf99468142221bf1dedb1c776708becb9",

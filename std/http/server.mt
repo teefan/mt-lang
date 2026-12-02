@@ -1,4 +1,5 @@
 import std.bytes as bytes
+import std.ownership as ownership
 import std.fmt as fmt
 import std.fs as fs
 import std.net as net
@@ -356,18 +357,13 @@ function append_ptr_uint(target: ref[string.String], value: ptr_uint) -> void:
 
 extending Request:
     public editable function release() -> void:
-        this.method.release()
-        this.path.release()
-        this.raw_url.release()
-
+        ownership.drop_fields(this)
         this.headers.release()
-        this.body.release()
 
 
 extending HttpHeader:
     public editable function release() -> void:
-        this.name.release()
-        this.value.release()
+        ownership.drop_fields(this)
 
 
     public editable function drop() -> void:
@@ -376,10 +372,8 @@ extending HttpHeader:
 
 extending Response:
     public editable function release() -> void:
-        this.reason.release()
-
+        ownership.drop_fields(this)
         this.headers.release()
-        this.body.release()
 
 const DEFAULT_PORT: int = 8080
 const READ_BUFFER_SIZE: ptr_uint = 4096
