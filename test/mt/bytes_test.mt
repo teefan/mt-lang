@@ -31,3 +31,17 @@ function test_invalid_utf8_returns_none() -> void:
     let text_result = owned.as_str()
     expect(text_result.is_none())
     owned.release()
+
+@[test]
+function test_bytes_clone_is_independent() -> void:
+    var source = array[ubyte, 3](65, 66, 67)
+    var owned = bytes.Bytes.copy(unsafe: span[ubyte](data = ptr_of(source[0]), len = 3))
+    var cloned = owned.clone()
+    owned.release()
+    expect(cloned.as_span().len == 3)
+    match cloned.as_str():
+        Option.some as text:
+            expect(text.value.equal("ABC"))
+        Option.none:
+            expect(false, "cloned bytes are not UTF-8")
+    cloned.release()

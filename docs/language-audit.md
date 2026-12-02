@@ -987,3 +987,9 @@ Added `FunctionBreakpoint.drop`; DAP session release delegates program args,
 function breakpoints, and temporary directories to their vectors. Removed the
 per-entry String release in `cleanup_tmp_dirs` to avoid double-dropping now that
 `Vec.clear` drops String elements. DAP smoke, LSP 38/38, `test/mt` 116/0.
+
+### Session 307 — Bytes deep clone
+
+`Bytes.clone()` returns an independently owned copy via `Bytes.copy`. Added a
+test that releases the source before reading the clone. `test/mt` 116/0,
+self-host 23/0, LSP 38/38.

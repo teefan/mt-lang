@@ -8221,3 +8221,7 @@ LSP 38/38, `test/mt` 116/0.
 
 Session cleanup uses vector-owned teardown; tmp-dir cleanup no longer
 double-releases String entries. DAP smoke ok, LSP 38/38, `test/mt` 116/0.
+
+### Session 307 — Bytes deep clone
+
+Bytes.clone() returns independent storage. `test/mt` 116/0, self-host 23/0.

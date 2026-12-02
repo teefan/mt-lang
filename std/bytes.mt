@@ -29,6 +29,11 @@ extending Bytes:
         return Bytes(data = data, len = len)
 
 
+    ## Independent deep copy; the caller owns and releases the result.
+    public function clone() -> Bytes:
+        return Bytes.copy(this.as_span())
+
+
     public editable function release() -> void:
         heap.release(this.data)
         this.data = null
