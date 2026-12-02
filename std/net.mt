@@ -2778,6 +2778,10 @@ extending TcpStream:
         return shutdown_impl(this.handle)
 
 
+
+    public editable function drop() -> void:
+        this.release()
+
 extending TcpListener:
     public editable function release() -> void:
         let handle = this.handle else:
@@ -2807,6 +2811,10 @@ extending TcpListener:
     public function local_address() -> Result[SocketAddress, Error]:
         return tcp_socket_address_from_getsockname(this.handle)
 
+
+
+    public editable function drop() -> void:
+        this.release()
 
 extending UdpSocket:
     public editable function release() -> void:

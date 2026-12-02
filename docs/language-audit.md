@@ -1051,3 +1051,9 @@ green.
 HTTP server/client Request/Response, OAuth2 Config, and LobbyHost/LobbyClient
 implement `drop()`, delegating to their existing release paths. `test/mt`
 117/0, self-host 23/0, LSP/DAP green.
+
+### Session 319 — OS resource drop hooks
+
+TCP listener/stream, UDP socket, filesystem errors, and process handles/
+results implement `drop()`, delegating to their release paths. `test/mt`
+117/0, self-host 23/0, LSP/DAP green.

@@ -5020,12 +5020,12 @@
         "diags": []
       },
       "std/fs.linux.mt": {
-        "digest": "7937c5baec5c1aa0b56abe18f6b66624c5f672cb27e94f68ababe581e4819d0f",
+        "digest": "da8ed970be6520be8d563e956094f1d43854a7857d3ddc1368299c550fcc7ad7",
         "rc": 0,
         "diags": []
       },
       "std/fs.windows.mt": {
-        "digest": "ee4df5204c46d5feb87b0e44835d99aa8101a47c59fa490300501750861a7795",
+        "digest": "bc6d1a5330a0aca40fbaa2595baf25fef448203537cb87c3471e5cd105804639",
         "rc": 1,
         "diags": []
       },
@@ -5289,7 +5289,7 @@
         "diags": []
       },
       "std/net.mt": {
-        "digest": "ca211389d7c020db3c462083a5f3c19a331cb8538ea52ecfa9255b3a7d5127d0",
+        "digest": "4403016b34d39751409025ec9f788436ee69def4333ade96a30e55de5ad3f97d",
         "rc": 0,
         "diags": [
           [
@@ -5558,7 +5558,7 @@
         "diags": []
       },
       "std/process.mt": {
-        "digest": "1d920b5fb17600ab4e12aee24e9e52a77dcb44f59a1c1a71985b1bb6a94d4def",
+        "digest": "754ece0c4497627caa03eee745ce417a26cefad81498650d85b305f5f1f872b8",
         "rc": 0,
         "diags": [
           [
@@ -5588,25 +5588,25 @@
           [
             "prefer-try",
             "this Result match only propagates the failure branch; consider `expr?`",
-            649,
+            653,
             15
           ],
           [
             "prefer-try",
             "this Result match only propagates the failure branch; consider `expr?`",
-            666,
+            670,
             15
           ],
           [
             "prefer-try",
             "this Result match only propagates the failure branch; consider `expr?`",
-            718,
+            726,
             15
           ],
           [
             "prefer-try",
             "this Result match only propagates the failure branch; consider `expr?`",
-            735,
+            743,
             15
           ]
         ]

@@ -604,6 +604,10 @@ extending ReadResult:
         this.data.release()
 
 
+    public editable function drop() -> void:
+        this.release()
+
+
 extending ChildProcess:
     public function read_stdout(timeout_ms: int) -> Result[ReadResult, ProcessError]:
         return read_fd_internal(this.stdout_fd, timeout_ms)
@@ -691,6 +695,10 @@ extending ChildProcess:
         this.stderr_fd = -1
 
 
+    public editable function drop() -> void:
+        this.release()
+
+
 extending PtyProcess:
     public function read(timeout_ms: int) -> Result[ReadResult, ProcessError]:
         return read_fd_internal(this.master_fd, timeout_ms)
@@ -756,9 +764,17 @@ extending PtyProcess:
         this.master_fd = -1
 
 
+    public editable function drop() -> void:
+        this.release()
+
+
 extending ProcessError:
     public editable function release() -> void:
         this.message.release()
+
+
+    public editable function drop() -> void:
+        this.release()
 
 
 extending PreparedCommand:

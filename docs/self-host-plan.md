@@ -8266,3 +8266,8 @@ Add drop hooks for UdpDatagram, OAuth Tokens/PkcePair and simple errors.
 ### Session 318 — remaining owning value drop hooks
 
 HTTP/OAuth/lobby host-client value structs implement drop. `test/mt` 117/0.
+
+### Session 319 — OS resource drop hooks
+
+Sockets, child/pty processes, process results/errors and fs errors implement
+drop. `test/mt` 117/0, self-host 23/0.

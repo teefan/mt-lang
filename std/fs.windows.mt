@@ -100,6 +100,10 @@ extending Error:
         this.message.release()
 
 
+    public editable function drop() -> void:
+        this.release()
+
+
 extending Entries:
     public function len() -> ptr_uint:
         return this.values.len()
