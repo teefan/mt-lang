@@ -3,6 +3,8 @@
 # Option[T] represents an optional value: either Some(T) or None.
 # Imported automatically as part of the language prelude.
 
+import std.mem.heap as heap
+
 public variant Option[T]:
     some(value: T)
     none

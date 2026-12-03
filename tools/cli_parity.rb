@@ -595,6 +595,7 @@ def normalize(text, self_bin:)
   text = text.gsub(ROOT, "<ROOT>")
   text = text.gsub(self_bin, "<SELF>")
   text = text.gsub(%r{/tmp/mtc_build_[A-Za-z0-9_.]+\.c}, "<TMPC>")
+  text = text.gsub(%r{/tmp/emscripten_temp_[A-Za-z0-9_]+}, "<TMPEMCC>")
   text = text.gsub(%r{/tmp/[A-Za-z0-9_.-]*mtc[A-Za-z0-9_.-]*}, "<TMP>")
   # `mtc test` synthesizes `<source dir>/__mt_test_runner_<pid>.mt` plus its
   # binary.  The pid is process-local, and the binary's directory is not part

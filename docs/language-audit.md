@@ -1262,3 +1262,10 @@ their manual-escape semantics. Added a Vec[own[Affine]] local-move regression.
 `consuming` on native parameters now transfers own arguments at the call site.
 `box.alloc` is annotated consuming; `Box[own[Affine]]` no longer double-frees.
 Added a drop-count regression. `test/mt` 131/0 (447 tests), self-host 23/0.
+
+### Session 348 — Option/Result own affine elements
+
+std.option and std.result import std.mem.heap so drop_element can lower own
+cleanup. Added Option[own[Affine]] and Result[own[Affine], E] drop coverage.
+The CLI parity gate now normalizes emscripten's randomized temp directory.
+`test/mt` 131/0 (448 tests), self-host 23/0.

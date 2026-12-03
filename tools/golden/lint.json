@@ -2580,8 +2580,8 @@
         "output": "clean <ROOT>/std/oauth2.mt\n"
       },
       "std/option.mt": {
-        "digest": "87916e4c26506a4cea3ddd2a75442f5c497be88742114359b5170bc3e02d6e90",
-        "output": "clean <ROOT>/std/option.mt\n"
+        "digest": "2cb58403f739d262aeb31dc36ebfb0cb08a8718ce586cf618afa6f1a3de247f7",
+        "output": "<ROOT>/std/option.mt:6: unused-import: unused import 'heap'\nFound 1 warning in 1 file.\n"
       },
       "std/ordered_map.mt": {
         "digest": "76fe30414d80727174fdde3d248d5a65129e2a98d229692194b1941e1f76e039",
@@ -2664,8 +2664,8 @@
         "output": "clean <ROOT>/std/raymath.mt\n"
       },
       "std/result.mt": {
-        "digest": "d3fd81691a2079b5a8f12b6b0e5e38c8fa19fd31e36cb9f90c9a176c8ef661dd",
-        "output": "<ROOT>/std/result.mt:7: unused-import: unused import 'option'\nFound 1 warning in 1 file.\n"
+        "digest": "970aa8af61f90062801ff8f5ccec5a5bfe977202420dc793e423ccb4ccfc9cd9",
+        "output": "<ROOT>/std/result.mt:7: unused-import: unused import 'heap'\n<ROOT>/std/result.mt:8: unused-import: unused import 'option'\nFound 2 warnings in 1 file.\n"
       },
       "std/ring_buffer.mt": {
         "digest": "f0363d16eccbf7bbeda47a75e6874055a064372f343340a862166f39e098d7d2",

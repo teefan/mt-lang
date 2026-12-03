@@ -160,3 +160,14 @@ function test_affine_box_consumes_local() -> void:
         var boxed = box.alloc(slot)
         boxed.release()
     expect_eq(affine_drop_count, 1)
+
+
+@[test]
+function test_affine_option_and_result_own_elements() -> void:
+    affine_drop_count = 0
+    if affine_drop_count == 0:
+        var opt = Option[own[AffineValue]].some(value = make_owned_affine(13))
+        opt.drop()
+        var res = Result[own[AffineValue], int].success(value = make_owned_affine(14))
+        res.drop()
+    expect_eq(affine_drop_count, 2)

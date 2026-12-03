@@ -4,6 +4,7 @@
 # either Success(T) or Failure(E).
 # Imported automatically as part of the language prelude.
 
+import std.mem.heap as heap
 import std.option
 
 public variant Result[T, E]:

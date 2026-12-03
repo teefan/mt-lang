@@ -8416,3 +8416,8 @@ manual escapes. `test/mt` 131/0 (445 tests), self-host 23/0.
 
 Native consuming parameters transfer own arguments; Box.alloc uses it.
 `test/mt` 131/0 (447 tests), self-host 23/0.
+
+### Session 348 — Option/Result own affine elements
+
+Option/Result own-element cleanup is usable; heap import added to both
+modules. `test/mt` 131/0 (448 tests), self-host 23/0.
