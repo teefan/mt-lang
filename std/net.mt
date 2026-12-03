@@ -2939,3 +2939,8 @@ public function udp_bind_on(runtime: aio.Runtime, address: SocketAddress) -> Res
 
 public function udp_bind(address: SocketAddress) -> Result[UdpSocket, Error]:
     return udp_bind_on(aio.current_runtime(), address)
+
+
+extending UdpSocket:
+    public editable function drop() -> void:
+        this.release()

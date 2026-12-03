@@ -230,3 +230,8 @@ extending Stream:
 extending Listener:
     public editable function drop() -> void:
         this.release()
+
+
+extending Error:
+    public editable function drop() -> void:
+        this.release()

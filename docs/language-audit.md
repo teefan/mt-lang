@@ -1178,3 +1178,10 @@ marks returns, field/global stores, user-call arguments, proc captures, and
 async bodies as escaping; escaped buffers are retained so views cannot dangle.
 Full `test/mt --sanitize` is clean. `test/mt` 117/0 (436 tests), self-host
 23/0, LSP/DAP green.
+
+### Session 335 — remaining resource drop hooks
+
+UdpSocket, OAuth PkcePair, process PreparedCommand, raylib PackedMusic,
+curl HttpError and the packet/punch errors implement drop via release.
+The remaining public release-only std wrappers are closed. `test/mt` 117/0
+(436 tests), self-host 23/0, net ASAN clean.

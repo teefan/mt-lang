@@ -389,3 +389,8 @@ extending Error:
 
     public editable function drop() -> void:
         this.release()
+
+
+extending PkcePair:
+    public editable function drop() -> void:
+        this.release()

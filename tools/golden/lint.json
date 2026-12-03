@@ -2336,7 +2336,7 @@
         "output": "clean <ROOT>/std/curl.mt\n"
       },
       "std/curl/runtime.mt": {
-        "digest": "62e747697aa9f5151155f7452052e7225420e7fd4fd87feca49d6ab6573c3e9d",
+        "digest": "7dd58489a68aa1b05798f5281e1a0ad6bb414cf35b0a38464318d85f4f5886ff",
         "output": "clean <ROOT>/std/curl/runtime.mt\n"
       },
       "std/deque.mt": {
@@ -2512,7 +2512,7 @@
         "output": "clean <ROOT>/std/multiset.mt\n"
       },
       "std/net.mt": {
-        "digest": "4403016b34d39751409025ec9f788436ee69def4333ade96a30e55de5ad3f97d",
+        "digest": "21899615244351d056020a30a5d1e1036858e91a0b3de95e6261742499e5a136",
         "output": "<ROOT>/std/net.mt:1227: redundant-cast: implicit own->ptr coercion makes this cast redundant: ptr<-\n<ROOT>/std/net.mt:1261: redundant-cast: implicit own->ptr coercion makes this cast redundant: ptr<-\n<ROOT>/std/net.mt:1951: redundant-cast: implicit own->ptr coercion makes this cast redundant: ptr<-\n<ROOT>/std/net.mt:1973: redundant-cast: implicit own->ptr coercion makes this cast redundant: ptr<-\n<ROOT>/std/net.mt:2003: redundant-cast: implicit own->ptr coercion makes this cast redundant: ptr<-\n<ROOT>/std/net.mt:2289: prefer-try: this Result match only propagates the failure branch; consider `expr?`\nFound 6 warnings in 1 file.\n"
       },
       "std/net/channel.mt": {
@@ -2544,11 +2544,11 @@
         "output": "clean <ROOT>/std/net/nat.mt\n"
       },
       "std/net/packet.mt": {
-        "digest": "4e767ba6441f1e3ff585cd80eb0929d340413fadafefb526b5c386cede1e4df2",
+        "digest": "48794656fd504c57f03e35a9ddc1ba47303f8e1aec336f10bdb9f72d3b99759f",
         "output": "<ROOT>/std/net/packet.mt:185: prefer-try: this Result match only propagates the failure branch; consider `expr?`\nFound 1 warning in 1 file.\n"
       },
       "std/net/punch.mt": {
-        "digest": "4517adf162207ed6107c7a2db3e8b8c346bab78ac8cc2e19a76cc5c411176fee",
+        "digest": "622576686924e13f61cc8cf8ff4abba6bd41a3c71cb54d841b83588049879be5",
         "output": "clean <ROOT>/std/net/punch.mt\n"
       },
       "std/net/rpc.mt": {
@@ -2576,7 +2576,7 @@
         "output": "clean <ROOT>/std/noise.mt\n"
       },
       "std/oauth2.mt": {
-        "digest": "c0133a21c11f067e3368a687d90de69a207da8da4f336568d9c7bce96b42ffce",
+        "digest": "99f0afd80e70a6574362baf269ca091df955c835065ce07767669810330b6b09",
         "output": "clean <ROOT>/std/oauth2.mt\n"
       },
       "std/option.mt": {
@@ -2620,7 +2620,7 @@
         "output": "clean <ROOT>/std/priority_queue.mt\n"
       },
       "std/process.mt": {
-        "digest": "a4ecfe3fe1d5cab6056292d1b6c17b73612ae9f98e0e39b0d049581a3ccd0bf1",
+        "digest": "7d5886cbbf14f71eac6029121931183a10b34476f9f25d2a225618f7420cfb0f",
         "output": "<ROOT>/std/process.mt:431: prefer-try: this Result match only propagates the failure branch; consider `expr?`\n<ROOT>/std/process.mt:472: prefer-try: this Result match only propagates the failure branch; consider `expr?`\n<ROOT>/std/process.mt:506: prefer-try: this Result match only propagates the failure branch; consider `expr?`\n<ROOT>/std/process.mt:541: prefer-try: this Result match only propagates the failure branch; consider `expr?`\n<ROOT>/std/process.mt:: prefer-try: this Result match only propagates the failure branch; consider `expr?`\n<ROOT>/std/process.mt:: prefer-try: this Result match only propagates the failure branch; consider `expr?`\n<ROOT>/std/process.mt:: prefer-try: this Result match only propagates the failure branch; consider `expr?`\n<ROOT>/std/process.mt:653: prefer-try: this Result match only propagates the failure branch; consider `expr?`\n<ROOT>/std/process.mt:670: prefer-try: this Result match only propagates the failure branch; consider `expr?`\n<ROOT>/std/process.mt:: prefer-try: this Result match only propagates the failure branch; consider `expr?`\n<ROOT>/std/process.mt:726: prefer-try: this Result match only propagates the failure branch; consider `expr?`\n<ROOT>/std/process.mt:743: prefer-try: this Result match only propagates the failure branch; consider `expr?`\nFound 12 warnings in 1 file.\n"
       },
       "std/queue.mt": {
@@ -2648,7 +2648,7 @@
         "output": "clean <ROOT>/std/raylib/easing.mt\n"
       },
       "std/raylib/packed_assets.mt": {
-        "digest": "700b105a60c54f0a15009ec28e5a706acb754b32bb6c635f6239ba9ed5fd93ad",
+        "digest": "df56b61d754c26df9af03bac4886e655cc750ad03ca8ad5e2e595e40263106cd",
         "output": "clean <ROOT>/std/raylib/packed_assets.mt\n"
       },
       "std/raylib/runtime.mt": {

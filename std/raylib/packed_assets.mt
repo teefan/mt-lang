@@ -253,3 +253,8 @@ function file_type(logical_path: str) -> Option[str]:
             return Option[str].some(value= logical_path.slice(index, logical_path.len - index))
 
     return Option[str].none
+
+
+extending PackedMusic:
+    public editable function drop() -> void:
+        this.release()

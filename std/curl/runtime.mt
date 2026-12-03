@@ -264,3 +264,8 @@ function do_request(
 extending HttpResponse:
     public editable function drop() -> void:
         this.release()
+
+
+extending HttpError:
+    public editable function drop() -> void:
+        this.release()

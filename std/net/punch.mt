@@ -170,3 +170,8 @@ public async function punch(
     return Result[PunchResult, Error].failure(
         error = punch_error(err_no_response, "no punch response received")
     )
+
+
+extending Error:
+    public editable function drop() -> void:
+        this.release()

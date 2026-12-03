@@ -8351,3 +8351,8 @@ self-host 23/0.
 Added the format-local escape prepass; non-escaping dynamic format buffers
 release at scope exit, escaped views retain their buffer. Full ASAN clean.
 `test/mt` 117/0 (436 tests), self-host 23/0.
+
+### Session 335 — remaining resource drop hooks
+
+Closed the last public release-only std wrappers with drop delegates.
+`test/mt` 117/0 (436 tests), self-host 23/0.
