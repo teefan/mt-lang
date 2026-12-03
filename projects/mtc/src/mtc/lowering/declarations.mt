@@ -119,6 +119,31 @@ public function lower_extending_block(
 ## Lower a single method to an IR function.  The receiver (`this`) is bound as a
 ## local parameter (pointer for editable methods, value for plain).
 
+struct AffineParamFlag:
+    affine: bool
+    c_name: str
+
+
+function affine_param_flag(
+    ctx: ref[lowering.LoweringContext],
+    setup: ref[vec.Vec[ir.Stmt]],
+    ty: types.Type
+) -> AffineParamFlag:
+    if not lowering.is_affine_type(ctx, ty):
+        return AffineParamFlag(affine = false, c_name = "")
+    let flag_temp = lowering.fresh_c_temp_name(ctx, "affine_moved")
+    let flag_c = utils.c_local_name(flag_temp)
+    setup.push(ir.Stmt.stmt_local(
+        name = flag_temp,
+        linkage_name = flag_c,
+        ty = ctx.bool_ty,
+        value = lowering.alloc_expr(ir.Expr.expr_boolean_literal(value = false, ty = ctx.bool_ty)),
+        line = 0,
+        source_path = ""
+    ))
+    return AffineParamFlag(affine = true, c_name = flag_c)
+
+
 function lower_method(ctx: ref[lowering.LoweringContext], c_name: str, receiver_ty: types.Type, m: ast.Method) -> ir.Function:
     ctx.locals.clear()
     let saved_param_cleanups = ctx.pending_param_cleanups
@@ -171,14 +196,21 @@ function lower_method(ctx: ref[lowering.LoweringContext], c_name: str, receiver_
             ty = param_ty,
             pointer = Option[bool].some(value = is_ptr)
         ))
+        let affine_param = affine_param_flag(ctx, ref_of(param_setup), param_ty)
         ctx.locals.push(lowering.LocalBinding(
             name = p.name,
             c_name = c_pname,
             ty = param_ty,
             pointer = Option[bool].some(value = is_ptr),
-            owned = types.is_own_type(param_ty)
+            owned = types.is_own_type(param_ty),
+            affine = affine_param.affine,
+            affine_moved_flag = affine_param.c_name
         ))
-        if not lowering.own_name_is_transferred(ctx, p.name):
+        if affine_param.affine:
+            let cleanup = lowering.affine_cleanup_stmts(ctx, c_pname, param_ty, affine_param.c_name)
+            if cleanup.len() > 0:
+                ctx.pending_param_cleanups.push(cleanup.as_span())
+        else if not lowering.own_name_is_transferred(ctx, p.name):
             let cleanup = lowering.own_cleanup_stmts(ctx, c_pname, param_ty)
             if cleanup.len() > 0:
                 ctx.pending_param_cleanups.push(cleanup.as_span())
@@ -246,14 +278,21 @@ public function lower_function(
             ty = param_ty,
             pointer = Option[bool].some(value = f_ptr)
         ))
+        let affine_param = affine_param_flag(ctx, ref_of(param_setup), param_ty)
         ctx.locals.push(lowering.LocalBinding(
             name = p.name,
             c_name = c_name,
             ty = param_ty,
             pointer = Option[bool].some(value = f_ptr),
-            owned = types.is_own_type(param_ty)
+            owned = types.is_own_type(param_ty),
+            affine = affine_param.affine,
+            affine_moved_flag = affine_param.c_name
         ))
-        if not lowering.own_name_is_transferred(ctx, p.name):
+        if affine_param.affine:
+            let cleanup = lowering.affine_cleanup_stmts(ctx, c_name, param_ty, affine_param.c_name)
+            if cleanup.len() > 0:
+                ctx.pending_param_cleanups.push(cleanup.as_span())
+        else if not lowering.own_name_is_transferred(ctx, p.name):
             let cleanup = lowering.own_cleanup_stmts(ctx, c_name, param_ty)
             if cleanup.len() > 0:
                 ctx.pending_param_cleanups.push(cleanup.as_span())
@@ -380,14 +419,21 @@ public function lower_specialized_method(
             ty = p_ty,
             pointer = Option[bool].some(value = is_ptr)
         ))
+        let affine_param = affine_param_flag(ctx, ref_of(param_setup), p_ty)
         ctx.locals.push(lowering.LocalBinding(
             name = p.name,
             c_name = c_pname,
             ty = p_ty,
             pointer = Option[bool].some(value = is_ptr),
-            owned = types.is_own_type(p_ty)
+            owned = types.is_own_type(p_ty),
+            affine = affine_param.affine,
+            affine_moved_flag = affine_param.c_name
         ))
-        if not lowering.own_name_is_transferred(ctx, p.name):
+        if affine_param.affine:
+            let cleanup = lowering.affine_cleanup_stmts(ctx, c_pname, p_ty, affine_param.c_name)
+            if cleanup.len() > 0:
+                ctx.pending_param_cleanups.push(cleanup.as_span())
+        else if not lowering.own_name_is_transferred(ctx, p.name):
             let cleanup = lowering.own_cleanup_stmts(ctx, c_pname, p_ty)
             if cleanup.len() > 0:
                 ctx.pending_param_cleanups.push(cleanup.as_span())

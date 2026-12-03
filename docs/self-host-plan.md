@@ -8366,3 +8366,8 @@ test/mt is 117/0. `test/mt` 117/0 (436 tests), self-host 23/0.
 
 Added `@[affine]` attribute tracking and drop validation; lowering pending.
 `test/mt` 120/0 (437 tests), self-host 23/0.
+
+### Session 338 — affine value locals and moves
+
+Affine locals/params/returns auto-drop with move flags; borrows remain valid.
+`test/mt` 121/0 (442 tests), self-host 23/0.

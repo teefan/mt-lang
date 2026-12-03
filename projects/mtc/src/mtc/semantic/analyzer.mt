@@ -370,6 +370,11 @@ public struct Context:
     ## lowering wraps each of these reads in a temp-and-null statement
     ## expression, so scope cleanup cannot free a moved value.
     own_move_exprs: map_mod.Map[ptr_uint, bool]
+    ## Affine value identifiers consumed by a move read.
+    affine_move_exprs: map_mod.Map[ptr_uint, bool]
+    ## Non-zero while inferring a borrowed position (ref_of/ptr_of, assignment
+    ## target, method receiver): an affine read there does not move.
+    affine_borrow_depth: int
     ## Own bindings transferred to a raw-pointer slot or escaping through a raw
     ## pointer.  They are owned by that raw destination/manual caller and do not
     ## get automatic scope cleanup.
@@ -504,6 +509,8 @@ public struct Analysis:
     resolved_call_kinds: map_mod.Map[ptr_uint, str]
     ## See `Context.own_move_exprs`.
     own_move_exprs: map_mod.Map[ptr_uint, bool]
+    ## See `Context.affine_move_exprs`.
+    affine_move_exprs: map_mod.Map[ptr_uint, bool]
     ## See `Context.own_transfer_names`.
     own_transfer_names: map_mod.Map[str, bool]
     ## Structs marked `@[affine]`.
@@ -701,6 +708,7 @@ public function check_module_opts(
         resolved_expr_types = ctx.resolved_expr_types,
         resolved_call_kinds = ctx.resolved_call_kinds,
         own_move_exprs = ctx.own_move_exprs,
+        affine_move_exprs = ctx.affine_move_exprs,
         own_transfer_names = ctx.own_transfer_names,
         affine_types = ctx.affine_types,
         member_receiver_types = ctx.member_receiver_types,
@@ -818,6 +826,8 @@ function create_context(
         resolved_expr_types = map_mod.Map[ptr_uint, types.Type].create(),
         resolved_call_kinds = map_mod.Map[ptr_uint, str].create(),
         own_move_exprs = map_mod.Map[ptr_uint, bool].create(),
+        affine_move_exprs = map_mod.Map[ptr_uint, bool].create(),
+        affine_borrow_depth = 0,
         own_transfer_names = map_mod.Map[str, bool].create(),
         affine_types = map_mod.Map[str, bool].create(),
         affine_type_lines = map_mod.Map[str, ptr_uint].create(),
@@ -4128,7 +4138,9 @@ function check_assignment_stmt(
                 sscope.scope_clear_moved(scope, tid.name)
             _:
                 pass
+    ctx.affine_borrow_depth += 1
     let tt = infer_expr(ctx, scope, target)
+    ctx.affine_borrow_depth -= 1
     let target_ty = assign_target_type(scope, target, tt)
     # The target's type is the value's expected type (the host's
     # `lower_assignment_stmt` passes it to the value's inference).
@@ -6450,6 +6462,19 @@ function is_known_value_identifier(ctx: ref[Context], name: str) -> bool:
     return false
 
 
+## True when `ty` is a local struct marked `@[affine]`.
+public function is_affine_type(ctx: ref[Context], ty: types.Type) -> bool:
+    match ty:
+        types.Type.ty_named as named:
+            let bp = unsafe: read(named.payload)
+            return ctx.affine_types.contains(bp.name)
+        types.Type.ty_imported as imported:
+            let bp = unsafe: read(imported.payload)
+            return bp.module_name.equal(ctx.module_name) and ctx.affine_types.contains(bp.name)
+        _:
+            return false
+
+
 function infer_identifier(
     ctx: ref[Context],
     scope: ref[sscope.Scope],
@@ -6460,11 +6485,15 @@ function infer_identifier(
 ) -> types.Type:
     let local = scope_get(scope, name)
     if local != null:
-        if sscope.scope_is_moved(scope, name):
+        let local_ty = unsafe: read(local)
+        let repeated_affine_move = is_affine_type(ctx, local_ty) and ctx.affine_move_exprs.contains(node_key)
+        if sscope.scope_is_moved(scope, name) and not repeated_affine_move:
             report_at(ctx, line, column, name.len, diag.moved_value_message(name))
+        if ctx.affine_borrow_depth == 0 and is_affine_type(ctx, local_ty):
+            sscope.scope_set_moved(scope, name)
+            ctx.affine_move_exprs.set(node_key, true)
         record_identifier_site(ctx, node_key, scope_get_binding_id(scope, name))
-        unsafe:
-            return read(local)
+        return local_ty
     let global = ctx.value_types.get(name)
     if global != null:
         let global_id = ctx.value_binding_ids.get(name)
@@ -7658,6 +7687,13 @@ function infer_and_check_call(
     # evaluates them specially and records no callable-value site for their
     # arguments.
     let suppress_sites = is_handle_builtin_callee(callee)
+    var borrow_args = false
+    unsafe:
+        match read(callee):
+            ast.Expr.expr_identifier as id:
+                borrow_args = id.name == "ref_of" or id.name == "ptr_of" or id.name == "const_ptr_of"
+            _:
+                pass
     if suppress_sites:
         ctx.callable_site_suppression += 1
     defer:
@@ -7674,7 +7710,11 @@ function infer_and_check_call(
             if hint_ptr != null:
                 unsafe:
                     ctx.expected_type_hint = read(hint_ptr)
+        if borrow_args:
+            ctx.affine_borrow_depth += 1
         arg_types.push(infer_expr(ctx, scope, arg.arg_value))
+        if borrow_args:
+            ctx.affine_borrow_depth -= 1
         if i < expected.len:
             let hint_ptr = expected.get(i)
             if hint_ptr != null:
@@ -10807,7 +10847,9 @@ function try_builtin_call(
         if args.len != 1:
             return Option[types.Type].none
         var arg: ast.Argument = unsafe: read(args.data + 0)
+        ctx.affine_borrow_depth += 1
         var at = infer_expr(ctx, scope, arg.arg_value)
+        ctx.affine_borrow_depth -= 1
         # `ptr_of` over a borrow yields the pointee's pointer, not a pointer to
         # the borrow (`ptr_of(ref_of(x))` is `ptr[T]`, the host's
         # `check_ptr_of_call`).

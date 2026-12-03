@@ -136,12 +136,14 @@ public function check_member_call(
             # The lowering resolves the event method from the receiver's
             # recorded type, so it must be inferred here too (this arm returns
             # before the generic path below would).
-            let _recv_ty = analyzer.infer_expr(ctx, scope, receiver)
+            let _recv_ty = infer_receiver(ctx, scope, receiver)
             return analyzer.event_method_call_type(ctx, method_name, event_name.value)
         Option.none:
             pass
 
-    let recv_ty = analyzer.infer_expr(ctx, scope, receiver)
+    ctx.affine_borrow_depth += 1
+    let recv_ty = infer_receiver(ctx, scope, receiver)
+    ctx.affine_borrow_depth -= 1
     # The LSP's text-based receiver walk cannot resolve a call/index/cast
     # receiver, so record the expression's inferred type at the member token's
     # position (see `member_receiver_types`).
@@ -369,7 +371,7 @@ public function member_parameter_info(
             _:
                 pass
 
-    let recv = analyzer.unwrap_ref(analyzer.infer_expr(ctx, scope, receiver))
+    let recv = analyzer.unwrap_ref(infer_receiver(ctx, scope, receiver))
     match analyzer.resolve_method_sig(ctx, recv, member):
         Option.some as sig:
             unsafe:
@@ -765,6 +767,13 @@ public function is_imported_constant_member(ctx: ref[analyzer.Context], ep: ptr[
 ## Dispatch a member access: a bare type-name receiver of an enum/flags/variant
 ## is a static member access (validate against members/arms/methods); anything
 ## else is an instance access (struct field/method or permissive).
+function infer_receiver(ctx: ref[analyzer.Context], scope: ref[sscope.Scope], receiver: ptr[ast.Expr]) -> types.Type:
+    ctx.affine_borrow_depth += 1
+    let ty = analyzer.infer_expr(ctx, scope, receiver)
+    ctx.affine_borrow_depth -= 1
+    return ty
+
+
 public function resolve_member_access(
     ctx: ref[analyzer.Context],
     scope: ref[sscope.Scope],
@@ -778,7 +787,7 @@ public function resolve_member_access(
         # An incomplete dot access (`read(p).`): the parser recovered with an
         # empty member name.  Record the receiver's type at the dot for the
         # LSP completion fallback and suppress the member check.
-        let recv_ty = analyzer.infer_expr(ctx, scope, receiver)
+        let recv_ty = infer_receiver(ctx, scope, receiver)
         if ctx.tooling_facts and not analyzer.receiver_is_text_chain(receiver):
             ctx.member_receiver_types.set(analyzer.binding_key(line, column), recv_ty)
         return types.Type.ty_error
@@ -829,7 +838,7 @@ public function resolve_member_access(
                                 Option.some as imported_type:
                                     return imported_type.value
                                 Option.none:
-                                    let raw_recv = analyzer.infer_expr(ctx, scope, receiver)
+                                    let raw_recv = infer_receiver(ctx, scope, receiver)
                                     # Keep the LSP's fallback fact: a receiver that
                                     # is not a plain name/field chain (`read(p)`,
                                     # `make()`, `a[0]`) cannot be resolved from the

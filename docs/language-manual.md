@@ -369,7 +369,7 @@ Arm constructors:
 - Payload arm: `Token.ident(text = "hello")` — field names with `=`.
 - No-payload arm: `Token.eof` — accessed as a bare member expression.
 
-Declaration attributes use a leading `@[name(...)]` surface. User-defined attributes are declared with explicit targets such as `attribute[field] rename(name: str)` or `attribute[const, event] trace(name: str)`. Built-in `packed` and `align(bytes)` are predefined struct attributes; `deprecated(message: str)` is predefined and targets callables (functions and methods), struct, const, enum, flags, union, variant, and event:
+Declaration attributes use a leading `@[name(...)]` surface. User-defined attributes are declared with explicit targets such as `attribute[field] rename(name: str)` or `attribute[const, event] trace(name: str)`. Built-in `packed`, `align(bytes)`, and `affine` are predefined struct attributes; `deprecated(message: str)` is predefined and targets callables (functions and methods), struct, const, enum, flags, union, variant, and event:
 
 ```mt
 @[packed]
@@ -544,6 +544,34 @@ declaring module, so imported types such as `String` and nested drop-hooked
 values are handled correctly. Use it from a type's `drop()` for field-wise
 destruction.
 
+
+### 3.6b Affine value types
+
+`@[affine]` marks a struct as an opt-in move-only value with automatic scope
+cleanup:
+
+```mt
+@[affine]
+struct Buffer:
+    data: own[ubyte]
+
+extending Buffer:
+    public editable function drop() -> void:
+        heap.release(this.data)
+```
+
+Rules for the current slice:
+
+- The struct must declare a no-argument `drop()`.
+- Affine locals, parameters, and returned values own their value and are
+  dropped at scope exit when not moved.
+- Whole-value reads move; use `ref_of(value)` or `ptr_of(value)` for a borrow.
+  Using a moved binding is an error.
+- Assigning an affine local (`x = y`) is not part of this slice; keep affine
+  values in local ownership scopes.
+- Affine fields, arrays/containers, `Option`/`Result`, proc captures, and async
+  bodies are not automatically destructed yet and are follow-up work.
+- Existing value types remain manual; only `@[affine]` structs opt in.
 
 ### 3.7 Functions
 

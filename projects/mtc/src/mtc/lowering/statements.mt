@@ -526,6 +526,19 @@ public function lower_plain_local_stmt(
                     line = decl_line,
                     source_path = decl_path,
                 ))
+                let affine = lowering.is_affine_type(ctx, ty)
+                var affine_moved_flag = ""
+                if affine:
+                    let flag_temp = lowering.fresh_c_temp_name(ctx, "affine_moved")
+                    affine_moved_flag = utils.c_local_name(flag_temp)
+                    output.push(ir.Stmt.stmt_local(
+                        name = flag_temp,
+                        linkage_name = affine_moved_flag,
+                        ty = ctx.bool_ty,
+                        value = lowering.alloc_expr(ir.Expr.expr_boolean_literal(value = false, ty = ctx.bool_ty)),
+                        line = 0,
+                        source_path = ""
+                    ))
                 let hoist_collected = lowering.collect_stmt_setup(ctx, hoist_saved)
                 lowering.emit_hoist_setup(output, hoist_base, hoist_collected)
                 # A `str`/`cstr` local (or one holding such a field) owns a
@@ -548,10 +561,16 @@ public function lower_plain_local_stmt(
                     c_name = c_name,
                     ty = ty,
                     pointer = Option[bool].some(value = false),
-                    owned = owned
+                    owned = owned,
+                    affine = affine,
+                    affine_moved_flag = affine_moved_flag
                 ))
                 if owned:
                     lowering.register_own_cleanup(ctx, c_name, ty)
+                if affine:
+                    let affine_cleanup = lowering.affine_cleanup_stmts(ctx, c_name, ty, affine_moved_flag)
+                    if affine_cleanup.len() > 0:
+                        lowering.record_defer(ctx, affine_cleanup.as_span())
                 if format.cstr_backed_binding(ctx, ty, init, value_expr):
                     ctx.format_state.cstr_backed.set(c_name, true)
                 # A proc-containing local owns a reference: its release runs as a

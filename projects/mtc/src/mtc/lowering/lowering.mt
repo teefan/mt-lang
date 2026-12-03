@@ -153,6 +153,10 @@ public struct LocalBinding:
     ## scope-exit cleanup.  Field reads and unsafe raw-pointer escapes are not
     ## owned locals.
     owned: bool
+    ## True for an `@[affine]` value local/parameter.
+    affine: bool
+    ## Hidden C bool set when an affine binding is moved.
+    affine_moved_flag: str
 
 ## One lexical block's pending `defer` cleanups, in the order they were
 ## encountered.  Each `cleanups` entry is one already-lowered defer's statement
@@ -1457,6 +1461,70 @@ function own_pointee_type(ty: types.Type) -> types.Type:
 ## The RAII destructor hook for a pointee: `drop()` wins over the legacy
 ## manual `release()` hook.  Only a synchronous, no-argument instance method
 ## qualifies.
+## True when `ty` names a local struct marked `@[affine]`.
+public function is_affine_type(ctx: ref[LoweringContext], ty: types.Type) -> bool:
+    match ty:
+        types.Type.ty_named as named:
+            let bp = unsafe: read(named.payload)
+            return ctx.analysis.affine_types.contains(bp.name)
+        types.Type.ty_imported as imported:
+            let bp = unsafe: read(imported.payload)
+            return bp.module_name.equal(ctx.module_name) and ctx.analysis.affine_types.contains(bp.name)
+        _:
+            return false
+
+
+
+## Scope cleanup for an affine value binding: drop the value unless the hidden
+## moved flag says ownership was transferred.
+public function affine_cleanup_stmts(
+    ctx: ref[LoweringContext],
+    c_name: str,
+    ty: types.Type,
+    moved_flag: str
+) -> vec.Vec[ir.Stmt]:
+    var cleanup = vec.Vec[ir.Stmt].create()
+    if moved_flag.len == 0:
+        return cleanup
+    let recv = alloc_expr(ir.Expr.expr_name(
+        name = c_name,
+        ty = ty,
+        pointer = Option[bool].some(value = false)
+    ))
+    var body = vec.Vec[ir.Stmt].create()
+    match resolve_method_info(ctx, ty, "drop"):
+        Option.some as mi:
+            if mi.value.method_kind != ast.MethodKind.mk_static and not mi.value.is_async and mi.value.params.len == 0:
+                match build_receiver_arg(ctx, recv, mi.value.method_kind, false):
+                    Option.some as receiver_arg:
+                        body.push(ir.Stmt.stmt_expression(
+                            expression = alloc_expr(ir.Expr.expr_call(
+                                callee = mi.value.c_name,
+                                arguments = single_expr_span(receiver_arg.value),
+                                ty = ctx.void_ty
+                            )),
+                            line = 0,
+                            source_path = ""
+                        ))
+                    Option.none:
+                        pass
+        Option.none:
+            pass
+    if body.len == 0:
+        return cleanup
+    let flag_ref = alloc_expr(ir.Expr.expr_name(
+        name = moved_flag,
+        ty = ctx.bool_ty,
+        pointer = Option[bool].some(value = false)
+    ))
+    cleanup.push(ir.Stmt.stmt_if(
+        condition = alloc_expr(ir.Expr.expr_unary(operator = "not", operand = flag_ref, ty = ctx.bool_ty)),
+        then_body = body.as_span(),
+        else_body = Option[span[ir.Stmt]].none
+    ))
+    return cleanup
+
+
 public function resolve_own_destructor(ctx: ref[LoweringContext], pointee: types.Type) -> Option[MethodInfo]:
     match resolve_method_info(ctx, pointee, "drop"):
         Option.some as drop_mi:
@@ -12153,20 +12221,25 @@ public function lower_expr(ctx: ref[LoweringContext], ep: ptr[ast.Expr]) -> ptr[
     if ctx.suppress_own_move_wrapper:
         return lowered
     let key = unsafe: reinterpret[ptr_uint](ep)
-    if not ctx.analysis.own_move_exprs.contains(key):
+    let own_move = ctx.analysis.own_move_exprs.contains(key)
+    let affine_move = ctx.analysis.affine_move_exprs.contains(key)
+    if not own_move and not affine_move:
         return lowered
     unsafe:
         match read(ep):
             ast.Expr.expr_identifier as id:
                 match type_helpers.find_local_binding(ctx, id.name):
                     Option.some as binding:
-                        match binding.value.projection:
-                            BindingProjection.plain:
-                                return wrap_own_move_read(ctx, binding.value, lowered)
-                            BindingProjection.nullable_storage:
-                                return wrap_own_move_read(ctx, binding.value, lowered)
-                            _:
-                                pass
+                        if own_move:
+                            match binding.value.projection:
+                                BindingProjection.plain:
+                                    return wrap_own_move_read(ctx, binding.value, lowered)
+                                BindingProjection.nullable_storage:
+                                    return wrap_own_move_read(ctx, binding.value, lowered)
+                                _:
+                                    pass
+                        if affine_move and binding.value.affine and binding.value.affine_moved_flag.len > 0:
+                            return wrap_affine_move_read(ctx, binding.value, lowered)
                     Option.none:
                         pass
             _:
@@ -12206,6 +12279,46 @@ function wrap_own_move_read(
         )),
         operator = "=",
         value = alloc_expr(ir.Expr.expr_null_literal(ty = binding.ty))
+    ))
+    return alloc_expr(ir.Expr.expr_stmt_expr(
+        setup = setup.as_span(),
+        result = temp_ref,
+        ty = temp_ty
+    ))
+
+
+## Lower an affine value move as `({ T tmp = source; moved = true; tmp; })`.
+## The source value itself is left in place; the cleanup guard skips it.
+function wrap_affine_move_read(
+    ctx: ref[LoweringContext],
+    binding: LocalBinding,
+    lowered: ptr[ir.Expr]
+) -> ptr[ir.Expr]:
+    let temp = fresh_c_temp_name(ctx, "affine_move")
+    let temp_c = utils.c_local_name(temp)
+    let temp_ty = ir_expr_type(lowered)
+    let temp_ref = alloc_expr(ir.Expr.expr_name(
+        name = temp_c,
+        ty = temp_ty,
+        pointer = Option[bool].some(value = false)
+    ))
+    var setup = vec.Vec[ir.Stmt].create()
+    setup.push(ir.Stmt.stmt_local(
+        name = temp,
+        linkage_name = temp_c,
+        ty = temp_ty,
+        value = lowered,
+        line = 0,
+        source_path = ""
+    ))
+    setup.push(ir.Stmt.stmt_assignment(
+        target = alloc_expr(ir.Expr.expr_name(
+            name = binding.affine_moved_flag,
+            ty = ctx.bool_ty,
+            pointer = Option[bool].some(value = false)
+        )),
+        operator = "=",
+        value = alloc_expr(ir.Expr.expr_boolean_literal(value = true, ty = ctx.bool_ty))
     ))
     return alloc_expr(ir.Expr.expr_stmt_expr(
         setup = setup.as_span(),

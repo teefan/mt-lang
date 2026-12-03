@@ -1199,3 +1199,11 @@ analysis, and the required no-argument `drop()` validation. Reflection sees
 the attribute; invalid targets and missing hooks have compile-fail coverage.
 Automatic affine locals/move lowering remains the next slice.
 `test/mt` 120/0 (437 tests), self-host 23/0.
+
+### Session 338 — affine value locals and moves
+
+Implemented the first affine lowering slice: affine locals/params/returns
+auto-drop through guarded moved flags; whole-value reads move; `ref_of`/
+`ptr_of` borrow. Added drop-count tests for locals, moves, returns, parameters
+and borrows plus a use-after-move fixture. Full ASAN is clean.
+`test/mt` 121/0 (442 tests), self-host 23/0.
