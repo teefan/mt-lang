@@ -2068,7 +2068,7 @@
         "output": "clean <ROOT>/std/base64.mt\n"
       },
       "std/behavior_tree.mt": {
-        "digest": "3e17305865959549434c4df054b1ff8297c29a57a828b846025302ce0161f0ee",
+        "digest": "ad63dfbd321bfd0f0f4f6e7328a9024746974b12e6e20f207be5e9a30dccda1b",
         "output": "clean <ROOT>/std/behavior_tree.mt\n"
       },
       "std/binary.mt": {
@@ -2084,7 +2084,7 @@
         "output": "clean <ROOT>/std/bitset.mt\n"
       },
       "std/blackboard.mt": {
-        "digest": "4c4dfcfb31d948db9dd7a82595c31516d64f8ab7e4d59af354119068eb101b35",
+        "digest": "80b41d422dc796f838fb6f0b568419bd9c0def696bb4ed467a64b48809b6a436",
         "output": "clean <ROOT>/std/blackboard.mt\n"
       },
       "std/box.mt": {
@@ -2300,7 +2300,7 @@
         "output": "clean <ROOT>/std/cli.mt\n"
       },
       "std/cmd.mt": {
-        "digest": "419a283b08f86306a2d7ed9fbb0ad180786deb5723476bb975e77b7c1301dbde",
+        "digest": "93ff80dc6da0c6177476c110b7feb3c57eb398bd589677b6d36b3cefabd449d6",
         "output": "clean <ROOT>/std/cmd.mt\n"
       },
       "std/color.mt": {
@@ -2372,7 +2372,7 @@
         "output": "<ROOT>/std/fs.windows.mt:68: prefer-let: variable 'owned' is never reassigned, prefer 'let'\n<ROOT>/std/fs.windows.mt:80: prefer-let: variable 'storage' is never reassigned, prefer 'let'\n<ROOT>/std/fs.windows.mt:122: prefer-let: variable 'cloned' is never reassigned, prefer 'let'\n<ROOT>/std/fs.windows.mt:182: prefer-let: variable 'storage' is never reassigned, prefer 'let'\n<ROOT>/std/fs.windows.mt:185: prefer-let: variable 'raw_text' is never reassigned, prefer 'let'\n<ROOT>/std/fs.windows.mt:186: prefer-let: variable 'raw_error' is never reassigned, prefer 'let'\n<ROOT>/std/fs.windows.mt:199: prefer-let: variable 'content' is never reassigned, prefer 'let'\n<ROOT>/std/fs.windows.mt:202: prefer-let: variable 'values' is never reassigned, prefer 'let'\n<ROOT>/std/fs.windows.mt:: prefer-try: this Result match only propagates the failure branch; consider `expr?`\n<ROOT>/std/fs.windows.mt:228: prefer-let: variable 'storage' is never reassigned, prefer 'let'\n<ROOT>/std/fs.windows.mt:231: prefer-let: variable 'raw_bytes' is never reassigned, prefer 'let'\n<ROOT>/std/fs.windows.mt:232: prefer-let: variable 'raw_error' is never reassigned, prefer 'let'\n<ROOT>/std/fs.windows.mt:241: prefer-let: variable 'storage' is never reassigned, prefer 'let'\n<ROOT>/std/fs.windows.mt:244: prefer-let: variable 'raw_metadata' is never reassigned, prefer 'let'\n<ROOT>/std/fs.windows.mt:245: prefer-let: variable 'raw_error' is never reassigned, prefer 'let'\n<ROOT>/std/fs.windows.mt:260: prefer-let: variable 'storage' is never reassigned, prefer 'let'\n<ROOT>/std/fs.windows.mt:263: prefer-let: variable 'raw_error' is never reassigned, prefer 'let'\n<ROOT>/std/fs.windows.mt:272: prefer-let: variable 'storage' is never reassigned, prefer 'let'\n<ROOT>/std/fs.windows.mt:275: prefer-let: variable 'raw_error' is never reassigned, prefer 'let'\n<ROOT>/std/fs.windows.mt:284: prefer-let: variable 'storage' is never reassigned, prefer 'let'\n<ROOT>/std/fs.windows.mt:287: prefer-let: variable 'raw_error' is never reassigned, prefer 'let'\n<ROOT>/std/fs.windows.mt:296: prefer-let: variable 'storage' is never reassigned, prefer 'let'\n<ROOT>/std/fs.windows.mt:299: prefer-let: variable 'raw_error' is never reassigned, prefer 'let'\n<ROOT>/std/fs.windows.mt:: prefer-try: this Result match only propagates the failure branch; consider `expr?`\n<ROOT>/std/fs.windows.mt:319: prefer-let: variable 'data' is never reassigned, prefer 'let'\n<ROOT>/std/fs.windows.mt:: prefer-try: this Result match only propagates the failure branch; consider `expr?`\n<ROOT>/std/fs.windows.mt:: prefer-try: this Result match only propagates the failure branch; consider `expr?`\n<ROOT>/std/fs.windows.mt:346: prefer-let: variable 'child_source' is never reassigned, prefer 'let'\n<ROOT>/std/fs.windows.mt:347: prefer-let: variable 'child_target' is never reassigned, prefer 'let'\n<ROOT>/std/fs.windows.mt:334: prefer-let: variable 'entries' is never reassigned, prefer 'let'\n<ROOT>/std/fs.windows.mt:: prefer-try: this Result match only propagates the failure branch; consider `expr?`\n<ROOT>/std/fs.windows.mt:371: prefer-let: variable 'storage' is never reassigned, prefer 'let'\n<ROOT>/std/fs.windows.mt:374: prefer-let: variable 'raw_error' is never reassigned, prefer 'let'\n<ROOT>/std/fs.windows.mt:397: prefer-let: variable 'child_path' is never reassigned, prefer 'let'\n<ROOT>/std/fs.windows.mt:388: prefer-let: variable 'entries' is never reassigned, prefer 'let'\n<ROOT>/std/fs.windows.mt:: prefer-try: this Result match only propagates the failure branch; consider `expr?`\n<ROOT>/std/fs.windows.mt:416: prefer-let: variable 'source_storage' is never reassigned, prefer 'let'\n<ROOT>/std/fs.windows.mt:418: prefer-let: variable 'target_storage' is never reassigned, prefer 'let'\n<ROOT>/std/fs.windows.mt:421: prefer-let: variable 'raw_error' is never reassigned, prefer 'let'\n<ROOT>/std/fs.windows.mt:434: prefer-let: variable 'raw_text' is never reassigned, prefer 'let'\n<ROOT>/std/fs.windows.mt:435: prefer-let: variable 'raw_error' is never reassigned, prefer 'let'\n<ROOT>/std/fs.windows.mt:453: prefer-let: variable 'candidate' is never reassigned, prefer 'let'\n<ROOT>/std/fs.windows.mt:488: prefer-let: variable 'ignored_error' is never reassigned, prefer 'let'\n<ROOT>/std/fs.windows.mt:474: prefer-let: variable 'raw_text' is never reassigned, prefer 'let'\n<ROOT>/std/fs.windows.mt:475: prefer-let: variable 'raw_error' is never reassigned, prefer 'let'\n<ROOT>/std/fs.windows.mt:513: prefer-let: variable 'storage' is never reassigned, prefer 'let'\n<ROOT>/std/fs.windows.mt:516: prefer-let: variable 'raw_text' is never reassigned, prefer 'let'\n<ROOT>/std/fs.windows.mt:517: prefer-let: variable 'raw_error' is never reassigned, prefer 'let'\n<ROOT>/std/fs.windows.mt:532: prefer-let: variable 'storage' is never reassigned, prefer 'let'\n<ROOT>/std/fs.windows.mt:535: prefer-let: variable 'raw_text' is never reassigned, prefer 'let'\n<ROOT>/std/fs.windows.mt:536: prefer-let: variable 'raw_error' is never reassigned, prefer 'let'\n<ROOT>/std/fs.windows.mt:556: prefer-let: variable 'root' is never reassigned, prefer 'let'\n<ROOT>/std/fs.windows.mt:568: prefer-let: variable 'storage' is never reassigned, prefer 'let'\n<ROOT>/std/fs.windows.mt:571: prefer-let: variable 'raw_text' is never reassigned, prefer 'let'\n<ROOT>/std/fs.windows.mt:572: prefer-let: variable 'raw_error' is never reassigned, prefer 'let'\n<ROOT>/std/fs.windows.mt:590: prefer-let: variable 'root' is never reassigned, prefer 'let'\n<ROOT>/std/fs.windows.mt:596: prefer-let: variable 'storage' is never reassigned, prefer 'let'\n<ROOT>/std/fs.windows.mt:599: prefer-let: variable 'raw_entries' is never reassigned, prefer 'let'\n<ROOT>/std/fs.windows.mt:600: prefer-let: variable 'raw_error' is never reassigned, prefer 'let'\n<ROOT>/std/fs.windows.mt:637: prefer-let: variable 'values' is never reassigned, prefer 'let'\n<ROOT>/std/fs.windows.mt:680: prefer-let: variable 'child_path' is never reassigned, prefer 'let'\n<ROOT>/std/fs.windows.mt:671: prefer-let: variable 'entries' is never reassigned, prefer 'let'\n<ROOT>/std/fs.windows.mt:: prefer-try: this Result match only propagates the failure branch; consider `expr?`\nFound 63 warnings in 1 file.\n"
       },
       "std/fsm.mt": {
-        "digest": "94ace484565c560def868c2973c25a6269c9327d75304c1e32aac0a5df098c05",
+        "digest": "954d5fa14810b81ea5840d33734fdd8ab18a0de62647c8f294e27b542f841231",
         "output": "clean <ROOT>/std/fsm.mt\n"
       },
       "std/gl.mt": {
@@ -2384,11 +2384,11 @@
         "output": "clean <ROOT>/std/glfw.mt\n"
       },
       "std/goap.mt": {
-        "digest": "2b940a4b98fbf41d8ccb63a3b6c4956b25a4ceb9f50116794401b2e6e2504aa0",
+        "digest": "001de1bcfd3648e489ec91d7f7aab51b4d6af1b27c34873a0527dc2e24778139",
         "output": "clean <ROOT>/std/goap.mt\n"
       },
       "std/graph.mt": {
-        "digest": "626abeb8017ea38e14ee7550a40e5b87aa4fa3baa0f36fc8ab1040e2e67b9434",
+        "digest": "ce49969927a64774c529251354af29b3f0b40db215a5d137e429ee1b6985a366",
         "output": "clean <ROOT>/std/graph.mt\n"
       },
       "std/gzip.mt": {
@@ -2400,7 +2400,7 @@
         "output": "clean <ROOT>/std/hash.mt\n"
       },
       "std/htn.mt": {
-        "digest": "8bdd2bcc1b236b9e28de7d4bcae2b254f8a493d51d0bdef30654eb70e9316845",
+        "digest": "ba5e4e39e7f5235ec9cef4457740ae535e9e8d9f6add50fb6e087c1c179be975",
         "output": "clean <ROOT>/std/htn.mt\n"
       },
       "std/http.mt": {
@@ -2412,11 +2412,11 @@
         "output": "<ROOT>/std/http/server.mt:507: line-too-long: line exceeds max length of 120 columns (165)\n<ROOT>/std/http/server.mt:524: line-too-long: line exceeds max length of 120 columns (171)\nFound 2 warnings in 1 file.\n"
       },
       "std/input.mt": {
-        "digest": "e8748b7a9bfdae34e179f42ab7672feeb1a11e8abcfa79c8807801077980eaf8",
+        "digest": "7986e697c6b3b289f41d785a216a77494fec4ce56321c0680ee7632bdc6a902b",
         "output": "clean <ROOT>/std/input.mt\n"
       },
       "std/intern.mt": {
-        "digest": "b66215c3521413d9548b51e22f3361324e59c9b3c940a7bc5922327b28b39872",
+        "digest": "4423c05f89933a54013238e800d6bed01819cae648d77a067290c5b139037c14",
         "output": "clean <ROOT>/std/intern.mt\n"
       },
       "std/iter.mt": {
@@ -2812,7 +2812,7 @@
         "output": "clean <ROOT>/std/url.mt\n"
       },
       "std/utility.mt": {
-        "digest": "0fedc32a5febb91ad5e092e02dfe15c0e04b8f2ebf487159c2f946b4bb37e996",
+        "digest": "a8b873f6c12e56a52b41f91fbd4873ce68f3056e83bf932cc327ebfc0c2a7552",
         "output": "clean <ROOT>/std/utility.mt\n"
       },
       "std/vec.mt": {

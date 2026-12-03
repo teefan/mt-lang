@@ -260,3 +260,18 @@ extending HtnPlanner[World, Context]:
                     iterations = iterations,
                     depth = 0
                 )
+
+
+extending HtnPlan[World]:
+    public editable function drop() -> void:
+        this.release()
+
+
+extending HtnResult[World]:
+    public editable function drop() -> void:
+        this.release()
+
+
+extending HtnPlanner[World, Context]:
+    public editable function drop() -> void:
+        this.release()

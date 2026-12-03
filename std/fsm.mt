@@ -265,3 +265,8 @@ extending StateMachine[State, Event, Context]:
             previous_state = this.current_state,
             current_state = this.current_state
         )
+
+
+extending StateMachine[State, Event, Context]:
+    public editable function drop() -> void:
+        this.release()

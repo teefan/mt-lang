@@ -1138,3 +1138,10 @@ Map, Set, LinkedMap, OrderedMap, LinkedSet, OrderedSet, Counter, MultiSet
 and LruCache implement drop via release_owned, so nested owning containers
 drop keys and values. Their ASAN suites are clean. `test/mt` 117/0
 (436 tests), self-host 23/0, LSP/DAP green.
+
+### Session 331 — generic container drop hooks
+
+Behavior-tree nodes/trees, blackboards, command history/recording, FSM state
+machines, GOAP/HTN plans and planners, graphs, input maps, interners and
+utility actions/selectors implement drop via release. Their ASAN suites are
+clean. `test/mt` 117/0 (436 tests), self-host 23/0, LSP/DAP green.

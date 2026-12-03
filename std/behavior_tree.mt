@@ -389,3 +389,13 @@ extending Tree[Context]:
             return Status.failure
 
         return tick_node(ref_of(this), this.root, context)
+
+
+extending Node[Context]:
+    public editable function drop() -> void:
+        this.release()
+
+
+extending Tree[Context]:
+    public editable function drop() -> void:
+        this.release()

@@ -749,3 +749,18 @@ extending ShortestPaths:
     public editable function release():
         this.dist.release()
         this.prev.release()
+
+
+extending Graph[T]:
+    public editable function drop() -> void:
+        this.release()
+
+
+extending DenseGraph[T]:
+    public editable function drop() -> void:
+        this.release()
+
+
+extending ShortestPaths:
+    public editable function drop() -> void:
+        this.release()

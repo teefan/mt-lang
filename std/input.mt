@@ -130,3 +130,8 @@ extending InputMap:
             unsafe:
                 read(entry).bindings.release()
         this.actions.release()
+
+
+extending InputMap:
+    public editable function drop() -> void:
+        this.release()

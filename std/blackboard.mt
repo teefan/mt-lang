@@ -98,3 +98,8 @@ extending Blackboard[T]:
 
     public editable function release() -> void:
         this.entries.release()
+
+
+extending Blackboard[T]:
+    public editable function drop() -> void:
+        this.release()

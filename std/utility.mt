@@ -206,3 +206,13 @@ extending Selector[Context]:
             unsafe:
                 read(entry).release()
         this.actions.release()
+
+
+extending Action[Context]:
+    public editable function drop() -> void:
+        this.release()
+
+
+extending Selector[Context]:
+    public editable function drop() -> void:
+        this.release()

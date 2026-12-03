@@ -8330,3 +8330,8 @@ Add drop to sequence containers; ASAN clean on their tests. `test/mt`
 
 Map/Set families and caches implement drop_owned. `test/mt` 117/0
 (436 tests), self-host 23/0.
+
+### Session 331 — generic container drop hooks
+
+Generic algorithm containers implement drop. `test/mt` 117/0 (436 tests),
+self-host 23/0.

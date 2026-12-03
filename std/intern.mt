@@ -51,3 +51,8 @@ extending Interner:
     public editable function release() -> void:
         this.table.release()
         this.strings.release()
+
+
+extending Interner:
+    public editable function drop() -> void:
+        this.release()

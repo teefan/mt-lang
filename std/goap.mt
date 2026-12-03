@@ -339,3 +339,18 @@ extending Planner[World, Goal, Context]:
             iterations = iterations,
             expanded_nodes = expanded_nodes
         )
+
+
+extending Plan[World]:
+    public editable function drop() -> void:
+        this.release()
+
+
+extending PlanningResult[World]:
+    public editable function drop() -> void:
+        this.release()
+
+
+extending Planner[World, Goal, Context]:
+    public editable function drop() -> void:
+        this.release()

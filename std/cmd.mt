@@ -130,3 +130,13 @@ extending Recording[Context]:
 
     public editable function release() -> void:
         this.cmds.release()
+
+
+extending History[Context]:
+    public editable function drop() -> void:
+        this.release()
+
+
+extending Recording[Context]:
+    public editable function drop() -> void:
+        this.release()
