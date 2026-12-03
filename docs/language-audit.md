@@ -1275,3 +1275,10 @@ The CLI parity gate now normalizes emscripten's randomized temp directory.
 Added conformance/safety/affine_ownership.mt covering local auto-drop, affine
 fields with drop_fields, Option[own[Affine]], and Box.alloc consuming
 ownership. Conformance 27/27.
+
+### Session 350 — Option.take and receiver assignment
+
+Added Option.take() -> T, moving a present payload out and leaving none.
+Fixed whole-value assignment to a pointer-lowered `this` binding to write
+through the receiver. Covers Option[own[Affine]] move-out without double drop.
+`test/mt` 131/0 (450 tests), self-host 23/0.

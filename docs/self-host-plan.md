@@ -8426,3 +8426,8 @@ modules. `test/mt` 131/0 (448 tests), self-host 23/0.
 
 Added conformance/safety/affine_ownership.mt. Conformance 27/27;
 test/mt 131/0 (448 tests).
+
+### Session 350 — Option.take and receiver assignment
+
+Option.take moves payloads out; whole `this` assignment writes through
+pointer-lowered receivers. `test/mt` 131/0 (450 tests), self-host 23/0.

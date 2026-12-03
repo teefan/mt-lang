@@ -34,6 +34,16 @@ extending Option[T]:
             Option.none:
                 fatal(c"called Option.unwrap on a none value")
 
+    ## Moves the contained value out and leaves `none`. Aborts on `none`.
+    public editable function take() -> T:
+        match this:
+            Option.some as payload:
+                let value = payload.value
+                this = Option[T].none
+                return value
+            Option.none:
+                fatal(c"called Option.take on a none value")
+
     ## Returns the contained value or aborts with the given message.
     public function expect(msg: str) -> T:
         match this:

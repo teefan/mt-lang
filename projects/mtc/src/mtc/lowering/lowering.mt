@@ -3089,6 +3089,22 @@ public function lower_assignment_target(ctx: ref[LoweringContext], target_ast: p
             ast.Expr.expr_identifier as id:
                 match type_helpers.find_local_binding(ctx, id.name):
                     Option.some as lb:
+                        if id.name == "this":
+                            match lb.value.pointer:
+                                Option.some as is_ptr:
+                                    if is_ptr.value:
+                                        let recv = alloc_expr(ir.Expr.expr_name(
+                                            name = lb.value.c_name,
+                                            ty = lb.value.ty,
+                                            pointer = Option[bool].some(value = true)
+                                        ))
+                                        return alloc_expr(ir.Expr.expr_unary(
+                                            operator = "*",
+                                            operand = recv,
+                                            ty = lb.value.ty
+                                        ))
+                                Option.none:
+                                    pass
                         match lb.value.projection:
                             BindingProjection.plain:
                                 let storage_ty = lb.value.ty

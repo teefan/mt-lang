@@ -1621,7 +1621,7 @@
     ]
   },
   "sizes": {
-    "total_code": 150525,
+    "total_code": 150541,
     "functions_over_limit": 45,
     "files_over_limit": 14,
     "files": {
@@ -2148,8 +2148,8 @@
         "max_function": 87
       },
       "projects/mtc/src/mtc/lowering/lowering.mt": {
-        "lines": 12479,
-        "code": 9258,
+        "lines": 12495,
+        "code": 9274,
         "max_line": 157,
         "max_function": 162
       },

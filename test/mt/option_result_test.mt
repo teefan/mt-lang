@@ -74,3 +74,11 @@ function test_result_drop_through_vector() -> void:
     values.push(Result[string.String, string.String].success(value = string.String.from_str("ok")))
     values.push(Result[string.String, string.String].failure(error = string.String.from_str("err")))
     values.release()
+
+
+@[test]
+function test_option_take_moves_value_out() -> void:
+    var seeded = Option[int].some(value = 41)
+    let value = seeded.take()
+    expect_eq(value, 41)
+    expect(seeded.is_none())

@@ -171,3 +171,15 @@ function test_affine_option_and_result_own_elements() -> void:
         var res = Result[own[AffineValue], int].success(value = make_owned_affine(14))
         res.drop()
     expect_eq(affine_drop_count, 2)
+
+
+@[test]
+function test_affine_option_take_moves_payload() -> void:
+    affine_drop_count = 0
+    if affine_drop_count == 0:
+        var opt = Option[own[AffineValue]].some(value = make_owned_affine(15))
+        let value = opt.take()
+        opt.drop()
+        unsafe:
+            read(value).value = 16
+    expect_eq(affine_drop_count, 1)
