@@ -8441,3 +8441,8 @@ accessors are rejected. `test/mt` 133/0 (453 tests), conformance 27/27.
 
 Option[Affine] fields and parameters are covered. `test/mt` 133/0
 (455 tests), conformance 27/27.
+
+### Session 353 — first std affine adopter
+
+Tracker adopts @[affine] and automatic scope cleanup. `test/mt` 133/0
+(455 tests), self-host 23/0, conformance 27/27.

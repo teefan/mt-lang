@@ -2500,7 +2500,7 @@
         "output": "clean <ROOT>/std/mem/stack.mt\n"
       },
       "std/mem/tracking.mt": {
-        "digest": "da138836e5b978c7a6ec9c40d6e257c862a0f6c76ba78c85981749d236517100",
+        "digest": "ab55b92c093586db6ffacb27078c6df616295fa9231b206e170e8c202aeaca59",
         "output": "clean <ROOT>/std/mem/tracking.mt\n"
       },
       "std/miniaudio.mt": {

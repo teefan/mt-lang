@@ -5,7 +5,6 @@ import std.mem.heap as heap
 @[test]
 function test_tracker_create_empty() -> void:
     var tracker = tracking.create()
-    defer: tracker.release()
     expect_eq(int<-(tracker.count()), 0)
     expect(tracker.is_empty())
     expect_eq(int<-(tracker.total_bytes()), 0)
@@ -14,7 +13,6 @@ function test_tracker_create_empty() -> void:
 @[test]
 function test_tracker_allock_free_no_leak() -> void:
     var tracker = tracking.create()
-    defer: tracker.release()
     let p = tracking.alloc_bytes(ref_of(tracker), 16, "test_alloc") else:
         expect(false, "alloc failed")
         return
@@ -26,7 +24,6 @@ function test_tracker_allock_free_no_leak() -> void:
 @[test]
 function test_tracker_leak_detected() -> void:
     var tracker = tracking.create()
-    defer: tracker.release()
     let p = tracking.alloc_bytes(ref_of(tracker), 32, "leak_test") else:
         expect(false, "alloc failed")
         return
@@ -39,7 +36,6 @@ function test_tracker_leak_detected() -> void:
 @[test]
 function test_tracker_multiple_allock() -> void:
     var tracker = tracking.create()
-    defer: tracker.release()
     let a = tracking.alloc_bytes(ref_of(tracker), 8, "a") else:
         expect(false, "alloc a failed")
         return
@@ -62,7 +58,6 @@ function test_tracker_multiple_allock() -> void:
 @[test]
 function test_tracker_typed_allock() -> void:
     var tracker = tracking.create()
-    defer: tracker.release()
     let p = tracking.alloc[int](ref_of(tracker), 4, "ints") else:
         expect(false, "typed alloc failed")
         return
@@ -74,7 +69,6 @@ function test_tracker_typed_allock() -> void:
 @[test]
 function test_tracker_must_allock() -> void:
     var tracker = tracking.create()
-    defer: tracker.release()
     let p = tracking.must_alloc[ubyte](ref_of(tracker), 8, "must")
     expect_eq(int<-(tracker.count()), 1)
     expect_eq(int<-(tracker.total_bytes()), 8)
@@ -103,6 +97,5 @@ function test_tracker_bad_free_fatals() -> void:
 @[test]
 function test_tracker_null_release_noop() -> void:
     var tracker = tracking.create()
-    defer: tracker.release()
     tracking.release_bytes(ref_of(tracker), null)
     expect_eq(int<-(tracker.count()), 0)

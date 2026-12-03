@@ -1294,3 +1294,9 @@ conformance 27/27.
 
 Option[Affine] works as an affine field (drop_fields) and parameter. Added
 coverage. `test/mt` 133/0 (455 tests), conformance 27/27.
+
+### Session 353 — first std affine adopter
+
+std.mem.tracking.Tracker is @[affine]; its read-only methods are editable and
+tests rely on scope cleanup instead of defer release. `test/mt` 133/0
+(455 tests), self-host 23/0, conformance 27/27.

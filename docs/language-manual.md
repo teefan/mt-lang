@@ -575,6 +575,8 @@ Rules for the current slice:
   parameters/returns/locals, proc captures/locals, and value-receiver methods
   remain rejected.
 - Existing value types remain manual; only `@[affine]` structs opt in.
+  `std.mem.tracking.Tracker` is the first std adopter: it auto-releases its
+  entries when the local scope ends.
 
 ### 3.7 Functions
 

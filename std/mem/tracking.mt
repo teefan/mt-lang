@@ -4,6 +4,7 @@ import std.string as string
 import std.terminal as terminal
 import std.fmt as fmt
 
+@[affine]
 public struct Tracker:
     entries: vec.Vec[Entry]
 
@@ -24,15 +25,15 @@ extending Tracker:
         this.entries.release()
 
 
-    public function count() -> ptr_uint:
+    public editable function count() -> ptr_uint:
         return this.entries.len()
 
 
-    public function is_empty() -> bool:
+    public editable function is_empty() -> bool:
         return this.entries.len() == 0
 
 
-    public function total_bytes() -> ptr_uint:
+    public editable function total_bytes() -> ptr_uint:
         var total: ptr_uint = 0
         var iter = this.entries.iter()
         var ep = iter.next()
@@ -42,7 +43,7 @@ extending Tracker:
         return total
 
 
-    public function report() -> void:
+    public editable function report() -> void:
         if this.entries.len() == 0:
             return
 
