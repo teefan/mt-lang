@@ -220,3 +220,13 @@ extending Listener:
                 return Result[Stream, Error].failure(error = error_from_net(payload.error))
             Result.success as payload:
                 return Result[Stream, Error].success(value = wrap(payload.value, this.max_packet_bytes))
+
+
+extending Stream:
+    public editable function drop() -> void:
+        this.release()
+
+
+extending Listener:
+    public editable function drop() -> void:
+        this.release()

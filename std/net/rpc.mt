@@ -115,3 +115,8 @@ public async function send_reply(
             return Result[bool, Error].failure(error = rpc_error(err_send_failed, "reply send failed"))
         Result.success:
             return Result[bool, Error].success(value = true)
+
+
+extending Error:
+    public editable function drop() -> void:
+        this.release()

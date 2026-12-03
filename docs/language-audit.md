@@ -1145,3 +1145,11 @@ Behavior-tree nodes/trees, blackboards, command history/recording, FSM state
 machines, GOAP/HTN plans and planners, graphs, input maps, interners and
 utility actions/selectors implement drop via release. Their ASAN suites are
 clean. `test/mt` 117/0 (436 tests), self-host 23/0, LSP/DAP green.
+
+### Session 332 — network/async drop hooks
+
+Added drop hooks for async mailboxes, job pools, curl responses and the
+networking message/session/owner types (RPC errors, channel messages,
+manager events, mux/session connections, packet streams/listeners).
+`test/mt` 117/0 (436 tests), self-host 23/0, LSP/DAP green; net/async ASAN
+suites clean.

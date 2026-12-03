@@ -259,3 +259,8 @@ function do_request(
     return Result[HttpResponse, HttpError].success(
         value = HttpResponse(status_code = status, body = response_body)
     )
+
+
+extending HttpResponse:
+    public editable function drop() -> void:
+        this.release()

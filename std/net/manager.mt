@@ -536,3 +536,18 @@ function mark_player_disconnected(manager: ref[NetworkManager], player_id: uint)
             unsafe: read(player_ptr).connected = false
             return
         index += 1
+
+
+extending NetworkEvent:
+    public editable function drop() -> void:
+        this.release()
+
+
+extending PlayerJoinEvent:
+    public editable function drop() -> void:
+        this.release()
+
+
+extending NetworkManager:
+    public editable function drop() -> void:
+        this.release()

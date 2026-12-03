@@ -1142,3 +1142,23 @@ function mark_peer_heartbeat_ack(session: ref[Session], peer_id: uint) -> void:
             unsafe: read(peer_ptr).heartbeat_ack_received = true
             return
         index += 1
+
+
+extending PeerEvent:
+    public editable function drop() -> void:
+        this.release()
+
+
+extending OutgoingMessage:
+    public editable function drop() -> void:
+        this.release()
+
+
+extending Connection:
+    public editable function drop() -> void:
+        this.release()
+
+
+extending Session:
+    public editable function drop() -> void:
+        this.release()

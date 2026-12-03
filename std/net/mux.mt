@@ -837,3 +837,18 @@ function release_event_queue(queue: ref[deque.Deque[MuxedMessage]]) -> void:
             Option.some as p:
                 var m = p.value
                 m.release()
+
+
+extending MuxedMessage:
+    public editable function drop() -> void:
+        this.release()
+
+
+extending MuxedConnection:
+    public editable function drop() -> void:
+        this.release()
+
+
+extending MuxedSession:
+    public editable function drop() -> void:
+        this.release()

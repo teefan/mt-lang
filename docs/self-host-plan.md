@@ -8335,3 +8335,8 @@ Map/Set families and caches implement drop_owned. `test/mt` 117/0
 
 Generic algorithm containers implement drop. `test/mt` 117/0 (436 tests),
 self-host 23/0.
+
+### Session 332 — network/async drop hooks
+
+Network, async mailbox, job pool and curl response owners implement drop.
+`test/mt` 117/0 (436 tests), self-host 23/0.

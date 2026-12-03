@@ -725,3 +725,23 @@ extending Host:
             peer_index += 1
 
         return Result[ptr_uint, net.Error].success(value = resent)
+
+
+extending Message:
+    public editable function drop() -> void:
+        this.release()
+
+
+extending HostMessage:
+    public editable function drop() -> void:
+        this.release()
+
+
+extending Channel:
+    public editable function drop() -> void:
+        this.release()
+
+
+extending Host:
+    public editable function drop() -> void:
+        this.release()

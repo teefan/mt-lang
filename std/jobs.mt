@@ -290,3 +290,8 @@ extending Pool:
 extending Error:
     public editable function drop() -> void:
         this.release()
+
+
+extending Pool:
+    public editable function drop() -> void:
+        this.release()

@@ -194,3 +194,8 @@ extending Mailbox[T]:
 extending Error:
     public editable function drop() -> void:
         this.release()
+
+
+extending Mailbox[T]:
+    public editable function drop() -> void:
+        this.release()
