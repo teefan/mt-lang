@@ -413,8 +413,9 @@ the fallback for `own[T]`. Types with both should have `drop()` delegate to
 API names and explicit type-erased callbacks. `std.ownership.drop_fields(this)`
 walks struct fields reflectively from a `drop()` implementation. `@[affine]`
 structs opt into move-only value locals with automatic scope cleanup; the
-current slice covers locals, parameters, returns, and assignment, while
-fields/containers remain follow-up work. `json.Value` and `toml.Value` drop
+current slice covers locals, parameters, returns, and assignment; affine
+fields, async locals, and value-receiver methods are rejected, while
+containers remain follow-up work. `json.Value` and `toml.Value` drop
 recursively; `json.Object.at`/`json.Array.at` return
 owned deep copies, `get` is the borrowed pointer API, and `clone_value()` /
 `Object.clone()` / `Array.clone()` support explicit copying; TOML

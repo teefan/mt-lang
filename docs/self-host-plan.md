@@ -8376,3 +8376,8 @@ Affine locals/params/returns auto-drop with move flags; borrows remain valid.
 
 Affine assignment drops the old owner and re-arms cleanup.
 `test/mt` 121/0 (443 tests), self-host 23/0.
+
+### Session 340 — affine boundary enforcement
+
+Reject affine fields, async locals and value-receiver methods.
+`test/mt` 124/0 (443 tests), self-host 23/0.

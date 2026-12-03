@@ -2032,6 +2032,31 @@ function validate_affine_types(ctx: ref[Context]) -> void:
             msg.append(" must declare a no-argument drop()")
             report(ctx, line, column, msg.as_str())
 
+    var affine_keys = ctx.affine_types.keys()
+    while true:
+        let affine_ptr = affine_keys.next() else:
+            break
+        let affine_name = unsafe: read(affine_ptr)
+        var struct_keys = ctx.structs.keys()
+        while true:
+            let struct_ptr = struct_keys.next() else:
+                break
+            let fields_ptr = ctx.structs.get(unsafe: read(struct_ptr)) else:
+                continue
+            let fields = unsafe: read(fields_ptr)
+            var fi: ptr_uint = 0
+            while fi < fields.len:
+                let field_text = types.type_to_string(unsafe: read(fields.data + fi).ty)
+                if field_text.equal(affine_name):
+                    let line_ptr = ctx.affine_type_lines.get(affine_name)
+                    let column_ptr = ctx.affine_type_columns.get(affine_name)
+                    let line = if line_ptr == null: 0z else: unsafe: read(line_ptr)
+                    let column = if column_ptr == null: 0z else: unsafe: read(column_ptr)
+                    report(ctx, line, column, "affine values cannot be stored in struct fields yet")
+                    fi = fields.len
+                    break
+                fi += 1
+
 
 function check_attr_span(
     ctx: ref[Context],
@@ -3111,6 +3136,8 @@ function check_extending_methods(ctx: ref[Context], file: ast.SourceFile) -> voi
                         m = read(ex.methods.data + j)
                     enter_extending_type_params(ctx, ex.type_name)
                     ctx.method_receiver_types.set(method_key(base, m.name), this_type)
+                    if is_affine_type(ctx, this_type) and m.method_kind == ast.MethodKind.mk_plain:
+                        report(ctx, m.line, m.column, "affine values require an editable receiver method")
                     if m.method_kind != ast.MethodKind.mk_static:
                         # `this` is bound in a non-static method only (see
                         # check_method_body); record it for the LSP.
@@ -5766,6 +5793,8 @@ function check_local(
         final_ty = declared
     else if has_value:
         final_ty = if has_guard: narrowed else: value_type
+    if ctx.inside_async and is_affine_type(ctx, final_ty):
+        report(ctx, line, column, "affine values cannot cross async boundaries yet")
     scope_set(scope, name, final_ty)
     let storage_ty = if has_guard and is_let: value_type else: final_ty
     scope_set_storage(scope, name, storage_ty)

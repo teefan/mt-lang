@@ -1213,3 +1213,9 @@ and borrows plus a use-after-move fixture. Full ASAN is clean.
 Assigning an affine local now drops the old value (unless moved), stores the
 new value, and resets the cleanup guard. Full ASAN is clean.
 `test/mt` 121/0 (443 tests), self-host 23/0.
+
+### Session 340 — affine boundary enforcement
+
+Affine fields, async affine locals and value-receiver affine methods are
+rejected with diagnostics. Assignment remains supported; containers are still
+follow-up. `test/mt` 124/0 (443 tests), self-host 23/0.
