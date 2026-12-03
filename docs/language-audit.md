@@ -1300,3 +1300,8 @@ coverage. `test/mt` 133/0 (455 tests), conformance 27/27.
 std.mem.tracking.Tracker is @[affine]; its read-only methods are editable and
 tests rely on scope cleanup instead of defer release. `test/mt` 133/0
 (455 tests), self-host 23/0, conformance 27/27.
+
+### Session 354 — release 0.21.0
+
+Released 0.21.0 (`3,840,361 B`, sha256 `7a85866c…`); refreshed seed
+`c5af4de9…`; release smoke and full gates green.
