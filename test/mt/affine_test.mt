@@ -1,4 +1,6 @@
+import std.mem.heap as heap
 import std.ownership as ownership
+import std.vec as vec
 
 # In-language tests for opt-in affine value locals.
 
@@ -17,6 +19,13 @@ extending AffineValue:
 
 function make_affine(value: int) -> AffineValue:
     return AffineValue(value = value)
+
+
+function make_owned_affine(value: int) -> own[AffineValue]:
+    let owned = heap.must_alloc[AffineValue](1)
+    unsafe:
+        read(owned) = AffineValue(value = value)
+    return owned
 
 
 @[affine]
@@ -116,4 +125,13 @@ function test_affine_field_is_dropped_by_owner() -> void:
     if affine_drop_count == 0:
         let holder = AffineHolder(inner = make_affine(9))
         expect_eq(affine_drop_count, 0)
+    expect_eq(affine_drop_count, 1)
+
+@[test]
+function test_affine_owned_vector_drops_elements() -> void:
+    affine_drop_count = 0
+    if affine_drop_count == 0:
+        var values = vec.Vec[own[AffineValue]].create()
+        values.push(make_owned_affine(10))
+        values.release()
     expect_eq(affine_drop_count, 1)

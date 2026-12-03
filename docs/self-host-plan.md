@@ -8401,3 +8401,8 @@ Affine type metadata crosses module bindings; imported moves/drop verified.
 
 Affine fields require an affine owner and drop_fields cleanup; field reads are
 rejected. `test/mt` 131/0 (444 tests), self-host 23/0.
+
+### Session 345 — owned affine container pattern
+
+`Vec[own[Affine]]` is supported and tested. `test/mt` 131/0 (445 tests),
+self-host 23/0.

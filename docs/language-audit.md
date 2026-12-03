@@ -1243,3 +1243,9 @@ Affine fields are allowed inside affine owners; the owner's `drop()` uses
 `drop_fields`. Reading affine fields as values is rejected. Non-affine owners
 and container storage remain errors. `test/mt` 131/0 (444 tests), self-host
 23/0.
+
+### Session 345 — owned affine container pattern
+
+Documented and tested `Vec[own[Affine]]`: the collection owns pointers and
+releases affine elements on release. Direct value storage in containers remains
+rejected. `test/mt` 131/0 (445 tests), self-host 23/0.
