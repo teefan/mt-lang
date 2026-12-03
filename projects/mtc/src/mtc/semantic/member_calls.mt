@@ -162,6 +162,14 @@ public function check_member_call(
             if not analyzer.generic_receiver_has_method(ctx, recv, method_name):
                 member_recv = analyzer.project_pointer_receiver(recv)
     analyzer.check_editable_receiver_immutable(ctx, scope, receiver, member_recv, method_name, line, column)
+    if analyzer.is_affine_vec_type(ctx, member_recv):
+        if not is_safe_affine_vec_method(method_name):
+            analyzer.report(ctx, line, column, "affine Vec values are move-only; use get/pop/remove/take")
+            return types.Type.ty_error
+    if analyzer.is_affine_option_type(ctx, member_recv):
+        if method_name != "take" and method_name != "is_some" and method_name != "is_none":
+            analyzer.report(ctx, line, column, "affine Option payloads are move-only; use take()")
+            return types.Type.ty_error
     match analyzer.imported_method_call_type(ctx, member_recv, method_name, args, arg_types, any_named, line, column):
         Option.some as substituted_method:
             return substituted_method.value
@@ -234,7 +242,23 @@ function mark_variant_arm_moves(
 ## Resolve and check a method call against a known receiver type (local or
 ## imported): argument-check the signature and flow its return type, or fall back
 ## to a member-existence check when no signature is known.
-public function check_typed_method_call(
+public function is_safe_affine_vec_method(name: str) -> bool:
+    if name == "len" or name == "capacity" or name == "is_empty":
+        return true
+    if name == "get" or name == "first" or name == "last" or name == "find" or name == "find_index":
+        return true
+    if name == "push" or name == "insert" or name == "pop" or name == "remove" or name == "swap_remove":
+        return true
+    if name == "clear" or name == "release" or name == "drop" or name == "release_storage":
+        return true
+    if name == "reserve" or name == "reserve_exact" or name == "shrink_to_fit" or name == "swap":
+        return true
+    if name == "create" or name == "with_capacity" or name == "with_capacity_exact":
+        return true
+    return false
+
+
+function check_typed_method_call(
     ctx: ref[analyzer.Context],
     receiver_type: types.Type,
     method_name: str,
@@ -247,6 +271,10 @@ public function check_typed_method_call(
     if analyzer.is_affine_option_type(ctx, receiver_type):
         if method_name != "take" and method_name != "is_some" and method_name != "is_none":
             analyzer.report(ctx, line, column, "affine Option payloads are move-only; use take()")
+            return types.Type.ty_error
+    if analyzer.is_affine_vec_type(ctx, receiver_type):
+        if not is_safe_affine_vec_method(method_name):
+            analyzer.report(ctx, line, column, "affine Vec values are move-only; use get/pop/remove/take")
             return types.Type.ty_error
     if types.is_simd_type(receiver_type):
         if method_name == "with":

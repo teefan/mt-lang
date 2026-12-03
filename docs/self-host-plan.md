@@ -8480,3 +8480,8 @@ Config adopts @[affine]; async consumers borrow it. `test/mt` 134/0
 
 std.result.AffineResult provides affine success/failure/taken storage.
 `test/mt` 134/0 (459 tests), self-host 23/0.
+
+### Session 357 — direct affine Vec
+
+Vec[Affine] supports move-out and auto-release; copying accessors are
+rejected. `test/mt` 135/0 (461 tests), self-host 23/0.

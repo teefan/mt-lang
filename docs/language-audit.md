@@ -1318,3 +1318,10 @@ Added std.result.AffineResult[T, E]: affine success/failure storage with a
 taken state, take_success/take_error, and drop_fields cleanup. Tested with
 affine success and error payloads. `test/mt` 134/0 (459 tests), self-host
 23/0, conformance 27/27.
+
+### Session 357 — direct affine Vec
+
+Vec[Affine] is affine: push/insert/pop/remove/get and auto-release work;
+copying accessors (at/as_span/append_span/sort/search) are rejected. Added
+push/pop, auto-release, and at-rejection coverage. `test/mt` 135/0
+(461 tests), self-host 23/0, conformance 27/27.

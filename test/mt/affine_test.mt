@@ -283,3 +283,28 @@ function test_affine_result_plain_values() -> void:
     var held = result.affine_success[int, int](7)
     expect_eq(held.take_success(), 7)
     expect(held.is_taken())
+
+
+@[test]
+function test_affine_vector_direct_pop() -> void:
+    affine_drop_count = 0
+    if affine_drop_count == 0:
+        var values = vec.Vec[AffineValue].create()
+        let item = make_affine(40)
+        values.push(item)
+        var popped = values.pop()
+        expect(popped.is_some())
+        let value = popped.take()
+        unsafe:
+            read(ptr_of(value)).value = 41
+    expect_eq(affine_drop_count, 1)
+
+
+@[test]
+function test_affine_vector_direct_auto_release() -> void:
+    affine_drop_count = 0
+    if affine_drop_count == 0:
+        var values = vec.Vec[AffineValue].create()
+        values.push(make_affine(42))
+        expect_eq(int<-(values.len()), 1)
+    expect_eq(affine_drop_count, 1)
