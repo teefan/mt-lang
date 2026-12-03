@@ -43,7 +43,7 @@ examples:              313 .mt files
   Box3D examples:       14
 test/mt:               114 test files
 projects/mtc/test:      23 test files
-conformance:            26 cases
+conformance:            27 cases
 ```
 
 The self-host contains the compiler, lexer, parser, semantic analyzer, loader,
@@ -1269,3 +1269,9 @@ std.option and std.result import std.mem.heap so drop_element can lower own
 cleanup. Added Option[own[Affine]] and Result[own[Affine], E] drop coverage.
 The CLI parity gate now normalizes emscripten's randomized temp directory.
 `test/mt` 131/0 (448 tests), self-host 23/0.
+
+### Session 349 — affine conformance case
+
+Added conformance/safety/affine_ownership.mt covering local auto-drop, affine
+fields with drop_fields, Option[own[Affine]], and Box.alloc consuming
+ownership. Conformance 27/27.

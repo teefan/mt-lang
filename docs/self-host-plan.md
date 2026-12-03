@@ -8421,3 +8421,8 @@ Native consuming parameters transfer own arguments; Box.alloc uses it.
 
 Option/Result own-element cleanup is usable; heap import added to both
 modules. `test/mt` 131/0 (448 tests), self-host 23/0.
+
+### Session 349 — affine conformance case
+
+Added conformance/safety/affine_ownership.mt. Conformance 27/27;
+test/mt 131/0 (448 tests).
