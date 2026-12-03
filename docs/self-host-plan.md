@@ -8356,3 +8356,8 @@ release at scope exit, escaped views retain their buffer. Full ASAN clean.
 
 Closed the last public release-only std wrappers with drop delegates.
 `test/mt` 117/0 (436 tests), self-host 23/0.
+
+### Session 336 — sanitizer gate
+
+Added `sanitize_mt` to gates.sh for std/test/codegen changes; full ASAN/LSan
+test/mt is 117/0. `test/mt` 117/0 (436 tests), self-host 23/0.

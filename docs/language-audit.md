@@ -1185,3 +1185,9 @@ UdpSocket, OAuth PkcePair, process PreparedCommand, raylib PackedMusic,
 curl HttpError and the packet/punch errors implement drop via release.
 The remaining public release-only std wrappers are closed. `test/mt` 117/0
 (436 tests), self-host 23/0, net ASAN clean.
+
+### Session 336 — sanitizer gate
+
+Added the `sanitize_mt` tier-2 gate, running `test/mt` under ASAN/LSan with
+parallel jobs. The gate is selected for std, test and codegen changes and is
+green at 117 files / 0 failed. `test/mt` 117/0 (436 tests), self-host 23/0.

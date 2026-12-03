@@ -140,7 +140,7 @@ fi
 
 gate_kind() {
     case "$1" in
-        bootstrap|test_mt|dev_build|dev_tests|dap|tools_check|bindings|wasm_smoke|docs_smoke|refactor_guard|guard_tests|golden_cli|golden_diag|golden_lint|golden_format|examples|box2d_smoke|async_smoke|lsp_conformance|strict_types|conformance|split_build|watch_smoke) echo hard ;;
+        bootstrap|test_mt|sanitize_mt|dev_build|dev_tests|dap|tools_check|bindings|wasm_smoke|docs_smoke|refactor_guard|guard_tests|golden_cli|golden_diag|golden_lint|golden_format|examples|box2d_smoke|async_smoke|lsp_conformance|strict_types|conformance|split_build|watch_smoke) echo hard ;;
         *) echo meter ;;
     esac
 }
@@ -158,7 +158,8 @@ gate_label() {
         dev_build)      echo "dev build + IR verify to tmp/mtc-dev from the seed (~1 min)" ;;
         dev_tests)      echo "self-host suite, one process per file (~1 min)" ;;
         bootstrap)      echo "bootstrap --fast: fixed point only (~3 min)" ;;
-        test_mt)        echo "test/mt under stage2 (114 files / 0 failed)" ;;
+        test_mt)        echo "test/mt under stage2 (117 files / 0 failed)" ;;
+        sanitize_mt)    echo "test/mt under ASAN/LSan (117 files / 0 failed)" ;;
         golden_cli)     echo "recorded CLI oracle (231 cases)" ;;
         golden_diag)    echo "recorded diagnostics oracle (std+examples)" ;;
         golden_lint)    echo "recorded lint oracle (corpus)" ;;
@@ -191,6 +192,7 @@ gate_cmd() {
         dev_tests)     echo "gates_dev_tests" ;;
         bootstrap)     echo "tools/bootstrap.sh --fast" ;;
         test_mt)       echo "build/stage2/mtc test test/mt -I ." ;;
+        sanitize_mt)   echo "build/stage2/mtc test test/mt -I . --sanitize --jobs 4" ;;
         golden_cli)    echo "ruby tools/cli_parity.rb --expect tools/golden/cli.json -q" ;;
         golden_diag)   echo "ruby tools/diag_parity.rb check std examples --expect tools/golden/diag.json -q" ;;
         golden_lint)   echo "ruby tools/lint_parity.rb --expect tools/golden/lint.json -q" ;;
@@ -219,7 +221,7 @@ gate_cmd() {
 
 gate_summary() {
     case "$1" in
-        dev_build|bootstrap|dev_tests|test_mt) echo "fixed point|test file|built projects" ;;
+        dev_build|bootstrap|dev_tests|test_mt|sanitize_mt) echo "fixed point|test file|built projects" ;;
         golden_cli)     echo "^cases=" ;;
         golden_diag)    echo "^mode=" ;;
         golden_lint)    echo "^files=" ;;
@@ -391,7 +393,7 @@ gates_for_area() {
         analyzer)  echo "dev_tests refactor_guard bootstrap test_mt strict_types conformance golden_cli golden_diag golden_lint examples valgrind_lsp neovim" ;;
         linter)    echo "dev_tests refactor_guard bootstrap test_mt golden_cli golden_diag golden_lint" ;;
         lsp)       echo "dev_tests refactor_guard bootstrap lsp_conformance valgrind_lsp neovim soak" ;;
-        codegen)   echo "dev_tests refactor_guard bootstrap test_mt split_build watch_smoke examples" ;;
+        codegen)   echo "dev_tests refactor_guard bootstrap test_mt sanitize_mt split_build watch_smoke examples" ;;
         parser)    echo "dev_tests refactor_guard bootstrap golden_cli golden_diag" ;;
         loader)    echo "dev_tests refactor_guard bootstrap test_mt golden_cli examples" ;;
         cli)       echo "dev_tests refactor_guard bootstrap test_mt watch_smoke golden_cli" ;;
@@ -402,9 +404,9 @@ gates_for_area() {
         formatter) echo "dev_tests refactor_guard bootstrap golden_format" ;;
         bindings)  echo "dev_tests refactor_guard bootstrap bindings box2d_smoke" ;;
         dap)       echo "dev_tests refactor_guard bootstrap dap" ;;
-        std)       echo "examples golden_lint box2d_smoke" ;;
+        std)       echo "examples golden_lint box2d_smoke sanitize_mt" ;;
         examples)  echo "examples box2d_smoke async_smoke" ;;
-        tests)     echo "dev_build dev_tests refactor_guard" ;;
+        tests)     echo "dev_build dev_tests refactor_guard sanitize_mt" ;;
         wasm)      echo "dev_tests refactor_guard bootstrap test_mt golden_cli wasm_smoke" ;;
         docs_cli)  echo "dev_tests refactor_guard bootstrap test_mt golden_cli docs_smoke" ;;
         packages|toolchain) echo "dev_tests refactor_guard bootstrap test_mt golden_cli" ;;
