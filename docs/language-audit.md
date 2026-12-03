@@ -1153,3 +1153,8 @@ networking message/session/owner types (RPC errors, channel messages,
 manager events, mux/session connections, packet streams/listeners).
 `test/mt` 117/0 (436 tests), self-host 23/0, LSP/DAP green; net/async ASAN
 suites clean.
+
+### Session 333 — CLI match and tracker drop hooks
+
+CLI Match and mem.tracking Tracker implement drop. Their ASAN suites are
+clean. `test/mt` 117/0 (436 tests), self-host 23/0.

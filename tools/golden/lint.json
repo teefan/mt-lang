@@ -2296,7 +2296,7 @@
         "output": "clean <ROOT>/std/cjson.mt\n"
       },
       "std/cli.mt": {
-        "digest": "8d5f72399fbd1b9c55abe053ca3002ac8944df971ef173ba596c5c73cdd8aaf1",
+        "digest": "af764ad45155f97bbfe8176917657bc5736592e3840c872c8a34dfda89f7861f",
         "output": "clean <ROOT>/std/cli.mt\n"
       },
       "std/cmd.mt": {
@@ -2496,7 +2496,7 @@
         "output": "clean <ROOT>/std/mem/stack.mt\n"
       },
       "std/mem/tracking.mt": {
-        "digest": "4ac11cfe0e0d6b959c5cf83d8158134c170303f5d8687e3a6d440132492b682d",
+        "digest": "da138836e5b978c7a6ec9c40d6e257c862a0f6c76ba78c85981749d236517100",
         "output": "clean <ROOT>/std/mem/tracking.mt\n"
       },
       "std/miniaudio.mt": {

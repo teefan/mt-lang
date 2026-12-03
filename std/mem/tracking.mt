@@ -117,3 +117,8 @@ public function release_bytes(tracker: ref[Tracker], memory: ptr[void]?) -> void
 
 public function release[T](tracker: ref[Tracker], memory: ptr[T]?) -> void:
     release_bytes(tracker, unsafe: ptr[void]<-memory)
+
+
+extending Tracker:
+    public editable function drop() -> void:
+        this.release()

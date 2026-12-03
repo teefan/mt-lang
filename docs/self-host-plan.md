@@ -8340,3 +8340,8 @@ self-host 23/0.
 
 Network, async mailbox, job pool and curl response owners implement drop.
 `test/mt` 117/0 (436 tests), self-host 23/0.
+
+### Session 333 — CLI match and tracker drop hooks
+
+CLI Match and Tracker implement drop. `test/mt` 117/0 (436 tests),
+self-host 23/0.

@@ -733,3 +733,8 @@ extending Error:
 extending Error:
     public editable function drop() -> void:
         this.release()
+
+
+extending Match:
+    public editable function drop() -> void:
+        this.release()
