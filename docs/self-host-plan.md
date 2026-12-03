@@ -8470,3 +8470,8 @@ Tracker adopts @[affine] and automatic scope cleanup. `test/mt` 133/0
   `own` element cleanup, Vec[own[Affine]]/Option[own[Affine]]/
   Result[own[Affine], E] support, first std adopter (`Tracker`), and CLI
   parity normalization.
+
+### Session 355 — OAuth2 Config affine
+
+Config adopts @[affine]; async consumers borrow it. `test/mt` 134/0
+(456 tests), self-host 23/0.

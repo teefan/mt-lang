@@ -9,6 +9,7 @@ import std.string as string
 import std.url as url
 import std.vec as vec
 
+@[affine]
 public struct Config:
     client_id: string.String
     client_secret: string.String
@@ -152,7 +153,7 @@ function append_query_param(target: ref[string.String], key: str, value: str) ->
 
 
 public async function exchange_code(
-    config: Config,
+    config: ref[Config],
     code: str,
     pkce_verifier: Option[str]
 ) -> Result[Tokens, Error]:
@@ -303,7 +304,7 @@ function read_json_number(object_value: json.Object, key: str) -> Option[double]
 
 
 public async function refresh_access_token(
-    config: Config,
+    config: ref[Config],
     refresh_token: str
 ) -> Result[Tokens, Error]:
     var body_params = vec.Vec[url.FormField].create()

@@ -1305,3 +1305,9 @@ tests rely on scope cleanup instead of defer release. `test/mt` 133/0
 
 Released 0.21.0 (`3,840,361 B`, sha256 `7a85866c…`); refreshed seed
 `c5af4de9…`; release smoke and full gates green.
+
+### Session 355 — OAuth2 Config affine
+
+std.oauth2.Config is @[affine]; build_authorization_url consumes it, while
+exchange_code/refresh_access_token borrow ref[Config]. Added URL coverage.
+`test/mt` 134/0 (456 tests), self-host 23/0, conformance 27/27.

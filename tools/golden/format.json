@@ -2854,8 +2854,8 @@
           "sha256": "491f53088fe95930831fb1b7d4394687411ae5877778142110ad74eb7c65ce52"
         },
         "std/oauth2.mt": {
-          "digest": "99f0afd80e70a6574362baf269ca091df955c835065ce07767669810330b6b09",
-          "sha256": "99f0afd80e70a6574362baf269ca091df955c835065ce07767669810330b6b09"
+          "digest": "451331083cfc865848659b0c0e234cb0911369ede706f046f737fe2ee7a188fe",
+          "sha256": "451331083cfc865848659b0c0e234cb0911369ede706f046f737fe2ee7a188fe"
         },
         "std/option.mt": {
           "digest": "b8154e3a38acf0430343fa6df1c626f1917caf9e149dfebe051e51aeddfccae2",
@@ -3280,6 +3280,10 @@
         "test/mt/noise_test.mt": {
           "digest": "8d314d5cae53b8843b83a43167edcb6f1362b7e382c0d993ad5cae75b7a9c94f",
           "sha256": "8d314d5cae53b8843b83a43167edcb6f1362b7e382c0d993ad5cae75b7a9c94f"
+        },
+        "test/mt/oauth2_test.mt": {
+          "digest": "dc9ff02dfb7d5c3db7f09fc314b949e434cb6e839fa0fcf1bae8dc6d98c78cba",
+          "sha256": "dc9ff02dfb7d5c3db7f09fc314b949e434cb6e839fa0fcf1bae8dc6d98c78cba"
         },
         "test/mt/option_result_test.mt": {
           "digest": "8f253ea36c3e49b44e7ee3402ee174f727233dcbbffbfc617247de0a193d5129",
@@ -6240,8 +6244,8 @@
           "sha256": "3756e76a7cf3f10ec07fdec8d5949b0b2abe8f6efa08ca17d4460d49b5fa3a92"
         },
         "std/oauth2.mt": {
-          "digest": "99f0afd80e70a6574362baf269ca091df955c835065ce07767669810330b6b09",
-          "sha256": "a1f6b6c52b3af98c79c27b2631e4c3497d156215972402c79c9f60bc679fab71"
+          "digest": "451331083cfc865848659b0c0e234cb0911369ede706f046f737fe2ee7a188fe",
+          "sha256": "c8c417361a3ab4bb25b7dcdb9f4db50d32e4a46a6d175e1ba4bbe6af908bcc32"
         },
         "std/option.mt": {
           "digest": "b8154e3a38acf0430343fa6df1c626f1917caf9e149dfebe051e51aeddfccae2",
@@ -6666,6 +6670,10 @@
         "test/mt/noise_test.mt": {
           "digest": "8d314d5cae53b8843b83a43167edcb6f1362b7e382c0d993ad5cae75b7a9c94f",
           "sha256": "350d10f39304e581b2655c86d6cb377a77664b6785c7732a6071fdbd75791729"
+        },
+        "test/mt/oauth2_test.mt": {
+          "digest": "dc9ff02dfb7d5c3db7f09fc314b949e434cb6e839fa0fcf1bae8dc6d98c78cba",
+          "sha256": "dc9ff02dfb7d5c3db7f09fc314b949e434cb6e839fa0fcf1bae8dc6d98c78cba"
         },
         "test/mt/option_result_test.mt": {
           "digest": "8f253ea36c3e49b44e7ee3402ee174f727233dcbbffbfc617247de0a193d5129",
@@ -9626,8 +9634,8 @@
           "sha256": "241d6828a68cc2311b526c27035f13f481b8b60cb406ebd80c5f11027d15c0b8"
         },
         "std/oauth2.mt": {
-          "digest": "99f0afd80e70a6574362baf269ca091df955c835065ce07767669810330b6b09",
-          "sha256": "719ac9ef02243f6d60ff67031c51ad04db3d8869a37b5c863661533426c3b538"
+          "digest": "451331083cfc865848659b0c0e234cb0911369ede706f046f737fe2ee7a188fe",
+          "sha256": "c7ab84b25d896370ebb7ad7cc018f47963101b64514520cab0d8e8ec7feb0b95"
         },
         "std/option.mt": {
           "digest": "b8154e3a38acf0430343fa6df1c626f1917caf9e149dfebe051e51aeddfccae2",
@@ -10052,6 +10060,10 @@
         "test/mt/noise_test.mt": {
           "digest": "8d314d5cae53b8843b83a43167edcb6f1362b7e382c0d993ad5cae75b7a9c94f",
           "sha256": "5862b7b6af2d584760b5d27292b250db0357baf0263c8991f43968e16f2dfe5f"
+        },
+        "test/mt/oauth2_test.mt": {
+          "digest": "dc9ff02dfb7d5c3db7f09fc314b949e434cb6e839fa0fcf1bae8dc6d98c78cba",
+          "sha256": "a46239d9ee842b2df331e384fa03df61ab20da32872bd9079ac108435c4a4063"
         },
         "test/mt/option_result_test.mt": {
           "digest": "8f253ea36c3e49b44e7ee3402ee174f727233dcbbffbfc617247de0a193d5129",
