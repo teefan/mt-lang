@@ -166,6 +166,14 @@ public function check_member_call(
         if not is_safe_affine_vec_method(method_name):
             analyzer.report(ctx, line, column, "affine Vec values are move-only; use get/pop/remove/take")
             return types.Type.ty_error
+    if analyzer.is_affine_deque_type(ctx, member_recv):
+        if not is_safe_affine_deque_method(method_name):
+            analyzer.report(ctx, line, column, "affine Deque values are move-only; use get/pop/remove/take")
+            return types.Type.ty_error
+    if analyzer.is_affine_ring_buffer_type(ctx, member_recv):
+        if not is_safe_affine_ring_buffer_method(method_name):
+            analyzer.report(ctx, line, column, "affine RingBuffer values are move-only; use get/pop/take")
+            return types.Type.ty_error
     if analyzer.is_affine_option_type(ctx, member_recv):
         if method_name != "take" and method_name != "is_some" and method_name != "is_none":
             analyzer.report(ctx, line, column, "affine Option payloads are move-only; use take()")
@@ -242,7 +250,39 @@ function mark_variant_arm_moves(
 ## Resolve and check a method call against a known receiver type (local or
 ## imported): argument-check the signature and flow its return type, or fall back
 ## to a member-existence check when no signature is known.
-public function is_safe_affine_vec_method(name: str) -> bool:
+public function is_safe_affine_deque_method(name: str) -> bool:
+    if name == "len" or name == "capacity" or name == "is_empty":
+        return true
+    if name == "get" or name == "first" or name == "last":
+        return true
+    if name == "push_back" or name == "push_front" or name == "insert":
+        return true
+    if name == "pop_back" or name == "pop_front" or name == "remove":
+        return true
+    if name == "clear" or name == "release" or name == "drop" or name == "release_storage":
+        return true
+    if name == "reserve" or name == "shrink_to_fit" or name == "rotate_left" or name == "rotate_right":
+        return true
+    if name == "create" or name == "with_capacity":
+        return true
+    return false
+
+
+function is_safe_affine_ring_buffer_method(name: str) -> bool:
+    if name == "len" or name == "capacity" or name == "is_empty" or name == "is_full":
+        return true
+    if name == "get" or name == "peek":
+        return true
+    if name == "push" or name == "pop":
+        return true
+    if name == "clear" or name == "release" or name == "drop" or name == "release_storage":
+        return true
+    if name == "with_capacity":
+        return true
+    return false
+
+
+function is_safe_affine_vec_method(name: str) -> bool:
     if name == "len" or name == "capacity" or name == "is_empty":
         return true
     if name == "get" or name == "first" or name == "last" or name == "find" or name == "find_index":

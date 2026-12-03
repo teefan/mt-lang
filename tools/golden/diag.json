@@ -4985,7 +4985,7 @@
         "diags": []
       },
       "std/deque.mt": {
-        "digest": "eb22cb46ef6f0e843abbfb53baa4f9868927540382aeaa8dd3587b2da5d616e4",
+        "digest": "2f151adcaefcd36a782eb1e44cda7a8d8912976a3e26f99778ed15157970ddf6",
         "rc": 0,
         "diags": []
       },
@@ -5681,9 +5681,16 @@
         ]
       },
       "std/ring_buffer.mt": {
-        "digest": "f0363d16eccbf7bbeda47a75e6874055a064372f343340a862166f39e098d7d2",
+        "digest": "8fa292d05bdf47c8b67280582b6ac7f2bed2c6561513d08d9cef68547e3dbe0b",
         "rc": 0,
-        "diags": []
+        "diags": [
+          [
+            "prefer-inline-if",
+            "if/else with single-statement branches can be written inline",
+            86,
+            9
+          ]
+        ]
       },
       "std/rlgl.mt": {
         "digest": "ba43acf0017176d1827e109a94f8c5a7297b53a8df19532f29025eeb47d89ad6",

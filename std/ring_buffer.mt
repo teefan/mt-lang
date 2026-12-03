@@ -75,12 +75,15 @@ extending RingBuffer[T]:
             fatal(c"ring_buffer.RingBuffer.push missing storage")
 
         let tail = RingBuffer[T].physical_index(this.head, this.capacity, this.len)
+        let was_full = this.len == this.capacity
 
         unsafe:
             let data_ptr = ptr[T]<-data
+            if was_full:
+                drop_element(ptr[T]<-data + tail)
             read(data_ptr + tail) = move_value(value)
 
-        if this.len == this.capacity:
+        if was_full:
             this.head = RingBuffer[T].physical_index(this.head, this.capacity, 1)
         else:
             this.len += 1

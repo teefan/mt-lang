@@ -1,7 +1,9 @@
 import std.box as box
+import std.deque as deque
 import std.mem.heap as heap
 import std.ownership as ownership
 import std.result as result
+import std.ring_buffer as ring
 import std.vec as vec
 
 # In-language tests for opt-in affine value locals.
@@ -308,3 +310,31 @@ function test_affine_vector_direct_auto_release() -> void:
         values.push(make_affine(42))
         expect_eq(int<-(values.len()), 1)
     expect_eq(affine_drop_count, 1)
+
+@[test]
+function test_affine_deque_rotate_and_pop() -> void:
+    affine_drop_count = 0
+    if affine_drop_count == 0:
+        var values = deque.Deque[AffineValue].create()
+        values.push_back(make_affine(50))
+        values.push_back(make_affine(51))
+        values.rotate_left(1)
+        var front = values.pop_front()
+        let value = front.take()
+        unsafe:
+            read(ptr_of(value)).value = 52
+    expect_eq(affine_drop_count, 2)
+
+
+@[test]
+function test_affine_ring_buffer_overwrite_drops_old() -> void:
+    affine_drop_count = 0
+    if affine_drop_count == 0:
+        var values = ring.RingBuffer[AffineValue].with_capacity(1)
+        values.push(make_affine(60))
+        values.push(make_affine(61))
+        var popped = values.pop()
+        let value = popped.take()
+        unsafe:
+            read(ptr_of(value)).value = 62
+    expect_eq(affine_drop_count, 2)

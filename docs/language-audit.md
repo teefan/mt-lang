@@ -1325,3 +1325,10 @@ Vec[Affine] is affine: push/insert/pop/remove/get and auto-release work;
 copying accessors (at/as_span/append_span/sort/search) are rejected. Added
 push/pop, auto-release, and at-rejection coverage. `test/mt` 135/0
 (461 tests), self-host 23/0, conformance 27/27.
+
+### Session 358 — affine Deque/RingBuffer
+
+Deque[Affine]/RingBuffer[Affine] auto-release and expose move-out APIs;
+copying at accessors are rejected. RingBuffer overwrite now drops the
+displaced element; Deque rotate uses Option.take. `test/mt` 137/0
+(463 tests), self-host 23/0, conformance 27/27.

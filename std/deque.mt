@@ -364,7 +364,8 @@ extending Deque[T]:
 
         var remaining = shift
         while remaining != 0:
-            this.push_back(this.pop_front().expect("deque rotate_left missing front value"))
+            var front = this.pop_front()
+            this.push_back(front.take())
             remaining -= 1
 
 
@@ -382,7 +383,8 @@ extending Deque[T]:
 
         var remaining = shift
         while remaining != 0:
-            this.push_front(this.pop_back().expect("deque rotate_right missing back value"))
+            var back = this.pop_back()
+            this.push_front(back.take())
             remaining -= 1
 
 

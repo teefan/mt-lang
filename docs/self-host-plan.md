@@ -8485,3 +8485,8 @@ std.result.AffineResult provides affine success/failure/taken storage.
 
 Vec[Affine] supports move-out and auto-release; copying accessors are
 rejected. `test/mt` 135/0 (461 tests), self-host 23/0.
+
+### Session 358 — affine Deque/RingBuffer
+
+Both sequence containers support affine elements; RingBuffer overwrite
+drops the displaced element. `test/mt` 137/0 (463 tests).
