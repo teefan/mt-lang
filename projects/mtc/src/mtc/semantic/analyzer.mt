@@ -355,6 +355,7 @@ public struct Context:
     unsafe_statement_lines: vec.Vec[ptr_uint]
     required_unsafe_lines: map_mod.Map[ptr_uint, bool]
     inside_async: bool
+    inside_proc: bool
     ## True while checking a `defer` body.  Postfix `?` is rejected here even
     ## though it is otherwise checked against `current_return_type`.
     inside_defer_block: bool
@@ -820,6 +821,7 @@ function create_context(
         unsafe_statement_lines = vec.Vec[ptr_uint].create(),
         required_unsafe_lines = map_mod.Map[ptr_uint, bool].create(),
         inside_async = false,
+        inside_proc = false,
         inside_defer_block = false,
         current_return_type = types.Type.ty_error,
         current_function_key = "",
@@ -3457,6 +3459,8 @@ function check_method_body(
         if is_reserved_name(p.name):
             report(ctx, p.line, p.column, diag.reserved_value_message("parameter", p.name))
         let param_ty = resolve_type_value(ctx, p.param_type)
+        if m.is_async and is_affine_type(ctx, param_ty):
+            report(ctx, p.line, p.column, "affine parameters cannot cross async boundaries yet")
         scope_set(ref_of(scope), p.name, param_ty)
         scope_set_storage(ref_of(scope), p.name, param_ty)
         scope_set_let(ref_of(scope), p.name)
@@ -3468,6 +3472,8 @@ function check_method_body(
     let rt = m.return_type
     if rt != null:
         ret = resolve_type(ctx, rt)
+    if m.is_async and is_affine_type(ctx, ret):
+        report(ctx, m.line, m.column, "affine values cannot cross async boundaries yet")
     let saved_return_type = ctx.current_return_type
     ctx.current_return_type = ret
     ctx.inside_async = m.is_async
@@ -3539,6 +3545,8 @@ function check_function_body(
         if is_reserved_name(p.name):
             report(ctx, p.line, p.column, diag.reserved_value_message("parameter", p.name))
         let param_ty = resolve_type_value(ctx, p.param_type)
+        if is_async and is_affine_type(ctx, param_ty):
+            report(ctx, p.line, p.column, "affine parameters cannot cross async boundaries yet")
         scope_set(ref_of(scope), p.name, param_ty)
         scope_set_storage(ref_of(scope), p.name, param_ty)
         scope_set_let(ref_of(scope), p.name)
@@ -3565,6 +3573,8 @@ function check_function_body(
     let rt = return_type
     if rt != null:
         ret = resolve_type(ctx, rt)
+    if is_async and is_affine_type(ctx, ret):
+        report(ctx, line, 0, "affine values cannot cross async boundaries yet")
     let saved_return_type = ctx.current_return_type
     ctx.current_return_type = ret
     # The host's `run_nullability_pre_pass`: build the body's control-flow graph
@@ -5795,6 +5805,8 @@ function check_local(
         final_ty = if has_guard: narrowed else: value_type
     if ctx.inside_async and is_affine_type(ctx, final_ty):
         report(ctx, line, column, "affine values cannot cross async boundaries yet")
+    if ctx.inside_proc and is_affine_type(ctx, final_ty):
+        report(ctx, line, column, "affine values cannot cross proc boundaries yet")
     scope_set(scope, name, final_ty)
     let storage_ty = if has_guard and is_let: value_type else: final_ty
     scope_set_storage(scope, name, storage_ty)
@@ -6320,7 +6332,18 @@ function infer_proc_type(
         let rt = return_type
         if rt != null:
             ret = resolve_type(ctx, rt)
+        var bad_affine = is_affine_type(ctx, ret)
+        var bi: ptr_uint = 0
+        while bi < param_types.len:
+            if is_affine_type(ctx, unsafe: read(param_types.data + bi)):
+                bad_affine = true
+            bi += 1
+        if bad_affine:
+            report(ctx, ctx.statement_line, ctx.statement_column, "affine values cannot cross proc boundaries yet")
+        let saved_proc = ctx.inside_proc
+        ctx.inside_proc = true
         check_proc_body(ctx, scope, param_types.as_span(), param_names.as_span(), ret, body)
+        ctx.inside_proc = saved_proc
         return types.function_type(
             name = "",
             params = param_types.as_span(),
@@ -6515,6 +6538,8 @@ function infer_identifier(
     let local = scope_get(scope, name)
     if local != null:
         let local_ty = unsafe: read(local)
+        if ctx.inside_proc and is_affine_type(ctx, local_ty):
+            report_at(ctx, line, column, name.len, "affine values cannot be captured by procs yet")
         let repeated_affine_move = is_affine_type(ctx, local_ty) and ctx.affine_move_exprs.contains(node_key)
         if sscope.scope_is_moved(scope, name) and not repeated_affine_move:
             report_at(ctx, line, column, name.len, diag.moved_value_message(name))

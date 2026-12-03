@@ -2074,8 +2074,8 @@
           "sha256": "951eecb42d59a17a0be7296a80b4b40263885ddfe178e2e35db49fda2bbec1d3"
         },
         "projects/mtc/src/mtc/semantic/analyzer.mt": {
-          "digest": "5f7bd9a18d29eda606c9643b9b1f57e4ee9f9aa12512a4c8471da60ee9ec3a99",
-          "sha256": "d56bd562c0e9817c83182fd0bbaa7289d9e1345ad9b15e40a3611948e7688998"
+          "digest": "21af76c469072cc20cd8a5c671059668700c16bfc2deef4e11642cfd6bc400bd",
+          "sha256": "f1efd977ed6c38a218ca192ff36929dadf0af84a2016135df9cd808fe35dabe2"
         },
         "projects/mtc/src/mtc/semantic/call_arguments.mt": {
           "digest": "c1c2df2a9416e7d23d02ed1d7bf1e39caa389c81f3701aeacade77bfd53df4e1",
@@ -5456,8 +5456,8 @@
           "sha256": "951eecb42d59a17a0be7296a80b4b40263885ddfe178e2e35db49fda2bbec1d3"
         },
         "projects/mtc/src/mtc/semantic/analyzer.mt": {
-          "digest": "5f7bd9a18d29eda606c9643b9b1f57e4ee9f9aa12512a4c8471da60ee9ec3a99",
-          "sha256": "33592eaa512ed972479807f9d386f238a867342d57477b34643d529135ddb724"
+          "digest": "21af76c469072cc20cd8a5c671059668700c16bfc2deef4e11642cfd6bc400bd",
+          "sha256": "43fa30891e71e4de577bff45e9c425372ad32f0283e8632d3624c16d5a244369"
         },
         "projects/mtc/src/mtc/semantic/call_arguments.mt": {
           "digest": "c1c2df2a9416e7d23d02ed1d7bf1e39caa389c81f3701aeacade77bfd53df4e1",
@@ -8838,8 +8838,8 @@
           "sha256": "7f0ac5665f6f4e367501bfd1106f74b4a606109c239476f450a28c2e7f432e40"
         },
         "projects/mtc/src/mtc/semantic/analyzer.mt": {
-          "digest": "5f7bd9a18d29eda606c9643b9b1f57e4ee9f9aa12512a4c8471da60ee9ec3a99",
-          "sha256": "f49bd7100b373585138a5e31e0b6c99c6990cb99b885463baef8ead764eedb22"
+          "digest": "21af76c469072cc20cd8a5c671059668700c16bfc2deef4e11642cfd6bc400bd",
+          "sha256": "6a0bdc14ad17f4bfdc268a6ba98bbb5e07117b028c332c3474543cddd564a195"
         },
         "projects/mtc/src/mtc/semantic/call_arguments.mt": {
           "digest": "c1c2df2a9416e7d23d02ed1d7bf1e39caa389c81f3701aeacade77bfd53df4e1",

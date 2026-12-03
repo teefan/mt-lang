@@ -569,9 +569,9 @@ Rules for the current slice:
   Using a moved binding is an error.
 - Assignment (`x = y`) drops the old target value unless it was moved, stores
   the new value, and re-arms the target's cleanup guard.
-- Affine fields are rejected; arrays/containers, `Option`/`Result`, proc
-  captures, and async bodies are not automatically destructed yet and are
-  follow-up work. Value-receiver methods and async affine locals are rejected.
+- Affine fields, async parameters/returns/locals, proc captures/locals, and
+  value-receiver methods are rejected. Arrays/containers and
+  `Option`/`Result` remain follow-up work.
 - Existing value types remain manual; only `@[affine]` structs opt in.
 
 ### 3.7 Functions

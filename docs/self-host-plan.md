@@ -8381,3 +8381,8 @@ Affine assignment drops the old owner and re-arms cleanup.
 
 Reject affine fields, async locals and value-receiver methods.
 `test/mt` 124/0 (443 tests), self-host 23/0.
+
+### Session 341 — affine async/proc boundaries
+
+Reject affine async parameters/returns and proc locals/captures.
+`test/mt` 128/0 (443 tests), self-host 23/0.

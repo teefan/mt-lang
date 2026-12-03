@@ -1219,3 +1219,8 @@ new value, and resets the cleanup guard. Full ASAN is clean.
 Affine fields, async affine locals and value-receiver affine methods are
 rejected with diagnostics. Assignment remains supported; containers are still
 follow-up. `test/mt` 124/0 (443 tests), self-host 23/0.
+
+### Session 341 — affine async/proc boundaries
+
+Reject affine async parameters/returns, affine proc locals and captures.
+Add compile-fail coverage. `test/mt` 128/0 (443 tests), self-host 23/0.
