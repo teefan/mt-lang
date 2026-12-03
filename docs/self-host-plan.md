@@ -8386,3 +8386,8 @@ Reject affine fields, async locals and value-receiver methods.
 
 Reject affine async parameters/returns and proc locals/captures.
 `test/mt` 128/0 (443 tests), self-host 23/0.
+
+### Session 342 — affine container boundaries
+
+Affine container/array/Option/Result storage is rejected.
+`test/mt` 130/0 (443 tests), self-host 23/0.

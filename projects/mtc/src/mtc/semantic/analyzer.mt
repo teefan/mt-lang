@@ -2049,7 +2049,7 @@ function validate_affine_types(ctx: ref[Context]) -> void:
             var fi: ptr_uint = 0
             while fi < fields.len:
                 let field_text = types.type_to_string(unsafe: read(fields.data + fi).ty)
-                if field_text.equal(affine_name):
+                if field_text.equal(affine_name) or type_contains_affine(ctx, unsafe: read(fields.data + fi).ty, 0):
                     let line_ptr = ctx.affine_type_lines.get(affine_name)
                     let column_ptr = ctx.affine_type_columns.get(affine_name)
                     let line = if line_ptr == null: 0z else: unsafe: read(line_ptr)
@@ -3461,6 +3461,8 @@ function check_method_body(
         let param_ty = resolve_type_value(ctx, p.param_type)
         if m.is_async and is_affine_type(ctx, param_ty):
             report(ctx, p.line, p.column, "affine parameters cannot cross async boundaries yet")
+        if not is_affine_type(ctx, param_ty) and type_contains_affine(ctx, param_ty, 0):
+            report(ctx, p.line, p.column, "affine values cannot be stored in containers yet")
         scope_set(ref_of(scope), p.name, param_ty)
         scope_set_storage(ref_of(scope), p.name, param_ty)
         scope_set_let(ref_of(scope), p.name)
@@ -3474,6 +3476,8 @@ function check_method_body(
         ret = resolve_type(ctx, rt)
     if m.is_async and is_affine_type(ctx, ret):
         report(ctx, m.line, m.column, "affine values cannot cross async boundaries yet")
+    if not is_affine_type(ctx, ret) and type_contains_affine(ctx, ret, 0):
+        report(ctx, m.line, m.column, "affine values cannot be stored in containers yet")
     let saved_return_type = ctx.current_return_type
     ctx.current_return_type = ret
     ctx.inside_async = m.is_async
@@ -3547,6 +3551,8 @@ function check_function_body(
         let param_ty = resolve_type_value(ctx, p.param_type)
         if is_async and is_affine_type(ctx, param_ty):
             report(ctx, p.line, p.column, "affine parameters cannot cross async boundaries yet")
+        if not is_affine_type(ctx, param_ty) and type_contains_affine(ctx, param_ty, 0):
+            report(ctx, p.line, p.column, "affine values cannot be stored in containers yet")
         scope_set(ref_of(scope), p.name, param_ty)
         scope_set_storage(ref_of(scope), p.name, param_ty)
         scope_set_let(ref_of(scope), p.name)
@@ -3575,6 +3581,8 @@ function check_function_body(
         ret = resolve_type(ctx, rt)
     if is_async and is_affine_type(ctx, ret):
         report(ctx, line, 0, "affine values cannot cross async boundaries yet")
+    if not is_affine_type(ctx, ret) and type_contains_affine(ctx, ret, 0):
+        report(ctx, line, 0, "affine values cannot be stored in containers yet")
     let saved_return_type = ctx.current_return_type
     ctx.current_return_type = ret
     # The host's `run_nullability_pre_pass`: build the body's control-flow graph
@@ -5807,6 +5815,8 @@ function check_local(
         report(ctx, line, column, "affine values cannot cross async boundaries yet")
     if ctx.inside_proc and is_affine_type(ctx, final_ty):
         report(ctx, line, column, "affine values cannot cross proc boundaries yet")
+    if not is_affine_type(ctx, final_ty) and type_contains_affine(ctx, final_ty, 0):
+        report(ctx, line, column, "affine values cannot be stored in containers yet")
     scope_set(scope, name, final_ty)
     let storage_ty = if has_guard and is_let: value_type else: final_ty
     scope_set_storage(scope, name, storage_ty)
@@ -6523,6 +6533,51 @@ public function is_affine_type(ctx: ref[Context], ty: types.Type) -> bool:
         types.Type.ty_imported as imported:
             let bp = unsafe: read(imported.payload)
             return bp.module_name.equal(ctx.module_name) and ctx.affine_types.contains(bp.name)
+        _:
+            return false
+
+
+## True when an affine value is stored anywhere inside `ty` (array element,
+## generic argument, tuple element, nullable base). Pointer-like wrappers are
+## borrows and do not carry the value.
+public function type_contains_affine(ctx: ref[Context], ty: types.Type, depth: ptr_uint) -> bool:
+    if depth > 8:
+        return false
+    match ty:
+        types.Type.ty_named as named:
+            let bp = unsafe: read(named.payload)
+            return ctx.affine_types.contains(bp.name)
+        types.Type.ty_imported as imported:
+            let bp = unsafe: read(imported.payload)
+            if bp.args.len > 0:
+                var i: ptr_uint = 0
+                while i < bp.args.len:
+                    if type_contains_affine(ctx, unsafe: read(bp.args.data + i), depth + 1):
+                        return true
+                    i += 1
+                return false
+            return bp.module_name.equal(ctx.module_name) and ctx.affine_types.contains(bp.name)
+        types.Type.ty_generic as generic:
+            let bp = unsafe: read(generic.payload)
+            if bp.name == "ptr" or bp.name == "const_ptr" or bp.name == "ref" or
+                bp.name == "own" or bp.name == "span" or bp.name == "fn" or bp.name == "proc":
+                return false
+            var i: ptr_uint = 0
+            while i < bp.args.len:
+                if type_contains_affine(ctx, unsafe: read(bp.args.data + i), depth + 1):
+                    return true
+                i += 1
+            return false
+        types.Type.ty_nullable as nullable:
+            return type_contains_affine(ctx, unsafe: read(nullable.base), depth + 1)
+        types.Type.ty_tuple as tuple:
+            let bp = unsafe: read(tuple.payload)
+            var i: ptr_uint = 0
+            while i < bp.elements.len:
+                if type_contains_affine(ctx, unsafe: read(bp.elements.data + i), depth + 1):
+                    return true
+                i += 1
+            return false
         _:
             return false
 

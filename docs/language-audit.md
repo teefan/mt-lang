@@ -1224,3 +1224,9 @@ follow-up. `test/mt` 124/0 (443 tests), self-host 23/0.
 
 Reject affine async parameters/returns, affine proc locals and captures.
 Add compile-fail coverage. `test/mt` 128/0 (443 tests), self-host 23/0.
+
+### Session 342 — affine container boundaries
+
+Reject affine values nested in arrays, containers, tuples, nullable values and
+Option/Result. Affine storage in those forms is now a compile error.
+`test/mt` 130/0 (443 tests), self-host 23/0.
