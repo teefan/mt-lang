@@ -894,7 +894,7 @@ function parse_signature(s: ref[pstate.ParserState]) -> span[ast.Param]:
         pstate.consume(s, tk.TokenKind.colon, c"expected ':' after parameter name")
         let ptype = declarations.parse_type_ref(s)
         unsafe:
-            params.push(ast.Param(name = name, param_type = read(ptype), line = ln, column = cn, default_value = null))
+            params.push(ast.Param(name = name, param_type = read(ptype), consuming = false, line = ln, column = cn, default_value = null))
         if not pstate.match_kind(s, tk.TokenKind.comma):
             break
     pstate.consume(s, tk.TokenKind.rparen, c"expected ')'")

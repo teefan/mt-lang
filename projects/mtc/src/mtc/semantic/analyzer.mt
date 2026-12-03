@@ -88,6 +88,8 @@ public struct FnSig:
     ## defaults may be omitted at the call site, so the accepted argument count
     ## ranges from `required_count` to `params.len`.
     required_count: ptr_uint
+    ## Bit `i` set when parameter `i` is declared `consuming`.
+    consume_mask: ulong
 
 public struct FieldEntry:
     name: str
@@ -1942,7 +1944,7 @@ function fn_sig_no_params(type_name: str, method_name: str, return_type: types.T
         is_async = false,
         is_variadic = false,
         is_extern = false,
-        required_count = 0
+        required_count = 0, consume_mask = 0
     )
 
 
@@ -2691,7 +2693,7 @@ function build_foreign_fn_sig(
     return FnSig(name = name, params = param_entries.as_span(),
         return_type = ret, has_return_type = true,
         method_kind = ast.MethodKind.mk_plain, is_async = false,
-        is_variadic = variadic, is_extern = true, required_count = param_entries.len())
+        is_variadic = variadic, is_extern = true, required_count = param_entries.len(), consume_mask = 0)
 
 
 function build_fn_sig(
@@ -2705,6 +2707,7 @@ function build_fn_sig(
     var param_entries = vec.Vec[ParamEntry].create()
     var required_count: ptr_uint = 0
     var seen_default = false
+    var consume_mask: ulong = 0
     var i: ptr_uint = 0
     while i < params.len:
         var p: ast.Param
@@ -2714,6 +2717,8 @@ function build_fn_sig(
                 seen_default = true
             else if not seen_default:
                 required_count += 1
+            if p.consuming and i < 64:
+                consume_mask = consume_mask | (ulong<-1 << i)
         param_entries.push(ParamEntry(name = p.name, ty = resolve_type_value(ctx, p.param_type)))
         i += 1
     let rt = return_type
@@ -2724,12 +2729,12 @@ function build_fn_sig(
             final_ret = make_task_type(final_ret)
         return FnSig(name = name, params = param_entries.as_span(),
             return_type = final_ret, has_return_type = true, method_kind = method_kind, is_async = is_async,
-            is_variadic = false, is_extern = false, required_count = required_count)
+            is_variadic = false, is_extern = false, required_count = required_count, consume_mask = consume_mask)
     if is_async:
         final_ret = make_task_type(final_ret)
     return FnSig(name = name, params = param_entries.as_span(),
         return_type = final_ret, has_return_type = false, method_kind = method_kind, is_async = is_async,
-        is_variadic = false, is_extern = false, required_count = required_count)
+        is_variadic = false, is_extern = false, required_count = required_count, consume_mask = consume_mask)
 
 # =============================================================================
 #  Type resolution — ast.TypeRef -> types.Type (mirrors resolve_type)
@@ -7591,6 +7596,14 @@ function call_parameter_info(
                 return false
 
 
+function call_consume_mask(ctx: ref[Context], scope: ref[sscope.Scope], callee: ptr[ast.Expr]) -> ulong:
+    var display_name: str
+    var sig: FnSig
+    if not call_parameter_info(ctx, scope, callee, ref_of(display_name), ref_of(sig)):
+        return 0
+    return sig.consume_mask
+
+
 function identifier_parameter_info(
     ctx: ref[Context],
     scope: ref[sscope.Scope],
@@ -7824,6 +7837,7 @@ function infer_and_check_call(
     defer:
         if suppress_sites:
             ctx.callable_site_suppression -= 1
+    let consume_mask = call_consume_mask(ctx, scope, callee)
     var i: ptr_uint = 0
     while i < effective_args.len:
         var arg: ast.Argument
@@ -7848,6 +7862,9 @@ function infer_and_check_call(
                 var arg_ty = types.Type.ty_error
                 if i < arg_types.len:
                     arg_ty = unsafe: read(arg_types.data + i)
+                if types.is_own_type(arg_ty) and i < 64:
+                    if (consume_mask & (ulong<-1 << i)) != 0:
+                        mark_own_move(ctx, scope, arg.arg_value, arg_ty)
                 if member_callee and types.is_own_type(arg_ty):
                     var unresolved_expected = false
                     unsafe:
@@ -9650,7 +9667,7 @@ public function function_field_signature(name: str, ft: types.FunctionType) -> F
         is_async = false,
         is_variadic = ft.variadic,
         is_extern = false,
-        required_count = params.len()
+        required_count = params.len(), consume_mask = 0
     )
 
 
@@ -9874,7 +9891,7 @@ function str_buffer_method_sig(args: span[types.Type], method_name: str) -> Opti
         is_async = false,
         is_variadic = false,
         is_extern = false,
-        required_count = params.len()
+        required_count = params.len(), consume_mask = 0
     ))
 
 
@@ -9914,7 +9931,7 @@ function atomic_method_sig(args: span[types.Type], method_name: str) -> Option[F
         is_async = false,
         is_variadic = false,
         is_extern = false,
-        required_count = params.len()
+        required_count = params.len(), consume_mask = 0
     ))
 
 
@@ -9949,7 +9966,7 @@ function ptr_method_sig(args: span[types.Type], method_name: str) -> Option[FnSi
         is_async = false,
         is_variadic = false,
         is_extern = false,
-        required_count = params.len()
+        required_count = params.len(), consume_mask = 0
     ))
 
 

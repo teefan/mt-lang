@@ -93,6 +93,8 @@ public struct DynType:
 public struct Param:
     name: str
     param_type: TypeRef
+    ## `consuming name: T`: the callee takes ownership of the argument.
+    consuming: bool
     line: ptr_uint
     column: ptr_uint
     ## Default value expression for a function/method parameter (`name: T = expr`).

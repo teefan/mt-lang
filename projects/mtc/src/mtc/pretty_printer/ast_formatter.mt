@@ -503,7 +503,10 @@ function render_type_seq(args: span[ast.TypeRef]) -> str:
 
 
 function render_param(p: ast.Param) -> str:
-    return strings.join_three(p.name, ": ", render_type(p.param_type))
+    var prefix = ""
+    if p.consuming:
+        prefix = "consuming "
+    return strings.join_four(prefix, p.name, ": ", render_type(p.param_type))
 
 
 function render_foreign_param(p: ast.ForeignParam) -> str:

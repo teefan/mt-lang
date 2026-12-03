@@ -212,9 +212,11 @@ public function parse_params(s: ref[pstate.ParserState]) -> span[ast.Param]:
     while not parser.eof(s) and not pstate.check(s, tk.TokenKind.rparen):
         if pstate.match_kind(s, tk.TokenKind.ellipsis):
             break
+        var is_consuming_param = false
         if (pstate.check(s, tk.TokenKind.tk_out) or pstate.check(s, tk.TokenKind.tk_in)
             or pstate.check(s, tk.TokenKind.tk_inout) or pstate.check(s, tk.TokenKind.tk_consuming)):
             if parser.check_next(s, tk.TokenKind.identifier) or parser.check_next(s, tk.TokenKind.tk_function):
+                is_consuming_param = pstate.check(s, tk.TokenKind.tk_consuming)
                 pstate.advance(s)
         let tok = pstate.peek(s) else:
             break
@@ -239,6 +241,7 @@ public function parse_params(s: ref[pstate.ParserState]) -> span[ast.Param]:
             var pm = ast.Param(
                 name = name_str,
                 param_type = read(ptype),
+                consuming = is_consuming_param,
                 line = ln,
                 column = cn,
                 default_value = default_value
@@ -326,6 +329,7 @@ function parse_callable_type_ref(s: ref[pstate.ParserState], is_proc_val: bool) 
                 params_vec.push(ast.Param(
                     name = pname,
                     param_type = read(ptype),
+                    consuming = false,
                     line = pln,
                     column = pcn,
                     default_value = null

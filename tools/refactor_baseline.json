@@ -1621,7 +1621,7 @@
     ]
   },
   "sizes": {
-    "total_code": 150503,
+    "total_code": 150525,
     "functions_over_limit": 45,
     "files_over_limit": 14,
     "files": {
@@ -2598,8 +2598,8 @@
         "max_function": 59
       },
       "projects/mtc/src/mtc/parser/ast.mt": {
-        "lines": 435,
-        "code": 307,
+        "lines": 437,
+        "code": 308,
         "max_line": 95,
         "max_function": 0
       },
@@ -2612,12 +2612,12 @@
       "projects/mtc/src/mtc/parser/decl_forms.mt": {
         "lines": 901,
         "code": 813,
-        "max_line": 120,
+        "max_line": 138,
         "max_function": 74
       },
       "projects/mtc/src/mtc/parser/declarations.mt": {
-        "lines": 614,
-        "code": 557,
+        "lines": 618,
+        "code": 561,
         "max_line": 135,
         "max_function": 72
       },
@@ -2670,8 +2670,8 @@
         "max_function": 10
       },
       "projects/mtc/src/mtc/pretty_printer/ast_formatter.mt": {
-        "lines": 1934,
-        "code": 1644,
+        "lines": 1937,
+        "code": 1647,
         "max_line": 119,
         "max_function": 185
       },
@@ -2688,10 +2688,10 @@
         "max_function": 39
       },
       "projects/mtc/src/mtc/semantic/analyzer.mt": {
-        "lines": 11571,
-        "code": 8976,
+        "lines": 11588,
+        "code": 8990,
         "max_line": 184,
-        "max_function": 140
+        "max_function": 144
       },
       "projects/mtc/src/mtc/semantic/call_arguments.mt": {
         "lines": 447,

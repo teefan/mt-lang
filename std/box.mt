@@ -8,7 +8,7 @@ public struct Box[T]:
     storage: own[T]?
 
 
-public function alloc[T](value: T) -> Box[T]:
+public function alloc[T](consuming value: T) -> Box[T]:
     let storage = heap.must_alloc[T](1)
     read(storage) = move_value(value)
     return Box[T](storage = storage)

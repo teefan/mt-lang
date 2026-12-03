@@ -8411,3 +8411,8 @@ self-host 23/0.
 
 Generic instance-method parameters move own arguments; module functions keep
 manual escapes. `test/mt` 131/0 (445 tests), self-host 23/0.
+
+### Session 347 — native consuming parameters
+
+Native consuming parameters transfer own arguments; Box.alloc uses it.
+`test/mt` 131/0 (447 tests), self-host 23/0.

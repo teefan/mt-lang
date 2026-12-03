@@ -1256,3 +1256,9 @@ Own arguments passed to unresolved generic instance-method parameters now
 move (Vec.push(own_local)); module-qualified functions such as own_to_ptr keep
 their manual-escape semantics. Added a Vec[own[Affine]] local-move regression.
 `test/mt` 131/0 (445 tests), self-host 23/0.
+
+### Session 347 — native consuming parameters
+
+`consuming` on native parameters now transfers own arguments at the call site.
+`box.alloc` is annotated consuming; `Box[own[Affine]]` no longer double-frees.
+Added a drop-count regression. `test/mt` 131/0 (447 tests), self-host 23/0.

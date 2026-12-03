@@ -1,3 +1,4 @@
+import std.box as box
 import std.mem.heap as heap
 import std.ownership as ownership
 import std.vec as vec
@@ -147,4 +148,15 @@ function test_affine_owned_vector_moves_local() -> void:
             read(slot) = AffineValue(value = 11)
         values.push(slot)
         values.release()
+    expect_eq(affine_drop_count, 1)
+
+@[test]
+function test_affine_box_consumes_local() -> void:
+    affine_drop_count = 0
+    if affine_drop_count == 0:
+        let slot = heap.must_alloc[AffineValue](1)
+        unsafe:
+            read(slot) = AffineValue(value = 12)
+        var boxed = box.alloc(slot)
+        boxed.release()
     expect_eq(affine_drop_count, 1)

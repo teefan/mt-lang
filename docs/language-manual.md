@@ -149,7 +149,7 @@ Word operators:
 
 - `and`, `or`, `not`
 - `is` — variant arm membership test (`expr is Variant.Arm` returns `bool`; desugars to a `match` expression)
-- `in`, `out`, `inout`, `consuming` (reserved for `foreign function` parameter modes; legacy call-site forms are rejected semantically)
+- `in`, `out`, `inout`, `consuming` (parameter modes; native `consuming` transfers ownership)
 
 ## 3. Declarations
 
