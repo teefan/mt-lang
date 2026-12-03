@@ -1169,3 +1169,12 @@ suites clean.
 
 CLI Match and mem.tracking Tracker implement drop. Their ASAN suites are
 clean. `test/mt` 117/0 (436 tests), self-host 23/0.
+
+### Session 334 — format-local escape cleanup
+
+Dynamic format-string locals now keep their release as a scope defer when the
+borrowed view is provably non-escaping. A lowering prepass follows aliases and
+marks returns, field/global stores, user-call arguments, proc captures, and
+async bodies as escaping; escaped buffers are retained so views cannot dangle.
+Full `test/mt --sanitize` is clean. `test/mt` 117/0 (436 tests), self-host
+23/0, LSP/DAP green.

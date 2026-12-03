@@ -11,6 +11,7 @@ import mtc.lowering.async as async_mod
 import mtc.lowering.async_cps as async_cps
 import mtc.lowering.control_flow as control_flow
 import mtc.lowering.format as format
+import mtc.lowering.format_escape as format_escape
 import mtc.lowering.inline as inline_mod
 import mtc.lowering.foreign as foreign_mod
 import mtc.lowering.lowering as lowering
@@ -533,10 +534,13 @@ public function lower_plain_local_stmt(
                 # remaining cleanups become block defers (the host's
                 # `local_defers.concat(prepared_cleanups)`), not immediate
                 # post-statement statements.
-                let local_cleanups = if format.format_owning_target_type(ctx, ty, 0):
-                    format.drop_format_release_cleanups(hoist_collected)
-                else:
-                    hoist_collected
+                var local_cleanups = hoist_collected
+                if format.format_owning_target_type(ctx, ty, 0):
+                    if (
+                        not format_escape.is_dynamic_format_init(init)
+                        or ctx.format_state.escaped.contains(loc.name)
+                    ):
+                        local_cleanups = format.drop_format_release_cleanups(hoist_collected)
                 lowering.record_or_emit_local_cleanups(ctx, output, local_cleanups.cleanups)
                 let owned = lowering.own_init_is_owned(ctx, loc.name, ty, init)
                 ctx.locals.push(lowering.LocalBinding(

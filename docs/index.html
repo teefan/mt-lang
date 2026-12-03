@@ -1968,6 +1968,7 @@ import std.fmt
 let owned = fmt.format(f"count=#{count}")  ## -> string.String (call .release())</code></pre>
 </div>
   <p>Interpolated expressions must be <code>str</code>, <code>cstr</code>, <code>bool</code>, a numeric primitive, an integer-backed enum or flags type, or a type implementing <code>format_len()</code> and <code>append_format()</code> (custom formatting hooks). The compiler lowers <code>fmt.format(f"...")</code>, <code>str_buffer.append_format(f"...")</code>, and <code>string.String.append_format(f"...")</code> directly to the formatted output without an intermediate allocation.</p>
+  <p>A direct <code>let text = f"..."</code> local releases its heap buffer at scope exit when the borrowed view is provably non-escaping; returning, storing, passing, capturing, or using it in async code retains the buffer conservatively. Use <code>fmt.format(f"...")</code> for an owning <code>string.String</code>.</p>
 
   <h3>Format Specifiers</h3>
   <div class="table-wrap">

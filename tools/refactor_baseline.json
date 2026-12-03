@@ -253,6 +253,7 @@
     "lowering.expressions": "expr_mod",
     "lowering.foreign": "foreign_mod",
     "lowering.format": "format",
+    "lowering.format_escape": "format_escape",
     "lowering.include_scan": "include_scan",
     "lowering.inline": "inline_mod",
     "lowering.layout": "layout_mod",
@@ -1605,7 +1606,7 @@
     ]
   },
   "sizes": {
-    "total_code": 149645,
+    "total_code": 150059,
     "functions_over_limit": 45,
     "files_over_limit": 14,
     "files": {
@@ -2107,6 +2108,12 @@
         "max_line": 127,
         "max_function": 277
       },
+      "projects/mtc/src/mtc/lowering/format_escape.mt": {
+        "lines": 456,
+        "code": 403,
+        "max_line": 99,
+        "max_function": 94
+      },
       "projects/mtc/src/mtc/lowering/include_scan.mt": {
         "lines": 439,
         "code": 359,
@@ -2126,8 +2133,8 @@
         "max_function": 87
       },
       "projects/mtc/src/mtc/lowering/lowering.mt": {
-        "lines": 12293,
-        "code": 9094,
+        "lines": 12301,
+        "code": 9101,
         "max_line": 157,
         "max_function": 162
       },
@@ -2168,8 +2175,8 @@
         "max_function": 155
       },
       "projects/mtc/src/mtc/lowering/statements.mt": {
-        "lines": 1700,
-        "code": 1331,
+        "lines": 1704,
+        "code": 1335,
         "max_line": 154,
         "max_function": 207
       },
