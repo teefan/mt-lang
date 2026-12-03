@@ -1099,7 +1099,7 @@
         ]
       },
       "examples/memory_stress_test.mt": {
-        "digest": "ff8a82375d8c45304814b6cfe8199a45c812caeabcf7c95decd86ee9f116cc5b",
+        "digest": "fabb11a4d03e01eb5ae1c75d9e770aca8d44d4b693ee38ed93dc1718210878a5",
         "rc": 0,
         "diags": [
           [

@@ -1317,6 +1317,8 @@ In the VS Code extension, specific heredoc tags opt into embedded highlighting w
 
 Format strings have type `str` and are valid anywhere a `str` value is accepted. Interpolated expressions must be one of: `str`, `cstr`, `bool`, a numeric primitive, an integer-backed enum or flags type, or a type implementing both `format_len() -> ptr_uint` and `append_format(output: ref[std.string.String]) -> void`. A precision specifier `:.N` is allowed on `float` and `double` interpolations. Integer-base specifiers `:x` / `:X` (hex), `:o` / `:O` (octal), and `:b` / `:B` (binary) are allowed on integer primitives and integer-backed enum/flags interpolations.
 
+A direct `let text = f"..."` local owns a temporary heap buffer exposed as a borrowed `str` view. The compiler releases that buffer at scope exit when it can prove the view stays local; if the view is returned, stored in a field/global/container, passed to a non-builtin call, captured by a proc, or used in an async body, the buffer is conservatively retained so the view cannot dangle. Use `std.fmt.format(f"...")` when you need an owning `string.String` with explicit lifetime control.
+
 The following standard library functions receive special lowering for format strings — they build the formatted output directly without an intermediate allocation:
 
 - `std.fmt.format` — returns `string.String`

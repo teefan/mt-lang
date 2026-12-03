@@ -261,7 +261,7 @@ function create_lowering_context(
         locals = vec.Vec[lowering.LocalBinding].create(),
         flow_scopes = vec.Vec[map_mod.Map[str, types.Type]].create(),
         counters = lowering.LoweringCounters(temp = 0, match_label = 0, async_await = 0, async_tmp = 0),
-        format_state = lowering.LoweringFormatState(dest_name = "", counter = map_mod.Map[str, ptr_uint].create(), counter_visible = false, cstr_backed = map_mod.Map[str, bool].create()),
+        format_state = lowering.LoweringFormatState(dest_name = "", counter = map_mod.Map[str, ptr_uint].create(), counter_visible = false, cstr_backed = map_mod.Map[str, bool].create(), escaped = map_mod.Map[str, bool].create()),
         hoist = lowering.LoweringHoistState(mode = lowering.HoistMode.hm_off, stmts = vec.Vec[ir.Stmt].create(), cleanups = vec.Vec[ir.Stmt].create(), stmt_emitted = false, root_ep = null, array_exempt = null),
         caches = lowering.LoweringCaches(specializations = map_mod.Map[str, ir.Function].create(), generic_structs = map_mod.Map[str, ir.StructDecl].create(), str_buffers = map_mod.Map[str, str].create(), event_runtimes = map_mod.Map[str, lowering.EventRuntimeInfo].create(), dyn_vtables = map_mod.Map[str, bool].create()),
         foreign_map = map_mod.Map[str, lowering.ForeignInfo].create(),

@@ -45,6 +45,7 @@ import mtc.lowering.declarations as decl_mod
 import mtc.lowering.events as events_mod
 import mtc.lowering.expressions as expr_mod
 import mtc.lowering.format as format
+import mtc.lowering.format_escape as format_escape
 import mtc.lowering.foreign as foreign_mod
 import mtc.lowering.proc as proc_mod
 import mtc.lowering.include_scan as include_scan
@@ -267,6 +268,8 @@ public struct LoweringFormatState:
     counter: map_mod.Map[str, ptr_uint]
     counter_visible: bool
     cstr_backed: map_mod.Map[str, bool]
+    ## Local names whose dynamic format buffers may escape this function.
+    escaped: map_mod.Map[str, bool]
 
 
 ## Statement-position hoisting window.
@@ -1946,6 +1949,8 @@ public function lower_function_body(ctx: ref[LoweringContext], body_ptr: ptr[ast
     let saved = ctx.defer_stack
     let saved_flow = ctx.flow_scopes
     let saved_param_cleanups = ctx.pending_param_cleanups
+    let saved_escaped = ctx.format_state.escaped
+    ctx.format_state.escaped = format_escape.collect_format_escapes(body_ptr, ctx.inside_async)
     ctx.defer_stack = vec.Vec[DeferGroup].create()
     ctx.flow_scopes = vec.Vec[map_mod.Map[str, types.Type]].create()
     push_defer_scope(ctx)
@@ -1964,6 +1969,9 @@ public function lower_function_body(ctx: ref[LoweringContext], body_ptr: ptr[ast
     ctx.defer_stack = saved
     ctx.flow_scopes = saved_flow
     ctx.pending_param_cleanups = saved_param_cleanups
+    var function_escaped = ctx.format_state.escaped
+    ctx.format_state.escaped = saved_escaped
+    function_escaped.release()
     return result.as_span()
 
 
