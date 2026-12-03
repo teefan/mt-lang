@@ -1207,3 +1207,9 @@ auto-drop through guarded moved flags; whole-value reads move; `ref_of`/
 `ptr_of` borrow. Added drop-count tests for locals, moves, returns, parameters
 and borrows plus a use-after-move fixture. Full ASAN is clean.
 `test/mt` 121/0 (442 tests), self-host 23/0.
+
+### Session 339 — affine assignment
+
+Assigning an affine local now drops the old value (unless moved), stores the
+new value, and resets the cleanup guard. Full ASAN is clean.
+`test/mt` 121/0 (443 tests), self-host 23/0.

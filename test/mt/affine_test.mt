@@ -82,3 +82,19 @@ function test_affine_borrow_does_not_move() -> void:
         expect_eq(inspect_affine(ref_of(value)), 5)
         expect_eq(affine_drop_count, 0)
     expect_eq(affine_drop_count, 1)
+
+
+@[test]
+function test_affine_assignment_replaces_owner() -> void:
+    affine_drop_count = 0
+    if affine_drop_count == 0:
+        var value = make_affine(6)
+        value = make_affine(7)
+        expect_eq(value.value, 7)
+        expect_eq(affine_drop_count, 1)
+
+        let next = make_affine(8)
+        value = next
+        expect_eq(value.value, 8)
+        expect_eq(affine_drop_count, 2)
+    expect_eq(affine_drop_count, 3)

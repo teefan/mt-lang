@@ -567,8 +567,8 @@ Rules for the current slice:
   dropped at scope exit when not moved.
 - Whole-value reads move; use `ref_of(value)` or `ptr_of(value)` for a borrow.
   Using a moved binding is an error.
-- Assigning an affine local (`x = y`) is not part of this slice; keep affine
-  values in local ownership scopes.
+- Assignment (`x = y`) drops the old target value unless it was moved, stores
+  the new value, and re-arms the target's cleanup guard.
 - Affine fields, arrays/containers, `Option`/`Result`, proc captures, and async
   bodies are not automatically destructed yet and are follow-up work.
 - Existing value types remain manual; only `@[affine]` structs opt in.

@@ -730,6 +730,7 @@ function lower_assignment_stmt(ctx: ref[lowering.LoweringContext], output: ref[v
                 format.update_cstr_metadata_for_assignment_mt(ctx, asg.target, asg.value, value, asg.operator)
                 if asg.operator == "=":
                     lowering.release_own_assignment_target(ctx, output, asg.target, asg.value)
+                    lowering.release_affine_assignment_target(ctx, output, asg.target)
                 # Native math compound assignment (`a += b`, `a *= 2.0`): the C
                 # aggregate structs have no operators, so expand component-wise
                 # and emit a plain assignment.
@@ -785,6 +786,8 @@ function lower_assignment_stmt(ctx: ref[lowering.LoweringContext], output: ref[v
                     output.push(ir.Stmt.stmt_assignment(target = target, operator = asg.operator, value = rhs_ref))
                 else:
                     output.push(ir.Stmt.stmt_assignment(target = target, operator = asg.operator, value = value))
+                if asg.operator == "=":
+                    lowering.reset_affine_assignment_target(ctx, output, asg.target)
                 let assign_cleanups = if format.format_owning_target_type(ctx, target_ty, 0):
                     format.drop_format_release_cleanups(hoist_collected)
                 else:

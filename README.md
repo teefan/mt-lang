@@ -411,8 +411,11 @@ container value elements; `release()` is the explicit manual teardown hook and
 the fallback for `own[T]`. Types with both should have `drop()` delegate to
 `release()`. `destroy()` is not a language hook — it appears only in foreign
 API names and explicit type-erased callbacks. `std.ownership.drop_fields(this)`
-walks struct fields reflectively from a `drop()` implementation. `json.Value`
-and `toml.Value` drop recursively; `json.Object.at`/`json.Array.at` return
+walks struct fields reflectively from a `drop()` implementation. `@[affine]`
+structs opt into move-only value locals with automatic scope cleanup; the
+current slice covers locals, parameters, returns, and assignment, while
+fields/containers remain follow-up work. `json.Value` and `toml.Value` drop
+recursively; `json.Object.at`/`json.Array.at` return
 owned deep copies, `get` is the borrowed pointer API, and `clone_value()` /
 `Object.clone()` / `Array.clone()` support explicit copying; TOML
 documents/tables clone recursively.

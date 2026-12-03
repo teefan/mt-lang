@@ -1806,6 +1806,64 @@ public function own_name_is_transferred(ctx: ref[LoweringContext], name: str) ->
     return ctx.analysis.own_transfer_names.contains(key)
 
 
+## Append the guarded drop for an affine assignment target before it is
+## overwritten.  A moved target has no old value to drop.
+public function release_affine_assignment_target(
+    ctx: ref[LoweringContext],
+    output: ref[vec.Vec[ir.Stmt]],
+    target_ast: ptr[ast.Expr]
+) -> void:
+    unsafe:
+        match read(target_ast):
+            ast.Expr.expr_identifier as id:
+                match type_helpers.find_local_binding(ctx, id.name):
+                    Option.some as binding:
+                        if binding.value.affine and binding.value.affine_moved_flag.len > 0:
+                            let cleanup = affine_cleanup_stmts(
+                                ctx,
+                                binding.value.c_name,
+                                binding.value.ty,
+                                binding.value.affine_moved_flag
+                            )
+                            var i: ptr_uint = 0
+                            while i < cleanup.len:
+                                let stmt = cleanup.get(i) else:
+                                    break
+                                output.push(unsafe: read(stmt))
+                                i += 1
+                    Option.none:
+                        pass
+            _:
+                pass
+
+
+## After an affine assignment the new value owns its storage again.
+public function reset_affine_assignment_target(
+    ctx: ref[LoweringContext],
+    output: ref[vec.Vec[ir.Stmt]],
+    target_ast: ptr[ast.Expr]
+) -> void:
+    unsafe:
+        match read(target_ast):
+            ast.Expr.expr_identifier as id:
+                match type_helpers.find_local_binding(ctx, id.name):
+                    Option.some as binding:
+                        if binding.value.affine and binding.value.affine_moved_flag.len > 0:
+                            output.push(ir.Stmt.stmt_assignment(
+                                target = alloc_expr(ir.Expr.expr_name(
+                                    name = binding.value.affine_moved_flag,
+                                    ty = ctx.bool_ty,
+                                    pointer = Option[bool].some(value = false)
+                                )),
+                                operator = "=",
+                                value = alloc_expr(ir.Expr.expr_boolean_literal(value = false, ty = ctx.bool_ty))
+                            ))
+                    Option.none:
+                        pass
+            _:
+                pass
+
+
 ## True when an expression produces a fresh owned allocation (or null) whose
 ## ownership can be transferred to a new binding.  Identifier moves are handled
 ## by `own_init_is_owned`; this helper deliberately excludes them so match arms

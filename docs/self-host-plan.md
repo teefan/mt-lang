@@ -8371,3 +8371,8 @@ Added `@[affine]` attribute tracking and drop validation; lowering pending.
 
 Affine locals/params/returns auto-drop with move flags; borrows remain valid.
 `test/mt` 121/0 (442 tests), self-host 23/0.
+
+### Session 339 — affine assignment
+
+Affine assignment drops the old owner and re-arms cleanup.
+`test/mt` 121/0 (443 tests), self-host 23/0.
