@@ -1191,3 +1191,11 @@ The remaining public release-only std wrappers are closed. `test/mt` 117/0
 Added the `sanitize_mt` tier-2 gate, running `test/mt` under ASAN/LSan with
 parallel jobs. The gate is selected for std, test and codegen changes and is
 green at 117 files / 0 failed. `test/mt` 117/0 (436 tests), self-host 23/0.
+
+### Session 337 — affine type foundation
+
+Added the opt-in `@[affine]` struct attribute, affine-type tracking in the
+analysis, and the required no-argument `drop()` validation. Reflection sees
+the attribute; invalid targets and missing hooks have compile-fail coverage.
+Automatic affine locals/move lowering remains the next slice.
+`test/mt` 120/0 (437 tests), self-host 23/0.

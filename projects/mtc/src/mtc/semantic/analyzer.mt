@@ -374,6 +374,10 @@ public struct Context:
     ## pointer.  They are owned by that raw destination/manual caller and do not
     ## get automatic scope cleanup.
     own_transfer_names: map_mod.Map[str, bool]
+    ## Structs marked `@[affine]`; lowering will move-drop these values.
+    affine_types: map_mod.Map[str, bool]
+    affine_type_lines: map_mod.Map[str, ptr_uint]
+    affine_type_columns: map_mod.Map[str, ptr_uint]
     ## The receiver type of a member access whose receiver is not a plain
     ## name/field chain (`read(p).method`, `make().field`, `a[0].b`), keyed by
     ## the member name's position (`binding_key`).  The LSP's text-based
@@ -502,6 +506,8 @@ public struct Analysis:
     own_move_exprs: map_mod.Map[ptr_uint, bool]
     ## See `Context.own_transfer_names`.
     own_transfer_names: map_mod.Map[str, bool]
+    ## Structs marked `@[affine]`.
+    affine_types: map_mod.Map[str, bool]
     ## See `Context.member_receiver_types`.
     member_receiver_types: map_mod.Map[ptr_uint, types.Type]
     ## See `Context.local_decl_types`.
@@ -672,6 +678,7 @@ public function check_module_opts(
     register_task_methods(ref_of(ctx))
     check_functions(ref_of(ctx), source)
     check_extending_methods(ref_of(ctx), source)
+    validate_affine_types(ref_of(ctx))
     check_interface_conformances(ref_of(ctx), source)
     check_extern_and_foreign(ref_of(ctx), source)
     check_top_level_static_asserts(ref_of(ctx), source)
@@ -695,6 +702,7 @@ public function check_module_opts(
         resolved_call_kinds = ctx.resolved_call_kinds,
         own_move_exprs = ctx.own_move_exprs,
         own_transfer_names = ctx.own_transfer_names,
+        affine_types = ctx.affine_types,
         member_receiver_types = ctx.member_receiver_types,
         local_decl_types = ctx.local_decl_types,
         destructure_types = ctx.destructure_types,
@@ -811,6 +819,9 @@ function create_context(
         resolved_call_kinds = map_mod.Map[ptr_uint, str].create(),
         own_move_exprs = map_mod.Map[ptr_uint, bool].create(),
         own_transfer_names = map_mod.Map[str, bool].create(),
+        affine_types = map_mod.Map[str, bool].create(),
+        affine_type_lines = map_mod.Map[str, ptr_uint].create(),
+        affine_type_columns = map_mod.Map[str, ptr_uint].create(),
         member_receiver_types = map_mod.Map[ptr_uint, types.Type].create(),
         expected_type_hint = types.Type.ty_error,
         statement_line = 0,
@@ -1941,6 +1952,7 @@ function check_attribute_applications(ctx: ref[Context], file: ast.SourceFile) -
             ast.Decl.decl_struct as s:
                 check_attr_span(ctx, s.struct_attrs, "struct", s.line, s.column)
                 record_attr_apps(ctx, s.name, s.struct_attrs)
+                record_affine_attr(ctx, s.name, s.struct_attrs, s.line, s.column)
                 record_field_attr_apps(ctx, s.name, s.struct_fields)
             ast.Decl.decl_function as f:
                 check_attr_span(ctx, f.attributes, "function", f.line, f.column)
@@ -1966,6 +1978,49 @@ function check_attribute_applications(ctx: ref[Context], file: ast.SourceFile) -
             _:
                 pass
         i += 1
+
+
+function record_affine_attr(
+    ctx: ref[Context],
+    name: str,
+    attrs: span[ast.AttributeApplication],
+    line: ptr_uint,
+    column: ptr_uint
+) -> void:
+    var i: ptr_uint = 0
+    while i < attrs.len:
+        var a: ast.AttributeApplication
+        unsafe:
+            a = read(attrs.data + i)
+        if a.name.parts.len == 1 and unsafe: read(a.name.parts.data + 0).equal("affine"):
+            ctx.affine_types.set(name, true)
+            ctx.affine_type_lines.set(name, line)
+            ctx.affine_type_columns.set(name, column)
+        i += 1
+
+
+function validate_affine_types(ctx: ref[Context]) -> void:
+    var keys = ctx.affine_types.keys()
+    while true:
+        let key_ptr = keys.next() else:
+            break
+        let name = unsafe: read(key_ptr)
+        let key = method_key(name, "drop")
+        let sig_ptr = ctx.method_sigs.get(key)
+        var valid = false
+        if sig_ptr != null:
+            let sig = unsafe: read(sig_ptr)
+            valid = sig.params.len == 0 and sig.method_kind != ast.MethodKind.mk_static
+        if not valid:
+            let line_ptr = ctx.affine_type_lines.get(name)
+            let column_ptr = ctx.affine_type_columns.get(name)
+            let line = if line_ptr == null: 0z else: unsafe: read(line_ptr)
+            let column = if column_ptr == null: 0z else: unsafe: read(column_ptr)
+            var msg = string.String.create()
+            msg.append("affine type ")
+            msg.append(name)
+            msg.append(" must declare a no-argument drop()")
+            report(ctx, line, column, msg.as_str())
 
 
 function check_attr_span(
@@ -2040,11 +2095,11 @@ function record_attr_apps(ctx: ref[Context], name: str, attrs: span[ast.Attribut
 ## name is (e.g. as a `has_attribute(...)` reflection argument).  Mirrors the
 ## host's `BUILTIN_ATTRIBUTE_NAMES`.
 function is_builtin_attribute_name(name: str) -> bool:
-    return name == "packed" or name == "align" or name == "deprecated" or name == "test" or name == "expect_fatal"
+    return name == "packed" or name == "align" or name == "deprecated" or name == "test" or name == "expect_fatal" or name == "affine"
 
 
 function is_valid_attr_target(attr_name: str, target: str) -> bool:
-    if attr_name == "packed" or attr_name == "align":
+    if attr_name == "packed" or attr_name == "align" or attr_name == "affine":
         return target == "struct"
     if attr_name == "deprecated":
         return target == "function" or target == "struct" or target == "const" or target == "enum" or target == "flags" or target == "union" or target == "variant" or target == "event"

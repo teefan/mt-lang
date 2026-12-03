@@ -8361,3 +8361,8 @@ Closed the last public release-only std wrappers with drop delegates.
 
 Added `sanitize_mt` to gates.sh for std/test/codegen changes; full ASAN/LSan
 test/mt is 117/0. `test/mt` 117/0 (436 tests), self-host 23/0.
+
+### Session 337 — affine type foundation
+
+Added `@[affine]` attribute tracking and drop validation; lowering pending.
+`test/mt` 120/0 (437 tests), self-host 23/0.
