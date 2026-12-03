@@ -183,3 +183,40 @@ function test_affine_option_take_moves_payload() -> void:
         unsafe:
             read(value).value = 16
     expect_eq(affine_drop_count, 1)
+
+
+@[test]
+function test_affine_option_direct_take() -> void:
+    affine_drop_count = 0
+    if affine_drop_count == 0:
+        let seed = make_affine(21)
+        var opt = Option[AffineValue].some(value = seed)
+        expect(opt.is_some())
+        let out = opt.take()
+        unsafe:
+            read(ptr_of(out)).value = 22
+    expect_eq(affine_drop_count, 1)
+
+
+@[test]
+function test_affine_option_direct_auto_drop() -> void:
+    affine_drop_count = 0
+    if affine_drop_count == 0:
+        let opt = Option[AffineValue].some(value = make_affine(23))
+        expect(opt.is_some())
+    expect_eq(affine_drop_count, 1)
+
+
+function make_affine_option(value: int) -> Option[AffineValue]:
+    return Option[AffineValue].some(value = make_affine(value))
+
+
+@[test]
+function test_affine_option_return_take() -> void:
+    affine_drop_count = 0
+    if affine_drop_count == 0:
+        var opt = make_affine_option(24)
+        let out = opt.take()
+        unsafe:
+            read(ptr_of(out)).value = 25
+    expect_eq(affine_drop_count, 1)

@@ -2078,8 +2078,8 @@
           "sha256": "951eecb42d59a17a0be7296a80b4b40263885ddfe178e2e35db49fda2bbec1d3"
         },
         "projects/mtc/src/mtc/semantic/analyzer.mt": {
-          "digest": "510b67c5369fd3bea2a3abab2b6c6d537e71a8e100ba4ef8f34449bf5ea36861",
-          "sha256": "4d4a2d60fa115437d44c358920d49dd789de33d5277a2516add63ab6ba1d69be"
+          "digest": "1c512eb034cf6849d8412b41b137bfc78d80fafae032d3bd65743534ee6ba38d",
+          "sha256": "410f29819e2bc5ee61ddf71ae37626b1a4b7ac078e6413cc871f71cdc5b4c640"
         },
         "projects/mtc/src/mtc/semantic/call_arguments.mt": {
           "digest": "c1c2df2a9416e7d23d02ed1d7bf1e39caa389c81f3701aeacade77bfd53df4e1",
@@ -2110,8 +2110,8 @@
           "sha256": "0cb4844932cf051f9fd1c1be36c9134a78058222182a480e3f53826713fdfecc"
         },
         "projects/mtc/src/mtc/semantic/member_calls.mt": {
-          "digest": "6f21eec53227e939d25b45d0a0b41597c444d7a4e9dcfbfee69b296cb7f102ca",
-          "sha256": "6f21eec53227e939d25b45d0a0b41597c444d7a4e9dcfbfee69b296cb7f102ca"
+          "digest": "605917eb8910a7a9d03cc826efa3a8bbfc59420a27430d244c66e94669f92c4a",
+          "sha256": "605917eb8910a7a9d03cc826efa3a8bbfc59420a27430d244c66e94669f92c4a"
         },
         "projects/mtc/src/mtc/semantic/preassign.mt": {
           "digest": "75b94e37f977379f8d7499cc1432cc3e25338ede82a525a544795966df04252d",
@@ -3106,8 +3106,8 @@
           "sha256": "c2f459daf32ce5ad95fd32b2e2e322eca3ea5fa2d0781ee517c1e51459de63e7"
         },
         "test/mt/affine_test.mt": {
-          "digest": "caa78bd6199b5f9d42b2b17e5f93fca5468b47384532af33ddaa77527d26850c",
-          "sha256": "caa78bd6199b5f9d42b2b17e5f93fca5468b47384532af33ddaa77527d26850c"
+          "digest": "b9e4f57f42ae8b37c1372bae477d7f2cdacfeb5a00a380c6784c561aa61f6a32",
+          "sha256": "b9e4f57f42ae8b37c1372bae477d7f2cdacfeb5a00a380c6784c561aa61f6a32"
         },
         "test/mt/asset_pack_test.mt": {
           "digest": "760834c475f315f96803ee799d72a455edb45d0dc155c57e2d41a78d35c4c752",
@@ -5464,8 +5464,8 @@
           "sha256": "951eecb42d59a17a0be7296a80b4b40263885ddfe178e2e35db49fda2bbec1d3"
         },
         "projects/mtc/src/mtc/semantic/analyzer.mt": {
-          "digest": "510b67c5369fd3bea2a3abab2b6c6d537e71a8e100ba4ef8f34449bf5ea36861",
-          "sha256": "71e1e2f9fd22b27f20f03f232c9430dfebe5276fc791f9f1f5b99362a784a15a"
+          "digest": "1c512eb034cf6849d8412b41b137bfc78d80fafae032d3bd65743534ee6ba38d",
+          "sha256": "548a182c58bbceaff75408ceec335c5680c54dbaeffffd3b2829f3e3dd1437b5"
         },
         "projects/mtc/src/mtc/semantic/call_arguments.mt": {
           "digest": "c1c2df2a9416e7d23d02ed1d7bf1e39caa389c81f3701aeacade77bfd53df4e1",
@@ -5496,8 +5496,8 @@
           "sha256": "0cb4844932cf051f9fd1c1be36c9134a78058222182a480e3f53826713fdfecc"
         },
         "projects/mtc/src/mtc/semantic/member_calls.mt": {
-          "digest": "6f21eec53227e939d25b45d0a0b41597c444d7a4e9dcfbfee69b296cb7f102ca",
-          "sha256": "535a107bd07c4f5a391dfb4b209bb0676e52f6956197a01c481119ebdea04854"
+          "digest": "605917eb8910a7a9d03cc826efa3a8bbfc59420a27430d244c66e94669f92c4a",
+          "sha256": "7352f2b6a52b6f0d8eb86724ed642350f639316d7c8bff7438a2e4995da86710"
         },
         "projects/mtc/src/mtc/semantic/preassign.mt": {
           "digest": "75b94e37f977379f8d7499cc1432cc3e25338ede82a525a544795966df04252d",
@@ -6492,8 +6492,8 @@
           "sha256": "c2f459daf32ce5ad95fd32b2e2e322eca3ea5fa2d0781ee517c1e51459de63e7"
         },
         "test/mt/affine_test.mt": {
-          "digest": "caa78bd6199b5f9d42b2b17e5f93fca5468b47384532af33ddaa77527d26850c",
-          "sha256": "5efb4ff5cdfaeed1fce5be896752eccf6446a359dd29550431530b335a086242"
+          "digest": "b9e4f57f42ae8b37c1372bae477d7f2cdacfeb5a00a380c6784c561aa61f6a32",
+          "sha256": "d8dd901a7d30a3cb377d3dd6516b1d3e41a7c81bc1f162569fc4d012840fe085"
         },
         "test/mt/asset_pack_test.mt": {
           "digest": "760834c475f315f96803ee799d72a455edb45d0dc155c57e2d41a78d35c4c752",
@@ -8850,8 +8850,8 @@
           "sha256": "7f0ac5665f6f4e367501bfd1106f74b4a606109c239476f450a28c2e7f432e40"
         },
         "projects/mtc/src/mtc/semantic/analyzer.mt": {
-          "digest": "510b67c5369fd3bea2a3abab2b6c6d537e71a8e100ba4ef8f34449bf5ea36861",
-          "sha256": "d9300f8730acec9223e1c32994fc44c479f2534e5ec380a9cca126c44ea29c56"
+          "digest": "1c512eb034cf6849d8412b41b137bfc78d80fafae032d3bd65743534ee6ba38d",
+          "sha256": "9f1a7306e421a2359363529b280872c9a3b56c61ab0f5f00f63a9ff4f9728fb4"
         },
         "projects/mtc/src/mtc/semantic/call_arguments.mt": {
           "digest": "c1c2df2a9416e7d23d02ed1d7bf1e39caa389c81f3701aeacade77bfd53df4e1",
@@ -8882,8 +8882,8 @@
           "sha256": "f0d8e3b8abfe37564cf5e6fef86398f2524cfc3ab5db66edb6e7db8a208976e4"
         },
         "projects/mtc/src/mtc/semantic/member_calls.mt": {
-          "digest": "6f21eec53227e939d25b45d0a0b41597c444d7a4e9dcfbfee69b296cb7f102ca",
-          "sha256": "ea81e3f5b9f374a6db44359502ef50d495ca22299d08eb9e8e8107ae08ec576f"
+          "digest": "605917eb8910a7a9d03cc826efa3a8bbfc59420a27430d244c66e94669f92c4a",
+          "sha256": "93f3c894d00c2265a057268e4aa30e268bb48a83a47b89496e783e7b2be00348"
         },
         "projects/mtc/src/mtc/semantic/preassign.mt": {
           "digest": "75b94e37f977379f8d7499cc1432cc3e25338ede82a525a544795966df04252d",
@@ -9878,8 +9878,8 @@
           "sha256": "588e78ec4e9043cad46c4303be9132da3a57d766b379f668eb898a63b6d790a9"
         },
         "test/mt/affine_test.mt": {
-          "digest": "caa78bd6199b5f9d42b2b17e5f93fca5468b47384532af33ddaa77527d26850c",
-          "sha256": "54039b359d8c2208577787dbc2176bba7e2c5a74cf3966a7ff92b3b7adf0d544"
+          "digest": "b9e4f57f42ae8b37c1372bae477d7f2cdacfeb5a00a380c6784c561aa61f6a32",
+          "error": "error[parse/error]: expected variable name -- <ROOT>/test/mt/affine_test.mt:195:13"
         },
         "test/mt/asset_pack_test.mt": {
           "digest": "760834c475f315f96803ee799d72a455edb45d0dc155c57e2d41a78d35c4c752",

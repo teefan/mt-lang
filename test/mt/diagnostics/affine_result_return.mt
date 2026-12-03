@@ -10,5 +10,5 @@ extending Inner:
         this.value = 0
 
 
-function bad() -> Option[Inner]:
-    return Option[Inner].none
+function bad() -> Result[Inner, int]:
+    return Result[Inner, int].success(value = Inner(value = 1))

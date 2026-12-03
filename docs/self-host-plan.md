@@ -8431,3 +8431,8 @@ test/mt 131/0 (448 tests).
 
 Option.take moves payloads out; whole `this` assignment writes through
 pointer-lowered receivers. `test/mt` 131/0 (450 tests), self-host 23/0.
+
+### Session 351 — direct affine Option
+
+Option[Affine] is affine with take/is_some/is_none; match/guards/copying
+accessors are rejected. `test/mt` 133/0 (453 tests), conformance 27/27.

@@ -1282,3 +1282,10 @@ Added Option.take() -> T, moving a present payload out and leaving none.
 Fixed whole-value assignment to a pointer-lowered `this` binding to write
 through the receiver. Covers Option[own[Affine]] move-out without double drop.
 `test/mt` 131/0 (450 tests), self-host 23/0.
+
+### Session 351 — direct affine Option
+
+Option[Affine] is affine: construction, returns, auto-drop, is_some/is_none,
+and take are supported. match, else guards, and copying accessors are
+rejected. Result[Affine, E] remains rejected. `test/mt` 133/0 (453 tests),
+conformance 27/27.

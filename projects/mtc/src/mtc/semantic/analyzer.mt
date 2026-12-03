@@ -4141,6 +4141,9 @@ function check_match_stmt(
         # exhaustiveness pass reuses it (inferring twice would report
         # every unknown name in the scrutinee twice).
         let scrutinee_ty = infer_expr_inner(ctx, scope, scrutinee)
+        if is_affine_option_type(ctx, scrutinee_ty):
+            report_at(ctx, line, column, 5, "affine Option values cannot be matched; use take()")
+            return
         # The host's dispatch rejects anything but an enum, variant, integer,
         # str or tuple before checking the arms.  Without it a payload struct
         # (`Outer.some as x` then `match x:`) passed analysis and reached the
@@ -5791,6 +5794,8 @@ function check_local(
 
     # A guard requires a nullable, Option or Result initializer; the host
     # reports at the binding name (the statement's anchor).
+    if has_guard and has_value and not types.contains_error(value_type) and is_affine_option_type(ctx, value_type):
+        report(ctx, line, column, "affine Option values cannot be unwrapped with else; use take()")
     if has_guard and has_value and not types.contains_error(value_type) and not is_let_else_source(value_type):
         report(ctx, line, column, diag.let_else_initializer_message(name, value_type))
 
@@ -6429,6 +6434,9 @@ function infer_match_expr_type(
         # An `as name` arm binds the arm's payload type from the
         # scrutinee's type, so it is inferred once, before the arms.
         let expr_scrutinee_ty = infer_expr_inner(ctx, scope, scrutinee)
+        if is_affine_option_type(ctx, expr_scrutinee_ty):
+            report_at(ctx, line, column, 5, "affine Option values cannot be matched; use take()")
+            return types.Type.ty_error
         # The host rejects anything but an enum, variant, integer, str or tuple
         # before inferring the arm values (see `match_scrutinee_supported`).
         if not match_scrutinee_supported(ctx, expr_scrutinee_ty):
@@ -6529,8 +6537,26 @@ function is_known_value_identifier(ctx: ref[Context], name: str) -> bool:
     return false
 
 
+## True for `Option[T]` when `T` is affine: the option owns an affine payload.
+public function is_affine_option_type(ctx: ref[Context], ty: types.Type) -> bool:
+    match ty:
+        types.Type.ty_generic as generic:
+            let bp = unsafe: read(generic.payload)
+            if bp.name.equal("Option") and bp.args.len == 1:
+                return is_affine_type(ctx, unsafe: read(bp.args.data))
+        types.Type.ty_imported as imported:
+            let bp = unsafe: read(imported.payload)
+            if bp.name.equal("Option") and bp.args.len == 1:
+                return is_affine_type(ctx, unsafe: read(bp.args.data))
+        _:
+            pass
+    return false
+
+
 ## True when `ty` is a local struct marked `@[affine]`.
 public function is_affine_type(ctx: ref[Context], ty: types.Type) -> bool:
+    if is_affine_option_type(ctx, ty):
+        return true
     match ty:
         types.Type.ty_named as named:
             let bp = unsafe: read(named.payload)

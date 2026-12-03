@@ -244,6 +244,10 @@ public function check_typed_method_call(
     line: ptr_uint,
     column: ptr_uint
 ) -> types.Type:
+    if analyzer.is_affine_option_type(ctx, receiver_type):
+        if method_name != "take" and method_name != "is_some" and method_name != "is_none":
+            analyzer.report(ctx, line, column, "affine Option payloads are move-only; use take()")
+            return types.Type.ty_error
     if types.is_simd_type(receiver_type):
         if method_name == "with":
             analyzer.check_simd_with_call(ctx, receiver_type, args, arg_types, any_named, line, column)
