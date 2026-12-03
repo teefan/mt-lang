@@ -1289,3 +1289,8 @@ Option[Affine] is affine: construction, returns, auto-drop, is_some/is_none,
 and take are supported. match, else guards, and copying accessors are
 rejected. Result[Affine, E] remains rejected. `test/mt` 133/0 (453 tests),
 conformance 27/27.
+
+### Session 352 — affine Option fields and parameters
+
+Option[Affine] works as an affine field (drop_fields) and parameter. Added
+coverage. `test/mt` 133/0 (455 tests), conformance 27/27.

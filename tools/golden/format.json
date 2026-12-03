@@ -3106,8 +3106,8 @@
           "sha256": "c2f459daf32ce5ad95fd32b2e2e322eca3ea5fa2d0781ee517c1e51459de63e7"
         },
         "test/mt/affine_test.mt": {
-          "digest": "b9e4f57f42ae8b37c1372bae477d7f2cdacfeb5a00a380c6784c561aa61f6a32",
-          "sha256": "b9e4f57f42ae8b37c1372bae477d7f2cdacfeb5a00a380c6784c561aa61f6a32"
+          "digest": "2e590fa5fc4fe807351c068e7245f56b5d6f0f6bbf56e5047a46d5093c5d61e8",
+          "sha256": "2e590fa5fc4fe807351c068e7245f56b5d6f0f6bbf56e5047a46d5093c5d61e8"
         },
         "test/mt/asset_pack_test.mt": {
           "digest": "760834c475f315f96803ee799d72a455edb45d0dc155c57e2d41a78d35c4c752",
@@ -6492,8 +6492,8 @@
           "sha256": "c2f459daf32ce5ad95fd32b2e2e322eca3ea5fa2d0781ee517c1e51459de63e7"
         },
         "test/mt/affine_test.mt": {
-          "digest": "b9e4f57f42ae8b37c1372bae477d7f2cdacfeb5a00a380c6784c561aa61f6a32",
-          "sha256": "d8dd901a7d30a3cb377d3dd6516b1d3e41a7c81bc1f162569fc4d012840fe085"
+          "digest": "2e590fa5fc4fe807351c068e7245f56b5d6f0f6bbf56e5047a46d5093c5d61e8",
+          "sha256": "68a587148374b156daf5838917dc46fdfb14dfe22ea3507cd33a2bf5ed42bd1e"
         },
         "test/mt/asset_pack_test.mt": {
           "digest": "760834c475f315f96803ee799d72a455edb45d0dc155c57e2d41a78d35c4c752",
@@ -9878,7 +9878,7 @@
           "sha256": "588e78ec4e9043cad46c4303be9132da3a57d766b379f668eb898a63b6d790a9"
         },
         "test/mt/affine_test.mt": {
-          "digest": "b9e4f57f42ae8b37c1372bae477d7f2cdacfeb5a00a380c6784c561aa61f6a32",
+          "digest": "2e590fa5fc4fe807351c068e7245f56b5d6f0f6bbf56e5047a46d5093c5d61e8",
           "error": "error[parse/error]: expected variable name -- <ROOT>/test/mt/affine_test.mt:195:13"
         },
         "test/mt/asset_pack_test.mt": {

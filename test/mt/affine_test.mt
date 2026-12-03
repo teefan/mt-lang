@@ -220,3 +220,33 @@ function test_affine_option_return_take() -> void:
         unsafe:
             read(ptr_of(out)).value = 25
     expect_eq(affine_drop_count, 1)
+
+
+@[affine]
+struct AffineOptionHolder:
+    opt: Option[AffineValue]
+
+extending AffineOptionHolder:
+    public editable function drop() -> void:
+        ownership.drop_fields(this)
+
+
+@[test]
+function test_affine_option_field_is_dropped() -> void:
+    affine_drop_count = 0
+    if affine_drop_count == 0:
+        let holder = AffineOptionHolder(opt = Option[AffineValue].some(value = make_affine(26)))
+        expect(holder.opt.is_some())
+    expect_eq(affine_drop_count, 1)
+
+
+function consume_affine_option(opt: Option[AffineValue]) -> void:
+    expect(opt.is_some())
+
+
+@[test]
+function test_affine_option_parameter_is_consumed() -> void:
+    affine_drop_count = 0
+    if affine_drop_count == 0:
+        consume_affine_option(make_affine_option(27))
+    expect_eq(affine_drop_count, 1)

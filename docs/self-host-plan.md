@@ -8436,3 +8436,8 @@ pointer-lowered receivers. `test/mt` 131/0 (450 tests), self-host 23/0.
 
 Option[Affine] is affine with take/is_some/is_none; match/guards/copying
 accessors are rejected. `test/mt` 133/0 (453 tests), conformance 27/27.
+
+### Session 352 — affine Option fields and parameters
+
+Option[Affine] fields and parameters are covered. `test/mt` 133/0
+(455 tests), conformance 27/27.

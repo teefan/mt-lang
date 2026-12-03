@@ -416,7 +416,7 @@ structs opt into move-only value locals with automatic scope cleanup; the
 current slice covers locals, parameters, returns, and assignment; affine
 fields are allowed only inside another affine struct (owner uses
 `drop_fields`). `Option[Affine]` is affine and supports `take`/`is_some`/
-`is_none`; direct `Result[Affine, E]` and array/container storage are
+`is_none`, including fields and parameters; direct `Result[Affine, E]` and array/container storage are
 rejected, but `Vec[own[Affine]]`, `Option[own[Affine]]`, and
 `Result[own[Affine], E]` are supported. Async parameters/returns/locals, proc captures/locals, and
 value-receiver methods are rejected. `json.Value` and `toml.Value` drop
