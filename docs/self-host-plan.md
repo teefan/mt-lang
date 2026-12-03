@@ -8475,3 +8475,8 @@ Tracker adopts @[affine] and automatic scope cleanup. `test/mt` 133/0
 
 Config adopts @[affine]; async consumers borrow it. `test/mt` 134/0
 (456 tests), self-host 23/0.
+
+### Session 356 — AffineResult
+
+std.result.AffineResult provides affine success/failure/taken storage.
+`test/mt` 134/0 (459 tests), self-host 23/0.

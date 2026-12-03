@@ -418,7 +418,9 @@ fields are allowed only inside another affine struct (owner uses
 `drop_fields`). `Option[Affine]` is affine and supports `take`/`is_some`/
 `is_none`, including fields and parameters; direct `Result[Affine, E]` and array/container storage are
 rejected, but `Vec[own[Affine]]`, `Option[own[Affine]]`, and
-`Result[own[Affine], E]` are supported. Async parameters/returns/locals, proc captures/locals, and
+`Result[own[Affine], E]` are supported. `std.result.AffineResult[T, E]`
+provides affine success/failure/taken storage with `take_success` and
+`take_error`. Async parameters/returns/locals, proc captures/locals, and
 value-receiver methods are rejected. `json.Value` and `toml.Value` drop
 recursively; `json.Object.at`/`json.Array.at` return
 owned deep copies, `get` is the borrowed pointer API, and `clone_value()` /

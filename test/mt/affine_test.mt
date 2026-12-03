@@ -1,6 +1,7 @@
 import std.box as box
 import std.mem.heap as heap
 import std.ownership as ownership
+import std.result as result
 import std.vec as vec
 
 # In-language tests for opt-in affine value locals.
@@ -250,3 +251,35 @@ function test_affine_option_parameter_is_consumed() -> void:
     if affine_drop_count == 0:
         consume_affine_option(make_affine_option(27))
     expect_eq(affine_drop_count, 1)
+
+@[test]
+function test_affine_result_take_success() -> void:
+    affine_drop_count = 0
+    if affine_drop_count == 0:
+        var held = result.affine_success[AffineValue, int](make_affine(30))
+        expect(held.is_success())
+        let value = held.take_success()
+        expect(held.is_taken())
+        unsafe:
+            read(ptr_of(value)).value = 31
+    expect_eq(affine_drop_count, 1)
+
+
+@[test]
+function test_affine_result_take_error() -> void:
+    affine_drop_count = 0
+    if affine_drop_count == 0:
+        var held = result.affine_failure[int, AffineValue](make_affine(32))
+        expect(held.is_failure())
+        let error = held.take_error()
+        expect(held.is_taken())
+        unsafe:
+            read(ptr_of(error)).value = 33
+    expect_eq(affine_drop_count, 1)
+
+
+@[test]
+function test_affine_result_plain_values() -> void:
+    var held = result.affine_success[int, int](7)
+    expect_eq(held.take_success(), 7)
+    expect(held.is_taken())

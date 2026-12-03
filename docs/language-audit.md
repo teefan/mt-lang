@@ -1311,3 +1311,10 @@ Released 0.21.0 (`3,840,361 B`, sha256 `7a85866c…`); refreshed seed
 std.oauth2.Config is @[affine]; build_authorization_url consumes it, while
 exchange_code/refresh_access_token borrow ref[Config]. Added URL coverage.
 `test/mt` 134/0 (456 tests), self-host 23/0, conformance 27/27.
+
+### Session 356 — AffineResult
+
+Added std.result.AffineResult[T, E]: affine success/failure storage with a
+taken state, take_success/take_error, and drop_fields cleanup. Tested with
+affine success and error payloads. `test/mt` 134/0 (459 tests), self-host
+23/0, conformance 27/27.

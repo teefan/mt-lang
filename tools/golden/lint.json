@@ -2664,8 +2664,8 @@
         "output": "clean <ROOT>/std/raymath.mt\n"
       },
       "std/result.mt": {
-        "digest": "970aa8af61f90062801ff8f5ccec5a5bfe977202420dc793e423ccb4ccfc9cd9",
-        "output": "<ROOT>/std/result.mt:7: unused-import: unused import 'heap'\n<ROOT>/std/result.mt:8: unused-import: unused import 'option'\nFound 2 warnings in 1 file.\n"
+        "digest": "fa99f5d9dd715baad607d90001da24687d1744534ae24d17837578d9c544081b",
+        "output": "<ROOT>/std/result.mt:7: unused-import: unused import 'heap'\nFound 1 warning in 1 file.\n"
       },
       "std/ring_buffer.mt": {
         "digest": "f0363d16eccbf7bbeda47a75e6874055a064372f343340a862166f39e098d7d2",

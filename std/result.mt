@@ -6,6 +6,7 @@
 
 import std.mem.heap as heap
 import std.option
+import std.ownership as ownership
 
 public variant Result[T, E]:
     success(value: T)
@@ -107,3 +108,50 @@ extending Result[T, E]:
                 drop_element(ptr_of(payload.value))
             Result.failure as payload:
                 drop_element(ptr_of(payload.error))
+
+
+## Affine result storage. Exactly one of `value`/`error` is present while the
+## result is live; both are absent after `take_success`/`take_error`.
+@[affine]
+public struct AffineResult[T, E]:
+    value: Option[T]
+    error: Option[E]
+
+
+extending AffineResult[T, E]:
+    public editable function is_success() -> bool:
+        return this.value.is_some()
+
+
+    public editable function is_failure() -> bool:
+        return this.error.is_some()
+
+
+    public editable function is_taken() -> bool:
+        return this.value.is_none() and this.error.is_none()
+
+
+    public editable function take_success() -> T:
+        return this.value.take()
+
+
+    public editable function take_error() -> E:
+        return this.error.take()
+
+
+    public editable function drop() -> void:
+        ownership.drop_fields(this)
+
+
+public function affine_success[T, E](consuming value: T) -> AffineResult[T, E]:
+    return AffineResult[T, E](
+        value = Option[T].some(value = value),
+        error = Option[E].none
+    )
+
+
+public function affine_failure[T, E](consuming error: E) -> AffineResult[T, E]:
+    return AffineResult[T, E](
+        value = Option[T].none,
+        error = Option[E].some(value = error)
+    )

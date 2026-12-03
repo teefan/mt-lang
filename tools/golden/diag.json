@@ -5502,13 +5502,13 @@
       },
       "std/option.mt": {
         "digest": "b8154e3a38acf0430343fa6df1c626f1917caf9e149dfebe051e51aeddfccae2",
-        "rc": 0,
+        "rc": 1,
         "diags": [
           [
-            "unused-import",
-            "unused import 'heap'",
-            6,
-            24
+            "sema/error",
+            "unknown method Option.take",
+            135,
+            27
           ]
         ]
       },
@@ -5669,7 +5669,7 @@
         "diags": []
       },
       "std/result.mt": {
-        "digest": "970aa8af61f90062801ff8f5ccec5a5bfe977202420dc793e423ccb4ccfc9cd9",
+        "digest": "fa99f5d9dd715baad607d90001da24687d1744534ae24d17837578d9c544081b",
         "rc": 0,
         "diags": [
           [
@@ -5677,12 +5677,6 @@
             "unused import 'heap'",
             7,
             24
-          ],
-          [
-            "unused-import",
-            "unused import 'option'",
-            8,
-            12
           ]
         ]
       },
