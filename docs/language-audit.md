@@ -1249,3 +1249,10 @@ and container storage remain errors. `test/mt` 131/0 (444 tests), self-host
 Documented and tested `Vec[own[Affine]]`: the collection owns pointers and
 releases affine elements on release. Direct value storage in containers remains
 rejected. `test/mt` 131/0 (445 tests), self-host 23/0.
+
+### Session 346 — generic method own moves
+
+Own arguments passed to unresolved generic instance-method parameters now
+move (Vec.push(own_local)); module-qualified functions such as own_to_ptr keep
+their manual-escape semantics. Added a Vec[own[Affine]] local-move regression.
+`test/mt` 131/0 (445 tests), self-host 23/0.

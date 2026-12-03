@@ -7806,10 +7806,17 @@ function infer_and_check_call(
     # arguments.
     let suppress_sites = is_handle_builtin_callee(callee)
     var borrow_args = false
+    var member_callee = false
     unsafe:
         match read(callee):
             ast.Expr.expr_identifier as id:
                 borrow_args = id.name == "ref_of" or id.name == "ptr_of" or id.name == "const_ptr_of"
+            ast.Expr.expr_member_access as ma:
+                match read(ma.receiver):
+                    ast.Expr.expr_identifier as rid:
+                        member_callee = not ctx.import_aliases.contains(rid.name)
+                    _:
+                        member_callee = true
             _:
                 pass
     if suppress_sites:
@@ -7841,6 +7848,18 @@ function infer_and_check_call(
                 var arg_ty = types.Type.ty_error
                 if i < arg_types.len:
                     arg_ty = unsafe: read(arg_types.data + i)
+                if member_callee and types.is_own_type(arg_ty):
+                    var unresolved_expected = false
+                    unsafe:
+                        match expected_ty:
+                            types.Type.ty_var:
+                                unresolved_expected = true
+                            types.Type.ty_error:
+                                unresolved_expected = true
+                            _:
+                                pass
+                    if unresolved_expected:
+                        mark_own_move(ctx, scope, arg.arg_value, arg_ty)
                 if types.is_raw_pointer(expected_ty) and types.is_own_type(arg_ty):
                     mark_own_transfer(ctx, scope, arg.arg_value)
         match arg.arg_name:

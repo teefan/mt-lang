@@ -135,3 +135,16 @@ function test_affine_owned_vector_drops_elements() -> void:
         values.push(make_owned_affine(10))
         values.release()
     expect_eq(affine_drop_count, 1)
+
+
+@[test]
+function test_affine_owned_vector_moves_local() -> void:
+    affine_drop_count = 0
+    if affine_drop_count == 0:
+        var values = vec.Vec[own[AffineValue]].create()
+        let slot = heap.must_alloc[AffineValue](1)
+        unsafe:
+            read(slot) = AffineValue(value = 11)
+        values.push(slot)
+        values.release()
+    expect_eq(affine_drop_count, 1)

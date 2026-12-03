@@ -8406,3 +8406,8 @@ rejected. `test/mt` 131/0 (444 tests), self-host 23/0.
 
 `Vec[own[Affine]]` is supported and tested. `test/mt` 131/0 (445 tests),
 self-host 23/0.
+
+### Session 346 — generic method own moves
+
+Generic instance-method parameters move own arguments; module functions keep
+manual escapes. `test/mt` 131/0 (445 tests), self-host 23/0.
