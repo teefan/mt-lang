@@ -1469,7 +1469,14 @@ public function is_affine_type(ctx: ref[LoweringContext], ty: types.Type) -> boo
             return ctx.analysis.affine_types.contains(bp.name)
         types.Type.ty_imported as imported:
             let bp = unsafe: read(imported.payload)
-            return bp.module_name.equal(ctx.module_name) and ctx.analysis.affine_types.contains(bp.name)
+            if bp.module_name.equal(ctx.module_name):
+                return ctx.analysis.affine_types.contains(bp.name)
+            let modules = ctx.analysis.imported_modules else:
+                return false
+            let binding_ptr = unsafe: read(modules).get(bp.module_name)
+            if binding_ptr == null:
+                return false
+            return unsafe: read(binding_ptr).affine_types.contains(bp.name)
         _:
             return false
 

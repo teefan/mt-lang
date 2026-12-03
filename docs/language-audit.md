@@ -1230,3 +1230,9 @@ Add compile-fail coverage. `test/mt` 128/0 (443 tests), self-host 23/0.
 Reject affine values nested in arrays, containers, tuples, nullable values and
 Option/Result. Affine storage in those forms is now a compile error.
 `test/mt` 130/0 (443 tests), self-host 23/0.
+
+### Session 343 — imported affine metadata
+
+Export `affine_types` through `ModuleBinding`; analysis and lowering resolve
+imported affine structs, so moves and auto-drop work across modules.
+`test/mt` 130/0 (443 tests), self-host 23/0.

@@ -8391,3 +8391,8 @@ Reject affine async parameters/returns and proc locals/captures.
 
 Affine container/array/Option/Result storage is rejected.
 `test/mt` 130/0 (443 tests), self-host 23/0.
+
+### Session 343 — imported affine metadata
+
+Affine type metadata crosses module bindings; imported moves/drop verified.
+`test/mt` 130/0 (443 tests), self-host 23/0.

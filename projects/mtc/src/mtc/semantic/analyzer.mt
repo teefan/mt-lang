@@ -199,6 +199,8 @@ public struct ModuleBinding:
     static_member_types: map_mod.Map[str, bool]
     member_keys: map_mod.Map[str, bool]
     method_sigs: map_mod.Map[str, FnSig]
+    ## Structs marked `@[affine]` by this module.
+    affine_types: map_mod.Map[str, bool]
     ## The `method_sigs` keys in registration order (`<Type>.<method>`), because
     ## a map iterates in bucket order and the LSP's completion merge needs the
     ## host's per-type registration order.
@@ -6529,10 +6531,19 @@ public function is_affine_type(ctx: ref[Context], ty: types.Type) -> bool:
     match ty:
         types.Type.ty_named as named:
             let bp = unsafe: read(named.payload)
+            if bp.module_name.len > 0 and not bp.module_name.equal(ctx.module_name):
+                let binding_ptr = find_binding(ctx, bp.module_name)
+                if binding_ptr != null:
+                    return unsafe: read(binding_ptr).affine_types.contains(bp.name)
             return ctx.affine_types.contains(bp.name)
         types.Type.ty_imported as imported:
             let bp = unsafe: read(imported.payload)
-            return bp.module_name.equal(ctx.module_name) and ctx.affine_types.contains(bp.name)
+            if bp.module_name.equal(ctx.module_name):
+                return ctx.affine_types.contains(bp.name)
+            let binding_ptr = find_binding(ctx, bp.module_name)
+            if binding_ptr == null:
+                return false
+            return unsafe: read(binding_ptr).affine_types.contains(bp.name)
         _:
             return false
 

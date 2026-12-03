@@ -1621,7 +1621,7 @@
     ]
   },
   "sizes": {
-    "total_code": 150467,
+    "total_code": 150486,
     "functions_over_limit": 45,
     "files_over_limit": 14,
     "files": {
@@ -2010,10 +2010,10 @@
         "max_function": 219
       },
       "projects/mtc/src/mtc/loader/binder.mt": {
-        "lines": 471,
-        "code": 416,
+        "lines": 473,
+        "code": 418,
         "max_line": 119,
-        "max_function": 209
+        "max_function": 210
       },
       "projects/mtc/src/mtc/loader/errors.mt": {
         "lines": 22,
@@ -2148,8 +2148,8 @@
         "max_function": 87
       },
       "projects/mtc/src/mtc/lowering/lowering.mt": {
-        "lines": 12472,
-        "code": 9251,
+        "lines": 12479,
+        "code": 9258,
         "max_line": 157,
         "max_function": 162
       },
@@ -2688,8 +2688,8 @@
         "max_function": 39
       },
       "projects/mtc/src/mtc/semantic/analyzer.mt": {
-        "lines": 11543,
-        "code": 8949,
+        "lines": 11554,
+        "code": 8959,
         "max_line": 184,
         "max_function": 135
       },

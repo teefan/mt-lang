@@ -1622,8 +1622,8 @@
           "sha256": "00b93d925ae6af5cb78e2b4d848da5f6f2aea70e85377a0bf867b069bf888baf"
         },
         "projects/mtc/src/mtc/loader/binder.mt": {
-          "digest": "3a6482ea68890c3af082b321239cf0c30334b32416cda66b6d4000ad57db9bf0",
-          "sha256": "3a6482ea68890c3af082b321239cf0c30334b32416cda66b6d4000ad57db9bf0"
+          "digest": "e8c45c5a5533a959fb5df8b6bb2017a1d9f616143ea9ca0ffdb13917f8fe935b",
+          "sha256": "e8c45c5a5533a959fb5df8b6bb2017a1d9f616143ea9ca0ffdb13917f8fe935b"
         },
         "projects/mtc/src/mtc/loader/errors.mt": {
           "digest": "9d66096035a9f2a543374efe9e30d0fcf627220b8ffcda4b59ef7fdd63444dbd",
@@ -1714,8 +1714,8 @@
           "sha256": "9ae1b835cbe73b408867fc966303511cb7c6df47c82e771e51898b06d098fd34"
         },
         "projects/mtc/src/mtc/lowering/lowering.mt": {
-          "digest": "2682906583500e6d1c4995056bf6b0992c00909d9bb30011f666d40f85411979",
-          "sha256": "2682906583500e6d1c4995056bf6b0992c00909d9bb30011f666d40f85411979"
+          "digest": "7ea7d83ac2c121f436f25ebb33c19c5b26b84f261df2173ebdaeffa97c765c94",
+          "sha256": "7ea7d83ac2c121f436f25ebb33c19c5b26b84f261df2173ebdaeffa97c765c94"
         },
         "projects/mtc/src/mtc/lowering/match.mt": {
           "digest": "4ca1cdb9dc9ea3638db33ff73d44185d7a6619e5ab086b105a99848731d27212",
@@ -2074,8 +2074,8 @@
           "sha256": "951eecb42d59a17a0be7296a80b4b40263885ddfe178e2e35db49fda2bbec1d3"
         },
         "projects/mtc/src/mtc/semantic/analyzer.mt": {
-          "digest": "aacc15fbc186240fb2981694eff26558da901dc0fcff42f96cfc460f88230a84",
-          "sha256": "b3044127c4e511c494c79f2eca01002d4515ad350165477040479ff7abe628a2"
+          "digest": "bcd8ddcef947bedfecb6d1f55157b33d261ac798c86c4127c80a5c1a0ccc2863",
+          "sha256": "1293ac8edd3cc98cb614a4a233842db302fcf5e78332c5893772dd5afa76232d"
         },
         "projects/mtc/src/mtc/semantic/call_arguments.mt": {
           "digest": "c1c2df2a9416e7d23d02ed1d7bf1e39caa389c81f3701aeacade77bfd53df4e1",
@@ -5004,8 +5004,8 @@
           "sha256": "00b93d925ae6af5cb78e2b4d848da5f6f2aea70e85377a0bf867b069bf888baf"
         },
         "projects/mtc/src/mtc/loader/binder.mt": {
-          "digest": "3a6482ea68890c3af082b321239cf0c30334b32416cda66b6d4000ad57db9bf0",
-          "sha256": "3a6482ea68890c3af082b321239cf0c30334b32416cda66b6d4000ad57db9bf0"
+          "digest": "e8c45c5a5533a959fb5df8b6bb2017a1d9f616143ea9ca0ffdb13917f8fe935b",
+          "sha256": "e8c45c5a5533a959fb5df8b6bb2017a1d9f616143ea9ca0ffdb13917f8fe935b"
         },
         "projects/mtc/src/mtc/loader/errors.mt": {
           "digest": "9d66096035a9f2a543374efe9e30d0fcf627220b8ffcda4b59ef7fdd63444dbd",
@@ -5096,8 +5096,8 @@
           "sha256": "9ae1b835cbe73b408867fc966303511cb7c6df47c82e771e51898b06d098fd34"
         },
         "projects/mtc/src/mtc/lowering/lowering.mt": {
-          "digest": "2682906583500e6d1c4995056bf6b0992c00909d9bb30011f666d40f85411979",
-          "sha256": "be87f08d623466d3388e939b03bac4fce7c73d2bb8e68a9b881bca7653eddd1e"
+          "digest": "7ea7d83ac2c121f436f25ebb33c19c5b26b84f261df2173ebdaeffa97c765c94",
+          "sha256": "9ed57b2fa285a955b8cbc6916293eb9668aa76d07c104304353e5a7f9470e530"
         },
         "projects/mtc/src/mtc/lowering/match.mt": {
           "digest": "4ca1cdb9dc9ea3638db33ff73d44185d7a6619e5ab086b105a99848731d27212",
@@ -5456,8 +5456,8 @@
           "sha256": "951eecb42d59a17a0be7296a80b4b40263885ddfe178e2e35db49fda2bbec1d3"
         },
         "projects/mtc/src/mtc/semantic/analyzer.mt": {
-          "digest": "aacc15fbc186240fb2981694eff26558da901dc0fcff42f96cfc460f88230a84",
-          "sha256": "500b48c312c26dc9eb0e1090c0b5334591363fc815b9e2724241f02c618a5db9"
+          "digest": "bcd8ddcef947bedfecb6d1f55157b33d261ac798c86c4127c80a5c1a0ccc2863",
+          "sha256": "be580c319f8d1af6867ef5c54f1a5250a15cf90bd9fa4139b2d354041964eb47"
         },
         "projects/mtc/src/mtc/semantic/call_arguments.mt": {
           "digest": "c1c2df2a9416e7d23d02ed1d7bf1e39caa389c81f3701aeacade77bfd53df4e1",
@@ -8386,8 +8386,8 @@
           "sha256": "e916f78288a79880a1d319e9a8e21f0d05d57a9077cb4de1c14a77e1c07b7c2a"
         },
         "projects/mtc/src/mtc/loader/binder.mt": {
-          "digest": "3a6482ea68890c3af082b321239cf0c30334b32416cda66b6d4000ad57db9bf0",
-          "sha256": "43fb0d5910bfd3df4fb7ff006d420ed1f20e3f0429b72b3d31ce3dfeb3e76432"
+          "digest": "e8c45c5a5533a959fb5df8b6bb2017a1d9f616143ea9ca0ffdb13917f8fe935b",
+          "sha256": "07ce153a155eeea0d6484d4105882268b2366353e30f90ad7b210853da6c4621"
         },
         "projects/mtc/src/mtc/loader/errors.mt": {
           "digest": "9d66096035a9f2a543374efe9e30d0fcf627220b8ffcda4b59ef7fdd63444dbd",
@@ -8478,8 +8478,8 @@
           "sha256": "46bc2903bf240efccedc57b798901d4ed16098adffc5f211f6ec991aee0df146"
         },
         "projects/mtc/src/mtc/lowering/lowering.mt": {
-          "digest": "2682906583500e6d1c4995056bf6b0992c00909d9bb30011f666d40f85411979",
-          "sha256": "a4dc0bf437ddeca2d24238f38273e50caec949efbfbcb63abf9298cd1caa37c5"
+          "digest": "7ea7d83ac2c121f436f25ebb33c19c5b26b84f261df2173ebdaeffa97c765c94",
+          "sha256": "812860bee0c8bb32d6f0f2a31d33a39e1cf42083d88b8c77b697dae220a63ef5"
         },
         "projects/mtc/src/mtc/lowering/match.mt": {
           "digest": "4ca1cdb9dc9ea3638db33ff73d44185d7a6619e5ab086b105a99848731d27212",
@@ -8838,8 +8838,8 @@
           "sha256": "7f0ac5665f6f4e367501bfd1106f74b4a606109c239476f450a28c2e7f432e40"
         },
         "projects/mtc/src/mtc/semantic/analyzer.mt": {
-          "digest": "aacc15fbc186240fb2981694eff26558da901dc0fcff42f96cfc460f88230a84",
-          "sha256": "2368ddc9664d8adeb1d4508fb7332b4ba5f04a770489a6276d535d7a492be957"
+          "digest": "bcd8ddcef947bedfecb6d1f55157b33d261ac798c86c4127c80a5c1a0ccc2863",
+          "sha256": "a09be02688f4637acdbc8e1901b36d0035ffeaff20ae4abfbd595ed841fc648a"
         },
         "projects/mtc/src/mtc/semantic/call_arguments.mt": {
           "digest": "c1c2df2a9416e7d23d02ed1d7bf1e39caa389c81f3701aeacade77bfd53df4e1",
