@@ -410,9 +410,12 @@ Method notes:
 container value elements; `release()` is the explicit manual teardown hook and
 the fallback for `own[T]`. Types with both should have `drop()` delegate to
 `release()`. `destroy()` is not a language hook — it appears only in foreign
-API names and explicit type-erased callbacks. `json.Value` and `toml.Value`
-drop recursively; `Object.at`/`Array.at` return owned deep copies, `get` is the
-borrowed pointer API, and `clone_value()` / `Object.clone()` / `Array.clone()` support explicit copying; TOML documents/tables clone recursively.
+API names and explicit type-erased callbacks. `std.ownership.drop_fields(this)`
+walks struct fields reflectively from a `drop()` implementation. `json.Value`
+and `toml.Value` drop recursively; `json.Object.at`/`json.Array.at` return
+owned deep copies, `get` is the borrowed pointer API, and `clone_value()` /
+`Object.clone()` / `Array.clone()` support explicit copying; TOML
+documents/tables clone recursively.
 
 ## 7. Functions, Externals, And Foreign Functions
 
@@ -821,7 +824,7 @@ Type constructors:
 
 - `ptr[T]`
 - `const_ptr[T]`
-- `own[T]` — owning heap pointer with auto-deref; storable, returnable, nullable, and move-only (compiles to `T*`). Plain owned locals and own parameters auto-release when `T` is primitive or has a concrete `release()` hook; fresh guard/`try` bindings, fresh destructured own elements, fresh match-expression locals, fresh conditional-expression locals, synchronous match-arm own fields, discarded match-arm own fields, whole-payload aliases with own fields, async named-field arms including CPS/await, async `_` discards, and async whole-payload aliases use the same cleanup; guards run before a field moves, and concrete generic pointees resolve their monomorphized hook. `Vec`, `Deque`, `RingBuffer`, and `Box` drop `own` elements through `drop_element` and value elements that declare `drop()`. `String`, `HttpHeader`, `QueryParam`, `OptionMatch`, and `SocketAddress` opt into `drop()`, so their owning containers release elements through the container; `Vec.release_storage()`, `Deque.release_storage()`, and `RingBuffer.release_storage()` free storage without dropping elements when ownership is transferred elsewhere; `Box.take()` moves the boxed value out without dropping it. Other `release()`-based value types remain manual. Own fields and plain structs without a hook stay manual.
+- `own[T]` — owning heap pointer with auto-deref; storable, returnable, nullable, and move-only (compiles to `T*`). Plain owned locals and own parameters auto-release when `T` is primitive or has a concrete no-argument `drop()` hook (falling back to `release()`); fresh guard/`try` bindings, fresh destructured own elements, fresh match-expression locals, fresh conditional-expression locals, synchronous match-arm own fields, discarded match-arm own fields, whole-payload aliases with own fields, async named-field arms including CPS/await, async `_` discards, and async whole-payload aliases use the same cleanup; guards run before a field moves, and concrete generic pointees resolve their monomorphized `drop()`. Most owning std value types declare `drop()` — including `String`, `Bytes`, `Vec`, `Deque`, `RingBuffer`, `Map`/`Set` and their linked/ordered forms, the queue/heap/cache families, `Option`/`Result`/`Box`, JSON/TOML values, allocators, and sync/thread/process/TLS/terminal/network owners — so their owning containers release elements through the container; see §6.2 of `docs/language-manual.md` for the current list. `Vec.release_storage()`, `Deque.release_storage()`, and `RingBuffer.release_storage()` free storage without dropping elements when ownership is transferred elsewhere; `Box.take() -> Option[T]` moves the boxed value out without dropping it. Own fields and pointees without a `drop()`/`release()` hook stay manual, and a direct `heap.release(own_binding)` is rejected — use a `ptr[T]` cast for the manual escape.
 - `ref[T]`
 - `span[T]`
 - `array[T, N]`
@@ -877,6 +880,10 @@ Special recognized callables:
 - `read(r)`
 - `read(p)`
 - `ptr_of(x)`
+- `drop_element(ptr[T])` — container-author intrinsic: drop an `own` value or a value element with a `drop()` hook without freeing the slot; generic value drops such as `Option[String]` are instantiated automatically
+- `Vec.release_storage()`, `Deque.release_storage()`, `RingBuffer.release_storage()` — free backing storage without dropping live elements
+- `Box.take() -> Option[T]` — move the boxed value out without dropping it
+- `move_value(value)` — container-author intrinsic: transfer a value into storage without retaining the source cleanup
 - `T<-value` — explicit, target-first conversion; `as` is reserved for match bindings and foreign boundaries
 - `reinterpret[T](value)`
 - `zero[T]`
@@ -933,8 +940,8 @@ Core modules in `std/`:
 - `std.string.String` — growable owned UTF-8 text
 - `std.mem.heap`, `std.mem.arena`, `std.mem.pool`, `std.mem.stack`, `std.mem.tracking`, `std.mem.endian` — allocators and memory utilities
 - `std.async` — task runtime (`sleep`, `work`, `completed`, `result`, `wait`, `run`, plus explicit-runtime variants `wait_on`, `work_on`, `sleep_on`, `run_on`, `pump`, `with_runtime`)
-- `std.option.Option[T]` — optional value with `is_some`, `is_none`, `unwrap`, `expect`, `unwrap_or`, `unwrap_or_else` (auto-imported via prelude)
-- `std.result.Result[T, E]` — fallible computation with `is_success`, `is_failure`, `unwrap`, `unwrap_error`, `unwrap_or`, `unwrap_or_else`, `ok`, `error`, `map_error` (auto-imported via prelude)
+- `std.option.Option[T]` — optional value with `is_some`, `is_none`, `unwrap`, `expect`, `unwrap_or`, `unwrap_or_else`, `drop` (auto-imported via prelude)
+- `std.result.Result[T, E]` — fallible computation with `is_success`, `is_failure`, `unwrap`, `expect`, `unwrap_error`, `expect_error`, `unwrap_or`, `unwrap_or_else`, `ok`, `error`, `map_error`, `drop` (auto-imported via prelude)
 
 **Collections**: `std.vec.Vec[T]`, `std.deque.Deque[T]`, `std.map.Map[K,V]`, `std.set.Set[T]`, `std.ordered_map.OrderedMap[K,V]`, `std.ordered_set.OrderedSet[T]`, `std.binary_heap.BinaryHeap[T]`, `std.priority_queue.PriorityQueue[T]`, `std.linked_map.LinkedMap[K,V]`, `std.linked_set.LinkedSet[T]`, `std.counter.Counter[T]`, `std.multiset.MultiSet[T]`, `std.queue.Queue[T]`, `std.stack.Stack[T]`, `std.bitset.Bitset`, `std.spatial.SpatialGrid[T]`, `std.ring_buffer.RingBuffer[T]`, `std.sparse_set.SparseSet[T]`, `std.lru_cache.LruCache[K,V]`
 
@@ -950,7 +957,7 @@ Core modules in `std/`:
 
 **Compression**: `std.gzip`, `std.tar`
 
-**Other**: `std.bytes`, `std.ctype`, `std.asset_pack`, `std.box`
+**Other**: `std.bytes`, `std.ctype`, `std.asset_pack`, `std.box`, `std.ownership` (`drop_fields`)
 
 See module source for full method surface. Iterator forms:
 - Pointer-returning (`next() -> nullable ptr[T]`): `Vec`, `Deque`, `BinaryHeap`/`PriorityQueue`/`OrderedSet` (read-only), `OrderedMap.keys`/`Map.keys`/`Set`/`LinkedMap.keys`/`LinkedSet`/`Counter.keys`/`MultiSet.values`, `Queue`/`Stack` (mutable), `RingBuffer`, `SparseSet`

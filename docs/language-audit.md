@@ -19,8 +19,10 @@ software and games.** It is self-hosting, has a substantial standard library,
 and has real game/audio/physics/network bindings.
 
 **It is not literally “all features needed” for every kind of software or
-game.** The remaining language-level gaps are resource lifetimes, strict
-encapsulation, stronger concurrent-safety guarantees, and platform reach.
+game.** The remaining language-level gaps are automatic value-local
+lifetimes/affine borrowing, enforced encapsulation defaults, stronger
+concurrent-safety guarantees, and platform reach. Explicit `own[T]`/`drop()`
+RAII is implemented.
 Missing engines, editors, asset stores, console SDKs, and hot-reload state
 preservation are ecosystem/tooling gaps, not language primitives.
 
@@ -136,27 +138,35 @@ Evidence:
 
 **Status: Resolved for automatically managed `own[T]`; fields remain manual.**
 
-Cleanup is manual: `defer`, explicit `release`/free calls, and allocator
-choice. There is no destructor, `drop`, `deinit`, or automatic RAII surface in
-the language.
+**At audit time**, cleanup was manual: `defer`, explicit `release`/free calls,
+and allocator choice. There was no `drop` or automatic RAII surface.
+
+The current implementation resolves the explicit RAII gap:
+
+- `drop()` is the compiler-recognized hook; `release()` is manual teardown and
+  the `own[T]` fallback.
+- `own[T]` locals/parameters auto-release, moves null sources, and direct
+  `heap.release(own_binding)` is rejected.
+- Value elements and fields drop through `drop()`; `std.ownership.drop_fields`
+  provides reflective field teardown, and `Vec` plus the standard containers
+  implement `drop()` recursively.
+- Own fields remain container-owned, and plain value locals still require
+  explicit teardown; automatic value-local lifetime management and affine
+  borrowing remain open.
 
 Evidence:
 
-- `docs/language-design.md` §`defer` (lines 426–434) only guarantees
-  scope-exit code, not automatic destruction.
-- `docs/language-manual.md` §3.2 and §4.4 define `defer`; §6.2 defines
-  `own[T]` as a pointer-like value created by `heap.must_alloc` and freed by
-  `heap.release`.
-- `docs/language-design.md` §Memory model (lines 886–911) is explicitly
-  allocator-driven.
+- `docs/language-manual.md` §3.6a defines the `drop`/`release` split and
+  rejects `destroy()` as a hook; §6.2 defines `own[T]` cleanup and container
+  drops.
+- `docs/language-design.md` §Explicit allocation describes automatic
+  `own[T]` cleanup and the raw-pointer escape.
 - `docs/language-manual.md` §12.2 has linter warnings
-  `owning-release-leak` and `owning-release-double`; these are hints, not
-  enforcement.
-- A repository search for `destructor|deinit|drop` finds the SDL TLS
-  *callback* and prose uses of “drop,” not a language destructor.
+  `owning-release-leak` and `owning-release-double`; these remain hints for
+  explicitly managed values.
 
-This is the biggest language-level gap for game resources such as textures,
-audio devices, GPU handles, and file mappings.
+The remaining lifetime gap is automatic value-local cleanup and borrow
+checking, not the absence of RAII hooks.
 
 ### O5. Encapsulation was weak: private fields are now enforced
 
@@ -438,9 +448,9 @@ capability that every software/game project needs.
 
 The remaining gaps are:
 
-- automatic resource lifetime management;
+- automatic value-local lifetime management and affine/borrow checking
+  (explicit `own[T]`/`drop()` RAII is implemented);
 - enforced encapsulation and visibility;
-- affine ownership and a borrow checker;
 - type-level concurrency safety;
 - operator overloading for user math types;
 - first-class macOS/mobile/console targets;
@@ -550,9 +560,10 @@ If the goal is “simple, readable, game-capable language,” I would prioritize
    failure return, a mismatched Result error type, and use inside `defer`;
    retain those compile-fail fixtures. This was a soundness bug, not a style
    issue.
-2. **Finish resource lifetimes.** Add destructors/RAII, or make `own[T]`
-   meaningfully affine with automatic release. `defer` is not enough for
-   every texture, audio stream, and GPU handle.
+2. **Finish value-local lifetimes.** Explicit RAII (`drop()`, automatic
+   `own[T]` release, container drops) is implemented; what remains is automatic
+   cleanup for ordinary value locals plus affine ownership and a borrow
+   checker. `defer` is still required for non-`own` value locals.
 3. **Decide whether visibility is advisory or enforced.** Add `private` and
    enforce exported fields/methods, or document plainly that all exported
    data is open.

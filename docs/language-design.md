@@ -71,7 +71,7 @@ The intended reductions are deliberate:
 - raw character storage is `array[char, N]` or `span[char]`, not an alternate text object
 - safe single-object aliasing is `ref[T]`
 - raw writable pointers are `ptr[T]`
-- owning heap pointers are `own[T]` — auto-dereferences like `ref` but storable, returnable, nullable, and move-only. `heap.must_alloc[T](count)` returns `own[T]`. Compiles to `T*`.
+- owning heap pointers are `own[T]` — auto-dereferences like `ref` but storable, returnable, nullable, and move-only. `heap.must_alloc[T](count)` returns `own[T]`. Locals and parameters auto-release at scope exit when the pointee is primitive or declares a no-argument `drop()` hook. Compiles to `T*`.
 - raw read-only pointers are `const_ptr[T]`
 - sized many-element borrows are `span[T]`
 - pointer-like absence is `null`, not `zero[ptr[T]]` in typed nullable contexts
@@ -897,7 +897,7 @@ function spawn_enemy(start: Vec2) -> own[Enemy]:
     return enemy
 ```
 
-`own[T]` locals and parameters participate in automatic scope cleanup when `T` is primitive or has a concrete `release()` hook: the compiler calls the hook and then frees the allocation through the region-aware heap runtime. Moves null the source before scope exit. Own fields are never auto-dropped; their containing type's `release()` is responsible. Plain structs without a hook and generic pointees remain explicitly managed.
+`own[T]` locals and parameters participate in automatic scope cleanup when `T` is primitive or has a concrete no-argument `drop()` hook (falling back to `release()`): the compiler calls the hook and then frees the allocation through the region-aware heap runtime. Moves null the source before scope exit. Own fields are never auto-dropped; their containing type's `drop()`/`release()` is responsible, typically via `std.ownership.drop_fields(this)`. Pointees without a hook remain explicitly managed, while concrete generic pointees resolve their monomorphized `drop()`. A direct `heap.release(own_binding)` is rejected; escape through `ptr[T]`/`own_to_ptr` for manual ownership.
 
 The default heap allocation functions return nullable pointers because C allocation can fail: `alloc_bytes`, `alloc_zeroed_bytes`, `resize_bytes`, `alloc[T]`, `alloc_zeroed[T]`, and `resize[T]` all return `...?`. Code that wants explicit error handling checks for `null`. Code that wants simple fail-fast behavior uses `must_alloc*` or `must_resize*`, which fatal on allocation failure.
 
@@ -964,7 +964,7 @@ References are separate from methods:
 This gives the language clear aliasing tools instead of one overloaded surface:
 
 - `ref[T]` for safe aliasing of one mutable object
-- `own[T]` for owning heap pointers with auto-deref (storable, returnable, nullable, move-only)
+- `own[T]` for owning heap pointers with auto-deref (storable, returnable, nullable, move-only, and auto-released at scope exit when the pointee is primitive or declares `drop()`)
 - `ptr[T]` / `ptr[T]?` for writable raw memory and FFI
 - `const_ptr[T]` / `const_ptr[T]?` for read-only raw memory and FFI
 - `span[T]` for sized borrowed views over raw pointer data
@@ -1006,6 +1006,7 @@ The model:
 - stack values for local temporaries
 - arenas for frame and level data
 - pools for stable object storage
+- `own[T]` for single owned heap values, released through `drop()` at scope exit
 - explicit heap allocation when needed
 - `unsafe` for manual aliasing and lifetime tricks
 

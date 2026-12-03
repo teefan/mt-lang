@@ -379,7 +379,7 @@ function ptr_of_struct_field_demo() -> int:
         return read(p)
 
 # ---------------------------------------------------------------------------
-# 35  own[T] nullable lifecycle — alloc, check, use, release
+# 35  own[T] nullable lifecycle — alloc, check, use, auto-release
 # ---------------------------------------------------------------------------
 
 function nullable_own_guard() -> int:
