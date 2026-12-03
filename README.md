@@ -414,8 +414,9 @@ API names and explicit type-erased callbacks. `std.ownership.drop_fields(this)`
 walks struct fields reflectively from a `drop()` implementation. `@[affine]`
 structs opt into move-only value locals with automatic scope cleanup; the
 current slice covers locals, parameters, returns, and assignment; affine
-fields, containers, async parameters/returns/locals, proc captures/locals,
-and value-receiver methods are rejected. `json.Value` and `toml.Value` drop
+fields are allowed only inside another affine struct (owner uses
+`drop_fields`); containers, async parameters/returns/locals, proc
+captures/locals, and value-receiver methods are rejected. `json.Value` and `toml.Value` drop
 recursively; `json.Object.at`/`json.Array.at` return
 owned deep copies, `get` is the borrowed pointer API, and `clone_value()` /
 `Object.clone()` / `Array.clone()` support explicit copying; TOML

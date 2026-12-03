@@ -1,4 +1,4 @@
-# expect-error: affine values cannot be stored in struct fields yet
+# expect-error: structs with affine fields must be @[affine]
 
 @[affine]
 struct Inner:

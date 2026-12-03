@@ -1,3 +1,5 @@
+import std.ownership as ownership
+
 # In-language tests for opt-in affine value locals.
 
 var affine_drop_count: int = 0
@@ -15,6 +17,15 @@ extending AffineValue:
 
 function make_affine(value: int) -> AffineValue:
     return AffineValue(value = value)
+
+
+@[affine]
+struct AffineHolder:
+    inner: AffineValue
+
+extending AffineHolder:
+    public editable function drop() -> void:
+        ownership.drop_fields(this)
 
 
 function consume_affine(value: AffineValue) -> int:
@@ -98,3 +109,11 @@ function test_affine_assignment_replaces_owner() -> void:
         expect_eq(value.value, 8)
         expect_eq(affine_drop_count, 2)
     expect_eq(affine_drop_count, 3)
+
+@[test]
+function test_affine_field_is_dropped_by_owner() -> void:
+    affine_drop_count = 0
+    if affine_drop_count == 0:
+        let holder = AffineHolder(inner = make_affine(9))
+        expect_eq(affine_drop_count, 0)
+    expect_eq(affine_drop_count, 1)

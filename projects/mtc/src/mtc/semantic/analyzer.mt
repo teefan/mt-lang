@@ -2036,30 +2036,24 @@ function validate_affine_types(ctx: ref[Context]) -> void:
             msg.append(" must declare a no-argument drop()")
             report(ctx, line, column, msg.as_str())
 
-    var affine_keys = ctx.affine_types.keys()
+    var struct_keys = ctx.structs.keys()
     while true:
-        let affine_ptr = affine_keys.next() else:
+        let struct_ptr = struct_keys.next() else:
             break
-        let affine_name = unsafe: read(affine_ptr)
-        var struct_keys = ctx.structs.keys()
-        while true:
-            let struct_ptr = struct_keys.next() else:
-                break
-            let fields_ptr = ctx.structs.get(unsafe: read(struct_ptr)) else:
-                continue
-            let fields = unsafe: read(fields_ptr)
-            var fi: ptr_uint = 0
-            while fi < fields.len:
-                let field_text = types.type_to_string(unsafe: read(fields.data + fi).ty)
-                if field_text.equal(affine_name) or type_contains_affine(ctx, unsafe: read(fields.data + fi).ty, 0):
-                    let line_ptr = ctx.affine_type_lines.get(affine_name)
-                    let column_ptr = ctx.affine_type_columns.get(affine_name)
-                    let line = if line_ptr == null: 0z else: unsafe: read(line_ptr)
-                    let column = if column_ptr == null: 0z else: unsafe: read(column_ptr)
-                    report(ctx, line, column, "affine values cannot be stored in struct fields yet")
-                    fi = fields.len
-                    break
-                fi += 1
+        let struct_name = unsafe: read(struct_ptr)
+        let fields_ptr = ctx.structs.get(struct_name) else:
+            continue
+        let fields = unsafe: read(fields_ptr)
+        var fi: ptr_uint = 0
+        while fi < fields.len:
+            let field_ty = unsafe: read(fields.data + fi).ty
+            if type_contains_affine(ctx, field_ty, 0):
+                if is_affine_type(ctx, field_ty):
+                    if not ctx.affine_types.contains(struct_name):
+                        report(ctx, 0, 0, "structs with affine fields must be @[affine]")
+                else:
+                    report(ctx, 0, 0, "affine values cannot be stored in containers yet")
+            fi += 1
 
 
 function check_attr_span(
@@ -6142,7 +6136,11 @@ function infer_expr_inner(ctx: ref[Context], scope: ref[sscope.Scope], ep: ptr[a
                 check_cast_call(ctx, c.expression, source, target, c.line, c.column)
                 return target
             ast.Expr.expr_member_access as ma:
-                return member_calls.resolve_member_access(ctx, scope, ma.receiver, ma.member_name, false, ma.line, ma.column)
+                let member_ty = member_calls.resolve_member_access(ctx, scope, ma.receiver, ma.member_name, false, ma.line, ma.column)
+                if is_affine_type(ctx, member_ty):
+                    report(ctx, ma.line, ma.column, "affine fields cannot be read as values yet")
+                    return types.Type.ty_error
+                return member_ty
             ast.Expr.expr_index_access as ix:
                 return infer_index_access_type(ctx, scope, ix.receiver, ix.index)
             ast.Expr.expr_unsafe as u:

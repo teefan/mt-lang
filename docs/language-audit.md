@@ -1236,3 +1236,10 @@ Option/Result. Affine storage in those forms is now a compile error.
 Export `affine_types` through `ModuleBinding`; analysis and lowering resolve
 imported affine structs, so moves and auto-drop work across modules.
 `test/mt` 130/0 (443 tests), self-host 23/0.
+
+### Session 344 — affine fields
+
+Affine fields are allowed inside affine owners; the owner's `drop()` uses
+`drop_fields`. Reading affine fields as values is rejected. Non-affine owners
+and container storage remain errors. `test/mt` 131/0 (444 tests), self-host
+23/0.

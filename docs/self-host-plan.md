@@ -8396,3 +8396,8 @@ Affine container/array/Option/Result storage is rejected.
 
 Affine type metadata crosses module bindings; imported moves/drop verified.
 `test/mt` 130/0 (443 tests), self-host 23/0.
+
+### Session 344 — affine fields
+
+Affine fields require an affine owner and drop_fields cleanup; field reads are
+rejected. `test/mt` 131/0 (444 tests), self-host 23/0.
