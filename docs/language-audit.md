@@ -1332,3 +1332,9 @@ Deque[Affine]/RingBuffer[Affine] auto-release and expose move-out APIs;
 copying at accessors are rejected. RingBuffer overwrite now drops the
 displaced element; Deque rotate uses Option.take. `test/mt` 137/0
 (463 tests), self-host 23/0, conformance 27/27.
+
+### Session 359 — affine Queue/Stack
+
+Queue[Affine]/Stack[Affine] auto-release and support enqueue/dequeue and
+push/pop; iter bindings are rejected. `test/mt` 137/0 (465 tests),
+self-host 23/0, conformance 27/27.

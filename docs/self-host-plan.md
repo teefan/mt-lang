@@ -8490,3 +8490,7 @@ rejected. `test/mt` 135/0 (461 tests), self-host 23/0.
 
 Both sequence containers support affine elements; RingBuffer overwrite
 drops the displaced element. `test/mt` 137/0 (463 tests).
+
+### Session 359 — affine Queue/Stack
+
+Queue/Stack support affine elements. `test/mt` 137/0 (465 tests).

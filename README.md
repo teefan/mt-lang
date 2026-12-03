@@ -418,9 +418,9 @@ fields are allowed only inside another affine struct (owner uses
 `drop_fields`). `Option[Affine]` is affine and supports `take`/`is_some`/
 `is_none`, including fields and parameters; direct `Result[Affine, E]` and array/container storage are
 rejected, but `Vec[own[Affine]]`, `Option[own[Affine]]`, and
-`Result[own[Affine], E]` are supported. `Vec[Affine]`, `Deque[Affine]`, and `RingBuffer[Affine]` are affine with
-move-out via pop/remove and reject copying accessors; RingBuffer overwrite
-drops the displaced element.
+`Result[own[Affine], E]` are supported. `Vec[Affine]`, `Deque[Affine]`, `RingBuffer[Affine]`, `Queue[Affine]`, and
+`Stack[Affine]` are affine with move-out APIs and reject copying accessors;
+RingBuffer overwrite drops the displaced element.
 `std.result.AffineResult[T, E]` provides affine success/failure/taken
 storage with `take_success` and `take_error`. Async parameters/returns/locals, proc captures/locals, and
 value-receiver methods are rejected. `json.Value` and `toml.Value` drop

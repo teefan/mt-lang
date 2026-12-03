@@ -6553,6 +6553,38 @@ public function is_affine_option_type(ctx: ref[Context], ty: types.Type) -> bool
     return false
 
 
+## True for `Queue[T]` when `T` is affine.
+public function is_affine_queue_type(ctx: ref[Context], ty: types.Type) -> bool:
+    match ty:
+        types.Type.ty_generic as generic:
+            let bp = unsafe: read(generic.payload)
+            if bp.name.equal("Queue") and bp.args.len == 1:
+                return is_affine_type(ctx, unsafe: read(bp.args.data))
+        types.Type.ty_imported as imported:
+            let bp = unsafe: read(imported.payload)
+            if bp.name.equal("Queue") and bp.args.len == 1:
+                return is_affine_type(ctx, unsafe: read(bp.args.data))
+        _:
+            pass
+    return false
+
+
+## True for `Stack[T]` when `T` is affine.
+public function is_affine_stack_type(ctx: ref[Context], ty: types.Type) -> bool:
+    match ty:
+        types.Type.ty_generic as generic:
+            let bp = unsafe: read(generic.payload)
+            if bp.name.equal("Stack") and bp.args.len == 1:
+                return is_affine_type(ctx, unsafe: read(bp.args.data))
+        types.Type.ty_imported as imported:
+            let bp = unsafe: read(imported.payload)
+            if bp.name.equal("Stack") and bp.args.len == 1:
+                return is_affine_type(ctx, unsafe: read(bp.args.data))
+        _:
+            pass
+    return false
+
+
 ## True for `Deque[T]` when `T` is affine.
 public function is_affine_deque_type(ctx: ref[Context], ty: types.Type) -> bool:
     match ty:
@@ -6604,7 +6636,8 @@ public function is_affine_vec_type(ctx: ref[Context], ty: types.Type) -> bool:
 ## True when `ty` is a local struct marked `@[affine]`.
 public function is_affine_type(ctx: ref[Context], ty: types.Type) -> bool:
     if is_affine_option_type(ctx, ty) or is_affine_vec_type(ctx, ty) or
-        is_affine_deque_type(ctx, ty) or is_affine_ring_buffer_type(ctx, ty):
+        is_affine_deque_type(ctx, ty) or is_affine_ring_buffer_type(ctx, ty) or
+        is_affine_queue_type(ctx, ty) or is_affine_stack_type(ctx, ty):
         return true
     match ty:
         types.Type.ty_named as named:

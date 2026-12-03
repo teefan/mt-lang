@@ -338,3 +338,31 @@ function test_affine_ring_buffer_overwrite_drops_old() -> void:
         unsafe:
             read(ptr_of(value)).value = 62
     expect_eq(affine_drop_count, 2)
+
+
+@[test]
+function test_affine_queue_direct() -> void:
+    affine_drop_count = 0
+    if affine_drop_count == 0:
+        var values = Queue[AffineValue].create()
+        values.enqueue(make_affine(70))
+        values.enqueue(make_affine(71))
+        var front = values.dequeue()
+        let value = front.take()
+        unsafe:
+            read(ptr_of(value)).value = 72
+    expect_eq(affine_drop_count, 2)
+
+
+@[test]
+function test_affine_stack_direct() -> void:
+    affine_drop_count = 0
+    if affine_drop_count == 0:
+        var values = Stack[AffineValue].create()
+        values.push(make_affine(73))
+        values.push(make_affine(74))
+        var top = values.pop()
+        let value = top.take()
+        unsafe:
+            read(ptr_of(value)).value = 75
+    expect_eq(affine_drop_count, 2)
