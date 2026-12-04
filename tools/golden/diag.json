@@ -4935,9 +4935,22 @@
         "diags": []
       },
       "std/cli.mt": {
-        "digest": "af764ad45155f97bbfe8176917657bc5736592e3840c872c8a34dfda89f7861f",
+        "digest": "734061643702871f7512a8497a2defd0ca86ca4b93be97d1b54852c8c4ed6876",
         "rc": 0,
-        "diags": []
+        "diags": [
+          [
+            "redundant-unsafe",
+            "unsafe block contains no unsafe operations and can be removed",
+            376,
+            32
+          ],
+          [
+            "redundant-unsafe",
+            "unsafe block contains no unsafe operations and can be removed",
+            388,
+            32
+          ]
+        ]
       },
       "std/cmd.mt": {
         "digest": "93ff80dc6da0c6177476c110b7feb3c57eb398bd589677b6d36b3cefabd449d6",

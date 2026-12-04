@@ -1456,3 +1456,9 @@ AffineResult[Tokens, Error]. Error stays non-affine to avoid same-name
 module collisions but is owned by AffineResult through its drop hook.
 Added generate_state coverage. `test/mt` 145/0 (491 tests), self-host 23/0,
 conformance 27/27.
+
+### Session 377 — affine cli.Match
+
+Match is affine; cli.parse returns AffineResult[Match, Error]. CLI tests
+and mtop use take_success and borrowed helpers. `test/mt` 145/0 (491 tests),
+self-host 23/0, conformance 27/27.

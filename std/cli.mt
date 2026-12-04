@@ -3,6 +3,7 @@ import std.str as text
 import std.string as string
 import std.vec as vec
 
+import std.result as result
 const byte_equals: ubyte = 61ub
 
 public enum OptionKind: int
@@ -38,6 +39,7 @@ public struct OptionMatch:
     value: string.String
     has_value: bool
 
+@[affine]
 public struct Match:
     command_name: string.String
     has_command: bool
@@ -271,9 +273,8 @@ function append_option_specs(matches: ptr[vec.Vec[OptionMatch]], specs: span[Opt
     return Result[bool, Error].success(value= true)
 
 
-function set_option_flag(result: ptr[Match], spec: OptionSpec) -> Result[bool, Error]:
-    let current = unsafe: read(result)
-    let option_match = find_option_match(current.options, spec.long_name) else:
+function set_option_flag(result_buf: ptr[Match], spec: OptionSpec) -> Result[bool, Error]:
+    let option_match = unsafe: find_option_match(result_buf.options, spec.long_name) else:
         return Result[bool, Error].failure(error= create_error("cli parser lost option state"))
 
     unsafe:
@@ -285,9 +286,8 @@ function set_option_flag(result: ptr[Match], spec: OptionSpec) -> Result[bool, E
     return Result[bool, Error].success(value= true)
 
 
-function set_option_value(result: ptr[Match], spec: OptionSpec, value: str) -> Result[bool, Error]:
-    let current = unsafe: read(result)
-    let option_match = find_option_match(current.options, spec.long_name) else:
+function set_option_value(result_buf: ptr[Match], spec: OptionSpec, value: str) -> Result[bool, Error]:
+    let option_match = unsafe: find_option_match(result_buf.options, spec.long_name) else:
         return Result[bool, Error].failure(error= create_error("cli parser lost option state"))
 
     unsafe:
@@ -365,7 +365,7 @@ function usage_for_command(app: AppSpec, command: CommandSpec) -> string.String:
 
 
 function validate_required_options(
-    result: Match,
+    result_buf: ref[Match],
     app_options: span[OptionSpec],
     command_options: span[OptionSpec]
 ) -> Result[bool, Error]:
@@ -373,7 +373,7 @@ function validate_required_options(
     while index < app_options.len:
         let spec = unsafe: read(app_options.data + index)
         if spec.required:
-            let option_match = find_option_match(result.options, spec.long_name) else:
+            let option_match = unsafe: find_option_match(result_buf.options, spec.long_name) else:
                 return Result[bool, Error].failure(error= create_error("cli parser lost global option state"))
 
             let current = unsafe: read(option_match)
@@ -385,7 +385,7 @@ function validate_required_options(
     while index < command_options.len:
         let spec = unsafe: read(command_options.data + index)
         if spec.required:
-            let option_match = find_option_match(result.options, spec.long_name) else:
+            let option_match = unsafe: find_option_match(result_buf.options, spec.long_name) else:
                 return Result[bool, Error].failure(error= create_error("cli parser lost command option state"))
 
             let current = unsafe: read(option_match)
@@ -460,7 +460,7 @@ public function app_spec(
 
 
 function parse_long_option_impl(
-    result: ptr[Match],
+    result_buf: ptr[Match],
     app_options: span[OptionSpec],
     command_options: span[OptionSpec],
     arg: str,
@@ -485,7 +485,7 @@ function parse_long_option_impl(
 
         match inline_value:
             Option.some as inline_payload:
-                let _ = (try set_option_value(result, spec, inline_payload.value))
+                let _ = (try set_option_value(result_buf, spec, inline_payload.value))
                 return Result[ptr_uint, Error].success(value= consumed)
             Option.none:
                 pass
@@ -494,7 +494,7 @@ function parse_long_option_impl(
             let missing = fmt.format(f"--#{spec.long_name}")
             return Result[ptr_uint, Error].failure(error= require_value_arg(missing.as_str()))
 
-        let _ = (try set_option_value(result, spec, value_arg))
+        let _ = (try set_option_value(result_buf, spec, value_arg))
         consumed = 2z
         return Result[ptr_uint, Error].success(value= consumed)
 
@@ -504,12 +504,12 @@ function parse_long_option_impl(
         Option.none:
             pass
 
-    let _ = (try set_option_flag(result, spec))
+    let _ = (try set_option_flag(result_buf, spec))
     return Result[ptr_uint, Error].success(value= 1z)
 
 
 function parse_short_option_impl(
-    result: ptr[Match],
+    result_buf: ptr[Match],
     app_options: span[OptionSpec],
     command_options: span[OptionSpec],
     arg: str,
@@ -528,37 +528,37 @@ function parse_short_option_impl(
 
             if short_index + 1 < arg.len:
                 let value = arg.slice(short_index + 1, arg.len - short_index - 1)
-                let _ = (try set_option_value(result, spec, value))
+                let _ = (try set_option_value(result_buf, spec, value))
                 return Result[ptr_uint, Error].success(value= consumed)
 
             let value_arg = next_arg else:
                 let missing = fmt.format(f"-#{short_name}")
                 return Result[ptr_uint, Error].failure(error= require_value_arg(missing.as_str()))
 
-            let _ = (try set_option_value(result, spec, value_arg))
+            let _ = (try set_option_value(result_buf, spec, value_arg))
             consumed = 2z
             return Result[ptr_uint, Error].success(value= consumed)
 
-        let _ = (try set_option_flag(result, spec))
+        let _ = (try set_option_flag(result_buf, spec))
 
         short_index += 1
 
     return Result[ptr_uint, Error].success(value= 1z)
 
 
-public function parse(app: AppSpec, args: span[str]) -> Result[Match, Error]:
-    var result = create_match()
+public function parse(app: AppSpec, args: span[str]) -> result.AffineResult[Match, Error]:
+    var result_buf = create_match()
 
-    match append_option_specs(ptr_of(result.options), app.options):
+    match append_option_specs(ptr_of(result_buf.options), app.options):
         Result.failure as append_error_payload:
-            result.release()
-            return Result[Match, Error].failure(error= append_error_payload.error)
+            return result.affine_failure[Match, Error](append_error_payload.error)
         Result.success:
             pass
 
     var command_options: span[OptionSpec] = zero[span[OptionSpec]]
     var index: ptr_uint = 0
     var end_of_options = false
+    var help_requested = false
 
     while index < args.len:
         let arg = unsafe: read(args.data + index)
@@ -569,18 +569,18 @@ public function parse(app: AppSpec, args: span[str]) -> Result[Match, Error]:
             continue
 
         if not end_of_options and (arg.equal("--help") or arg.equal("-h")):
-            result.show_help = true
-            return Result[Match, Error].success(value= result)
+            result_buf.show_help = true
+            help_requested = true
+            break
 
         if not end_of_options and arg.starts_with("--") and arg.len > 2:
             var next_arg = Option[str].none
             if index + 1 < args.len:
                 next_arg = Option[str].some(value = unsafe: read(args.data + index + 1))
 
-            match parse_long_option_impl(ptr_of(result), app.options, command_options, arg, next_arg):
+            match parse_long_option_impl(ptr_of(result_buf), app.options, command_options, arg, next_arg):
                 Result.failure as payload:
-                    result.release()
-                    return Result[Match, Error].failure(error= payload.error)
+                    return result.affine_failure[Match, Error](payload.error)
                 Result.success as consumed_payload:
                     index += consumed_payload.value
 
@@ -588,51 +588,49 @@ public function parse(app: AppSpec, args: span[str]) -> Result[Match, Error]:
 
         if not end_of_options and arg.starts_with("-") and arg.len > 1:
             if arg.equal("-h"):
-                result.show_help = true
-                return Result[Match, Error].success(value= result)
+                result_buf.show_help = true
+                help_requested = true
+                break
 
             var next_arg = Option[str].none
             if index + 1 < args.len:
                 next_arg = Option[str].some(value = unsafe: read(args.data + index + 1))
 
-            match parse_short_option_impl(ptr_of(result), app.options, command_options, arg, next_arg):
+            match parse_short_option_impl(ptr_of(result_buf), app.options, command_options, arg, next_arg):
                 Result.failure as payload:
-                    result.release()
-                    return Result[Match, Error].failure(error= payload.error)
+                    return result.affine_failure[Match, Error](payload.error)
                 Result.success as consumed_payload:
                     index += consumed_payload.value
 
             continue
 
-        if not result.has_command and app.commands.len != 0:
+        if not result_buf.has_command and app.commands.len != 0:
             let command_ptr = find_command(app.commands, arg) else:
-                result.release()
-                return Result[Match, Error].failure(error= unknown_command_error(arg))
+                return result.affine_failure[Match, Error](unknown_command_error(arg))
 
             let command = unsafe: read(command_ptr)
-            result.has_command = true
-            result.command_name.assign(command.name)
+            result_buf.has_command = true
+            result_buf.command_name.assign(command.name)
             command_options = command.options
-            match append_option_specs(ptr_of(result.options), command.options):
+            match append_option_specs(ptr_of(result_buf.options), command.options):
                 Result.failure as append_error_payload:
-                    result.release()
-                    return Result[Match, Error].failure(error= append_error_payload.error)
+                    return result.affine_failure[Match, Error](append_error_payload.error)
                 Result.success:
                     pass
             index += 1
             continue
 
-        result.positionals.push(string.String.from_str(arg))
+        result_buf.positionals.push(string.String.from_str(arg))
         index += 1
 
-    match validate_required_options(result, app.options, command_options):
-        Result.failure as validate_payload:
-            result.release()
-            return Result[Match, Error].failure(error= validate_payload.error)
-        Result.success:
-            pass
+    if not help_requested:
+        match validate_required_options(ref_of(result_buf), app.options, command_options):
+            Result.failure as validate_payload:
+                return result.affine_failure[Match, Error](validate_payload.error)
+            Result.success:
+                pass
 
-    return Result[Match, Error].success(value= result)
+    return result.affine_success[Match, Error](result_buf)
 
 
 public function render_help(app: AppSpec) -> string.String:
@@ -673,29 +671,29 @@ extending OptionMatch:
 
 
 extending Match:
-    public function command() -> Option[str]:
+    public editable function command() -> Option[str]:
         if not this.has_command:
             return Option[str].none
 
         return Option[str].some(value= this.command_name.as_str())
 
 
-    public function help_requested() -> bool:
+    public editable function help_requested() -> bool:
         return this.show_help
 
 
-    public function supplied(name: str) -> bool:
+    public editable function supplied(name: str) -> bool:
         let option_match = find_option_match(this.options, name) else:
             return false
 
         return unsafe: read(option_match).present
 
 
-    public function flag(name: str) -> bool:
+    public editable function flag(name: str) -> bool:
         return this.supplied(name)
 
 
-    public function value(name: str) -> Option[str]:
+    public editable function value(name: str) -> Option[str]:
         let option_match = find_option_match(this.options, name) else:
             return Option[str].none
 
@@ -706,11 +704,11 @@ extending Match:
             return Option[str].some(value= read(option_match).value.as_str())
 
 
-    public function positionals_len() -> ptr_uint:
+    public editable function positionals_len() -> ptr_uint:
         return this.positionals.len()
 
 
-    public function positional(index: ptr_uint) -> Option[str]:
+    public editable function positional(index: ptr_uint) -> Option[str]:
         let value = this.positionals.get(index) else:
             return Option[str].none
 

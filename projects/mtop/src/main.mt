@@ -43,8 +43,34 @@ function print_help(app: cli.AppSpec, command_name: Option[str]) -> int:
             return write_stdout_text(help.as_str())
 
 
-function parse_interval_ms(parsed: cli.Match) -> int:
-    match parsed.value("interval-ms"):
+function match_value(parsed: ref[cli.Match], name: str) -> Option[str]:
+    var i: ptr_uint = 0
+    while i < parsed.options.len():
+        let entry = parsed.options.get(i) else:
+            break
+        unsafe:
+            let option_match = read(entry)
+            if option_match.name.as_str().equal(name) and option_match.has_value:
+                return Option[str].some(value = option_match.value.as_str())
+        i += 1
+    return Option[str].none
+
+
+function match_flag(parsed: ref[cli.Match], name: str) -> bool:
+    var i: ptr_uint = 0
+    while i < parsed.options.len():
+        let entry = parsed.options.get(i) else:
+            break
+        unsafe:
+            let option_match = read(entry)
+            if option_match.name.as_str().equal(name):
+                return option_match.present
+        i += 1
+    return false
+
+
+function parse_interval_ms(parsed: ref[cli.Match]) -> int:
+    match match_value(parsed, "interval-ms"):
         Option.some as payload:
             let parsed_value = libc.parse_int(payload.value)
             if parsed_value > 0:
@@ -55,10 +81,10 @@ function parse_interval_ms(parsed: cli.Match) -> int:
     return 900
 
 
-function parse_config(parsed: cli.Match) -> dashboard.Config:
+function parse_config(parsed: ref[cli.Match]) -> dashboard.Config:
     return dashboard.Config(
         interval_ms = parse_interval_ms(parsed),
-        mouse_enabled = not parsed.flag("no-mouse"),
+        mouse_enabled = not match_flag(parsed, "no-mouse"),
     )
 
 
@@ -104,26 +130,24 @@ function main(args: span[str]) -> int:
 
     let app = app_definition(options, commands)
     let cli_args = unsafe: span[str](data = args.data + 1, len = args.len - 1)
-    match cli.parse(app, cli_args):
-        Result.failure as payload:
-            var error = payload.error
-            defer: error.release()
-            return write_stderr_text(error.message.as_str())
-        Result.success as payload:
-            var parsed = payload.value
-            defer: parsed.release()
+    var parsed_result = cli.parse(app, cli_args)
+    if parsed_result.is_failure():
+        var error = parsed_result.take_error()
+        defer: error.release()
+        return write_stderr_text(error.message.as_str())
+    var parsed = parsed_result.take_success()
 
-            if parsed.help_requested():
-                return print_help(app, parsed.command())
+    if parsed.help_requested():
+        return print_help(app, parsed.command())
 
-            match parsed.command():
-                Option.some as command_payload:
-                    if command_payload.value.equal("once"):
-                        return dashboard.print_once()
+    match parsed.command():
+        Option.some as command_payload:
+            if command_payload.value.equal("once"):
+                return dashboard.print_once()
 
-                    if command_payload.value.equal("dashboard"):
-                        return dashboard.run(parse_config(parsed))
+            if command_payload.value.equal("dashboard"):
+                return dashboard.run(parse_config(ref_of(parsed)))
 
-                    return write_stderr_text("unknown command\n")
-                Option.none:
-                    return dashboard.run(parse_config(parsed))
+            return write_stderr_text("unknown command\n")
+        Option.none:
+            return dashboard.run(parse_config(ref_of(parsed)))

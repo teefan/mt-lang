@@ -8588,3 +8588,8 @@ Async affine results and transfer flags. `test/mt` 145/0 (490 tests).
 
 Tokens and async OAuth token responses use AffineResult. `test/mt` 145/0
 (491 tests).
+
+### Session 377 — affine cli.Match
+
+CLI parse results use AffineResult; mtop migrated. `test/mt` 145/0
+(491 tests).
