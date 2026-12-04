@@ -12,6 +12,7 @@ import std.stdio as stdio
 import std.vec as vec
 
 import mtc.build as build_driver
+import mtc.ir as ir
 import mtc.debug_map as debug_map
 import mtc.loader.module_loader as loader
 import mtc.loader.path_resolver as resolver
@@ -422,6 +423,8 @@ function check_compile_fail_expectations(
         let lowering_outcome = driver_mod.lower_checked(program)
         if lowering_outcome.failed:
             error_msgs.push(lowering_outcome.error.message)
+        else:
+            ir.release(ref_of(lowering_outcome.program))
 
     if error_msgs.len() == 0:
         return CompileFailVerdict(outcome = CompileFailOutcome.compiled_cleanly, unmatched_index = 0)
@@ -1299,6 +1302,7 @@ function build_runner_file(source_path: str, options: TestRunOptions, output_pat
         build_region.release_all()
         return Result[bool, string.String].failure(error = message)
     let ir_program = lowering_outcome.program
+    defer: ir.release(ref_of(ir_program))
 
     # The host forces guards off for synthesized test runners, regardless of
     # the debug profile.

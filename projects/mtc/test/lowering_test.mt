@@ -16,6 +16,7 @@ import mtc.loader.module_loader as loader
 import mtc.loader.path_resolver as resolver
 import mtc.lowering.driver as driver_mod
 import mtc.lowering.lowering as lowering
+import mtc.ir as ir
 import mtc.pretty_printer.ir_formatter as irfmt
 import mtc.semantic.types as types
 import mtc.sexpr as sexpr
@@ -76,7 +77,9 @@ function lower_source(source: str) -> string.String:
     let lowering_outcome = driver_mod.lower_checked(program)
     if lowering_outcome.failed:
         return string.String.from_str(lowering.lowering_error_text(lowering_outcome.error))
-    return irfmt.format_program(lowering_outcome.program)
+    let formatted = irfmt.format_program(lowering_outcome.program)
+    ir.release(ref_of(lowering_outcome.program))
+    return formatted
 
 
 ## The repository root (the ancestor of the test's working directory that holds
@@ -196,9 +199,9 @@ function test_defer_cleanup_not_at_declaration_site() -> void:
             second = y
             return
     SRC
-    var ir = lower_source(source)
-    defer: ir.release()
-    let text = ir.as_str()
+    var ir_text = lower_source(source)
+    defer: ir_text.release()
+    let text = ir_text.as_str()
     ## `second = y` (the last real statement) must be emitted BEFORE the
     ## deferred `first = x`, proving the defer runs at scope exit rather than
     ## at its declaration site.
@@ -223,9 +226,9 @@ function test_defer_cleanup_before_return() -> void:
                 return 1
             return 2
     SRC
-    var ir = lower_source(source2)
-    defer: ir.release()
-    let text = ir.as_str()
+    var ir_text = lower_source(source2)
+    defer: ir_text.release()
+    let text = ir_text.as_str()
     ## The `counter = counter + 1` cleanup must appear before both `return 1`
     ## and `return 2`.  Verify at least the first occurrence precedes `return 1`.
     let cleanup_pos = text.find_substring("counter + 1") else:
@@ -246,9 +249,9 @@ function test_defer_with_block_body_form() -> void:
                 counter = counter + 1
             return
     SRC
-    var ir = lower_source(source)
-    defer: ir.release()
-    let text = ir.as_str()
+    var ir_text = lower_source(source)
+    defer: ir_text.release()
+    let text = ir_text.as_str()
     ## counter must appear in the IR (defer body was lowered).
     expect(text.contains_substring("counter"))
 
@@ -276,9 +279,9 @@ function test_string_match_expr_has_else_if_chain() -> void:
                 "b": Kind.b
                 _: Kind.a
     SRC
-    var ir = lower_source(source)
-    defer: ir.release()
-    let text = ir.as_str()
+    var ir_text = lower_source(source)
+    defer: ir_text.release()
+    let text = ir_text.as_str()
     ## The first comparison must precede an `else:` which precedes the second
     ## comparison (nested chain), and the wildcard default comes last.
     let first_cmp = text.find_substring("lexeme == \"a\"") else:
@@ -301,9 +304,9 @@ function test_string_match_expr_with_only_wildcard() -> void:
             return match 1:
                 _: "default"
     SRC
-    var ir = lower_source(source)
-    defer: ir.release()
-    let text = ir.as_str()
+    var ir_text = lower_source(source)
+    defer: ir_text.release()
+    let text = ir_text.as_str()
     expect(text.contains_substring("default"))
 
 # =============================================================================
@@ -324,9 +327,9 @@ function test_return_with_active_defer_lowers_cleanly() -> void:
                 x = null
             return 42
     SRC
-    var ir = lower_source(source)
-    defer: ir.release()
-    let text = ir.as_str()
+    var ir_text = lower_source(source)
+    defer: ir_text.release()
+    let text = ir_text.as_str()
     expect(text.contains_substring("return"))
 
 # =============================================================================
@@ -347,9 +350,9 @@ function test_struct_aggregate_lowering_does_not_crash() -> void:
         function make_vec() -> vec.Vec[int]:
             return vec.Vec[int].create()
     SRC
-    var ir = lower_source(source)
-    defer: ir.release()
-    let text = ir.as_str()
+    var ir_text = lower_source(source)
+    defer: ir_text.release()
+    let text = ir_text.as_str()
     # Concrete instances print as the generic form with their arguments
     # (`Vec[int]`), not a mangled `Vec_int` C name.
     expect(text.contains_substring("Vec[int]"))
@@ -1115,9 +1118,9 @@ function test_lower_function_with_defer_and_while_and_match() -> void:
                 i += 1
             return
     SRC
-    var ir = lower_source(source)
-    defer: ir.release()
-    let text = ir.as_str()
+    var ir_text = lower_source(source)
+    defer: ir_text.release()
+    let text = ir_text.as_str()
     expect(text.contains_substring("while"))
     expect(text.contains_substring("return"))
     return
@@ -1138,8 +1141,8 @@ function test_lower_match_with_variant_arms() -> void:
                 Token.eof:
                     return false
     SRC
-    var ir = lower_source(source)
-    defer: ir.release()
+    var ir_text = lower_source(source)
+    defer: ir_text.release()
     return
 
 # =============================================================================
@@ -1162,9 +1165,9 @@ function test_atomic_methods_lower_to_builtins() -> void:
             let value = counter.load()
             return prev + value
     SRC
-    var ir = lower_source(source)
-    defer: ir.release()
-    let text = ir.as_str()
+    var ir_text = lower_source(source)
+    defer: ir_text.release()
+    let text = ir_text.as_str()
     expect(text.contains_substring("__atomic_store_n(&counter, 0, 5)"))
     expect(text.contains_substring("__atomic_fetch_add(&counter, 1, 5)"))
     expect(text.contains_substring("__atomic_load_n(&counter, 5)"))
@@ -1183,9 +1186,9 @@ function test_atomic_sub_and_exchange_lower_to_builtins() -> void:
             let b = counter.exchange(9)
             return a + b
     SRC
-    var ir = lower_source(source)
-    defer: ir.release()
-    let text = ir.as_str()
+    var ir_text = lower_source(source)
+    defer: ir_text.release()
+    let text = ir_text.as_str()
     expect(text.contains_substring("__atomic_fetch_sub(&counter, 2, 5)"))
     expect(text.contains_substring("__atomic_exchange_n(&counter, 9, 5)"))
 
@@ -1200,9 +1203,9 @@ function test_atomic_compare_exchange_lowers_to_builtin() -> void:
             var counter: atomic[int]
             return counter.compare_exchange(expected, 7)
     SRC
-    var ir = lower_source(source)
-    defer: ir.release()
-    let text = ir.as_str()
+    var ir_text = lower_source(source)
+    defer: ir_text.release()
+    let text = ir_text.as_str()
     expect(text.contains_substring("__atomic_compare_exchange_n(&counter, expected, 7, false, 5, 5)"))
 
 
@@ -1248,9 +1251,9 @@ function test_mixed_width_integer_arithmetic_widens_narrow_operand() -> void:
         function f(a: int, b: long) -> long:
             return a + b
     SRC
-    var ir = lower_source(source)
-    defer: ir.release()
-    let text = ir.as_str()
+    var ir_text = lower_source(source)
+    defer: ir_text.release()
+    let text = ir_text.as_str()
     expect(text.contains_substring("long<-a + b"))
 
 
@@ -1261,9 +1264,9 @@ function test_same_type_arithmetic_is_not_cast() -> void:
         function f(a: int, b: int) -> int:
             return a + b
     SRC
-    var ir = lower_source(source)
-    defer: ir.release()
-    let text = ir.as_str()
+    var ir_text = lower_source(source)
+    defer: ir_text.release()
+    let text = ir_text.as_str()
     expect(text.contains_substring("return a + b"))
     expect(not text.contains_substring("int<-a"))
 
@@ -1277,9 +1280,9 @@ function test_comparison_widens_operand_but_yields_bool() -> void:
         function f(a: int, b: long) -> bool:
             return a < b
     SRC
-    var ir = lower_source(source)
-    defer: ir.release()
-    let text = ir.as_str()
+    var ir_text = lower_source(source)
+    defer: ir_text.release()
+    let text = ir_text.as_str()
     expect(text.contains_substring("long<-a < b"))
 
 # =============================================================================
@@ -1300,9 +1303,9 @@ function test_enum_comparison_casts_to_backing() -> void:
         function cmp() -> bool:
             return State.running > State.idle
     SRC
-    var ir = lower_source(source)
-    defer: ir.release()
-    let text = ir.as_str()
+    var ir_text = lower_source(source)
+    defer: ir_text.release()
+    let text = ir_text.as_str()
     expect(text.contains_substring("ubyte<-"))
     expect(text.contains_substring("> ubyte<-"))
 
@@ -1322,9 +1325,9 @@ function test_flags_comparison_casts_but_bitwise_does_not() -> void:
         function bits() -> Mask:
             return Mask.a | Mask.b
     SRC
-    var ir = lower_source(source)
-    defer: ir.release()
-    let text = ir.as_str()
+    var ir_text = lower_source(source)
+    defer: ir_text.release()
+    let text = ir_text.as_str()
     expect(text.contains_substring("uint<-m == uint<-"))
     ## The bitwise-or operands are left un-cast.
     expect(text.contains_substring("Mask_a | "))
@@ -1349,9 +1352,9 @@ function test_emit_function_becomes_top_level() -> void:
         function use_it() -> int:
             return zero_meaning()
     SRC
-    var ir = lower_source(source)
-    defer: ir.release()
-    let text = ir.as_str()
+    var ir_text = lower_source(source)
+    defer: ir_text.release()
+    let text = ir_text.as_str()
     ## Both emitted functions are spliced in as top-level declarations.
     expect(text.contains_substring("fn zero_meaning"))
     expect(text.contains_substring("fn hex_prefix"))
@@ -1372,9 +1375,9 @@ function test_format_string_local_is_interpolated_as_str() -> void:
             let combined = f"#{hex}"
             return combined
     SRC
-    var ir = lower_source(source)
-    defer: ir.release()
-    let text = ir.as_str()
+    var ir_text = lower_source(source)
+    defer: ir_text.release()
+    let text = ir_text.as_str()
     ## The `str` local interpolates through the str append, not the int one.
     expect(text.contains_substring("mt_format_append_str"))
     expect(not text.contains_substring("mt_format_append_int"))
@@ -1904,9 +1907,9 @@ function test_continue_in_a_plain_while_is_native() -> void:
                     continue
             return i
     SRC
-    var ir = lower_source(source)
-    defer: ir.release()
-    let text = ir.as_str()
+    var ir_text = lower_source(source)
+    defer: ir_text.release()
+    let text = ir_text.as_str()
     expect(text.contains_substring("continue"))
     expect(not text.contains_substring("goto"))
     expect(not text.contains_substring("__mt_loop_continue"))
@@ -3694,7 +3697,7 @@ function test_async_ctor_params_and_refcounted_allocator() -> void:
     ## other `false` literal — the allocator's calloc is the initializer).
     expect(not text.contains_substring("(IR::BooleanLiteral :value false"))
     ## 10i(c): the resume body's param read and the ctor's param-copy value Name
-    ## carry the host's unset pointer (`ir.Expr` `Name.pointer` is `Option[bool]`).
+    ## carry the host's unset pointer (`ir_text.Expr` `Name.pointer` is `Option[bool]`).
     expect(text.contains_substring("(IR::Name :name \"__mt_frame->param_x\" :type (Types::Primitive :name \"int\") :pointer nil)"))
     expect(text.contains_substring("(IR::Name :name \"x\" :type (Types::Primitive :name \"int\") :pointer nil)"))
 
@@ -4868,11 +4871,11 @@ function test_format_release_is_deferred_out_of_a_local_declaration() -> void:
     defer: module_root.release()
     var text = lower_source_roots(source, module_root.as_str())
     defer: text.release()
-    let ir = text.as_str()
-    let count_pos = test_source_position(ir, "let count: ptr_uint = __fmt_count.len")
-    let marker_pos = test_source_position(ir, "let marker: int = 1")
-    let release_pos = test_source_position(ir, "mt_format_str_release(__fmt_count)")
-    let output_release_pos = test_source_position(ir, "std_string_String_release(&output)")
+    let ir_text = text.as_str()
+    let count_pos = test_source_position(ir_text, "let count: ptr_uint = __fmt_count.len")
+    let marker_pos = test_source_position(ir_text, "let marker: int = 1")
+    let release_pos = test_source_position(ir_text, "mt_format_str_release(__fmt_count)")
+    let output_release_pos = test_source_position(ir_text, "std_string_String_release(&output)")
     expect(count_pos < marker_pos)
     expect(marker_pos < release_pos)
     expect(release_pos < output_release_pos)
@@ -4897,12 +4900,12 @@ function test_return_format_cleanup_keeps_or_transfers_ownership() -> void:
     SRC
     var text = lower_source(source)
     defer: text.release()
-    let ir = text.as_str()
-    let taken_start = test_source_position(ir, "fn taken as")
-    let passed_start = test_source_position(ir, "fn passed as")
-    let main_start = test_source_position(ir, "fn main as")
-    let taken = ir.slice(taken_start, passed_start - taken_start)
-    let passed = ir.slice(passed_start, main_start - passed_start)
+    let ir_text = text.as_str()
+    let taken_start = test_source_position(ir_text, "fn taken as")
+    let passed_start = test_source_position(ir_text, "fn passed as")
+    let main_start = test_source_position(ir_text, "fn main as")
+    let taken = ir_text.slice(taken_start, passed_start - taken_start)
+    let passed = ir_text.slice(passed_start, main_start - passed_start)
     let temp_pos = test_source_position(taken, "let __mt_return_value_")
     let release_pos = test_source_position(taken, "mt_format_str_release(__mt_fmt_str_")
     let return_pos = test_source_position(taken, "return __mt_return_value_")
@@ -4970,10 +4973,10 @@ function test_synthetic_functions_follow_all_modules() -> void:
     SRC
     var text = lower_source(source)
     defer: text.release()
-    let ir = text.as_str()
-    let make_pos = test_source_position(ir, "fn make_proc as")
-    let other_pos = test_source_position(ir, "fn other as")
-    let invoke_pos = test_source_position(ir, "fn main__proc_1__invoke")
+    let ir_text = text.as_str()
+    let make_pos = test_source_position(ir_text, "fn make_proc as")
+    let other_pos = test_source_position(ir_text, "fn other as")
+    let invoke_pos = test_source_position(ir_text, "fn main__proc_1__invoke")
     expect(make_pos < other_pos)
     expect(other_pos < invoke_pos)
 
@@ -5781,9 +5784,9 @@ function test_arithmetic_binary_operands_take_the_numeric_expected_type() -> voi
         function main() -> int:
             return 0
     SRC
-    var ir = lower_source(source)
-    defer: ir.release()
-    let text = ir.as_str()
+    var ir_text = lower_source(source)
+    defer: ir_text.release()
+    let text = ir_text.as_str()
     expect(text.contains_substring("double<-val"))
     expect(text.contains_substring("float<-val"))
 
@@ -5901,9 +5904,9 @@ function test_await_reuses_the_spilled_local_field() -> void:
         function main() -> int:
             return 0
     SRC
-    var ir = lower_source(source)
-    defer: ir.release()
-    let text = ir.as_str()
+    var ir_text = lower_source(source)
+    defer: ir_text.release()
+    let text = ir_text.as_str()
     expect(text.contains_substring("local_waited"))
     expect(text.contains_substring("await_0"))
     expect(not text.contains_substring("await_1"))

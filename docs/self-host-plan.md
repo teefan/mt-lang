@@ -8556,3 +8556,8 @@ Blackboard owned set/take/get. `test/mt` 148/0 (485 tests).
   Counter/MultiSet/LruCache/Blackboard/SparseSet; borrowed key APIs;
   generic affine cleanup and constructor-return moves; owned Set/Counter
   operations; parse-error test discovery.
+
+### Session 370 — IR teardown in compiler tests
+
+Compiler test paths release lowered IR programs. `test/mt` 148/0
+(485 tests), self-host 23/0.

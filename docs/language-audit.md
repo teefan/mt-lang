@@ -1407,3 +1407,11 @@ self-host 23/0, conformance 27/27.
 
 Released 0.22.0 (`3,857,786 B`, sha256 `e124fe42…`); seed
 `294b6730…`; release smoke and full gates green.
+
+### Session 370 — IR teardown in compiler tests
+
+The test harness and lowering-test helper now release lowered IR programs;
+compile-fail probes release the IR before returning. Local lowering-test
+string bindings were renamed so the canonical `mtc.ir as ir` alias does not
+shadow String.release. `test/mt`
+148/0 (485 tests), self-host 23/0, conformance 27/27.
