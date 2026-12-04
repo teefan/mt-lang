@@ -208,14 +208,14 @@ extending OrderedMap[K, V]:
                 cursor = unsafe: read(cursor_ptr).parent
 
 
-    static function locate(current: ref[OrderedMap[K, V]], key: K) -> SearchResult[K, V]:
+    static function locate(current: ref[OrderedMap[K, V]], key: ref[K]) -> SearchResult[K, V]:
         var parent: ptr[Node[K, V]]? = null
         var node = current.root
         var compare = 0
         while node != null:
             let node_ptr = unsafe: ptr[Node[K, V]]<-node
             let stored = unsafe: const_ptr_of(read(node_ptr).key)
-            compare = order[K](key, stored)
+            compare = order[K](unsafe: const_ptr[K]<-key, stored)
             if compare < 0:
                 parent = node
                 unsafe:
@@ -294,7 +294,7 @@ extending OrderedMap[K, V]:
 
 
     public function get(key: K) -> ptr[V]?:
-        let location = OrderedMap[K, V].locate(ref_of(this), key)
+        let location = OrderedMap[K, V].locate(ref_of(this), ref_of(key))
         if not location.found:
             return null
 
@@ -314,7 +314,7 @@ extending OrderedMap[K, V]:
 
 
     public function get_key(key: K) -> const_ptr[K]?:
-        let location = OrderedMap[K, V].locate(ref_of(this), key)
+        let location = OrderedMap[K, V].locate(ref_of(this), ref_of(key))
         if not location.found:
             return null
 
@@ -371,15 +371,14 @@ extending OrderedMap[K, V]:
         let result = this.set(key, move_value(value))
         match result:
             Option.some:
-                var owned_key = key
-                drop_element(ptr_of(owned_key))
+                drop_element(ptr_of(key))
             Option.none:
                 pass
         return result
 
 
     public editable function set(key: K, value: V) -> Option[V]:
-        let location = OrderedMap[K, V].locate(ref_of(this), key)
+        let location = OrderedMap[K, V].locate(ref_of(this), ref_of(key))
         if location.found:
             let node = location.node else:
                 fatal(c"ordered_map.OrderedMap.set missing node")
@@ -388,12 +387,13 @@ extending OrderedMap[K, V]:
                 let node_ptr = ptr[Node[K, V]]<-node
                 let previous = read(node_ptr).value
                 read(node_ptr).value = move_value(value)
+                move_value(key)
                 return Option[V].some(value = move_value(previous))
 
         let node = heap.must_alloc[Node[K, V]](1)
         unsafe:
             read(node) = Node[K, V](
-                key = key,
+                key = move_value(key),
                 value = move_value(value),
                 left = null,
                 right = null,
@@ -415,7 +415,7 @@ extending OrderedMap[K, V]:
 
 
     public editable function get_or_insert(key: K, value: V) -> ptr[V]:
-        let location = OrderedMap[K, V].locate(ref_of(this), key)
+        let location = OrderedMap[K, V].locate(ref_of(this), ref_of(key))
         if location.found:
             let node = location.node else:
                 fatal(c"ordered_map.OrderedMap.get_or_insert missing node")
@@ -450,7 +450,7 @@ extending OrderedMap[K, V]:
 
 
     public editable function get_or_insert_owned(key: K, value: V) -> ptr[V]:
-        let location = OrderedMap[K, V].locate(ref_of(this), key)
+        let location = OrderedMap[K, V].locate(ref_of(this), ref_of(key))
         if location.found:
             let node = location.node else:
                 fatal(c"ordered_map.OrderedMap.get_or_insert_owned missing node")
@@ -464,7 +464,7 @@ extending OrderedMap[K, V]:
         let inserted = this.set_owned(key, value)
         match inserted:
             Option.none:
-                let current = OrderedMap[K, V].locate(ref_of(this), key).node else:
+                let current = OrderedMap[K, V].locate(ref_of(this), ref_of(key)).node else:
                     fatal(c"ordered_map.OrderedMap.get_or_insert_owned missing inserted value")
                 unsafe:
                     return ptr_of(read(ptr[Node[K, V]]<-current).value)
@@ -473,7 +473,7 @@ extending OrderedMap[K, V]:
 
 
     public editable function remove_entry(key: K) -> Option[RemovedEntry[K, V]]:
-        let location = OrderedMap[K, V].locate(ref_of(this), key)
+        let location = OrderedMap[K, V].locate(ref_of(this), ref_of(key))
         if not location.found:
             return Option[RemovedEntry[K, V]].none
 

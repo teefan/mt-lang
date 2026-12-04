@@ -43,6 +43,18 @@ extending Set[T]:
         return this.values.contains(value)
 
 
+    public function get_ref(value: ref[T]) -> const_ptr[T]?:
+        return this.values.get_key_ref(value)
+
+
+    public function contains_ref(value: ref[T]) -> bool:
+        return this.values.contains_ref(value)
+
+
+    public editable function remove_ref(value: ref[T]) -> bool:
+        return this.values.remove_ref(value).is_some()
+
+
     public function iter() -> map.Keys[T, bool]:
         return this.values.keys()
 
@@ -125,7 +137,7 @@ extending Set[T]:
 
 
     public editable function insert_owned(value: T) -> bool:
-        return this.values.set_owned(value, true).is_none()
+        return this.values.set_owned(move_value(value), true).is_none()
 
 
     public editable function remove(value: T) -> bool:

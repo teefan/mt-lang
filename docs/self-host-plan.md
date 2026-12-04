@@ -8515,3 +8515,8 @@ Map/LinkedMap/OrderedMap affine values and borrowed lookups. `test/mt`
 
 SparseSet supports affine values via insert_owned/remove; drop_element marks
 local affine moves. `test/mt` 142/0 (473 tests).
+
+### Session 364 — affine Set
+
+Set[Affine] uses borrowed key APIs and value hash/equal. `test/mt` 143/0
+(475 tests).

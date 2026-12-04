@@ -6559,11 +6559,11 @@ public function is_affine_linked_map_type(ctx: ref[Context], ty: types.Type) -> 
         types.Type.ty_generic as generic:
             let bp = unsafe: read(generic.payload)
             if bp.name.equal("LinkedMap") and bp.args.len == 2:
-                return not type_contains_affine(ctx, unsafe: read(bp.args.data + 0), 0) and is_affine_type(ctx, unsafe: read(bp.args.data + 1))
+                return type_contains_affine(ctx, unsafe: read(bp.args.data + 0), 0) or is_affine_type(ctx, unsafe: read(bp.args.data + 1))
         types.Type.ty_imported as imported:
             let bp = unsafe: read(imported.payload)
             if bp.name.equal("LinkedMap") and bp.args.len == 2:
-                return not type_contains_affine(ctx, unsafe: read(bp.args.data + 0), 0) and is_affine_type(ctx, unsafe: read(bp.args.data + 1))
+                return type_contains_affine(ctx, unsafe: read(bp.args.data + 0), 0) or is_affine_type(ctx, unsafe: read(bp.args.data + 1))
         _:
             pass
     return false
@@ -6575,11 +6575,11 @@ public function is_affine_ordered_map_type(ctx: ref[Context], ty: types.Type) ->
         types.Type.ty_generic as generic:
             let bp = unsafe: read(generic.payload)
             if bp.name.equal("OrderedMap") and bp.args.len == 2:
-                return not type_contains_affine(ctx, unsafe: read(bp.args.data + 0), 0) and is_affine_type(ctx, unsafe: read(bp.args.data + 1))
+                return type_contains_affine(ctx, unsafe: read(bp.args.data + 0), 0) or is_affine_type(ctx, unsafe: read(bp.args.data + 1))
         types.Type.ty_imported as imported:
             let bp = unsafe: read(imported.payload)
             if bp.name.equal("OrderedMap") and bp.args.len == 2:
-                return not type_contains_affine(ctx, unsafe: read(bp.args.data + 0), 0) and is_affine_type(ctx, unsafe: read(bp.args.data + 1))
+                return type_contains_affine(ctx, unsafe: read(bp.args.data + 0), 0) or is_affine_type(ctx, unsafe: read(bp.args.data + 1))
         _:
             pass
     return false
@@ -6593,13 +6593,13 @@ public function is_affine_map_type(ctx: ref[Context], ty: types.Type) -> bool:
             if bp.name.equal("Map") and bp.args.len == 2:
                 let key_ty = unsafe: read(bp.args.data + 0)
                 let value_ty = unsafe: read(bp.args.data + 1)
-                return not type_contains_affine(ctx, key_ty, 0) and is_affine_type(ctx, value_ty)
+                return type_contains_affine(ctx, key_ty, 0) or is_affine_type(ctx, value_ty)
         types.Type.ty_imported as imported:
             let bp = unsafe: read(imported.payload)
             if bp.name.equal("Map") and bp.args.len == 2:
                 let key_ty = unsafe: read(bp.args.data + 0)
                 let value_ty = unsafe: read(bp.args.data + 1)
-                return not type_contains_affine(ctx, key_ty, 0) and is_affine_type(ctx, value_ty)
+                return type_contains_affine(ctx, key_ty, 0) or is_affine_type(ctx, value_ty)
         _:
             pass
     return false
@@ -6631,6 +6631,38 @@ public function is_affine_priority_queue_type(ctx: ref[Context], ty: types.Type)
         types.Type.ty_imported as imported:
             let bp = unsafe: read(imported.payload)
             if bp.name.equal("PriorityQueue") and bp.args.len == 1:
+                return is_affine_type(ctx, unsafe: read(bp.args.data))
+        _:
+            pass
+    return false
+
+
+## True when a map-like type has an affine key.
+public function is_affine_map_key_type(ctx: ref[Context], ty: types.Type) -> bool:
+    match ty:
+        types.Type.ty_generic as generic:
+            let bp = unsafe: read(generic.payload)
+            if (bp.name.equal("Map") or bp.name.equal("LinkedMap") or bp.name.equal("OrderedMap")) and bp.args.len == 2:
+                return type_contains_affine(ctx, unsafe: read(bp.args.data + 0), 0)
+        types.Type.ty_imported as imported:
+            let bp = unsafe: read(imported.payload)
+            if (bp.name.equal("Map") or bp.name.equal("LinkedMap") or bp.name.equal("OrderedMap")) and bp.args.len == 2:
+                return type_contains_affine(ctx, unsafe: read(bp.args.data + 0), 0)
+        _:
+            pass
+    return false
+
+
+## True for `Set[T]` when `T` is affine.
+public function is_affine_set_type(ctx: ref[Context], ty: types.Type) -> bool:
+    match ty:
+        types.Type.ty_generic as generic:
+            let bp = unsafe: read(generic.payload)
+            if bp.name.equal("Set") and bp.args.len == 1:
+                return is_affine_type(ctx, unsafe: read(bp.args.data))
+        types.Type.ty_imported as imported:
+            let bp = unsafe: read(imported.payload)
+            if bp.name.equal("Set") and bp.args.len == 1:
                 return is_affine_type(ctx, unsafe: read(bp.args.data))
         _:
             pass
@@ -6740,7 +6772,8 @@ public function is_affine_type(ctx: ref[Context], ty: types.Type) -> bool:
         is_affine_queue_type(ctx, ty) or is_affine_stack_type(ctx, ty) or
         is_affine_binary_heap_type(ctx, ty) or is_affine_priority_queue_type(ctx, ty) or
         is_affine_map_type(ctx, ty) or is_affine_linked_map_type(ctx, ty) or
-        is_affine_ordered_map_type(ctx, ty) or is_affine_sparse_set_type(ctx, ty):
+        is_affine_ordered_map_type(ctx, ty) or is_affine_sparse_set_type(ctx, ty) or
+        is_affine_set_type(ctx, ty):
         return true
     match ty:
         types.Type.ty_named as named:

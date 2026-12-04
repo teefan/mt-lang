@@ -9,6 +9,7 @@ import std.ordered_map as omap
 import std.priority_queue as pq
 import std.queue as queue
 import std.result as result
+import std.set as set
 import std.sparse_set as sparse_set
 import std.ring_buffer as ring
 import std.stack as stack
@@ -27,6 +28,16 @@ struct AffineValue:
 extending AffineValue:
     public editable function drop() -> void:
         affine_drop_count += 1
+
+
+    public static function hash(value: const_ptr[AffineValue]) -> uint:
+        unsafe:
+            return uint<-read(ptr[AffineValue]<-value).value
+
+
+    public static function equal(left: const_ptr[AffineValue], right: const_ptr[AffineValue]) -> bool:
+        unsafe:
+            return read(ptr[AffineValue]<-left).value == read(ptr[AffineValue]<-right).value
 
 
 function make_affine(value: int) -> AffineValue:
@@ -473,3 +484,26 @@ function test_affine_sparse_set_auto_release() -> void:
         values.insert_owned(2, make_affine(112))
         expect_eq(int<-(values.len()), 1)
     expect_eq(affine_drop_count, 1)
+
+
+@[test]
+function test_affine_set_duplicate_insert() -> void:
+    affine_drop_count = 0
+    if affine_drop_count == 0:
+        var values = set.Set[AffineValue].create()
+        values.insert_owned(make_affine(120))
+        values.insert_owned(make_affine(120))
+        expect_eq(int<-(values.len()), 1)
+    expect_eq(affine_drop_count, 2)
+
+
+@[test]
+function test_affine_set_borrowed_lookup_and_remove() -> void:
+    affine_drop_count = 0
+    if affine_drop_count == 0:
+        var values = set.Set[AffineValue].create()
+        values.insert_owned(make_affine(121))
+        let probe = make_affine(121)
+        expect(values.contains_ref(ref_of(probe)))
+        expect(values.remove_ref(ref_of(probe)))
+    expect_eq(affine_drop_count, 2)

@@ -386,7 +386,7 @@
   "duplication": {
     "window": 12,
     "windows": 1232,
-    "duplicated_lines": 8571,
+    "duplicated_lines": 8583,
     "fingerprints": [
       "002fb4df97ff948a6090fcfb44207ade01b6bf50",
       "006f5e73a29259e9584d62badf531ddb0bacc8bf",
@@ -709,7 +709,6 @@
       "45f09c8595593faf3e5ca99f0ebb4c02de534854",
       "469aee3d1cd2356e5c9878505449b350c75e2012",
       "46cf4145a781717e1ac87abdd9055f3baf1a50b3",
-      "471cfd8a501a672c5e9f754c47fc286c24d7198e",
       "474aba796a5e9fa5738e633198019cec7f393dc5",
       "4772cef82e82235b0078153ac31d5ff552acee36",
       "47911d6a41e33bf3bbee3fa268bb1f0381f55433",
@@ -1407,6 +1406,7 @@
       "d3d48f34617afd56d80ca3bdeeab6837913b4823",
       "d3ddf9d3d15aedd1979d7157316601e0fe59013e",
       "d3e59b85b7628f29ac2aea56842ecb2e43d136cf",
+      "d3fe1f252ce27aadac178823c6a0110943f17999",
       "d410eed9582f30e5eb7edd397883eeeed486e686",
       "d4aa1c72e2ad24db900c99d532ef3258f358b5f0",
       "d4dbb22a36b46624bfbdbf94038c227df52698f3",
@@ -1623,8 +1623,8 @@
     ]
   },
   "sizes": {
-    "total_code": 151011,
-    "functions_over_limit": 45,
+    "total_code": 151095,
+    "functions_over_limit": 46,
     "files_over_limit": 14,
     "files": {
       "projects/mtc/src/mtc/bindgen.mt": {
@@ -2150,8 +2150,8 @@
         "max_function": 87
       },
       "projects/mtc/src/mtc/lowering/lowering.mt": {
-        "lines": 12569,
-        "code": 9343,
+        "lines": 12570,
+        "code": 9344,
         "max_line": 157,
         "max_function": 162
       },
@@ -2690,8 +2690,8 @@
         "max_function": 39
       },
       "projects/mtc/src/mtc/semantic/analyzer.mt": {
-        "lines": 11800,
-        "code": 9166,
+        "lines": 11833,
+        "code": 9193,
         "max_line": 184,
         "max_function": 144
       },
@@ -2738,10 +2738,10 @@
         "max_function": 59
       },
       "projects/mtc/src/mtc/semantic/member_calls.mt": {
-        "lines": 1071,
-        "code": 889,
+        "lines": 1131,
+        "code": 945,
         "max_line": 135,
-        "max_function": 199
+        "max_function": 215
       },
       "projects/mtc/src/mtc/semantic/preassign.mt": {
         "lines": 235,
@@ -2820,6 +2820,6 @@
   "markers": [],
   "tests": {
     "projects": 23,
-    "test_mt": 142
+    "test_mt": 143
   }
 }

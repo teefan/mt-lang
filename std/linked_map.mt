@@ -51,7 +51,7 @@ extending LinkedMap[K, V]:
         return ptr_uint<-(entry_hash % bucket_count)
 
 
-    static function find_node(current: ref[LinkedMap[K, V]], key: K, key_hash: uint) -> ptr[Node[K, V]]?:
+    static function find_node(current: ref[LinkedMap[K, V]], key: ref[K], key_hash: uint) -> ptr[Node[K, V]]?:
         if current.len == 0:
             return null
 
@@ -65,7 +65,8 @@ extending LinkedMap[K, V]:
             while node != null:
                 let node_ptr = ptr[Node[K, V]]<-node
                 let stored_key = const_ptr_of(read(node_ptr).key)
-                if read(node_ptr).hash == key_hash and equal[K](key, stored_key):
+                let key_ptr: const_ptr[K] = unsafe: const_ptr[K]<-key
+                if read(node_ptr).hash == key_hash and equal[K](key_ptr, stored_key):
                     return node
                 node = read(node_ptr).bucket_next
 
@@ -103,7 +104,7 @@ extending LinkedMap[K, V]:
 
     public function get(key: K) -> ptr[V]?:
         let key_hash = hash[K](key)
-        let node = LinkedMap[K, V].find_node(ref_of(this), key, key_hash) else:
+        let node = LinkedMap[K, V].find_node(ref_of(this), ref_of(key), key_hash) else:
             return null
 
         unsafe:
@@ -120,7 +121,7 @@ extending LinkedMap[K, V]:
 
     public function get_key(key: K) -> const_ptr[K]?:
         let key_hash = hash[K](key)
-        let node = LinkedMap[K, V].find_node(ref_of(this), key, key_hash) else:
+        let node = LinkedMap[K, V].find_node(ref_of(this), ref_of(key), key_hash) else:
             return null
 
         unsafe:
@@ -253,8 +254,7 @@ extending LinkedMap[K, V]:
         let result = this.set(key, move_value(value))
         match result:
             Option.some:
-                var owned_key = key
-                drop_element(ptr_of(owned_key))
+                drop_element(ptr_of(key))
             Option.none:
                 pass
         return result
@@ -262,12 +262,13 @@ extending LinkedMap[K, V]:
 
     public editable function set(key: K, value: V) -> Option[V]:
         let key_hash = hash[K](key)
-        let existing = LinkedMap[K, V].find_node(ref_of(this), key, key_hash)
+        let existing = LinkedMap[K, V].find_node(ref_of(this), ref_of(key), key_hash)
         if existing != null:
             unsafe:
                 let node_ptr = ptr[Node[K, V]]<-existing
                 let previous = read(node_ptr).value
                 read(node_ptr).value = move_value(value)
+                move_value(key)
                 return Option[V].some(value = move_value(previous))
 
         if this.len == this.capacity:
@@ -283,7 +284,7 @@ extending LinkedMap[K, V]:
             let tail = this.tail
             read(node) = Node[K, V](
                 hash = key_hash,
-                key = key,
+                key = move_value(key),
                 value = move_value(value),
                 bucket_next = read(bucket_ptr + index),
                 order_prev = tail,
@@ -300,7 +301,7 @@ extending LinkedMap[K, V]:
 
     public editable function get_or_insert(key: K, value: V) -> ptr[V]:
         let key_hash = hash[K](key)
-        let existing = LinkedMap[K, V].find_node(ref_of(this), key, key_hash)
+        let existing = LinkedMap[K, V].find_node(ref_of(this), ref_of(key), key_hash)
         if existing != null:
             unsafe:
                 return ptr_of(read(ptr[Node[K, V]]<-existing).value)
@@ -308,7 +309,7 @@ extending LinkedMap[K, V]:
         let inserted = this.set(key, value)
         match inserted:
             Option.none:
-                let current = LinkedMap[K, V].find_node(ref_of(this), key, key_hash) else:
+                let current = LinkedMap[K, V].find_node(ref_of(this), ref_of(key), key_hash) else:
                     fatal(c"linked_map.LinkedMap.get_or_insert missing inserted value")
                 unsafe:
                     return ptr_of(read(ptr[Node[K, V]]<-current).value)
@@ -318,7 +319,7 @@ extending LinkedMap[K, V]:
 
     public editable function get_or_insert_owned(key: K, value: V) -> ptr[V]:
         let key_hash = hash[K](key)
-        let existing = LinkedMap[K, V].find_node(ref_of(this), key, key_hash)
+        let existing = LinkedMap[K, V].find_node(ref_of(this), ref_of(key), key_hash)
         if existing != null:
             unsafe:
                 var owned_key = key
@@ -330,7 +331,7 @@ extending LinkedMap[K, V]:
         let inserted = this.set_owned(key, value)
         match inserted:
             Option.none:
-                let current = LinkedMap[K, V].find_node(ref_of(this), key, key_hash) else:
+                let current = LinkedMap[K, V].find_node(ref_of(this), ref_of(key), key_hash) else:
                     fatal(c"linked_map.LinkedMap.get_or_insert_owned missing inserted value")
                 unsafe:
                     return ptr_of(read(ptr[Node[K, V]]<-current).value)

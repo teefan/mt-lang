@@ -162,6 +162,10 @@ public function check_member_call(
             if not analyzer.generic_receiver_has_method(ctx, recv, method_name):
                 member_recv = analyzer.project_pointer_receiver(recv)
     analyzer.check_editable_receiver_immutable(ctx, scope, receiver, member_recv, method_name, line, column)
+    if analyzer.is_affine_option_type(ctx, member_recv):
+        if method_name != "take" and method_name != "is_some" and method_name != "is_none":
+            analyzer.report(ctx, line, column, "affine Option payloads are move-only; use take()")
+            return types.Type.ty_error
     if analyzer.is_affine_vec_type(ctx, member_recv):
         if not is_safe_affine_vec_method(method_name):
             analyzer.report(ctx, line, column, "affine Vec values are move-only; use get/pop/remove/take")
@@ -169,6 +173,10 @@ public function check_member_call(
     if analyzer.is_affine_deque_type(ctx, member_recv):
         if not is_safe_affine_deque_method(method_name):
             analyzer.report(ctx, line, column, "affine Deque values are move-only; use get/pop/remove/take")
+            return types.Type.ty_error
+    if analyzer.is_affine_ring_buffer_type(ctx, member_recv):
+        if not is_safe_affine_ring_buffer_method(method_name):
+            analyzer.report(ctx, line, column, "affine RingBuffer values are move-only; use get/pop/take")
             return types.Type.ty_error
     if analyzer.is_affine_queue_type(ctx, member_recv):
         if not is_safe_affine_queue_method(method_name):
@@ -183,28 +191,36 @@ public function check_member_call(
             analyzer.report(ctx, line, column, "affine heap values are move-only; use push/pop/peek")
             return types.Type.ty_error
     if analyzer.is_affine_map_type(ctx, member_recv):
-        if not is_safe_affine_map_method(method_name):
+        if analyzer.is_affine_map_key_type(ctx, member_recv):
+            if not is_safe_affine_key_map_method(method_name):
+                analyzer.report(ctx, line, column, "affine Map keys are move-only; use get_ref/set_owned/remove_ref")
+                return types.Type.ty_error
+        else if not is_safe_affine_map_method(method_name):
             analyzer.report(ctx, line, column, "affine Map values are move-only; use get/set/remove")
             return types.Type.ty_error
     if analyzer.is_affine_linked_map_type(ctx, member_recv):
-        if not is_safe_affine_map_method(method_name):
+        if analyzer.is_affine_map_key_type(ctx, member_recv):
+            if not is_safe_affine_key_map_method(method_name):
+                analyzer.report(ctx, line, column, "affine LinkedMap keys are move-only; use get_ref/set_owned/remove_ref")
+                return types.Type.ty_error
+        else if not is_safe_affine_map_method(method_name):
             analyzer.report(ctx, line, column, "affine LinkedMap values are move-only; use get/set/remove")
             return types.Type.ty_error
     if analyzer.is_affine_ordered_map_type(ctx, member_recv):
-        if not is_safe_affine_map_method(method_name):
+        if analyzer.is_affine_map_key_type(ctx, member_recv):
+            if not is_safe_affine_key_map_method(method_name):
+                analyzer.report(ctx, line, column, "affine OrderedMap keys are move-only; use get_ref/set_owned/remove_ref")
+                return types.Type.ty_error
+        else if not is_safe_affine_map_method(method_name):
             analyzer.report(ctx, line, column, "affine OrderedMap values are move-only; use get/set/remove")
+            return types.Type.ty_error
+    if analyzer.is_affine_set_type(ctx, member_recv):
+        if not is_safe_affine_set_method(method_name):
+            analyzer.report(ctx, line, column, "affine Set values are move-only; use insert_owned/remove_ref/get_ref")
             return types.Type.ty_error
     if analyzer.is_affine_sparse_set_type(ctx, member_recv):
         if not is_safe_affine_sparse_set_method(method_name):
             analyzer.report(ctx, line, column, "affine SparseSet values are move-only; use insert_owned/remove/get")
-            return types.Type.ty_error
-    if analyzer.is_affine_ring_buffer_type(ctx, member_recv):
-        if not is_safe_affine_ring_buffer_method(method_name):
-            analyzer.report(ctx, line, column, "affine RingBuffer values are move-only; use get/pop/take")
-            return types.Type.ty_error
-    if analyzer.is_affine_option_type(ctx, member_recv):
-        if method_name != "take" and method_name != "is_some" and method_name != "is_none":
-            analyzer.report(ctx, line, column, "affine Option payloads are move-only; use take()")
             return types.Type.ty_error
     match analyzer.imported_method_call_type(ctx, member_recv, method_name, args, arg_types, any_named, line, column):
         Option.some as substituted_method:
@@ -278,7 +294,35 @@ function mark_variant_arm_moves(
 ## Resolve and check a method call against a known receiver type (local or
 ## imported): argument-check the signature and flow its return type, or fall back
 ## to a member-existence check when no signature is known.
-public function is_safe_affine_sparse_set_method(name: str) -> bool:
+public function is_safe_affine_key_map_method(name: str) -> bool:
+    if name == "len" or name == "capacity" or name == "is_empty":
+        return true
+    if name == "get_ref" or name == "get_key_ref" or name == "contains_ref":
+        return true
+    if name == "set_owned" or name == "remove_ref":
+        return true
+    if name == "clear_owned" or name == "release_owned" or name == "drop":
+        return true
+    if name == "reserve" or name == "create" or name == "with_capacity":
+        return true
+    return false
+
+
+function is_safe_affine_set_method(name: str) -> bool:
+    if name == "len" or name == "capacity" or name == "is_empty":
+        return true
+    if name == "get_ref" or name == "contains_ref":
+        return true
+    if name == "insert_owned" or name == "remove_ref":
+        return true
+    if name == "release_owned" or name == "drop":
+        return true
+    if name == "reserve" or name == "create" or name == "with_capacity":
+        return true
+    return false
+
+
+function is_safe_affine_sparse_set_method(name: str) -> bool:
     if name == "len" or name == "is_empty" or name == "get" or name == "contains" or name == "key_at":
         return true
     if name == "reserve" or name == "shrink_to_fit":
@@ -437,16 +481,32 @@ function check_typed_method_call(
             analyzer.report(ctx, line, column, "affine heap values are move-only; use push/pop/peek")
             return types.Type.ty_error
     if analyzer.is_affine_map_type(ctx, receiver_type):
-        if not is_safe_affine_map_method(method_name):
+        if analyzer.is_affine_map_key_type(ctx, receiver_type):
+            if not is_safe_affine_key_map_method(method_name):
+                analyzer.report(ctx, line, column, "affine Map keys are move-only; use get_ref/set_owned/remove_ref")
+                return types.Type.ty_error
+        else if not is_safe_affine_map_method(method_name):
             analyzer.report(ctx, line, column, "affine Map values are move-only; use get/set/remove")
             return types.Type.ty_error
     if analyzer.is_affine_linked_map_type(ctx, receiver_type):
-        if not is_safe_affine_map_method(method_name):
+        if analyzer.is_affine_map_key_type(ctx, receiver_type):
+            if not is_safe_affine_key_map_method(method_name):
+                analyzer.report(ctx, line, column, "affine LinkedMap keys are move-only; use get_ref/set_owned/remove_ref")
+                return types.Type.ty_error
+        else if not is_safe_affine_map_method(method_name):
             analyzer.report(ctx, line, column, "affine LinkedMap values are move-only; use get/set/remove")
             return types.Type.ty_error
     if analyzer.is_affine_ordered_map_type(ctx, receiver_type):
-        if not is_safe_affine_map_method(method_name):
+        if analyzer.is_affine_map_key_type(ctx, receiver_type):
+            if not is_safe_affine_key_map_method(method_name):
+                analyzer.report(ctx, line, column, "affine OrderedMap keys are move-only; use get_ref/set_owned/remove_ref")
+                return types.Type.ty_error
+        else if not is_safe_affine_map_method(method_name):
             analyzer.report(ctx, line, column, "affine OrderedMap values are move-only; use get/set/remove")
+            return types.Type.ty_error
+    if analyzer.is_affine_set_type(ctx, receiver_type):
+        if not is_safe_affine_set_method(method_name):
+            analyzer.report(ctx, line, column, "affine Set values are move-only; use insert_owned/remove_ref/get_ref")
             return types.Type.ty_error
     if analyzer.is_affine_sparse_set_type(ctx, receiver_type):
         if not is_safe_affine_sparse_set_method(method_name):

@@ -1368,3 +1368,10 @@ SparseSet[Affine] supports insert_owned/remove and borrowed get. drop_element
 on a local pointer now marks its affine moved flag, allowing duplicate-insert
 cleanup without double drops. `test/mt` 142/0 (473 tests), self-host 23/0,
 conformance 27/27.
+
+### Session 364 — affine Set
+
+Set[Affine] supports insert_owned/remove_ref/contains_ref/get_ref with
+borrowed key lookup and value-based hash/equal. Map lookup keys are now
+borrowed, eliminating stray key drops. `test/mt` 143/0 (475 tests),
+self-host 23/0, conformance 27/27.
