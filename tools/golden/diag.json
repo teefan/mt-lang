@@ -4267,9 +4267,16 @@
         "diags": []
       },
       "std/blackboard.mt": {
-        "digest": "80b41d422dc796f838fb6f0b568419bd9c0def696bb4ed467a64b48809b6a436",
+        "digest": "7f8c4f68777afe0587951afdff22ab6fbb30be686016e696e8a28fd2dd0c2506",
         "rc": 0,
-        "diags": []
+        "diags": [
+          [
+            "prefer-let-else",
+            "nullable guard for 'existing' can use let ... else",
+            79,
+            12
+          ]
+        ]
       },
       "std/box.mt": {
         "digest": "94a8f4cac6db54393a9f8a4a872922003c4a783a20812c9cb05d9f9d987a5432",

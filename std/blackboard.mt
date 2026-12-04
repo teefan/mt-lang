@@ -31,6 +31,18 @@ function find_entry[T](board: ref[Blackboard[T]], key: str) -> ptr[BlackboardEnt
     return null
 
 
+function find_index[T](board: ref[Blackboard[T]], key: str) -> Option[ptr_uint]:
+    var i: ptr_uint = 0
+    while i < board.entries.len():
+        let entry_ptr = board.entries.get(i) else:
+            break
+        unsafe:
+            if read(entry_ptr).key == key:
+                return Option[ptr_uint].some(value = i)
+        i += 1
+    return Option[ptr_uint].none
+
+
 # ── public API ──
 
 extending Blackboard[T]:
@@ -62,6 +74,50 @@ extending Blackboard[T]:
         return Option[T].none
 
 
+    public function get_ref(key: str) -> ptr[T]?:
+        let existing = find_entry(ref_of(this), key)
+        if existing == null:
+            return null
+        unsafe:
+            return ptr_of(read(ptr[BlackboardEntry[T]]<-existing).value)
+
+
+    public editable function take(key: str) -> Option[T]:
+        let index = find_index(ref_of(this), key) else:
+            return Option[T].none
+        var removed = this.entries.swap_remove(index)
+        match removed:
+            Option.some as payload:
+                var entry = payload.value
+                let value = entry.value
+                return Option[T].some(value = move_value(value))
+            Option.none:
+                return Option[T].none
+
+
+    public editable function set_owned(key: str, value: T) -> void:
+        let existing = find_entry(ref_of(this), key)
+        if existing != null:
+            unsafe:
+                drop_element(ptr_of(read(ptr[BlackboardEntry[T]]<-existing).value))
+                read(ptr[BlackboardEntry[T]]<-existing).value = move_value(value)
+            return
+        this.entries.push(BlackboardEntry[T](key = key, value = move_value(value)))
+
+
+    public editable function remove_owned(key: str) -> void:
+        let index = find_index(ref_of(this), key) else:
+            return
+        var removed = this.entries.swap_remove(index)
+        match removed:
+            Option.some as payload:
+                var entry = payload.value
+                let value = entry.value
+                drop_element(ptr_of(value))
+            Option.none:
+                pass
+
+
     public function has(key: str) -> bool:
         var n = this.entries.len()
         var i: ptr_uint = 0
@@ -88,6 +144,22 @@ extending Blackboard[T]:
             i += 1
 
 
+    public editable function clear_owned() -> void:
+        var i: ptr_uint = 0
+        while i < this.entries.len():
+            let entry_ptr = this.entries.get(i) else:
+                break
+            unsafe:
+                drop_element(ptr_of(read(entry_ptr).value))
+            i += 1
+        this.entries.clear()
+
+
+    public editable function release_owned() -> void:
+        this.clear_owned()
+        this.entries.release()
+
+
     public editable function clear() -> void:
         this.entries.clear()
 
@@ -102,4 +174,4 @@ extending Blackboard[T]:
 
 extending Blackboard[T]:
     public editable function drop() -> void:
-        this.release()
+        this.release_owned()

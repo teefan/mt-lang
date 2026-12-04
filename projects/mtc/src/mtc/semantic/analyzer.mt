@@ -6653,6 +6653,22 @@ public function is_affine_map_key_type(ctx: ref[Context], ty: types.Type) -> boo
     return false
 
 
+## True for `Blackboard[T]` when `T` is affine.
+public function is_affine_blackboard_type(ctx: ref[Context], ty: types.Type) -> bool:
+    match ty:
+        types.Type.ty_generic as generic:
+            let bp = unsafe: read(generic.payload)
+            if bp.name.equal("Blackboard") and bp.args.len == 1:
+                return is_affine_type(ctx, unsafe: read(bp.args.data))
+        types.Type.ty_imported as imported:
+            let bp = unsafe: read(imported.payload)
+            if bp.name.equal("Blackboard") and bp.args.len == 1:
+                return is_affine_type(ctx, unsafe: read(bp.args.data))
+        _:
+            pass
+    return false
+
+
 ## True for `LruCache[K, V]` when V is affine and K is copyable.
 public function is_affine_lru_cache_type(ctx: ref[Context], ty: types.Type) -> bool:
     match ty:
@@ -6855,7 +6871,8 @@ public function is_affine_type(ctx: ref[Context], ty: types.Type) -> bool:
         is_affine_ordered_map_type(ctx, ty) or is_affine_sparse_set_type(ctx, ty) or
         is_affine_set_type(ctx, ty) or is_affine_linked_set_type(ctx, ty) or
         is_affine_ordered_set_type(ctx, ty) or is_affine_counter_type(ctx, ty) or
-        is_affine_multiset_type(ctx, ty) or is_affine_lru_cache_type(ctx, ty):
+        is_affine_multiset_type(ctx, ty) or is_affine_lru_cache_type(ctx, ty) or
+        is_affine_blackboard_type(ctx, ty):
         return true
     match ty:
         types.Type.ty_named as named:

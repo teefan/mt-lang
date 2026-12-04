@@ -238,6 +238,10 @@ public function check_member_call(
         if not is_safe_affine_lru_method(method_name):
             analyzer.report(ctx, line, column, "affine LruCache values are move-only; use get/set/remove")
             return types.Type.ty_error
+    if analyzer.is_affine_blackboard_type(ctx, member_recv):
+        if not is_safe_affine_blackboard_method(method_name):
+            analyzer.report(ctx, line, column, "affine Blackboard values are move-only; use set_owned/take/get_ref")
+            return types.Type.ty_error
     if analyzer.is_affine_sparse_set_type(ctx, member_recv):
         if not is_safe_affine_sparse_set_method(method_name):
             analyzer.report(ctx, line, column, "affine SparseSet values are move-only; use insert_owned/remove/get")
@@ -338,6 +342,18 @@ function is_safe_affine_set_method(name: str) -> bool:
     if name == "release_owned" or name == "drop":
         return true
     if name == "reserve" or name == "create" or name == "with_capacity":
+        return true
+    return false
+
+
+function is_safe_affine_blackboard_method(name: str) -> bool:
+    if name == "count" or name == "has" or name == "get_ref":
+        return true
+    if name == "take" or name == "set_owned" or name == "remove_owned":
+        return true
+    if name == "clear_owned" or name == "release_owned" or name == "drop":
+        return true
+    if name == "create":
         return true
     return false
 
@@ -589,6 +605,10 @@ function check_typed_method_call(
     if analyzer.is_affine_lru_cache_type(ctx, receiver_type):
         if not is_safe_affine_lru_method(method_name):
             analyzer.report(ctx, line, column, "affine LruCache values are move-only; use get/set/remove")
+            return types.Type.ty_error
+    if analyzer.is_affine_blackboard_type(ctx, receiver_type):
+        if not is_safe_affine_blackboard_method(method_name):
+            analyzer.report(ctx, line, column, "affine Blackboard values are move-only; use set_owned/take/get_ref")
             return types.Type.ty_error
     if analyzer.is_affine_sparse_set_type(ctx, receiver_type):
         if not is_safe_affine_sparse_set_method(method_name):

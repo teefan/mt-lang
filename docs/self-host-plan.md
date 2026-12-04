@@ -8534,3 +8534,7 @@ Counter/MultiSet affine keys. `test/mt` 146/0 (481 tests).
 
 LruCache supports affine values and ownership-safe eviction. `test/mt`
 147/0 (483 tests).
+
+### Session 368 — affine Blackboard
+
+Blackboard owned set/take/get. `test/mt` 148/0 (485 tests).

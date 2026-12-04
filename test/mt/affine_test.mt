@@ -1,4 +1,5 @@
 import std.binary_heap as bh
+import std.blackboard as blackboard
 import std.counter as counter
 import std.box as box
 import std.deque as deque
@@ -615,4 +616,29 @@ function test_affine_lru_remove() -> void:
         var cache = lru.LruCache[int, AffineValue].with_capacity(2)
         cache.set(1, make_affine(163))
         expect(cache.remove(1))
+    expect_eq(affine_drop_count, 1)
+
+
+@[test]
+function test_affine_blackboard_overwrite_and_take() -> void:
+    affine_drop_count = 0
+    if affine_drop_count == 0:
+        var board = blackboard.Blackboard[AffineValue].create()
+        board.set_owned("a", make_affine(170))
+        board.set_owned("a", make_affine(171))
+        var taken = board.take("a")
+        expect(taken.is_some())
+        let value = taken.take()
+        unsafe:
+            read(ptr_of(value)).value = 172
+    expect_eq(affine_drop_count, 2)
+
+
+@[test]
+function test_affine_blackboard_auto_release() -> void:
+    affine_drop_count = 0
+    if affine_drop_count == 0:
+        var board = blackboard.Blackboard[AffineValue].create()
+        board.set_owned("b", make_affine(173))
+        expect(board.has("b"))
     expect_eq(affine_drop_count, 1)

@@ -1,6 +1,6 @@
 # expect-error: affine values cannot be stored in containers yet
 
-import std.blackboard as blackboard
+import std.spatial as spatial
 
 @[affine]
 struct Inner:
@@ -13,5 +13,4 @@ extending Inner:
 
 
 function bad() -> void:
-    let values = blackboard.Blackboard[Inner].create()
-    values.release()
+    let grid = spatial.SpatialGrid[Inner].create(1.0, 1.0, 1.0)

@@ -1396,3 +1396,9 @@ LruCache[K, Affine] moves values through get/set and drops replaced/evicted/
 removed values. Container with_capacity constructors mark their local result
 moved, fixing dangling affine returns. `test/mt` 147/0 (483 tests),
 self-host 23/0, conformance 27/27.
+
+### Session 368 — affine Blackboard
+
+Blackboard[Affine] supports set_owned/take/get_ref and owned clear/release;
+overwrites and removals drop replaced values. `test/mt` 148/0 (485 tests),
+self-host 23/0, conformance 27/27.
