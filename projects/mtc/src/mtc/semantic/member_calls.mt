@@ -218,6 +218,14 @@ public function check_member_call(
         if not is_safe_affine_set_method(method_name):
             analyzer.report(ctx, line, column, "affine Set values are move-only; use insert_owned/remove_ref/get_ref")
             return types.Type.ty_error
+    if analyzer.is_affine_linked_set_type(ctx, member_recv):
+        if not is_safe_affine_set_method(method_name):
+            analyzer.report(ctx, line, column, "affine LinkedSet values are move-only; use insert_owned/remove_ref/get_ref")
+            return types.Type.ty_error
+    if analyzer.is_affine_ordered_set_type(ctx, member_recv):
+        if not is_safe_affine_set_method(method_name):
+            analyzer.report(ctx, line, column, "affine OrderedSet values are move-only; use insert_owned/remove_ref/get_ref")
+            return types.Type.ty_error
     if analyzer.is_affine_sparse_set_type(ctx, member_recv):
         if not is_safe_affine_sparse_set_method(method_name):
             analyzer.report(ctx, line, column, "affine SparseSet values are move-only; use insert_owned/remove/get")
@@ -507,6 +515,14 @@ function check_typed_method_call(
     if analyzer.is_affine_set_type(ctx, receiver_type):
         if not is_safe_affine_set_method(method_name):
             analyzer.report(ctx, line, column, "affine Set values are move-only; use insert_owned/remove_ref/get_ref")
+            return types.Type.ty_error
+    if analyzer.is_affine_linked_set_type(ctx, receiver_type):
+        if not is_safe_affine_set_method(method_name):
+            analyzer.report(ctx, line, column, "affine LinkedSet values are move-only; use insert_owned/remove_ref/get_ref")
+            return types.Type.ty_error
+    if analyzer.is_affine_ordered_set_type(ctx, receiver_type):
+        if not is_safe_affine_set_method(method_name):
+            analyzer.report(ctx, line, column, "affine OrderedSet values are move-only; use insert_owned/remove_ref/get_ref")
             return types.Type.ty_error
     if analyzer.is_affine_sparse_set_type(ctx, receiver_type):
         if not is_safe_affine_sparse_set_method(method_name):

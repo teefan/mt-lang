@@ -189,14 +189,14 @@ extending OrderedSet[T]:
                 cursor = unsafe: read(cursor_ptr).parent
 
 
-    static function locate(current: OrderedSet[T], value: T) -> SearchResult[T]:
+    static function locate(current: ref[OrderedSet[T]], value: ref[T]) -> SearchResult[T]:
         var parent: ptr[Node[T]]? = null
         var node = current.root
         var compare = 0
         while node != null:
             let node_ptr = unsafe: ptr[Node[T]]<-node
             let stored = unsafe: const_ptr_of(read(node_ptr).value)
-            compare = order[T](value, stored)
+            compare = order[T](unsafe: const_ptr[T]<-value, stored)
             if compare < 0:
                 parent = node
                 unsafe:
@@ -237,17 +237,24 @@ extending OrderedSet[T]:
             heap.release(node)
 
 
-    static function detach_node(current: ref[OrderedSet[T]], node: ptr[Node[T]]) -> ptr[Node[T]]?:
+    static function detach_node_with(current: ref[OrderedSet[T]], node: ptr[Node[T]], drop_value: bool) -> ptr[Node[T]]?:
         let left = unsafe: read(node).left
         let right = unsafe: read(node).right
         if left != null and right != null:
             let successor = OrderedSet[T].minimum(right) else:
                 fatal(c"ordered_set.OrderedSet.detach_node missing successor")
 
+            if drop_value:
+                unsafe:
+                    drop_element(ptr_of(read(node).value))
             unsafe:
                 read(node).value = read(ptr[Node[T]]<-successor).value
 
-            return OrderedSet[T].detach_node(current, unsafe: ptr[Node[T]]<-successor)
+            return OrderedSet[T].detach_node_with(current, unsafe: ptr[Node[T]]<-successor, false)
+
+        if drop_value:
+            unsafe:
+                drop_element(ptr_of(read(node).value))
 
         var child = left
         if child == null:
@@ -263,6 +270,10 @@ extending OrderedSet[T]:
         return child
 
 
+    static function detach_node(current: ref[OrderedSet[T]], node: ptr[Node[T]]) -> ptr[Node[T]]?:
+        return OrderedSet[T].detach_node_with(current, node, true)
+
+
     public function len() -> ptr_uint:
         return this.len
 
@@ -272,7 +283,7 @@ extending OrderedSet[T]:
 
 
     public function get(value: T) -> const_ptr[T]?:
-        let location = OrderedSet[T].locate(this, value)
+        let location = OrderedSet[T].locate(ref_of(this), ref_of(value))
         if not location.found:
             return null
 
@@ -319,8 +330,57 @@ extending OrderedSet[T]:
         this.clear_owned()
 
 
+    public function get_ref(value: ref[T]) -> const_ptr[T]?:
+        let location = OrderedSet[T].locate(ref_of(this), value)
+        if not location.found:
+            return null
+        let candidate = location.node else:
+            fatal(c"ordered_set.OrderedSet.get_ref missing node")
+        unsafe:
+            return const_ptr_of(read(ptr[Node[T]]<-candidate).value)
+
+
+    public function contains_ref(value: ref[T]) -> bool:
+        return this.get_ref(value) != null
+
+
+    public editable function remove_ref(value: ref[T]) -> bool:
+        let location = OrderedSet[T].locate(ref_of(this), value)
+        if not location.found:
+            return false
+        let node = location.node else:
+            fatal(c"ordered_set.OrderedSet.remove_ref missing node")
+        let rebalance_from = OrderedSet[T].detach_node(this, unsafe: ptr[Node[T]]<-node)
+        this.len -= 1
+        OrderedSet[T].rebalance(this, rebalance_from)
+        return true
+
+
+    public editable function insert_owned(value: T) -> bool:
+        let location = OrderedSet[T].locate(ref_of(this), ref_of(value))
+        if location.found:
+            drop_element(ptr_of(value))
+            return false
+
+        let node = heap.must_alloc[Node[T]](1)
+        unsafe:
+            read(node) = Node[T](value = move_value(value), left = null, right = null, parent = location.parent, height = 1)
+
+        let parent = location.parent
+        if parent == null:
+            this.root = node
+        else:
+            unsafe:
+                let parent_ptr = ptr[Node[T]]<-parent
+                if location.compare < 0: read(parent_ptr).left = node else: read(parent_ptr).right = node
+
+        this.len += 1
+        OrderedSet[T].rebalance(this, parent)
+        return true
+
+
     public editable function insert(value: T) -> bool:
-        let location = OrderedSet[T].locate(this, value)
+        let location = OrderedSet[T].locate(ref_of(this), ref_of(value))
         if location.found:
             return false
 
@@ -342,7 +402,7 @@ extending OrderedSet[T]:
 
 
     public editable function remove(value: T) -> bool:
-        let location = OrderedSet[T].locate(this, value)
+        let location = OrderedSet[T].locate(ref_of(this), ref_of(value))
         if not location.found:
             return false
 

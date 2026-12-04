@@ -8520,3 +8520,8 @@ local affine moves. `test/mt` 142/0 (473 tests).
 
 Set[Affine] uses borrowed key APIs and value hash/equal. `test/mt` 143/0
 (475 tests).
+
+### Session 365 — affine linked/ordered sets
+
+LinkedSet/OrderedSet affine keys and ownership-safe OrderedSet deletion.
+`test/mt` 145/0 (479 tests).

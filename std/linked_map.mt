@@ -73,6 +73,30 @@ extending LinkedMap[K, V]:
         return null
 
 
+    public function get_ref(key: ref[K]) -> ptr[V]?:
+        let key_ptr: const_ptr[K] = unsafe: const_ptr[K]<-key
+        let key_hash = hash[K](key_ptr)
+        let node = LinkedMap[K, V].find_node(ref_of(this), key, key_hash) else:
+            return null
+
+        unsafe:
+            return ptr_of(read(ptr[Node[K, V]]<-node).value)
+
+
+    public function get_key_ref(key: ref[K]) -> const_ptr[K]?:
+        let key_ptr: const_ptr[K] = unsafe: const_ptr[K]<-key
+        let key_hash = hash[K](key_ptr)
+        let node = LinkedMap[K, V].find_node(ref_of(this), key, key_hash) else:
+            return null
+
+        unsafe:
+            return const_ptr_of(read(ptr[Node[K, V]]<-node).key)
+
+
+    public function contains_ref(key: ref[K]) -> bool:
+        return this.get_ref(key) != null
+
+
     static function unlink_order_node(current: ref[LinkedMap[K, V]], node: ptr[Node[K, V]]) -> void:
         let previous = unsafe: read(node).order_prev
         let next = unsafe: read(node).order_next
@@ -251,7 +275,7 @@ extending LinkedMap[K, V]:
     ## Like `set`, but the map owns the incoming key: on a duplicate, drop it.
     ## Plain `set` leaves the key to the caller when it replaces an existing entry.
     public editable function set_owned(key: K, value: V) -> Option[V]:
-        let result = this.set(key, move_value(value))
+        let result = this.set(move_value(key), move_value(value))
         match result:
             Option.some:
                 drop_element(ptr_of(key))
@@ -373,6 +397,52 @@ extending LinkedMap[K, V]:
                 node = read(node_ptr).bucket_next
 
         return Option[RemovedEntry[K, V]].none
+
+
+    public editable function remove_entry_ref(key: ref[K]) -> Option[RemovedEntry[K, V]]:
+        if this.len == 0:
+            return Option[RemovedEntry[K, V]].none
+
+        let buckets = this.buckets else:
+            fatal(c"linked_map.LinkedMap.remove_entry_ref missing buckets")
+
+        let key_ptr: const_ptr[K] = unsafe: const_ptr[K]<-key
+        let key_hash = hash[K](key_ptr)
+
+        unsafe:
+            let bucket_ptr = ptr[ptr[Node[K, V]]?]<-buckets
+            let index = LinkedMap[K, V].bucket_index(key_hash, this.capacity)
+            var previous: ptr[Node[K, V]]? = null
+            var node = read(bucket_ptr + index)
+            while node != null:
+                let node_ptr = ptr[Node[K, V]]<-node
+                let stored_key = const_ptr_of(read(node_ptr).key)
+                if read(node_ptr).hash == key_hash and equal[K](key_ptr, stored_key):
+                    let next_bucket = read(node_ptr).bucket_next
+                    if previous == null:
+                        read(bucket_ptr + index) = next_bucket
+                    else:
+                        read(ptr[Node[K, V]]<-previous).bucket_next = next_bucket
+                    let removed = RemovedEntry[K, V](key = read(node_ptr).key, value = read(node_ptr).value)
+                    LinkedMap[K, V].unlink_order_node(this, node_ptr)
+                    heap.release(node)
+                    this.len -= 1
+                    return Option[RemovedEntry[K, V]].some(value = removed)
+                previous = node
+                node = read(node_ptr).bucket_next
+
+        return Option[RemovedEntry[K, V]].none
+
+
+    public editable function remove_ref(key: ref[K]) -> Option[V]:
+        var removed = this.remove_entry_ref(key)
+        if removed.is_none():
+            return Option[V].none
+        let entry = removed.take()
+        var stored_key = entry.key
+        drop_element(ptr_of(stored_key))
+        let value = entry.value
+        return Option[V].some(value = move_value(value))
 
 
     public editable function remove(key: K) -> Option[V]:

@@ -154,7 +154,7 @@ unless quick
       report_failure(failures, "compiler-split-self", (out + err).lines.last(6).join)
     end
     out, err, status = capture(compiler, "test", "test/mt", "-I", ROOT, "--timeout", "120")
-    unless status.success? && out.include?("143 test file(s), 0 failed")
+    unless status.success? && out.include?("145 test file(s), 0 failed")
       report_failure(failures, "compiler-split-test-mt", (out + err).lines.last(6).join)
     end
   end

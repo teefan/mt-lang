@@ -305,6 +305,30 @@ extending OrderedMap[K, V]:
             return ptr_of(read(ptr[Node[K, V]]<-node).value)
 
 
+    public function get_ref(key: ref[K]) -> ptr[V]?:
+        let location = OrderedMap[K, V].locate(ref_of(this), key)
+        if not location.found:
+            return null
+        let node = location.node else:
+            fatal(c"ordered_map.OrderedMap.get_ref missing node")
+        unsafe:
+            return ptr_of(read(ptr[Node[K, V]]<-node).value)
+
+
+    public function get_key_ref(key: ref[K]) -> const_ptr[K]?:
+        let location = OrderedMap[K, V].locate(ref_of(this), key)
+        if not location.found:
+            return null
+        let node = location.node else:
+            fatal(c"ordered_map.OrderedMap.get_key_ref missing node")
+        unsafe:
+            return const_ptr_of(read(ptr[Node[K, V]]<-node).key)
+
+
+    public function contains_ref(key: ref[K]) -> bool:
+        return this.get_ref(key) != null
+
+
     public function at(key: K) -> Option[V]:
         let p = this.get(key) else:
             return Option[V].none
@@ -368,7 +392,7 @@ extending OrderedMap[K, V]:
     ## Like `set`, but the map owns the incoming key: on a duplicate, drop it.
     ## Plain `set` leaves the key to the caller when it replaces an existing entry.
     public editable function set_owned(key: K, value: V) -> Option[V]:
-        let result = this.set(key, move_value(value))
+        let result = this.set(move_value(key), move_value(value))
         match result:
             Option.some:
                 drop_element(ptr_of(key))
@@ -486,6 +510,24 @@ extending OrderedMap[K, V]:
         this.len -= 1
         OrderedMap[K, V].rebalance(this, rebalance_from)
         return Option[RemovedEntry[K, V]].some(value = removed)
+
+
+    public editable function remove_ref(key: ref[K]) -> Option[V]:
+        let location = OrderedMap[K, V].locate(ref_of(this), key)
+        if not location.found:
+            return Option[V].none
+        let node = location.node else:
+            fatal(c"ordered_map.OrderedMap.remove_ref missing node")
+        let node_ptr = unsafe: ptr[Node[K, V]]<-node
+        let removed = unsafe: RemovedEntry[K, V](key = read(node_ptr).key, value = read(node_ptr).value)
+        let rebalance_from = OrderedMap[K, V].detach_node(this, node_ptr)
+        this.len -= 1
+        let entry = removed
+        var stored_key = entry.key
+        drop_element(ptr_of(stored_key))
+        let value = entry.value
+        OrderedMap[K, V].rebalance(this, rebalance_from)
+        return Option[V].some(value = move_value(value))
 
 
     public editable function remove(key: K) -> Option[V]:

@@ -1375,3 +1375,10 @@ Set[Affine] supports insert_owned/remove_ref/contains_ref/get_ref with
 borrowed key lookup and value-based hash/equal. Map lookup keys are now
 borrowed, eliminating stray key drops. `test/mt` 143/0 (475 tests),
 self-host 23/0, conformance 27/27.
+
+### Session 365 — affine linked/ordered sets
+
+LinkedSet/OrderedSet support affine keys with inserted-owned and borrowed
+lookup/removal. OrderedSet deletion now drops removed values and moves
+successor values without double drops. `test/mt` 145/0 (479 tests),
+self-host 23/0, conformance 27/27.

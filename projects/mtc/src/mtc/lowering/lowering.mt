@@ -1500,7 +1500,7 @@ function is_affine_container_name(name: str) -> bool:
         name.equal("RingBuffer") or name.equal("Queue") or name.equal("Stack") or
         name.equal("BinaryHeap") or name.equal("PriorityQueue") or name.equal("Map") or
         name.equal("LinkedMap") or name.equal("OrderedMap") or name.equal("SparseSet") or
-        name.equal("Set")
+        name.equal("Set") or name.equal("LinkedSet") or name.equal("OrderedSet")
 
 
 function affine_container_is_affine(ctx: ref[LoweringContext], name: str, args: span[types.Type]) -> bool:

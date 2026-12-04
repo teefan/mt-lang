@@ -2,10 +2,12 @@ import std.binary_heap as bh
 import std.box as box
 import std.deque as deque
 import std.linked_map as lmap
+import std.linked_set as lset
 import std.map as map
 import std.mem.heap as heap
 import std.ownership as ownership
 import std.ordered_map as omap
+import std.ordered_set as oset
 import std.priority_queue as pq
 import std.queue as queue
 import std.result as result
@@ -38,6 +40,15 @@ extending AffineValue:
     public static function equal(left: const_ptr[AffineValue], right: const_ptr[AffineValue]) -> bool:
         unsafe:
             return read(ptr[AffineValue]<-left).value == read(ptr[AffineValue]<-right).value
+
+
+    public static function order(left: const_ptr[AffineValue], right: const_ptr[AffineValue]) -> int:
+        unsafe:
+            let l = read(ptr[AffineValue]<-left).value
+            let r = read(ptr[AffineValue]<-right).value
+            if l < r: return -1
+            if l > r: return 1
+            return 0
 
 
 function make_affine(value: int) -> AffineValue:
@@ -504,6 +515,52 @@ function test_affine_set_borrowed_lookup_and_remove() -> void:
         var values = set.Set[AffineValue].create()
         values.insert_owned(make_affine(121))
         let probe = make_affine(121)
+        expect(values.contains_ref(ref_of(probe)))
+        expect(values.remove_ref(ref_of(probe)))
+    expect_eq(affine_drop_count, 2)
+
+
+@[test]
+function test_affine_linked_set_duplicate_insert() -> void:
+    affine_drop_count = 0
+    if affine_drop_count == 0:
+        var values = lset.LinkedSet[AffineValue].create()
+        values.insert_owned(make_affine(130))
+        values.insert_owned(make_affine(130))
+        expect_eq(int<-(values.len()), 1)
+    expect_eq(affine_drop_count, 2)
+
+
+@[test]
+function test_affine_linked_set_borrowed_remove() -> void:
+    affine_drop_count = 0
+    if affine_drop_count == 0:
+        var values = lset.LinkedSet[AffineValue].create()
+        values.insert_owned(make_affine(131))
+        let probe = make_affine(131)
+        expect(values.contains_ref(ref_of(probe)))
+        expect(values.remove_ref(ref_of(probe)))
+    expect_eq(affine_drop_count, 2)
+
+
+@[test]
+function test_affine_ordered_set_duplicate_insert() -> void:
+    affine_drop_count = 0
+    if affine_drop_count == 0:
+        var values = oset.OrderedSet[AffineValue].create()
+        values.insert_owned(make_affine(140))
+        values.insert_owned(make_affine(140))
+        expect_eq(int<-(values.len()), 1)
+    expect_eq(affine_drop_count, 2)
+
+
+@[test]
+function test_affine_ordered_set_borrowed_remove() -> void:
+    affine_drop_count = 0
+    if affine_drop_count == 0:
+        var values = oset.OrderedSet[AffineValue].create()
+        values.insert_owned(make_affine(141))
+        let probe = make_affine(141)
         expect(values.contains_ref(ref_of(probe)))
         expect(values.remove_ref(ref_of(probe)))
     expect_eq(affine_drop_count, 2)
