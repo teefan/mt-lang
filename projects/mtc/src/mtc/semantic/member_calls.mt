@@ -178,6 +178,10 @@ public function check_member_call(
         if not is_safe_affine_stack_method(method_name):
             analyzer.report(ctx, line, column, "affine Stack values are move-only; use pop/peek")
             return types.Type.ty_error
+    if analyzer.is_affine_binary_heap_type(ctx, member_recv) or analyzer.is_affine_priority_queue_type(ctx, member_recv):
+        if not is_safe_affine_heap_method(method_name):
+            analyzer.report(ctx, line, column, "affine heap values are move-only; use push/pop/peek")
+            return types.Type.ty_error
     if analyzer.is_affine_ring_buffer_type(ctx, member_recv):
         if not is_safe_affine_ring_buffer_method(method_name):
             analyzer.report(ctx, line, column, "affine RingBuffer values are move-only; use get/pop/take")
@@ -258,7 +262,21 @@ function mark_variant_arm_moves(
 ## Resolve and check a method call against a known receiver type (local or
 ## imported): argument-check the signature and flow its return type, or fall back
 ## to a member-existence check when no signature is known.
-public function is_safe_affine_queue_method(name: str) -> bool:
+public function is_safe_affine_heap_method(name: str) -> bool:
+    if name == "len" or name == "capacity" or name == "is_empty" or name == "peek":
+        return true
+    if name == "clear" or name == "release" or name == "drop":
+        return true
+    if name == "reserve":
+        return true
+    if name == "push" or name == "pop" or name == "enqueue" or name == "dequeue":
+        return true
+    if name == "create" or name == "with_capacity":
+        return true
+    return false
+
+
+function is_safe_affine_queue_method(name: str) -> bool:
     if name == "len" or name == "capacity" or name == "is_empty" or name == "peek":
         return true
     if name == "clear" or name == "release" or name == "drop":

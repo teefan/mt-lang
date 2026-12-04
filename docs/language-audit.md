@@ -1338,3 +1338,9 @@ displaced element; Deque rotate uses Option.take. `test/mt` 137/0
 Queue[Affine]/Stack[Affine] auto-release and support enqueue/dequeue and
 push/pop; iter bindings are rejected. `test/mt` 137/0 (465 tests),
 self-host 23/0, conformance 27/27.
+
+### Session 360 — affine heaps
+
+BinaryHeap[Affine]/PriorityQueue[Affine] auto-release and support
+push/pop or enqueue/dequeue with peek borrows. `test/mt` 137/0 (467 tests),
+self-host 23/0, conformance 27/27.

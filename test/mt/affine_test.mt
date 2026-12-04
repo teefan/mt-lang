@@ -366,3 +366,31 @@ function test_affine_stack_direct() -> void:
         unsafe:
             read(ptr_of(value)).value = 75
     expect_eq(affine_drop_count, 2)
+
+
+@[test]
+function test_affine_binary_heap_direct() -> void:
+    affine_drop_count = 0
+    if affine_drop_count == 0:
+        var values = BinaryHeap[AffineValue].create()
+        values.push(make_affine(80))
+        values.push(make_affine(81))
+        var top = values.pop()
+        let value = top.take()
+        unsafe:
+            read(ptr_of(value)).value = 82
+    expect_eq(affine_drop_count, 2)
+
+
+@[test]
+function test_affine_priority_queue_direct() -> void:
+    affine_drop_count = 0
+    if affine_drop_count == 0:
+        var values = PriorityQueue[AffineValue].create()
+        values.enqueue(make_affine(83))
+        values.enqueue(make_affine(84))
+        var first = values.dequeue()
+        let value = first.take()
+        unsafe:
+            read(ptr_of(value)).value = 85
+    expect_eq(affine_drop_count, 2)

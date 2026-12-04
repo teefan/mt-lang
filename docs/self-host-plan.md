@@ -8494,3 +8494,8 @@ drops the displaced element. `test/mt` 137/0 (463 tests).
 ### Session 359 — affine Queue/Stack
 
 Queue/Stack support affine elements. `test/mt` 137/0 (465 tests).
+
+### Session 360 — affine heaps
+
+BinaryHeap/PriorityQueue support affine elements. `test/mt` 137/0
+(467 tests).
