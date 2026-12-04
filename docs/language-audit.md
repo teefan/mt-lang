@@ -1382,3 +1382,10 @@ LinkedSet/OrderedSet support affine keys with inserted-owned and borrowed
 lookup/removal. OrderedSet deletion now drops removed values and moves
 successor values without double drops. `test/mt` 145/0 (479 tests),
 self-host 23/0, conformance 27/27.
+
+### Session 366 — affine Counter/MultiSet
+
+Counter/MultiSet support affine keys through add_owned/increment_owned and
+borrowed count_ref/contains_ref/removal. Fixed new-key forwarding and
+MultiSet move forwarding. `test/mt` 146/0 (481 tests), self-host 23/0,
+conformance 27/27.

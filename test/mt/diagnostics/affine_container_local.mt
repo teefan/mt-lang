@@ -1,6 +1,6 @@
 # expect-error: affine values cannot be stored in containers yet
 
-import std.multiset as multiset
+import std.blackboard as blackboard
 
 @[affine]
 struct Inner:
@@ -13,5 +13,5 @@ extending Inner:
 
 
 function bad() -> void:
-    let values = multiset.MultiSet[Inner].create()
+    let values = blackboard.Blackboard[Inner].create()
     values.release()

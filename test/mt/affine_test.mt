@@ -1,8 +1,10 @@
 import std.binary_heap as bh
+import std.counter as counter
 import std.box as box
 import std.deque as deque
 import std.linked_map as lmap
 import std.linked_set as lset
+import std.multiset as multiset
 import std.map as map
 import std.mem.heap as heap
 import std.ownership as ownership
@@ -563,4 +565,28 @@ function test_affine_ordered_set_borrowed_remove() -> void:
         let probe = make_affine(141)
         expect(values.contains_ref(ref_of(probe)))
         expect(values.remove_ref(ref_of(probe)))
+    expect_eq(affine_drop_count, 2)
+
+
+@[test]
+function test_affine_counter_owned_add_and_remove() -> void:
+    affine_drop_count = 0
+    if affine_drop_count == 0:
+        var counts = counter.Counter[AffineValue].create()
+        counts.add_owned(make_affine(150), 2)
+        counts.add_owned(make_affine(150), 1)
+        expect_eq(int<-(counts.total_count()), 3)
+        let probe = make_affine(150)
+        expect(counts.remove_one_ref(ref_of(probe)))
+    expect_eq(affine_drop_count, 3)
+
+
+@[test]
+function test_affine_multiset_owned_add() -> void:
+    affine_drop_count = 0
+    if affine_drop_count == 0:
+        var values = multiset.MultiSet[AffineValue].create()
+        values.add_owned(make_affine(151), 2)
+        let probe = make_affine(151)
+        values.remove_all_ref(ref_of(probe))
     expect_eq(affine_drop_count, 2)

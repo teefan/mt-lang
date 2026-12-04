@@ -52,6 +52,14 @@ extending MultiSet[T]:
         return this.values.contains(value)
 
 
+    public function count_ref(value: ref[T]) -> ptr_uint:
+        return this.values.count_ref(value)
+
+
+    public function contains_ref(value: ref[T]) -> bool:
+        return this.values.contains_ref(value)
+
+
     public function values() -> linked_map.Keys[T, ptr_uint]:
         return this.values.keys()
 
@@ -163,6 +171,22 @@ extending MultiSet[T]:
 
     public editable function reserve(min_capacity: ptr_uint) -> void:
         this.values.reserve(min_capacity)
+
+
+    public editable function insert_owned(value: T) -> ptr_uint:
+        return this.values.increment_owned(move_value(value))
+
+
+    public editable function add_owned(value: T, amount: ptr_uint) -> ptr_uint:
+        return this.values.add_owned(move_value(value), amount)
+
+
+    public editable function remove_one_ref(value: ref[T]) -> bool:
+        return this.values.remove_one_ref(value)
+
+
+    public editable function remove_all_ref(value: ref[T]) -> Option[ptr_uint]:
+        return this.values.remove_ref(value)
 
 
     public editable function insert(value: T) -> ptr_uint:

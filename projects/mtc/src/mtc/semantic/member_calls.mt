@@ -226,6 +226,14 @@ public function check_member_call(
         if not is_safe_affine_set_method(method_name):
             analyzer.report(ctx, line, column, "affine OrderedSet values are move-only; use insert_owned/remove_ref/get_ref")
             return types.Type.ty_error
+    if analyzer.is_affine_counter_type(ctx, member_recv):
+        if not is_safe_affine_counter_method(method_name):
+            analyzer.report(ctx, line, column, "affine Counter keys are move-only; use add_owned/remove_ref")
+            return types.Type.ty_error
+    if analyzer.is_affine_multiset_type(ctx, member_recv):
+        if not is_safe_affine_multiset_method(method_name):
+            analyzer.report(ctx, line, column, "affine MultiSet keys are move-only; use insert_owned/remove_ref")
+            return types.Type.ty_error
     if analyzer.is_affine_sparse_set_type(ctx, member_recv):
         if not is_safe_affine_sparse_set_method(method_name):
             analyzer.report(ctx, line, column, "affine SparseSet values are move-only; use insert_owned/remove/get")
@@ -322,6 +330,34 @@ function is_safe_affine_set_method(name: str) -> bool:
     if name == "get_ref" or name == "contains_ref":
         return true
     if name == "insert_owned" or name == "remove_ref":
+        return true
+    if name == "release_owned" or name == "drop":
+        return true
+    if name == "reserve" or name == "create" or name == "with_capacity":
+        return true
+    return false
+
+
+function is_safe_affine_counter_method(name: str) -> bool:
+    if name == "len" or name == "total_count" or name == "capacity" or name == "is_empty":
+        return true
+    if name == "count_ref" or name == "contains_ref":
+        return true
+    if name == "add_owned" or name == "increment_owned" or name == "remove_one_ref" or name == "remove_ref":
+        return true
+    if name == "release_owned" or name == "drop":
+        return true
+    if name == "reserve" or name == "create" or name == "with_capacity":
+        return true
+    return false
+
+
+function is_safe_affine_multiset_method(name: str) -> bool:
+    if name == "len" or name == "total_count" or name == "distinct_len" or name == "capacity" or name == "is_empty":
+        return true
+    if name == "count_ref" or name == "contains_ref":
+        return true
+    if name == "insert_owned" or name == "add_owned" or name == "remove_one_ref" or name == "remove_all_ref":
         return true
     if name == "release_owned" or name == "drop":
         return true
@@ -523,6 +559,14 @@ function check_typed_method_call(
     if analyzer.is_affine_ordered_set_type(ctx, receiver_type):
         if not is_safe_affine_set_method(method_name):
             analyzer.report(ctx, line, column, "affine OrderedSet values are move-only; use insert_owned/remove_ref/get_ref")
+            return types.Type.ty_error
+    if analyzer.is_affine_counter_type(ctx, receiver_type):
+        if not is_safe_affine_counter_method(method_name):
+            analyzer.report(ctx, line, column, "affine Counter keys are move-only; use add_owned/remove_ref")
+            return types.Type.ty_error
+    if analyzer.is_affine_multiset_type(ctx, receiver_type):
+        if not is_safe_affine_multiset_method(method_name):
+            analyzer.report(ctx, line, column, "affine MultiSet keys are move-only; use insert_owned/remove_ref")
             return types.Type.ty_error
     if analyzer.is_affine_sparse_set_type(ctx, receiver_type):
         if not is_safe_affine_sparse_set_method(method_name):

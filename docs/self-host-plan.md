@@ -8525,3 +8525,7 @@ Set[Affine] uses borrowed key APIs and value hash/equal. `test/mt` 143/0
 
 LinkedSet/OrderedSet affine keys and ownership-safe OrderedSet deletion.
 `test/mt` 145/0 (479 tests).
+
+### Session 366 — affine Counter/MultiSet
+
+Counter/MultiSet affine keys. `test/mt` 146/0 (481 tests).

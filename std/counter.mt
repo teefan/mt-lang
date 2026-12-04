@@ -53,6 +53,18 @@ extending Counter[T]:
         return this.values.contains(value)
 
 
+    public function count_ref(value: ref[T]) -> ptr_uint:
+        let stored = this.values.get_ref(value) else:
+            return 0
+
+        unsafe:
+            return read(stored)
+
+
+    public function contains_ref(value: ref[T]) -> bool:
+        return this.values.contains_ref(value)
+
+
     public function iter() -> Entries[T]:
         return this.entries()
 
@@ -112,6 +124,76 @@ extending Counter[T]:
 
     public editable function increment(value: T) -> ptr_uint:
         return this.add(value, 1)
+
+
+    public editable function add_owned(value: T, amount: ptr_uint) -> ptr_uint:
+        let existing = this.values.get_ref(ref_of(value))
+        if existing != null:
+            drop_element(ptr_of(value))
+            if amount == 0:
+                unsafe:
+                    return read(existing)
+            if this.total > heap.ptr_uint_max - amount:
+                fatal(c"counter.Counter.add_owned total count overflow")
+            unsafe:
+                if read(existing) > heap.ptr_uint_max - amount:
+                    fatal(c"counter.Counter.add_owned entry count overflow")
+                read(existing) += amount
+            this.total += amount
+            unsafe:
+                return read(existing)
+
+        if amount == 0:
+            drop_element(ptr_of(value))
+            return 0
+        if this.total > heap.ptr_uint_max - amount:
+            fatal(c"counter.Counter.add_owned total count overflow")
+        let inserted = this.values.set_owned(move_value(value), amount)
+        match inserted:
+            Option.none:
+                this.total += amount
+                return amount
+            Option.some:
+                fatal(c"counter.Counter.add_owned replaced unexpectedly")
+
+
+    public editable function increment_owned(value: T) -> ptr_uint:
+        return this.add_owned(value, 1)
+
+
+    public editable function remove_one_ref(value: ref[T]) -> bool:
+        let current = this.values.get_ref(value) else:
+            return false
+        unsafe:
+            let count = read(current)
+            if count <= 1:
+                let removed = this.values.remove_ref(value)
+                match removed:
+                    Option.none:
+                        fatal(c"counter.Counter.remove_one_ref missing value")
+                    Option.some:
+                        if this.total == 0:
+                            fatal(c"counter.Counter.remove_one_ref missing total")
+                        this.total -= 1
+                        return true
+
+            read(current) = count - 1
+        if this.total == 0:
+            fatal(c"counter.Counter.remove_one_ref missing total")
+        this.total -= 1
+        return true
+
+
+    public editable function remove_ref(value: ref[T]) -> Option[ptr_uint]:
+        let removed = this.values.remove_ref(value)
+        match removed:
+            Option.none:
+                return Option[ptr_uint].none
+            Option.some as payload:
+                if this.total < payload.value:
+                    fatal(c"counter.Counter.remove_ref total underflow")
+                this.total -= payload.value
+                return Option[ptr_uint].some(value = payload.value)
 
 
     public editable function remove_one(value: T) -> bool:

@@ -6653,6 +6653,38 @@ public function is_affine_map_key_type(ctx: ref[Context], ty: types.Type) -> boo
     return false
 
 
+## True for `Counter[T]` when `T` is affine.
+public function is_affine_counter_type(ctx: ref[Context], ty: types.Type) -> bool:
+    match ty:
+        types.Type.ty_generic as generic:
+            let bp = unsafe: read(generic.payload)
+            if bp.name.equal("Counter") and bp.args.len == 1:
+                return is_affine_type(ctx, unsafe: read(bp.args.data))
+        types.Type.ty_imported as imported:
+            let bp = unsafe: read(imported.payload)
+            if bp.name.equal("Counter") and bp.args.len == 1:
+                return is_affine_type(ctx, unsafe: read(bp.args.data))
+        _:
+            pass
+    return false
+
+
+## True for `MultiSet[T]` when `T` is affine.
+public function is_affine_multiset_type(ctx: ref[Context], ty: types.Type) -> bool:
+    match ty:
+        types.Type.ty_generic as generic:
+            let bp = unsafe: read(generic.payload)
+            if bp.name.equal("MultiSet") and bp.args.len == 1:
+                return is_affine_type(ctx, unsafe: read(bp.args.data))
+        types.Type.ty_imported as imported:
+            let bp = unsafe: read(imported.payload)
+            if bp.name.equal("MultiSet") and bp.args.len == 1:
+                return is_affine_type(ctx, unsafe: read(bp.args.data))
+        _:
+            pass
+    return false
+
+
 ## True for `OrderedSet[T]` when `T` is affine.
 public function is_affine_ordered_set_type(ctx: ref[Context], ty: types.Type) -> bool:
     match ty:
@@ -6806,7 +6838,8 @@ public function is_affine_type(ctx: ref[Context], ty: types.Type) -> bool:
         is_affine_map_type(ctx, ty) or is_affine_linked_map_type(ctx, ty) or
         is_affine_ordered_map_type(ctx, ty) or is_affine_sparse_set_type(ctx, ty) or
         is_affine_set_type(ctx, ty) or is_affine_linked_set_type(ctx, ty) or
-        is_affine_ordered_set_type(ctx, ty):
+        is_affine_ordered_set_type(ctx, ty) or is_affine_counter_type(ctx, ty) or
+        is_affine_multiset_type(ctx, ty):
         return true
     match ty:
         types.Type.ty_named as named:
