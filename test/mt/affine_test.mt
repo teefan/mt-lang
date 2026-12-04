@@ -1,3 +1,4 @@
+import std.async as aio
 import std.binary_heap as bh
 import std.blackboard as blackboard
 import std.counter as counter
@@ -641,4 +642,40 @@ function test_affine_blackboard_auto_release() -> void:
         var board = blackboard.Blackboard[AffineValue].create()
         board.set_owned("b", make_affine(173))
         expect(board.has("b"))
+    expect_eq(affine_drop_count, 1)
+
+async function async_affine_local(value: int) -> int:
+    let local = make_affine(value)
+    let _ = await aio.sleep(1z)
+    unsafe:
+        read(ptr_of(local)).value = value + 1
+    return 1
+
+
+@[test]
+function test_affine_async_local() -> void:
+    affine_drop_count = 0
+    let body = proc(runtime: aio.Runtime) -> void:
+        let task = async_affine_local(180)
+        let _ = aio.wait_on(runtime, task)
+    aio.run_with_runtime(body)
+    expect_eq(affine_drop_count, 1)
+
+
+async function async_affine_move(value: int) -> int:
+    let first = make_affine(value)
+    let second = first
+    let _ = await aio.sleep(1z)
+    unsafe:
+        read(ptr_of(second)).value = value + 2
+    return 1
+
+
+@[test]
+function test_affine_async_local_move() -> void:
+    affine_drop_count = 0
+    let body = proc(runtime: aio.Runtime) -> void:
+        let task = async_affine_move(181)
+        let _ = aio.wait_on(runtime, task)
+    aio.run_with_runtime(body)
     expect_eq(affine_drop_count, 1)

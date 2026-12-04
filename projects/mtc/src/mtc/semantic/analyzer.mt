@@ -5817,8 +5817,6 @@ function check_local(
         final_ty = declared
     else if has_value:
         final_ty = if has_guard: narrowed else: value_type
-    if ctx.inside_async and is_affine_type(ctx, final_ty):
-        report(ctx, line, column, "affine values cannot cross async boundaries yet")
     if ctx.inside_proc and is_affine_type(ctx, final_ty):
         report(ctx, line, column, "affine values cannot cross proc boundaries yet")
     if not is_affine_type(ctx, final_ty) and type_contains_affine(ctx, final_ty, 0):

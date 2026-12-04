@@ -297,6 +297,7 @@ public function lower_async_fn(
     ctx.counters.async_await = 0
     ctx.counters.async_tmp = 0
     ctx.async_local_fields = vec.Vec[ir.Field].create()
+    ctx.async_affine_fields = vec.Vec[lowering.AsyncAffineField].create()
     ctx.async_await_fields = vec.Vec[ir.Field].create()
     ctx.async_local_seen = map_mod.Map[str, bool].create()
     ctx.async_format_str_fields = vec.Vec[str].create()
@@ -565,6 +566,7 @@ function build_async_resume_body(
         # Fresh field vecs for this function.
         ctx.counters.async_await = 0
         ctx.async_local_fields = vec.Vec[ir.Field].create()
+        ctx.async_affine_fields = vec.Vec[lowering.AsyncAffineField].create()
         ctx.async_await_fields = vec.Vec[ir.Field].create()
         ctx.async_local_seen = map_mod.Map[str, bool].create()
         ctx.async_format_str_fields = vec.Vec[str].create()
@@ -573,12 +575,15 @@ function build_async_resume_body(
         # is immune to that, so pushes through the pointer always land here.
         var my_await_fields = ctx.async_await_fields
         var my_local_fields = ctx.async_local_fields
+        var my_affine_fields = ctx.async_affine_fields
         var my_format_str_fields = ctx.async_format_str_fields
         let saved_await_ptr = ctx.async_await_fields_ptr
         let saved_local_ptr = ctx.async_local_fields_ptr
+        let saved_affine_ptr = ctx.async_affine_fields_ptr
         let saved_format_str_ptr = ctx.async_format_str_fields_ptr
         ctx.async_await_fields_ptr = ptr_of(my_await_fields)
         ctx.async_local_fields_ptr = ptr_of(my_local_fields)
+        ctx.async_affine_fields_ptr = ptr_of(my_affine_fields)
         ctx.async_format_str_fields_ptr = ptr_of(my_format_str_fields)
         var saved_rt = ctx.current_fn_return_type
         ctx.current_fn_return_type = res_ty
@@ -590,10 +595,12 @@ function build_async_resume_body(
         # Copy the accumulated fields back to ctx so the frame builder picks them
         # up (ctx fields may have been reassigned by nested lower_async_fn calls).
         ctx.async_local_fields = my_local_fields
+        ctx.async_affine_fields = my_affine_fields
         ctx.async_await_fields = my_await_fields
         ctx.async_format_str_fields = my_format_str_fields
         ctx.async_await_fields_ptr = saved_await_ptr
         ctx.async_local_fields_ptr = saved_local_ptr
+        ctx.async_affine_fields_ptr = saved_affine_ptr
         ctx.async_format_str_fields_ptr = saved_format_str_ptr
 
         ctx.async_cps_active = false
@@ -636,11 +643,16 @@ function build_async_resume_body(
         # `local_<name>` frame field (the body lowers plain locals, so the field
         # is dead, but the frame carries it).
         var noawait_locals = ctx.async_local_fields
+        var noawait_affine = ctx.async_affine_fields
         let saved_nf_ptr = ctx.async_local_fields_ptr
+        let saved_naf_ptr = ctx.async_affine_fields_ptr
         ctx.async_local_fields_ptr = ptr_of(noawait_locals)
+        ctx.async_affine_fields_ptr = ptr_of(noawait_affine)
         async_register_normalized_body_fields(ctx, body)
         ctx.async_local_fields = noawait_locals
+        ctx.async_affine_fields = noawait_affine
         ctx.async_local_fields_ptr = saved_nf_ptr
+        ctx.async_affine_fields_ptr = saved_naf_ptr
         ctx.async_frame_ptr_ty = frame_ptr_ty
         ctx.async_result_ty = res_ty
         ctx.async_result_is_void = is_void_ret
@@ -958,6 +970,14 @@ function emit_async_vtable(
             source_path = ""
         ))
         rfsi += 1
+    var rafi: ptr_uint = 0
+    while rafi < ctx.async_affine_fields.len():
+        let rafp = ctx.async_affine_fields.get(rafi) else:
+            break
+        let raf = unsafe: read(rafp)
+        let ra_cleanups = lowering.affine_cleanup_stmts(ctx, raf.c_name, raf.ty, raf.moved_flag)
+        lowering.append_span_stmts(ref_of(vrel), ra_cleanups.as_span())
+        rafi += 1
     # Pointer-lowered params (an editable receiver's `this`) are stored in the
     # frame verbatim, not copied; the caller owns them, so the frame must not
     # free them.
@@ -1201,6 +1221,14 @@ function emit_async_cancel_fn(
             source_path = ""
         ))
         cfsi += 1
+    var cafi: ptr_uint = 0
+    while cafi < ctx.async_affine_fields.len():
+        let cafp = ctx.async_affine_fields.get(cafi) else:
+            break
+        let caf = unsafe: read(cafp)
+        let ca_cleanups = lowering.affine_cleanup_stmts(ctx, caf.c_name, caf.ty, caf.moved_flag)
+        lowering.append_span_stmts(ref_of(vcn), ca_cleanups.as_span())
+        cafi += 1
     # Pointer-lowered params (an editable receiver's `this`) are caller-owned
     # and stored verbatim; cancel must not free them.
     vcn.push(ir.Stmt.stmt_expression(
@@ -1524,6 +1552,40 @@ public function async_register_local_field(
         ty = ty,
         pointer = Option[bool].some(value = false)
     ))
+
+
+function register_async_local_field(
+    ctx: ref[lowering.LoweringContext],
+    loc_name: str,
+    field_name: str,
+    frame_cname: str,
+    ty: types.Type
+) -> str:
+    if lowering.is_affine_type(ctx, ty):
+        let flag_field = strings.join_two(field_name, "__moved")
+        let flag_cname = strings.join_two("__mt_frame->", flag_field)
+        async_register_local_field(ctx, loc_name, field_name, frame_cname, ty)
+        async_register_unused_field(ctx, flag_field, ctx.bool_ty)
+        let count = ctx.locals.len()
+        if count > 0:
+            let bp = ctx.locals.get(count - 1) else:
+                fatal(c"async affine local binding missing")
+            unsafe:
+                read(bp).affine = true
+                read(bp).affine_moved_flag = flag_cname
+        let afp = ctx.async_affine_fields_ptr
+        let af = lowering.AsyncAffineField(
+            c_name = frame_cname,
+            moved_flag = flag_cname,
+            ty = ty
+        )
+        if afp != null:
+            unsafe: read(afp).push(af)
+        else:
+            ctx.async_affine_fields.push(af)
+        return flag_cname
+    async_register_local_field(ctx, loc_name, field_name, frame_cname, ty)
+    return ""
 
 
 ## Register a frame field the host's async analysis recorded but its lowering
@@ -2142,7 +2204,7 @@ public function lower_async_local(
         var ty0 = ctx.void_ty
         if loc_stmt_type != null:
             ty0 = lowering.resolve_type_ref(ctx, unsafe: ptr[ast.TypeRef]<-loc_stmt_type)
-        async_register_local_field(ctx, loc_name, field_name, frame_cname, ty0)
+        let _flag0 = register_async_local_field(ctx, loc_name, field_name, frame_cname, ty0)
         return
 
     if expr_is_direct_await(v):
@@ -2156,7 +2218,7 @@ public function lower_async_local(
         let task_ir = lowering.lower_expr(ctx, inner)
         let task_ty = normalize_awaited_task_type(lowering.ir_expr_type(task_ir))
         let result_ty = extract_task_element_type(ctx, task_ty)
-        async_register_local_field(ctx, loc_name, field_name, frame_cname, result_ty)
+        let flag_cname = register_async_local_field(ctx, loc_name, field_name, frame_cname, result_ty)
         let target = lowering.alloc_expr(ir.Expr.expr_member(
             receiver = lowering.alloc_expr(ir.Expr.expr_name(
                 name = "__mt_frame",
@@ -2167,6 +2229,10 @@ public function lower_async_local(
             ty = result_ty
         ))
         async_emit_await(ctx, output, task_ir, task_ty, result_ty, Option[ptr[ir.Expr]].some(value = target), inner)
+        if flag_cname.len > 0:
+            let cleanups = lowering.affine_cleanup_stmts(ctx, frame_cname, result_ty, flag_cname)
+            if cleanups.len() > 0:
+                lowering.record_defer(ctx, cleanups.as_span())
         return
 
     # Hoist any embedded awaits (inside `?`, arithmetic, calls, etc.) into temp
@@ -2224,7 +2290,7 @@ public function lower_async_local(
                         val_ir = lowering.alloc_expr(ir.Expr.expr_zero_init(ty = ty))
                     _:
                         val_ir = lowering.nullable_some_literal(ty, val_ir)
-    async_register_local_field(ctx, loc_name, field_name, frame_cname, ty)
+    let flag_cname = register_async_local_field(ctx, loc_name, field_name, frame_cname, ty)
     let target = lowering.alloc_expr(ir.Expr.expr_member(
         receiver = lowering.alloc_expr(ir.Expr.expr_name(
             name = "__mt_frame",
@@ -2251,6 +2317,10 @@ public function lower_async_local(
         async_record_format_str_field(ctx, field_name)
         local_cleanups = format.drop_format_release_cleanups(hoist_collected)
     lowering.record_or_emit_local_cleanups(ctx, output, local_cleanups.cleanups)
+    if flag_cname.len > 0:
+        let affine_cleanups = lowering.affine_cleanup_stmts(ctx, frame_cname, ty, flag_cname)
+        if affine_cleanups.len() > 0:
+            lowering.record_defer(ctx, affine_cleanups.as_span())
 
 
 ## Lower an `await` at statement position: lower the task expr, then emit the

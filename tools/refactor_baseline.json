@@ -1623,7 +1623,7 @@
     ]
   },
   "sizes": {
-    "total_code": 151271,
+    "total_code": 151350,
     "functions_over_limit": 46,
     "files_over_limit": 14,
     "files": {
@@ -2048,10 +2048,10 @@
         "max_function": 63
       },
       "projects/mtc/src/mtc/lowering/async_cps.mt": {
-        "lines": 2866,
-        "code": 2413,
+        "lines": 2936,
+        "code": 2481,
         "max_line": 126,
-        "max_function": 372
+        "max_function": 380
       },
       "projects/mtc/src/mtc/lowering/calls.mt": {
         "lines": 1010,
@@ -2150,8 +2150,8 @@
         "max_function": 87
       },
       "projects/mtc/src/mtc/lowering/lowering.mt": {
-        "lines": 12577,
-        "code": 9351,
+        "lines": 12590,
+        "code": 9362,
         "max_line": 157,
         "max_function": 162
       },
@@ -2168,8 +2168,8 @@
         "max_function": 271
       },
       "projects/mtc/src/mtc/lowering/monomorphized.mt": {
-        "lines": 1665,
-        "code": 1374,
+        "lines": 1667,
+        "code": 1376,
         "max_line": 323,
         "max_function": 229
       },
@@ -2690,8 +2690,8 @@
         "max_function": 39
       },
       "projects/mtc/src/mtc/semantic/analyzer.mt": {
-        "lines": 11932,
-        "code": 9274,
+        "lines": 11930,
+        "code": 9272,
         "max_line": 184,
         "max_function": 144
       },
@@ -2820,6 +2820,6 @@
   "markers": [],
   "tests": {
     "projects": 23,
-    "test_mt": 148
+    "test_mt": 147
   }
 }

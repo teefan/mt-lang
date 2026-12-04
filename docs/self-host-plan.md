@@ -8570,3 +8570,8 @@ Document uses AffineResult and scope cleanup; caller migrations complete.
 ### Session 372 — affine PkcePair
 
 OAuth2 PKCE uses AffineResult. `test/mt` 148/0 (486 tests).
+
+### Session 373 — async affine locals
+
+Async frames own affine locals with moved flags and cleanup. `test/mt`
+147/0 (488 tests).

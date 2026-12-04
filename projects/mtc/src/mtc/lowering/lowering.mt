@@ -294,6 +294,12 @@ public struct LoweringCounters:
     async_tmp: ptr_uint
 
 
+public struct AsyncAffineField:
+    c_name: str
+    moved_flag: str
+    ty: types.Type
+
+
 public struct LoweringContext:
     module_name: str
     module_path: str
@@ -521,6 +527,7 @@ public struct LoweringContext:
     # (`fresh_async_temp_name`, normalization.rb:475): hoisted awaits become
     # `__mt_async_tmp_<N>` local decls (field `local___mt_async_tmp_<N>`).
     async_local_fields: vec.Vec[ir.Field]
+    async_affine_fields: vec.Vec[AsyncAffineField]
     async_await_fields: vec.Vec[ir.Field]
     async_local_seen: map_mod.Map[str, bool]
     # Frame fields holding a dynamic format string's result, in first-encounter
@@ -562,6 +569,7 @@ public struct LoweringContext:
     # targets the local vec declared in this function's `has_await` branch.
     async_await_fields_ptr: ptr[vec.Vec[ir.Field]]?
     async_local_fields_ptr: ptr[vec.Vec[ir.Field]]?
+    async_affine_fields_ptr: ptr[vec.Vec[AsyncAffineField]]?
     async_format_str_fields_ptr: ptr[vec.Vec[str]]?
     # Current loop's break / continue goto labels.  When non-empty, `break` and
     # `continue` statements emit `stmt_goto` to these labels instead of C's
@@ -1570,6 +1578,11 @@ public function affine_cleanup_stmts(
         ty = ty,
         pointer = Option[bool].some(value = false)
     ))
+    let flag_ref = alloc_expr(ir.Expr.expr_name(
+        name = moved_flag,
+        ty = ctx.bool_ty,
+        pointer = Option[bool].some(value = false)
+    ))
     var body = vec.Vec[ir.Stmt].create()
     match generic_drop_call(ctx, recv, ty, false):
         Option.some as generic_drop:
@@ -1599,10 +1612,10 @@ public function affine_cleanup_stmts(
                     pass
     if body.len == 0:
         return cleanup
-    let flag_ref = alloc_expr(ir.Expr.expr_name(
-        name = moved_flag,
-        ty = ctx.bool_ty,
-        pointer = Option[bool].some(value = false)
+    body.push(ir.Stmt.stmt_assignment(
+        target = flag_ref,
+        operator = "=",
+        value = alloc_expr(ir.Expr.expr_boolean_literal(value = true, ty = ctx.bool_ty))
     ))
     cleanup.push(ir.Stmt.stmt_if(
         condition = alloc_expr(ir.Expr.expr_unary(operator = "not", operand = flag_ref, ty = ctx.bool_ty)),

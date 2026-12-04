@@ -571,9 +571,16 @@ Rules for the current slice:
   the new value, and re-arms the target's cleanup guard.
 - Affine fields are allowed only inside another `@[affine]` struct; use
   `std.ownership.drop_fields(this)` from the owner's `drop()`. Reading affine
-  fields as values is rejected. Arrays/containers, `Option`/`Result`, async
-  parameters/returns/locals, proc captures/locals, and value-receiver methods
-  remain rejected.
+  fields as values is rejected.
+- Direct affine containers include `Option`, `Vec`, `Deque`, `RingBuffer`,
+  `Queue`, `Stack`, `BinaryHeap`, `PriorityQueue`, `Map`/`LinkedMap`/
+  `OrderedMap`, `Set`/`LinkedSet`/`OrderedSet`, `Counter`, `MultiSet`,
+  `LruCache`, `SparseSet`, `Blackboard`, and TOML `Document`. Use their
+  `*_owned`, `take`, or borrowed lookup APIs where provided.
+- `std.result.AffineResult[T, E]` stores affine success/failure/taken values.
+- Affine locals are supported inside async frames with frame-level cleanup.
+  Async affine parameters/returns, proc captures/locals, and value-receiver
+  methods remain rejected.
 - Existing value types remain manual; only `@[affine]` structs opt in.
   `std.mem.tracking.Tracker` and `std.oauth2.Config` are std adopters:
   owning values release at scope exit. OAuth2 async consumers borrow the

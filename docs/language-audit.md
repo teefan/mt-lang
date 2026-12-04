@@ -1428,3 +1428,10 @@ take_success/take_error and rely on scope cleanup. `test/mt` 148/0
 OAuth2 PkcePair is affine; generate_pkce returns AffineResult[PkcePair, Error]
 and callers take the pair. Added PKCE coverage. `test/mt` 148/0
 (486 tests), self-host 23/0, conformance 27/27.
+
+### Session 373 — async affine locals
+
+Affine locals now live in async frame fields with hidden moved flags.
+Normal scope cleanup and frame release/cancel cleanup share the flags, so
+moves and cancellation cannot double-drop. Async affine params/returns remain
+rejected. `test/mt` 147/0 (488 tests), self-host 23/0, conformance 27/27.
