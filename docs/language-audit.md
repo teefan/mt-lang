@@ -1422,3 +1422,9 @@ Document is affine; parse returns AffineResult[Document, ParseError] and
 render borrows. Package manifest, lock, editor, and loader callers use
 take_success/take_error and rely on scope cleanup. `test/mt` 148/0
 (485 tests), self-host 23/0, conformance 27/27.
+
+### Session 372 — affine PkcePair and AffineResult
+
+OAuth2 PkcePair is affine; generate_pkce returns AffineResult[PkcePair, Error]
+and callers take the pair. Added PKCE coverage. `test/mt` 148/0
+(486 tests), self-host 23/0, conformance 27/27.

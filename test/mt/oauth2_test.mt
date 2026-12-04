@@ -15,3 +15,12 @@ function test_config_affine_authorization_url() -> void:
     var url = oauth2.build_authorization_url(config, "state", Option[str].none)
     expect(url.as_str().starts_with("https://auth.example/authorize?"))
     url.release()
+
+
+@[test]
+function test_pkce_pair_affine_result() -> void:
+    var parsed = oauth2.generate_pkce()
+    expect(parsed.is_success())
+    var pair = parsed.take_success()
+    expect(pair.verifier.len() > 0)
+    expect(pair.challenge.len() > 0)

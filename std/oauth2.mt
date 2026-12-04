@@ -1,5 +1,6 @@
 import std.base64 as base64
 import std.ownership as ownership
+import std.result as result
 import std.bytes as bytes
 import std.crypto as crypto
 import std.http as http
@@ -69,11 +70,11 @@ public function generate_state() -> Result[string.String, Error]:
             return Result[string.String, Error].success(value = state)
 
 
-public function generate_pkce() -> Result[PkcePair, Error]:
+public function generate_pkce() -> result.AffineResult[PkcePair, Error]:
     let random_result = crypto.random_bytes(32)
     match random_result:
         Result.failure:
-            return Result[PkcePair, Error].failure(error = oauth_error("failed to generate PKCE verifier"))
+            return result.affine_failure[PkcePair, Error](oauth_error("failed to generate PKCE verifier"))
         Result.success as ok_payload:
             var random_data = ok_payload.value
             let verifier = base64.encode_urlsafe(random_data.as_span())
@@ -84,13 +85,14 @@ public function generate_pkce() -> Result[PkcePair, Error]:
 
             let challenge_b64 = base64.encode_urlsafe(challenge.as_span())
 
-            return Result[PkcePair, Error].success(
-                value = PkcePair(
+            return result.affine_success[PkcePair, Error](
+                PkcePair(
                     verifier = verifier,
                     challenge = challenge_b64
                 )
             )
 
+@[affine]
 public struct PkcePair:
     verifier: string.String
     challenge: string.String
@@ -101,14 +103,14 @@ public function build_authorization_url(
     state: str,
     pkce_challenge: Option[str]
 ) -> string.String:
-    var result = string.String.from_str(config.authorize_url.as_str())
+    var output = string.String.from_str(config.authorize_url.as_str())
 
-    result.push_byte(63)
+    output.push_byte(63)
 
-    append_query_param(ref_of(result), "response_type", "code")
-    append_query_param(ref_of(result), "client_id", config.client_id.as_str())
-    append_query_param(ref_of(result), "redirect_uri", config.redirect_uri.as_str())
-    append_query_param(ref_of(result), "state", state)
+    append_query_param(ref_of(output), "response_type", "code")
+    append_query_param(ref_of(output), "client_id", config.client_id.as_str())
+    append_query_param(ref_of(output), "redirect_uri", config.redirect_uri.as_str())
+    append_query_param(ref_of(output), "state", state)
 
     if config.scopes.len() > 0:
         var scope_str = string.String.create()
@@ -123,17 +125,17 @@ public function build_authorization_url(
             scope_str.append(unsafe: read(name_ptr).as_str())
             index += 1
 
-        append_query_param(ref_of(result), "scope", scope_str.as_str())
+        append_query_param(ref_of(output), "scope", scope_str.as_str())
         scope_str.release()
 
     match pkce_challenge:
         Option.none:
             pass
         Option.some as payload:
-            append_query_param(ref_of(result), "code_challenge", payload.value)
-            append_query_param(ref_of(result), "code_challenge_method", "S256")
+            append_query_param(ref_of(output), "code_challenge", payload.value)
+            append_query_param(ref_of(output), "code_challenge_method", "S256")
 
-    return result
+    return output
 
 
 function append_query_param(target: ref[string.String], key: str, value: str) -> void:

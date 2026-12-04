@@ -8566,3 +8566,7 @@ Compiler test paths release lowered IR programs. `test/mt` 148/0
 
 Document uses AffineResult and scope cleanup; caller migrations complete.
 `test/mt` 148/0 (485 tests).
+
+### Session 372 — affine PkcePair
+
+OAuth2 PKCE uses AffineResult. `test/mt` 148/0 (486 tests).
