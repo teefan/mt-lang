@@ -8579,3 +8579,7 @@ Async frames own affine locals with moved flags and cleanup. `test/mt`
 ### Session 374 — async affine parameters
 
 Async affine parameters with frame ownership. `test/mt` 146/0 (489 tests).
+
+### Session 375 — async affine returns
+
+Async affine results and transfer flags. `test/mt` 145/0 (490 tests).

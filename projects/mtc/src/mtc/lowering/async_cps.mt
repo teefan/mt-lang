@@ -414,6 +414,8 @@ public function lower_async_fn(
         ff.push(ir.Field(name = "state", ty = int_ty))
     if not is_void_ret:
         ff.push(ir.Field(name = "result", ty = res_ty))
+        if lowering.is_affine_type(ctx, res_ty):
+            ff.push(ir.Field(name = "result_taken", ty = bool_ty))
     var pif: ptr_uint = 0
     while pif < ctor_param_names.len:
         var pfname: str
@@ -981,6 +983,18 @@ function emit_async_vtable(
             source_path = ""
         ))
         rfsi += 1
+    if not is_void_ret and lowering.is_affine_type(ctx, res_ty):
+        let result_field = lowering.alloc_expr(ir.Expr.expr_member(receiver = frame_exp, member = "result", ty = res_ty))
+        let result_flag = strings.join_two("__mt_frame->", "result_taken")
+        let result_cleanups = lowering.affine_cleanup_stmts(ctx, "__mt_frame->result", res_ty, result_flag)
+        var ready_guard = vec.Vec[ir.Stmt].create()
+        lowering.append_span_stmts(ref_of(ready_guard), result_cleanups.as_span())
+        let ready_check = lowering.alloc_expr(ir.Expr.expr_member(receiver = frame_exp, member = "ready", ty = bool_ty))
+        vrel.push(ir.Stmt.stmt_if(
+            condition = ready_check,
+            then_body = ready_guard.as_span(),
+            else_body = Option[span[ir.Stmt]].none
+        ))
     var rafi: ptr_uint = 0
     while rafi < ctx.async_affine_fields.len():
         let rafp = ctx.async_affine_fields.get(rafi) else:
@@ -1034,6 +1048,12 @@ function emit_async_vtable(
             line = 0,
             source_path = ""
         ))
+        if lowering.is_affine_type(ctx, res_ty):
+            vtr.push(ir.Stmt.stmt_assignment(
+                target = lowering.alloc_expr(ir.Expr.expr_member(receiver = frame_exp, member = "result_taken", ty = bool_ty)),
+                operator = "=",
+                value = bool_true
+            ))
         vtr.push(ir.Stmt.stmt_return(
             value = lowering.alloc_expr(ir.Expr.expr_member(receiver = frame_exp, member = "result", ty = res_ty)),
             line = 0,

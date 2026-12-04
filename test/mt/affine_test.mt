@@ -701,3 +701,24 @@ function test_affine_async_parameter() -> void:
         let _ = aio.wait_on(runtime, task)
     aio.run_with_runtime(body)
     expect_eq(affine_drop_count, 1)
+
+
+async function async_affine_return(value: int) -> AffineValue:
+    return make_affine(value)
+
+
+async function async_affine_return_consumer(value: int) -> int:
+    let result = await async_affine_return(value)
+    unsafe:
+        read(ptr_of(result)).value = value + 1
+    return 1
+
+
+@[test]
+function test_affine_async_return() -> void:
+    affine_drop_count = 0
+    let body = proc(runtime: aio.Runtime) -> void:
+        let task = async_affine_return_consumer(200)
+        let _ = aio.wait_on(runtime, task)
+    aio.run_with_runtime(body)
+    expect_eq(affine_drop_count, 1)

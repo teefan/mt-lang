@@ -1442,3 +1442,9 @@ Async frame parameters carry hidden moved flags and are dropped by frame
 release/cancel unless moved. Added parameter move/cleanup coverage. Async
 affine returns remain rejected. `test/mt` 146/0 (489 tests), self-host 23/0,
 conformance 27/27.
+
+### Session 375 — async affine returns
+
+Async frames store affine results with result-taken flags; take_result marks
+the transfer and release drops an untaken result. Await consumption is
+covered. `test/mt` 145/0 (490 tests), self-host 23/0, conformance 27/27.

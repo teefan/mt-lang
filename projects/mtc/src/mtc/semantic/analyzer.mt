@@ -3473,8 +3473,6 @@ function check_method_body(
     let rt = m.return_type
     if rt != null:
         ret = resolve_type(ctx, rt)
-    if m.is_async and is_affine_type(ctx, ret):
-        report(ctx, m.line, m.column, "affine values cannot cross async boundaries yet")
     if not is_affine_type(ctx, ret) and type_contains_affine(ctx, ret, 0):
         report(ctx, m.line, m.column, "affine values cannot be stored in containers yet")
     let saved_return_type = ctx.current_return_type
@@ -3576,8 +3574,6 @@ function check_function_body(
     let rt = return_type
     if rt != null:
         ret = resolve_type(ctx, rt)
-    if is_async and is_affine_type(ctx, ret):
-        report(ctx, line, 0, "affine values cannot cross async boundaries yet")
     if not is_affine_type(ctx, ret) and type_contains_affine(ctx, ret, 0):
         report(ctx, line, 0, "affine values cannot be stored in containers yet")
     let saved_return_type = ctx.current_return_type

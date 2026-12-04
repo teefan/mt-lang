@@ -578,9 +578,9 @@ Rules for the current slice:
   `LruCache`, `SparseSet`, `Blackboard`, and TOML `Document`. Use their
   `*_owned`, `take`, or borrowed lookup APIs where provided.
 - `std.result.AffineResult[T, E]` stores affine success/failure/taken values.
-- Affine locals and parameters are supported inside async frames with
-  frame-level flags and cleanup. Async affine returns, proc captures/locals,
-  and value-receiver methods remain rejected.
+- Affine locals, parameters, and returns are supported inside async frames
+  with frame-level flags and cleanup. Proc captures/locals and value-receiver
+  methods remain rejected.
 - Existing value types remain manual; only `@[affine]` structs opt in.
   `std.mem.tracking.Tracker` and `std.oauth2.Config` are std adopters:
   owning values release at scope exit. OAuth2 async consumers borrow the
