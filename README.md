@@ -426,7 +426,7 @@ set/remove and borrowed get; `SparseSet[Affine]` uses insert_owned/remove; `Set`
 insert_owned/remove_ref with value-based hash/equal or order. `Counter` and
 `MultiSet` use add_owned/increment_owned and borrowed lookups; LruCache
 drops replaced/evicted affine values; Blackboard uses set_owned/take; TOML Document is affine with
-AffineResult parse results.
+AffineResult parse results; OAuth2 Tokens/PkcePair use AffineResult too.
 `std.result.AffineResult[T, E]` provides affine success/failure/taken
 storage with `take_success` and `take_error`. Affine locals, parameters, and returns are supported in async frames;
 proc captures/locals and value-receiver methods are rejected. `json.Value` and `toml.Value` drop

@@ -8583,3 +8583,8 @@ Async affine parameters with frame ownership. `test/mt` 146/0 (489 tests).
 ### Session 375 — async affine returns
 
 Async affine results and transfer flags. `test/mt` 145/0 (490 tests).
+
+### Session 376 — affine OAuth2 Tokens
+
+Tokens and async OAuth token responses use AffineResult. `test/mt` 145/0
+(491 tests).

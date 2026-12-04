@@ -19,6 +19,7 @@ public struct Config:
     redirect_uri: string.String
     scopes: vec.Vec[string.String]
 
+@[affine]
 public struct Tokens:
     access_token: string.String
     refresh_token: Option[string.String]
@@ -58,16 +59,16 @@ public function create_config(
     )
 
 
-public function generate_state() -> Result[string.String, Error]:
+public function generate_state() -> result.AffineResult[string.String, Error]:
     let random_result = crypto.random_bytes(32)
     match random_result:
         Result.failure:
-            return Result[string.String, Error].failure(error = oauth_error("failed to generate state"))
+            return result.affine_failure[string.String, Error](oauth_error("failed to generate state"))
         Result.success as ok_payload:
             var random_data = ok_payload.value
             let state = base64.encode_urlsafe(random_data.as_span())
             random_data.release()
-            return Result[string.String, Error].success(value = state)
+            return result.affine_success[string.String, Error](state)
 
 
 public function generate_pkce() -> result.AffineResult[PkcePair, Error]:
@@ -158,7 +159,7 @@ public async function exchange_code(
     config: ref[Config],
     code: str,
     pkce_verifier: Option[str]
-) -> Result[Tokens, Error]:
+) -> result.AffineResult[Tokens, Error]:
     var body_params = vec.Vec[url.FormField].create()
     defer: release_form_fields(ref_of(body_params))
 
@@ -195,13 +196,13 @@ public async function exchange_code(
     )
     match request_result:
         Result.failure as payload:
-            return Result[Tokens, Error].failure(error = http_error_to_oauth(payload.error))
+            return result.affine_failure[Tokens, Error](http_error_to_oauth(payload.error))
         Result.success as payload:
             var response = payload.value
             defer: response.release()
 
             let body_str = response.body_as_str() else:
-                return Result[Tokens, Error].failure(error = oauth_error("token response body is not valid UTF-8"))
+                return result.affine_failure[Tokens, Error](oauth_error("token response body is not valid UTF-8"))
 
             return parse_token_response(body_str, response.status_code)
 
@@ -223,37 +224,34 @@ function build_basic_auth_header(client_id: str, client_secret: str) -> string.S
     return header
 
 
-function parse_token_response(body_str: str, status_code: int) -> Result[Tokens, Error]:
+function parse_token_response(body_str: str, status_code: int) -> result.AffineResult[Tokens, Error]:
     let parsed_json = json.parse(body_str)
     match parsed_json:
         Result.failure:
-            return Result[Tokens, Error].failure(error = oauth_error("token response is not valid JSON"))
+            return result.affine_failure[Tokens, Error](oauth_error("token response is not valid JSON"))
         Result.success as json_payload:
             let json_value = json_payload.value
             defer: json.release_value(json_value)
 
             if status_code != 200:
                 let object_ptr = json_value.as_object() else:
-                    return Result[Tokens, Error].failure(error = oauth_error("token error response is not an object"))
+                    return result.affine_failure[Tokens, Error](oauth_error("token error response is not an object"))
 
                 let error_desc = unsafe: read(object_ptr).get_string("error_description")
                 match error_desc:
                     Option.some as payload:
                         let msg = string.String.from_str(payload.value)
-                        return Result[Tokens, Error].failure(error = Error(message = msg))
+                        return result.affine_failure[Tokens, Error](Error(message = msg))
                     Option.none:
-                        return Result[
-                            Tokens,
-                            Error
-                        ].failure(error = oauth_error("token endpoint returned error status"))
+                        return result.affine_failure[Tokens, Error](oauth_error("token endpoint returned error status"))
 
             let object_ptr = json_value.as_object() else:
-                return Result[Tokens, Error].failure(error = oauth_error("token response is not an object"))
+                return result.affine_failure[Tokens, Error](oauth_error("token response is not an object"))
 
             unsafe:
                 let access_token_opt = read(object_ptr).get_string("access_token")
                 let access_token = access_token_opt else:
-                    return Result[Tokens, Error].failure(error = oauth_error("token response missing access_token"))
+                    return result.affine_failure[Tokens, Error](oauth_error("token response missing access_token"))
 
                 let token_type = read_json_string(read(object_ptr), "token_type")
                 var token_type_str = string.String.from_str("Bearer")
@@ -288,7 +286,7 @@ function parse_token_response(body_str: str, status_code: int) -> Result[Tokens,
                     Option.none:
                         pass
 
-                return Result[Tokens, Error].success(value = Tokens(
+                return result.affine_success[Tokens, Error](Tokens(
                     access_token = string.String.from_str(access_token),
                     refresh_token = refresh_token,
                     token_type = token_type_str,
@@ -308,7 +306,7 @@ function read_json_number(object_value: json.Object, key: str) -> Option[double]
 public async function refresh_access_token(
     config: ref[Config],
     refresh_token: str
-) -> Result[Tokens, Error]:
+) -> result.AffineResult[Tokens, Error]:
     var body_params = vec.Vec[url.FormField].create()
     defer: release_form_fields(ref_of(body_params))
 
@@ -338,13 +336,13 @@ public async function refresh_access_token(
     )
     match request_result:
         Result.failure as payload:
-            return Result[Tokens, Error].failure(error = http_error_to_oauth(payload.error))
+            return result.affine_failure[Tokens, Error](http_error_to_oauth(payload.error))
         Result.success as payload:
             var response = payload.value
             defer: response.release()
 
             let body_str = response.body_as_str() else:
-                return Result[Tokens, Error].failure(error = oauth_error("token response body is not valid UTF-8"))
+                return result.affine_failure[Tokens, Error](oauth_error("token response body is not valid UTF-8"))
 
             return parse_token_response(body_str, response.status_code)
 

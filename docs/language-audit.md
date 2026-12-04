@@ -1448,3 +1448,11 @@ conformance 27/27.
 Async frames store affine results with result-taken flags; take_result marks
 the transfer and release drops an untaken result. Await consumption is
 covered. `test/mt` 145/0 (490 tests), self-host 23/0, conformance 27/27.
+
+### Session 376 — affine OAuth2 Tokens
+
+Tokens is affine; exchange/refresh and token parsing return
+AffineResult[Tokens, Error]. Error stays non-affine to avoid same-name
+module collisions but is owned by AffineResult through its drop hook.
+Added generate_state coverage. `test/mt` 145/0 (491 tests), self-host 23/0,
+conformance 27/27.

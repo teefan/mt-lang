@@ -578,6 +578,7 @@ Rules for the current slice:
   `LruCache`, `SparseSet`, `Blackboard`, and TOML `Document`. Use their
   `*_owned`, `take`, or borrowed lookup APIs where provided.
 - `std.result.AffineResult[T, E]` stores affine success/failure/taken values.
+  OAuth2 `Tokens`/`PkcePair` and TOML `Document` use it for owned results.
 - Affine locals, parameters, and returns are supported inside async frames
   with frame-level flags and cleanup. Proc captures/locals and value-receiver
   methods remain rejected.

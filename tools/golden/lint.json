@@ -2576,7 +2576,7 @@
         "output": "clean <ROOT>/std/noise.mt\n"
       },
       "std/oauth2.mt": {
-        "digest": "744b35eb6765dfc92d6f41ff9e1e4d61ebdc86281a75c2145a99e4246e684c0e",
+        "digest": "c5fdb1e872828d90d27ae0975df7352ad93e4c66ebb9e928102fc9fcdd24536a",
         "output": "clean <ROOT>/std/oauth2.mt\n"
       },
       "std/option.mt": {

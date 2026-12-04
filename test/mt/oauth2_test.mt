@@ -24,3 +24,12 @@ function test_pkce_pair_affine_result() -> void:
     var pair = parsed.take_success()
     expect(pair.verifier.len() > 0)
     expect(pair.challenge.len() > 0)
+
+
+@[test]
+function test_generate_state_affine_result() -> void:
+    var parsed = oauth2.generate_state()
+    expect(parsed.is_success())
+    var state = parsed.take_success()
+    expect(state.len() > 0)
+    state.release()
