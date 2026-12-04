@@ -120,6 +120,30 @@ extending SparseSet[T]:
         return true
 
 
+
+
+    public editable function insert_owned(key: ptr_uint, value: T) -> bool:
+        while key >= this.sparse.len():
+            this.sparse.push(SPARSE_EMPTY)
+
+        let position = this.sparse.get(key) else:
+            fatal(c"sparse_set.SparseSet.insert_owned missing sparse storage")
+
+        unsafe:
+            if read(ptr[ptr_uint]<-position) != SPARSE_EMPTY:
+                drop_element(ptr_of(value))
+                return false
+
+        let dense_index = this.dense.len()
+        this.dense.push(move_value(value))
+        this.keys.push(key)
+
+        unsafe:
+            read(ptr[ptr_uint]<-position) = dense_index
+
+        return true
+
+
     public editable function remove(key: ptr_uint) -> bool:
         if key >= this.sparse.len():
             return false
@@ -152,7 +176,10 @@ extending SparseSet[T]:
                     fatal(c"sparse_set.SparseSet.remove missing sparse entry for moved key")
                 read(ptr[ptr_uint]<-moved_sparse_ptr) = dense_index
 
-            this.dense.pop()
+            var removed = this.dense.pop()
+            if removed.is_some():
+                let removed_value = removed.take()
+                drop_element(ptr_of(removed_value))
             this.keys.pop()
             read(ptr[ptr_uint]<-dense_index_ptr) = SPARSE_EMPTY
 

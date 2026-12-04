@@ -229,6 +229,28 @@ public function lower_identifier_call(
 ## `drop_element(ptr[T])`: drop the own value at the address without freeing the
 ## element slot/backing allocation.  Value-typed elements are not owned by the
 ## container and remain its responsibility.
+function affine_drop_flag(ctx: ref[lowering.LoweringContext], ep: ptr[ast.Expr]) -> str:
+    unsafe:
+        match read(ep):
+            ast.Expr.expr_call as call:
+                match read(call.callee):
+                    ast.Expr.expr_identifier as id:
+                        if (id.name == "ptr_of" or id.name == "const_ptr_of" or id.name == "ref_of") and call.args.len == 1:
+                            return affine_drop_flag(ctx, read(call.args.data + 0).arg_value)
+                    _:
+                        pass
+            ast.Expr.expr_identifier as id:
+                match type_helpers.find_local_binding(ctx, id.name):
+                    Option.some as binding:
+                        if binding.value.affine and binding.value.affine_moved_flag.len > 0:
+                            return binding.value.affine_moved_flag
+                    Option.none:
+                        pass
+            _:
+                pass
+    return ""
+
+
 function lower_drop_element_call(
     ctx: ref[lowering.LoweringContext],
     args: span[ast.Argument],
@@ -244,6 +266,17 @@ function lower_drop_element_call(
         ctx.hoist.stmt_emitted = true
         return lowering.alloc_expr(ir.Expr.expr_zero_init(ty = ctx.void_ty))
 
+    let dropped_flag = affine_drop_flag(ctx, arg.arg_value)
+    if dropped_flag.len > 0:
+        ctx.hoist.stmts.push(ir.Stmt.stmt_assignment(
+            target = lowering.alloc_expr(ir.Expr.expr_name(
+                name = dropped_flag,
+                ty = ctx.bool_ty,
+                pointer = Option[bool].some(value = false)
+            )),
+            operator = "=",
+            value = lowering.alloc_expr(ir.Expr.expr_boolean_literal(value = true, ty = ctx.bool_ty))
+        ))
     let tmp = lowering.fresh_c_temp_name(ctx, "drop_element")
     var cleanup = vec.Vec[ir.Stmt].create()
     if types.is_own_type(elem_ty):

@@ -1361,3 +1361,10 @@ LinkedMap/OrderedMap support affine values with set/remove and borrowed get.
 Lookup helpers now borrow their container, and both modules import std.hash
 so integer/primitive keys hash by value. Added set/remove and at-rejection
 coverage. `test/mt` 141/0 (471 tests), self-host 23/0, conformance 27/27.
+
+### Session 363 — affine SparseSet
+
+SparseSet[Affine] supports insert_owned/remove and borrowed get. drop_element
+on a local pointer now marks its affine moved flag, allowing duplicate-insert
+cleanup without double drops. `test/mt` 142/0 (473 tests), self-host 23/0,
+conformance 27/27.

@@ -8510,3 +8510,8 @@ instead of being skipped silently.
 
 Map/LinkedMap/OrderedMap affine values and borrowed lookups. `test/mt`
 141/0 (471 tests).
+
+### Session 363 — affine SparseSet
+
+SparseSet supports affine values via insert_owned/remove; drop_element marks
+local affine moves. `test/mt` 142/0 (473 tests).

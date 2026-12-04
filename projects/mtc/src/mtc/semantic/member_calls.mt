@@ -194,6 +194,10 @@ public function check_member_call(
         if not is_safe_affine_map_method(method_name):
             analyzer.report(ctx, line, column, "affine OrderedMap values are move-only; use get/set/remove")
             return types.Type.ty_error
+    if analyzer.is_affine_sparse_set_type(ctx, member_recv):
+        if not is_safe_affine_sparse_set_method(method_name):
+            analyzer.report(ctx, line, column, "affine SparseSet values are move-only; use insert_owned/remove/get")
+            return types.Type.ty_error
     if analyzer.is_affine_ring_buffer_type(ctx, member_recv):
         if not is_safe_affine_ring_buffer_method(method_name):
             analyzer.report(ctx, line, column, "affine RingBuffer values are move-only; use get/pop/take")
@@ -274,7 +278,21 @@ function mark_variant_arm_moves(
 ## Resolve and check a method call against a known receiver type (local or
 ## imported): argument-check the signature and flow its return type, or fall back
 ## to a member-existence check when no signature is known.
-public function is_safe_affine_map_method(name: str) -> bool:
+public function is_safe_affine_sparse_set_method(name: str) -> bool:
+    if name == "len" or name == "is_empty" or name == "get" or name == "contains" or name == "key_at":
+        return true
+    if name == "reserve" or name == "shrink_to_fit":
+        return true
+    if name == "insert_owned" or name == "remove":
+        return true
+    if name == "clear" or name == "release" or name == "drop":
+        return true
+    if name == "create" or name == "with_capacity":
+        return true
+    return false
+
+
+function is_safe_affine_map_method(name: str) -> bool:
     if name == "len" or name == "capacity" or name == "is_empty":
         return true
     if name == "get" or name == "get_key" or name == "contains":
@@ -429,6 +447,10 @@ function check_typed_method_call(
     if analyzer.is_affine_ordered_map_type(ctx, receiver_type):
         if not is_safe_affine_map_method(method_name):
             analyzer.report(ctx, line, column, "affine OrderedMap values are move-only; use get/set/remove")
+            return types.Type.ty_error
+    if analyzer.is_affine_sparse_set_type(ctx, receiver_type):
+        if not is_safe_affine_sparse_set_method(method_name):
+            analyzer.report(ctx, line, column, "affine SparseSet values are move-only; use insert_owned/remove/get")
             return types.Type.ty_error
     if types.is_simd_type(receiver_type):
         if method_name == "with":

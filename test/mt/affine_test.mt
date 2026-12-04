@@ -9,6 +9,7 @@ import std.ordered_map as omap
 import std.priority_queue as pq
 import std.queue as queue
 import std.result as result
+import std.sparse_set as sparse_set
 import std.ring_buffer as ring
 import std.stack as stack
 import std.vec as vec
@@ -450,4 +451,25 @@ function test_affine_ordered_map_set_remove() -> void:
         let value = removed.take()
         unsafe:
             read(ptr_of(value)).value = 103
+    expect_eq(affine_drop_count, 1)
+
+
+@[test]
+function test_affine_sparse_set_insert_remove() -> void:
+    affine_drop_count = 0
+    if affine_drop_count == 0:
+        var values = sparse_set.SparseSet[AffineValue].create()
+        values.insert_owned(1, make_affine(110))
+        values.insert_owned(1, make_affine(111))
+        expect(values.remove(1))
+    expect_eq(affine_drop_count, 2)
+
+
+@[test]
+function test_affine_sparse_set_auto_release() -> void:
+    affine_drop_count = 0
+    if affine_drop_count == 0:
+        var values = sparse_set.SparseSet[AffineValue].create()
+        values.insert_owned(2, make_affine(112))
+        expect_eq(int<-(values.len()), 1)
     expect_eq(affine_drop_count, 1)
