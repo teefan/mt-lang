@@ -1,9 +1,11 @@
 import std.binary_heap as bh
 import std.box as box
 import std.deque as deque
+import std.linked_map as lmap
 import std.map as map
 import std.mem.heap as heap
 import std.ownership as ownership
+import std.ordered_map as omap
 import std.priority_queue as pq
 import std.queue as queue
 import std.result as result
@@ -422,4 +424,30 @@ function test_affine_map_auto_release() -> void:
         var values = map.Map[int, AffineValue].create()
         values.set(2, make_affine(92))
         expect_eq(int<-(values.len()), 1)
+    expect_eq(affine_drop_count, 1)
+
+
+@[test]
+function test_affine_linked_map_set_remove() -> void:
+    affine_drop_count = 0
+    if affine_drop_count == 0:
+        var values = lmap.LinkedMap[int, AffineValue].create()
+        values.set(1, make_affine(100))
+        var removed = values.remove(1)
+        let value = removed.take()
+        unsafe:
+            read(ptr_of(value)).value = 101
+    expect_eq(affine_drop_count, 1)
+
+
+@[test]
+function test_affine_ordered_map_set_remove() -> void:
+    affine_drop_count = 0
+    if affine_drop_count == 0:
+        var values = omap.OrderedMap[int, AffineValue].create()
+        values.set(1, make_affine(102))
+        var removed = values.remove(1)
+        let value = removed.take()
+        unsafe:
+            read(ptr_of(value)).value = 103
     expect_eq(affine_drop_count, 1)

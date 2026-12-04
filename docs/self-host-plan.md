@@ -8505,3 +8505,8 @@ BinaryHeap/PriorityQueue support affine elements. `test/mt` 137/0
 Map[copyable K, Affine V] is supported; generic affine cleanup and return
 moves are fixed. `test/mt` 139/0 (469 tests). Parse-error test files now fail discovery
 instead of being skipped silently.
+
+### Session 362 — affine linked/ordered maps
+
+Map/LinkedMap/OrderedMap affine values and borrowed lookups. `test/mt`
+141/0 (471 tests).

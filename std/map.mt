@@ -55,7 +55,7 @@ extending Map[K, V]:
         return ptr_uint<-(entry_hash % bucket_count)
 
 
-    static function find_node(current: Map[K, V], key: K, key_hash: uint) -> ptr[Node[K, V]]?:
+    static function find_node(current: ref[Map[K, V]], key: K, key_hash: uint) -> ptr[Node[K, V]]?:
         if current.len == 0:
             return null
 
@@ -90,7 +90,7 @@ extending Map[K, V]:
 
     public function get(key: K) -> ptr[V]?:
         let key_hash = hash[K](key)
-        let node = Map[K, V].find_node(this, key, key_hash) else:
+        let node = Map[K, V].find_node(ref_of(this), key, key_hash) else:
             return null
 
         unsafe:
@@ -107,7 +107,7 @@ extending Map[K, V]:
 
     public function get_key(key: K) -> const_ptr[K]?:
         let key_hash = hash[K](key)
-        let node = Map[K, V].find_node(this, key, key_hash) else:
+        let node = Map[K, V].find_node(ref_of(this), key, key_hash) else:
             return null
 
         unsafe:
@@ -260,7 +260,7 @@ extending Map[K, V]:
 
     public editable function set(key: K, value: V) -> Option[V]:
         let key_hash = hash[K](key)
-        let existing = Map[K, V].find_node(this, key, key_hash)
+        let existing = Map[K, V].find_node(ref_of(this), key, key_hash)
         if existing != null:
             unsafe:
                 let node_ptr = ptr[Node[K, V]]<-existing
@@ -293,7 +293,7 @@ extending Map[K, V]:
 
     public editable function get_or_insert(key: K, value: V) -> ptr[V]:
         let key_hash = hash[K](key)
-        let existing = Map[K, V].find_node(this, key, key_hash)
+        let existing = Map[K, V].find_node(ref_of(this), key, key_hash)
         if existing != null:
             unsafe:
                 return ptr_of(read(ptr[Node[K, V]]<-existing).value)
@@ -301,7 +301,7 @@ extending Map[K, V]:
         let inserted = this.set(key, value)
         match inserted:
             Option.none:
-                let current = Map[K, V].find_node(this, key, key_hash) else:
+                let current = Map[K, V].find_node(ref_of(this), key, key_hash) else:
                     fatal(c"map.Map.get_or_insert missing inserted value")
                 unsafe:
                     return ptr_of(read(ptr[Node[K, V]]<-current).value)
@@ -311,7 +311,7 @@ extending Map[K, V]:
 
     public editable function get_or_insert_owned(key: K, value: V) -> ptr[V]:
         let key_hash = hash[K](key)
-        let existing = Map[K, V].find_node(this, key, key_hash)
+        let existing = Map[K, V].find_node(ref_of(this), key, key_hash)
         if existing != null:
             unsafe:
                 var owned_key = key
@@ -323,7 +323,7 @@ extending Map[K, V]:
         let inserted = this.set_owned(key, value)
         match inserted:
             Option.none:
-                let current = Map[K, V].find_node(this, key, key_hash) else:
+                let current = Map[K, V].find_node(ref_of(this), key, key_hash) else:
                     fatal(c"map.Map.get_or_insert_owned missing inserted value")
                 unsafe:
                     return ptr_of(read(ptr[Node[K, V]]<-current).value)

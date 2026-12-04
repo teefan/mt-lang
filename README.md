@@ -421,8 +421,8 @@ rejected, but `Vec[own[Affine]]`, `Option[own[Affine]]`, and
 `Result[own[Affine], E]` are supported. `Vec[Affine]`, `Deque[Affine]`, `RingBuffer[Affine]`, `Queue[Affine]`,
 `Stack[Affine]`, `BinaryHeap[Affine]`, and `PriorityQueue[Affine]` are affine
 with move-out APIs and reject copying accessors; RingBuffer overwrite drops
-the displaced element. `Map[copyable K, Affine V]` supports set/remove and
-borrowed get.
+the displaced element. `Map`, `LinkedMap`, and `OrderedMap` with copyable K and Affine V support
+set/remove and borrowed get.
 `std.result.AffineResult[T, E]` provides affine success/failure/taken
 storage with `take_success` and `take_error`. Async parameters/returns/locals, proc captures/locals, and
 value-receiver methods are rejected. `json.Value` and `toml.Value` drop

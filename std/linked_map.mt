@@ -1,3 +1,4 @@
+import std.hash
 import std.mem.heap as heap
 
 struct Node[K, V]:
@@ -50,7 +51,7 @@ extending LinkedMap[K, V]:
         return ptr_uint<-(entry_hash % bucket_count)
 
 
-    static function find_node(current: LinkedMap[K, V], key: K, key_hash: uint) -> ptr[Node[K, V]]?:
+    static function find_node(current: ref[LinkedMap[K, V]], key: K, key_hash: uint) -> ptr[Node[K, V]]?:
         if current.len == 0:
             return null
 
@@ -102,7 +103,7 @@ extending LinkedMap[K, V]:
 
     public function get(key: K) -> ptr[V]?:
         let key_hash = hash[K](key)
-        let node = LinkedMap[K, V].find_node(this, key, key_hash) else:
+        let node = LinkedMap[K, V].find_node(ref_of(this), key, key_hash) else:
             return null
 
         unsafe:
@@ -119,7 +120,7 @@ extending LinkedMap[K, V]:
 
     public function get_key(key: K) -> const_ptr[K]?:
         let key_hash = hash[K](key)
-        let node = LinkedMap[K, V].find_node(this, key, key_hash) else:
+        let node = LinkedMap[K, V].find_node(ref_of(this), key, key_hash) else:
             return null
 
         unsafe:
@@ -249,7 +250,7 @@ extending LinkedMap[K, V]:
     ## Like `set`, but the map owns the incoming key: on a duplicate, drop it.
     ## Plain `set` leaves the key to the caller when it replaces an existing entry.
     public editable function set_owned(key: K, value: V) -> Option[V]:
-        let result = this.set(key, value)
+        let result = this.set(key, move_value(value))
         match result:
             Option.some:
                 var owned_key = key
@@ -261,13 +262,13 @@ extending LinkedMap[K, V]:
 
     public editable function set(key: K, value: V) -> Option[V]:
         let key_hash = hash[K](key)
-        let existing = LinkedMap[K, V].find_node(this, key, key_hash)
+        let existing = LinkedMap[K, V].find_node(ref_of(this), key, key_hash)
         if existing != null:
             unsafe:
                 let node_ptr = ptr[Node[K, V]]<-existing
                 let previous = read(node_ptr).value
-                read(node_ptr).value = value
-                return Option[V].some(value = previous)
+                read(node_ptr).value = move_value(value)
+                return Option[V].some(value = move_value(previous))
 
         if this.len == this.capacity:
             this.reserve(this.len + 1)
@@ -283,7 +284,7 @@ extending LinkedMap[K, V]:
             read(node) = Node[K, V](
                 hash = key_hash,
                 key = key,
-                value = value,
+                value = move_value(value),
                 bucket_next = read(bucket_ptr + index),
                 order_prev = tail,
                 order_next = null
@@ -299,7 +300,7 @@ extending LinkedMap[K, V]:
 
     public editable function get_or_insert(key: K, value: V) -> ptr[V]:
         let key_hash = hash[K](key)
-        let existing = LinkedMap[K, V].find_node(this, key, key_hash)
+        let existing = LinkedMap[K, V].find_node(ref_of(this), key, key_hash)
         if existing != null:
             unsafe:
                 return ptr_of(read(ptr[Node[K, V]]<-existing).value)
@@ -307,7 +308,7 @@ extending LinkedMap[K, V]:
         let inserted = this.set(key, value)
         match inserted:
             Option.none:
-                let current = LinkedMap[K, V].find_node(this, key, key_hash) else:
+                let current = LinkedMap[K, V].find_node(ref_of(this), key, key_hash) else:
                     fatal(c"linked_map.LinkedMap.get_or_insert missing inserted value")
                 unsafe:
                     return ptr_of(read(ptr[Node[K, V]]<-current).value)
@@ -317,7 +318,7 @@ extending LinkedMap[K, V]:
 
     public editable function get_or_insert_owned(key: K, value: V) -> ptr[V]:
         let key_hash = hash[K](key)
-        let existing = LinkedMap[K, V].find_node(this, key, key_hash)
+        let existing = LinkedMap[K, V].find_node(ref_of(this), key, key_hash)
         if existing != null:
             unsafe:
                 var owned_key = key
@@ -329,7 +330,7 @@ extending LinkedMap[K, V]:
         let inserted = this.set_owned(key, value)
         match inserted:
             Option.none:
-                let current = LinkedMap[K, V].find_node(this, key, key_hash) else:
+                let current = LinkedMap[K, V].find_node(ref_of(this), key, key_hash) else:
                     fatal(c"linked_map.LinkedMap.get_or_insert_owned missing inserted value")
                 unsafe:
                     return ptr_of(read(ptr[Node[K, V]]<-current).value)
@@ -374,10 +375,12 @@ extending LinkedMap[K, V]:
 
 
     public editable function remove(key: K) -> Option[V]:
-        let removed = this.remove_entry(key)
+        var removed = this.remove_entry(key)
         if removed.is_none():
             return Option[V].none
-        return Option[V].some(value = removed.unwrap().value)
+        let entry = removed.take()
+        let value = entry.value
+        return Option[V].some(value = move_value(value))
 
 
 extending Keys[K, V]:

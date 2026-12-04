@@ -1354,3 +1354,10 @@ now recognizes conditional container affinity, generic drops use
 monomorphized methods, move_value marks affine returns, and Vec.swap marks
 its temporary moved. `test/mt` 139/0 (469 tests), self-host 23/0,
 conformance 27/27.
+
+### Session 362 — affine linked/ordered maps
+
+LinkedMap/OrderedMap support affine values with set/remove and borrowed get.
+Lookup helpers now borrow their container, and both modules import std.hash
+so integer/primitive keys hash by value. Added set/remove and at-rejection
+coverage. `test/mt` 141/0 (471 tests), self-host 23/0, conformance 27/27.

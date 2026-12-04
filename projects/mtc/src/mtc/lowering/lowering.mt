@@ -1498,13 +1498,14 @@ public function is_affine_type(ctx: ref[LoweringContext], ty: types.Type) -> boo
 function is_affine_container_name(name: str) -> bool:
     return name.equal("Option") or name.equal("Vec") or name.equal("Deque") or
         name.equal("RingBuffer") or name.equal("Queue") or name.equal("Stack") or
-        name.equal("BinaryHeap") or name.equal("PriorityQueue") or name.equal("Map")
+        name.equal("BinaryHeap") or name.equal("PriorityQueue") or name.equal("Map") or
+        name.equal("LinkedMap") or name.equal("OrderedMap")
 
 
 function affine_container_is_affine(ctx: ref[LoweringContext], name: str, args: span[types.Type]) -> bool:
     if args.len == 0:
         return false
-    if name.equal("Map"):
+    if name.equal("Map") or name.equal("LinkedMap") or name.equal("OrderedMap"):
         if args.len != 2:
             return false
         return not type_contains_affine_value(ctx, unsafe: read(args.data + 0)) and
@@ -7401,6 +7402,8 @@ public function receiver_by_pointer(
         return true
     if is_async:
         return false
+    if is_affine_type(ctx, receiver_ty):
+        return true
     return type_contains_array_storage(ctx, receiver_ty)
 
 

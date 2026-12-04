@@ -186,6 +186,14 @@ public function check_member_call(
         if not is_safe_affine_map_method(method_name):
             analyzer.report(ctx, line, column, "affine Map values are move-only; use get/set/remove")
             return types.Type.ty_error
+    if analyzer.is_affine_linked_map_type(ctx, member_recv):
+        if not is_safe_affine_map_method(method_name):
+            analyzer.report(ctx, line, column, "affine LinkedMap values are move-only; use get/set/remove")
+            return types.Type.ty_error
+    if analyzer.is_affine_ordered_map_type(ctx, member_recv):
+        if not is_safe_affine_map_method(method_name):
+            analyzer.report(ctx, line, column, "affine OrderedMap values are move-only; use get/set/remove")
+            return types.Type.ty_error
     if analyzer.is_affine_ring_buffer_type(ctx, member_recv):
         if not is_safe_affine_ring_buffer_method(method_name):
             analyzer.report(ctx, line, column, "affine RingBuffer values are move-only; use get/pop/take")
@@ -413,6 +421,14 @@ function check_typed_method_call(
     if analyzer.is_affine_map_type(ctx, receiver_type):
         if not is_safe_affine_map_method(method_name):
             analyzer.report(ctx, line, column, "affine Map values are move-only; use get/set/remove")
+            return types.Type.ty_error
+    if analyzer.is_affine_linked_map_type(ctx, receiver_type):
+        if not is_safe_affine_map_method(method_name):
+            analyzer.report(ctx, line, column, "affine LinkedMap values are move-only; use get/set/remove")
+            return types.Type.ty_error
+    if analyzer.is_affine_ordered_map_type(ctx, receiver_type):
+        if not is_safe_affine_map_method(method_name):
+            analyzer.report(ctx, line, column, "affine OrderedMap values are move-only; use get/set/remove")
             return types.Type.ty_error
     if types.is_simd_type(receiver_type):
         if method_name == "with":
