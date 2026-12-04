@@ -541,11 +541,24 @@ function build_async_resume_body(
         # a pointer-flagged base-typed name (the host's env: `type:
         # param_binding.type, pointer:`), whose frame storage is `ptr[T]`.
         let binding_ptr = async_param_pointer(receiver_ty_opt, receiver_editable, pname)
+        var param_is_pointer = false
+        match binding_ptr:
+            Option.some as bp:
+                param_is_pointer = bp.value
+            Option.none:
+                pass
+        var affine = false
+        var affine_flag = ""
+        if not param_is_pointer and lowering.is_affine_type(ctx, pty):
+            affine = true
+            affine_flag = register_async_affine_param(ctx, pname, pty)
         ctx.locals.push(lowering.LocalBinding(
             name = pname,
             c_name = strings.join_two("__mt_frame->param_", pname),
             ty = pty,
-            pointer = binding_ptr
+            pointer = binding_ptr,
+            affine = affine,
+            affine_moved_flag = affine_flag
         ))
         pib += 1
 
@@ -565,8 +578,6 @@ function build_async_resume_body(
         ctx.async_completion_active = true
         # Fresh field vecs for this function.
         ctx.counters.async_await = 0
-        ctx.async_local_fields = vec.Vec[ir.Field].create()
-        ctx.async_affine_fields = vec.Vec[lowering.AsyncAffineField].create()
         ctx.async_await_fields = vec.Vec[ir.Field].create()
         ctx.async_local_seen = map_mod.Map[str, bool].create()
         ctx.async_format_str_fields = vec.Vec[str].create()
@@ -1586,6 +1597,28 @@ function register_async_local_field(
         return flag_cname
     async_register_local_field(ctx, loc_name, field_name, frame_cname, ty)
     return ""
+
+
+function register_async_affine_param(
+    ctx: ref[lowering.LoweringContext],
+    pname: str,
+    pty: types.Type
+) -> str:
+    let field_name = strings.join_two("param_", pname)
+    let flag_field = strings.join_two(field_name, "__moved")
+    let flag_cname = strings.join_two("__mt_frame->", flag_field)
+    async_register_unused_field(ctx, flag_field, ctx.bool_ty)
+    let afp = ctx.async_affine_fields_ptr
+    let af = lowering.AsyncAffineField(
+        c_name = strings.join_two("__mt_frame->", field_name),
+        moved_flag = flag_cname,
+        ty = pty
+    )
+    if afp != null:
+        unsafe: read(afp).push(af)
+    else:
+        ctx.async_affine_fields.push(af)
+    return flag_cname
 
 
 ## Register a frame field the host's async analysis recorded but its lowering

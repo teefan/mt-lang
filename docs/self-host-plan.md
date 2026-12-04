@@ -8575,3 +8575,7 @@ OAuth2 PKCE uses AffineResult. `test/mt` 148/0 (486 tests).
 
 Async frames own affine locals with moved flags and cleanup. `test/mt`
 147/0 (488 tests).
+
+### Session 374 — async affine parameters
+
+Async affine parameters with frame ownership. `test/mt` 146/0 (489 tests).

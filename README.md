@@ -428,8 +428,8 @@ insert_owned/remove_ref with value-based hash/equal or order. `Counter` and
 drops replaced/evicted affine values; Blackboard uses set_owned/take; TOML Document is affine with
 AffineResult parse results.
 `std.result.AffineResult[T, E]` provides affine success/failure/taken
-storage with `take_success` and `take_error`. Affine locals are supported in async frames; async affine parameters/returns,
-proc captures/locals, and value-receiver methods are rejected. `json.Value` and `toml.Value` drop
+storage with `take_success` and `take_error`. Affine locals and parameters are supported in async frames; async affine
+returns, proc captures/locals, and value-receiver methods are rejected. `json.Value` and `toml.Value` drop
 recursively; `json.Object.at`/`json.Array.at` return
 owned deep copies, `get` is the borrowed pointer API, and `clone_value()` /
 `Object.clone()` / `Array.clone()` support explicit copying; TOML

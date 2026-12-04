@@ -679,3 +679,25 @@ function test_affine_async_local_move() -> void:
         let _ = aio.wait_on(runtime, task)
     aio.run_with_runtime(body)
     expect_eq(affine_drop_count, 1)
+
+
+async function async_affine_param(value: AffineValue) -> int:
+    let _ = await aio.sleep(1z)
+    unsafe:
+        read(ptr_of(value)).value = 191
+    return 1
+
+
+function start_async_affine_param(value: int) -> Task[int]:
+    let argument = make_affine(value)
+    return async_affine_param(argument)
+
+
+@[test]
+function test_affine_async_parameter() -> void:
+    affine_drop_count = 0
+    let body = proc(runtime: aio.Runtime) -> void:
+        let task = start_async_affine_param(190)
+        let _ = aio.wait_on(runtime, task)
+    aio.run_with_runtime(body)
+    expect_eq(affine_drop_count, 1)

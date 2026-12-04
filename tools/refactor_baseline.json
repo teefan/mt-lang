@@ -385,8 +385,8 @@
   },
   "duplication": {
     "window": 12,
-    "windows": 1232,
-    "duplicated_lines": 8643,
+    "windows": 1234,
+    "duplicated_lines": 8669,
     "fingerprints": [
       "002fb4df97ff948a6090fcfb44207ade01b6bf50",
       "006f5e73a29259e9584d62badf531ddb0bacc8bf",
@@ -1368,6 +1368,7 @@
       "cdafe238828cec51bbd09878190b09ec8120fb2c",
       "cdd06649f9ae186e9e5b7b36cc8618f4c1ed213b",
       "ce0edb08003a17b236e493916aa1e2339672b2ed",
+      "ce13f619ba4b371279e6273673eb2f4a87400aa4",
       "ce2237bb2cc063c5d788319997aaa308dd2659ae",
       "ce4c524f70d6a14dc4f060dd14f4cd3c33b7735a",
       "ce699906cac6ded5a72f5ddd29e8c8564731584c",
@@ -1574,6 +1575,7 @@
       "f64a6bcbdb757d7723d6076ca9f0cd0779cf48d4",
       "f65a2374d2c2884e3713182f1f255f35d2de476b",
       "f66b66c655d9be4f5fadaec27baeb75c3e14c90a",
+      "f770b58ae7d5cc21b937293c53b5f576c3707e68",
       "f7813f804e84192d2b74caf26619d2030522c69d",
       "f7fe06b148d41de102d27d9732d9deff380aa98a",
       "f832896cb5ecbbf5854ba25e7c231c8cebd806b0",
@@ -1623,7 +1625,7 @@
     ]
   },
   "sizes": {
-    "total_code": 151350,
+    "total_code": 151377,
     "functions_over_limit": 46,
     "files_over_limit": 14,
     "files": {
@@ -2048,8 +2050,8 @@
         "max_function": 63
       },
       "projects/mtc/src/mtc/lowering/async_cps.mt": {
-        "lines": 2936,
-        "code": 2481,
+        "lines": 2969,
+        "code": 2512,
         "max_line": 126,
         "max_function": 380
       },
@@ -2690,8 +2692,8 @@
         "max_function": 39
       },
       "projects/mtc/src/mtc/semantic/analyzer.mt": {
-        "lines": 11930,
-        "code": 9272,
+        "lines": 11926,
+        "code": 9268,
         "max_line": 184,
         "max_function": 144
       },
@@ -2820,6 +2822,6 @@
   "markers": [],
   "tests": {
     "projects": 23,
-    "test_mt": 147
+    "test_mt": 146
   }
 }

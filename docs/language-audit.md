@@ -1435,3 +1435,10 @@ Affine locals now live in async frame fields with hidden moved flags.
 Normal scope cleanup and frame release/cancel cleanup share the flags, so
 moves and cancellation cannot double-drop. Async affine params/returns remain
 rejected. `test/mt` 147/0 (488 tests), self-host 23/0, conformance 27/27.
+
+### Session 374 — async affine parameters
+
+Async frame parameters carry hidden moved flags and are dropped by frame
+release/cancel unless moved. Added parameter move/cleanup coverage. Async
+affine returns remain rejected. `test/mt` 146/0 (489 tests), self-host 23/0,
+conformance 27/27.

@@ -3460,8 +3460,6 @@ function check_method_body(
         if is_reserved_name(p.name):
             report(ctx, p.line, p.column, diag.reserved_value_message("parameter", p.name))
         let param_ty = resolve_type_value(ctx, p.param_type)
-        if m.is_async and is_affine_type(ctx, param_ty):
-            report(ctx, p.line, p.column, "affine parameters cannot cross async boundaries yet")
         if not is_affine_type(ctx, param_ty) and type_contains_affine(ctx, param_ty, 0):
             report(ctx, p.line, p.column, "affine values cannot be stored in containers yet")
         scope_set(ref_of(scope), p.name, param_ty)
@@ -3550,8 +3548,6 @@ function check_function_body(
         if is_reserved_name(p.name):
             report(ctx, p.line, p.column, diag.reserved_value_message("parameter", p.name))
         let param_ty = resolve_type_value(ctx, p.param_type)
-        if is_async and is_affine_type(ctx, param_ty):
-            report(ctx, p.line, p.column, "affine parameters cannot cross async boundaries yet")
         if not is_affine_type(ctx, param_ty) and type_contains_affine(ctx, param_ty, 0):
             report(ctx, p.line, p.column, "affine values cannot be stored in containers yet")
         scope_set(ref_of(scope), p.name, param_ty)
