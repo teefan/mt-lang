@@ -30,7 +30,8 @@ extending LruCache[K, V]:
         let removed = this.values.remove_entry(key)
         match removed:
             Option.some as entry:
-                this.values.set(key, entry.value.value)
+                let value = entry.value.value
+                this.values.set(key, move_value(value))
                 return this.values.get(key)
             Option.none:
                 return null
@@ -49,11 +50,11 @@ extending LruCache[K, V]:
 
 
     public editable function clear() -> void:
-        this.values.clear()
+        this.values.clear_owned()
 
 
     public editable function release() -> void:
-        this.values.release()
+        this.values.release_owned()
 
 
     public editable function release_owned() -> void:
@@ -61,7 +62,10 @@ extending LruCache[K, V]:
 
 
     public editable function set(key: K, value: V) -> void:
-        this.values.remove(key)
+        var previous = this.values.remove(key)
+        if previous.is_some():
+            let previous_value = previous.take()
+            drop_element(ptr_of(previous_value))
 
         if this.values.len() == this.max_capacity:
             var key_iter = this.values.keys()
@@ -70,13 +74,21 @@ extending LruCache[K, V]:
 
             unsafe:
                 let first_key = read(ptr[K]<-first_key_ptr)
-                this.values.remove(first_key)
+                var evicted = this.values.remove(first_key)
+                if evicted.is_some():
+                    let evicted_value = evicted.take()
+                    drop_element(ptr_of(evicted_value))
 
-        this.values.set(key, value)
+        this.values.set(key, move_value(value))
 
 
     public editable function remove(key: K) -> bool:
-        return this.values.remove(key).is_some()
+        var removed = this.values.remove(key)
+        if removed.is_none():
+            return false
+        let removed_value = removed.take()
+        drop_element(ptr_of(removed_value))
+        return true
 
 
 extending LruCache[K, V]:

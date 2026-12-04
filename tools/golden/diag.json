@@ -4985,9 +4985,16 @@
         "diags": []
       },
       "std/deque.mt": {
-        "digest": "72a57e9fa2dc46895c29f3a620e07781956997d36e7f79998f51e008e7c66688",
+        "digest": "19df59efe8ec9885563ecc4bc328643fd0773eb75797a3b8be4f621790737e86",
         "rc": 0,
-        "diags": []
+        "diags": [
+          [
+            "owning-release-leak",
+            "owning binding 'result' of type 'Deque' is never released",
+            23,
+            13
+          ]
+        ]
       },
       "std/encoding.mt": {
         "digest": "9d7d8ade119b3432e6e24af2832d41fd10b0f49c1fdc4c4ea8370661319a775c",
@@ -5171,9 +5178,16 @@
         "diags": []
       },
       "std/linked_map.mt": {
-        "digest": "4109cd9b310c95c91e1e857b818d53f745919c9cfef07d3be68aef9263f124d7",
+        "digest": "f99c01ffdfa3dd32c239340fe7d9b06b6e7b1b984835d8ac99cf939e802c2930",
         "rc": 0,
-        "diags": []
+        "diags": [
+          [
+            "owning-release-leak",
+            "owning binding 'result' of type 'LinkedMap' is never released",
+            44,
+            13
+          ]
+        ]
       },
       "std/linked_map_view.mt": {
         "digest": "f181c382660ce2ed0b62cee0ce257fbb580a49eab6fb08ee85c0388b22ac3c93",
@@ -5181,9 +5195,16 @@
         "diags": []
       },
       "std/linked_set.mt": {
-        "digest": "7d9535cdcd5ddf1a5978b692f0ce4dfbf120861375833b72114a35b8396737e4",
+        "digest": "8bfc64325954bfecd505467a81fa68031baba8c92504fc12de7b50cff9b7d7a2",
         "rc": 0,
-        "diags": []
+        "diags": [
+          [
+            "owning-release-leak",
+            "owning binding 'result' of type 'LinkedSet' is never released",
+            13,
+            13
+          ]
+        ]
       },
       "std/log.mt": {
         "digest": "92ae0611dc9d590e47fe260ffc983d247cb4060f58ccef5efac881d245136617",
@@ -5191,14 +5212,21 @@
         "diags": []
       },
       "std/lru_cache.mt": {
-        "digest": "3a998204f5523c0b88af34bc868f4484edd077a6b4f65ccdcaac016af7ada161",
+        "digest": "57c257afb157b3178c2cc89b9f75fb7c304f1112ce26677fdc5b66ff6a27b113",
         "rc": 0,
         "diags": []
       },
       "std/map.mt": {
-        "digest": "46f5b8fc4c0a0a5bc0e2ae62345c04b36f5ed13108d9ee3bb065df37dd8c90eb",
+        "digest": "07ef086c3f9872381343f854d79a39ea7b71de75fdca80ea1ac5ccebffb3f4de",
         "rc": 0,
-        "diags": []
+        "diags": [
+          [
+            "owning-release-leak",
+            "owning binding 'result' of type 'Map' is never released",
+            48,
+            13
+          ]
+        ]
       },
       "std/math.mt": {
         "digest": "cd0a8aec11d5e312bdc4655eae257d3b3400bb38e9e186d7e4e883a693b25c12",
@@ -5632,9 +5660,16 @@
         ]
       },
       "std/queue.mt": {
-        "digest": "d7234bf37583a0f044aaaa13fcd8c320e37536a74271759ec29c5d4d25f4b6f6",
+        "digest": "c992348a12cb6b133468c4694c92ce537301bacb0e3292e8548c070c005df585",
         "rc": 0,
-        "diags": []
+        "diags": [
+          [
+            "owning-release-leak",
+            "owning binding 'result' of type 'Queue' is never released",
+            13,
+            13
+          ]
+        ]
       },
       "std/random.mt": {
         "digest": "d8173512544b62826f9a8da1fa13f896eec1a52a2d24a32f38ea5c6c679eafd4",
@@ -5742,9 +5777,16 @@
         "diags": []
       },
       "std/set.mt": {
-        "digest": "e7b1020c9f67b12e1b1c0e523d3acf691d3e208e047c239595e50304f085c868",
+        "digest": "c287199329b64c0216a7b78c0920196dca1b6c0c0bfae9a571d1f71c3b9dd0bc",
         "rc": 0,
-        "diags": []
+        "diags": [
+          [
+            "owning-release-leak",
+            "owning binding 'result' of type 'Set' is never released",
+            13,
+            13
+          ]
+        ]
       },
       "std/signal.mt": {
         "digest": "f2aabcd11ca4aef8e254b2098713163e3a9437ef32002c33bf3e33244833b816",
@@ -5772,9 +5814,16 @@
         "diags": []
       },
       "std/stack.mt": {
-        "digest": "a57e495838502221bfe87b8ad57bf3d912ee00d0a1c7c5cef077884915488d7d",
+        "digest": "298f9297b37552b8769467c9812197dec597ff2da7addc73e2ff2322dd8cab1c",
         "rc": 0,
-        "diags": []
+        "diags": [
+          [
+            "owning-release-leak",
+            "owning binding 'result' of type 'Stack' is never released",
+            13,
+            13
+          ]
+        ]
       },
       "std/stb_image.mt": {
         "digest": "0a47c81e3e4b5871d75092afb0f9c6d4587d2f3f8a81ff6d690a93a3649d1ead",
@@ -6002,9 +6051,22 @@
         "diags": []
       },
       "std/vec.mt": {
-        "digest": "b015a8d19c5ab59987c02e042037bb7e1192cff197ea9ca051614f094f150bf8",
+        "digest": "364c286c3df4ea65ee4b6018033ebe14baf3673956a0ba08b1f02fb9efdc47aa",
         "rc": 0,
-        "diags": []
+        "diags": [
+          [
+            "owning-release-leak",
+            "owning binding 'result' of type 'Vec' is never released",
+            20,
+            13
+          ],
+          [
+            "owning-release-leak",
+            "owning binding 'result' of type 'Vec' is never released",
+            29,
+            13
+          ]
+        ]
       },
       "std/zstd.mt": {
         "digest": "c2f459daf32ce5ad95fd32b2e2e322eca3ea5fa2d0781ee517c1e51459de63e7",

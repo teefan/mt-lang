@@ -12,7 +12,7 @@ extending LinkedSet[T]:
     public static function with_capacity(capacity: ptr_uint) -> LinkedSet[T]:
         var result = LinkedSet[T].create()
         result.reserve(capacity)
-        return result
+        return move_value(result)
 
 
     public function len() -> ptr_uint:

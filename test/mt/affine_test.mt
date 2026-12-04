@@ -5,6 +5,7 @@ import std.deque as deque
 import std.linked_map as lmap
 import std.linked_set as lset
 import std.multiset as multiset
+import std.lru_cache as lru
 import std.map as map
 import std.mem.heap as heap
 import std.ownership as ownership
@@ -590,3 +591,28 @@ function test_affine_multiset_owned_add() -> void:
         let probe = make_affine(151)
         values.remove_all_ref(ref_of(probe))
     expect_eq(affine_drop_count, 2)
+
+
+@[test]
+function test_affine_lru_eviction_and_get() -> void:
+    affine_drop_count = 0
+    if affine_drop_count == 0:
+        var cache = lru.LruCache[int, AffineValue].with_capacity(1)
+        cache.set(1, make_affine(160))
+        let p = cache.get(1) else:
+            expect(false, "missing cache value")
+            return
+        unsafe:
+            read(p).value = 161
+        cache.set(2, make_affine(162))
+    expect_eq(affine_drop_count, 2)
+
+
+@[test]
+function test_affine_lru_remove() -> void:
+    affine_drop_count = 0
+    if affine_drop_count == 0:
+        var cache = lru.LruCache[int, AffineValue].with_capacity(2)
+        cache.set(1, make_affine(163))
+        expect(cache.remove(1))
+    expect_eq(affine_drop_count, 1)

@@ -19,7 +19,7 @@ extending Vec[T]:
     public static function with_capacity(capacity: ptr_uint) -> Vec[T]:
         var result = Vec[T].create()
         result.reserve(capacity)
-        return result
+        return move_value(result)
 
 
     ## Like `with_capacity`, but allocates exactly `capacity` elements (no
@@ -28,7 +28,7 @@ extending Vec[T]:
     public static function with_capacity_exact(capacity: ptr_uint) -> Vec[T]:
         var result = Vec[T].create()
         result.reserve_exact(capacity)
-        return result
+        return move_value(result)
 
 
     public function len() -> ptr_uint:

@@ -8529,3 +8529,8 @@ LinkedSet/OrderedSet affine keys and ownership-safe OrderedSet deletion.
 ### Session 366 — affine Counter/MultiSet
 
 Counter/MultiSet affine keys. `test/mt` 146/0 (481 tests).
+
+### Session 367 — affine LruCache
+
+LruCache supports affine values and ownership-safe eviction. `test/mt`
+147/0 (483 tests).

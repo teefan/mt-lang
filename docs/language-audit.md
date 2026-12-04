@@ -1389,3 +1389,10 @@ Counter/MultiSet support affine keys through add_owned/increment_owned and
 borrowed count_ref/contains_ref/removal. Fixed new-key forwarding and
 MultiSet move forwarding. `test/mt` 146/0 (481 tests), self-host 23/0,
 conformance 27/27.
+
+### Session 367 — affine LruCache
+
+LruCache[K, Affine] moves values through get/set and drops replaced/evicted/
+removed values. Container with_capacity constructors mark their local result
+moved, fixing dangling affine returns. `test/mt` 147/0 (483 tests),
+self-host 23/0, conformance 27/27.

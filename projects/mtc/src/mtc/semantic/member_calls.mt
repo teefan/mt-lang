@@ -234,6 +234,10 @@ public function check_member_call(
         if not is_safe_affine_multiset_method(method_name):
             analyzer.report(ctx, line, column, "affine MultiSet keys are move-only; use insert_owned/remove_ref")
             return types.Type.ty_error
+    if analyzer.is_affine_lru_cache_type(ctx, member_recv):
+        if not is_safe_affine_lru_method(method_name):
+            analyzer.report(ctx, line, column, "affine LruCache values are move-only; use get/set/remove")
+            return types.Type.ty_error
     if analyzer.is_affine_sparse_set_type(ctx, member_recv):
         if not is_safe_affine_sparse_set_method(method_name):
             analyzer.report(ctx, line, column, "affine SparseSet values are move-only; use insert_owned/remove/get")
@@ -334,6 +338,20 @@ function is_safe_affine_set_method(name: str) -> bool:
     if name == "release_owned" or name == "drop":
         return true
     if name == "reserve" or name == "create" or name == "with_capacity":
+        return true
+    return false
+
+
+function is_safe_affine_lru_method(name: str) -> bool:
+    if name == "len" or name == "capacity" or name == "is_empty":
+        return true
+    if name == "get" or name == "contains":
+        return true
+    if name == "set" or name == "remove":
+        return true
+    if name == "clear" or name == "release" or name == "release_owned" or name == "drop":
+        return true
+    if name == "with_capacity":
         return true
     return false
 
@@ -567,6 +585,10 @@ function check_typed_method_call(
     if analyzer.is_affine_multiset_type(ctx, receiver_type):
         if not is_safe_affine_multiset_method(method_name):
             analyzer.report(ctx, line, column, "affine MultiSet keys are move-only; use insert_owned/remove_ref")
+            return types.Type.ty_error
+    if analyzer.is_affine_lru_cache_type(ctx, receiver_type):
+        if not is_safe_affine_lru_method(method_name):
+            analyzer.report(ctx, line, column, "affine LruCache values are move-only; use get/set/remove")
             return types.Type.ty_error
     if analyzer.is_affine_sparse_set_type(ctx, receiver_type):
         if not is_safe_affine_sparse_set_method(method_name):

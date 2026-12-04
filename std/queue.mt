@@ -12,7 +12,7 @@ extending Queue[T]:
     public static function with_capacity(capacity: ptr_uint) -> Queue[T]:
         var result = Queue[T].create()
         result.reserve(capacity)
-        return result
+        return move_value(result)
 
 
     public function len() -> ptr_uint:

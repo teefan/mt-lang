@@ -22,7 +22,7 @@ extending Deque[T]:
     public static function with_capacity(capacity: ptr_uint) -> Deque[T]:
         var result = Deque[T].create()
         result.reserve(capacity)
-        return result
+        return move_value(result)
 
 
     static function physical_index(head: ptr_uint, capacity: ptr_uint, index: ptr_uint) -> ptr_uint:

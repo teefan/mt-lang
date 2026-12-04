@@ -47,7 +47,7 @@ extending Map[K, V]:
     public static function with_capacity(capacity: ptr_uint) -> Map[K, V]:
         var result = Map[K, V].create()
         result.reserve(capacity)
-        return result
+        return move_value(result)
 
 
     static function bucket_index(entry_hash: uint, capacity: ptr_uint) -> ptr_uint:

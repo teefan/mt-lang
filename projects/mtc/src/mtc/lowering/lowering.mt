@@ -1501,12 +1501,17 @@ function is_affine_container_name(name: str) -> bool:
         name.equal("BinaryHeap") or name.equal("PriorityQueue") or name.equal("Map") or
         name.equal("LinkedMap") or name.equal("OrderedMap") or name.equal("SparseSet") or
         name.equal("Set") or name.equal("LinkedSet") or name.equal("OrderedSet") or
-        name.equal("Counter") or name.equal("MultiSet")
+        name.equal("Counter") or name.equal("MultiSet") or name.equal("LruCache")
 
 
 function affine_container_is_affine(ctx: ref[LoweringContext], name: str, args: span[types.Type]) -> bool:
     if args.len == 0:
         return false
+    if name.equal("LruCache"):
+        if args.len != 2:
+            return false
+        return not type_contains_affine_value(ctx, unsafe: read(args.data + 0)) and
+            is_affine_type(ctx, unsafe: read(args.data + 1))
     if name.equal("Map") or name.equal("LinkedMap") or name.equal("OrderedMap"):
         if args.len != 2:
             return false

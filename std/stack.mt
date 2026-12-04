@@ -12,7 +12,7 @@ extending Stack[T]:
     public static function with_capacity(capacity: ptr_uint) -> Stack[T]:
         var result = Stack[T].create()
         result.reserve(capacity)
-        return result
+        return move_value(result)
 
 
     public function len() -> ptr_uint:

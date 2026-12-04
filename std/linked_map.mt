@@ -43,7 +43,7 @@ extending LinkedMap[K, V]:
     public static function with_capacity(capacity: ptr_uint) -> LinkedMap[K, V]:
         var result = LinkedMap[K, V].create()
         result.reserve(capacity)
-        return result
+        return move_value(result)
 
 
     static function bucket_index(entry_hash: uint, capacity: ptr_uint) -> ptr_uint:

@@ -12,7 +12,7 @@ extending Set[T]:
     public static function with_capacity(capacity: ptr_uint) -> Set[T]:
         var result = Set[T].create()
         result.reserve(capacity)
-        return result
+        return move_value(result)
 
 
     public function len() -> ptr_uint:
