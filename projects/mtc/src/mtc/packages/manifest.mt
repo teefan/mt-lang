@@ -168,17 +168,14 @@ public function load(path: str) -> Result[PackageManifest, string.String]:
             text = read_payload.value
     defer: text.release()
 
-    var document: toml.Document
-    match toml.parse(text.as_str()):
-        Result.failure as parse_failure:
-            var parse_error = parse_failure.error
-            var message = invalid_manifest_prefix(location.manifest_path.as_str())
-            message.append(parse_error.message.as_str())
-            parse_error.release()
-            return failure(message)
-        Result.success as parse_payload:
-            document = parse_payload.value
-    defer: document.release()
+    var parsed = toml.parse(text.as_str())
+    if parsed.is_failure():
+        var parse_error = parsed.take_error()
+        var message = invalid_manifest_prefix(location.manifest_path.as_str())
+        message.append(parse_error.message.as_str())
+        parse_error.release()
+        return failure(message)
+    var document = parsed.take_success()
 
     return build_manifest(
         ref_of(document),

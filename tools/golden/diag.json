@@ -5967,67 +5967,67 @@
         ]
       },
       "std/toml.mt": {
-        "digest": "aba8ca9ba3a3b61ef47304c37e10190f2dac13b8c9ebe43f3bb1f01b7473e25f",
+        "digest": "55b5f5ea34c58d7ffb8820ebcd7bd849fc3b1cf867be3498c879395b5014088d",
         "rc": 0,
         "diags": [
           [
             "line-too-long",
             "line exceeds max length of 120 columns (123); wrap the expression",
-            972,
+            974,
             121
           ],
           [
             "prefer-let-else",
             "nullable guard for 'source' can use let ... else",
-            169,
+            171,
             16
           ],
           [
             "prefer-let-else",
             "nullable guard for 'source' can use let ... else",
-            177,
+            179,
             16
           ],
           [
             "prefer-try",
             "this Result match only propagates the failure branch; consider `expr?`",
-            998,
+            1000,
             23
           ],
           [
             "prefer-try",
             "this Result match only propagates the failure branch; consider `expr?`",
-            1006,
+            1008,
             23
           ],
           [
             "prefer-try",
             "this Result match only propagates the failure branch; consider `expr?`",
-            1014,
+            1016,
             23
           ],
           [
             "prefer-try",
             "this Result match only propagates the failure branch; consider `expr?`",
-            1022,
+            1024,
             23
           ],
           [
             "prefer-try",
             "this Result match only propagates the failure branch; consider `expr?`",
-            1030,
+            1032,
             23
           ],
           [
             "prefer-try",
             "this Result match only propagates the failure branch; consider `expr?`",
-            1110,
+            1112,
             11
           ],
           [
             "prefer-try",
             "this Result match only propagates the failure branch; consider `expr?`",
-            1148,
+            1150,
             11
           ]
         ]

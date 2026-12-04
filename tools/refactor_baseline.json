@@ -1623,7 +1623,7 @@
     ]
   },
   "sizes": {
-    "total_code": 151281,
+    "total_code": 151271,
     "functions_over_limit": 46,
     "files_over_limit": 14,
     "files": {
@@ -2030,10 +2030,10 @@
         "max_function": 263
       },
       "projects/mtc/src/mtc/loader/package_manifest.mt": {
-        "lines": 617,
-        "code": 524,
+        "lines": 616,
+        "code": 523,
         "max_line": 119,
-        "max_function": 193
+        "max_function": 191
       },
       "projects/mtc/src/mtc/loader/path_resolver.mt": {
         "lines": 260,
@@ -2540,10 +2540,10 @@
         "max_function": 31
       },
       "projects/mtc/src/mtc/packages/editor.mt": {
-        "lines": 489,
-        "code": 429,
+        "lines": 486,
+        "code": 426,
         "max_line": 113,
-        "max_function": 121
+        "max_function": 118
       },
       "projects/mtc/src/mtc/packages/graph.mt": {
         "lines": 372,
@@ -2552,8 +2552,8 @@
         "max_function": 89
       },
       "projects/mtc/src/mtc/packages/lock.mt": {
-        "lines": 1398,
-        "code": 1215,
+        "lines": 1395,
+        "code": 1212,
         "max_line": 124,
         "max_function": 176
       },
@@ -2564,8 +2564,8 @@
         "max_function": 170
       },
       "projects/mtc/src/mtc/packages/manifest.mt": {
-        "lines": 1199,
-        "code": 1022,
+        "lines": 1196,
+        "code": 1019,
         "max_line": 108,
         "max_function": 150
       },

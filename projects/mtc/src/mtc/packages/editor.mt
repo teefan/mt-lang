@@ -51,19 +51,16 @@ function edit_dependency(
             source = read_payload.value
     defer: source.release()
 
-    var document: toml.Document
-    match toml.parse(source.as_str()):
-        Result.failure as parse_failure:
-            var parse_error = parse_failure.error
-            var message = string.String.from_str("invalid package.toml at ")
-            message.append(manifest_path)
-            message.append(": ")
-            message.append(parse_error.message.as_str())
-            parse_error.release()
-            return Result[string.String, string.String].failure(error = message)
-        Result.success as parse_payload:
-            document = parse_payload.value
-    defer: document.release()
+    var parsed = toml.parse(source.as_str())
+    if parsed.is_failure():
+        var parse_error = parsed.take_error()
+        var message = string.String.from_str("invalid package.toml at ")
+        message.append(manifest_path)
+        message.append(": ")
+        message.append(parse_error.message.as_str())
+        parse_error.release()
+        return Result[string.String, string.String].failure(error = message)
+    var document = parsed.take_success()
 
     var entries = vec.Vec[DependencyLine].create()
     defer: release_dependency_lines(ref_of(entries))

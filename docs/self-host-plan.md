@@ -8561,3 +8561,8 @@ Blackboard owned set/take/get. `test/mt` 148/0 (485 tests).
 
 Compiler test paths release lowered IR programs. `test/mt` 148/0
 (485 tests), self-host 23/0.
+
+### Session 371 — affine TOML Document
+
+Document uses AffineResult and scope cleanup; caller migrations complete.
+`test/mt` 148/0 (485 tests).

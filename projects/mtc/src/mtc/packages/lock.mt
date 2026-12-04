@@ -964,21 +964,18 @@ function load_context(path: str) -> Result[LockContext, string.String]:
             text = read_payload.value
     defer: text.release()
 
-    var document: toml.Document
-    match toml.parse(text.as_str()):
-        Result.failure as parse_failure:
-            var parse_error = parse_failure.error
-            var message = string.String.from_str("invalid package.lock at ")
-            message.append(lock_path.as_str())
-            message.append(": ")
-            message.append(parse_error.message.as_str())
-            parse_error.release()
-            lock_path.release()
-            root_manifest.release()
-            return context_error(message)
-        Result.success as parse_payload:
-            document = parse_payload.value
-    defer: document.release()
+    var parsed = toml.parse(text.as_str())
+    if parsed.is_failure():
+        var parse_error = parsed.take_error()
+        var message = string.String.from_str("invalid package.lock at ")
+        message.append(lock_path.as_str())
+        message.append(": ")
+        message.append(parse_error.message.as_str())
+        parse_error.release()
+        lock_path.release()
+        root_manifest.release()
+        return context_error(message)
+    var document = parsed.take_success()
 
     var schema_version: int
     match parse_lock_schema_version(ref_of(document)):

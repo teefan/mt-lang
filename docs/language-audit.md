@@ -1415,3 +1415,10 @@ compile-fail probes release the IR before returning. Local lowering-test
 string bindings were renamed so the canonical `mtc.ir as ir` alias does not
 shadow String.release. `test/mt`
 148/0 (485 tests), self-host 23/0, conformance 27/27.
+
+### Session 371 — affine TOML Document
+
+Document is affine; parse returns AffineResult[Document, ParseError] and
+render borrows. Package manifest, lock, editor, and loader callers use
+take_success/take_error and rely on scope cleanup. `test/mt` 148/0
+(485 tests), self-host 23/0, conformance 27/27.

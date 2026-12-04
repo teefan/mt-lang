@@ -1,5 +1,6 @@
 import std.str as text_ops
 import std.ownership as ownership
+import std.result as result
 import std.fmt as fmt
 import std.string as string
 import std.vec as vec
@@ -60,6 +61,7 @@ public struct ArrayTable:
     name: string.String
     tables: vec.Vec[Object]
 
+@[affine]
 public struct Document:
     root: Object
     tables: vec.Vec[Table]
@@ -314,19 +316,19 @@ extending Object:
 
 
     public function clone() -> Object:
-        var result = Object.create()
+        var result_value = Object.create()
         var index: ptr_uint = 0
         while index < this.entries.len():
             let entry_ptr = this.entries.get(index) else:
                 break
             unsafe:
                 let entry = read(entry_ptr)
-                result.entries.push(Entry(
+                result_value.entries.push(Entry(
                     key = string.String.from_str(entry.key.as_str()),
                     value = clone_value(entry.value)
                 ))
             index += 1
-        return result
+        return result_value
 
 
     public editable function release() -> void:
@@ -387,15 +389,15 @@ extending Array:
 
 
     public function clone() -> Array:
-        var result = Array.create()
+        var result_value = Array.create()
         var index: ptr_uint = 0
         while index < this.values.len():
             let value_ptr = this.values.get(index) else:
                 break
             unsafe:
-                result.values.push(clone_value(read(value_ptr)))
+                result_value.values.push(clone_value(read(value_ptr)))
             index += 1
-        return result
+        return result_value
 
 
     public editable function release() -> void:
@@ -490,27 +492,27 @@ extending Document:
         )
 
 
-    public function get_string(key: str) -> Option[str]:
+    public editable function get_string(key: str) -> Option[str]:
         return this.root.get_string(key)
 
 
-    public function get_integer(key: str) -> Option[long]:
+    public editable function get_integer(key: str) -> Option[long]:
         return this.root.get_integer(key)
 
 
-    public function get_boolean(key: str) -> Option[bool]:
+    public editable function get_boolean(key: str) -> Option[bool]:
         return this.root.get_boolean(key)
 
 
-    public function get_array(key: str) -> ptr[Array]?:
+    public editable function get_array(key: str) -> ptr[Array]?:
         return this.root.get_array(key)
 
 
-    public function get_object(key: str) -> ptr[Object]?:
+    public editable function get_object(key: str) -> ptr[Object]?:
         return this.root.get_object(key)
 
 
-    public function get_table(name: str) -> ptr[Table]?:
+    public editable function get_table(name: str) -> ptr[Table]?:
         var index: ptr_uint = 0
         while index < this.tables.len():
             let table_ptr = this.tables.get(index) else:
@@ -525,7 +527,7 @@ extending Document:
         return null
 
 
-    public function get_array_table(name: str) -> ptr[ArrayTable]?:
+    public editable function get_array_table(name: str) -> ptr[ArrayTable]?:
         var index: ptr_uint = 0
         while index < this.array_tables.len():
             let table_ptr = this.array_tables.get(index) else:
@@ -546,7 +548,7 @@ extending Document:
         this.array_tables.release()
 
 
-    public function clone() -> Document:
+    public editable function clone() -> Document:
         var cloned_tables = vec.Vec[Table].create()
         var ti: ptr_uint = 0
         while ti < this.tables.len():
@@ -737,49 +739,49 @@ function parse_string(parser: ref[Parser]) -> Result[string.String, ParseError]:
     if not parser_consume_byte(parser, byte_quote):
         return Result[string.String, ParseError].failure(error= parse_error(parser, "expected string"))
 
-    # Moved into the success result on every exit path.
-    var result = string.String.create()  # lint: ignore(owning-release-leak)
+    # Moved into the success result_value on every exit path.
+    var result_value = string.String.create()  # lint: ignore(owning-release-leak)
     while true:
         match parser_peek_byte(parser):
             Option.none:
-                result.release()
+                result_value.release()
                 return Result[string.String, ParseError].failure(error= parse_error(parser, "unterminated string"))
             Option.some as payload:
                 let current = payload.value
                 if current == byte_quote:
                     parser_advance(parser)
-                    return Result[string.String, ParseError].success(value= result)
+                    return Result[string.String, ParseError].success(value= result_value)
                 if current == byte_newline or current == byte_carriage_return:
-                    result.release()
+                    result_value.release()
                     return Result[string.String, ParseError].failure(error= parse_error(parser, "unterminated string"))
                 if current != byte_backslash:
-                    result.push_byte(current)
+                    result_value.push_byte(current)
                     parser_advance(parser)
                     continue
 
         parser_advance(parser)
         match parser_advance(parser):
             Option.none:
-                result.release()
+                result_value.release()
                 return Result[string.String, ParseError].failure(error= parse_error(parser, "unterminated escape"))
             Option.some as payload:
                 let escaped = payload.value
                 if escaped == 98:
-                    result.push_byte(8)
+                    result_value.push_byte(8)
                 else if escaped == 102:
-                    result.push_byte(12)
+                    result_value.push_byte(12)
                 else if escaped == 110:
-                    result.push_byte(byte_newline)
+                    result_value.push_byte(byte_newline)
                 else if escaped == 114:
-                    result.push_byte(byte_carriage_return)
+                    result_value.push_byte(byte_carriage_return)
                 else if escaped == 116:
-                    result.push_byte(byte_tab)
+                    result_value.push_byte(byte_tab)
                 else if escaped == byte_quote:
-                    result.push_byte(byte_quote)
+                    result_value.push_byte(byte_quote)
                 else if escaped == byte_backslash:
-                    result.push_byte(byte_backslash)
+                    result_value.push_byte(byte_backslash)
                 else:
-                    result.release()
+                    result_value.release()
                     return Result[string.String, ParseError].failure(error= parse_error(
                         parser,
                         "unsupported string escape"
@@ -867,7 +869,7 @@ function parse_integer(parser: ref[Parser]) -> Result[long, ParseError]:
             if not ascii_digit(payload.value):
                 return Result[long, ParseError].failure(error= parse_error(parser, "expected integer"))
 
-    var result: long = 0
+    var result_value: long = 0
     while true:
         var advance = false
         match parser_peek_byte(parser):
@@ -877,7 +879,7 @@ function parse_integer(parser: ref[Parser]) -> Result[long, ParseError]:
                 if not ascii_digit(payload.value):
                     pass
                 else:
-                    result = result * 10 + long<-(payload.value - 48ub)
+                    result_value = result_value * 10 + long<-(payload.value - 48ub)
                     advance = true
 
         if not advance:
@@ -886,9 +888,9 @@ function parse_integer(parser: ref[Parser]) -> Result[long, ParseError]:
         parser_advance(parser)
 
     if negative:
-        result = -result
+        result_value = -result_value
 
-    return Result[long, ParseError].success(value= result)
+    return Result[long, ParseError].success(value= result_value)
 
 
 function parse_boolean(parser: ref[Parser]) -> Result[bool, ParseError]:
@@ -1221,9 +1223,9 @@ function parse_header(document: ref[Document], cursor: ref[Cursor], parser: ref[
             return Result[bool, ParseError].success(value= true)
 
 
-public function parse(text_value: str) -> Result[Document, ParseError]:
+public function parse(text_value: str) -> result.AffineResult[Document, ParseError]:
     var parser = Parser(text_value = text_value, index = 0, line = 1, column = 1)
-    # Moved into the success result; released on every failure return.
+    # Moved into the success result_value; released on every failure return.
     var document = Document.create()  # lint: ignore(owning-release-leak)
     var cursor = Cursor(kind = SectionKind.root, table_index = 0, array_table_index = 0, array_item_index = 0)
 
@@ -1231,7 +1233,7 @@ public function parse(text_value: str) -> Result[Document, ParseError]:
         parser_skip_layout(ref_of(parser))
 
         let next_byte = parser_peek_byte(ref_of(parser)) else:
-            return Result[Document, ParseError].success(value= document)
+            break
 
         var statement_result = Result[bool, ParseError].success(value= true)
         if next_byte == byte_left_bracket:
@@ -1241,16 +1243,16 @@ public function parse(text_value: str) -> Result[Document, ParseError]:
 
         match statement_result:
             Result.failure as payload:
-                document.release()
-                return Result[Document, ParseError].failure(error= payload.error)
+                return result.affine_failure[Document, ParseError](payload.error)
             Result.success:
                 let line_result = parser_finish_line(ref_of(parser))
                 match line_result:
                     Result.failure as payload:
-                        document.release()
-                        return Result[Document, ParseError].failure(error= payload.error)
+                        return result.affine_failure[Document, ParseError](payload.error)
                     Result.success:
                         pass
+
+    return result.affine_success[Document, ParseError](document)
 
 
 function append_quoted_string(output: ref[string.String], text_value: str) -> void:
@@ -1370,7 +1372,7 @@ function append_table_entries(output: ref[string.String], object_entries: Object
         index += 1
 
 
-public function render(document: Document) -> string.String:
+public function render(document: ref[Document]) -> string.String:
     var output = string.String.create()
 
     append_table_entries(ref_of(output), document.root)

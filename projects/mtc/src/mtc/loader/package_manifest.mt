@@ -47,26 +47,27 @@ function source_root_in_manifest(package_dir: str, manifest_path: str) -> Option
             var source_root = string.String.from_str(DEFAULT_SOURCE_ROOT)
             defer: source_root.release()
 
-            match toml.parse(text.as_str()):
-                Result.success as document:
-                    var di: ptr_uint = 0
-                    while di < document.value.tables.len():
-                        let entry = document.value.tables.get(di) else:
-                            break
-                        let table = unsafe: read(entry)
-                        if table.name.as_str().equal("package"):
-                            match table.entries.get_string("source_root"):
-                                Option.some as value:
-                                    if value.value.len > 0:
-                                        source_root.release()
-                                        source_root = string.String.from_str(value.value)
-                                Option.none:
-                                    pass
-                            break
-                        di += 1
-                Result.failure as failure:
-                    var parse_error = failure.error
-                    parse_error.message.release()
+            var parsed = toml.parse(text.as_str())
+            if parsed.is_failure():
+                var parse_error = parsed.take_error()
+                parse_error.message.release()
+            else:
+                var document = parsed.take_success()
+                var di: ptr_uint = 0
+                while di < document.tables.len():
+                    let entry = document.tables.get(di) else:
+                        break
+                    let table = unsafe: read(entry)
+                    if table.name.as_str().equal("package"):
+                        match table.entries.get_string("source_root"):
+                            Option.some as value:
+                                if value.value.len > 0:
+                                    source_root.release()
+                                    source_root = string.String.from_str(value.value)
+                            Option.none:
+                                pass
+                        break
+                    di += 1
 
             var joined = path_ops.join(package_dir, source_root.as_str())
             if fs.is_directory(joined.as_str()):
@@ -220,18 +221,16 @@ function parse_package_manifest(operand: str, root: str, manifest: str) -> Resul
             text_owner = payload.value
     defer: text_owner.release()
 
-    var document: toml.Document
-    match toml.parse(text_owner.as_str()):
-        Result.failure as parse_failure:
-            var parse_error = parse_failure.error
-            var message = string.String.from_str("invalid package.toml at ")
-            message.append(manifest)
-            message.append(": ")
-            message.append(parse_error.message.as_str())
-            parse_error.release()
-            return Result[Option[PackageBuild], string.String].failure(error = message)
-        Result.success as parsed:
-            document = parsed.value
+    var parsed = toml.parse(text_owner.as_str())
+    if parsed.is_failure():
+        var parse_error = parsed.take_error()
+        var message = string.String.from_str("invalid package.toml at ")
+        message.append(manifest)
+        message.append(": ")
+        message.append(parse_error.message.as_str())
+        parse_error.release()
+        return Result[Option[PackageBuild], string.String].failure(error = message)
+    var document = parsed.take_success()
 
     let package_table = find_toml_table(ref_of(document), "package")
     let build_table = find_toml_table(ref_of(document), "build")
