@@ -286,7 +286,7 @@ extending Vec[T]:
             let data_ptr = ptr[T]<-data
             let value = read(data_ptr + last_index)
             this.len = last_index
-            return Option[T].some(value = value)
+            return Option[T].some(value = move_value(value))
 
 
     public editable function remove(index: ptr_uint) -> Option[T]:
@@ -306,7 +306,7 @@ extending Vec[T]:
                 read(data_ptr + current) = read(data_ptr + next_index)
                 current = next_index
             this.len = last_index
-            return Option[T].some(value = removed)
+            return Option[T].some(value = move_value(removed))
 
 
     public editable function swap_remove(index: ptr_uint) -> Option[T]:
@@ -323,7 +323,7 @@ extending Vec[T]:
             if index != last_index:
                 read(data_ptr + index) = read(data_ptr + last_index)
             this.len = last_index
-            return Option[T].some(value = removed)
+            return Option[T].some(value = move_value(removed))
 
 
     public editable function swap(i: ptr_uint, j: ptr_uint) -> void:
@@ -340,7 +340,7 @@ extending Vec[T]:
             let data_ptr = ptr[T]<-data
             var temp = read(data_ptr + i)
             read(data_ptr + i) = read(data_ptr + j)
-            read(data_ptr + j) = temp
+            read(data_ptr + j) = move_value(temp)
 
 
 extending Iter[T]:

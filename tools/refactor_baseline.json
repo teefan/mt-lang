@@ -1622,7 +1622,7 @@
     ]
   },
   "sizes": {
-    "total_code": 150772,
+    "total_code": 150901,
     "functions_over_limit": 45,
     "files_over_limit": 14,
     "files": {
@@ -2149,8 +2149,8 @@
         "max_function": 87
       },
       "projects/mtc/src/mtc/lowering/lowering.mt": {
-        "lines": 12495,
-        "code": 9274,
+        "lines": 12566,
+        "code": 9340,
         "max_line": 157,
         "max_function": 162
       },
@@ -2527,8 +2527,8 @@
         "max_function": 50
       },
       "projects/mtc/src/mtc/main/test_cli.mt": {
-        "lines": 1633,
-        "code": 1359,
+        "lines": 1635,
+        "code": 1361,
         "max_line": 126,
         "max_function": 136
       },
@@ -2689,8 +2689,8 @@
         "max_function": 39
       },
       "projects/mtc/src/mtc/semantic/analyzer.mt": {
-        "lines": 11729,
-        "code": 9107,
+        "lines": 11751,
+        "code": 9126,
         "max_line": 184,
         "max_function": 144
       },
@@ -2737,10 +2737,10 @@
         "max_function": 59
       },
       "projects/mtc/src/mtc/semantic/member_calls.mt": {
-        "lines": 989,
-        "code": 811,
+        "lines": 1033,
+        "code": 853,
         "max_line": 135,
-        "max_function": 183
+        "max_function": 187
       },
       "projects/mtc/src/mtc/semantic/preassign.mt": {
         "lines": 235,
@@ -2819,6 +2819,6 @@
   "markers": [],
   "tests": {
     "projects": 23,
-    "test_mt": 138
+    "test_mt": 139
   }
 }

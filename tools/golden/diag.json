@@ -4257,7 +4257,7 @@
         ]
       },
       "std/binary_heap.mt": {
-        "digest": "866aa57090932a9d6c2ca369102b45f8fd8f9dca7821e45dcb7c732c1b0e26f8",
+        "digest": "bdeddf243f1f1792d8e448ec6419bf177ff9e0b5dae0f69c0e6cd4131a11b817",
         "rc": 0,
         "diags": []
       },
@@ -4985,7 +4985,7 @@
         "diags": []
       },
       "std/deque.mt": {
-        "digest": "2f151adcaefcd36a782eb1e44cda7a8d8912976a3e26f99778ed15157970ddf6",
+        "digest": "72a57e9fa2dc46895c29f3a620e07781956997d36e7f79998f51e008e7c66688",
         "rc": 0,
         "diags": []
       },
@@ -5196,7 +5196,7 @@
         "diags": []
       },
       "std/map.mt": {
-        "digest": "8459afd7ecdc256bb50dab740987e0fc38808e824e9bd1d28e670c477d4bccab",
+        "digest": "b91a2b4610345877c2a1cfc9998b62e571cdbcadaabefbd0b8b19f03c8bb6a51",
         "rc": 0,
         "diags": []
       },
@@ -5501,7 +5501,7 @@
         "diags": []
       },
       "std/option.mt": {
-        "digest": "b8154e3a38acf0430343fa6df1c626f1917caf9e149dfebe051e51aeddfccae2",
+        "digest": "a3335a1023a27e0098c45ad25718dbdc92b8e3538c9d1c02f1c408c18720862f",
         "rc": 1,
         "diags": [
           [
@@ -5560,7 +5560,7 @@
         "diags": []
       },
       "std/priority_queue.mt": {
-        "digest": "8054e4d678c63c49f8bcd59d4fda7214520e2cb2cd9ecb9de40f42f7ecdc9c12",
+        "digest": "02282dd5e084a810c8ef4657a7fb743a9c4395b37cd2d92aedf4bda1c8552f7c",
         "rc": 0,
         "diags": []
       },
@@ -5619,7 +5619,7 @@
         ]
       },
       "std/queue.mt": {
-        "digest": "9079fe3d4385a6987ff9324d501f9aa1459e6f7f679de7374b62f061d6542e29",
+        "digest": "d7234bf37583a0f044aaaa13fcd8c320e37536a74271759ec29c5d4d25f4b6f6",
         "rc": 0,
         "diags": []
       },
@@ -5669,7 +5669,7 @@
         "diags": []
       },
       "std/result.mt": {
-        "digest": "fa99f5d9dd715baad607d90001da24687d1744534ae24d17837578d9c544081b",
+        "digest": "18bc5d051cbbc8489ca4dc247a7a388f96395c6837bbabd50f4fbeda441650ea",
         "rc": 0,
         "diags": [
           [
@@ -5677,11 +5677,17 @@
             "unused import 'heap'",
             7,
             24
+          ],
+          [
+            "unused-import",
+            "unused import 'ownership'",
+            9,
+            25
           ]
         ]
       },
       "std/ring_buffer.mt": {
-        "digest": "8fa292d05bdf47c8b67280582b6ac7f2bed2c6561513d08d9cef68547e3dbe0b",
+        "digest": "3a5f7b1c3036670508382d0a345f2b4d89bce114d698684b7c8829c0df491efb",
         "rc": 0,
         "diags": [
           [
@@ -5753,7 +5759,7 @@
         "diags": []
       },
       "std/stack.mt": {
-        "digest": "9dc309328352c58bd941e63e840b14cdf7f51d490a681e16b45f1d3862ee4aa1",
+        "digest": "a57e495838502221bfe87b8ad57bf3d912ee00d0a1c7c5cef077884915488d7d",
         "rc": 0,
         "diags": []
       },
@@ -5983,7 +5989,7 @@
         "diags": []
       },
       "std/vec.mt": {
-        "digest": "0b5c49003bbc0711715be3124d5cd34c20d89a31eb1178263456bfc8f86def70",
+        "digest": "b015a8d19c5ab59987c02e042037bb7e1192cff197ea9ca051614f094f150bf8",
         "rc": 0,
         "diags": []
       },

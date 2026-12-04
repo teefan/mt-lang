@@ -52,11 +52,12 @@ extending Stack[T]:
 
 
     public editable function push(value: T) -> void:
-        this.values.push_back(value)
+        this.values.push_back(move_value(value))
 
 
     public editable function pop() -> Option[T]:
-        return this.values.pop_back()
+        let result = this.values.pop_back()
+        return move_value(result)
 
 
 extending Stack[T]:

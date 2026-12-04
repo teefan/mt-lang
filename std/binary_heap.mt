@@ -122,19 +122,15 @@ extending BinaryHeap[T]:
 
 
     public editable function push(value: T) -> void:
-        this.values.push(value)
+        this.values.push(move_value(value))
         BinaryHeap[T].sift_up(this, this.values.len() - 1)
 
 
     public editable function pop() -> Option[T]:
-        let removed = this.values.swap_remove(0)
-        match removed:
-            Option.none:
-                return Option[T].none
-            Option.some as payload:
-                if not this.values.is_empty():
-                    BinaryHeap[T].sift_down(this, 0)
-                return Option[T].some(value = payload.value)
+        var removed = this.values.swap_remove(0)
+        if removed.is_some() and not this.values.is_empty():
+            BinaryHeap[T].sift_down(this, 0)
+        return move_value(removed)
 
 
 extending Iter[T]:

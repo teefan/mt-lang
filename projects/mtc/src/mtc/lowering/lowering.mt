@@ -1461,14 +1461,23 @@ function own_pointee_type(ty: types.Type) -> types.Type:
 ## The RAII destructor hook for a pointee: `drop()` wins over the legacy
 ## manual `release()` hook.  Only a synchronous, no-argument instance method
 ## qualifies.
-## True when `ty` names a local struct marked `@[affine]`.
+## True when `ty` is affine: a marked struct, or a generic container whose
+## payload is affine. Mirrors the analyzer's conditional-affine rules.
 public function is_affine_type(ctx: ref[LoweringContext], ty: types.Type) -> bool:
     match ty:
         types.Type.ty_named as named:
             let bp = unsafe: read(named.payload)
+            if bp.module_name.len > 0 and not bp.module_name.equal(ctx.module_name):
+                let modules = ctx.analysis.imported_modules else:
+                    return false
+                let binding_ptr = unsafe: read(modules).get(bp.module_name)
+                if binding_ptr != null:
+                    return unsafe: read(binding_ptr).affine_types.contains(bp.name)
             return ctx.analysis.affine_types.contains(bp.name)
         types.Type.ty_imported as imported:
             let bp = unsafe: read(imported.payload)
+            if is_affine_container_name(bp.name):
+                return affine_container_is_affine(ctx, bp.name, bp.args)
             if bp.module_name.equal(ctx.module_name):
                 return ctx.analysis.affine_types.contains(bp.name)
             let modules = ctx.analysis.imported_modules else:
@@ -1477,10 +1486,64 @@ public function is_affine_type(ctx: ref[LoweringContext], ty: types.Type) -> boo
             if binding_ptr == null:
                 return false
             return unsafe: read(binding_ptr).affine_types.contains(bp.name)
+        types.Type.ty_generic as generic:
+            let bp = unsafe: read(generic.payload)
+            if is_affine_container_name(bp.name):
+                return affine_container_is_affine(ctx, bp.name, bp.args)
+            return false
         _:
             return false
 
 
+function is_affine_container_name(name: str) -> bool:
+    return name.equal("Option") or name.equal("Vec") or name.equal("Deque") or
+        name.equal("RingBuffer") or name.equal("Queue") or name.equal("Stack") or
+        name.equal("BinaryHeap") or name.equal("PriorityQueue") or name.equal("Map")
+
+
+function affine_container_is_affine(ctx: ref[LoweringContext], name: str, args: span[types.Type]) -> bool:
+    if args.len == 0:
+        return false
+    if name.equal("Map"):
+        if args.len != 2:
+            return false
+        return not type_contains_affine_value(ctx, unsafe: read(args.data + 0)) and
+            is_affine_type(ctx, unsafe: read(args.data + 1))
+    if args.len != 1:
+        return false
+    return is_affine_type(ctx, unsafe: read(args.data + 0))
+
+
+function type_contains_affine_value(ctx: ref[LoweringContext], ty: types.Type) -> bool:
+    if is_affine_type(ctx, ty):
+        return true
+    match ty:
+        types.Type.ty_imported as imported:
+            let bp = unsafe: read(imported.payload)
+            var i: ptr_uint = 0
+            while i < bp.args.len:
+                if type_contains_affine_value(ctx, unsafe: read(bp.args.data + i)):
+                    return true
+                i += 1
+        types.Type.ty_generic as generic:
+            let bp = unsafe: read(generic.payload)
+            var i: ptr_uint = 0
+            while i < bp.args.len:
+                if type_contains_affine_value(ctx, unsafe: read(bp.args.data + i)):
+                    return true
+                i += 1
+        types.Type.ty_nullable as nullable:
+            return type_contains_affine_value(ctx, unsafe: read(nullable.base))
+        types.Type.ty_tuple as tuple:
+            let bp = unsafe: read(tuple.payload)
+            var i: ptr_uint = 0
+            while i < bp.elements.len:
+                if type_contains_affine_value(ctx, unsafe: read(bp.elements.data + i)):
+                    return true
+                i += 1
+        _:
+            pass
+    return false
 
 ## Scope cleanup for an affine value binding: drop the value unless the hidden
 ## moved flag says ownership was transferred.
@@ -1499,24 +1562,32 @@ public function affine_cleanup_stmts(
         pointer = Option[bool].some(value = false)
     ))
     var body = vec.Vec[ir.Stmt].create()
-    match resolve_method_info(ctx, ty, "drop"):
-        Option.some as mi:
-            if mi.value.method_kind != ast.MethodKind.mk_static and not mi.value.is_async and mi.value.params.len == 0:
-                match build_receiver_arg(ctx, recv, mi.value.method_kind, false):
-                    Option.some as receiver_arg:
-                        body.push(ir.Stmt.stmt_expression(
-                            expression = alloc_expr(ir.Expr.expr_call(
-                                callee = mi.value.c_name,
-                                arguments = single_expr_span(receiver_arg.value),
-                                ty = ctx.void_ty
-                            )),
-                            line = 0,
-                            source_path = ""
-                        ))
-                    Option.none:
-                        pass
+    match generic_drop_call(ctx, recv, ty, false):
+        Option.some as generic_drop:
+            body.push(ir.Stmt.stmt_expression(
+                expression = generic_drop.value,
+                line = 0,
+                source_path = ""
+            ))
         Option.none:
-            pass
+            match resolve_method_info(ctx, ty, "drop"):
+                Option.some as mi:
+                    if mi.value.method_kind != ast.MethodKind.mk_static and not mi.value.is_async and mi.value.params.len == 0:
+                        match build_receiver_arg(ctx, recv, mi.value.method_kind, false):
+                            Option.some as receiver_arg:
+                                body.push(ir.Stmt.stmt_expression(
+                                    expression = alloc_expr(ir.Expr.expr_call(
+                                        callee = mi.value.c_name,
+                                        arguments = single_expr_span(receiver_arg.value),
+                                        ty = ctx.void_ty
+                                    )),
+                                    line = 0,
+                                    source_path = ""
+                                ))
+                            Option.none:
+                                pass
+                Option.none:
+                    pass
     if body.len == 0:
         return cleanup
     let flag_ref = alloc_expr(ir.Expr.expr_name(

@@ -290,7 +290,7 @@ extending Deque[T]:
                 this.len = 0
             else:
                 this.len -= 1
-            return Option[T].some(value = value)
+            return Option[T].some(value = move_value(value))
 
 
     public editable function pop_front() -> Option[T]:
@@ -309,7 +309,7 @@ extending Deque[T]:
             else:
                 this.len -= 1
                 this.head = Deque[T].next_index(this.head, this.capacity)
-            return Option[T].some(value = value)
+            return Option[T].some(value = move_value(value))
 
 
     public editable function remove(index: ptr_uint) -> Option[T]:
@@ -347,7 +347,7 @@ extending Deque[T]:
                     current += 1
 
             this.len -= 1
-            return Option[T].some(value = removed)
+            return Option[T].some(value = move_value(removed))
 
 
     public editable function rotate_left(amount: ptr_uint) -> void:

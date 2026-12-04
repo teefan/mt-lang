@@ -182,6 +182,10 @@ public function check_member_call(
         if not is_safe_affine_heap_method(method_name):
             analyzer.report(ctx, line, column, "affine heap values are move-only; use push/pop/peek")
             return types.Type.ty_error
+    if analyzer.is_affine_map_type(ctx, member_recv):
+        if not is_safe_affine_map_method(method_name):
+            analyzer.report(ctx, line, column, "affine Map values are move-only; use get/set/remove")
+            return types.Type.ty_error
     if analyzer.is_affine_ring_buffer_type(ctx, member_recv):
         if not is_safe_affine_ring_buffer_method(method_name):
             analyzer.report(ctx, line, column, "affine RingBuffer values are move-only; use get/pop/take")
@@ -262,7 +266,23 @@ function mark_variant_arm_moves(
 ## Resolve and check a method call against a known receiver type (local or
 ## imported): argument-check the signature and flow its return type, or fall back
 ## to a member-existence check when no signature is known.
-public function is_safe_affine_heap_method(name: str) -> bool:
+public function is_safe_affine_map_method(name: str) -> bool:
+    if name == "len" or name == "capacity" or name == "is_empty":
+        return true
+    if name == "get" or name == "get_key" or name == "contains":
+        return true
+    if name == "set" or name == "set_owned" or name == "remove":
+        return true
+    if name == "get_or_insert_owned":
+        return true
+    if name == "clear_owned" or name == "release_owned" or name == "drop":
+        return true
+    if name == "reserve" or name == "create" or name == "with_capacity":
+        return true
+    return false
+
+
+function is_safe_affine_heap_method(name: str) -> bool:
     if name == "len" or name == "capacity" or name == "is_empty" or name == "peek":
         return true
     if name == "clear" or name == "release" or name == "drop":
@@ -369,6 +389,30 @@ function check_typed_method_call(
     if analyzer.is_affine_vec_type(ctx, receiver_type):
         if not is_safe_affine_vec_method(method_name):
             analyzer.report(ctx, line, column, "affine Vec values are move-only; use get/pop/remove/take")
+            return types.Type.ty_error
+    if analyzer.is_affine_deque_type(ctx, receiver_type):
+        if not is_safe_affine_deque_method(method_name):
+            analyzer.report(ctx, line, column, "affine Deque values are move-only; use get/pop/remove/take")
+            return types.Type.ty_error
+    if analyzer.is_affine_ring_buffer_type(ctx, receiver_type):
+        if not is_safe_affine_ring_buffer_method(method_name):
+            analyzer.report(ctx, line, column, "affine RingBuffer values are move-only; use get/pop/take")
+            return types.Type.ty_error
+    if analyzer.is_affine_queue_type(ctx, receiver_type):
+        if not is_safe_affine_queue_method(method_name):
+            analyzer.report(ctx, line, column, "affine Queue values are move-only; use dequeue/peek")
+            return types.Type.ty_error
+    if analyzer.is_affine_stack_type(ctx, receiver_type):
+        if not is_safe_affine_stack_method(method_name):
+            analyzer.report(ctx, line, column, "affine Stack values are move-only; use pop/peek")
+            return types.Type.ty_error
+    if analyzer.is_affine_binary_heap_type(ctx, receiver_type) or analyzer.is_affine_priority_queue_type(ctx, receiver_type):
+        if not is_safe_affine_heap_method(method_name):
+            analyzer.report(ctx, line, column, "affine heap values are move-only; use push/pop/peek")
+            return types.Type.ty_error
+    if analyzer.is_affine_map_type(ctx, receiver_type):
+        if not is_safe_affine_map_method(method_name):
+            analyzer.report(ctx, line, column, "affine Map values are move-only; use get/set/remove")
             return types.Type.ty_error
     if types.is_simd_type(receiver_type):
         if method_name == "with":

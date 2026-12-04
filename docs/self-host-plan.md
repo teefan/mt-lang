@@ -8499,3 +8499,9 @@ Queue/Stack support affine elements. `test/mt` 137/0 (465 tests).
 
 BinaryHeap/PriorityQueue support affine elements. `test/mt` 137/0
 (467 tests).
+
+### Session 361 — affine Map and generic cleanup
+
+Map[copyable K, Affine V] is supported; generic affine cleanup and return
+moves are fixed. `test/mt` 139/0 (469 tests). Parse-error test files now fail discovery
+instead of being skipped silently.

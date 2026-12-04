@@ -40,7 +40,7 @@ extending Option[T]:
             Option.some as payload:
                 let value = payload.value
                 this = Option[T].none
-                return value
+                return move_value(value)
             Option.none:
                 fatal(c"called Option.take on a none value")
 

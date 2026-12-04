@@ -469,6 +469,7 @@ enum TestFileKind: ubyte
     test = 1
     compile_fail = 2
     lex_error = 3
+    parse_error = 4
 
 
 ## Test-limit flags extracted before the build-option pass.
@@ -877,7 +878,7 @@ function run_test_directory(directory: str, options: TestRunOptions) -> int:
                                     var source = content.value
                                     let kind = classify_test_file(entry_name, source.as_str(), options.name_filter)
                                     source.release()
-                                    if kind == TestFileKind.lex_error:
+                                    if kind == TestFileKind.lex_error or kind == TestFileKind.parse_error:
                                         return 1
                                     if kind != TestFileKind.none:
                                         discovered.push(index)
@@ -982,7 +983,8 @@ function classify_test_file(path: str, source: str, name_filter: Option[str]) ->
     defer: diags.release()
     let file = parser.parse_source(source, ref_of(diags))
     if diags.len() > 0:
-        return TestFileKind.none
+        main.print_parse_diagnostics(path, source, diags.as_span())
+        return TestFileKind.parse_error
 
     var di: ptr_uint = 0
     while di < file.declarations.len:

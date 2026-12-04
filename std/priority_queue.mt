@@ -48,7 +48,7 @@ extending PriorityQueue[T]:
 
 
     public editable function enqueue(value: T) -> void:
-        this.values.push(value)
+        this.values.push(move_value(value))
 
 
     public editable function dequeue() -> Option[T]:

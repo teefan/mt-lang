@@ -101,7 +101,7 @@ extending RingBuffer[T]:
             let value = read(data_ptr + this.head)
             this.head = RingBuffer[T].physical_index(this.head, this.capacity, 1)
             this.len -= 1
-            return Option[T].some(value = value)
+            return Option[T].some(value = move_value(value))
 
 
     public editable function clear() -> void:

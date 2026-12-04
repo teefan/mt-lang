@@ -6147,7 +6147,7 @@ function infer_expr_inner(ctx: ref[Context], scope: ref[sscope.Scope], ep: ptr[a
                 return target
             ast.Expr.expr_member_access as ma:
                 let member_ty = member_calls.resolve_member_access(ctx, scope, ma.receiver, ma.member_name, false, ma.line, ma.column)
-                if is_affine_type(ctx, member_ty):
+                if is_affine_type(ctx, member_ty) and ctx.affine_borrow_depth == 0:
                     report(ctx, ma.line, ma.column, "affine fields cannot be read as values yet")
                     return types.Type.ty_error
                 return member_ty
@@ -6553,6 +6553,26 @@ public function is_affine_option_type(ctx: ref[Context], ty: types.Type) -> bool
     return false
 
 
+## True for `Map[K, V]` when V is affine and K is copyable (not affine).
+public function is_affine_map_type(ctx: ref[Context], ty: types.Type) -> bool:
+    match ty:
+        types.Type.ty_generic as generic:
+            let bp = unsafe: read(generic.payload)
+            if bp.name.equal("Map") and bp.args.len == 2:
+                let key_ty = unsafe: read(bp.args.data + 0)
+                let value_ty = unsafe: read(bp.args.data + 1)
+                return not type_contains_affine(ctx, key_ty, 0) and is_affine_type(ctx, value_ty)
+        types.Type.ty_imported as imported:
+            let bp = unsafe: read(imported.payload)
+            if bp.name.equal("Map") and bp.args.len == 2:
+                let key_ty = unsafe: read(bp.args.data + 0)
+                let value_ty = unsafe: read(bp.args.data + 1)
+                return not type_contains_affine(ctx, key_ty, 0) and is_affine_type(ctx, value_ty)
+        _:
+            pass
+    return false
+
+
 ## True for `BinaryHeap[T]` when `T` is affine.
 public function is_affine_binary_heap_type(ctx: ref[Context], ty: types.Type) -> bool:
     match ty:
@@ -6670,7 +6690,8 @@ public function is_affine_type(ctx: ref[Context], ty: types.Type) -> bool:
     if is_affine_option_type(ctx, ty) or is_affine_vec_type(ctx, ty) or
         is_affine_deque_type(ctx, ty) or is_affine_ring_buffer_type(ctx, ty) or
         is_affine_queue_type(ctx, ty) or is_affine_stack_type(ctx, ty) or
-        is_affine_binary_heap_type(ctx, ty) or is_affine_priority_queue_type(ctx, ty):
+        is_affine_binary_heap_type(ctx, ty) or is_affine_priority_queue_type(ctx, ty) or
+        is_affine_map_type(ctx, ty):
         return true
     match ty:
         types.Type.ty_named as named:
@@ -11123,6 +11144,7 @@ function try_builtin_call(
                 ast.Expr.expr_identifier as id:
                     let key = strings.join_three(ctx.current_function_key, ":", id.name)
                     ctx.own_transfer_names.set(key, true)
+                    ctx.affine_move_exprs.set(unsafe: reinterpret[ptr_uint](arg.arg_value), true)
                 _:
                     pass
         return Option[types.Type].some(value = value_ty)

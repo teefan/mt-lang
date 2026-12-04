@@ -1,6 +1,6 @@
 # expect-error: affine values cannot be stored in containers yet
 
-import std.map as map
+import std.set as set
 
 @[affine]
 struct Inner:
@@ -13,5 +13,5 @@ extending Inner:
 
 
 function bad() -> void:
-    let values = map.Map[int, Inner].create()
+    let values = set.Set[Inner].create()
     values.release()

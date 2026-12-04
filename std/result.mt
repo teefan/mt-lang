@@ -140,7 +140,8 @@ extending AffineResult[T, E]:
 
 
     public editable function drop() -> void:
-        ownership.drop_fields(this)
+        this.value.drop()
+        this.error.drop()
 
 
 public function affine_success[T, E](consuming value: T) -> AffineResult[T, E]:

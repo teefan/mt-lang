@@ -52,11 +52,12 @@ extending Queue[T]:
 
 
     public editable function enqueue(value: T) -> void:
-        this.values.push_back(value)
+        this.values.push_back(move_value(value))
 
 
     public editable function dequeue() -> Option[T]:
-        return this.values.pop_front()
+        let result = this.values.pop_front()
+        return move_value(result)
 
 
 extending Queue[T]:

@@ -248,7 +248,7 @@ extending Map[K, V]:
     ## Like `set`, but the map owns the incoming key: on a duplicate, drop it.
     ## Plain `set` leaves the key to the caller when it replaces an existing entry.
     public editable function set_owned(key: K, value: V) -> Option[V]:
-        let result = this.set(key, value)
+        let result = this.set(key, move_value(value))
         match result:
             Option.some:
                 var owned_key = key
@@ -265,8 +265,8 @@ extending Map[K, V]:
             unsafe:
                 let node_ptr = ptr[Node[K, V]]<-existing
                 let previous = read(node_ptr).value
-                read(node_ptr).value = value
-                return Option[V].some(value = previous)
+                read(node_ptr).value = move_value(value)
+                return Option[V].some(value = move_value(previous))
 
         if this.len == this.capacity:
             this.reserve(this.len + 1)
@@ -282,7 +282,7 @@ extending Map[K, V]:
             read(node_ptr) = Node[K, V](
                 hash = key_hash,
                 key = key,
-                value = value,
+                value = move_value(value),
                 next = read(bucket_ptr + index)
             )
             read(bucket_ptr + index) = node
@@ -375,7 +375,8 @@ extending Map[K, V]:
                 var entry = payload.value
                 var owned_key = entry.key
                 drop_element(ptr_of(owned_key))
-                return Option[V].some(value = entry.value)
+                let value = entry.value
+                return Option[V].some(value = move_value(value))
 
 
 extending Keys[K, V]:

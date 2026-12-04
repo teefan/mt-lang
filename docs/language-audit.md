@@ -1288,7 +1288,8 @@ through the receiver. Covers Option[own[Affine]] move-out without double drop.
 Option[Affine] is affine: construction, returns, auto-drop, is_some/is_none,
 and take are supported. match, else guards, and copying accessors are
 rejected. Result[Affine, E] remains rejected. `test/mt` 133/0 (453 tests),
-conformance 27/27.
+conformance 27/27. The test runner now reports parse-error files instead of
+silently skipping them.
 
 ### Session 352 — affine Option fields and parameters
 
@@ -1344,3 +1345,12 @@ self-host 23/0, conformance 27/27.
 BinaryHeap[Affine]/PriorityQueue[Affine] auto-release and support
 push/pop or enqueue/dequeue with peek borrows. `test/mt` 137/0 (467 tests),
 self-host 23/0, conformance 27/27.
+
+### Session 361 — direct affine Map and generic cleanup
+
+Map[copyable K, Affine V] supports set/remove and borrowed get; copying
+accessors and iterators are rejected. Fixed generic affine cleanup: lowering
+now recognizes conditional container affinity, generic drops use
+monomorphized methods, move_value marks affine returns, and Vec.swap marks
+its temporary moved. `test/mt` 139/0 (469 tests), self-host 23/0,
+conformance 27/27.

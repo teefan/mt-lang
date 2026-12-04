@@ -1,9 +1,14 @@
+import std.binary_heap as bh
 import std.box as box
 import std.deque as deque
+import std.map as map
 import std.mem.heap as heap
 import std.ownership as ownership
+import std.priority_queue as pq
+import std.queue as queue
 import std.result as result
 import std.ring_buffer as ring
+import std.stack as stack
 import std.vec as vec
 
 # In-language tests for opt-in affine value locals.
@@ -195,9 +200,9 @@ function test_affine_option_direct_take() -> void:
         let seed = make_affine(21)
         var opt = Option[AffineValue].some(value = seed)
         expect(opt.is_some())
-        let out = opt.take()
+        let taken = opt.take()
         unsafe:
-            read(ptr_of(out)).value = 22
+            read(ptr_of(taken)).value = 22
     expect_eq(affine_drop_count, 1)
 
 
@@ -219,9 +224,9 @@ function test_affine_option_return_take() -> void:
     affine_drop_count = 0
     if affine_drop_count == 0:
         var opt = make_affine_option(24)
-        let out = opt.take()
+        let taken = opt.take()
         unsafe:
-            read(ptr_of(out)).value = 25
+            read(ptr_of(taken)).value = 25
     expect_eq(affine_drop_count, 1)
 
 
@@ -344,7 +349,7 @@ function test_affine_ring_buffer_overwrite_drops_old() -> void:
 function test_affine_queue_direct() -> void:
     affine_drop_count = 0
     if affine_drop_count == 0:
-        var values = Queue[AffineValue].create()
+        var values = queue.Queue[AffineValue].create()
         values.enqueue(make_affine(70))
         values.enqueue(make_affine(71))
         var front = values.dequeue()
@@ -358,7 +363,7 @@ function test_affine_queue_direct() -> void:
 function test_affine_stack_direct() -> void:
     affine_drop_count = 0
     if affine_drop_count == 0:
-        var values = Stack[AffineValue].create()
+        var values = stack.Stack[AffineValue].create()
         values.push(make_affine(73))
         values.push(make_affine(74))
         var top = values.pop()
@@ -372,7 +377,7 @@ function test_affine_stack_direct() -> void:
 function test_affine_binary_heap_direct() -> void:
     affine_drop_count = 0
     if affine_drop_count == 0:
-        var values = BinaryHeap[AffineValue].create()
+        var values = bh.BinaryHeap[AffineValue].create()
         values.push(make_affine(80))
         values.push(make_affine(81))
         var top = values.pop()
@@ -386,7 +391,7 @@ function test_affine_binary_heap_direct() -> void:
 function test_affine_priority_queue_direct() -> void:
     affine_drop_count = 0
     if affine_drop_count == 0:
-        var values = PriorityQueue[AffineValue].create()
+        var values = pq.PriorityQueue[AffineValue].create()
         values.enqueue(make_affine(83))
         values.enqueue(make_affine(84))
         var first = values.dequeue()
@@ -394,3 +399,27 @@ function test_affine_priority_queue_direct() -> void:
         unsafe:
             read(ptr_of(value)).value = 85
     expect_eq(affine_drop_count, 2)
+
+
+@[test]
+function test_affine_map_set_remove() -> void:
+    affine_drop_count = 0
+    if affine_drop_count == 0:
+        var values = map.Map[int, AffineValue].create()
+        values.set(1, make_affine(90))
+        var removed = values.remove(1)
+        expect(removed.is_some())
+        let value = removed.take()
+        unsafe:
+            read(ptr_of(value)).value = 91
+    expect_eq(affine_drop_count, 1)
+
+
+@[test]
+function test_affine_map_auto_release() -> void:
+    affine_drop_count = 0
+    if affine_drop_count == 0:
+        var values = map.Map[int, AffineValue].create()
+        values.set(2, make_affine(92))
+        expect_eq(int<-(values.len()), 1)
+    expect_eq(affine_drop_count, 1)
