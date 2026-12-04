@@ -1462,3 +1462,8 @@ conformance 27/27.
 Match is affine; cli.parse returns AffineResult[Match, Error]. CLI tests
 and mtop use take_success and borrowed helpers. `test/mt` 145/0 (491 tests),
 self-host 23/0, conformance 27/27.
+
+### Session 378 — release 0.23.0
+
+Released 0.23.0 (`3,861,559 B`, sha256 `9bd7d5da…`); seed `a88709d6…`;
+release smoke and full gates green.
