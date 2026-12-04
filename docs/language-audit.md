@@ -1402,3 +1402,8 @@ self-host 23/0, conformance 27/27.
 Blackboard[Affine] supports set_owned/take/get_ref and owned clear/release;
 overwrites and removals drop replaced values. `test/mt` 148/0 (485 tests),
 self-host 23/0, conformance 27/27.
+
+### Session 369 — release 0.22.0
+
+Released 0.22.0 (`3,857,786 B`, sha256 `e124fe42…`); seed
+`294b6730…`; release smoke and full gates green.
