@@ -8029,3 +8029,16 @@ Measured on the rebuilt stage2 compiler:
 The gate now distinguishes invalid memory errors from leaks and rejects any
 regression above the budget, instead of masking a failed valgrind run as
 "skipped".
+
+### Session 269 — expression-form variant struct patterns
+
+The expanded conformance suite exposed a lowering gap: struct-destructure
+variant arms (`Entity.player(hp > 0, position)`) worked in statement `match`
+but the expression form emitted duplicate `switch` cases and unbound fields.
+Expression matches with call patterns now use the statement path's
+tag-check/goto arm chain, preserving guards, repeated arm names, field
+bindings and payload aliases while assigning each arm value to the result.
+
+Verification: conformance **44/44** (including the restored expression-form
+case), `test/mt` **126/0**, strict census **0**, bootstrap fixed point; the
+structural baseline was refreshed for the reviewed new helper.

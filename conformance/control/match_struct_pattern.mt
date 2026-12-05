@@ -5,13 +5,10 @@ variant Entity:
     enemy
 
 function position_of(e: Entity) -> int:
-    match e:
-        Entity.player(hp > 0, position):
-            return position
-        Entity.player:
-            return 0
-        Entity.enemy:
-            return -1
+    return match e:
+        Entity.player(hp > 0, position): position
+        Entity.player: 0
+        Entity.enemy: -1
 
 function main() -> int:
     if position_of(Entity.player(hp = 5, position = 3)) != 3:

@@ -854,6 +854,9 @@ function lower_variant_match_expr(
     arms: span[ast.MatchExprArm],
     result_ref: ptr[ir.Expr]
 ) -> void:
+    if arms_expr_have_call_pattern(arms):
+        lower_variant_match_expr_goto(ctx, output, scrutinee_expr, variant_name, scrutinee_ty, arms, result_ref)
+        return
     let info_ptr = ctx.variants.get(variant_registry_key(ctx, variant_name, scrutinee_ty)) else:
         lowering.fail_lowering_cstr(ctx, c"lowering: variant match expr on unknown variant")
         return
@@ -932,6 +935,199 @@ function lower_variant_match_expr(
         i += 1
 
     output.push(ir.Stmt.stmt_switch(expression = kind_expr, cases = cases.as_span(), exhaustive = true))
+
+
+## True when any expression arm uses a struct-destructure pattern.
+function arms_expr_have_call_pattern(arms: span[ast.MatchExprArm]) -> bool:
+    var i: ptr_uint = 0
+    while i < arms.len:
+        var arm: ast.MatchExprArm
+        unsafe:
+            arm = read(arms.data + i)
+        let pattern = arm.pattern
+        if pattern != null:
+            unsafe:
+                match read(pattern):
+                    ast.Expr.expr_call:
+                        return true
+                    _:
+                        pass
+        i += 1
+    return false
+
+
+## Lower a variant match expression whose arms contain struct-destructure
+## patterns.  The switch form cannot represent guards or repeated arm names, so
+## this uses the same tag-check / goto arm chain as the statement form and
+## assigns each arm's value to `result_ref`.
+function lower_variant_match_expr_goto(
+    ctx: ref[lowering.LoweringContext],
+    output: ref[vec.Vec[ir.Stmt]],
+    scrutinee_expr: ptr[ir.Expr],
+    variant_name: str,
+    scrutinee_ty: types.Type,
+    arms: span[ast.MatchExprArm],
+    result_ref: ptr[ir.Expr]
+) -> void:
+    let info_ptr = ctx.variants.get(variant_registry_key(ctx, variant_name, scrutinee_ty)) else:
+        lowering.fail_lowering_cstr(ctx, c"lowering: variant match expr on unknown variant")
+        return
+    let info = unsafe: read(info_ptr)
+    let outer_c = lowering.variant_base_c_name(scrutinee_ty, ctx.module_name)
+    let int_ty = types.primitive("int")
+    let bool_ty = ctx.bool_ty
+
+    var scrut_base = scrutinee_expr
+    if not ir_expr_is_name(scrut_base):
+        let temp = lowering.fresh_c_temp_name(ctx, "match_value")
+        let scrut_ty = lowering.ir_expr_type(scrut_base)
+        output.push(ir.Stmt.stmt_local(
+            name = temp,
+            linkage_name = temp,
+            ty = scrut_ty,
+            value = scrut_base,
+            line = 0,
+            source_path = ""
+        ))
+        scrut_base = lowering.alloc_expr(ir.Expr.expr_name(
+            name = temp,
+            ty = scrut_ty,
+            pointer = Option[bool].some(value = false)
+        ))
+
+    ctx.counters.match_label += 1
+    let m = ctx.counters.match_label
+    let end_label = match_label_name(m, "end")
+    let next_label = match_label_name(m, "arm_next")
+
+    var arm_index: ptr_uint = 0
+    while arm_index < arms.len:
+        var arm: ast.MatchExprArm
+        unsafe:
+            arm = read(arms.data + arm_index)
+        if arm_index > 0:
+            output.push(ir.Stmt.stmt_label(name = match_arm_label(m, arm_index)))
+
+        let pattern = arm.pattern
+        if pattern == null:
+            var blk = vec.Vec[ir.Stmt].create()
+            let value = lowering.lower_expr(ctx, arm.value)
+            blk.push(ir.Stmt.stmt_assignment(target = result_ref, operator = "=", value = value))
+            blk.push(ir.Stmt.stmt_goto(label = end_label))
+            output.push(ir.Stmt.stmt_block(body = blk.as_span()))
+        else:
+            let arm_name = variant_match_arm_name_from_pattern(pattern) else:
+                lowering.fail_lowering_cstr(ctx, c"lowering: unsupported variant match expression pattern")
+                return
+            let goto_label = if arm_index < arms.len - 1: match_arm_label(m, arm_index + 1) else: next_label
+
+            let kind_expr = lowering.alloc_expr(ir.Expr.expr_member(
+                receiver = scrut_base,
+                member = "kind",
+                ty = int_ty
+            ))
+            let tag_value = lowering.alloc_expr(ir.Expr.expr_name(
+                name = variant_kind_const_name(outer_c, arm_name),
+                ty = int_ty,
+                pointer = Option[bool].some(value = false)
+            ))
+            let tag_check = lowering.alloc_expr(ir.Expr.expr_binary(
+                operator = "!=",
+                left = kind_expr,
+                right = tag_value,
+                ty = bool_ty
+            ))
+            var mismatch = vec.Vec[ir.Stmt].create()
+            mismatch.push(ir.Stmt.stmt_goto(label = goto_label))
+            output.push(ir.Stmt.stmt_if(
+                condition = tag_check,
+                then_body = mismatch.as_span(),
+                else_body = Option[span[ir.Stmt]].some(value = span[ir.Stmt]())
+            ))
+
+            var blk = vec.Vec[ir.Stmt].create()
+            lowering.push_defer_scope(ctx)
+            let payload_ty = variant_arm_payload_binding(variant_name, info.module_name, outer_c, arm_name)
+            register_arm_payload_fields(ctx, variant_arm_type_name(outer_c, arm_name), info, arm_name, scrutinee_ty)
+            let transfer_own = lowering.imports_module(ctx, "std.mem.heap")
+            match lowering.variant_arm_info(info, arm_name):
+                Option.some as ai:
+                    if ai.value.field_names.len > 0:
+                        let payload_c = lowering.fresh_c_temp_name(ctx, "match_payload")
+                        let data_member = lowering.alloc_expr(ir.Expr.expr_member(
+                            receiver = scrut_base,
+                            member = "data",
+                            ty = types.Type.ty_nil
+                        ))
+                        let arm_data = lowering.alloc_expr(ir.Expr.expr_member(
+                            receiver = data_member,
+                            member = arm_name,
+                            ty = payload_ty
+                        ))
+                        blk.push(ir.Stmt.stmt_local(
+                            name = payload_c,
+                            linkage_name = payload_c,
+                            ty = payload_ty,
+                            value = arm_data,
+                            line = 0,
+                            source_path = ""
+                        ))
+                        ctx.locals.push(lowering.LocalBinding(
+                            name = payload_c,
+                            c_name = payload_c,
+                            ty = payload_ty,
+                            pointer = Option[bool].some(value = false)
+                        ))
+                        lower_variant_field_bindings(
+                            ctx,
+                            ref_of(blk),
+                            pattern,
+                            ai.value,
+                            payload_c,
+                            payload_c,
+                            payload_ty,
+                            goto_label,
+                            scrut_base,
+                            arm_name,
+                            transfer_own
+                        )
+                        match arm.binding_name:
+                            Option.some as bn:
+                                let bc = utils.c_local_name(bn.value)
+                                let payload_ref = lowering.alloc_expr(ir.Expr.expr_name(
+                                    name = payload_c,
+                                    ty = payload_ty,
+                                    pointer = Option[bool].some(value = false)
+                                ))
+                                blk.push(ir.Stmt.stmt_local(
+                                    name = bn.value,
+                                    linkage_name = bc,
+                                    ty = payload_ty,
+                                    value = payload_ref,
+                                    line = 0,
+                                    source_path = ""
+                                ))
+                                ctx.locals.push(lowering.LocalBinding(
+                                    name = bn.value,
+                                    c_name = bc,
+                                    ty = payload_ty,
+                                    pointer = Option[bool].some(value = false)
+                                ))
+                            Option.none:
+                                pass
+                Option.none:
+                    pass
+
+            let value = lowering.lower_expr(ctx, arm.value)
+            blk.push(ir.Stmt.stmt_assignment(target = result_ref, operator = "=", value = value))
+            lowering.flush_top_defers(ctx, ref_of(blk))
+            lowering.pop_defer_scope(ctx)
+            blk.push(ir.Stmt.stmt_goto(label = end_label))
+            output.push(ir.Stmt.stmt_block(body = blk.as_span()))
+        arm_index += 1
+
+    output.push(ir.Stmt.stmt_label(name = next_label))
+    output.push(ir.Stmt.stmt_label(name = end_label))
 
 
 ## Lower a `match` over a variant scrutinee into a `switch (scrut.kind)`.  Each
