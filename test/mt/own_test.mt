@@ -58,3 +58,11 @@ function test_nullable_own_release_pattern() -> void:
         heap.release(owned)
         owned = null
     expect(owned == null)
+
+
+@[test]
+function test_own_to_ptr_explicit_transfer() -> void:
+    let owner = make_owned(11)
+    let raw = heap.own_to_ptr(owner)
+    expect(raw != null)
+    heap.release(unsafe: ptr[int]<-raw)

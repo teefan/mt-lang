@@ -685,6 +685,12 @@ public function release_and_null[T](memory: ref[ptr[T]?]) -> void:
     read(memory) = null
 
 
+## Explicitly transfer an owned value to a raw pointer. The caller becomes
+## responsible for releasing the allocation; the original owner is moved.
+public function own_to_ptr[T](owned: own[T]) -> ptr[void]:
+    return unsafe: ptr[void]<-owned
+
+
 public function bytes_of[T](value: ref[T]) -> span[ubyte]:
     unsafe:
         return span[ubyte](data = ptr[ubyte]<-ptr_of(value), len = size_of(T))

@@ -1072,7 +1072,7 @@ let q = quat(x = 0.0, y = 0.0, z = 0.0, w = 1.0)
   - created via `heap.must_alloc[T](count)` (returns `own[T]`) or `heap.alloc[T](count)` (returns `own[T]?`).
   - match-arm own fields transfer out of the variant for synchronous struct patterns. The source field and a bound whole-payload alias field are nulled at transfer. The arm binding owns the value and must be released explicitly; there is no hidden arm-exit cleanup.
   - owned locals, parameters, match bindings, destructured elements, fields, and container elements are all manual. The owner calls `heap.release(owner)` when its lifetime ends. For an `own[T]?`, release it under a null guard and then assign `null`; `release_and_null` is for `ptr[T]?` bindings, not `own` bindings.
-  - a direct `heap.release(own_binding)` is legal. The source is nulled on a move; releasing a moved binding is invalid. `own[T]` fields and elements require the containing type to release them explicitly.
+  - a direct `heap.release(own_binding)` is legal. The source is nulled on a move; releasing a moved binding is invalid. Use `heap.own_to_ptr(owner)` when transferring ownership to a raw pointer; release that pointer explicitly. `own[T]` fields and elements require the containing type to release them explicitly.
   - `Vec`, `Deque`, `RingBuffer`, and `Box` release their backing storage but do not release `own` elements; release elements before releasing the container.
   - importing `std.mem.heap` is required for `heap.release`/`heap.alloc`.
   - compiles to plain `T*` in C, with auto-deref handled at the language level

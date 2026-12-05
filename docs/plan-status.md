@@ -37,8 +37,9 @@ drop-hook and owned-teardown work is archived on `archive/post-0.18`.
   release leaks/doubles.
 - **Language contract**: integer `+`/`-`/`*` wrap two's-complement under
   `-fwrapv`; division/modulo by zero is a documented runtime fault. A
-  spec-derived wrap conformance case is landed, and generated C carries the
-  required `-fwrapv` notice.
+  spec-derived wrap conformance case is landed, generated C carries the
+  required `-fwrapv` notice, and the explicit own-to-raw escape is
+  `heap.own_to_ptr`.
 - **`mtc-next-priorities.md`**: waves 1–4 are implemented, strict assignability
   is default-on with `--permissive-types`, and CI runs the zero-warning census.
   Keep `strict_inference`, conformance growth and test-count checks as live
