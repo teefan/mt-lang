@@ -141,7 +141,7 @@ fi
 
 gate_kind() {
     case "$1" in
-        bootstrap|test_mt|dev_build|dev_tests|dap|tools_check|bindings|wasm_smoke|docs_smoke|refactor_guard|guard_tests|golden_cli|golden_diag|golden_lint|golden_format|examples|box2d_smoke|async_smoke|tetris_smoke|packed_assets_smoke|hot_reload_smoke|audio_bank_smoke|assets_cook|lsp_conformance|strict_types|conformance|split_build|watch_smoke) echo hard ;;
+        bootstrap|test_mt|dev_build|dev_tests|dap|tools_check|bindings|wasm_smoke|docs_smoke|refactor_guard|guard_tests|golden_cli|golden_diag|golden_lint|golden_format|examples|box2d_smoke|async_smoke|tetris_smoke|packed_assets_smoke|hot_reload_smoke|audio_bank_smoke|assets_cook|ecs_audio_assets_smoke|lsp_conformance|strict_types|conformance|split_build|watch_smoke) echo hard ;;
         *) echo meter ;;
     esac
 }
@@ -180,6 +180,7 @@ gate_label() {
         hot_reload_smoke) echo "shared plugin build/load/call smoke" ;;
         audio_bank_smoke) echo "raylib sound bank runtime smoke" ;;
         assets_cook) echo "mtc assets package cooking smoke" ;;
+        ecs_audio_assets_smoke) echo "ECS + cooked assets + SoundBank runtime smoke" ;;
         lsp_conformance) echo "LSP 3.18 spec conformance (explicit assertions)" ;;
         valgrind_lsp)   echo "valgrind over an LSP drive (0 errors)" ;;
         neovim)         echo "headless-Neovim smoke (when tmp/ has the script)" ;;
@@ -205,6 +206,7 @@ gate_cmd() {
         box2d_smoke)   echo "gates_box2d_smoke" ;;
         async_smoke)   echo "gates_async_smoke" ;;
         assets_cook)   echo "gates_assets_cook" ;;
+        ecs_audio_assets_smoke) echo "gates_ecs_audio_assets_smoke" ;;
         lsp_conformance) echo "ruby tools/lsp_conformance.rb --bin build/stage2/mtc" ;;
         valgrind_lsp)  echo "command -v valgrind >/dev/null && gates_valgrind || echo 'skipped: valgrind not installed'" ;;
         neovim)        echo "gates_neovim" ;;
@@ -235,6 +237,7 @@ gate_summary() {
         box2d_smoke)    echo "^box2d smoke:" ;;
         async_smoke)    echo "^async smoke:" ;;
         assets_cook)    echo "^assets cook:" ;;
+        ecs_audio_assets_smoke) echo "^ecs audio assets smoke:" ;;
         tetris_smoke)   echo "^tetris smoke:" ;;
         packed_assets_smoke) echo "^packed assets smoke:" ;;
         hot_reload_smoke) echo "^hot reload smoke:" ;;
@@ -486,6 +489,35 @@ gates_assets_cook() {
     echo "assets cook: ok"
 }
 
+gates_ecs_audio_assets_smoke() {
+    local bin="$ROOT/tmp/ecs-audio-assets-smoke"
+    local pack_path="$ROOT/tmp/ecs-audio-assets.mtpack"
+    local log="$ROOT/tmp/ecs-audio-assets.log"
+    if ! command -v xvfb-run >/dev/null 2>&1; then
+        echo "ecs audio assets smoke: xvfb-run is required"
+        return 1
+    fi
+    if ! timeout 180 build/stage2/mtc assets projects/tetris -o "$pack_path" >"$log" 2>&1; then
+        echo "ecs audio assets smoke: FAIL cook"
+        tail -5 "$log"
+        return 1
+    fi
+    if ! timeout 300 build/stage2/mtc build examples/ecs_audio_assets_smoke.mt -I . -o "$bin" >>"$log" 2>&1; then
+        echo "ecs audio assets smoke: FAIL build"
+        tail -5 "$log"
+        return 1
+    fi
+    MT_ECS_ASSETS="$pack_path" timeout 60 xvfb-run -a "$bin" >>"$log" 2>&1
+    local rc=$?
+    if [ "$rc" -ne 0 ]; then
+        echo "ecs audio assets smoke: FAIL run (rc=$rc)"
+        tail -8 "$log"
+        return 1
+    fi
+    rm -f "$pack_path"
+    echo "ecs audio assets smoke: ok"
+}
+
 gates_neovim() {
     local script="tmp/nvim_hover_smoke.lua"
     local target="${NEOVIM_TARGET:-$HOME/Projects/MilkTea/SimpleGame/docs/language_baseline.mt}"
@@ -529,7 +561,7 @@ gates_for_area() {
         bindings)  echo "dev_tests refactor_guard bootstrap bindings box2d_smoke" ;;
         dap)       echo "dev_tests refactor_guard bootstrap dap" ;;
         std)       echo "examples golden_lint box2d_smoke" ;;
-        examples)  echo "examples box2d_smoke async_smoke tetris_smoke packed_assets_smoke hot_reload_smoke audio_bank_smoke assets_cook" ;;
+        examples)  echo "examples box2d_smoke async_smoke tetris_smoke packed_assets_smoke hot_reload_smoke audio_bank_smoke assets_cook ecs_audio_assets_smoke" ;;
         tests)     echo "dev_build dev_tests refactor_guard" ;;
         wasm)      echo "dev_tests refactor_guard bootstrap test_mt golden_cli wasm_smoke" ;;
         docs_cli)  echo "dev_tests refactor_guard bootstrap test_mt golden_cli docs_smoke" ;;

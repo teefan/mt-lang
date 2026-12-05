@@ -21,6 +21,8 @@ drop-hook and owned-teardown work is archived on `archive/post-0.18`.
   `simple-line-roadmap-and-own.md`): docs truth, game runtime validation,
   engine glue, asset pipeline, hot reload, input/audio/ECS, language
   subtraction.
+- **Vertical slice**: `examples/ecs_audio_assets_smoke.mt` cooks a pack,
+  loads it, joins ECS components, and plays/stops a SoundBank voice under Xvfb.
 - **Asset pipeline**: packed font and shader loaders, an Xvfb runtime gate, and
   `mtc assets` package cooking are landed; external generators/model loading
   remain.
