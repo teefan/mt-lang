@@ -27,6 +27,9 @@ drop-hook and owned-teardown work is archived on `archive/post-0.18`.
   raylib backend and streaming voice integration remain.
 - **ECS**: generational entity handles, the free-list allocator, and sparse
   component tables are landed; archetypes and query iteration remain.
+- **`own[T]`**: manual-only ownership is landed; automatic scope cleanup and
+  container auto-drop are removed.  The linter still warns about explicit
+  release leaks/doubles.
 - **`mtc-next-priorities.md`**: waves 1–4 are implemented, and CI already
   runs `strict_types_census.rb --fail-on-warning` over std, examples and the
   compiler with zero warnings.  Keep only the default flip,

@@ -897,7 +897,7 @@ function spawn_enemy(start: Vec2) -> own[Enemy]:
     return enemy
 ```
 
-`own[T]` locals and parameters participate in automatic scope cleanup when `T` is primitive or has a concrete `release()` hook: the compiler calls the hook and then frees the allocation through the region-aware heap runtime. Moves null the source before scope exit. Own fields are never released automatically; their containing type's `release()` is responsible. Plain structs without a hook and generic pointees remain explicitly managed.
+`own[T]` is a move-only owning pointer. Allocation and release are explicit: callers use `heap.release(owner)` or `heap.release_and_null`. Moves null the source, so a moved binding cannot be released again. Own fields, match bindings, and container elements are released by their owner; the compiler does not synthesize destructors.
 
 The default heap allocation functions return nullable pointers because C allocation can fail: `alloc_bytes`, `alloc_zeroed_bytes`, `resize_bytes`, `alloc[T]`, `alloc_zeroed[T]`, and `resize[T]` all return `...?`. Code that wants explicit error handling checks for `null`. Code that wants simple fail-fast behavior uses `must_alloc*` or `must_resize*`, which fatal on allocation failure.
 

@@ -1070,16 +1070,11 @@ let q = quat(x = 0.0, y = 0.0, z = 0.0, w = 1.0)
   - storable in struct/variant fields and returnable from functions — unlike `ref[T]`, `own[T]` has no non-owning restriction
   - move-only: initialization, assignment, return, and passing to another `own` parameter transfer the value; using a moved binding is an error. Borrowing through `ptr[T]`/`const_ptr[T]` does not move it.
   - created via `heap.must_alloc[T](count)` (returns `own[T]`) or `heap.alloc[T](count)` (returns `own[T]?`).
-  - match-arm own fields transfer out of the variant for synchronous struct patterns. All guards run before any field moves; the source field and a bound whole-payload alias field are nulled, and the field binding is released at arm exit. A discarded (`_`) own field is moved into a hidden cleanup local and released the same way. A synchronous whole-payload `as` alias with own fields owns and releases those fields at arm exit; moving an own field out of the alias is a compile error. Async named-field arms, async `_` discards, and async whole-payload aliases transfer the same way, including CPS/await arms; recursive own fields transfer too. Non-own recursive payload fields remain manual. Pattern fields carry their real payload types for move checking.
-  - plain owned locals and own parameters release automatically at scope exit when `T` is primitive or has a concrete no-argument `release()` method: the compiler calls `T.release(value)` (the release hook), then frees the allocation through `heap.release_bytes`. Nullable own values are guarded.
-  - a nullable guard's hidden storage and a `try` success binding from a fresh call are released the same way; a value transferred to a raw field disables that cleanup.
-  - fresh destructured own elements, fresh match-expression locals, fresh conditional-expression locals, synchronous match-arm own fields, discarded match-arm own fields, synchronous whole-payload aliases, async named-field arms, async `_` discards, and async whole-payload aliases are released at scope exit; discarded (`_`) fresh own elements are also released. A transferred match-arm field is nulled in the scrutinee before the arm body runs. A destructured element or match arm that is a borrowed identifier, member read, or cast stays manual.
-  - a concrete generic pointee such as `own[GenericDrop[int]]` resolves and calls its monomorphized `release()` hook. `Vec`, `Deque`, `RingBuffer`, and `Box` drop `own` elements through the compiler `drop_element(ptr[T])` intrinsic, including the element's release hook; value-typed elements remain the container’s responsibility.
-  - plain structs without a `release()` hook and generic pointees remain manually managed; the container/field owner calls `heap.release` (or the containing type's `release()`).
-  - `own[T]` fields are not auto-dropped; the containing type's `release()` owns them.
-  - a moved source is nulled at the transfer, so automatic cleanup never frees it twice.
-  - a direct `heap.release(own_binding)` is rejected for automatically managed pointees. Use a `ptr[T]` cast or `own_to_ptr` for a manual ownership escape; that transfer disables automatic cleanup.
-  - automatic cleanup requires `import std.mem.heap as heap`; the compiler emits the region-aware free through that module.
+  - match-arm own fields transfer out of the variant for synchronous struct patterns. The source field and a bound whole-payload alias field are nulled at transfer. The arm binding owns the value and must be released explicitly; there is no hidden arm-exit cleanup.
+  - owned locals, parameters, match bindings, destructured elements, fields, and container elements are all manual. The owner calls `heap.release(owner)` (or `heap.release_and_null`) when its lifetime ends.
+  - a direct `heap.release(own_binding)` is legal. The source is nulled on a move; releasing a moved binding is invalid. `own[T]` fields and elements require the containing type to release them explicitly.
+  - `Vec`, `Deque`, `RingBuffer`, and `Box` release their backing storage but do not release `own` elements; release elements before releasing the container.
+  - importing `std.mem.heap` is required for `heap.release`/`heap.alloc`.
   - compiles to plain `T*` in C, with auto-deref handled at the language level
 - `ref[T]`
   - receiver-modifier type: passes a stored value by reference, allowing methods to mutate the underlying storage
@@ -1170,7 +1165,6 @@ Special recognized callables:
 - `read(r)`
 - `read(p)`
 - `ptr_of(x)`
-- `drop_element(ptr[T])` — container-author intrinsic: drop the `own` value at an address without freeing the element slot
 - `move_value(value)` — container-author intrinsic: transfer a value into storage without retaining the source cleanup
 - `T<-value` — explicit conversion. It is target-first by design (the type appears where the result's type would be written); `as` is reserved for match bindings and foreign boundaries.
 - `reinterpret[T](value)`

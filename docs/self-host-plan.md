@@ -20,8 +20,8 @@ not part of it; that history is preserved on `archive/post-0.18`.
 
 | Area | Current 0.24.0 state |
 | --- | --- |
-| Language surface | `own[T]` remains move-only with automatic scope release; no `@[affine]`, user `drop()` hook, `drop_fields`, `*_owned` container APIs or `AffineResult` |
-| Verification | `test/mt` **126 / 0**; ASAN **126 / 0**; conformance **26 / 26**; release smoke green |
+| Language surface | `own[T]` is move-only with explicit `heap.release`; no automatic cleanup, `@[affine]`, user `drop()` hook, `drop_fields`, `*_owned` container APIs or `AffineResult` |
+| Verification | `test/mt` **124 / 0**; ASAN **124 / 0**; conformance **26 / 26**; release smoke green |
 | Release | **0.24.7**, local tag `v0.24.7`; archive **3,806,206 B**, sha256 `4d6fb88b…`; seed sha256 `18f2b2c9…` |
 | Remaining work | See `docs/refactoring.md`, the 0.24 roadmap plan, and the historical table below.  Full golden, examples and structural gates have **not** been re-run on this reset line |
 

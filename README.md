@@ -813,7 +813,7 @@ Type constructors:
 
 - `ptr[T]`
 - `const_ptr[T]`
-- `own[T]` — owning heap pointer with auto-deref; storable, returnable, nullable, and move-only (compiles to `T*`). Plain owned locals and own parameters auto-release when `T` is primitive or has a concrete `release()` hook; fresh guard/`try` bindings, fresh destructured own elements, fresh match-expression locals, fresh conditional-expression locals, synchronous match-arm own fields, discarded match-arm own fields, whole-payload aliases with own fields, async named-field arms including CPS/await, async `_` discards, and async whole-payload aliases use the same cleanup; guards run before a field moves, and concrete generic pointees resolve their monomorphized hook. `Vec`, `Deque`, `RingBuffer`, and `Box` drop their `own` elements through `drop_element`; value-typed elements remain the container’s responsibility. Own fields and plain structs without a hook stay manual.
+- `own[T]` — owning heap pointer with auto-deref; storable, returnable, nullable, and move-only (compiles to `T*`). Allocation and release are explicit: use `heap.release(owner)` or `heap.release_and_null`. Own fields, match bindings, and container elements are manual; `Vec`, `Deque`, `RingBuffer`, and `Box` release backing storage but not their `own` elements.
 - `ref[T]`
 - `span[T]`
 - `array[T, N]`

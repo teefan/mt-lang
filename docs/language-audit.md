@@ -18,9 +18,9 @@ The audit body below was measured at 0.7.2 and is historical.  The current
 simple line is **0.24.7** (local tag `v0.24.7`):
 
 - The affine type/drop-hook/owned-teardown experiment was reverted.
-- `own[T]` still has move-only semantics and automatic scope release for
-  primitive or `release()`-hooked pointees.
-- Current verified shape: `test/mt` 126/0, ASAN 126/0, conformance 26/26.
+- `own[T]` is move-only with explicit `heap.release`; automatic scope release
+  has been removed.
+- Current verified shape: `test/mt` 124/0, ASAN 124/0, conformance 26/26.
 - The active roadmap is to keep the language small, make the game corpus
   runnable, and decide whether to make `own[T]` manual-only.  Destructors,
   affine typing, borrow checking and a general RAII surface are not planned.
@@ -151,28 +151,14 @@ Evidence:
 
 ### O4. Language destructors and automatic resource cleanup
 
-**Status: Qualified at 0.24.0: automatic cleanup exists for managed `own[T]`;
-there is no general destructor or affine surface.**
+**Status: Manual-only `own[T]`; no destructor or general RAII surface.**
 
-Cleanup has two layers: explicit `defer`/release calls, and automatic
-scope release for `own[T]` locals and parameters when the pointee is primitive
-or has a no-argument `release()` method.  `own[T]` fields remain manual, and
-there is no user-defined destructor, `drop` hook, borrow checker, or general
-RAII system.
+Cleanup is explicit: `defer`, `heap.release`, or `heap.release_and_null`.
+`own[T]` is move-only and nullable; fields, match bindings, and container
+elements are owner-managed. The linter still reports release leaks/doubles,
+which is now a direct warning about the explicit ownership path.
 
-Evidence:
-
-- `docs/language-design.md` §`defer` defines explicit scope-exit code.
-- `docs/language-manual.md` §6.2 defines `own[T]`, its move-only behavior,
-  automatic release, explicit `ptr[T]` escape, and the manual field rule.
-- `docs/language-design.md` §Memory model is allocator-driven and documents
-  the `own` release hook.
-- The linter still reports `owning-release-leak`/`owning-release-double` as
-  hints for the automatic `own` path.
-
-The remaining lifetime gap is not “no cleanup”; it is ownership completeness:
-own fields, containers of own values, and game resources whose C types lack a
-Milk Tea `release()` hook.
+The lifetime contract is deliberately manual and visible in source.
 
 ### O5. Encapsulation was weak: private fields are now enforced
 
