@@ -3886,6 +3886,7 @@ function check_stmt_inner(ctx: ref[Context], scope: ref[sscope.Scope], chk: Chec
                     report(ctx, d.line, d.column, "defer is not allowed inside a parallel block")
                 check_body(ctx, scope, check_flags(chk.ret, chk.inside_loop, true, chk.inside_parallel), d.body)
             ast.Stmt.stmt_parallel_block as pb:
+                ctx.uses_parallel_for = true
                 if pb.bodies.len < 2:
                     report(ctx, pb.line, pb.column, "parallel block requires at least two statements")
                 else if pb.bodies.len > ast.MAX_PARALLEL_ARMS:
@@ -6347,6 +6348,7 @@ function infer_detach_type(
     line: ptr_uint,
     column: ptr_uint
 ) -> types.Type:
+    ctx.uses_parallel_for = true
     unsafe:
         match read(expression):
             ast.Expr.expr_call as call:

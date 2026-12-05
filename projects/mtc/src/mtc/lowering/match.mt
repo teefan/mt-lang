@@ -545,6 +545,8 @@ public function lower_match_expr_to_ref(
         lower_str_match_expr(ctx, output, scrutinee_expr, arms, result_ref)
     else if lowering.is_tuple_type(scrutinee_ty):
         lower_tuple_match_expr(ctx, output, scrutinee_expr, scrutinee_ty, arms, result_ref)
+    else if lowering.is_integer_scrutinee(scrutinee_ty) and arms_expr_have_range_pattern(arms):
+        lower_scalar_range_match_expr(ctx, output, scrutinee_expr, arms, result_ref)
     else if type_name.is_some() and ctx.variants.contains(type_name.unwrap()):
         lower_variant_match_expr(ctx, output, scrutinee_expr, type_name.unwrap(), scrutinee_ty, arms, result_ref)
     else:
@@ -787,6 +789,109 @@ function expr_is_wildcard(e: ast.Expr) -> bool:
             return id.name == "_"
         _:
             return false
+
+
+## True when an expression arm uses an integer range pattern.
+function arms_expr_have_range_pattern(arms: span[ast.MatchExprArm]) -> bool:
+    var i: ptr_uint = 0
+    while i < arms.len:
+        var arm: ast.MatchExprArm
+        unsafe:
+            arm = read(arms.data + i)
+        let pattern = arm.pattern
+        if pattern != null:
+            unsafe:
+                match read(pattern):
+                    ast.Expr.expr_range:
+                        return true
+                    _:
+                        pass
+        i += 1
+    return false
+
+
+## Lower a scalar match expression containing range patterns to an if/else-if
+## chain.  A range arm becomes `value >= start and value <= stop`; scalar arms
+## compare with `==`, and the wildcard provides the else body.
+function lower_scalar_range_match_expr(
+    ctx: ref[lowering.LoweringContext],
+    output: ref[vec.Vec[ir.Stmt]],
+    scrutinee_expr: ptr[ir.Expr],
+    arms: span[ast.MatchExprArm],
+    result_ref: ptr[ir.Expr]
+) -> void:
+    let scrutinee_ty = lowering.ir_expr_type(scrutinee_expr)
+    var else_body = Option[span[ir.Stmt]].some(value = span[ir.Stmt]())
+    var wi: ptr_uint = 0
+    while wi < arms.len:
+        var warm: ast.MatchExprArm
+        unsafe:
+            warm = read(arms.data + wi)
+        if warm.pattern == null:
+            var body = vec.Vec[ir.Stmt].create()
+            let value = lowering.lower_expr(ctx, warm.value)
+            body.push(ir.Stmt.stmt_assignment(target = result_ref, operator = "=", value = value))
+            else_body = Option[span[ir.Stmt]].some(value = body.as_span())
+        wi += 1
+
+    var idx = arms.len
+    while idx > 0:
+        idx -= 1
+        var arm: ast.MatchExprArm
+        unsafe:
+            arm = read(arms.data + idx)
+        let pattern = arm.pattern
+        if pattern != null:
+            var body = vec.Vec[ir.Stmt].create()
+            let value = lowering.lower_expr(ctx, arm.value)
+            body.push(ir.Stmt.stmt_assignment(target = result_ref, operator = "=", value = value))
+            var cond: ptr[ir.Expr]
+            unsafe:
+                match read(pattern):
+                    ast.Expr.expr_range as rng:
+                        var start = lowering.lower_expr(ctx, rng.start_expr)
+                        var stop = lowering.lower_expr(ctx, rng.end_expr)
+                        start = lowering.literal_value_to_context_type(ctx, rng.start_expr, scrutinee_ty, start)
+                        stop = lowering.literal_value_to_context_type(ctx, rng.end_expr, scrutinee_ty, stop)
+                        let ge = lowering.alloc_expr(ir.Expr.expr_binary(
+                            operator = ">=",
+                            left = scrutinee_expr,
+                            right = start,
+                            ty = ctx.bool_ty
+                        ))
+                        let le = lowering.alloc_expr(ir.Expr.expr_binary(
+                            operator = "<=",
+                            left = scrutinee_expr,
+                            right = stop,
+                            ty = ctx.bool_ty
+                        ))
+                        cond = lowering.alloc_expr(ir.Expr.expr_binary(
+                            operator = "and",
+                            left = ge,
+                            right = le,
+                            ty = ctx.bool_ty
+                        ))
+                    _:
+                        var lit = lowering.lower_expr(ctx, pattern)
+                        lit = lowering.literal_value_to_context_type(ctx, pattern, scrutinee_ty, lit)
+                        cond = lowering.alloc_expr(ir.Expr.expr_binary(
+                            operator = "==",
+                            left = scrutinee_expr,
+                            right = lit,
+                            ty = ctx.bool_ty
+                        ))
+            var chain = vec.Vec[ir.Stmt].create()
+            chain.push(ir.Stmt.stmt_if(condition = cond, then_body = body.as_span(), else_body = else_body))
+            else_body = Option[span[ir.Stmt]].some(value = chain.as_span())
+    match else_body:
+        Option.some as eb:
+            var oi: ptr_uint = 0
+            while oi < eb.value.len:
+                unsafe:
+                    output.push(read(eb.value.data + oi))
+                oi += 1
+        Option.none:
+            pass
 
 
 ## Lower a match expression over an enum scrutinee: emit a switch whose cases

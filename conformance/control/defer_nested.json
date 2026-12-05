@@ -1,0 +1,6 @@
+{
+  "mode": "run",
+  "stdout": "body\ninner\nouter\n",
+  "exit": 0,
+  "strict": true
+}

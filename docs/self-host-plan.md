@@ -21,7 +21,7 @@ not part of it; that history is preserved on `archive/post-0.18`.
 | Area | Current 0.26.0 state |
 | --- | --- |
 | Language surface | `own[T]` is move-only with explicit `heap.release`; no automatic cleanup, `@[affine]`, user `drop()` hook, `drop_fields`, `*_owned` container APIs or `AffineResult` |
-| Verification | `test/mt` **126 / 0**; ASAN **126 / 0**; conformance **44 / 44**; release smoke green; strict assignability is default-on |
+| Verification | `test/mt` **126 / 0**; ASAN **126 / 0**; conformance **60 / 60**; release smoke green; strict assignability is default-on |
 | Release | **0.26.0**, local tag `v0.26.0`; archive **3,814,914 B**, sha256 `28a77c87…`; seed sha256 `973224d2…` |
 | Vertical slice | Cooks a pack with `mtc assets`, loads it, joins ECS component tables, and plays/stops a SoundBank voice under Xvfb |
 | Remaining work | Review feedback; `docs/plan-status.md` and `docs/refactoring.md`. Miniaudio linkage and asset-model generation are deliberately deferred |
@@ -8042,3 +8042,21 @@ bindings and payload aliases while assigning each arm value to the result.
 Verification: conformance **44/44** (including the restored expression-form
 case), `test/mt` **126/0**, strict census **0**, bootstrap fixed point; the
 structural baseline was refreshed for the reviewed new helper.
+
+### Session 270 — conformance target reached
+
+Grew the spec-derived suite from 44 to **60 cases** with declarations, inline
+control, range patterns, nested defer order, range assignment, named tuples,
+collection APIs, `str_buffer`/format specs, parallel blocks, reflection,
+numeric casts, `try` propagation, destructuring, enum backing and static
+asserts.
+
+Two implementation gaps the batch exposed were fixed: `parallel:` blocks and
+`detach` now set the libuv-link flag, and integer range patterns work in the
+expression form of `match` (the statement path already had them). The remaining
+known gaps are generic value parameters inside function bodies and the missing
+non-nullable `== null` diagnostic; both are recorded in `docs/plan-status.md`.
+
+Verification: conformance **60/60**, strict census **0**, `test/mt` **126/0**,
+bootstrap fixed point; structural baseline refreshed for the reviewed lowering
+and analyzer changes.
