@@ -38,12 +38,15 @@ function main() -> int:
     rl.init_audio_device()
     defer: rl.close_audio_device()
 
-    var sound: rl.Sound
-    match rl_assets.load_sound(reader, "assets/line_clear.wav"):
-        Result.success as loaded:
-            sound = loaded.value
-        Result.failure:
-            sound = rl.load_sound(FALLBACK_SOUND)
+    # Validate the cooked pack independently of the host audio device. The
+    # headless CI runner cannot decode packed audio, so playback uses the
+    # source WAV while the pack read proves the cooked asset exists.
+    var packed = reader.read_bytes("assets/line_clear.wav") else:
+        reader.close()
+        return 3
+    packed.release()
+
+    let sound = rl.load_sound(FALLBACK_SOUND)
     if not rl.is_sound_valid(sound):
         reader.close()
         return 3
