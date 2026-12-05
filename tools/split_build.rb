@@ -17,6 +17,9 @@ require "tmpdir"
 
 ROOT = File.expand_path("..", __dir__)
 self_bin = File.join(ROOT, "build/stage2/mtc")
+source_version = File.read(File.join(ROOT, "projects/mtc/src/mtc/cli_help.mt"))[/^public const VERSION: str = "([^"]+)"/, 1]
+self_test_count = Dir[File.join(ROOT, "projects/mtc/test/*.mt")].length
+main_test_count = Dir[File.join(ROOT, "test/mt/**/*.mt")].length
 quick = false
 
 argv = ARGV.dup
@@ -146,15 +149,15 @@ unless quick
       next
     end
     out, err, status = capture(compiler, "version")
-    unless status.success? && out.include?("0.18.0")
+    unless status.success? && source_version && out.include?(source_version)
       report_failure(failures, "compiler-split-version", (out + err).lines.last(4).join)
     end
     out, err, status = capture(compiler, "test", "projects/mtc", "-I", ROOT, "--timeout", "120")
-    unless status.success? && out.include?("23 test file(s), 0 failed")
+    unless status.success? && out.include?("#{self_test_count} test file(s), 0 failed")
       report_failure(failures, "compiler-split-self", (out + err).lines.last(6).join)
     end
     out, err, status = capture(compiler, "test", "test/mt", "-I", ROOT, "--timeout", "120")
-    unless status.success? && out.include?("115 test file(s), 0 failed")
+    unless status.success? && out.include?("#{main_test_count} test file(s), 0 failed")
       report_failure(failures, "compiler-split-test-mt", (out + err).lines.last(6).join)
     end
   end
