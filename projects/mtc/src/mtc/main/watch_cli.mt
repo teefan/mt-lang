@@ -46,6 +46,50 @@ function watch_files_find(files: ref[vec.Vec[WatchFile]], path: str) -> ptr[Watc
     return null
 
 
+function add_watch_file(files: ref[vec.Vec[WatchFile]], path: str) -> void:
+    if watch_files_find(files, path) != null:
+        return
+    match fs.metadata(path):
+        Result.success as meta_payload:
+            var meta = meta_payload.value
+            files.push(WatchFile(
+                path = string.String.from_str(path),
+                mtime_seconds = meta.modified_seconds,
+                mtime_nanoseconds = meta.modified_nanoseconds,
+                size = meta.size
+            ))
+        Result.failure:
+            pass
+
+
+public function collect_watch_assets(
+    asset_paths: ref[vec.Vec[string.String]],
+    files: ref[vec.Vec[WatchFile]],
+) -> void:
+    var ai: ptr_uint = 0
+    while ai < asset_paths.len():
+        let asset_ptr = asset_paths.get(ai) else:
+            break
+        let asset = unsafe: read(asset_ptr).as_str()
+        if fs.is_directory(asset):
+            match fs.list_files_recursive(asset):
+                Result.failure as failure:
+                    var error = failure.error
+                    error.release()
+                Result.success as payload:
+                    var entries = payload.value
+                    defer: entries.release()
+                    var ei: ptr_uint = 0
+                    while ei < entries.len():
+                        let entry = entries.get(ei) else:
+                            break
+                        add_watch_file(files, entry)
+                        ei += 1
+        else if fs.is_file(asset):
+            add_watch_file(files, asset)
+        ai += 1
+
+
 public function collect_watch_files(roots: ref[vec.Vec[string.String]], files: ref[vec.Vec[WatchFile]]) -> void:
     var ri: ptr_uint = 0
     while ri < roots.len():

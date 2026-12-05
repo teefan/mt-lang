@@ -207,6 +207,62 @@ Dir.mktmpdir("mtc-watch-gate-") do |dir|
   end
 end
 
+# Package build.assets must participate in the watch snapshot.  This is the
+# asset half of the dev loop: editing a texture or data file triggers a build
+# even when no .mt source changed.
+Dir.mktmpdir("mtc-watch-assets-") do |dir|
+  src = File.join(dir, "src")
+  assets = File.join(dir, "assets")
+  FileUtils.mkdir_p(src)
+  FileUtils.mkdir_p(assets)
+  main = File.join(src, "main.mt")
+  asset = File.join(assets, "data.txt")
+  app = File.join(dir, "app")
+  log_path = File.join(dir, "watch.log")
+  File.write(File.join(dir, "package.toml"), <<~TOML)
+    [package]
+    name = "watch_assets"
+    version = "0.1.0"
+    source_root = "src"
+
+    [build]
+    entry = "src/main.mt"
+    assets = "assets"
+  TOML
+  File.write(main, "function main() -> int:\n    return 0\n")
+  File.write(asset, "one\n")
+  File.write(log_path, "")
+
+  pid = Process.spawn(
+    self_bin, "watch", main, "--interval", "50", "-o", app, "-I", dir,
+    chdir: ROOT, out: log_path, err: [:child, :out], pgroup: true
+  )
+  begin
+    wait_until(30, "asset watch initial build") do
+      log = File.read(log_path)
+      log.include?("source/asset file(s)") && log.include?("watch: ready")
+    end
+    File.write(asset, "two\n")
+    wait_until(30, "asset-triggered rebuild") do
+      File.read(log_path).scan("watch: ready").length >= 2
+    end
+    failures << "asset edit did not report a change" unless File.read(log_path).include?("change detected; rebuilding")
+  rescue StandardError => e
+    failures << "asset watch: #{e.message}"
+  ensure
+    begin
+      Process.kill("TERM", -pid)
+      Timeout.timeout(5) { Process.wait(pid) }
+    rescue Errno::ESRCH, Errno::ECHILD
+      nil
+    rescue Timeout::Error
+      Process.kill("KILL", -pid) rescue nil
+      Process.wait(pid) rescue nil
+    end
+    failures << "asset watch log:\n#{File.read(log_path)}" unless failures.empty?
+  end
+end
+
 if failures.empty?
   puts "watch smoke: initial + leaf + core + no-op + #{soak} rebuilds OK (leaf #{leaf_ms} ms)"
   exit 0

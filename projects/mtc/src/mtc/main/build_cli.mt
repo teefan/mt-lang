@@ -635,6 +635,37 @@ function run_watch_program(output: str) -> void:
                 stdio.print_format(c"%.*s", int<-stderr_text.len, stderr_text.data)
 
 
+function release_watch_asset_paths(paths: ref[vec.Vec[string.String]]) -> void:
+    var i: ptr_uint = 0
+    while i < paths.len():
+        let entry = paths.get(i) else:
+            break
+        unsafe: read(entry).release()
+        i += 1
+    paths.release()
+
+
+function load_watch_asset_paths(source: str, paths: ref[vec.Vec[string.String]]) -> void:
+    var source_abs = loader.absolute_path(source)
+    defer: source_abs.release()
+    match package_manifest.load_package_for(source_abs.as_str()):
+        Result.success as loaded:
+            match loaded.value:
+                Option.some as package_payload:
+                    var package = package_payload.value
+                    defer: package.release()
+                    var ai: ptr_uint = 0
+                    while ai < package.assets.len():
+                        let asset = package.assets.get(ai) else:
+                            break
+                        paths.push(string.String.from_str(unsafe: read(asset).as_str()))
+                        ai += 1
+                Option.none:
+                    pass
+        Result.failure as failure:
+            failure.error.release()
+
+
 ## `mtc watch PATH [--run] [--interval MS] [BUILD OPTIONS]`.
 public function watch_command(args: span[str]) -> int:
     var start: ptr_uint = 0
@@ -757,6 +788,10 @@ public function watch_command(args: span[str]) -> int:
             continue
         bi += 1
 
+    var asset_paths = vec.Vec[string.String].create()
+    defer: release_watch_asset_paths(ref_of(asset_paths))
+    load_watch_asset_paths(source.as_str(), ref_of(asset_paths))
+
     var cache = loader.create_module_cache()
     defer: loader.release_module_cache(ref_of(cache))
 
@@ -767,8 +802,9 @@ public function watch_command(args: span[str]) -> int:
     var files = vec.Vec[watch_cli.WatchFile].create()
     defer: watch_cli.watch_file_release(ref_of(files))
     watch_cli.collect_watch_files(ref_of(roots), ref_of(files))
+    watch_cli.collect_watch_assets(ref_of(asset_paths), ref_of(files))
     stdio.print_format(
-        c"watching %zu .mt file(s); interval %zu ms; output %.*s\n",
+        c"watching %zu source/asset file(s); interval %zu ms; output %.*s\n",
         files.len(),
         interval_ms,
         int<-output.as_str().len,
@@ -780,6 +816,7 @@ public function watch_command(args: span[str]) -> int:
         let _ = time.sleep_milliseconds(interval_ms)
         var fresh = vec.Vec[watch_cli.WatchFile].create()
         watch_cli.collect_watch_files(ref_of(roots), ref_of(fresh))
+        watch_cli.collect_watch_assets(ref_of(asset_paths), ref_of(fresh))
         if not watch_cli.snapshots_differ(ref_of(files), ref_of(fresh)):
             watch_cli.watch_file_release(ref_of(fresh))
             continue
@@ -794,6 +831,7 @@ public function watch_command(args: span[str]) -> int:
                 run_watch_program(output.as_str())
             var after = vec.Vec[watch_cli.WatchFile].create()
             watch_cli.collect_watch_files(ref_of(roots), ref_of(after))
+            watch_cli.collect_watch_assets(ref_of(asset_paths), ref_of(after))
             dirty = watch_cli.snapshots_differ(ref_of(files), ref_of(after))
             watch_cli.watch_file_release(ref_of(files))
             files = after
