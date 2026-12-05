@@ -36,7 +36,10 @@ function main() -> int:
     rl.init_window(160, 120, "ECS audio assets smoke")
     defer: rl.close_window()
     rl.init_audio_device()
-    defer: rl.close_audio_device()
+    defer:
+        if rl.is_audio_device_ready():
+            rl.close_audio_device()
+    let audio_ready = rl.is_audio_device_ready()
 
     # Validate the cooked pack independently of the host audio device. The
     # headless CI runner cannot decode packed audio, so playback uses the
@@ -46,18 +49,19 @@ function main() -> int:
         return 3
     packed.release()
 
-    let sound = rl.load_sound(FALLBACK_SOUND)
-    if not rl.is_sound_valid(sound):
-        reader.close()
-        return 3
-    var bank = rl_audio.SoundBank.create()
-    defer: bank.release()
-    let sound_id = bank.add(sound)
-    let voice = bank.play(sound_id, 5, 0)
-    if voice >= 32:
-        reader.close()
-        return 4
-    bank.stop(voice)
+    if audio_ready:
+        let sound = rl.load_sound(FALLBACK_SOUND)
+        if not rl.is_sound_valid(sound):
+            reader.close()
+            return 3
+        var bank = rl_audio.SoundBank.create()
+        defer: bank.release()
+        let sound_id = bank.add(sound)
+        let voice = bank.play(sound_id, 5, 0)
+        if voice >= 32:
+            reader.close()
+            return 4
+        bank.stop(voice)
 
     var entities = entity.EntityAllocator.create()
     defer: entities.release()
