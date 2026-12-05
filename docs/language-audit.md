@@ -12,7 +12,7 @@ marked:
 - **Qualified** — true with an important boundary or exception.
 - **Judgment** — an evaluative conclusion, with the evidence stated.
 
-## 0.24.0 status update
+## 0.26.0 status update
 
 The audit body below was measured at 0.7.2 and is historical.  The current
 simple line is **0.26.0** (local tag `v0.26.0`):
@@ -21,12 +21,12 @@ simple line is **0.26.0** (local tag `v0.26.0`):
 - `own[T]` is move-only with explicit `heap.release`; automatic scope release
   has been removed.
 - Current verified shape: `test/mt` 126/0, ASAN 126/0, conformance 27/27.
-- The active roadmap is to keep the language small, make the game corpus
-  runnable, and decide whether to make `own[T]` manual-only.  Destructors,
+- `own[T]` is manual-only; automatic cleanup and container auto-drop are
+  removed. The language semantics are frozen for the 0.26 review. Destructors,
   affine typing, borrow checking and a general RAII surface are not planned.
 
 The old recommendations below should be read as the 0.7.2 audit record; where
-they call for destructors or affine ownership, the 0.24 direction supersedes
+they call for destructors or affine ownership, the 0.26 direction supersedes
 them.
 
 ## Verdict
@@ -153,9 +153,9 @@ Evidence:
 
 **Status: Manual-only `own[T]`; no destructor or general RAII surface.**
 
-Cleanup is explicit: `defer`, `heap.release`, or `heap.release_and_null`.
-`own[T]` is move-only and nullable; fields, match bindings, and container
-elements are owner-managed. The linter still reports release leaks/doubles,
+Cleanup is explicit: `defer`, `heap.release` for owners, or `heap.release_and_null`
+for `ptr[T]?` bindings. `own[T]` is move-only and nullable; fields, match
+bindings, and container elements are owner-managed. The linter still reports release leaks/doubles,
 which is now a direct warning about the explicit ownership path.
 
 The lifetime contract is deliberately manual and visible in source.
@@ -581,6 +581,9 @@ confusing syntax**. Its core is strong; its next round should be subtraction
 and lifetime completion, not more surface area.
 
 ## Post-audit implementation
+
+The session records below are historical; the current manual and the 0.26.0
+status update above are authoritative.
 
 ### Session 223 — move-only `own[T]`
 
