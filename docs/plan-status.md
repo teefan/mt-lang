@@ -23,8 +23,9 @@ drop-hook and owned-teardown work is archived on `archive/post-0.18`.
   subtraction.
 - **Asset pipeline**: packed font and shader loaders plus an Xvfb runtime gate
   are landed; asset cooking/build hooks and model loading remain.
-- **Audio**: fixed-capacity voice/bus mixer state is landed; a miniaudio or
-  raylib backend and streaming voice integration remain.
+- **Audio**: fixed-capacity voice/bus mixer state and a raylib sound bank
+  backend with play/stop/unload are landed; miniaudio buses and streaming
+  remain.
 - **ECS**: generational entity handles, the free-list allocator, sparse
   component tables, present-row queries, and two/three-table joins are
   landed; archetype storage and richer query plans remain.

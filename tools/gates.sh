@@ -141,7 +141,7 @@ fi
 
 gate_kind() {
     case "$1" in
-        bootstrap|test_mt|dev_build|dev_tests|dap|tools_check|bindings|wasm_smoke|docs_smoke|refactor_guard|guard_tests|golden_cli|golden_diag|golden_lint|golden_format|examples|box2d_smoke|async_smoke|tetris_smoke|packed_assets_smoke|hot_reload_smoke|lsp_conformance|strict_types|conformance|split_build|watch_smoke) echo hard ;;
+        bootstrap|test_mt|dev_build|dev_tests|dap|tools_check|bindings|wasm_smoke|docs_smoke|refactor_guard|guard_tests|golden_cli|golden_diag|golden_lint|golden_format|examples|box2d_smoke|async_smoke|tetris_smoke|packed_assets_smoke|hot_reload_smoke|audio_bank_smoke|lsp_conformance|strict_types|conformance|split_build|watch_smoke) echo hard ;;
         *) echo meter ;;
     esac
 }
@@ -178,6 +178,7 @@ gate_label() {
         tetris_smoke)   echo "tetris runtime smoke under Xvfb (build + 5 frames)" ;;
         packed_assets_smoke) echo "packed font/shader load smoke under Xvfb" ;;
         hot_reload_smoke) echo "shared plugin build/load/call smoke" ;;
+        audio_bank_smoke) echo "raylib sound bank runtime smoke" ;;
         lsp_conformance) echo "LSP 3.18 spec conformance (explicit assertions)" ;;
         valgrind_lsp)   echo "valgrind over an LSP drive (0 errors)" ;;
         neovim)         echo "headless-Neovim smoke (when tmp/ has the script)" ;;
@@ -234,6 +235,7 @@ gate_summary() {
         tetris_smoke)   echo "^tetris smoke:" ;;
         packed_assets_smoke) echo "^packed assets smoke:" ;;
         hot_reload_smoke) echo "^hot reload smoke:" ;;
+        audio_bank_smoke) echo "^audio bank smoke:" ;;
         lsp_conformance) echo "^lsp conformance:" ;;
         valgrind_lsp)   echo "ERROR SUMMARY|skipped" ;;
         neovim)         echo "HOVER|Error|skipped" ;;
@@ -444,6 +446,27 @@ gates_hot_reload_smoke() {
     echo "hot reload smoke: ok (shared plugin returned 12)"
 }
 
+gates_audio_bank_smoke() {
+    local bin="$ROOT/tmp/audio-bank-smoke"
+    local build_log="$ROOT/tmp/audio-bank-build.log"
+    if ! command -v xvfb-run >/dev/null 2>&1; then
+        echo "audio bank smoke: xvfb-run is required"
+        return 1
+    fi
+    if ! timeout 300 build/stage2/mtc build examples/audio_bank_smoke.mt -I . -o "$bin" >"$build_log" 2>&1; then
+        echo "audio bank smoke: FAIL build"
+        tail -5 "$build_log"
+        return 1
+    fi
+    timeout 30 xvfb-run -a "$bin"
+    local rc=$?
+    if [ "$rc" -ne 0 ]; then
+        echo "audio bank smoke: FAIL run (rc=$rc)"
+        return 1
+    fi
+    echo "audio bank smoke: ok (play/stop/unload)"
+}
+
 gates_neovim() {
     local script="tmp/nvim_hover_smoke.lua"
     local target="${NEOVIM_TARGET:-$HOME/Projects/MilkTea/SimpleGame/docs/language_baseline.mt}"
@@ -487,7 +510,7 @@ gates_for_area() {
         bindings)  echo "dev_tests refactor_guard bootstrap bindings box2d_smoke" ;;
         dap)       echo "dev_tests refactor_guard bootstrap dap" ;;
         std)       echo "examples golden_lint box2d_smoke" ;;
-        examples)  echo "examples box2d_smoke async_smoke tetris_smoke packed_assets_smoke hot_reload_smoke" ;;
+        examples)  echo "examples box2d_smoke async_smoke tetris_smoke packed_assets_smoke hot_reload_smoke audio_bank_smoke" ;;
         tests)     echo "dev_build dev_tests refactor_guard" ;;
         wasm)      echo "dev_tests refactor_guard bootstrap test_mt golden_cli wasm_smoke" ;;
         docs_cli)  echo "dev_tests refactor_guard bootstrap test_mt golden_cli docs_smoke" ;;
