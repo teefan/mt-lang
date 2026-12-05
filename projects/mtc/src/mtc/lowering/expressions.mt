@@ -379,6 +379,14 @@ public function lower_expr(ctx: ref[lowering.LoweringContext], ep: ptr[ast.Expr]
                 fatal(c"lowering: unsupported expression")
 
 function lower_identifier_expr(ctx: ref[lowering.LoweringContext], ep: ptr[ast.Expr], name: str) -> ptr[ir.Expr]:
+    # A specialized generic's value parameter (`[N: int]`) is a compile-time
+    # integer, not a C local.
+    let value_sub = ctx.value_substitution.get(name)
+    if value_sub != null:
+        return lowering.alloc_expr(ir.Expr.expr_integer_literal(
+            value = unsafe: read(value_sub),
+            ty = types.primitive("int")
+        ))
     # An inline foreign-mapping parameter bound to the argument's
     # value (the host's `replacements`) wins over the locals.
     let replacement = ctx.mapping_replacements.get(name)

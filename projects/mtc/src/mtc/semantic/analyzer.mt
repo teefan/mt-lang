@@ -6760,7 +6760,31 @@ function infer_binary(
         return types.primitive("bool")
     let rt = infer_expr(ctx, scope, right)
     ctx.expected_type_hint = outer_hint
-    return infer_binary_operands(ctx, op, left, right, lt, rt)
+    let result = infer_binary_operands(ctx, op, left, right, lt, rt)
+    if (op == "==" or op == "!=") and not in_generic_body(ctx):
+        let left_null = types.is_null_type(lt)
+        let right_null = types.is_null_type(rt)
+        if left_null != right_null and not types.contains_error(lt) and not types.contains_error(rt):
+            if left_null and not types.is_nullable_type(rt) and not was_declared_nullable(scope, right):
+                report(ctx, expr_source_line(left), 1, "cannot compare a non-nullable value with null")
+            else if right_null and not types.is_nullable_type(lt) and not was_declared_nullable(scope, left):
+                report(ctx, expr_source_line(left), 1, "cannot compare a non-nullable value with null")
+    return result
+
+
+## True when an identifier's declared/storage type is nullable even if flow
+## narrowing made its current type non-nullable.  A redundant null check after
+## narrowing is explicitly legal (`docs/language-manual.md` §6.3).
+function was_declared_nullable(scope: ref[sscope.Scope], expression: ptr[ast.Expr]) -> bool:
+    unsafe:
+        match read(expression):
+            ast.Expr.expr_identifier as id:
+                let storage = sscope.scope_get_storage(scope, id.name)
+                if storage != null:
+                    return types.is_nullable_type(read(storage))
+            _:
+                pass
+    return false
 
 
 ## The result type of a binary operation whose operand types are already known.

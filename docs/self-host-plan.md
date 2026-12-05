@@ -21,7 +21,7 @@ not part of it; that history is preserved on `archive/post-0.18`.
 | Area | Current 0.26.0 state |
 | --- | --- |
 | Language surface | `own[T]` is move-only with explicit `heap.release`; no automatic cleanup, `@[affine]`, user `drop()` hook, `drop_fields`, `*_owned` container APIs or `AffineResult` |
-| Verification | `test/mt` **126 / 0**; ASAN **126 / 0**; conformance **60 / 60**; release smoke green; strict assignability is default-on |
+| Verification | `test/mt` **126 / 0**; ASAN **126 / 0**; conformance **62 / 62**; release smoke green; strict assignability is default-on |
 | Release | **0.26.0**, local tag `v0.26.0`; archive **3,814,914 B**, sha256 `28a77c87…`; seed sha256 `973224d2…` |
 | Vertical slice | Cooks a pack with `mtc assets`, loads it, joins ECS component tables, and plays/stops a SoundBank voice under Xvfb |
 | Remaining work | Review feedback; `docs/plan-status.md` and `docs/refactoring.md`. Miniaudio linkage and asset-model generation are deliberately deferred |
@@ -8060,3 +8060,26 @@ non-nullable `== null` diagnostic; both are recorded in `docs/plan-status.md`.
 Verification: conformance **60/60**, strict census **0**, `test/mt` **126/0**,
 bootstrap fixed point; structural baseline refreshed for the reviewed lowering
 and analyzer changes.
+
+### Session 271 — generic value parameters and null comparison
+
+Generic value parameters (`[N: int]`) now have an explicit lowering-side value
+substitution: specialization populates `value_substitution` from literal or
+named-constant arguments, and identifier lowering emits the integer literal
+instead of an undeclared C name. Type-position uses (`array[T, N]`) were
+already substituted and remain unchanged.
+
+The null-comparison rule now rejects a non-nullable value compared with `null`,
+while allowing:
+- nullable operands,
+- redundant checks after flow narrowing (the original declared/storage type is
+  consulted),
+- null-vs-null comparisons after narrowing.
+
+The check exposed one real compiler misuse: `IfBranch.body` is non-nullable, so
+the defensive null guards in `format_escape.mt` were removed. The own-to-ptr and
+dynlib tests now compare raw non-nullable pointers against
+`zero[ptr[void]]`, matching the manual.
+
+Verification: conformance **62/62**, `test/mt` **126/0**, self-host **23/0**,
+strict census **0**, bootstrap fixed point; structural baseline refreshed.

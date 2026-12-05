@@ -2796,7 +2796,9 @@ function ensure_async_wait_specialization(ctx: ref[lowering.LoweringContext], in
         # The async main's `wait` call is synthesized during lowering, not seen
         # by the analyzer, so its instance (and everything its body creates) is
         # creator-gated rather than pre-instantiated.
-        lowering.lower_and_cache_specialization_with_sub(ctx, gm, ref_of(sub), spec_key, false)
+        var values = map_mod.Map[str, long].create()
+        defer: values.release()
+        lowering.lower_and_cache_specialization_with_sub(ctx, gm, ref_of(sub), ref_of(values), spec_key, false)
     return Option[str].some(value = spec_key)
 
 

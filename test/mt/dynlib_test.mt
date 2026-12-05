@@ -16,7 +16,7 @@ function test_dynamic_library_load_and_symbol() -> void:
         error.release()
         expect(false, "resolve getpid")
         return
-    expect(symbol != null)
+    expect(symbol != zero[ptr[void]])
 
     match library.symbol("__mt_missing_symbol__"):
         Result.failure as payload:

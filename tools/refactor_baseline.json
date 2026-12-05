@@ -378,7 +378,7 @@
       "projects/mtc/src/mtc/parser/parser.mt:932:function:parse_reporting",
       "projects/mtc/src/mtc/pretty_printer/ir_formatter.mt:41:function:format_program",
       "projects/mtc/src/mtc/semantic/control_flow/graph.mt:552:function:flow_create",
-      "projects/mtc/src/mtc/semantic/types.mt:1346:function:nominal_key",
+      "projects/mtc/src/mtc/semantic/types.mt:1355:function:nominal_key",
       "projects/mtc/src/mtc/sexpr.mt:1107:function:dump_ir"
     ]
   },
@@ -1657,7 +1657,7 @@
     ]
   },
   "sizes": {
-    "total_code": 150209,
+    "total_code": 150270,
     "functions_over_limit": 44,
     "files_over_limit": 15,
     "files": {
@@ -2082,8 +2082,8 @@
         "max_function": 63
       },
       "projects/mtc/src/mtc/lowering/async_cps.mt": {
-        "lines": 2866,
-        "code": 2413,
+        "lines": 2868,
+        "code": 2415,
         "max_line": 126,
         "max_function": 372
       },
@@ -2142,8 +2142,8 @@
         "max_function": 327
       },
       "projects/mtc/src/mtc/lowering/expressions.mt": {
-        "lines": 1040,
-        "code": 813,
+        "lines": 1048,
+        "code": 819,
         "max_line": 193,
         "max_function": 234
       },
@@ -2160,10 +2160,10 @@
         "max_function": 277
       },
       "projects/mtc/src/mtc/lowering/format_escape.mt": {
-        "lines": 456,
-        "code": 403,
+        "lines": 454,
+        "code": 401,
         "max_line": 99,
-        "max_function": 94
+        "max_function": 93
       },
       "projects/mtc/src/mtc/lowering/include_scan.mt": {
         "lines": 439,
@@ -2184,8 +2184,8 @@
         "max_function": 87
       },
       "projects/mtc/src/mtc/lowering/lowering.mt": {
-        "lines": 11930,
-        "code": 8809,
+        "lines": 11967,
+        "code": 8838,
         "max_line": 157,
         "max_function": 162
       },
@@ -2202,8 +2202,8 @@
         "max_function": 271
       },
       "projects/mtc/src/mtc/lowering/monomorphized.mt": {
-        "lines": 1665,
-        "code": 1374,
+        "lines": 1666,
+        "code": 1375,
         "max_line": 323,
         "max_function": 229
       },
@@ -2730,8 +2730,8 @@
         "max_function": 39
       },
       "projects/mtc/src/mtc/semantic/analyzer.mt": {
-        "lines": 11223,
-        "code": 8659,
+        "lines": 11247,
+        "code": 8678,
         "max_line": 184,
         "max_function": 129
       },
@@ -2802,8 +2802,8 @@
         "max_function": 215
       },
       "projects/mtc/src/mtc/semantic/types.mt": {
-        "lines": 1627,
-        "code": 1219,
+        "lines": 1636,
+        "code": 1225,
         "max_line": 142,
         "max_function": 185
       },

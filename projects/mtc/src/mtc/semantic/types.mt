@@ -1288,6 +1288,15 @@ public function is_nullable_type(t: Type) -> bool:
             return false
 
 
+## True when `t` is the untyped null literal type.
+public function is_null_type(t: Type) -> bool:
+    match t:
+        Type.ty_null:
+            return true
+        _:
+            return false
+
+
 ## Lossless integer assignment: source can be stored in target without
 ## truncation.  Same-bit signed source → unsigned target is treated as
 ## incompatible unless target is strictly wider.  Mirrors Ruby’s

@@ -77,8 +77,7 @@ function collect_locals_stmt(scan: ref[Scan], sp: ptr[ast.Stmt]) -> void:
                 var i: ptr_uint = 0
                 while i < branch_stmt.branches.len:
                     let branch = read(branch_stmt.branches.data + i)
-                    if branch.body != null:
-                        collect_locals_stmt(scan, ptr[ast.Stmt]<-branch.body)
+                    collect_locals_stmt(scan, branch.body)
                     i += 1
                 if branch_stmt.else_body != null:
                     collect_locals_stmt(scan, ptr[ast.Stmt]<-branch_stmt.else_body)
@@ -333,8 +332,7 @@ function scan_stmt(scan: ref[Scan], sp: ptr[ast.Stmt]) -> void:
                 while i < branch_stmt.branches.len:
                     let branch = read(branch_stmt.branches.data + i)
                     scan_expr(scan, branch.condition, false)
-                    if branch.body != null:
-                        scan_stmt(scan, ptr[ast.Stmt]<-branch.body)
+                    scan_stmt(scan, branch.body)
                     i += 1
                 if branch_stmt.else_body != null:
                     scan_stmt(scan, ptr[ast.Stmt]<-branch_stmt.else_body)

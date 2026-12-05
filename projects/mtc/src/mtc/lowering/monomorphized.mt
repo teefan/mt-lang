@@ -279,6 +279,7 @@ function create_lowering_context(
         loaded_modules = lod_modules,
         spec_in_progress = map_mod.Map[str, bool].create(),
         type_substitution = map_mod.Map[str, types.Type].create(),
+        value_substitution = map_mod.Map[str, long].create(),
         current_function_linkage = "",
         current_function_key = "",
         pre_instantiated_context = true,

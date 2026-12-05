@@ -42,9 +42,8 @@ drop-hook and owned-teardown work is archived on `archive/post-0.18`.
   `heap.own_to_ptr`.
 - **`post-0.25.5-reprioritization.md`**: the vertical slice, numeric contract,
   strict default, and ownership polish are complete. Only `strict_inference`
-  and the two known conformance gaps (generic value parameters in function
-  bodies; non-nullable `== null` diagnostics) remain. Conformance now meets the
-  **60-case** target.
+  remains; conformance now has **62** spec-derived cases, and the generic
+  value-parameter and non-nullable `null` gaps are closed.
 - **`mtc-semantic-runtime-hardening.md`**: partially implemented hardening
   program; use only the remaining items that are still reproducible on 0.26.
 

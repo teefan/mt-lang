@@ -387,6 +387,10 @@ public struct LoweringContext:
     # Always points to a valid map (empty during normal lowering, populated
     # during monomorphized function lowering).
     type_substitution: map_mod.Map[str, types.Type]
+    # Active generic value-parameter substitution (`[N: int]`) during
+    # monomorphized body lowering.  Value parameters are compile-time integers,
+    # not type variables, so they need a separate substitution channel.
+    value_substitution: map_mod.Map[str, long]
     # Linkage name of the function whose body is currently being lowered.  A
     # specialization created while this is set records it as its creator, which
     # the driver's wave ordering uses to place instances exactly when the host's
@@ -4872,7 +4876,9 @@ public function try_inferred_generic_call(
                 tpi += 1
             let spec_key = key.as_str()
             if not ctx.caches.specializations.contains(spec_key) and not ctx.spec_in_progress.contains(spec_key):
-                lower_and_cache_specialization_with_sub(ctx, gm, ref_of(sub), spec_key, ctx.pre_instantiated_context)
+                var values = map_mod.Map[str, long].create()
+                defer: values.release()
+                lower_and_cache_specialization_with_sub(ctx, gm, ref_of(sub), ref_of(values), spec_key, ctx.pre_instantiated_context)
             else:
                 note_validated_spec_reach(ctx, spec_key)
             let ret_ty = cross_module_return_type(ctx, spec_key, call_ep)
@@ -5264,9 +5270,36 @@ function lower_and_cache_specialization(
                     let concrete = qualify_type(ctx, resolve_type_ref(ctx, unsafe: read(type_args.data + tpi).value))
                     sub.set(tp.name, concrete)
                 tpi += 1
-            lower_and_cache_specialization_with_sub(ctx, gm, ref_of(sub), spec_key, pre_instantiated)
+            var values = value_substitution_from_args(ctx, fun.type_params, type_args)
+            defer: values.release()
+            lower_and_cache_specialization_with_sub(ctx, gm, ref_of(sub), ref_of(values), spec_key, pre_instantiated)
         _:
             fatal(strings.join_two("lowering: monomorphization failed, expected function decl for ", gm.module_name))
+
+
+## Build the compile-time integer substitution for a generic's `[N: int]`
+## parameters.  Literal arguments and named constants both fold through the
+## array-length resolver, which already handles those spellings.
+function value_substitution_from_args(
+    ctx: ref[LoweringContext],
+    type_params: span[ast.TypeParam],
+    type_args: span[ast.TypeArgument]
+) -> map_mod.Map[str, long]:
+    var values = map_mod.Map[str, long].create()
+    var i: ptr_uint = 0
+    while i < type_params.len and i < type_args.len:
+        var tp: ast.TypeParam
+        unsafe:
+            tp = read(type_params.data + i)
+        if tp.is_value:
+            let arg = unsafe: read(type_args.data + i)
+            match type_res_mod.resolve_array_length_type(ctx, arg.value):
+                types.Type.ty_literal_int as lit:
+                    values.set(tp.name, lit.value)
+                _:
+                    pass
+        i += 1
+    return values
 
 
 ## Lower an uncached generic function specialization from a pre-built type
@@ -5277,6 +5310,7 @@ public function lower_and_cache_specialization_with_sub(
     ctx: ref[LoweringContext],
     gm: GenericFunctionMatch,
     sub: ref[map_mod.Map[str, types.Type]],
+    value_sub: ref[map_mod.Map[str, long]],
     spec_key: str,
     pre_instantiated: bool
 ) -> void:
@@ -5306,6 +5340,7 @@ public function lower_and_cache_specialization_with_sub(
             var saved_counter = ctx.counters.temp
             var saved_returns = ctx.function_returns
             var saved_type_subst = ctx.type_substitution
+            var saved_value_subst = ctx.value_substitution
             var saved_inside_async = ctx.inside_async
             var saved_cps_active = ctx.async_cps_active
             var saved_cps_completion = ctx.async_completion_active
@@ -5347,6 +5382,7 @@ public function lower_and_cache_specialization_with_sub(
             ctx.format_state.cstr_backed = map_mod.Map[str, bool].create()
             ctx.function_returns = map_mod.Map[str, types.Type].create()
             ctx.type_substitution = map_mod.Map[str, types.Type].create()
+            ctx.value_substitution = unsafe: read(value_sub)
             ctx.inside_async = false
 
             var spec_fun = monomorphized.lower_specialized_function(
@@ -5421,6 +5457,7 @@ public function lower_and_cache_specialization_with_sub(
             ctx.counters.temp = saved_counter
             ctx.function_returns = saved_returns
             ctx.type_substitution = saved_type_subst
+            ctx.value_substitution = saved_value_subst
             ctx.inside_async = saved_inside_async
             ctx.async_cps_active = saved_cps_active
             ctx.async_completion_active = saved_cps_completion
