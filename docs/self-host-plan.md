@@ -12,9 +12,9 @@ file — with the full session-by-session records (§0a–§0k, §1–§7) — i
 `d8a199c7`; use `git show d8a199c7:docs/self-host-plan.md` when you need the
 history.
 
-## 0.25.5 manual-own status (current)
+## 0.25.6 manual-own status (current)
 
-This branch is the local **0.25.5** manual-own line, based on 0.18.0 plus explicit
+This branch is the local **0.25.6** manual-own line, based on 0.18.0 plus explicit
 leak/UB fixes.  The affine, drop-hook, owned-teardown and `AffineResult` work is
 not part of it; that history is preserved on `archive/post-0.18`.
 
@@ -22,7 +22,7 @@ not part of it; that history is preserved on `archive/post-0.18`.
 | --- | --- |
 | Language surface | `own[T]` is move-only with explicit `heap.release`; no automatic cleanup, `@[affine]`, user `drop()` hook, `drop_fields`, `*_owned` container APIs or `AffineResult` |
 | Verification | `test/mt` **126 / 0**; ASAN **126 / 0**; conformance **26 / 26**; release smoke green |
-| Release | **0.25.5**, local tag `v0.25.5`; archive **3,815,889 B**, sha256 `84b69cc9…`; seed sha256 `f305cc82…` |
+| Release | **0.25.6**, local tag `v0.25.6`; archive **3,815,948 B**, sha256 `0663351b…`; seed sha256 `db72a97b…` |
 | Vertical slice | Cooks a pack with `mtc assets`, loads it, joins ECS component tables, and plays/stops a SoundBank voice under Xvfb |
 | Remaining work | See `docs/refactoring.md`, the 0.25 roadmap, and the historical table below |
 
@@ -31,7 +31,7 @@ kept for provenance; do not read its counts or release numbers as current.
 
 ## Contents
 
-- [0.25.5 manual-own status](#0255-manual-own-status-current)
+- [0.25.6 manual-own status](#0256-manual-own-status-current)
 - [Status at a glance](#status-at-a-glance-session-219-2026-11-26)
 - [Handoff](#handoff-session-158)
 - [LSP enhancement plan](./lsp-enhancement-plan.md) (session 144 audit)
