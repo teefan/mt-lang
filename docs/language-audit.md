@@ -20,7 +20,7 @@ simple line is **0.24.6** (local tag `v0.24.6`):
 - The affine type/drop-hook/owned-teardown experiment was reverted.
 - `own[T]` still has move-only semantics and automatic scope release for
   primitive or `release()`-hooked pointees.
-- Current verified shape: `test/mt` 124/0, ASAN 124/0, conformance 26/26.
+- Current verified shape: `test/mt` 125/0, ASAN 125/0, conformance 26/26.
 - The active roadmap is to keep the language small, make the game corpus
   runnable, and decide whether to make `own[T]` manual-only.  Destructors,
   affine typing, borrow checking and a general RAII surface are not planned.
