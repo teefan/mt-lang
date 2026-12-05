@@ -23,6 +23,8 @@ drop-hook and owned-teardown work is archived on `archive/post-0.18`.
   subtraction.
 - **Asset pipeline**: packed font and shader loaders plus an Xvfb runtime gate
   are landed; asset cooking/build hooks and model loading remain.
+- **Audio**: fixed-capacity voice/bus mixer state is landed; a miniaudio or
+  raylib backend and streaming voice integration remain.
 - **`mtc-next-priorities.md`**: waves 1–4 are implemented, and CI already
   runs `strict_types_census.rb --fail-on-warning` over std, examples and the
   compiler with zero warnings.  Keep only the default flip,
