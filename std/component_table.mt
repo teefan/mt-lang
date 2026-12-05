@@ -69,6 +69,29 @@ extending ComponentTable[T]:
         return this.live_count
 
 
+    public function for_each(visit: fn(index: uint, value: ptr[T]) -> void) -> void:
+        var i: ptr_uint = 0
+        while i < this.values.len():
+            let present_ptr = this.present.get(i) else:
+                break
+            if unsafe: read(present_ptr):
+                let value_ptr = this.values.get(i) else:
+                    break
+                visit(uint<-i, value_ptr)
+            i += 1
+
+
+    public function next_present(start: ptr_uint) -> Option[ptr_uint]:
+        var i = start
+        while i < this.values.len():
+            let present_ptr = this.present.get(i) else:
+                return Option[ptr_uint].none
+            if unsafe: read(present_ptr):
+                return Option[ptr_uint].some(value = i)
+            i += 1
+        return Option[ptr_uint].none
+
+
     public editable function release() -> void:
         this.values.release()
         this.present.release()
