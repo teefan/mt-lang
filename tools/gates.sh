@@ -76,6 +76,7 @@ infer_area() {
     local f="$1"
     case "$f" in
         projects/mtc/src/mtc/semantic/*)          echo analyzer ;;
+        projects/tetris/*)                       echo examples ;;
         projects/mtc/src/mtc/linter/*)            echo linter ;;
         projects/mtc/src/mtc/lsp/*)               echo lsp ;;
         projects/mtc/src/mtc/lowering/*|projects/mtc/src/mtc/c_backend/*|projects/mtc/src/mtc/c_naming.mt|projects/mtc/src/mtc/pretty_printer/*) echo codegen ;;
@@ -140,7 +141,7 @@ fi
 
 gate_kind() {
     case "$1" in
-        bootstrap|test_mt|dev_build|dev_tests|dap|tools_check|bindings|wasm_smoke|docs_smoke|refactor_guard|guard_tests|golden_cli|golden_diag|golden_lint|golden_format|examples|box2d_smoke|async_smoke|lsp_conformance|strict_types|conformance|split_build|watch_smoke) echo hard ;;
+        bootstrap|test_mt|dev_build|dev_tests|dap|tools_check|bindings|wasm_smoke|docs_smoke|refactor_guard|guard_tests|golden_cli|golden_diag|golden_lint|golden_format|examples|box2d_smoke|async_smoke|tetris_smoke|lsp_conformance|strict_types|conformance|split_build|watch_smoke) echo hard ;;
         *) echo meter ;;
     esac
 }
@@ -174,6 +175,7 @@ gate_label() {
         examples)       echo "example emit-c/check sweep: every examples/**/*.mt (311)" ;;
         box2d_smoke)    echo "box2d 3.2 headless binding smoke (build + run)" ;;
         async_smoke)    echo "async example run smoke (CPS resume + loop guard)" ;;
+        tetris_smoke)   echo "tetris runtime smoke under Xvfb (build + 5 frames)" ;;
         lsp_conformance) echo "LSP 3.18 spec conformance (explicit assertions)" ;;
         valgrind_lsp)   echo "valgrind over an LSP drive (0 errors)" ;;
         neovim)         echo "headless-Neovim smoke (when tmp/ has the script)" ;;
@@ -227,6 +229,7 @@ gate_summary() {
         examples)       echo "^examples ok=" ;;
         box2d_smoke)    echo "^box2d smoke:" ;;
         async_smoke)    echo "^async smoke:" ;;
+        tetris_smoke)   echo "^tetris smoke:" ;;
         lsp_conformance) echo "^lsp conformance:" ;;
         valgrind_lsp)   echo "ERROR SUMMARY|skipped" ;;
         neovim)         echo "HOVER|Error|skipped" ;;
@@ -360,6 +363,32 @@ gates_async_smoke() {
     return $rc
 }
 
+# Tetris is the repository's complete game and was previously excluded from
+# every build gate.  Build it and run a fixed number of real frames under Xvfb;
+# the frame smoke exits deterministically instead of waiting for a window close.
+gates_tetris_smoke() {
+    local bin="$ROOT/tmp/tetris-smoke"
+    local build_log="$ROOT/tmp/tetris-smoke-build.log"
+    local out run_rc
+    if ! command -v xvfb-run >/dev/null 2>&1; then
+        echo "tetris smoke: xvfb-run is required"
+        return 1
+    fi
+    if ! timeout 300 build/stage2/mtc build projects/tetris -I . -o "$bin" >"$build_log" 2>&1; then
+        echo "tetris smoke: FAIL build"
+        tail -5 "$build_log"
+        return 1
+    fi
+    out="$(cd "$ROOT/projects/tetris" && MT_TETRIS_SMOKE_FRAMES=5 timeout 60 xvfb-run -a "$bin" 2>&1)"
+    run_rc=$?
+    if [ "$run_rc" -ne 0 ]; then
+        echo "tetris smoke: FAIL run (rc=$run_rc)"
+        printf '%s\n' "$out" | tail -8
+        return 1
+    fi
+    echo "tetris smoke: ok (5 frames)"
+}
+
 gates_neovim() {
     local script="tmp/nvim_hover_smoke.lua"
     local target="${NEOVIM_TARGET:-$HOME/Projects/MilkTea/SimpleGame/docs/language_baseline.mt}"
@@ -403,7 +432,7 @@ gates_for_area() {
         bindings)  echo "dev_tests refactor_guard bootstrap bindings box2d_smoke" ;;
         dap)       echo "dev_tests refactor_guard bootstrap dap" ;;
         std)       echo "examples golden_lint box2d_smoke" ;;
-        examples)  echo "examples box2d_smoke async_smoke" ;;
+        examples)  echo "examples box2d_smoke async_smoke tetris_smoke" ;;
         tests)     echo "dev_build dev_tests refactor_guard" ;;
         wasm)      echo "dev_tests refactor_guard bootstrap test_mt golden_cli wasm_smoke" ;;
         docs_cli)  echo "dev_tests refactor_guard bootstrap test_mt golden_cli docs_smoke" ;;

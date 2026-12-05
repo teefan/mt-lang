@@ -1,4 +1,6 @@
 import platform_info as platform_info
+import std.env as env
+import std.libc as libc
 import std.raylib as rl
 import std.raylib.packed_assets as rl_assets
 import std.raylib.runtime as rl_runtime
@@ -573,6 +575,13 @@ extending Game:
 
 
 function main() -> int:
+    var smoke_frames: int = 0
+    match env.get("MT_TETRIS_SMOKE_FRAMES"):
+        Option.some as payload:
+            smoke_frames = libc.parse_int(payload.value)
+        Option.none:
+            pass
+
     rl.init_window(window_width, window_height, "Milk Tea Tetris")
     defer: rl.close_window()
     rl.set_exit_key(rl.KeyboardKey.KEY_NULL)
@@ -614,5 +623,10 @@ function main() -> int:
             else if game.exit_requested:
                 title = default[TitleScreen]
                 showing_title = true
+
+        if smoke_frames > 0:
+            smoke_frames -= 1
+            if smoke_frames == 0:
+                break
 
     return 0

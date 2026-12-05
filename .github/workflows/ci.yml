@@ -28,7 +28,9 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq --no-install-recommends \
-            build-essential cmake ninja-build zlib1g-dev libssl-dev ruby curl tar
+            build-essential cmake ninja-build zlib1g-dev libssl-dev ruby curl tar \
+            xvfb libx11-dev libxrandr-dev libxi-dev libxcursor-dev \
+            libxinerama-dev libgl1-mesa-dev libasound2-dev
 
       - name: Fetch vendored sources
         run: vendor/bootstrap/linux-x86_64/mtc toolchain bootstrap

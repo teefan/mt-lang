@@ -1604,7 +1604,7 @@
     ]
   },
   "sizes": {
-    "total_code": 150093,
+    "total_code": 150112,
     "functions_over_limit": 44,
     "files_over_limit": 14,
     "files": {
@@ -1705,10 +1705,10 @@
         "max_function": 200
       },
       "projects/mtc/src/mtc/c_backend/reachability.mt": {
-        "lines": 433,
-        "code": 389,
+        "lines": 452,
+        "code": 408,
         "max_line": 119,
-        "max_function": 76
+        "max_function": 86
       },
       "projects/mtc/src/mtc/c_backend/slice.mt": {
         "lines": 296,
@@ -2801,6 +2801,6 @@
   "markers": [],
   "tests": {
     "projects": 23,
-    "test_mt": 115
+    "test_mt": 116
   }
 }
