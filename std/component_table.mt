@@ -1,0 +1,74 @@
+## Sparse-index component table for generational entity handles.
+##
+## Rows are dense by entity index; holes keep a default value and a false
+## presence flag.  The table does not validate generations itself; pair it
+## with EntityAllocator.is_alive.
+
+import std.vec as vec
+
+
+public struct ComponentTable[T]:
+    values: vec.Vec[T]
+    present: vec.Vec[bool]
+    live_count: ptr_uint
+
+
+extending ComponentTable[T]:
+    public static function create() -> ComponentTable[T]:
+        return ComponentTable[T](
+            values = vec.Vec[T].create(),
+            present = vec.Vec[bool].create(),
+            live_count = 0
+        )
+
+
+    public editable function set(index: uint, value: T) -> void:
+        let slot = ptr_uint<-index
+        while this.values.len() <= slot:
+            this.values.push(zero[T])
+            this.present.push(false)
+        let present_ptr = this.present.get(slot) else:
+            return
+        if not unsafe: read(present_ptr):
+            this.live_count += 1
+            unsafe: read(present_ptr) = true
+        let value_ptr = this.values.get(slot) else:
+            return
+        unsafe: read(value_ptr) = value
+
+
+    public function get(index: uint) -> ptr[T]?:
+        let slot = ptr_uint<-index
+        if slot >= this.values.len():
+            return null
+        let present_ptr = this.present.get(slot) else:
+            return null
+        if not unsafe: read(present_ptr):
+            return null
+        return this.values.get(slot)
+
+
+    public function has(index: uint) -> bool:
+        return this.get(index) != null
+
+
+    public editable function remove(index: uint) -> bool:
+        let slot = ptr_uint<-index
+        if slot >= this.values.len():
+            return false
+        let present_ptr = this.present.get(slot) else:
+            return false
+        if not unsafe: read(present_ptr):
+            return false
+        unsafe: read(present_ptr) = false
+        this.live_count -= 1
+        return true
+
+
+    public function count() -> ptr_uint:
+        return this.live_count
+
+
+    public editable function release() -> void:
+        this.values.release()
+        this.present.release()
