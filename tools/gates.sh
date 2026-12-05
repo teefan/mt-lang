@@ -141,7 +141,7 @@ fi
 
 gate_kind() {
     case "$1" in
-        bootstrap|test_mt|dev_build|dev_tests|dap|tools_check|bindings|wasm_smoke|docs_smoke|refactor_guard|guard_tests|golden_cli|golden_diag|golden_lint|golden_format|examples|box2d_smoke|async_smoke|tetris_smoke|packed_assets_smoke|lsp_conformance|strict_types|conformance|split_build|watch_smoke) echo hard ;;
+        bootstrap|test_mt|dev_build|dev_tests|dap|tools_check|bindings|wasm_smoke|docs_smoke|refactor_guard|guard_tests|golden_cli|golden_diag|golden_lint|golden_format|examples|box2d_smoke|async_smoke|tetris_smoke|packed_assets_smoke|hot_reload_smoke|lsp_conformance|strict_types|conformance|split_build|watch_smoke) echo hard ;;
         *) echo meter ;;
     esac
 }
@@ -177,6 +177,7 @@ gate_label() {
         async_smoke)    echo "async example run smoke (CPS resume + loop guard)" ;;
         tetris_smoke)   echo "tetris runtime smoke under Xvfb (build + 5 frames)" ;;
         packed_assets_smoke) echo "packed font/shader load smoke under Xvfb" ;;
+        hot_reload_smoke) echo "shared plugin build/load/call smoke" ;;
         lsp_conformance) echo "LSP 3.18 spec conformance (explicit assertions)" ;;
         valgrind_lsp)   echo "valgrind over an LSP drive (0 errors)" ;;
         neovim)         echo "headless-Neovim smoke (when tmp/ has the script)" ;;
@@ -232,6 +233,7 @@ gate_summary() {
         async_smoke)    echo "^async smoke:" ;;
         tetris_smoke)   echo "^tetris smoke:" ;;
         packed_assets_smoke) echo "^packed assets smoke:" ;;
+        hot_reload_smoke) echo "^hot reload smoke:" ;;
         lsp_conformance) echo "^lsp conformance:" ;;
         valgrind_lsp)   echo "ERROR SUMMARY|skipped" ;;
         neovim)         echo "HOVER|Error|skipped" ;;
@@ -416,6 +418,32 @@ gates_packed_assets_smoke() {
     echo "packed assets smoke: ok (font + shader)"
 }
 
+# Shared plugins exercise the same build path a hot-reload host uses.  Build
+# the plugin with --kind shared, then load it from a normal executable and
+# assert the exported function's value.
+gates_hot_reload_smoke() {
+    local plugin="$ROOT/tmp/hot-reload-plugin.so"
+    local host="$ROOT/tmp/hot-reload-host"
+    local build_log="$ROOT/tmp/hot-reload-build.log"
+    if ! timeout 300 build/stage2/mtc build examples/hot_reload_plugin.mt -I . --kind shared -o "$plugin" >"$build_log" 2>&1; then
+        echo "hot reload smoke: FAIL plugin build"
+        tail -5 "$build_log"
+        return 1
+    fi
+    if ! timeout 300 build/stage2/mtc build examples/hot_reload_host.mt -I . -o "$host" >>"$build_log" 2>&1; then
+        echo "hot reload smoke: FAIL host build"
+        tail -5 "$build_log"
+        return 1
+    fi
+    MT_HOT_PLUGIN="$plugin" timeout 30 "$host"
+    local rc=$?
+    if [ "$rc" -ne 12 ]; then
+        echo "hot reload smoke: FAIL run (rc=$rc, expected 12)"
+        return 1
+    fi
+    echo "hot reload smoke: ok (shared plugin returned 12)"
+}
+
 gates_neovim() {
     local script="tmp/nvim_hover_smoke.lua"
     local target="${NEOVIM_TARGET:-$HOME/Projects/MilkTea/SimpleGame/docs/language_baseline.mt}"
@@ -459,7 +487,7 @@ gates_for_area() {
         bindings)  echo "dev_tests refactor_guard bootstrap bindings box2d_smoke" ;;
         dap)       echo "dev_tests refactor_guard bootstrap dap" ;;
         std)       echo "examples golden_lint box2d_smoke" ;;
-        examples)  echo "examples box2d_smoke async_smoke tetris_smoke packed_assets_smoke" ;;
+        examples)  echo "examples box2d_smoke async_smoke tetris_smoke packed_assets_smoke hot_reload_smoke" ;;
         tests)     echo "dev_build dev_tests refactor_guard" ;;
         wasm)      echo "dev_tests refactor_guard bootstrap test_mt golden_cli wasm_smoke" ;;
         docs_cli)  echo "dev_tests refactor_guard bootstrap test_mt golden_cli docs_smoke" ;;

@@ -697,6 +697,11 @@ public function watch_command(args: span[str]) -> int:
             run_after_build = true
             i += 1
             continue
+        if arg == "--shared":
+            build_args.push("--kind")
+            build_args.push("shared")
+            i += 1
+            continue
         if (
             arg == "-I" or arg == "--include-path"
             or arg == "-o" or arg == "--output"
