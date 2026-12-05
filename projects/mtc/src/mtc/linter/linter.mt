@@ -32,6 +32,7 @@
 
 import std.vec as vec
 import std.string as string
+import std.mem.heap as heap
 import std.str
 import std.map as map_mod
 import std.hash
@@ -6286,8 +6287,11 @@ public function collect_reserved_primitive_name_fixes(
     options: LintOptions
 ) -> vec.Vec[ReservedNameFix]:
     var parse_diags = vec.Vec[pstate.ParseDiagnostic].create()
-    defer: parse_diags.release()
+    var parse_region = heap.create_region()
+    defer: parse_region.release_all()
+    let previous = heap.begin_region(ptr_of(parse_region))
     let file = parser.parse_source(source, ref_of(parse_diags))
+    heap.end_region(previous)
     var collected = vec.Vec[ReservedNameFix].create()
     lint_reserved_out = ptr_of(collected)
     var warnings = lint_source_with(file, source, path, options)

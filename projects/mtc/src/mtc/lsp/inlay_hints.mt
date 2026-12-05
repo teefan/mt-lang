@@ -6,6 +6,7 @@
 
 import std.fmt
 import std.json as json
+import std.mem.heap as heap
 import std.str
 import std.string as string
 import std.vec as vec
@@ -81,16 +82,18 @@ public function handle_inlay_hint(
     # keyed by.
     var ast_file: ast.SourceFile
     var analysis: analyzer.Analysis
+    var transient_region = heap.create_region()
     var maybe_entry = workspace.analysis_entry_for(ws, file_path.as_str())
     if maybe_entry.is_some():
         let entry_ptr = maybe_entry.unwrap()
         analysis = unsafe: read(entry_ptr).analysis
         ast_file = analysis.source_file
     else:
+        let previous = heap.begin_region(ptr_of(transient_region))
         var parse_diags = vec.Vec[pstate.ParseDiagnostic].create()
-        defer: parse_diags.release()
         ast_file = parser.parse_source(source, ref_of(parse_diags))
         analysis = analyzer.check_source_file(ast_file)
+        heap.end_region(previous)
 
     # The receiver hints below resolve values through the scope walk; collect
     # the bindings once for the request instead of once per call site.
@@ -183,6 +186,7 @@ public function handle_inlay_hint(
                             continue
                         var module_file = module_doc.ast_file
 
+                        let previous = heap.begin_region(ptr_of(transient_region))
                         let psig = find_function_params(module_file.declarations, fn_name)
                         match psig:
                             Option.some as sig:
@@ -198,6 +202,7 @@ public function handle_inlay_hint(
                                 )
                             Option.none:
                                 pass
+                        heap.end_region(previous)
                 ti += 1
                 continue
 
@@ -242,6 +247,7 @@ public function handle_inlay_hint(
 
     json_text.append("]")
     proto.write_response_raw(id, json_text.as_str())
+    transient_region.release_all()
 
 
 ## Type-annotation hints for inferred locals — the host's

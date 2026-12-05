@@ -12,6 +12,7 @@
 ## for request.
 
 import std.json as json
+import std.mem.heap as heap
 import std.str
 import std.string as string_mod
 import std.vec as vec
@@ -66,18 +67,21 @@ public function handle_references(
     # document does not load.  (The eager parse this replaces ran — and was
     # discarded — on every request.)
     var parse_diags = vec.Vec[pstate.ParseDiagnostic].create()
-    defer: parse_diags.release()
     var file_ast: ast.SourceFile
     var analysis: analyzer.Analysis
+    var transient_region = heap.create_region()
+    defer: transient_region.release_all()
     match workspace.analysis_entry_for(ws, file_path.as_str()):
         Option.some as entry_payload:
             var entry = unsafe: read(entry_payload.value)
             file_ast = entry.analysis.source_file
             analysis = entry.analysis
         Option.none:
+            let previous = heap.begin_region(ptr_of(transient_region))
             let parsed_file = parser.parse_source(source, ref_of(parse_diags))
             file_ast = parsed_file
             analysis = analyzer.check_source_file(parsed_file)
+            heap.end_region(previous)
 
     var entries = vec.Vec[refidx.ReferenceEntry].create()
     defer: entries.release()
@@ -903,7 +907,7 @@ function dependent_documents(
     refidx.documents_importing(ref_of(ws.reference_index), module_name, ref_of(candidates))
 
     var dependents = idx.dependents_of(ref_of(ws.index), target_path)
-    defer: dependents.release()
+    defer: release_paths(ref_of(dependents))
     var di: ptr_uint = 0
     while di < dependents.len():
         let dp = dependents.get(di) else:

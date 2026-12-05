@@ -569,13 +569,16 @@ public function solve_into(
     let out_raw = heap.must_alloc_zeroed[Cell](keys * nodes)
     let ins = unsafe: ptr[Cell]<-in_raw
     let outs = unsafe: ptr[Cell]<-out_raw
+    defer: heap.release(outs)
     read(states).cells = ins
     read(states).key_count = keys
 
     let in_work_raw = heap.must_alloc_zeroed[Cell](keys)
     let in_work = unsafe: ptr[Cell]<-in_work_raw
+    defer: heap.release(in_work)
     let out_work_raw = heap.must_alloc_zeroed[Cell](keys)
     let out_work = unsafe: ptr[Cell]<-out_work_raw
+    defer: heap.release(out_work)
 
     var ids = vec.Vec[ptr_uint].create()
     defer: ids.release()

@@ -76,6 +76,7 @@ function empty_program_with_diagnostics(path: str, message: string.String) -> Pr
         diagnostics = diagnostics,
         owning_type_names = vec.Vec[str].create(),
         root_index = 0,
+        bindings = null,
         unresolved_import_paths = vec.Vec[string.String].create(),
         modules_owned = true,
         cycle_module_names = vec.Vec[str].create(),
@@ -94,6 +95,9 @@ public struct Program:
     diagnostics: vec.Vec[LoadDiagnostic]
     owning_type_names: vec.Vec[str]
     root_index: ptr_uint
+    ## The shared import-binding table.  Its nested `ModuleBinding` tables are
+    ## owned by the analysis regions; this pointer owns only the map itself.
+    bindings: ptr[map_mod.Map[str, analyzer.ModuleBinding]]?
     ## Module paths that failed to resolve (mirrors the Ruby loader's
     ## `unresolved_import_paths`): the linter skips `unused-import` for them.
     unresolved_import_paths: vec.Vec[string.String]
@@ -237,6 +241,7 @@ extending Program:
         this.analyses.release()
         this.owning_type_names.release()
         this.cycle_module_names.release()
+        release_program_bindings(ref_of(this.bindings))
 
         var d: ptr_uint = 0
         while d < this.diagnostics.len():
@@ -366,6 +371,7 @@ public function release_module_cache(cache: ref[ModuleCache]) -> void:
             var entry_value = read(entry.value)
             release_module_cache_entry(ref_of(entry_value), null)
     cache.entries.release()
+    cache.retired_regions.release()
 
 
 ## Free the regions of entries superseded since the last drain.  Called at the
@@ -596,6 +602,19 @@ function release_paths_vec(paths: vec.Vec[string.String]) -> void:
     owned.release()
 
 
+## Release a caller-owned path vector through a ref, for `defer` cleanup that
+## must see the vector after the function has populated it.
+function release_paths_vec_ref(paths: ref[vec.Vec[string.String]]) -> void:
+    var i: ptr_uint = 0
+    while i < paths.len():
+        let path_ptr = paths.get(i) else:
+            break
+        unsafe:
+            read(path_ptr).release()
+        i += 1
+    paths.release()
+
+
 ## A content fingerprint for the module cache.
 ## True when two resolved-import-path lists are element-wise equal.
 function import_paths_equal(left: span[string.String], right: span[string.String]) -> bool:
@@ -738,6 +757,7 @@ function module_reaches_itself(start: ptr_uint, run: ref[LoadRun], visited: ref[
         if dep_index == start:
             return true
         var seen = map_mod.Map[ptr_uint, bool].create()
+        defer: seen.release()
         if reachable_from(dep_index, start, run, visited, ref_of(seen)):
             return true
         i += 1
@@ -835,6 +855,15 @@ function create_shared_bindings() -> ptr[map_mod.Map[str, analyzer.ModuleBinding
     unsafe:
         read(bindings_ptr) = map_mod.Map[str, analyzer.ModuleBinding].create()
     return bindings_ptr
+
+
+function release_program_bindings(bindings: ref[ptr[map_mod.Map[str, analyzer.ModuleBinding]]?]) -> void:
+    let bindings_ptr = read(bindings) else:
+        return
+    unsafe:
+        read(bindings_ptr).release()
+    heap.release(bindings_ptr)
+    read(bindings) = null
 
 
 ## Analyse a module and build its export binding inside `region_ptr` (or on the
@@ -1150,7 +1179,7 @@ public function absolute_path(path: str) -> string.String:
             Result.failure:
                 full.append(path)
     var segments = vec.Vec[string.String].create()
-    defer: segments.release()
+    defer: release_paths_vec_ref(ref_of(segments))
     let text_path = full.as_str()
     var start: ptr_uint = 0
     var i: ptr_uint = 0
@@ -1209,7 +1238,7 @@ public function check_program_with_source(
     # Normalize the module roots to absolute paths once so every resolved
     # module path is absolute and consistent with the Ruby loader.
     var owned_roots = vec.Vec[string.String].create()
-    defer: owned_roots.release()
+    defer: release_paths_vec_ref(ref_of(owned_roots))
     var abs_roots = vec.Vec[str].create()
     defer: abs_roots.release()
     var ri: ptr_uint = 0
@@ -1456,6 +1485,7 @@ public function check_program_with_source(
         diagnostics = diagnostics,
         owning_type_names = owning_type_names,
         root_index = root_index,
+        bindings = bindings_ptr,
         unresolved_import_paths = unresolved_import_paths,
         modules_owned = cache == null,
         cycle_module_names = cycle_module_names
@@ -1875,7 +1905,8 @@ function recurse_imports(
             import_decl = read(source_file.imports.data + i)
         match import_decl:
             ast.Decl.decl_import as imported:
-                var module_name = analyzer.qname_to_str(imported.path)
+                var module_name_owner = analyzer.qname_to_string(imported.path)
+                let module_name = module_name_owner.as_str()
                 match resolver.resolve_module_path(module_name, roots, platform):
                     Result.success as resolved_ok:
                         let slot = run.dep_paths.get(importer_index)
@@ -1912,6 +1943,7 @@ function recurse_imports(
                             symbol_name = string.String.from_str(module_name),
                         ))
                         error.release()
+                module_name_owner.release()
             _:
                 pass
         i += 1

@@ -152,7 +152,7 @@ kept for provenance; do not read its counts or release numbers as current.
 | `check` diagnostics | the 500-file diagnostic oracle is the gate (the extra row is `box2d_api_smoke`); the two `loop-single-iteration` columns now match the host (16), and the historical host comparison's 3 message rows are retired with the host |
 | Analyzer call-argument compatibility (CLOSED, sessions 139/141) | The session-138 coercion table matched the archived host in both directions and at the same message/position.  Session 139 ported per-parameter expected types and compile-time numeric folding; session 141 closed named arguments, imported/method explicit specializations, extern/foreign arity/types, nullable numeric targets, and strictly-bool conditions.  The constructor-field anchor is a reviewed difference, not a residual (session 146). |
 | Linter | **43/43 rules, 13/13 fixers**; the 646-compared lint oracle is the corpus gate.  `unused-import` now credits type positions (annotations, params/returns, fields, aliases, specialization type arguments, proc signatures, `emit` declarations), fixing the type-only false positives; the remaining tree output is dominated by true style/ownership hints.  The historical host residue (3 self-only `std` files, timeout rows) is in *Deliberate differences*. |
-| LSP | self-only instruments: valgrind **0 errors**; edit latency **4.9 ms median**; hover **2.0–7.7 ms median** by probe class on `analyzer.mt`; soak **74.9 KB/cycle raw / 7.9 LS at 200 cycles** (session 148, the last full instrument run; no positive slope); `milkTea/debugInfo` byte-equal on the recorded fixtures.  Completion after a non-text receiver (`read(p).`, `make().`, `arr[0].`) landed in session 147; enum-member hover through a type alias in session 148.  Session 154 evicted the per-document caches on close and released map keys in every bulk cache release, and measured the remaining open/close RSS growth as allocator high-water, not retention.  The host-differential harness/audit/recovery probes are retired with the host; `lsp_parity record --server self` and `lsp_soak` remain |
+| LSP | self-only instruments: valgrind **0 memory errors**, **3,072 bytes** definite leaks under the 16 KiB budget; edit latency **4.9 ms median**; hover **2.0–7.7 ms median** by probe class on `analyzer.mt`; soak **64.7 KB/cycle raw / 2.3 LS at 200 cycles** full mode, **0.0 LS** steady mode (session 268; request path flat); `milkTea/debugInfo` byte-equal on the recorded fixtures.  Completion after a non-text receiver (`read(p).`, `make().`, `arr[0].`) landed in session 147; enum-member hover through a type alias in session 148.  Session 154 evicted the per-document caches on close and released map keys in every bulk cache release; session 268 released the constant-propagation/liveness work tables, LSP parse regions, index/map replacement keys, response objects and workspace teardown maps.  The host-differential harness/audit/recovery probes are retired with the host; `lsp_parity record --server self` and `lsp_soak` remain |
 | LSP conformance | **phases 0–5 + the session-147/148/156 extensions**: `tools/lsp_conformance.rb`, **38 spec cases, 38 pass / 0 fail** (session 158 re-ran); the `lsp_conformance` tier-2 gate is green.  Coverage 43/54 requests, 30 capability keys; rangesFormatting, refresh endpoints, progress/partial results, non-text receiver completion, aliased enum-member hover and the outline's generic-parameter shape are implemented; only the deliberately skipped editor features remain out of scope.  Plan and evidence: `docs/lsp-enhancement-plan.md` |
 | DAP | self-only `dap_smoke`: all probes answer, the real lldb-dap breakpoint session reaches `add` and terminates; `dap_async_probe` proves the VS Code launch ordering; desktop F5 smoke passed session 74; re-ran session 155 |
 | Formatter | **777 files × 3 modes** (`:canonical`, `:preserve`, `:tidy`) re-recorded in session 165; tidy now keeps declaration comment blocks attached, preserves heredoc bodies and continuation newlines, is idempotent, and region-scopes its validation parses (lowering.mt 2.0 GiB → 82 MiB); counts drift with the tree |
@@ -8001,3 +8001,31 @@ lines**.
   `ee09821575fa21d0ac1fa5fbe285faa917455dfb58b63dd929ff3545045539ca`).
 - Bootstrap fixed point holds; self-host 23/0, `test/mt` 115/0, examples
   311/311, conformance 26/26, CLI 231/231, LSP 38/38, split full green.
+
+### Session 268 — LSP memory completion
+
+The manual-`own` migration exposed request-path leaks that the protocol gate
+could not see.  Fixed at the owners: the constant-propagation solver now frees
+its out-state table and both work rows; the liveness and nullability solvers
+free their work rows; LSP debug/inlay/reference one-shot parses and the
+reserved-name fix parse use transient regions; the workspace index releases
+resolved-import strings and definition token/name map keys; reference-index
+teardown releases hash/stamp keys and the `IndexedDocument` allocation; cache
+replacement releases old map keys; debug/format response objects and semantic
+class strings are released; workspace teardown frees open-doc/context maps and
+dirty-path storage.
+
+Measured on the rebuilt stage2 compiler:
+
+- `lsp_soak` 200 cycles: steady **0.0 KB/cycle LS**, full **64.7 raw / 2.3
+  LS**, diagnostic **~24 LS**; no positive request-path slope.
+- `valgrind_lsp` stress corpus: **0 memory errors**, **3,072 bytes** definitely
+  lost (one-shot linter/render arena temporaries), under the new **16 KiB**
+  gate budget.
+- `lsp_conformance` **38/38**; DAP smoke and async probe green.
+- `test/mt` **126/0**, self-host **23/0**, structural guard green; bootstrap
+  fixed point holds.
+
+The gate now distinguishes invalid memory errors from leaks and rejects any
+regression above the budget, instead of masking a failed valgrind run as
+"skipped".

@@ -182,7 +182,7 @@ gate_label() {
         assets_cook) echo "mtc assets package cooking smoke" ;;
         ecs_audio_assets_smoke) echo "ECS + cooked assets + SoundBank runtime smoke" ;;
         lsp_conformance) echo "LSP 3.18 spec conformance (explicit assertions)" ;;
-        valgrind_lsp)   echo "valgrind over an LSP drive (0 errors)" ;;
+        valgrind_lsp)   echo "valgrind over an LSP drive (0 memory errors, <=16 KiB leak budget)" ;;
         neovim)         echo "headless-Neovim smoke (when tmp/ has the script)" ;;
         soak)           echo "long-session soak meter (~25 s): RSS slope for mixed requests" ;;
         bindings)       echo "imported-bindings --all --check (29/29)" ;;
@@ -208,7 +208,7 @@ gate_cmd() {
         assets_cook)   echo "gates_assets_cook" ;;
         ecs_audio_assets_smoke) echo "gates_ecs_audio_assets_smoke" ;;
         lsp_conformance) echo "ruby tools/lsp_conformance.rb --bin build/stage2/mtc" ;;
-        valgrind_lsp)  echo "command -v valgrind >/dev/null && gates_valgrind || echo 'skipped: valgrind not installed'" ;;
+        valgrind_lsp)  echo "if command -v valgrind >/dev/null; then gates_valgrind; else echo 'skipped: valgrind not installed'; fi" ;;
         neovim)        echo "gates_neovim" ;;
         soak)          echo "ruby tools/lsp_soak.rb --quiet" ;;
         bindings)      echo "build/stage2/mtc imported-bindings --all --check" ;;
@@ -530,7 +530,7 @@ gates_valgrind() {
     local wrapper="tmp/mtc-vg-gates.sh" log="tmp/mtc-vg-gates.log"
     cat > "$wrapper" <<EOF
 #!/usr/bin/env bash
-exec valgrind --error-exitcode=99 --log-file=$ROOT/$log $ROOT/build/stage2/mtc "\$@"
+exec valgrind --error-exitcode=99 --leak-check=full --show-leak-kinds=definite --errors-for-leak-kinds=none --log-file=$ROOT/$log $ROOT/build/stage2/mtc "\$@"
 EOF
     chmod +x "$wrapper"
     # The wrapper is the self *binary* (spawned with the `lsp` argument), not a
@@ -539,7 +539,17 @@ EOF
     local rc=$?
     grep -A3 "ERROR SUMMARY" "$log" | tail -2
     [ $rc -eq 0 ] || return $rc
-    ! grep -qE "ERROR SUMMARY: [1-9]" "$log"
+    ! grep -qE "ERROR SUMMARY: [1-9]" "$log" || return 1
+    # The LSP's linter/render paths intentionally keep small arena temporaries;
+    # a real request-path regression is orders of magnitude larger.  Keep the
+    # stress corpus under a 16 KiB definite-leak budget.
+    local lost
+    lost=$(sed -n 's/.*definitely lost: \([0-9,]*\) bytes.*/\1/p' "$log" | tail -1 | tr -d ',')
+    if [ -n "$lost" ] && [ "$lost" -gt 16384 ]; then
+        echo "lsp leak budget exceeded: ${lost} bytes definitely lost (limit 16384)"
+        return 1
+    fi
+    echo "definitely lost: ${lost:-0} bytes (budget 16384)"
 }
 
 # ── area → gate mapping ─────────────────────────────────────────────────────

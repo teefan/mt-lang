@@ -99,9 +99,28 @@ public function release(index: ref[ReferenceIndex]) -> void:
         release_document(unsafe: read(dp))
         di += 1
     index.documents.release()
+    release_hash_keys(ref_of(index.hashes))
     index.hashes.release()
+    release_stamp_keys(ref_of(index.stamps))
     index.stamps.release()
 
+
+function release_hash_keys(values: ref[map_mod.Map[string_mod.String, uint]]) -> void:
+    var iter = values.keys()
+    while true:
+        let key_ptr = iter.next() else:
+            break
+        unsafe:
+            read(key_ptr).release()
+
+
+function release_stamp_keys(values: ref[map_mod.Map[string_mod.String, DocumentStamp]]) -> void:
+    var iter = values.keys()
+    while true:
+        let key_ptr = iter.next() else:
+            break
+        unsafe:
+            read(key_ptr).release()
 
 ## True when the recorded disk stamp for `path` equals the observed one, so the
 ## document's text need not be re-read.
@@ -353,6 +372,7 @@ function release_document(document: ptr[IndexedDocument]) -> void:
         read(document).source.release()
         read(document).identifiers.release()
         read(document).imports.release()
+    heap.release(document)
 
 
 ## The indexed documents whose imports name `module_name`, in index order — the

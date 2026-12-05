@@ -447,6 +447,7 @@ public function handle_definition(
     if not located:
         match uri_ops.file_uri_to_path(uri):
             Option.some as file_path:
+                defer: file_path.value.release()
                 var content_opt = ws.document_source(file_path.value.as_str())
                 if content_opt.is_some():
                     var content = content_opt.unwrap()
@@ -1910,6 +1911,8 @@ function resolve_type_method_hover(
     var decl_file = ast_file
     var decl_source = source
     var target_uri = string.String.create()
+    var owner_source_owner = string.String.create()
+    defer: owner_source_owner.release()
     var decl_signature = method_sig_for_type(analysis, receiver.name, method_name)
     var owner: str = ""
 
@@ -1932,16 +1935,17 @@ function resolve_type_method_hover(
             target_uri.release()
             return Option[CursorResult].none
         defer: owner_path.release()
-        let owner_source = ws.document_source(owner_path.as_str()) else:
+        var owner_source = ws.document_source(owner_path.as_str()) else:
             target_uri.release()
             return Option[CursorResult].none
+        owner_source_owner = owner_source
         let owner_doc = workspace.document_analysis_for(ws, owner_path.as_str()) else:
             target_uri.release()
             return Option[CursorResult].none
         decl_file = owner_doc.ast_file
         var owner_analysis = owner_doc.analysis
         decl_signature = method_sig_for_type(ref_of(owner_analysis), receiver.name, method_name)
-        decl_source = owner_source.as_str()
+        decl_source = owner_source_owner.as_str()
         target_uri.release()
         target_uri = file_uri_for_path(owner_path.as_str())
 
@@ -2458,22 +2462,25 @@ function resolve_member_method_hover(
     var decl_source = source
     var decl_signature = method_sig_for_type(analysis, type_name, method_name)
     var target_uri = string.String.create()
+    var owner_source_owner = string.String.create()
+    defer: owner_source_owner.release()
 
     if decl_signature.is_none() and owner.len > 0 and not owner.equal(current_module):
         var owner_path = resolve_module_source_path_for(ws, owner, file_path) else:
             target_uri.release()
             return Option[CursorResult].none
         defer: owner_path.release()
-        let owner_source = ws.document_source(owner_path.as_str()) else:
+        var owner_source = ws.document_source(owner_path.as_str()) else:
             target_uri.release()
             return Option[CursorResult].none
+        owner_source_owner = owner_source
         let owner_doc = workspace.document_analysis_for(ws, owner_path.as_str()) else:
             target_uri.release()
             return Option[CursorResult].none
         decl_file = owner_doc.ast_file
         var owner_analysis = owner_doc.analysis
         decl_signature = method_sig_for_type(ref_of(owner_analysis), type_name, method_name)
-        decl_source = owner_source.as_str()
+        decl_source = owner_source_owner.as_str()
         target_uri.release()
         target_uri = file_uri_for_path(owner_path.as_str())
 

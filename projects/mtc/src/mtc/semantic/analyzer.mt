@@ -2947,7 +2947,7 @@ function resolve_alias(ctx: ref[Context], name: str, depth: int) -> types.Type:
     return resolved
 
 
-public function qname_to_str(q: ast.QualifiedName) -> str:
+public function qname_to_string(q: ast.QualifiedName) -> string.String:
     var buf = string.String.create()
     var i: ptr_uint = 0
     while i < q.parts.len:
@@ -2956,7 +2956,11 @@ public function qname_to_str(q: ast.QualifiedName) -> str:
         unsafe:
             buf.append(read(q.parts.data + i))
         i += 1
-    return buf.as_str()
+    return buf
+
+
+public function qname_to_str(q: ast.QualifiedName) -> str:
+    return qname_to_string(q).as_str()
 
 
 public function is_primitive_type_name(name: str) -> bool:

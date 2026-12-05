@@ -163,6 +163,7 @@ public function warm_names(index: ref[DefinitionIndex], uri: str, source: str) -
             uri_list.push(string.String.from_str(uri))
             index.candidates.set(string.String.from_str(name.as_str()), uri_list)
 
+    release_map_keys_bool(ref_of(names))
     index.names_by_uri.set(key, name_list)
 
 
@@ -444,8 +445,11 @@ function release_document_index(doc_index: ref[DocumentIndex]) -> void:
             break
         let cell = doc_index.tokens.get(unsafe: read(key_ptr)) else:
             continue
-        unsafe: read(cell).release()
+        unsafe:
+            read(key_ptr).release()
+            read(cell).release()
     doc_index.tokens.release()
+    release_map_keys_bool(ref_of(doc_index.names))
     doc_index.names.release()
     var si: ptr_uint = 0
     while si < doc_index.symbols.len():

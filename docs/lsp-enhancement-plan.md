@@ -5,13 +5,17 @@ non-text receiver completion extension landed in session 147 and the aliased
 enum-member hover in session 148.  The enhancement program, including the
 optional phase-5 subset, is complete.**  Session 154 is maintenance only:
 `didClose` evicts every per-document cache and every bulk cache release frees
-its map keys.  Session 158 replayed the conformance gate at 38/38.
+its map keys.  Session 158 replayed the conformance gate at 38/38.  Session
+268 completed the memory pass: steady-state requests are leak-free, the
+stress corpus retains only 3,072 bytes of one-shot linter/render temporaries,
+and `valgrind_lsp` now enforces a 16 KiB definite-leak budget alongside zero
+memory errors.
 Baseline: **LSP 3.18.0** (2026-06-04); 3.19 is upcoming.
 Implementation: `projects/mtc/src/mtc/lsp` — 44 `.mt` files, ~33.6k lines,
 entry point `mtc lsp` (`projects/mtc/src/mtc/lsp/server.mt`).
 Audit method: 3.18 meta-model diff, targeted code review, and live probes
 against the then-current `build/stage2/mtc` (0.4.26, release) on 2026-11-21.
-The current release is 0.18.0; the conformance harness is the authority.
+The current release is 0.26.0; the conformance harness is the authority.
 
 This is the plan of record for LSP work.  `docs/self-host-plan.md` remains the
 project ledger; this document carries the LSP-specific state, findings and
@@ -27,10 +31,12 @@ an oracle.  The existing instruments are:
 
 - `tools/lsp_parity.rb record --server self --out FILE [--stress]` /
   `compare` — corpus recording, no host.
-- `tools/lsp_soak.rb --quiet` — RSS slope (session-148: 74.9 KB/cycle raw /
-  7.9 LS at 200 cycles; raw in the 70–80 band).
+- `tools/lsp_soak.rb --quiet` — RSS slope (session 268: steady mode **0.0
+  KB/cycle LS**; full mode **64.7 KB/cycle raw / 2.3 LS** at 200 cycles; the
+  request path is flat).
 - `tools/gates.sh --areas lsp --only valgrind_lsp,soak --run` — valgrind
-  (`0 errors` in session 148) and soak.
+  (`0 memory errors`, ≤16 KiB definite-leak budget; 3,072 bytes measured in
+  session 268) and soak.
 - `projects/mtc/test/{completion,cursor,lsp_index,lsp_utils}_test.mt` — unit
   coverage for helpers, not protocol conformance.
 - `tools/lsp_conformance.rb` — the spec oracle (phases 0–5, the session-147
@@ -41,6 +47,9 @@ an oracle.  The existing instruments are:
   `--bin` accepts a wrapper, so the same cases can be driven under valgrind;
   the existing `valgrind_lsp` corpus drive remains the memory instrument
   because cold valgrind server startups are not a better use of tier-2 time.
+  Session 268 fixed the per-request `own` leaks in constant propagation,
+  liveness/nullability work tables, LSP parse regions, index/map key
+  replacement, response objects, and workspace cache teardown.
 
 `tools/lsp_parity.rb` remains host-parity-shaped: it sends
 `workspace/willRenameFiles` as a **notification**
@@ -70,9 +79,11 @@ rename filter.
 
 Missing client→server requests:
 
-- Applicable but not implemented: `workspace/willCreateFiles`,
+- Deliberately unsupported: `workspace/willCreateFiles`,
   `workspace/willDeleteFiles`, and the `didCreate`/`didRename`/`didDelete`
-  notifications.
+  notifications.  Index coherence is covered by watched-file notifications and
+  `didRenameFiles`; add the create/delete hooks only when an editor workflow
+  needs import rewriting across them.
 - Low value / not applicable: `textDocument/moniker` (LSIF),
   `textDocument/inlineValue` (DAP covers values), `documentColor` /
   `colorPresentation` (no color-literal syntax), `notebookDocumentSync`,

@@ -49,6 +49,7 @@ function source_root_in_manifest(package_dir: str, manifest_path: str) -> Option
 
             match toml.parse(text.as_str()):
                 Result.success as document:
+                    defer: document.value.release()
                     var di: ptr_uint = 0
                     while di < document.value.tables.len():
                         let entry = document.value.tables.get(di) else:

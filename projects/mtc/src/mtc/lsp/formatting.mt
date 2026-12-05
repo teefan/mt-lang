@@ -263,6 +263,7 @@ function emit_text_edit(
         read(result_ptr).push(text_edit)
 
     proto.write_response(id, result)
+    json.release_value(result)
 
 
 ## Number of newlines in `source` (Ruby's `String#count("\n")`).

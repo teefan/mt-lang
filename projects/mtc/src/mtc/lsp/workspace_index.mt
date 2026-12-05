@@ -5,6 +5,7 @@
 
 import std.fmt
 import std.fs as fs_mod
+import std.mem.heap as heap
 import std.path as path_ops
 import std.str
 import std.string as string_mod
@@ -127,9 +128,20 @@ public function release_index(index: ref[Index]) -> void:
         unsafe:
             var file = read(fp)
             file.path.release()
-            file.imports.release()
+            release_file_imports(ref_of(file.imports))
         fi += 1
     index.files.release()
+
+
+function release_file_imports(imports: ref[vec.Vec[string_mod.String]]) -> void:
+    var i: ptr_uint = 0
+    while i < imports.len():
+        let entry = imports.get(i) else:
+            break
+        unsafe:
+            read(entry).release()
+        i += 1
+    imports.release()
 
 
 function collect_directory(dir: str, index: ref[Index], roots: ref[vec.Vec[string_mod.String]]) -> void:
@@ -189,7 +201,7 @@ public function remove_file(index: ref[Index], path: str) -> void:
         var file = unsafe: read(fp)
         if file.path.as_str().equal(path):
             file.path.release()
-            file.imports.release()
+            release_file_imports(ref_of(file.imports))
             continue
         kept_files.push(file)
     index.files.release()
@@ -213,12 +225,17 @@ public function collect_file_symbols_with_source(
             var source = if source_override.len > 0: string_mod.String.from_str(source_override) else: read_file(canonical.value.as_str())
             defer: source.release()
             var parse_diags = vec.Vec[pstate.ParseDiagnostic].create()
-            defer: parse_diags.release()
-            # The collected entries own their strings, so they cannot allocate
-            # inside a region that outlives neither the index nor them; the
-            # walk's AST stays arena-leaked like every other one-shot parse.
+            # The collected entries own their strings, so their allocations must
+            # not land in the parse region; parse in the region, then collect
+            # with the region inactive.  The region owns the AST and the parse
+            # diagnostics until both are no longer needed.
+            var region = heap.create_region()
+            let previous = heap.begin_region(ptr_of(region))
             var ast_file = parser.parse_source(source.as_str(), ref_of(parse_diags))
+            heap.end_region(previous)
             collect_file_symbols_from_ast(canonical.value.as_str(), index, roots, ast_file)
+            parse_diags.release()
+            region.release_all()
             canonical.value.release()
         Result.failure as failure_payload:
             var err = failure_payload.error

@@ -13,6 +13,7 @@
 
 import std.fmt
 import std.json as json
+import std.mem.heap as heap
 import std.str
 import std.string as string
 import std.vec as vec
@@ -59,17 +60,23 @@ public function build_debug_text(ws: ref[workspace.Workspace], uri: str) -> stri
     defer: tokens.release()
 
     # Parse before emitting: the AST section renders this parse's tree and the
-    # parse errors are its diagnostics.
+    # parse errors are its diagnostics.  The transient parse is region-owned so
+    # the request does not leak the tree.
+    var parse_region = heap.create_region()
+    defer: parse_region.release_all()
+    let previous = heap.begin_region(ptr_of(parse_region))
     var parse_diags = vec.Vec[pstate.ParseDiagnostic].create()
-    defer: parse_diags.release()
     var file = parser.parse_source(source, ref_of(parse_diags))
+    heap.end_region(previous)
 
     # The line count the host prints is `content.count("\n") + 1`; the lexer's
     # last line is the same number.
     append_header(ref_of(text), file_path.as_str(), source, last_token_line(ref_of(tokens)))
 
     var classes = semtok.semantic_class_entries(ws, file_path.as_str(), source)
-    defer: classes.release()
+    defer:
+        release_semantic_classes(ref_of(classes))
+        classes.release()
     append_token_section(ref_of(text), source, ref_of(tokens), ref_of(classes))
 
     # The semantic snapshot (the host's `get_tooling_snapshot`): the
@@ -112,9 +119,12 @@ public function build_cli_debug_text(ws: ref[workspace.Workspace], path: str, di
     var tokens = lexer_mod.lex_reporting(source, ref_of(lex_diags))
     defer: tokens.release()
 
+    var parse_region = heap.create_region()
+    defer: parse_region.release_all()
+    let previous = heap.begin_region(ptr_of(parse_region))
     var parse_diags = vec.Vec[pstate.ParseDiagnostic].create()
-    defer: parse_diags.release()
     var file = parser.parse_source(source, ref_of(parse_diags))
+    heap.end_region(previous)
 
     append_header(ref_of(text), display_path, source, last_token_line(ref_of(tokens)))
 
@@ -1548,11 +1558,22 @@ function uint_to_str(value: ptr_uint) -> string.String:
     return text
 
 
+function release_semantic_classes(classes: ref[vec.Vec[semtok.SemanticClass]]) -> void:
+    var i: ptr_uint = 0
+    while i < classes.len():
+        let entry = classes.get(i) else:
+            break
+        unsafe:
+            read(entry).text.release()
+        i += 1
+
+
 public function handle_debug_info(ws: ref[workspace.Workspace], params: json.Value, id: json.Value) -> void:
     var text = build_debug_text(ws, debug_uri(params))
     defer: text.release()
 
     var result = json.create_object_value()
+    defer: json.release_value(result)
     let result_obj = result.as_object() else:
         proto.write_error(id, -32603, "debug info failed")
         return

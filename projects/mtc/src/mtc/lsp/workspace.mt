@@ -358,8 +358,9 @@ extending Workspace:
         let path_result = uri_ops.file_uri_to_path(uri)
         match path_result:
             Option.some as path_payload:
+                defer: path_payload.value.release()
                 this.track_open_path(path_payload.value.as_str())
-                this.set_open_doc(path_payload.value, text)
+                this.set_open_doc(path_payload.value.as_str(), text)
                 loader.invalidate_module_cache(ref_of(this.module_cache))
                 this.mark_index_dirty(path_payload.value.as_str())
                 defidx.forget(ref_of(this.definition_index), path_payload.value.as_str())
@@ -373,8 +374,9 @@ extending Workspace:
         let path_result = uri_ops.file_uri_to_path(uri)
         match path_result:
             Option.some as path_payload:
+                defer: path_payload.value.release()
                 this.track_open_path(path_payload.value.as_str())
-                this.set_open_doc(path_payload.value, text)
+                this.set_open_doc(path_payload.value.as_str(), text)
                 loader.invalidate_module_cache(ref_of(this.module_cache))
                 this.mark_index_dirty(path_payload.value.as_str())
                 defidx.forget(ref_of(this.definition_index), path_payload.value.as_str())
@@ -388,8 +390,16 @@ extending Workspace:
         let path_result = uri_ops.file_uri_to_path(uri)
         match path_result:
             Option.some as path_payload:
+                defer: path_payload.value.release()
                 this.untrack_open_path(path_payload.value.as_str())
-                this.open_docs.remove(path_payload.value)
+                var open_key = string.String.from_str(path_payload.value.as_str())
+                match this.open_docs.remove_entry(open_key):
+                    Option.some as removed:
+                        removed.value.key.release()
+                        removed.value.value.release()
+                    Option.none:
+                        pass
+                open_key.release()
                 this.forget_document_text(path_payload.value.as_str())
                 # A closed document's cached AST/analysis is keyed by its path, so
                 # without this it is retained for the life of the session (the
@@ -454,13 +464,16 @@ extending Workspace:
 
     ## Store a document's text, releasing the buffer it replaces (`set` returns
     ## the previous value on an existing key and drops it otherwise).
-    public editable function set_open_doc(path: string.String, text: str) -> void:
-        this.forget_document_text(path.as_str())
-        let previous = this.open_docs.set(path, string.String.from_str(text))
+    public editable function set_open_doc(path: str, text: str) -> void:
+        this.forget_document_text(path)
+        var path_key = string.String.from_str(path)
+        let previous = this.open_docs.set(path_key, string.String.from_str(text))
         match previous:
             Option.some as old:
                 var old_text = old.value
                 old_text.release()
+                # `set` keeps the existing map key; the new one is not stored.
+                path_key.release()
             Option.none:
                 pass
 
@@ -596,12 +609,13 @@ extending Workspace:
     public editable function forget_document_text(path: str) -> void:
         var key = string.String.from_str(path)
         defer: key.release()
-        let previous = this.text_cache.remove(key)
+        let previous = this.text_cache.remove_entry(key)
         match previous:
             Option.some as old:
                 var entry = old.value
-                entry.source.release()
-                entry.line_starts.release()
+                entry.key.release()
+                entry.value.source.release()
+                entry.value.line_starts.release()
             Option.none:
                 pass
 
@@ -618,12 +632,13 @@ extending Workspace:
     ) -> void:
         var key = string.String.from_str(path)
         defer: key.release()
-        let previous = this.text_cache.remove(key)
+        let previous = this.text_cache.remove_entry(key)
         match previous:
             Option.some as old:
                 var entry = old.value
-                entry.source.release()
-                entry.line_starts.release()
+                entry.key.release()
+                entry.value.source.release()
+                entry.value.line_starts.release()
             Option.none:
                 pass
         this.text_cache.set(string.String.from_str(path), TextCacheEntry(
@@ -911,7 +926,7 @@ extending Workspace:
             log.info("lsp: building workspace index")
             idx.release_index(ref_of(this.index))
             var walk_roots = this.workspace_index_roots()
-            defer: walk_roots.release()
+            defer: release_module_roots(ref_of(walk_roots))
             this.index = idx.build_index(ref_of(walk_roots), ref_of(this.module_roots))
             this.index_built = true
             release_dirty_paths(ref_of(this.index_dirty))
@@ -999,7 +1014,14 @@ extending Workspace:
         let path_result = uri_ops.file_uri_to_path(uri)
         match path_result:
             Option.some as path_payload:
-                this.document_contexts.set(path_payload.value, string.String.from_str(context))
+                let previous = this.document_contexts.set(path_payload.value, string.String.from_str(context))
+                match previous:
+                    Option.some as old:
+                        old.value.release()
+                        # `set` keeps the existing map key; the new one is not stored.
+                        path_payload.value.release()
+                    Option.none:
+                        pass
             Option.none:
                 pass
 
@@ -1070,7 +1092,11 @@ extending Workspace:
                 var stale = read(stale_ptr)
                 stale.result_id.release()
                 stale.diagnostics_json.release()
-            this.diagnostic_cache.entries.remove(lookup)
+            match this.diagnostic_cache.entries.remove_entry(lookup):
+                Option.some as removed:
+                    removed.value.key.release()
+                Option.none:
+                    pass
         var entry = DiagnosticCacheEntry(
             source_hash = source_hash,
             result_id = result_id,
@@ -1202,6 +1228,7 @@ extending Workspace:
         release_module_roots(ref_of(this.module_roots))
         defidx.release(ref_of(this.definition_index))
         refidx.release(ref_of(this.reference_index))
+        release_string_string_map(ref_of(this.open_docs))
         this.open_docs.release()
         var oi: ptr_uint = 0
         while oi < this.open_doc_order.len():
@@ -1211,7 +1238,10 @@ extending Workspace:
                 read(op).release()
             oi += 1
         this.open_doc_order.release()
+        release_string_string_map(ref_of(this.document_contexts))
         this.document_contexts.release()
+        release_dirty_paths(ref_of(this.index_dirty))
+        this.index_dirty.release()
         release_document_versions(ref_of(this.document_versions))
         release_diagnostic_cache(ref_of(this.diagnostic_cache))
         release_semantic_token_cache(ref_of(this.semantic_token_cache))
@@ -1232,6 +1262,15 @@ function module_root_view_contains(views: ref[vec.Vec[str]], candidate: str) -> 
             return true
         i += 1
     return false
+
+
+function release_string_string_map(cache: ref[map_mod.Map[string.String, string.String]]) -> void:
+    var entries_iter = cache.entries()
+    while entries_iter.next():
+        let entry = entries_iter.current()
+        unsafe:
+            read(entry.key).release()
+            read(entry.value).release()
 
 
 function release_dirty_paths(paths: ref[vec.Vec[string.String]]) -> void:
@@ -1487,8 +1526,11 @@ public function analysis_entry_for(ws: ref[Workspace], path: str) -> Option[ptr[
             var stale = read(stale_ptr)
             stale.path.release()
             stale.program.release()
-        ws.analysis_cache.remove(cache_key)
-
+        match ws.analysis_cache.remove_entry(cache_key):
+            Option.some as removed:
+                removed.value.key.release()
+            Option.none:
+                pass
     # `set` takes ownership of the key, as the other caches do.
     ws.analysis_cache.set(string.String.from_str(path), AnalysisCacheEntry(
         path = string.String.from_str(path),
@@ -1537,7 +1579,7 @@ public function discover_project_root(source_path: str, roots: ref[vec.Vec[strin
 ## compiler's own tree resolve `std.*` and its own modules by bare name.
 public function append_compiler_module_roots(path: str, roots: ref[vec.Vec[string.String]]) -> void:
     var candidates = vec.Vec[string.String].create()
-    defer: candidates.release()
+    defer: release_module_roots(ref_of(candidates))
 
     match package_manifest.package_source_root_for_path(path):
         Option.some as package_root:
@@ -1546,7 +1588,7 @@ public function append_compiler_module_roots(path: str, roots: ref[vec.Vec[strin
             pass
 
     var compiler_roots = resolver.compiler_root_candidates()
-    defer: compiler_roots.release()
+    defer: release_module_roots(ref_of(compiler_roots))
     var ci: ptr_uint = 0
     while ci < compiler_roots.len():
         let entry = compiler_roots.get(ci) else:

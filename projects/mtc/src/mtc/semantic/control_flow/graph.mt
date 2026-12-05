@@ -465,6 +465,7 @@ public function solve_liveness(graph: ref[CfgGraph], flow: ref[LivenessFlow]) ->
         return
     let raw = heap.must_alloc_zeroed[bool](row)
     let work = unsafe: ptr[bool]<-raw
+    defer: heap.release(work)
 
     var changed = true
     while changed:
@@ -600,6 +601,7 @@ public function solve_nullability(graph: ref[CfgGraph], flow: ref[NullabilityFlo
 
     let raw = heap.must_alloc_zeroed[bool](row)
     let work = unsafe: ptr[bool]<-raw
+    defer: heap.release(work)
 
     var changed = true
     while changed:
