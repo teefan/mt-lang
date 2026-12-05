@@ -141,7 +141,7 @@ fi
 
 gate_kind() {
     case "$1" in
-        bootstrap|test_mt|dev_build|dev_tests|dap|tools_check|bindings|wasm_smoke|docs_smoke|refactor_guard|guard_tests|golden_cli|golden_diag|golden_lint|golden_format|examples|box2d_smoke|async_smoke|tetris_smoke|lsp_conformance|strict_types|conformance|split_build|watch_smoke) echo hard ;;
+        bootstrap|test_mt|dev_build|dev_tests|dap|tools_check|bindings|wasm_smoke|docs_smoke|refactor_guard|guard_tests|golden_cli|golden_diag|golden_lint|golden_format|examples|box2d_smoke|async_smoke|tetris_smoke|packed_assets_smoke|lsp_conformance|strict_types|conformance|split_build|watch_smoke) echo hard ;;
         *) echo meter ;;
     esac
 }
@@ -176,6 +176,7 @@ gate_label() {
         box2d_smoke)    echo "box2d 3.2 headless binding smoke (build + run)" ;;
         async_smoke)    echo "async example run smoke (CPS resume + loop guard)" ;;
         tetris_smoke)   echo "tetris runtime smoke under Xvfb (build + 5 frames)" ;;
+        packed_assets_smoke) echo "packed font/shader load smoke under Xvfb" ;;
         lsp_conformance) echo "LSP 3.18 spec conformance (explicit assertions)" ;;
         valgrind_lsp)   echo "valgrind over an LSP drive (0 errors)" ;;
         neovim)         echo "headless-Neovim smoke (when tmp/ has the script)" ;;
@@ -230,6 +231,7 @@ gate_summary() {
         box2d_smoke)    echo "^box2d smoke:" ;;
         async_smoke)    echo "^async smoke:" ;;
         tetris_smoke)   echo "^tetris smoke:" ;;
+        packed_assets_smoke) echo "^packed assets smoke:" ;;
         lsp_conformance) echo "^lsp conformance:" ;;
         valgrind_lsp)   echo "ERROR SUMMARY|skipped" ;;
         neovim)         echo "HOVER|Error|skipped" ;;
@@ -389,6 +391,31 @@ gates_tetris_smoke() {
     echo "tetris smoke: ok (5 frames)"
 }
 
+# Packed fonts and shaders need a real GPU context.  Build the smoke, run it
+# under Xvfb, and fail if either loader rejects the vendored font/shader.
+gates_packed_assets_smoke() {
+    local bin="$ROOT/tmp/packed-assets-smoke"
+    local build_log="$ROOT/tmp/packed-assets-build.log"
+    local out run_rc
+    if ! command -v xvfb-run >/dev/null 2>&1; then
+        echo "packed assets smoke: xvfb-run is required"
+        return 1
+    fi
+    if ! timeout 300 build/stage2/mtc build examples/packed_assets_smoke.mt -I . -o "$bin" >"$build_log" 2>&1; then
+        echo "packed assets smoke: FAIL build"
+        tail -5 "$build_log"
+        return 1
+    fi
+    out="$(timeout 60 xvfb-run -a "$bin" 2>&1)"
+    run_rc=$?
+    if [ "$run_rc" -ne 0 ]; then
+        echo "packed assets smoke: FAIL run (rc=$run_rc)"
+        printf '%s\n' "$out" | tail -8
+        return 1
+    fi
+    echo "packed assets smoke: ok (font + shader)"
+}
+
 gates_neovim() {
     local script="tmp/nvim_hover_smoke.lua"
     local target="${NEOVIM_TARGET:-$HOME/Projects/MilkTea/SimpleGame/docs/language_baseline.mt}"
@@ -432,7 +459,7 @@ gates_for_area() {
         bindings)  echo "dev_tests refactor_guard bootstrap bindings box2d_smoke" ;;
         dap)       echo "dev_tests refactor_guard bootstrap dap" ;;
         std)       echo "examples golden_lint box2d_smoke" ;;
-        examples)  echo "examples box2d_smoke async_smoke tetris_smoke" ;;
+        examples)  echo "examples box2d_smoke async_smoke tetris_smoke packed_assets_smoke" ;;
         tests)     echo "dev_build dev_tests refactor_guard" ;;
         wasm)      echo "dev_tests refactor_guard bootstrap test_mt golden_cli wasm_smoke" ;;
         docs_cli)  echo "dev_tests refactor_guard bootstrap test_mt golden_cli docs_smoke" ;;

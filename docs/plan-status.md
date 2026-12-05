@@ -21,6 +21,8 @@ drop-hook and owned-teardown work is archived on `archive/post-0.18`.
   `simple-line-roadmap-and-own.md`): docs truth, game runtime validation,
   engine glue, asset pipeline, hot reload, input/audio/ECS, language
   subtraction.
+- **Asset pipeline**: packed font and shader loaders plus an Xvfb runtime gate
+  are landed; asset cooking/build hooks and model loading remain.
 - **`mtc-next-priorities.md`**: waves 1–4 are implemented, and CI already
   runs `strict_types_census.rb --fail-on-warning` over std, examples and the
   compiler with zero warnings.  Keep only the default flip,

@@ -1,5 +1,6 @@
 import std.asset_pack as pack
 import std.bytes as bytes
+import std.mem.arena as arena
 import std.raylib as rl
 import std.string as string
 import std.str as text
@@ -21,6 +22,8 @@ public enum Error: int
     invalid_wave = 104
     invalid_sound = 105
     invalid_music = 106
+    invalid_font = 107
+    invalid_shader = 108
 
 public type Reader = pack.Reader
 
@@ -154,6 +157,58 @@ public function load_sound(reader: pack.Reader, logical_path: str) -> Result[rl.
         return Result[rl.Sound, Error].failure(error= Error.invalid_sound)
 
     return Result[rl.Sound, Error].success(value= sound)
+
+
+public function load_font(reader: pack.Reader, logical_path: str, font_size: int) -> Result[rl.Font, Error]:
+    let file_type = (try detect_file_type(logical_path))
+    var data = (try map_pack_result(reader.read_bytes(logical_path)))
+    defer: data.release()
+
+    let span = data.as_span()
+    let font = rl.load_font_from_memory(
+        file_type,
+        span.data,
+        int<-span.len,
+        font_size,
+        null,
+        0
+    )
+    if not rl.is_font_valid(font):
+        return Result[rl.Font, Error].failure(error= Error.invalid_font)
+
+    return Result[rl.Font, Error].success(value= font)
+
+
+public function load_shader(
+    reader: pack.Reader,
+    vertex_path: str,
+    fragment_path: str,
+) -> Result[rl.Shader, Error]:
+    var vertex_data = (try map_pack_result(reader.read_bytes(vertex_path)))
+    defer: vertex_data.release()
+    var fragment_data = (try map_pack_result(reader.read_bytes(fragment_path)))
+    defer: fragment_data.release()
+
+    let vertex_text = text.utf8_byte_span_as_str(vertex_data.as_span()) else:
+        return Result[rl.Shader, Error].failure(error= Error.invalid_shader)
+    let fragment_text = text.utf8_byte_span_as_str(fragment_data.as_span()) else:
+        return Result[rl.Shader, Error].failure(error= Error.invalid_shader)
+
+    var vertex_source = string.String.from_str(vertex_text)
+    defer: vertex_source.release()
+    var fragment_source = string.String.from_str(fragment_text)
+    defer: fragment_source.release()
+
+    var storage = arena.create(vertex_source.len + fragment_source.len + 2)
+    defer: storage.release()
+    let shader = rl.load_shader_from_memory(
+        storage.to_cstr(vertex_source.as_str()),
+        storage.to_cstr(fragment_source.as_str())
+    )
+    if not rl.is_shader_valid(shader):
+        return Result[rl.Shader, Error].failure(error= Error.invalid_shader)
+
+    return Result[rl.Shader, Error].success(value= shader)
 
 
 public function load_music(reader: pack.Reader, logical_path: str) -> Result[PackedMusic, Error]:
