@@ -14,6 +14,9 @@ jobs:
   build-test-release:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    env:
+      LIBRARY_PATH: /usr/local/lib
+      LD_LIBRARY_PATH: /usr/local/lib
     steps:
       - name: Check out
         uses: actions/checkout@v4
@@ -31,6 +34,17 @@ jobs:
             build-essential cmake ninja-build zlib1g-dev libssl-dev ruby curl tar \
             xvfb libx11-dev libxrandr-dev libxi-dev libxcursor-dev \
             libxinerama-dev libgl1-mesa-dev libasound2-dev libglfw3-dev
+
+      - name: Install vendored GLFW
+        run: |
+          cmake -S third_party/glfw-upstream -B /tmp/glfw-build -G Ninja \
+            -DCMAKE_INSTALL_PREFIX=/usr/local \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DGLFW_BUILD_X11=ON -DGLFW_BUILD_WAYLAND=OFF \
+            -DGLFW_BUILD_EXAMPLES=OFF -DGLFW_BUILD_TESTS=OFF -DGLFW_BUILD_DOCS=OFF
+          sudo cmake --build /tmp/glfw-build --target install
+          sudo ln -sf /usr/local/lib/libglfw3.a /usr/local/lib/libglfw.a
+          sudo ldconfig
 
       - name: Fetch vendored sources
         run: vendor/bootstrap/linux-x86_64/mtc toolchain bootstrap
