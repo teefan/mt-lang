@@ -15,7 +15,7 @@ marked:
 ## 0.24.0 status update
 
 The audit body below was measured at 0.7.2 and is historical.  The current
-simple line is **0.25.1** (local tag `v0.25.1`):
+simple line is **0.25.2** (local tag `v0.25.2`):
 
 - The affine type/drop-hook/owned-teardown experiment was reverted.
 - `own[T]` is move-only with explicit `heap.release`; automatic scope release

@@ -12,9 +12,9 @@ file — with the full session-by-session records (§0a–§0k, §1–§7) — i
 `d8a199c7`; use `git show d8a199c7:docs/self-host-plan.md` when you need the
 history.
 
-## 0.25.1 manual-own status (current)
+## 0.25.2 manual-own status (current)
 
-This branch is the local **0.25.1** manual-own line, based on 0.18.0 plus explicit
+This branch is the local **0.25.2** manual-own line, based on 0.18.0 plus explicit
 leak/UB fixes.  The affine, drop-hook, owned-teardown and `AffineResult` work is
 not part of it; that history is preserved on `archive/post-0.18`.
 
@@ -22,7 +22,7 @@ not part of it; that history is preserved on `archive/post-0.18`.
 | --- | --- |
 | Language surface | `own[T]` is move-only with explicit `heap.release`; no automatic cleanup, `@[affine]`, user `drop()` hook, `drop_fields`, `*_owned` container APIs or `AffineResult` |
 | Verification | `test/mt` **125 / 0**; ASAN **125 / 0**; conformance **26 / 26**; release smoke green |
-| Release | **0.25.1**, local tag `v0.25.1`; archive **3,811,297 B**, sha256 `deda20cc…`; seed sha256 `f0b4f6f7…` |
+| Release | **0.25.2**, local tag `v0.25.2`; archive **3,812,393 B**, sha256 `d10cee18…`; seed sha256 `ca05ef45…` |
 | Remaining work | See `docs/refactoring.md`, the 0.24 roadmap plan, and the historical table below.  Full golden, examples and structural gates have **not** been re-run on this reset line |
 
 The detailed *Status at a glance* table below is the 0.18-era record and is
@@ -30,7 +30,7 @@ kept for provenance; do not read its counts or release numbers as current.
 
 ## Contents
 
-- [0.25.1 manual-own status](#0251-manual-own-status-current)
+- [0.25.2 manual-own status](#0252-manual-own-status-current)
 - [Status at a glance](#status-at-a-glance-session-219-2026-11-26)
 - [Handoff](#handoff-session-158)
 - [LSP enhancement plan](./lsp-enhancement-plan.md) (session 144 audit)
