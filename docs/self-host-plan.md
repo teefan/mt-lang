@@ -5,10 +5,11 @@ originally implemented the language is archived at `archive/host-ruby-0.4.26`.
 In the historical records below, "parity" means byte-identical against that
 archived reference and "better" a documented deliberate extension.
 
-**Start here:** read *Status at a glance*, *Handoff*, *How to start a work
-session*, and *The program* (the tracks and their stopping rules).  The Ledger
-carries the last verified number per gate.  The pre-compaction version of this
-file — with the full session-by-session records (§0a–§0k, §1–§7) — is at commit
+**Start here:** read the *0.26.0 final-review status*, *Handoff*, *How to start
+a work session*, and *The program* (the tracks and their stopping rules).  The
+historical *Status at a glance* table is provenance only.  The Ledger carries
+the last verified number per gate.  The pre-compaction version of this file —
+with the full session-by-session records (§0a–§0k, §1–§7) — is at commit
 `d8a199c7`; use `git show d8a199c7:docs/self-host-plan.md` when you need the
 history.
 
@@ -21,10 +22,10 @@ not part of it; that history is preserved on `archive/post-0.18`.
 | Area | Current 0.26.0 state |
 | --- | --- |
 | Language surface | `own[T]` is move-only with explicit `heap.release`; no automatic cleanup, `@[affine]`, user `drop()` hook, `drop_fields`, `*_owned` container APIs or `AffineResult` |
-| Verification | `test/mt` **126 / 0**; ASAN **126 / 0**; conformance **63 / 63**; release smoke green; strict assignability is default-on |
+| Verification | `test/mt` **126 / 0**; ASAN **126 / 0**; conformance **63 / 63**; release smoke green; strict assignability is default-on, `--strict-inference` is opt-in |
 | Release | **0.26.0**, local tag `v0.26.0`; archive **3,814,914 B**, sha256 `28a77c87…`; seed sha256 `973224d2…` |
 | Vertical slice | Cooks a pack with `mtc assets`, loads it, joins ECS component tables, and plays/stops a SoundBank voice under Xvfb |
-| Remaining work | Review feedback; `docs/plan-status.md` and `docs/refactoring.md`. Miniaudio linkage and asset-model generation are deliberately deferred |
+| Remaining work | Game-facing validation and the production gaps it exposes. No active compiler implementation plan; miniaudio linkage and asset-model generation remain deliberately deferred |
 
 The detailed *Status at a glance* table below is the 0.18-era record and is
 kept for provenance; do not read its counts or release numbers as current.
@@ -152,16 +153,18 @@ kept for provenance; do not read its counts or release numbers as current.
 | `check` diagnostics | the 500-file diagnostic oracle is the gate (the extra row is `box2d_api_smoke`); the two `loop-single-iteration` columns now match the host (16), and the historical host comparison's 3 message rows are retired with the host |
 | Analyzer call-argument compatibility (CLOSED, sessions 139/141) | The session-138 coercion table matched the archived host in both directions and at the same message/position.  Session 139 ported per-parameter expected types and compile-time numeric folding; session 141 closed named arguments, imported/method explicit specializations, extern/foreign arity/types, nullable numeric targets, and strictly-bool conditions.  The constructor-field anchor is a reviewed difference, not a residual (session 146). |
 | Linter | **43/43 rules, 13/13 fixers**; the 646-compared lint oracle is the corpus gate.  `unused-import` now credits type positions (annotations, params/returns, fields, aliases, specialization type arguments, proc signatures, `emit` declarations), fixing the type-only false positives; the remaining tree output is dominated by true style/ownership hints.  The historical host residue (3 self-only `std` files, timeout rows) is in *Deliberate differences*. |
-| LSP | self-only instruments: valgrind **0 memory errors**, **3,072 bytes** definite leaks under the 16 KiB budget; edit latency **4.9 ms median**; hover **2.0–7.7 ms median** by probe class on `analyzer.mt`; soak **64.7 KB/cycle raw / 2.3 LS at 200 cycles** full mode, **0.0 LS** steady mode (session 268; request path flat); `milkTea/debugInfo` byte-equal on the recorded fixtures.  Completion after a non-text receiver (`read(p).`, `make().`, `arr[0].`) landed in session 147; enum-member hover through a type alias in session 148.  Session 154 evicted the per-document caches on close and released map keys in every bulk cache release; session 268 released the constant-propagation/liveness work tables, LSP parse regions, index/map replacement keys, response objects and workspace teardown maps.  The host-differential harness/audit/recovery probes are retired with the host; `lsp_parity record --server self` and `lsp_soak` remain |
+| LSP | self-only instruments: valgrind **0 memory errors**, **3,072 bytes** definite leaks under the 16 KiB budget; edit latency **4.9 ms median**; hover **2.0–7.7 ms median** by probe class on `analyzer.mt`; soak **55.5 KB/cycle raw / 9.6 LS at 200 cycles** full mode, **0.0 LS** steady mode (session 272; request path flat); `milkTea/debugInfo` byte-equal on the recorded fixtures.  Completion after a non-text receiver (`read(p).`, `make().`, `arr[0].`) landed in session 147; enum-member hover through a type alias in session 148.  Session 154 evicted the per-document caches on close and released map keys in every bulk cache release; session 268 released the constant-propagation/liveness work tables, LSP parse regions, index/map replacement keys, response objects and workspace teardown maps.  The host-differential harness/audit/recovery probes are retired with the host; `lsp_parity record --server self` and `lsp_soak` remain |
 | LSP conformance | **phases 0–5 + the session-147/148/156 extensions**: `tools/lsp_conformance.rb`, **38 spec cases, 38 pass / 0 fail** (session 158 re-ran); the `lsp_conformance` tier-2 gate is green.  Coverage 43/54 requests, 30 capability keys; rangesFormatting, refresh endpoints, progress/partial results, non-text receiver completion, aliased enum-member hover and the outline's generic-parameter shape are implemented; only the deliberately skipped editor features remain out of scope.  Plan and evidence: `docs/lsp-enhancement-plan.md` |
 | DAP | self-only `dap_smoke`: all probes answer, the real lldb-dap breakpoint session reaches `add` and terminates; `dap_async_probe` proves the VS Code launch ordering; desktop F5 smoke passed session 74; re-ran session 155 |
 | Formatter | **777 files × 3 modes** (`:canonical`, `:preserve`, `:tidy`) re-recorded in session 165; tidy now keeps declaration comment blocks attached, preserves heredoc bodies and continuation newlines, is idempotent, and region-scopes its validation parses (lowering.mt 2.0 GiB → 82 MiB); counts drift with the tree |
 | Imported bindings | **29/29 verified** by the native `imported-bindings --all --check`; **Box2D is 3.2.0** (`178495ba…`, tag `v3.2.0`) and the raw module is reproducible (session 158; the host parity report is retired) |
 | Bindgen | the native `mtc bindgen` / `bindings` commands are the generator of record; `bindings/raw/<name>.json` holds the option tables, `bindings/nullable/<name>.json` the `?` policies, and `tools/rebind_binding.rb` reproduces a raw module; the host reproducibility harness is retired |
 | Compiler throughput | **`emit-c` 4.6 s** and full `build` 20.0 s with the release-profile compiler (session 155); the debug bootstrap compiler measures 11.5 s / 25.9 s (session 152; the session-72 row read 17.1 s / 32.7 s, and the archived host measured 54.3 s / 76.3 s); `bootstrap --fast` 2.6 min.  C output unchanged |
-| **Refactoring safety** | structural guard: 197 files / 149,681 code lines; 119 edges / **0 layering violations**; **0 naming, 0 alias / vocabulary violations**; **0 unused + 7 intentionally test-only** public declarations; 8,365 duplicated lines / 1,215 clusters; **40 functions ≥ 200 lines**; **14 files ≥ 2,000 code lines**; 0 markers; tests 23/115 (885 + 406 `@[test]` functions).  Protocol `docs/refactoring.md`; baseline `tools/refactor_baseline.json`; one command: `tools/gates.sh --areas refactor --run` (baseline refreshed session 266 for generic own element hooks) |
+| **Refactoring safety** | structural guard: 199 files / 183,768 lines / 150,319 code lines; 123 edges / **0 layering violations**; 0 naming, 0 alias / vocabulary violations; **0 unused + 7 intentionally test-only** public declarations; 8,695 duplicated lines / 1,268 clusters; **44 functions ≥ 200 lines**; **15 files ≥ 2,000 code lines**; 0 markers; tests 23/126.  Protocol `docs/refactoring.md`; baseline `tools/refactor_baseline.json`; one command: `tools/gates.sh --areas refactor --run` (baseline refreshed session 272) |
 | Gate planning | `tools/gates.sh` area inference covers `lexer/` (→ `parser`), `main/` (→ `cli`), `bindgen/` (→ `bindings`) and every other `projects/mtc/src/mtc/` path (→ `compiler_core`, the full behaviour set).  An unclassified path is a hard error naming the file; previously it planned **zero** gates and exited 0 (session 159) |
 | Bootstrap `-j` | **removed** (session 159).  The flag was parsed, capped and warned about but never passed to a build command — a stage build is one whole-program `mtc build`.  `release.sh -j` removed with it; `bootstrap.sh -j 4` now errors |
+
+### Historical host-parity closeout (0.18.0)
 
 Rough completion against the per-track Definition of Done: **~100%**, now
 against the archived host record rather than a live reference.  The
@@ -5894,10 +5897,11 @@ ones:
 
 ## Ledger
 
-Last verified numbers; re-measure only the classes a change can move, and only
-when the tree moved.  Target = the Definition of Done above.  The live parity
-rows were retired with the host (session 143); the archived tag holds their
-historical record.
+**Historical ledger (session 168-era snapshot).**  These are the last numbers
+recorded by the retired parity program; do not treat them as current.  The live
+0.26.0 numbers are in *0.26.0 final-review status* above and in the current
+gate output.  The live parity rows were retired with the host (session 143);
+the archived tag holds their historical record.
 
 | Gate | Live | Measured | Command |
 | --- | --- | --- | --- |
@@ -6145,9 +6149,9 @@ bindings, deterministic release, container smoke).
 
 ## Session 169 — runtime hardening: parallel arms, async frames, str budget
 
-First item of the semantic/runtime hardening program (the working plan is
-`~/.commandcode/plans/mtc-semantic-runtime-hardening.md`; the authoritative
-record stays here).
+First item of the semantic/runtime hardening program (the archived working plan
+is `~/.commandcode/plans/archive/mtc-semantic-runtime-hardening.md`; the
+authoritative record stays here).
 
 `parallel:` blocks are now capped at **64 statements**, matching the fixed
 64-entry worker-handle array.  `parser/ast.mt` owns

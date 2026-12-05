@@ -20,10 +20,12 @@ simple line is **0.26.0** (local tag `v0.26.0`):
 - The affine type/drop-hook/owned-teardown experiment was reverted.
 - `own[T]` is move-only with explicit `heap.release`; automatic scope release
   has been removed.
-- Current verified shape: `test/mt` 126/0, ASAN 126/0, conformance 27/27.
+- Current verified shape: `test/mt` 126/0, ASAN 126/0, conformance 63/63.
 - `own[T]` is manual-only; automatic cleanup and container auto-drop are
   removed. The language semantics are frozen for the 0.26 review. Destructors,
   affine typing, borrow checking and a general RAII surface are not planned.
+- Strict assignability is default-on; `--strict-inference` is implemented but
+  opt-in.
 
 The old recommendations below should be read as the 0.7.2 audit record; where
 they call for destructors or affine ownership, the 0.26 direction supersedes

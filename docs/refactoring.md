@@ -1,6 +1,6 @@
 # Refactoring the Self-Host Compiler
 
-`projects/mtc` is ~170 files / ~179k lines. The recorded oracles and the
+`projects/mtc` is ~199 files / ~184k lines. The recorded oracles and the
 in-language suites prove observable behavior; they say nothing about shape.
 This document is the refactoring safety suite: what is locked, what is
 ratcheted, and the protocol for changing the self-host without changing what it
@@ -53,7 +53,7 @@ An unclassified module or import target is a violation, so a new file must be
 classified deliberately. The rank table lives in `LAYER_RANKS`; legitimate
 upward edges would go in `ALLOWED_UPWARD` with a reason.
 
-Current graph: **119 edges, 0 violations**. Notable same-rank peers:
+Current graph: **123 edges, 0 violations**. Notable same-rank peers:
 `semantic`/`c_naming` (type-name mangling), `linter`/`formatter` (fix candidates
 use tidy), `pretty_printer`/`ir` (the IR formatter), and
 `imported_bindings`/`formatter`.  `strings` is the shared rank-0 text leaf; the
@@ -101,7 +101,7 @@ textual counting cannot see aliasing or dynamic dispatch, and names are matched
 globally (two modules exporting the same name can mask each other). Existing
 candidates are frozen; a **new** one fails `--strict`.
 
-Current baseline after session 232: **0 unused, 7 intentionally test-only**. Historical candidates were:
+Current baseline after session 272: **0 unused, 7 intentionally test-only**. Historical candidates were:
 `c_backend.CBackendError`, `lowering.LoweringError`, `lowering/async.mt` type
 helpers, `lsp/navigation.mt analysis_for_document`/`ast_for_document`,
 `ir.TypeId`, and the `packages/*` helpers.
@@ -111,7 +111,7 @@ helpers, `lsp/navigation.mt analysis_for_document`/`ast_for_document`,
 Normalized 12-line windows (comments/blanks stripped, literals replaced with
 `S`/`N`) hashed across all functions. Overlapping windows make the cluster count
 large; `duplicated_lines` is the ratcheted metric. Current baseline:
-**8,365 duplicated lines in 1,215 window clusters**.  The session-165 tidy
+**8,695 duplicated lines in 1,268 window clusters**.  The session-165 tidy
 formatting pass mechanically raised this count: wrapped lines repeat the same
 emission/frame windows more often (see §6); it is layout, not a behavior
 regression.  Session 125 fixed the
@@ -139,10 +139,10 @@ affected the local loop only.
 
 ### Size, markers, tests
 
-- **149,786 code lines**; **43 functions ≥ 200 lines** (the tidy pass wraps
+- **150,319 code lines**; **44 functions ≥ 200 lines** (the tidy pass wraps
   long signatures/expressions, so raw spans grew; the three pre-format
   functions were `binding_at` 385, `collect_binding_flags` 211, and
-  `resolve_cursor` 200); **14 files ≥ 2,000 code lines**. The ratchet counts
+  `resolve_cursor` 200); **15 files ≥ 2,000 code lines**. The ratchet counts
   these, so a refactor cannot trade one long function for another.
 - **0 marker comments** (`TODO`/`FIXME`/`XXX`/`HACK`); any new one fails.
 - Test trees: **23** files in `projects/mtc/test`, **126** in `test/mt`. The
@@ -214,23 +214,23 @@ Review the baseline diff like code: it should shrink or be explained. Never
 refresh it to silence a check. The invariants (layering, naming, markers) do
 not depend on line counts, so ordinary feature commits do not need a refresh.
 
-## 6. Current baseline (0.24.0 rescue line, 2026-12-05)
+## 6. Current baseline (0.26.0 line, 2026-12-05)
 
 | Metric | Value |
 | --- | --- |
-| source files / lines / code lines | 199 / 183,158 / 149,786 |
+| source files / lines / code lines | 199 / 183,768 / 150,319 |
 | layering edges / violations | 123 / 0 |
 | naming violations | 0 |
 | vocabulary violations | 0 |
-| alias violations | 0 (198 modules) |
+| alias violations | 0 (199 modules) |
 | dead exports (unused / test-only) | 0 / 7 |
-| duplication (windows / duplicated lines) | 1,215 / 8,365 (window 12) |
-| functions ≥ 200 lines | 43 |
-| files ≥ 2,000 code lines | 14 |
+| duplication (windows / duplicated lines) | 1,268 / 8,695 (window 12) |
+| functions ≥ 200 lines | 44 |
+| files ≥ 2,000 code lines | 15 |
 | markers | 0 |
 | test files (projects/mtc / test/mt) | 23 / 126 |
 
-The 0.24 baseline is 0.18.0 plus the explicit leak/UB fixes. The reviewed
+The 0.26 line is 0.18.0 plus the explicit leak/UB fixes. The reviewed
 format-local escape analysis adds `lowering/format_escape.mt` (403 code
 lines), four long functions, and four layering edges; the remaining delta is
 small lowering/statement changes and removal of one dead diagnostic.

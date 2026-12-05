@@ -9,7 +9,8 @@ its map keys.  Session 158 replayed the conformance gate at 38/38.  Session
 268 completed the memory pass: steady-state requests are leak-free, the
 stress corpus retains only 3,072 bytes of one-shot linter/render temporaries,
 and `valgrind_lsp` now enforces a 16 KiB definite-leak budget alongside zero
-memory errors.
+memory errors.  Sessions 269–272 changed semantics/lowering only; LSP
+conformance remains 38/38.
 Baseline: **LSP 3.18.0** (2026-06-04); 3.19 is upcoming.
 Implementation: `projects/mtc/src/mtc/lsp` — 44 `.mt` files, ~33.6k lines,
 entry point `mtc lsp` (`projects/mtc/src/mtc/lsp/server.mt`).
@@ -31,8 +32,8 @@ an oracle.  The existing instruments are:
 
 - `tools/lsp_parity.rb record --server self --out FILE [--stress]` /
   `compare` — corpus recording, no host.
-- `tools/lsp_soak.rb --quiet` — RSS slope (session 268: steady mode **0.0
-  KB/cycle LS**; full mode **64.7 KB/cycle raw / 2.3 LS** at 200 cycles; the
+- `tools/lsp_soak.rb --quiet` — RSS slope (session 272: steady mode **0.0
+  KB/cycle LS**; full mode **55.5 KB/cycle raw / 9.6 LS** at 200 cycles; the
   request path is flat).
 - `tools/gates.sh --areas lsp --only valgrind_lsp,soak --run` — valgrind
   (`0 memory errors`, ≤16 KiB definite-leak budget; 3,072 bytes measured in

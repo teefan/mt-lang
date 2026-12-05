@@ -50,6 +50,11 @@ Relevant build keys:
 - `profile.default`: default profile when the CLI does not receive `--profile`.
 - `platform.default`: default platform when the CLI does not receive `--platform`.
 
+Strict assignability is on by default; `--permissive-types` disables it for
+`check`, `build`, and `run`. `--strict-inference` additionally rejects
+unannotated if/match branch types that unify only through the permissive
+assignability fallback; it is off by default.
+
 Packages default to `build.entry = "src/main.mt"` when that file exists. Library packages do not have an executable entry point.
 
 ### 1.1 Platform-specific source file variants

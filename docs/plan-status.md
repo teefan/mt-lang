@@ -17,11 +17,12 @@ drop-hook and owned-teardown work is archived on `archive/post-0.18`.
 
 ## Active work
 
-- **0.26 final review**: language semantics are frozen; the current work is
-  review feedback and game-facing validation. The old 0.24/0.25 roadmaps are
-  archived.
+- **Game-facing validation**: language semantics are frozen; the next work is a
+  real playable 2D vertical slice and only the production gaps it exposes.
+  There is no active compiler implementation plan.
 - **Vertical slice**: `examples/ecs_audio_assets_smoke.mt` cooks a pack,
-  loads it, joins ECS components, and plays/stops a SoundBank voice under Xvfb.
+  loads it, joins ECS component tables, and plays/stops a SoundBank voice under
+  Xvfb. The next step is a game, not another library wrapper.
 - **Asset pipeline**: packed font and shader loaders, an Xvfb runtime gate, and
   `mtc assets` package cooking are landed; model loading and external generators
   are deliberately deferred until a concrete workflow exists.
@@ -40,13 +41,10 @@ drop-hook and owned-teardown work is archived on `archive/post-0.18`.
   spec-derived wrap conformance case is landed, generated C carries the
   required `-fwrapv` notice, and the explicit own-to-raw escape is
   `heap.own_to_ptr`.
-- **`post-0.25.5-reprioritization.md`**: the vertical slice, numeric contract,
-  strict default, and ownership polish are complete. `strict_inference` is now
-  implemented behind a default-off flag; conformance has **63** spec-derived
-  cases, and the generic value-parameter and non-nullable `null` gaps are
-  closed.
-- **`mtc-semantic-runtime-hardening.md`**: partially implemented hardening
-  program; use only the remaining items that are still reproducible on 0.26.
+- **Conformance and inference**: conformance has **63** spec-derived cases;
+  strict assignability is default-on, and `--strict-inference` is implemented
+  but intentionally default-off. The generic value-parameter and non-nullable
+  `null` gaps are closed.
 
 ## Retired or superseded
 
@@ -62,6 +60,8 @@ drop-hook and owned-teardown work is archived on `archive/post-0.18`.
 | `compact-self-host-plan.md`, `unify-self-host-planning.md` | Executed; the self-host plan is consolidated. |
 | `selfhost-c4-lsp-parse-regions.md`, `selfhost-refactor-safety-suite.md` | Landed as the current LSP/refactor instrumentation. |
 | `simple-line-roadmap-and-own.md`, `mtc-next-priorities.md` | Superseded by the 0.26 review state; archived. |
+| `post-0.25.5-reprioritization.md` | Completed and archived; vertical slice, contract, strict inference and conformance target are closed. |
+| `mtc-semantic-runtime-hardening.md` | Historical/archived; any still-reproducible low-priority items are tracked by current gate output, not this plan. |
 
 ## Other projects
 

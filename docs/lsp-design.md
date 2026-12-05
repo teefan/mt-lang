@@ -6,9 +6,9 @@ measurement ended with the host retirement (session 143); this document's
 and the archived host is at tag `archive/host-ruby-0.4.26`.  The surviving
 instruments are `tools/lsp_parity.rb record --server self`, `tools/lsp_soak.rb`
 and the valgrind gate; `tools/lsp_conformance.rb` is the spec oracle.
-Last updated: 2026-11-24; feature behavior last changed in session 148, and
-session 154 changed only cache ownership (per-document caches evicted on close,
-map keys released by every bulk cache release).
+Last updated: session 272; feature behavior last changed in session 148,
+session 154 changed cache ownership, and session 268 completed the leak pass
+(cache eviction plus request-path cleanup).
 44 modules, ~33.6k lines, 30 capability keys.  The 3.18 conformance audit and
 phase plan are in `docs/lsp-enhancement-plan.md`; use that as the work list.
 

@@ -7,7 +7,8 @@ per request.  `tools/dap_smoke.rb` answers every probe and drives a real
 `dap_async_probe` proves the VS Code launch ordering.  The debug-map frame name
 maps on cached builds (a cache-hit host build would skip its map).  The
 extension's argv order is fixed (`dap` first, then `--backend`/`--adapter-path`).
-Last reviewed: session 220 (VS Code launch-ordering audit, 2026-11-29; host comparison retained as historical record).
+Last reviewed: session 272 (smoke re-verified session 268; no DAP changes since
+session 220; host comparison retained as historical record).
 9 modules, ~4,540 lines plus the shared `mtc/debug_map.mt` (829) — 26 commands
 dispatched.
 
