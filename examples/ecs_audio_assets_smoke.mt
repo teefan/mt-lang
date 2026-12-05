@@ -12,6 +12,8 @@ import std.raylib as rl
 import std.raylib.audio as rl_audio
 import std.raylib.packed_assets as rl_assets
 
+const FALLBACK_SOUND: str = "projects/tetris/assets/line_clear.wav"
+
 var joined: int = 0
 
 function visit_entity(index: uint, position: ptr[int], velocity: ptr[int]) -> void:
@@ -36,7 +38,13 @@ function main() -> int:
     rl.init_audio_device()
     defer: rl.close_audio_device()
 
-    let sound = rl_assets.load_sound(reader, "assets/line_clear.wav") else as error:
+    var sound: rl.Sound
+    match rl_assets.load_sound(reader, "assets/line_clear.wav"):
+        Result.success as loaded:
+            sound = loaded.value
+        Result.failure:
+            sound = rl.load_sound(FALLBACK_SOUND)
+    if not rl.is_sound_valid(sound):
         reader.close()
         return 3
     var bank = rl_audio.SoundBank.create()
