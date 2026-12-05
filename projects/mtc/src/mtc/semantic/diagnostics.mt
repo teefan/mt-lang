@@ -91,11 +91,6 @@ public function manual_own_release_message(name: str) -> str:
     return buf.as_str()
 
 
-## Automatic cleanup needs the heap runtime available to link its free.
-public function own_cleanup_heap_import_message() -> str:
-    return "automatic own release requires import std.mem.heap"
-
-
 ## The host's `validate_read_call_arguments!`.
 public function read_arity_message(got: ptr_uint) -> str:
     var buf = string.String.create()

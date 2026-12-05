@@ -139,13 +139,13 @@ affected the local loop only.
 
 ### Size, markers, tests
 
-- **149,681 code lines**; **40 functions ≥ 200 lines** (the tidy pass wraps
+- **150,093 code lines**; **44 functions ≥ 200 lines** (the tidy pass wraps
   long signatures/expressions, so raw spans grew; the three pre-format
   functions were `binding_at` 385, `collect_binding_flags` 211, and
   `resolve_cursor` 200); **14 files ≥ 2,000 code lines**. The ratchet counts
   these, so a refactor cannot trade one long function for another.
 - **0 marker comments** (`TODO`/`FIXME`/`XXX`/`HACK`); any new one fails.
-- Test trees: **23** files in `projects/mtc/test`, **114** in `test/mt`. The
+- Test trees: **23** files in `projects/mtc/test`, **115** in `test/mt`. The
   ratchet fails if either count drops (silent-skip protection).
 
 ## 3. The refactor protocol
@@ -214,21 +214,26 @@ Review the baseline diff like code: it should shrink or be explained. Never
 refresh it to silence a check. The invariants (layering, naming, markers) do
 not depend on line counts, so ordinary feature commits do not need a refresh.
 
-## 6. Current baseline (session 266, 2026-11-29)
+## 6. Current baseline (0.24.0 rescue line, 2026-12-05)
 
 | Metric | Value |
 | --- | --- |
-| source files / lines / code lines | 197 / 183,091 / 149,681 |
-| layering edges / violations | 119 / 0 |
+| source files / lines / code lines | 198 / 183,554 / 150,093 |
+| layering edges / violations | 123 / 0 |
 | naming violations | 0 |
 | vocabulary violations | 0 |
-| alias violations | 0 (197 modules) |
+| alias violations | 0 (198 modules) |
 | dead exports (unused / test-only) | 0 / 7 |
 | duplication (windows / duplicated lines) | 1,215 / 8,365 (window 12) |
-| functions ≥ 200 lines | 40 |
+| functions ≥ 200 lines | 44 |
 | files ≥ 2,000 code lines | 14 |
 | markers | 0 |
-| test files (projects/mtc / test/mt) | 23 / 114 |
+| test files (projects/mtc / test/mt) | 23 / 115 |
+
+The 0.24 baseline is 0.18.0 plus the explicit leak/UB fixes. The reviewed
+format-local escape analysis adds `lowering/format_escape.mt` (403 code
+lines), four long functions, and four layering edges; the remaining delta is
+small lowering/statement changes and removal of one dead diagnostic.
 
 Session 170 refreshed the baseline after Wave 0: the B3 strict-assignability
 closure (the remaining strict pairs and imported-generic invariance), callable
