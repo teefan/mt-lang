@@ -19,7 +19,8 @@ public function conditional_common_type(
     then_ty: types.Type,
     else_ty: types.Type,
     then_expr: ptr[ast.Expr]?,
-    else_expr: ptr[ast.Expr]?
+    else_expr: ptr[ast.Expr]?,
+    strict: bool
 ) -> types.Type:
     # Identical types — the ideal case.
     if types.type_equals(then_ty, else_ty):
@@ -67,6 +68,14 @@ public function conditional_common_type(
     # expression matters: a compile-time numeric literal fits any numeric
     # target, while a concrete value widens only when the target can hold it
     # (`if flag: 0 else: count` with a `ptr_uint` count is a `ptr_uint`).
+    # Strict inference keeps exact/numeric/nullable unification and numeric
+    # literal adaptation, but rejects the general assignability fallback.
+    if strict:
+        if compat.is_numeric_literal_valued_expr(then_expr) and compat.types_compatible(else_ty, then_ty, then_expr):
+            return else_ty
+        if compat.is_numeric_literal_valued_expr(else_expr) and compat.types_compatible(then_ty, else_ty, else_expr):
+            return then_ty
+        return types.Type.ty_error
     if compat.types_compatible(then_ty, else_ty, else_expr):
         return then_ty
     if compat.types_compatible(else_ty, then_ty, then_expr):
@@ -134,7 +143,11 @@ function conditional_null_common_type(null_ty: types.Type, other_ty: types.Type)
 ## conditional_common_type from left to right, keeping the arm expression that
 ## produced the running common type (the host's `match_expression_common_type`);
 ## returns ty_error for zero arms.
-public function match_expression_common_type(arm_types: span[types.Type], arm_exprs: span[ptr[ast.Expr]]) -> types.Type:
+public function match_expression_common_type(
+    arm_types: span[types.Type],
+    arm_exprs: span[ptr[ast.Expr]],
+    strict: bool
+) -> types.Type:
     if arm_types.len == 0:
         return types.Type.ty_error
 
@@ -154,15 +167,15 @@ public function match_expression_common_type(arm_types: span[types.Type], arm_ex
                     Option.some as then_expr:
                         match arm_expr:
                             Option.some as else_expr:
-                                result = conditional_common_type(result, arm_ty, then_expr.value, else_expr.value)
+                                result = conditional_common_type(result, arm_ty, then_expr.value, else_expr.value, strict)
                             Option.none:
-                                result = conditional_common_type(result, arm_ty, then_expr.value, null)
+                                result = conditional_common_type(result, arm_ty, then_expr.value, null, strict)
                     Option.none:
                         match arm_expr:
                             Option.some as else_expr:
-                                result = conditional_common_type(result, arm_ty, null, else_expr.value)
+                                result = conditional_common_type(result, arm_ty, null, else_expr.value, strict)
                             Option.none:
-                                result = conditional_common_type(result, arm_ty, null, null)
+                                result = conditional_common_type(result, arm_ty, null, null, strict)
                 result_expr = arm_expr
         i += 1
     return result

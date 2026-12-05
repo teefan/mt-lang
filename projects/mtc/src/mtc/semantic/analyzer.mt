@@ -53,6 +53,17 @@ public function set_strict_assignability(enabled: bool) -> void:
     strict_assignability_enabled = enabled
 
 
+## True when `--strict-inference` asks unannotated if/match expressions to
+## reject branch types that unify only through the permissive assignability
+## fallback.  Off by default; exact, numeric, nullable and explicit-hint
+## unification are unaffected.
+var strict_inference_enabled: bool = false
+
+
+public function set_strict_inference(enabled: bool) -> void:
+    strict_inference_enabled = enabled
+
+
 public struct SemanticDiagnostic:
     line: ptr_uint
     column: ptr_uint
@@ -342,6 +353,8 @@ public struct Context:
     require_resolved_imports: bool
     ## See `strict_assignability_enabled`.
     strict_assignability: bool
+    ## See `strict_inference_enabled`.
+    strict_inference: bool
     ## See `tooling_facts_enabled`.
     tooling_facts: bool
     types: map_mod.Map[str, types.Type]
@@ -796,6 +809,7 @@ function create_context(
         imported_modules = imported_modules,
         require_resolved_imports = require_resolved_imports,
         strict_assignability = strict_assignability_enabled,
+        strict_inference = strict_inference_enabled,
         tooling_facts = tooling_facts_enabled,
         types = map_mod.Map[str, types.Type].create(),
         attribute_apps = map_mod.Map[str, vec.Vec[ast.AttributeApplication]].create(),
@@ -6285,7 +6299,10 @@ function infer_if_expr_type(
             ptr_of(ctx.const_values)
         ) and compat.types_compatible_with_consts(hint_ty, else_ty, else_expr, ptr_of(ctx.const_values)):
             return hint_ty
-    return sem_exprs.conditional_common_type(then_ty, else_ty, then_expr, else_expr)
+    let common = sem_exprs.conditional_common_type(then_ty, else_ty, then_expr, else_expr, ctx.strict_inference)
+    if ctx.strict_inference and types.is_error(common) and not types.contains_error(then_ty) and not types.contains_error(else_ty):
+        report(ctx, ctx.statement_line, ctx.statement_column, "if expression branches have no common type")
+    return common
 
 
 function infer_match_expr_type(
@@ -6339,7 +6356,17 @@ function infer_match_expr_type(
         # it (the host's `match_expression_common_type` short-circuit).
         if all_fit_hint:
             return match_hint
-        return sem_exprs.match_expression_common_type(arm_types.as_span(), arm_exprs.as_span())
+        let common = sem_exprs.match_expression_common_type(arm_types.as_span(), arm_exprs.as_span(), ctx.strict_inference)
+        if ctx.strict_inference and types.is_error(common):
+            var concrete = true
+            var ci: ptr_uint = 0
+            while ci < arm_types.len():
+                if types.contains_error(unsafe: read(arm_types.data + ci)):
+                    concrete = false
+                ci += 1
+            if concrete:
+                report_at(ctx, line, column, 5, "match expression arms have no common type")
+        return common
 
 
 function infer_detach_type(

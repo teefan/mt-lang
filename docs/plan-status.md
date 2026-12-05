@@ -41,9 +41,10 @@ drop-hook and owned-teardown work is archived on `archive/post-0.18`.
   required `-fwrapv` notice, and the explicit own-to-raw escape is
   `heap.own_to_ptr`.
 - **`post-0.25.5-reprioritization.md`**: the vertical slice, numeric contract,
-  strict default, and ownership polish are complete. Only `strict_inference`
-  remains; conformance now has **62** spec-derived cases, and the generic
-  value-parameter and non-nullable `null` gaps are closed.
+  strict default, and ownership polish are complete. `strict_inference` is now
+  implemented behind a default-off flag; conformance has **63** spec-derived
+  cases, and the generic value-parameter and non-nullable `null` gaps are
+  closed.
 - **`mtc-semantic-runtime-hardening.md`**: partially implemented hardening
   program; use only the remaining items that are still reproducible on 0.26.
 

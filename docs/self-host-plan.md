@@ -21,7 +21,7 @@ not part of it; that history is preserved on `archive/post-0.18`.
 | Area | Current 0.26.0 state |
 | --- | --- |
 | Language surface | `own[T]` is move-only with explicit `heap.release`; no automatic cleanup, `@[affine]`, user `drop()` hook, `drop_fields`, `*_owned` container APIs or `AffineResult` |
-| Verification | `test/mt` **126 / 0**; ASAN **126 / 0**; conformance **62 / 62**; release smoke green; strict assignability is default-on |
+| Verification | `test/mt` **126 / 0**; ASAN **126 / 0**; conformance **63 / 63**; release smoke green; strict assignability is default-on |
 | Release | **0.26.0**, local tag `v0.26.0`; archive **3,814,914 B**, sha256 `28a77c87…`; seed sha256 `973224d2…` |
 | Vertical slice | Cooks a pack with `mtc assets`, loads it, joins ECS component tables, and plays/stops a SoundBank voice under Xvfb |
 | Remaining work | Review feedback; `docs/plan-status.md` and `docs/refactoring.md`. Miniaudio linkage and asset-model generation are deliberately deferred |
@@ -8083,3 +8083,18 @@ dynlib tests now compare raw non-nullable pointers against
 
 Verification: conformance **62/62**, `test/mt` **126/0**, self-host **23/0**,
 strict census **0**, bootstrap fixed point; structural baseline refreshed.
+
+### Session 272 — strict inference flag
+
+Added default-off `--strict-inference` plumbing for `check`, `lower`,
+`build`, and `run`.  In strict mode, unannotated if/match expressions no
+longer use the general “one branch is assignable to the other” fallback;
+exact, numeric, nullable, and numeric-literal unification remain.
+
+Diff review:
+- `check --strict-inference projects/mtc/src/mtc -I .` passes.
+- A 28-file representative `lower --sexpr` sample is byte-identical; one
+  sampled file still hits the pre-existing `str_is_valid_utf8` loop guard in
+  both modes.
+- The flag is covered by `conformance/control/if_inference_strict`.
+- Conformance **63/63**; default suites unchanged, bootstrap fixed point.

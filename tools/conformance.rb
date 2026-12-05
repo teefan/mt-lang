@@ -24,6 +24,8 @@
 #
 # `line` and `column` are optional; when present they must match exactly.
 # Check cases may set "strict": true to run `check --strict-types`.
+# Check and run cases may set "strict_inference": true to pass
+# `--strict-inference`.
 # Run cases may set "strict": true to build with `--strict-types`; warnings do
 # not fail the build, but a strict warning is reported by the case output checks
 # only when explicitly requested with "stderr_contains".
@@ -120,6 +122,7 @@ cases.each do |source|
   elsif mode == "check"
     args = [self_bin, "check", source, "-I", ROOT]
     args << "--strict-types" if spec["strict"]
+    args << "--strict-inference" if spec["strict_inference"]
     out, err, status = capture(*args)
     text = out + err
     actual = []
@@ -172,6 +175,7 @@ cases.each do |source|
       binary = File.join(dir, "case")
       build_args = [self_bin, "build", source, "-I", ROOT, "-o", binary, "--no-cache"]
       build_args << "--strict-types" if spec["strict"]
+      build_args << "--strict-inference" if spec["strict_inference"]
       build_args.concat(spec.fetch("build_args", []))
       bout, berr, bstatus = capture(*build_args)
       unless bstatus.success?

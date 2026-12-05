@@ -60,6 +60,7 @@ struct BuildOptions:
     locked_flag: bool
     frozen_flag: bool
     strict_types: bool
+    strict_inference: bool
     split: bool
     verify_ir: bool
 
@@ -109,6 +110,7 @@ function parse_command_options(
         locked_flag = false,
         frozen_flag = false,
         strict_types = true,
+        strict_inference = false,
         split = false,
         verify_ir = false,
     )
@@ -218,6 +220,10 @@ function parse_command_options(
             options.strict_types = false
             ai += 1
             continue
+        if arg == "--strict-inference":
+            options.strict_inference = true
+            ai += 1
+            continue
         if arg == "--split":
             options.split = true
             ai += 1
@@ -298,6 +304,7 @@ function build_command_impl(args: span[str], watch_cache: ptr[loader.ModuleCache
     ) else:
         return 1
     analyzer.set_strict_assignability(options.strict_types)
+    analyzer.set_strict_inference(options.strict_inference)
     let path = main.parse_source_operand(
         filtered.as_span(),
         ref_of(roots),
@@ -1454,6 +1461,7 @@ public function run_command(args: span[str]) -> int:
     ) else:
         return 1
     analyzer.set_strict_assignability(options.strict_types)
+    analyzer.set_strict_inference(options.strict_inference)
     let path = main.parse_source_operand(
         filtered.as_span(),
         ref_of(roots),

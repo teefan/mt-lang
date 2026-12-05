@@ -1,0 +1,10 @@
+{
+  "mode": "check",
+  "strict_inference": true,
+  "errors": [
+    {
+      "code": "sema/error",
+      "message_contains": "common type"
+    }
+  ]
+}

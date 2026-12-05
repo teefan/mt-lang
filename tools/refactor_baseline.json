@@ -384,8 +384,8 @@
   },
   "duplication": {
     "window": 12,
-    "windows": 1267,
-    "duplicated_lines": 8693,
+    "windows": 1268,
+    "duplicated_lines": 8695,
     "fingerprints": [
       "00121aed81062251243fbe2a8e0221c8729e1dff",
       "002fb4df97ff948a6090fcfb44207ade01b6bf50",
@@ -426,7 +426,6 @@
       "07462a4914ebecd7d739ca72cc11c0a25585af0d",
       "07a2d26223a9fdb4055ca2c9775c016bf75914b5",
       "07ae0f7dfa871f1dbd19a6dacc3c90769c695e4a",
-      "07e4ccebf0088ac538dc514b376a0a51800811d6",
       "08d010e04f401cf4f800ab51182eec32f4abdfd1",
       "091619c40c05ebf6aec9692585439be71abe1941",
       "09166949561711ce32633eb60c7dc6c7089cb1f6",
@@ -534,6 +533,7 @@
       "1fe3d90e19b339d2c07afa2b168a8266e416f2df",
       "1ffa902515355dd7bc162c3fcaaf75ac282fadb2",
       "203a33d2b4cfba223fec8ee1d7a24f3f11b47d9d",
+      "20621b406fe379119d431b68ba5fb83bab4bd392",
       "206f1bbb2f3171a8d1c96145f79e107f51ae304d",
       "2077bbd2943da1500af18b1adc2720e6484916c4",
       "2085f48f01f82250c649220f5b74652258071c12",
@@ -580,12 +580,10 @@
       "29ff070432cc6e147edd60735542bb78aa60cbe7",
       "2a0163544c04116289116e919aa3134057953a77",
       "2a259484cc911638a65174ad8ebb9f2d301b2a32",
-      "2a5535274c066f23a3d58d00ea8ff410efb24f5d",
       "2a868ce6923dd118348d4dab64dd1be92c99e4ab",
       "2abd26811bd1c334db9e961de806dfd723f22264",
       "2b067f20f1119785b54303117c42a19bc9264b2e",
       "2b1ec36e9fea0815761cbf723f7f75d68ad34bcd",
-      "2bcf560abf3a7cf92f9a44565f62afdfe773d687",
       "2c398314b7088fbe37fddf6415333072c4201cdb",
       "2c4143bc753c28ea70178e5a7e293ed89fabee17",
       "2cbc4ebeb3bbf5094d0228b37f3cff6b72bf0795",
@@ -771,6 +769,7 @@
       "5061454116f1ecd5bb200fb52b163f0be97ae636",
       "50aa9b94f6f1401265fa9f9f2456f346322ce20e",
       "51352a07d80f4213ed13a5b1cccbcb165d9e79f5",
+      "51505e95827ccc57c033c2da8d5fc3cbe8753eb9",
       "51558e84f053e40d7fb067ebac469fe1aac2e449",
       "5159fb93eea8eb4128300c217d1df984732933cd",
       "5204c7e76d46dcc8efec661ca7725e2b5c837da6",
@@ -1117,6 +1116,7 @@
       "9339d63615512b56e0e3abafc31a18088af4f970",
       "93977d14590b2bacb60aca570380a4f7b2bcd22a",
       "93cbf896cbfb54592270573c00e9ed5c6d3150e4",
+      "93fb45ba4357eab63dfc31e4da912be580ca79c1",
       "9408f138f35195ef81f6da101eb4eec5817dfcd5",
       "9481e8d124a9d478584c61c111eca56f387eb178",
       "948390a2a499049751d1d81a16aa4bc2d93abda9",
@@ -1495,6 +1495,7 @@
       "e02b8cbe7b7f4415b12f91ffacc3c9fb2ab487f1",
       "e11c56ad51b59d155740609033e8b11a92f5fff9",
       "e14eabb09de8d085c4cb63070155b58b55d0e13e",
+      "e17a15c9cf70f2dd45ec605588c852e9dd9258ec",
       "e1972c0bc0ad7dcc0722d53372d2f1e72457b7fe",
       "e1e0795b1e946e33f4d9498052a6c0f3aac59cbb",
       "e1f6177ed725d0c9e1d2264525acc210c88e195d",
@@ -1657,7 +1658,7 @@
     ]
   },
   "sizes": {
-    "total_code": 150270,
+    "total_code": 150319,
     "functions_over_limit": 44,
     "files_over_limit": 15,
     "files": {
@@ -2526,8 +2527,8 @@
         "max_function": 46
       },
       "projects/mtc/src/mtc/main.mt": {
-        "lines": 4193,
-        "code": 3405,
+        "lines": 4205,
+        "code": 3417,
         "max_line": 277,
         "max_function": 204
       },
@@ -2544,10 +2545,10 @@
         "max_function": 144
       },
       "projects/mtc/src/mtc/main/build_cli.mt": {
-        "lines": 1831,
-        "code": 1605,
+        "lines": 1839,
+        "code": 1613,
         "max_line": 198,
-        "max_function": 192
+        "max_function": 195
       },
       "projects/mtc/src/mtc/main/format_cli.mt": {
         "lines": 349,
@@ -2730,8 +2731,8 @@
         "max_function": 39
       },
       "projects/mtc/src/mtc/semantic/analyzer.mt": {
-        "lines": 11247,
-        "code": 8678,
+        "lines": 11274,
+        "code": 8696,
         "max_line": 184,
         "max_function": 129
       },
@@ -2772,10 +2773,10 @@
         "max_function": 29
       },
       "projects/mtc/src/mtc/semantic/expressions.mt": {
-        "lines": 251,
-        "code": 176,
-        "max_line": 121,
-        "max_function": 59
+        "lines": 264,
+        "code": 187,
+        "max_line": 122,
+        "max_function": 68
       },
       "projects/mtc/src/mtc/semantic/member_calls.mt": {
         "lines": 844,
