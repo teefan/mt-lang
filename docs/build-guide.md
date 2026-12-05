@@ -472,6 +472,21 @@ For native `--bundle` and `--archive` package builds, Milk Tea writes one determ
 - `std.asset_pack` is the generic MTAP reader; `std.raylib.packed_assets` wraps it with a single `rl_assets.Error` enum for raylib-facing code, including packed image, texture, wave, sound, and music loading. Apps that support both packed bundle/archive runs and unpacked dev runs can prefer `std.raylib.packed_assets.open_assets_pack_if_present()`, treat `Option.none` as the unpacked case, and fall back to `std.raylib.runtime.enter_assets_directory()` there
 - `std.raylib.packed_assets.load_music()` returns `rl_assets.PackedMusic`, which retains the packed source bytes for the lifetime of the raylib music stream; call `music.release()` when done instead of unloading the raw `rl.Music` handle directly
 
+
+### Cooking an asset pack without a build
+
+Use `mtc assets` to cook a package's `build.assets` entries into an MTAP pack
+without compiling the program:
+
+```bash
+mtc assets projects/tetris -o build/assets.mtpack
+```
+
+The operand may be a package directory or an entry file inside a package. The
+default output is `<package>/build/assets.mtpack`. The command packages existing
+files only; atlas generation, font baking, and image re-encoding remain explicit
+external steps.
+
 `mtc run` also stages `build.assets` entries beside its temporary native binary before launch.
 
 If you want one asset-loading path to work for both wasm and native builds, resolve assets relative to the executable location on native builds instead of relying on the caller's working directory.

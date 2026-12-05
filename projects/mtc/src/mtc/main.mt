@@ -66,6 +66,7 @@ import mtc.main.format_cli as format_cli
 import mtc.main.test_cli as test_cli
 import mtc.main.snapshot_debug_cli as snapshot_debug_cli
 import mtc.main.build_cli as build_cli
+import mtc.main.assets_cli as assets_cli
 import mtc.docs_app as docs_app
 import mtc.toolchain_cli as toolchain_cli
 import mtc.packages.manager_cli as package_manager_cli
@@ -349,6 +350,9 @@ function dispatch_command(args: span[str], saw_include: bool, include_flag: str)
 
     if cmd == "watch":
         return build_cli.watch_command(args)
+
+    if cmd == "assets":
+        return assets_cli.assets_command(args)
 
     if cmd == "run-module":
         return build_cli.run_module_command(args)

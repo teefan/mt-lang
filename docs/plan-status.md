@@ -21,8 +21,9 @@ drop-hook and owned-teardown work is archived on `archive/post-0.18`.
   `simple-line-roadmap-and-own.md`): docs truth, game runtime validation,
   engine glue, asset pipeline, hot reload, input/audio/ECS, language
   subtraction.
-- **Asset pipeline**: packed font and shader loaders plus an Xvfb runtime gate
-  are landed; asset cooking/build hooks and model loading remain.
+- **Asset pipeline**: packed font and shader loaders, an Xvfb runtime gate, and
+  `mtc assets` package cooking are landed; external generators/model loading
+  remain.
 - **Audio**: fixed-capacity voice/bus mixer state, a raylib sound bank
   backend, and Tetris integration are landed; miniaudio buses and streaming
   remain.

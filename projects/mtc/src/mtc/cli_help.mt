@@ -29,6 +29,7 @@ public function print_help(to_err: bool) -> void:
     emit_line(to_err, "  build        Compile a source file or package")
     emit_line(to_err, "  run          Build and execute a program")
     emit_line(to_err, "  watch        Rebuild a program when its source files change")
+    emit_line(to_err, "  assets       Cook a package build.assets directory into assets.mtpack")
     emit_line(to_err, "  run-module   Resolve, build, and run a module by name")
     emit_line(to_err, "  test         Discover and run @[test] functions")
     emit_line(to_err, "  new          Scaffold a new package")
@@ -87,6 +88,7 @@ public function print_help(to_err: bool) -> void:
         to_err,
         "       mtc watch PATH [--run] [--interval MS] [--split] [-o OUTPUT] [--cc COMPILER] [--profile debug|release] [--platform linux|windows|wasm] [-I PATH]"
     )
+    emit_line(to_err, "       mtc assets PATH_OR_PACKAGE [-o OUTPUT]")
     emit_line(
         to_err,
         "       mtc test PATH|DIR [--cc COMPILER] [--profile debug|release] [--platform linux|windows|wasm] [--timeout SECONDS] [--mem MB] [--jobs N] [--sanitize] [-n SUBSTRING] [--format human|tap|junit] [--locked] [--frozen] [-I PATH]"
@@ -154,6 +156,7 @@ public function print_usage(to_err: bool) -> void:
         to_err,
         "       mtc watch PATH [--run] [--interval MS] [--split] [-o OUTPUT] [--cc COMPILER] [--profile debug|release] [--platform linux|windows|wasm] [-I PATH]"
     )
+    emit_line(to_err, "       mtc assets PATH_OR_PACKAGE [-o OUTPUT]")
     emit_line(
         to_err,
         "       mtc test PATH|DIR [--cc COMPILER] [--profile debug|release] [--platform linux|windows|wasm] [--timeout SECONDS] [--mem MB] [--jobs N] [--sanitize] [-n SUBSTRING] [--format human|tap|junit] [--locked] [--frozen] [-I PATH]"
@@ -193,6 +196,17 @@ public function print_usage(to_err: bool) -> void:
 
 ## Per-command help for the cli command family.
 function print_cli_command_help(command: str, to_err: bool) -> bool:
+    if command == "assets":
+        emit_line(to_err, "Usage: mtc assets PATH_OR_PACKAGE [-o OUTPUT]")
+        emit_line(to_err, "")
+        emit_line(to_err, "  Cook a package's build.assets entries into an MTAP pack.")
+        emit_line(to_err, "  The default output is <package>/build/assets.mtpack.")
+        emit_line(to_err, "")
+        emit_line(to_err, "  Options:")
+        emit_line(to_err, "    -o, --output OUTPUT          Output .mtpack path.")
+        if to_err:
+            let _ = terminal.flush_stderr()
+        return true
     if command == "check":
         emit_line(to_err, "Usage: mtc check PATH|DIR [PATH|DIR ...] [--locked] [--frozen] [-Werror] [--lower] [--strict-types] [-I PATH]")
         emit_line(to_err, "")
