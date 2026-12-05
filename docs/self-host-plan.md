@@ -12,8 +12,25 @@ file — with the full session-by-session records (§0a–§0k, §1–§7) — i
 `d8a199c7`; use `git show d8a199c7:docs/self-host-plan.md` when you need the
 history.
 
+## 0.24.0 simple-line status (current)
+
+This branch is the local **0.24.0** simple line, based on 0.18.0 plus explicit
+leak/UB fixes.  The affine, drop-hook, owned-teardown and `AffineResult` work is
+not part of it; that history is preserved on `archive/post-0.18`.
+
+| Area | Current 0.24.0 state |
+| --- | --- |
+| Language surface | `own[T]` remains move-only with automatic scope release; no `@[affine]`, user `drop()` hook, `drop_fields`, `*_owned` container APIs or `AffineResult` |
+| Verification | `test/mt` **115 / 0**; ASAN **115 / 0**; conformance **26 / 26**; release smoke green |
+| Release | **0.24.0**, local tag `v0.24.0`; archive **3,797,298 B**, sha256 `d80d4be6…`; seed sha256 `c3bfeadc…` |
+| Remaining work | See `docs/refactoring.md`, the 0.24 roadmap plan, and the historical table below.  Full golden, examples and structural gates have **not** been re-run on this reset line |
+
+The detailed *Status at a glance* table below is the 0.18-era record and is
+kept for provenance; do not read its counts or release numbers as current.
+
 ## Contents
 
+- [0.24.0 simple-line status](#0240-simple-line-status-current)
 - [Status at a glance](#status-at-a-glance-session-219-2026-11-26)
 - [Handoff](#handoff-session-158)
 - [LSP enhancement plan](./lsp-enhancement-plan.md) (session 144 audit)

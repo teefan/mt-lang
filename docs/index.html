@@ -806,7 +806,7 @@ function main() -&gt; int:
 
     ## Defer: cleanup at scope exit (lowers to C cleanup labels)
     let data: own[int] = heap.must_alloc[int](1)
-    defer: heap.release[int](data)
+    defer: heap.release(unsafe: ptr[int]<-data)
 
     ## Proc / closure
     let scale = make_scaler(2.5)

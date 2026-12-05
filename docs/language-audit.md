@@ -12,6 +12,23 @@ marked:
 - **Qualified** — true with an important boundary or exception.
 - **Judgment** — an evaluative conclusion, with the evidence stated.
 
+## 0.24.0 status update
+
+The audit body below was measured at 0.7.2 and is historical.  The current
+simple line is **0.24.0** (local tag `v0.24.0`):
+
+- The affine type/drop-hook/owned-teardown experiment was reverted.
+- `own[T]` still has move-only semantics and automatic scope release for
+  primitive or `release()`-hooked pointees.
+- Current verified shape: `test/mt` 115/0, ASAN 115/0, conformance 26/26.
+- The active roadmap is to keep the language small, make the game corpus
+  runnable, and decide whether to make `own[T]` manual-only.  Destructors,
+  affine typing, borrow checking and a general RAII surface are not planned.
+
+The old recommendations below should be read as the 0.7.2 audit record; where
+they call for destructors or affine ownership, the 0.24 direction supersedes
+them.
+
 ## Verdict
 
 **As a language core, Milk Tea is sufficient for a broad class of systems
@@ -134,29 +151,28 @@ Evidence:
 
 ### O4. Language destructors and automatic resource cleanup
 
-**Status: Resolved for automatically managed `own[T]`; fields remain manual.**
+**Status: Qualified at 0.24.0: automatic cleanup exists for managed `own[T]`;
+there is no general destructor or affine surface.**
 
-Cleanup is manual: `defer`, explicit `release`/free calls, and allocator
-choice. There is no destructor, `drop`, `deinit`, or automatic RAII surface in
-the language.
+Cleanup has two layers: explicit `defer`/release calls, and automatic
+scope release for `own[T]` locals and parameters when the pointee is primitive
+or has a no-argument `release()` method.  `own[T]` fields remain manual, and
+there is no user-defined destructor, `drop` hook, borrow checker, or general
+RAII system.
 
 Evidence:
 
-- `docs/language-design.md` §`defer` (lines 426–434) only guarantees
-  scope-exit code, not automatic destruction.
-- `docs/language-manual.md` §3.2 and §4.4 define `defer`; §6.2 defines
-  `own[T]` as a pointer-like value created by `heap.must_alloc` and freed by
-  `heap.release`.
-- `docs/language-design.md` §Memory model (lines 886–911) is explicitly
-  allocator-driven.
-- `docs/language-manual.md` §12.2 has linter warnings
-  `owning-release-leak` and `owning-release-double`; these are hints, not
-  enforcement.
-- A repository search for `destructor|deinit|drop` finds the SDL TLS
-  *callback* and prose uses of “drop,” not a language destructor.
+- `docs/language-design.md` §`defer` defines explicit scope-exit code.
+- `docs/language-manual.md` §6.2 defines `own[T]`, its move-only behavior,
+  automatic release, explicit `ptr[T]` escape, and the manual field rule.
+- `docs/language-design.md` §Memory model is allocator-driven and documents
+  the `own` release hook.
+- The linter still reports `owning-release-leak`/`owning-release-double` as
+  hints for the automatic `own` path.
 
-This is the biggest language-level gap for game resources such as textures,
-audio devices, GPU handles, and file mappings.
+The remaining lifetime gap is not “no cleanup”; it is ownership completeness:
+own fields, containers of own values, and game resources whose C types lack a
+Milk Tea `release()` hook.
 
 ### O5. Encapsulation was weak: private fields are now enforced
 
