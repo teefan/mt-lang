@@ -1331,6 +1331,7 @@ Custom formatting hook notes:
 ## 9. Safety And Conversion Rules
 
 - conditions must be `bool`
+- strict assignability warnings are on by default; `--permissive-types` disables them for check/build/run. `mtc build`/`run` treat a strict warning as a build failure; `check` reports it as a warning.
 - no truthy/falsy integer or pointer coercion
 - mixed signed and unsigned integer arithmetic promotes to the narrowest signed type that holds both ranges (`ubyte + int` is `int`, `int + uint` is `long`, `byte + ubyte` is `short`); mixing with a 64-bit unsigned type (`ulong`, `ptr_uint`) requires an explicit `T<-value` cast
 - integer `+`, `-`, and `*` use two's-complement wrapping. Unsigned arithmetic wraps modulo `2^N`; signed wrap is guaranteed for programs built by `mtc build`, `mtc run`, and `mtc test`, which compile generated C with `-fwrapv`. Raw `mtc emit-c` output must be compiled with `-fwrapv` if the caller needs the same signed-wrap guarantee.

@@ -21,7 +21,7 @@ not part of it; that history is preserved on `archive/post-0.18`.
 | Area | Current 0.24.0 state |
 | --- | --- |
 | Language surface | `own[T]` is move-only with explicit `heap.release`; no automatic cleanup, `@[affine]`, user `drop()` hook, `drop_fields`, `*_owned` container APIs or `AffineResult` |
-| Verification | `test/mt` **126 / 0**; ASAN **126 / 0**; conformance **27 / 27**; release smoke green |
+| Verification | `test/mt` **126 / 0**; ASAN **126 / 0**; conformance **27 / 27**; release smoke green; strict assignability is default-on |
 | Release | **0.25.7**, local tag `v0.25.7`; archive **3,816,496 B**, sha256 `11ba4983…`; seed sha256 `d8960ec4…` |
 | Vertical slice | Cooks a pack with `mtc assets`, loads it, joins ECS component tables, and plays/stops a SoundBank voice under Xvfb |
 | Remaining work | See `docs/refactoring.md`, the 0.25 roadmap, and the historical table below |

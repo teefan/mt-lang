@@ -139,7 +139,7 @@ affected the local loop only.
 
 ### Size, markers, tests
 
-- **149,854 code lines**; **43 functions ≥ 200 lines** (the tidy pass wraps
+- **149,863 code lines**; **43 functions ≥ 200 lines** (the tidy pass wraps
   long signatures/expressions, so raw spans grew; the three pre-format
   functions were `binding_at` 385, `collect_binding_flags` 211, and
   `resolve_cursor` 200); **14 files ≥ 2,000 code lines**. The ratchet counts
@@ -218,7 +218,7 @@ not depend on line counts, so ordinary feature commits do not need a refresh.
 
 | Metric | Value |
 | --- | --- |
-| source files / lines / code lines | 199 / 183,257 / 149,854 |
+| source files / lines / code lines | 199 / 183,266 / 149,863 |
 | layering edges / violations | 123 / 0 |
 | naming violations | 0 |
 | vocabulary violations | 0 |

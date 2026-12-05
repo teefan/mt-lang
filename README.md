@@ -516,6 +516,7 @@ Supported statements:
 Rules:
 
 - Conditions must be `bool`.
+- Strict assignability warnings are on by default; `--permissive-types` disables them for check/build/run. Builds fail on strict warnings; `check` reports them as warnings.
 - There is no truthy or falsy coercion from integers or pointers.
 - `pass` is an explicit no-op statement for intentionally empty block bodies.
 - Every block-taking statement accepts a `:`-newline-indented block, or a single statement on the same line after `:`. This applies to `if`/`else` (e.g. `if cond: stmt else: stmt`), `while`, `for`, `defer` (e.g. `defer: cleanup()`), and `unsafe`. `match` arms are the exception: their inline form is a single value expression.

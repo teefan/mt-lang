@@ -71,18 +71,18 @@ public function print_help(to_err: bool) -> void:
         "       mtc lint PATH|DIR [--select RULES] [--ignore RULES] [--fix] [--ignore-generated] [--timings] [--locked] [--frozen] [-I PATH]"
     )
     emit_line(to_err, "       mtc lint --init")
-    emit_line(to_err, "       mtc check PATH|DIR [PATH|DIR ...] [--locked] [--frozen] [-Werror] [--lower] [--strict-types] [-I PATH]")
+    emit_line(to_err, "       mtc check PATH|DIR [PATH|DIR ...] [--locked] [--frozen] [-Werror] [--lower] [--strict-types|--permissive-types] [-I PATH]")
     emit_line(to_err, "       mtc debug PATH [--locked] [--frozen] [-I PATH]")
     emit_line(to_err, "       mtc lower PATH|DIR [PATH|DIR ...] [--sexpr] [--verify-ir] [--locked] [--frozen] [-I PATH]")
     emit_line(to_err, "       mtc emit-c PATH|DIR [PATH|DIR ...] [--locked] [--frozen] [--verify-ir] [--split DIR] [-I PATH]")
     emit_line(
         to_err,
-        "       mtc build [PATH_OR_PACKAGE] [-o OUTPUT] [--cc COMPILER] [--keep-c C_PATH] [--profile debug|release] [--platform linux|windows|wasm] [--bundle] [--archive] [--locked] [--frozen] [--no-cache] [--debug-guards|--no-debug-guards] [--strict-types] [--split] [--verify-ir] [--clean] [-I PATH]"
+        "       mtc build [PATH_OR_PACKAGE] [-o OUTPUT] [--cc COMPILER] [--keep-c C_PATH] [--profile debug|release] [--platform linux|windows|wasm] [--bundle] [--archive] [--locked] [--frozen] [--no-cache] [--debug-guards|--no-debug-guards] [--strict-types|--permissive-types] [--split] [--verify-ir] [--clean] [-I PATH]"
     )
     emit_line(to_err, "       mtc new NAME")
     emit_line(
         to_err,
-        "       mtc run [PATH_OR_PACKAGE] [-o OUTPUT] [--cc COMPILER] [--keep-c C_PATH] [--profile debug|release] [--platform linux|windows|wasm] [--locked] [--frozen] [--strict-types] [--split] [--verify-ir] [-I PATH] [--debug-guards|--no-debug-guards]"
+        "       mtc run [PATH_OR_PACKAGE] [-o OUTPUT] [--cc COMPILER] [--keep-c C_PATH] [--profile debug|release] [--platform linux|windows|wasm] [--locked] [--frozen] [--strict-types|--permissive-types] [--split] [--verify-ir] [-I PATH] [--debug-guards|--no-debug-guards]"
     )
     emit_line(
         to_err,
@@ -139,18 +139,18 @@ public function print_usage(to_err: bool) -> void:
         "       mtc lint PATH|DIR [--select RULES] [--ignore RULES] [--fix] [--ignore-generated] [--timings] [--locked] [--frozen] [-I PATH]"
     )
     emit_line(to_err, "       mtc lint --init")
-    emit_line(to_err, "       mtc check PATH|DIR [PATH|DIR ...] [--locked] [--frozen] [-Werror] [--lower] [--strict-types] [-I PATH]")
+    emit_line(to_err, "       mtc check PATH|DIR [PATH|DIR ...] [--locked] [--frozen] [-Werror] [--lower] [--strict-types|--permissive-types] [-I PATH]")
     emit_line(to_err, "       mtc debug PATH [--locked] [--frozen] [-I PATH]")
     emit_line(to_err, "       mtc lower PATH|DIR [PATH|DIR ...] [--sexpr] [--verify-ir] [--locked] [--frozen] [-I PATH]")
     emit_line(to_err, "       mtc emit-c PATH|DIR [PATH|DIR ...] [--locked] [--frozen] [--verify-ir] [--split DIR] [-I PATH]")
     emit_line(
         to_err,
-        "       mtc build [PATH_OR_PACKAGE] [-o OUTPUT] [--cc COMPILER] [--keep-c C_PATH] [--profile debug|release] [--platform linux|windows|wasm] [--bundle] [--archive] [--locked] [--frozen] [--no-cache] [--debug-guards|--no-debug-guards] [--strict-types] [--split] [--verify-ir] [--clean] [-I PATH]"
+        "       mtc build [PATH_OR_PACKAGE] [-o OUTPUT] [--cc COMPILER] [--keep-c C_PATH] [--profile debug|release] [--platform linux|windows|wasm] [--bundle] [--archive] [--locked] [--frozen] [--no-cache] [--debug-guards|--no-debug-guards] [--strict-types|--permissive-types] [--split] [--verify-ir] [--clean] [-I PATH]"
     )
     emit_line(to_err, "       mtc new NAME")
     emit_line(
         to_err,
-        "       mtc run [PATH_OR_PACKAGE] [-o OUTPUT] [--cc COMPILER] [--keep-c C_PATH] [--profile debug|release] [--platform linux|windows|wasm] [--locked] [--frozen] [--strict-types] [--split] [--verify-ir] [-I PATH] [--debug-guards|--no-debug-guards]"
+        "       mtc run [PATH_OR_PACKAGE] [-o OUTPUT] [--cc COMPILER] [--keep-c C_PATH] [--profile debug|release] [--platform linux|windows|wasm] [--locked] [--frozen] [--strict-types|--permissive-types] [--split] [--verify-ir] [-I PATH] [--debug-guards|--no-debug-guards]"
     )
     emit_line(
         to_err,
@@ -208,14 +208,15 @@ function print_cli_command_help(command: str, to_err: bool) -> bool:
             let _ = terminal.flush_stderr()
         return true
     if command == "check":
-        emit_line(to_err, "Usage: mtc check PATH|DIR [PATH|DIR ...] [--locked] [--frozen] [-Werror] [--lower] [--strict-types] [-I PATH]")
+        emit_line(to_err, "Usage: mtc check PATH|DIR [PATH|DIR ...] [--locked] [--frozen] [-Werror] [--lower] [--strict-types|--permissive-types] [-I PATH]")
         emit_line(to_err, "")
         emit_line(to_err, "  Run semantic analysis on one or more source files and report errors.")
         emit_line(to_err, "")
         emit_line(to_err, "  Options:")
         emit_line(to_err, "    -Werror                     Treat warnings as errors.")
         emit_line(to_err, "    --lower                     Lower the checked program and report lowering errors.")
-        emit_line(to_err, "    --strict-types              Warn when assignability uses the permissive fallback.")
+        emit_line(to_err, "    --strict-types              Warn when assignability uses the permissive fallback (default).")
+        emit_line(to_err, "    --permissive-types          Disable strict assignability warnings.")
         emit_line(to_err, "    --locked / --frozen         Dependency resolution mode.")
         emit_line(to_err, "    -I, --include-path PATH     Add an extra module root.")
         if to_err:
@@ -249,7 +250,8 @@ function print_cli_command_help(command: str, to_err: bool) -> bool:
             "     --debug-guards               Enable loop iteration and recursion guards (default: on in debug, off in release)."
         )
         emit_line(to_err, "     --no-debug-guards            Disable loop iteration and recursion guards.")
-        emit_line(to_err, "     --strict-types               Warn when assignability uses the permissive fallback.")
+        emit_line(to_err, "     --strict-types               Warn when assignability uses the permissive fallback (default).")
+        emit_line(to_err, "     --permissive-types           Disable strict assignability warnings.")
         emit_line(to_err, "     --split                      Emit one C unit per module and compile them as separate translation units.")
         emit_line(to_err, "     --verify-ir                  Verify the lowered IR before C generation.")
         emit_line(to_err, "     --clean                      Remove existing build outputs and exit.")
@@ -279,7 +281,8 @@ function print_cli_command_help(command: str, to_err: bool) -> bool:
             "     --debug-guards               Enable loop iteration and recursion guards (default: on in debug, off in release)."
         )
         emit_line(to_err, "     --no-debug-guards            Disable loop iteration and recursion guards.")
-        emit_line(to_err, "     --strict-types               Warn when assignability uses the permissive fallback.")
+        emit_line(to_err, "     --strict-types               Warn when assignability uses the permissive fallback (default).")
+        emit_line(to_err, "     --permissive-types           Disable strict assignability warnings.")
         emit_line(to_err, "     --split                      Emit one C unit per module and compile them as separate translation units.")
         emit_line(to_err, "     --verify-ir                  Verify the lowered IR before C generation.")
         emit_line(to_err, "     -I, --include-path PATH      Add an extra module root.")

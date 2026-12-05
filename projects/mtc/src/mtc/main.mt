@@ -772,7 +772,7 @@ struct ResolutionFlags:
 
 
 public function extract_resolution_flags_span(args: span[str], remaining: ref[vec.Vec[str]]) -> ResolutionFlags:
-    var resolution = ResolutionFlags(locked = false, frozen = false, warnings_as_errors = false, strict_types = false)
+    var resolution = ResolutionFlags(locked = false, frozen = false, warnings_as_errors = false, strict_types = true)
     var i: ptr_uint = 0
     while i < args.len:
         let arg = args[i]
@@ -785,6 +785,8 @@ public function extract_resolution_flags_span(args: span[str], remaining: ref[ve
             resolution.warnings_as_errors = true
         else if arg == "--strict-types":
             resolution.strict_types = true
+        else if arg == "--permissive-types":
+            resolution.strict_types = false
         else if arg == "--":
             var rest = i + 1
             while rest < args.len:

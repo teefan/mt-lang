@@ -38,10 +38,10 @@ drop-hook and owned-teardown work is archived on `archive/post-0.18`.
 - **Language contract**: integer `+`/`-`/`*` wrap two's-complement under
   `-fwrapv`; division/modulo by zero is a documented runtime fault. A
   spec-derived wrap conformance case is landed.
-- **`mtc-next-priorities.md`**: waves 1–4 are implemented, and CI already
-  runs `strict_types_census.rb --fail-on-warning` over std, examples and the
-  compiler with zero warnings.  Keep only the default flip,
-  `strict_inference`, conformance growth and test-count checks as live items.
+- **`mtc-next-priorities.md`**: waves 1–4 are implemented, strict assignability
+  is default-on with `--permissive-types`, and CI runs the zero-warning census.
+  Keep `strict_inference`, conformance growth and test-count checks as live
+  items.
 - **`mtc-semantic-runtime-hardening.md`**: partially implemented hardening
   program; use only the remaining items that are still reproducible on 0.24.
 

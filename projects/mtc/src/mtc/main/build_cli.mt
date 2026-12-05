@@ -108,7 +108,7 @@ function parse_command_options(
         archive_mode = false,
         locked_flag = false,
         frozen_flag = false,
-        strict_types = false,
+        strict_types = true,
         split = false,
         verify_ir = false,
     )
@@ -212,6 +212,10 @@ function parse_command_options(
             continue
         if arg == "--strict-types":
             options.strict_types = true
+            ai += 1
+            continue
+        if arg == "--permissive-types":
+            options.strict_types = false
             ai += 1
             continue
         if arg == "--split":

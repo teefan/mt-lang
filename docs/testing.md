@@ -102,8 +102,9 @@ has no record or update mode.
 - Run cases compare exact stdout, exit status, and optional stderr substrings.
 - Check cases compare the exact number of `error[...]` diagnostics plus code,
   message substring, and (when present) line/column.
-- Cases that set `"strict": true` use `--strict-types`; strict warnings are
-  never silently accepted as expected output.
+- Strict assignability is default-on. Cases that set `"strict": true` use
+  `--strict-types` explicitly; strict warnings are never silently accepted as
+  expected output.
 - The suite is a fast hard gate: `tools/gates.sh --areas conformance --run`.
   CI runs it after bootstrap alongside the zero-warning strict-types census.
 
