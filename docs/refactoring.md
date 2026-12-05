@@ -145,7 +145,7 @@ affected the local loop only.
   `resolve_cursor` 200); **14 files ≥ 2,000 code lines**. The ratchet counts
   these, so a refactor cannot trade one long function for another.
 - **0 marker comments** (`TODO`/`FIXME`/`XXX`/`HACK`); any new one fails.
-- Test trees: **23** files in `projects/mtc/test`, **124** in `test/mt`. The
+- Test trees: **23** files in `projects/mtc/test`, **125** in `test/mt`. The
   ratchet fails if either count drops (silent-skip protection).
 
 ## 3. The refactor protocol
@@ -228,7 +228,7 @@ not depend on line counts, so ordinary feature commits do not need a refresh.
 | functions ≥ 200 lines | 43 |
 | files ≥ 2,000 code lines | 14 |
 | markers | 0 |
-| test files (projects/mtc / test/mt) | 23 / 124 |
+| test files (projects/mtc / test/mt) | 23 / 125 |
 
 The 0.24 baseline is 0.18.0 plus the explicit leak/UB fixes. The reviewed
 format-local escape analysis adds `lowering/format_escape.mt` (403 code

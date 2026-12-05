@@ -26,8 +26,8 @@ drop-hook and owned-teardown work is archived on `archive/post-0.18`.
 - **Audio**: fixed-capacity voice/bus mixer state is landed; a miniaudio or
   raylib backend and streaming voice integration remain.
 - **ECS**: generational entity handles, the free-list allocator, sparse
-  component tables, and present-row query iteration are landed; archetypes
-  and multi-component joins remain.
+  component tables, present-row queries, and two/three-table joins are
+  landed; archetype storage and richer query plans remain.
 - **`own[T]`**: manual-only ownership is landed; automatic scope cleanup and
   container auto-drop are removed.  The linter still warns about explicit
   release leaks/doubles.
