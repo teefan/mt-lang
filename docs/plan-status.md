@@ -27,8 +27,8 @@ drop-hook and owned-teardown work is archived on `archive/post-0.18`.
   backend with play/stop/unload are landed; miniaudio buses and streaming
   remain.
 - **ECS**: generational entity handles, the free-list allocator, sparse
-  component tables, present-row queries, and two/three-table joins are
-  landed; archetype storage and richer query plans remain.
+  component tables, present-row queries, two/three-table joins, and dense
+  single-component archetype storage are landed; richer query plans remain.
 - **`own[T]`**: manual-only ownership is landed; automatic scope cleanup and
   container auto-drop are removed.  The linter still warns about explicit
   release leaks/doubles.
