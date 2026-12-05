@@ -498,8 +498,6 @@ public function lower_match_expression_local(
         pointer = Option[bool].some(value = false),
         owned = owned
     ))
-    if owned:
-        lowering.register_own_cleanup(ctx, c_name, ty)
 
 
 ## Lower a match expression so each arm assigns its value to `result_ref`, using
@@ -1415,11 +1413,6 @@ function lower_variant_match_goto(
                                                 operator = "=",
                                                 value = lowering.alloc_expr(ir.Expr.expr_null_literal(ty = field_ty))
                                             ))
-                                            lowering.register_own_cleanup(
-                                                ctx,
-                                                strings.join_three(alias_c, ".", field_name),
-                                                field_ty
-                                            )
                                         afi += 1
                             Option.none:
                                 pass
@@ -1670,7 +1663,6 @@ function lower_variant_field_bindings(
                                             operator = "=",
                                             value = lowering.alloc_expr(ir.Expr.expr_null_literal(ty = field_ty))
                                         ))
-                                        lowering.register_own_cleanup(ctx, cleanup_name, field_ty)
                                 i += 1
                                 continue
                             if not id.name == "_":
@@ -1773,7 +1765,6 @@ function lower_variant_field_bindings(
                                             operator = "=",
                                             value = lowering.alloc_expr(ir.Expr.expr_null_literal(ty = field_ty))
                                         ))
-                                        lowering.register_own_cleanup(ctx, vcname, field_ty)
                                 else:
                                     let owned = (
                                         transfer_own
@@ -1831,7 +1822,6 @@ function lower_variant_field_bindings(
                                             operator = "=",
                                             value = lowering.alloc_expr(ir.Expr.expr_null_literal(ty = field_ty))
                                         ))
-                                        lowering.register_own_cleanup(ctx, bc, field_ty)
                         _:
                             pass
                     i += 1

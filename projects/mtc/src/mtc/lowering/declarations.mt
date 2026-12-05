@@ -178,10 +178,6 @@ function lower_method(ctx: ref[lowering.LoweringContext], c_name: str, receiver_
             pointer = Option[bool].some(value = is_ptr),
             owned = types.is_own_type(param_ty)
         ))
-        if not lowering.own_name_is_transferred(ctx, p.name):
-            let cleanup = lowering.own_cleanup_stmts(ctx, c_pname, param_ty)
-            if cleanup.len() > 0:
-                ctx.pending_param_cleanups.push(cleanup.as_span())
         pi += 1
 
     let ret_ty = type_helpers.resolve_return_type(ctx, sig, m.return_type)
@@ -253,10 +249,6 @@ public function lower_function(
             pointer = Option[bool].some(value = f_ptr),
             owned = types.is_own_type(param_ty)
         ))
-        if not lowering.own_name_is_transferred(ctx, p.name):
-            let cleanup = lowering.own_cleanup_stmts(ctx, c_name, param_ty)
-            if cleanup.len() > 0:
-                ctx.pending_param_cleanups.push(cleanup.as_span())
         pi += 1
 
     var ret_ty = type_helpers.resolve_return_type(ctx, sig, return_type)
@@ -387,10 +379,6 @@ public function lower_specialized_method(
             pointer = Option[bool].some(value = is_ptr),
             owned = types.is_own_type(p_ty)
         ))
-        if not lowering.own_name_is_transferred(ctx, p.name):
-            let cleanup = lowering.own_cleanup_stmts(ctx, c_pname, p_ty)
-            if cleanup.len() > 0:
-                ctx.pending_param_cleanups.push(cleanup.as_span())
         pi += 1
 
     var ret_ty = ctx.void_ty

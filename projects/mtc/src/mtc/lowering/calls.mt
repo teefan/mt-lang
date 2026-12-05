@@ -134,9 +134,6 @@ public function lower_identifier_call(
                 # type is the pointer's element type (more reliable than the
                 # analyzer's generically-recorded type inside monomorphized
                 # bodies); fall back to the recorded call type otherwise.
-                if id.name == "drop_element":
-                    if args.len == 1:
-                        return lower_drop_element_call(ctx, args, call_ep)
                 if id.name == "move_value":
                     if args.len == 1:
                         return lowering.lower_expr(ctx, unsafe: read(args.data + 0).arg_value)
@@ -224,72 +221,6 @@ public function lower_identifier_call(
             _:
                 fatal(c"lowering: lower_identifier_call called with a non-identifier")
 
-
-
-## `drop_element(ptr[T])`: drop the own value at the address without freeing the
-## element slot/backing allocation.  Value-typed elements are not owned by the
-## container and remain its responsibility.
-function lower_drop_element_call(
-    ctx: ref[lowering.LoweringContext],
-    args: span[ast.Argument],
-    call_ep: ptr[ast.Expr]
-) -> ptr[ir.Expr]:
-    let arg = unsafe: read(args.data + 0)
-    let ptr_expr = lowering.lower_expr(ctx, arg.arg_value)
-    var ptr_ty = lowering.ir_expr_type(ptr_expr)
-    if types.is_nullable_type(ptr_ty):
-        ptr_ty = types.unwrap_nullable(ptr_ty)
-    let elem_ty = lowering.qualify_type(ctx, types.pointer_element(ptr_ty))
-    if types.is_error(elem_ty) or types.contains_type_var(elem_ty) or not types.is_own_type(elem_ty):
-        ctx.hoist.stmt_emitted = true
-        return lowering.alloc_expr(ir.Expr.expr_zero_init(ty = ctx.void_ty))
-
-    let tmp = lowering.fresh_c_temp_name(ctx, "drop_element")
-    let cleanup = lowering.own_cleanup_stmts_forced(ctx, tmp, elem_ty)
-    if cleanup.len() == 0:
-        ctx.hoist.stmt_emitted = true
-        return lowering.alloc_expr(ir.Expr.expr_zero_init(ty = ctx.void_ty))
-
-    let ptr_tmp = lowering.fresh_c_temp_name(ctx, "drop_element_ptr")
-    ctx.hoist.stmts.push(ir.Stmt.stmt_local(
-        name = ptr_tmp,
-        linkage_name = ptr_tmp,
-        ty = ptr_ty,
-        value = ptr_expr,
-        line = 0,
-        source_path = ""
-    ))
-    let ptr_ref = lowering.alloc_expr(ir.Expr.expr_name(
-        name = ptr_tmp,
-        ty = ptr_ty,
-        pointer = Option[bool].some(value = false)
-    ))
-    var body = vec.Vec[ir.Stmt].create()
-    body.push(ir.Stmt.stmt_local(
-        name = tmp,
-        linkage_name = tmp,
-        ty = elem_ty,
-        value = lowering.alloc_expr(ir.Expr.expr_unary(
-            operator = "*",
-            operand = ptr_ref,
-            ty = elem_ty
-        )),
-        line = 0,
-        source_path = ""
-    ))
-    lowering.append_span_stmts(ref_of(body), cleanup.as_span())
-    ctx.hoist.stmts.push(ir.Stmt.stmt_if(
-        condition = lowering.alloc_expr(ir.Expr.expr_binary(
-            operator = "!=",
-            left = ptr_ref,
-            right = lowering.alloc_expr(ir.Expr.expr_null_literal(ty = ptr_ty)),
-            ty = ctx.bool_ty
-        )),
-        then_body = body.as_span(),
-        else_body = Option[span[ir.Stmt]].none
-    ))
-    ctx.hoist.stmt_emitted = true
-    return lowering.alloc_expr(ir.Expr.expr_zero_init(ty = ctx.void_ty))
 
 
 public function lower_addr_builtin_call(

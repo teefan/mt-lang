@@ -550,8 +550,6 @@ public function lower_plain_local_stmt(
                     pointer = Option[bool].some(value = false),
                     owned = owned
                 ))
-                if owned:
-                    lowering.register_own_cleanup(ctx, c_name, ty)
                 if format.cstr_backed_binding(ctx, ty, init, value_expr):
                     ctx.format_state.cstr_backed.set(c_name, true)
                 # A proc-containing local owns a reference: its release runs as a
@@ -709,8 +707,6 @@ function lower_assignment_stmt(ctx: ref[lowering.LoweringContext], output: ref[v
                     lowering.external_numeric_assignment_target(ctx, asg.target),
                 )
                 format.update_cstr_metadata_for_assignment_mt(ctx, asg.target, asg.value, value, asg.operator)
-                if asg.operator == "=":
-                    lowering.release_own_assignment_target(ctx, output, asg.target, asg.value)
                 # Native math compound assignment (`a += b`, `a *= 2.0`): the C
                 # aggregate structs have no operators, so expand component-wise
                 # and emit a plain assignment.
@@ -1529,13 +1525,6 @@ public function lower_guard_local(
                 line = guard_line,
                 source_path = guard_path
             ))
-            if (
-                types.is_own_type(storage_ty)
-                and lowering.own_expr_is_fresh_call(value_ptr)
-                and not lowering.own_name_is_transferred(ctx, name)
-                and lowering.imports_module(ctx, "std.mem.heap")
-            ):
-                lowering.register_own_cleanup(ctx, storage_c, storage_ty)
             storage_ref = lowering.alloc_expr(ir.Expr.expr_name(
                 name = storage_c,
                 ty = storage_ty,
@@ -1670,17 +1659,6 @@ public function lower_destructure(
         # cleanup local; otherwise destructuring a tuple of own values leaks
         # every discarded member.
         if binding == "_":
-            if owned:
-                let discard_c = lowering.fresh_c_temp_name(ctx, "destructure_discard")
-                output.push(ir.Stmt.stmt_local(
-                    name = "_",
-                    linkage_name = discard_c,
-                    ty = member_ty,
-                    value = member,
-                    line = 0,
-                    source_path = ""
-                ))
-                lowering.register_own_cleanup(ctx, discard_c, member_ty)
             i += 1
             continue
         let binding_c = utils.c_local_name(binding)
@@ -1699,6 +1677,4 @@ public function lower_destructure(
             pointer = Option[bool].some(value = false),
             owned = owned
         ))
-        if owned:
-            lowering.register_own_cleanup(ctx, binding_c, member_ty)
         i += 1

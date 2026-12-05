@@ -166,6 +166,7 @@ extending Graph[T]:
                 i += 1
 
         queue.release()
+        heap.release(visited)
         return order
 
 
@@ -200,6 +201,7 @@ extending Graph[T]:
                 i += 1
 
         stack.release()
+        heap.release(visited)
         return order
 
 
@@ -243,6 +245,7 @@ extending Graph[T]:
                 j += 1
 
         queue.release()
+        heap.release(in_degree)
         return order
 
 
@@ -323,6 +326,8 @@ extending Graph[T]:
                 node_copy.push(read(old_span.data + ci))
             ci += 1
 
+        heap.release(counts)
+        heap.release(pos)
         return DenseGraph[T](
             nodes = node_copy,
             offsets = offsets,
@@ -432,6 +437,7 @@ extending DenseGraph[T]:
                 i += 1
 
         queue.release()
+        heap.release(visited)
         return order
 
 
@@ -471,6 +477,7 @@ extending DenseGraph[T]:
                 i += 1
 
         stack.release()
+        heap.release(visited)
         return order
 
 
@@ -536,6 +543,7 @@ extending DenseGraph[T]:
                 k += 1
 
         queue.release()
+        heap.release(in_degree)
         return order
 
 
@@ -683,6 +691,8 @@ extending DenseGraph[T]:
                 j += 1
 
         pq.release()
+        heap.release(g_score)
+        heap.release(came_from)
         return path
 
 

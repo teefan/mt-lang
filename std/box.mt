@@ -58,6 +58,5 @@ extending Box[T]:
     public editable function release() -> void:
         let storage = this.storage else:
             return
-        drop_element(ptr[T]<-storage)
         heap.release(this.storage)
         this.storage = null

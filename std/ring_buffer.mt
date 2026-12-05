@@ -102,31 +102,11 @@ extending RingBuffer[T]:
 
 
     public editable function clear() -> void:
-        if this.data != null:
-            let data = this.data else:
-                this.head = 0
-                this.len = 0
-                return
-            var index: ptr_uint = 0
-            unsafe:
-                while index < this.len:
-                    let physical = RingBuffer[T].physical_index(this.head, this.capacity, index)
-                    drop_element(ptr[T]<-data + physical)
-                    index += 1
         this.head = 0
         this.len = 0
 
 
     public editable function release() -> void:
-        if this.data != null:
-            let data = this.data else:
-                return
-            var index: ptr_uint = 0
-            unsafe:
-                while index < this.len:
-                    let physical = RingBuffer[T].physical_index(this.head, this.capacity, index)
-                    drop_element(ptr[T]<-data + physical)
-                    index += 1
         heap.release(this.data)
         this.data = null
         this.head = 0

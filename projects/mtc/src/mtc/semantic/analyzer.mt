@@ -5489,7 +5489,7 @@ function is_handle_builtin_name(name: str) -> bool:
 public function is_callable_builtin_name(name: str) -> bool:
     return (
         name == "read" or name == "ptr_of" or name == "const_ptr_of"
-        or name == "ref_of" or name == "drop_element" or name == "move_value" or name == "get" or name == "fatal"
+        or name == "ref_of" or name == "move_value" or name == "get" or name == "fatal"
         or name == "assert" or name == "expect" or name == "expect_eq"
         or name == "expect_ne" or name == "str"
         or is_handle_builtin_name(name)
@@ -5838,7 +5838,7 @@ function specialization_kind(ctx: ref[Context], callee: ptr[ast.Expr], type_args
 public function is_builtin_call_name(name: str) -> bool:
     return (
         name == "read" or name == "ptr_of" or name == "const_ptr_of" or name == "ref_of"
-        or name == "drop_element" or name == "move_value" or name == "size_of" or name == "align_of" or name == "fatal"
+        or name == "move_value" or name == "size_of" or name == "align_of" or name == "fatal"
     )
 
 
@@ -7071,113 +7071,6 @@ function infer_tuple_literal(ctx: ref[Context], scope: ref[sscope.Scope], ep: pt
     return types.tuple_type(elements = elements.as_span(), field_names = field_names)
 
 
-## The identifier inside the argument of `heap.release_and_null(ref_of(x))`,
-## or the direct argument of `heap.release(x)`.  A raw-pointer cast is a manual
-## escape and is not recognized here.
-function own_release_argument_identifier(ep: ptr[ast.Expr]) -> Option[str]:
-    unsafe:
-        match read(ep):
-            ast.Expr.expr_identifier as id:
-                return Option[str].some(value = id.name)
-            ast.Expr.expr_call as call:
-                match read(call.callee):
-                    ast.Expr.expr_identifier as id:
-                        if (id.name == "ref_of" or id.name == "ptr_of") and call.args.len == 1:
-                            match read(read(call.args.data + 0).arg_value):
-                                ast.Expr.expr_identifier as inner:
-                                    return Option[str].some(value = inner.name)
-                                _:
-                                    pass
-                    _:
-                        pass
-            _:
-                pass
-    return Option[str].none
-
-
-## True when automatic cleanup is emitted for this own type: primitives and
-## pointees with a release() hook, including concrete generic instances.
-function own_type_has_auto_cleanup(ctx: ref[Context], ty: types.Type) -> bool:
-    var base = ty
-    if types.is_nullable_type(base):
-        base = types.unwrap_nullable(base)
-    if not types.is_own_type(base):
-        return false
-    let pointee = types.pointer_element(base)
-    match pointee:
-        types.Type.ty_primitive:
-            return true
-        _:
-            pass
-    var type_name = ""
-    var module_name = ""
-    match pointee:
-        types.Type.ty_named as n:
-            let n_np = unsafe: read(n.payload)
-            type_name = n_np.name
-            module_name = n_np.module_name
-        types.Type.ty_imported as im:
-            let im_bp = unsafe: read(im.payload)
-            type_name = im_bp.name
-            module_name = im_bp.module_name
-        types.Type.ty_generic as g:
-            let g_bp = unsafe: read(g.payload)
-            type_name = g_bp.name
-        _:
-            return false
-    let key = method_key(type_name, "release")
-    if module_name.len == 0 or module_name.equal(ctx.module_name):
-        if ctx.method_sigs.contains(key):
-            return true
-    let imported = ctx.imported_modules else:
-        return false
-    unsafe:
-        var entries = read(imported).entries()
-        while entries.next():
-            let binding = read(entries.current().value)
-            if binding.method_sigs.contains(key):
-                return true
-    return false
-
-
-## Reject a direct manual release of an owned binding.  Automatic cleanup owns
-## locals and parameters; manual ownership escape must go through a raw pointer.
-function check_direct_own_release(
-    ctx: ref[Context],
-    scope: ref[sscope.Scope],
-    callee: ptr[ast.Expr],
-    args: span[ast.Argument]
-) -> void:
-    if args.len == 0:
-        return
-    unsafe:
-        match read(callee):
-            ast.Expr.expr_member_access as ma:
-                if ma.member_name != "release" and ma.member_name != "release_and_null":
-                    return
-                match read(ma.receiver):
-                    ast.Expr.expr_identifier as module_id:
-                        let module_ptr = ctx.import_aliases.get(module_id.name)
-                        if module_ptr == null or not read(module_ptr).equal("std.mem.heap"):
-                            return
-                        match own_release_argument_identifier(read(args.data + 0).arg_value):
-                            Option.some as name:
-                                let ty_ptr = scope_get(scope, name.value)
-                                if ty_ptr != null and own_type_has_auto_cleanup(ctx, read(ty_ptr)):
-                                    report(
-                                        ctx,
-                                        ma.line,
-                                        ma.column,
-                                        diag.manual_own_release_message(name.value)
-                                    )
-                            Option.none:
-                                pass
-                    _:
-                        pass
-            _:
-                pass
-
-
 ## Record an owned value transferred into a raw-pointer slot.  Unlike a move,
 ## the binding is not marked moved: both branches of an if/else may store the
 ## same node into a raw container field.  The lowering still wraps each source
@@ -7640,7 +7533,6 @@ function infer_and_check_call(
     ctx.expected_type_hint = saved_hint
     let arg_span = arg_types.as_span()
 
-    check_direct_own_release(ctx, scope, callee, effective_args)
     check_own_consuming_call(ctx, scope, callee, effective_args)
     check_str_construction_unsafe(ctx, scope, callee)
 
@@ -10736,18 +10628,6 @@ function try_builtin_call(
                 _:
                     pass
         return Option[types.Type].some(value = value_ty)
-    if callee_name == "drop_element":
-        if args.len != 1:
-            report(ctx, line, column, "drop_element expects one pointer argument")
-            return Option[types.Type].some(value = types.Type.ty_error)
-        let arg = unsafe: read(args.data + 0)
-        let ptr_ty = infer_expr(ctx, scope, arg.arg_value)
-        if types.is_error(ptr_ty):
-            return Option[types.Type].some(value = types.Type.ty_error)
-        if types.is_error(types.pointer_element(ptr_ty)):
-            report(ctx, line, column, "drop_element expects a pointer argument")
-            return Option[types.Type].some(value = types.Type.ty_error)
-        return Option[types.Type].some(value = types.primitive("void"))
     if callee_name == "ptr_of" or callee_name == "const_ptr_of" or callee_name == "ref_of":
         if args.len != 1:
             return Option[types.Type].none

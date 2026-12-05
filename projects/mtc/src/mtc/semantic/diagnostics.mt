@@ -82,15 +82,6 @@ public function moved_value_message(name: str) -> str:
     return buf.as_str()
 
 
-## A direct release of an automatically managed own binding.
-public function manual_own_release_message(name: str) -> str:
-    var buf = string.String.create()
-    buf.append("own value ")
-    buf.append(name)
-    buf.append(" is released automatically; use a ptr[T] borrow for manual ownership escape")
-    return buf.as_str()
-
-
 ## The host's `validate_read_call_arguments!`.
 public function read_arity_message(got: ptr_uint) -> str:
     var buf = string.String.create()
