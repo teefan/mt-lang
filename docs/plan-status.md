@@ -1,6 +1,6 @@
 # Planning Status
 
-Current project line: **0.25.0** (`main`, local tag `v0.25.0`).  The affine,
+Current project line: **0.25.1** (`main`, local tag `v0.25.1`).  The affine,
 drop-hook and owned-teardown work is archived on `archive/post-0.18`.
 
 ## Authoritative documents
