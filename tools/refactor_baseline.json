@@ -1597,7 +1597,7 @@
     ]
   },
   "sizes": {
-    "total_code": 149863,
+    "total_code": 149786,
     "functions_over_limit": 43,
     "files_over_limit": 14,
     "files": {
@@ -1662,10 +1662,10 @@
         "max_function": 122
       },
       "projects/mtc/src/mtc/c_backend/driver.mt": {
-        "lines": 287,
-        "code": 245,
+        "lines": 289,
+        "code": 247,
         "max_line": 257,
-        "max_function": 270
+        "max_function": 272
       },
       "projects/mtc/src/mtc/c_backend/equality.mt": {
         "lines": 651,
@@ -2064,10 +2064,10 @@
         "max_function": 134
       },
       "projects/mtc/src/mtc/lowering/declarations.mt": {
-        "lines": 510,
-        "code": 412,
+        "lines": 507,
+        "code": 409,
         "max_line": 126,
-        "max_function": 133
+        "max_function": 132
       },
       "projects/mtc/src/mtc/lowering/driver.mt": {
         "lines": 408,
@@ -2124,16 +2124,16 @@
         "max_function": 87
       },
       "projects/mtc/src/mtc/lowering/lowering.mt": {
-        "lines": 11996,
-        "code": 8858,
+        "lines": 11930,
+        "code": 8809,
         "max_line": 157,
         "max_function": 162
       },
       "projects/mtc/src/mtc/lowering/match.mt": {
-        "lines": 2409,
-        "code": 1978,
+        "lines": 2390,
+        "code": 1964,
         "max_line": 163,
-        "max_function": 293
+        "max_function": 291
       },
       "projects/mtc/src/mtc/lowering/member_access.mt": {
         "lines": 962,
@@ -2166,8 +2166,8 @@
         "max_function": 155
       },
       "projects/mtc/src/mtc/lowering/statements.mt": {
-        "lines": 1680,
-        "code": 1311,
+        "lines": 1658,
+        "code": 1298,
         "max_line": 154,
         "max_function": 207
       },

@@ -175,8 +175,7 @@ function lower_method(ctx: ref[lowering.LoweringContext], c_name: str, receiver_
             name = p.name,
             c_name = c_pname,
             ty = param_ty,
-            pointer = Option[bool].some(value = is_ptr),
-            owned = types.is_own_type(param_ty)
+            pointer = Option[bool].some(value = is_ptr)
         ))
         pi += 1
 
@@ -246,8 +245,7 @@ public function lower_function(
             name = p.name,
             c_name = c_name,
             ty = param_ty,
-            pointer = Option[bool].some(value = f_ptr),
-            owned = types.is_own_type(param_ty)
+            pointer = Option[bool].some(value = f_ptr)
         ))
         pi += 1
 
@@ -376,8 +374,7 @@ public function lower_specialized_method(
             name = p.name,
             c_name = c_pname,
             ty = p_ty,
-            pointer = Option[bool].some(value = is_ptr),
-            owned = types.is_own_type(p_ty)
+            pointer = Option[bool].some(value = is_ptr)
         ))
         pi += 1
 

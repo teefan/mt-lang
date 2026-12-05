@@ -149,10 +149,6 @@ public struct LocalBinding:
     # leaves unset (frame_builder.rb's `async_resume_env_for`).
     pointer: Option[bool]
     projection: BindingProjection
-    ## True when this binding owns its own allocation and gets automatic
-    ## scope-exit cleanup.  Field reads and unsafe raw-pointer escapes are not
-    ## owned locals.
-    owned: bool
 
 ## One lexical block's pending `defer` cleanups, in the order they were
 ## encountered.  Each `cleanups` entry is one already-lowered defer's statement
@@ -1436,68 +1432,6 @@ public function imports_module(ctx: ref[LoweringContext], target: str) -> bool:
             return false
         if unsafe: read(value_ptr).equal(target):
             return true
-
-
-## True when a plain local initializer transfers a provably owned allocation.
-## Field reads, indexes, and unsafe casts are borrows/manual escapes.
-public function own_name_is_transferred(ctx: ref[LoweringContext], name: str) -> bool:
-    let key = strings.join_three(ctx.current_function_key, ":", name)
-    return ctx.analysis.own_transfer_names.contains(key)
-
-
-## True when an expression produces a fresh owned allocation (or null) whose
-## ownership can be transferred to a new binding.  Identifier moves are handled
-## by `own_init_is_owned`; this helper deliberately excludes them so match arms
-## and destructured tuple elements cannot introduce a second cleanup for a
-## source binding the analyzer has not marked moved.
-public function own_expr_is_fresh_owned(ep: ptr[ast.Expr]) -> bool:
-    unsafe:
-        match read(ep):
-            ast.Expr.expr_call:
-                return true
-            ast.Expr.expr_specialization:
-                return true
-            ast.Expr.expr_null_literal:
-                return true
-            ast.Expr.expr_unsafe as u:
-                return own_expr_is_fresh_owned(u.expression)
-            ast.Expr.expr_if as cond:
-                return own_expr_is_fresh_owned(cond.then_expr) and own_expr_is_fresh_owned(cond.else_expr)
-            _:
-                return false
-
-
-public function own_init_is_owned(
-    ctx: ref[LoweringContext],
-    name: str,
-    ty: types.Type,
-    init: ptr[ast.Expr]?
-) -> bool:
-    if not types.is_own_type(ty):
-        return false
-    if own_name_is_transferred(ctx, name):
-        return false
-    let ep = init else:
-        return true
-    unsafe:
-        match read(ep):
-            ast.Expr.expr_call:
-                return true
-            ast.Expr.expr_specialization:
-                return true
-            ast.Expr.expr_identifier as id:
-                match type_helpers.find_local_binding(ctx, id.name):
-                    Option.some as binding:
-                        return binding.value.owned
-                    Option.none:
-                        return false
-            ast.Expr.expr_null_literal:
-                return true
-            ast.Expr.expr_if as cond:
-                return own_expr_is_fresh_owned(cond.then_expr) and own_expr_is_fresh_owned(cond.else_expr)
-            _:
-                return false
-
 
 
 ## A one-statement span, for recording a hoisted cleanup as a defer group.

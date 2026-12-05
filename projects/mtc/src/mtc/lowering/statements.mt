@@ -542,13 +542,11 @@ public function lower_plain_local_stmt(
                     ):
                         local_cleanups = format.drop_format_release_cleanups(hoist_collected)
                 lowering.record_or_emit_local_cleanups(ctx, output, local_cleanups.cleanups)
-                let owned = lowering.own_init_is_owned(ctx, loc.name, ty, init)
                 ctx.locals.push(lowering.LocalBinding(
                     name = loc.name,
                     c_name = c_name,
                     ty = ty,
-                    pointer = Option[bool].some(value = false),
-                    owned = owned
+                    pointer = Option[bool].some(value = false)
                 ))
                 if format.cstr_backed_binding(ctx, ty, init, value_expr):
                     ctx.format_state.cstr_backed.set(c_name, true)
@@ -1581,21 +1579,6 @@ public function lower_guard_local(
     ))
 
 
-## Whether a destructured element is a fresh owned value that the new binding
-## may release.  A tuple/array literal is inspected element-wise; a fresh
-## aggregate call owns all of its own-typed members.  Borrowed identifiers and
-## manual casts stay non-owning.
-function destructure_element_is_fresh_owned(value: ptr[ast.Expr], index: ptr_uint) -> bool:
-    unsafe:
-        match read(value):
-            ast.Expr.expr_expression_list as el:
-                if index < el.elements.len:
-                    return lowering.own_expr_is_fresh_owned(el.elements.data + index)
-                return false
-            _:
-                return lowering.own_expr_is_fresh_owned(value)
-
-
 public function lower_destructure(
     ctx: ref[lowering.LoweringContext],
     output: ref[vec.Vec[ir.Stmt]],
@@ -1654,10 +1637,6 @@ public function lower_destructure(
             pointer = Option[bool].some(value = false)
         ))
         let member = lowering.alloc_expr(ir.Expr.expr_member(receiver = receiver, member = member_name, ty = member_ty))
-        let owned = types.is_own_type(member_ty) and destructure_element_is_fresh_owned(val, i)
-        # `_` binds nothing, but a fresh owned element still needs a hidden
-        # cleanup local; otherwise destructuring a tuple of own values leaks
-        # every discarded member.
         if binding == "_":
             i += 1
             continue
@@ -1674,7 +1653,6 @@ public function lower_destructure(
             name = binding,
             c_name = binding_c,
             ty = member_ty,
-            pointer = Option[bool].some(value = false),
-            owned = owned
+            pointer = Option[bool].some(value = false)
         ))
         i += 1
