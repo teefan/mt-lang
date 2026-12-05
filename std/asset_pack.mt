@@ -278,18 +278,22 @@ function load_index(
                     release_index_entries(ref_of(entries))
                     return Result[vec.Vec[IndexEntry], Error].failure(error= Error.range)
 
-                let path_buffer = heap.must_alloc[ubyte](metadata.path_length)
-                if not read_exact(file, path_buffer, metadata.path_length):
+                let path_buffer = heap.must_alloc_bytes(metadata.path_length)
+                let path_ptr = unsafe: ptr[ubyte]<-path_buffer
+                if not read_exact(file, path_ptr, metadata.path_length):
+                    heap.release_bytes(path_buffer)
                     release_index_entries(ref_of(entries))
                     return Result[vec.Vec[IndexEntry], Error].failure(error= Error.malformed_index)
 
-                let path_view = span[ubyte](data = path_buffer, len = metadata.path_length)
+                let path_view = span[ubyte](data = path_ptr, len = metadata.path_length)
                 let path_text_opt = str.utf8_byte_span_as_str(path_view)
                 let path_text = path_text_opt else:
+                    heap.release_bytes(path_buffer)
                     release_index_entries(ref_of(entries))
                     return Result[vec.Vec[IndexEntry], Error].failure(error= Error.malformed_index)
 
                 var path_copy = string.String.from_str(path_text)
+                heap.release_bytes(path_buffer)
                 entries.push(IndexEntry(
                     path = path_copy,
                     entry_flags = metadata.entry_flags,
