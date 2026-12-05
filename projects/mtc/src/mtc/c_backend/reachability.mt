@@ -380,6 +380,7 @@ function reach_from_expr(
                     reach_from_expr(call.arguments.data + i, func_names, reachable, worklist)
                     i += 1
             ir.Expr.expr_call_indirect as call:
+                reach_from_expr(call.callee, func_names, reachable, worklist)
                 var i: ptr_uint = 0
                 while i < call.arguments.len:
                     reach_from_expr(call.arguments.data + i, func_names, reachable, worklist)
@@ -401,6 +402,24 @@ function reach_from_expr(
             ir.Expr.expr_index as index:
                 reach_from_expr(index.receiver, func_names, reachable, worklist)
                 reach_from_expr(index.index, func_names, reachable, worklist)
+            ir.Expr.expr_checked_index as index:
+                reach_from_expr(index.receiver, func_names, reachable, worklist)
+                reach_from_expr(index.index, func_names, reachable, worklist)
+            ir.Expr.expr_checked_span_index as index:
+                reach_from_expr(index.receiver, func_names, reachable, worklist)
+                reach_from_expr(index.index, func_names, reachable, worklist)
+            ir.Expr.expr_nullable_index as index:
+                reach_from_expr(index.receiver, func_names, reachable, worklist)
+                reach_from_expr(index.index, func_names, reachable, worklist)
+            ir.Expr.expr_nullable_span_index as index:
+                reach_from_expr(index.receiver, func_names, reachable, worklist)
+                reach_from_expr(index.index, func_names, reachable, worklist)
+            ir.Expr.expr_reinterpret as rin:
+                reach_from_expr(unsafe: read(rin.payload).expression, func_names, reachable, worklist)
+            ir.Expr.expr_simd_lane_with as simd:
+                reach_from_expr(simd.src, func_names, reachable, worklist)
+                reach_from_expr(simd.index, func_names, reachable, worklist)
+                reach_from_expr(simd.value, func_names, reachable, worklist)
             ir.Expr.expr_cast as cast:
                 reach_from_expr(cast.expression, func_names, reachable, worklist)
             ir.Expr.expr_address_of as addr:
