@@ -420,6 +420,7 @@ function build_split(
     defer: command.release()
     command.push(compiler)
     command.push("-std=c11")
+    command.push("-fwrapv")
     if sanitize:
         command.push("-fsanitize=address,undefined")
         command.push("-fno-sanitize-recover=all")
@@ -531,6 +532,7 @@ function compile_split_object(
     defer: command.release()
     command.push(compiler)
     command.push("-std=c11")
+    command.push("-fwrapv")
     command.push("-D_GNU_SOURCE")
     if sanitize:
         command.push("-fsanitize=address,undefined")
@@ -834,6 +836,7 @@ function push_compile_arguments(
 ) -> void:
     read(command).push(compiler)
     read(command).push("-std=c11")
+    read(command).push("-fwrapv")
 
     if is_wasm:
         if is_debug:

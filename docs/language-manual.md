@@ -1333,6 +1333,8 @@ Custom formatting hook notes:
 - conditions must be `bool`
 - no truthy/falsy integer or pointer coercion
 - mixed signed and unsigned integer arithmetic promotes to the narrowest signed type that holds both ranges (`ubyte + int` is `int`, `int + uint` is `long`, `byte + ubyte` is `short`); mixing with a 64-bit unsigned type (`ulong`, `ptr_uint`) requires an explicit `T<-value` cast
+- integer `+`, `-`, and `*` use two's-complement wrapping. Unsigned arithmetic wraps modulo `2^N`; signed wrap is guaranteed for programs built by `mtc build`, `mtc run`, and `mtc test`, which compile generated C with `-fwrapv`. Raw `mtc emit-c` output must be compiled with `-fwrapv` if the caller needs the same signed-wrap guarantee.
+- integer division or modulo by zero is a runtime fault; guard divisors explicitly. Floating-point division follows the target's IEEE behavior.
 - non-widening integer conversions (narrowing, signed → unsigned) require an explicit `T<-value` cast (except exact compile-time constants that fit the target); lossless widening is implicit
 - exact compile-time numeric constants (literals and `const` values) may initialize a different numeric type without a cast when the value fits the target
 - `%` requires integer-compatible operands

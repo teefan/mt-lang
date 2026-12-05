@@ -1140,6 +1140,8 @@ Current compiler rejects:
 
 - conditions must be `bool`; integers and pointers have no implicit truthy or falsy coercion
 - mixed signed and unsigned integer arithmetic promotes to the narrowest signed type that holds both ranges (e.g. `ubyte + int` is `int`, `int + uint` is `long`); mixing with a 64-bit unsigned type (`ulong`, `ptr_uint`) requires an explicit cast
+- integer `+`, `-`, and `*` wrap two's-complement. Unsigned arithmetic wraps modulo `2^N`; signed wrap is guaranteed by `mtc build`, `mtc run`, and `mtc test`, which compile with `-fwrapv`. Raw `mtc emit-c` output needs `-fwrapv` for the same signed guarantee.
+- integer division or modulo by zero is a runtime fault; guard divisors explicitly. Floating-point division follows IEEE behavior.
 - non-widening integer conversions (narrowing, signed → unsigned) require an explicit `T<-value` cast (except exact compile-time constants that fit the target); lossless widening is implicit
 - enum and flags values do not implicitly coerce to their backing integer types outside external-call boundaries
 - `enum` backing types must be integer primitives; `flags` members must be compile-time integer constants
