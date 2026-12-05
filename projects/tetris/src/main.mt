@@ -2,6 +2,7 @@ import platform_info as platform_info
 import std.env as env
 import std.libc as libc
 import std.raylib as rl
+import std.raylib.audio as rl_audio
 import std.raylib.packed_assets as rl_assets
 import std.raylib.runtime as rl_runtime
 import tetris.pieces.defs as pieces
@@ -22,7 +23,7 @@ const horizontal_repeat_delay: float = 0.16
 const horizontal_repeat_interval: float = 0.05
 
 interface ScreenState:
-    editable function update(effect: rl.Sound) -> void
+    editable function update(sounds: ref[rl_audio.SoundBank]) -> void
     function draw(texture: rl.Texture2D) -> void
 
 struct TitleScreen implements ScreenState:
@@ -52,7 +53,7 @@ struct Game implements ScreenState:
 
 struct RuntimeAssets:
     tiles: rl.Texture2D
-    clear_sound: rl.Sound
+    sounds: rl_audio.SoundBank
 
 variant RuntimeAssetsError:
     missing_assets_directory
@@ -80,8 +81,8 @@ function make_paused_screen(game: Game) -> PausedScreen:
     )
 
 
-function run_screen_frame[T implements ScreenState](screen: ref[T], texture: rl.Texture2D, effect: rl.Sound) -> void:
-    screen.update(effect)
+function run_screen_frame[T implements ScreenState](screen: ref[T], texture: rl.Texture2D, sounds: ref[rl_audio.SoundBank]) -> void:
+    screen.update(sounds)
 
     rl.begin_drawing()
     defer: rl.end_drawing()
@@ -126,9 +127,12 @@ function load_packed_runtime_assets(reader: rl_assets.Reader) -> Result[RuntimeA
         rl.unload_texture(tiles)
         return Result[RuntimeAssets, RuntimeAssetsError].failure(error= packed_assets_error(error))
 
+    var sounds = rl_audio.SoundBank.create()
+    let sound_id = sounds.add(clear_sound)
+    let _ = sound_id
     return Result[RuntimeAssets, RuntimeAssetsError].success(value= RuntimeAssets(
         tiles = tiles,
-        clear_sound = clear_sound
+        sounds = sounds
     ))
 
 
@@ -151,9 +155,12 @@ function load_directory_runtime_assets() -> Result[RuntimeAssets, RuntimeAssetsE
             RuntimeAssetsError
         ].failure(error= packed_assets_error(rl_assets.Error.invalid_sound))
 
+    var sounds = rl_audio.SoundBank.create()
+    let sound_id = sounds.add(clear_sound)
+    let _ = sound_id
     return Result[RuntimeAssets, RuntimeAssetsError].success(value= RuntimeAssets(
         tiles = tiles,
-        clear_sound = clear_sound
+        sounds = sounds
     ))
 
 
@@ -165,7 +172,7 @@ extending TitleScreen:
         )
 
 
-    editable function update(_effect: rl.Sound):
+    editable function update(_sounds: ref[rl_audio.SoundBank]):
         this.blink_timer += rl.get_frame_time()
 
         if rl.is_key_pressed(rl.KeyboardKey.KEY_ENTER) or rl.is_key_pressed(rl.KeyboardKey.KEY_SPACE):
@@ -197,11 +204,11 @@ extending TitleScreen:
 extending RuntimeAssets:
     editable function release():
         rl.unload_texture(this.tiles)
-        rl.unload_sound(this.clear_sound)
+        this.sounds.release()
 
 
 extending PausedScreen:
-    editable function update(_effect: rl.Sound):
+    editable function update(_sounds: ref[rl_audio.SoundBank]):
         this.blink_timer += rl.get_frame_time()
 
         if (
@@ -340,7 +347,7 @@ extending Game:
         return false
 
 
-    editable function lock_piece(effect: rl.Sound):
+    editable function lock_piece(sounds: ref[rl_audio.SoundBank]):
         let cells = pieces.shape_cells(this.active.kind, this.active.rotation)
 
         for i in 0..4:
@@ -356,7 +363,7 @@ extending Game:
             this.level = this.lines / 10
             this.score += scoring.clear_score(cleared, this.level)
             this.cleared_flash = 0.18
-            rl.play_sound(effect)
+            sounds.play(0, 5, 0)
         else:
             this.score += 12
 
@@ -393,14 +400,14 @@ extending Game:
         return cleared
 
 
-    editable function hard_drop(effect: rl.Sound):
+    editable function hard_drop(sounds: ref[rl_audio.SoundBank]):
         while this.try_move(0, 1):
             this.score += 2
 
-        this.lock_piece(effect)
+        this.lock_piece(sounds)
 
 
-    editable function update(effect: rl.Sound):
+    editable function update(sounds: ref[rl_audio.SoundBank]):
         let frame_time = rl.get_frame_time()
         this.pause_requested = false
         this.exit_requested = false
@@ -449,7 +456,7 @@ extending Game:
             this.try_rotate(-1)
 
         if rl.is_key_pressed(rl.KeyboardKey.KEY_SPACE):
-            this.hard_drop(effect)
+            this.hard_drop(sounds)
             return
 
         let drop_scale = if rl.is_key_down(rl.KeyboardKey.KEY_DOWN): 0.12 else: 1.0
@@ -460,7 +467,7 @@ extending Game:
 
         this.drop_timer = 0.0
         if not this.try_move(0, 1):
-            this.lock_piece(effect)
+            this.lock_piece(sounds)
 
 
     function draw_block(texture: rl.Texture2D, tile_id: int, x: int, y: int, scale: float) -> void:
@@ -602,13 +609,13 @@ function main() -> int:
 
     while not rl.window_should_close():
         if showing_title:
-            run_screen_frame(title, assets.tiles, assets.clear_sound)
+            run_screen_frame(title, assets.tiles, ref_of(assets.sounds))
             if title.start_requested:
                 game = default[Game]
                 showing_title = false
                 showing_pause = false
         else if showing_pause:
-            run_screen_frame(paused, assets.tiles, assets.clear_sound)
+            run_screen_frame(paused, assets.tiles, ref_of(assets.sounds))
             if paused.resume_requested:
                 showing_pause = false
             else if paused.exit_requested:
@@ -616,7 +623,7 @@ function main() -> int:
                 showing_pause = false
                 showing_title = true
         else:
-            run_screen_frame(game, assets.tiles, assets.clear_sound)
+            run_screen_frame(game, assets.tiles, ref_of(assets.sounds))
             if game.pause_requested:
                 paused = make_paused_screen(game)
                 showing_pause = true
