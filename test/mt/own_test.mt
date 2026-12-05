@@ -49,3 +49,12 @@ function test_own_container_elements_are_manual() -> void:
     expect_eq(unsafe: read(owned), 10)
     heap.release(owned)
     values.release()
+
+
+@[test]
+function test_nullable_own_release_pattern() -> void:
+    var owned: own[int]? = heap.must_alloc[int](1)
+    if owned != null:
+        heap.release(owned)
+        owned = null
+    expect(owned == null)

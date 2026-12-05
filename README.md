@@ -814,7 +814,7 @@ Type constructors:
 
 - `ptr[T]`
 - `const_ptr[T]`
-- `own[T]` — owning heap pointer with auto-deref; storable, returnable, nullable, and move-only (compiles to `T*`). Allocation and release are explicit: use `heap.release(owner)` or `heap.release_and_null`. Own fields, match bindings, and container elements are manual; `Vec`, `Deque`, `RingBuffer`, and `Box` release backing storage but not their `own` elements.
+- `own[T]` — owning heap pointer with auto-deref; storable, returnable, nullable, and move-only (compiles to `T*`). Allocation and release are explicit: use `heap.release(owner)`. For `own[T]?`, release under a null guard and then assign `null`; `release_and_null` is for `ptr[T]?` bindings. Own fields, match bindings, and container elements are manual; `Vec`, `Deque`, `RingBuffer`, and `Box` release backing storage but not their `own` elements.
 - `ref[T]`
 - `span[T]`
 - `array[T, N]`
