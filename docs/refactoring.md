@@ -214,7 +214,7 @@ Review the baseline diff like code: it should shrink or be explained. Never
 refresh it to silence a check. The invariants (layering, naming, markers) do
 not depend on line counts, so ordinary feature commits do not need a refresh.
 
-## 6. Current baseline (0.26.0 line, 2026-12-05)
+## 6. Current baseline (0.26 line, 2026-12-05)
 
 | Metric | Value |
 | --- | --- |

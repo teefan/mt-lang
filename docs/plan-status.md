@@ -1,6 +1,6 @@
 # Planning Status
 
-Current project line: **0.26.0** (`main`, local tag `v0.26.0`).  The affine,
+Current project line: **0.26.1** (`main`, tag `v0.26.1`).  The affine,
 drop-hook and owned-teardown work is archived on `archive/post-0.18`.
 
 ## Authoritative documents
@@ -8,10 +8,10 @@ drop-hook and owned-teardown work is archived on `archive/post-0.18`.
 - `docs/language-manual.md` and `README.md` — current language surface.
 - `docs/language-design.md` — design direction and non-goals.
 - `docs/self-host-plan.md` — compiler status, gates and session ledger; its
-  “Status at a glance” table is historical, and the 0.26.0 status section is
+  “Status at a glance” table is historical, and the 0.26.1 status section is
   current.
 - `docs/refactoring.md` — structural protocol and current baseline.
-- `docs/language-audit.md` — historical 0.7.2 audit plus the 0.26.0 update.
+- `docs/language-audit.md` — historical 0.7.2 audit plus the 0.26.1 update.
 - `docs/lsp-enhancement-plan.md` — LSP scope and deliberate skips.
 - `docs/plan-status.md` — this file; plan and roadmap status.
 

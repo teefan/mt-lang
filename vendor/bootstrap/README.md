@@ -19,8 +19,8 @@ hard error that names the expected path.
 
 ## Provenance
 
-The checked-in `linux-x86_64` seed is the release build of the `0.26.0` tree,
-sha256 `973224d2f57a4d2210b8acf1fe3e7e08d8003d38885735f9fca809aaca4761d9`,
+The checked-in `linux-x86_64` seed is the release build of the `0.26.1` tree,
+sha256 `614279909ae49bd98a67d03827caf63bc1127e0ff8c4ba40d05d7f0056b5a619`,
 refreshed with:
 
 ```sh

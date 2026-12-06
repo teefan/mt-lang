@@ -5,7 +5,7 @@ originally implemented the language is archived at `archive/host-ruby-0.4.26`.
 In the historical records below, "parity" means byte-identical against that
 archived reference and "better" a documented deliberate extension.
 
-**Start here:** read the *0.26.0 final-review status*, the *current Handoff*,
+**Start here:** read the *0.26.1 final-review status*, the *current Handoff*,
 and *How to start a work session*.  The session-158 *Handoff*, the historical
 *Status at a glance* table and the *Ledger* are provenance only.  The
 pre-compaction version of this file —
@@ -13,37 +13,39 @@ with the full session-by-session records (§0a–§0k, §1–§7) — is at comm
 `d8a199c7`; use `git show d8a199c7:docs/self-host-plan.md` when you need the
 history.
 
-## 0.26.0 final-review status (current)
+## 0.26.1 final-review status (current)
 
-This branch is the local **0.26.0** final-review line, based on 0.18.0 plus explicit
-leak/UB fixes.  The affine, drop-hook, owned-teardown and `AffineResult` work is
-not part of it; that history is preserved on `archive/post-0.18`.
+This branch is the **0.26.1** release on the 0.26 final-review line, based on
+0.18.0 plus explicit leak/UB fixes, and includes the post-0.26.0-tag semantic
+and conformance fixes.  The affine, drop-hook, owned-teardown and
+`AffineResult` work is not part of it; that history is preserved on
+`archive/post-0.18`.
 
-| Area | Current 0.26.0 state |
+| Area | Current 0.26.1 state |
 | --- | --- |
 | Language surface | `own[T]` is move-only with explicit `heap.release`; no automatic cleanup, `@[affine]`, user `drop()` hook, `drop_fields`, `*_owned` container APIs or `AffineResult` |
 | Verification | `test/mt` **126 / 0**; ASAN **126 / 0** (`build/stage2/mtc test test/mt -I . --sanitize`); conformance **63 / 63**; release smoke green; strict assignability is default-on, `--strict-inference` is opt-in |
-| Release | **0.26.0**, local tag `v0.26.0`; archive **3,814,914 B**, sha256 `28a77c87…` (recorded at the tag; `dist/` artifacts are local rebuilds); seed sha256 `973224d2…` |
+| Release | **0.26.1**, tag `v0.26.1`; archive **3,825,874 B**, sha256 `c511a9bc…` (uploaded as the GitHub release asset); seed sha256 `61427990…` |
 | Vertical slice | Cooks a pack with `mtc assets`, loads it, joins ECS component tables, and plays/stops a SoundBank voice under Xvfb |
 | Remaining work | Game-facing validation and the production gaps it exposes. No active compiler implementation plan; miniaudio linkage and asset-model generation remain deliberately deferred |
 
 The detailed *Status at a glance* table below is the 0.18-era record and is
 kept for provenance; do not read its counts or release numbers as current.
 
-## Handoff (current, 0.26.0)
+## Handoff (current, 0.26.1)
 
 No open compiler defect.  The next work is game-facing validation per
 `docs/plan-status.md`; there is no active compiler implementation plan.  The
 verified surface is `test/mt` 126/0, conformance 63/63, and examples 318/318
-(the `emit-c`/`check` sweep) plus the headless `box2d_smoke`.  Release 0.26.0 is
-tagged `v0.26.0`; `dist/` artifacts are local rebuilds and may not match the
-tagged archive checksum.  Confirm the current tree with
+(the `emit-c`/`check` sweep) plus the headless `box2d_smoke`.  Release 0.26.1 is
+tagged `v0.26.1` and published on GitHub Releases; the archive and seed
+checksums are in the status table above.  Confirm the current tree with
 `tools/gates.sh --areas examples --run`.
 
 ## Contents
 
-- [0.26.0 final-review status](#0260-final-review-status-current)
-- [Handoff (current, 0.26.0)](#handoff-current-0260)
+- [0.26.1 final-review status](#0261-final-review-status-current)
+- [Handoff (current, 0.26.1)](#handoff-current-0261)
 - [Status at a glance](#status-at-a-glance-session-224-2026-11-29) — historical
 - [Handoff (session 158 — historical)](#handoff-session-158--historical)
 - [LSP enhancement plan](./lsp-enhancement-plan.md) (session 144 audit)
@@ -5147,9 +5149,9 @@ Iterate cheap, prove once:
    imported modules, 28 migrated ports, the headless `box2d_smoke` gate, and the
    C-field/aggregate-equality fixes it exposed.  Source-only; the v0.5.2
    archive/seed still carry 3.1.1.
-10. **0.26.0 final-review line — CLOSED**: the review branch is tagged
-    `v0.26.0`; the current state is the 0.26.0 status table above.  The
-    remaining work is game-facing validation (`docs/plan-status.md`).
+10. **0.26 line — CLOSED**: `v0.26.0` tagged the review line, and `v0.26.1`
+    packages the post-tag fixes.  The current state is the status table above;
+    the remaining work is game-facing validation (`docs/plan-status.md`).
 
 LSP, DAP and the formatter are **closed**; their remaining residues (ref-lifetime
 modelling; the optional desktop F5 click-through) are unchanged.
@@ -5194,8 +5196,8 @@ recorded oracles (tools/golden/{cli,diag,lint,format}.json). New work lands in
 projects/mtc and std/ only, and correctness is the language manual + the
 suite, not host byte-identity.
 
-Start from the 0.26.0 status and the current Handoff. There is no open defect:
-every track is closed at its documented residue, and the 0.26.0 release is
+Start from the 0.26.1 status and the current Handoff. There is no open defect:
+every track is closed at its documented residue, and the 0.26.1 release is
 tagged with a refreshed seed, CI and a clean-container smoke.  Box2D is pinned
 at 3.2.0 and the 28 sample ports are covered by the examples sweep and the
 headless `box2d_smoke` gate.  The release links libuv statically and needs
@@ -5219,13 +5221,13 @@ Do not replay the ledger's verified baselines unless the tree moved.
 Profile with Massif WITHOUT `--pages-as-heap` (that flag counts reserved pages
 and over-reports badly), and background the ~100 s instrumented runs.
 
-Read first: this file's 0.26.0 status, current Handoff, How to start a work
+Read first: this file's 0.26.1 status, current Handoff, How to start a work
 session, and The program. The pre-compaction history is at
 `git show d8a199c7:docs/self-host-plan.md`; the archived host is at
 `git show archive/host-ruby-0.4.26:path`.
 
 If you change a subsystem: one item per commit, sync the gate set and this
-file's 0.26.0 status in the same commit, and keep the documented deliberate
+file's 0.26.1 status in the same commit, and keep the documented deliberate
 differences intact. Commit trailer:
 Co-authored-by: CommandCodeBot <noreply@commandcode.ai>.
 
@@ -5823,7 +5825,7 @@ ones:
 
 **Historical ledger (session 168-era snapshot).**  These are the last numbers
 recorded by the retired parity program; do not treat them as current.  The live
-0.26.0 numbers are in *0.26.0 final-review status* above and in the current
+0.26.1 numbers are in *0.26.1 final-review status* above and in the current
 gate output.  The live parity rows were retired with the host (session 143);
 the archived tag holds their historical record.
 

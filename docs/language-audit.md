@@ -12,10 +12,10 @@ marked:
 - **Qualified** — true with an important boundary or exception.
 - **Judgment** — an evaluative conclusion, with the evidence stated.
 
-## 0.26.0 status update
+## 0.26.1 status update
 
 The audit body below was measured at 0.7.2 and is historical.  The current
-simple line is **0.26.0** (local tag `v0.26.0`):
+simple line is **0.26.1** (tag `v0.26.1`):
 
 - The affine type/drop-hook/owned-teardown experiment was reverted.
 - `own[T]` is move-only with explicit `heap.release`; automatic scope release
@@ -584,7 +584,7 @@ and lifetime completion, not more surface area.
 
 ## Post-audit implementation
 
-The session records below are historical; the current manual and the 0.26.0
+The session records below are historical; the current manual and the 0.26.1
 status update above are authoritative.
 
 ### Session 223 — move-only `own[T]`
