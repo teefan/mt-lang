@@ -24,7 +24,7 @@ and conformance fixes.  The affine, drop-hook, owned-teardown and
 | Area | Current 0.26.2 state |
 | --- | --- |
 | Language surface | `own[T]` is move-only with explicit `heap.release`; no automatic cleanup, `@[affine]`, user `drop()` hook, `drop_fields`, `*_owned` container APIs or `AffineResult` |
-| Verification | `test/mt` **126 / 0**; ASAN **126 / 0** (`build/stage2/mtc test test/mt -I . --sanitize`); conformance **63 / 63**; release smoke green; strict assignability is default-on, `--strict-inference` is opt-in |
+| Verification | `test/mt` **128 / 0** (also **128 / 0** under ASAN, `build/stage2/mtc test test/mt -I . --sanitize`); conformance **63 / 63**; release smoke green; strict assignability is default-on, `--strict-inference` is opt-in |
 | Release | **0.26.2**, tag `v0.26.2`; seed sha256 `434d1311…`.  An archive cannot carry its own digest, so the archive bytes and sha256 are recorded beside it (`dist/mtc-<version>-linux-x86_64.tar.gz.sha256`) and in the release notes, never inside this row |
 | Vertical slice | Cooks a pack with `mtc assets`, loads it, joins ECS component tables, and plays/stops a SoundBank voice under Xvfb |
 | Remaining work | Game-facing validation and the production gaps it exposes. No active compiler implementation plan; miniaudio linkage and asset-model generation remain deliberately deferred |

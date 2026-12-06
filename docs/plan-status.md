@@ -25,9 +25,14 @@ drop-hook and owned-teardown work is archived on `archive/post-0.18`.
 - **2D framework research — landed (`docs/game-framework.md`)**: the proposed
   shape is an explicit fixed-tick/render loop, a `World` struct of typed
   component tables (no scene graph), an explicit sorted draw list, and
-  fixed-array or generic-constraint dispatch instead of `dyn` storage.  It also
-  records two compiler defects found while probing: an indexed
-  `array[fn(...)]` call does not lower, and `array[T, N].len` emits invalid C.
+  fixed-array or generic-constraint dispatch instead of `dyn` storage.
+- **Compiler defects fixed (session 273)**: probing the language for that
+  design exposed two defects, both now fixed and pinned.  A call through an
+  indexed `array[fn(...)]` element did not lower (four causes: the parser read
+  `fns[0](…)` as a specialization, lowering fell back to an empty statement,
+  the analyzer typed the call as an error, and codegen never walked the
+  indirect callee for bounds-check helpers).  `array[T, N].len` emitted `a.len`
+  into the C; it is now a diagnostic.  `test/mt` is **128/0**.
 - **Vertical slice**: `examples/ecs_audio_assets_smoke.mt` cooks a pack,
   loads it, joins ECS component tables, and plays/stops a SoundBank voice under
   Xvfb. The next step is a game, not another library wrapper.
