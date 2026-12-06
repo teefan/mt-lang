@@ -68,3 +68,7 @@ drop-hook and owned-teardown work is archived on `archive/post-0.18`.
 These are not Milk Tea plans and are left untouched:
 `hard-blockers-foundation.md`, `critter-combat-poc.md`,
 `story-teller-llm-studio.md`.
+
+`milk-tea-game-project-onboarding.md` is an adjacent plan: an onboarding pack
+for a future `<game>/` repository, not a compiler plan.  Its pinned release
+checksum matches the 0.26.0 record.

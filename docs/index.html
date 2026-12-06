@@ -254,7 +254,7 @@ p + p{margin-top:-.25rem}
     </button>
     <span style="font-size:.75rem">
       <a href="https://github.com/teefan/mt-lang" style="color:inherit;text-decoration:none" title="Source code on GitHub">&#9757; GitHub</a>
-      &nbsp;&middot;&nbsp; v0.5.2
+      &nbsp;&middot;&nbsp; v0.26.0
     </span>
   </div>
 </aside>
@@ -889,7 +889,7 @@ function main() -&gt; int:
 </div>
 
   <div class="callout tip">
-    <strong>Tip:</strong> This example covers imports, constants, <code>const function</code>, type aliases, enums, flags, structs (nested, attributed), variants, interfaces, foreign functions (<code>external</code> / <code>foreign function</code>), <code>extending</code> methods, generics with constraints, value parameter generics, <code>Result</code> error handling with <code>?</code> and guard binding, events, closures (<code>proc</code>), <code>async</code>/<code>await</code>, concurrency (<code>parallel for</code>, <code>parallel:</code>, <code>detach</code> + <code>gather</code>, <code>atomic[T]</code>), native vector types, arrays, spans, collections, <code>for</code>/<code>while</code>/<code>match</code>/<code>if</code>, variant membership test (<code>is</code>), parallel <code>for</code>, <code>defer</code>, <code>unsafe</code>, <code>ref[T]</code>, <code>own[T]</code>, <code>dyn[Interface]</code>, format strings, heredocs, <code>str_buffer</code>, compile-time reflection, <code>when</code>, <code>inline for</code> and <code>when</code> (including type comparison), struct <code>==</code>/<code>!=</code>, <code>static_assert</code>, and explicit casts. See the sections below for full details on each feature.
+    <strong>Tip:</strong> This example covers imports, constants, <code>const function</code>, type aliases, enums, flags, structs (nested, attributed), variants, interfaces, foreign functions (<code>external</code> / <code>foreign function</code>), <code>extending</code> methods, generics with constraints, value parameter generics, <code>Result</code> error handling with <code>try</code> and guard binding, events, closures (<code>proc</code>), <code>async</code>/<code>await</code>, concurrency (<code>parallel for</code>, <code>parallel:</code>, <code>detach</code> + <code>gather</code>, <code>atomic[T]</code>), native vector types, arrays, spans, collections, <code>for</code>/<code>while</code>/<code>match</code>/<code>if</code>, variant membership test (<code>is</code>), parallel <code>for</code>, <code>defer</code>, <code>unsafe</code>, <code>ref[T]</code>, <code>own[T]</code>, <code>dyn[Interface]</code>, format strings, heredocs, <code>str_buffer</code>, compile-time reflection, <code>when</code>, <code>inline for</code> and <code>when</code> (including type comparison), struct <code>==</code>/<code>!=</code>, <code>static_assert</code>, and explicit casts. See the sections below for full details on each feature.
   </div>
 </section>
 
@@ -2340,6 +2340,9 @@ function attach(window: ref[Window]) -> Result[void, EventError]:
       <tr><td><code>mtc format &lt;path&gt;</code></td><td>Format source to stdout (<code>--write</code> rewrites in place, <code>--check</code> verifies)</td></tr>
       <tr><td><code>mtc lint &lt;path&gt;</code></td><td>Run linter (<code>--fix</code>, <code>--select</code>, <code>--ignore</code>)</td></tr>
       <tr><td><code>mtc test &lt;path&gt;</code></td><td>Discover and run <code>@[test]</code> functions</td></tr>
+      <tr><td><code>mtc watch &lt;path&gt;</code></td><td>Poll source files and rebuild on change (<code>--run</code>, <code>--interval MS</code>, <code>--split</code>)</td></tr>
+      <tr><td><code>mtc assets &lt;path&gt;</code></td><td>Cook a package's <code>build.assets</code> into an MTAP pack</td></tr>
+      <tr><td><code>mtc imported-bindings --all --check</code></td><td>Verify imported bindings against their headers</td></tr>
       <tr><td><code>mtc new &lt;name&gt;</code></td><td>Scaffold a new package (<code>package.toml</code> + <code>src/main.mt</code>)</td></tr>
       <tr><td><code>mtc run-module &lt;module&gt;</code></td><td>Resolve a module by name, build it, and run it</td></tr>
       <tr><td><code>mtc std list [--json]</code></td><td>List hand-written standard library modules grouped by category (<code>--json</code> for machine-readable output)</td></tr>
@@ -2387,7 +2390,7 @@ function attach(window: ref[Window]) -> Result[void, EventError]:
   </div>
 
   <h3>Build Flags</h3>
-  <p>Build and run commands support: <code>-o</code>/<code>--output</code>, <code>--profile</code>, <code>--platform</code>, <code>--cc</code>, <code>--keep-c C_PATH</code>, <code>--no-cache</code>, <code>--locked</code>, <code>--frozen</code>, and <code>-I</code> include paths.</p>
+  <p>Build and run commands support: <code>-o</code>/<code>--output</code>, <code>--profile</code>, <code>--platform</code>, <code>--cc</code>, <code>--keep-c C_PATH</code>, <code>--bundle</code>, <code>--archive</code>, <code>--split</code>, <code>--verify-ir</code>, <code>--no-cache</code>, <code>--clean</code>, <code>--debug-guards</code>, <code>--locked</code>, <code>--frozen</code>, and <code>-I</code> include paths.</p>
 
   <h3>Global Options</h3>
   <p>These work with any command (before or after the subcommand, up to a <code>--</code> separator):</p>

@@ -160,7 +160,7 @@ affected the local loop only.
 2. **Iterate cheap.**
    ```sh
    "$(tools/bootstrap.sh --print-stage0)" build projects/mtc -I . --no-cache -o tmp/mtc-dev   # ~25 s
-   tmp/mtc-dev test projects/mtc -I . --timeout 120                        # 22 files
+   tmp/mtc-dev test projects/mtc -I . --timeout 120                        # 23 files
    ruby tools/refactor_guard.rb --check
    ```
    Then the recorded golden for the class you touched
@@ -196,7 +196,7 @@ tmp/mtc-dev lint projects/mtc/src \
 ```
 
 `mtc lint` exits 1 on any warning (including hints), so record the warning count
-rather than gating on the exit status. Do not run the full 43-rule lint: the
+rather than gating on the exit status. Do not run the full 42-rule lint: the
 tree has ~2,900 long lines and known hint noise, and `lint` is not a cleanliness
 gate here.
 

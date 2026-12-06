@@ -12,7 +12,7 @@ and `valgrind_lsp` now enforces a 16 KiB definite-leak budget alongside zero
 memory errors.  Sessions 269–272 changed semantics/lowering only; LSP
 conformance remains 38/38.
 Baseline: **LSP 3.18.0** (2026-06-04); 3.19 is upcoming.
-Implementation: `projects/mtc/src/mtc/lsp` — 44 `.mt` files, ~33.6k lines,
+Implementation: `projects/mtc/src/mtc/lsp` — 44 `.mt` files, ~35.6k lines,
 entry point `mtc lsp` (`projects/mtc/src/mtc/lsp/server.mt`).
 Audit method: 3.18 meta-model diff, targeted code review, and live probes
 against the then-current `build/stage2/mtc` (0.4.26, release) on 2026-11-21.
@@ -310,17 +310,6 @@ advertises dynamic registration, and the handler invalidates the diagnostic,
 semantic-token, definition and reference caches before reindexing changed
 paths.  The suite is **28/30**; only phase 4 remains.
 
-### Phase 4 — pull diagnostics (P1)
-
-- Either scan workspace roots for `workspace/diagnostic` (bounded, with
-  progress/partial results) or set `workspaceDiagnostics: false` until it
-  exists.  Do not advertise a workspace report that only covers open files.
-- Parse `workspace.diagnostics.refreshSupport` and send
-  `workspace/diagnostic/refresh` after changes that affect dependents
-  (including watched-file changes).
-- If push diagnostics remain for non-pull clients, republish dependents or
-  document that they are refreshed on request only.
-
 ### Phase 4 — pull diagnostics (P1) — **DONE (session 145)**
 
 - Either scan workspace roots for `workspace/diagnostic` (bounded, with
@@ -422,15 +411,15 @@ Tier 1 (per edit):
 
 ```sh
 "$(tools/bootstrap.sh --print-stage0)" build projects/mtc -I . --no-cache -o tmp/mtc-dev
-tmp/mtc-dev test projects/mtc -I . --timeout 120        # 22/0
+tmp/mtc-dev test projects/mtc -I . --timeout 120        # 23/0
 ruby tools/lsp_conformance.rb --bin tmp/mtc-dev
 ```
 
 Tier 2 (once per commit, frozen sources):
 
 ```sh
-tools/bootstrap.sh                                        # fixed point + 22/0
-build/stage2/mtc test test/mt -I .                       # 85/0
+tools/bootstrap.sh                                        # fixed point + 23/0
+build/stage2/mtc test test/mt -I .                       # 126/0
 tools/gates.sh --areas lsp --run                         # conformance, valgrind, soak
 ruby tools/lsp_parity.rb record --server self --out tmp/lsp-self.json --stress
 ruby tools/lsp_soak.rb --quiet                           # raw slope in the 70–80 band

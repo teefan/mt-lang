@@ -5,10 +5,10 @@ originally implemented the language is archived at `archive/host-ruby-0.4.26`.
 In the historical records below, "parity" means byte-identical against that
 archived reference and "better" a documented deliberate extension.
 
-**Start here:** read the *0.26.0 final-review status*, *Handoff*, *How to start
-a work session*, and *The program* (the tracks and their stopping rules).  The
-historical *Status at a glance* table is provenance only.  The Ledger carries
-the last verified number per gate.  The pre-compaction version of this file —
+**Start here:** read the *0.26.0 final-review status*, the *current Handoff*,
+and *How to start a work session*.  The session-158 *Handoff*, the historical
+*Status at a glance* table and the *Ledger* are provenance only.  The
+pre-compaction version of this file —
 with the full session-by-session records (§0a–§0k, §1–§7) — is at commit
 `d8a199c7`; use `git show d8a199c7:docs/self-host-plan.md` when you need the
 history.
@@ -22,121 +22,50 @@ not part of it; that history is preserved on `archive/post-0.18`.
 | Area | Current 0.26.0 state |
 | --- | --- |
 | Language surface | `own[T]` is move-only with explicit `heap.release`; no automatic cleanup, `@[affine]`, user `drop()` hook, `drop_fields`, `*_owned` container APIs or `AffineResult` |
-| Verification | `test/mt` **126 / 0**; ASAN **126 / 0**; conformance **63 / 63**; release smoke green; strict assignability is default-on, `--strict-inference` is opt-in |
-| Release | **0.26.0**, local tag `v0.26.0`; archive **3,814,914 B**, sha256 `28a77c87…`; seed sha256 `973224d2…` |
+| Verification | `test/mt` **126 / 0**; ASAN **126 / 0** (`build/stage2/mtc test test/mt -I . --sanitize`); conformance **63 / 63**; release smoke green; strict assignability is default-on, `--strict-inference` is opt-in |
+| Release | **0.26.0**, local tag `v0.26.0`; archive **3,814,914 B**, sha256 `28a77c87…` (recorded at the tag; `dist/` artifacts are local rebuilds); seed sha256 `973224d2…` |
 | Vertical slice | Cooks a pack with `mtc assets`, loads it, joins ECS component tables, and plays/stops a SoundBank voice under Xvfb |
 | Remaining work | Game-facing validation and the production gaps it exposes. No active compiler implementation plan; miniaudio linkage and asset-model generation remain deliberately deferred |
 
 The detailed *Status at a glance* table below is the 0.18-era record and is
 kept for provenance; do not read its counts or release numbers as current.
 
+## Handoff (current, 0.26.0)
+
+No open compiler defect.  The next work is game-facing validation per
+`docs/plan-status.md`; there is no active compiler implementation plan.  The
+verified surface is `test/mt` 126/0, conformance 63/63, and examples 318/318
+(the `emit-c`/`check` sweep) plus the headless `box2d_smoke`.  Release 0.26.0 is
+tagged `v0.26.0`; `dist/` artifacts are local rebuilds and may not match the
+tagged archive checksum.  Confirm the current tree with
+`tools/gates.sh --areas examples --run`.
+
 ## Contents
 
 - [0.26.0 final-review status](#0260-final-review-status-current)
-- [Status at a glance](#status-at-a-glance-session-219-2026-11-26)
-- [Handoff](#handoff-session-158)
+- [Handoff (current, 0.26.0)](#handoff-current-0260)
+- [Status at a glance](#status-at-a-glance-session-224-2026-11-29) — historical
+- [Handoff (session 158 — historical)](#handoff-session-158--historical)
 - [LSP enhancement plan](./lsp-enhancement-plan.md) (session 144 audit)
 - [Host retirement program](#host-retirement-program)
-- [Session 158 — Box2D 3.2.0 migration](#session-158--box2d-320-migration)
-- [Session 157 — binding library upgrades and 0.5.2](#session-157--binding-library-upgrades-and-052)
-- [Session 155 — 0.5.0 release: static libuv, version/tag, CI and container smoke](#session-155--050-release-static-libuv-versiontag-ci-and-container-smoke)
-- [Session 154 — LSP cache eviction and the map-key release; the pipeline "leak" is bounded](#session-154--lsp-cache-eviction-and-the-map-key-release-the-pipeline-leak-is-bounded)
-- [Session 153 — the codegen scratch release; phase release measured and retargeted](#session-153--the-codegen-scratch-release-phase-release-measured-and-retargeted)
-- [Session 152 — the per-file region gate; exact-capacity vectors](#session-152--the-per-file-region-gate-exact-capacity-vectors)
-- [Session 151 — streaming IR dump; the analysis' import-table lifetime](#session-151--streaming-ir-dump-the-analysis-import-table-lifetime)
-- [Session 150 — IR type handles, arena ownership, phase release](#session-150--ir-type-handles-arena-ownership-phase-release)
-- [Session 149 — whole-program memory reduction](#session-149--whole-program-memory-reduction)
-- [Session 148 — aliased enum-member hover](#session-148--aliased-enum-member-hover)
-- [Session 147 — non-text receiver completion and extension activation](#session-147--non-text-receiver-completion-and-extension-activation)
-- [Session 146 — output diagnostics: caret length and warning anchors](#session-146--output-diagnostics-caret-length-and-warning-anchors)
-- [Session 145 — LSP conformance and protocol work (phases 0–5)](#session-145--lsp-conformance-and-protocol-work-phases-05)
-- [Session 144 — LSP conformance audit and enhancement plan](#session-144--lsp-conformance-audit-and-enhancement-plan)
-- [Session 143 — host retirement phase 4 (delete)](#session-143--host-retirement-phase-4-delete)
-- [Session 142 — seed, guard carve-out, recorded oracles, release path (phases 0–3)](#session-142--seed-guard-carve-out-recorded-oracles-release-path-phases-03)
-- [Session 141 — semantic conformance: conditions, named arguments, FFI](#session-141--semantic-conformance-conditions-named-arguments-ffi)
-- [Session 140 — LSP hover latency and chained receivers](#session-140--lsp-hover-latency-and-chained-receivers)
-- [Session 139 — call-argument compatibility](#session-139--call-argument-compatibility)
-- [Session 138 — formatter audit](#session-138--formatter-audit)
-- [Session 137 — nested-type facts and the rename index move](#session-137--nested-type-facts-and-the-rename-index-move)
-- [Session 136 — guarded-local member hover](#session-136--guarded-local-member-hover)
-- [Session 135 — chained-hover audit](#session-135--chained-hover-audit)
-- [Session 134 — the session-133 LSP follow-ups and hover latency](#session-134--the-session-133-lsp-follow-ups-and-hover-latency)
-- [Session 133 — VS Code LSP audit on the compiler sources](#session-133--vs-code-lsp-audit-on-the-compiler-sources)
-- [Session 132 — format-string completion, the hover bail, and the attribute probe](#session-132--format-string-completion-the-hover-bail-and-the-attribute-probe)
-- [Session 131 — VS Code LSP sweep and completion/diagnostic fixes](#session-131--vs-code-lsp-sweep-and-completiondiagnostic-fixes)
-- [Session 130 — long-function closeout](#session-130--long-function-closeout)
-- [Session 129 — dispatch/format/lint/AST splits and bounded test builds](#session-129--dispatchformatlintast-splits-and-bounded-test-builds)
-- [Session 128 — ordering, hover, type equality, and AST dump splits](#session-128--ordering-hover-type-equality-and-ast-dump-splits)
-- [Session 127 — lowering, manifest, linter, and semantic-token splits](#session-127--lowering-manifest-linter-and-semantic-token-splits)
-- [Session 126 — build, dispatch, C preamble, check, parser, and test splits](#session-126--build-dispatch-c-preamble-check-parser-and-test-splits)
-- [Session 125 — command and parser-section decomposition](#session-125--command-and-parser-section-decomposition)
-- [Session 124 — identifier member resolution](#session-124--identifier-member-resolution)
-- [Session 123 — lower_module declaration arms](#session-123--lower_module-declaration-arms)
-- [Session 122 — parallel worker extraction](#session-122--parallel-worker-extraction)
-- [Session 121 — lower_expr decomposition](#session-121--lower_expr-decomposition)
-- [Session 120 — parser expression-forms module](#session-120--parser-expression-forms-module)
-- [Session 119 — parser specialization module](#session-119--parser-specialization-module)
-- [Session 118 — lower_async_fn decomposition](#session-118--lower_async_fn-decomposition)
-- [Session 117 — generate_c decomposition](#session-117--generate_c-decomposition)
-- [Session 116 — parser declaration-forms module](#session-116--parser-declaration-forms-module)
-- [Session 115 — parser declarations module](#session-115--parser-declarations-module)
-- [Session 114 — parser expressions module](#session-114--parser-expressions-module)
-- [Session 113 — analyzer check_module_opts decomposition](#session-113--analyzer-check_module_opts-decomposition)
-- [Session 112 — analyzer resolve_named decomposition](#session-112--analyzer-resolve_named-decomposition)
-- [Session 111 — analyzer infer_binary decomposition](#session-111--analyzer-infer_binary-decomposition)
-- [Session 110 — analyzer check_stmt decomposition](#session-110--analyzer-check_stmt-decomposition)
-- [Session 109 — analyzer check_member decomposition](#session-109--analyzer-check_member-decomposition)
-- [Session 108 — analyzer infer_expr decomposition](#session-108--analyzer-infer_expr-decomposition)
-- [Session 107 — parser statements module](#session-107--parser-statements-module)
-- [Session 106 — bindgen nullable-report module](#session-106--bindgen-nullable-report-module)
-- [Session 105 — bindgen options-JSON module](#session-105--bindgen-options-json-module)
-- [Session 104 — bindgen macro-probe module](#session-104--bindgen-macro-probe-module)
-- [Session 103 — bindgen emitter module](#session-103--bindgen-emitter-module)
-- [Session 102 — nullable-policy bindgen module](#session-102--nullable-policy-bindgen-module)
-- [Session 101 — redundant-else linter rule module](#session-101--redundant-else-linter-rule-module)
-- [Session 100 — trailing-comma linter rule module](#session-100--trailing-comma-linter-rule-module)
-- [Session 99 — doc-tag linter rule module](#session-99--doc-tag-linter-rule-module)
-- [Session 98 — build/run command module](#session-98--buildrun-command-module)
-- [Session 97 — snapshot/debug command module](#session-97--snapshotdebug-command-module)
-- [Session 96 — test command module](#session-96--test-command-module)
-- [Session 95 — format command module](#session-95--format-command-module)
-- [Session 94 — bindings command module](#session-94--bindings-command-module)
-- [Session 93 — std catalog command module](#session-93--std-catalog-command-module)
-- [Session 92 — c_backend reachability module](#session-92--c_backend-reachability-module)
-- [Session 91 — lower_call decomposition](#session-91--lower_call-decomposition)
-- [Session 90 — lower_stmt decomposition](#session-90--lower_stmt-decomposition)
-- [Session 89 — if/for/iteration module](#session-89--ifforiteration-module)
-- [Session 88 — monomorphized function and module-driver module](#session-88--monomorphized-function-and-module-driver-module)
-- [Session 87 — include scan module](#session-87--include-scan-module)
-- [Session 86 — match and variant introspection module](#session-86--match-and-variant-introspection-module)
-- [Session 85 — parallel/detach/gather module](#session-85--paralleldetachgather-module)
-- [Session 84 — type and expression helpers](#session-84--type-and-expression-helpers)
-- [Session 83 — async CPS module](#session-83--async-cps-module)
-- [Session 82 — format string module](#session-82--format-string-module)
-- [Session 81 — task and parallel-for module](#session-81--task-and-parallel-for-module)
-- [Session 80 — layout module](#session-80--layout-module)
-- [Session 79 — inline control-flow module](#session-79--inline-control-flow-module)
-- [Session 78 — const evaluation module](#session-78--const-evaluation-module)
-- [Session 77 — import cycles and the first lowering split](#session-77--import-cycles-and-the-first-lowering-split)
-- [Session 76 — naming foundation and shared text leaf](#session-76--naming-foundation-and-shared-text-leaf)
-- [Session 75 — refactoring safety suite](#session-75--refactoring-safety-suite)
-- [Session 74 — decisions closed](#session-74--decisions-closed)
-- [Session 73 — the `mtc test` CLI matrix](#session-73--the-mtc-test-cli-matrix)
-- [Session 72 — the `check`/analyzer surface](#session-72--the-checkanalyzer-surface)
 - [How to start a work session](#how-to-start-a-work-session)
 - [The program — tracks and stopping rules (all tracks closed)](#the-program--tracks-and-stopping-rules-all-tracks-closed)
 - [Deliberate differences (archived-host record)](#deliberate-differences-archived-host-record)
-- [Ledger](#ledger)
+- [Ledger](#ledger) — historical
 - [Porting notes](#porting-notes)
 - [Risks and notes](#risks-and-notes)
 - [Provenance](#provenance)
+
+Session records 72–272 are in the body below, not individually indexed; each
+record carries its own measured numbers.  Do not read a historical count as the
+current tree.
 
 ## Status at a glance (session 224, 2026-11-29)
 
 | Area | State |
 | --- | --- |
 | Compiler | **native self-host only**; the release is **0.18.0** (tag `v0.18.0`); the Ruby host is archived at tag `archive/host-ruby-0.4.26`, and `lib/`, the Ruby `test/**` suite, `milk_tea.gemspec`, `Rakefile`, `Gemfile` and `bin/mtc` are removed (session 143).  The source tree pins **Box2D 3.2.0** (session 158), and the 0.18.0 archive and seed carry it |
-| Bootstrap fixed point | **holds** from the release 0.18.0 seed (`stage2.c == stage3.c`, session 267); self-test suite **23 files / 0 failed**; `build/stage2/mtc test test/mt -I .` **114 / 0**; the shim proof is session 145 (a `ruby` shim that exits 127 is never invoked) |
+| Bootstrap fixed point | **holds** from the release 0.18.0 seed (`stage2.c == stage3.c`, session 267); self-test suite **23 files / 0 failed**; `build/stage2/mtc test test/mt -I .` **114 / 0**; the shim proof is session 142/143 (a `ruby` shim that exits 127 is never invoked) |
 | Bootstrap stage0 | **committed seed only**, `vendor/bootstrap/linux-x86_64/mtc` + `mtc.sha256` (`ee098215…`, release 0.18.0); `--bootstrap PATH`/`$MTC_BOOTSTRAP` override; `--allow-ruby-host` is gone |
 | Release archive | **3,792,877 B deterministic tar.gz** (`mtc-0.18.0-linux-x86_64`, `f006b061…`), checksummed beside the archive; identical across two packagings; clean-path and clean-container (Ubuntu 24.04) smokes green; includes `install.sh` (versioned prefix + `current` symlink) and `config/`; tagged `v0.18.0`; the version is the authored `cli_help.VERSION`.  The archive and seed carry Box2D 3.2.0 |
 | Release runtime | Linux x86_64: **glibc ≥ 2.38, zlib, OpenSSL 3**; libuv is linked statically; `tools/release_container_smoke.sh` verifies the archive in a clean Ubuntu 24.04 image; the seed has the same requirements |
@@ -5071,7 +5000,7 @@ download/cache claims, options and cache location; and fixed the public docs
 version, the VS Code install path, the wasm template reference and the current
 oracle/test counts across the operational docs.
 
-## Handoff (session 158)
+## Handoff (session 158 — historical)
 
 **Next session:** no open defect.  Box2D is pinned at 3.2.0 and the 28 ports
 are gated by the examples sweep plus the headless `box2d_smoke`.  The tree is
@@ -5099,21 +5028,21 @@ their historical record is the archived tag `archive/host-ruby-0.4.26`.
 
 | Workstream | Read | Verify with |
 | --- | --- | --- |
-| CLI behavior | Track B; `tools/golden/README.md` | `ruby tools/cli_parity.rb --expect tools/golden/cli.json -q` (227 cases) |
-| Analyzer / `check` diagnostics | the session-72/139/141 records | `ruby tools/diag_parity.rb check std examples --expect tools/golden/diag.json -q` (498 compared / 7 changed / 1 unrecorded) |
-| Linter | Track C; the linter sections of `docs/language-design.md` | `ruby tools/lint_parity.rb --expect tools/golden/lint.json -q` (646 compared / 29 changed / 1 unrecorded) |
+| CLI behavior | Track B; `tools/golden/README.md` | `ruby tools/cli_parity.rb --expect tools/golden/cli.json -q` (231 cases) |
+| Analyzer / `check` diagnostics | the session-72/139/141 records | `ruby tools/diag_parity.rb check std examples --expect tools/golden/diag.json -q` (507-row fixture; digest-changed and unrecorded inputs are skipped) |
+| Linter | Track C; the linter sections of `docs/language-design.md` | `ruby tools/lint_parity.rb --expect tools/golden/lint.json -q` (704-row fixture; digest-changed and unrecorded inputs are skipped) |
 | Formatter (`:tidy`, `:preserve`, `:canonical`) | Track E/formatter history at `d8a199c7` §7 | `ruby tools/format_parity.rb all -j 4 --expect tools/golden/format.json -q` |
 | Wasm build/preview | Track B item 1; `wasm_preview.mt` | `ruby tools/wasm_smoke.rb --self build/stage2/mtc` |
 | Docs server | Track B item 2; `docs_app.mt` | `ruby tools/docs_smoke.rb --self build/stage2/mtc` |
 | Imported bindings / bindgen | Track D; `docs/bootstrap-design.md` | `build/stage2/mtc imported-bindings --all --check`; `build/stage2/mtc bindings ...`; `tools/rebind_binding.rb --all --check` |
-| Box2D samples | `bindings/README.md` | `tools/gates.sh --areas examples --run` (311/311 + `box2d_smoke`); build the 28 ports with `mtc build` before a release |
+| Box2D samples | `bindings/README.md` | `tools/gates.sh --areas examples --run` (318/318 + `box2d_smoke`); build the 28 ports with `mtc build` before a release |
 | LSP | Track E; `docs/lsp-enhancement-plan.md`, `docs/lsp-design.md` | `ruby tools/lsp_conformance.rb --bin build/stage2/mtc` (the spec gate); `ruby tools/lsp_parity.rb record --server self --out tmp/lsp-self.json`; `tools/gates.sh --areas lsp --only valgrind_lsp,soak --run` |
 | DAP | Track F; `docs/dap-design.md` | `ruby tools/dap_smoke.rb`; `ruby tools/dap_async_probe.rb` |
 | Bootstrap / release | `docs/bootstrap-design.md`; `vendor/bootstrap/README.md`; `docs/build-guide.md` §10 | `tools/bootstrap.sh`; `tools/release.sh`; `tools/release_container_smoke.sh dist/...` |
 | CI | `.github/workflows/ci.yml` | GitHub Actions: bootstrap, `test/mt`, strict types, conformance, structural guard, oracles, LSP, examples, bindings, docs, release, container smoke |
-| In-language tests | `docs/testing.md` | `build/stage2/mtc test test/mt -I .` (106/0) |
+| In-language tests | `docs/testing.md` | `build/stage2/mtc test test/mt -I .` (126/0) |
 | Refactoring pass | `docs/refactoring.md` | `tools/gates.sh --areas refactor --run`; `ruby tools/refactor_guard.rb --check --strict --ratchet` |
-| Example builds | Track H | `tools/gates.sh --areas examples --run` (311/311) |
+| Example builds | Track H | `tools/gates.sh --areas examples --run` (318/318) |
 | Multi-TU split | `tools/split_build.rb`; C2 notes | `ruby tools/split_build.rb --self build/stage2/mtc` (samples + split-compiler suites); `--quick` for CI sample coverage |
 
 ### Verification tiers
@@ -5127,9 +5056,9 @@ Iterate cheap, prove once:
   golden row, or the matching self-only smoke.
 - **Tier 2 — once per commit, on frozen sources.**  `tools/gates.sh` prints the
   gate set for the working-tree diff (or accepts `--areas linter`); `--run`
-  executes them with logs under `tmp/gates/`.  Hard proofs: `tools/bootstrap.sh
-  -j 4` (fixed point + the suite) and `build/stage2/mtc test test/mt -I .`
-  (106/0), then the sweep that covers the area (goldens/examples/DAP/LSP smoke).
+  executes them with logs under `tmp/gates/`.  Hard proofs: `tools/bootstrap.sh`
+  (fixed point + the suite) and `build/stage2/mtc test test/mt -I .`
+  (126/0), then the sweep that covers the area (goldens/examples/DAP/LSP smoke).
 - **Batch the ceremony, not the care.**  Land 3–5 fixes per commit, each
   verified before the next; run tier 2 once on the frozen tree.  A batch costs
   about an hour instead of five ~45-minute cycles.
@@ -5218,6 +5147,9 @@ Iterate cheap, prove once:
    imported modules, 28 migrated ports, the headless `box2d_smoke` gate, and the
    C-field/aggregate-equality fixes it exposed.  Source-only; the v0.5.2
    archive/seed still carry 3.1.1.
+10. **0.26.0 final-review line — CLOSED**: the review branch is tagged
+    `v0.26.0`; the current state is the 0.26.0 status table above.  The
+    remaining work is game-facing validation (`docs/plan-status.md`).
 
 LSP, DAP and the formatter are **closed**; their remaining residues (ref-lifetime
 modelling; the optional desktop F5 click-through) are unchanged.
@@ -5262,21 +5194,13 @@ recorded oracles (tools/golden/{cli,diag,lint,format}.json). New work lands in
 projects/mtc and std/ only, and correctness is the language manual + the
 suite, not host byte-identity.
 
-Start from this file's Handoff (session 158), Status at a glance and Ledger.
-There is no open defect: every track is closed at its documented residue, and
-the 0.5.2 release is tagged with a refreshed seed, CI and a clean-container
-smoke.  Box2D is pinned at 3.2.0 and the 28 sample ports are covered by the
-examples sweep and the headless `box2d_smoke` gate; the v0.5.2 archive and seed
-still carry 3.1.1, so the next release refreshes them.  The release links libuv
-statically and needs
-glibc 2.38+, zlib and OpenSSL 3 at runtime.  The measured baseline on
-`projects/mtc/src/mtc/main.mt` (debug bootstrap compiler) is check
-**413 MiB / 5.3 s**, lower **759 MiB / 11.6 s**, emit-c **862 MiB / 12.4 s**,
-build projects/mtc **899 MiB / 27.5 s**; the release-profile compiler has the
-same peaks with **1.3 / 4.1 / 4.6 / 20.0 s** (`tools/peak_rss.py` prints KiB;
-convert before quoting MiB).  Preserve it and measure each step.  A multi-file
-run costs one heavy file's peak; `emit-c` over the eight heaviest sources is the
-worst case at **1,694 MiB** - see *RAM audit*.
+Start from the 0.26.0 status and the current Handoff. There is no open defect:
+every track is closed at its documented residue, and the 0.26.0 release is
+tagged with a refreshed seed, CI and a clean-container smoke.  Box2D is pinned
+at 3.2.0 and the 28 sample ports are covered by the examples sweep and the
+headless `box2d_smoke` gate.  The release links libuv statically and needs
+glibc 2.38+, zlib and OpenSSL 3 at runtime.  Measure each step; the historical
+RAM baselines and the 1,694 MiB worst case are in the Ledger and *RAM audit*.
 Do not re-open: the `TypeId` handle (re-profiled: ~40 MB of the peak for ~3,000
 edits), `ir.Program.arena` and phase release (the IR borrows analysis storage,
 so freeing the AST before codegen segfaults, and a region around either phase
@@ -5295,13 +5219,13 @@ Do not replay the ledger's verified baselines unless the tree moved.
 Profile with Massif WITHOUT `--pages-as-heap` (that flag counts reserved pages
 and over-reports badly), and background the ~100 s instrumented runs.
 
-Read first: this file's Status at a glance, Handoff, How to start a work
+Read first: this file's 0.26.0 status, current Handoff, How to start a work
 session, and The program. The pre-compaction history is at
 `git show d8a199c7:docs/self-host-plan.md`; the archived host is at
 `git show archive/host-ruby-0.4.26:path`.
 
 If you change a subsystem: one item per commit, sync the gate set and this
-file's Ledger in the same commit, and keep the documented deliberate
+file's 0.26.0 status in the same commit, and keep the documented deliberate
 differences intact. Commit trailer:
 Co-authored-by: CommandCodeBot <noreply@commandcode.ai>.
 

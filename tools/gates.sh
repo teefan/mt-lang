@@ -159,7 +159,7 @@ gate_label() {
         dev_build)      echo "dev build + IR verify to tmp/mtc-dev from the seed (~1 min)" ;;
         dev_tests)      echo "self-host suite, one process per file (~1 min)" ;;
         bootstrap)      echo "bootstrap --fast: fixed point only (~3 min)" ;;
-        test_mt)        echo "test/mt under stage2 (114 files / 0 failed)" ;;
+        test_mt)        echo "test/mt under stage2 (126 files / 0 failed)" ;;
         golden_cli)     echo "recorded CLI oracle (231 cases)" ;;
         golden_diag)    echo "recorded diagnostics oracle (std+examples)" ;;
         golden_lint)    echo "recorded lint oracle (corpus)" ;;
@@ -172,7 +172,7 @@ gate_label() {
         split_build)   echo "multi-TU split build + split-compiler suites" ;;
         watch_smoke)   echo "watch loop: leaf rebuild + object reuse + no-growth soak" ;;
         guard_tests)    echo "refactor guard unit tests" ;;
-        examples)       echo "example emit-c/check sweep: every examples/**/*.mt (311)" ;;
+        examples)       echo "example emit-c/check sweep: every examples/**/*.mt (318)" ;;
         box2d_smoke)    echo "box2d 3.2 headless binding smoke (build + run)" ;;
         async_smoke)    echo "async example run smoke (CPS resume + loop guard)" ;;
         tetris_smoke)   echo "tetris runtime smoke under Xvfb (build + 5 frames)" ;;
@@ -311,7 +311,7 @@ gates_dev_tests() {
 gates_examples() {
     local rc=0 ok=0 failed=0 f out first
     local find_list
-    find_list="$(find examples -name '*.mt' -not -path 'examples/box2d/common.mt' -not -path 'examples/box2d/human.mt' | sort)"
+    find_list="$(find examples -name '*.mt' | sort)"
     for f in $find_list; do
         [ -e "$f" ] || continue
         if [ "$(head -1 "$f")" = "external" ]; then

@@ -53,7 +53,7 @@ Options:
 
 - `--timeout SECONDS` — per-test wall-clock timeout
 - `--mem MB` — per-test address-space memory cap
-- `--jobs N` — build and run N files in parallel (output stays in file order)
+- `--jobs N` — accepted and validated; files still run sequentially (throughput-only flag)
 - `-n SUBSTRING` — run only tests whose name contains SUBSTRING
 - `--format tap|junit` — machine-readable results for CI
 - `--sanitize` — build with AddressSanitizer/UBSan; any sanitizer error fails the run

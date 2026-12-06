@@ -1268,6 +1268,8 @@ mtc toolchain tools           # List available native tools
 Tooling and editors:
 
 ```
+mtc assets <path>             # Cook a package's build.assets into an MTAP pack
+mtc imported-bindings --all --check # Verify imported bindings against their headers
 mtc bindgen <module> <header.h> # Generate an external binding module from a C header
 mtc snapshot <path>           # Render a highlighted HTML snapshot of a source file
 mtc lsp                       # Start the Language Server Protocol server
@@ -1297,7 +1299,7 @@ mtc bindgen mylib.mt mylib.h --nullable-policy nullable_policy.json --nullable-r
 
 Types must match what bindgen would otherwise emit for the symbol (minus the `?`). Bindgen rejects policy entries for unknown symbols, so a stale policy fails loudly instead of silently drifting.
 
-Build and run commands support `-o`/`--output`, `--profile`, `--platform`, `--cc`, `--keep-c C_PATH`, `--split`, `--no-cache`, `--locked`, `--frozen`, and `-I` include paths. `--split` emits one C unit per module and compiles them as separate translation units with a content-keyed per-TU object cache; `--no-cache` disables object reuse. Single-file output remains the default. Dependency-locked flows support `--locked` (use package.lock) and `--frozen` (require current package.lock).
+Build and run commands support `-o`/`--output`, `--profile`, `--platform`, `--cc`, `--keep-c C_PATH`, `--bundle`, `--archive`, `--split`, `--verify-ir`, `--no-cache`, `--clean`, `--debug-guards`/`--no-debug-guards`, `--locked`, `--frozen`, and `-I` include paths. `--split` emits one C unit per module and compiles them as separate translation units with a content-keyed per-TU object cache; `--no-cache` disables object reuse. Single-file output remains the default. Dependency-locked flows support `--locked` (use package.lock) and `--frozen` (require current package.lock).
 
 `mtc build`, `mtc run`, `mtc lower`, and `mtc emit-c` accept `--verify-ir`, which checks the lowered IR for structural invariants before code generation. `mtc build --verify-ir` is the dev path; the `dev_build` gate also verifies the compiler IR after a rebuild.
 

@@ -116,11 +116,11 @@ byte-identity.
     the class you touched: `tools/gates.sh --only golden_diag --run`, or one
     file's recorded row.
   - **Tier 2 — once per commit, on frozen sources, backgrounded**:
-    `tools/bootstrap.sh` (fixed point + 22 files / 0 failed) and
-    `build/stage2/mtc test test/mt -I .` (85/0) are the hard proofs; then the
+    `tools/bootstrap.sh` (fixed point + 23 files / 0 failed) and
+    `build/stage2/mtc test test/mt -I .` (126/0) are the hard proofs; then the
     recorded oracles (`tools/gates.sh --areas oracles --run`):
-    `golden_cli` 227 cases, `golden_diag` 505 files, `golden_lint` 674 files,
-    `golden_format` 776 files × 3 modes.  Area sweeps: `examples` 78/78 plus the
+    `golden_cli` 231 cases, `golden_diag` 507 files, `golden_lint` 704 files,
+    `golden_format` 777 files × 3 modes.  Area sweeps: `examples` 318/318 plus the
     headless `box2d_smoke` gate, `bindings` 29/29, DAP, wasm/docs smoke, LSP
     valgrind/soak, refactor guard.
   - `tools/golden/*.json` is the post-retirement oracle: `--record` refreshes
