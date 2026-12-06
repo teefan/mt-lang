@@ -40,7 +40,7 @@ function builtin_specialization_target(callee: ptr[ast.Expr]) -> bool:
                 return false
 
 
-function generic_callable_specialization_target(s: ref[pstate.ParserState], callee: ptr[ast.Expr]) -> bool:
+public function generic_callable_specialization_target(s: ref[pstate.ParserState], callee: ptr[ast.Expr]) -> bool:
     unsafe:
         match read(callee):
             ast.Expr.expr_identifier as id:

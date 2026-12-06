@@ -3729,6 +3729,10 @@ function checked_from_expr(
                     checked_from_expr(call.arguments.data + i, seen, collected)
                     i += 1
             ir.Expr.expr_call_indirect as call:
+                # The callee is an expression too: `fns[i](…)` puts a
+                # checked index there, so the walk must reach it or the
+                # bounds-check helper is called but never emitted.
+                checked_from_expr(call.callee, seen, collected)
                 var i: ptr_uint = 0
                 while i < call.arguments.len:
                     checked_from_expr(call.arguments.data + i, seen, collected)

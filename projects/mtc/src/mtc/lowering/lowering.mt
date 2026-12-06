@@ -10067,6 +10067,25 @@ public function empty_fn_sig() -> Option[analyzer.FnSig]:
     return Option[analyzer.FnSig].none
 
 
+## The result type of a call through an `fn`-typed callee.  The analyzer may
+## record no type for the call expression itself (a call through a value), so
+## fall back to the callee's own signature — the `lower_proc_call` rule.
+public function fn_callee_return_type(
+    ctx: ref[LoweringContext],
+    callee_ty: types.Type,
+    call_ep: ptr[ast.Expr]
+) -> types.Type:
+    var ret_ty = type_helpers.expr_type(ctx, call_ep)
+    match callee_ty:
+        types.Type.ty_function as ft:
+            let ft_ft = unsafe: read(ft.payload)
+            if is_void_type(ret_ty):
+                ret_ty = unsafe: read(ft_ft.return_type)
+        _:
+            pass
+    return ret_ty
+
+
 ## Ensure a proc struct declaration exists for the given signature.  Returns the
 ## proc's own value type (its closure function type) — the struct is a backend
 ## artifact (`Program.monomorphized_structs`), not the value's IR type.

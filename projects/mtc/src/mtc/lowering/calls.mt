@@ -45,15 +45,28 @@ public function lower_call(
             ast.Expr.expr_member_access:
                 return member_mod.lower_member_call(ctx, callee, args, call_ep)
             ast.Expr.expr_index_access as ix:
-                # Calling a proc held in an array or span element: `ops[i](args)`.
-                # The element type comes from the receiver when the analyzer did
-                # not record one for the index expression.
+                # Calling a callable held in an array or span element:
+                # `ops[i](args)`.  The element type comes from the receiver when
+                # the analyzer did not record one for the index expression.
                 var elem_ty = type_helpers.expr_type(ctx, callee)
-                if not lowering.is_proc_type(elem_ty):
+                if not lowering.is_proc_type(elem_ty) and not lowering.is_fn_type(elem_ty):
                     elem_ty = lowering.generic_first_arg(lowering.index_receiver_type(ctx, ix.receiver))
                 if lowering.is_proc_type(elem_ty):
                     let elem_recv = lowering.lower_expr(ctx, callee)
                     return lowering.lower_proc_field_call(ctx, elem_recv, args, call_ep)
+                if lowering.is_fn_type(elem_ty):
+                    # An indexed raw function pointer is already the correct C
+                    # signature at the element's type, so the call lowers
+                    # through the same callee-expression path a
+                    # `let f = fns[i]` local takes.
+                    return lowering.lower_call_with_callee_expr(
+                        ctx,
+                        lowering.lower_expr(ctx, callee),
+                        args,
+                        call_ep,
+                        types.alloc_type(lowering.fn_callee_return_type(ctx, elem_ty, call_ep)),
+                        lowering.empty_fn_sig()
+                    )
                 return lowering.alloc_expr(ir.Expr.expr_zero_init(ty = ctx.void_ty))
             _:
                 # Call through a callable *value* expression (e.g. a chain call
@@ -352,15 +365,7 @@ public function lower_plain_identifier_call(
                     # not a bare C-name call); the call's type falls back
                     # to the callee's own signature when the analyzer
                     # recorded none (the `lower_proc_call` rule).
-                    var ret_ty = type_helpers.expr_type(ctx, call_ep)
-                    match lb.value.ty:
-                        types.Type.ty_function as ft:
-                            let ft_ft = unsafe: read(ft.payload)
-                            if lowering.is_void_type(ret_ty):
-                                ret_ty = unsafe: read(ft_ft.return_type)
-                        _:
-                            pass
-                    let ret_type_ptr = types.alloc_type(ret_ty)
+                    let ret_type_ptr = types.alloc_type(lowering.fn_callee_return_type(ctx, lb.value.ty, call_ep))
                     # A guard-projected binding is read as a member chain,
                     # so it cannot be spelled as a bare callee name.
                     match lb.value.projection:

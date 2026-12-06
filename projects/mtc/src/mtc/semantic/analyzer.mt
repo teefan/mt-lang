@@ -7630,8 +7630,17 @@ function infer_and_check_call(
                     ast.Expr.expr_identifier:
                         return check_call(ctx, scope, callee, effective_args, arg_span, any_named)
                     _:
-                        let _ignored = infer_expr(ctx, scope, callee)
-                        return types.Type.ty_error
+                        # A call through a value: the callee's own type carries
+                        # the signature.  For a raw function pointer
+                        # (`fns[i](…)`) the result is its return type; a
+                        # closure value resolves through `invoke`.
+                        let callee_ty = infer_expr(ctx, scope, callee)
+                        match callee_ty:
+                            types.Type.ty_function as ft:
+                                let ft_ft = unsafe: read(ft.payload)
+                                return unsafe: read(ft_ft.return_type)
+                            _:
+                                return types.Type.ty_error
 
 
 ## Positional argument checking for an explicitly specialized generic function:
@@ -10457,6 +10466,16 @@ public function check_generic_member(
             return types.generic_type(name = "ptr", args = alloc_one_type_arg(unsafe: read(args.data + 0)))
         if member == "len":
             return types.primitive("ptr_uint")
+    if name == "array":
+        # `array[T, N]` has no members of its own: its length is the
+        # compile-time `N`, so `.len` is not a field.  Rejecting it here keeps
+        # the lowering from emitting `a.len` into the generated C, which is what
+        # a permissive fallback produced.  `as_span()` yields a `span[T]`, which
+        # does expose `.data`/`.len`.
+        if member.equal("len"):
+            report(ctx, line, column, diag.array_has_no_len_message())
+            return types.primitive("ptr_uint")
+        return types.Type.ty_error
     if name == "ptr":
         if has_method(ctx, name, member):
             return types.Type.ty_error

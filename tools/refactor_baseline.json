@@ -1658,7 +1658,7 @@
     ]
   },
   "sizes": {
-    "total_code": 150319,
+    "total_code": 150351,
     "functions_over_limit": 44,
     "files_over_limit": 15,
     "files": {
@@ -1717,8 +1717,8 @@
         "max_function": 78
       },
       "projects/mtc/src/mtc/c_backend/c_backend.mt": {
-        "lines": 5624,
-        "code": 4562,
+        "lines": 5628,
+        "code": 4563,
         "max_line": 214,
         "max_function": 122
       },
@@ -2089,8 +2089,8 @@
         "max_function": 372
       },
       "projects/mtc/src/mtc/lowering/calls.mt": {
-        "lines": 864,
-        "code": 682,
+        "lines": 869,
+        "code": 683,
         "max_line": 135,
         "max_function": 158
       },
@@ -2185,8 +2185,8 @@
         "max_function": 87
       },
       "projects/mtc/src/mtc/lowering/lowering.mt": {
-        "lines": 11967,
-        "code": 8838,
+        "lines": 11986,
+        "code": 8852,
         "max_line": 157,
         "max_function": 162
       },
@@ -2671,9 +2671,9 @@
         "max_function": 50
       },
       "projects/mtc/src/mtc/parser/expressions.mt": {
-        "lines": 416,
-        "code": 356,
-        "max_line": 120,
+        "lines": 426,
+        "code": 360,
+        "max_line": 121,
         "max_function": 75
       },
       "projects/mtc/src/mtc/parser/literal_parsing.mt": {
@@ -2731,8 +2731,8 @@
         "max_function": 39
       },
       "projects/mtc/src/mtc/semantic/analyzer.mt": {
-        "lines": 11274,
-        "code": 8696,
+        "lines": 11293,
+        "code": 8706,
         "max_line": 184,
         "max_function": 129
       },
@@ -2761,8 +2761,8 @@
         "max_function": 41
       },
       "projects/mtc/src/mtc/semantic/diagnostics.mt": {
-        "lines": 368,
-        "code": 260,
+        "lines": 374,
+        "code": 262,
         "max_line": 120,
         "max_function": 11
       },
@@ -2861,6 +2861,6 @@
   "markers": [],
   "tests": {
     "projects": 23,
-    "test_mt": 126
+    "test_mt": 128
   }
 }

@@ -121,10 +121,10 @@ below was measured (probes in §7).
    This is the zero-cost path and matches Tetris's `run_screen_frame`.
 8. **`SoA[T, N]` works as a local, fails as a struct field.**  Structure-of-
    arrays cannot live in the world struct.
-9. **`array[T, N].len` does not compile** (`request for member 'len' in
-   something not a structure or union`).  Fixed-array length must be a
-   `const`, or `n = a.as_span().len`.  A framework must never hand a bare array
-   to code that wants a length.
+9. **A fixed array has no `len`.** `array[T, N].len` is rejected at `check`
+   (it used to emit invalid C); the length is the compile-time `N`, so a
+   framework should carry it as a `const` or convert with `a.as_span().len`
+   when it genuinely needs a runtime value.
 10. **`Vec.sort_by(comparator)` takes a `proc`,** which is read-only — fine for
     a comparator, and verified sorting a `Vec[DrawItem]`.
 11. **No inheritance, no exceptions, no GC, no hidden allocation.**  Errors are
@@ -311,19 +311,19 @@ Each step is shippable and testable on its own; none needs a new subsystem.
 
 ## 7. Measured constraints (probes)
 
-All compiled and run with `~/.local/bin/mtc` 0.26.2 on Linux x86-64.
+All compiled and run with the release compiler on Linux x86-64.
 `CHECK`/`BUILD`/`RUN` are exit codes.
 
 | Probe | Result | Meaning |
 | --- | --- | --- |
 | `array[fn(...), N]` field, call through a **local binding** | BUILD 0, RUN 0 | system tables work |
-| `array[fn(...), N]` **indexed call** `fns[0](x)` | **BUILD 1** | call is emitted as `{ 0 };` — dropped |
+| `array[fn(...), N]` **indexed call** `fns[0](x)` | BUILD 0, RUN 0 | system tables dispatch directly (§7a) |
 | `Vec[fn(...)]` | BUILD 1 | use a fixed array (§3.6) |
 | `array[dyn[I], N]` local, `adapt` + dispatch | BUILD 0, RUN 0 | heterogeneous list works |
 | `dyn[I]` struct field | BUILD 1 | cannot store `dyn` |
 | `struct S implements I` with mismatched mutability | CHECK 1 | interface mutability must match |
 | `fn f[T implements I](s: ref[T])` | BUILD 0, RUN 0 | static dispatch works |
-| `array[T, N].len` | **BUILD 1** | use `const` or `.as_span().len` |
+| `array[T, N].len` | **CHECK 1** | rejected with a diagnostic (§7a) |
 | `a.as_span().len` | BUILD 0, RUN 0 | the working length idiom |
 | accumulator fixed-step loop | RUN 0 (12 ticks / 10×20 ms) | §4.1 contract holds |
 | `tick.subscribe(ptr_of(c), on_tick)` stateful event | BUILD 0, RUN 0 | event currency works |
@@ -331,23 +331,42 @@ All compiled and run with `~/.local/bin/mtc` 0.26.2 on Linux x86-64.
 | `Vec[DrawItem].sort_by(cmp)` | BUILD 0, RUN 0 | draw-list sort works |
 | `World` struct of `EntityAllocator` + 3 tables + `ecs.join` | BUILD 0, RUN 0 | §4.2 works |
 
-Two of these are **compiler defects**, not design constraints, and are worth
-fixing before a framework depends on them:
+Two compiler defects were found by these probes and have since been fixed
+(see *Defects fixed* below).  The table records the behaviour this design
+relies on today.
 
-1. **A call through an indexed `array[fn(...)]` element does not lower.**
-   `fns[0](x)` produces a statement that lowers to `{ 0 };` — the callee and
-   the argument list are dropped — and the generated C then fails to compile
-   (`expected ';' before '}' token`, GCC on the emitted line).  `check` accepts
-   it, so the failure surfaces only at `build` as a C error pointing into
-   generated code.  Binding to a local first (`let f = fns[0]; f(x)`) lowers
-   correctly and runs.  So this is a late failure with a confusing diagnostic,
-   not silent wrong code — the empty block never parses as C.
-2. **`array[T, N].len` emits `a.len` verbatim**, producing a C error
-   (`request for member 'len' in something not a structure or union`) instead
-   of a diagnostic.  The manual never documents `.len` on arrays, so either the
-   compiler should reject it with its own message or `len` should lower to `N`;
-   emitting invalid C is the outcome to avoid.  The working idioms are a
-   `const` length or `a.as_span().len`.
+## 7a. Defects fixed
+
+Both were found by the probes in §7 and fixed at their root.
+
+1. **A call through an indexed `array[fn(...)]` element did not lower.**
+   `fns[0](x)` lowered to an empty statement; the generated C then failed to
+   compile.  Four separate causes, each fixed:
+
+   - The parser treated `fns[0](…)` as a *type specialization* because the
+     speculative type-argument parse accepts an integer literal as a type
+     argument.  A bracket whose first token is an integer literal is now always
+     an index (`parser/expressions.mt`).
+   - `calls.mt` fell back to `expr_zero_init(void)` for a non-proc
+     index callee.  It now routes an `fn`-typed element through the same
+     callee-expression path a `let f = fns[i]` local takes.
+   - The analyzer returned `ty_error` for a call whose callee is not an
+     identifier.  It now types such a call from the callee's own
+     `fn` signature.
+   - The codegen helper-collection walk did not descend into a
+     `call_indirect` callee, so the bounds-check helper was called but never
+     emitted (`c_backend.mt`).
+
+   Pinned by `test/mt/indexed_fn_call_test.mt` (dispatch, arguments, return
+   value, and a loop over the table).
+
+2. **`array[T, N].len` emitted `a.len` verbatim**, producing a C error instead
+   of a diagnostic.  The analyzer now reports
+   `array has no member 'len': a fixed array's length is its compile-time N;
+   use \`as_span().len\`` at the member position
+   (`semantic/analyzer.mt`, `semantic/diagnostics.mt`).  A fixed array has no
+   members of its own, so this is the consistent rule rather than a special
+   case.  Pinned by `test/mt/diagnostics/array_len.mt`.
 
 ## 8. Sources
 

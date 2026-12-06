@@ -227,6 +227,12 @@ public function unknown_module_member_message(alias: str, member: str) -> str:
     return buf.as_str()
 
 
+## `array[T, N].len`.  The length of a fixed array is its compile-time `N`;
+## there is no `len` field to read, and the lowering has none to emit.
+public function array_has_no_len_message() -> str:
+    return "array has no member 'len': a fixed array's length is its compile-time N; use `as_span().len`"
+
+
 public function missing_method_message(type_name: str, iface_name: str, method: str) -> str:
     var buf = string.String.create()
     buf.append(type_name)
