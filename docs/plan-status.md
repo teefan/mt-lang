@@ -13,6 +13,8 @@ drop-hook and owned-teardown work is archived on `archive/post-0.18`.
 - `docs/refactoring.md` — structural protocol and current baseline.
 - `docs/language-audit.md` — historical 0.7.2 audit plus the 0.26.2 update.
 - `docs/lsp-enhancement-plan.md` — LSP scope and deliberate skips.
+- `docs/game-framework.md` — 2D game framework design research (Godot/Unity
+  comparison, measured language constraints, sequenced path).
 - `docs/plan-status.md` — this file; plan and roadmap status.
 
 ## Active work
@@ -20,6 +22,12 @@ drop-hook and owned-teardown work is archived on `archive/post-0.18`.
 - **Game-facing validation**: language semantics are frozen; the next work is a
   real playable 2D vertical slice and only the production gaps it exposes.
   There is no active compiler implementation plan.
+- **2D framework research — landed (`docs/game-framework.md`)**: the proposed
+  shape is an explicit fixed-tick/render loop, a `World` struct of typed
+  component tables (no scene graph), an explicit sorted draw list, and
+  fixed-array or generic-constraint dispatch instead of `dyn` storage.  It also
+  records two compiler defects found while probing: an indexed
+  `array[fn(...)]` call does not lower, and `array[T, N].len` emits invalid C.
 - **Vertical slice**: `examples/ecs_audio_assets_smoke.mt` cooks a pack,
   loads it, joins ECS component tables, and plays/stops a SoundBank voice under
   Xvfb. The next step is a game, not another library wrapper.

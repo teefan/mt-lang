@@ -1,0 +1,367 @@
+# 2D Game Framework — Design Research
+
+What a solo-indie 2D framework should look like on top of Milk Tea's `std/`,
+derived from what Godot 4 and Unity actually do and filtered through what the
+language can express today.  This is a design record, not a plan for engine
+parity; the goal is the smallest framework that makes a solo 2D game pleasant
+and keeps every cost visible in source.
+
+Sources are cited as `[godot]` / `[unity]` with the claim verified against the
+official documentation listed at the end.  Claims about Milk Tea behaviour were
+measured on the 0.26.2 release compiler; the probes live in *Measured
+constraints* below and every one of them was compiled and run.
+
+## 1. The two engines disagree, and both are right
+
+| Concern | Godot 4 | Unity | The disagreement |
+| --- | --- | --- | --- |
+| Composition | Node tree; a behaviour *is* a node subclass | GameObject + Component; a behaviour is a MonoBehaviour added to an object | Tree vs flat list |
+| Identity | Node instance | GameObject | Both heap-object identity |
+| Frame phases | `_process` (variable, per rendered frame) and `_physics_process` (fixed 60 Hz) | `Update` (variable) and `FixedUpdate` (fixed) | **They agree**; this is the industry answer |
+| Interpolation | Built in but **off by default**; `Engine.get_physics_interpolation_fraction()` plus 4.4+ `physics_interpolation` [godot] | Per-rigidbody `Rigidbody2D.interpolation`; `Time.fixedDeltaTime` / `Time.deltaTime` [unity] | Optional in both, different granularity |
+| Events | `Signal`: name-keyed, `Callable` targets, weak `ObjectID`, flags for deferred/one-shot/persist [godot] | C# `event`/`Action` + UnityEvent; no engine-level weak lifetime | Engine-level vs language-level |
+| Data storage | Node properties | Components | Neither is an ECS |
+| Determinism | Order within a priority bucket is tree order; `_process` is unordered w.r.t. physics in a stalling frame | **Explicitly not guaranteed**: "you can't rely on the order in which the same event function is invoked for different GameObjects" [unity] | Both leave gameplay order the developer's problem |
+
+The lesson is **not** "copy one of them".  It is that both converged on a fixed
+gameplay tick plus a variable render frame, and both leave ordering and
+structure to the developer.  A framework that is explicit about both is
+strictly better for a solo developer than either engine's implicit defaults.
+
+### What each engine gets right
+
+- **Godot**: the frame-phase split is documented and enforced by the loop
+  ("`_process` … runs after the physics step in single-threaded games" [godot]);
+  interpolation is a first-class concept with a documented fraction; signals
+  cannot dangle because the engine tracks `ObjectID` and purges on free.
+- **Unity**: the execution order is *documented as a diagram* and the docs
+  explicitly list what is **not** guaranteed.  That honesty is the single most
+  valuable thing to copy: write down the ordering contract and the
+  non-contract.
+- **Both**: a script's identity is an object on the heap, and lifetime is
+  manual or GC's.  Milk Tea has neither a GC nor hidden allocation, so the
+  framework must make lifetime explicit — which is a *feature* for a solo dev
+  debugging at 2 a.m.
+
+### What both get wrong for a solo indie
+
+- **Hierarchy is a trap.** A scene tree is great for level editing and terrible
+  for a 400-entity bullet spawner: every node is an allocation, a transform
+  chain walk, and an entry in the draw sort.  Godot's own answer is
+  `MultiMeshInstance2D` — i.e. leave the tree.
+- **The editor is the product.** Both engines' value is overwhelmingly the
+  editor.  A `std/` framework has no editor and should not pretend otherwise;
+  it should make the *code* path excellent and let assets be data files.
+- **Implicit order.** Unity documents that order is unspecified; Godot leaves
+  `_process` unsynchronized with physics.  A solo dev debugging a one-frame
+  flicker wants a defined order, not a documented non-guarantee.
+
+## 2. What Milk Tea already ships
+
+Measured from `std/` (0.26.2):
+
+| Piece | Module | Size | Role in a framework |
+| --- | --- | --- | --- |
+| Generational handles | `std.entity` | 83 L | Entity identity with stale-handle rejection |
+| Sparse component rows | `std.component_table` | 97 L | `ComponentTable[T]`: `set`/`get`/`has`/`remove`/`for_each`/`next_present` |
+| Joins | `std.ecs` | 48 L | `join` / `join3` over present rows |
+| Dense archetype | `std/archetype` | 73 L | `Archetype[T]` keyed by `Entity` |
+| Sparse set | `std/sparse_set` | 176 L | `SparseSet[T]` for id→value with iteration |
+| Input mapping | `std.input` | 211 L | `InputMap` actions → key/mouse/gamepad, plus `InputSnapshot` for deterministic tests |
+| Audio mixer | `std.audio` | 117 L | `Mixer` with 32 voices / 8 buses, priority stealing |
+| Timers | `std.timer` | 80 L | one-shot and repeating timers |
+| Tween | `std.tween` | 373 L | scalar/vec2/vec3/vec4 with easing |
+| Spatial index | `std.spatial` | 175 L | `SpatialGrid[T]` |
+| Observer | `std.signal` | — | fixed 16-slot `Signal[Payload]` |
+| Events | language | — | typed `event name[N](Payload)`, subscribe/emit, module-private `emit` |
+| Rendering | `std.raylib` | 1,621 L | generated binding: texture/camera/draw/input/window |
+| Immediate UI | `std.raygui` | 60 fns | panel/label/button/slider |
+| Assets | `std.asset_pack`, `std.raylib.packed_assets` | 650+310 L | cooked MTAP pack → texture/wave/font/shader/music |
+| Serialization | `std.serialize` | 92 L | `@[packed] @[serializable]` |
+| Math | `std.raymath`, `std.linear_algebra`, `std.color` | — | `Vector2/3/4`, `Matrix`, colors |
+| Hot reload | `std.hot_reload` | — | `Plugin` over `dynlib` |
+
+That is enough that a framework is **composition, not new subsystems**.  The
+gaps are all "glue": a frame loop contract, a draw list, a scene/screen model,
+and lifetime rules.
+
+The reference game (`projects/tetris`, 639 lines) already proves the shape
+works: `interface ScreenState`, three `implements` structs, and a `main` loop
+that calls `run_screen_frame[T implements ScreenState](screen: ref[T], …)`.
+That is the framework's spine, hand-written.
+
+## 3. The language decides the architecture
+
+These constraints are not preferences; they are what compiles.  Every claim
+below was measured (probes in §7).
+
+1. **`ref[T]` cannot be stored or returned** (manual §13.4).  So a component
+   table cannot hold `ref`; it holds values.  Fine — it already does.
+2. **`proc` captures by value, and writes to a capture are silently discarded**
+   (measured: a `proc` that does `counter += 1` leaves it 0).  So a `proc` is a
+   *read-only* closure.  Any mutable callback must be a plain `fn` plus an
+   explicit `ptr[State]` argument.
+3. **Stateful listeners take `(ptr[State], fn(ptr[State], …))`** — the event
+   system's documented 2-argument form.  This is the framework's callback
+   currency; verified end to end (`tick.subscribe(ptr_of(c), on_tick)`).
+4. **Interfaces require `implements` and the method's mutability must match.**
+   A `function update()` in an interface cannot be satisfied by an
+   `editable function update()`; the declaration must say `editable`.
+   Measured: wrong mutability → `Title.update does not match interface Screen`.
+5. **`dyn[I]` works as a local, parameter, return, and inside a *local* fixed
+   array** — but **fails as a struct field or module-level storage**
+   (`unknown type name '<module>_dyn'`, `mt_vtable_unknown`).  So a
+   heterogeneous screen/behaviour list is a **local array of `dyn[I]`**, never
+   a `Vec[dyn[I]]` field.  Verified working: `array[dyn[Screen], 2]`.
+6. **`fn(...)` inside `Vec` fails C codegen**, but a struct field and a fixed
+   `array[fn(...), N]` both work.  A system table is therefore a fixed array of
+   `fn` in a struct — verified.
+7. **Generic + interface constraint works**:
+   `frame[T implements Screen](s: ref[T], dt: float)` dispatches statically.
+   This is the zero-cost path and matches Tetris's `run_screen_frame`.
+8. **`SoA[T, N]` works as a local, fails as a struct field.**  Structure-of-
+   arrays cannot live in the world struct.
+9. **`array[T, N].len` does not compile** (`request for member 'len' in
+   something not a structure or union`).  Fixed-array length must be a
+   `const`, or `n = a.as_span().len`.  A framework must never hand a bare array
+   to code that wants a length.
+10. **`Vec.sort_by(comparator)` takes a `proc`,** which is read-only — fine for
+    a comparator, and verified sorting a `Vec[DrawItem]`.
+11. **No inheritance, no exceptions, no GC, no hidden allocation.**  Errors are
+    `Result[T, E]` + `?` / `else:`; cleanup is `defer` + explicit `release()`.
+
+Consequence: the framework's data model is **plain structs of values, static
+typed tables, and fixed-capacity arrays**, with polymorphic escape hatches
+restricted to locals.  That is a real constraint and it also removes a whole
+class of engine complexity.
+
+## 4. Recommended architecture
+
+### 4.1 One explicit frame, two phases
+
+Copy the phase split both engines agree on, and make the contract explicit
+(the thing Unity documents and Godot enforces):
+
+```
+while not window_should_close():
+    let frame_dt = clamp(get_frame_time(), 0.0, MAX_FRAME)
+    accumulator += frame_dt
+    ticks = 0
+    while accumulator >= FIXED_DT and ticks < MAX_TICKS:
+        step_game(FIXED_DT)        # deterministic; input latched, physics, gameplay
+        accumulator -= FIXED_DT
+        ticks += 1
+    if ticks == MAX_TICKS: accumulator = 0.0    # drop the spiral of death
+    let alpha = accumulator / FIXED_DT
+    render(alpha)                  # variable; interpolate draw transforms
+```
+
+Contract to write down (and test):
+
+- `step_game` sees **only latched input**; nothing reads the OS input inside it.
+- `render` sees **only immutable state plus `alpha`**.
+- Gameplay ordering is **the registration order of systems**, not tree order.
+- `MAX_FRAME` clamp and `MAX_TICKS` cap are mandatory, not tunables: they are
+  the difference between a hitch and a lockup.
+
+Measured: the accumulator loop ticks 12 times for 10 frames of 20 ms at
+60 Hz — i.e. it does what it says.
+
+### 4.2 World = a struct of typed tables, not a node tree
+
+```mt
+struct World:
+    entities: ent.EntityAllocator
+    positions: ct.ComponentTable[Pos]
+    velocities: ct.ComponentTable[Vel]
+    sprites: ct.ComponentTable[Sprite]
+```
+
+Systems are free functions over `ref[World]` or `fn` pointers in a fixed
+array; per-entity work goes through `ecs.join` / `join3`.  Measured working
+(spawn → join → mutate).
+
+Why not a tree: Milk Tea has no GC, so a node tree means manual lifetime for
+every node and a transform-chain walk per draw.  A typed table is one `Vec`
+per component, contiguous, and `join` is a linear pass.  A solo 2D game rarely
+has any genuinely hierarchical transforms — and where it does (a turret on a
+tank), a `parent: Entity` field plus an explicit `world_transform()` pass is
+both cheaper and easier to debug than an implicit chain.
+
+Where a tree *is* right: UI (`raygui` is already immediate-mode, so the tree
+is the call stack) and level authoring (that is data, §4.5).
+
+### 4.3 Draw list: explicit, sorted, one place
+
+Godot's 2D path is retained-mode with a CPU sort by `(CanvasLayer.layer,
+z_index, y_sort, tree order)`, and batching breaks whenever that order churns
+[godot `CanvasItem`].  Unity has `SortingLayer` + `order in layer` and warns
+that dynamic batching is order-sensitive.
+
+For a framework the explicit version is better:
+
+```mt
+struct DrawItem:
+    z: int          # layer + depth, precomputed
+    texture: rl.Texture
+    src: rl.Rectangle
+    dst: rl.Rectangle
+    tint: rl.Color
+    sort_y: float   # for y-sort ties
+```
+
+Collect during `render`, `sort_by` once, submit once.  Two consequences worth
+designing for from the start:
+
+- **Texture atlas first.** With one atlas the sort is by `z` only and the
+  backend can batch trivially.  `std.asset_pack` + `stb_rect_pack` are already
+  present, so an atlas is a build-step concern, not a runtime one.
+- **`z` is a sort key, not a depth buffer.** Both engines draw 2D back-to-front
+  with alpha blending; pretending otherwise produces the classic
+  transparent-sprite-overdraw bug.
+
+`Vec[DrawItem].sort_by(cmp)` measured working.
+
+### 4.4 Behaviours: two tiers, chosen by need
+
+| Need | Mechanism | Cost |
+| --- | --- | --- |
+| Fixed set of screens/modes with different data | generic `fn f[T implements Screen](s: ref[T])` | zero; static dispatch |
+| Heterogeneous list of behaviours | local `array[dyn[I], N]` + `adapt[I]` | one vtable indirection |
+| Data-driven entity behaviour | component + system over the table | zero; the table *is* the dispatch |
+| Observer on a game event | `event name[N](Payload)` + `(ptr[State], fn)` | fixed capacity, no allocation |
+
+The rule: reach for `dyn` only for a **local** list whose length is known and
+whose entries are constructed at one site (typical: the active screens).  It
+cannot be stored, so it cannot leak into the world struct — which is exactly
+the discipline you want.
+
+### 4.5 Assets and levels are data, not code
+
+`mtc assets` cooks a pack; `std.raylib.packed_assets` loads from it; the dev
+path loads from a directory (`enter_asset_directory`).  Levels should be the
+same: a serialized struct, not a scene graph.  `std.serialize` is POD-only,
+which is a feature — a level that is `@[packed] @[serializable]` cannot smuggle
+in behaviour.
+
+Where an authored format is genuinely needed later (tilemaps, dialogue), the
+existing `std.toml` / `std.json` + `std.parse` path is the natural one, and the
+loader is a normal function returning `Result`.
+
+### 4.6 Lifetime: `defer` is the whole story
+
+No GC, no hidden cleanup.  Every framework type should follow the existing
+`create()` / `release()` convention and every call site should `defer:
+x.release()`.  The linter already reports `owning-release-leak` and
+`owning-release-double`, so the discipline is machine-checked.
+
+The one place this bites is the **frame loop**: anything created per frame
+(e.g. a `Vec[DrawItem]`) must be created once and cleared, not re-created —
+otherwise a solo dev ships an allocation storm that a flame graph blames on
+the renderer.
+
+### 4.7 Determinism and replay
+
+`std.input.InputSnapshot` exists specifically for this: gameplay reads a
+snapshot, never the OS.  Combined with the fixed tick, that makes a
+recorded `InputSnapshot` sequence a replayable demo and a unit-testable game
+loop — the single highest-leverage property for a solo dev, and something
+neither engine gives you for free.
+
+## 5. What NOT to build
+
+Explicitly reject, with the reason:
+
+- **An editor.** The value is in the code path; an editor is a second product.
+  Ship data formats and a `mtc`-driven build step instead.
+- **A scene graph with implicit transforms.** Table + explicit
+  `parent: Entity` beats it here (§4.2).
+- **A general query planner.** `ecs.join`/`join3` cover the shapes; a planner
+  is speculative complexity (and `plan-status.md` already defers it).
+- **Automatic hot reload of game state.** `std.hot_reload` reloads a shared
+  library; state survives only if it is POD and explicitly handed over.
+  Anything else is a lie.
+- **An async-driven frame loop.** `Task[T]`/`await` is not a scheduler; the
+  manual is explicit.  Async is for IO (asset loads), never for gameplay
+  ordering.
+- **Its own audio device layer.** `std.audio.Mixer` + a backend is the
+  documented shape; miniaudio streaming is already blocked on toolchain
+  linkage and is not a framework task.
+- **ECS-with-dyn.** `dyn` cannot be stored (§3), so "polymorphic components"
+  is not expressible; use a variant payload or a component per behaviour.
+
+## 6. Sequenced path
+
+Each step is shippable and testable on its own; none needs a new subsystem.
+
+1. **`std/app.mt` — the loop.** `FrameClock` (accumulator + clamps +
+   `alpha`), `App` config (title, size, fixed hz, max frame), and a `run`
+   that takes `step: fn(ref[State], float)` and `draw: fn(ref[State], float)`.
+   Test: the accumulator probe from §7, plus a headless run with a frame cap.
+2. **`std/render/draw_list.mt` — the sort.** `DrawItem`, `DrawList` with
+   `clear`/`push`/`sort`/`submit`, layer constants.  Test: ordering + tint.
+3. **`std/world.mt` — the bundle.** Thin composition of
+   `EntityAllocator` + N `ComponentTable`s + a system array, with `spawn`/
+   `despawn`/`step`.  Test: the Tetris rules re-expressed as systems.
+4. **Screens.** Promote `ScreenState` from `projects/tetris` into
+   `std/screen.mt` as the documented pattern (generic constraint + local
+   `dyn` array for the stack).
+5. **Only then, a game.** The first real game is the acceptance test; anything
+   the game does not need is not added.
+
+## 7. Measured constraints (probes)
+
+All compiled and run with `~/.local/bin/mtc` 0.26.2 on Linux x86-64.
+`CHECK`/`BUILD`/`RUN` are exit codes.
+
+| Probe | Result | Meaning |
+| --- | --- | --- |
+| `array[fn(...), N]` field, call through a **local binding** | BUILD 0, RUN 0 | system tables work |
+| `array[fn(...), N]` **indexed call** `fns[0](x)` | **BUILD 1** | call is emitted as `{ 0 };` — dropped |
+| `Vec[fn(...)]` | BUILD 1 | use a fixed array (§3.6) |
+| `array[dyn[I], N]` local, `adapt` + dispatch | BUILD 0, RUN 0 | heterogeneous list works |
+| `dyn[I]` struct field | BUILD 1 | cannot store `dyn` |
+| `struct S implements I` with mismatched mutability | CHECK 1 | interface mutability must match |
+| `fn f[T implements I](s: ref[T])` | BUILD 0, RUN 0 | static dispatch works |
+| `array[T, N].len` | **BUILD 1** | use `const` or `.as_span().len` |
+| `a.as_span().len` | BUILD 0, RUN 0 | the working length idiom |
+| accumulator fixed-step loop | RUN 0 (12 ticks / 10×20 ms) | §4.1 contract holds |
+| `tick.subscribe(ptr_of(c), on_tick)` stateful event | BUILD 0, RUN 0 | event currency works |
+| `proc` writing a capture | RUN 10 (counter stayed 0) | `proc` is read-only (§3.2) |
+| `Vec[DrawItem].sort_by(cmp)` | BUILD 0, RUN 0 | draw-list sort works |
+| `World` struct of `EntityAllocator` + 3 tables + `ecs.join` | BUILD 0, RUN 0 | §4.2 works |
+
+Two of these are **compiler defects**, not design constraints, and are worth
+fixing before a framework depends on them:
+
+1. **A call through an indexed `array[fn(...)]` element does not lower.**
+   `fns[0](x)` produces a statement that lowers to `{ 0 };` — the callee and
+   the argument list are dropped — and the generated C then fails to compile
+   (`expected ';' before '}' token`, GCC on the emitted line).  `check` accepts
+   it, so the failure surfaces only at `build` as a C error pointing into
+   generated code.  Binding to a local first (`let f = fns[0]; f(x)`) lowers
+   correctly and runs.  So this is a late failure with a confusing diagnostic,
+   not silent wrong code — the empty block never parses as C.
+2. **`array[T, N].len` emits `a.len` verbatim**, producing a C error
+   (`request for member 'len' in something not a structure or union`) instead
+   of a diagnostic.  The manual never documents `.len` on arrays, so either the
+   compiler should reject it with its own message or `len` should lower to `N`;
+   emitting invalid C is the outcome to avoid.  The working idioms are a
+   `const` length or `a.as_span().len`.
+
+## 8. Sources
+
+- Godot: `tutorials/scripting/idle_and_physics_processing` (phase split and
+  `_process`/`_physics_process` ordering), `tutorials/physics/interpolation/
+  physics_interpolation_introduction` (ticks vs frames, interpolation fraction,
+  off-by-default), `classes/class_canvasitem` (draw order, `z_index`,
+  `y_sort_enabled`, `top_level`, `queue_redraw`, `modulate`), `scene/main/node`
+  and `scene/main/scene_tree` (lifecycle, process modes) as described by the
+  class reference.
+- Unity: `manual/scripting/managing-update-order/execution-order` (lifecycle
+  diagram, physics simulation mode, and the explicit non-guarantee of
+  per-GameObject ordering), `manual/scripting/managing-time-and-frame-rate`
+  (`Update`/`FixedUpdate`, `Time`), `Manual/TimeFrameManagement` redirect
+  target for the time/frame-rate topics.
+- Milk Tea: `docs/language-manual.md` (§4.1, §6.2, §6.3, §11, §13.4, §13.6,
+  §13.8), `docs/plan-status.md` (game-facing validation is the active line).
