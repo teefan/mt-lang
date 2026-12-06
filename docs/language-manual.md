@@ -306,6 +306,7 @@ struct Vec2:
 struct Counter:
     value: int
 
+extending Counter:
     function read() -> int:
         return this.value
 
