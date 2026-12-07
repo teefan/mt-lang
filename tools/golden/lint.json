@@ -2072,7 +2072,7 @@
         "output": "<ROOT>/projects/mtc/src/mtc/wasm_shell.mt:13: line-too-long: line exceeds max length of 120 columns (1045)\n<ROOT>/projects/mtc/src/mtc/wasm_shell.mt:15: line-too-long: line exceeds max length of 120 columns (128)\n<ROOT>/projects/mtc/src/mtc/wasm_shell.mt:19: line-too-long: line exceeds max length of 120 columns (1018)\nFound 3 warnings in 1 file.\n"
       },
       "std/app.mt": {
-        "digest": "3a5b20910740de56a66910a655a297618d911ff61dd930d6ed66017c88c900ee",
+        "digest": "3bbaac622d35ae5ca1e2e881a2595db2f4e08d8a02c0ef2fbc7954c1b17b4a6b",
         "output": "clean <ROOT>/std/app.mt\n"
       },
       "std/archetype.mt": {

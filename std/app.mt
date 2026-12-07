@@ -120,13 +120,3 @@ extending FrameClock:
         ##
         ##   let x = prev_x + (cur_x - prev_x) * clock.alpha()
         return float<-(this.accumulator / this.fixed_dt)
-
-## Clamp a frame delta the way `begin_frame` does, for a caller that keeps its
-## own loop (a menu, a benchmark, a headless pump) and still wants the guard.
-## Negative input becomes zero; excess is capped at `MAX_FRAME_DT`.
-public function clamp_frame_dt(frame_dt: double) -> double:
-    if frame_dt < 0.0:
-        return 0.0
-    if frame_dt > MAX_FRAME_DT:
-        return MAX_FRAME_DT
-    return frame_dt

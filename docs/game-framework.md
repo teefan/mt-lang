@@ -389,7 +389,7 @@ lift, not a redesign: the API is the one the games had already written, which is
 what the game-first order was for.
 
 `std/app.mt` — **`FrameClock`** (`create`/`begin_frame`/`next_tick`/`alpha`),
-plus `MAX_FRAME_DT`, `MAX_TICKS_PER_FRAME` and `clamp_frame_dt`.
+plus `MAX_FRAME_DT` and `MAX_TICKS_PER_FRAME`.  There is deliberately no standalone clamp helper: `begin_frame` is the only place the guard is needed, and a second entry point would be an unused second API (the stopping rule applies inside a module too).
 
 `std/render/draw_list.mt` — **`DrawList`** (`create`/`clear`/`push`/`sort`/
 `next`/`current`/`len`/`is_ordered`), `DrawItem`, `key(layer, y)` and
