@@ -202,25 +202,30 @@ For a framework the explicit version is better:
 
 ```mt
 struct DrawItem:
-    z: int          # layer + depth, precomputed
+    sort_key: long   # packed (layer, depth, y) -- one comparable value
     texture: rl.Texture
     src: rl.Rectangle
     dst: rl.Rectangle
     tint: rl.Color
-    sort_y: float   # for y-sort ties
 ```
 
-Collect during `render`, `sort_by` once, submit once.  Two consequences worth
+Collect during `render`, `sort_by` once, submit once.  Three consequences worth
 designing for from the start:
 
-- **Texture atlas first.** With one atlas the sort is by `z` only and the
+- **The sort key must be total.**  `Vec.sort_by` is a Shell sort and is *not
+  stable* (§7b B): equal keys can come back in any order, so a `z`-only
+  comparator reorders overlapping sprites between frames.  Pack
+  `(layer, depth, y)` into one `long` and compare that single value, so the
+  ordering is fully determined without relying on sort stability.
+- **Texture atlas first.** With one atlas the sort is by key only and the
   backend can batch trivially.  `std.asset_pack` + `stb_rect_pack` are already
   present, so an atlas is a build-step concern, not a runtime one.
 - **`z` is a sort key, not a depth buffer.** Both engines draw 2D back-to-front
   with alpha blending; pretending otherwise produces the classic
   transparent-sprite-overdraw bug.
 
-`Vec[DrawItem].sort_by(cmp)` measured working.
+`Vec[DrawItem].sort_by(cmp)` measured working; the total-key comparator above is
+what the measured instability requires.
 
 ### 4.4 Behaviours: two tiers, chosen by need
 
@@ -292,22 +297,79 @@ Explicitly reject, with the reason:
 
 ## 6. Sequenced path
 
-Each step is shippable and testable on its own; none needs a new subsystem.
+**Game first, framework second.**  The order matters: a `run(step, draw)`
+signature or a `DrawList` API designed before a game exists is a guess, and this
+project has already paid for guesses (the `z`-only sort in §4.3 that the
+instability invalidates).  Write one small complete game against the primitives
+that already exist, then extract only what the game actually reached for.
 
-1. **`std/app.mt` — the loop.** `FrameClock` (accumulator + clamps +
-   `alpha`), `App` config (title, size, fixed hz, max frame), and a `run`
-   that takes `step: fn(ref[State], float)` and `draw: fn(ref[State], float)`.
-   Test: the accumulator probe from §7, plus a headless run with a frame cap.
-2. **`std/render/draw_list.mt` — the sort.** `DrawItem`, `DrawList` with
-   `clear`/`push`/`sort`/`submit`, layer constants.  Test: ordering + tint.
-3. **`std/world.mt` — the bundle.** Thin composition of
-   `EntityAllocator` + N `ComponentTable`s + a system array, with `spawn`/
-   `despawn`/`step`.  Test: the Tetris rules re-expressed as systems.
-4. **Screens.** Promote `ScreenState` from `projects/tetris` into
-   `std/screen.mt` as the documented pattern (generic constraint + local
-   `dyn` array for the stack).
-5. **Only then, a game.** The first real game is the acceptance test; anything
-   the game does not need is not added.
+The primitives are enough to start today: `entity`, `component_table`, `ecs`,
+`input`, `audio`, `timer`, `spawn`/`despawn` by hand, and `rl.*` directly.
+
+1. **A playable 2D game, no new `std` modules.**  Fixed timestep written inline
+   in `main`, a `World` struct of tables, `rl.draw_texture_pro` called straight
+   from the render pass, screens via the `ScreenState` pattern already proven in
+   `projects/tetris`.  Acceptance: it builds, runs headless for N frames in CI,
+   and is actually playable for a minute.  Everything the game needed but had to
+   hand-roll is the framework's specification.
+2. **Extract `std/render/draw_list.mt`.**  `DrawItem` with a packed `sort_key`
+   (§4.3), `DrawList` (`clear`/`push`/`sort`/`submit`).  Only if the game has
+   more than one draw site — if it draws in one place, a list is premature.
+3. **Extract `std/app.mt`.**  `FrameClock` and the `run(step, draw)` shell, with
+   the signature the game already wrote twice.  If the game wrote it once, stop
+   here — one use is not a pattern.
+4. **Extract `std/world.mt`.**  The spawn/despawn/step bundle the game kept
+   repeating.  `ComponentTable.reserve` is already there for the pass boundary.
+5. **`std/screen.mt`.**  Promote `ScreenState` only when a second game or the
+   existing Tetris can share it without contortion.
+
+Stopping rule: a step that the game did not actually need is not taken.  A
+framework with three modules a game uses beats six it does not.
+
+Each extracted module is testable on its own; none needs a new subsystem.
+
+### 6a. Step 1 delivered — `projects/bounce`
+
+`projects/bounce` is that game: a complete brick-breaker written with **no
+framework modules**, and the `bounce_smoke` gate builds it and runs it headless
+twice (120 frames to prove it starts and draws, 1800 frames to prove the
+simulation advances — it fails if no brick was reached).
+
+What it had to hand-roll, which is now the specification for extraction:
+
+- **The frame clock** — an accumulator + `MAX_TICKS` clamp + "drop the backlog"
+  rule, about 20 lines, written once in `main`.
+- **Draw calls** — bricks, paddle, ball and HUD are drawn from three separate
+  loops with no shared sort.  Nothing in the game needed a sorted list, because
+  the draw order is fixed by layer (`bricks`, then ball, then paddle, then HUD).
+  **Consequence: step 2 (`DrawList`) is not yet justified** — one draw site with
+  static layering is not a pattern.  It becomes justified when sprites
+  interleave by depth (a y-sorted scene), which this game does not have.
+- **Spawn/despawn** — `spawn_box` is a four-line helper over
+  `EntityAllocator.spawn` + two `ComponentTable.set` calls.  `despawn` was never
+  needed: a destroyed brick is just `bricks.remove`, and the entity stays
+  allocated.  **Consequence: step 4 (`World`) is a thin bundle, not a subsystem**
+  — and it should probably own the reserve-the-working-set call, since that is
+  the one thing every pass must remember.
+- **Screens** — this game has none (single mode).  **Consequence: step 5
+  (`ScreenState`) stays unvalidated** until a second screen exists.
+
+Two language details the game had to work around, worth recording because a
+framework would hit them too:
+
+- `str` has no `as_cstr()` method (`as_cstr` belongs to `str_buffer[N]`, manual
+  §8).  The conversion at a C boundary is the parameter's `str as cstr`
+  declaration: `draw_text(hud)` works, `hud.as_cstr()` is accepted by `check`
+  and then fails at `build` with `implicit declaration of function
+  '<module>_mt_as_cstr'`.  That is a late failure worth a diagnostic, not a
+  framework concern — recorded here so it is not rediscovered.
+- `and` does not continue across a line break, so a long collision condition
+  must be split into named `let` bindings.
+
+Bug this game had, found by the smoke: `reset_ball` initially wrote to entity
+index 0, which is the *player* — the ball was never spawned as its own entity,
+so the two aliased and nothing moved.  The 1800-frame assertion caught it; a
+"does it start" smoke alone would not have.
 
 ## 7. Measured constraints (probes)
 
@@ -433,11 +495,10 @@ Two consequences:
 - A "tie-break on `sort_y`" only works if the comparator *compares* `sort_y` —
   the sort will not do it implicitly.
 
-Fix in the design: make the comparator total and explicit —
-`z`, then `sort_y`, then insertion index (store one in `DrawItem`) — and state
-that stability is not assumed.  A precomputed `sort_key: int` packed from
-`(layer, depth, y)` is cheaper than a three-way branch in the comparator and is
-what a batching renderer wants anyway.
+Fix in the design (**applied** — §4.3 now carries it): make the sort key total —
+pack `(layer, depth, y)` into one `long` and compare that single value — and
+state that stability is not assumed.  A packed key is also cheaper than a
+three-way branch in the comparator and is what a batching renderer wants anyway.
 
 ### C. `InputSnapshot` had no analog axes or pointer position — **fixed**
 

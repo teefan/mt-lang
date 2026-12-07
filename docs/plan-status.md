@@ -26,6 +26,26 @@ drop-hook and owned-teardown work is archived on `archive/post-0.18`.
   shape is an explicit fixed-tick/render loop, a `World` struct of typed
   component tables (no scene graph), an explicit sorted draw list, and
   fixed-array or generic-constraint dispatch instead of `dyn` storage.
+- **2D framework review — findings fixed**: reviewing that design against
+  shipped `std/` found two real defects, both fixed.  `ComponentTable.get()`
+  returned a pointer that a growing `set()` frees (use-after-free, reproduced
+  under valgrind); the rule is now documented in the module and
+  `ComponentTable.reserve(capacity)` was added so a pass can size up front.
+  `InputSnapshot` carried no analog state, so the design's replay claim was
+  unreachable; it now has `pointer: vec2` and `axes`.  The review also found
+  `Vec.sort_by` unstable, which invalidated the `z`-only draw sort — §4.3 now
+  specifies a packed total `sort_key`.
+- **2D framework sequencing — game first**: `docs/game-framework.md` §6 orders
+  the work as one playable game against existing primitives, then extraction of
+  only what that game needed (`draw_list`, `app`, `world`, `screen`).  No
+  framework module is written speculatively.
+- **2D game — `projects/bounce` landed**: a complete brick-breaker written with
+  no framework modules, gated by `bounce_smoke` (120 frames to prove it starts
+  and draws, 1800 to prove the simulation advances).  It is the acceptance test
+  for the primitives and the specification for what to extract.  Its findings
+  are in `docs/game-framework.md` §6a: the `DrawList` step is **not yet
+  justified** (static layering, one draw site), `World` is a thin bundle, and
+  `ScreenState` stays unvalidated until a second screen exists.
 - **Compiler defects fixed (session 273)**: probing the language for that
   design exposed two defects, both now fixed and pinned.  A call through an
   indexed `array[fn(...)]` element did not lower (four causes: the parser read
