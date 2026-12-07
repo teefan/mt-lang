@@ -1,6 +1,6 @@
 # Planning Status
 
-Current project line: **0.26.3** (`main`, tag `v0.26.3`).  The affine,
+Current project line: **0.26.4** (`main`, tag `v0.26.4`).  The affine,
 drop-hook and owned-teardown work is archived on `archive/post-0.18`.
 
 ## Authoritative documents
@@ -8,10 +8,10 @@ drop-hook and owned-teardown work is archived on `archive/post-0.18`.
 - `docs/language-manual.md` and `README.md` — current language surface.
 - `docs/language-design.md` — design direction and non-goals.
 - `docs/self-host-plan.md` — compiler status, gates and session ledger; its
-  “Status at a glance” table is historical, and the 0.26.3 status section is
+  “Status at a glance” table is historical, and the 0.26.4 status section is
   current.
 - `docs/refactoring.md` — structural protocol and current baseline.
-- `docs/language-audit.md` — historical 0.7.2 audit plus the 0.26.3 update.
+- `docs/language-audit.md` — historical 0.7.2 audit plus the 0.26.4 update.
 - `docs/lsp-enhancement-plan.md` — LSP scope and deliberate skips.
 - `docs/game-framework.md` — 2D game framework design research (Godot/Unity
   comparison, measured language constraints, sequenced path).
@@ -19,6 +19,14 @@ drop-hook and owned-teardown work is archived on `archive/post-0.18`.
 
 ## Active work
 
+- **Release 0.26.4 (session 274)**: a patch release for two user-visible
+  defects.  `str` now rejects unknown members (`s.as_cstr()` used to pass
+  `check` and fail at `build` with an implicit C declaration), and
+  `workspace/diagnostic` no longer aborts the LSP server on any file that fails
+  to parse (it double-freed the region-owned parse-diagnostics buffer, which
+  crashed VS Code's server five times and then stopped restarting).  Also
+  recorded: `projects/arena` (the second game, which justifies the sorted draw
+  list) and the `arena_smoke` gate.
 - **Game-facing validation**: language semantics are frozen; the next work is a
   real playable 2D vertical slice and only the production gaps it exposes.
   There is no active compiler implementation plan.
