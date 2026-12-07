@@ -3,6 +3,21 @@
 ## Rows are dense by entity index; holes keep a default value and a false
 ## presence flag.  The table does not validate generations itself; pair it
 ## with EntityAllocator.is_alive.
+##
+## Pointer lifetime: `get` returns a pointer into the table's backing `Vec`,
+## so it is valid only until the next `set` or `remove` on this table.  A `set`
+## can grow the backing storage, which frees the old block — reading a pointer
+## held across that call is a use-after-free (reproduced under valgrind).  Copy
+## the value out, or call `get` again after mutating.  This is the shape to
+## watch for:
+##
+##     let p = table.get(e.index) else: return
+##     table.set(other.index, value)   # may grow; p is now dangling
+##     unsafe: read(p)                 # use-after-free
+##
+## `for_each` and `ecs.join` are safe because their pointers live only for the
+## callback.  Reserve capacity up front with `reserve` to make growth (and so
+## the hazard) unlikely during a pass.
 
 import std.vec as vec
 
@@ -90,6 +105,14 @@ extending ComponentTable[T]:
                 return Option[ptr_uint].some(value = i)
             i += 1
         return Option[ptr_uint].none
+
+
+    ## Reserve room for `capacity` rows so a pass that spawns into this table
+    ## does not grow the backing storage mid-iteration.  Holes are marked
+    ## absent, so a reserved row still reads as not present.
+    public editable function reserve(capacity: ptr_uint) -> void:
+        this.values.reserve(capacity)
+        this.present.reserve(capacity)
 
 
     public editable function release() -> void:

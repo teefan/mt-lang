@@ -36,14 +36,22 @@ public const KEY_CAPACITY: ptr_uint = 512
 public const MOUSE_CAPACITY: ptr_uint = 8
 public const GAMEPAD_CAPACITY: ptr_uint = 4
 public const GAMEPAD_BUTTON_CAPACITY: ptr_uint = 32
+public const GAMEPAD_AXIS_CAPACITY: ptr_uint = 8
 
 
 ## Fixed-capacity input state for tests, replays, and deterministic game loops.
 ## Backends fill this snapshot; gameplay code never needs platform callbacks.
+##
+## Digital state (`keys`, `mouse_buttons`, `gamepads`) and analog state
+## (`pointer`, `axes`) are separate: a 2D game needs a pointer position and at
+## least one stick/throttle axis, and neither is expressible as a bool.  A
+## replay is only complete if it carries both halves.
 public struct InputSnapshot:
     keys: array[bool, 512]
     mouse_buttons: array[bool, 8]
     gamepads: array[array[bool, 32], 4]
+    pointer: vec2
+    axes: array[array[float, 8], 4]
 
 
 public struct InputMap:
@@ -55,6 +63,32 @@ public struct InputMap:
 extending InputSnapshot:
     public static function create() -> InputSnapshot:
         return zero[InputSnapshot]
+
+
+    public editable function set_pointer(x: float, y: float) -> void:
+        this.pointer = vec2(x = x, y = y)
+
+
+    public function pointer_position() -> vec2:
+        return this.pointer
+
+
+    public editable function set_axis(device: int, axis: int, value: float) -> void:
+        if (
+            device < 0 or ptr_uint<-device >= GAMEPAD_CAPACITY
+            or axis < 0 or ptr_uint<-axis >= GAMEPAD_AXIS_CAPACITY
+        ):
+            return
+        this.axes[device][axis] = value
+
+
+    public function axis_value(device: int, axis: int) -> float:
+        if (
+            device < 0 or ptr_uint<-device >= GAMEPAD_CAPACITY
+            or axis < 0 or ptr_uint<-axis >= GAMEPAD_AXIS_CAPACITY
+        ):
+            return 0.0
+        return this.axes[device][axis]
 
 
     public editable function set_key(code: int, down: bool) -> void:

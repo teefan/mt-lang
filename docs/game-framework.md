@@ -368,6 +368,119 @@ Both were found by the probes in §7 and fixed at their root.
    members of its own, so this is the consistent rule rather than a special
    case.  Pinned by `test/mt/diagnostics/array_len.mt`.
 
+## 7b. Review findings (design vs. what `std/` actually does)
+
+The design above was written from the language.  Reviewing it against the
+shipped `std/` code found four places where the design assumed behaviour the
+code does not provide.  Two are design-document errors, and two were real
+defects in `std/` — both now fixed.
+
+### A. `ComponentTable.get()` returns a pointer that `set()` invalidates — **fixed**
+
+This is the important one.  `get` returns `ptr[T]` into `values`, a `Vec[T]`;
+`set` pushes, and `Vec.push` grows through `heap.resize`, i.e. `realloc`.  Any
+pointer obtained before a growth is freed.
+
+```mt
+let p = t.get(0) else: return 1     # pointer into the Vec
+t.set(500, value)                   # grows the Vec -> p is dangling
+unsafe: read(p).x                   # use-after-free
+```
+
+Measured with valgrind (`Invalid read of size 4 … block free'd` in
+`Vec_reserve` ← `ComponentTable_set`) and observable without a tool: the
+re-read value is stale (rc 7 in the probe).
+
+Why it matters for the framework: §4.2 recommends a `World` of component
+tables, and the natural system shape is "read a component, spawn/reparent in
+the same pass".  That pattern is exactly the one that dangles.  `ecs.join`
+itself is safe — its pointers live only for the callback — so the hazard is
+specifically *holding* a pointer across a `set`.
+
+The design must say one of:
+
+- **Document the rule** (cheapest): a `get` pointer is valid only until the
+  next `set`/`remove` on that table.  Copy the value out, or re-`get` after a
+  mutation.  This is the C-style contract the language already assumes
+  elsewhere.
+- **Make the contract checkable**: add `ComponentTable.reserve(n)` and have the
+  framework reserve up front for the entity cap.  That removes the *common*
+  case (spawn during iteration) without changing types.
+- **Change the return type** to a value copy (`Option[T]`) — correct but costly
+  for large components, and it would rewrite every `for_each`/`join` body.
+
+Recommendation, and what shipped: the rule is documented in
+`std/component_table.mt`'s own doc comment — that is what a user reads at the
+call site — and `ComponentTable.reserve(capacity)` was added so a pass can size
+the table up front and make growth (and so the hazard) unlikely.  `ptr[T]` was
+kept: a per-frame pass is short, and copying every component per frame is a
+real cost.  Pinned by `test/mt/component_table_test.mt`, which fails without
+the reserve.
+
+### B. `Vec.sort_by` is unstable, so `z`-only draw sorting cannot preserve order
+
+§4.3 proposes sorting `DrawItem` by `z` and notes `sort_y` "for y-sort ties".
+`sort_by` is a Shell sort (`std/vec.mt:405`) and is **not stable**.  Measured:
+five items with `z = 1, 1, 0, 1, 1` come back with the equal-`z` items out of
+insertion order (first inversion at output position 2).  A list whose keys are
+*all* equal happens to keep its order, which makes the defect easy to miss —
+it needs an interleaved lower key to surface.
+
+Two consequences:
+
+- Equal-`z` sprites may reorder between frames whenever the collection order
+  varies, which shows up as flicker or z-fighting on overlapping sprites.
+- A "tie-break on `sort_y`" only works if the comparator *compares* `sort_y` —
+  the sort will not do it implicitly.
+
+Fix in the design: make the comparator total and explicit —
+`z`, then `sort_y`, then insertion index (store one in `DrawItem`) — and state
+that stability is not assumed.  A precomputed `sort_key: int` packed from
+`(layer, depth, y)` is cheaper than a three-way branch in the comparator and is
+what a batching renderer wants anyway.
+
+### C. `InputSnapshot` had no analog axes or pointer position — **fixed**
+
+§4.7 leans on `InputSnapshot` for deterministic replay.  The shipped struct was
+`keys: array[bool, 512]`, `mouse_buttons: array[bool, 8]`,
+`gamepads: array[array[bool, 32], 4]` — all digital.  A 2D game needs, at
+minimum, a pointer position and a stick/throttle axis; neither was
+representable, so **replay was not actually achievable** with the type as it
+stood.
+
+Fixed in `std/input.mt`: `InputSnapshot` now also carries `pointer: vec2` and
+`axes: array[array[float, 8], 4]`, with `set_pointer`/`pointer_position` and
+`set_axis`/`axis_value` (out-of-range device or axis is a no-op, matching the
+digital setters).  `GAMEPAD_AXIS_CAPACITY` names the axis count.  Pinned by
+`test/mt/input_state_test.mt`.
+
+§4.7's claim now holds; before this change it did not.
+
+### D. What the review confirmed as sound
+
+Worth stating, so the correct parts are not re-litigated:
+
+- **The frame contract (§4.1).** The accumulator + `MAX_TICKS` clamp + `alpha`
+  behaves as specified: a 250 ms hitch runs exactly `MAX_TICKS` steps and
+  discards the backlog; a normal frame keeps `alpha` in `[0, 1)`.  Verified by
+  probe.
+- **Fixed capacity is observable.** `event hit[2]` rejects a third subscriber
+  with `EventError.full`, and emits reach exactly the live listeners.
+- **`DrawItem` compiles** as a plain struct with an `rl.Texture` and
+  `rl.Rectangle`s, so the draw list needs no new type machinery.
+- **The composite `World`** (allocator + typed tables + `ecs.join`) builds and
+  runs, as does static dispatch through `fn f[T implements Screen]`.
+- **The two compiler defects** the design leans on were fixed in 0.26.3 and are
+  pinned by `test/mt`.
+
+### E. Scope note
+
+Nothing in §6 is implemented: there is no `std/app.mt`, `std/world.mt`,
+`std/screen.mt` or `std/render/`.  This document is a design, and the review
+above is a design review.  The shipped-code changes it produced are the
+`ComponentTable` contract and `reserve` (A) and the `InputSnapshot` analog
+fields (C); (B) is a design amendment to make before the draw list is written.
+
 ## 8. Sources
 
 - Godot: `tutorials/scripting/idle_and_physics_processing` (phase split and

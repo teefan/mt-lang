@@ -62,3 +62,37 @@ function test_component_table_iterates_only_present_rows() -> void:
         return
     expect_eq(second, 4)
     expect(table.next_present(5).is_none())
+
+
+## `reserve` exists so a pass can spawn into a table without invalidating the
+## pointers it already holds: `get` points into the backing `Vec`, and a `set`
+## that grows the storage would free the block under it (a use-after-free,
+## reproducible under valgrind before `reserve`).
+@[test]
+function test_reserve_keeps_held_pointers_valid() -> void:
+    var table = component_table.ComponentTable[Position].create()
+    defer: table.release()
+    table.reserve(600)
+    table.set(0, Position(x = 1, y = 0))
+    let held = table.get(0) else:
+        expect(false, "row present")
+        return
+    # Would grow the backing storage without the reserve.
+    table.set(500, Position(x = 3, y = 0))
+    expect_eq(unsafe: read(held).x, 1)
+    let again = table.get(0) else:
+        expect(false, "row still present")
+        return
+    expect_eq(unsafe: read(again).x, 1)
+
+
+@[test]
+function test_reserve_does_not_mark_rows_present() -> void:
+    var table = component_table.ComponentTable[int].create()
+    defer: table.release()
+    table.reserve(16)
+    expect(not table.has(0))
+    expect_eq(table.count(), 0)
+    table.set(0, 7)
+    expect(table.has(0))
+    expect_eq(table.count(), 1)
