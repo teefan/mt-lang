@@ -5799,9 +5799,22 @@
         "diags": []
       },
       "std/render/draw_list.mt": {
-        "digest": "96adca62f30aca53ed1fe1f5ebc638c5a631e9707698864313bafe1db49f76a1",
+        "digest": "bcac5e8242eed8146cbed9fa6e1b4635409dac1b9ab4a1ef8a6c23af67ff903f",
         "rc": 0,
-        "diags": []
+        "diags": [
+          [
+            "line-too-long",
+            "line exceeds max length of 120 columns (122); wrap the expression",
+            100,
+            121
+          ],
+          [
+            "line-too-long",
+            "line exceeds max length of 120 columns (135); wrap the expression",
+            104,
+            121
+          ]
+        ]
       },
       "std/result.mt": {
         "digest": "d6a83d902f5e51c439211e44056c923c135022ec9598a0f8c4cc0eec7ec77d8b",

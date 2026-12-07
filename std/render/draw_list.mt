@@ -33,16 +33,27 @@ const POSITION_SCALE: float = 16.0
 ## A single thing to draw.
 ##
 ## `sort_key` is produced by `DrawList.key`; do not construct it by hand.  The
-## payload is intentionally generic (position, size, tint) rather than a
-## texture handle, because a list that can only draw sprites cannot draw a
-## shadow, a health bar, or debug geometry — and those all need to interleave
-## with the sprites to look right.
+## payload is a position, a size and a tint, plus an optional texture: a list
+## that can only draw sprites cannot draw a shadow, a health bar, or debug
+## geometry — and those all need to interleave with the sprites to look right.
 public struct DrawItem:
     sort_key: long
     x: float
     y: float
     size: float
     tint: rl.Color
+    texture: rl.Texture
+
+## Zero-width means "draw a filled primitive of `size`" (what `arena` does
+## for its circles).  A real texture means "draw it scaled to `size`" (what
+## `collect` does for its sprites).  One field covers both without a variant
+## type; `has_texture` holds the convention so it is not repeated at every
+## call site.
+## True when the item carries a texture to draw instead of a filled primitive.
+## A texture with no width cannot be drawn, so treating it as absent also
+## prevents a degenerate quad.
+public function has_texture(item: DrawItem) -> bool:
+    return item.texture.width > 0
 
 ## Half-extent for a quad, radius for a circle.  The submitter decides.
 public struct DrawList:
@@ -85,7 +96,12 @@ extending DrawList:
         this.cursor = 0
 
     public editable function push(sort_key: long, x: float, y: float, size: float, tint: rl.Color) -> void:
-        this.items.push(DrawItem(sort_key = sort_key, x = x, y = y, size = size, tint = tint))
+        ## Push an untextured item (a filled primitive of `size`).
+        this.items.push(DrawItem(sort_key = sort_key, x = x, y = y, size = size, tint = tint, texture = zero[rl.Texture]))
+
+    public editable function push_sprite(sort_key: long, x: float, y: float, size: float, tint: rl.Color, texture: rl.Texture) -> void:
+        ## Push a textured sprite, scaled to `size` (half-extent) and tinted.
+        this.items.push(DrawItem(sort_key = sort_key, x = x, y = y, size = size, tint = tint, texture = texture))
 
     public editable function len() -> ptr_uint:
         return this.items.len()

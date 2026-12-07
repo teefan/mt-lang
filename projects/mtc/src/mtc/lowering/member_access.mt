@@ -23,6 +23,30 @@ import mtc.lowering.monomorphized as monomorphized
 import mtc.lowering.type_helpers as type_helpers
 
 
+## The C symbol for an imported *callable* used as a value rather than called:
+## `map.check_digital(id, rl.is_key_down, ...)` or `let f = rl.is_key_down`.
+##
+## The call path resolves foreign/external callees itself (see the `expr_call`
+## block), but a value reference has no call to hang the lookup on.  Without
+## this it kept the Milk Tea name and the generated C said `rl.is_key_down`
+## instead of `IsKeyDown` — accepted by `check`, rejected by the C compiler.
+function imported_callable_c_name(
+    ctx: ref[lowering.LoweringContext],
+    target_module: str,
+    member: str,
+) -> Option[str]:
+    match foreign_mod.imported_foreign_call(ctx, target_module, member):
+        Option.some as ff:
+            return Option[str].some(value = ff.value.c_name)
+        Option.none:
+            pass
+    match lowering.imported_extern_call(ctx, target_module, member):
+        Option.some as ext:
+            return Option[str].some(value = ext.value.c_name)
+        Option.none:
+            return Option[str].none
+
+
 public function lower_identifier_member(
     ctx: ref[lowering.LoweringContext],
     receiver: ptr[ast.Expr],
@@ -99,6 +123,15 @@ public function lower_identifier_member(
                                     ty = type_helpers.expr_type(ctx, ep),
                                     pointer = Option[bool].some(value = false),
                                 )))
+                            match imported_callable_c_name(ctx, target_module, member):
+                                Option.some as c_name_value:
+                                    return Option[ptr[ir.Expr]].some(value = lowering.alloc_expr(ir.Expr.expr_name(
+                                        name = c_name_value.value,
+                                        ty = type_helpers.expr_type(ctx, ep),
+                                        pointer = Option[bool].some(value = false),
+                                    )))
+                                Option.none:
+                                    pass
                         Option.none:
                             pass
             ast.Expr.expr_specialization as spec:

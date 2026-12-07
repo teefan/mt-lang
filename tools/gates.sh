@@ -79,6 +79,7 @@ infer_area() {
         projects/tetris/*)                       echo examples ;;
         projects/bounce/*)                       echo examples ;;
         projects/arena/*)                        echo examples ;;
+        projects/collect/*)                      echo examples ;;
         projects/mtc/src/mtc/linter/*)            echo linter ;;
         projects/mtc/src/mtc/lsp/*)               echo lsp ;;
         projects/mtc/src/mtc/lowering/*|projects/mtc/src/mtc/c_backend/*|projects/mtc/src/mtc/c_naming.mt|projects/mtc/src/mtc/pretty_printer/*) echo codegen ;;
@@ -143,7 +144,7 @@ fi
 
 gate_kind() {
     case "$1" in
-        bootstrap|test_mt|dev_build|dev_tests|dap|tools_check|bindings|wasm_smoke|docs_smoke|refactor_guard|guard_tests|golden_cli|golden_diag|golden_lint|golden_format|examples|box2d_smoke|async_smoke|tetris_smoke|bounce_smoke|arena_smoke|packed_assets_smoke|hot_reload_smoke|audio_bank_smoke|assets_cook|ecs_audio_assets_smoke|lsp_conformance|strict_types|conformance|split_build|watch_smoke) echo hard ;;
+        bootstrap|test_mt|dev_build|dev_tests|dap|tools_check|bindings|wasm_smoke|docs_smoke|refactor_guard|guard_tests|golden_cli|golden_diag|golden_lint|golden_format|examples|box2d_smoke|async_smoke|tetris_smoke|bounce_smoke|arena_smoke|collect_smoke|packed_assets_smoke|hot_reload_smoke|audio_bank_smoke|assets_cook|ecs_audio_assets_smoke|lsp_conformance|strict_types|conformance|split_build|watch_smoke) echo hard ;;
         *) echo meter ;;
     esac
 }
@@ -180,6 +181,7 @@ gate_label() {
         tetris_smoke)   echo "tetris runtime smoke under Xvfb (build + 5 frames)" ;;
         bounce_smoke)   echo "bounce 2D game smoke under Xvfb (120 + 1800 frames, sim advances)" ;;
         arena_smoke)    echo "arena 2D game smoke under Xvfb (y-sorted draw list, 120 + 1800 frames)" ;;
+        collect_smoke)  echo "collect 2D game smoke under Xvfb (textures + std.input + alpha, 120 + 1800)" ;;
         packed_assets_smoke) echo "packed font/shader load smoke under Xvfb" ;;
         hot_reload_smoke) echo "shared plugin build/load/call smoke" ;;
         audio_bank_smoke) echo "raylib sound bank runtime smoke" ;;
@@ -211,6 +213,7 @@ gate_cmd() {
         async_smoke)   echo "gates_async_smoke" ;;
         bounce_smoke)  echo "gates_bounce_smoke" ;;
         arena_smoke)   echo "gates_arena_smoke" ;;
+        collect_smoke) echo "gates_collect_smoke" ;;
         assets_cook)   echo "gates_assets_cook" ;;
         ecs_audio_assets_smoke) echo "gates_ecs_audio_assets_smoke" ;;
         lsp_conformance) echo "ruby tools/lsp_conformance.rb --bin build/stage2/mtc" ;;
@@ -247,6 +250,7 @@ gate_summary() {
         tetris_smoke)   echo "^tetris smoke:" ;;
         bounce_smoke)   echo "^bounce smoke:" ;;
         arena_smoke)    echo "^arena smoke:" ;;
+        collect_smoke)  echo "^collect smoke:" ;;
         packed_assets_smoke) echo "^packed assets smoke:" ;;
         hot_reload_smoke) echo "^hot reload smoke:" ;;
         audio_bank_smoke) echo "^audio bank smoke:" ;;
@@ -474,6 +478,36 @@ gates_arena_smoke() {
     echo "arena smoke: ok (120 + 1800 frames, y-sorted draw, bullets scored)"
 }
 
+gates_collect_smoke() {
+    local bin="$ROOT/tmp/collect-smoke"
+    local build_log="$ROOT/tmp/collect-smoke-build.log"
+    local out run_rc
+    if ! command -v xvfb-run >/dev/null 2>&1; then
+        echo "collect smoke: xvfb-run is required"
+        return 1
+    fi
+    if ! timeout 300 build/stage2/mtc build projects/collect -I . -o "$bin" >"$build_log" 2>&1; then
+        echo "collect smoke: FAIL build"
+        tail -5 "$build_log"
+        return 1
+    fi
+    out="$(cd "$ROOT/projects/collect" && MT_COLLECT_SMOKE_FRAMES=120 timeout 90 xvfb-run -a "$bin" 2>&1)"
+    run_rc=$?
+    if [ "$run_rc" -ne 0 ]; then
+        echo "collect smoke: FAIL short run (rc=$run_rc)"
+        printf '%s\n' "$out" | tail -8
+        return 1
+    fi
+    out="$(cd "$ROOT/projects/collect" && MT_COLLECT_SMOKE_FRAMES=1800 timeout 120 xvfb-run -a "$bin" 2>&1)"
+    run_rc=$?
+    if [ "$run_rc" -ne 0 ]; then
+        echo "collect smoke: FAIL simulation (rc=$run_rc) -- no gem was collected"
+        printf '%s\n' "$out" | tail -8
+        return 1
+    fi
+    echo "collect smoke: ok (120 + 1800 frames, textured sprites, std.input, gem collection)"
+}
+
 # Packed fonts and shaders need a real GPU context.  Build the smoke, run it
 # under Xvfb, and fail if either loader rejects the vendored font/shader.
 gates_packed_assets_smoke() {
@@ -644,7 +678,7 @@ gates_for_area() {
         bindings)  echo "dev_tests refactor_guard bootstrap bindings box2d_smoke" ;;
         dap)       echo "dev_tests refactor_guard bootstrap dap" ;;
         std)       echo "examples golden_lint box2d_smoke" ;;
-        examples)  echo "examples box2d_smoke async_smoke tetris_smoke bounce_smoke arena_smoke packed_assets_smoke hot_reload_smoke audio_bank_smoke assets_cook ecs_audio_assets_smoke" ;;
+        examples)  echo "examples box2d_smoke async_smoke tetris_smoke bounce_smoke arena_smoke collect_smoke packed_assets_smoke hot_reload_smoke audio_bank_smoke assets_cook ecs_audio_assets_smoke" ;;
         tests)     echo "dev_build dev_tests refactor_guard" ;;
         wasm)      echo "dev_tests refactor_guard bootstrap test_mt golden_cli wasm_smoke" ;;
         docs_cli)  echo "dev_tests refactor_guard bootstrap test_mt golden_cli docs_smoke" ;;

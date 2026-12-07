@@ -328,7 +328,8 @@ The primitives are enough to start today: `entity`, `component_table`, `ecs`,
    repeating.  `ComponentTable.reserve` is already there for the pass boundary.
    *Still not justified (§6c): the bundle stayed a local struct in both games.*
 5. **`std/screen.mt`.**  Promote `ScreenState` only when a second game or the
-   existing Tetris can share it without contortion.
+   existing Tetris can share it without contortion.  *Still unvalidated after
+   three games (§6c, §6d): each is single-mode.*
 
 Stopping rule: a step that the game did not actually need is not taken.  A
 framework with three modules a game uses beats six it does not.
@@ -442,16 +443,76 @@ Pinned by `test/mt/app_test.mt`, including a 3,600-frame case that asserts
 exactly 4,320 ticks.  Reverting the fields to `float` fails three of those tests,
 so the trap cannot be reintroduced silently.
 
+### 6d. Third game — `projects/collect`, and the compiler bug it exposed
+
+`bounce` had static draw order; `arena` had depth but untextured primitives.
+Both read raylib input directly, both drew once per tick, and neither touched a
+texture — so `std.input`, textured drawing and `std.app`'s `alpha` were all
+documented but unexercised.  `projects/collect` exercises all three:
+
+- **Textures.**  Two generated sprites uploaded once and drawn with
+  `draw_texture_pro`, scaled to the entity's logical size so art size and entity
+  size stay independent.
+- **`std.input`.**  `latch_input` is the only place the game reads the OS; the
+  simulation sees an `InputSnapshot` and asks `InputMap.check_digital_snapshot`.
+  That is the §4.1 contract ("step sees only latched input"), which had no test
+  until now.
+- **Uncapped render.**  The window runs at 144 fps over a 60 Hz tick, so
+  `alpha()` is real and the player is drawn interpolated between the previous
+  and current tick positions.  `alpha` is no longer unproven (§6c).
+
+Adding it changed `DrawItem`: the payload gained an optional `texture`, because
+a list that can only push `(x, y, size, tint)` cannot draw a sprite.  A
+zero-width texture still means "filled primitive", so `arena` is unchanged, and
+`has_texture` holds the convention in one place.
+
+#### The compiler defect this exposed
+
+Passing a foreign function as a **value** — `check_digital(id, rl.is_key_down,
+…)`, the natural way to use `InputMap` — emitted the Milk Tea name into the C:
+
+```c
+/* before */ check_digital(map, jump, rl.is_key_down, ...)   /* 'rl' undeclared */
+/* after  */ check_digital(map, jump, IsKeyDown, ...)
+```
+
+`check` accepted the program; only `build` failed, in generated code.  Two
+independent causes, both fixed:
+
+1. **The C name.**  `lower_identifier_call` resolves foreign/external callees
+   through `ctx.foreign_map`/`ctx.extern_map`, but a *value* reference went
+   through `lower_identifier_expr`, which had no such lookup and fell back to
+   the source name.  A module-qualified member (`rl.is_key_down`) had the same
+   hole in `lower_member_access`.
+2. **The type.**  `try_imported_member` only consulted `value_types`, so a
+   function member typed as `ty_error`; a `let f = rl.is_key_down` lowered to a
+   `void` C local.  It now returns the callable's `fn(...)` type, the same shape
+   a local function reference already got.
+
+Pinned by `test/mt/foreign_fn_value_test.mt` (callback argument, typed local,
+array element).  The pre-fix compiler fails it with `'rl' undeclared`, so the
+regression cannot come back silently.
+
+One related limit is **not** fixed, and is a binding issue rather than a
+compiler one: `IsKeyDown` takes `KeyboardKey` while `InputMap`'s callback type
+declares `int`, so an untyped `let f = rl.is_key_down` builds with
+`-Wincompatible-pointer-types`.  Binding the local to `fn(code: int) -> bool`
+works, which is what the game does.
+
 #### What the extraction confirmed about the stopping rule
 
-- **`World` (step 5) is still not justified.**  Arena's `World` stayed a local
-  struct; the only shared thing is `reserve`, and `DrawList.create(capacity)`
-  now absorbs that for the case that mattered.
-- **`ScreenState` (step 6) is still unvalidated.**  Neither game has a second
-  mode, and nothing in this extraction needed one.
-- **`alpha` is still unused by both games.**  It is exposed because it cannot be
-  reconstructed from a tick count (a test pins that too), but no game
-  interpolates yet — so it is documented as unproven, not as working.
+- **`World` (step 5) is still not justified.**  All three games keep a local
+  `World` struct.  They now agree on more of its shape — `entities` + typed
+  tables + a `DrawList` + `reserve` — but the differences (arena's seven tables,
+  collect's texture array, bounce's brick grid) are still larger than the
+  duplication, so a shared struct would be a union of three games' needs.
+- **`ScreenState` (step 6) is still unvalidated.**  All three games are
+  single-mode: a round ends and the process exits, so nothing has needed a
+  screen switch.  This is the one step now waiting on a *game* rather than on an
+  API decision.
+- **`alpha` is now used.**  `projects/collect` (§6d) renders at 144 fps over a
+  60 Hz tick and interpolates the player, so the fraction is exercised, not just
+  exposed.
 
 
 `bounce` could not settle whether a sorted draw list earns its place, because its
@@ -686,7 +747,12 @@ Worth stating, so the correct parts are not re-litigated:
 Steps 1–3 of §6 are delivered.  `projects/bounce` (§6a) and `projects/arena`
 (§6b) were written with no framework modules, each with a headless gate; the
 frame clock and the sorted draw list were then extracted as `std/app.mt` and
-`std/render/draw_list.mt` (§6c), and **both games now use both modules**.
+`std/render/draw_list.mt` (§6c), and **all three games now use both modules**.
+
+`projects/collect` (§6d) is the third game and the first to exercise textures,
+`std.input` and `alpha`.  Writing it found a compiler defect — a foreign
+function referenced as a value emitted its Milk Tea name into the C — which is
+now fixed and pinned.
 
 Steps 4 and 5 (`std/world.mt`, `std/screen.mt`) remain unbuilt, and that is the
 stopping rule working: neither game needed a shared world bundle, and neither has

@@ -467,6 +467,28 @@ function lower_identifier_expr(ctx: ref[lowering.LoweringContext], ep: ptr[ast.E
                     ))
                 Option.none:
                     pass
+            # A foreign/external function referenced as a *value* rather than
+            # called — passed as a callback (`map.check_digital(jump,
+            # rl.is_key_down, ...)`) or stored in an `array[fn(...), N]`.  The
+            # call path resolves these through `ctx.foreign_map`/`ctx.extern_map`
+            # (`lower_identifier_call`), but a value reference fell through to
+            # the plain-name fallback below and emitted the Milk Tea name, so the
+            # generated C referenced `rl.is_key_down` instead of `IsKeyDown` and
+            # failed to compile.
+            let foreign_ptr = ctx.foreign_map.get(name)
+            if foreign_ptr != null:
+                return lowering.alloc_expr(ir.Expr.expr_name(
+                    name = unsafe: read(foreign_ptr).c_name,
+                    ty = type_helpers.expr_type(ctx, ep),
+                    pointer = Option[bool].some(value = false)
+                ))
+            let extern_ptr = ctx.extern_map.get(name)
+            if extern_ptr != null:
+                return lowering.alloc_expr(ir.Expr.expr_name(
+                    name = unsafe: read(extern_ptr),
+                    ty = type_helpers.expr_type(ctx, ep),
+                    pointer = Option[bool].some(value = false)
+                ))
             return lowering.alloc_expr(ir.Expr.expr_name(
                 name = name,
                 ty = type_helpers.expr_type(ctx, ep),

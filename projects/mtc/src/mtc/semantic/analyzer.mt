@@ -9285,6 +9285,31 @@ public function try_imported_member(
                 let value_ptr = read(binding_ptr).value_types.get(member)
                 if value_ptr != null:
                     return Option[types.Type].some(value = read(value_ptr))
+                # A function referenced as a *value* (`rl.is_key_down` passed as a
+                # callback, or bound to a `fn(...)` local).  The binding holds the
+                # signature; without this the member typed as `ty_error`, so a
+                # `let f = rl.is_key_down` lowered to a `void` C local and failed
+                # to compile.  Returns the callable's `fn(...)` type, the same
+                # shape a local function reference gets.
+                let fn_sig_ptr = read(binding_ptr).functions.get(member)
+                if fn_sig_ptr != null:
+                    let fn_sig = read(fn_sig_ptr)
+                    var fn_params = vec.Vec[types.Type].create()
+                    var fn_param_names = vec.Vec[str].create()
+                    var fpi: ptr_uint = 0
+                    while fpi < fn_sig.params.len:
+                        let fp = unsafe: read(fn_sig.params.data + fpi)
+                        fn_params.push(fp.ty)
+                        fn_param_names.push(fp.name)
+                        fpi += 1
+                    return Option[types.Type].some(value = types.function_type(
+                        name = member,
+                        params = fn_params.as_span(),
+                        return_type = types.alloc_type(fn_sig.return_type),
+                        variadic = fn_sig.is_variadic,
+                        is_proc = false,
+                        param_names = fn_param_names.as_span()
+                    ))
                 # An imported name that is a type/enum/variant, a static method
                 # on a same-named type (`str.order`), or another modelled export
                 # belongs to another path; anything else is a genuine miss.

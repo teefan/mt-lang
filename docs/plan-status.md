@@ -53,6 +53,22 @@ drop-hook and owned-teardown work is archived on `archive/post-0.18`.
   for the primitives and the specification for what to extract.  Its findings
   are in `docs/game-framework.md` §6a: `World` is a thin bundle and
   `ScreenState` stays unvalidated until a second screen exists.
+- **2D game — `projects/collect` landed, the remaining contracts exercised**: the
+  third game is the first to use textures (`draw_texture_pro` over generated
+  sprites), `std.input` (`latch_input` + `InputMap.check_digital_snapshot`, the
+  §4.1 "step sees only latched input" contract), and `alpha` (renders at 144 fps
+  over a 60 Hz tick, interpolating the player).  Gated by `collect_smoke`
+  (120 + 1800 frames); the long run requires all 8 gems collected and the draw
+  list ordered, and fails when collection is disabled.  `DrawItem` gained an
+  optional `texture` — a zero-width texture still means "filled primitive", so
+  `arena` is unchanged.
+- **Compiler defect fixed (session 275)**: passing a foreign function as a
+  *value* (`check_digital(id, rl.is_key_down, …)`) emitted the Milk Tea name
+  into the C (`'rl' undeclared`), and typed it as `ty_error` so a `let f =
+  rl.is_key_down` lowered to a `void` local.  Both fixed in
+  `lower_identifier_expr`, `lower_member_access` and `try_imported_member`;
+  pinned by `test/mt/foreign_fn_value_test.mt`, which the pre-fix compiler
+  fails.  `test/mt` is **132/0**.
 - **2D framework — steps 3 and 4 extracted (`std/app.mt`, `std/render/draw_list.mt`)**:
   the frame clock and the sorted draw list are now standard modules, and both
   games (`bounce`, `arena`) use them.  Extraction exposed a real precision
