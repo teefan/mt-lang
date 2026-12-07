@@ -315,6 +315,8 @@ The primitives are enough to start today: `entity`, `component_table`, `ecs`,
 2. **Extract `std/render/draw_list.mt`.**  `DrawItem` with a packed `sort_key`
    (§4.3), `DrawList` (`clear`/`push`/`sort`/`submit`).  Only if the game has
    more than one draw site — if it draws in one place, a list is premature.
+   *Validated by `projects/arena` (§6b): the list and the packed key are both
+   needed, and the API the game wrote inline is the API to extract.*
 3. **Extract `std/app.mt`.**  `FrameClock` and the `run(step, draw)` shell, with
    the signature the game already wrote twice.  If the game wrote it once, stop
    here — one use is not a pattern.
@@ -354,22 +356,77 @@ What it had to hand-roll, which is now the specification for extraction:
 - **Screens** — this game has none (single mode).  **Consequence: step 5
   (`ScreenState`) stays unvalidated** until a second screen exists.
 
-Two language details the game had to work around, worth recording because a
-framework would hit them too:
+Two language details the game had to work around, recorded so they are not
+rediscovered:
 
 - `str` has no `as_cstr()` method (`as_cstr` belongs to `str_buffer[N]`, manual
   §8).  The conversion at a C boundary is the parameter's `str as cstr`
-  declaration: `draw_text(hud)` works, `hud.as_cstr()` is accepted by `check`
-  and then fails at `build` with `implicit declaration of function
-  '<module>_mt_as_cstr'`.  That is a late failure worth a diagnostic, not a
-  framework concern — recorded here so it is not rediscovered.
-- `and` does not continue across a line break, so a long collision condition
-  must be split into named `let` bindings.
+  declaration: `draw_text(hud)` works.  `hud.as_cstr()` was previously accepted
+  by `check` and then failed at `build` with `implicit declaration of function
+  '<module>_mt_as_cstr'`; the `str` member check now reports
+  `unknown method str.as_cstr` at the member position, matching the rule a
+  struct already had.  `extending str:` methods still require `import std.str`,
+  like any module method.
+- A line may only break **after** a binary operator (manual §2.1); starting a
+  physical line with `and` is a deliberate hard error.  The collision condition
+  in the game was written the illegal way and was split into named `let`
+  bindings — the correct style, not a workaround for a bug.
 
 Bug this game had, found by the smoke: `reset_ball` initially wrote to entity
 index 0, which is the *player* — the ball was never spawned as its own entity,
 so the two aliased and nothing moved.  The 1800-frame assertion caught it; a
 "does it start" smoke alone would not have.
+
+### 6b. Step 2 re-evaluated — `projects/arena`
+
+`bounce` could not settle whether a sorted draw list earns its place, because its
+draw order is static.  `projects/arena` is a top-down shooter with **overlapping
+actors that must interleave by `y`**, so the question is answerable: the list is
+rebuilt, re-sorted and walked every frame, and the `arena_smoke` gate runs it
+headless twice (120 and 1800 frames).
+
+**The draw list is justified — with the packed key, and only because of it.**
+What the game actually needed beyond `bounce`:
+
+- **One list, one sort per frame.**  Actors are collected from three tables
+  (`enemies`, the player, `bullets`) into a `Vec[DrawItem]`, sorted once, then
+  walked.  `bounce`'s three independent draw loops cannot express depth order.
+- **A total key, not a comparator on one field.**  `sort_key` packs
+  `(layer << 40) | quantize(y)`.  This is the §4.3 amendment in practice: a
+  `y`-only comparator passes a "does it run" smoke and still gets the order
+  wrong when two actors share a `y`, because `Vec.sort_by` is unstable (§7b B).
+- **The layer half has to be exercised.**  The HUD is pushed into the same list
+  on a higher layer rather than drawn outside it.  Drawing it afterwards would
+  leave the layer bits untested — which is exactly the mistake `bounce` made in
+  the other direction (no list at all).
+- **A sort invariant is cheap and it is the real test.**  `draw_list_ordered`
+  asserts every key is `>=` its predecessor; `last_is_hud` asserts the HUD sorts
+  last.  Both run in the 1800-frame smoke.  Reversing the comparator makes the
+  gate fail, and so does dropping the score increment in the collision pass.
+
+What the game did **not** need, which keeps §6 honest:
+
+- **No `ScreenState`.**  Still one mode.  Step 5 stays unvalidated by design.
+- **No `World` extraction.**  `spawn_circle` is four lines; `remove_actor` is six
+  `remove` calls.  The one thing worth centralising is still the `reserve` call.
+- **No interpolation.**  The fixed tick is 1/60 and the render frame matches it
+  in a headless run, so `alpha` blending was never observable.  It remains
+  unproven rather than wrong.
+
+Two things this game found in the toolchain, both now fixed:
+
+- **`str` accepted any member.**  `check_member` returned `ty_error` for an
+  unknown `str` member without reporting it, so `s.as_cstr()` (a `str_buffer`
+  method, §8) passed `check` and failed at `build` as an implicit C declaration.
+  `str` now resolves through the same `extending str:` lookup a struct uses and
+  reports `unknown method str.<name>`.  Real methods still require
+  `import std.str`, like any module method.  Pinned by
+  `test/mt/diagnostics/str_unknown_method.mt` and
+  `module_loader_test.test_unknown_str_method_is_flagged` (which previously
+  asserted the permissive behaviour).
+- **A leading binary operator is a deliberate hard error** (§2.1), so the
+  collision condition had to be split into named bindings.  Correct style, not a
+  bug — recorded because the first draft of this game made the mistake.
 
 ## 7. Measured constraints (probes)
 
@@ -536,11 +593,17 @@ Worth stating, so the correct parts are not re-litigated:
 
 ### E. Scope note
 
-Nothing in §6 is implemented: there is no `std/app.mt`, `std/world.mt`,
-`std/screen.mt` or `std/render/`.  This document is a design, and the review
-above is a design review.  The shipped-code changes it produced are the
-`ComponentTable` contract and `reserve` (A) and the `InputSnapshot` analog
-fields (C); (B) is a design amendment to make before the draw list is written.
+Steps 1 and 2 of §6 are delivered as `projects/bounce` (§6a) and
+`projects/arena` (§6b) — both complete games written with **no framework
+modules**, each with a headless gate.  The draw-list design is now validated by a
+game that needs it; the frame clock has now been hand-written twice, so step 3 is
+the next justified extraction.  There is still no `std/app.mt`, `std/world.mt`,
+`std/screen.mt` or `std/render/`, and that remains deliberate: a module lands when
+two games have needed it, not before.
+
+The shipped-code changes this design has produced so far are the
+`ComponentTable` contract and `reserve` (A), the `InputSnapshot` analog fields
+(C), and the `str` unknown-member diagnostic (§6b).
 
 ## 8. Sources
 

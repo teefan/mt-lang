@@ -568,13 +568,21 @@ public function check_member(
             return analyzer.check_type_var_member(ctx, v.name, member, is_method_call, line, column)
         types.Type.ty_str:
             # The host's `Types::StringView#fields`: `data: ptr[char]` and
-            # `len: ptr_uint`.  Every other member (an `extending str:` method)
-            # stays on the permissive path.
+            # `len: ptr_uint`.  Anything else must be a method declared in an
+            # `extending str:` block — the same rule a struct gets, so a typo or
+            # an unimplemented method (`s.as_cstr()` before it existed) is
+            # reported instead of silently reaching codegen.
             if member.equal("data"):
                 return types.generic_type(name = "ptr", args = analyzer.alloc_one_type_arg(types.primitive("char")))
             if member.equal("len"):
                 return types.primitive("ptr_uint")
-            return types.Type.ty_error
+            match analyzer.resolve_method_sig(ctx, receiver, member):
+                Option.some as sig:
+                    return sig.value.return_type
+                Option.none:
+                    if is_method_call and not analyzer.in_generic_body(ctx):
+                        analyzer.report(ctx, line, column, analyzer.unknown_member_message("method", "str", member))
+                    return types.Type.ty_error
         types.Type.ty_primitive as p:
             return analyzer.check_primitive_member(p.name, member)
         types.Type.ty_generic as g:

@@ -1275,6 +1275,13 @@ String categories:
 - `cstr` -> C ABI string
 - `str_buffer[N]` -> fixed-capacity mutable UTF-8 text buffer
 
+`str` members are exactly its two view fields, `data` (`ptr[char]`) and `len`
+(`ptr_uint`), plus the methods declared in an `extending str:` block. Any other
+name is rejected with `unknown method str.<name>`, the same rule a struct gets.
+Those methods live in `std.str`, so a module that calls one must
+`import std.str` — the import is what makes them visible, exactly as for any
+other module's methods.
+
 `str_buffer[N]` methods:
 
 - `clear()`

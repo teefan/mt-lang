@@ -43,9 +43,23 @@ drop-hook and owned-teardown work is archived on `archive/post-0.18`.
   no framework modules, gated by `bounce_smoke` (120 frames to prove it starts
   and draws, 1800 to prove the simulation advances).  It is the acceptance test
   for the primitives and the specification for what to extract.  Its findings
-  are in `docs/game-framework.md` §6a: the `DrawList` step is **not yet
-  justified** (static layering, one draw site), `World` is a thin bundle, and
+  are in `docs/game-framework.md` §6a: `World` is a thin bundle and
   `ScreenState` stays unvalidated until a second screen exists.
+- **2D game — `projects/arena` landed, draw list justified**: a top-down shooter
+  whose actors interleave by `y`, so it settles the question `bounce` could not.
+  It rebuilds and re-sorts a draw list every frame using the packed
+  `(layer, y)` key, and the HUD rides in that list on a higher layer so the layer
+  bits are exercised.  Gated by `arena_smoke` (120 + 1800 frames) which also
+  asserts the sort invariant and that the HUD sorts last; reversing the
+  comparator or dropping the collision score fails the gate.  §4.3's packed key
+  is therefore validated, and `std/render/draw_list.mt` is the next extraction.
+- **`str` unknown-member diagnostic (session 274)**: `check_member` returned
+  `ty_error` for an unknown `str` member without reporting, so `s.as_cstr()` (a
+  `str_buffer` method) passed `check` and failed at `build` as an implicit C
+  declaration.  `str` now resolves through the `extending str:` lookup and
+  reports `unknown method str.<name>`; real methods still need `import std.str`.
+  `module_loader_test.test_unknown_str_method_is_permissive` asserted the old
+  behaviour and is now `_is_flagged`.  `test/mt` is **129/0**.
 - **Compiler defects fixed (session 273)**: probing the language for that
   design exposed two defects, both now fixed and pinned.  A call through an
   indexed `array[fn(...)]` element did not lower (four causes: the parser read

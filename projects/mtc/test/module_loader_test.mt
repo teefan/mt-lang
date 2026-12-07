@@ -1252,18 +1252,20 @@ function test_str_method_return_type_flows_cross_module() -> void:
 
 
 @[test]
-function test_unknown_str_method_is_permissive() -> void:
+function test_unknown_str_method_is_flagged() -> void:
     var root = fs.create_temporary_directory_in_system_temp("mtc_l3_") else:
         expect(false, "could not create temp dir")
     defer: cleanup_dir(ref_of(root))
 
-    # No module provides str.mystery, and str's method set is not fully owned, so
-    # the call stays permissive rather than being flagged.
+    # `str` members are exactly its two StringView fields plus the methods in an
+    # `extending str:` block, so a name no module provides is an error.  This
+    # used to stay permissive and fail later at `build` with an implicit-C-
+    # declaration error (the `as_cstr` gap); the diagnostic now lands at `check`.
     var program = load_lib_and_main(ref_of(root), LIB_UNUSED, MAIN_STR_MYSTERY) else:
         expect(false, "could not load program")
     defer: program.release()
 
-    expect_eq(int<-program.diagnostic_count(), 0)
+    expect(program.has_diagnostic_containing("unknown method str.mystery"))
 
 # =============================================================================
 #  S3b-4: cross-module generic constraint satisfaction. A constraint interface
