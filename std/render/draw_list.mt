@@ -148,10 +148,18 @@ extending DrawList:
             fatal(c"DrawList.current: no current item")
         return unsafe: read(ptr)
 
+    ## The item at `index`, for a caller that needs random access (a test, or a
+    ## submit loop that batches by texture) rather than the cursor walk.
+    public editable function get(index: ptr_uint) -> Option[DrawItem]:
+        let ptr = this.items.get(index) else:
+            return Option[DrawItem].none
+        return Option[DrawItem].some(value = unsafe: read(ptr))
+
+
+    ## True when every key is >= its predecessor.  The property the sort must
+    ## hold, exposed because a gate can assert it on a real frame instead of
+    ## trusting that `sort_by` was called.
     public function is_ordered() -> bool:
-        ## True when every key is >= its predecessor.  The property the sort must
-        ## hold, exposed because a gate can assert it on a real frame instead of
-        ## trusting that `sort_by` was called.
         var i: ptr_uint = 1
         while i < this.items.len():
             let prev = this.items.get(i - 1) else:

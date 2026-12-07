@@ -24,6 +24,27 @@ import mtc.lowering.utils as utils
 import mtc.strings
 
 
+## True when a return value is a name the backend will render as a pointer even
+## though its IR type is the value type.
+##
+## That is how the method receiver works: `this` is stored with the *base* type
+## and `pointer = some(true)`, and the backend adds the `*`.  A plain check on the
+## IR type therefore cannot see the indirection — `return this` looked like
+## returning a value and emitted `T*` where `T` was declared.
+function return_value_is_pointer_lowered(ctx: ref[lowering.LoweringContext], value: ptr[ir.Expr]) -> bool:
+    let _ = ctx
+    unsafe:
+        match read(value):
+            ir.Expr.expr_name as n:
+                match n.pointer:
+                    Option.some as flag:
+                        return flag.value
+                    Option.none:
+                        return false
+            _:
+                return false
+
+
 public function lower_return_stmt(ctx: ref[lowering.LoweringContext], output: ref[vec.Vec[ir.Stmt]], sp: ptr[ast.Stmt]) -> void:
     unsafe:
         match read(sp):
@@ -181,6 +202,27 @@ public function lower_return_stmt(ctx: ref[lowering.LoweringContext], output: re
                     false
                 )
                 let wrapped = if ctx.inside_async: tasks.make_task_literal(ret_typed) else: ret_typed
+                # `return this` from an `editable` method, or any return whose
+                # value is a reference/pointer while the declared return type is
+                # a value: the C local `this` is a `T*`, so returning it where a
+                # `T` is declared emitted `incompatible types when returning
+                # type 'T *'`.  `check` accepted the program, so the failure was
+                # a generated-C error.  Deref to match the declared type.
+                var wrapped_final = wrapped
+                let declared_ret = ctx.current_fn_return_type
+                if (
+                    not types.is_void(declared_ret)
+                    and not types.is_error(declared_ret)
+                    and return_value_is_pointer_lowered(ctx, wrapped)
+                    and not types.is_ref_type(declared_ret)
+                    and not types.is_raw_pointer(declared_ret)
+                    and types.type_equals(lowering.ir_expr_type(wrapped), declared_ret)
+                ):
+                    wrapped_final = lowering.alloc_expr(ir.Expr.expr_unary(
+                        operator = "*",
+                        operand = wrapped,
+                        ty = declared_ret
+                    ))
                 # A returned str/cstr (or a struct containing one) transfers the
                 # dynamic format temp's buffer to the caller, so its release is
                 # dropped; every other return type keeps the release.
@@ -198,7 +240,7 @@ public function lower_return_stmt(ctx: ref[lowering.LoweringContext], output: re
                     # return type (`block.rb:508`), not the value's own type
                     # (`return <own[String]>` from an `own[String]?` function
                     # carries `Nullable(ptr[String])`).
-                    var ret_ty = lowering.ir_expr_type(wrapped)
+                    var ret_ty = lowering.ir_expr_type(wrapped_final)
                     if not types.is_void(ctx.current_fn_return_type) and not types.is_error(ctx.current_fn_return_type):
                         ret_ty = ctx.current_fn_return_type
                     let rtemp = lowering.fresh_c_temp_name(ctx, "return_value")
@@ -207,7 +249,7 @@ public function lower_return_stmt(ctx: ref[lowering.LoweringContext], output: re
                         name = rtemp,
                         linkage_name = rc,
                         ty = ret_ty,
-                        value = wrapped,
+                        value = wrapped_final,
                         line = 0,
                         source_path = ""
                     ))
@@ -228,7 +270,7 @@ public function lower_return_stmt(ctx: ref[lowering.LoweringContext], output: re
                     return
                 lowering.append_cleanup_stmts(output, ret_cleanups)
                 lowering.flush_all_defers(ctx, output)
-                output.push(ir.Stmt.stmt_return(value = wrapped, line = r.line, source_path = ctx.analysis.source_path))
+                output.push(ir.Stmt.stmt_return(value = wrapped_final, line = r.line, source_path = ctx.analysis.source_path))
             _:
                 pass
 
