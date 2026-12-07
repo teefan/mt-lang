@@ -385,8 +385,9 @@ so the two aliased and nothing moved.  The 1800-frame assertion caught it; a
 
 ### 6c. Steps 3 and 4 extracted — `std/app.mt` and `std/render/draw_list.mt`
 
-Both modules are now in `std/`, and both games use them. The extraction was a
-lift, not a redesign: the API is the one the games had already written, which is
+Both modules are now in `std/`.  The clock has three users; the draw list has
+two (`arena`, `collect`) — see §E for why `bounce` keeps its own draw loops.
+The extraction was a lift, not a redesign: the API is the one the games had already written, which is
 what the game-first order was for.
 
 `std/app.mt` — **`FrameClock`** (`create`/`begin_frame`/`next_tick`/`alpha`),
@@ -747,7 +748,10 @@ Worth stating, so the correct parts are not re-litigated:
 Steps 1–3 of §6 are delivered.  `projects/bounce` (§6a) and `projects/arena`
 (§6b) were written with no framework modules, each with a headless gate; the
 frame clock and the sorted draw list were then extracted as `std/app.mt` and
-`std/render/draw_list.mt` (§6c), and **all three games now use both modules**.
+`std/render/draw_list.mt` (§6c).  All three games use `std/app`; `arena` and
+`collect` also use the draw list.  `bounce` deliberately does not — its draw
+order is static, which is the evidence for *not* extracting the list (§6a), so
+converting it would erase the reason the module exists.
 
 `projects/collect` (§6d) is the third game and the first to exercise textures,
 `std.input` and `alpha`.  Writing it found a compiler defect — a foreign

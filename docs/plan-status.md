@@ -70,8 +70,9 @@ drop-hook and owned-teardown work is archived on `archive/post-0.18`.
   pinned by `test/mt/foreign_fn_value_test.mt`, which the pre-fix compiler
   fails.  `test/mt` is **132/0**.
 - **2D framework — steps 3 and 4 extracted (`std/app.mt`, `std/render/draw_list.mt`)**:
-  the frame clock and the sorted draw list are now standard modules, and both
-  games (`bounce`, `arena`) use them.  Extraction exposed a real precision
+  the frame clock and the sorted draw list are now standard modules.  All three
+  games use `std/app`; `arena` and `collect` use `draw_list`; `bounce` keeps its
+  own static-order draw loops on purpose (that is §6a's evidence).  Extraction exposed a real precision
   defect: `float` is f32, and an f32 accumulator loses a whole tick per hour
   (measured 4,319 vs 4,320 over 3,600 frames) because f32 cannot hold `1/60` or
   `0.020` exactly.  `FrameClock` now keeps `fixed_dt`/`accumulator` in `double`
