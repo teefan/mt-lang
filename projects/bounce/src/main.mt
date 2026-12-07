@@ -1,14 +1,15 @@
 ## A playable 2D game written against the primitives that already exist.
 ##
-## This is the acceptance test for the 2D framework design
-## (`docs/game-framework.md` §6): it deliberately uses NO framework modules.
-## The fixed timestep is inline, the world is a struct of component tables, and
-## drawing goes straight to raylib.  Whatever it has to hand-roll is the
-## specification for what `std/` should extract later.
+## This was the acceptance test for the 2D framework design
+## (`docs/game-framework.md` §6): it originally used NO framework modules, and
+## whatever it had to hand-roll became the specification for what `std/` should
+## extract.  The frame clock is now `std.app` — it was hand-rolled here and again
+## in `projects/arena`, which is what justified extracting it.
 ##
 ## Controls: A/D or arrows to steer, Space to shoot.
 ## `MT_BOUNCE_SMOKE_FRAMES=N` runs N frames headless and exits 0/1.
 
+import std.app as app
 import std.component_table as ct
 import std.ecs as ecs
 import std.entity as ent
@@ -20,7 +21,6 @@ import std.raylib as rl
 const WINDOW_WIDTH: int = 480
 const WINDOW_HEIGHT: int = 640
 const FIXED_DT: float = 1.0 / 60.0
-const MAX_TICKS_PER_FRAME: int = 5
 
 const PLAYER_WIDTH: float = 48.0
 const PLAYER_HEIGHT: float = 16.0
@@ -424,29 +424,6 @@ function brick_tint(row: int) -> rl.Color:
             return rl.Color(r = 176, g = 132, b = 226, a = 255)
 
 
-# ── frame clock (inline: this is what step 3 of §6 would extract) ──
-
-struct FrameClock:
-    accumulator: float
-    ticks: int
-
-
-extending FrameClock:
-    public static function create() -> FrameClock:
-        return FrameClock(accumulator = 0.0, ticks = 0)
-
-    ## Advance by one rendered frame.  Returns the number of fixed steps to run.
-    public editable function advance(frame_dt: float) -> int:
-        this.accumulator += frame_dt
-        this.ticks = 0
-        while this.accumulator >= FIXED_DT and this.ticks < MAX_TICKS_PER_FRAME:
-            this.accumulator -= FIXED_DT
-            this.ticks += 1
-        if this.ticks >= MAX_TICKS_PER_FRAME:
-            # Drop the backlog rather than spiral.
-            this.accumulator = 0.0
-        return this.ticks
-
 
 function main() -> int:
     var smoke_frames: int = 0
@@ -463,17 +440,17 @@ function main() -> int:
 
     var world = World.create()
     defer: world.release()
-    var clock = FrameClock.create()
+    var clock = app.FrameClock.create(FIXED_DT)
 
     var frames: int = 0
     while not rl.window_should_close():
         # Deterministic headless stepping: no wall clock in a smoke run.
-        let frame_dt = if smoke_frames > 0: FIXED_DT else: rl.get_frame_time()
-        let steps = clock.advance(frame_dt)
-        var i: int = 0
-        while i < steps:
+        # `get_frame_time()` is f32; widen before handing it to the clock, whose
+        # accumulator and step are `double` (std.app explains why).
+        let frame_dt = if smoke_frames > 0: double<-FIXED_DT else: double<-rl.get_frame_time()
+        let _ = clock.begin_frame(frame_dt)
+        while clock.next_tick():
             step_game(ref_of(world), FIXED_DT)
-            i += 1
 
         draw_world(ref_of(world))
 

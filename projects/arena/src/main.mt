@@ -12,12 +12,14 @@
 ##
 ## Controls: WASD/arrows move, mouse aims, Space or left click fires.
 ## `MT_ARENA_SMOKE_FRAMES=N` runs N frames headless and exits 0/1.
+import std.app as app
 import std.component_table as ct
 import std.ecs as ecs
 import std.entity as ent
 import std.env as env
 import std.libc as libc
 import std.math as math
+import std.render.draw_list as dl
 import std.raylib as rl
 import std.vec as vec
 
@@ -37,15 +39,12 @@ const ENEMY_SPEED_MAX: float = 130.0
 const ENEMY_SPAWN_INTERVAL: float = 0.75
 const ENEMY_MAX: int = 24
 const ARENA_MARGIN: float = 24.0
-# Sort keys: (z_layer << 40) keeps HUD above the actor band, and the low bits
-# carry the y position so actors interleave by depth.  A packed key means the
-# comparator is a single subtraction -- sort_by is not stable (docs
-# game-framework.md §7b B), so the key must be total.
-const LAYER_FLOOR: long = 0
-const LAYER_ACTOR: long = 1
-const LAYER_HUD: long = 2
-const KEY_SHIFT: long = 40
-const Y_PRECISION: float = 16.0
+# This game's layers.  The packing scheme itself lives in `std.render.draw_list`
+# (a packed total key, because `Vec.sort_by` is not stable -- docs
+# game-framework.md §7b B); these are just the bands this game uses.
+const LAYER_FLOOR: int = 0
+const LAYER_ACTOR: int = 1
+const LAYER_HUD: int = 2
 
 # ── components ──
 struct Position:
@@ -77,23 +76,6 @@ struct GameState:
     over_requested: bool
 
 # ── draw list (inline: this is what std/render/draw_list.mt would extract) ──
-struct DrawItem:
-    sort_key: long
-    x: float
-    y: float
-    radius: float
-    color: rl.Color
-
-function title_less(a: ptr[DrawItem], b: ptr[DrawItem]) -> int:
-    unsafe:
-        let ka = read(a).sort_key
-        let kb = read(b).sort_key
-        if ka < kb:
-            return -1
-        if ka > kb:
-            return 1
-        return 0
-
 # ── world ──
 struct World:
     entities: ent.EntityAllocator
@@ -105,7 +87,7 @@ struct World:
     players: ct.ComponentTable[Player]
     state: GameState
     player: ent.Entity
-    draw: vec.Vec[DrawItem]
+    draw: dl.DrawList
     frame: int
     demo: bool
 
@@ -116,14 +98,13 @@ struct World:
 ## flaky.
 extending World:
     public static function create(attract: bool) -> World:
-        var w = World(entities = ent.EntityAllocator.create(), positions = ct.ComponentTable[Position].create(), velocities = ct.ComponentTable[Velocity].create(), circles = ct.ComponentTable[Circle].create(), bullets = ct.ComponentTable[Bullet].create(), enemies = ct.ComponentTable[Enemy].create(), players = ct.ComponentTable[Player].create(), state = GameState(score = 0, lives = 3, spawn_timer = 0.0, over_requested = false), player = ent.Entity(index = 0u, generation = 0u), draw = vec.Vec[DrawItem].create(), frame = 0, demo = attract)
+        var w = World(entities = ent.EntityAllocator.create(), positions = ct.ComponentTable[Position].create(), velocities = ct.ComponentTable[Velocity].create(), circles = ct.ComponentTable[Circle].create(), bullets = ct.ComponentTable[Bullet].create(), enemies = ct.ComponentTable[Enemy].create(), players = ct.ComponentTable[Player].create(), state = GameState(score = 0, lives = 3, spawn_timer = 0.0, over_requested = false), player = ent.Entity(index = 0u, generation = 0u), draw = dl.DrawList.create(512), frame = 0, demo = attract)
         w.positions.reserve(512)
         w.velocities.reserve(512)
         w.circles.reserve(512)
         w.bullets.reserve(256)
         w.enemies.reserve(ENEMY_MAX_AS_PTR)
         w.players.reserve(4)
-        w.draw.reserve(512)
         w.player = w.spawn_circle(float<-WINDOW_WIDTH / 2.0, float<-WINDOW_HEIGHT / 2.0, PLAYER_RADIUS)
         w.players.set(w.player.index, Player(cooldown = 0.0, aim_x = 1.0, aim_y = 0.0))
         return w
@@ -162,13 +143,6 @@ function abs_f(v: float) -> float:
 
 function length_f(x: float, y: float) -> float:
     return float<-math.sqrt(double<-x * x + double<-y * y)
-
-## Pack a layer and a y position into one comparable key.  Higher y draws later
-## (in front), which is the standard top-down convention.
-function depth_key(layer: long, y: float) -> long:
-    let clamped = if y < 0.0: 0.0 else: y
-    let quantized = long<-(clamped * Y_PRECISION)
-    return (layer << KEY_SHIFT) + quantized
 
 # ── input ──
 function read_move_axis() -> (float, float):
@@ -460,7 +434,7 @@ function push_actor(w: ref[World], index: ptr_uint, color: rl.Color) -> void:
     unsafe:
         let p = read(pos)
         let c = read(cir)
-        w.draw.push(DrawItem(sort_key = depth_key(LAYER_ACTOR, p.y), x = p.x, y = p.y, radius = c.radius, color = color))
+        w.draw.push(w.draw.key(LAYER_ACTOR, p.y), p.x, p.y, c.radius, color)
 
 function draw_world(w: ref[World]) -> void:
     rl.begin_drawing()
@@ -485,69 +459,36 @@ function draw_world(w: ref[World]) -> void:
     # The HUD rides in the same list on its own layer.  Drawing it outside would
     # not exercise the layer half of the packed key, which is the part that has
     # to keep text above actors.
-    w.draw.push(DrawItem(sort_key = depth_key(LAYER_HUD, 0.0), x = 0.0, y = 0.0, radius = 0.0, color = rl.Color(r = 0, g = 0, b = 0, a = 0)))
-    w.draw.sort_by(title_less)
-    var i: ptr_uint = 0
-    while i < w.draw.len:
-        let item = w.draw.get(i) else:
-            break
-        unsafe:
-            let d = read(item)
-            if d.sort_key >> KEY_SHIFT == LAYER_HUD:
-                let hud = fmt_hud(w.state.score, w.state.lives, w.enemies.count())
-                rl.draw_text(hud, 12, 10, 20, rl.Color(r = 210, g = 214, b = 224, a = 255))
-                if w.state.over_requested:
-                    rl.draw_text("GAME OVER", 236, 210, 32, rl.Color(r = 240, g = 120, b = 120, a = 255))
-            else:
-                rl.draw_circle(int<-d.x, int<-d.y, d.radius, d.color)
-        i += 1
+    w.draw.push(w.draw.key(LAYER_HUD, 0.0), 0.0, 0.0, 0.0, rl.Color(r = 0, g = 0, b = 0, a = 0))
+    w.draw.sort()
+    while w.draw.next():
+        let d = w.draw.current()
+        if dl.layer_of(d) == LAYER_HUD:
+            let hud = fmt_hud(w.state.score, w.state.lives, w.enemies.count())
+            rl.draw_text(hud, 12, 10, 20, rl.Color(r = 210, g = 214, b = 224, a = 255))
+            if w.state.over_requested:
+                rl.draw_text("GAME OVER", 236, 210, 32, rl.Color(r = 240, g = 120, b = 120, a = 255))
+        else:
+            rl.draw_circle(int<-d.x, int<-d.y, d.size, d.tint)
 
-## Sort invariant: every key is >= the one before it.  This is the property the
-## packed key exists to guarantee, and `sort_by` is not stable, so a comparator
-## written as `a.z - b.z` over a partial key would pass a "does it run" smoke and
-## fail here.
+## The list's own invariant, which `draw_list.is_ordered` owns; this wrapper
+## keeps the call site readable.
 function draw_list_ordered(w: ref[World]) -> bool:
-    var i: ptr_uint = 1
-    while i < w.draw.len:
-        let prev = w.draw.get(i - 1) else:
-            return false
-        let cur = w.draw.get(i) else:
-            return false
-        unsafe:
-            if read(cur).sort_key < read(prev).sort_key:
-                return false
-        i += 1
-    return true
+    return w.draw.is_ordered()
 
-## The HUD must sort last: it is on the highest layer.
+## The HUD must sort last: it is on the highest layer.  Kept here because it is
+## a property of THIS game's layering, not of the list.
 function last_is_hud(w: ref[World]) -> bool:
-    if w.draw.len == 0:
+    if w.draw.len() == 0:
         return false
-    let last = w.draw.get(w.draw.len - 1) else:
+    w.draw.cursor = w.draw.len() - 1
+    let has = w.draw.next()
+    if not has:
         return false
-    return unsafe: read(last).sort_key >> KEY_SHIFT == LAYER_HUD
+    return dl.layer_of(w.draw.current()) == LAYER_HUD
 
 function fmt_hud(score: int, lives: int, enemies: ptr_uint) -> str:
     return f"score #{score}  lives #{lives}  enemies #{enemies}"
-
-# ── frame clock (inline; `std/app.mt` is not extracted yet) ──
-struct FrameClock:
-    accumulator: float
-    ticks: int
-
-extending FrameClock:
-    public static function create() -> FrameClock:
-        return FrameClock(accumulator = 0.0, ticks = 0)
-
-    public editable function advance(frame_dt: float) -> int:
-        this.accumulator += frame_dt
-        this.ticks = 0
-        while this.accumulator >= FIXED_DT and this.ticks < MAX_TICKS_PER_FRAME:
-            this.accumulator -= FIXED_DT
-            this.ticks += 1
-        if this.ticks >= MAX_TICKS_PER_FRAME:
-            this.accumulator = 0.0
-        return this.ticks
 
 function main() -> int:
     var smoke_frames: int = 0
@@ -569,15 +510,15 @@ function main() -> int:
     var world = World.create(attract)
     defer:
         world.release()
-    var clock = FrameClock.create()
+    var clock = app.FrameClock.create(FIXED_DT)
     var frames: int = 0
     while not rl.window_should_close():
-        let frame_dt = if smoke_frames > 0: FIXED_DT else: rl.get_frame_time()
-        let steps = clock.advance(frame_dt)
-        var i: int = 0
-        while i < steps:
+        # `get_frame_time()` is f32; widen before the clock sees it (std.app
+        # explains why a float accumulator loses a tick per hour).
+        let frame_dt = if smoke_frames > 0: double<-FIXED_DT else: double<-rl.get_frame_time()
+        let _ = clock.begin_frame(frame_dt)
+        while clock.next_tick():
             step_game(ref_of(world), FIXED_DT)
-            i += 1
         draw_world(ref_of(world))
         if smoke_frames > 0:
             frames += 1

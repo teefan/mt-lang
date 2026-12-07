@@ -53,6 +53,17 @@ drop-hook and owned-teardown work is archived on `archive/post-0.18`.
   for the primitives and the specification for what to extract.  Its findings
   are in `docs/game-framework.md` §6a: `World` is a thin bundle and
   `ScreenState` stays unvalidated until a second screen exists.
+- **2D framework — steps 3 and 4 extracted (`std/app.mt`, `std/render/draw_list.mt`)**:
+  the frame clock and the sorted draw list are now standard modules, and both
+  games (`bounce`, `arena`) use them.  Extraction exposed a real precision
+  defect: `float` is f32, and an f32 accumulator loses a whole tick per hour
+  (measured 4,319 vs 4,320 over 3,600 frames) because f32 cannot hold `1/60` or
+  `0.020` exactly.  `FrameClock` now keeps `fixed_dt`/`accumulator` in `double`
+  and takes a `double` frame delta; `test/mt/app_test.mt` pins the 4,320 case.
+  Also fixed: neither game clamped `frame_dt`, so a hitch could queue a burst of
+  steps — `MAX_FRAME_DT`/`MAX_TICKS_PER_FRAME` are constants in the module, not
+  parameters, so a game cannot opt out.  `std/world.mt` and `std/screen.mt`
+  remain unbuilt: the stopping rule held.
 - **2D game — `projects/arena` landed, draw list justified**: a top-down shooter
   whose actors interleave by `y`, so it settles the question `bounce` could not.
   It rebuilds and re-sorts a draw list every frame using the packed

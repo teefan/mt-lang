@@ -21,6 +21,11 @@
           ]
         ]
       },
+      "examples/audio_bank_smoke.mt": {
+        "digest": "feec395ffdaedf386e61ac41c133a0a62a6913509efb6465ad9ff9ebe3187de3",
+        "rc": 0,
+        "diags": []
+      },
       "examples/box2d/body_move.mt": {
         "digest": "77efe6bca121c5f773782505b711fda9068469bb9b43a0a69cedea8172c62d52",
         "rc": 0,
@@ -511,8 +516,36 @@
           ]
         ]
       },
+      "examples/ecs_audio_assets_smoke.mt": {
+        "digest": "692fcdb0c562dde7734005b0519da17a5e32d15ab0a942adb8232a46bcea197f",
+        "rc": 0,
+        "diags": [
+          [
+            "constant-condition",
+            "branch condition is always true",
+            81,
+            8
+          ],
+          [
+            "unused-import",
+            "unused import 'rl_assets'",
+            13,
+            36
+          ]
+        ]
+      },
       "examples/event_stress_test.mt": {
         "digest": "6ba5159690f4da9331bffc2a9302d715433084d9f0c1de663577d53cdc85d2ce",
+        "rc": 0,
+        "diags": []
+      },
+      "examples/hot_reload_host.mt": {
+        "digest": "2344f675d76909874142c176ba863176719aab3b412a37ddde05ec095d81915d",
+        "rc": 0,
+        "diags": []
+      },
+      "examples/hot_reload_plugin.mt": {
+        "digest": "6e9cade0659d8ba0ef4f4e0ab0e92c9aadd0e2ae3a3edebdc4719ea0ea1cf5e6",
         "rc": 0,
         "diags": []
       },
@@ -1099,7 +1132,7 @@
         ]
       },
       "examples/memory_stress_test.mt": {
-        "digest": "fabb11a4d03e01eb5ae1c75d9e770aca8d44d4b693ee38ed93dc1718210878a5",
+        "digest": "ff8a82375d8c45304814b6cfe8199a45c812caeabcf7c95decd86ee9f116cc5b",
         "rc": 0,
         "diags": [
           [
@@ -1244,6 +1277,24 @@
             "unused local 'none'",
             16,
             9
+          ]
+        ]
+      },
+      "examples/packed_assets_smoke.mt": {
+        "digest": "fc6233f70dfa35c0746b31da6e16a72b3e02b79d4c9f7a96a074cf19010bc7ba",
+        "rc": 0,
+        "diags": [
+          [
+            "unused-local",
+            "unused local 'error'",
+            70,
+            73
+          ],
+          [
+            "unused-local",
+            "unused local 'error'",
+            74,
+            78
           ]
         ]
       },
@@ -4136,14 +4187,24 @@
           ]
         ]
       },
+      "std/app.mt": {
+        "digest": "3a5b20910740de56a66910a655a297618d911ff61dd930d6ed66017c88c900ee",
+        "rc": 0,
+        "diags": []
+      },
+      "std/archetype.mt": {
+        "digest": "825228be0f1dfe077b270fcac2e677904e0b856db95ccb68eaea2fe5ed7d2405",
+        "rc": 0,
+        "diags": []
+      },
       "std/asset_pack.mt": {
-        "digest": "c8e38e450631e8af1cd79630b65bd723e760c9e8d43e1ea0fb48dc6724c25312",
+        "digest": "a0a1723680f050b77f9d130d90b741c7e937bfb9544d8e89f481a2ea7abc4fa8",
         "rc": 0,
         "diags": [
           [
             "line-too-long",
             "line exceeds max length of 120 columns (133); wrap the expression",
-            522,
+            526,
             121
           ],
           [
@@ -4155,7 +4216,7 @@
           [
             "prefer-let",
             "variable 'path_copy' is never reassigned, prefer 'let'",
-            292,
+            295,
             21
           ],
           [
@@ -4179,37 +4240,37 @@
           [
             "redundant-cast",
             "cast to same type is redundant: ptr_uint<-",
-            467,
+            471,
             33
           ],
           [
             "redundant-cast",
             "cast to same type is redundant: ptr_uint<-",
-            468,
+            472,
             33
           ],
           [
             "redundant-cast",
             "cast to same type is redundant: ptr_uint<-",
-            478,
+            482,
             37
           ],
           [
             "redundant-cast",
             "cast to same type is redundant: ptr_uint<-",
-            479,
+            483,
             37
           ],
           [
             "redundant-cast",
             "cast to same type is redundant: ptr_uint<-",
-            480,
+            484,
             37
           ],
           [
             "trailing-list-comma",
             "trailing comma in call argument list is redundant",
-            586,
+            590,
             48
           ]
         ]
@@ -4231,6 +4292,11 @@
       },
       "std/async/runtime.mt": {
         "digest": "75c31acc51cdc6be2a9beb83368b3e7876dff69792a4e5b532747ecfa2f6cd17",
+        "rc": 0,
+        "diags": []
+      },
+      "std/audio.mt": {
+        "digest": "e9db71ddb17a66becdc0b117192fe1122ff0a0d32e4480e8653e3e4dd2829173",
         "rc": 0,
         "diags": []
       },
@@ -4272,12 +4338,34 @@
         "diags": []
       },
       "std/box.mt": {
-        "digest": "79c7273d4557d83f881413278513196b1b7df74b3ca7b82c93c34a543146ee4e",
+        "digest": "96e9efab502e7426ad47901176a6827a8b733b645598cdda9a3299f5d69fdc81",
         "rc": 0,
-        "diags": []
+        "diags": [
+          [
+            "unused-local",
+            "unused local 'storage'",
+            59,
+            13
+          ]
+        ]
       },
       "std/box2d.mt": {
         "digest": "d36343937060fc1b5b882d3c2028747bddc7a52e71fff7ce4eb0fd7f6d859995",
+        "rc": 0,
+        "diags": []
+      },
+      "std/box2d/camera.mt": {
+        "digest": "05949f7d19e939a736ac947301a0ba97fe0330ac631aa33b74517586c2841a89",
+        "rc": 0,
+        "diags": []
+      },
+      "std/box2d/interop.mt": {
+        "digest": "fd51c70408839f2d58bb1a751ed2302325b0811d27ea6fdb3bf737c75632e0c6",
+        "rc": 0,
+        "diags": []
+      },
+      "std/box2d/world.mt": {
+        "digest": "dbfb897829d4245c4afe1abdcc8fcdfb2b089ecd395106c3f3f9213c6d4109d0",
         "rc": 0,
         "diags": []
       },
@@ -4955,6 +5043,11 @@
         "rc": 0,
         "diags": []
       },
+      "std/component_table.mt": {
+        "digest": "859524260286a545702f9d864c021a37573906f80d5cb38a264fc1bcfa2f9734",
+        "rc": 0,
+        "diags": []
+      },
       "std/cookie.mt": {
         "digest": "2bf1ef4a717b80ece4e689e83a0c5d60ffa3373f478b5a102513bb911b4e7b04",
         "rc": 0,
@@ -4998,7 +5091,30 @@
         "diags": []
       },
       "std/deque.mt": {
-        "digest": "ad54942d7ca0a13b062f824ccf05292032d7ed2ed3c9ded13471f9a39fb1b22b",
+        "digest": "c94bb2fd1d76c2b68efdc936676cd741da746352f8cd428c3f55661161da69db",
+        "rc": 0,
+        "diags": []
+      },
+      "std/dynlib.mt": {
+        "digest": "c93a16120c5c2237adfa15839bd4a0129fbfcb48c771ed6ba67e0e9b95bd0731",
+        "rc": 0,
+        "diags": [
+          [
+            "prefer-inline-if",
+            "if/else with single-statement branches can be written inline",
+            23,
+            13
+          ],
+          [
+            "prefer-inline-if",
+            "if/else with single-statement branches can be written inline",
+            45,
+            13
+          ]
+        ]
+      },
+      "std/ecs.mt": {
+        "digest": "e532d6945838c10ed3a73c6e9525379ed7de22ab405a20931ee96b257e0a0f02",
         "rc": 0,
         "diags": []
       },
@@ -5009,6 +5125,11 @@
       },
       "std/enet.mt": {
         "digest": "81792b9b7f75daa34df5928e9e5ac4cd840253b78adb6c355c45b942d99f8537",
+        "rc": 0,
+        "diags": []
+      },
+      "std/entity.mt": {
+        "digest": "7c2185551a0169d5577745d281bc51dd0abc0df92d265df2d27a486493349db3",
         "rc": 0,
         "diags": []
       },
@@ -5063,7 +5184,7 @@
         "diags": []
       },
       "std/graph.mt": {
-        "digest": "626abeb8017ea38e14ee7550a40e5b87aa4fa3baa0f36fc8ab1040e2e67b9434",
+        "digest": "96c0630c236f242eb66b5ee4a5bef8352ce100845737cce0e467ab20b88fb73f",
         "rc": 0,
         "diags": []
       },
@@ -5074,6 +5195,11 @@
       },
       "std/hash.mt": {
         "digest": "c18cc08a528e5106d09a4346ee8d465d83ef17b40a88272a2ff3c0e44de7481e",
+        "rc": 0,
+        "diags": []
+      },
+      "std/hot_reload.mt": {
+        "digest": "bc875f007d9aa037da9a9ba004b8dabe891e67bb68f04456a272bddf9df8f5ab",
         "rc": 0,
         "diags": []
       },
@@ -5137,9 +5263,16 @@
         ]
       },
       "std/input.mt": {
-        "digest": "e8748b7a9bfdae34e179f42ab7672feeb1a11e8abcfa79c8807801077980eaf8",
+        "digest": "7cb5d4e32b325db99ca094aeed0085002d283f73390563880804f95882d44d0f",
         "rc": 0,
-        "diags": []
+        "diags": [
+          [
+            "line-too-long",
+            "line exceeds max length of 120 columns (123); wrap the expression",
+            221,
+            121
+          ]
+        ]
       },
       "std/intern.mt": {
         "digest": "b66215c3521413d9548b51e22f3361324e59c9b3c940a7bc5922327b28b39872",
@@ -5147,7 +5280,7 @@
         "diags": []
       },
       "std/iter.mt": {
-        "digest": "b7fbbdcb76271dbd8b25e19e5946d88a0b8740c5e97d35fa881a8fa6c4a74684",
+        "digest": "7c83bfe069549a4a4e56671b46ecb2ab21e93b6b875fba6d82f0fbc4b4c92922",
         "rc": 0,
         "diags": []
       },
@@ -5157,7 +5290,7 @@
         "diags": []
       },
       "std/json.mt": {
-        "digest": "52fb4b5435bfcc33b34b8b4ab74e433b43cfe9407dc050cd71bc0f261c96939a",
+        "digest": "e4069da68ccfeeb6d72bb2cfbad99179f415191c7e9b43b3099667760cc571fb",
         "rc": 0,
         "diags": []
       },
@@ -5222,7 +5355,7 @@
         "diags": []
       },
       "std/mem/heap.mt": {
-        "digest": "a1394e7c15f3f351252d3480f1f001972381d86547133e70cbf5ce805106a526",
+        "digest": "2f42509f121a059c960a49c7f13c2f3a49373e796809aa04d7b189424fa1f2f4",
         "rc": 0,
         "diags": [
           [
@@ -5625,6 +5758,11 @@
         "rc": 0,
         "diags": []
       },
+      "std/raylib/audio.mt": {
+        "digest": "398c160c8dfff08c03880e9313344515a183e1ddd637b68ce552563a4b9da593",
+        "rc": 0,
+        "diags": []
+      },
       "std/raylib/debug_console.mt": {
         "digest": "f69f7c2eeab94c2fc702a222a63001564086bf4eea276f363a8c0a4e5d766cff",
         "rc": 0,
@@ -5635,8 +5773,13 @@
         "rc": 0,
         "diags": []
       },
+      "std/raylib/interop.mt": {
+        "digest": "2fd8c44352bb4f2b36965316314d0c801e02c21637e449291050a3e8ff0ca98f",
+        "rc": 0,
+        "diags": []
+      },
       "std/raylib/packed_assets.mt": {
-        "digest": "700b105a60c54f0a15009ec28e5a706acb754b32bb6c635f6239ba9ed5fd93ad",
+        "digest": "242d5e4a9a0f52050b24114bfef8645da2b2d86f34e69013f3f9c0e1d937145e",
         "rc": 0,
         "diags": []
       },
@@ -5655,6 +5798,11 @@
         "rc": 0,
         "diags": []
       },
+      "std/render/draw_list.mt": {
+        "digest": "96adca62f30aca53ed1fe1f5ebc638c5a631e9707698864313bafe1db49f76a1",
+        "rc": 0,
+        "diags": []
+      },
       "std/result.mt": {
         "digest": "d6a83d902f5e51c439211e44056c923c135022ec9598a0f8c4cc0eec7ec77d8b",
         "rc": 0,
@@ -5668,7 +5816,7 @@
         ]
       },
       "std/ring_buffer.mt": {
-        "digest": "7e2eec066f7fd2f41db870e838540a6b07f0cd5cb242f21b05cd816f908c853f",
+        "digest": "96946795d223ee75f7aec60ce1994d217706a5e7c728e4127386cbeb40ce7fae",
         "rc": 0,
         "diags": []
       },
@@ -5788,7 +5936,7 @@
         "diags": []
       },
       "std/string.mt": {
-        "digest": "48757187dc9d700bd97db3af310c1f8c80a0856eadd65777ea00710abbdd65dc",
+        "digest": "2322dc3aa178bbe07097af3406c97bdf54da6a4ee538a07fc8602215a9d4a7f7",
         "rc": 0,
         "diags": []
       },
@@ -5808,43 +5956,43 @@
         "diags": []
       },
       "std/thread.mt": {
-        "digest": "b17c61589f99fce91af6c0694b068a001729a81bcb842ecbf2c6d0d1a2cffdd7",
+        "digest": "45113dcbbd66f985af9131d59d3c81c8a1004ae41b739ab9a6b77e73c928ba64",
         "rc": 0,
         "diags": [
           [
             "redundant-cast",
             "cast to same type is redundant: ptr<-",
-            93,
+            92,
             30
           ],
           [
             "redundant-cast",
             "cast to same type is redundant: ptr<-",
-            112,
+            111,
             30
           ],
           [
             "redundant-cast",
             "implicit own->ptr coercion makes this cast redundant: ptr<-",
-            59,
+            58,
             30
           ],
           [
             "redundant-cast",
             "implicit own->ptr coercion makes this cast redundant: ptr<-",
-            73,
+            72,
             30
           ],
           [
             "redundant-unsafe",
             "unsafe block contains no unsafe operations and can be removed",
-            93,
+            92,
             22
           ],
           [
             "redundant-unsafe",
             "unsafe block contains no unsafe operations and can be removed",
-            112,
+            111,
             22
           ]
         ]
@@ -5872,55 +6020,55 @@
         ]
       },
       "std/toml.mt": {
-        "digest": "47c1379cade7bb41ce472fe8abdf382a0099b45b88f1c9839da19d6172a9e7ff",
+        "digest": "3f14bd97151e81c4f7a15df789b6ac9bfd4013983a4ec854123d6ae254683dd8",
         "rc": 0,
         "diags": [
           [
             "line-too-long",
             "line exceeds max length of 120 columns (123); wrap the expression",
-            867,
+            877,
             121
           ],
           [
             "prefer-try",
             "this Result match only propagates the failure branch; consider `expr?`",
-            893,
+            903,
             23
           ],
           [
             "prefer-try",
             "this Result match only propagates the failure branch; consider `expr?`",
-            901,
+            911,
             23
           ],
           [
             "prefer-try",
             "this Result match only propagates the failure branch; consider `expr?`",
-            909,
+            919,
             23
           ],
           [
             "prefer-try",
             "this Result match only propagates the failure branch; consider `expr?`",
-            917,
+            927,
             23
           ],
           [
             "prefer-try",
             "this Result match only propagates the failure branch; consider `expr?`",
-            925,
+            935,
             23
           ],
           [
             "prefer-try",
             "this Result match only propagates the failure branch; consider `expr?`",
-            993,
+            1015,
             11
           ],
           [
             "prefer-try",
             "this Result match only propagates the failure branch; consider `expr?`",
-            1031,
+            1053,
             11
           ]
         ]
@@ -5951,7 +6099,7 @@
         "diags": []
       },
       "std/vec.mt": {
-        "digest": "5c349ba1f3b959a5a5c36cd2ab5324cf3a3fccc05169c86187f5e0622cde1d62",
+        "digest": "ef03068cffda55655e92f50d8cf706c71c833db04fd2d207675bb4465a545ebd",
         "rc": 0,
         "diags": []
       },

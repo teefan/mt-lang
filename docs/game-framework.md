@@ -165,7 +165,10 @@ Contract to write down (and test):
   the difference between a hitch and a lockup.
 
 Measured: the accumulator loop ticks 12 times for 10 frames of 20 ms at
-60 Hz — i.e. it does what it says.
+60 Hz — i.e. it does what it says — **but only in `double`**.  With a `float`
+accumulator the same loop ticks 11 times, because f32 is too coarse to hold
+`1/60` and `0.020` exactly.  `std/app.mt` keeps the accumulator and the step in
+`double` for this reason; §6c has the numbers.
 
 ### 4.2 World = a struct of typed tables, not a node tree
 
@@ -319,9 +322,11 @@ The primitives are enough to start today: `entity`, `component_table`, `ecs`,
    needed, and the API the game wrote inline is the API to extract.*
 3. **Extract `std/app.mt`.**  `FrameClock` and the `run(step, draw)` shell, with
    the signature the game already wrote twice.  If the game wrote it once, stop
-   here — one use is not a pattern.
+   here — one use is not a pattern.  *Delivered (§6c): `FrameClock` only — neither
+   game wanted a `run(step, draw)` shell, and both keep their own `main`.*
 4. **Extract `std/world.mt`.**  The spawn/despawn/step bundle the game kept
    repeating.  `ComponentTable.reserve` is already there for the pass boundary.
+   *Still not justified (§6c): the bundle stayed a local struct in both games.*
 5. **`std/screen.mt`.**  Promote `ScreenState` only when a second game or the
    existing Tetris can share it without contortion.
 
@@ -377,7 +382,77 @@ index 0, which is the *player* — the ball was never spawned as its own entity,
 so the two aliased and nothing moved.  The 1800-frame assertion caught it; a
 "does it start" smoke alone would not have.
 
-### 6b. Step 2 re-evaluated — `projects/arena`
+### 6c. Steps 3 and 4 extracted — `std/app.mt` and `std/render/draw_list.mt`
+
+Both modules are now in `std/`, and both games use them. The extraction was a
+lift, not a redesign: the API is the one the games had already written, which is
+what the game-first order was for.
+
+`std/app.mt` — **`FrameClock`** (`create`/`begin_frame`/`next_tick`/`alpha`),
+plus `MAX_FRAME_DT`, `MAX_TICKS_PER_FRAME` and `clamp_frame_dt`.
+
+`std/render/draw_list.mt` — **`DrawList`** (`create`/`clear`/`push`/`sort`/
+`next`/`current`/`len`/`is_ordered`), `DrawItem`, `key(layer, y)` and
+`layer_of(item)`.
+
+Two API decisions were forced by the extraction, and both are recorded because
+they are the kind of thing a second game would otherwise get wrong:
+
+**The guards are constants, not constructor parameters.**  `MAX_FRAME_DT` (0.25 s)
+and `MAX_TICKS_PER_FRAME` (5) are module constants.  Only `fixed_dt` is a
+parameter.  §4.1 calls the clamp and the cap mandatory rather than tunable, and a
+parameter is an invitation to pass a larger number — which is exactly the
+"spiral of death" the cap exists to prevent.  Neither game had a clamp before
+this: both fed `get_frame_time()` straight into the accumulator.
+
+**`layer_of(item)` is a free function, not a method.**  It is a property of the
+key, not of a particular list.  It also means callers never shift the key
+themselves, so the bit layout stays the module's business — arena's HUD test
+went from `sort_key >> KEY_SHIFT == LAYER_HUD` to `dl.layer_of(d) == LAYER_HUD`,
+and the `KEY_SHIFT` constant disappeared from the game.
+
+#### The precision trap this exposed
+
+`float` in Milk Tea is **f32**; `double` is f64.  Every game so far kept the
+accumulator in `float`, and that silently loses time.  Measured, at a 1/60 step
+with 20 ms frames:
+
+| Accumulator | 10-frame run (expect 12) | 3,600-frame run (expect 4,320) |
+| --- | --- | --- |
+| `float` (f32) | **11** | **4,319** |
+| `double` (f64) | 12 | 4,320 |
+
+Two independent f32 losses compound here.  `f32(0.020)` is 0.01999999955…, which
+is short of the time it claims to be; and `f32(1/60)` is 0.0166666675…, which is
+*longer* than 1/60, so six steps need slightly more than 0.1 s.  The drift is
+bounded rather than compounding — it stays at one lost tick whether the run is
+one minute or 24 — but it is a whole tick of game time per hour for no reason.
+
+`FrameClock` therefore keeps `fixed_dt` and `accumulator` in `double`, and
+`begin_frame` takes a `double`.  A `float` parameter would quantize the input
+before it ever reached the accumulator, which is the same bug with a smaller
+blast radius.  Callers widen their timer reading:
+`double<-rl.get_frame_time()`.
+
+`alpha` is still returned as `float` — the interpolation fraction is a rendering
+quantity and needs no more.  It measures accurately in f32 (probe: 0.001 s at
+60 Hz gives alpha 0.06 to 3 decimal places).
+
+Pinned by `test/mt/app_test.mt`, including a 3,600-frame case that asserts
+exactly 4,320 ticks.  Reverting the fields to `float` fails three of those tests,
+so the trap cannot be reintroduced silently.
+
+#### What the extraction confirmed about the stopping rule
+
+- **`World` (step 5) is still not justified.**  Arena's `World` stayed a local
+  struct; the only shared thing is `reserve`, and `DrawList.create(capacity)`
+  now absorbs that for the case that mattered.
+- **`ScreenState` (step 6) is still unvalidated.**  Neither game has a second
+  mode, and nothing in this extraction needed one.
+- **`alpha` is still unused by both games.**  It is exposed because it cannot be
+  reconstructed from a tick count (a test pins that too), but no game
+  interpolates yet — so it is documented as unproven, not as working.
+
 
 `bounce` could not settle whether a sorted draw list earns its place, because its
 draw order is static.  `projects/arena` is a top-down shooter with **overlapping
@@ -608,17 +683,19 @@ Worth stating, so the correct parts are not re-litigated:
 
 ### E. Scope note
 
-Steps 1 and 2 of §6 are delivered as `projects/bounce` (§6a) and
-`projects/arena` (§6b) — both complete games written with **no framework
-modules**, each with a headless gate.  The draw-list design is now validated by a
-game that needs it; the frame clock has now been hand-written twice, so step 3 is
-the next justified extraction.  There is still no `std/app.mt`, `std/world.mt`,
-`std/screen.mt` or `std/render/`, and that remains deliberate: a module lands when
-two games have needed it, not before.
+Steps 1–3 of §6 are delivered.  `projects/bounce` (§6a) and `projects/arena`
+(§6b) were written with no framework modules, each with a headless gate; the
+frame clock and the sorted draw list were then extracted as `std/app.mt` and
+`std/render/draw_list.mt` (§6c), and **both games now use both modules**.
+
+Steps 4 and 5 (`std/world.mt`, `std/screen.mt`) remain unbuilt, and that is the
+stopping rule working: neither game needed a shared world bundle, and neither has
+a second mode.  A module lands when two games have needed it, not before.
 
 The shipped-code changes this design has produced so far are the
 `ComponentTable` contract and `reserve` (A), the `InputSnapshot` analog fields
-(C), and the `str` unknown-member diagnostic (§6b).
+(C), the `str` unknown-member diagnostic (§6b), and the two extracted modules
+(§6c) — including the f32-accumulator defect that extraction exposed.
 
 ## 8. Sources
 
