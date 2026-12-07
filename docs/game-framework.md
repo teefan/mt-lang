@@ -502,12 +502,20 @@ works, which is what the game does.
 
 #### What the extraction confirmed about the stopping rule
 
-- **`World` (step 5) is still not justified.**  All three games keep a local
-  `World` struct.  They now agree on more of its shape — `entities` + typed
-  tables + a `DrawList` + `reserve` — but the differences (arena's seven tables,
-  collect's texture array, bounce's brick grid) are still larger than the
-  duplication, so a shared struct would be a union of three games' needs.
-- **`ScreenState` (step 6) is still unvalidated.**  All three games are
+- **`World` (step 4) is still not justified**, but the margin is now narrow
+  enough to state precisely.  Every game has a local `World`; four fields are
+  common to all three (`entities`, `positions`, `player`, `state`), four to two
+  (`draw`, `frame`, `demo`, `velocities`), and **eleven belong to one game only**
+  (`bounce`: `bricks`, `colliders`, `ball`; `arena`: `circles`, `bullets`,
+  `enemies`, `players`; `collect`: `gems`, `sprites`, `previous`, `textures`).
+  A shared struct today would be the union of 19 fields where any one game uses
+  10–12 — a 40% dead-field tax plus a generic parameter for every component
+  type.  What *is* shared is the four-line body of `create`
+  (`EntityAllocator.create` + `reserve` per table), which `DrawList.create(capacity)`
+  already covers for the case that mattered.  If a fourth game lands with the
+  same four core fields and the same `create`, the shared part will be a small
+  `Core` struct rather than a parameterised `World`.
+- **`ScreenState` (step 5) is still unvalidated.**  All three games are
   single-mode: a round ends and the process exits, so nothing has needed a
   screen switch.  This is the one step now waiting on a *game* rather than on an
   API decision.
