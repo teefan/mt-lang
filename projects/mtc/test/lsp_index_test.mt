@@ -2,11 +2,14 @@
 # re-index ordering, the retained-text bound and the disk-stamp cache.
 # Run with: mtc test projects/mtc/test/lsp_index_test.mt
 
+import std.fs as fs
+import std.path as path_ops
 import std.str
 import std.string as string
 import std.vec as vec
 
 import mtc.lsp.reference_index as refidx
+import mtc.lsp.workspace_index as wsidx
 
 
 @[test]
@@ -138,3 +141,87 @@ function test_reference_index_stamps() -> void:
     expect(not refidx.matches_stamp(ref_of(index), "/a.mt", 11, 100, 5))
     expect(not refidx.is_indexed(ref_of(index), "/a.mt"))
     expect_eq(int<-index.retained_bytes, 0)
+
+# A file whose parse produces diagnostics used to abort the whole server:
+# `collect_file_symbols_with_source` allocated `parse_diags` inside the parse
+# region, ended the region, and then released the Vec anyway.  `end_region`
+# unlinks the region, so `heap.release_bytes`'s live-region guard no longer
+# recognised the pointer and passed a region-owned block to `free()`, giving
+# "free(): invalid pointer".  Only a file that actually produced a diagnostic
+# has a non-null buffer, so the rest of the workspace indexed fine and the
+# crash surfaced only once a parse-error file was in the tree.
+@[test]
+function test_index_file_with_parse_diagnostics_does_not_double_free() -> void:
+    var root = fs.create_temporary_directory_in_system_temp("mtc_lsp_idx_") else:
+        expect(false, "could not create temp dir")
+    defer:
+        release_test_dir(ref_of(root))
+    var bad = string.String.from_str(root.as_str())
+    defer:
+        bad.release()
+    bad.append("/bad.mt")
+    # A method inside a struct body: parser_error_naked reports a diagnostic
+    # and recovery still consumes the method, so `parse_diags` is non-empty.
+    let source = "struct S:\n    id: int\n\n    function f() -> int:\n        return 1\n"
+    expect(write_test_file(bad.as_str(), source))
+    var walk = vec.Vec[string.String].create()
+    defer:
+        walk.release()
+    walk.push(string.String.from_str(root.as_str()))
+    var roots = vec.Vec[string.String].create()
+    defer:
+        roots.release()
+    var index = wsidx.build_index(ref_of(walk), ref_of(roots))
+    defer:
+        wsidx.release_index(ref_of(index))
+    # The file is still indexed: the fix must not trade the crash for skipping.
+    expect_eq(int<-index.files.len(), 1)
+
+@[test]
+function test_index_file_without_diagnostics_still_indexed() -> void:
+    var root = fs.create_temporary_directory_in_system_temp("mtc_lsp_idx_") else:
+        expect(false, "could not create temp dir")
+    defer:
+        release_test_dir(ref_of(root))
+    var good = string.String.from_str(root.as_str())
+    defer:
+        good.release()
+    good.append("/good.mt")
+    expect(write_test_file(good.as_str(), "function main() -> int:\n    return 0\n"))
+    var walk = vec.Vec[string.String].create()
+    defer:
+        walk.release()
+    walk.push(string.String.from_str(root.as_str()))
+    var roots = vec.Vec[string.String].create()
+    defer:
+        roots.release()
+    var index = wsidx.build_index(ref_of(walk), ref_of(roots))
+    defer:
+        wsidx.release_index(ref_of(index))
+    expect_eq(int<-index.files.len(), 1)
+    expect(index.entries.len() > 0u)
+
+function write_test_file(path: str, content: str) -> bool:
+    match fs.create_directories(path_ops.dirname(path)):
+        Result.failure as f:
+            var e = f.error
+            e.release()
+            return false
+        Result.success:
+            pass
+    match fs.write_text(path, content):
+        Result.failure as f:
+            var e = f.error
+            e.release()
+            return false
+        Result.success:
+            return true
+
+function release_test_dir(dir: ref[string.String]) -> void:
+    match fs.remove_tree(dir.as_str()):
+        Result.success:
+            pass
+        Result.failure as f:
+            var e = f.error
+            e.release()
+    dir.release()

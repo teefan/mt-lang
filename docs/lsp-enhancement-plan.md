@@ -196,6 +196,52 @@ cancel a later request that reuses the id.
 - No progress (`window/workDoneProgress/create`, `$/progress`) or partial
   results for large workspace requests.
 
+### 3.7 `workspace/diagnostic` aborted the server on any file with a parse error — **fixed (session 274)**
+
+The worst user-visible defect found so far, and it was not in this document's
+original audit because it needs a workspace containing a *malformed* file.
+
+`workspace_index.collect_file_symbols_with_source` created `parse_diags`
+**inside** the parse region, ended the region, then called
+`parse_diags.release()` before `region.release_all()`:
+
+```mt
+var parse_diags = vec.Vec[pstate.ParseDiagnostic].create()
+var region = heap.create_region()
+let previous = heap.begin_region(ptr_of(region))
+var ast_file = parser.parse_source(source.as_str(), ref_of(parse_diags))
+heap.end_region(previous)          # unlinks the region
+collect_file_symbols_from_ast(...)
+parse_diags.release()              # frees a region-owned block
+region.release_all()               # frees it again
+```
+
+`parse_source` allocates the diagnostics buffer from the active region, so the
+region owns it.  `heap.release_bytes` is documented to be a no-op for
+region-owned memory, but `end_region` **unlinks** the region first, so
+`belongs_to_live_region` no longer recognises the pointer and it goes to
+`free()` — then `release_all()` frees it a second time.  Result:
+`free(): invalid pointer` → SIGABRT.
+
+Why it looked intermittent: an empty `parse_diags` Vec has a null buffer, so
+`release()` is a no-op.  Only a file that **actually produced a parse
+diagnostic** has storage to double-free.  A workspace of clean files indexed
+fine; one malformed file killed the server.  VS Code reported "crashed 5 times
+in the last 3 minutes" and stopped restarting, which presents as "the LSP keeps
+crashing".
+
+Reproduced by driving `initialize` + `workspace/diagnostic` against a
+one-file workspace containing a method declared inside a struct body.  gdb
+pinned it to `std_vec_Vec_release__…ParseDiagnostic` ←
+`collect_file_symbols_with_source`.  The fix is to **not** release the Vec: the
+region owns it, exactly as `workspace.mt:1348` already documents for the same
+handoff.
+
+`test_index_file_with_parse_diagnostics_does_not_double_free` covers it and
+fails with the original abort when the release is reintroduced.  Note the
+linter's equivalent (`linter.mt:6289`) is correct — it never releases — so this
+was a single site, not a pattern.
+
 ## 4. Work plan
 
 Each phase is one commit, with the plan and ledger synced.  Tests come first in

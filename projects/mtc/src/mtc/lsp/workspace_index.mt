@@ -225,6 +225,14 @@ public function collect_file_symbols_with_source(
             var source = if source_override.len > 0: string_mod.String.from_str(source_override) else: read_file(canonical.value.as_str())
             defer: source.release()
             var parse_diags = vec.Vec[pstate.ParseDiagnostic].create()
+            # The parse diagnostics' buffer is allocated inside the parse region,
+            # so `region.release_all()` frees it and the Vec must NOT be
+            # released.  Doing so double-frees: `heap.end_region` has already
+            # unlinked the region, so `heap.release_bytes`'s live-region guard no
+            # longer recognises the pointer and hands a region-owned block to
+            # `free()`.  Only a file that actually produced a diagnostic has a
+            # non-null buffer, which is why this aborted on parse-error files
+            # alone.  Same handoff as `workspace.mt`'s parse cache.
             # The collected entries own their strings, so their allocations must
             # not land in the parse region; parse in the region, then collect
             # with the region inactive.  The region owns the AST and the parse
@@ -234,7 +242,6 @@ public function collect_file_symbols_with_source(
             var ast_file = parser.parse_source(source.as_str(), ref_of(parse_diags))
             heap.end_region(previous)
             collect_file_symbols_from_ast(canonical.value.as_str(), index, roots, ast_file)
-            parse_diags.release()
             region.release_all()
             canonical.value.release()
         Result.failure as failure_payload:
