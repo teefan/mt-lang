@@ -69,6 +69,23 @@ drop-hook and owned-teardown work is archived on `archive/post-0.18`.
   `lower_identifier_expr`, `lower_member_access` and `try_imported_member`;
   pinned by `test/mt/foreign_fn_value_test.mt`, which the pre-fix compiler
   fails.  `test/mt` is **132/0**.
+- **2D framework — feature-packed plan, phases 1–3 landed**: the plan
+  (`~/.commandcode/plans/2d-framework-feature-packed.md`) replaced "extract only
+  what two games needed" with a feature-packed target.  Landed: `std/world.mt`,
+  `std/ecs.mt` cursor queries (replacing 14 hand-rolled table walks),
+  `std/app.mt` `AppConfig`/`run` (absorbing the smoke harness), `std/screen.mt`,
+  `std/render/atlas.mt`, `std/render/sprite.mt`, `std/render/camera.mt`,
+  `std/render/particles.mt`, and the tween repeat/yoyo/delay modifiers.
+  `projects/showcase` is the acceptance test and uses every one of them; its
+  gate fails when collection is disabled.  Phases 4 (tilemap/levels) and 5
+  (text/UI/audio/debug) remain.
+- **Compiler defects fixed (session 276)**: four, all of the same class — `check`
+  accepted the program and the C failed.  `.with(...)` on a re-exported imported
+  type (`rl.Rectangle` is `type Rectangle = c.Rectangle`); `return this` in an
+  `editable` method emitting `T*` where `T` was declared; an unspecialized
+  generic function used as a value (illegal per manual §13.7, previously
+  undiagnosed); and `ComponentTable.release` leaving `live_count` stale.
+  `test/mt` is **139/0**.
 - **2D framework — steps 3 and 4 extracted (`std/app.mt`, `std/render/draw_list.mt`)**:
   the frame clock and the sorted draw list are now standard modules.  All three
   games use `std/app`; `arena` and `collect` use `draw_list`; `bounce` keeps its

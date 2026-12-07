@@ -500,6 +500,54 @@ declares `int`, so an untyped `let f = rl.is_key_down` builds with
 `-Wincompatible-pointer-types`.  Binding the local to `fn(code: int) -> bool`
 works, which is what the game does.
 
+### 6e. The composition spine and the showcase — phases 1–3 delivered
+
+The plan in `~/.commandcode/plans/2d-framework-feature-packed.md` replaced
+"extract only what two games needed" with a feature-packed target, and the audit
+behind it found the real gap was **composition, not module count**: `std/`
+already shipped tween, raygui, audio, A* pathfinding, atlasing primitives and
+POD serialization that **zero games used**, while ~63% of the three games'
+1,422 lines was hand-rolled scaffolding.
+
+**Delivered.**
+
+| Module | What it fixes |
+| --- | --- |
+| `std/ecs.mt` cursor queries | `Query1/2/3` + `Row1/2/3`. `join` is callback-only and cannot `break`, which is why all three games hand-rolled the `next_present` loop (14 copies). A cursor is that loop once, and hands back typed row accessors so a pass needs no `unsafe: read` per field. |
+| `std/world.mt` | The allocator + frame counter every game wrote. Owns nothing else: 11 of 19 `World` fields across the three games belong to one game, so a generic `World[T...]` would be a 19-field union. |
+| `std/app.mt` `AppConfig`/`run` | The smoke harness (`MT_SMOKE_FRAMES`, the env parse, the frame-delta branch, the exit code) moves out of gameplay files. |
+| `std/screen.mt` | `ScreenState` + `Stack` + `Transition`, adopted from `projects/tetris` and never used by the 2D games. The stack is a caller-local array because `dyn` cannot be stored. |
+| `std/render/atlas.mt` | Runtime name→rect, plus the sheet slicer `std/` lacked. |
+| `std/render/sprite.mt` | `Clip` + `Animator`; there was no sprite animation at all. |
+| `std/render/camera.mt` | Follow with deadzone, smoothing, bounds clamp, deterministic shake, `visible_rect` for culling. |
+| `std/render/particles.mt` | Fixed-capacity pool that rides the draw list, with a local LCG so a burst is reproducible. |
+| `std/tween.mt` | `with_delay`/`with_repeat`/`with_yoyo`; a tween could previously only play once. |
+| `DrawItem` | Gains `src`/`rotation`/`origin` — the list could draw a texture but never a *frame* of one. |
+
+**`projects/showcase` is the acceptance test**: it uses every module above, and
+`showcase_smoke` fails when gem collection is disabled, so an unused phase would
+be caught.
+
+#### Four compiler defects the work found
+
+Each was the same class: `check` accepted the program, and the failure surfaced
+in the generated C.
+
+1. **`.with(...)` on a re-exported imported type.** `rl.Rectangle` is
+   `type Rectangle = c.Rectangle`; `lower_with_call` looked the struct up by the
+   alias's own name and found nothing. Now follows the alias, then falls back to
+   a whole-program field search.
+2. **`return this` in an `editable` method** emitted `T*` where `T` was
+   declared. The receiver keeps its base type with `pointer = some(true)`, so the
+   IR type cannot reveal the indirection; the return now derefs.
+3. **An unspecialized generic function as a value** is illegal (manual §13.7) but
+   was accepted, emitting a bare name into the C. Now diagnosed.
+4. **`ComponentTable.release` left `live_count` stale**, so `count()` reported
+   rows that no longer existed.
+
+`std/world.mt`'s first design used a type-erased release thunk — which depends on
+defect 3's illegal construct — and was simplified once the diagnostic exposed it.
+
 #### What the extraction confirmed about the stopping rule
 
 - **`World` (step 4) is still not justified**, but the margin is now narrow
