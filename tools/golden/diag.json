@@ -4188,9 +4188,22 @@
         ]
       },
       "std/app.mt": {
-        "digest": "bdb6019756ecc9647348b46e888b4c3698351e66345ae92d087a0d77476f6b52",
+        "digest": "a7155731d188a0c5dae22e32b44b2d2a1a5b726279021ac4829efe5048ba28b6",
         "rc": 0,
-        "diags": []
+        "diags": [
+          [
+            "line-too-long",
+            "line exceeds max length of 120 columns (142); wrap the expression",
+            145,
+            121
+          ],
+          [
+            "line-too-long",
+            "line exceeds max length of 120 columns (197); wrap the expression",
+            167,
+            121
+          ]
+        ]
       },
       "std/archetype.mt": {
         "digest": "825228be0f1dfe077b270fcac2e677904e0b856db95ccb68eaea2fe5ed7d2405",
@@ -5114,9 +5127,34 @@
         ]
       },
       "std/ecs.mt": {
-        "digest": "fc9a9d71b9af5bd14289283b4466ba293215fe0eb53d387b2befcda88fec040a",
+        "digest": "c1fd9682cbd2f9468c73fe4cff88caf6fddd52ef2551bd71191fd9e62e842045",
         "rc": 0,
-        "diags": []
+        "diags": [
+          [
+            "line-too-long",
+            "line exceeds max length of 120 columns (145); wrap the expression",
+            89,
+            121
+          ],
+          [
+            "line-too-long",
+            "line exceeds max length of 120 columns (195); wrap the expression",
+            109,
+            121
+          ],
+          [
+            "line-too-long",
+            "line exceeds max length of 120 columns (201); wrap the expression",
+            130,
+            121
+          ],
+          [
+            "line-too-long",
+            "line exceeds max length of 120 columns (277); wrap the expression",
+            144,
+            121
+          ]
+        ]
       },
       "std/encoding.mt": {
         "digest": "9d7d8ade119b3432e6e24af2832d41fd10b0f49c1fdc4c4ea8370661319a775c",
@@ -5798,23 +5836,25 @@
         "rc": 0,
         "diags": []
       },
-      "std/render/draw_list.mt": {
-        "digest": "3ccd97a2bbd27928a19fbfa2ca4a5a991f0b2738240f7bb38d177626b6abdd09",
+      "std/render/atlas.mt": {
+        "digest": "267d1450a2c15ec057ea01c429ca15e28c30856595a2e1b90748da15f7274550",
         "rc": 0,
-        "diags": [
-          [
-            "line-too-long",
-            "line exceeds max length of 120 columns (122); wrap the expression",
-            100,
-            121
-          ],
-          [
-            "line-too-long",
-            "line exceeds max length of 120 columns (135); wrap the expression",
-            102,
-            121
-          ]
-        ]
+        "diags": []
+      },
+      "std/render/camera.mt": {
+        "digest": "3be85a3bd624db90a063d7252b97c6120a6100e8c19f973ad7f7f60958a7f77c",
+        "rc": 0,
+        "diags": []
+      },
+      "std/render/draw_list.mt": {
+        "digest": "a0b1361700416b6ebc2a87b9e25ca255fee5002e20fec9777cca392b858d8669",
+        "rc": 0,
+        "diags": []
+      },
+      "std/render/sprite.mt": {
+        "digest": "fa5b8355eb4dbb516ce20f9453a54e80aa0a0d31a55d24dea0ac544b59188006",
+        "rc": 0,
+        "diags": []
       },
       "std/result.mt": {
         "digest": "d6a83d902f5e51c439211e44056c923c135022ec9598a0f8c4cc0eec7ec77d8b",
@@ -5849,9 +5889,16 @@
         "diags": []
       },
       "std/screen.mt": {
-        "digest": "dd037b1df9fa7a59ae34fbf3243b584895cff25f9dec703e419fb3898bcccb43",
+        "digest": "b0738e380598aa629416d41e934bda9c0cff9571d87f96edcb1737e06cb48d34",
         "rc": 0,
-        "diags": []
+        "diags": [
+          [
+            "line-too-long",
+            "line exceeds max length of 120 columns (162); wrap the expression",
+            116,
+            121
+          ]
+        ]
       },
       "std/sdl3.mt": {
         "digest": "af74e63559a1dcfda181472b11ddb222ab4f28020fed852aed75f3b323c39965",
@@ -6122,9 +6169,16 @@
         "diags": []
       },
       "std/world.mt": {
-        "digest": "3ad32a00a28a768fcc343bda872d3926dbf094363e8d2ab5ad1236ad5fd523ec",
+        "digest": "6500ddbc5aaf0391a2101e0776530636db0ccf8eb986f0dad89d947518ef6a59",
         "rc": 0,
-        "diags": []
+        "diags": [
+          [
+            "line-too-long",
+            "line exceeds max length of 120 columns (128); wrap the expression",
+            58,
+            121
+          ]
+        ]
       },
       "std/zstd.mt": {
         "digest": "c2f459daf32ce5ad95fd32b2e2e322eca3ea5fa2d0781ee517c1e51459de63e7",

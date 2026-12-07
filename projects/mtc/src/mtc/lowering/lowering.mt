@@ -3233,6 +3233,27 @@ public function lower_simd_with_call(
     return alloc_expr(ir.Expr.expr_simd_lane_with(src = src, index = index_ir, value = value_ir, ty = simd_ty))
 
 
+## Fields of a struct, searching the current module first and then every analysis
+## in the loaded program.  A whole-program search is needed because an alias
+## (`type Rectangle = c.Rectangle`) points into a module the caller may never
+## import directly — `std.raylib` re-exports `std.c.raylib`'s structs.
+public function find_struct_fields_anywhere(
+    ctx: ref[LoweringContext],
+    struct_name: str
+) -> Option[span[analyzer.FieldEntry]]:
+    let local_fields = ctx.analysis.structs.get(struct_name)
+    if local_fields != null:
+        return Option[span[analyzer.FieldEntry]].some(value = unsafe: read(local_fields))
+    var di: ptr_uint = 0
+    while di < ctx.program_analyses.len:
+        let a = unsafe: read(ctx.program_analyses.data + di)
+        let fields_ptr = a.structs.get(struct_name)
+        if fields_ptr != null:
+            return Option[span[analyzer.FieldEntry]].some(value = unsafe: read(fields_ptr))
+        di += 1
+    return Option[span[analyzer.FieldEntry]].none
+
+
 ## Lower `.with(x = val, ...)` to an aggregate literal copy with specified
 ## fields replaced.  Mirrors Ruby's :struct_with lowering.
 public function lower_with_call(
@@ -3260,8 +3281,37 @@ public function lower_with_call(
                 _:
                     pass
         if struct_name.len > 0:
-            if ctx.analysis.structs.contains(struct_name):
-                let fields_ptr = ctx.analysis.structs.get(struct_name) else:
+            # Follow an alias first.  `rl.Rectangle` is `type Rectangle =
+            # c.Rectangle`, so the struct is declared under a different name in a
+            # different module; `lower_aggregate_literal_impl` already does this
+            # for construction, and `.with(...)` needs the same step or it fails
+            # at lowering after `check` accepted the program.
+            var lookup_name = struct_name
+            var lookup_module = ctx.module_name
+            if not ctx.analysis.structs.contains(lookup_name):
+                var alias_values = ctx.analysis.imports.values()
+                while true:
+                    let alias_target_ptr = alias_values.next() else:
+                        break
+                    let alias_module = unsafe: read(alias_target_ptr)
+                    match resolve_single_imported_type(ctx, alias_module, struct_name):
+                        Option.some as aliased:
+                            match aliased.value:
+                                types.Type.ty_imported as aim:
+                                    let aim_bp = unsafe: read(aim.payload)
+                                    lookup_name = aim_bp.name
+                                    lookup_module = aim_bp.module_name
+                                types.Type.ty_named as anm:
+                                    let anm_np = unsafe: read(anm.payload)
+                                    lookup_name = anm_np.name
+                                    if anm_np.module_name.len > 0:
+                                        lookup_module = anm_np.module_name
+                                _:
+                                    pass
+                        Option.none:
+                            pass
+            if ctx.analysis.structs.contains(lookup_name):
+                let fields_ptr = ctx.analysis.structs.get(lookup_name) else:
                     fatal(c"lower_with_call: struct not found")
                 let entries = unsafe: read(fields_ptr)
                 var ei: ptr_uint = 0
@@ -3271,27 +3321,32 @@ public function lower_with_call(
                     field_types.push(entry.ty)
                     ei += 1
             else:
-                var import_values = ctx.analysis.imports.values()
-                var found = false
-                while not found:
-                    let target_ptr = import_values.next() else:
-                        break
-                    let target_module = unsafe: read(target_ptr)
-                    match find_imported_analysis(ctx, target_module):
-                        Option.some as imported:
-                            if imported.value.structs.contains(struct_name):
-                                let ifields_ptr = imported.value.structs.get(struct_name) else:
-                                    break
-                                let ientries = unsafe: read(ifields_ptr)
-                                var iei: ptr_uint = 0
-                                while iei < ientries.len:
-                                    let ientry = unsafe: read(ientries.data + iei)
-                                    field_names.push(ientry.name)
-                                    field_types.push(ientry.ty)
-                                    iei += 1
-                                found = true
-                        Option.none:
-                            pass
+                match find_imported_analysis(ctx, lookup_module):
+                    Option.some as imported:
+                        let ifields_ptr = imported.value.structs.get(lookup_name) else:
+                            # Fall back to a whole-program search: an alias may
+                            # point at a module the caller never imports directly.
+                            match find_struct_fields_anywhere(ctx, lookup_name):
+                                Option.some as anywhere:
+                                    let entries = anywhere.value
+                                    var aei: ptr_uint = 0
+                                    while aei < entries.len:
+                                        let aentry = unsafe: read(entries.data + aei)
+                                        field_names.push(aentry.name)
+                                        field_types.push(aentry.ty)
+                                        aei += 1
+                                Option.none:
+                                    pass
+                        if ifields_ptr != null:
+                            let ientries = unsafe: read(ifields_ptr)
+                            var iei: ptr_uint = 0
+                            while iei < ientries.len:
+                                let ientry = unsafe: read(ientries.data + iei)
+                                field_names.push(ientry.name)
+                                field_types.push(ientry.ty)
+                                iei += 1
+                    Option.none:
+                        pass
     if field_names.len() == 0:
         fail_lowering_cstr(ctx, c"lower_with_call: cannot determine fields for type")
         return poison_expr()
