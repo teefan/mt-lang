@@ -38,7 +38,7 @@ public function check_member_call(
 
     match static_type_receiver(ctx, scope, receiver):
         Option.some as tn:
-            analyzer.check_static_member(ctx, tn.value, method_name, line, column)
+            analyzer.check_static_member(ctx, tn.value, method_name, true, line, column)
             mark_variant_arm_moves(ctx, scope, tn.value, method_name, args, arg_types)
             return types.named_type(name = tn.value, module_name = ctx.module_name, linkage_name = Option[str].none)
         Option.none:
@@ -94,7 +94,7 @@ public function check_member_call(
                 types.Type.ty_imported as im:
                     let im_bp = unsafe: read(im.payload)
                     if ctx.static_member_types.contains(im_bp.name):
-                        analyzer.check_static_member(ctx, im_bp.name, method_name, line, column)
+                        analyzer.check_static_member(ctx, im_bp.name, method_name, true, line, column)
                         return instance.value
                     return check_typed_method_call(
                         ctx,
@@ -647,6 +647,26 @@ public function imported_static_member(
 
 ## Some(type name) when `receiver` is a bare identifier naming a locally-declared
 ## enum/flags/variant that is not shadowed by a local value.
+## A bare type name that declares a STATIC method `member`, so `S.make` read as a
+## value can be validated.  `static_type_receiver` covers enums/flags/variants;
+## structs were missing, which let `S.make` reach codegen as a field read.
+function struct_static_method_receiver(
+    ctx: ref[analyzer.Context],
+    scope: ref[sscope.Scope],
+    receiver: ptr[ast.Expr]
+) -> Option[str]:
+    unsafe:
+        match read(receiver):
+            ast.Expr.expr_identifier as id:
+                if analyzer.scope_get(scope, id.name) != null:
+                    return Option[str].none
+                if ctx.structs.contains(id.name):
+                    return Option[str].some(value = id.name)
+                return Option[str].none
+            _:
+                return Option[str].none
+
+
 public function static_type_receiver(ctx: ref[analyzer.Context], scope: ref[sscope.Scope], receiver: ptr[ast.Expr]) -> Option[str]:
     unsafe:
         match read(receiver):
@@ -800,7 +820,7 @@ public function resolve_member_access(
                 types.Type.ty_imported as im:
                     let im_bp = unsafe: read(im.payload)
                     if ctx.static_member_types.contains(im_bp.name):
-                        analyzer.check_static_member(ctx, im_bp.name, member, line, column)
+                        analyzer.check_static_member(ctx, im_bp.name, member, false, line, column)
                         return instance.value
                 _:
                     pass
@@ -816,7 +836,7 @@ public function resolve_member_access(
                 Option.none:
                     match static_type_receiver(ctx, scope, receiver):
                         Option.some as tn:
-                            analyzer.check_static_member(ctx, tn.value, member, line, column)
+                            analyzer.check_static_member(ctx, tn.value, member, false, line, column)
                             return types.named_type(
                                 name = tn.value,
                                 module_name = ctx.module_name,
@@ -827,6 +847,21 @@ public function resolve_member_access(
                                 Option.some as imported_type:
                                     return imported_type.value
                                 Option.none:
+                                    # `S.make` where `S` is a struct with a STATIC
+                                    # method: `static_member_types` tracks only
+                                    # enums/flags/variants, so this fell through to
+                                    # `check_member` on an unresolved receiver and
+                                    # the method name was accepted as a value.
+                                    match struct_static_method_receiver(ctx, scope, receiver):
+                                        Option.some as sn:
+                                            analyzer.check_static_member(ctx, sn.value, member, false, line, column)
+                                            return types.named_type(
+                                                name = sn.value,
+                                                module_name = ctx.module_name,
+                                                linkage_name = Option[str].none
+                                            )
+                                        Option.none:
+                                            pass
                                     let raw_recv = analyzer.infer_expr(ctx, scope, receiver)
                                     # Keep the LSP's fallback fact: a receiver that
                                     # is not a plain name/field chain (`read(p)`,

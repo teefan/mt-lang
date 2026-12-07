@@ -4656,6 +4656,13 @@ public function builtin_addr_type_name(func_name: str) -> str:
     return ""
 
 
+## True when `name` looks like a bare, UNRESOLVED type parameter (`T`, `U`, `K`,
+## `V`, `E`).  Only an unresolved reference may be treated this way: a resolved
+## nominal type carries its module, so `enum E` or `struct T` declares a real
+## type whose name merely coincides with a conventional parameter letter.
+##
+## Treating a resolved `E` as a parameter turned it into `void`, which is why
+## `var x: E = E.a` emitted `void x` for a perfectly ordinary enum.
 public function is_raw_type_param_name(name: str) -> bool:
     return name == "T" or name == "U" or name == "K" or name == "V" or name == "E"
 

@@ -6474,6 +6474,21 @@ function infer_identifier(
     return types.Type.ty_error
 
 
+## "a method name is not a value" — a method is only callable, so reading one
+## without calling it has no meaning (manual §13.7).  The message names the call
+## form, since that is almost always what was meant.
+function method_value_message(type_name: str, member: str) -> str:
+    var buf = string.String.create()
+    buf.append("method ")
+    buf.append(type_name)
+    buf.append(".")
+    buf.append(member)
+    buf.append(" must be called: a method name is not a value (write `")
+    buf.append(member)
+    buf.append("(...)` or wrap it in a closure)")
+    return buf.as_str()
+
+
 ## "an unspecialized generic function must be called" — with the fix in view,
 ## because the alternative (passing it as a value) is what a reader would try.
 function unspecialized_generic_value_message(name: str) -> str:
@@ -10229,10 +10244,33 @@ public function binding_has_member(binding: ModuleBinding, type_name: str, membe
     return binding.member_keys.contains(method_key(type_name, member))
 
 
-public function check_static_member(ctx: ref[Context], type_name: str, member: str, line: ptr_uint, column: ptr_uint) -> void:
+## Validate a `Type.member` reference.  `is_call` distinguishes the two callers:
+## a static method reached through a *call* is valid, while the same spelling read
+## as a value is not (manual §13.7) and lowers to invalid C (`S.make` becomes
+## `expected expression before 'S'`).  Only the value form reports.
+public function check_static_member(
+    ctx: ref[Context],
+    type_name: str,
+    member: str,
+    is_call: bool,
+    line: ptr_uint,
+    column: ptr_uint
+) -> void:
     if has_method(ctx, type_name, member):
+        # `method_keys` also holds enum members and variant arms, which ARE
+        # values (`Option[T].none`, `Color.red`).  Only a real method — one with a
+        # signature — is callable-only, so gate on the signature table.
+        if not is_call and has_method_signature(ctx, type_name, member):
+            report(ctx, line, column, method_value_message(type_name, member))
         return
     report(ctx, line, column, unknown_member_message("member", type_name, member))
+
+
+## A real method (an `extending` block declaration), as opposed to an enum member
+## or variant arm, which shares `method_keys` but is a value.
+function has_method_signature(ctx: ref[Context], type_name: str, member: str) -> bool:
+    let key = method_key(type_name, member)
+    return ctx.method_sigs.contains(key) or ctx.prelude_method_sigs.contains(key)
 
 
 ## When `callee` is a bare identifier naming a locally-declared struct or a
@@ -10407,7 +10445,17 @@ public function check_named_member(
             if fe.name == member:
                 return member_call_result_type(fe.ty, is_method_call)
             i += 1
-    if member == "with" or has_method(ctx, name, member):
+    # `with` is a builtin member call and a method is only callable, so neither
+    # is a value.  Reading one WITHOUT calling it (manual §13.7: "Method names
+    # and unspecialized generic functions must be called") used to return
+    # `ty_error` silently, and the generated C then read a struct field that
+    # does not exist ("`S` has no member named `get`").  Report it here so the
+    # error lands at the value reference instead of in the C.
+    if member == "with":
+        return types.Type.ty_error
+    if has_method(ctx, name, member):
+        if not is_method_call:
+            report(ctx, line, column, method_value_message(name, member))
         return types.Type.ty_error
     if is_method_call:
         report(ctx, line, column, unknown_member_message("method", name, member))
@@ -10531,6 +10579,11 @@ public function check_generic_member(
     if name == "span" or name == "array" or name == "ptr":
         return types.Type.ty_error
     if has_method(ctx, name, member):
+        # Same rule as `check_named_member`: a method is only callable, so a
+        # read without a call is a value-position error rather than `ty_error`
+        # that surfaces as a missing C struct field.
+        if not is_method_call:
+            report(ctx, line, column, method_value_message(name, member))
         return types.Type.ty_error
     if is_method_call:
         report(ctx, line, column, unknown_member_message("method", name, member))

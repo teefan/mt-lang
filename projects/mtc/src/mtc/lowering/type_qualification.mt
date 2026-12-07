@@ -17,7 +17,9 @@ public function qualify_type(ctx: ref[lowering.LoweringContext], t: types.Type) 
     match t:
         types.Type.ty_named as n:
             let n_np = unsafe: read(n.payload)
-            if lowering.is_raw_type_param_name(n_np.name):
+            # Only an UNRESOLVED parameter letter becomes void: a resolved user
+            # type whose name happens to be `E`/`T` must survive (`enum E`).
+            if n_np.module_name.len == 0 and lowering.is_raw_type_param_name(n_np.name):
                 return ctx.void_ty
             # A nested struct's named type carries the parent-qualified C
             # linkage (`<module>_Rectangle_Edge`); converting it to
@@ -92,8 +94,9 @@ public function qualify_type(ctx: ref[lowering.LoweringContext], t: types.Type) 
             return types.imported_type(module_name = owner, name = n_np.name, args = span[types.Type]())
         types.Type.ty_imported as im:
             let im_bp = unsafe: read(im.payload)
-            if lowering.is_raw_type_param_name(im_bp.name):
-                return ctx.void_ty
+            # An imported type is resolved by definition (it carries a module),
+            # so the parameter-letter heuristic must not fire: `alias.E` is a
+            # real type even when the letter is a conventional parameter name.
             # Resolve type aliases defined in the owning module (e.g.
             # `NativeBuffer` in `std.net` → `uv_buf_t` in `std.c.libuv`).
             if im_bp.args.len == 0 and not match_mod.is_prelude_variant_name(im_bp.name):
