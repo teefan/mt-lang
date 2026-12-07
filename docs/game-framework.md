@@ -403,6 +403,21 @@ What the game actually needed beyond `bounce`:
   asserts every key is `>=` its predecessor; `last_is_hud` asserts the HUD sorts
   last.  Both run in the 1800-frame smoke.  Reversing the comparator makes the
   gate fail, and so does dropping the score increment in the collision pass.
+- **Attract mode is an explicit mode, not inferred input.**  The smoke needs the
+  player to shoot, and a headless run has no keyboard or mouse.  The first
+  attempt inferred "no mouse is aimed" from `get_mouse_position() == (0, 0)`;
+  that passed locally and **failed on CI**, because a hidden window's reported
+  mouse position differs between X servers.  It is now a `World.demo` flag set
+  from `MT_ARENA_SMOKE_FRAMES`, and the gate is deterministic (8/8 local runs
+  plus 3/3 under a 1024x768 X screen).  This is the general lesson, not a
+  one-off: a test path must be selected by an explicit switch, never by
+  inspecting ambient input state.
+- **Valgrind is clean at the app level.**  A headless run reports two memcheck
+  "errors", both from the NVIDIA EGL driver during window init (`posix_memalign`
+  / `realloc` with size 0 in `libnvidia-eglcore`, reached through
+  `loadEGLExternalPlatform`).  `bounce` reports the same class.  There are no
+  `Invalid read`/`Invalid write`/uninitialised-value errors in game code, so the
+  debug profile's zeroing pass does not hide a real lifetime bug here.
 
 What the game did **not** need, which keeps §6 honest:
 

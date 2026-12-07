@@ -107,10 +107,16 @@ struct World:
     player: ent.Entity
     draw: vec.Vec[DrawItem]
     frame: int
+    demo: bool
 
+## Attract mode: the player aims at the nearest enemy and fires by itself.
+## An explicit mode, not something inferred from input -- a headless CI run
+## has no mouse and no keyboard, and what a hidden window reports for
+## `get_mouse_position()` differs between X servers, so inferring it was
+## flaky.
 extending World:
-    public static function create() -> World:
-        var w = World(entities = ent.EntityAllocator.create(), positions = ct.ComponentTable[Position].create(), velocities = ct.ComponentTable[Velocity].create(), circles = ct.ComponentTable[Circle].create(), bullets = ct.ComponentTable[Bullet].create(), enemies = ct.ComponentTable[Enemy].create(), players = ct.ComponentTable[Player].create(), state = GameState(score = 0, lives = 3, spawn_timer = 0.0, over_requested = false), player = ent.Entity(index = 0u, generation = 0u), draw = vec.Vec[DrawItem].create(), frame = 0)
+    public static function create(attract: bool) -> World:
+        var w = World(entities = ent.EntityAllocator.create(), positions = ct.ComponentTable[Position].create(), velocities = ct.ComponentTable[Velocity].create(), circles = ct.ComponentTable[Circle].create(), bullets = ct.ComponentTable[Bullet].create(), enemies = ct.ComponentTable[Enemy].create(), players = ct.ComponentTable[Player].create(), state = GameState(score = 0, lives = 3, spawn_timer = 0.0, over_requested = false), player = ent.Entity(index = 0u, generation = 0u), draw = vec.Vec[DrawItem].create(), frame = 0, demo = attract)
         w.positions.reserve(512)
         w.velocities.reserve(512)
         w.circles.reserve(512)
@@ -230,15 +236,10 @@ function step_player(w: ref[World], dt: float) -> void:
             y = float<-WINDOW_HEIGHT - ARENA_MARGIN - radius
         read(pos).x = x
         read(pos).y = y
-        # Aim: the mouse when it has actually moved, otherwise the nearest enemy.
-        # The fallback is what makes a headless/CI run exercise the shooting and
-        # collision paths (there is no mouse there); it is also the behaviour a
-        # gamepad or keyboard-only player gets, so it is real game logic rather
-        # than a test switch.
-        let mouse_aimed = mouse.x != 0.0 or mouse.y != 0.0
+        # Aim: attract mode locks the nearest enemy; otherwise the mouse does.
         var ax = mouse.x - x
         var ay = mouse.y - y
-        if not mouse_aimed:
+        if w.demo:
             match nearest_enemy(w, x, y):
                 Option.some as target:
                     let tp = w.positions.get(uint<-target.value) else:
@@ -418,16 +419,9 @@ function step_collisions(w: ref[World]) -> void:
             break
         enemy_offset = ei + 1
 
-## True when no mouse has been seen this session.  Aiming then falls back to the
-## nearest enemy -- keyboard-only play, and the only path a headless CI run can
-## take.  This mode fires on its own; otherwise it could aim but never shoot.
-function auto_aim_active() -> bool:
-    let mouse = rl.get_mouse_position()
-    return mouse.x == 0.0 and mouse.y == 0.0
-
 function try_fire(w: ref[World]) -> void:
     var firing = rl.is_key_down(rl.KeyboardKey.KEY_SPACE) or rl.is_mouse_button_down(rl.MouseButton.MOUSE_BUTTON_LEFT)
-    if auto_aim_active():
+    if w.demo:
         firing = true
     if not firing:
         return
@@ -571,7 +565,8 @@ function main() -> int:
         # A headless run must be reproducible, or a score assertion is a coin
         # flip: raylib seeds its RNG from the clock otherwise.
         rl.set_random_seed(0x5EEDu)
-    var world = World.create()
+    let attract = smoke_frames > 0
+    var world = World.create(attract)
     defer:
         world.release()
     var clock = FrameClock.create()
