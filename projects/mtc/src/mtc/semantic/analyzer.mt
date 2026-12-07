@@ -6461,9 +6461,29 @@ function infer_identifier(
         # what the token scanner renders `function` for.
         if ctx.tooling_facts:
             ctx.callable_value_sites.push(CallableValueSite(line = line, column = column))
+        # An UNSpecialized generic function is not a value (manual §13.7: "Method
+        # names and unspecialized generic functions must be called").  Without
+        # this the program passed `check` and emitted the bare name into the C,
+        # which then failed as an undeclared identifier — the same late-failure
+        # class as the other value-reference defects.
+        let tparams = ctx.function_type_params.get(name)
+        if tparams != null and unsafe: read(tparams).len > 0:
+            report_at(ctx, line, column, name.len, unspecialized_generic_value_message(name))
     if not is_known_value_identifier(ctx, name):
         report_at(ctx, line, column, name.len, unknown_name_message(name))
     return types.Type.ty_error
+
+
+## "an unspecialized generic function must be called" — with the fix in view,
+## because the alternative (passing it as a value) is what a reader would try.
+function unspecialized_generic_value_message(name: str) -> str:
+    var buf = string.String.create()
+    buf.append("generic function ")
+    buf.append(name)
+    buf.append(" must be called: specialize it explicitly (`")
+    buf.append(name)
+    buf.append("[T]`) or wrap it in a non-generic function")
+    return buf.as_str()
 
 
 function unknown_name_message(name: str) -> str:

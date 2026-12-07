@@ -184,23 +184,24 @@ function test_world_spawn_destroy_recycles_the_slot() -> void:
     expect(not w.destroy(a), "double destroy reports false")
 
 @[test]
-function test_world_release_all_releases_registered_tables() -> void:
-    # The type-erased thunk is the risky part: it must release the *right*
-    # table type.  Two different component types prove the monomorphization
-    # did not collapse them.
+function test_world_tables_are_released_by_the_game() -> void:
+    # `World` owns only the allocator: a type-erased `release_all` needs a `Vec`
+    # of differently-typed handles (`dyn`, which cannot be stored) or a generic
+    # function as a value (not allowed, manual §13.7).  The game releases its own
+    # tables, which this test pins so the contract is explicit.
     var w = world.World.create(8)
     var ps = ct.ComponentTable[Pos].create()
     var vs = ct.ComponentTable[Vel].create()
     ps.set(0u, Pos(x = 1.0, y = 2.0))
     vs.set(0u, Vel(dx = 3.0, dy = 4.0))
-    w.reserve_table(ps)
-    w.reserve_table(vs)
     expect_eq(int<-ps.count(), 1)
     expect_eq(int<-vs.count(), 1)
-    w.release_all()
-    # After release the backing storage is gone; the tables read as empty.
+    ps.release()
+    vs.release()
+    w.release()
     expect_eq(int<-ps.count(), 0)
     expect_eq(int<-vs.count(), 0)
+    expect_eq(int<-w.live_count(), 0)
 
 @[test]
 function test_world_frame_counter_advances() -> void:

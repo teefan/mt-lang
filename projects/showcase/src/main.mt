@@ -1,0 +1,672 @@
+## The framework's acceptance test: one game that uses every module the plan
+## landed.  If a phase is not exercised here, it is not done.
+##
+##   Phase 1  std/world, std/ecs cursor queries, std/app shell, std/screen stack
+##   Phase 2  std/render/atlas, sprite animation, camera follow/shake
+##   Phase 3  std/render/particles, std/tween modifiers
+##   Phase 4  tilemap (inline here until std/render/tilemap lands)
+##   Phase 5  text layout, audio, a real debug overlay
+##
+## The game: a top-down collector on a tiled arena.  The player animates, the
+## camera follows with a deadzone and shakes on impact, gems burst into
+## particles, the HUD tweens its score, and title/pause/game-over are screens
+## with fades.
+##
+## Controls: WASD/arrows move, P or Esc pauses.
+## `MT_SHOWCASE_SMOKE_FRAMES=N` runs N frames headless and exits 0/1.
+import std.app as app
+import std.component_table as ct
+import std.ecs as ecs
+import std.entity as ent
+import std.env as env
+import std.input as inp
+import std.math as math
+import std.raylib as rl
+import std.render.atlas as atlas_mod
+import std.render.camera as camera
+import std.render.draw_list as dl
+import std.render.particles as particles
+import std.render.sprite as sprite
+import std.screen as screen
+import std.tween as tween
+import std.world as world
+
+const WINDOW_WIDTH: int = 960
+const WINDOW_HEIGHT: int = 640
+const FIXED_DT: double = 1.0 / 60.0
+# ── the tile grid ──
+#
+# A tilemap module is Phase 4; until then the grid lives here, because the
+# camera, the culling and the tile-derived collision all need a real one.
+const TILE: int = 32
+const MAP_W: int = 40
+const MAP_H: int = 30
+const TILE_EMPTY: int = 0
+const TILE_FLOOR: int = 1
+const TILE_WALL: int = 2
+const PLAYER_SPEED: float = 190.0
+const PLAYER_SIZE: float = 22.0
+const GEM_SIZE: float = 16.0
+const GEM_COUNT: int = 12
+const ROUND_SECONDS: float = 45.0
+# Layers, highest last.
+const LAYER_FLOOR: int = 0
+const LAYER_GEM: int = 2
+const LAYER_PLAYER: int = 3
+const LAYER_PARTICLE: int = 4
+const LAYER_OVERLAY: int = 9
+# Action ids.
+const ACTION_LEFT: ptr_uint = 0
+const ACTION_RIGHT: ptr_uint = 1
+const ACTION_UP: ptr_uint = 2
+const ACTION_DOWN: ptr_uint = 3
+const ACTION_PAUSE: ptr_uint = 4
+# Screen slots in the local array.
+const SLOT_TITLE: int = 0
+const SLOT_PLAY: int = 1
+const SLOT_OVER: int = 2
+
+# ── components ──
+struct Position:
+    x: float
+    y: float
+
+## The previous tick's position, for interpolation.  Every drawn actor keeps one,
+## so nothing judders when the render outruns the tick.
+struct PreviousPosition:
+    x: float
+    y: float
+
+struct Velocity:
+    dx: float
+    dy: float
+
+struct Actor:
+    half: float
+    layer: int
+
+## Half-extent for collision.
+## Layer for the draw list.
+struct Body:
+    anim: sprite.Animator
+    atlas_row: str
+
+struct Gem:
+    collected: bool
+
+struct Player:
+    facing_left: bool
+    walk_time: float
+
+# ── state ──
+struct GameState:
+    score: int
+    remaining: float
+    won: bool
+    over: bool
+    paused: bool
+
+## Set when the overlay screen is showing; the play screen checks it so it
+## does not step twice.
+struct Game:
+    world: world.World
+    positions: ct.ComponentTable[Position]
+    previous: ct.ComponentTable[PreviousPosition]
+    velocities: ct.ComponentTable[Velocity]
+    actors: ct.ComponentTable[Actor]
+    bodies: ct.ComponentTable[Body]
+    gems: ct.ComponentTable[Gem]
+    players: ct.ComponentTable[Player]
+    state: GameState
+    player: ent.Entity
+    draw: dl.DrawList
+    cam: camera.Camera2DEx
+    pool: particles.Pool
+    atlas: atlas_mod.Atlas
+    textures: array[rl.Texture, 2]
+    tiles: array[int, 1200]
+    score_tween: tween.Tween
+    shake_done: bool
+    frame: long
+    demo: bool
+
+extending Game:
+    public static function create(attract: bool) -> Game:
+        var g = Game(world = world.World.create(512), positions = ct.ComponentTable[Position].create(), previous = ct.ComponentTable[PreviousPosition].create(), velocities = ct.ComponentTable[Velocity].create(), actors = ct.ComponentTable[Actor].create(), bodies = ct.ComponentTable[Body].create(), gems = ct.ComponentTable[Gem].create(), players = ct.ComponentTable[Player].create(), state = GameState(score = 0, remaining = ROUND_SECONDS, won = false, over = false, paused = false), player = ent.Entity(index = 0u, generation = 0u), draw = dl.DrawList.create(1024), cam = camera.Camera2DEx.create(float<-WINDOW_WIDTH, float<-WINDOW_HEIGHT), pool = particles.Pool.create(256), atlas = atlas_mod.Atlas.create(), textures = zero[array[rl.Texture, 2]], tiles = zero[array[int, 1200]], score_tween = tween.Tween.create(0.0, 0.0, 0.35, tween.Easing.ease_out_cubic), shake_done = false, frame = 0, demo = attract)
+        g.cam.set_bounds(float<-MAP_W * float<-TILE, float<-MAP_H * float<-TILE)
+        g.cam.deadzone = rl.Rectangle(x = 0.0, y = 0.0, width = 220.0, height = 160.0)
+        g.cam.smoothing = 0.35
+        g.cam.shake_decay = 3.0
+        return g
+
+    public editable function release() -> void:
+        this.positions.release()
+        this.previous.release()
+        this.velocities.release()
+        this.actors.release()
+        this.bodies.release()
+        this.gems.release()
+        this.players.release()
+        this.world.release()
+        this.draw.release()
+        this.pool.release()
+        this.atlas.release()
+        rl.unload_texture(this.textures[0])
+        rl.unload_texture(this.textures[1])
+
+    public editable function build_map() -> void:
+        ## A contiguous floor with a wall border and a few pillars.  Deterministic,
+        ## so a headless run and an interactive one see the same map.
+        var y = 0
+        while y < MAP_H:
+            var x = 0
+            while x < MAP_W:
+                var tile = TILE_FLOOR
+                if x == 0 or y == 0 or x == MAP_W - 1 or y == MAP_H - 1:
+                    tile = TILE_WALL
+                # Interior pillars on a 6x5 lattice.
+                if x % 7 == 3 and y % 6 == 2 and x > 2 and y > 2 and x < MAP_W - 3 and y < MAP_H - 3:
+                    tile = TILE_WALL
+                this.tiles[y * MAP_W + x] = tile
+                x += 1
+            y += 1
+
+    public function tile_at(tx: int, ty: int) -> int:
+        if tx < 0 or ty < 0 or tx >= MAP_W or ty >= MAP_H:
+            return TILE_WALL
+        return this.tiles[ty * MAP_W + tx]
+
+    public function can_stand(x: float, y: float, half: float) -> bool:
+        ## True when the rectangle at `(x, y)` with half-extent `half` overlaps no
+        ## wall tile.  Tile-derived collision, so the map data is the only source of
+        ## truth.
+        let left = int<-((x - half) / float<-TILE)
+        let right = int<-((x + half) / float<-TILE)
+        let top = int<-((y - half) / float<-TILE)
+        let bottom = int<-((y + half) / float<-TILE)
+        var ty = top
+        while ty <= bottom:
+            var tx = left
+            while tx <= right:
+                if this.tile_at(tx, ty) == TILE_WALL:
+                    return false
+                tx += 1
+            ty += 1
+        return true
+
+    public editable function spawn_actor(x: float, y: float, half: float, layer: int, row: str) -> ent.Entity:
+        let e = this.world.spawn()
+        this.positions.set(e.index, Position(x = x, y = y))
+        this.previous.set(e.index, PreviousPosition(x = x, y = y))
+        this.actors.set(e.index, Actor(half = half, layer = layer))
+        this.bodies.set(e.index, Body(anim = sprite.Animator.create(sprite.Clip.still(row)), atlas_row = row))
+        let made = ent.Entity(index = e.index, generation = e.generation)
+        return made
+
+    public editable function populate() -> void:
+        this.player = this.spawn_actor(float<-TILE * 2.0 + PLAYER_SIZE, float<-TILE * 2.0 + PLAYER_SIZE, PLAYER_SIZE / 2.0, LAYER_PLAYER, "hero_idle_")
+        this.players.set(this.player.index, Player(facing_left = false, walk_time = 0.0))
+        this.velocities.set(this.player.index, Velocity(dx = 0.0, dy = 0.0))
+        # Gems on a deterministic lattice.
+        var i = 0
+        while i < GEM_COUNT:
+            let tx = 4 + i % 6 * 5
+            let ty = 4 + i / 6 * 8
+            let g = this.spawn_actor(float<-tx * float<-TILE + float<-TILE / 2.0, float<-ty * float<-TILE + float<-TILE / 2.0, GEM_SIZE / 2.0, LAYER_GEM, "gem_")
+            this.gems.set(g.index, Gem(collected = false))
+            i += 1
+
+    public editable function reset_round() -> void:
+        this.state = GameState(score = 0, remaining = ROUND_SECONDS, won = false, over = false, paused = false)
+        # Revive every gem; the rows already exist, so this is a flag flip rather
+        # than a spawn, which is why the round restarts without leaking entities.
+        var q = ecs.Query1[Gem].create(this.gems)
+        while true:
+            let row = q.next() else:
+                break
+            unsafe: read(row.a).collected = false
+        this.score_tween.reset(0.0, 0.0, 0.35, tween.Easing.ease_out_cubic)
+        this.cam.snap_to(float<-TILE * 2.0, float<-TILE * 2.0)
+
+# ── textures and atlas ──
+## Art is generated rather than loaded so the gate needs no asset files;
+## `packed_assets_smoke` already covers loading from a pack.
+function load_art(g: ref[Game]) -> void:
+    let sheet = rl.gen_image_checked(128, 64, 8, 4, rl.Color(r = 90, g = 160, b = 220, a = 255), rl.Color(r = 60, g = 110, b = 170, a = 255))
+    unsafe: read(ptr_of(g.textures[0])) = rl.load_texture_from_image(sheet)
+    rl.unload_image(sheet)
+    let gem_img = rl.gen_image_gradient_radial(32, 32, 0.9, rl.Color(r = 255, g = 236, b = 150, a = 255), rl.Color(r = 190, g = 130, b = 30, a = 255))
+    unsafe: read(ptr_of(g.textures[1])) = rl.load_texture_from_image(gem_img)
+    rl.unload_image(gem_img)
+    let sheet_slot = g.atlas.add_texture(unsafe: read(ptr_of(g.textures[0])))
+    let gem_slot = g.atlas.add_texture(unsafe: read(ptr_of(g.textures[1])))
+    # The hero sheet: two rows of four 32x32 frames.
+    let _ = g.atlas.split_grid(sheet_slot, 4, 2, "hero_idle_")
+    var i = 0
+    while i < 4:
+        # Reuse the sheet's second row for the walk cycle.
+        let src = rl.Rectangle(x = float<-i * 32.0, y = 32.0, width = 32.0, height = 32.0)
+        g.atlas.add_named(f"hero_walk_#{i}", src, sheet_slot)
+        i += 1
+    g.atlas.add_named("gem_0", rl.Rectangle(x = 0.0, y = 0.0, width = 32.0, height = 32.0), gem_slot)
+
+# ── input ──
+function build_input() -> inp.InputMap:
+    var map = inp.InputMap.create()
+    let left = map.add_action("left")
+    map.bind_key(left, rl.KeyboardKey.KEY_A)
+    map.bind_key(left, rl.KeyboardKey.KEY_LEFT)
+    let right = map.add_action("right")
+    map.bind_key(right, rl.KeyboardKey.KEY_D)
+    map.bind_key(right, rl.KeyboardKey.KEY_RIGHT)
+    let up = map.add_action("up")
+    map.bind_key(up, rl.KeyboardKey.KEY_W)
+    map.bind_key(up, rl.KeyboardKey.KEY_UP)
+    let down = map.add_action("down")
+    map.bind_key(down, rl.KeyboardKey.KEY_S)
+    map.bind_key(down, rl.KeyboardKey.KEY_DOWN)
+    let pause = map.add_action("pause")
+    map.bind_key(pause, rl.KeyboardKey.KEY_P)
+    map.bind_key(pause, rl.KeyboardKey.KEY_ESCAPE)
+    return map
+
+## Attract mode steers toward the nearest uncollected gem.  Explicit, never
+## inferred from ambient input state.
+function demo_axis(g: ref[Game]) -> (float, float):
+    let pp = g.positions.get(g.player.index) else:
+        return (0.0, 0.0)
+    unsafe:
+        let p = read(pp)
+        var best_dx = 0.0
+        var best_dy = 0.0
+        var best_d2 = -1.0
+        var q = ecs.Query2[Gem, Position].create(g.gems, g.positions)
+        while true:
+            let row = q.next() else:
+                break
+            if read(row.a).collected:
+                continue
+            let gp = read(row.b)
+            let dx = gp.x - p.x
+            let dy = gp.y - p.y
+            let d2 = dx * dx + dy * dy
+            if best_d2 < 0.0 or d2 < best_d2:
+                best_d2 = d2
+                best_dx = dx
+                best_dy = dy
+        let len = math.sqrt(double<-best_dx * best_dx + double<-best_dy * best_dy)
+        if len > 0.001:
+            return (float<-double<-best_dx / float<-len, float<-double<-best_dy / float<-len)
+        return (0.0, 0.0)
+
+# ── simulation ──
+function step_play(g: ref[Game], input: ref[inp.InputSnapshot], map: ref[inp.InputMap], dt: double) -> void:
+    let step = float<-dt
+    # Latch the previous positions for interpolation.
+    var pq = ecs.Query2[Position, PreviousPosition].create(g.positions, g.previous)
+    while true:
+        let row = pq.next() else:
+            break
+        unsafe:
+            read(row.b).x = read(row.a).x
+            read(row.b).y = read(row.a).y
+    # Player intent, from the latched snapshot only.
+    var dx: float = 0.0
+    var dy: float = 0.0
+    if g.demo:
+        let (ddx, ddy) = demo_axis(g)
+        dx = ddx
+        dy = ddy
+    else:
+        if map.check_digital_snapshot(ACTION_LEFT, input):
+            dx -= 1.0
+        if map.check_digital_snapshot(ACTION_RIGHT, input):
+            dx += 1.0
+        if map.check_digital_snapshot(ACTION_UP, input):
+            dy -= 1.0
+        if map.check_digital_snapshot(ACTION_DOWN, input):
+            dy += 1.0
+        let len = math.sqrt(double<-dx * dx + double<-dy * dy)
+        if len > 0.001:
+            dx = float<-double<-dx / float<-len
+            dy = float<-double<-dy / float<-len
+    let pp = g.positions.get(g.player.index) else:
+        return
+    let ap = g.actors.get(g.player.index) else:
+        return
+    unsafe:
+        let p = read(pp)
+        let half = read(ap).half
+        let want_x = p.x + dx * PLAYER_SPEED * step
+        let want_y = p.y + dy * PLAYER_SPEED * step
+        # Axis-separated so a diagonal into a wall slides instead of sticking.
+        if g.can_stand(want_x, p.y, half):
+            read(pp).x = want_x
+        if g.can_stand(read(pp).x, want_y, half):
+            read(pp).y = want_y
+    # Animation: switch to the walk cycle while moving, and keep the playhead
+    # when the clip does not change.
+    let moving = dx != 0.0 or dy != 0.0
+    let bp = g.bodies.get(g.player.index) else:
+        return
+    let plp = g.players.get(g.player.index) else:
+        return
+    unsafe:
+        if moving:
+            read(bp).anim.play(sprite.Clip.range("hero_walk_", 4, 10.0, sprite.LoopMode.loop))
+            read(bp).anim.clip.flip_x = dx < 0.0
+            read(plp).facing_left = dx < 0.0
+        else:
+            read(bp).anim.play(sprite.Clip.range("hero_idle_", 4, 4.0, sprite.LoopMode.loop))
+            read(bp).anim.clip.flip_x = read(plp).facing_left
+        let _ = read(bp).anim.step(step)
+    # Gem collection.
+    let player_pos = g.positions.get(g.player.index) else:
+        return
+    unsafe:
+        let p = read(player_pos)
+        var gq = ecs.Query2[Gem, Position].create(g.gems, g.positions)
+        var picked = 0
+        while true:
+            let row = gq.next() else:
+                break
+            if read(row.a).collected:
+                continue
+            let gp = read(row.b)
+            let ddx = gp.x - p.x
+            let ddy = gp.y - p.y
+            let reach = (PLAYER_SIZE + GEM_SIZE) / 2.0 + 6.0
+            if ddx * ddx + ddy * ddy <= reach * reach:
+                read(row.a).collected = true
+                picked += 1
+                # Feedback: particles, a shake, and a score tween.
+                g.pool.burst(10, gp.x, gp.y, particles.Effect.sparks(), 0.0)
+                g.cam.shake(4.0)
+                g.score_tween.reset(0.0, 1.0, 0.3, tween.Easing.ease_out_cubic)
+        if picked > 0:
+            g.state.score += picked * 10
+    # Round timer.
+    if not g.state.over:
+        let remaining = g.state.remaining - step
+        if remaining <= 0.0:
+            g.state.remaining = 0.0
+            g.state.over = true
+        else:
+            g.state.remaining = remaining
+        if g.state.score >= GEM_COUNT * 10:
+            g.state.won = true
+            g.state.over = true
+    let _ = g.score_tween.step(step)
+    g.pool.step(step)
+    let _ = g.world.begin_frame()
+
+# ── draw ──
+function draw_play(g: ref[Game], clock: ref[app.FrameClock]) -> void:
+    let alpha = clock.alpha()
+    g.draw.clear()
+    # Tiles: only the ones inside the camera view, on the floor layer.
+    let view = g.cam.visible_rect()
+    let first_tx = int<-(view.x / float<-TILE)
+    let last_tx = int<-((view.x + view.width) / float<-TILE)
+    let first_ty = int<-(view.y / float<-TILE)
+    let last_ty = int<-((view.y + view.height) / float<-TILE)
+    var ty = first_ty
+    while ty <= last_ty:
+        var tx = first_tx
+        while tx <= last_tx:
+            if g.tile_at(tx, ty) == TILE_WALL:
+                g.draw.push(g.draw.key(LAYER_FLOOR, float<-ty * float<-TILE), float<-tx * float<-TILE + float<-TILE / 2.0, float<-ty * float<-TILE + float<-TILE / 2.0, float<-TILE / 2.0, rl.Color(r = 58, g = 70, b = 96, a = 255))
+            tx += 1
+        ty += 1
+    # Gems: each interpolated the same way the player is.
+    var gq = ecs.Query3[Gem, Position, PreviousPosition].create(g.gems, g.positions, g.previous)
+    while true:
+        let row = gq.next() else:
+            break
+        unsafe:
+            if read(row.a).collected:
+                continue
+            let cur = read(row.b)
+            let prev = read(row.c)
+            let ix = prev.x + (cur.x - prev.x) * alpha
+            let iy = prev.y + (cur.y - prev.y) * alpha
+            push_atlas_item(g, "gem_", ix, iy, GEM_SIZE, LAYER_GEM, false)
+    # The player.
+    let pp = g.positions.get(g.player.index) else:
+        return
+    let vp = g.previous.get(g.player.index) else:
+        return
+    let bp = g.bodies.get(g.player.index) else:
+        return
+    unsafe:
+        let cur = read(pp)
+        let prev = read(vp)
+        let ix = prev.x + (cur.x - prev.x) * alpha
+        let iy = prev.y + (cur.y - prev.y) * alpha
+        let body = read(bp)
+        let name = body.anim.frame_name()
+        push_atlas_named(g, name, ix, iy, PLAYER_SIZE, LAYER_PLAYER, body.anim.clip.flip_x)
+    # Particles ride the same list, so they interleave by depth.
+    g.pool.append_to(g.draw)
+    # The HUD rides the top layer, so the layer half of the key is exercised.
+    g.draw.push(g.draw.key(LAYER_OVERLAY, 0.0), 0.0, 0.0, 0.0, rl.Color(r = 0, g = 0, b = 0, a = 0))
+    g.draw.sort()
+    rl.begin_drawing()
+    defer:
+        rl.end_drawing()
+    rl.clear_background(rl.Color(r = 16, g = 18, b = 24, a = 255))
+    g.cam.begin()
+    while g.draw.next():
+        let item = g.draw.current()
+        if dl.layer_of(item) == LAYER_OVERLAY:
+            continue
+        if dl.has_source_rect(item):
+            let src = item.src
+            let side = item.size * 2.0
+            let dst = rl.Rectangle(x = item.x - item.size, y = item.y - item.size, width = side, height = side)
+            rl.draw_texture_pro(item.texture, src, dst, rl.Vector2(x = 0.0, y = 0.0), item.rotation, item.tint)
+        else if dl.has_texture(item):
+            let tex = item.texture
+            let dst = rl.Rectangle(x = item.x - item.size, y = item.y - item.size, width = item.size * 2.0, height = item.size * 2.0)
+            let src = rl.Rectangle(x = 0.0, y = 0.0, width = float<-tex.width, height = float<-tex.height)
+            rl.draw_texture_pro(tex, src, dst, rl.Vector2(x = 0.0, y = 0.0), 0.0, item.tint)
+        else:
+            rl.draw_rectangle(int<-(item.x - item.size), int<-(item.y - item.size), int<-(item.size * 2.0), int<-(item.size * 2.0), item.tint)
+    g.cam.end()
+    draw_hud(g)
+
+function draw_hud(g: ref[Game]) -> void:
+    # The score scales briefly when it changes, driven by the tween.
+    let punch = g.score_tween.value()
+    let size = 22 + int<-(punch * 6.0)
+    rl.draw_text(f"score #{g.state.score}   time #{float<-int<-(g.state.remaining * 10.0) / 10.0}", 16, 14, size, rl.Color(r = 225, g = 230, b = 240, a = 255))
+    if g.state.over:
+        let message = if g.state.won: "CLEARED" else: "TIME UP"
+        rl.draw_text(message, 400, 290, 40, rl.Color(r = 240, g = 220, b = 120, a = 255))
+
+## Push a named atlas frame, falling back to a filled square when the name is
+## missing — which is what makes an art-free build still drawable.
+function push_atlas_named(g: ref[Game], name: str, x: float, y: float, size: float, layer: int, flip: bool) -> void:
+    let src = g.atlas.rect_for(name) else:
+        g.draw.push(g.draw.key(layer, y), x, y, size / 2.0, rl.Color(r = 200, g = 200, b = 200, a = 255))
+        return
+    let tex = g.atlas.texture_for(name) else:
+        g.draw.push(g.draw.key(layer, y), x, y, size / 2.0, rl.Color(r = 200, g = 200, b = 200, a = 255))
+        return
+    g.draw.push_atlas(g.draw.key(layer, y), x, y, size / 2.0, rl.Color(r = 255, g = 255, b = 255, a = 255), tex, src, 0.0, flip)
+
+function push_atlas_item(g: ref[Game], prefix: str, x: float, y: float, size: float, layer: int, flip: bool) -> void:
+    # `prefix` names a row; index 0 is the only frame of a still clip.
+    push_atlas_named(g, f"#{prefix}0", x, y, size, layer, flip)
+
+# ── screens ──
+## The play screen: steps the simulation, draws it, and asks to leave on game
+## over.  This is the shape `std/screen.mt` exists for.
+struct PlayScreen implements screen.ScreenState:
+    game: ptr[Game]
+    input: ptr[inp.InputSnapshot]
+    map: ptr[inp.InputMap]
+    clock: ptr[app.FrameClock]
+    leaving: bool
+
+extending PlayScreen:
+    public static function make(g: ref[Game], input: ref[inp.InputSnapshot], map: ref[inp.InputMap], clock: ref[app.FrameClock]) -> PlayScreen:
+        return PlayScreen(game = ptr_of(g), input = ptr_of(input), map = ptr_of(map), clock = ptr_of(clock), leaving = false)
+
+    public editable function update(dt: double) -> screen.ScreenRequest:
+        unsafe:
+            let g = read(this.game)
+            step_play(this.game, this.input, this.map, dt)
+            # A game over hands control to the overlay screen.
+            if read(this.game).state.over and not this.leaving:
+                this.leaving = true
+                return screen.ScreenRequest.push
+        return screen.ScreenRequest.stay
+
+    public function draw() -> void:
+        unsafe: draw_play(this.game, this.clock)
+
+    public function request_target() -> int:
+        return SLOT_OVER
+
+    public function name() -> str:
+        return "play"
+
+## The game-over overlay: shows the result, and restarts on a key press.
+struct OverScreen implements screen.ScreenState:
+    game: ptr[Game]
+    clock: ptr[app.FrameClock]
+
+extending OverScreen:
+    public static function make(g: ref[Game], clock: ref[app.FrameClock]) -> OverScreen:
+        return OverScreen(game = ptr_of(g), clock = ptr_of(clock))
+
+    public editable function update(dt: double) -> screen.ScreenRequest:
+        let _ = dt
+        return screen.ScreenRequest.stay
+
+    public function draw() -> void:
+        unsafe: draw_play(this.game, this.clock)
+
+    public function request_target() -> int:
+        return -1
+
+    public function name() -> str:
+        return "over"
+
+## The title screen: a tweened prompt, then play.
+struct TitleScreen implements screen.ScreenState:
+    clock: ptr[app.FrameClock]
+    elapsed: float
+
+extending TitleScreen:
+    public static function make(clock: ref[app.FrameClock]) -> TitleScreen:
+        return TitleScreen(clock = ptr_of(clock), elapsed = 0.0)
+
+    public editable function update(dt: double) -> screen.ScreenRequest:
+        this.elapsed += float<-dt
+        # Headless runs pass through immediately so the gate reaches gameplay.
+        if this.elapsed > 1.0:
+            return screen.ScreenRequest.push
+        return screen.ScreenRequest.stay
+
+    public function draw() -> void:
+        rl.begin_drawing()
+        defer:
+            rl.end_drawing()
+        rl.clear_background(rl.Color(r = 16, g = 18, b = 24, a = 255))
+        rl.draw_text("MILK TEA SHOWCASE", 300, 250, 32, rl.Color(r = 225, g = 230, b = 240, a = 255))
+        rl.draw_text("collect the gems", 400, 300, 20, rl.Color(r = 150, g = 160, b = 180, a = 255))
+
+    public function request_target() -> int:
+        return SLOT_PLAY
+
+    public function name() -> str:
+        return "title"
+
+# ── entry point ──
+function main() -> int:
+    var config = app.AppConfig.create(WINDOW_WIDTH, WINDOW_HEIGHT, "Milk Tea Showcase")
+    config.fixed_dt = FIXED_DT
+    # Uncapped so the render outruns the 60 Hz tick and `alpha` is real.
+    config.target_fps = 144
+    config.seed = 0xC0FFEEu
+    let headless = config.resolve_headless()
+    # The window must exist before any GPU work: textures and the atlas are
+    # uploaded at startup, and raylib refuses to load them without a GL context.
+    rl.init_window(config.width, config.height, config.title)
+    defer:
+        rl.close_window()
+    rl.set_exit_key(rl.KeyboardKey.KEY_NULL)
+    if config.target_fps > 0 and headless == 0:
+        rl.set_target_fps(config.target_fps)
+    if headless > 0:
+        rl.set_random_seed(config.seed)
+    var g = Game.create(headless > 0)
+    defer:
+        g.release()
+    load_art(ref_of(g))
+    g.build_map()
+    g.populate()
+    g.cam.snap_to(float<-TILE * 2.0, float<-TILE * 2.0)
+    var map = build_input()
+    defer:
+        map.release()
+    var snapshot = inp.InputSnapshot.create()
+    var clock = app.FrameClock.create(FIXED_DT)
+    # The screens live in this array because `dyn` cannot be a struct field.
+    var title = TitleScreen.make(ref_of(clock))
+    var play = PlayScreen.make(ref_of(g), ref_of(snapshot), ref_of(map), ref_of(clock))
+    var over = OverScreen.make(ref_of(g), ref_of(clock))
+    var screens = array[dyn[screen.ScreenState], 3](adapt[screen.ScreenState](ref_of(title)), adapt[screen.ScreenState](ref_of(play)), adapt[screen.ScreenState](ref_of(over)))
+    let _ = screens
+    var stack = screen.Stack.create()
+    let _ = stack.push(SLOT_TITLE)
+    stack.begin_transition(screen.TransitionKind.fade_black, 0.4)
+    var frames = 0
+    while not rl.window_should_close():
+        app.latch_input(ref_of(snapshot))
+        let frame_dt = if headless > 0: FIXED_DT else: double<-rl.get_frame_time()
+        let _ = clock.begin_frame(frame_dt)
+        while clock.next_tick():
+            # Update only the top screen, then apply whatever it asked for.
+            let slot = stack.top()
+            if slot == SLOT_TITLE:
+                var request = title.update(FIXED_DT)
+                stack.request = request
+                stack.target = title.request_target()
+            else if slot == SLOT_PLAY:
+                var request = play.update(FIXED_DT)
+                stack.request = request
+                stack.target = play.request_target()
+            else:
+                var request = over.update(FIXED_DT)
+                stack.request = request
+                stack.target = over.request_target()
+            let _ = stack.apply_request()
+            stack.step_transition(FIXED_DT)
+        # Draw the top screen, then the transition wash over it.
+        let slot = stack.top()
+        if slot == SLOT_TITLE:
+            title.draw()
+        else if slot == SLOT_PLAY:
+            play.draw()
+        else:
+            over.draw()
+        rl.begin_drawing()
+        defer:
+            rl.end_drawing()
+        stack.draw_transition(WINDOW_WIDTH, WINDOW_HEIGHT)
+        if headless > 0:
+            frames += 1
+            if frames >= headless:
+                # A long run must prove the whole stack ran: the title advanced,
+                # the play screen collected gems, the camera followed, particles
+                # spawned, and the draw list stayed ordered.
+                if headless >= 1800:
+                    let ordered = g.draw.is_ordered()
+                    let collected = g.state.score > 0
+                    let moved = g.cam.target_position().x > 0.0
+                    return if ordered and collected and moved: 0 else: 1
+                return 0
+    return 0

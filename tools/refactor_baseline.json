@@ -384,8 +384,8 @@
   },
   "duplication": {
     "window": 12,
-    "windows": 1268,
-    "duplicated_lines": 8695,
+    "windows": 1267,
+    "duplicated_lines": 8671,
     "fingerprints": [
       "00121aed81062251243fbe2a8e0221c8729e1dff",
       "002fb4df97ff948a6090fcfb44207ade01b6bf50",
@@ -806,7 +806,6 @@
       "588d52cd294b8c0831375e44332771463dd4a862",
       "58e43f0bbbb8ef2186c5b842248d4149264ab737",
       "590e45c45de69b1307e15fad27163e6c89ec24a7",
-      "591585140e7f7c711958e79de84bb49916fa89b8",
       "592c0478a4c330e4119b98e5534f4cebeb7032b7",
       "594a44b6d592a59595b1c4575439fc1354b0edb6",
       "5a44bc31ce86f1db663fdbb6f0d6d8ee01aeb0ed",
@@ -1658,7 +1657,7 @@
     ]
   },
   "sizes": {
-    "total_code": 150482,
+    "total_code": 150522,
     "functions_over_limit": 44,
     "files_over_limit": 15,
     "files": {
@@ -2185,10 +2184,10 @@
         "max_function": 87
       },
       "projects/mtc/src/mtc/lowering/lowering.mt": {
-        "lines": 12041,
-        "code": 8894,
+        "lines": 12089,
+        "code": 8923,
         "max_line": 157,
-        "max_function": 162
+        "max_function": 179
       },
       "projects/mtc/src/mtc/lowering/match.mt": {
         "lines": 2691,
@@ -2731,8 +2730,8 @@
         "max_function": 39
       },
       "projects/mtc/src/mtc/semantic/analyzer.mt": {
-        "lines": 11318,
-        "code": 8725,
+        "lines": 11338,
+        "code": 8736,
         "max_line": 184,
         "max_function": 129
       },
@@ -2861,6 +2860,6 @@
   "markers": [],
   "tests": {
     "projects": 23,
-    "test_mt": 138
+    "test_mt": 139
   }
 }

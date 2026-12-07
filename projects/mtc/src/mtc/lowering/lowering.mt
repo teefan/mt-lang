@@ -5877,7 +5877,8 @@ public function lower_adapt_call(
                 iface_name,
                 methods,
                 type_args.as_span(),
-                ia.value.type_params
+                ia.value.type_params,
+                ia.value.declaring_module
             )
             if lowering_failed(ctx):
                 return poison_expr()
@@ -5919,10 +5920,19 @@ public function lower_adapt_call(
             return poison_expr()
 
 
-## Interface analysis: the methods declared by the interface.
+## Interface analysis: the methods declared by the interface, and the module that
+## declared it.
+##
+## The declaring module matters: an interface's method signatures name types that
+## belong to *its* module, so a vtable generated from a caller in another module
+## must resolve those type refs in the declaring context.  Without it,
+## `std.screen.ScreenState.update() -> ScreenRequest` produced a vtable field
+## typed with a bare `ScreenRequest`, which no module declares — an invalid C
+## struct definition.
 struct InterfaceAnalysis:
     methods: span[ast.InterfaceMethod]
     type_params: span[ast.TypeParam]
+    declaring_module: str
 
 
 ## Find an interface's definition across all loaded modules.  Searches the current
@@ -5952,7 +5962,8 @@ function find_interface_analysis(ctx: ref[LoweringContext], iface_name: str) -> 
                         if m_ptr != null:
                             return Option[InterfaceAnalysis].some(value = InterfaceAnalysis(
                                 methods = unsafe: read(m_ptr),
-                                type_params = interface_type_params(imported.value.source_file, rest)
+                                type_params = interface_type_params(imported.value.source_file, rest),
+                                declaring_module = target_module
                             ))
                     Option.none:
                         pass
@@ -5965,7 +5976,8 @@ function find_interface_analysis(ctx: ref[LoweringContext], iface_name: str) -> 
     if m_ptr != null:
         return Option[InterfaceAnalysis].some(value = InterfaceAnalysis(
             methods = unsafe: read(m_ptr),
-            type_params = interface_type_params(ctx.analysis.source_file, iface_name)
+            type_params = interface_type_params(ctx.analysis.source_file, iface_name),
+            declaring_module = ctx.module_name
         ))
     var import_values = ctx.analysis.imports.values()
     while true:
@@ -5980,7 +5992,8 @@ function find_interface_analysis(ctx: ref[LoweringContext], iface_name: str) -> 
                     if not module_has_private_interface(imported.value.source_file, iface_name):
                         return Option[InterfaceAnalysis].some(value = InterfaceAnalysis(
                             methods = unsafe: read(i_ptr),
-                            type_params = interface_type_params(imported.value.source_file, iface_name)
+                            type_params = interface_type_params(imported.value.source_file, iface_name),
+                            declaring_module = target_module
                         ))
             Option.none:
                 pass
@@ -6030,7 +6043,8 @@ function ensure_dyn_vtable(
     iface_name: str,
     methods: span[ast.InterfaceMethod],
     type_args: span[types.Type],
-    type_params: span[ast.TypeParam]
+    type_params: span[ast.TypeParam],
+    declaring_module: str
 ) -> str:
     let vtable_c_name = strings.join_five("mt_vtable_", concrete_name, "_", iface_name, "")
     if ctx.caches.dyn_vtables.contains(vtable_c_name):
@@ -6038,7 +6052,7 @@ function ensure_dyn_vtable(
 
     # Ensure the vtable struct type exists (once per interface), with type subsitution.
     let vtable_type_c_name = strings.join_three("mt_vtable_", iface_name, "")
-    ensure_dyn_vtable_struct(ctx, iface_name, methods, type_args, type_params)
+    ensure_dyn_vtable_struct(ctx, iface_name, methods, type_args, type_params, declaring_module)
 
     # Generate wrapper functions and vtable constant.
     var wrappers = gen_dyn_vtable_wrappers(
@@ -6048,7 +6062,8 @@ function ensure_dyn_vtable(
         iface_name,
         methods,
         type_args,
-        type_params
+        type_params,
+        declaring_module
     )
     if lowering_failed(ctx):
         return vtable_c_name
@@ -6137,7 +6152,8 @@ function ensure_dyn_vtable_struct(
     iface_name: str,
     methods: span[ast.InterfaceMethod],
     type_args: span[types.Type],
-    type_params: span[ast.TypeParam]
+    type_params: span[ast.TypeParam],
+    declaring_module: str
 ) -> void:
     let vtable_type_c_name = strings.join_three("mt_vtable_", iface_name, "")
     var iter = ctx.pending_dyn_vtable_structs.iter()
@@ -6157,6 +6173,19 @@ function ensure_dyn_vtable_struct(
         var fn_param_names = vec.Vec[str].create()
         fn_params.push(void_ptr)
         fn_param_names.push("data")
+        # Resolve the signature in the *declaring* module's context.  An
+        # interface's parameters and return type name types from its own module,
+        # so resolving them with the caller's `analysis`/`imports` produced an
+        # unqualified `ScreenRequest` for `std.screen.ScreenState.update` — a
+        # name no module declares, hence an invalid C struct.
+        let saved_analysis = ctx.analysis
+        let saved_module = ctx.module_name
+        match find_imported_analysis(ctx, declaring_module):
+            Option.some as iface_owner:
+                ctx.analysis = iface_owner.value
+                ctx.module_name = declaring_module
+            Option.none:
+                pass
         var pi: ptr_uint = 0
         while pi < m.method_params.len:
             var p: ast.Param
@@ -6171,6 +6200,8 @@ function ensure_dyn_vtable_struct(
             ctx,
             unsafe: read(ptr[ast.TypeRef]<-m.return_type)
         ) else: ctx.void_ty
+        ctx.analysis = saved_analysis
+        ctx.module_name = saved_module
         ret = substitute_interface_type_params(ret, type_args, type_params)
         let fn_ty = types.function_type(
             name = "",
@@ -6203,7 +6234,8 @@ function gen_dyn_vtable_wrappers(
     iface_name: str,
     methods: span[ast.InterfaceMethod],
     type_args: span[types.Type],
-    type_params: span[ast.TypeParam]
+    type_params: span[ast.TypeParam],
+    declaring_module: str
 ) -> map_mod.Map[str, str]:
     var wrappers = map_mod.Map[str, str].create()
     var void_ptr = types.generic_type(name = "ptr", args = sp_type(ctx.void_ty))
@@ -6232,6 +6264,18 @@ function gen_dyn_vtable_wrappers(
         unsafe:
             m = read(methods.data + mi)
         let wrapper_c_name = strings.join_three("__dyn_", concrete_name, strings.join_two("_", m.name))
+        # Resolve this method's signature in the module that DECLARED the
+        # interface: its parameter and return types name types from there, so
+        # using the caller's context produced an unqualified `ScreenRequest` for
+        # `std.screen.ScreenState.update`, which C rejects.
+        let saved_analysis = ctx.analysis
+        let saved_module = ctx.module_name
+        match find_imported_analysis(ctx, declaring_module):
+            Option.some as iface_owner:
+                ctx.analysis = iface_owner.value
+                ctx.module_name = declaring_module
+            Option.none:
+                pass
         var wrapper_params = vec.Vec[ir.Param].create()
         wrapper_params.push(ir.Param(
             name = "data",
@@ -6261,6 +6305,10 @@ function gen_dyn_vtable_wrappers(
             type_args,
             type_params
         ) else: ctx.void_ty
+        # The signature is resolved; the implementation lookup must run in the
+        # caller's context, because the concrete type lives there.
+        ctx.analysis = saved_analysis
+        ctx.module_name = saved_module
         # Find the method info for the concrete type's method (search all modules).
         var method_info_opt: Option[DynMethodLookup]
         match concrete_type:
