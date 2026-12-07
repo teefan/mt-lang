@@ -168,23 +168,19 @@ function nearest_enemy(w: ref[World], x: float, y: float) -> Option[ptr_uint]:
     var best_index: ptr_uint = 0
     var best_d2: float = 0.0
     var found = false
-    var offset: ptr_uint = 0
+    var q = ecs.Query2[Enemy, Position].create(w.enemies, w.positions)
     while true:
-        let index = w.enemies.next_present(offset) else:
+        let row = q.next() else:
             break
-        let pos = w.positions.get(uint<-index) else:
-            offset = index + 1
-            continue
         unsafe:
-            let p = read(pos)
+            let p = read(row.b)
             let dx = p.x - x
             let dy = p.y - y
             let d2 = dx * dx + dy * dy
             if not found or d2 < best_d2:
-                best_index = index
+                best_index = ptr_uint<-row.index
                 best_d2 = d2
                 found = true
-        offset = index + 1
     return if found: Option[ptr_uint].some(value = best_index) else: Option[ptr_uint].none
 
 function step_player(w: ref[World], dt: float) -> void:
@@ -236,34 +232,25 @@ function step_bullets(w: ref[World], dt: float) -> void:
     var expired = vec.Vec[ent.Entity].create()
     defer:
         expired.release()
-    var offset: ptr_uint = 0
+    var q = ecs.Query3[Bullet, Position, Velocity].create(w.bullets, w.positions, w.velocities)
     while true:
-        let index = w.bullets.next_present(offset) else:
+        let row = q.next() else:
             break
-        let pos = w.positions.get(uint<-index) else:
-            offset = index + 1
-            continue
-        let vel = w.velocities.get(uint<-index) else:
-            offset = index + 1
-            continue
-        let life = w.bullets.get(uint<-index) else:
-            offset = index + 1
-            continue
         unsafe:
+            let pos = row.b
+            let vel = row.c
             let p = read(pos)
             let v = read(vel)
-            var remaining = read(life).lifetime - dt
+            var remaining = read(row.a).lifetime - dt
             let next_x = p.x + v.dx * dt
             let next_y = p.y + v.dy * dt
             read(pos).x = next_x
             read(pos).y = next_y
-            read(life).lifetime = remaining
+            read(row.a).lifetime = remaining
             let out_x = next_x < 0.0 or next_x > float<-WINDOW_WIDTH
             let out_y = next_y < 0.0 or next_y > float<-WINDOW_HEIGHT
             if remaining <= 0.0 or out_x or out_y:
-                var entity = ent.Entity(index = uint<-index, generation = 0u)
-                expired.push(entity)
-        offset = index + 1
+                expired.push(ent.Entity(index = row.index, generation = 0u))
     var i: ptr_uint = 0
     while i < expired.len:
         let e = expired.get(i) else:
@@ -272,26 +259,19 @@ function step_bullets(w: ref[World], dt: float) -> void:
         i += 1
 
 function step_enemies(w: ref[World], dt: float) -> void:
-    var offset: ptr_uint = 0
+    var q = ecs.Query2[Enemy, Position].create(w.enemies, w.positions)
     while true:
-        let index = w.enemies.next_present(offset) else:
+        let row = q.next() else:
             break
-        let pos = w.positions.get(uint<-index) else:
-            offset = index + 1
-            continue
-        let enemy = w.enemies.get(uint<-index) else:
-            offset = index + 1
-            continue
         unsafe:
-            let p = read(pos)
-            let e = read(enemy)
+            let e = read(row.a)
+            let p = read(row.b)
             let px = float<-WINDOW_WIDTH / 2.0 - p.x
             let py = float<-WINDOW_HEIGHT / 2.0 - p.y
             let len = length_f(px, py)
             if len > 0.001:
-                read(pos).x = p.x + px / len * e.speed * dt
-                read(pos).y = p.y + py / len * e.speed * dt
-        offset = index + 1
+                read(row.b).x = p.x + px / len * e.speed * dt
+                read(row.b).y = p.y + py / len * e.speed * dt
 
 function step_spawner(w: ref[World], dt: float) -> void:
     if w.enemies.count() >= ENEMY_MAX_AS_PTR:
@@ -355,43 +335,46 @@ function overlap(w: ref[World], a_index: ptr_uint, b_index: ptr_uint) -> bool:
         return dx * dx + dy * dy <= rr * rr
 
 function step_collisions(w: ref[World]) -> void:
-    # One hit per frame is enough at these speeds and keeps the mutations simple.
-    var offset: ptr_uint = 0
-    while true:
-        let bi = w.bullets.next_present(offset) else:
+    # Two phases: find the hits, then apply them.  Mutating a table while a
+    # cursor over it is live is the documented hazard
+    # (`std.component_table` own pointer-lifetime note), so the pair is copied
+    # out first and applied after every walk is finished.
+    var hit_bullet: int = -1
+    var hit_enemy: int = -1
+    var bq = ecs.Query1[Bullet].create(w.bullets)
+    var searching = true
+    while searching:
+        let brow = bq.next() else:
             break
-        var enemy_offset: ptr_uint = 0
-        var removed = false
+        var eq = ecs.Query1[Enemy].create(w.enemies)
         while true:
-            let ei = w.enemies.next_present(enemy_offset) else:
+            let erow = eq.next() else:
                 break
-            if overlap(w, bi, ei):
-                # Copy the pair out before mutating either table.
-                let bullet_entity = ent.Entity(index = uint<-bi, generation = 0u)
-                let enemy_entity = ent.Entity(index = uint<-ei, generation = 0u)
-                w.remove_actor(bullet_entity)
-                w.remove_actor(enemy_entity)
-                w.state.score += 25
-                removed = true
+            if overlap(w, ptr_uint<-brow.index, ptr_uint<-erow.index):
+                hit_bullet = int<-brow.index
+                hit_enemy = int<-erow.index
+                searching = false
                 break
-            enemy_offset = ei + 1
-        if removed:
-            offset = bi + 1
-            continue
-        offset = bi + 1
+    if hit_bullet >= 0:
+        w.remove_actor(ent.Entity(index = uint<-hit_bullet, generation = 0u))
+        w.remove_actor(ent.Entity(index = uint<-hit_enemy, generation = 0u))
+        w.state.score += 25
+
     # Enemy reaching the player costs a life.
-    var enemy_offset: ptr_uint = 0
-    while w.state.lives > 0:
-        let ei = w.enemies.next_present(enemy_offset) else:
+    if w.state.lives <= 0:
+        return
+    var eq = ecs.Query1[Enemy].create(w.enemies)
+    while true:
+        let erow = eq.next() else:
             break
-        if overlap(w, w.player.index, ei):
-            let enemy_entity = ent.Entity(index = uint<-ei, generation = 0u)
-            w.remove_actor(enemy_entity)
+        if overlap(w, w.player.index, ptr_uint<-erow.index):
+            let enemy_index = erow.index
+            # The row pointer dies with the removal, so nothing reads it after.
+            w.remove_actor(ent.Entity(index = enemy_index, generation = 0u))
             w.state.lives -= 1
             if w.state.lives <= 0:
                 w.state.over_requested = true
             break
-        enemy_offset = ei + 1
 
 function try_fire(w: ref[World]) -> void:
     var firing = rl.is_key_down(rl.KeyboardKey.KEY_SPACE) or rl.is_mouse_button_down(rl.MouseButton.MOUSE_BUTTON_LEFT)
@@ -443,19 +426,17 @@ function draw_world(w: ref[World]) -> void:
     rl.clear_background(rl.Color(r = 20, g = 22, b = 28, a = 255))
     w.draw.clear()
     # Collect every actor into one list, then sort once by the packed key.
-    var offset: ptr_uint = 0
+    var eq = ecs.Query1[Enemy].create(w.enemies)
     while true:
-        let index = w.enemies.next_present(offset) else:
+        let row = eq.next() else:
             break
-        push_actor(w, index, rl.Color(r = 226, g = 92, b = 110, a = 255))
-        offset = index + 1
+        push_actor(w, ptr_uint<-row.index, rl.Color(r = 226, g = 92, b = 110, a = 255))
     push_actor(w, w.player.index, rl.Color(r = 120, g = 210, b = 255, a = 255))
-    offset = 0
+    var bq = ecs.Query1[Bullet].create(w.bullets)
     while true:
-        let index = w.bullets.next_present(offset) else:
+        let row = bq.next() else:
             break
-        push_actor(w, index, rl.Color(r = 255, g = 232, b = 150, a = 255))
-        offset = index + 1
+        push_actor(w, ptr_uint<-row.index, rl.Color(r = 255, g = 232, b = 150, a = 255))
     # The HUD rides in the same list on its own layer.  Drawing it outside would
     # not exercise the layer half of the packed key, which is the part that has
     # to keep text above actors.

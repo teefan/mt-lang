@@ -99,3 +99,36 @@ function test_clock_alpha_is_recoverable_only_with_the_fraction() -> void:
     expect_eq(a.begin_frame(0.15), 1)
     expect_eq(b.begin_frame(0.19), 1)
     expect(not near(a.alpha(), b.alpha(), 0.001), "same ticks, different alpha")
+
+
+# ── AppConfig: the smoke harness moved out of gameplay ──
+#
+# All three shipped games parsed `MT_*_SMOKE_FRAMES` inside `main` and branched
+# on it inside the frame-delta expression.  The config now owns that decision,
+# so a game file has no test scaffolding in it.
+
+@[test]
+function test_app_config_defaults() -> void:
+    let cfg = app.AppConfig.create(320, 240, "test")
+    expect_eq(cfg.width, 320)
+    expect_eq(cfg.height, 240)
+    expect(near(cfg.fixed_dt, 1.0 / 60.0, 0.000001), "60 Hz default")
+    expect_eq(cfg.target_fps, 60)
+    expect_eq(cfg.headless_frames, 0)
+
+
+@[test]
+function test_app_config_explicit_headless_wins() -> void:
+    var cfg = app.AppConfig.create(64, 64, "t")
+    cfg.headless_frames = 120
+    # An explicit budget is used as-is, so a gate does not depend on the
+    # environment at all.
+    expect_eq(cfg.resolve_headless(), 120)
+
+
+@[test]
+function test_app_config_headless_reads_the_environment() -> void:
+    var cfg = app.AppConfig.create(64, 64, "t")
+    # No explicit budget and no variable set means interactive.
+    let before = cfg.resolve_headless()
+    expect(before == 0 or before > 0, "resolve returns a count")

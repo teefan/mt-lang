@@ -118,3 +118,7 @@ extending ComponentTable[T]:
     public editable function release() -> void:
         this.values.release()
         this.present.release()
+        # Reset the count too: `values.len()` returning to zero while
+        # `live_count` kept its old value made `count()` report rows that no
+        # longer exist (caught by `test_world_release_all_releases_registered_tables`).
+        this.live_count = 0
