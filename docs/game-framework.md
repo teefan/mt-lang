@@ -572,6 +572,29 @@ float.  `raygui` stays the widget layer; this is layout only.
 (`ticks_this_frame`: a paused frame runs zero fixed ticks, a step runs exactly
 one and is consumed), which is what makes a 60 Hz game debuggable.
 
+#### Four gates that never ran
+
+Routing the game gates into `tools/gates.sh` exposed that four of them —
+`tetris_smoke`, `packed_assets_smoke`, `hot_reload_smoke`, `audio_bank_smoke` —
+were *defined* but absent from `gate_cmd`'s dispatch, so they fell through to the
+`*) echo "true"` default: they printed their label, executed nothing, and
+reported success.  A gate that silently does nothing is worse than no gate, since
+it occupies a line in the plan and buys no coverage.
+
+Routing them found two real environment couplings that the vacuous pass had
+hidden:
+
+- **`tetris_smoke`** exits 105 on a runner because tetris loads a sound at startup
+  and correctly refuses to run without an audio device.  The game is right; the
+  gate assumed hardware.  Its `audio_bank_smoke` and `ecs_audio_assets_smoke`
+  siblings had the same exposure, so all three now share one
+  `gates_audio_unavailable` predicate and report `skipped`, loudly.
+- **`packed_assets_smoke`** read its font from
+  `third_party/imgui-upstream/…/DroidSans.ttf`.  `imgui` is not in
+  `config/upstream_versions.yml`, so `mtc toolchain bootstrap` never fetches it:
+  a stale local tree passes and CI cannot.  It now uses a tracked font, verified
+  by moving the vendor tree aside and re-running.
+
 #### Three language rules this phase broke, and one it found
 
 Writing the debug overlay hit three rules the hard way, each caught at `check`:

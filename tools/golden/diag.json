@@ -1281,14 +1281,14 @@
         ]
       },
       "examples/packed_assets_smoke.mt": {
-        "digest": "fc6233f70dfa35c0746b31da6e16a72b3e02b79d4c9f7a96a074cf19010bc7ba",
+        "digest": "d7c048cab0be52fb039744e2b129d52fc10f689e6d5e95264471a96adda7b0ce",
         "rc": 0,
         "diags": [
           [
             "unused-local",
             "unused local 'error'",
             70,
-            73
+            74
           ],
           [
             "unused-local",
@@ -2567,16 +2567,9 @@
         "diags": []
       },
       "examples/raylib/others/tracy_profiler.mt": {
-        "digest": "4e007662888708496c2cff27d0149ad6ad036d59e3ab0a91a81598875cff1dd5",
+        "digest": "91fe4b6d8fe833561ed6ef9120701d9548c3a92cba96d87b4f1409ba2db11ac7",
         "rc": 0,
-        "diags": [
-          [
-            "strict-types",
-            "strict assignability: implicit const_ptr[DebugState] -> ref[DebugState]",
-            78,
-            26
-          ]
-        ]
+        "diags": []
       },
       "examples/raylib/shaders/ascii_rendering.mt": {
         "digest": "067c858259f52f1156bfcc2b38df8e34059aa68865dd1ccf8e7d79e273ff4433",

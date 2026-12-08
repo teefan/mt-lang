@@ -248,7 +248,7 @@
         "output": "<ROOT>/examples/option_and_result_surface.mt:16: unused-local: unused local 'none'\n<ROOT>/examples/option_and_result_surface.mt:21: unused-local: unused local 'err'\n<ROOT>/examples/option_and_result_surface.mt:143: unused-local: unused local 'error'\nFound 3 warnings in 1 file.\n"
       },
       "examples/packed_assets_smoke.mt": {
-        "digest": "fc6233f70dfa35c0746b31da6e16a72b3e02b79d4c9f7a96a074cf19010bc7ba",
+        "digest": "d7c048cab0be52fb039744e2b129d52fc10f689e6d5e95264471a96adda7b0ce",
         "output": "<ROOT>/examples/packed_assets_smoke.mt:70: unused-local: unused local 'error'\n<ROOT>/examples/packed_assets_smoke.mt:74: unused-local: unused local 'error'\nFound 2 warnings in 1 file.\n"
       },
       "examples/raylib/audio/amp_envelope.mt": {
@@ -624,7 +624,7 @@
         "output": "clean <ROOT>/examples/raylib/others/rlgl_standalone.mt\n"
       },
       "examples/raylib/others/tracy_profiler.mt": {
-        "digest": "4e007662888708496c2cff27d0149ad6ad036d59e3ab0a91a81598875cff1dd5",
+        "digest": "91fe4b6d8fe833561ed6ef9120701d9548c3a92cba96d87b4f1409ba2db11ac7",
         "output": "clean <ROOT>/examples/raylib/others/tracy_profiler.mt\n"
       },
       "examples/raylib/shaders/ascii_rendering.mt": {
