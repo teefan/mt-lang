@@ -2070,8 +2070,8 @@
           "sha256": "512fbefef04b704d9d3c0034f9449a6a383c60d153b40b66c6175929f2ca9c89"
         },
         "projects/mtc/src/mtc/lsp/semantic_tokens.mt": {
-          "digest": "4ffb2f9315b705a0ba855ff89ce01e1b72b3bef9e10e7de2e4e4c60241430107",
-          "sha256": "d4c5d62dcddadcccd7b160a7cd901df157fabe7b578c5b846cd356b3149035ee"
+          "digest": "f57d83433a203ade978650e4e9f983e307436676296c6b096896dad2a6bfbeaf",
+          "sha256": "f57d83433a203ade978650e4e9f983e307436676296c6b096896dad2a6bfbeaf"
         },
         "projects/mtc/src/mtc/lsp/server.mt": {
           "digest": "466f0250ff2a22d557b3669cd6375222f96282524d0229563423fefce06d8d16",
@@ -5832,8 +5832,8 @@
           "sha256": "512fbefef04b704d9d3c0034f9449a6a383c60d153b40b66c6175929f2ca9c89"
         },
         "projects/mtc/src/mtc/lsp/semantic_tokens.mt": {
-          "digest": "4ffb2f9315b705a0ba855ff89ce01e1b72b3bef9e10e7de2e4e4c60241430107",
-          "sha256": "4ffb2f9315b705a0ba855ff89ce01e1b72b3bef9e10e7de2e4e4c60241430107"
+          "digest": "f57d83433a203ade978650e4e9f983e307436676296c6b096896dad2a6bfbeaf",
+          "sha256": "1b2f2cee2e9c92bf0d37e7dc574924ca6a502b7f1c8d0ec47e9a0f71656364ee"
         },
         "projects/mtc/src/mtc/lsp/server.mt": {
           "digest": "466f0250ff2a22d557b3669cd6375222f96282524d0229563423fefce06d8d16",
@@ -9594,8 +9594,8 @@
           "sha256": "4212b5a4940335e31d29f15f2234737731b868500e07a4e7177240d882cfd453"
         },
         "projects/mtc/src/mtc/lsp/semantic_tokens.mt": {
-          "digest": "4ffb2f9315b705a0ba855ff89ce01e1b72b3bef9e10e7de2e4e4c60241430107",
-          "sha256": "865efd7204dabf01ecc98e5e5f4c50307ca82826a754a756dc1134ebe975187a"
+          "digest": "f57d83433a203ade978650e4e9f983e307436676296c6b096896dad2a6bfbeaf",
+          "sha256": "f57d83433a203ade978650e4e9f983e307436676296c6b096896dad2a6bfbeaf"
         },
         "projects/mtc/src/mtc/lsp/server.mt": {
           "digest": "466f0250ff2a22d557b3669cd6375222f96282524d0229563423fefce06d8d16",

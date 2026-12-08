@@ -1651,7 +1651,7 @@
     ]
   },
   "sizes": {
-    "total_code": 149959,
+    "total_code": 150131,
     "functions_over_limit": 44,
     "files_over_limit": 15,
     "files": {
@@ -2442,8 +2442,8 @@
         "max_function": 55
       },
       "projects/mtc/src/mtc/lsp/semantic_tokens.mt": {
-        "lines": 2543,
-        "code": 2030,
+        "lines": 2542,
+        "code": 2029,
         "max_line": 1316,
         "max_function": 144
       },
@@ -2772,10 +2772,10 @@
         "max_function": 68
       },
       "projects/mtc/src/mtc/semantic/member_calls.mt": {
-        "lines": 681,
-        "code": 538,
-        "max_line": 251,
-        "max_function": 99
+        "lines": 887,
+        "code": 711,
+        "max_line": 135,
+        "max_function": 153
       },
       "projects/mtc/src/mtc/semantic/preassign.mt": {
         "lines": 235,

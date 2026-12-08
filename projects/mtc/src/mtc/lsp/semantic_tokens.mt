@@ -12,7 +12,6 @@ import std.string as string
 import std.vec as vec
 import mtc.strings as strings
 import mtc.lexer.lexer as lexer_mod
-import mtc.lexer.token as lex_token
 import mtc.lexer.token as token_mod
 import mtc.lexer.token_kinds as tk
 import mtc.loader.module_loader as loader
@@ -1770,15 +1769,15 @@ function compute_token_data(ws: ref[workspace.Workspace], path: str, source: str
         let char_num: uint = uint<-tok.end_offset - uint<-tok.start_offset
         let col_num: uint = if tok.column > 0: uint<-(tok.column - 1) else: 0
         var token_type = token_kind_to_type(kind)
-        var token_mod: uint = 0
+        var modifier: uint = 0
         if kind == tk.TokenKind.identifier:
-            # `token_mod` here is the modifier code and shadows the imported
+            # `modifier` here is the modifier code and shadows the imported
             # module of that name, so the lexeme is read through `lex_token`.  It
             # used to be written `token_mod.token_lexeme(...)`, which the
             # permissive member check accepted as a member of a `uint` and the C
             # then failed to compile.  Both names are needed: `emit_span` takes
             # the modifier, so neither can simply be renamed away.
-            let lexeme = lex_token.token_lexeme(tok, source)
+            let lexeme = token_mod.token_lexeme(tok, source)
             if in_decorator and decorator_depth == 1:
                 token_type = TOKEN_DECORATOR
             else:
@@ -1806,7 +1805,7 @@ function compute_token_data(ws: ref[workspace.Workspace], path: str, source: str
                     token_type = TOKEN_TYPE
                 else if scan_is_keyword_field_decl(tokens, ti):
                     token_type = TOKEN_PROPERTY
-                    token_mod = 1
+                    modifier = 1
                 else if scan_prev_is_dot(tokens, ti):
                     token_type = TOKEN_PROPERTY
             if kind == tk.TokenKind.at:
@@ -1832,7 +1831,7 @@ function compute_token_data(ws: ref[workspace.Workspace], path: str, source: str
         # split into literal runs and re-lexed expressions
         # (`fstring_interpolation_entries`).
         if token_type == TOKEN_STRING:
-            let lexeme = lex_token.token_lexeme(tok, source)
+            let lexeme = token_mod.token_lexeme(tok, source)
             if kind == tk.TokenKind.fstring and not scan_is_heredoc(lexeme):
                 emit_fstring_entries(ref_of(data), lexeme, line_num, ptr_uint<-col_num, ref_of(prev_line), ref_of(prev_char), ref_of(facts), source, ref_of(lines), utf16)
                 ti += 1
@@ -1846,7 +1845,7 @@ function compute_token_data(ws: ref[workspace.Workspace], path: str, source: str
                 emit_heredoc_lines(ref_of(data), lexeme, line_num, col_num, ref_of(prev_line), ref_of(prev_char), ref_of(lines), utf16)
                 ti += 1
                 continue
-        emit_span(ref_of(data), line_num, col_num, char_num, token_type, token_mod, ref_of(prev_line), ref_of(prev_char), ref_of(lines), utf16)
+        emit_span(ref_of(data), line_num, col_num, char_num, token_type, modifier, ref_of(prev_line), ref_of(prev_char), ref_of(lines), utf16)
         ti += 1
     return data
 
@@ -2124,15 +2123,15 @@ public function semantic_class_entries(ws: ref[workspace.Workspace], path: str, 
             ti += 1
             continue
         var token_type = token_kind_to_type(kind)
-        var token_mod: uint = 0
+        var modifier: uint = 0
         if kind == tk.TokenKind.identifier:
-            # `token_mod` here is the modifier code and shadows the imported
+            # `modifier` here is the modifier code and shadows the imported
             # module of that name, so the lexeme is read through `lex_token`.  It
             # used to be written `token_mod.token_lexeme(...)`, which the
             # permissive member check accepted as a member of a `uint` and the C
             # then failed to compile.  Both names are needed: `emit_span` takes
             # the modifier, so neither can simply be renamed away.
-            let lexeme = lex_token.token_lexeme(tok, source)
+            let lexeme = token_mod.token_lexeme(tok, source)
             if in_decorator and decorator_depth == 1:
                 token_type = TOKEN_DECORATOR
             else:
@@ -2155,9 +2154,9 @@ public function semantic_class_entries(ws: ref[workspace.Workspace], path: str, 
                     decorator_depth -= 1
         var class_text = string.String.create()
         class_text.append(token_type_name(token_type))
-        if token_mod != 0:
+        if modifier != 0:
             class_text.append(" (")
-            var names = token_modifier_names(token_mod)
+            var names = token_modifier_names(modifier)
             class_text.append(names.as_str())
             names.release()
             class_text.append(")")
