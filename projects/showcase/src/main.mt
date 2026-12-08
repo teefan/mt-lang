@@ -48,6 +48,7 @@ import std.screen as screen
 import std.tween as tween
 import std.vec as vec
 import std.world as world
+import std.world.spawn as spawn
 
 const WINDOW_WIDTH: int = 960
 const WINDOW_HEIGHT: int = 640
@@ -67,10 +68,13 @@ const TILE_WALL: int = 2
 const TILE_RAMP_UP: int = 3
 ## A one-way platform: solid from above, pass-through from below and sideways.
 const TILE_PLATFORM: int = 4
+## Spawn-record kinds.  An integer the game interprets; `std.world.spawn` does not
+## know what a gem is, which is what lets the level data live in a file.
+const KIND_GEM: int = 1
+const KIND_COUNT: int = 2
 const PLAYER_SPEED: float = 190.0
 const PLAYER_SIZE: float = 22.0
 const GEM_SIZE: float = 16.0
-const GEM_COUNT: int = 12
 const MUSIC_FADE_SECONDS: float = 1.5
 ## Half-range of the coin cue's pitch/pan jitter.  0.08 is about a semitone and a
 ## half: audible as variation, not as a wrong note.
@@ -196,6 +200,11 @@ struct Game:
     ## The wall terrain whose 16 variants the atlas carries.
     walls: autotile.Terrain
     wall_sheet: rl.Texture
+    ## The level's entity records.  Gems are spawned from this list, so the level's
+    ## content is data rather than a loop in `populate` -- and the count the HUD and
+    ## the win condition use is the data's count, not a constant that can drift
+    ## from it.
+    level_spawns: spawn.List
     ## Autotiled tiles drawn since the last reset, and how many of them used a
     ## masked variant rather than the base picture.  The gate asserts more than one
     ## distinct variant appeared: if every tile resolved to the same name the
@@ -250,7 +259,7 @@ struct Game:
 ## two gems in the same tick are heard as two.
 extending Game:
     public static function create(attract: bool) -> Game:
-        var g = Game(world = world.World.create(512), positions = ct.ComponentTable[Position].create(), previous = ct.ComponentTable[PreviousPosition].create(), velocities = ct.ComponentTable[Velocity].create(), actors = ct.ComponentTable[Actor].create(), bodies = ct.ComponentTable[Body].create(), gems = ct.ComponentTable[Gem].create(), players = ct.ComponentTable[Player].create(), physics_bodies = ct.ComponentTable[PhysicsBody].create(), physics = physics.Physics.create(vec2(x = 0.0, y = GRAVITY_Y)), player_body = motion_ctrl.create(float<-TILE * 2.0 + PLAYER_SIZE, float<-TILE * 2.0 + PLAYER_SIZE, PLAYER_SIZE / 2.0, PLAYER_SIZE / 2.0), controller_config = motion_ctrl.default_config(), solids = vec.Vec[motion_ctrl.Solid].create(), minimap = surface.create(MINIMAP_W, MINIMAP_H), walls = zero[autotile.Terrain], wall_sheet = zero[rl.Texture], wall_variants = bitset.create(), autotiled = 0, rng = random.from_seed(0xC0FFEEu), coin_pitches = zero[array[float, 8]], coin_cues = 0, tick = 0, ramp_steps = 0, platform_steps = 0, state = GameState(score = 0, remaining = ROUND_SECONDS, won = false, over = false, paused = false), player = ent.Entity(index = 0u, generation = 0u), draw = dl.DrawList.create(1024), cam = camera.Camera2DEx.create(float<-WINDOW_WIDTH, float<-WINDOW_HEIGHT), pool = particles.Pool.create(256), atlas = atlas_mod.Atlas.create(), textures = zero[array[rl.Texture, 2]], tiles = tilemap.Layer.create(MAP_W, MAP_H), score_tween = tween.Tween.create(0.0, 0.0, 0.35, tween.Easing.ease_out_cubic), shake_done = false, frame = 0, demo = attract, sounds = rl_audio.SoundBank.create(), coin_sound = 0, save = zero[SaveData], tracks = music.create(), fades = 0, pause_menu = menu.create(3), patrol = motion.create(motion.PathKind.closed), follower = motion.Follower(path = zero[ptr[motion.Path]], t = 0.0, speed = 0.0, mode = motion.FollowMode.ping_pong, direction = 1.0, done = false), sentinel = ent.Entity(index = 0u, generation = 0u))
+        var g = Game(world = world.World.create(512), positions = ct.ComponentTable[Position].create(), previous = ct.ComponentTable[PreviousPosition].create(), velocities = ct.ComponentTable[Velocity].create(), actors = ct.ComponentTable[Actor].create(), bodies = ct.ComponentTable[Body].create(), gems = ct.ComponentTable[Gem].create(), players = ct.ComponentTable[Player].create(), physics_bodies = ct.ComponentTable[PhysicsBody].create(), physics = physics.Physics.create(vec2(x = 0.0, y = GRAVITY_Y)), player_body = motion_ctrl.create(float<-TILE * 2.0 + PLAYER_SIZE, float<-TILE * 2.0 + PLAYER_SIZE, PLAYER_SIZE / 2.0, PLAYER_SIZE / 2.0), controller_config = motion_ctrl.default_config(), solids = vec.Vec[motion_ctrl.Solid].create(), minimap = surface.create(MINIMAP_W, MINIMAP_H), walls = zero[autotile.Terrain], wall_sheet = zero[rl.Texture], level_spawns = spawn.create(), wall_variants = bitset.create(), autotiled = 0, rng = random.from_seed(0xC0FFEEu), coin_pitches = zero[array[float, 8]], coin_cues = 0, tick = 0, ramp_steps = 0, platform_steps = 0, state = GameState(score = 0, remaining = ROUND_SECONDS, won = false, over = false, paused = false), player = ent.Entity(index = 0u, generation = 0u), draw = dl.DrawList.create(1024), cam = camera.Camera2DEx.create(float<-WINDOW_WIDTH, float<-WINDOW_HEIGHT), pool = particles.Pool.create(256), atlas = atlas_mod.Atlas.create(), textures = zero[array[rl.Texture, 2]], tiles = tilemap.Layer.create(MAP_W, MAP_H), score_tween = tween.Tween.create(0.0, 0.0, 0.35, tween.Easing.ease_out_cubic), shake_done = false, frame = 0, demo = attract, sounds = rl_audio.SoundBank.create(), coin_sound = 0, save = zero[SaveData], tracks = music.create(), fades = 0, pause_menu = menu.create(3), patrol = motion.create(motion.PathKind.closed), follower = motion.Follower(path = zero[ptr[motion.Path]], t = 0.0, speed = 0.0, mode = motion.FollowMode.ping_pong, direction = 1.0, done = false), sentinel = ent.Entity(index = 0u, generation = 0u))
         g.cam.set_bounds(float<-MAP_W * float<-TILE, float<-MAP_H * float<-TILE)
         g.cam.deadzone = rl.Rectangle(x = 0.0, y = 0.0, width = 220.0, height = 160.0)
         g.cam.smoothing = 0.35
@@ -474,11 +483,16 @@ extending Game:
         # Gems sit on the course rather than floating: three on the ground, four
         # up the ramp and across the ledge, and five on the one-way plank, so
         # collecting the set means using both new surfaces.
+        this.level_spawns = build_level_spawns()
+        # Every gem comes from the level data.  A record the game cannot interpret
+        # is a data error, and the spawn pass is what turns records into entities.
         var i = 0
-        while i < GEM_COUNT:
-            let (gx, gy) = gem_spot(i)
-            let g = this.spawn_actor(gx, gy, GEM_SIZE / 2.0, LAYER_GEM, "gem_")
-            this.gems.set(g.index, Gem(collected = false))
+        while i < this.level_spawns.len():
+            let record = this.level_spawns.at(i) else:
+                break
+            if record.kind == KIND_GEM:
+                let g = this.spawn_actor(record.x, record.y, GEM_SIZE / 2.0, LAYER_GEM, "gem_")
+                this.gems.set(g.index, Gem(collected = false))
             i += 1
         # A patrol route for one decorative actor.  `std/motion/path` exists for
         # exactly this: a closed waypoint loop the actor walks at constant speed.
@@ -506,18 +520,53 @@ extending Game:
 ## the one-way plank.  A function rather than a loop over two strides because the
 ## three groups are on three different surfaces, and a floating gem is
 ## unreachable once gravity exists.
-function gem_spot(index: int) -> (float, float):
+## The level's spawn records, as authored data.
+##
+## The three groups sit on the three surfaces the course has: the ground run, the
+## ledge the ramp leads on to, and the one-way plank.  Written as records rather
+## than derived from an index because that is what makes the level editable -- a
+## designer moves a `y` here, not a formula in a spawn loop.
+##
+## The coordinates are computed from the tile layout rather than typed as
+## literals: the grid is the map's source of truth, and a literal that drifted
+## from it would put a gem inside a wall.
+function build_level_spawns() -> spawn.List:
+    var list = spawn.create()
     let ground_row = MAP_H - 4
-    if index < 3:
-        let tx = 4.0 + float<-index * 2.0
-        return (float<-tx * float<-TILE + float<-TILE / 2.0, float<-ground_row * float<-TILE - GEM_SIZE / 2.0)
-    if index < 7:
-        # Spread along the ledge the ramp leads on to.
-        let tx = 12.0 + float<-(index - 3) * 2.0
-        return (float<-tx * float<-TILE + float<-TILE / 2.0, float<-(ground_row - 2) * float<-TILE - GEM_SIZE / 2.0)
-    # The one-way plank: reachable only by jumping up through it.
-    let tx = 14.0 + float<-(index - 7) * 1.0
-    return (float<-tx * float<-TILE + float<-TILE / 2.0, float<-(ground_row - 5) * float<-TILE - GEM_SIZE / 2.0)
+    # Three on the ground.
+    var i = 0
+    while i < 3:
+        let tx = 4.0 + float<-i * 2.0
+        let _ = list.push(spawn.Spawn(
+            kind = KIND_GEM,
+            x = float<-tx * float<-TILE + float<-TILE / 2.0,
+            y = float<-ground_row * float<-TILE - GEM_SIZE / 2.0,
+            tag = i
+        ))
+        i += 1
+    # Four along the ledge.
+    i = 0
+    while i < 4:
+        let tx = 12.0 + float<-i * 2.0
+        let _ = list.push(spawn.Spawn(
+            kind = KIND_GEM,
+            x = float<-tx * float<-TILE + float<-TILE / 2.0,
+            y = float<-(ground_row - 2) * float<-TILE - GEM_SIZE / 2.0,
+            tag = 3 + i
+        ))
+        i += 1
+    # Five on the one-way plank, reachable only by jumping up through it.
+    i = 0
+    while i < 5:
+        let tx = 14.0 + float<-i * 1.0
+        let _ = list.push(spawn.Spawn(
+            kind = KIND_GEM,
+            x = float<-tx * float<-TILE + float<-TILE / 2.0,
+            y = float<-(ground_row - 5) * float<-TILE - GEM_SIZE / 2.0,
+            tag = 7 + i
+        ))
+        i += 1
+    return list
 
 ## The collision rect for a tile cell, in the centre-plus-extents form the
 ## controller uses.
@@ -658,6 +707,39 @@ function showcase_save_roundtrip(g: ref[Game]) -> bool:
         i += 1
     let _ = level.delete_slot(prefix, 1)
     let _ = level.delete_slot(prefix, 2)
+    return showcase_level_roundtrip(g, prefix)
+
+## The level's spawn records must survive `world/level`'s pack/unpack, because
+## that is what makes them data rather than a loop in `populate`.  A `List` is POD
+## (a count plus a fixed array), so it goes through the same atomic, checksummed
+## path as a save.
+##
+## This packs the level the game is actually playing, not a fixture: a record
+## layout that could not be saved would be a level that cannot be authored.
+function showcase_level_roundtrip(g: ref[Game], prefix: str) -> bool:
+    let path = f"#{prefix}#level.save"
+    match level.save[spawn.List](path, ref_of(g.level_spawns)):
+        Result.failure:
+            return false
+        Result.success:
+            pass
+    defer:
+        let _ = fs.remove(path)
+    match level.load[spawn.List](path):
+        Result.failure:
+            return false
+        Result.success as ok:
+            if ok.value.count != g.level_spawns.count:
+                return false
+            var i = 0
+            while i < ok.value.count:
+                let loaded = ok.value.items[i]
+                let original = g.level_spawns.items[i]
+                if loaded.kind != original.kind or loaded.tag != original.tag:
+                    return false
+                if loaded.x != original.x or loaded.y != original.y:
+                    return false
+                i += 1
     return true
 
 ## Load the sound bank.  A machine with no audio device still plays the game --
@@ -871,7 +953,9 @@ function step_play(g: ref[Game], input: ref[inp.InputSnapshot], map: ref[inp.Inp
             g.state.over = true
         else:
             g.state.remaining = remaining
-        if g.state.score >= GEM_COUNT * 10:
+        # The win condition is the level's own gem count, not a constant: if the
+        # data gains a gem the target moves with it.
+        if g.state.score >= spawn.count_kind(ref_of(g.level_spawns), KIND_GEM) * 10:
             g.state.won = true
             g.state.over = true
     let _ = g.score_tween.step(step)
@@ -1488,7 +1572,7 @@ function main() -> int:
             rl.end_drawing()
         # The overlay draws last, outside the camera transform, with the caller's
         # own lines -- which is what the old three-value panel could not do.
-        var debug_lines = array[str, 3](f"score #{g.state.score}", f"gems #{g.gems.count()}/#{GEM_COUNT}", f"particles #{g.pool.live_count()}")
+        var debug_lines = array[str, 3](f"score #{g.state.score}", f"gems #{g.gems.count()}/#{spawn.count_kind(ref_of(g.level_spawns), KIND_GEM)}", f"particles #{g.pool.live_count()}")
         debug.debug_set_lines(ref_of(g.debug), debug_lines.as_span())
         debug.debug_draw(ref_of(g.debug), 16)
         stack.draw_transition(WINDOW_WIDTH, WINDOW_HEIGHT)
@@ -1499,6 +1583,18 @@ function main() -> int:
                 # the play screen collected gems, the camera followed, particles
                 # spawned, and the draw list stayed ordered.
                 if headless >= 1800:
+                    # Level data first: every record the level holds must have
+                    # become an entity.  This runs before the "a gem was
+                    # collected" check because with no gems that check can never
+                    # pass, and it would report the symptom rather than the cause.
+                    # Comparing against the data rather than a constant is the
+                    # point: a spawn pass that dropped records fails here, and
+                    # adding a record to the level raises the target.
+                    let wanted = spawn.count_kind(ref_of(g.level_spawns), KIND_GEM)
+                    if wanted == 0:
+                        return 16
+                    if g.gems.count() != ptr_uint<-wanted:
+                        return 17
                     let ordered = g.draw.is_ordered()
                     let collected = g.state.score > 0
                     let moved = g.cam.target_position().x > 0.0

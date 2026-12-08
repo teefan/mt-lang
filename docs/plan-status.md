@@ -49,6 +49,7 @@ work is archived on `archive/post-0.18`.
   | `std/render/surface` (Phase A3) | one fixed render target, no general offscreen pass | showcase minimap |
   | `raylib/audio` pitch/pan (Phase A4) | retro SFX played flat and identical | showcase coin cue |
   | `std/render/autotile` (Phase B1) | every tile variant hand-placed | showcase wall sheet |
+  | `std/world/spawn` (Phase B2) | level entities hard-coded in `populate` | showcase gems |
 
   **Four defects the pass found, all "`check` accepted what the C rejected or
   what was silently inert":** an imported Milk Tea function used as a value
@@ -161,9 +162,26 @@ work is archived on `archive/post-0.18`.
 
   Verification: `test/mt` **162/0**, the game smokes green.
 
-  **Next:** Phase B2 — `world/level` spawn records + `world/spawn`, so the
-  showcase loads its gems from data instead of code, with "skip the spawn pass:
-  gem count is zero" as the sabotage check.
+  **Phase B2 landed — `std/world/spawn`.**  A level's entities are POD records:
+  `Spawn(kind, x, y, tag)` in a count-plus-fixed-array `List`, because
+  `std.serialize` packs POD only and a `Vec` is three pointers.  `push` reports a
+  full list rather than dropping a record; `encode`/`parse` give the flat 16-byte
+  form a cook step writes.  The showcase's gems now come from records, and the HUD
+  total and win condition read the data's count rather than a constant.
+
+  `FORMAT_VERSION` is deliberately not bumped: it covers the save payload, and
+  level content is a separate file — a game can ship a level without invalidating
+  a save.  The 3600-tier save test round-trips the live level through
+  `world/level`, so the record layout is proven file-shaped.
+
+  New codes: **16** if the level data holds no gems, **17** if the spawn pass did
+  not produce one entity per record.  Both proved by sabotage.
+
+  Verification: `test/mt` **163/0**, the game smokes green.
+
+  **Next:** Phase B3 — map import (a cook step reading a Tiled/JSON map into the
+  tilemap), with the showcase loading a cooked map and "corrupt one cell: the
+  collision assertion fails" as the sabotage check.
   `TweenSeq` is pruned from the record (parity ADR §6, non-goals): chaining needs
   a heterogeneous tween list the language does not allow.
 

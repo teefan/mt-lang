@@ -76,7 +76,7 @@ Counts are from `test/mt` 158 files / 0 failed and the four game projects.
 | Render targets / post-FX | SubViewport; RenderTexture; GM surfaces | **Strong** — offscreen target + presentation + projection; no shader pass yet | `render/surface`, `render/viewport` |
 | 2D lighting / shaders | CanvasItem lights; URP 2D | **Missing** as helpers (raw `rlgl`/`gl` only) | — |
 | Localization | `TranslationServer`; TMP fallbacks | **Missing** | — |
-| Prefabs / entity spawn data | `PackedScene`; prefabs | **Missing** — level is POD payload only | — |
+| Prefabs / entity spawn data | `PackedScene`; prefabs | **Strong** — a level's entities are POD records that save and load; no scene graph | `world/spawn`, `world/level` |
 | Settings/config | `ConfigFile`; PlayerPrefs | **Missing** | — |
 | Editor | the actual product | **Non-goal** | ADR-001 |
 | Mobile / console export | — | **Non-goal** (not requested; separate product) | ADR-001 |
@@ -279,6 +279,30 @@ The gate asserts both that walls went through a mask at all (exit **14**) and
 that more than one distinct variant appeared (exit **15**) — counting tiles would
 prove nothing, since a disabled mask still fills the screen.
 
+**Landed (Phase B2).** `std/world/spawn` makes a level's entities data: a
+`Spawn` record (`kind`, `x`, `y`, `tag`) and a `List` of them. The list is a
+**count plus a fixed array, not a `vec.Vec`** — `std.serialize` packs POD only,
+which is the deliberate rule that keeps behaviour out of a save file, and a `Vec`
+is three pointers that cannot be written. `push` reports a full list rather than
+dropping a record, because a silently lost spawn is a level that lost content.
+
+`encode`/`parse` give the flat 16-byte record form a cook step can write, in this
+module so the writer and reader cannot diverge across a document.
+
+The caller is the showcase's gems: `populate` walks the level's records, and both
+the HUD's total and the win condition read `count_kind` rather than a `GEM_COUNT`
+constant — a constant beside the data is the thing that drifts. The 3600-frame
+tier additionally saves and reloads the live level through `world/level`, which is
+what proves the record layout is actually file-shaped; the gates are that the
+level holds gems at all (exit **16**) and that the spawn pass produced one entity
+per record (exit **17**).
+
+**This does not bump `FORMAT_VERSION`.** The version covers the *save* payload
+(the player's progress), and level content is a separate file with its own
+`List` — a game can ship a new level without invalidating a player's save. A
+change to `Spawn`'s layout would bump it, and the header would then reject old
+level files rather than misreading them.
+
 ### ADR-005 — Virtual resolution owns the coordinate transform
 
 **Context.** All four games bake `WINDOW_WIDTH` into clamps, HUD coordinates,
@@ -383,7 +407,7 @@ the gate's sabotage check.
 | # | Gap | Module | Caller | Sabotage check |
 | --- | --- | --- | --- | --- |
 | B1 | **DONE** — terrain masks | `std/render/autotile` + `tilemap.mask_at`/`append_autotiled` | `showcase` wall sheet | proved: bypassing the mask exits 14; pinning it to one value exits 15 |
-| B2 | No prefabs / entity spawn lists in a level | `world/level` spawn records + `world/spawn` | `showcase` loads its gems from data | skip the spawn pass: gem count is zero |
+| B2 | **DONE** — level content is data | `std/world/spawn` (record list, POD, encode/parse) | `showcase` gems from records | proved: skipping the spawn pass exits 17; empty level data exits 16 |
 | B3 | No map import (Tiled/TMX/JSON) | `tools` cook step + `tilemap` loader | `showcase` loads a cooked map | corrupt one cell: the collision assertion fails |
 | B4 | No build-time atlas packing | `mtc assets` atlas manifest + `render/atlas` load | `showcase` art from a pack | drop a frame from the manifest: the animator assertion fails |
 
