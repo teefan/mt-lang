@@ -1,0 +1,347 @@
+# Game API parity — decision record and roadmap
+
+**Status:** current. This is the durable record for the 2D game API. The research
+and rationale behind the design live in [game-framework.md](./game-framework.md);
+this document records the *decisions*, the *measured* gap, and the order the gap
+closes in.
+
+**Goal.** Reach parity with Godot, Unity and GameMaker **in game programming API,
+components and helpers** — the surface a gameplay programmer writes against. The
+editor, the asset-import pipeline and vendor platform breadth are out of scope by
+the project's own non-goals (§5 of the design doc); this document says so
+explicitly in ADR-001 so the target cannot drift into "build an engine".
+
+---
+
+## 1. What "parity" means, and how it is measured
+
+Parity is a per-category property, not a percentage. A category counts as
+**complete** only when all four hold:
+
+1. a module exists in `std/` (or a documented reason it does not);
+2. **a shipped game calls it** — the failure mode this project has paid for twice
+   is a module with zero callers (`std/tween`, `app.run`, `raygui`);
+3. **a gate fails when the feature is sabotaged** — the existing four game smokes
+   already work this way (drop the score increment, reverse the comparator);
+4. a **unit test pins the arithmetic** that is easy to get wrong (the touching
+   boundary, the letterbox offset, the arc-length parameter).
+
+A category without a caller is **partial** no matter how good the module is. That
+rule is ADR-002 and it is enforced by review, not by tooling.
+
+**Bands used in the scorecard:**
+
+| Band | Meaning |
+| --- | --- |
+| **Complete** | all four conditions met, and a second game uses it |
+| **Strong** | module + caller + gate, one documented gap |
+| **Partial** | module exists, unproven or missing a major case |
+| **Missing** | no module |
+| **Non-goal** | deliberately out of scope, with a recorded reason |
+
+---
+
+## 2. Scorecard (measured against the tree)
+
+Counts are from `test/mt` 157 files / 0 failed and the four game projects.
+
+| Category | Godot / Unity / GameMaker analogue | State | Where |
+| --- | --- | --- | --- |
+| Frame loop, fixed tick, smoke harness | `_physics_process`/`Update`; GM room speed | **Complete** | `std/app` (`run`, `Frame`, `FrameClock`) |
+| Entities / components | nodes + scripts; DOTS; GM instances | **Complete** | `entity`, `component_table`, `ecs` (Queries 1–3), `archetype`, `sparse_set`, `world` |
+| Depth ordering | `z_index`, sorting layers, GM depth | **Complete** | `render/draw_list` (packed key) |
+| Sprite atlas + animation | AnimatedSprite2D; GM sprite editor | **Strong** — no state machine/blend/events | `render/atlas`, `render/sprite` |
+| Camera | Camera2D + limits; Cinemachine | **Strong** — no multi-viewport (`viewport` built, unadopted) | `render/camera`, `render/viewport` |
+| Tilemaps | TileMapLayer + terrains; GM room tiles | **Partial** — no autotiling, no import | `render/tilemap` |
+| Text layout | RichTextLabel; TMP | **Strong** — no localization; the parity wrappers are unadopted | `render/text` |
+| UI | Control nodes; uGUI; GM (none built-in) | **Partial** — no scroll/input/focus chain | `render/ui`, `render/menu`, `raygui` |
+| Nine-slice / tiling | NinePatchRect; 9-slice | **Partial** — module + tests, **no game caller yet** | `render/nine_slice` |
+| Particles | GPUParticles2D; GM particle editor | **Strong** — runtime only | `render/particles` |
+| Kinematic collision | `move_and_collide`, `place_meeting` | **Complete** | `collide` |
+| Rigid-body physics | Godot Physics2D; Unity 2D; GM Box2D | **Partial** — engine bound, **no integration layer** | `box2d` |
+| Paths / followers | `path_start`; Path2D | **Complete** | `motion/path` |
+| Timers / alarms | `alarm[]`, `Timer` node | **Complete** | `timer` |
+| Input map + edges + axes | InputMap, `Input.GetAxis` | **Strong** — no rebinding persistence, no touch | `input`, `app.latch_input` |
+| Audio playback, buses, voices | AudioStreamPlayer, buses; GM audio groups | **Strong** — no per-voice pitch/pan, no DSP | `audio`, `raylib/audio`, `raylib/music` |
+| Save/load + slots + migration | `FileAccess`/`Json`; PlayerPrefs; GM `game_save` | **Complete** | `world/level` |
+| Screen stack + transitions | SceneTree change + transition | **Complete** | `screen` |
+| Tweening / easing | Tween node; DOTween; GM alarms+lerp | **Complete** | `tween` |
+| Debug overlay, pause/step | Remote inspector; profilers | **Strong** — no remote inspect | `raylib/debug_console`, `tracy` |
+| Pathfinding | NavigationServer2D; A*; GM `mp_grid` | **Partial** — A* exists, **no tilemap bridge, no navmesh** | `graph`, `spatial` |
+| AI helpers | behaviour trees/FSM are plugins or DIY | **Partial** — modules exist, **zero game callers** | `fsm`, `behavior_tree`, `goap`, `htn`, `steering`, `blackboard` |
+| Randomness / noise | `RandomNumberGenerator`, FastNoiseLite | **Complete** | `random`, `noise` |
+| Replay / determinism | partial everywhere | **Partial** — primitives, **no recorder** | `app`, `input` |
+| Networking | `MultiplayerPeer`; NetCode | **Missing** for gameplay (transports exist) | `net`, `enet`, `http`, `tls` |
+| Render targets / post-FX | SubViewport; RenderTexture; GM surfaces | **Partial** — one fixed target, **no game caller yet** | `render/viewport` |
+| 2D lighting / shaders | CanvasItem lights; URP 2D | **Missing** as helpers (raw `rlgl`/`gl` only) | — |
+| Localization | `TranslationServer`; TMP fallbacks | **Missing** | — |
+| Prefabs / entity spawn data | `PackedScene`; prefabs | **Missing** — level is POD payload only | — |
+| Settings/config | `ConfigFile`; PlayerPrefs | **Missing** | — |
+| Editor | the actual product | **Non-goal** | ADR-001 |
+| Mobile / console export | — | **Non-goal** (not requested; separate product) | ADR-001 |
+
+**Three modules from the parity pass are built and unit-tested but not yet
+adopted**: `render/viewport`, `render/nine_slice`, and the new `render/text`
+wrappers.  They are scored *Partial* on purpose — ADR-002 applies to the author of
+this record too, and marking them Complete because the module exists is the exact
+failure the rule exists to prevent.  Adoption is in the roadmap (§4, Phase A3/B1
+and the Phase E proof); until then they are a liability, not an asset.
+
+**Reading of the table:** the runtime surface is broad and mostly *strong*; the
+missing pieces cluster in three places — **physics integration**, **content data**
+(prefabs, autotiling, import), and **presentation extras** (surfaces, lighting,
+localization). That clustering is what the roadmap attacks, in that order.
+
+---
+
+## 3. Decisions
+
+Each decision is recorded once. Status is `accepted` unless noted.
+
+### ADR-001 — Scope is the runtime API, not the editor or platform export
+
+**Context.** "Parity with Godot/Unity/GameMaker" is unbounded if read literally.
+Those products are editors with exporters; their API is one part of the value.
+
+**Decision.** This program targets the **game programming API, components and
+helpers**: what a gameplay file imports and calls. It does **not** build an
+editor, an asset-import UI, or mobile/console export. Those remain non-goals until
+the user re-scopes them.
+
+**Consequences.** "Parity" is judged by the scorecard, never by feature-count
+comparison with the engines. A category marked *Non-goal* is not a debt.
+
+### ADR-002 — A module is not done until a game calls it and a gate can fail
+
+**Context.** Three modules shipped with zero callers (`std/tween`, `app.run`,
+every raygui widget). Each occupied a line in a plan and bought nothing.
+
+**Decision.** Acceptance requires: a caller in a shipped game, a gate that fails
+when the feature is sabotaged, and a unit test for the arithmetic. An unused
+module is a bug in the plan, not a head start.
+
+**Consequences.** Every roadmap item names its caller and its sabotage check up
+front. Items that cannot name one are not scheduled.
+
+### ADR-003 — Compose the stdlib before adding a module
+
+**Context.** `std/` already carries A*, BFS/DFS toposort, steering, FSM,
+behaviour trees, GOAP, HTN, a spatial grid, seeded RNG, noise, pools, ring
+buffers, zstd, JSON/TOML, HTTP, TLS, SQLite, and Steamworks.
+
+**Decision.** A new game module is justified only when the *composition* is
+missing, not the primitive. `motion/path` wraps existing math; `collide` exists
+because four games hand-rolled the same three tests; `menu` exists because raygui
+could not be replayed.
+
+**Consequences.** Each proposed module states which existing modules it composes.
+A proposal that reimplements a primitive is rejected.
+
+### ADR-004 — Two collision systems, split by what the body is
+
+**Context.** `std/collide` is kinematic (swept moves, push-out, segments) and
+`box2d` is a full rigid-body engine. Shipping both without a rule produces two
+half-used systems.
+
+**Decision.**
+- **Kinematic** (`collide`): characters, bullets, platforms, anything whose
+  motion the game computes. No mass, no restitution, no solver.
+- **Dynamic** (`box2d`): stacking, jointed bodies, ragdolls, anything that needs
+  forces. The game owns the body table; the missing piece is the step+sync layer
+  (Phase A1).
+
+Never mix the two on one body.
+
+**Consequences.** Phase A1 adds `std/physics2d` as the *integration*, not a third
+engine: a body table keyed by entity index, one `step(dt)`, and transform
+write-back. Gate: a stack settles and a jointed pair stays connected.
+
+### ADR-005 — Virtual resolution owns the coordinate transform
+
+**Context.** All four games bake `WINDOW_WIDTH` into clamps, HUD coordinates,
+camera bounds and level extents, so a resize breaks gameplay.
+
+**Decision.** `render/viewport` is the only owner of virtual→window scaling.
+Gameplay is always in virtual coordinates; input maps through `mouse_virtual`;
+`integer` scaling is the default for pixel art.
+
+**Consequences.** New HUD/UI code anchors against the virtual rect, never a
+literal. A game that reads `get_screen_width()` for layout is a bug.
+
+### ADR-006 — Input and UI are snapshot-driven; OS-level widgets are an escape hatch
+
+**Context.** `InputSnapshot` had no edge state, so every menu and the debug
+overlay read `rl.is_key_pressed` directly — unreplayable, and a second input path
+for gamepads.
+
+**Decision.** Gameplay, menus and pause consume `InputSnapshot` only.
+`begin_frame` rotates edges; `just_pressed`/`just_released` are the verbs.
+`raygui` remains available as a themed escape hatch (`menu.raygui_button`), and is
+explicitly **not** on the interactive path, because its OS mouse cannot be gated
+or replayed.
+
+**Consequences.** Any new widget proposes a snapshot-driven decision function
+first (`button_clicked`, `toggle_value`) and a draw wrapper second — the split is
+forced because a draw call needs a window and therefore cannot be unit tested.
+
+### ADR-007 — Saves are POD, versioned, checksummed, atomic, migratable
+
+**Decision.** `world/level` is the only save path: fixed header (magic, version,
+length, FNV-1a), write-then-rename, per-slot files, and a migration hook
+(`load_payload` + `load_slot_migrated`) so a schema change does not erase
+progress. Loading never writes back.
+
+**Consequences.** New persistent state defines a `@[packed] @[serializable]`
+struct. Anything that needs pointers or behaviour in a save is a design error.
+A format change bumps `FORMAT_VERSION` and supplies a migration in the same
+commit.
+
+### ADR-008 — Depth is a packed total key, never a comparator on one field
+
+**Context.** `Vec.sort_by` is unstable, so a `z`-only or `y`-only comparator
+reorders equal keys arbitrarily and flickers.
+
+**Decision.** `draw_list.key(layer, y)` packs both into one integer and the sort
+compares whole keys. The layer band and position range are module constants.
+
+**Consequences.** Games push into one list and sort once per frame. A second list,
+or a comparator over separate fields, is rejected in review.
+
+### ADR-009 — Tilemaps are data; authoring is code or a cook step
+
+**Decision.** `tilemap.Layer` is a dense id grid with culled drawing and
+tile-derived collision. There is no editor; level authoring is either code
+(`showcase.build_map`) or a file the game loads (Phase B2/B3). Tile ids are ints,
+never pointers, so a level stays POD.
+
+**Consequences.** Autotiling and object layers are data transforms (Phase B), not
+editor features.
+
+### ADR-010 — `DrawItem` carries half-extents; nothing assumes square
+
+**Context.** One `size`, squared at every submit site, made a nine-slice edge
+impossible and silently distorted every non-square item.
+
+**Decision.** Items carry `half_w`/`half_h`; the square-taking `push` helpers set
+both, `push_rect`/`push_atlas_stretched` take the pair, and `draw_list.submit`
+owns the three payload shapes (primitive, whole texture, atlas frame).
+
+**Consequences.** A game does not inline the submit dispatch. Rotation pivots
+about `origin`; `push_atlas` is top-left, `push_atlas_centered` is the middle.
+
+### ADR-011 — Module placement follows the dependency direction
+
+**Decision.** `std/render` may touch raylib; `std/motion`, `std/collide`,
+`std/world` (except `level`) and `std/ecs` must not. `std/world/level` may touch
+`std/fs`/`std/serialize`. A module that needs a GPU call in a pure layer is a
+layering error.
+
+**Consequences.** Enforced by `tools/refactor_guard.rb` and the layering rules in
+`docs/refactoring.md`.
+
+---
+
+## 4. Gap register
+
+Grouped by the phase that closes it. Each row names the module, the caller, and
+the gate's sabotage check.
+
+### Phase A — Physics and feedback (highest leverage)
+
+| # | Gap | Module | Caller | Sabotage check |
+| --- | --- | --- | --- | --- |
+| A1 | Box2D is bound but no game steps it | `std/physics2d` — body table, `step(dt)`, transform write-back | `showcase` crates + a jointed platform | stop stepping: bodies freeze; the gate asserts moved positions |
+| A2 | No slopes, no one-way platforms, no coyote time | `std/motion/controller` over `collide` | `showcase` player | remove the slope probe: the player sticks on a ramp |
+| A3 | No general render target (minimap, post-FX) | `std/render/surface` | `showcase` minimap or full-screen fade pass | skip the blit: the surface is never presented |
+| A4 | No per-voice pitch/pan; retro SFX sound flat | extend `raylib/audio.SoundBank.play` with pitch/pan | `showcase` coin cue randomised | force pitch to 1.0: the variation assertion fails |
+
+### Phase B — Content data (authoring without an editor)
+
+| # | Gap | Module | Caller | Sabotage check |
+| --- | --- | --- | --- | --- |
+| B1 | No autotiling; every tile id hand-placed | `render/tilemap` terrain masks | `showcase` map | disable the mask lookup: wall/blob tiles lose their edges |
+| B2 | No prefabs / entity spawn lists in a level | `world/level` spawn records + `world/spawn` | `showcase` loads its gems from data | skip the spawn pass: gem count is zero |
+| B3 | No map import (Tiled/TMX/JSON) | `tools` cook step + `tilemap` loader | `showcase` loads a cooked map | corrupt one cell: the collision assertion fails |
+| B4 | No build-time atlas packing | `mtc assets` atlas manifest + `render/atlas` load | `showcase` art from a pack | drop a frame from the manifest: the animator assertion fails |
+
+### Phase C — Presentation
+
+| # | Gap | Module | Caller | Sabotage check |
+| --- | --- | --- | --- | --- |
+| C1 | No 2D lighting helpers | `std/render/light2d` (or record as non-goal) | `showcase` torch/vignette | disable the light pass: luminance assertion fails |
+| C2 | No material/shader helper | `std/render/material` over `rlgl` | `showcase` palette swap | skip uniform upload: the colour assertion fails |
+| C3 | No localization | `std/text/locale` + `text.draw_markup` | `showcase` two locales | remove a key: the fallback assertion fails |
+| C4 | UI lacks scroll, text input, focus chain | `render/ui`, `render/menu` | `showcase` settings screen | remove focus wrap: the navigation assertion fails |
+
+### Phase D — Systems
+
+| # | Gap | Module | Caller | Sabotage check |
+| --- | --- | --- | --- | --- |
+| D1 | A* exists but no tilemap→graph bridge, no navmesh | `motion/nav` over `graph.astar` + `tilemap` | `showcase` enemy pathing | close the corridor: the path length assertion fails |
+| D2 | No replay recorder | `app` recorder over `InputSnapshot` | `showcase` headless replay | drop one frame of input: the state digest differs |
+| D3 | No settings/config persistence | `world/settings` over `level` | `showcase` volume/fullscreen | remove the save: settings revert |
+| D4 | No gameplay networking (transports only) | deferred; record as non-goal until a game needs it | — | — |
+
+### Phase E — Proof
+
+A fifth game, or a `showcase` extension, that calls **every** Phase A–D module.
+The acceptance test for the whole program: if a phase is not used by a shipped
+game, that phase is not done (ADR-002).
+
+---
+
+## 5. Ordering rationale
+
+1. **Physics first** because it is the largest missing *integration* and the
+   engine is already vendored (Box2D 3.2.0). A bound-but-unstepped physics engine
+   is the biggest sunk asset in the tree.
+2. **Content data second** because it makes every later game cheaper. Hand-authored
+   maps and hand-spawned entities are the tax that an editor would otherwise
+   remove; data files are the no-editor substitute.
+3. **Presentation third** because it is additive — a palette swap or a minimap
+   cannot break gameplay, so it can follow the systems that can.
+4. **Systems last** because replay and networking both depend on the tick and
+   snapshot contracts being settled, which Phases A–C exercise.
+
+---
+
+## 6. Non-goals (unchanged)
+
+- No editor, no scene graph with implicit transforms, no query planner, no
+  scripting VM, no retained-mode UI, no async-driven frame loop (design doc §5).
+- No automatic hot reload of game state.
+- No third audio device layer.
+- `TweenSeq` is **pruned** from the record: chaining needs to store a
+  heterogeneous tween list, which the language does not allow, and
+  `with_delay`/`with_repeat`/`with_yoyo` cover every case the games reached for.
+
+---
+
+## 7. Verification protocol
+
+Every item lands with the same sequence, in this order:
+
+1. `"$(tools/bootstrap.sh --print-stage0)" build projects/mtc -I . --no-cache -o tmp/mtc-dev`
+2. `tmp/mtc-dev test projects/mtc -I . --timeout 120`
+3. `build/stage2/mtc test test/mt -I .` — must stay at 0 failed
+4. `tools/gates.sh --areas std,tests,examples --run`
+5. `ruby tools/refactor_guard.rb --check` when module shape changes
+6. **Sabotage**: break the feature, watch the named gate fail, restore.
+
+Game binaries run sandboxed (`timeout` + `ulimit -v`), at most four heavy processes
+at a time. Each item is committed at its green checkpoint with the doc update in
+the same commit.
+
+---
+
+## 8. Open questions
+
+- **C1 lighting**: 2D lighting is the largest presentation gap and the least
+  certain. Decide whether it ships as a module or is recorded as a non-goal with
+  "use a shader" as the answer. It needs a concrete game that wants it.
+- **D4 networking**: transports exist; rollback does not. Do not build it until a
+  game needs it — building netcode without a consumer is the `std/tween` mistake
+  at a much larger cost.
+- **B4 atlas packing**: whether packing belongs in `mtc assets` (a build step) or
+  stays a caller-side concern. The build step is the no-editor answer; it needs a
+  manifest format decision.

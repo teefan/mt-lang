@@ -5,7 +5,7 @@ originally implemented the language is archived at `archive/host-ruby-0.4.26`.
 In the historical records below, "parity" means byte-identical against that
 archived reference and "better" a documented deliberate extension.
 
-**Start here:** read the *0.27.0* section, the *current Handoff*,
+**Start here:** read the *0.28.0* section, the *current Handoff*,
 and *How to start a work session*.  The session-158 *Handoff*, the historical
 *Status at a glance* table and the *Ledger* are provenance only.  The
 pre-compaction version of this file —
@@ -13,7 +13,65 @@ with the full session-by-session records (§0a–§0k, §1–§7) — is at comm
 `d8a199c7`; use `git show d8a199c7:docs/self-host-plan.md` when you need the
 history.
 
-## 0.27.0 (current)
+## 0.28.0 (unreleased, current)
+
+Post-0.27.0 line.  No release is cut from it yet.  Two things are in the tree
+beyond the 0.27.0 tag: the 2D game API **parity program**, and the compiler
+defects that program exposed.
+
+**Program.**  [game-api-parity.md](./game-api-parity.md) is the durable record:
+ADRs, the measured parity scorecard, the gap register and the phased roadmap.
+Scope is fixed by ADR-001 (runtime API only — no editor, no asset-import UI, no
+mobile/console export) and acceptance by ADR-002 (a module needs a game caller, a
+gate that fails when sabotaged, and a unit test on the arithmetic).
+
+Nine waves landed, each with a caller and a sabotage-checked gate:
+`std/app`'s `run` contract (bounce), `std/collide` (bounce/arena/collect),
+`std/render/viewport`, `std/render/nine_slice` + `DrawItem` half-extents
+(showcase), `std/render/menu` (showcase; first raygui caller), `std/motion/path`
+(showcase patrol), `std/world/level` slots and migration (showcase save tier),
+`std/render/text` wrappers, and `std/timer` adoption (arena).  Two modules —
+`viewport` and the text wrappers — are built and unit-tested but not yet adopted
+by a game; that adoption is scheduled, and the parity scorecard marks them
+accordingly rather than claiming them done.
+
+**Compiler defects fixed** (all one class — `check` accepted what the C rejected,
+or accepted a value that was silently inert):
+
+- an imported Milk Tea function used as a value emitted its source name into the C
+  (`app.latch_input`), the layer above the 0.27.0 foreign-function fix;
+- a qualified type name that resolved to nothing was silent, so the value typed as
+  `void *` and the C failed at the *call* site rather than at the typo;
+- a qualified constant in type-argument position had to be excluded from that
+  diagnostic;
+- the showcase's tilemap was initialised `zero[array[int, 1200]]` into a
+  `tilemap.Layer` field, so it was a zeroed struct: `fill`/`set` were no-ops and
+  the Phase-4 acceptance test had been testing nothing.  Now a real
+  `Layer.create`, with a gate assertion that catches a regression.
+
+Three further defects were found by the new modules' own tests before shipping:
+`swept move_and_collide` tunneled through thin walls, `move_circle` under-resolved
+a centre inside the box, and the path follower mishandled multi-lap steps and
+exact arrival.
+
+**Verification.**  `test/mt` **157 / 0**, bootstrap fixed point holds
+(`stage2.c == stage3.c`), refactor guard ok, the four game smokes green
+(showcase 120/1800/3600, bounce 120/1800, arena 120/1800, collect 120/1800).
+
+**Next.**  Phase A1 of the parity roadmap: `std/physics2d`, the Box2D 3.2
+step+sync integration.  The engine is vendored and currently has no caller,
+which makes it the largest missing integration in the tree.
+
+## Handoff (current, 0.28.0)
+
+No open compiler defect.  The active line is the 2D game API parity program
+(`docs/game-api-parity.md`); its next scheduled item is Phase A1, the
+`std/physics2d` Box2D step+sync integration.  Verified surface: `test/mt`
+**157 / 0**, bootstrap fixed point holds, refactor guard ok, and the four game
+smokes green (`tools/gates.sh --areas example,tests --run` confirms the tree).
+No release is cut from this line yet; 0.27.0 remains the newest tag.
+
+## 0.27.0 (released)
 
 A minor release over 0.26.4: new `std` modules and a class of compiler defects
 fixed, no breaking language change.  `test/mt` 150/0, bootstrap fixed point 23/0,
@@ -59,16 +117,18 @@ and conformance fixes.  The affine, drop-hook, owned-teardown and
 | Verification | `test/mt` **129 / 0** (also **129 / 0** under ASAN, `build/stage2/mtc test test/mt -I . --sanitize`); conformance **63 / 63**; release smoke green; strict assignability is default-on, `--strict-inference` is opt-in |
 | Release | **0.26.4**, tag `v0.26.4`.  An archive cannot carry its own digest, so the archive bytes and sha256 are recorded beside it (`dist/mtc-<version>-linux-x86_64.tar.gz.sha256`), in the seed's `mtc.sha256`, and in the release notes, never inside this row |
 | Vertical slice | Cooks a pack with `mtc assets`, loads it, joins ECS component tables, and plays/stops a SoundBank voice under Xvfb |
-| Remaining work | Game-facing validation and the production gaps it exposes. No active compiler implementation plan; miniaudio linkage and asset-model generation remain deliberately deferred |
+| Remaining work | Superseded by the 0.28.0 line: the game API parity program (`docs/game-api-parity.md`). Miniaudio linkage and asset-model generation remain deliberately deferred |
 
 The detailed *Status at a glance* table below is the 0.18-era record and is
 kept for provenance; do not read its counts or release numbers as current.
 
-## Handoff (current, 0.26.4)
+## Handoff (0.26.4 — historical)
 
-No open compiler defect.  The next work is game-facing validation per
-`docs/plan-status.md`; there is no active compiler implementation plan.  The
-verified surface is `test/mt` 129/0, conformance 63/63, and examples 318/318
+The 0.26.4-era handoff, kept for provenance.  Its counts are not current; see
+*Handoff (current, 0.28.0)* above.  It said: no open compiler defect, the next
+work was game-facing validation, there was no active compiler implementation
+plan.  The verified surface then was `test/mt` 129/0, conformance 63/63, and
+examples 318/318
 (the `emit-c`/`check` sweep) plus the headless `box2d_smoke`.  Release 0.26.4 is
 tagged `v0.26.4` and published on GitHub Releases; the archive and seed
 checksums are in the status table above.  Confirm the current tree with
@@ -76,8 +136,11 @@ checksums are in the status table above.  Confirm the current tree with
 
 ## Contents
 
-- [0.26.4 final-review status](#0264-final-review-status-current)
-- [Handoff (current, 0.26.4)](#handoff-current-0264)
+- [0.28.0 (unreleased, current)](#0280-unreleased-current)
+- [Handoff (current, 0.28.0)](#handoff-current-0280)
+- [0.27.0 (released)](#0270-released)
+- [0.26.4 final-review status](#0264-final-review-status) — historical
+- [Handoff (0.26.4)](#handoff-0264--historical) — historical
 - [Status at a glance](#status-at-a-glance-session-224-2026-11-29) — historical
 - [Handoff (session 158 — historical)](#handoff-session-158--historical)
 - [LSP enhancement plan](./lsp-enhancement-plan.md) (session 144 audit)

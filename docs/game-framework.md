@@ -383,6 +383,72 @@ index 0, which is the *player* — the ball was never spawned as its own entity,
 so the two aliased and nothing moved.  The 1800-frame assertion caught it; a
 "does it start" smoke alone would not have.
 
+### 6b. Second game — `projects/arena`, and the draw list justified
+
+`bounce` could not settle whether a sorted draw list earns its place, because its
+draw order is static.  `projects/arena` is a top-down shooter with **overlapping
+actors that must interleave by `y`**, so the question is answerable: the list is
+rebuilt, re-sorted and walked every frame, and the `arena_smoke` gate runs it
+headless twice (120 and 1800 frames).
+
+**The draw list is justified — with the packed key, and only because of it.**
+What the game actually needed beyond `bounce`:
+
+- **One list, one sort per frame.**  Actors are collected from three tables
+  (`enemies`, the player, `bullets`) into a `Vec[DrawItem]`, sorted once, then
+  walked.  `bounce`'s three independent draw loops cannot express depth order.
+- **A total key, not a comparator on one field.**  `sort_key` packs
+  `(layer << 40) | quantize(y)`.  This is the §4.3 amendment in practice: a
+  `y`-only comparator passes a "does it run" smoke and still gets the order
+  wrong when two actors share a `y`, because `Vec.sort_by` is unstable (§7b B).
+- **The layer half has to be exercised.**  The HUD is pushed into the same list
+  on a higher layer rather than drawn outside it.  Drawing it afterwards would
+  leave the layer bits untested — which is exactly the mistake `bounce` made in
+  the other direction (no list at all).
+- **A sort invariant is cheap and it is the real test.**  `draw_list_ordered`
+  asserts every key is `>=` its predecessor; `last_is_hud` asserts the HUD sorts
+  last.  Both run in the 1800-frame smoke.  Reversing the comparator makes the
+  gate fail, and so does dropping the score increment in the collision pass.
+- **Attract mode is an explicit mode, not inferred input.**  The smoke needs the
+  player to shoot, and a headless run has no keyboard or mouse.  The first
+  attempt inferred "no mouse is aimed" from `get_mouse_position() == (0, 0)`;
+  that passed locally and **failed on CI**, because a hidden window's reported
+  mouse position differs between X servers.  It is now a `World.demo` flag set
+  from `MT_ARENA_SMOKE_FRAMES`, and the gate is deterministic (8/8 local runs
+  plus 3/3 under a 1024x768 X screen).  This is the general lesson, not a
+  one-off: a test path must be selected by an explicit switch, never by
+  inspecting ambient input state.
+- **Valgrind is clean at the app level.**  A headless run reports two memcheck
+  "errors", both from the NVIDIA EGL driver during window init (`posix_memalign`
+  / `realloc` with size 0 in `libnvidia-eglcore`, reached through
+  `loadEGLExternalPlatform`).  `bounce` reports the same class.  There are no
+  `Invalid read`/`Invalid write`/uninitialised-value errors in game code, so the
+  debug profile's zeroing pass does not hide a real lifetime bug here.
+
+What the game did **not** need, which keeps §6 honest:
+
+- **No `ScreenState`.**  Still one mode.  Step 5 stays unvalidated by design.
+- **No `World` extraction.**  `spawn_circle` is four lines; `remove_actor` is six
+  `remove` calls.  The one thing worth centralising is still the `reserve` call.
+- **No interpolation.**  The fixed tick is 1/60 and the render frame matches it
+  in a headless run, so `alpha` blending was never observable.  It remains
+  unproven rather than wrong.
+
+Two things this game found in the toolchain, both now fixed:
+
+- **`str` accepted any member.**  `check_member` returned `ty_error` for an
+  unknown `str` member without reporting it, so `s.as_cstr()` (a `str_buffer`
+  method, §8) passed `check` and failed at `build` as an implicit C declaration.
+  `str` now resolves through the same `extending str:` lookup a struct uses and
+  reports `unknown method str.<name>`.  Real methods still require
+  `import std.str`, like any module method.  Pinned by
+  `test/mt/diagnostics/str_unknown_method.mt` and
+  `module_loader_test.test_unknown_str_method_is_flagged` (which previously
+  asserted the permissive behaviour).
+- **A leading binary operator is a deliberate hard error** (§2.1), so the
+  collision condition had to be split into named bindings.  Correct style, not a
+  bug — recorded because the first draft of this game made the mistake.
+
 ### 6c. Steps 3 and 4 extracted — `std/app.mt` and `std/render/draw_list.mt`
 
 Both modules are now in `std/`.  The clock has three users; the draw list has
@@ -502,7 +568,7 @@ works, which is what the game does.
 
 ### 6e. The composition spine and the showcase — phases 1–3 delivered
 
-The plan in `~/.commandcode/plans/2d-framework-feature-packed.md` replaced
+The plan in `~/.commandcode/plans/archive/2d-framework-feature-packed.md` replaced
 "extract only what two games needed" with a feature-packed target, and the audit
 behind it found the real gap was **composition, not module count**: `std/`
 already shipped tween, raygui, audio, A* pathfinding, atlasing primitives and
@@ -687,70 +753,72 @@ Writing the debug overlay hit three rules the hard way, each caught at `check`:
   60 Hz tick and interpolates the player, so the fraction is exercised, not just
   exposed.
 
+### 6g. The parity program — waves and the defects they found
 
-`bounce` could not settle whether a sorted draw list earns its place, because its
-draw order is static.  `projects/arena` is a top-down shooter with **overlapping
-actors that must interleave by `y`**, so the question is answerable: the list is
-rebuilt, re-sorted and walked every frame, and the `arena_smoke` gate runs it
-headless twice (120 and 1800 frames).
+The decision record for the 2D API is
+[game-api-parity.md](./game-api-parity.md) (ADR-001 fixes the scope: runtime API
+only, no editor, no platform export).  This section records what the first
+execution pass closed and, more usefully, what it broke open.
 
-**The draw list is justified — with the packed key, and only because of it.**
-What the game actually needed beyond `bounce`:
+**Scope closed in this pass.**  Every item below is built and gated; three are
+not yet adopted by a game, and the table says so (`—`):
 
-- **One list, one sort per frame.**  Actors are collected from three tables
-  (`enemies`, the player, `bullets`) into a `Vec[DrawItem]`, sorted once, then
-  walked.  `bounce`'s three independent draw loops cannot express depth order.
-- **A total key, not a comparator on one field.**  `sort_key` packs
-  `(layer << 40) | quantize(y)`.  This is the §4.3 amendment in practice: a
-  `y`-only comparator passes a "does it run" smoke and still gets the order
-  wrong when two actors share a `y`, because `Vec.sort_by` is unstable (§7b B).
-- **The layer half has to be exercised.**  The HUD is pushed into the same list
-  on a higher layer rather than drawn outside it.  Drawing it afterwards would
-  leave the layer bits untested — which is exactly the mistake `bounce` made in
-  the other direction (no list at all).
-- **A sort invariant is cheap and it is the real test.**  `draw_list_ordered`
-  asserts every key is `>=` its predecessor; `last_is_hud` asserts the HUD sorts
-  last.  Both run in the 1800-frame smoke.  Reversing the comparator makes the
-  gate fail, and so does dropping the score increment in the collision pass.
-- **Attract mode is an explicit mode, not inferred input.**  The smoke needs the
-  player to shoot, and a headless run has no keyboard or mouse.  The first
-  attempt inferred "no mouse is aimed" from `get_mouse_position() == (0, 0)`;
-  that passed locally and **failed on CI**, because a hidden window's reported
-  mouse position differs between X servers.  It is now a `World.demo` flag set
-  from `MT_ARENA_SMOKE_FRAMES`, and the gate is deterministic (8/8 local runs
-  plus 3/3 under a 1024x768 X screen).  This is the general lesson, not a
-  one-off: a test path must be selected by an explicit switch, never by
-  inspecting ambient input state.
-- **Valgrind is clean at the app level.**  A headless run reports two memcheck
-  "errors", both from the NVIDIA EGL driver during window init (`posix_memalign`
-  / `realloc` with size 0 in `libnvidia-eglcore`, reached through
-  `loadEGLExternalPlatform`).  `bounce` reports the same class.  There are no
-  `Invalid read`/`Invalid write`/uninitialised-value errors in game code, so the
-  debug profile's zeroing pass does not hide a real lifetime bug here.
+| Wave | Module | Closes | Caller |
+| --- | --- | --- | --- |
+| 0 | `std/app` contract, `std/input` edges | `app.run` had no callers; no `just_pressed` | bounce |
+| 1 | `std/collide` | four hand-rolled collision tests | bounce, arena, collect |
+| 2 | `std/render/viewport` | every game baked `WINDOW_WIDTH` into bounds | — |
+| 3 | `DrawItem` pair / `nine_slice` | items were forced square; panels could not scale | submit: showcase, collect; `nine_slice`: — |
+| 4 | `std/render/menu` | no pause menu anywhere; raygui had no caller | showcase |
+| 5 | `std/motion/path` | no patrols/platforms; `path_start` analogue | showcase |
+| 6 | `std/world/level` slots + migration | a version header with no upgrade path | showcase |
+| 7 | `std/render/text` | no outline, no markup, no measured block | — |
+| 8 | `std/timer` | hand-rolled countdowns losing their remainder | arena |
 
-What the game did **not** need, which keeps §6 honest:
+**Four defects the work found, all one class: `check` accepted what the C
+rejected, or accepted a value that was silently inert.**
 
-- **No `ScreenState`.**  Still one mode.  Step 5 stays unvalidated by design.
-- **No `World` extraction.**  `spawn_circle` is four lines; `remove_actor` is six
-  `remove` calls.  The one thing worth centralising is still the `reserve` call.
-- **No interpolation.**  The fixed tick is 1/60 and the render frame matches it
-  in a headless run, so `alpha` blending was never observable.  It remains
-  unproven rather than wrong.
+1. An **imported Milk Tea function used as a value** emitted its source name
+   (`app.latch_input` in the C).  The 0.26 line fixed this for *foreign*
+   functions; this is the layer above.
+2. A **qualified type name that resolved to nothing** was silent, so the value
+   typed as `void *` and the C failed at the *call* site instead of the typo.
+   Narrowly reported: a declared import whose module is bound, plus an alias that
+   names no import in fully-resolved mode.  Reflection meta-variables and
+   same-package private types stay silent because both are real constructs.
+3. A **qualified constant in type-argument position**
+   (`array[b2.Vec2, b2.B2_MAX_POLYGON_VERTICES]`) had to be excluded from (2).
+4. **The showcase's tilemap was inert.**  `tiles` was initialised
+   `zero[array[int, 1200]]` into a `tilemap.Layer` field: a zeroed struct, so
+   `fill`/`set` were no-ops, no wall was drawn, `can_stand` always passed and
+   `Layer.release` never ran.  The Phase-4 acceptance test had been testing
+   nothing for two phases.
 
-Two things this game found in the toolchain, both now fixed:
+**Three more found by the new modules' own tests, before shipping.**
 
-- **`str` accepted any member.**  `check_member` returned `ty_error` for an
-  unknown `str` member without reporting it, so `s.as_cstr()` (a `str_buffer`
-  method, §8) passed `check` and failed at `build` as an implicit C declaration.
-  `str` now resolves through the same `extending str:` lookup a struct uses and
-  reports `unknown method str.<name>`.  Real methods still require
-  `import std.str`, like any module method.  Pinned by
-  `test/mt/diagnostics/str_unknown_method.mt` and
-  `module_loader_test.test_unknown_str_method_is_flagged` (which previously
-  asserted the permissive behaviour).
-- **A leading binary operator is a deliberate hard error** (§2.1), so the
-  collision condition had to be split into named bindings.  Correct style, not a
-  bug — recorded because the first draft of this game made the mistake.
+- `collide.move_and_collide` tested only the destination, so a fast body tunnelled
+  through a thin wall — the case its doc claimed to handle.  Now swept per axis.
+- `collide.move_circle`'s centre-inside-the-box branch under-resolved by the
+  distance already inside, leaving the body embedded.
+- `motion/path`'s follower reflected a long step only once (leaving `t` outside
+  `[0,1]`), and exact arrival never triggered the end behaviour.
+
+The pattern is the same every time: the *tests* found it, not the smokes.  That is
+the argument for pinning arithmetic at the module boundary rather than trusting a
+headless run to notice.
+
+### A note on the parity target
+
+`game-api-parity.md` §2 is the measured scorecard and §4 the gap register.  Two
+things it makes explicit that the earlier §§6e–6f left implicit:
+
+- **A module with no caller is a bug in the plan.**  `std/tween` and `app.run` both
+  shipped unused; the parity record makes "caller + sabotage gate + unit test" the
+  acceptance rule (ADR-002).
+- **The remaining gaps cluster.**  Physics integration (Box2D is bound but no game
+  steps it), content data (prefabs, autotiling, map import), and presentation
+  (general render target, lighting, localization).  Rendering breadth is not the
+  problem; integration and authoring are.
 
 ## 7. Measured constraints (probes)
 
@@ -930,14 +998,19 @@ converting it would erase the reason the module exists.
 function referenced as a value emitted its Milk Tea name into the C — which is
 now fixed and pinned.
 
-Steps 4 and 5 (`std/world.mt`, `std/screen.mt`) remain unbuilt, and that is the
-stopping rule working: neither game needed a shared world bundle, and neither has
-a second mode.  A module lands when two games have needed it, not before.
+Steps 4 and 5 (`std/world.mt`, `std/screen.mt`) were built later, in the
+feature-packed pass (§6e/§6f) once the showcase needed a shared allocator and a
+real title/play/over stack — which is the stopping rule working in the other
+direction: the modules landed when a game reached for them, not before.  The
+`showcase` gate is what proves the stack is used, and its 1800-frame tier asserts
+the map, the camera, the score and the screen handover.
 
-The shipped-code changes this design has produced so far are the
-`ComponentTable` contract and `reserve` (A), the `InputSnapshot` analog fields
-(C), the `str` unknown-member diagnostic (§6b), and the two extracted modules
-(§6c) — including the f32-accumulator defect that extraction exposed.
+The shipped-code changes this design has produced are the `ComponentTable`
+contract and `reserve` (A), the `InputSnapshot` analog fields (C) and edges, the
+`str` unknown-member diagnostic (§6b), the two extracted modules (§6c) — including
+the f32-accumulator defect extraction exposed — and, in the parity pass (§6g), the
+three "checked but lowered to `void`" compiler defects plus the inert-tilemap
+defect in the acceptance test itself.
 
 ## 8. Sources
 
