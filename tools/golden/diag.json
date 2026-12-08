@@ -5809,9 +5809,16 @@
         "diags": []
       },
       "std/raylib/debug_console.mt": {
-        "digest": "1a83a1bd1626a087650adbca14aa3ce8515cba97883139947ee362bdcbe7d2b4",
+        "digest": "0c416a0be84e08c7e448d731a2dc5b2550910c330a5ba75593689671189a50ed",
         "rc": 0,
-        "diags": []
+        "diags": [
+          [
+            "line-too-long",
+            "line exceeds max length of 120 columns (158); wrap the expression",
+            34,
+            121
+          ]
+        ]
       },
       "std/raylib/easing.mt": {
         "digest": "514731296042dafb020023d4ec89f1ba19b06b7976d4e53ff155118ef00d3051",

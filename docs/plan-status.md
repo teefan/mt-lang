@@ -69,6 +69,19 @@ drop-hook and owned-teardown work is archived on `archive/post-0.18`.
   `lower_identifier_expr`, `lower_member_access` and `try_imported_member`;
   pinned by `test/mt/foreign_fn_value_test.mt`, which the pre-fix compiler
   fails.  `test/mt` is **132/0**.
+- **2D framework — feature-packed plan, all five phases landed**: phases 4 and 5
+  complete the plan.  `std/render/tilemap.mt` (culled drawing, tile-derived
+  collision) and `std/world/level.mt` (versioned, checksummed, atomic saves);
+  `std/render/text.mt` (wrap/alignment/`format_time`/`format_count`) and
+  `std/render/ui.mt` (anchored layout); `std/raylib/debug_console.mt` now takes
+  caller lines and owns the pause contract.  `projects/showcase` uses every
+  module and its gate fails when collection is disabled.
+- **Compiler defects fixed (session 277)**: a user type named `T`/`U`/`K`/`V`/`E`
+  lowered to `void` (`is_raw_type_param_name` fired on *resolved* types too, so
+  `enum E` produced `void x`); a method name read as a value was accepted and
+  reached C as a missing struct field; `span` members were unchecked, so
+  `s.slice(0z, 2z)` compiled to a call to a nonexistent function.  `test/mt` is
+  **145/0**.
 - **2D framework — feature-packed plan, phases 1–3 landed**: the plan
   (`~/.commandcode/plans/2d-framework-feature-packed.md`) replaced "extract only
   what two games needed" with a feature-packed target.  Landed: `std/world.mt`,

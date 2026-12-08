@@ -548,6 +548,40 @@ in the generated C.
 `std/world.mt`'s first design used a type-erased release thunk — which depends on
 defect 3's illegal construct — and was simplified once the diagnostic exposed it.
 
+### 6f. Phases 4 and 5 — content and presentation
+
+**Phase 4 — world content.**  `std/render/tilemap.mt` (`Layer`: dense id grid,
+`at`/`set`/`is_solid`, tile-derived collision, and `append_visible`, which pushes
+only the tiles in a camera view — a map's draw cost has to scale with the screen,
+not the map).  `std/world/level.mt`: versioned, checksummed, atomic saves over
+`std.serialize` + `std.fs`.  The ingredients existed but no subsystem did, so
+every game would have re-derived the three things easy to get wrong: a format
+version (a mismatch is a typed error, not a read into the wrong struct), a
+temp-file-then-rename write (a partial write never replaces a good save), and an
+FNV-1a checksum (corruption is reported, not unpacked into the game).
+`projects/showcase` now builds its level with the tilemap instead of an inline
+`array[int, 1200]`.
+
+**Phase 5 — presentation.**  `std/render/text.mt` (wrap, alignment, drop shadow,
+`format_time`, `format_count`) and `std/render/ui.mt` (a `Rect` alias of
+`rl.Rectangle`, nine-point `anchor`, `centered`/`below`/`inset`/`column`/`row`,
+`draw_panel`, `draw_dim`).  The shipped games hard-coded `(10, 10)` for a HUD and
+`(236, 210)`/`(300, 210)` to centre a message, and printed a timer as a raw
+float.  `raygui` stays the widget layer; this is layout only.
+`std/raylib/debug_console.mt` gained caller lines and the pause contract
+(`ticks_this_frame`: a paused frame runs zero fixed ticks, a step runs exactly
+one and is consumed), which is what makes a 60 Hz game debuggable.
+
+#### Three language rules this phase broke, and one it found
+
+Writing the debug overlay hit three rules the hard way, each caught at `check`:
+
+- `editable` is a *method* modifier.  On a free function it is a parse error.
+- `out` and `flags` are reserved and cannot name a binding.
+- **A `##` comment is not inert.**  A `f"..."` written inside one is still lexed
+  as a format string, which then swallows the rest of the file until the next
+  quote — the error points at an unrelated later declaration.
+
 #### What the extraction confirmed about the stopping rule
 
 - **`World` (step 4) is still not justified**, but the margin is now narrow
