@@ -88,3 +88,6 @@ vgcore.*
 core
 core.*
 .commandcode/
+
+# Generated at runtime by the showcase save tier.
+projects/showcase/tmp/
