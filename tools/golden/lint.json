@@ -2708,7 +2708,7 @@
         "output": "clean <ROOT>/std/raylib/audio.mt\n"
       },
       "std/raylib/debug_console.mt": {
-        "digest": "f69f7c2eeab94c2fc702a222a63001564086bf4eea276f363a8c0a4e5d766cff",
+        "digest": "1a83a1bd1626a087650adbca14aa3ce8515cba97883139947ee362bdcbe7d2b4",
         "output": "clean <ROOT>/std/raylib/debug_console.mt\n"
       },
       "std/raylib/easing.mt": {
@@ -2756,16 +2756,16 @@
         "output": "clean <ROOT>/std/render/sprite.mt\n"
       },
       "std/render/text.mt": {
-        "digest": "0e3d8f63e99a7cce7889396c806fa517f5831ec8d4143dcff3805a7a5f24f278",
-        "output": "<ROOT>/std/render/text.mt:101: redundant-cast: implicit float widening makes this cast redundant: float<-\n<ROOT>/std/render/text.mt:118: redundant-cast: implicit float widening makes this cast redundant: float<-\n<ROOT>/std/render/text.mt:174: prefer-let: variable 'negative' is never reassigned, prefer 'let'\nFound 3 warnings in 1 file.\n"
+        "digest": "67729f577ff1854d1b918cc634f577dd3ee0e2ae1792c62ffa1511f6553954da",
+        "output": "<ROOT>/std/render/text.mt:82: redundant-cast: implicit float widening makes this cast redundant: float<-\n<ROOT>/std/render/text.mt:99: redundant-cast: implicit float widening makes this cast redundant: float<-\n<ROOT>/std/render/text.mt:143: prefer-let: variable 'negative' is never reassigned, prefer 'let'\n<ROOT>/std/render/text.mt:75: line-too-long: line exceeds max length of 120 columns (154); wrap the expression\n<ROOT>/std/render/text.mt:103: line-too-long: line exceeds max length of 120 columns (133); wrap the expression\n<ROOT>/std/render/text.mt:183: line-too-long: line exceeds max length of 120 columns (139); wrap the expression\nFound 6 warnings in 1 file.\n"
       },
       "std/render/tilemap.mt": {
         "digest": "0db7c18991e35e8d3fc00648d837c241dafce705fb31a5bb34948ad880665bf1",
         "output": "<ROOT>/std/render/tilemap.mt:116: line-too-long: line exceeds max length of 120 columns (165); wrap the expression\n<ROOT>/std/render/tilemap.mt:144: line-too-long: line exceeds max length of 120 columns (156); wrap the expression\nFound 2 warnings in 1 file.\n"
       },
       "std/render/ui.mt": {
-        "digest": "0055ff8c8d73629e304bda3161919cde28887bf83161c9b6e47ef6327e05b574",
-        "output": "clean <ROOT>/std/render/ui.mt\n"
+        "digest": "f7b1d016b7245f5d7589a087cea114560134a2ce7d35d8b6fbacd1019869f5a7",
+        "output": "<ROOT>/std/render/ui.mt:38: line-too-long: line exceeds max length of 120 columns (140); wrap the expression\n<ROOT>/std/render/ui.mt:87: line-too-long: line exceeds max length of 120 columns (137); wrap the expression\nFound 2 warnings in 1 file.\n"
       },
       "std/result.mt": {
         "digest": "d6a83d902f5e51c439211e44056c923c135022ec9598a0f8c4cc0eec7ec77d8b",

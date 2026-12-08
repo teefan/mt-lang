@@ -2569,7 +2569,14 @@
       "examples/raylib/others/tracy_profiler.mt": {
         "digest": "4e007662888708496c2cff27d0149ad6ad036d59e3ab0a91a81598875cff1dd5",
         "rc": 0,
-        "diags": []
+        "diags": [
+          [
+            "strict-types",
+            "strict assignability: implicit const_ptr[DebugState] -> ref[DebugState]",
+            78,
+            26
+          ]
+        ]
       },
       "examples/raylib/shaders/ascii_rendering.mt": {
         "digest": "067c858259f52f1156bfcc2b38df8e34059aa68865dd1ccf8e7d79e273ff4433",
@@ -5802,7 +5809,7 @@
         "diags": []
       },
       "std/raylib/debug_console.mt": {
-        "digest": "f69f7c2eeab94c2fc702a222a63001564086bf4eea276f363a8c0a4e5d766cff",
+        "digest": "1a83a1bd1626a087650adbca14aa3ce8515cba97883139947ee362bdcbe7d2b4",
         "rc": 0,
         "diags": []
       },
@@ -5968,25 +5975,43 @@
         "diags": []
       },
       "std/render/text.mt": {
-        "digest": "0e3d8f63e99a7cce7889396c806fa517f5831ec8d4143dcff3805a7a5f24f278",
+        "digest": "67729f577ff1854d1b918cc634f577dd3ee0e2ae1792c62ffa1511f6553954da",
         "rc": 0,
         "diags": [
           [
+            "line-too-long",
+            "line exceeds max length of 120 columns (133); wrap the expression",
+            103,
+            121
+          ],
+          [
+            "line-too-long",
+            "line exceeds max length of 120 columns (139); wrap the expression",
+            183,
+            121
+          ],
+          [
+            "line-too-long",
+            "line exceeds max length of 120 columns (154); wrap the expression",
+            75,
+            121
+          ],
+          [
             "prefer-let",
             "variable 'negative' is never reassigned, prefer 'let'",
-            174,
+            143,
             9
           ],
           [
             "redundant-cast",
             "implicit float widening makes this cast redundant: float<-",
-            101,
+            82,
             23
           ],
           [
             "redundant-cast",
             "implicit float widening makes this cast redundant: float<-",
-            118,
+            99,
             57
           ]
         ]
@@ -6010,9 +6035,22 @@
         ]
       },
       "std/render/ui.mt": {
-        "digest": "0055ff8c8d73629e304bda3161919cde28887bf83161c9b6e47ef6327e05b574",
+        "digest": "f7b1d016b7245f5d7589a087cea114560134a2ce7d35d8b6fbacd1019869f5a7",
         "rc": 0,
-        "diags": []
+        "diags": [
+          [
+            "line-too-long",
+            "line exceeds max length of 120 columns (137); wrap the expression",
+            87,
+            121
+          ],
+          [
+            "line-too-long",
+            "line exceeds max length of 120 columns (140); wrap the expression",
+            38,
+            121
+          ]
+        ]
       },
       "std/result.mt": {
         "digest": "d6a83d902f5e51c439211e44056c923c135022ec9598a0f8c4cc0eec7ec77d8b",

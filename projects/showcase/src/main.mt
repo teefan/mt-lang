@@ -22,6 +22,7 @@ import std.env as env
 import std.input as inp
 import std.math as math
 import std.raylib as rl
+import std.raylib.debug_console as debug
 import std.render.atlas as atlas_mod
 import std.render.camera as camera
 import std.render.draw_list as dl
@@ -132,6 +133,7 @@ struct Game:
     shake_done: bool
     frame: long
     demo: bool
+    debug: debug.DebugState
 
 extending Game:
     public static function create(attract: bool) -> Game:
@@ -631,24 +633,26 @@ function main() -> int:
     while not rl.window_should_close():
         app.latch_input(ref_of(snapshot))
         let frame_dt = if headless > 0: FIXED_DT else: double<-rl.get_frame_time()
-        let _ = clock.begin_frame(frame_dt)
-        while clock.next_tick():
-            # Update only the top screen, then apply whatever it asked for.
+        debug.debug_update(ref_of(g.debug))
+        let wanted = clock.begin_frame(frame_dt)
+        # Pause is enforced by the debug overlay, not by each screen: a paused
+        # frame runs zero ticks, and F5 runs exactly one.
+        let ticks = debug.ticks_this_frame(ref_of(g.debug), wanted)
+        var tick_i: int = 0
+        while tick_i < ticks:
             let slot = stack.top()
             if slot == SLOT_TITLE:
-                var request = title.update(FIXED_DT)
-                stack.request = request
+                stack.request = title.update(FIXED_DT)
                 stack.target = title.request_target()
             else if slot == SLOT_PLAY:
-                var request = play.update(FIXED_DT)
-                stack.request = request
+                stack.request = play.update(FIXED_DT)
                 stack.target = play.request_target()
             else:
-                var request = over.update(FIXED_DT)
-                stack.request = request
+                stack.request = over.update(FIXED_DT)
                 stack.target = over.request_target()
             let _ = stack.apply_request()
             stack.step_transition(FIXED_DT)
+            tick_i += 1
         # Draw the top screen, then the transition wash over it.
         let slot = stack.top()
         if slot == SLOT_TITLE:
@@ -660,6 +664,11 @@ function main() -> int:
         rl.begin_drawing()
         defer:
             rl.end_drawing()
+        # The overlay draws last, outside the camera transform, with the caller's
+        # own lines -- which is what the old three-value panel could not do.
+        var debug_lines = array[str, 3](f"score #{g.state.score}", f"gems #{g.gems.count()}/#{GEM_COUNT}", f"particles #{g.pool.live_count()}")
+        debug.debug_set_lines(ref_of(g.debug), debug_lines.as_span())
+        debug.debug_draw(ref_of(g.debug), 16)
         stack.draw_transition(WINDOW_WIDTH, WINDOW_HEIGHT)
         if headless > 0:
             frames += 1

@@ -6,6 +6,7 @@
 ## replace that.
 import std.raylib as rl
 import std.render.text as text
+import std.raylib.debug_console as debug
 import std.render.ui as ui
 import std.string as string
 import std.vec as vec
@@ -139,3 +140,44 @@ function test_wrap_keeps_an_overlong_word() -> void:
         text.release_lines(ref_of(lines))
     text.wrap_into("supercalifragilistic", 20, 1.0, ref_of(lines))
     expect_eq(int<-lines.len(), 1, "the word survives")
+
+# ── the debug overlay's pause contract ──
+#
+# `ticks_this_frame` is where pause lives: a paused frame runs no fixed ticks, and
+# a step request runs exactly one.  Testing it here keeps the contract out of the
+# game loop, where it was duplicated per game.
+@[test]
+function test_debug_runs_ticks_when_playing() -> void:
+    var state = debug.debug_init()
+    expect_eq(debug.ticks_this_frame(ref_of(state), 3), 3, "playing passes the count through")
+
+@[test]
+function test_debug_pause_runs_no_ticks() -> void:
+    var state = debug.debug_init()
+    state.paused = true
+    expect_eq(debug.ticks_this_frame(ref_of(state), 3), 0, "paused runs nothing")
+
+@[test]
+function test_debug_step_runs_exactly_one_tick() -> void:
+    var state = debug.debug_init()
+    state.paused = true
+    state.step_requested = true
+    expect_eq(debug.ticks_this_frame(ref_of(state), 3), 1, "one step")
+    # The request is consumed, so the next frame is paused again.
+    expect_eq(debug.ticks_this_frame(ref_of(state), 3), 0, "request consumed")
+
+@[test]
+function test_debug_time_scale_zero_when_paused() -> void:
+    var state = debug.debug_init()
+    expect(debug.time_scale(ref_of(state)) == 1.0, "normal speed")
+    state.paused = true
+    expect(debug.time_scale(ref_of(state)) == 0.0, "paused stops time")
+
+@[test]
+function test_debug_set_lines_records_the_count() -> void:
+    var state = debug.debug_init()
+    var lines = array[str, 2]("alpha", "beta")
+    debug.debug_set_lines(ref_of(state), lines.as_span())
+    expect_eq(int<-state.line_count, 2)
+    expect(state.lines[0].equal("alpha"), "first line")
+    expect(state.lines[1].equal("beta"), "second line")
