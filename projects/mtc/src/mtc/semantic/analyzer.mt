@@ -10590,8 +10590,6 @@ public function check_generic_member(
                 return types.generic_type(name = "span", args = alloc_one_type_arg(unsafe: read(args.data + 0)))
             return types.Type.ty_error
         return types.Type.ty_error
-    if name == "span" or name == "ptr":
-        return types.Type.ty_error
     if has_method(ctx, name, member):
         # Same rule as `check_named_member`: a method is only callable, so a
         # read without a call is a value-position error rather than `ty_error`
