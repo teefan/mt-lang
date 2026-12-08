@@ -2719,6 +2719,10 @@
         "digest": "2fd8c44352bb4f2b36965316314d0c801e02c21637e449291050a3e8ff0ca98f",
         "output": "clean <ROOT>/std/raylib/interop.mt\n"
       },
+      "std/raylib/music.mt": {
+        "digest": "1faf6d68b84d30bbfcfaf14d025794385f04aa688012fa5c1222055da3f7701e",
+        "output": "clean <ROOT>/std/raylib/music.mt\n"
+      },
       "std/raylib/packed_assets.mt": {
         "digest": "242d5e4a9a0f52050b24114bfef8645da2b2d86f34e69013f3f9c0e1d937145e",
         "output": "clean <ROOT>/std/raylib/packed_assets.mt\n"

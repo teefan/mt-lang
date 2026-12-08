@@ -5830,6 +5830,11 @@
         "rc": 0,
         "diags": []
       },
+      "std/raylib/music.mt": {
+        "digest": "1faf6d68b84d30bbfcfaf14d025794385f04aa688012fa5c1222055da3f7701e",
+        "rc": 0,
+        "diags": []
+      },
       "std/raylib/packed_assets.mt": {
         "digest": "242d5e4a9a0f52050b24114bfef8645da2b2d86f34e69013f3f9c0e1d937145e",
         "rc": 0,
