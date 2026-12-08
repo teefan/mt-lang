@@ -341,13 +341,9 @@ function draw_world(w: ref[World], clock: ref[app.FrameClock]) -> void:
                 let color = if w.state.won: rl.Color(r = 140, g = 230, b = 160, a = 255) else: rl.Color(r = 240, g = 130, b = 130, a = 255)
                 rl.draw_text(msg, 300, 210, 32, color)
         else:
-            # Draw the sprite scaled to its logical half-extent, so the art size
-            # and the entity size stay independent.
-            let tex = item.texture
-            let src = rl.Rectangle(x = 0.0, y = 0.0, width = float<-tex.width, height = float<-tex.height)
-            let side = item.size * 2.0
-            let dst = rl.Rectangle(x = item.x - item.size, y = item.y - item.size, width = side, height = side)
-            rl.draw_texture_pro(tex, src, dst, rl.Vector2(x = 0.0, y = 0.0), 0.0, item.tint)
+            # `draw_list.submit` owns the payload shapes and the half-extent pair,
+            # so the art size and the entity size stay independent here too.
+            dl.submit(item)
 
 function main() -> int:
     var smoke_frames: int = 0

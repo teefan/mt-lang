@@ -453,7 +453,9 @@ function draw_world(w: ref[World]) -> void:
             if w.state.over_requested:
                 rl.draw_text("GAME OVER", 236, 210, 32, rl.Color(r = 240, g = 120, b = 120, a = 255))
         else:
-            rl.draw_circle(int<-d.x, int<-d.y, d.size, d.tint)
+            # Circles, not textured quads: the radius is the item's half-extent, and
+            # every actor here is square, so either half would do.
+            rl.draw_circle(int<-d.x, int<-d.y, d.half_w, d.tint)
 
 ## The list's own invariant, which `draw_list.is_ordered` owns; this wrapper
 ## keeps the call site readable.

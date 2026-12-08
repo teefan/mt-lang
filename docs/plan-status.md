@@ -19,6 +19,32 @@ drop-hook and owned-teardown work is archived on `archive/post-0.18`.
 
 ## Active work
 
+- **2D framework parity — Wave 3 landed: nine-slice, tiling, and a non-square
+  `DrawItem`**: `std/render/nine_slice` draws a framed panel by splitting the
+  source into a 3x3 grid — corners at their authored size, edges stretched along
+  one axis, centre along both — so a panel can grow without smearing its border.
+  `push_tiled` fills a box with a repeating source, clipping partial edge tiles
+  on **both** the source and the destination (clipping only the source stretches
+  the tile into the remainder and overhangs the box; that was a real bug the
+  tests caught). A destination smaller than the two margins degrades to one
+  stretched quad rather than emitting inverted geometry.
+
+  **The prerequisite was a `DrawItem` defect.** It carried one `size`, and the
+  two submit sites squared it, so every item was forced square at draw time — a
+  nine-slice edge could not be drawn at all. `DrawItem` now has `half_w`/`half_h`,
+  `push`/`push_sprite`/`push_atlas` still take one `size` and set both, and
+  `push_atlas_stretched`/`push_rect` take the pair. `push_atlas_centered` adds the
+  centre pivot: `push_atlas` rotates about the top-left, which is how a rotated
+  sprite ends up orbiting its own corner.
+
+  **`draw_list.submit`** is now a function in the module. `showcase` and
+  `collect` each had their own copy of the three-payload-shape dispatch, and both
+  had drifted the same way (squaring every item). A game's submit loop is
+  `while list.next(): dl.submit(list.current())`.
+
+  12 unit tests cover the decomposition, the corner-invariance property, the
+  zero-margin collapse, tiling counts and partial-tile clipping.
+
 - **2D framework parity — Wave 2 landed: `std/render/viewport`**: virtual
   resolution, the GameMaker `application_surface` equivalent and the biggest DX
   gap left. Every shipped game bakes `WINDOW_WIDTH`/`WINDOW_HEIGHT` into movement

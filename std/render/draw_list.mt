@@ -37,30 +37,39 @@ const POSITION_SCALE: float = 16.0
 ## Three payload shapes share one struct, distinguished by the fields that are
 ## set:
 ##
-## - **filled primitive** — no texture: draw a shape of `size`.
+## - **filled primitive** — no texture: draw a rect of `half_w` x `half_h`.
 ## - **whole sprite** — a texture and a zero `src`: draw the texture scaled to
-##   `size`.
-## - **atlas frame** — a texture and a non-zero `src`: draw that sub-rectangle.
+##   `half_w` x `half_h`.
+## - **atlas frame** — a texture and a non-zero `src`: draw that sub-rectangle
+##   scaled to `half_w` x `half_h`.
 ##
 ## `src` is what makes an atlas usable from a draw list, and its absence was a
 ## real gap: the list could draw a texture but never a *frame* of one.
+##
+## **`half_w`/`half_h`, not one `size`.**  A single half-extent forces every item
+## square at the draw site, which makes a nine-slice panel impossible — its middle
+## pieces are deliberately non-square.  The two fields default equal (`push` sets
+## both from one `size` argument), so a caller that only ever draws squares is
+## unaffected, and the submitter reads the pair rather than assuming.
 public struct DrawItem:
     sort_key: long
     x: float
     y: float
-    size: float
+    half_w: float
+    half_h: float
     tint: rl.Color
     texture: rl.Texture
     src: rl.Rectangle
     rotation: float
     origin: rl.Vector2
 
-## Half-extent for a quad, radius for a circle.  The submitter decides.
-## Zero-width means "draw a filled primitive of `size`".
+## Half-extents: half-width and half-height of the drawn rect.  Equal for a
+## square sprite; different for a stretched frame (a nine-slice edge).
+## Zero-width `src` means "draw the whole texture".
 ## Source rectangle within `texture`.  Zero width means "the whole texture".
 ## Rotation about `origin`, in radians.
-## Pivot for rotation and scaling, in source-rectangle coordinates.  Zero
-## means the top-left corner.
+## Pivot for rotation and scaling, in *destination* pixels from the item's
+## top-left.  Zero means the top-left corner; see `push_atlas_centered`.
 ## True when the item carries a texture to draw instead of a filled primitive.
 ## A texture with no width cannot be drawn, so treating it as absent also
 ## prevents a degenerate quad.
@@ -111,21 +120,47 @@ extending DrawList:
         this.cursor = 0
 
     public editable function push(sort_key: long, x: float, y: float, size: float, tint: rl.Color) -> void:
-        ## Push an untextured item: a filled primitive of `size`.
-        this.items.push(DrawItem(sort_key = sort_key, x = x, y = y, size = size, tint = tint, texture = zero[rl.Texture], src = rl.Rectangle(x = 0.0, y = 0.0, width = 0.0, height = 0.0), rotation = 0.0, origin = rl.Vector2(x = 0.0, y = 0.0)))
+        ## Push an untextured square item of half-extent `size`.
+        this.items.push(DrawItem(sort_key = sort_key, x = x, y = y, half_w = size, half_h = size, tint = tint, texture = zero[rl.Texture], src = rl.Rectangle(x = 0.0, y = 0.0, width = 0.0, height = 0.0), rotation = 0.0, origin = rl.Vector2(x = 0.0, y = 0.0)))
+
+    public editable function push_rect(sort_key: long, x: float, y: float, half_w: float, half_h: float, tint: rl.Color) -> void:
+        ## Push an untextured rect with independent half-extents, for anything
+        ## that is not square: a platform, a health bar, a wall.
+        this.items.push(DrawItem(sort_key = sort_key, x = x, y = y, half_w = half_w, half_h = half_h, tint = tint, texture = zero[rl.Texture], src = rl.Rectangle(x = 0.0, y = 0.0, width = 0.0, height = 0.0), rotation = 0.0, origin = rl.Vector2(x = 0.0, y = 0.0)))
 
     public editable function push_sprite(sort_key: long, x: float, y: float, size: float, tint: rl.Color, texture: rl.Texture) -> void:
         ## Push a whole texture, scaled to `size` (half-extent) and tinted.
-        this.items.push(DrawItem(sort_key = sort_key, x = x, y = y, size = size, tint = tint, texture = texture, src = rl.Rectangle(x = 0.0, y = 0.0, width = 0.0, height = 0.0), rotation = 0.0, origin = rl.Vector2(x = 0.0, y = 0.0)))
+        this.items.push(DrawItem(sort_key = sort_key, x = x, y = y, half_w = size, half_h = size, tint = tint, texture = texture, src = rl.Rectangle(x = 0.0, y = 0.0, width = 0.0, height = 0.0), rotation = 0.0, origin = rl.Vector2(x = 0.0, y = 0.0)))
 
     public editable function push_atlas(sort_key: long, x: float, y: float, size: float, tint: rl.Color, texture: rl.Texture, src: rl.Rectangle, rotation: float, flip_x: bool) -> void:
         ## Push one frame out of an atlas: `src` is the source rectangle, and the
-        ## frame is drawn scaled to `size`.  A `flip_x` mirrors it about its centre,
-        ## which is how a left-facing animation is drawn without a second sheet.
+        ## frame is drawn scaled to a square of half-extent `size`.  A `flip_x`
+        ## mirrors it about its centre, which is how a left-facing animation is
+        ## drawn without a second sheet.
+        ##
+        ## Rotation pivots about the origin at `(0, 0)` — the top-left — because
+        ## the draw site passes an explicit origin.  For the usual "spin the sprite
+        ## about its middle", use `push_atlas_centered`.
         var source = src
         if flip_x:
             source = src.with(x = src.width, width = -src.width)
-        this.items.push(DrawItem(sort_key = sort_key, x = x, y = y, size = size, tint = tint, texture = texture, src = source, rotation = rotation, origin = rl.Vector2(x = 0.0, y = 0.0)))
+        this.items.push(DrawItem(sort_key = sort_key, x = x, y = y, half_w = size, half_h = size, tint = tint, texture = texture, src = source, rotation = rotation, origin = rl.Vector2(x = 0.0, y = 0.0)))
+
+    public editable function push_atlas_stretched(sort_key: long, x: float, y: float, half_w: float, half_h: float, tint: rl.Color, texture: rl.Texture, src: rl.Rectangle) -> void:
+        ## Push an atlas frame drawn into a non-square destination.  This is what a
+        ## nine-slice edge or centre is: a fixed source rect stretched along one or
+        ## both axes.
+        this.items.push(DrawItem(sort_key = sort_key, x = x, y = y, half_w = half_w, half_h = half_h, tint = tint, texture = texture, src = src, rotation = 0.0, origin = rl.Vector2(x = 0.0, y = 0.0)))
+
+    public editable function push_atlas_centered(sort_key: long, x: float, y: float, size: float, tint: rl.Color, texture: rl.Texture, src: rl.Rectangle, rotation: float, flip_x: bool) -> void:
+        ## `push_atlas`, but rotation and scaling pivot about the sprite's centre.
+        ## This is what a game means by "rotate the sprite": a turret turning, a
+        ## wheel spinning, a coin tumbling.
+        var source = src
+        if flip_x:
+            source = src.with(x = src.width, width = -src.width)
+        let pivot = rl.Vector2(x = size, y = size)
+        this.items.push(DrawItem(sort_key = sort_key, x = x, y = y, half_w = size, half_h = size, tint = tint, texture = texture, src = source, rotation = rotation, origin = pivot))
 
     public editable function len() -> ptr_uint:
         return this.items.len()
@@ -177,6 +212,29 @@ extending DrawList:
 ## key themselves: the bit layout is this module's business.
 public function layer_of(item: DrawItem) -> int:
     return int<-(item.sort_key >> long<-POSITION_BITS)
+
+## Submit one item to raylib.
+##
+## This is in the module rather than duplicated per game because it is the only
+## place that knows how the three payload shapes map to draw calls, and three
+## games had drifted: `showcase` and `collect` each squared the destination from
+## a single `size`, so a non-square item (a nine-slice edge, a platform bar) drew
+## wrong in both.  A game's submit loop is now
+## `while list.next(): list.submit(list.current())`.
+public function submit(item: DrawItem) -> void:
+    let dst = rl.Rectangle(x = item.x - item.half_w, y = item.y - item.half_h, width = item.half_w * 2.0, height = item.half_h * 2.0)
+    if item.texture.width > 0:
+        # A whole texture when `src` is empty, that frame when it is not.  Both go
+        # through `draw_texture_pro` so rotation and the pivot are honoured the
+        # same way.
+        var src = item.src
+        if src.width <= 0.0:
+            src = rl.Rectangle(x = 0.0, y = 0.0, width = float<-item.texture.width, height = float<-item.texture.height)
+        rl.draw_texture_pro(item.texture, src, dst, item.origin, item.rotation, item.tint)
+    else:
+        # Untextured: a filled rect.  `draw_rectangle_rec` takes the same dst, so a
+        # fractional coordinate is not truncated twice.
+        rl.draw_rectangle_rec(dst, item.tint)
 
 ## Ascending by packed key.  A single subtraction would overflow on the extreme
 ## keys, so compare explicitly.

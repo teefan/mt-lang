@@ -560,18 +560,10 @@ function draw_play(g: ref[Game], clock: ref[app.FrameClock]) -> void:
         let item = g.draw.current()
         if dl.layer_of(item) == LAYER_OVERLAY:
             continue
-        if dl.has_source_rect(item):
-            let src = item.src
-            let side = item.size * 2.0
-            let dst = rl.Rectangle(x = item.x - item.size, y = item.y - item.size, width = side, height = side)
-            rl.draw_texture_pro(item.texture, src, dst, rl.Vector2(x = 0.0, y = 0.0), item.rotation, item.tint)
-        else if dl.has_texture(item):
-            let tex = item.texture
-            let dst = rl.Rectangle(x = item.x - item.size, y = item.y - item.size, width = item.size * 2.0, height = item.size * 2.0)
-            let src = rl.Rectangle(x = 0.0, y = 0.0, width = float<-tex.width, height = float<-tex.height)
-            rl.draw_texture_pro(tex, src, dst, rl.Vector2(x = 0.0, y = 0.0), 0.0, item.tint)
-        else:
-            rl.draw_rectangle(int<-(item.x - item.size), int<-(item.y - item.size), int<-(item.size * 2.0), int<-(item.size * 2.0), item.tint)
+        # `draw_list.submit` owns the three payload shapes (filled primitive, whole
+        # texture, atlas frame) and the half-extent pair.  Inlining it here is how
+        # this game and `collect` drifted into squaring every item.
+        dl.submit(item)
     g.cam.end()
     draw_hud(g)
 
