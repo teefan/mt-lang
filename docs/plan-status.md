@@ -19,6 +19,33 @@ drop-hook and owned-teardown work is archived on `archive/post-0.18`.
 
 ## Active work
 
+- **2D framework parity — Wave 5 landed: `std/motion/path`**: waypoints a body
+  follows. The GameMaker `path_start` shape: a patrol route, a moving platform, a
+  camera rail, a projectile arc. It lives under `std/motion/` because
+  `std/path.mt` is the filesystem module.
+
+  `linear` joins with straight segments (exact; right when the corners are the
+  level design), `catmull_rom` passes *through* every point with a smooth tangent,
+  and `closed` joins the ends for a looping circuit. Catmull-Rom rather than
+  Bezier because the points *are* the path — a designer places waypoints and
+  expects the curve to touch them; a Bezier needs separate control handles, which
+  is a different authoring model.
+
+  **`t` is arc-length, not segment index.** The path keeps a cumulative length
+  table and `at` walks it, so a constant-speed follower looks constant on a
+  polyline with unequal segments — advancing `t` uniformly would speed up through
+  short ones.
+
+  `Follower` walks at a constant speed with `once`/`loop`/`ping_pong`. Two real
+  bugs the tests found: a step longer than the whole path reflected only once
+  (leaving `t` outside `[0,1]`), and exact arrival at the end never triggered the
+  end behaviour, so `step(length/speed)` left a `once` follower not-done. Both are
+  fixed by consuming travel leg by leg, with the exact-arrival case handled after.
+
+  `showcase` now has a patrolling sentinel on a closed route, and the 1800-frame
+  gate asserts the follower actually carried it (sabotage: forcing the assertion
+  false exits 6). A path with no caller buys nothing.
+
 - **2D framework parity — Wave 6 landed: save slots and a working migration
   hook**: the last two recorded gaps. `std/world/level` gains
   `slot_path`/`save_slot`/`load_slot`/`slot_exists`/`delete_slot`/`list_slots`/

@@ -28,6 +28,7 @@ import std.world.level as level
 import std.raylib.debug_console as debug
 import std.render.atlas as atlas_mod
 import std.render.camera as camera
+import std.motion.path as motion
 import std.render.menu as menu
 import std.string as string
 import std.render.draw_list as dl
@@ -168,6 +169,9 @@ struct Game:
     demo: bool
     debug: debug.DebugState
     pause_menu: menu.Menu
+    patrol: motion.Path
+    follower: motion.Follower
+    sentinel: ent.Entity
 
 ## Title and play music.  The pair exists so the screen change can crossfade
 ## rather than cut -- the one place a game's music transition is audible.
@@ -178,7 +182,7 @@ struct Game:
 ## two gems in the same tick are heard as two.
 extending Game:
     public static function create(attract: bool) -> Game:
-        var g = Game(world = world.World.create(512), positions = ct.ComponentTable[Position].create(), previous = ct.ComponentTable[PreviousPosition].create(), velocities = ct.ComponentTable[Velocity].create(), actors = ct.ComponentTable[Actor].create(), bodies = ct.ComponentTable[Body].create(), gems = ct.ComponentTable[Gem].create(), players = ct.ComponentTable[Player].create(), state = GameState(score = 0, remaining = ROUND_SECONDS, won = false, over = false, paused = false), player = ent.Entity(index = 0u, generation = 0u), draw = dl.DrawList.create(1024), cam = camera.Camera2DEx.create(float<-WINDOW_WIDTH, float<-WINDOW_HEIGHT), pool = particles.Pool.create(256), atlas = atlas_mod.Atlas.create(), textures = zero[array[rl.Texture, 2]], tiles = tilemap.Layer.create(MAP_W, MAP_H), score_tween = tween.Tween.create(0.0, 0.0, 0.35, tween.Easing.ease_out_cubic), shake_done = false, frame = 0, demo = attract, sounds = rl_audio.SoundBank.create(), coin_sound = 0, save = zero[SaveData], tracks = music.create(), fades = 0, pause_menu = menu.create(3))
+        var g = Game(world = world.World.create(512), positions = ct.ComponentTable[Position].create(), previous = ct.ComponentTable[PreviousPosition].create(), velocities = ct.ComponentTable[Velocity].create(), actors = ct.ComponentTable[Actor].create(), bodies = ct.ComponentTable[Body].create(), gems = ct.ComponentTable[Gem].create(), players = ct.ComponentTable[Player].create(), state = GameState(score = 0, remaining = ROUND_SECONDS, won = false, over = false, paused = false), player = ent.Entity(index = 0u, generation = 0u), draw = dl.DrawList.create(1024), cam = camera.Camera2DEx.create(float<-WINDOW_WIDTH, float<-WINDOW_HEIGHT), pool = particles.Pool.create(256), atlas = atlas_mod.Atlas.create(), textures = zero[array[rl.Texture, 2]], tiles = tilemap.Layer.create(MAP_W, MAP_H), score_tween = tween.Tween.create(0.0, 0.0, 0.35, tween.Easing.ease_out_cubic), shake_done = false, frame = 0, demo = attract, sounds = rl_audio.SoundBank.create(), coin_sound = 0, save = zero[SaveData], tracks = music.create(), fades = 0, pause_menu = menu.create(3), patrol = motion.create(motion.PathKind.closed), follower = motion.Follower(path = zero[ptr[motion.Path]], t = 0.0, speed = 0.0, mode = motion.FollowMode.ping_pong, direction = 1.0, done = false), sentinel = ent.Entity(index = 0u, generation = 0u))
         g.cam.set_bounds(float<-MAP_W * float<-TILE, float<-MAP_H * float<-TILE)
         g.cam.deadzone = rl.Rectangle(x = 0.0, y = 0.0, width = 220.0, height = 160.0)
         g.cam.smoothing = 0.35
@@ -194,6 +198,7 @@ extending Game:
         this.gems.release()
         this.players.release()
         this.tiles.release()
+        this.patrol.release()
         this.world.release()
         this.draw.release()
         this.pool.release()
@@ -249,6 +254,16 @@ extending Game:
             let g = this.spawn_actor(float<-tx * float<-TILE + float<-TILE / 2.0, float<-ty * float<-TILE + float<-TILE / 2.0, GEM_SIZE / 2.0, LAYER_GEM, "gem_")
             this.gems.set(g.index, Gem(collected = false))
             i += 1
+        # A patrol route for one decorative actor.  `std/motion/path` exists for
+        # exactly this: a closed waypoint loop the actor walks at constant speed.
+        # The follower is `ping_pong` so the sentinel paces back and forth rather
+        # than looping through the wall.
+        this.patrol.push(float<-TILE * 3.0 + 16.0, float<-TILE * 3.0 + 16.0)
+        this.patrol.push(float<-TILE * 10.0 + 16.0, float<-TILE * 3.0 + 16.0)
+        this.patrol.push(float<-TILE * 10.0 + 16.0, float<-TILE * 6.0 + 16.0)
+        this.patrol.finish()
+        this.follower = motion.Follower.create(ref_of(this.patrol), 90.0, motion.FollowMode.ping_pong)
+        this.sentinel = this.spawn_actor(float<-TILE * 3.0 + 16.0, float<-TILE * 3.0 + 16.0, 10.0, LAYER_GEM, "gem_")
 
     public editable function reset_round() -> void:
         ## Revive every gem for a new round.  The rows already exist, so this is a
@@ -559,6 +574,16 @@ function step_play(g: ref[Game], input: ref[inp.InputSnapshot], map: ref[inp.Inp
             g.state.over = true
     let _ = g.score_tween.step(step)
     g.pool.step(step)
+    # The patrol: ask the follower where the sentinel is this tick and move its
+    # row.  A path with no caller is a module that buys nothing, which is why this
+    # actor exists.
+    let sentinel_pos = g.follower.step(step)
+    if g.positions.get(g.sentinel.index) != null:
+        let sp = g.positions.get(g.sentinel.index) else:
+            return
+        unsafe:
+            read(sp).x = sentinel_pos.x
+            read(sp).y = sentinel_pos.y
     let _ = g.world.begin_frame()
 
 # ── draw ──
@@ -607,6 +632,13 @@ function draw_play(g: ref[Game], clock: ref[app.FrameClock]) -> void:
         let body = read(bp)
         let name = body.anim.frame_name()
         push_atlas_named(g, name, ix, iy, PLAYER_SIZE, LAYER_PLAYER, body.anim.clip.flip_x)
+    # The patrolling sentinel: a filled quad, so it does not need an atlas row.
+    if g.positions.get(g.sentinel.index) != null:
+        let sp = g.positions.get(g.sentinel.index) else:
+            return
+        unsafe:
+            let s = read(sp)
+            g.draw.push(g.draw.key(LAYER_GEM, s.y), s.x, s.y, 9.0, rl.Color(r = 210, g = 120, b = 220, a = 255))
     # Particles ride the same list, so they interleave by depth.
     g.pool.append_to(g.draw)
     # The HUD rides the top layer, so the layer half of the key is exercised.
@@ -991,12 +1023,17 @@ function main() -> int:
                     # proves the menu path and the raygui caller run under GL.
                     if gui_calls == 0:
                         return 5
+                    # The path follower must have carried the sentinel off its
+                    # spawn point; a path with no caller buys nothing.
+                    let sentinel_moved = g.follower.t > 0.01
                     # The title must have handed over to play, which is what
                     # requests the crossfade.
                     if g.fades < 1:
                         return 3
                     if not (ordered and collected and moved):
                         return 1
+                    if not sentinel_moved:
+                        return 6
                 # The 3600-frame tier proves the save layer end to end: write,
                 # read back, write again, and compare the bytes.  A version or
                 # checksum mismatch is a typed error, so a fail here is never a
