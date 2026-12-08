@@ -1,6 +1,6 @@
 # Planning Status
 
-Current project line: **0.26.4** (`main`, tag `v0.26.4`).  The affine,
+Current project line: **0.27.0** (`main`, tag `v0.27.0`).  The affine,
 drop-hook and owned-teardown work is archived on `archive/post-0.18`.
 
 ## Authoritative documents
@@ -71,16 +71,25 @@ drop-hook and owned-teardown work is archived on `archive/post-0.18`.
   fails.  `test/mt` is **132/0**.
 - **2D framework — feature-packed plan, complete**: all five phases landed and
   every gate the plan asked for exists and is load-bearing (sabotage-verified).
-  The 3600-frame showcase tier now proves the save layer end to end — write, read
-  back, write again, compare bytes — and `std/raylib/music.mt` adds the
-  crossfade with a sum-to-one gain invariant.
-- **2D framework — feature-packed plan, all five phases landed**: phases 4 and 5
-  complete the plan.  `std/render/tilemap.mt` (culled drawing, tile-derived
-  collision) and `std/world/level.mt` (versioned, checksummed, atomic saves);
-  `std/render/text.mt` (wrap/alignment/`format_time`/`format_count`) and
-  `std/render/ui.mt` (anchored layout); `std/raylib/debug_console.mt` now takes
-  caller lines and owns the pause contract.  `projects/showcase` uses every
-  module and its gate fails when collection is disabled.
+  Rendering: `atlas`, `sprite`, `camera`, `particles`, `tilemap` (culled drawing),
+  `text`, `ui`.  Spine: `world`, `ecs` cursor queries, `app.FrameClock`,
+  `screen.Stack`.  Audio: alias pooling so one sound can overlap itself, and
+  `music.crossfade` with a sum-to-one gain invariant.  `std/world/level` saves are
+  versioned, checksummed and atomic; the showcase's 3600-frame tier proves
+  write→load→write produces identical bytes.
+
+  **Four plan items were not delivered, and are recorded as gaps rather than
+  quietly dropped**: `TweenSeq` (tweens chain via `with_delay` instead),
+  `World.destroyed_count()`, the `migrate_*` version hook (a mismatch returns
+  `version_mismatch`; the hook is a comment), and a save-slot API.  The plan's
+  `std/render/transition.mt` also does not exist — transitions live in
+  `std/screen.mt`.  `Tilemap.collision_rects()` became `is_solid`/`can_stand`
+  predicates.
+
+  **`app.run` has no caller**: it exists, but all four games still write their own
+  `while not window_should_close()` loop, so the duplication it was meant to
+  remove remains.  This is the plan's own `std.tween` failure mode and is the
+  first item for the next framework session.
 - **Member misses are now all reported (session 277)**: auditing the member
   resolution paths the `span`, `str`, enum and `as_span` fixes had opened found
   two more silent accepts — a member of a scalar (`s.a.bogus`) and of a union

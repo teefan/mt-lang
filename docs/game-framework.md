@@ -589,6 +589,26 @@ Bounce is the case that shows what the old shape cost: its collision test probed
 `for_each` into two module globals, then re-walked to find what it had recorded,
 because a callback cannot `break`.  One `Query3` cursor replaced both passes.
 
+#### What the plan asked for and did not get
+
+The five phases landed, but four items on the plan's own API list were never
+built, and two were built and then not adopted.  Recording them here rather than
+letting the plan read as fully satisfied:
+
+| Plan item | Outcome |
+| --- | --- |
+| `TweenSeq` (chain tweens) | not built — `Tween.with_delay`/`with_repeat`/`with_yoyo` cover the cases a game reached for |
+| `World.destroyed_count()` | not built — nothing needed the observability it promised |
+| `migrate_*` version hook | not built — a version mismatch returns `version_mismatch`; the hook exists only as a comment, so an old save is *rejected*, not upgraded |
+| save-slot API | not built — `level.save`/`level.load` take one path |
+| `std/render/transition.mt` | not built — transitions live in `std/screen.mt` (`TransitionKind`: fade_black, fade_white, wipe_left, wipe_down) |
+| `Tilemap.collision_rects()` | replaced by `is_solid`/`can_stand`/`can_stand_against` predicates — a different shape, and the one the showcase actually calls |
+| **`app.run`** | **built, zero callers.** All four games still write `while not window_should_close()` themselves, so the loop duplication the plan set out to remove is still there.  This is the plan's own `std.tween` failure mode. |
+| **raygui widgets** | **zero game callers.** The plan endorsed raygui as "the widget layer"; the UI work came out as layout helpers (`anchor`, `centered`, `column`/`row`) and no game draws a widget. |
+
+The last two are the ones worth acting on: a module with no caller occupies a line
+in the plan and buys nothing, which is the exact rule §6 exists to enforce.
+
 #### The Phase 5 gate, item by item
 
 The plan asked for four gates; all four now exist and all four are load-bearing
