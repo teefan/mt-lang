@@ -418,7 +418,7 @@ gates_tetris_smoke() {
         # audio device or the sample is unavailable.  A CI runner has no audio
         # device, so the failure is the environment's, not the code's: skip
         # rather than fail, but say so loudly so the coverage gap is visible.
-        if printf '%s\n' "$out" | grep -q "Failed to create buffer\|Failed to create data conversion pipeline\|Device could not be closed, not currently initialized"; then
+        if gates_audio_unavailable "$out"; then
             echo "tetris smoke: skipped (no audio device; the game requires one at startup)"
             return 0
         fi
@@ -605,6 +605,17 @@ gates_hot_reload_smoke() {
     echo "hot reload smoke: ok (shared plugin returned 12)"
 }
 
+# A CI runner has no audio device.  raylib reports this as three specific
+# warnings and the sound load then fails, which the games correctly treat as a
+# startup error.  That is the environment talking, not the code, so the audio
+# gates report `skipped` rather than pass vacuously or fail wrongly.  The pattern
+# is deliberately narrow: a segfault or an assertion does not match it.
+AUDIO_UNAVAILABLE_PATTERN='Failed to create buffer|Failed to create data conversion pipeline|Device could not be closed, not currently initialized'
+
+gates_audio_unavailable() {
+    grep -qE "$AUDIO_UNAVAILABLE_PATTERN" <<<"$1"
+}
+
 gates_audio_bank_smoke() {
     local bin="$ROOT/tmp/audio-bank-smoke"
     local build_log="$ROOT/tmp/audio-bank-build.log"
@@ -617,10 +628,16 @@ gates_audio_bank_smoke() {
         tail -5 "$build_log"
         return 1
     fi
-    timeout 30 xvfb-run -a "$bin"
+    local out
+    out="$(timeout 30 xvfb-run -a "$bin" 2>&1)"
     local rc=$?
     if [ "$rc" -ne 0 ]; then
+        if gates_audio_unavailable "$out"; then
+            echo "audio bank smoke: skipped (no audio device)"
+            return 0
+        fi
         echo "audio bank smoke: FAIL run (rc=$rc)"
+        printf '%s\n' "$out" | tail -8
         return 1
     fi
     echo "audio bank smoke: ok (play/stop/unload)"
@@ -663,6 +680,11 @@ gates_ecs_audio_assets_smoke() {
     MT_ECS_ASSETS="$pack_path" timeout 60 xvfb-run -a "$bin" >>"$log" 2>&1
     local rc=$?
     if [ "$rc" -ne 0 ]; then
+        if gates_audio_unavailable "$(tail -20 "$log")"; then
+            rm -f "$pack_path"
+            echo "ecs audio assets smoke: skipped (no audio device)"
+            return 0
+        fi
         echo "ecs audio assets smoke: FAIL run (rc=$rc)"
         tail -8 "$log"
         return 1
