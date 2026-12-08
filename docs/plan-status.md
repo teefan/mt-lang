@@ -76,6 +76,15 @@ drop-hook and owned-teardown work is archived on `archive/post-0.18`.
   `std/render/ui.mt` (anchored layout); `std/raylib/debug_console.mt` now takes
   caller lines and owns the pause contract.  `projects/showcase` uses every
   module and its gate fails when collection is disabled.
+- **`array.as_span()` had no type (session 277)**: `check_generic_member`'s
+  `array` branch returned `ty_error` for it, and the branch that meant to handle
+  it sat *below* an unconditional `return` — unreachable, and reading as a
+  handled case.  `let s = a.as_span()` therefore bound a value of unknown type:
+  `s.len` worked because the lowering recognizes the call by shape, which hid the
+  defect, while `s.<anything>` was accepted by `check` and emitted a call to a
+  function that does not exist.  It showed only on a local binding; a span
+  received as a parameter was checked correctly, because its type is declared
+  rather than inferred.  Now answers `span[T]`.
 - **Compiler defects fixed (session 277)**: a user type named `T`/`U`/`K`/`V`/`E`
   lowered to `void` (`is_raw_type_param_name` fired on *resolved* types too, so
   `enum E` produced `void x`); a method name read as a value was accepted and
