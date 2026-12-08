@@ -81,6 +81,14 @@ drop-hook and owned-teardown work is archived on `archive/post-0.18`.
   `std/render/ui.mt` (anchored layout); `std/raylib/debug_console.mt` now takes
   caller lines and owns the pause contract.  `projects/showcase` uses every
   module and its gate fails when collection is disabled.
+- **Member misses are now all reported (session 277)**: auditing the member
+  resolution paths the `span`, `str`, enum and `as_span` fixes had opened found
+  two more silent accepts — a member of a scalar (`s.a.bogus`) and of a union
+  (`u.nope`).  Both reached the C as "not a structure or union" / "has no member
+  named".  Fixing them also exposed a real bug in the compiler's own LSP code: a
+  local `var token_mod: uint` shadowed the imported module of the same name, so
+  `token_mod.token_lexeme(...)` resolved as a method on a `uint` and emitted a
+  call on a `uintptr_t`.  It had been wrong for as long as the file existed.
 - **`array.as_span()` had no type (session 277)**: `check_generic_member`'s
   `array` branch returned `ty_error` for it, and the branch that meant to handle
   it sat *below* an unconditional `return` — unreachable, and reading as a
