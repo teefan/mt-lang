@@ -18,7 +18,6 @@ import std.app as app
 import std.component_table as ct
 import std.ecs as ecs
 import std.entity as ent
-import std.env as env
 import std.input as inp
 import std.math as math
 import std.raylib as rl
@@ -27,10 +26,10 @@ import std.raylib.music as music
 import std.fs as fs
 import std.world.level as level
 import std.raylib.debug_console as debug
-import std.raygui as raygui
 import std.render.atlas as atlas_mod
 import std.render.camera as camera
 import std.render.menu as menu
+import std.string as string
 import std.render.draw_list as dl
 import std.render.particles as particles
 import std.render.sprite as sprite
@@ -281,34 +280,82 @@ function showcase_save_roundtrip(g: ref[Game]) -> bool:
                 return false
             Result.success:
                 pass
-    let path = "tmp/showcase-save.bin"
+    # Slots, not a single fixed path: this is the shape a player-facing save has,
+    # and it is the only way to prove two slots stay independent.
+    let prefix = "tmp/showcase-"
     var record = SaveData(best_score = g.state.score, best_gems = int<-g.gems.count(), rounds_played = 1, cleared = g.state.won)
-    match level.save(path, ref_of(record)):
+    match level.save_slot(prefix, 1, ref_of(record)):
         Result.failure:
             return false
         Result.success:
             pass
-    var first = fs.read_bytes(path) else:
+    var other = SaveData(best_score = 0, best_gems = 0, rounds_played = 2, cleared = false)
+    match level.save_slot(prefix, 2, ref_of(other)):
+        Result.failure:
+            return false
+        Result.success:
+            pass
+    # The listing must describe both, with the current version in the header.
+    var slots = level.list_slots(prefix, 3)
+    defer:
+        slots.release()
+    if slots.len() != 3:
+        return false
+    let s0 = slots.get(0) else:
+        return false
+    let slot0 = unsafe: read(s0)
+    if slot0.exists:
+        # Slot 0 was never written; a stale file from a previous run would make
+        # the "absent slot" assertion meaningless.
+        let _ = level.delete_slot(prefix, 0)
+    let s1 = slots.get(1) else:
+        return false
+    let slot1 = unsafe: read(s1)
+    let s2 = slots.get(2) else:
+        return false
+    let slot2 = unsafe: read(s2)
+    if not (slot1.exists and slot2.exists):
+        return false
+    if slot1.version != level.FORMAT_VERSION or slot2.version != level.FORMAT_VERSION:
+        return false
+    # The two slots must hold their own values, not each other's.
+    match level.load_slot[SaveData](prefix, 1):
+        Result.failure:
+            return false
+        Result.success as ok:
+            if ok.value.rounds_played != 1:
+                return false
+    match level.load_slot[SaveData](prefix, 2):
+        Result.failure:
+            return false
+        Result.success as ok:
+            if ok.value.rounds_played != 2:
+                return false
+    # Determinism: write the loaded value back and compare the bytes.
+    var first_path = level.slot_path(prefix, 1)
+    defer:
+        first_path.release()
+    var first = fs.read_bytes(first_path.as_str()) else:
         return false
     defer:
         first.release()
     var loaded: SaveData
-    match level.load[SaveData](path):
+    match level.load_slot[SaveData](prefix, 1):
         Result.failure:
             return false
         Result.success as ok:
             loaded = ok.value
-    if loaded.best_score != record.best_score or loaded.rounds_played != record.rounds_played:
+    if loaded.best_score != record.best_score or loaded.cleared != record.cleared:
         return false
-    if loaded.cleared != record.cleared:
-        return false
-    # Second write from the loaded value: the file must come out identical.
-    match level.save(path, ref_of(loaded)):
+    match level.save_slot(prefix, 1, ref_of(loaded)):
         Result.failure:
             return false
         Result.success:
             pass
-    var second = fs.read_bytes(path) else:
+    var path = level.slot_path(prefix, 1)
+    defer:
+        path.release()
+    var second = fs.read_bytes(path.as_str()) else:
         return false
     defer:
         second.release()
@@ -319,6 +366,8 @@ function showcase_save_roundtrip(g: ref[Game]) -> bool:
         if unsafe: read(first.as_span().data + i) != (unsafe: read(second.as_span().data + i)):
             return false
         i += 1
+    let _ = level.delete_slot(prefix, 1)
+    let _ = level.delete_slot(prefix, 2)
     return true
 
 ## Load the sound bank.  A machine with no audio device still plays the game --

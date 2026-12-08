@@ -19,6 +19,40 @@ drop-hook and owned-teardown work is archived on `archive/post-0.18`.
 
 ## Active work
 
+- **2D framework parity — Wave 6 landed: save slots and a working migration
+  hook**: the last two recorded gaps. `std/world/level` gains
+  `slot_path`/`save_slot`/`load_slot`/`slot_exists`/`delete_slot`/`list_slots`/
+  `best_slot`. The path format is a free function so a test pins the naming
+  contract — `<prefix>slot-<n>.save`, a negative index clamped to 0 rather than
+  `slot--1.save`.
+
+  `list_slots` reads only the **header**, so a load menu can show a slot's version
+  and size without unpacking its payload, and one corrupt slot reports
+  `exists = true, version = 0` instead of failing the whole listing — which is
+  what lets a UI offer a delete rather than pretending the slot is empty.
+  `delete_slot` on an absent slot is a success, so a caller need not special-case
+  it.
+
+  **The migration hook is real, not a comment.** The header already *detected* a
+  version mismatch; `load_payload(path, expected_version)` reads a file at any
+  declared version (still checking length and checksum, so a corrupt old save is
+  rejected rather than unpacked into the wrong layout), and
+  `load_slot_migrated[Old, New]` converts it through the game's own function. A
+  slot already at the current version loads as `New` directly, so **the same call
+  site works before and after an upgrade**. Loading never writes back: a caller
+  that wants to persist the upgrade calls `save_slot`.
+
+  Tested with a hand-written v0 file over an old layout (the test constructs the
+  header itself, because `save` always writes the current version): the strict
+  loader rejects it as `version_mismatch`, the migrating loader upgrades it, the
+  new field starts at zero, and asking for an unknown source version is still a
+  typed refusal. 13 unit tests total.
+
+  `showcase`'s save roundtrip now writes slots 1 and 2, asserts the listing
+  describes both at the current version, asserts they hold their own values
+  rather than each other's, and still compares the bytes of a write-load-write
+  cycle for determinism.
+
 - **2D framework parity — Wave 4 landed: `std/render/menu`, and raygui's first
   caller**: a pause menu every game needs and none had. `showcase` set
   `state.paused` and drew nothing; the others have a single `over_requested` bool.
