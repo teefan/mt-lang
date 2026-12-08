@@ -230,6 +230,35 @@ always plays at 1.0 passes every other check — the sound fires, the score rise
 so the spread is the only observable difference between randomised and not.
 Forcing the pitch to neutral makes the tier exit **13**.
 
+### Phase A review (post-A4)
+
+A pass over all four waves before starting Phase B found three defects, all the
+same shape: **two things that must agree, kept apart.**
+
+1. **`SoundBank.stop` silenced the wrong handle.** raylib's owning `Sound` and its
+   aliases are distinct handles sharing one buffer. `play_with` started an
+   *alias*, `stop` stopped the *owner*, and the mixer reported silence while the
+   alias kept playing — reproduced under Xvfb with the alias still
+   `is_sound_playing` after the call. The existing smoke missed it because it
+   checked `active_count()`, which `stop` clears either way. Fixed by recording
+   which handle each voice plays through (`voice_alias`) and looking it up in one
+   place (`handle_for_voice`), which `stop` and `apply_volumes` now share.
+2. **`apply_volumes` had the same split** and was fixed in the A4 commit for the
+   bus-change case only; it now goes through `handle_for_voice` too, so a
+   voice that fell back to the owning sound is also handled correctly.
+3. **`Config.buffer_seconds` was dead.** `request_jump` used a module constant,
+   so a game asking for a longer jump buffer silently got 0.12 s. `request_jump`
+   now takes the `Config`; the constant is deleted, and a test pins a 1 s config
+   producing a 1 s buffer.
+
+Each is now covered by a check that fails against the old behaviour: the audio
+smoke returns **9** if `stop` leaves the alias playing, and
+`test_buffer_window_comes_from_the_config` fails if the config is ignored.
+
+The other modules were read for the same class and are clean: `physics2d` keeps
+one handle per body and returns copies, and `surface` has a single flip constant
+that `viewport` shares.
+
 ### ADR-005 — Virtual resolution owns the coordinate transform
 
 **Context.** All four games bake `WINDOW_WIDTH` into clamps, HUD coordinates,

@@ -133,6 +133,18 @@ work is archived on `archive/post-0.18`.
 
   Verification: `test/mt` **161/0**, the game smokes green.
 
+  **Phase A review — three defects fixed.**  A pass over all four waves found
+  one shape three times: two things that must agree, kept apart.
+  `SoundBank.stop` stopped the *owning* sound while playback went through an
+  *alias*, so the mixer reported silence while the alias kept playing (reproduced
+  under Xvfb; the old smoke only checked `active_count()`, which `stop` clears
+  either way).  The bank now records which handle each voice plays through and
+  `stop`/`apply_volumes` share one lookup.  Separately, `Config.buffer_seconds`
+  was dead — `request_jump` used a module constant — so it now takes the config
+  and the constant is gone.  Each has a check that fails against the old
+  behaviour: the audio smoke returns 9, and a new controller test fails if the
+  config is ignored.
+
   **Phase A is complete.**  Next: Phase B — content data.  B1 is
   `render/tilemap` terrain masks (autotiling), with the showcase map as the
   caller and "disable the mask lookup: wall/blob tiles lose their edges" as the

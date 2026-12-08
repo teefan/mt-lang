@@ -84,7 +84,7 @@ function test_jump_lifts_the_body() -> void:
     step_many(ref_of(b), cfg, ground.as_span(), 10)
     expect(b.on_floor, "grounded before the jump")
     let start_y = b.y
-    ctrl.request_jump(ref_of(b))
+    ctrl.request_jump(ref_of(b), cfg)
     step_many(ref_of(b), cfg, ground.as_span(), 12)
     expect(b.y < start_y - 20.0, "the body rose")
     expect(not b.on_floor, "airborne after the jump")
@@ -110,7 +110,7 @@ function test_coyote_time_allows_a_late_jump() -> void:
         i += 1
     expect(not b.on_floor, "walked off the ledge")
     let fall_y = b.y
-    ctrl.request_jump(ref_of(b))
+    ctrl.request_jump(ref_of(b), cfg)
     var j = 0
     while j < 4:
         ctrl.update(ref_of(b), cfg, ground.as_span(), DT)
@@ -130,7 +130,7 @@ function test_coyote_window_expires() -> void:
     step_many(ref_of(b), cfg, ground.as_span(), 30)
     expect(not b.on_floor, "in the air")
     let fall_y = b.y
-    ctrl.request_jump(ref_of(b))
+    ctrl.request_jump(ref_of(b), cfg)
     step_many(ref_of(b), cfg, ground.as_span(), 6)
     expect(b.y > fall_y, "still falling: the window had expired")
 
@@ -146,7 +146,7 @@ function test_jump_buffer_fires_on_landing() -> void:
     while i < 40 and b.y + b.half_h < 280.0:
         ctrl.update(ref_of(b), cfg, ground.as_span(), DT)
         i += 1
-    ctrl.request_jump(ref_of(b))
+    ctrl.request_jump(ref_of(b), cfg)
     let press_y = b.y
     step_many(ref_of(b), cfg, ground.as_span(), 20)
     expect(b.y < press_y, "the buffered press jumped once it landed")
@@ -237,6 +237,22 @@ function test_a_box_ledge_is_not_climbable_from_below() -> void:
     step_many(ref_of(b), cfg, course.as_span(), 60)
     expect(near(b.y, resting_y, 0.5), "did not climb onto the ledge")
     expect(b.x < 200.0, "stopped at the ledge's face")
+
+@[test]
+function test_buffer_window_comes_from_the_config() -> void:
+    ## `Config.buffer_seconds` was a dead field: `request_jump` used a module
+    ## constant, so a game asking for a longer buffer silently got 0.12 s.  A
+    ## config with a one-second window must keep a press alive far past that.
+    let cfg = ctrl.default_config()
+    expect(near(cfg.buffer_seconds, 0.12, 0.0001), "the default is still 0.12 s")
+    var b = ctrl.create(0.0, 0.0, 10.0, 10.0)
+    ctrl.request_jump(ref_of(b), cfg)
+    expect(near(b.buffer, 0.12, 0.0001), "a default config queues 0.12 s")
+    var generous = cfg
+    generous.buffer_seconds = 1.0
+    var c = ctrl.create(0.0, 0.0, 10.0, 10.0)
+    ctrl.request_jump(ref_of(c), generous)
+    expect(near(c.buffer, 1.0, 0.0001), "a 1 s config queues 1 s")
 
 # ── one-way platforms ──
 @[test]

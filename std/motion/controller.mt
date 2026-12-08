@@ -28,7 +28,7 @@
 ##   ...
 ##   body.vx = axis * speed
 ##   if jump_pressed:
-##       controller.request_jump(ref_of(body))
+##       controller.request_jump(ref_of(body), config)
 ##   controller.update(ref_of(body), config, solids.as_span(), step)
 ##   place(body.x, body.y)
 ##   if body.on_floor:
@@ -41,10 +41,6 @@ import std.collide as collide
 ## larger than this is a wall, which is what stops a character from climbing the
 ## vertical end of a ramp.
 public const DEFAULT_STEP_UP: float = 10.0
-
-## How long a jump press stays queued before it expires.  Matches the default
-## `Config.buffer_seconds`; `request_jump` has no config to read.
-public const JUMP_BUFFER_SECONDS: float = 0.12
 
 ## Slack for the surface-crossing tests, so a body resting exactly on a surface
 ## still counts as touching it rather than falling a hair each frame.
@@ -121,11 +117,15 @@ public function create(x: float, y: float, half_w: float, half_h: float) -> Body
         wall_dir = 0
     )
 
-## Ask for a jump.  Buffered rather than immediate, so a press a frame or two
-## before landing still jumps when the feet touch down.  The window comes from
-## the last `update`'s `config`, so a caller must call this after the first step.
-public function request_jump(body: ref[Body]) -> void:
-    body.buffer = JUMP_BUFFER_SECONDS
+## Ask for a jump, using `config`'s buffer window.
+##
+## Buffered rather than immediate, so a press a frame or two before landing still
+## jumps when the feet touch down.  The window is the caller's
+## `Config.buffer_seconds`, not a module constant: a game that wants a more
+## forgiving buffer must be able to say so, and a constant here silently ignored
+## the field it was supposed to mirror.
+public function request_jump(body: ref[Body], config: Config) -> void:
+    body.buffer = config.buffer_seconds
 
 ## The top surface of `solid` at horizontal position `x`.
 ##
@@ -330,7 +330,8 @@ function resolve_vertical(body: ref[Body], config: Config, solids: span[Solid], 
                     # a slope work.  A box may not: its top is a ledge, and
                     # stepping onto it from below would let a body climb any wall
                     # one step at a time.  Both must be within this frame's fall.
-                    let reach_up = if solid.surface == Surface.ramp_up or solid.surface == Surface.ramp_down: config.step_up else: 0.0
+                    let is_ramp = solid.surface == Surface.ramp_up or solid.surface == Surface.ramp_down
+                    let reach_up = if is_ramp: config.step_up else: 0.0
                     if surface >= feet - reach_up - SURFACE_EPSILON and surface <= feet + wish + SURFACE_EPSILON:
                         if not found or surface < best_surface:
                             best_surface = surface

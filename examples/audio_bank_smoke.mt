@@ -49,4 +49,32 @@ function main() -> int:
         slot += 1
     if playing_aliases < 2:
         return 6
+    # `stop` must silence the *playing* handle, not the owning sound.  They are
+    # distinct raylib handles sharing one buffer, so stopping the owner left the
+    # alias audible while the mixer reported silence — the smoke used to check
+    # only `active_count()`, which `stop` clears either way.
+    let v4 = bank.play(id, 5, 0)
+    if v4 >= 32:
+        return 7
+    var before_stop: int = 0
+    var s2: ptr_uint = 0
+    while s2 < rl_audio.ALIASES_PER_SOUND:
+        let ap = bank.aliases.get(s2) else:
+            break
+        if rl.is_sound_playing(unsafe: read(ap)):
+            before_stop += 1
+        s2 += 1
+    if before_stop == 0:
+        return 8
+    bank.stop(v4)
+    var after_stop: int = 0
+    var s3: ptr_uint = 0
+    while s3 < rl_audio.ALIASES_PER_SOUND:
+        let ap = bank.aliases.get(s3) else:
+            break
+        if rl.is_sound_playing(unsafe: read(ap)):
+            after_stop += 1
+        s3 += 1
+    if after_stop >= before_stop:
+        return 9
     return 0

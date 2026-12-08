@@ -743,7 +743,7 @@ function step_play(g: ref[Game], input: ref[inp.InputSnapshot], map: ref[inp.Inp
         jump = input.just_pressed(rl.KeyboardKey.KEY_SPACE)
     g.player_body.vx = dx * PLAYER_SPEED
     if jump:
-        motion_ctrl.request_jump(ref_of(g.player_body))
+        motion_ctrl.request_jump(ref_of(g.player_body), g.controller_config)
     motion_ctrl.update(ref_of(g.player_body), g.controller_config, g.solids.as_span(), step)
     # Record which new surface the player used, so the gate can assert it.
     if g.player_body.on_ramp:
