@@ -23,6 +23,7 @@ import std.input as inp
 import std.math as math
 import std.raylib as rl
 import std.raylib.audio as rl_audio
+import std.raylib.music as music
 import std.fs as fs
 import std.world.level as level
 import std.raylib.debug_console as debug
@@ -55,7 +56,10 @@ const PLAYER_SPEED: float = 190.0
 const PLAYER_SIZE: float = 22.0
 const GEM_SIZE: float = 16.0
 const GEM_COUNT: int = 12
+const MUSIC_FADE_SECONDS: float = 1.5
 const COIN_SOUND_PATH: str = "examples/raylib/resources/coin.wav"
+const TITLE_MUSIC_PATH: str = "examples/raylib/resources/country.mp3"
+const PLAY_MUSIC_PATH: str = "examples/raylib/resources/target.ogg"
 const ROUND_SECONDS: float = 45.0
 # Layers, highest last.
 const LAYER_FLOOR: int = 0
@@ -145,6 +149,8 @@ struct Game:
     sounds: rl_audio.SoundBank
     coin_sound: ptr_uint
     save: SaveData
+    tracks: music.MusicBank
+    fades: int
     tiles: tilemap.Layer
     score_tween: tween.Tween
     shake_done: bool
@@ -152,11 +158,16 @@ struct Game:
     demo: bool
     debug: debug.DebugState
 
+## Title and play music.  The pair exists so the screen change can crossfade
+## rather than cut -- the one place a game's music transition is audible.
+## Counts crossfades started.  The headless gate asserts this is non-zero, so
+## "music follows the screen" is proved rather than assumed -- a gate that
+## only checks the game runs would not notice the fade never being requested.
 ## Sound effects.  The coin cue fires on collection; the pool layers it so
 ## two gems in the same tick are heard as two.
 extending Game:
     public static function create(attract: bool) -> Game:
-        var g = Game(world = world.World.create(512), positions = ct.ComponentTable[Position].create(), previous = ct.ComponentTable[PreviousPosition].create(), velocities = ct.ComponentTable[Velocity].create(), actors = ct.ComponentTable[Actor].create(), bodies = ct.ComponentTable[Body].create(), gems = ct.ComponentTable[Gem].create(), players = ct.ComponentTable[Player].create(), state = GameState(score = 0, remaining = ROUND_SECONDS, won = false, over = false, paused = false), player = ent.Entity(index = 0u, generation = 0u), draw = dl.DrawList.create(1024), cam = camera.Camera2DEx.create(float<-WINDOW_WIDTH, float<-WINDOW_HEIGHT), pool = particles.Pool.create(256), atlas = atlas_mod.Atlas.create(), textures = zero[array[rl.Texture, 2]], tiles = zero[array[int, 1200]], score_tween = tween.Tween.create(0.0, 0.0, 0.35, tween.Easing.ease_out_cubic), shake_done = false, frame = 0, demo = attract, sounds = rl_audio.SoundBank.create(), coin_sound = 0, save = zero[SaveData])
+        var g = Game(world = world.World.create(512), positions = ct.ComponentTable[Position].create(), previous = ct.ComponentTable[PreviousPosition].create(), velocities = ct.ComponentTable[Velocity].create(), actors = ct.ComponentTable[Actor].create(), bodies = ct.ComponentTable[Body].create(), gems = ct.ComponentTable[Gem].create(), players = ct.ComponentTable[Player].create(), state = GameState(score = 0, remaining = ROUND_SECONDS, won = false, over = false, paused = false), player = ent.Entity(index = 0u, generation = 0u), draw = dl.DrawList.create(1024), cam = camera.Camera2DEx.create(float<-WINDOW_WIDTH, float<-WINDOW_HEIGHT), pool = particles.Pool.create(256), atlas = atlas_mod.Atlas.create(), textures = zero[array[rl.Texture, 2]], tiles = zero[array[int, 1200]], score_tween = tween.Tween.create(0.0, 0.0, 0.35, tween.Easing.ease_out_cubic), shake_done = false, frame = 0, demo = attract, sounds = rl_audio.SoundBank.create(), coin_sound = 0, save = zero[SaveData], tracks = music.create(), fades = 0)
         g.cam.set_bounds(float<-MAP_W * float<-TILE, float<-MAP_H * float<-TILE)
         g.cam.deadzone = rl.Rectangle(x = 0.0, y = 0.0, width = 220.0, height = 160.0)
         g.cam.smoothing = 0.35
@@ -178,6 +189,7 @@ extending Game:
         rl.unload_texture(this.textures[0])
         rl.unload_texture(this.textures[1])
         this.sounds.release()
+        music.release(ref_of(this.tracks))
 
     public editable function build_map() -> void:
         ## A contiguous floor with a wall border and a few pillars.  Deterministic,
@@ -301,9 +313,18 @@ function showcase_save_roundtrip(g: ref[Game]) -> bool:
 ## headless gate can run at all.
 function load_audio(g: ref[Game]) -> void:
     let sound = rl.load_sound(COIN_SOUND_PATH)
-    if not rl.is_sound_valid(sound):
-        return
-    g.coin_sound = g.sounds.add(sound)
+    if rl.is_sound_valid(sound):
+        g.coin_sound = g.sounds.add(sound)
+    # Music is optional for the same reason: no device, no tracks, and the game
+    # still runs (which is what lets the headless gate run at all).
+    let title_music = rl.load_music_stream(TITLE_MUSIC_PATH)
+    if rl.is_music_valid(title_music):
+        music.set_track(ref_of(g.tracks), music.Track.a, title_music)
+    let play_music = rl.load_music_stream(PLAY_MUSIC_PATH)
+    if rl.is_music_valid(play_music):
+        music.set_track(ref_of(g.tracks), music.Track.b, play_music)
+    if rl.is_music_valid(title_music):
+        music.play(ref_of(g.tracks), music.Track.a)
 
 function load_art(g: ref[Game]) -> void:
     let sheet = rl.gen_image_checked(128, 64, 8, 4, rl.Color(r = 90, g = 160, b = 220, a = 255), rl.Color(r = 60, g = 110, b = 170, a = 255))
@@ -725,6 +746,13 @@ function main() -> int:
     while not rl.window_should_close():
         app.latch_input(ref_of(snapshot))
         let frame_dt = if headless > 0: FIXED_DT else: double<-rl.get_frame_time()
+        # raylib advances a stream only when asked, and the fade needs its own
+        # clock -- both run off the real frame delta, not the fixed step.
+        music.update(ref_of(g.tracks), float<-frame_dt)
+        if rl.is_music_valid(g.tracks.streams[0]):
+            rl.update_music_stream(g.tracks.streams[0])
+        if rl.is_music_valid(g.tracks.streams[1]):
+            rl.update_music_stream(g.tracks.streams[1])
         debug.debug_update(ref_of(g.debug))
         let wanted = clock.begin_frame(frame_dt)
         # Pause is enforced by the debug overlay, not by each screen: a paused
@@ -742,8 +770,16 @@ function main() -> int:
             else:
                 stack.request = over.update(FIXED_DT)
                 stack.target = over.request_target()
+            let before = stack.top()
             let _ = stack.apply_request()
             stack.step_transition(FIXED_DT)
+            let after = stack.top()
+            if after != before:
+                # Music follows the screen: title -> play crossfades rather than
+                # cutting.  A revert to the title fades back.
+                let target = if after == SLOT_TITLE: music.Track.a else: music.Track.b
+                music.crossfade(ref_of(g.tracks), target, MUSIC_FADE_SECONDS)
+                g.fades += 1
             tick_i += 1
         # Draw the top screen, then the transition wash over it.
         let slot = stack.top()
@@ -772,6 +808,10 @@ function main() -> int:
                     let ordered = g.draw.is_ordered()
                     let collected = g.state.score > 0
                     let moved = g.cam.target_position().x > 0.0
+                    # The title must have handed over to play, which is what
+                    # requests the crossfade.
+                    if g.fades < 1:
+                        return 3
                     if not (ordered and collected and moved):
                         return 1
                 # The 3600-frame tier proves the save layer end to end: write,
