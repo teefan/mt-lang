@@ -234,3 +234,72 @@ function test_column_stacks_downward_at_two_sizes() -> void:
         expect_eq(second.x, first.x)
         expect_eq(second.width, first.width)
         i += 1
+
+# ── the convenience wrappers ──
+#
+# `wrap_into` fills a caller-owned buffer; `wrap` returns one.  The parse of a
+# `#rrggbb` markup run is pure and is what these pin -- the draw call itself
+# needs a window.
+
+@[test]
+function test_wrap_returns_owned_lines_the_caller_releases() -> void:
+    var lines = text.wrap("one two three four", 16, 1.0)
+    defer:
+        text.release_lines(ref_of(lines))
+    # A width of 1 px forces one word per line (a word wider than the box gets its
+    # own line rather than being dropped).
+    expect(lines.len() > 0, "text produced lines")
+
+@[test]
+function test_wrap_of_empty_text_is_empty() -> void:
+    var lines = text.wrap("", 16, 100.0)
+    defer:
+        text.release_lines(ref_of(lines))
+    expect_eq(int<-lines.len(), 0)
+
+@[test]
+function test_parse_hex_color_reads_six_digits() -> void:
+    let c = text.parse_hex_color("ff8000")
+    match c:
+        Option.some as parsed:
+            expect_eq(int<-parsed.value.r, 255)
+            expect_eq(int<-parsed.value.g, 128)
+            expect_eq(int<-parsed.value.b, 0)
+            expect_eq(int<-parsed.value.a, 255, "alpha defaults opaque")
+        Option.none:
+            expect(false, "six hex digits must parse")
+
+@[test]
+function test_parse_hex_color_accepts_both_cases() -> void:
+    let lower = text.parse_hex_color("abcdef")
+    let upper = text.parse_hex_color("ABCDEF")
+    match lower:
+        Option.some as a:
+            match upper:
+                Option.some as b:
+                    expect_eq(int<-a.value.r, int<-b.value.r, "case-insensitive")
+                    expect_eq(int<-a.value.b, int<-b.value.b)
+                Option.none:
+                    expect(false, "uppercase must parse")
+        Option.none:
+            expect(false, "lowercase must parse")
+
+@[test]
+function test_parse_hex_color_rejects_bad_input() -> void:
+    # Wrong length and non-hex characters are both "not a colour", which the
+    # markup path then draws literally.
+    match text.parse_hex_color("12345"):
+        Option.some:
+            expect(false, "five digits is not a colour")
+        Option.none:
+            pass
+    match text.parse_hex_color("gggggg"):
+        Option.some:
+            expect(false, "non-hex is not a colour")
+        Option.none:
+            pass
+    match text.parse_hex_color(""):
+        Option.some:
+            expect(false, "empty is not a colour")
+        Option.none:
+            pass

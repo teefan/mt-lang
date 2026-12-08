@@ -207,3 +207,107 @@ function pad2(value: int) -> str:
     if value < 10:
         return f"0#{value}"
     return f"#{value}"
+
+# ── convenience wrappers ──
+#
+# `wrap_into` is the primitive: it fills a caller-owned `Vec[String]` that the
+# caller must then release line by line.  That is the right shape for a hot path
+# that reuses one buffer, and the wrong shape for the one-off a game actually
+# writes ("wrap this paragraph and draw it").  These wrappers are the one-off.
+
+## Wrap `text` into a fresh vector of owned lines.  The caller owns the result and
+## releases it with `release_lines`, which is why this is a separate function
+## rather than a different `wrap_into`.
+public function wrap(text: str, font_size: int, max_width: float) -> vec.Vec[string.String]:
+    var lines = vec.Vec[string.String].create()
+    wrap_into(text, font_size, max_width, ref_of(lines))
+    return lines
+
+## The width of `text` in pixels, as a float.  `rl.measure_text` returns an int;
+## layout arithmetic wants the float, and a caller that mixes the two ends up
+## truncating at every step.
+public function measure(text: str, font_size: int) -> float:
+    return float<-rl.measure_text(text, font_size)
+
+## The total height of a wrapped block, without wrapping it twice.
+public function measure_block(text: str, font_size: int, max_width: float) -> float:
+    var lines = wrap(text, font_size, max_width)
+    defer:
+        release_lines(ref_of(lines))
+    return block_height(lines.len(), font_size)
+
+## Draw `text` with a one-pixel outline on every side.
+##
+## `draw_shadowed` offsets down-right, which reads as depth; an outline reads as
+## contrast, which is what text over varying terrain needs.  The four offsets are
+## drawn first and the face last, so the face is never clipped by its own outline.
+public function draw_outlined(text_value: str, x: int, y: int, font_size: int, tint: rl.Color, outline: rl.Color) -> void:
+    rl.draw_text(text_value, x - 1, y, font_size, outline)
+    rl.draw_text(text_value, x + 1, y, font_size, outline)
+    rl.draw_text(text_value, x, y - 1, font_size, outline)
+    rl.draw_text(text_value, x, y + 1, font_size, outline)
+    rl.draw_text(text_value, x, y, font_size, tint)
+
+## Draw `text_value` with inline `#rrggbb` colour runs.
+##
+## The markup is GameMaker's `draw_text_ext` convenience: a score popup that says
+## "x2" in gold needs a colour change mid-string, and building three `String`s and
+## measuring each is what a caller would otherwise write.  A run is introduced by
+## `#` followed by exactly six hex digits; anything else is literal text, so a
+## lone `#` is safe.
+##
+## Returns the total width drawn, so a caller can continue on the same line.
+public function draw_markup(text_value: str, x: int, y: int, font_size: int, base_tint: rl.Color) -> float:
+    var cursor_x = x
+    var current = base_tint
+    var i: ptr_uint = 0
+    var run_start: ptr_uint = 0
+    while i < text_value.len:
+        let is_marker = text_value.byte_at(i) == '#' and i + 7 <= text_value.len
+        if is_marker:
+            # Flush the literal run before this marker.
+            if i > run_start:
+                let segment = text_value.slice(run_start, i - run_start)
+                rl.draw_text(segment, cursor_x, y, font_size, current)
+                cursor_x += rl.measure_text(segment, font_size)
+            if i + 7 <= text_value.len:
+                let hex = text_value.slice(i + 1, 6)
+                match parse_hex_color(hex):
+                    Option.some as parsed:
+                        current = rl.Color(r = parsed.value.r, g = parsed.value.g, b = parsed.value.b, a = base_tint.a)
+                        i += 7
+                        run_start = i
+                        continue
+                    Option.none:
+                        pass
+            # Not a valid colour: fall through as literal text.
+        i += 1
+    if run_start < text_value.len:
+        let tail = text_value.slice(run_start, text_value.len - run_start)
+        rl.draw_text(tail, cursor_x, y, font_size, current)
+        cursor_x += rl.measure_text(tail, font_size)
+    return float<-cursor_x - float<-x
+
+## Parse exactly six hex digits into an RGB colour (alpha is left at 255).
+##
+## Public and pure so the markup's one parsing rule is unit-testable: a draw call
+## needs a window, and the part that goes wrong is the parse, not the blit.
+public function parse_hex_color(hex: str) -> Option[rl.Color]:
+    if hex.len != 6:
+        return Option[rl.Color].none
+    var parsed: uint = 0u
+    var i: ptr_uint = 0
+    while i < 6:
+        let digit = hex.byte_at(i)
+        var nibble = -1
+        if digit >= '0' and digit <= '9':
+            nibble = int<-digit - 48
+        else if digit >= 'a' and digit <= 'f':
+            nibble = int<-digit - 87
+        else if digit >= 'A' and digit <= 'F':
+            nibble = int<-digit - 55
+        if nibble < 0:
+            return Option[rl.Color].none
+        parsed = parsed * 16u + uint<-nibble
+        i += 1
+    return Option[rl.Color].some(value = rl.Color(r = ubyte<-int<-(parsed >> 16u), g = ubyte<-int<-((parsed >> 8u) & 255u), b = ubyte<-int<-(parsed & 255u), a = 255))

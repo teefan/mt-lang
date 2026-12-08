@@ -19,6 +19,20 @@ drop-hook and owned-teardown work is archived on `archive/post-0.18`.
 
 ## Active work
 
+- **2D framework parity — Waves 7 and 8 landed: text polish, and `std/timer`
+  adopted**: `std/render/text` gains `wrap` (returns owned lines, against
+  `wrap_into`'s caller-owned buffer), `measure`, `measure_block`, `draw_outlined`
+  (a one-pixel outline on four sides, for contrast over varying terrain, against
+  `draw_shadowed`'s directional offset), and `draw_markup` for inline `#rrggbb`
+  colour runs. `parse_hex_color` is public and pure — a draw call needs a window,
+  and the part that goes wrong in markup is the parse, not the blit.
+
+  `std/timer` finally has a caller: `arena`'s hand-rolled `spawn_timer: float`
+  became a repeating `Timer`. The hand-rolled version reset to the full interval
+  and **dropped the remainder**, so a long frame lost a spawn; the timer carries
+  its overshoot. This is the alarm GameMaker gives every instance, and it was
+  already in `std/` with zero adopters.
+
 - **2D framework parity — Wave 5 landed: `std/motion/path`**: waypoints a body
   follows. The GameMaker `path_start` shape: a patrol route, a moving platform, a
   camera rail, a projectile arc. It lives under `std/motion/` because

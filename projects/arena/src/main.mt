@@ -14,6 +14,7 @@
 ## `MT_ARENA_SMOKE_FRAMES=N` runs N frames headless and exits 0/1.
 import std.app as app
 import std.collide as collide
+import std.timer as timer
 import std.component_table as ct
 import std.ecs as ecs
 import std.entity as ent
@@ -73,7 +74,7 @@ struct Player:
 struct GameState:
     score: int
     lives: int
-    spawn_timer: float
+    spawn_timer: timer.Timer
     over_requested: bool
 
 # ── draw list (inline: this is what std/render/draw_list.mt would extract) ──
@@ -99,7 +100,7 @@ struct World:
 ## flaky.
 extending World:
     public static function create(attract: bool) -> World:
-        var w = World(entities = ent.EntityAllocator.create(), positions = ct.ComponentTable[Position].create(), velocities = ct.ComponentTable[Velocity].create(), circles = ct.ComponentTable[Circle].create(), bullets = ct.ComponentTable[Bullet].create(), enemies = ct.ComponentTable[Enemy].create(), players = ct.ComponentTable[Player].create(), state = GameState(score = 0, lives = 3, spawn_timer = 0.0, over_requested = false), player = ent.Entity(index = 0u, generation = 0u), draw = dl.DrawList.create(512), frame = 0, demo = attract)
+        var w = World(entities = ent.EntityAllocator.create(), positions = ct.ComponentTable[Position].create(), velocities = ct.ComponentTable[Velocity].create(), circles = ct.ComponentTable[Circle].create(), bullets = ct.ComponentTable[Bullet].create(), enemies = ct.ComponentTable[Enemy].create(), players = ct.ComponentTable[Player].create(), state = GameState(score = 0, lives = 3, spawn_timer = timer.Timer.create(ENEMY_SPAWN_INTERVAL, true), over_requested = false), player = ent.Entity(index = 0u, generation = 0u), draw = dl.DrawList.create(512), frame = 0, demo = attract)
         w.positions.reserve(512)
         w.velocities.reserve(512)
         w.circles.reserve(512)
@@ -276,12 +277,15 @@ function step_enemies(w: ref[World], dt: float) -> void:
 
 function step_spawner(w: ref[World], dt: float) -> void:
     if w.enemies.count() >= ENEMY_MAX_AS_PTR:
+        # Keep the cadence running while capped, so the next slot is used on the
+        # next interval rather than immediately.
+        let _ = w.state.spawn_timer.step(dt)
         return
-    var timer = w.state.spawn_timer - dt
-    if timer > 0.0:
-        w.state.spawn_timer = timer
+    # `std/timer` is the alarm: a repeating timer fires once per interval and
+    # carries its overshoot, so a long frame cannot lose a spawn.  The hand-rolled
+    # countdown this replaces reset to the full interval and dropped the remainder.
+    if not w.state.spawn_timer.step(dt):
         return
-    w.state.spawn_timer = ENEMY_SPAWN_INTERVAL
     # Spawn on a random arena edge, aimed inward.
     let edge = rl.get_random_value(0, 3)
     let along = rl.get_random_value(0, WINDOW_WIDTH)
