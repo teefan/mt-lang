@@ -384,8 +384,8 @@
   },
   "duplication": {
     "window": 12,
-    "windows": 1267,
-    "duplicated_lines": 8671,
+    "windows": 1261,
+    "duplicated_lines": 8593,
     "fingerprints": [
       "00121aed81062251243fbe2a8e0221c8729e1dff",
       "002fb4df97ff948a6090fcfb44207ade01b6bf50",
@@ -789,7 +789,6 @@
       "54b86bc710712648da5a41fc28b7d9fdebbaf023",
       "54d35eab1583955e7636de468bbd65b6fc64adc0",
       "55906eadf520198583a4c7c24ee24521b1819f26",
-      "55f4d2cc7aa6ed6f387617b7b1c8f19416c30227",
       "56193f5da867c8ceea169123788ae7c3b56b5943",
       "56b94b1cb525a06044efbef52b22fdff469f6622",
       "56c18216a8a6b72051792ab6bc77e0d1105d3354",
@@ -880,7 +879,6 @@
       "66c24dd46296ebe701b01e13a6c003456c87f3d9",
       "66c47536d27b20a6c46b55622b12d37878be4507",
       "6714b8340f3ead319cc8891611709d7517b2535e",
-      "67439a037494cd2ecd4041de3a9f4143c32702e3",
       "675d26d9f35eee1fa061c5d2522f098563b9a362",
       "67651e3c0fe00ec9ceec1a998d556c2d77ca03ea",
       "67adf33eba53a0bdc27d1559d18c6b582c918009",
@@ -1142,7 +1140,6 @@
       "99ada1f60a854598a96963b044dbec302a3dcc31",
       "99ba255535f6b6c88d69368d86906b295197dc96",
       "99cbdf435135d11b9df7d13f39361da3ae49bb87",
-      "99d6949c8bd7f24da220c9e726faedda940581f6",
       "99ea0afa635e18d7a6e948ec3a5c8de30216e7ca",
       "9a7ac3caa35427059562eb0dd206c96535fc809a",
       "9a7cebac3e0c32ef105d3f4da4d8c67886e3d5a7",
@@ -1268,7 +1265,6 @@
       "b0c3f5e47fd51998bbc78a143f597892e9416fe7",
       "b0d2343bd350f1137aa66889d3141c010a32e18f",
       "b13686d89cf5681dff7db4385070a784b7188449",
-      "b14ea25091ee6994096123917b11316b49ac6f68",
       "b172cdf5a1a6973dfcd04304976d0123402a466c",
       "b19c6411ddb5f148bf58ce1d8f1eaf7687b4f7d7",
       "b1e09f2cb5f45eadc04215165d45843067bd333e",
@@ -1300,7 +1296,6 @@
       "b97d4ef83cac53f5d42fb410b270b1687b551e7e",
       "b99dd613564e7e096fb42ec647ffb46fe8eaede3",
       "b9dae92ce7536c2db18d084b8219a5e9b265dd01",
-      "b9dc775e1e5156b0a5b15e6dad2d8484446669c4",
       "b9fd8ab59b14d7bef667bdfdddc6e0521252c714",
       "b9fe967bb68170361a9e291803d97dce752a3e2a",
       "ba0ea77a46ee25c4884bb8cfb2e9cf7c6d1519ca",
@@ -1541,7 +1536,6 @@
       "eb3daad8344528cab80cba98df5d9fb8507112e0",
       "eb9024869b470d0445f34101883b4f5efa4a1023",
       "eb98d1bc2272909a71b656389179e27d775d867f",
-      "eba7319ff8ad429991f13d97521a3046b45fbe50",
       "eba771be0549a7f8daed3ec48b02c1115066292a",
       "ebeed7c324dc3fc312164a7ea64b26fffe3303c3",
       "ec2815c3f524a4f582b985faad1429aabd88263b",
@@ -1657,7 +1651,7 @@
     ]
   },
   "sizes": {
-    "total_code": 150578,
+    "total_code": 149959,
     "functions_over_limit": 44,
     "files_over_limit": 15,
     "files": {
@@ -2448,10 +2442,10 @@
         "max_function": 55
       },
       "projects/mtc/src/mtc/lsp/semantic_tokens.mt": {
-        "lines": 3142,
-        "code": 2482,
-        "max_line": 120,
-        "max_function": 189
+        "lines": 2543,
+        "code": 2030,
+        "max_line": 1316,
+        "max_function": 144
       },
       "projects/mtc/src/mtc/lsp/server.mt": {
         "lines": 700,
@@ -2730,8 +2724,8 @@
         "max_function": 39
       },
       "projects/mtc/src/mtc/semantic/analyzer.mt": {
-        "lines": 11414,
-        "code": 8769,
+        "lines": 11428,
+        "code": 8775,
         "max_line": 184,
         "max_function": 129
       },
@@ -2778,10 +2772,10 @@
         "max_function": 68
       },
       "projects/mtc/src/mtc/semantic/member_calls.mt": {
-        "lines": 887,
-        "code": 711,
-        "max_line": 135,
-        "max_function": 153
+        "lines": 681,
+        "code": 538,
+        "max_line": 251,
+        "max_function": 99
       },
       "projects/mtc/src/mtc/semantic/preassign.mt": {
         "lines": 235,
@@ -2860,6 +2854,6 @@
   "markers": [],
   "tests": {
     "projects": 23,
-    "test_mt": 148
+    "test_mt": 150
   }
 }

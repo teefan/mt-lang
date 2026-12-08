@@ -10435,6 +10435,15 @@ public function check_named_member(
                     if ufe.name == member:
                         return member_call_result_type(ufe.ty, is_method_call)
                     ui += 1
+                # A union declares a fixed set of members; a name outside it is a
+                # genuine miss.  This fell through to the permissive `ty_error`
+                # below, so `u.nope` passed `check` and the C failed with
+                # "has no member named".
+                if is_method_call:
+                    report(ctx, line, column, unknown_member_message("method", name, member))
+                else:
+                    report(ctx, line, column, unknown_member_message("field", name, member))
+                return types.Type.ty_error
         # An enum/flags/variant value has no methods and no fields -- its members
         # are *type* members (`E.b`), reached through the type name, not through a
         # value.  `e.bogus()` and `e.release()` used to return `ty_error` in
@@ -10505,7 +10514,7 @@ public function check_imported_receiver_member(
     return check_imported_member_args(ctx, module_name, name, member, args, is_method_call, line, column)
 
 
-public function check_primitive_member(name: str, member: str) -> types.Type:
+public function check_primitive_member(ctx: ref[Context], name: str, member: str, line: ptr_uint, column: ptr_uint) -> types.Type:
     # The host's `Types::Vector`/`Matrix`/`Quaternion` field maps:
     # vectors and quaternions expose `x`/`y`/`z`/`w` (the vector's
     # width is its name suffix), and a matrix exposes `col0..colN-1` as
@@ -10536,7 +10545,12 @@ public function check_primitive_member(name: str, member: str) -> types.Type:
         if width >= 4 and member == "w":
             return lane_ty
         return types.Type.ty_error
-    # A non-vector primitive member keeps the permissive path.
+    # A primitive with no member of that name is a genuine miss.  Returning
+    # `ty_error` in silence let `some_int.bogus` through `check` and the C failed
+    # with "request for member in something not a structure or union" -- the same
+    # late-failure class as the span and enum members.  `str` and the vector types
+    # are handled above; everything reaching here is a scalar.
+    report(ctx, line, column, unknown_member_message("field", name, member))
     return types.Type.ty_error
 
 

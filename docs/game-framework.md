@@ -572,6 +572,23 @@ float.  `raygui` stays the widget layer; this is layout only.
 (`ticks_this_frame`: a paused frame runs zero fixed ticks, a step runs exactly
 one and is consumed), which is what makes a 60 Hz game debuggable.
 
+#### The plan's headline metric, closed
+
+The audit's table measured hand-rolled `next_present` walks per game (2, 8, 4) and
+named `ecs.join`'s callback-only, no-early-exit design as the reason.  Cursor
+queries fixed that, and all four games are now converted — **zero** remain:
+
+| Game | `next_present` before | after |
+| --- | --- | --- |
+| bounce | 2 | 0 |
+| arena | 8 | 0 |
+| collect | 4 | 0 |
+| showcase | — | 0 |
+
+Bounce is the case that shows what the old shape cost: its collision test probed
+`for_each` into two module globals, then re-walked to find what it had recorded,
+because a callback cannot `break`.  One `Query3` cursor replaced both passes.
+
 #### The Phase 5 gate, item by item
 
 The plan asked for four gates; all four now exist and all four are load-bearing

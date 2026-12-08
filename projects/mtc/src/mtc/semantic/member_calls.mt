@@ -1,41 +1,26 @@
 ## Member-call checking, extracted from semantic/analyzer.mt.
-
 import std.map as map_mod
-
 import mtc.parser.ast as ast
 import mtc.semantic.types as types
 import mtc.semantic.analyzer as analyzer
 import mtc.semantic.scope as sscope
-
 
 ## Check a call whose callee is `receiver.method(...)`.  Enum/variant static
 ## members (`Color.red(...)`, `lib.Token.ident(...)`) are validated for existence
 ## only.  Struct static methods (`Counter.make(...)`, `lib.Adder.make(...)`) and
 ## value-receiver instance methods (`p.method(...)`) are resolved to a signature
 ## and argument-checked, with the method's return type flowing to the caller.
-public function check_member_call(
-    ctx: ref[analyzer.Context],
-    scope: ref[sscope.Scope],
-    receiver: ptr[ast.Expr],
-    method_name: str,
-    args: span[ast.Argument],
-    arg_types: span[types.Type],
-    any_named: bool,
-    line: ptr_uint,
-    column: ptr_uint
-) -> types.Type:
+public function check_member_call(ctx: ref[analyzer.Context], scope: ref[sscope.Scope], receiver: ptr[ast.Expr], method_name: str, args: span[ast.Argument], arg_types: span[types.Type], any_named: bool, line: ptr_uint, column: ptr_uint) -> types.Type:
     match variant_receiver_name(ctx, scope, receiver, method_name):
         Option.some as variant_name:
             mark_variant_arm_moves(ctx, scope, variant_name.value, method_name, args, arg_types)
         Option.none:
             pass
-
     match imported_static_member(ctx, scope, receiver, method_name, line, column):
         Option.some as imported_static:
             return imported_static.value
         Option.none:
             pass
-
     match static_type_receiver(ctx, scope, receiver):
         Option.some as tn:
             analyzer.check_static_member(ctx, tn.value, method_name, true, line, column)
@@ -43,45 +28,24 @@ public function check_member_call(
             return types.named_type(name = tn.value, module_name = ctx.module_name, linkage_name = Option[str].none)
         Option.none:
             pass
-
     match static_struct_receiver_type(ctx, scope, receiver):
         Option.some as static_type:
-            return check_typed_method_call(
-                ctx,
-                static_type.value,
-                method_name,
-                args,
-                arg_types,
-                any_named,
-                line,
-                column
-            )
+            return check_typed_method_call(ctx, static_type.value, method_name, args, arg_types, any_named, line, column)
         Option.none:
             pass
-
     # An instantiated imported receiver resolves the call against the binding
     # with the type arguments substituted (`vec.Vec[int].create()` -> `Vec[int]`);
     # the signature is still argument-checked, as the local-type path does.
     match analyzer.specialization_imported_receiver(ctx, scope, receiver):
         Option.some as instantiated:
             analyzer.check_editable_receiver_immutable(ctx, scope, receiver, instantiated.value, method_name, line, column)
-            match analyzer.imported_method_call_type(
-                ctx,
-                instantiated.value,
-                method_name,
-                args,
-                arg_types,
-                any_named,
-                line,
-                column
-            ):
+            match analyzer.imported_method_call_type(ctx, instantiated.value, method_name, args, arg_types, any_named, line, column):
                 Option.some as method_type:
                     return method_type.value
                 Option.none:
                     pass
         Option.none:
             pass
-
     # A specialization of a locally-known type is an instance of that type
     # (`Result[int, int].success(value = 7)`); for a variant, enum or flags the
     # member is an arm or member and the call's type is the instance itself.
@@ -96,39 +60,19 @@ public function check_member_call(
                     if ctx.static_member_types.contains(im_bp.name):
                         analyzer.check_static_member(ctx, im_bp.name, method_name, true, line, column)
                         return instance.value
-                    return check_typed_method_call(
-                        ctx,
-                        instance.value,
-                        method_name,
-                        args,
-                        arg_types,
-                        any_named,
-                        line,
-                        column
-                    )
+                    return check_typed_method_call(ctx, instance.value, method_name, args, arg_types, any_named, line, column)
                 _:
                     pass
         Option.none:
             pass
-
     # A bare builtin type name as receiver (`mat4.identity()`, `str.len()`):
     # resolve the member against the type's methods, wherever an `extending`
     # block declares them (std.linear_algebra's `extending mat4:`).
     match static_builtin_type_name(ctx, scope, receiver):
         Option.some as builtin_name:
-            return check_typed_method_call(
-                ctx,
-                types.named_type(name = builtin_name.value, module_name = "", linkage_name = Option[str].none),
-                method_name,
-                args,
-                arg_types,
-                any_named,
-                line,
-                column
-            )
+            return check_typed_method_call(ctx, types.named_type(name = builtin_name.value, module_name = "", linkage_name = Option[str].none), method_name, args, arg_types, any_named, line, column)
         Option.none:
             pass
-
     # Builtin event methods (`ready.subscribe(listener)`, `ready.emit(value)`).
     match analyzer.event_value_receiver(ctx, scope, receiver):
         Option.some as event_name:
@@ -140,7 +84,6 @@ public function check_member_call(
             return analyzer.event_method_call_type(ctx, method_name, event_name.value)
         Option.none:
             pass
-
     let recv_ty = analyzer.infer_expr(ctx, scope, receiver)
     # The LSP's text-based receiver walk cannot resolve a call/index/cast
     # receiver, so record the expression's inferred type at the member token's
@@ -169,12 +112,7 @@ public function check_member_call(
 
 ## The variant type named by an unshadowed receiver if `arm_name` is one of its
 ## payload arms.  Covers prelude Result/Option and local variants.
-function variant_receiver_name(
-    ctx: ref[analyzer.Context],
-    scope: ref[sscope.Scope],
-    receiver: ptr[ast.Expr],
-    arm_name: str
-) -> Option[str]:
+function variant_receiver_name(ctx: ref[analyzer.Context], scope: ref[sscope.Scope], receiver: ptr[ast.Expr], arm_name: str) -> Option[str]:
     unsafe:
         match read(receiver):
             ast.Expr.expr_identifier as id:
@@ -196,17 +134,9 @@ function variant_receiver_name(
                 pass
     return Option[str].none
 
-
 ## An own value stored in a variant arm's payload transfers ownership to the
 ## resulting variant value, exactly like a struct construction field.
-function mark_variant_arm_moves(
-    ctx: ref[analyzer.Context],
-    scope: ref[sscope.Scope],
-    variant_name: str,
-    arm_name: str,
-    args: span[ast.Argument],
-    arg_types: span[types.Type]
-) -> void:
+function mark_variant_arm_moves(ctx: ref[analyzer.Context], scope: ref[sscope.Scope], variant_name: str, arm_name: str, args: span[ast.Argument], arg_types: span[types.Type]) -> void:
     let key = analyzer.payload_struct_key(variant_name, arm_name)
     let fields_ptr = ctx.arm_payload_field_types.get(key) else:
         return
@@ -228,20 +158,10 @@ function mark_variant_arm_moves(
                 pass
         i += 1
 
-
 ## Resolve and check a method call against a known receiver type (local or
 ## imported): argument-check the signature and flow its return type, or fall back
 ## to a member-existence check when no signature is known.
-public function check_typed_method_call(
-    ctx: ref[analyzer.Context],
-    receiver_type: types.Type,
-    method_name: str,
-    args: span[ast.Argument],
-    arg_types: span[types.Type],
-    any_named: bool,
-    line: ptr_uint,
-    column: ptr_uint
-) -> types.Type:
+public function check_typed_method_call(ctx: ref[analyzer.Context], receiver_type: types.Type, method_name: str, args: span[ast.Argument], arg_types: span[types.Type], any_named: bool, line: ptr_uint, column: ptr_uint) -> types.Type:
     if types.is_simd_type(receiver_type):
         if method_name == "with":
             analyzer.check_simd_with_call(ctx, receiver_type, args, arg_types, any_named, line, column)
@@ -282,11 +202,11 @@ public function check_typed_method_call(
                     match analyzer.receiver_type_param_names(ctx, g_bp.name):
                         Option.some as pnames:
                             var subs = map_mod.Map[str, types.Type].create()
-                            defer: subs.release()
+                            defer:
+                                subs.release()
                             var pi: ptr_uint = 0
                             while pi < pnames.value.len and pi < g_bp.args.len:
-                                unsafe:
-                                    subs.set(read(pnames.value.data + pi), read(g_bp.args.data + pi))
+                                unsafe: subs.set(read(pnames.value.data + pi), read(g_bp.args.data + pi))
                                 pi += 1
                             return analyzer.substitute_type(sig.value.return_type, ref_of(subs))
                         Option.none:
@@ -305,19 +225,11 @@ public function check_typed_method_call(
                 _:
                     return member_ty
 
-
 ## A member call's signature: an imported function (`lib.f`, `heap.must_alloc`),
 ## a static struct method (`Counter.make`) or an instance method on a value.
 ## `with` is the aggregate-copy / simd builtin (named arguments are field names
 ## or rejected), so it never canonicalizes.
-public function member_parameter_info(
-    ctx: ref[analyzer.Context],
-    scope: ref[sscope.Scope],
-    receiver: ptr[ast.Expr],
-    member: str,
-    name_out: ref[str],
-    sig_out: ref[analyzer.FnSig]
-) -> bool:
+public function member_parameter_info(ctx: ref[analyzer.Context], scope: ref[sscope.Scope], receiver: ptr[ast.Expr], member: str, name_out: ref[str], sig_out: ref[analyzer.FnSig]) -> bool:
     if member == "with":
         return false
     unsafe:
@@ -338,7 +250,6 @@ public function member_parameter_info(
                     return true
             _:
                 pass
-
     match static_struct_receiver_type(ctx, scope, receiver):
         Option.some as static_type:
             match analyzer.resolve_method_sig(ctx, static_type.value, member):
@@ -351,7 +262,6 @@ public function member_parameter_info(
                     pass
         Option.none:
             pass
-
     unsafe:
         match read(receiver):
             ast.Expr.expr_identifier as rid:
@@ -368,7 +278,6 @@ public function member_parameter_info(
                         return false
             _:
                 pass
-
     let recv = analyzer.unwrap_ref(analyzer.infer_expr(ctx, scope, receiver))
     match analyzer.resolve_method_sig(ctx, recv, member):
         Option.some as sig:
@@ -379,22 +288,11 @@ public function member_parameter_info(
         Option.none:
             return false
 
-public function check_imported_member_depth(
-    ctx: ref[analyzer.Context],
-    module_name: str,
-    type_name: str,
-    member: str,
-    args: span[types.Type],
-    is_method_call: bool,
-    line: ptr_uint,
-    column: ptr_uint,
-    depth: int
-) -> types.Type:
+public function check_imported_member_depth(ctx: ref[analyzer.Context], module_name: str, type_name: str, member: str, args: span[types.Type], is_method_call: bool, line: ptr_uint, column: ptr_uint, depth: int) -> types.Type:
     if depth > 10:
         return types.Type.ty_error
     let binding_ptr = analyzer.find_binding(ctx, module_name) else:
         return types.Type.ty_error
-
     unsafe:
         let binding = read(binding_ptr)
         let fields_ptr = binding.structs.get(type_name)
@@ -404,12 +302,8 @@ public function check_imported_member_depth(
             while i < fields.len:
                 let fe = read(fields.data + i)
                 if fe.name == member:
-                    return analyzer.member_call_result_type(
-                        analyzer.substituted_field_type(binding, type_name, args, fe.ty),
-                        is_method_call
-                    )
+                    return analyzer.member_call_result_type(analyzer.substituted_field_type(binding, type_name, args, fe.ty), is_method_call)
                 i += 1
-
         let union_ptr = binding.unions.get(type_name)
         if union_ptr != null:
             let ufields = read(union_ptr)
@@ -417,12 +311,8 @@ public function check_imported_member_depth(
             while ui < ufields.len:
                 let ufe = read(ufields.data + ui)
                 if ufe.name == member:
-                    return analyzer.member_call_result_type(
-                        analyzer.substituted_field_type(binding, type_name, args, ufe.ty),
-                        is_method_call
-                    )
+                    return analyzer.member_call_result_type(analyzer.substituted_field_type(binding, type_name, args, ufe.ty), is_method_call)
                 ui += 1
-
         # A private type reached through a public signature (a function whose
         # return type is a module-private struct) still resolves its fields.
         let private_fields_ptr = binding.private_structs.get(type_name)
@@ -432,12 +322,8 @@ public function check_imported_member_depth(
             while pi < fields.len:
                 let fe = read(fields.data + pi)
                 if fe.name == member:
-                    return analyzer.member_call_result_type(
-                        analyzer.substituted_field_type(binding, type_name, args, fe.ty),
-                        is_method_call
-                    )
+                    return analyzer.member_call_result_type(analyzer.substituted_field_type(binding, type_name, args, fe.ty), is_method_call)
                 pi += 1
-
         let private_union_ptr = binding.private_unions.get(type_name)
         if private_union_ptr != null:
             let ufields = read(private_union_ptr)
@@ -445,40 +331,23 @@ public function check_imported_member_depth(
             while pui < ufields.len:
                 let ufe = read(ufields.data + pui)
                 if ufe.name == member:
-                    return analyzer.member_call_result_type(
-                        analyzer.substituted_field_type(binding, type_name, args, ufe.ty),
-                        is_method_call
-                    )
+                    return analyzer.member_call_result_type(analyzer.substituted_field_type(binding, type_name, args, ufe.ty), is_method_call)
                 pui += 1
-
         if member == "with" or analyzer.binding_has_member(binding, type_name, member):
             return types.Type.ty_error
-
     # A method this module declares on the receiver's type (`extending
     # b3.Vec3:` for a receiver that resolved to the C struct `b3Vec3`) lives in
     # the current module's method keys, not in any imported binding.
     if analyzer.has_method(ctx, type_name, member):
         return types.Type.ty_error
-
     # Follow a type alias to its source module when the member is not found
     # directly (e.g. `public type uv_run_mode = c.uv_run_mode` re-exports an
     # external enum whose members live in the source external module).
     match analyzer.follow_type_alias(ctx, binding_ptr, type_name):
         Option.some as source_info:
-            return check_imported_member_depth(
-                ctx,
-                source_info.value.module_name,
-                source_info.value.type_name,
-                member,
-                span[types.Type](),
-                is_method_call,
-                line,
-                column,
-                depth + 1
-            )
+            return check_imported_member_depth(ctx, source_info.value.module_name, source_info.value.type_name, member, span[types.Type](), is_method_call, line, column, depth + 1)
         Option.none:
             pass
-
     # Reverse-alias search: `extending` methods on a re-exported type live in
     # the aliasing module's binding under the local alias name (e.g.
     # `type Image = c.Image` + `extending Image:` in std.raylib registers
@@ -487,13 +356,11 @@ public function check_imported_member_depth(
     # to this exact imported type and check its member keys.
     if alias_binding_has_member(ctx, module_name, type_name, member):
         return types.Type.ty_error
-
     if is_method_call:
         analyzer.report(ctx, line, column, analyzer.unknown_member_message("method", type_name, member))
     else:
         analyzer.report(ctx, line, column, analyzer.unknown_member_message("field", type_name, member))
     return types.Type.ty_error
-
 
 ## True when any visible module binding re-exports `module_name.type_name`
 ## through a type alias and declares `member` on that alias via `extending`.
@@ -528,30 +395,14 @@ public function alias_binding_has_member(ctx: ref[analyzer.Context], module_name
 ## `with`; anything else is reported ("unknown field" for a read, "unknown
 ## method" when the member is the callee of a call).  Field reads yield the
 ## field type; everything else (methods, non-struct receivers) is permissive.
-public function check_member(
-    ctx: ref[analyzer.Context],
-    receiver: types.Type,
-    member: str,
-    is_method_call: bool,
-    line: ptr_uint,
-    column: ptr_uint
-) -> types.Type:
+public function check_member(ctx: ref[analyzer.Context], receiver: types.Type, member: str, is_method_call: bool, line: ptr_uint, column: ptr_uint) -> types.Type:
     match receiver:
         types.Type.ty_named as n:
             let n_np = unsafe: read(n.payload)
             return analyzer.check_named_member(ctx, n_np.module_name, n_np.name, member, is_method_call, line, column)
         types.Type.ty_imported as im:
             let im_bp = unsafe: read(im.payload)
-            return analyzer.check_imported_receiver_member(
-                ctx,
-                im_bp.module_name,
-                im_bp.name,
-                im_bp.args,
-                member,
-                is_method_call,
-                line,
-                column
-            )
+            return analyzer.check_imported_receiver_member(ctx, im_bp.module_name, im_bp.name, im_bp.args, member, is_method_call, line, column)
         types.Type.ty_variant_arm_payload as ap:
             # A bound match arm (`Option.some as p`) is the arm's payload struct
             # — the host's `Types::VariantArmPayload` — so `p.value` reads the
@@ -584,7 +435,7 @@ public function check_member(
                         analyzer.report(ctx, line, column, analyzer.unknown_member_message("method", "str", member))
                     return types.Type.ty_error
         types.Type.ty_primitive as p:
-            return analyzer.check_primitive_member(p.name, member)
+            return analyzer.check_primitive_member(ctx, p.name, member, line, column)
         types.Type.ty_generic as g:
             let g_bp = unsafe: read(g.payload)
             return analyzer.check_generic_member(ctx, g_bp.name, g_bp.args, member, is_method_call, line, column)
@@ -611,14 +462,7 @@ public function check_member(
 ## Resolve `alias.Type.member` where `alias` is an imported module and `Type` is
 ## one of its exported enums/flags/variants: validate that `member` is a member
 ## of that type, flagging it otherwise.  None for anything else.
-public function imported_static_member(
-    ctx: ref[analyzer.Context],
-    scope: ref[sscope.Scope],
-    receiver: ptr[ast.Expr],
-    member: str,
-    line: ptr_uint,
-    column: ptr_uint
-) -> Option[types.Type]:
+public function imported_static_member(ctx: ref[analyzer.Context], scope: ref[sscope.Scope], receiver: ptr[ast.Expr], member: str, line: ptr_uint, column: ptr_uint) -> Option[types.Type]:
     unsafe:
         match read(receiver):
             ast.Expr.expr_member_access as inner:
@@ -634,27 +478,18 @@ public function imported_static_member(
                             return Option[types.Type].none
                         if not analyzer.binding_has_member(read(binding_ptr), inner.member_name, member):
                             analyzer.report(ctx, line, column, analyzer.unknown_member_message("member", inner.member_name, member))
-                        return Option[types.Type].some(value = types.imported_type(
-                            module_name = read(module_name_ptr),
-                            name = inner.member_name,
-                            args = span[types.Type]()
-                        ))
+                        return Option[types.Type].some(value = types.imported_type(module_name = read(module_name_ptr), name = inner.member_name, args = span[types.Type]()))
                     _:
                         return Option[types.Type].none
             _:
                 return Option[types.Type].none
-
 
 ## Some(type name) when `receiver` is a bare identifier naming a locally-declared
 ## enum/flags/variant that is not shadowed by a local value.
 ## A bare type name that declares a STATIC method `member`, so `S.make` read as a
 ## value can be validated.  `static_type_receiver` covers enums/flags/variants;
 ## structs were missing, which let `S.make` reach codegen as a field read.
-function struct_static_method_receiver(
-    ctx: ref[analyzer.Context],
-    scope: ref[sscope.Scope],
-    receiver: ptr[ast.Expr]
-) -> Option[str]:
+function struct_static_method_receiver(ctx: ref[analyzer.Context], scope: ref[sscope.Scope], receiver: ptr[ast.Expr]) -> Option[str]:
     unsafe:
         match read(receiver):
             ast.Expr.expr_identifier as id:
@@ -665,7 +500,6 @@ function struct_static_method_receiver(
                 return Option[str].none
             _:
                 return Option[str].none
-
 
 public function static_type_receiver(ctx: ref[analyzer.Context], scope: ref[sscope.Scope], receiver: ptr[ast.Expr]) -> Option[str]:
     unsafe:
@@ -679,26 +513,17 @@ public function static_type_receiver(ctx: ref[analyzer.Context], scope: ref[ssco
             _:
                 return Option[str].none
 
-
 ## The struct type named by a static-method receiver: a bare local struct name
 ## (`Counter`) or an imported `alias.Struct`.  None for values, enum/variant type
 ## names (handled as static members), or unknown names.
-public function static_struct_receiver_type(
-    ctx: ref[analyzer.Context],
-    scope: ref[sscope.Scope],
-    receiver: ptr[ast.Expr]
-) -> Option[types.Type]:
+public function static_struct_receiver_type(ctx: ref[analyzer.Context], scope: ref[sscope.Scope], receiver: ptr[ast.Expr]) -> Option[types.Type]:
     unsafe:
         match read(receiver):
             ast.Expr.expr_identifier as id:
                 if analyzer.scope_get(scope, id.name) != null:
                     return Option[types.Type].none
                 if ctx.structs.contains(id.name):
-                    return Option[types.Type].some(value = types.named_type(
-                        name = id.name,
-                        module_name = "",
-                        linkage_name = Option[str].none
-                    ))
+                    return Option[types.Type].some(value = types.named_type(name = id.name, module_name = "", linkage_name = Option[str].none))
                 return Option[types.Type].none
             ast.Expr.expr_member_access as inner:
                 match read(inner.receiver):
@@ -710,17 +535,12 @@ public function static_struct_receiver_type(
                         let binding_ptr = analyzer.find_binding(ctx, read(module_name_ptr)) else:
                             return Option[types.Type].none
                         if read(binding_ptr).structs.contains(inner.member_name):
-                            return Option[types.Type].some(value = types.imported_type(
-                                module_name = read(module_name_ptr),
-                                name = inner.member_name,
-                                args = span[types.Type]()
-                            ))
+                            return Option[types.Type].some(value = types.imported_type(module_name = read(module_name_ptr), name = inner.member_name, args = span[types.Type]()))
                         return Option[types.Type].none
                     _:
                         return Option[types.Type].none
             _:
                 return Option[types.Type].none
-
 
 ## A receiver identifier that names a builtin type (`mat4.identity()`), not
 ## shadowed by a local and not one of the module's own structs or static-member
@@ -739,20 +559,14 @@ public function static_builtin_type_name(ctx: ref[analyzer.Context], scope: ref[
             _:
                 return Option[str].none
 
-
 ## The inferred receiver type of the member access whose member name starts at
 ## `line`:`column` (1-based), when the receiver is not a plain name/field chain.
 ## None for the chains `receiver_path_type` already resolves.
-public function member_receiver_type_at(
-    analysis: ref[analyzer.Analysis],
-    line: ptr_uint,
-    column: ptr_uint
-) -> Option[types.Type]:
+public function member_receiver_type_at(analysis: ref[analyzer.Analysis], line: ptr_uint, column: ptr_uint) -> Option[types.Type]:
     let ty_ptr = unsafe: read(analysis).member_receiver_types.get(analyzer.binding_key(line, column))
     if ty_ptr == null:
         return Option[types.Type].none
     return Option[types.Type].some(value = unsafe: read(ty_ptr))
-
 
 ## True when `ep` is `alias.member` and `member` is an exported constant of the
 ## imported module.  The self records imported constants under a qualified name
@@ -783,15 +597,7 @@ public function is_imported_constant_member(ctx: ref[analyzer.Context], ep: ptr[
 ## Dispatch a member access: a bare type-name receiver of an enum/flags/variant
 ## is a static member access (validate against members/arms/methods); anything
 ## else is an instance access (struct field/method or permissive).
-public function resolve_member_access(
-    ctx: ref[analyzer.Context],
-    scope: ref[sscope.Scope],
-    receiver: ptr[ast.Expr],
-    member: str,
-    is_method_call: bool,
-    line: ptr_uint,
-    column: ptr_uint
-) -> types.Type:
+public function resolve_member_access(ctx: ref[analyzer.Context], scope: ref[sscope.Scope], receiver: ptr[ast.Expr], member: str, is_method_call: bool, line: ptr_uint, column: ptr_uint) -> types.Type:
     if member.len == 0:
         # An incomplete dot access (`read(p).`): the parser recovered with an
         # empty member name.  Record the receiver's type at the dot for the
@@ -837,11 +643,7 @@ public function resolve_member_access(
                     match static_type_receiver(ctx, scope, receiver):
                         Option.some as tn:
                             analyzer.check_static_member(ctx, tn.value, member, false, line, column)
-                            return types.named_type(
-                                name = tn.value,
-                                module_name = ctx.module_name,
-                                linkage_name = Option[str].none
-                            )
+                            return types.named_type(name = tn.value, module_name = ctx.module_name, linkage_name = Option[str].none)
                         Option.none:
                             match analyzer.try_imported_type(ctx, scope, receiver, member):
                                 Option.some as imported_type:
@@ -855,11 +657,7 @@ public function resolve_member_access(
                                     match struct_static_method_receiver(ctx, scope, receiver):
                                         Option.some as sn:
                                             analyzer.check_static_member(ctx, sn.value, member, false, line, column)
-                                            return types.named_type(
-                                                name = sn.value,
-                                                module_name = ctx.module_name,
-                                                linkage_name = Option[str].none
-                                            )
+                                            return types.named_type(name = sn.value, module_name = ctx.module_name, linkage_name = Option[str].none)
                                         Option.none:
                                             pass
                                     let raw_recv = analyzer.infer_expr(ctx, scope, receiver)
@@ -874,11 +672,7 @@ public function resolve_member_access(
                                     # it — the host requires unsafe
                                     # (`raw pointer dereference requires unsafe`).
                                     # `own`/`ref` receivers auto-deref without.
-                                    if (
-                                        types.is_raw_pointer(raw_recv)
-                                        and not is_method_call
-                                        and not analyzer.in_generic_body(ctx)
-                                    ):
+                                    if types.is_raw_pointer(raw_recv) and not is_method_call and not analyzer.in_generic_body(ctx):
                                         if ctx.unsafe_depth == 0:
                                             analyzer.report(ctx, line, column, "raw pointer dereference requires unsafe")
                                         else:

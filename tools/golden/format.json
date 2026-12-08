@@ -1538,12 +1538,12 @@
           "sha256": "af6c7d459e41410d97c8d8f8d94cc8211ce0c6d7ca36ff2c7038bd5d1661e503"
         },
         "projects/bounce/src/main.mt": {
-          "digest": "4ee6dc42cd593582e448894278cf576448b6a2071545e1350ce7c32a8d25179e",
-          "sha256": "4ee6dc42cd593582e448894278cf576448b6a2071545e1350ce7c32a8d25179e"
+          "digest": "48a824de751ee622d4c99b3d634d0b45b93d501a7a4294b276a4c6f4a7daf8e1",
+          "sha256": "48a824de751ee622d4c99b3d634d0b45b93d501a7a4294b276a4c6f4a7daf8e1"
         },
         "projects/collect/src/main.mt": {
-          "digest": "39bcd4f893e46dba251a4e3bf0663c806b841ab61e29ffd3e749b2aa1b0b59df",
-          "sha256": "39bcd4f893e46dba251a4e3bf0663c806b841ab61e29ffd3e749b2aa1b0b59df"
+          "digest": "3ac46c0698cf0e10244ef1da78bb0222bdf3373dab0456b47318c6593678c2bb",
+          "sha256": "3ac46c0698cf0e10244ef1da78bb0222bdf3373dab0456b47318c6593678c2bb"
         },
         "projects/mtc/src/mtc/bindgen.mt": {
           "digest": "a356325732c833efa8f56f875c2a93f57d433d2a1d2212c1de4e658e5e1c559b",
@@ -2070,8 +2070,8 @@
           "sha256": "512fbefef04b704d9d3c0034f9449a6a383c60d153b40b66c6175929f2ca9c89"
         },
         "projects/mtc/src/mtc/lsp/semantic_tokens.mt": {
-          "digest": "69b3408fcd7c7e144179861f2baf368353186d580e38e610044da5dbcf5f4c39",
-          "sha256": "934bc5b702432bbeae3b311bfee03d6b800ffcc887e72ee2990fe3a13616d207"
+          "digest": "4ffb2f9315b705a0ba855ff89ce01e1b72b3bef9e10e7de2e4e4c60241430107",
+          "sha256": "d4c5d62dcddadcccd7b160a7cd901df157fabe7b578c5b846cd356b3149035ee"
         },
         "projects/mtc/src/mtc/lsp/server.mt": {
           "digest": "466f0250ff2a22d557b3669cd6375222f96282524d0229563423fefce06d8d16",
@@ -2258,8 +2258,8 @@
           "sha256": "951eecb42d59a17a0be7296a80b4b40263885ddfe178e2e35db49fda2bbec1d3"
         },
         "projects/mtc/src/mtc/semantic/analyzer.mt": {
-          "digest": "649cb16088e491c48fa150460b26ca96d52913b2909f20c3025da0c822d3673a",
-          "sha256": "359e1417de5052f8752f20ad0769c18e0c06299bbc8630e5786c4c583bcf1bb2"
+          "digest": "9367f3e57fa299d430e85806aa18dfe785cb9ec835ec10ced9c2100639bc52e9",
+          "sha256": "84e97ed9db100a508c7c618eb139919c76147c56400d3e5bd931cf810be3d807"
         },
         "projects/mtc/src/mtc/semantic/call_arguments.mt": {
           "digest": "c1c2df2a9416e7d23d02ed1d7bf1e39caa389c81f3701aeacade77bfd53df4e1",
@@ -2290,8 +2290,8 @@
           "sha256": "746cde5e33fc5a929f8bbf86c25193a2e0853fe620e3b237e81aae3f5a0e6b2f"
         },
         "projects/mtc/src/mtc/semantic/member_calls.mt": {
-          "digest": "492aea52bd9f04857c9341389ba62a1edb15288a00aeb7dc40414837c02fbf11",
-          "sha256": "492aea52bd9f04857c9341389ba62a1edb15288a00aeb7dc40414837c02fbf11"
+          "digest": "0a95bda10526776e7d284cefbfcddbf7abfa5bd799f767bde2ca4edb236a995f",
+          "sha256": "0a95bda10526776e7d284cefbfcddbf7abfa5bd799f767bde2ca4edb236a995f"
         },
         "projects/mtc/src/mtc/semantic/preassign.mt": {
           "digest": "75b94e37f977379f8d7499cc1432cc3e25338ede82a525a544795966df04252d",
@@ -2442,8 +2442,8 @@
           "sha256": "5dc2cd444965904c309efd6814196d52ad329925b349c77851905f438048a5d9"
         },
         "projects/showcase/src/main.mt": {
-          "digest": "4d9fb9b41862c5c7f7bfdbec9128d36c4abb539620520d6a3c8c03cab7e169a3",
-          "sha256": "4d9fb9b41862c5c7f7bfdbec9128d36c4abb539620520d6a3c8c03cab7e169a3"
+          "digest": "454aa8d2d97c51748c6956aa2f6396480ea6ae4a1c4ced23d3972daed2a72de5",
+          "sha256": "454aa8d2d97c51748c6956aa2f6396480ea6ae4a1c4ced23d3972daed2a72de5"
         },
         "projects/stress/src/engine/async_tasks.mt": {
           "digest": "65736571a6bca163e43b0ce86f399124662666ffca8302e8389f3d74b86ceb90",
@@ -5300,12 +5300,12 @@
           "sha256": "bf468c9f801d41d62879706aee819d20d6509f8271539e3bf88fb20608bb5034"
         },
         "projects/bounce/src/main.mt": {
-          "digest": "4ee6dc42cd593582e448894278cf576448b6a2071545e1350ce7c32a8d25179e",
-          "sha256": "d179fa05fde0319aba1ea09342c27a8c82cd56f0051ed889d393b08759b904c6"
+          "digest": "48a824de751ee622d4c99b3d634d0b45b93d501a7a4294b276a4c6f4a7daf8e1",
+          "sha256": "12f46716a163c1dbcad38a53a3e34c2cc88988949ad7125e62191604ffd37020"
         },
         "projects/collect/src/main.mt": {
-          "digest": "39bcd4f893e46dba251a4e3bf0663c806b841ab61e29ffd3e749b2aa1b0b59df",
-          "sha256": "f1bfc39a047b444282478d30ebe82c63716e95fc7b98044c9caa825f30ffb908"
+          "digest": "3ac46c0698cf0e10244ef1da78bb0222bdf3373dab0456b47318c6593678c2bb",
+          "sha256": "f341193d42eca998d4c847dfd1fe0921a86d51b585a919bec8bf9911233580b5"
         },
         "projects/mtc/src/mtc/bindgen.mt": {
           "digest": "a356325732c833efa8f56f875c2a93f57d433d2a1d2212c1de4e658e5e1c559b",
@@ -5832,8 +5832,8 @@
           "sha256": "512fbefef04b704d9d3c0034f9449a6a383c60d153b40b66c6175929f2ca9c89"
         },
         "projects/mtc/src/mtc/lsp/semantic_tokens.mt": {
-          "digest": "69b3408fcd7c7e144179861f2baf368353186d580e38e610044da5dbcf5f4c39",
-          "sha256": "69b3408fcd7c7e144179861f2baf368353186d580e38e610044da5dbcf5f4c39"
+          "digest": "4ffb2f9315b705a0ba855ff89ce01e1b72b3bef9e10e7de2e4e4c60241430107",
+          "sha256": "4ffb2f9315b705a0ba855ff89ce01e1b72b3bef9e10e7de2e4e4c60241430107"
         },
         "projects/mtc/src/mtc/lsp/server.mt": {
           "digest": "466f0250ff2a22d557b3669cd6375222f96282524d0229563423fefce06d8d16",
@@ -6020,8 +6020,8 @@
           "sha256": "951eecb42d59a17a0be7296a80b4b40263885ddfe178e2e35db49fda2bbec1d3"
         },
         "projects/mtc/src/mtc/semantic/analyzer.mt": {
-          "digest": "649cb16088e491c48fa150460b26ca96d52913b2909f20c3025da0c822d3673a",
-          "sha256": "b5836c9e3f5bc77b1536b449ae11ad0465a830788ea7146027f7ee921a4fb222"
+          "digest": "9367f3e57fa299d430e85806aa18dfe785cb9ec835ec10ced9c2100639bc52e9",
+          "sha256": "6e0d23331fbaba4a479cde03f8ab616dfd772d13b4475676be97b56d9e97e768"
         },
         "projects/mtc/src/mtc/semantic/call_arguments.mt": {
           "digest": "c1c2df2a9416e7d23d02ed1d7bf1e39caa389c81f3701aeacade77bfd53df4e1",
@@ -6052,8 +6052,8 @@
           "sha256": "b9ce00be6fbd8f2952fc4e45612cd0ac40027ac77b91fb58c85e37a2b42a9f0d"
         },
         "projects/mtc/src/mtc/semantic/member_calls.mt": {
-          "digest": "492aea52bd9f04857c9341389ba62a1edb15288a00aeb7dc40414837c02fbf11",
-          "sha256": "47b44f37db64234af3b8240e54247ad67d6493016ec1887390f7105e316f4b2c"
+          "digest": "0a95bda10526776e7d284cefbfcddbf7abfa5bd799f767bde2ca4edb236a995f",
+          "sha256": "ba58895a2167c091c2d5f72219d3d08b083b5ce2d496ae4299584d0604f21852"
         },
         "projects/mtc/src/mtc/semantic/preassign.mt": {
           "digest": "75b94e37f977379f8d7499cc1432cc3e25338ede82a525a544795966df04252d",
@@ -6204,8 +6204,8 @@
           "sha256": "5dc2cd444965904c309efd6814196d52ad329925b349c77851905f438048a5d9"
         },
         "projects/showcase/src/main.mt": {
-          "digest": "4d9fb9b41862c5c7f7bfdbec9128d36c4abb539620520d6a3c8c03cab7e169a3",
-          "sha256": "24d889252454eb6d597dd71b01aff47e9898edd609c83e7d77f3a713afb53330"
+          "digest": "454aa8d2d97c51748c6956aa2f6396480ea6ae4a1c4ced23d3972daed2a72de5",
+          "sha256": "452052ee59f974c97fafcd54c481b0a3f08213c7df83da821be823e33116d66c"
         },
         "projects/stress/src/engine/async_tasks.mt": {
           "digest": "65736571a6bca163e43b0ce86f399124662666ffca8302e8389f3d74b86ceb90",
@@ -9062,12 +9062,12 @@
           "sha256": "12e1d89bcdd82f3f6ac547c032e157b7137a58aa0526ced1f270b2c7e5a7fe29"
         },
         "projects/bounce/src/main.mt": {
-          "digest": "4ee6dc42cd593582e448894278cf576448b6a2071545e1350ce7c32a8d25179e",
-          "sha256": "7fcc232387641fd40fac03a2539424a7c0c5bb8e024f48ec2c696d40167d937f"
+          "digest": "48a824de751ee622d4c99b3d634d0b45b93d501a7a4294b276a4c6f4a7daf8e1",
+          "sha256": "620f67d958dd08c4cd973b584ad2d93188699a8ee0bea7026ff85ca21f7c1c89"
         },
         "projects/collect/src/main.mt": {
-          "digest": "39bcd4f893e46dba251a4e3bf0663c806b841ab61e29ffd3e749b2aa1b0b59df",
-          "sha256": "39bcd4f893e46dba251a4e3bf0663c806b841ab61e29ffd3e749b2aa1b0b59df"
+          "digest": "3ac46c0698cf0e10244ef1da78bb0222bdf3373dab0456b47318c6593678c2bb",
+          "sha256": "3ac46c0698cf0e10244ef1da78bb0222bdf3373dab0456b47318c6593678c2bb"
         },
         "projects/mtc/src/mtc/bindgen.mt": {
           "digest": "a356325732c833efa8f56f875c2a93f57d433d2a1d2212c1de4e658e5e1c559b",
@@ -9594,8 +9594,8 @@
           "sha256": "4212b5a4940335e31d29f15f2234737731b868500e07a4e7177240d882cfd453"
         },
         "projects/mtc/src/mtc/lsp/semantic_tokens.mt": {
-          "digest": "69b3408fcd7c7e144179861f2baf368353186d580e38e610044da5dbcf5f4c39",
-          "sha256": "ec6ffad08de08d66ef5ea61cbc346b80ca133442ad373bfddd836598b7a7e6b7"
+          "digest": "4ffb2f9315b705a0ba855ff89ce01e1b72b3bef9e10e7de2e4e4c60241430107",
+          "sha256": "865efd7204dabf01ecc98e5e5f4c50307ca82826a754a756dc1134ebe975187a"
         },
         "projects/mtc/src/mtc/lsp/server.mt": {
           "digest": "466f0250ff2a22d557b3669cd6375222f96282524d0229563423fefce06d8d16",
@@ -9782,8 +9782,8 @@
           "sha256": "7f0ac5665f6f4e367501bfd1106f74b4a606109c239476f450a28c2e7f432e40"
         },
         "projects/mtc/src/mtc/semantic/analyzer.mt": {
-          "digest": "649cb16088e491c48fa150460b26ca96d52913b2909f20c3025da0c822d3673a",
-          "sha256": "c6d5b704390074df364ab2add8159c71b2cea0aeb51d09c483e93da85dac5418"
+          "digest": "9367f3e57fa299d430e85806aa18dfe785cb9ec835ec10ced9c2100639bc52e9",
+          "sha256": "a4ad4cbd1138b8a7aa5f64886b641913152503dd83e48764553ff0f73964375a"
         },
         "projects/mtc/src/mtc/semantic/call_arguments.mt": {
           "digest": "c1c2df2a9416e7d23d02ed1d7bf1e39caa389c81f3701aeacade77bfd53df4e1",
@@ -9814,8 +9814,8 @@
           "sha256": "918532fd023c038b778230c6810988e134f68575afa9149ee1b955f544fb546f"
         },
         "projects/mtc/src/mtc/semantic/member_calls.mt": {
-          "digest": "492aea52bd9f04857c9341389ba62a1edb15288a00aeb7dc40414837c02fbf11",
-          "sha256": "696a83e045c9795093b9932985239edc46597ff56e23d7d013634fa786c51938"
+          "digest": "0a95bda10526776e7d284cefbfcddbf7abfa5bd799f767bde2ca4edb236a995f",
+          "sha256": "62390bcc0d7409419c4329347b0e81d33aab3b91994c93d6e7e4a46c16b5b6f7"
         },
         "projects/mtc/src/mtc/semantic/preassign.mt": {
           "digest": "75b94e37f977379f8d7499cc1432cc3e25338ede82a525a544795966df04252d",
@@ -9966,7 +9966,7 @@
           "sha256": "7479b0b13322eda6ad417ee39664164cd53de120b6047d8ba93c4acdb98aa667"
         },
         "projects/showcase/src/main.mt": {
-          "digest": "4d9fb9b41862c5c7f7bfdbec9128d36c4abb539620520d6a3c8c03cab7e169a3",
+          "digest": "454aa8d2d97c51748c6956aa2f6396480ea6ae4a1c4ced23d3972daed2a72de5",
           "sha256": "454aa8d2d97c51748c6956aa2f6396480ea6ae4a1c4ced23d3972daed2a72de5"
         },
         "projects/stress/src/engine/async_tasks.mt": {
