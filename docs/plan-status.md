@@ -29,9 +29,9 @@ work is archived on `archive/post-0.18`.
   mobile/console export.  Acceptance is ADR-002: a module is done only with a game
   caller, a gate that fails when sabotaged, and a unit test on the arithmetic.
 
-  First execution pass landed nine waves.  Every module below is built and
-  gated; two are unit-tested but not yet adopted by a game, and the table says so
-  rather than implying a caller:
+  First execution pass landed nine waves, and Phase A1 adds a tenth.  Every
+  module below is built and gated; two are unit-tested but not yet adopted by a
+  game, and the table says so rather than implying a caller:
 
   | Module | Closes | Caller |
   | --- | --- | --- |
@@ -44,6 +44,7 @@ work is archived on `archive/post-0.18`.
   | `std/world/level` slots + migration | a version header with no upgrade path | showcase |
   | `std/render/text` (wrap/measure/outline/markup) | no measured block, no inline colour | — (adoption pending) |
   | `std/timer` | hand-rolled countdowns dropped their remainder | arena |
+  | `std/physics2d` (Phase A1) | the Box2D engine was bound but no game stepped it | showcase (crates + jointed plank) |
 
   **Four defects the pass found, all "`check` accepted what the C rejected or
   what was silently inert":** an imported Milk Tea function used as a value
@@ -59,14 +60,30 @@ work is archived on `archive/post-0.18`.
   `move_circle` under-resolved a centre inside the box; `motion/path`'s follower
   reflected a long step once and missed exact arrival.
 
-  Verification: `test/mt` **157/0**, bootstrap fixed point holds, refactor guard
-  ok, showcase 120/1800/3600 green, the three game smokes green.  Each wave was
-  committed at its own green checkpoint with its doc update.
+  **Phase A1 landed — `std/physics2d`.**  The integration, not a third engine:
+  a body table with `add_box` (static/dynamic/kinematic) and `add_revolute`, a
+  single `step(dt)` that advances the world *and* writes every pose back, and
+  `body_at` returning a copy.  It imports `box2d`, `vec` and `math` only —
+  deliberately not `box2d/interop`, which would pull raylib into the simulation
+  layer (ADR-011).  Caller: `showcase` gained a static shelf, five loose crates
+  that fall and settle into a pile, and a plank hinged to a static anchor.
+  `std/render/draw_list` gained `push_rect_rotated` because a crate tumbles.
 
-  **Next:** Phase A1 — `std/physics2d`, the Box2D step+sync integration.  The
-  engine is vendored and unused; it is the largest missing integration in the
-  tree.  `TweenSeq` is pruned from the record (parity ADR §6, non-goals):
-  chaining needs a heterogeneous tween list the language does not allow.
+  Two new acceptance codes in the showcase's 1800-frame tier: **7** if no crate
+  left its spawn pose, **8** if the plank never rotated.  Both were proved by
+  sabotage — disabling the pose write-back makes the tier exit 7 — which is the
+  ADR-002 requirement.  New unit test `test/mt/physics2d_test.mt` pins a fall, a
+  static body's rest, a stack settling, a hinged pair staying connected, and
+  determinism.
+
+  Verification: `test/mt` **158/0**, bootstrap fixed point holds, refactor guard
+  ok, showcase 120/1800/3600 green, the six game smokes green, CLI golden
+  re-recorded (only the two `std-list` rows moved, for the new module).
+
+  **Next:** Phase A2 — `std/motion/controller` over `collide`: slopes, one-way
+  platforms and coyote time, with the showcase player as the caller.
+  `TweenSeq` is pruned from the record (parity ADR §6, non-goals): chaining needs
+  a heterogeneous tween list the language does not allow.
 
 - **Release 0.26.4 (session 274)**: a patch release for two user-visible
   defects.  `str` now rejects unknown members (`s.as_cstr()` used to pass

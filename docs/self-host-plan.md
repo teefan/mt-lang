@@ -30,10 +30,12 @@ Nine waves landed, each with a caller and a sabotage-checked gate:
 `std/render/viewport`, `std/render/nine_slice` + `DrawItem` half-extents
 (showcase), `std/render/menu` (showcase; first raygui caller), `std/motion/path`
 (showcase patrol), `std/world/level` slots and migration (showcase save tier),
-`std/render/text` wrappers, and `std/timer` adoption (arena).  Two modules —
-`viewport` and the text wrappers — are built and unit-tested but not yet adopted
-by a game; that adoption is scheduled, and the parity scorecard marks them
-accordingly rather than claiming them done.
+`std/render/text` wrappers, and `std/timer` adoption (arena).  **Phase A1 adds a
+tenth: `std/physics2d`** — the Box2D step+sync integration, with `showcase`
+stepping a crate pile and a revolute-hinged plank.  Two modules — `viewport` and
+the text wrappers — are built and unit-tested but not yet adopted by a game; that
+adoption is scheduled, and the parity scorecard marks them accordingly rather
+than claiming them done.
 
 **Compiler defects fixed** (all one class — `check` accepted what the C rejected,
 or accepted a value that was silently inert):
@@ -54,21 +56,24 @@ Three further defects were found by the new modules' own tests before shipping:
 a centre inside the box, and the path follower mishandled multi-lap steps and
 exact arrival.
 
-**Verification.**  `test/mt` **157 / 0**, bootstrap fixed point holds
-(`stage2.c == stage3.c`), refactor guard ok, the four game smokes green
-(showcase 120/1800/3600, bounce 120/1800, arena 120/1800, collect 120/1800).
+**Verification.**  `test/mt` **158 / 0**, bootstrap fixed point holds
+(`stage2.c == stage3.c`), refactor guard ok, the game smokes green (showcase
+120/1800/3600, bounce 120/1800, arena 120/1800, collect 120/1800, box2d).
 
-**Next.**  Phase A1 of the parity roadmap: `std/physics2d`, the Box2D 3.2
-step+sync integration.  The engine is vendored and currently has no caller,
-which makes it the largest missing integration in the tree.
+**Next.**  Phase A2 of the parity roadmap: `std/motion/controller` over
+`collide` — slopes, one-way platforms and coyote time, with the showcase player
+as the caller and "remove the slope probe: the player sticks on a ramp" as the
+sabotage check.  Phase A1, the `std/physics2d` Box2D step+sync integration,
+landed: the engine is step-driven by a shipped game rather than merely bound.
 
 ## Handoff (current, 0.28.0)
 
 No open compiler defect.  The active line is the 2D game API parity program
-(`docs/game-api-parity.md`); its next scheduled item is Phase A1, the
-`std/physics2d` Box2D step+sync integration.  Verified surface: `test/mt`
-**157 / 0**, bootstrap fixed point holds, refactor guard ok, and the four game
-smokes green (`tools/gates.sh --areas example,tests --run` confirms the tree).
+(`docs/game-api-parity.md`): Phase A1 landed (`std/physics2d`, the Box2D
+step+sync integration, stepped by `showcase`), and its next scheduled item is
+Phase A2, `std/motion/controller` over `collide`.  Verified surface: `test/mt`
+**158 / 0**, bootstrap fixed point holds, refactor guard ok, and the game smokes
+green (`tools/gates.sh --areas std,examples --run` confirms the tree).
 No release is cut from this line yet; 0.27.0 remains the newest tag.
 
 ## 0.27.0 (released)

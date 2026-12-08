@@ -43,7 +43,7 @@ rule is ADR-002 and it is enforced by review, not by tooling.
 
 ## 2. Scorecard (measured against the tree)
 
-Counts are from `test/mt` 157 files / 0 failed and the four game projects.
+Counts are from `test/mt` 158 files / 0 failed and the four game projects.
 
 | Category | Godot / Unity / GameMaker analogue | State | Where |
 | --- | --- | --- | --- |
@@ -58,7 +58,7 @@ Counts are from `test/mt` 157 files / 0 failed and the four game projects.
 | Nine-slice / tiling | NinePatchRect; 9-slice | **Partial** — module + tests, **no game caller yet** | `render/nine_slice` |
 | Particles | GPUParticles2D; GM particle editor | **Strong** — runtime only | `render/particles` |
 | Kinematic collision | `move_and_collide`, `place_meeting` | **Complete** | `collide` |
-| Rigid-body physics | Godot Physics2D; Unity 2D; GM Box2D | **Partial** — engine bound, **no integration layer** | `box2d` |
+| Rigid-body physics | Godot Physics2D; Unity 2D; GM Box2D | **Strong** — body table + joints; no compound bodies | `physics2d`, `box2d`, `box2d/world` |
 | Paths / followers | `path_start`; Path2D | **Complete** | `motion/path` |
 | Timers / alarms | `alarm[]`, `Timer` node | **Complete** | `timer` |
 | Input map + edges + axes | InputMap, `Input.GetAxis` | **Strong** — no rebinding persistence, no touch | `input`, `app.latch_input` |
@@ -87,10 +87,11 @@ this record too, and marking them Complete because the module exists is the exac
 failure the rule exists to prevent.  Adoption is in the roadmap (§4, Phase A3/B1
 and the Phase E proof); until then they are a liability, not an asset.
 
-**Reading of the table:** the runtime surface is broad and mostly *strong*; the
-missing pieces cluster in three places — **physics integration**, **content data**
-(prefabs, autotiling, import), and **presentation extras** (surfaces, lighting,
-localization). That clustering is what the roadmap attacks, in that order.
+**Reading of the table:** the runtime surface is broad and mostly *strong*.  The
+physics integration gap closed in Phase A1; the remaining pieces cluster in two
+places — **content data** (prefabs, autotiling, import) and **presentation
+extras** (surfaces, lighting, localization).  That clustering is what the
+roadmap attacks next.
 
 ---
 
@@ -147,14 +148,24 @@ half-used systems.
 - **Kinematic** (`collide`): characters, bullets, platforms, anything whose
   motion the game computes. No mass, no restitution, no solver.
 - **Dynamic** (`box2d`): stacking, jointed bodies, ragdolls, anything that needs
-  forces. The game owns the body table; the missing piece is the step+sync layer
-  (Phase A1).
+  forces.
 
 Never mix the two on one body.
 
 **Consequences.** Phase A1 adds `std/physics2d` as the *integration*, not a third
 engine: a body table keyed by entity index, one `step(dt)`, and transform
 write-back. Gate: a stack settles and a jointed pair stays connected.
+
+**Landed (Phase A1).** `std/physics2d` is that integration: `Physics.create`,
+`add_box` (static/dynamic/kinematic), `add_revolute` for a hinge given a world
+pivot, `step(dt)` which advances the world *and* refreshes every body's pose in
+one operation, and `body_at` returning a copy. It imports only `box2d`, `vec`
+and `math` — deliberately not `box2d/interop`, whose `rl.Vector2` conversions
+would drag raylib into the simulation layer. The caller is `showcase`: a static
+shelf, five loose crates that fall and settle into a pile, and a plank hinged to
+a static anchor. The gate assertions are that a crate's pose left its spawn
+value and that the plank's angle changed; disabling the pose write-back makes
+the 1800-frame tier exit **7**.
 
 ### ADR-005 — Virtual resolution owns the coordinate transform
 
@@ -250,7 +261,7 @@ the gate's sabotage check.
 
 | # | Gap | Module | Caller | Sabotage check |
 | --- | --- | --- | --- | --- |
-| A1 | Box2D is bound but no game steps it | `std/physics2d` — body table, `step(dt)`, transform write-back | `showcase` crates + a jointed platform | stop stepping: bodies freeze; the gate asserts moved positions |
+| A1 | **DONE** — Box2D is bound and `std/physics2d` steps it | `std/physics2d` — body table, `step(dt)`, transform write-back | `showcase` crates + a jointed platform | proved: disabling the pose write-back makes the 1800-frame tier exit 7 |
 | A2 | No slopes, no one-way platforms, no coyote time | `std/motion/controller` over `collide` | `showcase` player | remove the slope probe: the player sticks on a ramp |
 | A3 | No general render target (minimap, post-FX) | `std/render/surface` | `showcase` minimap or full-screen fade pass | skip the blit: the surface is never presented |
 | A4 | No per-voice pitch/pan; retro SFX sound flat | extend `raylib/audio.SoundBank.play` with pitch/pan | `showcase` coin cue randomised | force pitch to 1.0: the variation assertion fails |

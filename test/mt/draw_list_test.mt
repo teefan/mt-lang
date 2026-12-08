@@ -115,6 +115,25 @@ function test_clear_resets_the_cursor() -> void:
     expect(list.next(), "cursor restarts after clear")
 
 @[test]
+function test_rotated_rect_pivots_about_its_centre() -> void:
+    ## `push_rect_rotated` is what a tumbling physics crate draws through, and
+    ## `submit` hands raylib an `origin` measured from the rect's top-left.  A
+    ## pivot left at zero would swing the box about its corner instead of
+    ## spinning it in place, so the origin is the property worth pinning.
+    var list = make()
+    defer:
+        list.release()
+    list.push_rect_rotated(list.key(1, 50.0), 100.0, 50.0, 16.0, 6.0, 0.5, RED)
+    let item = list.get(0) else:
+        expect(false, "the item was pushed")
+        return
+    expect_eq(item.half_w, 16.0, "non-square width is kept")
+    expect_eq(item.half_h, 6.0, "non-square height is kept")
+    expect_eq(item.origin.x, 16.0, "pivot x is the centre, not the corner")
+    expect_eq(item.origin.y, 6.0, "pivot y is the centre, not the corner")
+    expect_eq(item.rotation, 0.5, "the angle reaches the item")
+
+@[test]
 function test_ordering_survives_many_items() -> void:
     # Pseudo-random pushes (a fixed LCG, so the test is deterministic).
     var list = dl.DrawList.create(256)

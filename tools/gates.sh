@@ -163,7 +163,7 @@ gate_label() {
         dev_build)      echo "dev build + IR verify to tmp/mtc-dev from the seed (~1 min)" ;;
         dev_tests)      echo "self-host suite, one process per file (~1 min)" ;;
         bootstrap)      echo "bootstrap --fast: fixed point only (~3 min)" ;;
-        test_mt)        echo "test/mt under stage2 (126 files / 0 failed)" ;;
+        test_mt)        echo "test/mt under stage2 (158 files / 0 failed)" ;;
         golden_cli)     echo "recorded CLI oracle (231 cases)" ;;
         golden_diag)    echo "recorded diagnostics oracle (std+examples)" ;;
         golden_lint)    echo "recorded lint oracle (corpus)" ;;
@@ -547,7 +547,7 @@ gates_showcase_smoke() {
     out="$(cd "$ROOT/projects/showcase" && MT_SMOKE_FRAMES=1800 timeout 120 xvfb-run -a "$bin" 2>&1)"
     run_rc=$?
     if [ "$run_rc" -ne 0 ]; then
-        echo "showcase smoke: FAIL simulation (rc=$run_rc) -- no gem collected, camera did not follow, or the draw list lost its order"
+        echo "showcase smoke: FAIL simulation (rc=$run_rc) -- no gem collected, camera did not follow, the draw list lost its order, a physics body never fell (7), or the jointed plank never swung (8)"
         printf '%s\n' "$out" | tail -8
         return 1
     fi
@@ -558,7 +558,7 @@ gates_showcase_smoke() {
         printf '%s\n' "$out" | tail -8
         return 1
     fi
-    echo "showcase smoke: ok (120 + 1800 + 3600 frames, screens + camera + particles + atlas + input + save)"
+    echo "showcase smoke: ok (120 + 1800 + 3600 frames, screens + camera + particles + atlas + input + save + physics+bodies+joint)"
 }
 
 # Packed fonts and shaders need a real GPU context.  Build the smoke, run it

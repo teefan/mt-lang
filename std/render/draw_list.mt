@@ -128,6 +128,16 @@ extending DrawList:
         ## that is not square: a platform, a health bar, a wall.
         this.items.push(DrawItem(sort_key = sort_key, x = x, y = y, half_w = half_w, half_h = half_h, tint = tint, texture = zero[rl.Texture], src = rl.Rectangle(x = 0.0, y = 0.0, width = 0.0, height = 0.0), rotation = 0.0, origin = rl.Vector2(x = 0.0, y = 0.0)))
 
+    public editable function push_rect_rotated(sort_key: long, x: float, y: float, half_w: float, half_h: float, rotation: float, tint: rl.Color) -> void:
+        ## `push_rect`, rotated about its own centre.
+        ##
+        ## A physics body reports an angle, so a tumbling crate or a swinging
+        ## plank would otherwise have to be drawn as an axis-aligned box or as a
+        ## texture it does not have.  The pivot is the centre, in destination
+        ## pixels, which is what `submit` needs to draw the rect about its middle
+        ## rather than about the top-left corner.
+        this.items.push(DrawItem(sort_key = sort_key, x = x, y = y, half_w = half_w, half_h = half_h, tint = tint, texture = zero[rl.Texture], src = rl.Rectangle(x = 0.0, y = 0.0, width = 0.0, height = 0.0), rotation = rotation, origin = rl.Vector2(x = half_w, y = half_h)))
+
     public editable function push_sprite(sort_key: long, x: float, y: float, size: float, tint: rl.Color, texture: rl.Texture) -> void:
         ## Push a whole texture, scaled to `size` (half-extent) and tinted.
         this.items.push(DrawItem(sort_key = sort_key, x = x, y = y, half_w = size, half_h = size, tint = tint, texture = texture, src = rl.Rectangle(x = 0.0, y = 0.0, width = 0.0, height = 0.0), rotation = 0.0, origin = rl.Vector2(x = 0.0, y = 0.0)))
@@ -233,8 +243,14 @@ public function submit(item: DrawItem) -> void:
         rl.draw_texture_pro(item.texture, src, dst, item.origin, item.rotation, item.tint)
     else:
         # Untextured: a filled rect.  `draw_rectangle_rec` takes the same dst, so a
-        # fractional coordinate is not truncated twice.
-        rl.draw_rectangle_rec(dst, item.tint)
+        # fractional coordinate is not truncated twice.  A rotated item needs
+        # `draw_rectangle_pro`, which is the only raylib call that turns a filled
+        # rect; its `origin` is measured from `rec`'s top-left, which is why
+        # `push_rect_rotated` stores the centre in destination pixels.
+        if item.rotation != 0.0:
+            rl.draw_rectangle_pro(dst, item.origin, item.rotation, item.tint)
+        else:
+            rl.draw_rectangle_rec(dst, item.tint)
 
 ## Ascending by packed key.  A single subtraction would overflow on the extreme
 ## keys, so compare explicitly.

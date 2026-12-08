@@ -30,6 +30,7 @@ import std.render.atlas as atlas_mod
 import std.render.camera as camera
 import std.motion.path as motion
 import std.render.menu as menu
+import std.physics2d as physics
 import std.string as string
 import std.render.draw_list as dl
 import std.render.particles as particles
@@ -63,8 +64,15 @@ const COIN_SOUND_PATH: str = "examples/raylib/resources/coin.wav"
 const TITLE_MUSIC_PATH: str = "examples/raylib/resources/country.mp3"
 const PLAY_MUSIC_PATH: str = "examples/raylib/resources/target.ogg"
 const ROUND_SECONDS: float = 45.0
+## Gravity in screen coordinates: +y is down, so the falling crates are pulled
+## the same way the camera sees them.
+const GRAVITY_Y: float = 1400.0
+## Half-extents of the crate stack and the shelf it lands on, in world pixels.
+const CRATE_HALF: float = 14.0
+const CRATE_COUNT: int = 5
 # Layers, highest last.
 const LAYER_FLOOR: int = 0
+const LAYER_CRATE: int = 1
 const LAYER_GEM: int = 2
 const LAYER_PLAYER: int = 3
 const LAYER_PARTICLE: int = 4
@@ -127,6 +135,16 @@ struct SaveData:
 struct Gem:
     collected: bool
 
+## A row backed by a Box2D body.  The row keeps the handle; the pose lives in
+## `std/physics2d`'s table and is copied into `Position` (and `angle` here) each
+## tick, so every existing query and the interpolation path keep working
+## unchanged.
+struct PhysicsBody:
+    handle: physics.BodyHandle
+    angle: float
+    spawn_x: float
+    spawn_y: float
+
 struct Player:
     facing_left: bool
     walk_time: float
@@ -150,6 +168,8 @@ struct Game:
     bodies: ct.ComponentTable[Body]
     gems: ct.ComponentTable[Gem]
     players: ct.ComponentTable[Player]
+    physics_bodies: ct.ComponentTable[PhysicsBody]
+    physics: physics.Physics
     state: GameState
     player: ent.Entity
     draw: dl.DrawList
@@ -182,7 +202,7 @@ struct Game:
 ## two gems in the same tick are heard as two.
 extending Game:
     public static function create(attract: bool) -> Game:
-        var g = Game(world = world.World.create(512), positions = ct.ComponentTable[Position].create(), previous = ct.ComponentTable[PreviousPosition].create(), velocities = ct.ComponentTable[Velocity].create(), actors = ct.ComponentTable[Actor].create(), bodies = ct.ComponentTable[Body].create(), gems = ct.ComponentTable[Gem].create(), players = ct.ComponentTable[Player].create(), state = GameState(score = 0, remaining = ROUND_SECONDS, won = false, over = false, paused = false), player = ent.Entity(index = 0u, generation = 0u), draw = dl.DrawList.create(1024), cam = camera.Camera2DEx.create(float<-WINDOW_WIDTH, float<-WINDOW_HEIGHT), pool = particles.Pool.create(256), atlas = atlas_mod.Atlas.create(), textures = zero[array[rl.Texture, 2]], tiles = tilemap.Layer.create(MAP_W, MAP_H), score_tween = tween.Tween.create(0.0, 0.0, 0.35, tween.Easing.ease_out_cubic), shake_done = false, frame = 0, demo = attract, sounds = rl_audio.SoundBank.create(), coin_sound = 0, save = zero[SaveData], tracks = music.create(), fades = 0, pause_menu = menu.create(3), patrol = motion.create(motion.PathKind.closed), follower = motion.Follower(path = zero[ptr[motion.Path]], t = 0.0, speed = 0.0, mode = motion.FollowMode.ping_pong, direction = 1.0, done = false), sentinel = ent.Entity(index = 0u, generation = 0u))
+        var g = Game(world = world.World.create(512), positions = ct.ComponentTable[Position].create(), previous = ct.ComponentTable[PreviousPosition].create(), velocities = ct.ComponentTable[Velocity].create(), actors = ct.ComponentTable[Actor].create(), bodies = ct.ComponentTable[Body].create(), gems = ct.ComponentTable[Gem].create(), players = ct.ComponentTable[Player].create(), physics_bodies = ct.ComponentTable[PhysicsBody].create(), physics = physics.Physics.create(vec2(x = 0.0, y = GRAVITY_Y)), state = GameState(score = 0, remaining = ROUND_SECONDS, won = false, over = false, paused = false), player = ent.Entity(index = 0u, generation = 0u), draw = dl.DrawList.create(1024), cam = camera.Camera2DEx.create(float<-WINDOW_WIDTH, float<-WINDOW_HEIGHT), pool = particles.Pool.create(256), atlas = atlas_mod.Atlas.create(), textures = zero[array[rl.Texture, 2]], tiles = tilemap.Layer.create(MAP_W, MAP_H), score_tween = tween.Tween.create(0.0, 0.0, 0.35, tween.Easing.ease_out_cubic), shake_done = false, frame = 0, demo = attract, sounds = rl_audio.SoundBank.create(), coin_sound = 0, save = zero[SaveData], tracks = music.create(), fades = 0, pause_menu = menu.create(3), patrol = motion.create(motion.PathKind.closed), follower = motion.Follower(path = zero[ptr[motion.Path]], t = 0.0, speed = 0.0, mode = motion.FollowMode.ping_pong, direction = 1.0, done = false), sentinel = ent.Entity(index = 0u, generation = 0u))
         g.cam.set_bounds(float<-MAP_W * float<-TILE, float<-MAP_H * float<-TILE)
         g.cam.deadzone = rl.Rectangle(x = 0.0, y = 0.0, width = 220.0, height = 160.0)
         g.cam.smoothing = 0.35
@@ -197,6 +217,8 @@ extending Game:
         this.bodies.release()
         this.gems.release()
         this.players.release()
+        this.physics_bodies.release()
+        this.physics.release()
         this.tiles.release()
         this.patrol.release()
         this.world.release()
@@ -243,6 +265,96 @@ extending Game:
         this.bodies.set(e.index, Body(anim = sprite.Animator.create(sprite.Clip.still(row)), atlas_row = row))
         return e
 
+    public editable function spawn_crate(x: float, y: float, half_w: float, half_h: float, kind: physics.BodyKind) -> ent.Entity:
+        ## A row driven by the solver rather than by the player.  It gets a
+        ## physics body and the same `Position`/`PreviousPosition` pair every
+        ## other drawn actor keeps, so interpolation and the draw list do not
+        ## need to know that a crate is different.
+        let e = this.world.spawn()
+        let handle = this.physics.add_box(x, y, half_w, half_h, kind)
+        this.positions.set(e.index, Position(x = x, y = y))
+        this.previous.set(e.index, PreviousPosition(x = x, y = y))
+        this.actors.set(e.index, Actor(half = half_w, layer = LAYER_CRATE))
+        this.physics_bodies.set(e.index, PhysicsBody(handle = handle, angle = 0.0, spawn_x = x, spawn_y = y))
+        return e
+
+    public editable function build_physics() -> void:
+        ## The crates and the jointed platform.  Fixed positions, so a headless
+        ## run and an interactive one see the same simulation.
+        ##
+        ## The shelf is static: the crates land on it and it takes no part in the
+        ## solver.  The plank hangs from a static anchor by a revolute joint, so
+        ## the pair exercises the joint layer the same way a swinging gate or a
+        ## drawbridge would.
+        let _ = this.spawn_crate(float<-TILE * 6.0, float<-TILE * 9.0, float<-TILE * 2.0, 6.0, physics.BodyKind.static)
+        var i = 0
+        while i < CRATE_COUNT:
+            # Dropped from just under the top of the map onto the shelf below:
+            # they land loose and settle into a pile without being placed as one,
+            # which is the property a hand-placed stack would not prove.
+            let column = i % 3
+            let row_index = i / 3
+            let slot_x = float<-TILE * 5.0 + float<-column * 32
+            let slot_y = float<-TILE * 2.0 + float<-row_index * 32
+            let _ = this.spawn_crate(slot_x, slot_y, CRATE_HALF, CRATE_HALF, physics.BodyKind.dynamic)
+            i += 1
+        # The jointed platform: anchor above the map, plank hanging to its right.
+        let anchor_x = float<-TILE * 12.0
+        let anchor_y = float<-TILE * 2.0
+        let anchor = this.spawn_crate(anchor_x, anchor_y, 5.0, 5.0, physics.BodyKind.static)
+        let plank = this.spawn_crate(anchor_x + 56.0, anchor_y, 56.0, 6.0, physics.BodyKind.dynamic)
+        let ah = this.physics_bodies.get(anchor.index) else:
+            return
+        let ph = this.physics_bodies.get(plank.index) else:
+            return
+        unsafe:
+            let _ = this.physics.add_revolute(read(ah).handle, read(ph).handle, anchor_x, anchor_y)
+
+    public editable function sync_physics() -> void:
+        ## Copy every body's solver pose into the rows the renderer reads.  This
+        ## is the write-back half of the integration; without it the table would
+        ## report spawn poses forever.
+        var q = ecs.Query2[PhysicsBody, Position].create(this.physics_bodies, this.positions)
+        while true:
+            let row = q.next() else:
+                break
+            unsafe:
+                let pose = this.physics.body_at(read(row.a).handle).pose
+                read(row.a).angle = pose.angle
+                read(row.b).x = pose.x
+                read(row.b).y = pose.y
+
+    public function physics_fell() -> bool:
+        ## True when at least one dynamic crate has fallen away from the pose the
+        ## game placed it at.  The headless gate asserts this rather than
+        ## assuming the step ran: a body table stuck at its spawn poses is the
+        ## exact symptom of a sabotaged `step`.
+        var q = ecs.Query2[PhysicsBody, Position].create(this.physics_bodies, this.positions)
+        while true:
+            let row = q.next() else:
+                break
+            unsafe:
+                let body = read(row.a)
+                let pos = read(row.b)
+                let dy = pos.y - body.spawn_y
+                if dy > 4.0 or dy < -4.0:
+                    return true
+        return false
+
+    public function plank_swung() -> bool:
+        ## True when the jointed plank has rotated about its hinge.  A joint the
+        ## layer failed to create leaves the plank hanging level, so this is the
+        ## assertion that makes "a jointed pair stays connected" observable.
+        var q = ecs.Query2[PhysicsBody, Position].create(this.physics_bodies, this.positions)
+        while true:
+            let row = q.next() else:
+                break
+            unsafe:
+                let angle = read(row.a).angle
+                if angle > 0.02 or angle < -0.02:
+                    return true
+        return false
+
     public editable function populate() -> void:
         this.player = this.spawn_actor(float<-TILE * 2.0 + PLAYER_SIZE, float<-TILE * 2.0 + PLAYER_SIZE, PLAYER_SIZE / 2.0, LAYER_PLAYER, "hero_idle_")
         this.players.set(this.player.index, Player(facing_left = false, walk_time = 0.0))
@@ -264,6 +376,7 @@ extending Game:
         this.patrol.finish()
         this.follower = motion.Follower.create(ref_of(this.patrol), 90.0, motion.FollowMode.ping_pong)
         this.sentinel = this.spawn_actor(float<-TILE * 3.0 + 16.0, float<-TILE * 3.0 + 16.0, 10.0, LAYER_GEM, "gem_")
+        this.build_physics()
 
     public editable function reset_round() -> void:
         ## Revive every gem for a new round.  The rows already exist, so this is a
@@ -584,6 +697,11 @@ function step_play(g: ref[Game], input: ref[inp.InputSnapshot], map: ref[inp.Inp
         unsafe:
             read(sp).x = sentinel_pos.x
             read(sp).y = sentinel_pos.y
+    # The rigid-body half of the session: advance the solver, then copy its
+    # poses into the rows.  After the `PreviousPosition` latch at the top of the
+    # function, so interpolation still has the tick's start state to blend from.
+    g.physics.step(step)
+    g.sync_physics()
     let _ = g.world.begin_frame()
 
 # ── draw ──
@@ -617,6 +735,20 @@ function draw_play(g: ref[Game], clock: ref[app.FrameClock]) -> void:
             let ix = prev.x + (cur.x - prev.x) * alpha
             let iy = prev.y + (cur.y - prev.y) * alpha
             push_atlas_item(g, "gem_", ix, iy, GEM_SIZE, LAYER_GEM, false)
+    # Crates and the jointed plank: filled rects rotated by the solver's angle.
+    # Drawn before the player so a crate never hides the actor the demo follows.
+    var bq = ecs.Query3[PhysicsBody, Position, PreviousPosition].create(g.physics_bodies, g.positions, g.previous)
+    while true:
+        let row = bq.next() else:
+            break
+        unsafe:
+            let cur = read(row.b)
+            let prev = read(row.c)
+            let ix = prev.x + (cur.x - prev.x) * alpha
+            let iy = prev.y + (cur.y - prev.y) * alpha
+            let body = read(row.a)
+            let angle = body.angle * physics.RADIANS_TO_DEGREES
+            g.draw.push_rect_rotated(g.draw.key(LAYER_CRATE, iy), ix, iy, CRATE_HALF, CRATE_HALF, angle, rl.Color(r = 184, g = 138, b = 88, a = 255))
     # The player.
     let pp = g.positions.get(g.player.index) else:
         return
@@ -1034,6 +1166,15 @@ function main() -> int:
                         return 1
                     if not sentinel_moved:
                         return 6
+                    # The rigid-body integration: a crate must have fallen away
+                    # from where the game placed it, and the jointed plank must
+                    # have rotated about its hinge.  Both are read from the
+                    # solver's own poses, so a `step` that never ran fails here
+                    # rather than passing on a world that merely exists.
+                    if not g.physics_fell():
+                        return 7
+                    if not g.plank_swung():
+                        return 8
                 # The 3600-frame tier proves the save layer end to end: write,
                 # read back, write again, and compare the bytes.  A version or
                 # checksum mismatch is a typed error, so a fail here is never a
