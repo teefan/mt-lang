@@ -551,7 +551,14 @@ gates_showcase_smoke() {
         printf '%s\n' "$out" | tail -8
         return 1
     fi
-    echo "showcase smoke: ok (120 + 1800 frames, screens + camera + particles + atlas + input)"
+    out="$(cd "$ROOT/projects/showcase" && MT_SMOKE_FRAMES=3600 timeout 180 xvfb-run -a "$bin" 2>&1)"
+    run_rc=$?
+    if [ "$run_rc" -ne 0 ]; then
+        echo "showcase smoke: FAIL save round-trip (rc=$run_rc) -- save, load and re-save did not produce identical bytes"
+        printf '%s\n' "$out" | tail -8
+        return 1
+    fi
+    echo "showcase smoke: ok (120 + 1800 + 3600 frames, screens + camera + particles + atlas + input + save)"
 }
 
 # Packed fonts and shaders need a real GPU context.  Build the smoke, run it

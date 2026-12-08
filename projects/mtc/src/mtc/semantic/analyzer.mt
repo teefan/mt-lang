@@ -10435,7 +10435,18 @@ public function check_named_member(
                     if ufe.name == member:
                         return member_call_result_type(ufe.ty, is_method_call)
                     ui += 1
-        # Not a locally-declared struct (enum/variant/opaque/imported).
+        # An enum/flags/variant value has no methods and no fields -- its members
+        # are *type* members (`E.b`), reached through the type name, not through a
+        # value.  `e.bogus()` and `e.release()` used to return `ty_error` in
+        # silence, so `check` accepted them and the generated C failed as an
+        # implicit declaration of `re_E_release`.  Anything the type does not
+        # declare is a genuine miss and must be reported here.
+        if ctx.static_member_types.contains(name):
+            if is_method_call:
+                report(ctx, line, column, unknown_member_message("method", name, member))
+            else:
+                report(ctx, line, column, unknown_member_message("field", name, member))
+        # Not a locally-declared struct (opaque/imported).
         return types.Type.ty_error
     unsafe:
         let fields = read(fieldsp)

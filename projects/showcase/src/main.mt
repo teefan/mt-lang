@@ -23,6 +23,8 @@ import std.input as inp
 import std.math as math
 import std.raylib as rl
 import std.raylib.audio as rl_audio
+import std.fs as fs
+import std.world.level as level
 import std.raylib.debug_console as debug
 import std.render.atlas as atlas_mod
 import std.render.camera as camera
@@ -97,6 +99,16 @@ struct Body:
     anim: sprite.Animator
     atlas_row: str
 
+## The persisted payload.  Flat POD only -- `std.world.level` packs the raw bytes
+## of `T`, so a struct of ints and flags round-trips exactly and a pointer would
+## not.
+@[serializable]
+struct SaveData:
+    best_score: int
+    best_gems: int
+    rounds_played: int
+    cleared: bool
+
 struct Gem:
     collected: bool
 
@@ -132,6 +144,7 @@ struct Game:
     textures: array[rl.Texture, 2]
     sounds: rl_audio.SoundBank
     coin_sound: ptr_uint
+    save: SaveData
     tiles: tilemap.Layer
     score_tween: tween.Tween
     shake_done: bool
@@ -143,7 +156,7 @@ struct Game:
 ## two gems in the same tick are heard as two.
 extending Game:
     public static function create(attract: bool) -> Game:
-        var g = Game(world = world.World.create(512), positions = ct.ComponentTable[Position].create(), previous = ct.ComponentTable[PreviousPosition].create(), velocities = ct.ComponentTable[Velocity].create(), actors = ct.ComponentTable[Actor].create(), bodies = ct.ComponentTable[Body].create(), gems = ct.ComponentTable[Gem].create(), players = ct.ComponentTable[Player].create(), state = GameState(score = 0, remaining = ROUND_SECONDS, won = false, over = false, paused = false), player = ent.Entity(index = 0u, generation = 0u), draw = dl.DrawList.create(1024), cam = camera.Camera2DEx.create(float<-WINDOW_WIDTH, float<-WINDOW_HEIGHT), pool = particles.Pool.create(256), atlas = atlas_mod.Atlas.create(), textures = zero[array[rl.Texture, 2]], tiles = zero[array[int, 1200]], score_tween = tween.Tween.create(0.0, 0.0, 0.35, tween.Easing.ease_out_cubic), shake_done = false, frame = 0, demo = attract, sounds = rl_audio.SoundBank.create(), coin_sound = 0)
+        var g = Game(world = world.World.create(512), positions = ct.ComponentTable[Position].create(), previous = ct.ComponentTable[PreviousPosition].create(), velocities = ct.ComponentTable[Velocity].create(), actors = ct.ComponentTable[Actor].create(), bodies = ct.ComponentTable[Body].create(), gems = ct.ComponentTable[Gem].create(), players = ct.ComponentTable[Player].create(), state = GameState(score = 0, remaining = ROUND_SECONDS, won = false, over = false, paused = false), player = ent.Entity(index = 0u, generation = 0u), draw = dl.DrawList.create(1024), cam = camera.Camera2DEx.create(float<-WINDOW_WIDTH, float<-WINDOW_HEIGHT), pool = particles.Pool.create(256), atlas = atlas_mod.Atlas.create(), textures = zero[array[rl.Texture, 2]], tiles = zero[array[int, 1200]], score_tween = tween.Tween.create(0.0, 0.0, 0.35, tween.Easing.ease_out_cubic), shake_done = false, frame = 0, demo = attract, sounds = rl_audio.SoundBank.create(), coin_sound = 0, save = zero[SaveData])
         g.cam.set_bounds(float<-MAP_W * float<-TILE, float<-MAP_H * float<-TILE)
         g.cam.deadzone = rl.Rectangle(x = 0.0, y = 0.0, width = 220.0, height = 160.0)
         g.cam.smoothing = 0.35
@@ -225,6 +238,64 @@ extending Game:
 # ── textures and atlas ──
 ## Art is generated rather than loaded so the gate needs no asset files;
 ## `packed_assets_smoke` already covers loading from a pack.
+## Write the record, read it back, write it again, and compare the two files
+## byte for byte.  A save layer that only round-trips the *value* can still be
+## non-deterministic (padding, timestamps, an unordered map), and the whole point
+## of the checksum header is that a reader can trust the bytes.
+function showcase_save_roundtrip(g: ref[Game]) -> bool:
+    # A fresh clone has no `tmp/`, and the gate runs from `projects/showcase`
+    # where it does not exist either -- `save` would fail on the temp file and
+    # the tier would report a round-trip failure rather than the missing
+    # directory it actually was.
+    let dir = "tmp"
+    if not fs.is_directory(dir):
+        match fs.create_directories(dir):
+            Result.failure as failure:
+                var error = failure.error
+                error.release()
+                return false
+            Result.success:
+                pass
+    let path = "tmp/showcase-save.bin"
+    var record = SaveData(best_score = g.state.score, best_gems = int<-g.gems.count(), rounds_played = 1, cleared = g.state.won)
+    match level.save(path, ref_of(record)):
+        Result.failure:
+            return false
+        Result.success:
+            pass
+    var first = fs.read_bytes(path) else:
+        return false
+    defer:
+        first.release()
+    var loaded: SaveData
+    match level.load[SaveData](path):
+        Result.failure:
+            return false
+        Result.success as ok:
+            loaded = ok.value
+    if loaded.best_score != record.best_score or loaded.rounds_played != record.rounds_played:
+        return false
+    if loaded.cleared != record.cleared:
+        return false
+    # Second write from the loaded value: the file must come out identical.
+    match level.save(path, ref_of(loaded)):
+        Result.failure:
+            return false
+        Result.success:
+            pass
+    var second = fs.read_bytes(path) else:
+        return false
+    defer:
+        second.release()
+    if first.as_span().len != second.as_span().len:
+        return false
+    var i: ptr_uint = 0
+    while i < first.as_span().len:
+        if unsafe: read(first.as_span().data + i) != (unsafe: read(second.as_span().data + i)):
+            return false
+        i += 1
+    return true
+
 ## Load the sound bank.  A machine with no audio device still plays the game --
 ## the cues are dropped, which is the right trade for a game and the only way the
 ## headless gate can run at all.
@@ -701,6 +772,14 @@ function main() -> int:
                     let ordered = g.draw.is_ordered()
                     let collected = g.state.score > 0
                     let moved = g.cam.target_position().x > 0.0
-                    return if ordered and collected and moved: 0 else: 1
+                    if not (ordered and collected and moved):
+                        return 1
+                # The 3600-frame tier proves the save layer end to end: write,
+                # read back, write again, and compare the bytes.  A version or
+                # checksum mismatch is a typed error, so a fail here is never a
+                # silent wrong read.
+                if headless >= 3600:
+                    if not showcase_save_roundtrip(ref_of(g)):
+                        return 2
                 return 0
     return 0
