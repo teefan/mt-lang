@@ -8,7 +8,7 @@ import std.raylib.packed_assets as rl_assets
 import std.string as string
 import std.vec as vec
 
-const FONT_SOURCE: str = "third_party/imgui-upstream/misc/fonts/DroidSans.ttf"
+const FONT_SOURCE: str = "examples/raylib/resources/pixantiqua.ttf"
 const VERTEX_SOURCE: str = "examples/raylib/resources/shaders/glsl330/base.vs"
 const FRAGMENT_SOURCE: str = "examples/raylib/resources/shaders/glsl330/base.fs"
 
@@ -67,7 +67,7 @@ function main() -> int:
     rl.init_window(320, 240, "packed assets smoke")
     defer: rl.close_window()
 
-    let font = rl_assets.load_font(reader, "DroidSans.ttf", 24) else as error:
+    let font = rl_assets.load_font(reader, "pixantiqua.ttf", 24) else as error:
         return 4
     defer: rl.unload_font(font)
 
