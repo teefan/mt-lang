@@ -39,6 +39,7 @@
 ## converts by hand gets the offset wrong the moment the window is not an exact
 ## multiple — which is every window.
 import std.raylib as rl
+import std.render.surface as surface
 
 ## How the virtual texture is fitted to the window.
 public enum ScaleMode: ubyte
@@ -124,10 +125,11 @@ extending Viewport:
         defer:
             rl.end_drawing()
         rl.clear_background(this.background)
-        # `RenderTexture.texture` is stored vertically flipped by OpenGL, which is
-        # why the source rectangle has a negative height: drawing it that way
-        # flips it back.
-        let src = rl.Rectangle(x = 0.0, y = 0.0, width = float<-this.virtual_w, height = -float<-this.virtual_h)
+        # `RenderTexture.texture` is stored vertically flipped by OpenGL, and the
+        # negative-height source rect is what flips it back.  That constant lives
+        # in `std/render/surface` now, because a second copy is how one of them
+        # ends up wrong.
+        let src = surface.source_rect(this.virtual_w, this.virtual_h)
         let dst = rl.Rectangle(x = this.dst_x, y = this.dst_y, width = this.dst_w, height = this.dst_h)
         rl.draw_texture_pro(this.target.texture, src, dst, rl.Vector2(x = 0.0, y = 0.0), 0.0, rl.Color(r = 255, g = 255, b = 255, a = 255))
 

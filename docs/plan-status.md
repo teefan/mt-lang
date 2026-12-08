@@ -46,6 +46,7 @@ work is archived on `archive/post-0.18`.
   | `std/timer` | hand-rolled countdowns dropped their remainder | arena |
   | `std/physics2d` (Phase A1) | the Box2D engine was bound but no game stepped it | showcase (crates + jointed plank) |
   | `std/motion/controller` (Phase A2) | no slopes, one-way platforms or coyote time | showcase player (now a platformer) |
+  | `std/render/surface` (Phase A3) | one fixed render target, no general offscreen pass | showcase minimap |
 
   **Four defects the pass found, all "`check` accepted what the C rejected or
   what was silently inert":** an imported Milk Tea function used as a value
@@ -102,8 +103,23 @@ work is archived on `archive/post-0.18`.
   Verification: `test/mt` **159/0**, unit tests pin all three rules plus both
   bug regressions, the game smokes green.
 
-  **Next:** Phase A3 — `std/render/surface`, a general render target for a
-  minimap or a full-screen fade pass, with the showcase as the caller.
+  **Phase A3 landed — `std/render/surface`.**  The general offscreen target
+  `render/viewport` was a special case of: `create`/`release`, `begin(clear)`/
+  `end`, and `blit(dst, tint)` into any rectangle.  Two things justify it as a
+  module rather than four lines per game: the bottom-up flip constant now lives
+  once in `surface.source_rect` (and `viewport` calls it), and the world-to-target
+  projection is a pure function, unit-tested with no GL context.  `Surface.pixel`
+  reads the target back, so the gate asserts pixels rather than calls.
+
+  Caller: the showcase minimap — the whole level, gems and the player in a
+  160x120 target presented in the HUD corner.  New acceptance codes: **11** if
+  the surface is never presented, **12** if it presents an unpainted minimap.
+  Both proved by sabotage.
+
+  Verification: `test/mt` **160/0**, the game smokes green.
+
+  **Next:** Phase A4 — per-voice pitch/pan on `raylib/audio.SoundBank.play`, with
+  the showcase coin cue as the caller.
   `TweenSeq` is pruned from the record (parity ADR §6, non-goals): chaining needs
   a heterogeneous tween list the language does not allow.
 

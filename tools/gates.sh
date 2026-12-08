@@ -547,7 +547,7 @@ gates_showcase_smoke() {
     out="$(cd "$ROOT/projects/showcase" && MT_SMOKE_FRAMES=1800 timeout 120 xvfb-run -a "$bin" 2>&1)"
     run_rc=$?
     if [ "$run_rc" -ne 0 ]; then
-        echo "showcase smoke: FAIL simulation (rc=$run_rc) -- no gem collected, camera did not follow, the draw list lost its order, a physics body never fell (7), or the jointed plank never swung (8)"
+        echo "showcase smoke: FAIL simulation (rc=$run_rc) -- no gem collected, camera did not follow, the draw list lost its order, a physics body never fell (7), the jointed plank never swung (8), the ramp was never used (9), the plank was never stood on (10), the minimap was never presented (11), or it presented without the player's dot (12)"
         printf '%s\n' "$out" | tail -8
         return 1
     fi
@@ -558,7 +558,7 @@ gates_showcase_smoke() {
         printf '%s\n' "$out" | tail -8
         return 1
     fi
-    echo "showcase smoke: ok (120 + 1800 + 3600 frames, screens + camera + particles + atlas + input + save + physics+bodies+joint)"
+    echo "showcase smoke: ok (120 + 1800 + 3600 frames, screens + camera + particles + atlas + input + save + physics+bodies+joint + controller + minimap)"
 }
 
 # Packed fonts and shaders need a real GPU context.  Build the smoke, run it

@@ -73,7 +73,7 @@ Counts are from `test/mt` 158 files / 0 failed and the four game projects.
 | Randomness / noise | `RandomNumberGenerator`, FastNoiseLite | **Complete** | `random`, `noise` |
 | Replay / determinism | partial everywhere | **Partial** — primitives, **no recorder** | `app`, `input` |
 | Networking | `MultiplayerPeer`; NetCode | **Missing** for gameplay (transports exist) | `net`, `enet`, `http`, `tls` |
-| Render targets / post-FX | SubViewport; RenderTexture; GM surfaces | **Partial** — one fixed target, **no game caller yet** | `render/viewport` |
+| Render targets / post-FX | SubViewport; RenderTexture; GM surfaces | **Strong** — offscreen target + presentation + projection; no shader pass yet | `render/surface`, `render/viewport` |
 | 2D lighting / shaders | CanvasItem lights; URP 2D | **Missing** as helpers (raw `rlgl`/`gl` only) | — |
 | Localization | `TranslationServer`; TMP fallbacks | **Missing** | — |
 | Prefabs / entity spawn data | `PackedScene`; prefabs | **Missing** — level is POD payload only | — |
@@ -190,6 +190,28 @@ a ramp onto a ledge, and a pit bridged by a one-way plank. The gate reads
 treating a ramp as a box makes the 1800-frame tier exit **9** and disabling
 one-way landing exits **10**.
 
+**Landed (Phase A3).** `std/render/surface` is the primitive the other targets
+are uses of: `create`/`release` around a render texture, `begin(clear)`/`end` to
+draw into it, and `blit(dst, tint)` to present it into any rectangle. It is a
+target, not a screen — `blit` draws into whatever is current, so a minimap can
+sit inside a HUD that is itself inside a `viewport`.
+
+Two details that made it a module rather than four lines in a game. **The flip is
+owned here**: raylib stores render textures bottom-up, so presenting one means a
+negative-height source rect. That constant now lives in `surface.source_rect`,
+and `viewport` calls it too — two copies of a sign is how one of them ends up
+wrong. **The projection is pure**: `surface.project`/`map_point` fit a world into
+a surface at one uniform scale (never two, which would stretch the map and make a
+round player dot an ellipse), separated from the drawing so it is unit-testable
+with no GL context.
+
+The caller is the showcase minimap: the whole level, gems and the player drawn
+into a 160x120 target and blitted into the HUD corner. `Surface.pixel` reads the
+target back through the CPU so the gate can assert the player's dot is actually
+in the picture at the pixel the projection names — not merely that a function was
+called. Skipping the blit makes the tier exit **11**; presenting an unpainted
+minimap exits **12**.
+
 ### ADR-005 — Virtual resolution owns the coordinate transform
 
 **Context.** All four games bake `WINDOW_WIDTH` into clamps, HUD coordinates,
@@ -286,7 +308,7 @@ the gate's sabotage check.
 | --- | --- | --- | --- | --- |
 | A1 | **DONE** — Box2D is bound and `std/physics2d` steps it | `std/physics2d` — body table, `step(dt)`, transform write-back | `showcase` crates + a jointed platform | proved: disabling the pose write-back makes the 1800-frame tier exit 7 |
 | A2 | **DONE** — slopes, one-way platforms and coyote time | `std/motion/controller` over `collide` | `showcase` player (now a platformer) | proved: treating a ramp as a box makes the 1800-frame tier exit 9; disabling one-way landing exits 10 |
-| A3 | No general render target (minimap, post-FX) | `std/render/surface` | `showcase` minimap or full-screen fade pass | skip the blit: the surface is never presented |
+| A3 | **DONE** — a general offscreen target | `std/render/surface` (target, blit, projection) | `showcase` minimap | proved: skipping the blit exits 11; presenting an unpainted minimap exits 12 |
 | A4 | No per-voice pitch/pan; retro SFX sound flat | extend `raylib/audio.SoundBank.play` with pitch/pan | `showcase` coin cue randomised | force pitch to 1.0: the variation assertion fails |
 
 ### Phase B — Content data (authoring without an editor)

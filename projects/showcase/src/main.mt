@@ -37,6 +37,7 @@ import std.string as string
 import std.render.draw_list as dl
 import std.render.particles as particles
 import std.render.sprite as sprite
+import std.render.surface as surface
 import std.render.text as text
 import std.render.ui as ui
 import std.render.tilemap as tilemap
@@ -78,6 +79,10 @@ const GRAVITY_Y: float = 1400.0
 ## Half-extents of the crate stack and the shelf it lands on, in world pixels.
 const CRATE_HALF: float = 14.0
 const CRATE_COUNT: int = 5
+## The minimap's offscreen target, in pixels.  Small on purpose: the projection
+## is uniform, so this is the whole world at a fraction of its size.
+const MINIMAP_W: int = 160
+const MINIMAP_H: int = 120
 # Layers, highest last.
 const LAYER_FLOOR: int = 0
 const LAYER_CRATE: int = 1
@@ -181,6 +186,7 @@ struct Game:
     player_body: motion_ctrl.Body
     controller_config: motion_ctrl.Config
     solids: vec.Vec[motion_ctrl.Solid]
+    minimap: surface.Surface
     ## Fixed steps taken since the round started.  The scripted jump keys off it,
     ## so the demo is a function of simulated time rather than of wall time.
     tick: long
@@ -221,7 +227,7 @@ struct Game:
 ## two gems in the same tick are heard as two.
 extending Game:
     public static function create(attract: bool) -> Game:
-        var g = Game(world = world.World.create(512), positions = ct.ComponentTable[Position].create(), previous = ct.ComponentTable[PreviousPosition].create(), velocities = ct.ComponentTable[Velocity].create(), actors = ct.ComponentTable[Actor].create(), bodies = ct.ComponentTable[Body].create(), gems = ct.ComponentTable[Gem].create(), players = ct.ComponentTable[Player].create(), physics_bodies = ct.ComponentTable[PhysicsBody].create(), physics = physics.Physics.create(vec2(x = 0.0, y = GRAVITY_Y)), player_body = motion_ctrl.create(float<-TILE * 2.0 + PLAYER_SIZE, float<-TILE * 2.0 + PLAYER_SIZE, PLAYER_SIZE / 2.0, PLAYER_SIZE / 2.0), controller_config = motion_ctrl.default_config(), solids = vec.Vec[motion_ctrl.Solid].create(), tick = 0, ramp_steps = 0, platform_steps = 0, state = GameState(score = 0, remaining = ROUND_SECONDS, won = false, over = false, paused = false), player = ent.Entity(index = 0u, generation = 0u), draw = dl.DrawList.create(1024), cam = camera.Camera2DEx.create(float<-WINDOW_WIDTH, float<-WINDOW_HEIGHT), pool = particles.Pool.create(256), atlas = atlas_mod.Atlas.create(), textures = zero[array[rl.Texture, 2]], tiles = tilemap.Layer.create(MAP_W, MAP_H), score_tween = tween.Tween.create(0.0, 0.0, 0.35, tween.Easing.ease_out_cubic), shake_done = false, frame = 0, demo = attract, sounds = rl_audio.SoundBank.create(), coin_sound = 0, save = zero[SaveData], tracks = music.create(), fades = 0, pause_menu = menu.create(3), patrol = motion.create(motion.PathKind.closed), follower = motion.Follower(path = zero[ptr[motion.Path]], t = 0.0, speed = 0.0, mode = motion.FollowMode.ping_pong, direction = 1.0, done = false), sentinel = ent.Entity(index = 0u, generation = 0u))
+        var g = Game(world = world.World.create(512), positions = ct.ComponentTable[Position].create(), previous = ct.ComponentTable[PreviousPosition].create(), velocities = ct.ComponentTable[Velocity].create(), actors = ct.ComponentTable[Actor].create(), bodies = ct.ComponentTable[Body].create(), gems = ct.ComponentTable[Gem].create(), players = ct.ComponentTable[Player].create(), physics_bodies = ct.ComponentTable[PhysicsBody].create(), physics = physics.Physics.create(vec2(x = 0.0, y = GRAVITY_Y)), player_body = motion_ctrl.create(float<-TILE * 2.0 + PLAYER_SIZE, float<-TILE * 2.0 + PLAYER_SIZE, PLAYER_SIZE / 2.0, PLAYER_SIZE / 2.0), controller_config = motion_ctrl.default_config(), solids = vec.Vec[motion_ctrl.Solid].create(), minimap = surface.create(MINIMAP_W, MINIMAP_H), tick = 0, ramp_steps = 0, platform_steps = 0, state = GameState(score = 0, remaining = ROUND_SECONDS, won = false, over = false, paused = false), player = ent.Entity(index = 0u, generation = 0u), draw = dl.DrawList.create(1024), cam = camera.Camera2DEx.create(float<-WINDOW_WIDTH, float<-WINDOW_HEIGHT), pool = particles.Pool.create(256), atlas = atlas_mod.Atlas.create(), textures = zero[array[rl.Texture, 2]], tiles = tilemap.Layer.create(MAP_W, MAP_H), score_tween = tween.Tween.create(0.0, 0.0, 0.35, tween.Easing.ease_out_cubic), shake_done = false, frame = 0, demo = attract, sounds = rl_audio.SoundBank.create(), coin_sound = 0, save = zero[SaveData], tracks = music.create(), fades = 0, pause_menu = menu.create(3), patrol = motion.create(motion.PathKind.closed), follower = motion.Follower(path = zero[ptr[motion.Path]], t = 0.0, speed = 0.0, mode = motion.FollowMode.ping_pong, direction = 1.0, done = false), sentinel = ent.Entity(index = 0u, generation = 0u))
         g.cam.set_bounds(float<-MAP_W * float<-TILE, float<-MAP_H * float<-TILE)
         g.cam.deadzone = rl.Rectangle(x = 0.0, y = 0.0, width = 220.0, height = 160.0)
         g.cam.smoothing = 0.35
@@ -239,6 +245,7 @@ extending Game:
         this.physics_bodies.release()
         this.physics.release()
         this.solids.release()
+        this.minimap.release()
         this.tiles.release()
         this.patrol.release()
         this.world.release()
@@ -925,7 +932,88 @@ function draw_play(g: ref[Game], clock: ref[app.FrameClock]) -> void:
     g.cam.end()
     draw_hud(g)
 
+## The minimap: the whole level in a corner, drawn into an offscreen target and
+## then blitted into the HUD.
+##
+## This is the `std/render/surface` caller.  It exercises the three things a
+## render target exists for: a fixed-size target independent of the window, a
+## uniform world-to-target projection, and a blit that presents it somewhere
+## other than the full screen.
+##
+## The player is drawn as a dot whose colour is deliberately unique in the
+## minimap, so a headless run can read the target back and prove the dot landed.
+function draw_minimap(g: ref[Game]) -> void:
+    if not g.minimap.is_valid():
+        return
+    let world_w = float<-MAP_W * float<-TILE
+    let world_h = float<-MAP_H * float<-TILE
+    let p = surface.project(world_w, world_h, MINIMAP_W, MINIMAP_H)
+    g.minimap.begin(rl.Color(r = 12, g = 16, b = 24, a = 255))
+    # Solid tiles, so the course reads as a shape.
+    var ty = 0
+    while ty < MAP_H:
+        var tx = 0
+        while tx < MAP_W:
+            if g.tile_at(tx, ty) == TILE_WALL:
+                let (mx, my) = surface.map_point(p, float<-tx * float<-TILE, float<-ty * float<-TILE)
+                let cell = float<-TILE * p.scale
+                rl.draw_rectangle_rec(
+                    rl.Rectangle(x = mx, y = my, width = cell + 0.5, height = cell + 0.5),
+                    rl.Color(r = 58, g = 70, b = 96, a = 255)
+                )
+            tx += 1
+        ty += 1
+    # Gems, then the player on top.
+    var gq = ecs.Query2[Gem, Position].create(g.gems, g.positions)
+    while true:
+        let row = gq.next() else:
+            break
+        unsafe:
+            if read(row.a).collected:
+                continue
+            let gp = read(row.b)
+            let (mx, my) = surface.map_point(p, gp.x, gp.y)
+            rl.draw_circle(int<-mx, int<-my, 1.0, rl.Color(r = 120, g = 200, b = 255, a = 255))
+    let (px, py) = surface.map_point(p, g.player_body.x, g.player_body.y)
+    rl.draw_circle(int<-px, int<-py, 2.0, rl.Color(r = 255, g = 240, b = 64, a = 255))
+    g.minimap.end()
+    # Present it in the HUD's bottom-right corner, inset from the edge.
+    let dst = rl.Rectangle(
+        x = float<-WINDOW_WIDTH - float<-MINIMAP_W - 12.0,
+        y = float<-WINDOW_HEIGHT - float<-MINIMAP_H - 12.0,
+        width = float<-MINIMAP_W,
+        height = float<-MINIMAP_H
+    )
+    rl.draw_rectangle_rec(rl.Rectangle(x = dst.x - 1.0, y = dst.y - 1.0, width = dst.width + 2.0, height = dst.height + 2.0), rl.Color(r = 90, g = 100, b = 120, a = 255))
+    g.minimap.blit(dst, rl.Color(r = 255, g = 255, b = 255, a = 255))
+
+## True when the minimap's target holds the player's dot at the pixel the
+## projection maps it to.
+##
+## This reads the render target back through the CPU, which is slow — it is a
+## once-per-gate check, never a per-frame one.  The dot is 4 px across and is
+## drawn last, so sampling its centre is enough; a tolerance of a couple of pixels
+## covers the `int<-` truncation in the draw call.
+function minimap_shows_player(g: ref[Game]) -> bool:
+    let world_w = float<-MAP_W * float<-TILE
+    let world_h = float<-MAP_H * float<-TILE
+    let p = surface.project(world_w, world_h, MINIMAP_W, MINIMAP_H)
+    let (px, py) = surface.map_point(p, g.player_body.x, g.player_body.y)
+    let cx = int<-px
+    let cy = int<-py
+    var dy = -2
+    while dy <= 2:
+        var dx = -2
+        while dx <= 2:
+            let color = g.minimap.pixel(cx + dx, cy + dy)
+            if color.r == 255ub and color.g == 240ub and color.b == 64ub:
+                return true
+            dx += 1
+        dy += 1
+    return false
+
 function draw_hud(g: ref[Game]) -> void:
+    draw_minimap(g)
     # Anchored and formatted rather than hard-coded: the score used to be drawn
     # at a literal (16, 14) and the timer as a raw float.
     let margin_x = 16.0
@@ -1317,6 +1405,15 @@ function main() -> int:
                         return 9
                     if g.platform_steps == 0:
                         return 10
+                    # The render target: it must have been presented, and its
+                    # pixels must be the picture the projection asked for.  A
+                    # counter alone would pass with the blit drawing nothing, so
+                    # the readback checks the player's own dot at the position
+                    # the projection maps it to.
+                    if g.minimap.presents == 0:
+                        return 11
+                    if not minimap_shows_player(ref_of(g)):
+                        return 12
                 # The 3600-frame tier proves the save layer end to end: write,
                 # read back, write again, and compare the bytes.  A version or
                 # checksum mismatch is a typed error, so a fail here is never a
