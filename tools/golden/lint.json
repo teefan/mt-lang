@@ -12,7 +12,7 @@
         "output": "<ROOT>/examples/async_stress_test.mt:248: unused-local: unused local 'recv_task'\nFound 1 warning in 1 file.\n"
       },
       "examples/audio_bank_smoke.mt": {
-        "digest": "feec395ffdaedf386e61ac41c133a0a62a6913509efb6465ad9ff9ebe3187de3",
+        "digest": "310c34d76837c721dbfa9045c96ee19ff9cf74984b749ccb7a8571ceda60ea5d",
         "output": "clean <ROOT>/examples/audio_bank_smoke.mt\n"
       },
       "examples/box2d/body_move.mt": {
@@ -2704,7 +2704,7 @@
         "output": "clean <ROOT>/std/raylib.mt\n"
       },
       "std/raylib/audio.mt": {
-        "digest": "398c160c8dfff08c03880e9313344515a183e1ddd637b68ce552563a4b9da593",
+        "digest": "23f73566605cbadf68ce70626e4ffe3a18bf4bbbaeb08fc013efcee4a7240d9e",
         "output": "clean <ROOT>/std/raylib/audio.mt\n"
       },
       "std/raylib/debug_console.mt": {

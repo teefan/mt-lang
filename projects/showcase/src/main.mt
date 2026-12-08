@@ -22,6 +22,7 @@ import std.env as env
 import std.input as inp
 import std.math as math
 import std.raylib as rl
+import std.raylib.audio as rl_audio
 import std.raylib.debug_console as debug
 import std.render.atlas as atlas_mod
 import std.render.camera as camera
@@ -52,6 +53,7 @@ const PLAYER_SPEED: float = 190.0
 const PLAYER_SIZE: float = 22.0
 const GEM_SIZE: float = 16.0
 const GEM_COUNT: int = 12
+const COIN_SOUND_PATH: str = "examples/raylib/resources/coin.wav"
 const ROUND_SECONDS: float = 45.0
 # Layers, highest last.
 const LAYER_FLOOR: int = 0
@@ -128,6 +130,8 @@ struct Game:
     pool: particles.Pool
     atlas: atlas_mod.Atlas
     textures: array[rl.Texture, 2]
+    sounds: rl_audio.SoundBank
+    coin_sound: ptr_uint
     tiles: tilemap.Layer
     score_tween: tween.Tween
     shake_done: bool
@@ -135,9 +139,11 @@ struct Game:
     demo: bool
     debug: debug.DebugState
 
+## Sound effects.  The coin cue fires on collection; the pool layers it so
+## two gems in the same tick are heard as two.
 extending Game:
     public static function create(attract: bool) -> Game:
-        var g = Game(world = world.World.create(512), positions = ct.ComponentTable[Position].create(), previous = ct.ComponentTable[PreviousPosition].create(), velocities = ct.ComponentTable[Velocity].create(), actors = ct.ComponentTable[Actor].create(), bodies = ct.ComponentTable[Body].create(), gems = ct.ComponentTable[Gem].create(), players = ct.ComponentTable[Player].create(), state = GameState(score = 0, remaining = ROUND_SECONDS, won = false, over = false, paused = false), player = ent.Entity(index = 0u, generation = 0u), draw = dl.DrawList.create(1024), cam = camera.Camera2DEx.create(float<-WINDOW_WIDTH, float<-WINDOW_HEIGHT), pool = particles.Pool.create(256), atlas = atlas_mod.Atlas.create(), textures = zero[array[rl.Texture, 2]], tiles = zero[array[int, 1200]], score_tween = tween.Tween.create(0.0, 0.0, 0.35, tween.Easing.ease_out_cubic), shake_done = false, frame = 0, demo = attract)
+        var g = Game(world = world.World.create(512), positions = ct.ComponentTable[Position].create(), previous = ct.ComponentTable[PreviousPosition].create(), velocities = ct.ComponentTable[Velocity].create(), actors = ct.ComponentTable[Actor].create(), bodies = ct.ComponentTable[Body].create(), gems = ct.ComponentTable[Gem].create(), players = ct.ComponentTable[Player].create(), state = GameState(score = 0, remaining = ROUND_SECONDS, won = false, over = false, paused = false), player = ent.Entity(index = 0u, generation = 0u), draw = dl.DrawList.create(1024), cam = camera.Camera2DEx.create(float<-WINDOW_WIDTH, float<-WINDOW_HEIGHT), pool = particles.Pool.create(256), atlas = atlas_mod.Atlas.create(), textures = zero[array[rl.Texture, 2]], tiles = zero[array[int, 1200]], score_tween = tween.Tween.create(0.0, 0.0, 0.35, tween.Easing.ease_out_cubic), shake_done = false, frame = 0, demo = attract, sounds = rl_audio.SoundBank.create(), coin_sound = 0)
         g.cam.set_bounds(float<-MAP_W * float<-TILE, float<-MAP_H * float<-TILE)
         g.cam.deadzone = rl.Rectangle(x = 0.0, y = 0.0, width = 220.0, height = 160.0)
         g.cam.smoothing = 0.35
@@ -158,6 +164,7 @@ extending Game:
         this.atlas.release()
         rl.unload_texture(this.textures[0])
         rl.unload_texture(this.textures[1])
+        this.sounds.release()
 
     public editable function build_map() -> void:
         ## A contiguous floor with a wall border and a few pillars.  Deterministic,
@@ -218,6 +225,15 @@ extending Game:
 # ── textures and atlas ──
 ## Art is generated rather than loaded so the gate needs no asset files;
 ## `packed_assets_smoke` already covers loading from a pack.
+## Load the sound bank.  A machine with no audio device still plays the game --
+## the cues are dropped, which is the right trade for a game and the only way the
+## headless gate can run at all.
+function load_audio(g: ref[Game]) -> void:
+    let sound = rl.load_sound(COIN_SOUND_PATH)
+    if not rl.is_sound_valid(sound):
+        return
+    g.coin_sound = g.sounds.add(sound)
+
 function load_art(g: ref[Game]) -> void:
     let sheet = rl.gen_image_checked(128, 64, 8, 4, rl.Color(r = 90, g = 160, b = 220, a = 255), rl.Color(r = 60, g = 110, b = 170, a = 255))
     unsafe: read(ptr_of(g.textures[0])) = rl.load_texture_from_image(sheet)
@@ -371,6 +387,10 @@ function step_play(g: ref[Game], input: ref[inp.InputSnapshot], map: ref[inp.Inp
                 g.cam.shake(4.0)
                 g.score_tween.reset(0.0, 1.0, 0.3, tween.Easing.ease_out_cubic)
         if picked > 0:
+            var cue: int = 0
+            while cue < picked:
+                let _ = g.sounds.play(g.coin_sound, 5, 0)
+                cue += 1
             g.state.score += picked * 10
     # Round timer.
     if not g.state.over:
@@ -612,6 +632,7 @@ function main() -> int:
     defer:
         g.release()
     load_art(ref_of(g))
+    load_audio(ref_of(g))
     g.build_map()
     g.populate()
     g.cam.snap_to(float<-TILE * 2.0, float<-TILE * 2.0)
