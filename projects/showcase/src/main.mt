@@ -167,7 +167,7 @@ struct Game:
 ## two gems in the same tick are heard as two.
 extending Game:
     public static function create(attract: bool) -> Game:
-        var g = Game(world = world.World.create(512), positions = ct.ComponentTable[Position].create(), previous = ct.ComponentTable[PreviousPosition].create(), velocities = ct.ComponentTable[Velocity].create(), actors = ct.ComponentTable[Actor].create(), bodies = ct.ComponentTable[Body].create(), gems = ct.ComponentTable[Gem].create(), players = ct.ComponentTable[Player].create(), state = GameState(score = 0, remaining = ROUND_SECONDS, won = false, over = false, paused = false), player = ent.Entity(index = 0u, generation = 0u), draw = dl.DrawList.create(1024), cam = camera.Camera2DEx.create(float<-WINDOW_WIDTH, float<-WINDOW_HEIGHT), pool = particles.Pool.create(256), atlas = atlas_mod.Atlas.create(), textures = zero[array[rl.Texture, 2]], tiles = zero[array[int, 1200]], score_tween = tween.Tween.create(0.0, 0.0, 0.35, tween.Easing.ease_out_cubic), shake_done = false, frame = 0, demo = attract, sounds = rl_audio.SoundBank.create(), coin_sound = 0, save = zero[SaveData], tracks = music.create(), fades = 0)
+        var g = Game(world = world.World.create(512), positions = ct.ComponentTable[Position].create(), previous = ct.ComponentTable[PreviousPosition].create(), velocities = ct.ComponentTable[Velocity].create(), actors = ct.ComponentTable[Actor].create(), bodies = ct.ComponentTable[Body].create(), gems = ct.ComponentTable[Gem].create(), players = ct.ComponentTable[Player].create(), state = GameState(score = 0, remaining = ROUND_SECONDS, won = false, over = false, paused = false), player = ent.Entity(index = 0u, generation = 0u), draw = dl.DrawList.create(1024), cam = camera.Camera2DEx.create(float<-WINDOW_WIDTH, float<-WINDOW_HEIGHT), pool = particles.Pool.create(256), atlas = atlas_mod.Atlas.create(), textures = zero[array[rl.Texture, 2]], tiles = tilemap.Layer.create(MAP_W, MAP_H), score_tween = tween.Tween.create(0.0, 0.0, 0.35, tween.Easing.ease_out_cubic), shake_done = false, frame = 0, demo = attract, sounds = rl_audio.SoundBank.create(), coin_sound = 0, save = zero[SaveData], tracks = music.create(), fades = 0)
         g.cam.set_bounds(float<-MAP_W * float<-TILE, float<-MAP_H * float<-TILE)
         g.cam.deadzone = rl.Rectangle(x = 0.0, y = 0.0, width = 220.0, height = 160.0)
         g.cam.smoothing = 0.35
@@ -182,6 +182,7 @@ extending Game:
         this.bodies.release()
         this.gems.release()
         this.players.release()
+        this.tiles.release()
         this.world.release()
         this.draw.release()
         this.pool.release()
@@ -733,19 +734,24 @@ function main() -> int:
         map.release()
     var snapshot = inp.InputSnapshot.create()
     var clock = app.FrameClock.create(FIXED_DT)
-    # The screens live in this array because `dyn` cannot be a struct field.
+    # The screens are locals and the stack indexes them: `dyn` cannot be stored,
+    # so an array of `dyn[ScreenState]` would exist only to be read back through
+    # a vtable, which the explicit dispatch below does directly.
     var title = TitleScreen.make(ref_of(clock))
     var play = PlayScreen.make(ref_of(g), ref_of(snapshot), ref_of(map), ref_of(clock))
     var over = OverScreen.make(ref_of(g), ref_of(clock))
-    var screens = array[dyn[screen.ScreenState], 3](adapt[screen.ScreenState](ref_of(title)), adapt[screen.ScreenState](ref_of(play)), adapt[screen.ScreenState](ref_of(over)))
-    let _ = screens
     var stack = screen.Stack.create()
     let _ = stack.push(SLOT_TITLE)
     stack.begin_transition(screen.TransitionKind.fade_black, 0.4)
     var frames = 0
     while not rl.window_should_close():
-        app.latch_input(ref_of(snapshot))
         let frame_dt = if headless > 0: FIXED_DT else: double<-rl.get_frame_time()
+        # The showcase keeps its own loop: it needs the screen stack, the music
+        # tick and the debug overlay to run on the *real* frame delta, and the
+        # screens are locals the stack indexes.  `app.run` models a single
+        # step/draw pair; folding the stack into `Game` would be a rewrite, not a
+        # prologue swap.  The simple games (bounce, arena, collect) adopt `run`.
+        app.latch_input(ref_of(snapshot), frame_dt)
         # raylib advances a stream only when asked, and the fade needs its own
         # clock -- both run off the real frame delta, not the fixed step.
         music.update(ref_of(g.tracks), float<-frame_dt)
@@ -808,6 +814,16 @@ function main() -> int:
                     let ordered = g.draw.is_ordered()
                     let collected = g.state.score > 0
                     let moved = g.cam.target_position().x > 0.0
+                    # The tilemap must be a real grid, not a zeroed struct.  It
+                    # was `zero[array[int, 1200]]` in a `tilemap.Layer` field for
+                    # a while, which compiled to width=0/height=0: every `fill`
+                    # and `set` was a silent no-op and `can_stand` always passed.
+                    # Assert on the map itself, so a regression fails here rather
+                    # than passing on an invisible level.
+                    let map_real = g.tiles.width == MAP_W and g.tiles.height == MAP_H
+                    let wall_solid = not g.can_stand(float<-TILE / 2.0, float<-TILE / 2.0, float<-TILE / 4.0)
+                    if not (map_real and wall_solid):
+                        return 4
                     # The title must have handed over to play, which is what
                     # requests the crossfade.
                     if g.fades < 1:

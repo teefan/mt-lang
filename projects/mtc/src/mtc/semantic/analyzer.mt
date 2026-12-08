@@ -2850,7 +2850,66 @@ function resolve_named(
     let qual_const = fold_qualified_const_type(ctx, name)
     if not types.is_error(qual_const):
         return qual_const
+    # A qualified *constant* may still be one the fold could not evaluate here
+    # (its initializer lives in a module whose analysis has not been merged).
+    # `array[b2.Vec2, b2.B2_MAX_POLYGON_VERTICES]` is the live example: it
+    # compiles and is correct, so silencing it as an unknown *type* would be a
+    # false error.  Ask the same question `fold_qualified_const_type` asks, and
+    # leave a folded-away constant alone.
+    if is_qualified_constant_name(ctx, name):
+        return types.Type.ty_error
     if name.find_byte('.').is_some():
+        # A dotted name that reached here resolved to nothing.  Three causes:
+        #
+        # - the qualifier is an import alias whose module does not export that
+        #   type (`inp.InputSnapshot` with no `import std.input as inp`, or a
+        #   misspelt member).  A real error, and the one that motivated this
+        #   check: it used to type the parameter as `void *`, so `check` was
+        #   silent and the C compiler rejected the callback at the *call* site.
+        # - the qualifier is a reflection meta-variable (`field.type` inside an
+        #   `inline for field in fields_of(T)`); the analyzer never sees those
+        #   bindings, the compile-time lowering resolves them.
+        # - the target module's binding is not loaded yet.  Same-package files
+        #   (`lowering.SimpleCallee` from `foreign.mt`) resolve after
+        #   `ctx.imported_modules` is populated, which is later than this pass.
+        #   Reporting those would reject std/ and the compiler itself.
+        #
+        # So the check is deliberately narrow, in two arms:
+        #
+        # 1. An alias this module declared, whose module already has a binding —
+        #    the miss is real, not a load-order artefact.  `inp.NoSuchType` and
+        #    a same-package `lowering.SimpleCallee` are told apart by whether the
+        #    bound module exports the name, which `resolve_imported_type` above
+        #    has already established.
+        # 2. When every import is required to be resolved (`require_resolved_imports`,
+        #    the mode where the whole program is loaded), an alias that names no
+        #    import at all is a genuine typo: `inp.InputSnapshot` with the
+        #    `import std.input as inp` line missing.  That is the bounce bug —
+        #    silent `void *` in the callback signature, caught only by the C
+        #    compiler at the call site.  In the partial mode a not-yet-loaded
+        #    import legitimately looks like this, so it stays silent there.
+        match name.find_byte('.'):
+            Option.some as dot:
+                let alias = name.slice(0, dot.value)
+                let member = name.slice(dot.value + 1, name.len - dot.value - 1)
+                let module_ptr = ctx.import_aliases.get(alias)
+                if module_ptr != null:
+                    let target_module = unsafe: read(module_ptr)
+                    let binding_ptr = find_binding(ctx, target_module)
+                    if binding_ptr != null:
+                        # A `private` type declared in the same package is
+                        # reachable across files (`lowering.SimpleCallee` from
+                        # `foreign.mt`) and is registered in `private_structs`
+                        # rather than `structs`.  Check that before reporting,
+                        # or the compiler's own modules become false positives.
+                        let binding = unsafe: read(binding_ptr)
+                        let declared = binding.private_structs.contains(member) or binding.types.contains(member) or binding.structs.contains(member)
+                        if not declared:
+                            report(ctx, line, column, qualified_type_message(ctx, name))
+                else if ctx.require_resolved_imports:
+                    report(ctx, line, column, qualified_type_message(ctx, name))
+            Option.none:
+                pass
         return types.Type.ty_error
     if ctx.suppressed_type_names.contains(name):
         return types.Type.ty_error
@@ -3661,11 +3720,59 @@ function enter_suppressed_interface_method(ctx: ref[Context], m: ast.InterfaceMe
             register_suppressed_ref_names(ctx, read(rt))
 
 
+## True when `name` is `alias.CONST` for a module this file imports and a
+## constant that module declares.  Used to keep a qualified constant in
+## type-argument position (`array[b2.Vec2, b2.B2_MAX_POLYGON_VERTICES]`) out of
+## the unknown-type diagnostic: the fold may not be able to evaluate it in this
+## pass, but it is a constant, not a type, and `build` resolves it.
+function is_qualified_constant_name(ctx: ref[Context], name: str) -> bool:
+    var found = false
+    match name.find_byte('.'):
+        Option.some as dot:
+            let alias = name.slice(0, dot.value)
+            let member = name.slice(dot.value + 1, name.len - dot.value - 1)
+            let module_ptr = ctx.import_aliases.get(alias)
+            if module_ptr != null:
+                let binding_ptr = find_binding(ctx, unsafe: read(module_ptr))
+                if binding_ptr != null:
+                    if unsafe: read(binding_ptr).const_values.contains(member):
+                        found = true
+        Option.none:
+            pass
+    return found
+
+
 function unknown_type_message(name: str) -> str:
     var buf = string.String.create()
     buf.append("unknown type ")
     buf.append(name)
     return buf.as_str()
+
+
+## The message for a dotted type name that resolved to nothing.  Names the half
+## that is actually wrong, because the two causes have different fixes and the
+## generated C for both used to be an indistinguishable `void *`.
+function qualified_type_message(ctx: ref[Context], name: str) -> str:
+    var buf = string.String.create()
+    match name.find_byte('.'):
+        Option.some as dot:
+            let alias = name.slice(0, dot.value)
+            let member = name.slice(dot.value + 1, name.len - dot.value - 1)
+            if ctx.import_aliases.get(alias) == null:
+                buf.append("unknown module ")
+                buf.append(alias)
+                buf.append(" in type ")
+                buf.append(name)
+                return buf.as_str()
+            buf.append("module ")
+            buf.append(alias)
+            buf.append(" has no type ")
+            buf.append(member)
+            return buf.as_str()
+        Option.none:
+            buf.append("unknown type ")
+            buf.append(name)
+            return buf.as_str()
 
 
 ## A type that is, or contains, an unresolved error or type variable is not a

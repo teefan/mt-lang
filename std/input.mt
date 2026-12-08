@@ -46,12 +46,24 @@ public const GAMEPAD_AXIS_CAPACITY: ptr_uint = 8
 ## (`pointer`, `axes`) are separate: a 2D game needs a pointer position and at
 ## least one stick/throttle axis, and neither is expressible as a bool.  A
 ## replay is only complete if it carries both halves.
+##
+## **Edges are part of the snapshot.**  Kept-state alone cannot express "pressed
+## this frame", so before this every game and the debug overlay called
+## `rl.is_key_pressed` directly — which made a menu unreplayable and contradicted
+## the "step sees only latched input" contract (§4.1).  `begin_frame` rotates the
+## held state into `previous_keys`/`previous_mouse`/`previous_gamepads`, and
+## `just_pressed`/`just_released` read the edge from the two halves.  The order
+## matters: call `begin_frame` once per displayed frame, then write the current
+## held state.
 public struct InputSnapshot:
     keys: array[bool, 512]
     mouse_buttons: array[bool, 8]
     gamepads: array[array[bool, 32], 4]
     pointer: vec2
     axes: array[array[float, 8], 4]
+    previous_keys: array[bool, 512]
+    previous_mouse: array[bool, 8]
+    previous_gamepads: array[array[bool, 32], 4]
 
 
 public struct InputMap:
@@ -131,6 +143,62 @@ extending InputSnapshot:
         ):
             return false
         return this.gamepads[device][button]
+
+
+    public editable function begin_frame() -> void:
+        ## Rotate the held state into `previous_*`.  Call once per displayed
+        ## frame, *before* writing the current held state, so an edge is measured
+        ## between consecutive frames.
+        var i: ptr_uint = 0
+        while i < KEY_CAPACITY:
+            this.previous_keys[i] = this.keys[i]
+            i += 1
+        var m: ptr_uint = 0
+        while m < MOUSE_CAPACITY:
+            this.previous_mouse[m] = this.mouse_buttons[m]
+            m += 1
+        var d: ptr_uint = 0
+        while d < GAMEPAD_CAPACITY:
+            var b: ptr_uint = 0
+            while b < GAMEPAD_BUTTON_CAPACITY:
+                this.previous_gamepads[d][b] = this.gamepads[d][b]
+                b += 1
+            d += 1
+
+
+    public function just_pressed(code: int) -> bool:
+        ## True only on the frame a key went from up to down.  A held key reports
+        ## this once, which is what a menu, a jump and a pause toggle need.
+        if code < 0 or ptr_uint<-code >= KEY_CAPACITY:
+            return false
+        return this.keys[code] and not this.previous_keys[code]
+
+
+    public function just_released(code: int) -> bool:
+        if code < 0 or ptr_uint<-code >= KEY_CAPACITY:
+            return false
+        return this.previous_keys[code] and not this.keys[code]
+
+
+    public function mouse_just_pressed(button: int) -> bool:
+        if button < 0 or ptr_uint<-button >= MOUSE_CAPACITY:
+            return false
+        return this.mouse_buttons[button] and not this.previous_mouse[button]
+
+
+    public function mouse_just_released(button: int) -> bool:
+        if button < 0 or ptr_uint<-button >= MOUSE_CAPACITY:
+            return false
+        return this.previous_mouse[button] and not this.mouse_buttons[button]
+
+
+    public function gamepad_just_pressed(device: int, button: int) -> bool:
+        if (
+            device < 0 or ptr_uint<-device >= GAMEPAD_CAPACITY
+            or button < 0 or ptr_uint<-button >= GAMEPAD_BUTTON_CAPACITY
+        ):
+            return false
+        return this.gamepads[device][button] and not this.previous_gamepads[device][button]
 
 
 extending InputMap:

@@ -45,6 +45,12 @@ public const MAX_FRAME_DT: float = 0.25
 public const MAX_TICKS_PER_FRAME: int = 5
 ## The environment variable `headless_frames` is read from when a config leaves
 ## it at zero.  A gate sets it; a player never does.
+##
+## Per-game, not global: each game's gate sets its own name
+## (`MT_BOUNCE_SMOKE_FRAMES`, `MT_ARENA_SMOKE_FRAMES`, …), and a shared name
+## would make one game's budget drive another's.  The old fixed `MT_SMOKE_FRAMES`
+## is why the first `run` could not replace the hand-written loops — it read a
+## variable no gate set, so every game kept its own parser.
 public const SMOKE_FRAMES_ENV: str = "MT_SMOKE_FRAMES"
 
 ## Fixed-step clock.  `fixed_dt` and `accumulator` are `double`: in f32 the
@@ -129,43 +135,104 @@ public struct AppConfig:
     target_fps: int
     headless_frames: int
     seed: uint
+    env_var: str
 
 ## Seconds per simulation step.
 ## Display cap.  0 means uncapped, which is how a game exercises `alpha` at
 ## a rate above the tick rate.
 ## Non-zero runs exactly this many frames headless and returns without
-## opening a visible window loop.  Zero means read `SMOKE_FRAMES_ENV`; when
-## that is unset too, run interactively.
+## opening a visible window loop.  Zero means read `env_var`; when that is
+## unset too, run interactively.
 ## Seed the RNG so a headless run is reproducible.  A value of 0 leaves
 ## raylib's clock-seeded default.
+## Name of the environment variable that supplies the headless frame count.
+## `SMOKE_FRAMES_ENV` by default; a game sets its own so a gate's variable
+## matches the name it already exports (`MT_BOUNCE_SMOKE_FRAMES`).
 extending AppConfig:
     public static function create(width: int, height: int, title: str) -> AppConfig:
         ## A conventional config: 60 Hz tick, display-capped, interactive unless the
         ## gate's environment variable says otherwise.
-        return AppConfig(width = width, height = height, title = title, fixed_dt = 1.0 / 60.0, target_fps = 60, headless_frames = 0, seed = 0)
+        return AppConfig(width = width, height = height, title = title, fixed_dt = 1.0 / 60.0, target_fps = 60, headless_frames = 0, seed = 0, env_var = SMOKE_FRAMES_ENV)
 
     public function resolve_headless() -> int:
         ## Resolve the smoke mode: an explicit `headless_frames` wins, then the
         ## environment variable, then interactive.
         if this.headless_frames > 0:
             return this.headless_frames
-        match env.get(SMOKE_FRAMES_ENV):
+        match env.get(this.env_var):
             Option.some as value:
                 return libc.parse_int(value.value)
             Option.none:
                 return 0
 
+## The per-frame facts a `draw` callback needs, as one value.
+##
+## This exists because the first `run` passed only `(state, clock)`: a HUD could
+## not anchor (no screen size), music and debug overlays could not advance on the
+## real delta (only the fixed step was reachable), and the frame counter was
+## private.  Those three omissions are exactly why none of the four shipped games
+## called `run` — a shell that cannot supply what a `draw` needs is a shell every
+## game replaces with its own loop.
+##
+## `dt` is the *displayed* frame delta, never the fixed step: animation, fades and
+## a debug overlay all want real time, while gameplay must stay on `fixed_dt`.
+public struct Frame:
+    dt: double
+    fixed_dt: double
+    alpha: float
+    index: int
+    width: int
+    height: int
+    headless_frames: int
+    input: ptr[inp.InputSnapshot]
+
+## Seconds since the previous displayed frame.
+## The simulation step, forwarded from `AppConfig`.
+## Fraction of a step already elapsed, for render interpolation.
+## Displayed frames since `run` started, starting at 0.
+## Window size, so a HUD can anchor without querying raylib.
+## The resolved headless budget: 0 when interactive.  A gate's acceptance
+## threshold differs between the short and long tiers, and the game is the only
+## code that knows which.  Forwarded here so `finish`/`draw` need no global.
+## The latched input for this frame.
+
+## Set by `request_exit` and cleared when `run` starts.  A module-level flag is
+## acceptable here because `run` owns the window: there is exactly one app loop
+## per process, so there is nothing for it to be re-entrant against.
+var exit_requested: bool = false
+
+## Ask `run`'s loop to finish after the current frame.  This is how a menu's
+## Quit item works without reaching for `rl.close_window` (which `run`'s own
+## `defer` already owns).  Safe to call from `step` or `draw`.
+public function request_exit() -> void:
+    exit_requested = true
+
+## True when `request_exit` was called since `run` started.
+public function exit_was_requested() -> bool:
+    return exit_requested
+
 ## Run the game until the window closes or the headless frame budget is spent.
 ##
-## `step` is called once per fixed tick with latched input, so it never reads
-## the OS itself — that is what makes a replay possible.  `draw` is called once
-## per displayed frame with the clock, so it can interpolate by `alpha()`.
+## `latch` fills the input snapshot once per displayed frame; it is the only
+## callback the module does not define, because *which* inputs a game cares about
+## is the game's business (an `InputMap`, a mouse-only aimer, a replay feeder).
+## `latch_input` below is the conventional keyboard/mouse implementation for a
+## game that has no map of its own.  A latch must call `snapshot.begin_frame()`
+## before writing held state, or `just_pressed` never fires.
 ##
-## Returns 0 on a normal exit.  In headless mode it returns 0 once the frame
-## budget is spent; the game signals failure by setting its own state and
-## calling `request_exit`, or simply by not reaching the frame count.
-public function run[T](config: AppConfig, state: ref[T], step: fn(state: ptr[T], input: ptr[inp.InputSnapshot], dt: double) -> void, draw: fn(state: ptr[T], clock: ptr[FrameClock]) -> void) -> int:
+## `step` is called once per fixed tick with the latched input, so it never reads
+## the OS itself — that is what makes a replay possible.  `draw` is called once
+## per displayed frame with a `Frame`, so it can interpolate by `alpha`, anchor to
+## `width`/`height`, and advance real-time animation by `dt`.
+##
+## Returns `finish(state, headless_frames)`: 0 on a normal exit, non-zero when
+## the game's own acceptance check failed.  That is why `finish` exists — a
+## headless gate reads the process exit code, so the verdict has to be computed
+## after the last frame but by the game that knows what "passed" means.  A game
+## with nothing to check passes a function returning 0.
+public function run[T](config: AppConfig, state: ref[T], latch: fn(snapshot: ref[inp.InputSnapshot], dt: double) -> void, step: fn(state: ref[T], input: ref[inp.InputSnapshot], dt: double) -> void, draw: fn(state: ref[T], frame: Frame) -> void, finish: fn(state: ref[T], headless_frames: int) -> int) -> int:
     let headless = config.resolve_headless()
+    exit_requested = false
     rl.init_window(config.width, config.height, config.title)
     defer:
         rl.close_window()
@@ -178,24 +245,34 @@ public function run[T](config: AppConfig, state: ref[T], step: fn(state: ptr[T],
     var snapshot = inp.InputSnapshot.create()
     var frames: int = 0
     while not rl.window_should_close():
-        latch_input(ref_of(snapshot))
         # Headless runs advance by exactly one tick so they are deterministic;
         # an interactive run uses the real frame time.
         let frame_dt = if headless > 0: config.fixed_dt else: double<-rl.get_frame_time()
+        latch(ref_of(snapshot), frame_dt)
         let _ = clock.begin_frame(frame_dt)
         while clock.next_tick():
-            step(ptr_of(state), ptr_of(snapshot), config.fixed_dt)
-        draw(ptr_of(state), ptr_of(clock))
+            step(state, ref_of(snapshot), config.fixed_dt)
+        let frame = Frame(dt = frame_dt, fixed_dt = config.fixed_dt, alpha = clock.alpha(), index = frames, width = rl.get_screen_width(), height = rl.get_screen_height(), headless_frames = headless, input = ptr_of(snapshot))
+        draw(state, frame)
+        if exit_requested:
+            return finish(state, headless)
         if headless > 0:
             frames += 1
             if frames >= headless:
-                return 0
-    return 0
+                return finish(state, headless)
+    return finish(state, headless)
 
 ## Read the OS input into a snapshot.  This is the only function in the module
 ## that touches the platform, and `step` never does — which is the §4.1 contract
 ## ("step sees only latched input").
-public function latch_input(snapshot: ref[inp.InputSnapshot]) -> void:
+##
+## It rotates the edge state first (`begin_frame`), so `just_pressed` works for a
+## caller that reads keys through this snapshot instead of calling raylib.
+public function latch_input(snapshot: ref[inp.InputSnapshot], dt: double) -> void:
+    let _ = dt
+    # Rotate held -> previous before overwriting, or every key would look
+    # "just pressed" on every frame it is held.
+    snapshot.begin_frame()
     # A `ref` auto-derefs, so these are ordinary calls: no unsafe needed.
     snapshot.set_key(rl.KeyboardKey.KEY_A, rl.is_key_down(rl.KeyboardKey.KEY_A))
     snapshot.set_key(rl.KeyboardKey.KEY_D, rl.is_key_down(rl.KeyboardKey.KEY_D))

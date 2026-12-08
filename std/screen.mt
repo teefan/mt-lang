@@ -13,12 +13,20 @@
 ## you want: the set of screens is known at compile time and constructed at one
 ## site.
 ##
+##   struct TitleScreen implements ScreenState: ...
+##   struct PlayScreen implements ScreenState: ...
+##
 ##   var title = TitleScreen(...)
 ##   var play = PlayScreen(...)
-##   var stack = screen.Stack.create(array[dyn[ScreenState], 2](
-##       screen.adapt[ScreenState, TitleScreen](ptr_of(title)),
-##       screen.adapt[ScreenState, PlayScreen](ptr_of(play))
-##   ))
+##   var stack = screen.Stack.create()
+##   let _ = stack.push(0)                 # slot 0 is `title`
+##
+## The stack stores *slots* into that local set, never the screens themselves,
+## and the caller dispatches to the top slot.  That is the only legal shape:
+## `dyn[I]` cannot be stored (§3.5), so an `array[dyn[ScreenState], N]` would
+## have to be rebuilt every frame, and reading it back through the vtable buys
+## nothing an explicit `if slot ==` chain does not.  `projects/showcase` drives
+## a real title/play/over stack this way.
 ##
 ## A screen that wants to change the stack sets a request; the caller applies it
 ## after `update` returns, because a screen cannot mutate the stack it is on

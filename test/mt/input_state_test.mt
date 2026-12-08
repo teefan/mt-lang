@@ -42,6 +42,68 @@ function test_input_snapshot_carries_analog_state() -> void:
     expect_eq(state.axis_value(3, 7), 1.0)
 
 
+# ── edges: the missing half of the snapshot ──
+#
+# Before `begin_frame`/`just_pressed`, "pressed this frame" was not representable
+# and every caller reached for `rl.is_key_pressed` directly, which made a menu
+# unreplayable.
+
+@[test]
+function test_just_pressed_fires_once_for_a_held_key() -> void:
+    let code = 65
+    var snapshot = input.InputSnapshot.create()
+    # Frame 1: press.  `begin_frame` rotates the empty previous state, then the
+    # backend records the key as held.
+    snapshot.begin_frame()
+    snapshot.set_key(code, true)
+    expect(snapshot.just_pressed(code), "the press frame reports just_pressed")
+    # Frame 2: still held.  Previous is now down, so the edge is gone.
+    snapshot.begin_frame()
+    snapshot.set_key(code, true)
+    expect(not snapshot.just_pressed(code), "a held key does not re-fire")
+    expect(snapshot.key_down(code), "but it is still down")
+
+@[test]
+function test_just_released_fires_once() -> void:
+    let code = 66
+    var snapshot = input.InputSnapshot.create()
+    snapshot.begin_frame()
+    snapshot.set_key(code, true)
+    let _ = snapshot.just_pressed(code)
+    # Release frame.
+    snapshot.begin_frame()
+    snapshot.set_key(code, false)
+    expect(snapshot.just_released(code), "the release frame reports just_released")
+    snapshot.begin_frame()
+    snapshot.set_key(code, false)
+    expect(not snapshot.just_released(code), "a released key does not re-fire")
+
+@[test]
+function test_just_pressed_is_absent_without_begin_frame() -> void:
+    # Pins the ordering contract the latch callbacks rely on: writing held state
+    # without rotating first leaves `previous` empty, so every frame looks like a
+    # press.  A caller that forgets `begin_frame` gets a visible symptom rather
+    # than a plausible one.
+    let code = 67
+    var snapshot = input.InputSnapshot.create()
+    snapshot.set_key(code, true)
+    expect(snapshot.just_pressed(code), "first write looks like a press")
+    snapshot.set_key(code, true)
+    expect(snapshot.just_pressed(code), "and again, because nothing rotated")
+
+@[test]
+function test_mouse_and_gamepad_edges() -> void:
+    var snapshot = input.InputSnapshot.create()
+    snapshot.begin_frame()
+    snapshot.set_mouse_button(0, true)
+    expect(snapshot.mouse_just_pressed(0), "mouse press edge")
+    snapshot.begin_frame()
+    snapshot.set_mouse_button(0, false)
+    expect(snapshot.mouse_just_released(0), "mouse release edge")
+    snapshot.begin_frame()
+    snapshot.set_gamepad_button(0, 3, true)
+    expect(snapshot.gamepad_just_pressed(0, 3), "gamepad press edge")
+
 @[test]
 function test_input_snapshot_ignores_out_of_range_analog() -> void:
     var state = input.InputSnapshot.create()

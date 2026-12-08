@@ -74,6 +74,12 @@ extending World:
     public function live_count() -> ptr_uint:
         return this.entities.live_count
 
+    public function destroyed_count() -> ptr_uint:
+        ## Slots retired since creation.  A gate asserts on this rather than
+        ## reaching into the allocator, and `destroy` of a stale handle does not
+        ## bump it (that call returns false and leaves the counter alone).
+        return this.destroyed
+
     public editable function begin_frame() -> long:
         ## Advance the frame counter.  Returns the new value, so a system can read it
         ## without a second accessor.

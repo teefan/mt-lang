@@ -14,6 +14,7 @@ import std.component_table as ct
 import std.ecs as ecs
 import std.entity as ent
 import std.env as env
+import std.input as inp
 import std.libc as libc
 import std.math as math
 import std.raylib as rl
@@ -404,48 +405,35 @@ function brick_tint(row: int) -> rl.Color:
 
 
 
+## Step callback.  `app.run` hands the game its own state and the latched input;
+## gameplay never reads the OS, which is what keeps it replayable.
+function bounce_step(w: ref[World], input: ref[inp.InputSnapshot], dt: double) -> void:
+    let _ = input
+    step_game(w, float<-dt)
+
+function bounce_draw(w: ref[World], frame: app.Frame) -> void:
+    let _ = frame
+    draw_world(w)
+
+## Headless acceptance, scaled to the requested length so both the cheap "does it
+## run" smoke and the long "does it simulate" smoke are meaningful.  The ball
+## needs a few hundred fixed steps to cross the field and reach the first brick
+## row.  A cleared round is a legitimate early end and always passes.
+function bounce_finish(w: ref[World], headless_frames: int) -> int:
+    if w.state.clear_requested:
+        return 0
+    return if headless_frames >= 1800:
+        if w.brick_count() < BRICK_COUNT_TOTAL: 0 else: 1
+    else:
+        0
+
 function main() -> int:
-    var smoke_frames: int = 0
-    match env.get("MT_BOUNCE_SMOKE_FRAMES"):
-        Option.some as payload:
-            smoke_frames = libc.parse_int(payload.value)
-        Option.none:
-            pass
-
-    rl.init_window(WINDOW_WIDTH, WINDOW_HEIGHT, "Milk Tea Bounce")
-    defer: rl.close_window()
-    rl.set_exit_key(rl.KeyboardKey.KEY_NULL)
-    rl.set_target_fps(60)
-
+    var config = app.AppConfig.create(WINDOW_WIDTH, WINDOW_HEIGHT, "Milk Tea Bounce")
+    config.fixed_dt = double<-FIXED_DT
+    config.env_var = "MT_BOUNCE_SMOKE_FRAMES"
     var world = World.create()
     defer: world.release()
-    var clock = app.FrameClock.create(FIXED_DT)
-
-    var frames: int = 0
-    while not rl.window_should_close():
-        # Deterministic headless stepping: no wall clock in a smoke run.
-        # `get_frame_time()` is f32; widen before handing it to the clock, whose
-        # accumulator and step are `double` (std.app explains why).
-        let frame_dt = if smoke_frames > 0: double<-FIXED_DT else: double<-rl.get_frame_time()
-        let _ = clock.begin_frame(frame_dt)
-        while clock.next_tick():
-            step_game(ref_of(world), FIXED_DT)
-
-        draw_world(ref_of(world))
-
-        if world.state.clear_requested:
-            return 0
-
-        if smoke_frames > 0:
-            frames += 1
-            if frames >= smoke_frames:
-                # Headless acceptance, scaled to the requested length so both
-                # the cheap "does it run" smoke and the long "does it simulate"
-                # smoke are meaningful.  The ball needs a few hundred fixed
-                # steps to cross the field and reach the first brick row.
-                return if smoke_frames >= 1800:
-                    if world.brick_count() < BRICK_COUNT_TOTAL: 0 else: 1
-                else:
-                    0
-
-    return 0
+    # `run` owns the window, the clock, the input latch and the smoke budget; the
+    # game supplies state, three callbacks and its own verdict.  The hand-written
+    # loop this replaces differed from every other game's only in these bodies.
+    return app.run[World](config, ref_of(world), app.latch_input, bounce_step, bounce_draw, bounce_finish)

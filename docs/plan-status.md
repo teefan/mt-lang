@@ -19,6 +19,78 @@ drop-hook and owned-teardown work is archived on `archive/post-0.18`.
 
 ## Active work
 
+- **2D framework parity — Wave 0 landed (sessions 278+)**: closing the recorded
+  gaps and the defects behind them before extending the surface.
+
+  **Three compiler defects, all of one class — `check` accepted what the C
+  rejected, and the error pointed somewhere else:**
+
+  1. **An imported Milk Tea function used as a value emitted its source name.**
+     `app.run(..., app.latch_input, ...)` produced `app.latch_input` in the C —
+     not a C symbol. Session 275 fixed the same class for *foreign* functions
+     (`rl.is_key_down` → `IsKeyDown`); this is the layer above, a function the
+     importing module itself exports. Fixed in `imported_callable_c_name`.
+  2. **A qualified type name that resolved to nothing was silent.** `resolve_named`
+     returned `ty_error` for any dotted name without reporting, so the parameter
+     typed as `void *` in the generated C. `check` passed; the C compiler failed
+     at the *call* site with "incompatible pointer type", pointing at the caller
+     rather than the misspelt type. Now reports `module X has no type Y` (or
+     `unknown module X in type X.Y`), narrowly: a declared import whose module is
+     already bound, and — in fully-resolved mode — an alias that names no import.
+     Reflection meta-variables (`field.type` in an `inline for`) and same-package
+     private types (`lowering.SimpleCallee`) stay silent, because both are real
+     constructs in std/ and the compiler itself. Pinned by
+     `test/mt/diagnostics/qualified_type_unknown_member.mt`.
+  3. **A qualified *constant* in type-argument position** had to be excluded from
+     (2): `array[b2.Vec2, b2.B2_MAX_POLYGON_VERTICES]` is a constant, not a type,
+     and the fold cannot always evaluate it in the analyzer's pass. Guarded by
+     `is_qualified_constant_name`.
+
+  **`std/app.run` now has callers, and the contract that blocked them.**
+  It passed `(state, clock)` only, so a HUD could not anchor (no screen size),
+  music/debug could not advance on the real delta, and the frame counter was
+  private — which is exactly why all four games wrote their own loop. The shell
+  now takes `run(config, state, latch, step, draw, finish)`:
+
+  - `Frame { dt, fixed_dt, alpha, index, width, height, headless_frames, input }`
+    — the per-frame facts a `draw` needs, including the resolved headless budget
+    so a game's acceptance tier needs no global.
+  - `latch` is the caller's, because *which* inputs matter is the game's business
+    (`InputMap`, mouse-only aim, a replay feeder). `app.latch_input` is the
+    conventional keyboard/mouse implementation and is now passable as a value.
+  - `finish(state, headless_frames)` returns the process exit code the gate
+    reads — the verdict belongs to the game, not the shell.
+  - `AppConfig.env_var` names the per-game smoke variable. The fixed
+    `MT_SMOKE_FRAMES` was a second reason `run` had no callers: no gate sets it,
+    so every game parsed `MT_BOUNCE_SMOKE_FRAMES` itself.
+  - `request_exit`/`exit_was_requested` exist, so a menu's Quit does not have to
+    own `close_window` (the shell's `defer` does).
+
+  **`projects/bounce` is fully rewired onto `run`** and both smoke tiers pass
+  (120 and 1800 frames, 0 exit, ~3.4 s each). The other three games still write
+  their own loops; they follow in the same wave.
+
+  **Input edges are in the snapshot.** `just_pressed`/`just_released` could not
+  be expressed from held state alone, so every caller — including the debug
+  overlay's pause — read `rl.is_key_pressed` directly, contradicting §4.1's
+  "step sees only latched input". `InputSnapshot.begin_frame` rotates held state
+  into `previous_*`; the mouse and gamepad edges came with it. Pinned by four
+  cases in `test/mt/input_state_test.mt`.
+
+  **Two showcase defects fixed.** `Game.tiles` was initialised
+  `zero[array[int, 1200]]` into a `tilemap.Layer` field — a stale Phase-4
+  initializer that compiled to a zeroed struct, so `fill`/`set` were silent
+  no-ops, no wall was ever drawn, `can_stand` always passed, and `Layer.release`
+  never ran. Now `tilemap.Layer.create(MAP_W, MAP_H)` with a matching release.
+  The 1800-frame tier asserts the map is real, so the tilemap cannot rot again.
+  The dead `dyn[ScreenState]` array (built, then `let _ = screens`) is gone;
+  `std/screen.mt`'s header documented `screen.adapt[ScreenState, TitleScreen]`,
+  which cannot compile — `adapt` takes one type parameter — and has been
+  corrected to the index-dispatch the showcase actually uses.
+
+  `std/world` gained the `destroyed_count()` accessor the gap list promised
+  (the counter already existed).
+
 - **Release 0.26.4 (session 274)**: a patch release for two user-visible
   defects.  `str` now rejects unknown members (`s.as_cstr()` used to pass
   `check` and fail at `build` with an implicit C declaration), and

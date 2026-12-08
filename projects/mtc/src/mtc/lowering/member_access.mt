@@ -44,7 +44,24 @@ function imported_callable_c_name(
         Option.some as ext:
             return Option[str].some(value = ext.value.c_name)
         Option.none:
-            return Option[str].none
+            pass
+    # A plain imported Milk Tea function referenced as a *value* — passed as a
+    # callback (`app.run(..., app.latch_input, ...)`) rather than called.  The
+    # call path goes through the same resolution, but a value reference fell
+    # through to the bare-member fallback and emitted `app.latch_input` into the
+    # C, which is not a C symbol.  Same defect class as the foreign-function fix,
+    # one layer up: that covered `rl.is_key_down`, this covers a function the
+    # importing module itself owns.
+    #
+    # The C name is the callee module's qualified name, which is what
+    # `naming.qualified_c_name` produces on the *declaring* side.
+    match lowering.find_imported_analysis(ctx, target_module):
+        Option.some as imported:
+            if imported.value.functions.contains(member):
+                return Option[str].some(value = naming.qualified_c_name(target_module, member))
+        Option.none:
+            pass
+    return Option[str].none
 
 
 public function lower_identifier_member(
