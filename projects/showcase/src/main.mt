@@ -27,6 +27,8 @@ import std.render.camera as camera
 import std.render.draw_list as dl
 import std.render.particles as particles
 import std.render.sprite as sprite
+import std.render.text as text
+import std.render.ui as ui
 import std.render.tilemap as tilemap
 import std.screen as screen
 import std.tween as tween
@@ -459,13 +461,32 @@ function draw_play(g: ref[Game], clock: ref[app.FrameClock]) -> void:
     draw_hud(g)
 
 function draw_hud(g: ref[Game]) -> void:
-    # The score scales briefly when it changes, driven by the tween.
+    # Anchored and formatted rather than hard-coded: the score used to be drawn
+    # at a literal (16, 14) and the timer as a raw float.
+    let margin_x = 16.0
+    let margin_y = 14.0
+    let hud = ui.anchor(ui.Edge.top_left, float<-WINDOW_WIDTH, float<-WINDOW_HEIGHT, margin_x, margin_y, 420.0, 28.0)
     let punch = g.score_tween.value()
     let size = 22 + int<-(punch * 6.0)
-    rl.draw_text(f"score #{g.state.score}   time #{float<-int<-(g.state.remaining * 10.0) / 10.0}", 16, 14, size, rl.Color(r = 225, g = 230, b = 240, a = 255))
+    # `format_count` returns an owned String; interpolate through its view.
+    var score_count = text.format_count(g.state.score)
+    defer:
+        score_count.release()
+    let score_line = f"score #{score_count.as_str()}"
+    text.draw_shadowed(score_line, int<-hud.x, int<-hud.y, size, rl.Color(r = 225, g = 230, b = 240, a = 255), rl.Color(r = 10, g = 12, b = 18, a = 255))
+    var clock = text.format_time(g.state.remaining)
+    defer:
+        clock.release()
+    let clock_box = ui.anchor(ui.Edge.top_right, float<-WINDOW_WIDTH, float<-WINDOW_HEIGHT, margin_x, margin_y, 200.0, 28.0)
+    text.draw_aligned(clock.as_str(), clock_box.x, clock_box.y, clock_box.width, 20, text.Align.end, rl.Color(r = 200, g = 206, b = 218, a = 255))
     if g.state.over:
         let message = if g.state.won: "CLEARED" else: "TIME UP"
-        rl.draw_text(message, 400, 290, 40, rl.Color(r = 240, g = 220, b = 120, a = 255))
+        # A dimmed full-screen layer plus a centred block, instead of a literal
+        # (400, 290) that only lined up at one window size.
+        ui.draw_dim(float<-WINDOW_WIDTH, float<-WINDOW_HEIGHT, 0.45)
+        let panel = ui.centered(float<-WINDOW_WIDTH, float<-WINDOW_HEIGHT, 360.0, 120.0)
+        ui.draw_panel(panel, rl.Color(r = 24, g = 28, b = 38, a = 235), rl.Color(r = 90, g = 100, b = 120, a = 255))
+        text.draw_aligned(message, panel.x, panel.y + 30.0, panel.width, 40, text.Align.center, rl.Color(r = 240, g = 220, b = 120, a = 255))
 
 ## Push a named atlas frame, falling back to a filled square when the name is
 ## missing — which is what makes an art-free build still drawable.

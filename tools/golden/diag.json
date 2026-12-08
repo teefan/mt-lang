@@ -5967,8 +5967,50 @@
         "rc": 0,
         "diags": []
       },
+      "std/render/text.mt": {
+        "digest": "0e3d8f63e99a7cce7889396c806fa517f5831ec8d4143dcff3805a7a5f24f278",
+        "rc": 0,
+        "diags": [
+          [
+            "prefer-let",
+            "variable 'negative' is never reassigned, prefer 'let'",
+            174,
+            9
+          ],
+          [
+            "redundant-cast",
+            "implicit float widening makes this cast redundant: float<-",
+            101,
+            23
+          ],
+          [
+            "redundant-cast",
+            "implicit float widening makes this cast redundant: float<-",
+            118,
+            57
+          ]
+        ]
+      },
       "std/render/tilemap.mt": {
-        "digest": "0dfbea7b69901a92a68c9bb4ddd5e1e84cce040698af2786d3c8b59db2c93fe9",
+        "digest": "0db7c18991e35e8d3fc00648d837c241dafce705fb31a5bb34948ad880665bf1",
+        "rc": 0,
+        "diags": [
+          [
+            "line-too-long",
+            "line exceeds max length of 120 columns (156); wrap the expression",
+            144,
+            121
+          ],
+          [
+            "line-too-long",
+            "line exceeds max length of 120 columns (165); wrap the expression",
+            116,
+            121
+          ]
+        ]
+      },
+      "std/render/ui.mt": {
+        "digest": "0055ff8c8d73629e304bda3161919cde28887bf83161c9b6e47ef6327e05b574",
         "rc": 0,
         "diags": []
       },
@@ -6315,9 +6357,16 @@
         "diags": []
       },
       "std/world/level.mt": {
-        "digest": "3f39d50f0e0356d607a16161c74e1e0ffd81a93938116367fe3bec81dc36e8f9",
+        "digest": "78859899e48177e5923ae575d6f307fad175640929b1023ee72faa695e612135",
         "rc": 0,
-        "diags": []
+        "diags": [
+          [
+            "line-too-long",
+            "line exceeds max length of 120 columns (149); wrap the expression",
+            104,
+            121
+          ]
+        ]
       },
       "std/zstd.mt": {
         "digest": "c2f459daf32ce5ad95fd32b2e2e322eca3ea5fa2d0781ee517c1e51459de63e7",

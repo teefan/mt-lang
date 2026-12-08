@@ -1,0 +1,141 @@
+## Text layout and screen anchoring.
+## Run via `mtc test test/mt/`.
+##
+## The three shipped games hard-coded HUD coordinates and printed a raw float as
+## a timer.  These tests pin the layout arithmetic and the formatters that
+## replace that.
+import std.raylib as rl
+import std.render.text as text
+import std.render.ui as ui
+import std.string as string
+import std.vec as vec
+
+@[test]
+function test_anchor_top_left_insets() -> void:
+    let box = ui.anchor(ui.Edge.top_left, 800.0, 600.0, 16.0, 12.0, 320.0, 40.0)
+    expect(box.x == 16.0, "x inset")
+    expect(box.y == 12.0, "y inset")
+    expect(box.width == 320.0)
+    expect(box.height == 40.0)
+
+@[test]
+function test_anchor_top_right_and_bottom() -> void:
+    let tr = ui.anchor(ui.Edge.top_right, 800.0, 600.0, 16.0, 12.0, 100.0, 30.0)
+    expect(tr.x == 800.0 - 100.0 - 16.0, "right aligned")
+    expect(tr.y == 12.0)
+    let br = ui.anchor(ui.Edge.bottom_right, 800.0, 600.0, 16.0, 12.0, 100.0, 30.0)
+    expect(br.x == 800.0 - 100.0 - 16.0)
+    expect(br.y == 600.0 - 30.0 - 12.0, "bottom aligned")
+
+@[test]
+function test_centered_rect_is_centred() -> void:
+    let box = ui.centered(800.0, 600.0, 320.0, 120.0)
+    expect(box.x == (800.0 - 320.0) / 2.0)
+    expect(box.y == (600.0 - 120.0) / 2.0)
+    expect(box.width == 320.0)
+
+@[test]
+function test_anchor_is_stable_across_screen_sizes() -> void:
+    # The property that matters: the same anchor on two window sizes keeps its
+    # inset and stays inside the smaller one.
+    let small = ui.anchor(ui.Edge.top_left, 640.0, 480.0, 8.0, 8.0, 200.0, 24.0)
+    let large = ui.anchor(ui.Edge.top_left, 1920.0, 1080.0, 8.0, 8.0, 200.0, 24.0)
+    expect(small.x == large.x, "left inset is size-independent")
+    expect(small.x + small.width <= 640.0, "fits the small screen")
+
+@[test]
+function test_below_stacks() -> void:
+    let first = ui.anchor(ui.Edge.top_left, 800.0, 600.0, 10.0, 10.0, 200.0, 20.0)
+    let second = ui.below(first, 4.0, 20.0)
+    expect(second.x == first.x)
+    expect(second.y == first.y + first.height + 4.0, "stacked with a gap")
+    expect(second.width == first.width)
+
+@[test]
+function test_inset_and_split() -> void:
+    let base = ui.screen(800.0, 600.0)
+    let inner = ui.inset(base, 10.0)
+    expect(inner.x == 10.0)
+    expect(inner.width == 780.0)
+    let left = ui.column(inner, 0, 2)
+    let right = ui.column(inner, 1, 2)
+    expect(left.width == right.width, "equal columns")
+    expect(right.x == left.x + left.width, "adjacent")
+    let top = ui.row(inner, 0, 3)
+    let mid = ui.row(inner, 1, 3)
+    expect(mid.y == top.y + top.height, "rows stack")
+
+@[test]
+function test_time_format() -> void:
+    expect_time(0.0, "0:00")
+    expect_time(5.0, "0:05")
+    expect_time(65.0, "1:05")
+    expect_time(600.0, "10:00")
+    expect_time(3665.0, "1:01:05")
+    # Negative clamps rather than printing a negative clock.
+    expect_time(-5.0, "0:00")
+
+function expect_time(seconds: float, want: str) -> void:
+    var formatted = text.format_time(seconds)
+    defer:
+        formatted.release()
+    expect(formatted.as_str().equal(want), want)
+
+@[test]
+function test_count_format_matches_a_hand_shifted_transcript() -> void:
+    # Compared as strings rather than typed out: these are the documented values.
+    var zero = text.format_count(0)
+    defer:
+        zero.release()
+    expect(zero.as_str().equal("0"), "zero")
+    var small = text.format_count(42)
+    defer:
+        small.release()
+    expect(small.as_str().equal("42"), "no separator below 1000")
+    var thousand = text.format_count(1000)
+    defer:
+        thousand.release()
+    expect(thousand.as_str().equal("1,000"), "one thousand")
+    var big = text.format_count(1234567)
+    defer:
+        big.release()
+    expect(big.as_str().equal("1,234,567"), "millions")
+    var negative = text.format_count(-4500)
+    defer:
+        negative.release()
+    expect(negative.as_str().equal("-4,500"), "negative keeps its sign")
+
+@[test]
+function test_wrap_breaks_on_width() -> void:
+    # `measure_text` needs a GL context, which a unit test has no guarantee of
+    # (it returns 0 before `init_window`).  So the box is derived from the
+    # measured width and the assertion guards on a real measurement rather than
+    # assuming one: with no font, every word fits and one line is correct.
+    let word = "alpha"
+    let measured = rl.measure_text(word, 20)
+    var lines = vec.Vec[string.String].create()
+    defer:
+        text.release_lines(ref_of(lines))
+    text.wrap_into("alpha alpha alpha", 20, float<-measured, ref_of(lines))
+    if measured > 0:
+        expect(lines.len() >= 3, "one word per line when the box fits one")
+    else:
+        expect_eq(int<-lines.len(), 1, "no font metrics: the text is emitted unbroken")
+
+@[test]
+function test_wrap_honours_explicit_newlines() -> void:
+    var lines = vec.Vec[string.String].create()
+    defer:
+        text.release_lines(ref_of(lines))
+    text.wrap_into("one\ntwo", 20, 10000.0, ref_of(lines))
+    expect_eq(int<-lines.len(), 2, "explicit newline breaks")
+
+@[test]
+function test_wrap_keeps_an_overlong_word() -> void:
+    # A single word wider than the box must still be emitted: dropping text
+    # silently is worse than overflowing.
+    var lines = vec.Vec[string.String].create()
+    defer:
+        text.release_lines(ref_of(lines))
+    text.wrap_into("supercalifragilistic", 20, 1.0, ref_of(lines))
+    expect_eq(int<-lines.len(), 1, "the word survives")

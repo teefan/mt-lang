@@ -2755,9 +2755,17 @@
         "digest": "84f5735092958d0e4f9fd1064a37f377ae3a9996c1fa3c7fd5d53ec47c7b59dc",
         "output": "clean <ROOT>/std/render/sprite.mt\n"
       },
+      "std/render/text.mt": {
+        "digest": "0e3d8f63e99a7cce7889396c806fa517f5831ec8d4143dcff3805a7a5f24f278",
+        "output": "<ROOT>/std/render/text.mt:101: redundant-cast: implicit float widening makes this cast redundant: float<-\n<ROOT>/std/render/text.mt:118: redundant-cast: implicit float widening makes this cast redundant: float<-\n<ROOT>/std/render/text.mt:174: prefer-let: variable 'negative' is never reassigned, prefer 'let'\nFound 3 warnings in 1 file.\n"
+      },
       "std/render/tilemap.mt": {
-        "digest": "0dfbea7b69901a92a68c9bb4ddd5e1e84cce040698af2786d3c8b59db2c93fe9",
-        "output": "clean <ROOT>/std/render/tilemap.mt\n"
+        "digest": "0db7c18991e35e8d3fc00648d837c241dafce705fb31a5bb34948ad880665bf1",
+        "output": "<ROOT>/std/render/tilemap.mt:116: line-too-long: line exceeds max length of 120 columns (165); wrap the expression\n<ROOT>/std/render/tilemap.mt:144: line-too-long: line exceeds max length of 120 columns (156); wrap the expression\nFound 2 warnings in 1 file.\n"
+      },
+      "std/render/ui.mt": {
+        "digest": "0055ff8c8d73629e304bda3161919cde28887bf83161c9b6e47ef6327e05b574",
+        "output": "clean <ROOT>/std/render/ui.mt\n"
       },
       "std/result.mt": {
         "digest": "d6a83d902f5e51c439211e44056c923c135022ec9598a0f8c4cc0eec7ec77d8b",
@@ -2928,8 +2936,8 @@
         "output": "clean <ROOT>/std/world.mt\n"
       },
       "std/world/level.mt": {
-        "digest": "3f39d50f0e0356d607a16161c74e1e0ffd81a93938116367fe3bec81dc36e8f9",
-        "output": "clean <ROOT>/std/world/level.mt\n"
+        "digest": "78859899e48177e5923ae575d6f307fad175640929b1023ee72faa695e612135",
+        "output": "<ROOT>/std/world/level.mt:104: line-too-long: line exceeds max length of 120 columns (149); wrap the expression\nFound 1 warning in 1 file.\n"
       },
       "std/zstd.mt": {
         "digest": "c2f459daf32ce5ad95fd32b2e2e322eca3ea5fa2d0781ee517c1e51459de63e7",
