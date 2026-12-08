@@ -20,6 +20,7 @@
 ## Controls: WASD/arrows move, collect the gems before the timer runs out.
 ## `MT_COLLECT_SMOKE_FRAMES=N` runs N frames headless and exits 0/1.
 import std.app as app
+import std.collide as collide
 import std.component_table as ct
 import std.ecs as ecs
 import std.entity as ent
@@ -274,10 +275,12 @@ function step_game(w: ref[World], snapshot: ref[inp.InputSnapshot], map: ref[inp
             if read(g).collected:
                 continue
             let gpos = read(row.b)
-            let gdx = gpos.x - px
-            let gdy = gpos.y - py
-            let reach = (PLAYER_SIZE + GEM_SIZE) / 2.0
-            if gdx * gdx + gdy * gdy <= reach * reach:
+            # Pickup reach as two circles, from `std.collide`: the player's
+            # half-extent against the gem's, which is the same test the other
+            # three games hand-rolled.
+            let player_circle = collide.Circle(cx = px, cy = py, r = PLAYER_SIZE / 2.0)
+            let gem_circle = collide.Circle(cx = gpos.x, cy = gpos.y, r = GEM_SIZE / 2.0)
+            if player_circle.overlaps_circle(gem_circle):
                 read(g).collected = true
                 w.state.collected += 1
                 if w.state.collected >= GEM_COUNT:

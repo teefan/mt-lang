@@ -13,6 +13,7 @@
 ## Controls: WASD/arrows move, mouse aims, Space or left click fires.
 ## `MT_ARENA_SMOKE_FRAMES=N` runs N frames headless and exits 0/1.
 import std.app as app
+import std.collide as collide
 import std.component_table as ct
 import std.ecs as ecs
 import std.entity as ent
@@ -319,6 +320,9 @@ function note_enemy(index: uint, value: ptr[Enemy]) -> void:
     let _ = value
     enemy_hit = index
 
+## Circle-vs-circle, from `std.collide`.  The hand-written version used `<=`,
+## which counts two circles that are exactly tangent as a hit — fine here only
+## by luck.  The module's rule is strict, so grazing does not kill.
 function overlap(w: ref[World], a_index: ptr_uint, b_index: ptr_uint) -> bool:
     let pa = w.positions.get(uint<-a_index) else:
         return false
@@ -329,10 +333,9 @@ function overlap(w: ref[World], a_index: ptr_uint, b_index: ptr_uint) -> bool:
     let cb = w.circles.get(uint<-b_index) else:
         return false
     unsafe:
-        let dx = read(pa).x - read(pb).x
-        let dy = read(pa).y - read(pb).y
-        let rr = read(ca).radius + read(cb).radius
-        return dx * dx + dy * dy <= rr * rr
+        let a = collide.Circle(cx = read(pa).x, cy = read(pa).y, r = read(ca).radius)
+        let b = collide.Circle(cx = read(pb).x, cy = read(pb).y, r = read(cb).radius)
+        return a.overlaps_circle(b)
 
 function step_collisions(w: ref[World]) -> void:
     # Two phases: find the hits, then apply them.  Mutating a table while a

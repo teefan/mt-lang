@@ -19,6 +19,45 @@ drop-hook and owned-teardown work is archived on `archive/post-0.18`.
 
 ## Active work
 
+- **2D framework parity — Wave 1 landed: `std/collide`**: collision as a
+  first-class verb. Three games had each hand-written the same test —
+  `bounce.collides_with` (circle-vs-box), `arena.overlap` (circle-vs-circle),
+  `collect`'s inline gem reach — and they disagreed at the touching boundary
+  (`arena` used `<=`, so two exactly-tangent circles killed). All three now call
+  the module, and 24 unit tests pin the behaviour, the boundary included.
+  (`showcase`'s `can_stand` stays on the tilemap: it queries tile ids, which is
+  map data, not shape math — the plan over-counted this one as a hand-rolled
+  copy.)
+
+  The shapes are **centre plus half-extent**, not corners: that is what makes
+  the overlap tests symmetric and the push-out trivial. `Rect.from_corners` is
+  there for the draw-call convention.
+
+  **Three movement functions, and the difference is load-bearing:**
+
+  - `move_and_collide` — swept per axis, nearest surface first, so a fast body
+    cannot tunnel and a diagonal into a wall keeps its free component (the
+    slide). Resolving each axis before starting the next is what produces that.
+  - `move_circle` — **resolves a destination**, pushing out along the shortest
+    exit. For a body already in contact (an overlapping spawn, a moving platform
+    pushing a player). It *can* tunnel a fast circle; that is why it is not the
+    only one.
+  - `sweep_circle` — the swept form. A circle's swept volume is a capsule, and a
+    capsule against a box is a segment against the box grown by the radius, so
+    this is the slab method on an expanded rect: exact, no sampling.
+
+  Two real bugs were found by writing the tests rather than after shipping:
+
+  - `move_and_collide` originally tested only the destination, so a 200-unit
+    move through a 4-unit wall reported "no collision" (the tunnelling case its
+    own doc claimed to handle). Now swept.
+  - `move_circle`'s centre-inside-the-box branch computed `push = r - 1` and
+    moved that far along the normal, under-resolving by the distance the centre
+    was already inside and leaving the body embedded. That branch is now an
+    explicit move to the nearest face plus the radius.
+
+  `segment_hits_rect`/`segment_hits_circle` cover hitscan and line of sight.
+
 - **2D framework parity — Wave 0 landed (sessions 278+)**: closing the recorded
   gaps and the defects behind them before extending the surface.
 

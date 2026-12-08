@@ -10,12 +10,11 @@
 ## `MT_BOUNCE_SMOKE_FRAMES=N` runs N frames headless and exits 0/1.
 
 import std.app as app
+import std.collide as collide
 import std.component_table as ct
 import std.ecs as ecs
 import std.entity as ent
-import std.env as env
 import std.input as inp
-import std.libc as libc
 import std.math as math
 import std.raylib as rl
 
@@ -276,6 +275,9 @@ function length_f(x: float, y: float) -> float:
     return float<-math.sqrt(double<-x * x + double<-y * y)
 
 
+## The ball-versus-box test.  This was hand-rolled here, in `arena`, in
+## `collect` and in `showcase`; `std.collide` is that math once, with the
+## boundary pinned by tests (touching is not overlapping).
 function collides_with(w: ref[World], e: ent.Entity, x: float, y: float, r: float) -> bool:
     let p = w.positions.get(e.index) else:
         return false
@@ -284,11 +286,8 @@ function collides_with(w: ref[World], e: ent.Entity, x: float, y: float, r: floa
     unsafe:
         let pos = read(p)
         let col = read(c)
-        let nx = clamp_f(x, pos.x - col.half_width, pos.x + col.half_width)
-        let ny = clamp_f(y, pos.y - col.half_height, pos.y + col.half_height)
-        let ddx = x - nx
-        let ddy = y - ny
-        return ddx * ddx + ddy * ddy <= r * r
+        let box = collide.Rect(cx = pos.x, cy = pos.y, half_w = col.half_width, half_h = col.half_height)
+        return collide.Circle(cx = x, cy = y, r = r).overlaps_rect(box)
 
 
 function bounce_brick(w: ref[World], x: float, y: float, r: float, dx: ref[float], dy: ref[float]) -> bool:
