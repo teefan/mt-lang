@@ -19,6 +19,48 @@ drop-hook and owned-teardown work is archived on `archive/post-0.18`.
 
 ## Active work
 
+- **2D framework parity — Wave 4 landed: `std/render/menu`, and raygui's first
+  caller**: a pause menu every game needs and none had. `showcase` set
+  `state.paused` and drew nothing; the others have a single `over_requested` bool.
+  `Menu` holds focus, navigation, wrap and auto-repeat; `button`/`toggle`/
+  `progress`/`focus_ring` are immediate-mode widgets.
+
+  **Focus is snapshot state, which is the design point.** raygui reads the mouse
+  through raylib, so a menu built on it cannot be replayed, driven by a gamepad
+  through the same path, or exercised by a headless gate. `menu.update` takes
+  `InputSnapshot` and reads `just_pressed`, so a recorded input stream drives it
+  exactly as a keyboard would. Auto-repeat lives in the menu, not the input layer:
+  holding down must scroll, but only after a delay, and the hold timers are focus
+  state a replayed snapshot cannot carry.
+
+  **A design correction the tests forced.** `button`/`toggle` originally both
+  decided and drew, and a raylib draw call needs a live window — so the decision
+  could not be unit tested at all. The hit tests are now pure
+  (`button_clicked`, `toggle_value`, `pointer_inside`, all window-free) with the
+  drawing as a thin wrapper. This is the same split `viewport.compute_fit` uses.
+
+  **raygui has a caller.** `menu.raygui_button` wraps `raygui.button`, and the
+  showcase's pause screen draws one per frame. It is deliberately *not* the
+  interactive path — raygui's OS mouse is the reason — but `gui_calls` counts it,
+  so "raygui is the widget layer" is now a fact on the draw path rather than an
+  endorsement with no bridge. The 1800-frame gate asserts the counter is non-zero
+  (sabotaging the demo pause makes it exit 5), which means the widget layer, the
+  menu and the pause screen are all covered headlessly.
+
+  **The pause action was bound and never read.** `showcase` registered
+  `ACTION_PAUSE` (P/Escape) and nothing consumed it. `PlayScreen` now checks
+  `just_pressed` before stepping, so the frame that opens the menu does not also
+  advance the simulation, and Escape/P closes it again. The pause screen's rows
+  are Resume / Restart / Quit, and Restart resets the round through
+  `Game.reset_round`.
+
+  A headless run enters the pause screen between explicit frame counts
+  (`DEMO_PAUSE_FROM`/`TO`) rather than inferring it from absent input — the same
+  lesson `arena`'s demo flag recorded.
+
+  17 unit tests cover wrap/non-wrap, the press-once edge, the repeat delay,
+  reset clamping, hover mapping, and the pure widget decisions.
+
 - **2D framework parity — Wave 3 landed: nine-slice, tiling, and a non-square
   `DrawItem`**: `std/render/nine_slice` draws a framed panel by splitting the
   source into a 3x3 grid — corners at their authored size, edges stretched along

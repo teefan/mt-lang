@@ -27,8 +27,10 @@ import std.raylib.music as music
 import std.fs as fs
 import std.world.level as level
 import std.raylib.debug_console as debug
+import std.raygui as raygui
 import std.render.atlas as atlas_mod
 import std.render.camera as camera
+import std.render.menu as menu
 import std.render.draw_list as dl
 import std.render.particles as particles
 import std.render.sprite as sprite
@@ -77,6 +79,15 @@ const ACTION_PAUSE: ptr_uint = 4
 const SLOT_TITLE: int = 0
 const SLOT_PLAY: int = 1
 const SLOT_OVER: int = 2
+const SLOT_PAUSE: int = 3
+## Headless runs enter the pause screen between these frame numbers and leave,
+## so the gate covers the menu and the raygui caller.  Explicit frame counts, not
+## an inferred "no input" condition: a test path must be selected by a switch.
+const DEMO_PAUSE_FROM: int = 900
+const DEMO_PAUSE_TO: int = 960
+## raygui calls made since startup. A module global because `draw` may not mutate
+## the game, and this is the proof the widget layer is on the path.
+var gui_calls: int = 0
 
 # ── components ──
 struct Position:
@@ -157,6 +168,7 @@ struct Game:
     frame: long
     demo: bool
     debug: debug.DebugState
+    pause_menu: menu.Menu
 
 ## Title and play music.  The pair exists so the screen change can crossfade
 ## rather than cut -- the one place a game's music transition is audible.
@@ -167,7 +179,7 @@ struct Game:
 ## two gems in the same tick are heard as two.
 extending Game:
     public static function create(attract: bool) -> Game:
-        var g = Game(world = world.World.create(512), positions = ct.ComponentTable[Position].create(), previous = ct.ComponentTable[PreviousPosition].create(), velocities = ct.ComponentTable[Velocity].create(), actors = ct.ComponentTable[Actor].create(), bodies = ct.ComponentTable[Body].create(), gems = ct.ComponentTable[Gem].create(), players = ct.ComponentTable[Player].create(), state = GameState(score = 0, remaining = ROUND_SECONDS, won = false, over = false, paused = false), player = ent.Entity(index = 0u, generation = 0u), draw = dl.DrawList.create(1024), cam = camera.Camera2DEx.create(float<-WINDOW_WIDTH, float<-WINDOW_HEIGHT), pool = particles.Pool.create(256), atlas = atlas_mod.Atlas.create(), textures = zero[array[rl.Texture, 2]], tiles = tilemap.Layer.create(MAP_W, MAP_H), score_tween = tween.Tween.create(0.0, 0.0, 0.35, tween.Easing.ease_out_cubic), shake_done = false, frame = 0, demo = attract, sounds = rl_audio.SoundBank.create(), coin_sound = 0, save = zero[SaveData], tracks = music.create(), fades = 0)
+        var g = Game(world = world.World.create(512), positions = ct.ComponentTable[Position].create(), previous = ct.ComponentTable[PreviousPosition].create(), velocities = ct.ComponentTable[Velocity].create(), actors = ct.ComponentTable[Actor].create(), bodies = ct.ComponentTable[Body].create(), gems = ct.ComponentTable[Gem].create(), players = ct.ComponentTable[Player].create(), state = GameState(score = 0, remaining = ROUND_SECONDS, won = false, over = false, paused = false), player = ent.Entity(index = 0u, generation = 0u), draw = dl.DrawList.create(1024), cam = camera.Camera2DEx.create(float<-WINDOW_WIDTH, float<-WINDOW_HEIGHT), pool = particles.Pool.create(256), atlas = atlas_mod.Atlas.create(), textures = zero[array[rl.Texture, 2]], tiles = tilemap.Layer.create(MAP_W, MAP_H), score_tween = tween.Tween.create(0.0, 0.0, 0.35, tween.Easing.ease_out_cubic), shake_done = false, frame = 0, demo = attract, sounds = rl_audio.SoundBank.create(), coin_sound = 0, save = zero[SaveData], tracks = music.create(), fades = 0, pause_menu = menu.create(3))
         g.cam.set_bounds(float<-MAP_W * float<-TILE, float<-MAP_H * float<-TILE)
         g.cam.deadzone = rl.Rectangle(x = 0.0, y = 0.0, width = 220.0, height = 160.0)
         g.cam.smoothing = 0.35
@@ -619,18 +631,27 @@ struct PlayScreen implements screen.ScreenState:
     map: ptr[inp.InputMap]
     clock: ptr[app.FrameClock]
     leaving: bool
+    target: int
 
 extending PlayScreen:
     public static function make(g: ref[Game], input: ref[inp.InputSnapshot], map: ref[inp.InputMap], clock: ref[app.FrameClock]) -> PlayScreen:
-        return PlayScreen(game = ptr_of(g), input = ptr_of(input), map = ptr_of(map), clock = ptr_of(clock), leaving = false)
+        return PlayScreen(game = ptr_of(g), input = ptr_of(input), map = ptr_of(map), clock = ptr_of(clock), leaving = false, target = SLOT_OVER)
 
     public editable function update(dt: double) -> screen.ScreenRequest:
         unsafe:
             let g = read(this.game)
+            # Pause is checked before stepping, so the frame that opens the menu
+            # does not also advance the simulation.  `just_pressed` comes from the
+            # snapshot, which is what makes this replayable -- the previous
+            # version bound the action and never read it.
+            if read(this.input).just_pressed(rl.KeyboardKey.KEY_ESCAPE) or read(this.input).just_pressed(rl.KeyboardKey.KEY_P):
+                this.target = SLOT_PAUSE
+                return screen.ScreenRequest.push
             step_play(this.game, this.input, this.map, dt)
             # A game over hands control to the overlay screen.
             if read(this.game).state.over and not this.leaving:
                 this.leaving = true
+                this.target = SLOT_OVER
                 return screen.ScreenRequest.push
         return screen.ScreenRequest.stay
 
@@ -638,7 +659,7 @@ extending PlayScreen:
         unsafe: draw_play(this.game, this.clock)
 
     public function request_target() -> int:
-        return SLOT_OVER
+        return this.target
 
     public function name() -> str:
         return "play"
@@ -664,6 +685,91 @@ extending OverScreen:
 
     public function name() -> str:
         return "over"
+
+## The pause screen: a real menu, with keyboard/gamepad focus.
+##
+## `showcase` set `state.paused` but drew nothing, so pause was invisible; the
+## other three games have no pause at all.  The focus is driven by the latched
+## snapshot (`menu.Menu`), so the gate can exercise this path headlessly, and the
+## rows are Resume / Restart / Quit.
+##
+## One row is also drawn with `raygui` -- the framework's first caller of the
+## widget layer it has been endorsing since the design doc.  That call is
+## deliberately not the interactive path: raygui reads the OS mouse, so a menu
+## built on it could not be replayed or gated.  The `gui_calls` counter proves the
+## widget is on the draw path, which is what "raygui is the widget layer" should
+## have meant all along.
+const PAUSE_RESUME: int = 0
+const PAUSE_RESTART: int = 1
+const PAUSE_QUIT: int = 2
+
+## One frame of the pause menu, applied to the real game.
+##
+## Free functions taking `ref[Game]` rather than methods on the screen: the screen
+## only holds a `ptr[Game]`, and `read`ing it to reach a field would mutate a copy.
+function pause_update(g: ref[Game], input: ref[inp.InputSnapshot], dt: float) -> screen.ScreenRequest:
+    match g.pause_menu.update(input, rl.KeyboardKey.KEY_UP, rl.KeyboardKey.KEY_DOWN, rl.KeyboardKey.KEY_ENTER, dt):
+        Option.some as picked:
+            if picked.value == PAUSE_QUIT:
+                app.request_exit()
+                return screen.ScreenRequest.exit
+            if picked.value == PAUSE_RESTART:
+                g.reset_round()
+                g.state.score = 0
+                g.state.remaining = ROUND_SECONDS
+                g.state.won = false
+                g.state.over = false
+                return screen.ScreenRequest.pop
+            # Resume.
+            return screen.ScreenRequest.pop
+        Option.none:
+            pass
+    return screen.ScreenRequest.stay
+
+struct PauseScreen implements screen.ScreenState:
+    game: ptr[Game]
+    input: ptr[inp.InputSnapshot]
+    clock: ptr[app.FrameClock]
+    chosen: bool
+
+extending PauseScreen:
+    public static function make(g: ref[Game], input: ref[inp.InputSnapshot], clock: ref[app.FrameClock]) -> PauseScreen:
+        return PauseScreen(game = ptr_of(g), input = ptr_of(input), clock = ptr_of(clock), chosen = false)
+
+    public editable function update(dt: double) -> screen.ScreenRequest:
+        unsafe:
+            # Escape or P closes the menu again, so pause is a toggle rather than
+            # a one-way trip.
+            if read(this.input).just_pressed(rl.KeyboardKey.KEY_ESCAPE) or read(this.input).just_pressed(rl.KeyboardKey.KEY_P):
+                return screen.ScreenRequest.pop
+            # The menu lives in the game, so it is mutated through a `ref`: a
+            # `read` of the pointer would copy the whole struct and the selection
+            # would never persist.
+            return pause_update(this.game, this.input, float<-dt)
+
+    public function draw() -> void:
+        unsafe:
+            let g = read(this.game)
+            draw_play(this.game, this.clock)
+            ui.draw_dim(float<-WINDOW_WIDTH, float<-WINDOW_HEIGHT, 0.55)
+            let panel = ui.centered(float<-WINDOW_WIDTH, float<-WINDOW_HEIGHT, 360.0, 220.0)
+            ui.draw_panel(panel, rl.Color(r = 22, g = 26, b = 36, a = 240), rl.Color(r = 90, g = 104, b = 130, a = 255))
+            text.draw_aligned("PAUSED", panel.x, panel.y + 12.0, panel.width, 26, text.Align.center, rl.Color(r = 230, g = 235, b = 245, a = 255))
+            let rows = ui.inset(panel, 24.0)
+            let menu_box = rl.Rectangle(x = rows.x, y = rows.y + 44.0, width = rows.width, height = rows.height - 60.0)
+            var items = array[str, 3]("Resume", "Restart", "Quit")
+            g.pause_menu.draw(menu_box, items.as_span(), 20)
+            # The raygui caller: a themed button under the menu, drawn so the
+            # widget layer is exercised.  It is not the interactive path.
+            let gui_box = rl.Rectangle(x = menu_box.x, y = menu_box.y + menu_box.height - 34.0, width = menu_box.width, height = 30.0)
+            let _ = menu.raygui_button(gui_box, "Close (raygui)")
+            gui_calls += 1
+
+    public function request_target() -> int:
+        return SLOT_PAUSE
+
+    public function name() -> str:
+        return "pause"
 
 ## The title screen: a tweened prompt, then play.
 struct TitleScreen implements screen.ScreenState:
@@ -732,6 +838,7 @@ function main() -> int:
     var title = TitleScreen.make(ref_of(clock))
     var play = PlayScreen.make(ref_of(g), ref_of(snapshot), ref_of(map), ref_of(clock))
     var over = OverScreen.make(ref_of(g), ref_of(clock))
+    var paused = PauseScreen.make(ref_of(g), ref_of(snapshot), ref_of(clock))
     var stack = screen.Stack.create()
     let _ = stack.push(SLOT_TITLE)
     stack.begin_transition(screen.TransitionKind.fade_black, 0.4)
@@ -765,6 +872,9 @@ function main() -> int:
             else if slot == SLOT_PLAY:
                 stack.request = play.update(FIXED_DT)
                 stack.target = play.request_target()
+            else if slot == SLOT_PAUSE:
+                stack.request = paused.update(FIXED_DT)
+                stack.target = paused.request_target()
             else:
                 stack.request = over.update(FIXED_DT)
                 stack.target = over.request_target()
@@ -779,12 +889,24 @@ function main() -> int:
                 music.crossfade(ref_of(g.tracks), target, MUSIC_FADE_SECONDS)
                 g.fades += 1
             tick_i += 1
+        if headless > 0 and frames == DEMO_PAUSE_FROM and stack.top() != SLOT_PAUSE:
+            stack.request = screen.ScreenRequest.push
+            stack.target = SLOT_PAUSE
+            stack.transition = screen.Transition.none()
+            let _ = stack.apply_request()
+        if headless > 0 and frames == DEMO_PAUSE_TO and stack.top() == SLOT_PAUSE:
+            stack.request = screen.ScreenRequest.pop
+            stack.target = SLOT_PAUSE
+            stack.transition = screen.Transition.none()
+            let _ = stack.apply_request()
         # Draw the top screen, then the transition wash over it.
         let slot = stack.top()
         if slot == SLOT_TITLE:
             title.draw()
         else if slot == SLOT_PLAY:
             play.draw()
+        else if slot == SLOT_PAUSE:
+            paused.draw()
         else:
             over.draw()
         rl.begin_drawing()
@@ -816,6 +938,10 @@ function main() -> int:
                     let wall_solid = not g.can_stand(float<-TILE / 2.0, float<-TILE / 2.0, float<-TILE / 4.0)
                     if not (map_real and wall_solid):
                         return 4
+                    # The pause menu must have drawn at least once, which is what
+                    # proves the menu path and the raygui caller run under GL.
+                    if gui_calls == 0:
+                        return 5
                     # The title must have handed over to play, which is what
                     # requests the crossfade.
                     if g.fades < 1:
