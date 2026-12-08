@@ -290,52 +290,35 @@ function collides_with(w: ref[World], e: ent.Entity, x: float, y: float, r: floa
         return ddx * ddx + ddy * ddy <= r * r
 
 
-var brick_hit_index: uint = 0u
-var brick_hit_found: bool = false
-
-function note_brick(index: uint, value: ptr[Brick]) -> void:
-    let _ = value
-    if not brick_hit_found:
-        brick_hit_index = index
-        brick_hit_found = true
-
-
 function bounce_brick(w: ref[World], x: float, y: float, r: float, dx: ref[float], dy: ref[float]) -> bool:
-    # `for_each` pointers live only for the callback, so this is safe; the hit
-    # is recorded and the removal happens after the walk (see §7b A).
-    brick_hit_found = false
-    w.bricks.for_each(note_brick)
-    if not brick_hit_found:
-        return false
-    # Re-scan for the first brick the ball actually overlaps.
-    var offset: ptr_uint = 0
+    # One cursor over the three tables that matter, with an early return.  This
+    # used to be a `for_each` probe recording a hit into module globals, followed
+    # by a second walk to find the brick it had recorded -- the exact shape
+    # `ecs.join` forced on every game, because a callback has no `break`.  A
+    # cursor query returns instead, so the removal can happen where the overlap
+    # is found.
+    var bricks = ecs.Query3[Brick, Position, Collider].create(w.bricks, w.positions, w.colliders)
     while true:
-        let index = w.bricks.next_present(offset) else:
+        let row = bricks.next() else:
             return false
-        let bp = w.positions.get(uint<-index) else:
-            offset = index + 1
-            continue
-        let bc = w.colliders.get(uint<-index) else:
-            offset = index + 1
-            continue
         unsafe:
-            let pos = read(bp)
-            let col = read(bc)
+            let b = read(row.a)
+            let pos = read(row.b)
+            let col = read(row.c)
             let overlaps_x = x + r >= pos.x - col.half_width and x - r <= pos.x + col.half_width
             let overlaps_y = y + r >= pos.y - col.half_height and y - r <= pos.y + col.half_height
-            if overlaps_x and overlaps_y:
-                # Reflect on the smaller penetration axis.
-                let overlap_x = col.half_width + r - abs_f(x - pos.x)
-                let overlap_y = col.half_height + r - abs_f(y - pos.y)
-                unsafe:
-                    if overlap_x < overlap_y:
-                        read(dx) = if read(dx) < 0.0: abs_f(read(dx)) else: -abs_f(read(dx))
-                    else:
-                        read(dy) = if read(dy) < 0.0: abs_f(read(dy)) else: -abs_f(read(dy))
-                w.bricks.remove(uint<-index)
-                return true
-        offset = index + 1
-    return false
+            if not (overlaps_x and overlaps_y):
+                continue
+            # Reflect on the smaller penetration axis.
+            let overlap_x = col.half_width + r - abs_f(x - pos.x)
+            let overlap_y = col.half_height + r - abs_f(y - pos.y)
+            if overlap_x < overlap_y:
+                read(dx) = if read(dx) < 0.0: abs_f(read(dx)) else: -abs_f(read(dx))
+            else:
+                read(dy) = if read(dy) < 0.0: abs_f(read(dy)) else: -abs_f(read(dy))
+            let _ = b
+            w.bricks.remove(row.index)
+            return true
 
 
 function step_game(w: ref[World], dt: float) -> void:
@@ -352,20 +335,17 @@ function draw_world(w: ref[World]) -> void:
     defer: rl.end_drawing()
     rl.clear_background(rl.Color(r = 18, g = 18, b = 24, a = 255))
 
-    # Bricks.
-    var offset: ptr_uint = 0
+    # Bricks.  A cursor query, not a hand-rolled `next_present` walk: the two
+    # tables are joined by the component table itself, so a row missing its
+    # position is skipped rather than reached by a `continue` that every walk
+    # used to spell out.
+    var bricks = ecs.Query2[Brick, Position].create(w.bricks, w.positions)
     while true:
-        let index = w.bricks.next_present(offset) else:
+        let row = bricks.next() else:
             break
-        let bp = w.positions.get(uint<-index) else:
-            offset = index + 1
-            continue
-        let brick = w.bricks.get(uint<-index) else:
-            offset = index + 1
-            continue
         unsafe:
-            let pos = read(bp)
-            let b = read(brick)
+            let b = read(row.a)
+            let pos = read(row.b)
             let tint = brick_tint(b.row)
             rl.draw_rectangle(
                 int<-pos.x - int<-BRICK_WIDTH / 2,
@@ -374,7 +354,6 @@ function draw_world(w: ref[World]) -> void:
                 int<-BRICK_HEIGHT,
                 tint
             )
-        offset = index + 1
 
     # Paddle.
     let pp = w.positions.get(w.player.index) else:

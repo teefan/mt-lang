@@ -21,6 +21,7 @@
 ## `MT_COLLECT_SMOKE_FRAMES=N` runs N frames headless and exits 0/1.
 import std.app as app
 import std.component_table as ct
+import std.ecs as ecs
 import std.entity as ent
 import std.env as env
 import std.input as inp
@@ -196,15 +197,12 @@ function demo_axis(w: ref[World]) -> (float, float):
         var best_dx = 0.0
         var best_dy = 0.0
         var best_d2 = -1.0
-        var offset: ptr_uint = 0
+        var gems = ecs.Query2[Gem, Position].create(w.gems, w.positions)
         while true:
-            let index = w.gems.next_present(offset) else:
+            let row = gems.next() else:
                 break
-            offset = index + 1
-            let gp = w.positions.get(uint<-index) else:
-                continue
-            let g = w.gems.get(uint<-index) else:
-                continue
+            let g = row.a
+            let gp = row.b
             if read(g).collected:
                 continue
             let gpos = read(gp)
@@ -224,18 +222,13 @@ function demo_axis(w: ref[World]) -> (float, float):
 function step_game(w: ref[World], snapshot: ref[inp.InputSnapshot], map: ref[inp.InputMap], dt: double) -> void:
     # Latch the previous position before moving: interpolation needs the state
     # from the tick before this one.
-    var offset: ptr_uint = 0
+    var bodies = ecs.Query2[Position, PreviousPosition].create(w.positions, w.previous)
     while true:
-        let index = w.positions.next_present(offset) else:
+        let row = bodies.next() else:
             break
-        offset = index + 1
-        let pos = w.positions.get(uint<-index) else:
-            continue
-        let prev = w.previous.get(uint<-index) else:
-            continue
         unsafe:
-            read(prev).x = read(pos).x
-            read(prev).y = read(pos).y
+            read(row.b).x = read(row.a).x
+            read(row.b).y = read(row.a).y
     var dx: float = 0.0
     var dy: float = 0.0
     if w.demo:
@@ -273,18 +266,14 @@ function step_game(w: ref[World], snapshot: ref[inp.InputSnapshot], map: ref[inp
         read(pos).x = px
         read(pos).y = py
         # Collection: rectangle overlap against each live gem.
-        var gi: ptr_uint = 0
+        var gems = ecs.Query2[Gem, Position].create(w.gems, w.positions)
         while true:
-            let index = w.gems.next_present(gi) else:
+            let row = gems.next() else:
                 break
-            gi = index + 1
-            let g = w.gems.get(uint<-index) else:
-                continue
+            let g = row.a
             if read(g).collected:
                 continue
-            let gp = w.positions.get(uint<-index) else:
-                continue
-            let gpos = read(gp)
+            let gpos = read(row.b)
             let gdx = gpos.x - px
             let gdy = gpos.y - py
             let reach = (PLAYER_SIZE + GEM_SIZE) / 2.0
@@ -312,19 +301,15 @@ function draw_world(w: ref[World], clock: ref[app.FrameClock]) -> void:
     rl.clear_background(rl.Color(r = 18, g = 20, b = 26, a = 255))
     w.draw.clear()
     # Gems.
-    var offset: ptr_uint = 0
+    var gems = ecs.Query2[Gem, Position].create(w.gems, w.positions)
     while true:
-        let index = w.gems.next_present(offset) else:
+        let row = gems.next() else:
             break
-        offset = index + 1
-        let g = w.gems.get(uint<-index) else:
-            continue
+        let g = row.a
         if unsafe: read(g).collected:
             continue
-        let pos = w.positions.get(uint<-index) else:
-            continue
         unsafe:
-            let p = read(pos)
+            let p = read(row.b)
             w.draw.push_sprite(w.draw.key(LAYER_GEM, p.y), p.x, p.y, GEM_SIZE / 2.0, rl.Color(r = 255, g = 255, b = 255, a = 255), read(ptr_of(w.textures[1])))
     # Player, interpolated between the previous and current tick positions.
     let pos = w.positions.get(w.player.index) else:
