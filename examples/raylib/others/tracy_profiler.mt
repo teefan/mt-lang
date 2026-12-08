@@ -75,7 +75,7 @@ function main() -> int:
 
         rl.draw_fps(10, 10)
         debug.debug_update(ref_of(game.debug))
-        debug.debug_draw(const_ptr_of(game.debug), 14)
+        debug.debug_draw(ref_of(game.debug), 14)
 
         rl.end_drawing()
         tracy.zone_end(render_zone)
