@@ -270,8 +270,8 @@
           "sha256": "f808f7086447c34559ccf62201eec0a4bb4bc2324f952a33ab7a6b0e0a0ee9ce"
         },
         "examples/audio_bank_smoke.mt": {
-          "digest": "310c34d76837c721dbfa9045c96ee19ff9cf74984b749ccb7a8571ceda60ea5d",
-          "sha256": "310c34d76837c721dbfa9045c96ee19ff9cf74984b749ccb7a8571ceda60ea5d"
+          "digest": "f6d855115e40347ae312ef7ebb2e1ffecbe09060021c9646bfede255ff0847de",
+          "sha256": "f6d855115e40347ae312ef7ebb2e1ffecbe09060021c9646bfede255ff0847de"
         },
         "examples/box2d/body_move.mt": {
           "digest": "77efe6bca121c5f773782505b711fda9068469bb9b43a0a69cedea8172c62d52",
@@ -2258,8 +2258,8 @@
           "sha256": "951eecb42d59a17a0be7296a80b4b40263885ddfe178e2e35db49fda2bbec1d3"
         },
         "projects/mtc/src/mtc/semantic/analyzer.mt": {
-          "digest": "d0ac79843de779c1355a6d879c454eb8690f3327912afc75215e232a49639d93",
-          "sha256": "7310ab324a8a612de5bf7d3df5ddeb9bf5abb3d17a994625a1f696d711f159b1"
+          "digest": "703d74d37c0605286061eb6eae50e27d98d6ec38f828cd97b82f2e782480f03e",
+          "sha256": "8c38d04d044aa458ab8763d5f3a4e74cc604ccbcf9ab7c0c31e4adc53acd3c76"
         },
         "projects/mtc/src/mtc/semantic/call_arguments.mt": {
           "digest": "c1c2df2a9416e7d23d02ed1d7bf1e39caa389c81f3701aeacade77bfd53df4e1",
@@ -2442,8 +2442,8 @@
           "sha256": "5dc2cd444965904c309efd6814196d52ad329925b349c77851905f438048a5d9"
         },
         "projects/showcase/src/main.mt": {
-          "digest": "b6bea7e6feaa0339e934672f98abc8cea06d1c33215ae290686e4f12a946a867",
-          "sha256": "b6bea7e6feaa0339e934672f98abc8cea06d1c33215ae290686e4f12a946a867"
+          "digest": "cfb4f126afeb250ce3007cf464bcf05469b3ad606390578e007d4a9afe0ce1ca",
+          "sha256": "cfb4f126afeb250ce3007cf464bcf05469b3ad606390578e007d4a9afe0ce1ca"
         },
         "projects/stress/src/engine/async_tasks.mt": {
           "digest": "65736571a6bca163e43b0ce86f399124662666ffca8302e8389f3d74b86ceb90",
@@ -3142,8 +3142,8 @@
           "sha256": "6f99c120bc5d601b9b489fd56910816ee5720e8cde92f99f3fe72fc2849076b2"
         },
         "std/raylib/audio.mt": {
-          "digest": "23f73566605cbadf68ce70626e4ffe3a18bf4bbbaeb08fc013efcee4a7240d9e",
-          "sha256": "23f73566605cbadf68ce70626e4ffe3a18bf4bbbaeb08fc013efcee4a7240d9e"
+          "digest": "50c20d8e45fbac0d1da4f66861e8de5af5457e5fc66b15d46c748cb0f7ba6338",
+          "sha256": "50c20d8e45fbac0d1da4f66861e8de5af5457e5fc66b15d46c748cb0f7ba6338"
         },
         "std/raylib/debug_console.mt": {
           "digest": "0c416a0be84e08c7e448d731a2dc5b2550910c330a5ba75593689671189a50ed",
@@ -4024,8 +4024,8 @@
           "sha256": "f808f7086447c34559ccf62201eec0a4bb4bc2324f952a33ab7a6b0e0a0ee9ce"
         },
         "examples/audio_bank_smoke.mt": {
-          "digest": "310c34d76837c721dbfa9045c96ee19ff9cf74984b749ccb7a8571ceda60ea5d",
-          "sha256": "4ffc7696be94acd8f0a276d01a8ab7d411f97cb2e46d9958c20ffae8f2ab1835"
+          "digest": "f6d855115e40347ae312ef7ebb2e1ffecbe09060021c9646bfede255ff0847de",
+          "sha256": "b42843c73a34cddd0b1af7ed480e7485f9cd2b15f92e6423d0e8f9d78ebaae90"
         },
         "examples/box2d/body_move.mt": {
           "digest": "77efe6bca121c5f773782505b711fda9068469bb9b43a0a69cedea8172c62d52",
@@ -6012,8 +6012,8 @@
           "sha256": "951eecb42d59a17a0be7296a80b4b40263885ddfe178e2e35db49fda2bbec1d3"
         },
         "projects/mtc/src/mtc/semantic/analyzer.mt": {
-          "digest": "d0ac79843de779c1355a6d879c454eb8690f3327912afc75215e232a49639d93",
-          "sha256": "c358b70d67f1e1dae72af1648c4abdd3b653cf211b3cabaf0aa0cb2b98e122fb"
+          "digest": "703d74d37c0605286061eb6eae50e27d98d6ec38f828cd97b82f2e782480f03e",
+          "sha256": "f6b76e9802235006c9e41a2e507bb00fdec05990a7b3eafd957a8883b705b135"
         },
         "projects/mtc/src/mtc/semantic/call_arguments.mt": {
           "digest": "c1c2df2a9416e7d23d02ed1d7bf1e39caa389c81f3701aeacade77bfd53df4e1",
@@ -6196,8 +6196,8 @@
           "sha256": "5dc2cd444965904c309efd6814196d52ad329925b349c77851905f438048a5d9"
         },
         "projects/showcase/src/main.mt": {
-          "digest": "b6bea7e6feaa0339e934672f98abc8cea06d1c33215ae290686e4f12a946a867",
-          "sha256": "0c22f9c61aa90fdec1b4e00f16e507e34dd74e0362f1d8664e55ced919a0a770"
+          "digest": "cfb4f126afeb250ce3007cf464bcf05469b3ad606390578e007d4a9afe0ce1ca",
+          "sha256": "ca44203c4bf5429fbd174821bdfc0c9f03ab4c55d863930acd199c4536fedcc8"
         },
         "projects/stress/src/engine/async_tasks.mt": {
           "digest": "65736571a6bca163e43b0ce86f399124662666ffca8302e8389f3d74b86ceb90",
@@ -6896,8 +6896,8 @@
           "sha256": "6f99c120bc5d601b9b489fd56910816ee5720e8cde92f99f3fe72fc2849076b2"
         },
         "std/raylib/audio.mt": {
-          "digest": "23f73566605cbadf68ce70626e4ffe3a18bf4bbbaeb08fc013efcee4a7240d9e",
-          "sha256": "6a8343c9d9fc134782adf196f4f903a144a1a561e6253a4e97efb2dbfceefd5c"
+          "digest": "50c20d8e45fbac0d1da4f66861e8de5af5457e5fc66b15d46c748cb0f7ba6338",
+          "sha256": "2a52611185b6f2d4d30c5cc7590ac2a242a7dc4b93919514405124255c77f6cd"
         },
         "std/raylib/debug_console.mt": {
           "digest": "0c416a0be84e08c7e448d731a2dc5b2550910c330a5ba75593689671189a50ed",
@@ -7778,7 +7778,7 @@
           "sha256": "d873a4caa48cc6eb4e4765d63a79b9a31106b4bd29df3edab83ac7df88214af4"
         },
         "examples/audio_bank_smoke.mt": {
-          "digest": "310c34d76837c721dbfa9045c96ee19ff9cf74984b749ccb7a8571ceda60ea5d",
+          "digest": "f6d855115e40347ae312ef7ebb2e1ffecbe09060021c9646bfede255ff0847de",
           "sha256": "f6d855115e40347ae312ef7ebb2e1ffecbe09060021c9646bfede255ff0847de"
         },
         "examples/box2d/body_move.mt": {
@@ -9766,8 +9766,8 @@
           "sha256": "7f0ac5665f6f4e367501bfd1106f74b4a606109c239476f450a28c2e7f432e40"
         },
         "projects/mtc/src/mtc/semantic/analyzer.mt": {
-          "digest": "d0ac79843de779c1355a6d879c454eb8690f3327912afc75215e232a49639d93",
-          "sha256": "c6e4ce8f727d5c0155f9d5bf6a43476a176f6bf957648d732a0f6af70020245f"
+          "digest": "703d74d37c0605286061eb6eae50e27d98d6ec38f828cd97b82f2e782480f03e",
+          "sha256": "f3a8b4cdeb1d4853253eb10181b0b3fb4e2bbd43c173c2b10bf6db3a4e620f3f"
         },
         "projects/mtc/src/mtc/semantic/call_arguments.mt": {
           "digest": "c1c2df2a9416e7d23d02ed1d7bf1e39caa389c81f3701aeacade77bfd53df4e1",
@@ -9950,7 +9950,7 @@
           "sha256": "7479b0b13322eda6ad417ee39664164cd53de120b6047d8ba93c4acdb98aa667"
         },
         "projects/showcase/src/main.mt": {
-          "digest": "b6bea7e6feaa0339e934672f98abc8cea06d1c33215ae290686e4f12a946a867",
+          "digest": "cfb4f126afeb250ce3007cf464bcf05469b3ad606390578e007d4a9afe0ce1ca",
           "sha256": "cfb4f126afeb250ce3007cf464bcf05469b3ad606390578e007d4a9afe0ce1ca"
         },
         "projects/stress/src/engine/async_tasks.mt": {
@@ -10650,7 +10650,7 @@
           "sha256": "2637cbd2fb90345e39493f8d038865789896895239760493859b89c12ece943d"
         },
         "std/raylib/audio.mt": {
-          "digest": "23f73566605cbadf68ce70626e4ffe3a18bf4bbbaeb08fc013efcee4a7240d9e",
+          "digest": "50c20d8e45fbac0d1da4f66861e8de5af5457e5fc66b15d46c748cb0f7ba6338",
           "sha256": "50c20d8e45fbac0d1da4f66861e8de5af5457e5fc66b15d46c748cb0f7ba6338"
         },
         "std/raylib/debug_console.mt": {

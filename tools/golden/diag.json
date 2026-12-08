@@ -22,7 +22,7 @@
         ]
       },
       "examples/audio_bank_smoke.mt": {
-        "digest": "310c34d76837c721dbfa9045c96ee19ff9cf74984b749ccb7a8571ceda60ea5d",
+        "digest": "f6d855115e40347ae312ef7ebb2e1ffecbe09060021c9646bfede255ff0847de",
         "rc": 0,
         "diags": []
       },
@@ -5797,9 +5797,16 @@
         "diags": []
       },
       "std/raylib/audio.mt": {
-        "digest": "23f73566605cbadf68ce70626e4ffe3a18bf4bbbaeb08fc013efcee4a7240d9e",
+        "digest": "50c20d8e45fbac0d1da4f66861e8de5af5457e5fc66b15d46c748cb0f7ba6338",
         "rc": 0,
-        "diags": []
+        "diags": [
+          [
+            "line-too-long",
+            "line exceeds max length of 120 columns (129); wrap the expression",
+            26,
+            121
+          ]
+        ]
       },
       "std/raylib/debug_console.mt": {
         "digest": "0c416a0be84e08c7e448d731a2dc5b2550910c330a5ba75593689671189a50ed",

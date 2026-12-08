@@ -10571,20 +10571,26 @@ public function check_generic_member(
         # `array[T, N]` has no members of its own: its length is the
         # compile-time `N`, so `.len` is not a field.  Rejecting it here keeps
         # the lowering from emitting `a.len` into the generated C, which is what
-        # a permissive fallback produced.  `as_span()` yields a `span[T]`, which
-        # does expose `.data`/`.len`.
+        # a permissive fallback produced.
         if member.equal("len"):
             report(ctx, line, column, diag.array_has_no_len_message())
             return types.primitive("ptr_uint")
-        return types.Type.ty_error
-    if name == "ptr":
-        if has_method(ctx, name, member):
+        # `as_span()` yields a `span[T]`, which does expose `.data`/`.len`.  It
+        # used to return `ty_error` here (an unreachable branch below tried to
+        # return the same), so `let s = a.as_span()` bound a value of unknown
+        # type: `s.len` still worked because the lowering recognizes the call by
+        # shape, but `s.<anything else>` was silently accepted and reached the C
+        # as a call to a function that does not exist.  Answering with the real
+        # span type gives the binding a type the member check can use.
+        if member.equal("as_span"):
+            # A span carries the *element* type; the array's `N` stays behind,
+            # otherwise `as_span()` infers `span[T, N]` and every use is an
+            # implicit narrowing to `span[T]`.
+            if args.len >= 1:
+                return types.generic_type(name = "span", args = alloc_one_type_arg(unsafe: read(args.data + 0)))
             return types.Type.ty_error
         return types.Type.ty_error
-    if name == "array":
-        if member == "as_span":
-            return types.Type.ty_error
-    if name == "span" or name == "array" or name == "ptr":
+    if name == "span" or name == "ptr":
         return types.Type.ty_error
     if has_method(ctx, name, member):
         # Same rule as `check_named_member`: a method is only callable, so a
