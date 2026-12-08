@@ -45,6 +45,7 @@ work is archived on `archive/post-0.18`.
   | `std/render/text` (wrap/measure/outline/markup) | no measured block, no inline colour | — (adoption pending) |
   | `std/timer` | hand-rolled countdowns dropped their remainder | arena |
   | `std/physics2d` (Phase A1) | the Box2D engine was bound but no game stepped it | showcase (crates + jointed plank) |
+  | `std/motion/controller` (Phase A2) | no slopes, one-way platforms or coyote time | showcase player (now a platformer) |
 
   **Four defects the pass found, all "`check` accepted what the C rejected or
   what was silently inert":** an imported Milk Tea function used as a value
@@ -80,8 +81,29 @@ work is archived on `archive/post-0.18`.
   ok, showcase 120/1800/3600 green, the six game smokes green, CLI golden
   re-recorded (only the two `std-list` rows moved, for the new module).
 
-  **Next:** Phase A2 — `std/motion/controller` over `collide`: slopes, one-way
-  platforms and coyote time, with the showcase player as the caller.
+  **Phase A2 landed — `std/motion/controller`.**  The character layer `collide`
+  cannot express: slopes (`ramp_up`/`ramp_down` are walked up, not walked into),
+  one-way platforms (pass through from below, land on from above), and coyote
+  time with jump buffering.  Solids are a `span[Solid]` built from the level, so
+  the module depends on neither the tilemap nor raylib (ADR-011).
+
+  Two rules it had to get right, both found by probing the game rather than by
+  reading the code: **a body rests on the highest point under its whole
+  footprint**, not under its centre (a centre sample climbs a ramp at half rate
+  and jams against the ledge it should walk on), and **only a ramp is steppable
+  from below** (giving `box` the same `step_up` lets a body climb any wall).
+
+  The caller is the `showcase` player, now a platformer: gravity, jump, a ramp
+  onto a ledge, and a pit bridged by a one-way plank.  New acceptance codes in
+  the 1800-frame tier: **9** if the ramp is never used, **10** if the plank is
+  never stood on.  Both were proved by sabotage (ramp-as-box → 9, one-way
+  landing disabled → 10).
+
+  Verification: `test/mt` **159/0**, unit tests pin all three rules plus both
+  bug regressions, the game smokes green.
+
+  **Next:** Phase A3 — `std/render/surface`, a general render target for a
+  minimap or a full-screen fade pass, with the showcase as the caller.
   `TweenSeq` is pruned from the record (parity ADR §6, non-goals): chaining needs
   a heterogeneous tween list the language does not allow.
 

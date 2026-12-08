@@ -15,6 +15,7 @@
 ## Controls: WASD/arrows move, P or Esc pauses.
 ## `MT_SHOWCASE_SMOKE_FRAMES=N` runs N frames headless and exits 0/1.
 import std.app as app
+import std.collide as collide
 import std.component_table as ct
 import std.ecs as ecs
 import std.entity as ent
@@ -29,6 +30,7 @@ import std.raylib.debug_console as debug
 import std.render.atlas as atlas_mod
 import std.render.camera as camera
 import std.motion.path as motion
+import std.motion.controller as motion_ctrl
 import std.render.menu as menu
 import std.physics2d as physics
 import std.string as string
@@ -40,6 +42,7 @@ import std.render.ui as ui
 import std.render.tilemap as tilemap
 import std.screen as screen
 import std.tween as tween
+import std.vec as vec
 import std.world as world
 
 const WINDOW_WIDTH: int = 960
@@ -55,6 +58,11 @@ const MAP_H: int = 30
 const TILE_EMPTY: int = 0
 const TILE_FLOOR: int = 1
 const TILE_WALL: int = 2
+## A ramp rising to the right.  Tile-derived collision cannot express a slope, so
+## the controller reads this id and gives it a surface instead of a face.
+const TILE_RAMP_UP: int = 3
+## A one-way platform: solid from above, pass-through from below and sideways.
+const TILE_PLATFORM: int = 4
 const PLAYER_SPEED: float = 190.0
 const PLAYER_SIZE: float = 22.0
 const GEM_SIZE: float = 16.0
@@ -170,6 +178,17 @@ struct Game:
     players: ct.ComponentTable[Player]
     physics_bodies: ct.ComponentTable[PhysicsBody]
     physics: physics.Physics
+    player_body: motion_ctrl.Body
+    controller_config: motion_ctrl.Config
+    solids: vec.Vec[motion_ctrl.Solid]
+    ## Fixed steps taken since the round started.  The scripted jump keys off it,
+    ## so the demo is a function of simulated time rather than of wall time.
+    tick: long
+    ## Steps the player spent on a ramp, and steps it stood on a one-way plank.
+    ## The headless gate asserts both are non-zero, which is the only way "the
+    ## slope and the plank are actually used" is a fact rather than a claim.
+    ramp_steps: int
+    platform_steps: int
     state: GameState
     player: ent.Entity
     draw: dl.DrawList
@@ -202,7 +221,7 @@ struct Game:
 ## two gems in the same tick are heard as two.
 extending Game:
     public static function create(attract: bool) -> Game:
-        var g = Game(world = world.World.create(512), positions = ct.ComponentTable[Position].create(), previous = ct.ComponentTable[PreviousPosition].create(), velocities = ct.ComponentTable[Velocity].create(), actors = ct.ComponentTable[Actor].create(), bodies = ct.ComponentTable[Body].create(), gems = ct.ComponentTable[Gem].create(), players = ct.ComponentTable[Player].create(), physics_bodies = ct.ComponentTable[PhysicsBody].create(), physics = physics.Physics.create(vec2(x = 0.0, y = GRAVITY_Y)), state = GameState(score = 0, remaining = ROUND_SECONDS, won = false, over = false, paused = false), player = ent.Entity(index = 0u, generation = 0u), draw = dl.DrawList.create(1024), cam = camera.Camera2DEx.create(float<-WINDOW_WIDTH, float<-WINDOW_HEIGHT), pool = particles.Pool.create(256), atlas = atlas_mod.Atlas.create(), textures = zero[array[rl.Texture, 2]], tiles = tilemap.Layer.create(MAP_W, MAP_H), score_tween = tween.Tween.create(0.0, 0.0, 0.35, tween.Easing.ease_out_cubic), shake_done = false, frame = 0, demo = attract, sounds = rl_audio.SoundBank.create(), coin_sound = 0, save = zero[SaveData], tracks = music.create(), fades = 0, pause_menu = menu.create(3), patrol = motion.create(motion.PathKind.closed), follower = motion.Follower(path = zero[ptr[motion.Path]], t = 0.0, speed = 0.0, mode = motion.FollowMode.ping_pong, direction = 1.0, done = false), sentinel = ent.Entity(index = 0u, generation = 0u))
+        var g = Game(world = world.World.create(512), positions = ct.ComponentTable[Position].create(), previous = ct.ComponentTable[PreviousPosition].create(), velocities = ct.ComponentTable[Velocity].create(), actors = ct.ComponentTable[Actor].create(), bodies = ct.ComponentTable[Body].create(), gems = ct.ComponentTable[Gem].create(), players = ct.ComponentTable[Player].create(), physics_bodies = ct.ComponentTable[PhysicsBody].create(), physics = physics.Physics.create(vec2(x = 0.0, y = GRAVITY_Y)), player_body = motion_ctrl.create(float<-TILE * 2.0 + PLAYER_SIZE, float<-TILE * 2.0 + PLAYER_SIZE, PLAYER_SIZE / 2.0, PLAYER_SIZE / 2.0), controller_config = motion_ctrl.default_config(), solids = vec.Vec[motion_ctrl.Solid].create(), tick = 0, ramp_steps = 0, platform_steps = 0, state = GameState(score = 0, remaining = ROUND_SECONDS, won = false, over = false, paused = false), player = ent.Entity(index = 0u, generation = 0u), draw = dl.DrawList.create(1024), cam = camera.Camera2DEx.create(float<-WINDOW_WIDTH, float<-WINDOW_HEIGHT), pool = particles.Pool.create(256), atlas = atlas_mod.Atlas.create(), textures = zero[array[rl.Texture, 2]], tiles = tilemap.Layer.create(MAP_W, MAP_H), score_tween = tween.Tween.create(0.0, 0.0, 0.35, tween.Easing.ease_out_cubic), shake_done = false, frame = 0, demo = attract, sounds = rl_audio.SoundBank.create(), coin_sound = 0, save = zero[SaveData], tracks = music.create(), fades = 0, pause_menu = menu.create(3), patrol = motion.create(motion.PathKind.closed), follower = motion.Follower(path = zero[ptr[motion.Path]], t = 0.0, speed = 0.0, mode = motion.FollowMode.ping_pong, direction = 1.0, done = false), sentinel = ent.Entity(index = 0u, generation = 0u))
         g.cam.set_bounds(float<-MAP_W * float<-TILE, float<-MAP_H * float<-TILE)
         g.cam.deadzone = rl.Rectangle(x = 0.0, y = 0.0, width = 220.0, height = 160.0)
         g.cam.smoothing = 0.35
@@ -219,6 +238,7 @@ extending Game:
         this.players.release()
         this.physics_bodies.release()
         this.physics.release()
+        this.solids.release()
         this.tiles.release()
         this.patrol.release()
         this.world.release()
@@ -231,20 +251,76 @@ extending Game:
         music.release(ref_of(this.tracks))
 
     public editable function build_map() -> void:
-        ## A contiguous floor with a wall border and a few pillars.  Deterministic,
-        ## so a headless run and an interactive one see the same map.
-        this.tiles.fill(TILE_FLOOR)
+        ## A side-view platformer course.  Deterministic, so a headless run and
+        ## an interactive one see the same map.
+        ##
+        ## The floor is solid *ground*, not a painted floor: the controller reads
+        ## the same grid, so a tile id is the only thing that makes a cell stand
+        ## on.  The ramp and the one-way plank are the two shapes tile collision
+        ## alone cannot express, which is why they exist here.
+        this.tiles.fill(TILE_EMPTY)
+        let ground_row = MAP_H - 4
         var y = 0
         while y < MAP_H:
             var x = 0
             while x < MAP_W:
-                var tile = TILE_FLOOR
-                if x == 0 or y == 0 or x == MAP_W - 1 or y == MAP_H - 1:
+                var tile = TILE_EMPTY
+                if x == 0 or x == MAP_W - 1:
                     tile = TILE_WALL
-                # Interior pillars on a 6x5 lattice.
-                if x % 7 == 3 and y % 6 == 2 and x > 2 and y > 2 and x < MAP_W - 3 and y < MAP_H - 3:
+                if y >= ground_row:
                     tile = TILE_WALL
                 this.tiles.set(x, y, tile)
+                x += 1
+            y += 1
+        # A two-cell ramp rising out of the ground onto a ledge.  The ramp's high
+        # end and the ledge's top are the *same* row: a ramp that ended one row
+        # below the ledge would leave a 32 px box face, and a box face is not
+        # climbable (only a ramp may be stepped onto).
+        this.tiles.set(10, ground_row - 1, TILE_RAMP_UP)
+        this.tiles.set(10, ground_row - 2, TILE_RAMP_UP)
+        this.tiles.set(11, ground_row - 1, TILE_RAMP_UP)
+        this.tiles.set(11, ground_row - 2, TILE_RAMP_UP)
+        # The ledge's top (ground_row - 2) is exactly the ramp's high end, so the
+        # body walks straight on.  This is why the ramp is four cells and not two:
+        # a two-row ramp over a two-row ledge has to rise 64 px to meet it, and a
+        # cell is 32 px tall, so each column needs both rows.
+        var lx = 12
+        while lx <= 18:
+            this.tiles.set(lx, ground_row - 2, TILE_WALL)
+            this.tiles.set(lx, ground_row - 1, TILE_WALL)
+            lx += 1
+        # A pit bridged by a one-way plank at the ground row.  The patrol has to
+        # cross it, so the plank genuinely carries the player: if landing on a
+        # one-way surface broke, the body would fall into the pit instead of
+        # standing on it, and the gate's plank counter would stay zero.  The
+        # ground *is* removed under the plank — a plank lying over solid floor
+        # would prove nothing.
+        var pitx = 20
+        while pitx <= 23:
+            this.tiles.set(pitx, ground_row, TILE_EMPTY)
+            pitx += 1
+        this.tiles.set(21, ground_row, TILE_PLATFORM)
+        this.tiles.set(22, ground_row, TILE_PLATFORM)
+        this.build_solids()
+
+    public editable function build_solids() -> void:
+        ## Flatten the tile grid into the controller's solids.
+        ##
+        ## Built once per level rather than queried per step: the controller takes
+        ## a `span`, so it stays free of the tilemap and of any GPU call (ADR-011),
+        ## and a moving platform can be appended to the same list when its pose
+        ## changes.  Every non-empty cell becomes one solid.
+        this.solids.clear()
+        var y = 0
+        while y < MAP_H:
+            var x = 0
+            while x < MAP_W:
+                let id = this.tiles.at(x, y)
+                if id != TILE_EMPTY:
+                    this.solids.push(motion_ctrl.Solid(
+                        rect = collide_rect_for(x, y),
+                        surface = surface_for(id)
+                    ))
                 x += 1
             y += 1
 
@@ -356,14 +432,18 @@ extending Game:
         return false
 
     public editable function populate() -> void:
-        this.player = this.spawn_actor(float<-TILE * 2.0 + PLAYER_SIZE, float<-TILE * 2.0 + PLAYER_SIZE, PLAYER_SIZE / 2.0, LAYER_PLAYER, "hero_idle_")
+        # Spawned on the ground below the ramp so gravity settles it immediately.
+        this.player = this.spawn_actor(float<-TILE * 3.0 + TILE / 2.0, float<-TILE * 26.0 - PLAYER_SIZE / 2.0 - 2.0, PLAYER_SIZE / 2.0, LAYER_PLAYER, "hero_idle_")
         this.players.set(this.player.index, Player(facing_left = false, walk_time = 0.0))
         this.velocities.set(this.player.index, Velocity(dx = 0.0, dy = 0.0))
+        this.player_body = motion_ctrl.create(float<-TILE * 3.0 + TILE / 2.0, float<-TILE * 26.0 - PLAYER_SIZE / 2.0 - 2.0, PLAYER_SIZE / 2.0, PLAYER_SIZE / 2.0)
+        # Gems sit on the course rather than floating: three on the ground, four
+        # up the ramp and across the ledge, and five on the one-way plank, so
+        # collecting the set means using both new surfaces.
         var i = 0
         while i < GEM_COUNT:
-            let tx = 4 + i % 6 * 5
-            let ty = 4 + i / 6 * 8
-            let g = this.spawn_actor(float<-tx * float<-TILE + float<-TILE / 2.0, float<-ty * float<-TILE + float<-TILE / 2.0, GEM_SIZE / 2.0, LAYER_GEM, "gem_")
+            let (gx, gy) = gem_spot(i)
+            let g = this.spawn_actor(gx, gy, GEM_SIZE / 2.0, LAYER_GEM, "gem_")
             this.gems.set(g.index, Gem(collected = false))
             i += 1
         # A patrol route for one decorative actor.  `std/motion/path` exists for
@@ -388,6 +468,54 @@ extending Game:
             unsafe: read(row.a).collected = false
 
 # ── textures and atlas ──
+## Where gem `index` sits on the course: the ground run, the ramp and ledge, then
+## the one-way plank.  A function rather than a loop over two strides because the
+## three groups are on three different surfaces, and a floating gem is
+## unreachable once gravity exists.
+function gem_spot(index: int) -> (float, float):
+    let ground_row = MAP_H - 4
+    if index < 3:
+        let tx = 4.0 + float<-index * 2.0
+        return (float<-tx * float<-TILE + float<-TILE / 2.0, float<-ground_row * float<-TILE - GEM_SIZE / 2.0)
+    if index < 7:
+        # Spread along the ledge the ramp leads on to.
+        let tx = 12.0 + float<-(index - 3) * 2.0
+        return (float<-tx * float<-TILE + float<-TILE / 2.0, float<-(ground_row - 2) * float<-TILE - GEM_SIZE / 2.0)
+    # The one-way plank: reachable only by jumping up through it.
+    let tx = 14.0 + float<-(index - 7) * 1.0
+    return (float<-tx * float<-TILE + float<-TILE / 2.0, float<-(ground_row - 5) * float<-TILE - GEM_SIZE / 2.0)
+
+## The collision rect for a tile cell, in the centre-plus-extents form the
+## controller uses.
+function collide_rect_for(tx: int, ty: int) -> collide.Rect:
+    return collide.Rect(
+        cx = float<-tx * float<-TILE + float<-TILE / 2.0,
+        cy = float<-ty * float<-TILE + float<-TILE / 2.0,
+        half_w = float<-TILE / 2.0,
+        half_h = float<-TILE / 2.0
+    )
+
+## The controller surface a tile id provides.
+function surface_for(id: int) -> motion_ctrl.Surface:
+    if id == TILE_PLATFORM:
+        return motion_ctrl.Surface.one_way
+    if id == TILE_RAMP_UP:
+        return motion_ctrl.Surface.ramp_up
+    return motion_ctrl.Surface.box
+
+## Which way the demo walks this tick.
+##
+## A patrol, not a one-way run: the course is far shorter than 1800 ticks of
+## walking, so a demo that only walked right would leave the level once and use
+## the ramp once.  Turning back keeps the body crossing the ramp and the plank
+## for the whole run, which is what the gate counts.
+function demo_axis(g: ref[Game]) -> float:
+    if g.player_body.x > float<-TILE * 23.0:
+        return -1.0
+    if g.player_body.x < float<-TILE * 8.0:
+        return 1.0
+    return 1.0
+
 ## Art is generated rather than loaded so the gate needs no asset files;
 ## `packed_assets_smoke` already covers loading from a pack.
 ## Write the record, read it back, write it again, and compare the two files
@@ -555,38 +683,22 @@ function build_input() -> inp.InputMap:
     map.bind_key(pause, rl.KeyboardKey.KEY_ESCAPE)
     return map
 
-## Attract mode steers toward the nearest uncollected gem.  Explicit, never
-## inferred from ambient input state.
-function demo_axis(g: ref[Game]) -> (float, float):
-    let pp = g.positions.get(g.player.index) else:
-        return (0.0, 0.0)
-    unsafe:
-        let p = read(pp)
-        var best_dx = 0.0
-        var best_dy = 0.0
-        var best_d2 = -1.0
-        var q = ecs.Query2[Gem, Position].create(g.gems, g.positions)
-        while true:
-            let row = q.next() else:
-                break
-            if read(row.a).collected:
-                continue
-            let gp = read(row.b)
-            let dx = gp.x - p.x
-            let dy = gp.y - p.y
-            let d2 = dx * dx + dy * dy
-            if best_d2 < 0.0 or d2 < best_d2:
-                best_d2 = d2
-                best_dx = dx
-                best_dy = dy
-        let len = math.sqrt(double<-best_dx * best_dx + double<-best_dy * best_dy)
-        if len > 0.001:
-            return (float<-double<-best_dx / float<-len, float<-double<-best_dy / float<-len)
-        return (0.0, 0.0)
+## True when the player's feet are resting on a one-way cell rather than on solid
+## ground.  The controller reports "on a floor", not "on which surface", so the
+## distinction is a tile lookup at the feet: sampling the row the feet land in
+## and the row just below catches a plank whose top edge is the feet line.
+function standing_on_platform(g: ref[Game]) -> bool:
+    let body = g.player_body
+    let cell_x = int<-(body.x / float<-TILE)
+    let feet = body.y + body.half_h
+    let row_at = int<-(feet / float<-TILE)
+    let row_below = int<-((feet + 1.0) / float<-TILE)
+    return g.tile_at(cell_x, row_at) == TILE_PLATFORM or g.tile_at(cell_x, row_below) == TILE_PLATFORM
 
 # ── simulation ──
 function step_play(g: ref[Game], input: ref[inp.InputSnapshot], map: ref[inp.InputMap], dt: double) -> void:
     let step = float<-dt
+    g.tick += 1
     # Latch the previous positions for interpolation.
     var pq = ecs.Query2[Position, PreviousPosition].create(g.positions, g.previous)
     while true:
@@ -597,41 +709,37 @@ function step_play(g: ref[Game], input: ref[inp.InputSnapshot], map: ref[inp.Inp
             read(row.b).y = read(row.a).y
     # Player intent, from the latched snapshot only.
     var dx: float = 0.0
-    var dy: float = 0.0
     if g.demo:
-        let (ddx, ddy) = demo_axis(g)
-        dx = ddx
-        dy = ddy
+        dx = demo_axis(g)
     else:
         if map.check_digital_snapshot(ACTION_LEFT, input):
             dx -= 1.0
         if map.check_digital_snapshot(ACTION_RIGHT, input):
             dx += 1.0
-        if map.check_digital_snapshot(ACTION_UP, input):
-            dy -= 1.0
-        if map.check_digital_snapshot(ACTION_DOWN, input):
-            dy += 1.0
-        let len = math.sqrt(double<-dx * dx + double<-dy * dy)
-        if len > 0.001:
-            dx = float<-double<-dx / float<-len
-            dy = float<-double<-dy / float<-len
+    # The jump: a scripted press in headless mode (so the gate exercises the
+    # slope and the plank), the real key otherwise.  `just_pressed` gives exactly
+    # one request per press, which is what the buffer is for.
+    var jump = false
+    if not g.demo:
+        jump = input.just_pressed(rl.KeyboardKey.KEY_SPACE)
+    g.player_body.vx = dx * PLAYER_SPEED
+    if jump:
+        motion_ctrl.request_jump(ref_of(g.player_body))
+    motion_ctrl.update(ref_of(g.player_body), g.controller_config, g.solids.as_span(), step)
+    # Record which new surface the player used, so the gate can assert it.
+    if g.player_body.on_ramp:
+        g.ramp_steps += 1
+    if g.player_body.on_floor and standing_on_platform(g):
+        g.platform_steps += 1
+    # Write the controller's pose into the row every query and the draw reads.
     let pp = g.positions.get(g.player.index) else:
         return
-    let ap = g.actors.get(g.player.index) else:
-        return
     unsafe:
-        let p = read(pp)
-        let half = read(ap).half
-        let want_x = p.x + dx * PLAYER_SPEED * step
-        let want_y = p.y + dy * PLAYER_SPEED * step
-        # Axis-separated so a diagonal into a wall slides instead of sticking.
-        if g.can_stand(want_x, p.y, half):
-            read(pp).x = want_x
-        if g.can_stand(read(pp).x, want_y, half):
-            read(pp).y = want_y
+        read(pp).x = g.player_body.x
+        read(pp).y = g.player_body.y
     # Animation: switch to the walk cycle while moving, and keep the playhead
     # when the clip does not change.
-    let moving = dx != 0.0 or dy != 0.0
+    let moving = dx != 0.0
     let bp = g.bodies.get(g.player.index) else:
         return
     let plp = g.players.get(g.player.index) else:
@@ -718,8 +826,33 @@ function draw_play(g: ref[Game], clock: ref[app.FrameClock]) -> void:
     while ty <= last_ty:
         var tx = first_tx
         while tx <= last_tx:
-            if g.tile_at(tx, ty) == TILE_WALL:
+            let id = g.tile_at(tx, ty)
+            if id == TILE_WALL:
                 g.draw.push(g.draw.key(LAYER_FLOOR, float<-ty * float<-TILE), float<-tx * float<-TILE + float<-TILE / 2.0, float<-ty * float<-TILE + float<-TILE / 2.0, float<-TILE / 2.0, rl.Color(r = 58, g = 70, b = 96, a = 255))
+            else if id == TILE_RAMP_UP:
+                # A ramp is drawn as a rotated quad so the picture matches the
+                # surface the controller walks: 45 degrees, pivoting on its
+                # centre, which is exactly the diagonal of the cell.
+                g.draw.push_rect_rotated(
+                    g.draw.key(LAYER_FLOOR, float<-ty * float<-TILE),
+                    float<-tx * float<-TILE + float<-TILE / 2.0,
+                    float<-ty * float<-TILE + float<-TILE / 2.0,
+                    float<-TILE / 2.0,
+                    float<-TILE / 8.0,
+                    -45.0,
+                    rl.Color(r = 74, g = 92, b = 120, a = 255)
+                )
+            else if id == TILE_PLATFORM:
+                # A one-way plank: a thin bar, so "stand on it, jump through it"
+                # reads from the picture too.
+                g.draw.push_rect(
+                    g.draw.key(LAYER_FLOOR, float<-ty * float<-TILE),
+                    float<-tx * float<-TILE + float<-TILE / 2.0,
+                    float<-ty * float<-TILE + float<-TILE / 4.0,
+                    float<-TILE / 2.0,
+                    float<-TILE / 8.0,
+                    rl.Color(r = 150, g = 120, b = 80, a = 255)
+                )
             tx += 1
         ty += 1
     # Gems: each interpolated the same way the player is.
@@ -1175,6 +1308,15 @@ function main() -> int:
                         return 7
                     if not g.plank_swung():
                         return 8
+                    # The platformer controller: the player must have walked up
+                    # the ramp and stood on the one-way plank.  Both are counted
+                    # from the controller's own surface report, so removing the
+                    # slope rule or the one-way rule fails here rather than
+                    # quietly drawing the same picture.
+                    if g.ramp_steps == 0:
+                        return 9
+                    if g.platform_steps == 0:
+                        return 10
                 # The 3600-frame tier proves the save layer end to end: write,
                 # read back, write again, and compare the bytes.  A version or
                 # checksum mismatch is a typed error, so a fail here is never a

@@ -58,6 +58,7 @@ Counts are from `test/mt` 158 files / 0 failed and the four game projects.
 | Nine-slice / tiling | NinePatchRect; 9-slice | **Partial** — module + tests, **no game caller yet** | `render/nine_slice` |
 | Particles | GPUParticles2D; GM particle editor | **Strong** — runtime only | `render/particles` |
 | Kinematic collision | `move_and_collide`, `place_meeting` | **Complete** | `collide` |
+| Character controller | `CharacterBody2D`, slopes, `IsOnFloor`; GM `place_meeting` | **Strong** — slopes, one-way platforms, coyote time, jump buffering; no ladder/moving-platform carry | `motion/controller` |
 | Rigid-body physics | Godot Physics2D; Unity 2D; GM Box2D | **Strong** — body table + joints; no compound bodies | `physics2d`, `box2d`, `box2d/world` |
 | Paths / followers | `path_start`; Path2D | **Complete** | `motion/path` |
 | Timers / alarms | `alarm[]`, `Timer` node | **Complete** | `timer` |
@@ -167,6 +168,28 @@ a static anchor. The gate assertions are that a crate's pose left its spawn
 value and that the plank's angle changed; disabling the pose write-back makes
 the 1800-frame tier exit **7**.
 
+**Landed (Phase A2).** `std/motion/controller` is the character layer `collide`
+cannot express: `collide` answers "where does a box stop against boxes", and the
+controller adds the three platformer rules on top — a `ramp_up`/`ramp_down`
+surface is walked up rather than into, a `one_way` plank is passed through from
+below and landed on from above, and a jump is still accepted for `coyote_seconds`
+after the feet leave a ledge (with `buffer_seconds` the mirror image, so a press
+just before landing fires on contact). Solids are a `span[Solid]` built once
+from the level, so the module depends on neither the tilemap nor raylib.
+
+Two rules it had to get right, each now pinned by a test and by a probe:
+**a body rests on the highest point of the surface under its whole footprint**,
+not under its centre (a centre-only sample climbs a ramp at half rate and jams
+against the ledge it should walk onto); and **only a ramp may be stepped onto
+from below** — allowing a `box` the same `step_up` lets a body climb any wall,
+one step at a time.
+
+The caller is the `showcase` player, which is now a platformer: gravity, a jump,
+a ramp onto a ledge, and a pit bridged by a one-way plank. The gate reads
+`ramp_steps` and `platform_steps` from the controller's own surface report, so
+treating a ramp as a box makes the 1800-frame tier exit **9** and disabling
+one-way landing exits **10**.
+
 ### ADR-005 — Virtual resolution owns the coordinate transform
 
 **Context.** All four games bake `WINDOW_WIDTH` into clamps, HUD coordinates,
@@ -262,7 +285,7 @@ the gate's sabotage check.
 | # | Gap | Module | Caller | Sabotage check |
 | --- | --- | --- | --- | --- |
 | A1 | **DONE** — Box2D is bound and `std/physics2d` steps it | `std/physics2d` — body table, `step(dt)`, transform write-back | `showcase` crates + a jointed platform | proved: disabling the pose write-back makes the 1800-frame tier exit 7 |
-| A2 | No slopes, no one-way platforms, no coyote time | `std/motion/controller` over `collide` | `showcase` player | remove the slope probe: the player sticks on a ramp |
+| A2 | **DONE** — slopes, one-way platforms and coyote time | `std/motion/controller` over `collide` | `showcase` player (now a platformer) | proved: treating a ramp as a box makes the 1800-frame tier exit 9; disabling one-way landing exits 10 |
 | A3 | No general render target (minimap, post-FX) | `std/render/surface` | `showcase` minimap or full-screen fade pass | skip the blit: the surface is never presented |
 | A4 | No per-voice pitch/pan; retro SFX sound flat | extend `raylib/audio.SoundBank.play` with pitch/pan | `showcase` coin cue randomised | force pitch to 1.0: the variation assertion fails |
 
