@@ -572,6 +572,28 @@ float.  `raygui` stays the widget layer; this is layout only.
 (`ticks_this_frame`: a paused frame runs zero fixed ticks, a step runs exactly
 one and is consumed), which is what makes a 60 Hz game debuggable.
 
+#### The Phase 5 gate, item by item
+
+The plan asked for four gates; all four now exist and all four are load-bearing
+(each was verified by sabotaging the feature it covers):
+
+| Gate | Where | Sabotage that proves it |
+| --- | --- | --- |
+| text wrap | `test/mt/text_ui_test.mt` | — |
+| anchors at two screen sizes | `test/mt/text_ui_test.mt` | breaking the vertical centre fails two cases |
+| audio voice stealing | `test/mt/audio_mixer_test.mt` | exhausts `VOICE_CAPACITY`, then checks the stolen slot is the low-priority one |
+| pause/step determinism | `test/mt/text_ui_test.mt` | a paused frame runs zero ticks; a step runs exactly one and is consumed |
+| music crossfade | `test/mt/music_test.mt` | an equal-power curve (both tracks quiet mid-fade) fails the sum-to-one case |
+
+The crossfade's invariant is worth stating: the two gains sum to exactly one at
+every point in a transition, so the total level never changes.  A curve that dips
+is audible as a hole; one that swells clips.  Equal-power is the usual advice for
+*correlated* material, and game tracks are not — the comment records the choice.
+
+The plan's "focus/pause menu pattern" is `std/screen.mt`, which the showcase
+already drives with a title/play/game-over stack and fade transitions; there is
+no separate focus concept because a menu here is a screen, not a widget tree.
+
 #### Four gates that never ran
 
 Routing the game gates into `tools/gates.sh` exposed that four of them —

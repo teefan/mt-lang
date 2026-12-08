@@ -69,6 +69,11 @@ drop-hook and owned-teardown work is archived on `archive/post-0.18`.
   `lower_identifier_expr`, `lower_member_access` and `try_imported_member`;
   pinned by `test/mt/foreign_fn_value_test.mt`, which the pre-fix compiler
   fails.  `test/mt` is **132/0**.
+- **2D framework — feature-packed plan, complete**: all five phases landed and
+  every gate the plan asked for exists and is load-bearing (sabotage-verified).
+  The 3600-frame showcase tier now proves the save layer end to end — write, read
+  back, write again, compare bytes — and `std/raylib/music.mt` adds the
+  crossfade with a sum-to-one gain invariant.
 - **2D framework — feature-packed plan, all five phases landed**: phases 4 and 5
   complete the plan.  `std/render/tilemap.mt` (culled drawing, tile-derived
   collision) and `std/world/level.mt` (versioned, checksummed, atomic saves);
