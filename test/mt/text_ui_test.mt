@@ -181,3 +181,56 @@ function test_debug_set_lines_records_the_count() -> void:
     expect_eq(int<-state.line_count, 2)
     expect(state.lines[0].equal("alpha"), "first line")
     expect(state.lines[1].equal("beta"), "second line")
+
+# ── the same layout at two screen sizes ──
+#
+# An anchored layout that is only checked at one resolution is not checked: the
+# bugs are the edges (a right-anchored box at a narrow width, a centred panel at
+# an odd width), and they only appear when the screen changes.  Each case below
+# asserts the invariant that must hold at *any* size.
+@[test]
+function test_anchor_margins_hold_at_two_sizes() -> void:
+    let sizes = array[float, 4](800.0, 600.0, 1280.0, 720.0)
+    var i = 0
+    while i < 2:
+        let w = sizes[i * 2]
+        let h = sizes[i * 2 + 1]
+        let box = ui.anchor(ui.Edge.top_right, w, h, 16.0, 12.0, 200.0, 30.0)
+        # The right edge keeps its margin and the box keeps its width, at both
+        # sizes -- the width must not grow with the screen.
+        expect_eq(box.x + box.width, w - 16.0)
+        expect_eq(box.width, 200.0)
+        expect_eq(box.y, 12.0)
+        i += 1
+
+@[test]
+function test_centered_stays_centered_at_two_sizes() -> void:
+    let sizes = array[float, 4](800.0, 600.0, 1024.0, 768.0)
+    var i = 0
+    while i < 2:
+        let w = sizes[i * 2]
+        let h = sizes[i * 2 + 1]
+        let box = ui.centered(w, h, 300.0, 200.0)
+        # Centred means the gaps are equal, to within float error.
+        let left_gap = box.x
+        let right_gap = w - (box.x + box.width)
+        expect(left_gap - right_gap < 0.001 and right_gap - left_gap < 0.001, "horizontally centred")
+        let top_gap = box.y
+        let bottom_gap = h - (box.y + box.height)
+        expect(top_gap - bottom_gap < 0.001 and bottom_gap - top_gap < 0.001, "vertically centred")
+        i += 1
+
+@[test]
+function test_column_stacks_downward_at_two_sizes() -> void:
+    # A column is the HUD's shape: rows that must not overlap and must keep
+    # their spacing whatever the screen.
+    let heights = array[float, 2](240.0, 1080.0)
+    var i = 0
+    while i < 2:
+        var cursor = ui.anchor(ui.Edge.top_left, 800.0, heights[i], 10.0, 10.0, 180.0, 24.0)
+        let first = cursor
+        let second = ui.below(cursor, 4.0, 24.0)
+        expect_eq(second.y, first.y + first.height + 4.0)
+        expect_eq(second.x, first.x)
+        expect_eq(second.width, first.width)
+        i += 1
