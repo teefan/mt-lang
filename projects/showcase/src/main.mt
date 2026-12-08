@@ -21,6 +21,7 @@ import std.ecs as ecs
 import std.entity as ent
 import std.input as inp
 import std.math as math
+import std.random as random
 import std.raylib as rl
 import std.raylib.audio as rl_audio
 import std.raylib.music as music
@@ -69,6 +70,9 @@ const PLAYER_SIZE: float = 22.0
 const GEM_SIZE: float = 16.0
 const GEM_COUNT: int = 12
 const MUSIC_FADE_SECONDS: float = 1.5
+## Half-range of the coin cue's pitch/pan jitter.  0.08 is about a semitone and a
+## half: audible as variation, not as a wrong note.
+const COIN_JITTER: float = 0.08
 const COIN_SOUND_PATH: str = "examples/raylib/resources/coin.wav"
 const TITLE_MUSIC_PATH: str = "examples/raylib/resources/country.mp3"
 const PLAY_MUSIC_PATH: str = "examples/raylib/resources/target.ogg"
@@ -187,6 +191,14 @@ struct Game:
     controller_config: motion_ctrl.Config
     solids: vec.Vec[motion_ctrl.Solid]
     minimap: surface.Surface
+    ## The cue's jitter generator.  Explicit state, so a headless run and a replay
+    ## hear the same coin pitches.
+    rng: random.Rng
+    ## The pitches this round's cues were played at.  The gate asserts no two of
+    ## the first few are equal, which is the only way "the cue varies" is a fact
+    ## rather than a claim about code that was written.
+    coin_pitches: array[float, 8]
+    coin_cues: int
     ## Fixed steps taken since the round started.  The scripted jump keys off it,
     ## so the demo is a function of simulated time rather than of wall time.
     tick: long
@@ -227,7 +239,7 @@ struct Game:
 ## two gems in the same tick are heard as two.
 extending Game:
     public static function create(attract: bool) -> Game:
-        var g = Game(world = world.World.create(512), positions = ct.ComponentTable[Position].create(), previous = ct.ComponentTable[PreviousPosition].create(), velocities = ct.ComponentTable[Velocity].create(), actors = ct.ComponentTable[Actor].create(), bodies = ct.ComponentTable[Body].create(), gems = ct.ComponentTable[Gem].create(), players = ct.ComponentTable[Player].create(), physics_bodies = ct.ComponentTable[PhysicsBody].create(), physics = physics.Physics.create(vec2(x = 0.0, y = GRAVITY_Y)), player_body = motion_ctrl.create(float<-TILE * 2.0 + PLAYER_SIZE, float<-TILE * 2.0 + PLAYER_SIZE, PLAYER_SIZE / 2.0, PLAYER_SIZE / 2.0), controller_config = motion_ctrl.default_config(), solids = vec.Vec[motion_ctrl.Solid].create(), minimap = surface.create(MINIMAP_W, MINIMAP_H), tick = 0, ramp_steps = 0, platform_steps = 0, state = GameState(score = 0, remaining = ROUND_SECONDS, won = false, over = false, paused = false), player = ent.Entity(index = 0u, generation = 0u), draw = dl.DrawList.create(1024), cam = camera.Camera2DEx.create(float<-WINDOW_WIDTH, float<-WINDOW_HEIGHT), pool = particles.Pool.create(256), atlas = atlas_mod.Atlas.create(), textures = zero[array[rl.Texture, 2]], tiles = tilemap.Layer.create(MAP_W, MAP_H), score_tween = tween.Tween.create(0.0, 0.0, 0.35, tween.Easing.ease_out_cubic), shake_done = false, frame = 0, demo = attract, sounds = rl_audio.SoundBank.create(), coin_sound = 0, save = zero[SaveData], tracks = music.create(), fades = 0, pause_menu = menu.create(3), patrol = motion.create(motion.PathKind.closed), follower = motion.Follower(path = zero[ptr[motion.Path]], t = 0.0, speed = 0.0, mode = motion.FollowMode.ping_pong, direction = 1.0, done = false), sentinel = ent.Entity(index = 0u, generation = 0u))
+        var g = Game(world = world.World.create(512), positions = ct.ComponentTable[Position].create(), previous = ct.ComponentTable[PreviousPosition].create(), velocities = ct.ComponentTable[Velocity].create(), actors = ct.ComponentTable[Actor].create(), bodies = ct.ComponentTable[Body].create(), gems = ct.ComponentTable[Gem].create(), players = ct.ComponentTable[Player].create(), physics_bodies = ct.ComponentTable[PhysicsBody].create(), physics = physics.Physics.create(vec2(x = 0.0, y = GRAVITY_Y)), player_body = motion_ctrl.create(float<-TILE * 2.0 + PLAYER_SIZE, float<-TILE * 2.0 + PLAYER_SIZE, PLAYER_SIZE / 2.0, PLAYER_SIZE / 2.0), controller_config = motion_ctrl.default_config(), solids = vec.Vec[motion_ctrl.Solid].create(), minimap = surface.create(MINIMAP_W, MINIMAP_H), rng = random.from_seed(0xC0FFEEu), coin_pitches = zero[array[float, 8]], coin_cues = 0, tick = 0, ramp_steps = 0, platform_steps = 0, state = GameState(score = 0, remaining = ROUND_SECONDS, won = false, over = false, paused = false), player = ent.Entity(index = 0u, generation = 0u), draw = dl.DrawList.create(1024), cam = camera.Camera2DEx.create(float<-WINDOW_WIDTH, float<-WINDOW_HEIGHT), pool = particles.Pool.create(256), atlas = atlas_mod.Atlas.create(), textures = zero[array[rl.Texture, 2]], tiles = tilemap.Layer.create(MAP_W, MAP_H), score_tween = tween.Tween.create(0.0, 0.0, 0.35, tween.Easing.ease_out_cubic), shake_done = false, frame = 0, demo = attract, sounds = rl_audio.SoundBank.create(), coin_sound = 0, save = zero[SaveData], tracks = music.create(), fades = 0, pause_menu = menu.create(3), patrol = motion.create(motion.PathKind.closed), follower = motion.Follower(path = zero[ptr[motion.Path]], t = 0.0, speed = 0.0, mode = motion.FollowMode.ping_pong, direction = 1.0, done = false), sentinel = ent.Entity(index = 0u, generation = 0u))
         g.cam.set_bounds(float<-MAP_W * float<-TILE, float<-MAP_H * float<-TILE)
         g.cam.deadzone = rl.Rectangle(x = 0.0, y = 0.0, width = 220.0, height = 160.0)
         g.cam.smoothing = 0.35
@@ -786,7 +798,13 @@ function step_play(g: ref[Game], input: ref[inp.InputSnapshot], map: ref[inp.Inp
         if picked > 0:
             var cue: int = 0
             while cue < picked:
-                let _ = g.sounds.play(g.coin_sound, 5, 0)
+                # Per-voice pitch and pan: three coins in one tick are three
+                # separate events rather than one sample three times.
+                let settings = rl_audio.jitter(COIN_JITTER, ref_of(g.rng))
+                if g.coin_cues < 8:
+                    g.coin_pitches[g.coin_cues] = settings.pitch
+                g.coin_cues += 1
+                let _ = g.sounds.play_with(g.coin_sound, 5, 0, settings)
                 cue += 1
             g.state.score += picked * 10
     # Round timer.
@@ -1010,6 +1028,28 @@ function minimap_shows_player(g: ref[Game]) -> bool:
                 return true
             dx += 1
         dy += 1
+    return false
+
+## True when at least two recorded coin cues were played at different pitches.
+##
+## Compares the stored pitches pairwise rather than their range, because a single
+## cue has a range of zero and the interesting failure is every cue landing on
+## the neutral 1.0 — which is what forcing the pitch back to neutral produces.
+function coin_pitches_vary(g: ref[Game]) -> bool:
+    let n = if g.coin_cues < 8: g.coin_cues else: 8
+    if n < 2:
+        return false
+    var i = 0
+    while i < n:
+        var j = i + 1
+        while j < n:
+            var d = g.coin_pitches[i] - g.coin_pitches[j]
+            if d < 0.0:
+                d = -d
+            if d > 0.0001:
+                return true
+            j += 1
+        i += 1
     return false
 
 function draw_hud(g: ref[Game]) -> void:
@@ -1414,6 +1454,12 @@ function main() -> int:
                         return 11
                     if not minimap_shows_player(ref_of(g)):
                         return 12
+                    # Per-voice pitch: the coin cues must have varied.  A cue that
+                    # always plays at 1.0 passes every other check here — the
+                    # sound fires, the score rises — so the spread is the only
+                    # observable difference between "randomised" and "not".
+                    if not coin_pitches_vary(ref_of(g)):
+                        return 13
                 # The 3600-frame tier proves the save layer end to end: write,
                 # read back, write again, and compare the bytes.  A version or
                 # checksum mismatch is a typed error, so a fail here is never a

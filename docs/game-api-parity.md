@@ -63,7 +63,7 @@ Counts are from `test/mt` 158 files / 0 failed and the four game projects.
 | Paths / followers | `path_start`; Path2D | **Complete** | `motion/path` |
 | Timers / alarms | `alarm[]`, `Timer` node | **Complete** | `timer` |
 | Input map + edges + axes | InputMap, `Input.GetAxis` | **Strong** — no rebinding persistence, no touch | `input`, `app.latch_input` |
-| Audio playback, buses, voices | AudioStreamPlayer, buses; GM audio groups | **Strong** — no per-voice pitch/pan, no DSP | `audio`, `raylib/audio`, `raylib/music` |
+| Audio playback, buses, voices | AudioStreamPlayer, buses; GM audio groups | **Strong** — per-voice pitch/pan and gain; no DSP | `audio`, `raylib/audio`, `raylib/music` |
 | Save/load + slots + migration | `FileAccess`/`Json`; PlayerPrefs; GM `game_save` | **Complete** | `world/level` |
 | Screen stack + transitions | SceneTree change + transition | **Complete** | `screen` |
 | Tweening / easing | Tween node; DOTween; GM alarms+lerp | **Complete** | `tween` |
@@ -212,6 +212,24 @@ in the picture at the pixel the projection names — not merely that a function 
 called. Skipping the blit makes the tier exit **11**; presenting an unpainted
 minimap exits **12**.
 
+**Landed (Phase A4).** `raylib/audio.SoundBank` gained `play_with(sound, priority,
+bus, VoiceParams)` and a `jitter(amount, rng)` helper; `play` now routes through
+it with the neutral values. Pitch and pan belong to the raylib *handle*, not the
+voice, and the bank reuses aliases — so **every** play sets both, including the
+busy-pool fallback to the owning sound. Skipping that reset would let a pitch
+from the previous cue detune the next one, which is why `play` resets rather than
+leaving the handles alone.
+
+Agent of the same bug, fixed in the same pass: `apply_volumes` re-pushed gain to
+the *owning* sound while `play` set it on the *alias*, so a bus change never
+reached the handle that was audible. It now walks the alias pool as well.
+
+The caller is the showcase coin cue, at a ±8% pitch spread and ±4% pan. The gate
+records the first eight pitches and requires two of them to differ: a cue that
+always plays at 1.0 passes every other check — the sound fires, the score rises —
+so the spread is the only observable difference between randomised and not.
+Forcing the pitch to neutral makes the tier exit **13**.
+
 ### ADR-005 — Virtual resolution owns the coordinate transform
 
 **Context.** All four games bake `WINDOW_WIDTH` into clamps, HUD coordinates,
@@ -309,7 +327,7 @@ the gate's sabotage check.
 | A1 | **DONE** — Box2D is bound and `std/physics2d` steps it | `std/physics2d` — body table, `step(dt)`, transform write-back | `showcase` crates + a jointed platform | proved: disabling the pose write-back makes the 1800-frame tier exit 7 |
 | A2 | **DONE** — slopes, one-way platforms and coyote time | `std/motion/controller` over `collide` | `showcase` player (now a platformer) | proved: treating a ramp as a box makes the 1800-frame tier exit 9; disabling one-way landing exits 10 |
 | A3 | **DONE** — a general offscreen target | `std/render/surface` (target, blit, projection) | `showcase` minimap | proved: skipping the blit exits 11; presenting an unpainted minimap exits 12 |
-| A4 | No per-voice pitch/pan; retro SFX sound flat | extend `raylib/audio.SoundBank.play` with pitch/pan | `showcase` coin cue randomised | force pitch to 1.0: the variation assertion fails |
+| A4 | **DONE** — per-voice pitch/pan | `raylib/audio.SoundBank.play_with` + `VoiceParams` | `showcase` coin cue randomised | proved: forcing the pitch to 1.0 makes the 1800-frame tier exit 13 |
 
 ### Phase B — Content data (authoring without an editor)
 

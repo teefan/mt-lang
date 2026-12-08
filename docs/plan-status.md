@@ -47,6 +47,7 @@ work is archived on `archive/post-0.18`.
   | `std/physics2d` (Phase A1) | the Box2D engine was bound but no game stepped it | showcase (crates + jointed plank) |
   | `std/motion/controller` (Phase A2) | no slopes, one-way platforms or coyote time | showcase player (now a platformer) |
   | `std/render/surface` (Phase A3) | one fixed render target, no general offscreen pass | showcase minimap |
+  | `raylib/audio` pitch/pan (Phase A4) | retro SFX played flat and identical | showcase coin cue |
 
   **Four defects the pass found, all "`check` accepted what the C rejected or
   what was silently inert":** an imported Milk Tea function used as a value
@@ -118,8 +119,24 @@ work is archived on `archive/post-0.18`.
 
   Verification: `test/mt` **160/0**, the game smokes green.
 
-  **Next:** Phase A4 — per-voice pitch/pan on `raylib/audio.SoundBank.play`, with
-  the showcase coin cue as the caller.
+  **Phase A4 landed — per-voice pitch/pan.**  `SoundBank.play_with` takes a
+  `VoiceParams` (pitch, pan) and `jitter(amount, rng)` produces a deterministic
+  spread; `play` routes through it with the neutral values.  Pitch and pan live on
+  the raylib *handle*, and the bank reuses aliases, so every play resets both —
+  including the busy-pool fallback.  A leaf bug of the same class was fixed in the
+  same pass: `apply_volumes` re-pushed gain to the owning sound while playback
+  used an alias, so bus changes never reached the audible handle.
+
+  Caller: the showcase coin cue.  The gate records the first eight pitches and
+  requires two to differ — forcing the pitch to neutral makes the 1800-frame tier
+  exit **13**.
+
+  Verification: `test/mt` **161/0**, the game smokes green.
+
+  **Phase A is complete.**  Next: Phase B — content data.  B1 is
+  `render/tilemap` terrain masks (autotiling), with the showcase map as the
+  caller and "disable the mask lookup: wall/blob tiles lose their edges" as the
+  sabotage check.
   `TweenSeq` is pruned from the record (parity ADR §6, non-goals): chaining needs
   a heterogeneous tween list the language does not allow.
 
