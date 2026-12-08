@@ -19,6 +19,39 @@ drop-hook and owned-teardown work is archived on `archive/post-0.18`.
 
 ## Active work
 
+- **2D framework parity — Wave 2 landed: `std/render/viewport`**: virtual
+  resolution, the GameMaker `application_surface` equivalent and the biggest DX
+  gap left. Every shipped game bakes `WINDOW_WIDTH`/`WINDOW_HEIGHT` into movement
+  clamps, HUD coordinates, camera bounds and level extents, so resizing the
+  window breaks gameplay, not just presentation. The module renders the world
+  into a fixed-size target and blits it to the window, so game coordinates never
+  change.
+
+  `ScaleMode.integer` picks the largest whole multiple that fits — pixel art
+  blitted at a fractional scale blurs every edge — with `fit` (fractional, aspect
+  preserved) and `stretch` (distorting, for art that can take it) alongside.
+  Letterboxing falls out of the arithmetic rather than being a setting: the
+  uncovered area is filled with `background`.
+
+  `compute_fit` is a **free function** over plain ints, so the geometry is unit
+  tested headless with no window; nine cases pin the whole multiples, the
+  non-multiple floor, the tighter-axis limit, aspect preservation, the differing
+  axes under `stretch`, symmetric bars, and four degenerate sizes (a zero
+  dimension must not produce a zero scale, because `mouse_virtual` divides by
+  it). A window smaller than the virtual size clamps to 1x rather than 0x, so
+  the game is cropped rather than invisible.
+
+  **`mouse_virtual` is the other half.** Window coordinates are not game
+  coordinates once the view is scaled, and a hand-rolled conversion gets the
+  offset wrong the moment the window is not an exact multiple. It maps through
+  the blit rect and clamps into the virtual view, so a click on a letterbox bar
+  reports the nearest edge instead of a coordinate outside the world.
+
+  Verified visually, not just by the arithmetic: a 320x180 target in a 640x360
+  window at 2x renders with the origin marker at the top-left and a centred
+  marker in the middle, upright (the source rectangle is negative-height because
+  OpenGL stores render targets flipped).
+
 - **2D framework parity — Wave 1 landed: `std/collide`**: collision as a
   first-class verb. Three games had each hand-written the same test —
   `bounce.collides_with` (circle-vs-box), `arena.overlap` (circle-vs-circle),
