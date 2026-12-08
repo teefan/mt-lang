@@ -5,7 +5,7 @@ originally implemented the language is archived at `archive/host-ruby-0.4.26`.
 In the historical records below, "parity" means byte-identical against that
 archived reference and "better" a documented deliberate extension.
 
-**Start here:** read the *0.26.4 final-review status*, the *current Handoff*,
+**Start here:** read the *0.27.0* section, the *current Handoff*,
 and *How to start a work session*.  The session-158 *Handoff*, the historical
 *Status at a glance* table and the *Ledger* are provenance only.  The
 pre-compaction version of this file —
@@ -13,7 +13,39 @@ with the full session-by-session records (§0a–§0k, §1–§7) — is at comm
 `d8a199c7`; use `git show d8a199c7:docs/self-host-plan.md` when you need the
 history.
 
-## 0.26.4 final-review status (current)
+## 0.27.0 (current)
+
+A minor release over 0.26.4: new `std` modules and a class of compiler defects
+fixed, no breaking language change.  `test/mt` 150/0, bootstrap fixed point 23/0,
+four recorded oracles at `differ=0`, strict census 0.
+
+Compiler defects fixed — all one class, **`check` accepts a member and the
+generated C fails**:
+
+- a user type named `T`/`U`/`K`/`V`/`E` lowered to `void`;
+- a method name read as a value reached the C as a missing struct field;
+- a foreign function used as a value emitted its Milk Tea name (`rl.is_key_down`);
+- an unspecialized generic function was accepted as a value (manual §13.7);
+- `array.as_span()` had no inferred type, so `s.<anything>` on a local binding was
+  accepted — an unreachable branch read as a handled case;
+- enum *values* accepted arbitrary methods (`e.release()` emitted `re_E_release`);
+- members of a scalar (`s.a.bogus`) and of a union (`u.nope`) were accepted.
+
+Fixing the last two exposed a real bug in the compiler's own LSP: a local
+`var token_mod: uint` shadowed the imported module of the same name, and
+`token_mod.token_lexeme(...)` emitted a call on a `uintptr_t`.
+
+2D framework: Phases 1–5 landed (`world`, ECS cursor queries, `app.FrameClock`,
+`screen.Stack`, `atlas`, `sprite`, `camera`, `particles`, `tilemap`, `text`, `ui`,
+sound-alias pooling, `music.crossfade`, a debug overlay with pause/step).  The gap
+list — `TweenSeq`, `destroyed_count`, `migrate_*`, save slots, and `app.run`'s
+missing callers — is in `docs/game-framework.md` and `docs/plan-status.md`.
+
+Release: tag `v0.27.0`; artifact `dist/mtc-0.27.0-linux-x86_64.tar.gz`
+(sha256 `23ceaf27430bc8c7240aa2d54e0f119c93b5aa346140ee3ba20e7d7ca7bfd8bd`); the
+seed is refreshed to the same bytes.
+
+## 0.26.4 final-review status
 
 This branch is the **0.26.4** release on the 0.26 final-review line, based on
 0.18.0 plus explicit leak/UB fixes, and includes the post-0.26.0-tag semantic
