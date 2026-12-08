@@ -20,6 +20,7 @@
 ## `std.serialize`-able without smuggling pointers into a save file.
 import std.raylib as rl
 import std.render.atlas as atlas_mod
+import std.render.autotile as autotile
 import std.render.draw_list as dl
 import std.vec as vec
 
@@ -112,6 +113,58 @@ extending Layer:
                 tx += 1
             ty += 1
         return true
+
+    public function mask_at(x: int, y: int, terrain: ref[autotile.Terrain]) -> ubyte:
+        ## The neighbour mask for the cell at `(x, y)`, using `terrain`'s kinds.
+        ##
+        ## Outside the grid counts as "not the same terrain" (`at` returns the
+        ## empty id there), so a border tile draws its outer edge rather than
+        ## looking buried.  Reading the layer rather than a passed-in list is what
+        ## keeps the mask and the map one source of truth.
+        return autotile.mask_from(terrain, this.at(x, y - 1), this.at(x + 1, y), this.at(x, y + 1), this.at(x - 1, y))
+
+    public function append_autotiled(
+        layer: ref[dl.DrawList],
+        atlas: ref[atlas_mod.Atlas],
+        terrain: ref[autotile.Terrain],
+        tile_size: float,
+        view: rl.Rectangle,
+        draw_layer: int
+    ) -> int:
+        ## Append every in-view, non-empty tile drawn through its terrain mask.
+        ##
+        ## Returns how many tiles actually drew, which is what a gate can assert
+        ## and what a caller needs to budget a frame.  A tile whose variant name is
+        ## missing from the atlas is *skipped* rather than falling back to a base
+        ## picture: a substituted block would make the count and the screen agree
+        ## while the mask did nothing, which is exactly the failure this module
+        ## exists to make visible.
+        let first_tx = clamp_cell(int<-(view.x / tile_size), 0, this.width - 1)
+        let last_tx = clamp_cell(int<-((view.x + view.width) / tile_size), 0, this.width - 1)
+        let first_ty = clamp_cell(int<-(view.y / tile_size), 0, this.height - 1)
+        let last_ty = clamp_cell(int<-((view.y + view.height) / tile_size), 0, this.height - 1)
+        var drawn = 0
+        var ty = first_ty
+        while ty <= last_ty:
+            var tx = first_tx
+            while tx <= last_tx:
+                let id = this.at(tx, ty)
+                if id != this.empty and terrain.is_kind(id):
+                    let name = terrain.name_for(this.mask_at(tx, ty, terrain))
+                    let src = atlas.rect_for(name) else:
+                        tx += 1
+                        continue
+                    let tex = atlas.texture_for(name) else:
+                        tx += 1
+                        continue
+                    let cx = tx * tile_size + tile_size / 2.0
+                    let cy = ty * tile_size + tile_size / 2.0
+                    let white = rl.Color(r = 255, g = 255, b = 255, a = 255)
+                    layer.push_atlas(layer.key(draw_layer, cy), cx, cy, tile_size / 2.0, white, tex, src, 0.0, false)
+                    drawn += 1
+                tx += 1
+            ty += 1
+        return drawn
 
     public function append_visible(layer: ref[dl.DrawList], atlas: ref[atlas_mod.Atlas], prefix: str, tile_size: float, view: rl.Rectangle, draw_layer: int) -> void:
         ## Append only the tiles inside `view` to a draw list.

@@ -48,6 +48,7 @@ work is archived on `archive/post-0.18`.
   | `std/motion/controller` (Phase A2) | no slopes, one-way platforms or coyote time | showcase player (now a platformer) |
   | `std/render/surface` (Phase A3) | one fixed render target, no general offscreen pass | showcase minimap |
   | `raylib/audio` pitch/pan (Phase A4) | retro SFX played flat and identical | showcase coin cue |
+  | `std/render/autotile` (Phase B1) | every tile variant hand-placed | showcase wall sheet |
 
   **Four defects the pass found, all "`check` accepted what the C rejected or
   what was silently inert":** an imported Milk Tea function used as a value
@@ -145,10 +146,24 @@ work is archived on `archive/post-0.18`.
   behaviour: the audio smoke returns 9, and a new controller test fails if the
   config is ignored.
 
-  **Phase A is complete.**  Next: Phase B — content data.  B1 is
-  `render/tilemap` terrain masks (autotiling), with the showcase map as the
-  caller and "disable the mask lookup: wall/blob tiles lose their edges" as the
-  sabotage check.
+  **Phase A is complete.**
+
+  **Phase B1 landed — `std/render/autotile`.**  A tile's appearance from its four
+  cardinal neighbours: a 4-bit mask (north 1, east 2, south 4, west 8), a
+  `Terrain` holding which ids join and the mask→name table, and
+  `tilemap.mask_at`/`append_autotiled` to draw through it.  Four bits rather than
+  eight on purpose: corner combinations are a blob-tile authoring model, and the
+  artefact they prevent is rarer than the one a missing cardinal edge causes.
+
+  Caller: the showcase wall sheet, generated from the same mask loop that selects
+  it.  New codes: **14** if no wall went through a mask, **15** if only one
+  variant ever appeared.  Both proved by sabotage.
+
+  Verification: `test/mt` **162/0**, the game smokes green.
+
+  **Next:** Phase B2 — `world/level` spawn records + `world/spawn`, so the
+  showcase loads its gems from data instead of code, with "skip the spawn pass:
+  gem count is zero" as the sabotage check.
   `TweenSeq` is pruned from the record (parity ADR §6, non-goals): chaining needs
   a heterogeneous tween list the language does not allow.
 

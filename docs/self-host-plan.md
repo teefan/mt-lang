@@ -56,25 +56,24 @@ Three further defects were found by the new modules' own tests before shipping:
 a centre inside the box, and the path follower mishandled multi-lap steps and
 exact arrival.
 
-**Verification.**  `test/mt` **161 / 0**, bootstrap fixed point holds
+**Verification.**  `test/mt` **162 / 0**, bootstrap fixed point holds
 (`stage2.c == stage3.c`), refactor guard ok, the game smokes green (showcase
 120/1800/3600, bounce 120/1800, arena 120/1800, collect 120/1800, box2d).
 
-**Next.**  Phase B1 of the parity roadmap: `render/tilemap` terrain masks
-(autotiling), with the showcase map as the caller.  **Phase A is complete**:
-`std/physics2d` (Box2D step+sync), `std/motion/controller` (slopes, one-way
-platforms, coyote time), `std/render/surface` (the general offscreen target) and
-per-voice pitch/pan on `raylib/audio`, with `showcase` as the caller for all
-four — its player is a platformer, its HUD carries a minimap, and its coin cue is
-pitch-jittered.
+**Next.**  Phase B2 of the parity roadmap: `world/level` spawn records, so the
+showcase loads its gems from data.  **Phase A is complete** (`std/physics2d`,
+`std/motion/controller`, `std/render/surface`, audio pitch/pan) and **B1 has
+landed** (`std/render/autotile`), with `showcase` as the caller throughout — its
+player is a platformer, its HUD carries a minimap, its coin cue is pitch-jittered,
+and its walls are drawn through terrain masks.
 
 ## Handoff (current, 0.28.0)
 
 No open compiler defect.  The active line is the 2D game API parity program
-(`docs/game-api-parity.md`): **Phase A is complete** (`std/physics2d`,
-`std/motion/controller`, `std/render/surface`, audio pitch/pan), and its next
-scheduled item is Phase B1, tilemap autotiling.  Verified surface: `test/mt`
-**161 / 0**, bootstrap fixed point holds, refactor guard ok, and the game smokes
+(`docs/game-api-parity.md`): **Phase A is complete** and **Phase B1 landed**
+(`std/render/autotile`), and its next scheduled item is Phase B2, level spawn
+records.  Verified surface: `test/mt`
+**162 / 0**, bootstrap fixed point holds, refactor guard ok, and the game smokes
 green (`tools/gates.sh --areas std,examples --run` confirms the tree).
 No release is cut from this line yet; 0.27.0 remains the newest tag.
 

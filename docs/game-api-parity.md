@@ -52,7 +52,7 @@ Counts are from `test/mt` 158 files / 0 failed and the four game projects.
 | Depth ordering | `z_index`, sorting layers, GM depth | **Complete** | `render/draw_list` (packed key) |
 | Sprite atlas + animation | AnimatedSprite2D; GM sprite editor | **Strong** — no state machine/blend/events | `render/atlas`, `render/sprite` |
 | Camera | Camera2D + limits; Cinemachine | **Strong** — no multi-viewport (`viewport` built, unadopted) | `render/camera`, `render/viewport` |
-| Tilemaps | TileMapLayer + terrains; GM room tiles | **Partial** — no autotiling, no import | `render/tilemap` |
+| Tilemaps | TileMapLayer + terrains; GM room tiles | **Strong** — autotiling via 4-bit neighbour masks; no map import yet | `render/tilemap`, `render/autotile` |
 | Text layout | RichTextLabel; TMP | **Strong** — no localization; the parity wrappers are unadopted | `render/text` |
 | UI | Control nodes; uGUI; GM (none built-in) | **Partial** — no scroll/input/focus chain | `render/ui`, `render/menu`, `raygui` |
 | Nine-slice / tiling | NinePatchRect; 9-slice | **Partial** — module + tests, **no game caller yet** | `render/nine_slice` |
@@ -259,6 +259,26 @@ The other modules were read for the same class and are clean: `physics2d` keeps
 one handle per body and returns copies, and `surface` has a single flip constant
 that `viewport` shares.
 
+**Landed (Phase B1).** `std/render/autotile` computes a tile's appearance from
+its four cardinal neighbours. The mask is 4 bits — north 1, east 2, south 4,
+west 8 — so a `split_grid` 4x4 sheet names the sixteen variants directly, and
+index 0 is "nothing around me" through index 15 "surrounded". `Terrain` records
+which tile ids join (a wall beside a door is an edge, not a join) and maps mask to
+name, with `<prefix><mask>` as the default and `set_name` as the escape hatch for
+a sheet that is not canonically ordered.
+
+**Deliberately 4 bits, not 8.** Corner combinations are where autotiling systems
+disagree: a 47- or 256-tile set is a different authoring model (blob tiles), and
+the failure it prevents — a corner that looks slightly wrong — is rarer than the
+one 4 bits prevents (a wall in the middle of a run showing an edge). A caller
+that wants corners builds its own mask; the module does not guess.
+
+The caller is the showcase's wall sheet, generated from the same mask loop that
+selects it, so a cell's drawn edges and the bit that picks it cannot disagree.
+The gate asserts both that walls went through a mask at all (exit **14**) and
+that more than one distinct variant appeared (exit **15**) — counting tiles would
+prove nothing, since a disabled mask still fills the screen.
+
 ### ADR-005 — Virtual resolution owns the coordinate transform
 
 **Context.** All four games bake `WINDOW_WIDTH` into clamps, HUD coordinates,
@@ -362,7 +382,7 @@ the gate's sabotage check.
 
 | # | Gap | Module | Caller | Sabotage check |
 | --- | --- | --- | --- | --- |
-| B1 | No autotiling; every tile id hand-placed | `render/tilemap` terrain masks | `showcase` map | disable the mask lookup: wall/blob tiles lose their edges |
+| B1 | **DONE** — terrain masks | `std/render/autotile` + `tilemap.mask_at`/`append_autotiled` | `showcase` wall sheet | proved: bypassing the mask exits 14; pinning it to one value exits 15 |
 | B2 | No prefabs / entity spawn lists in a level | `world/level` spawn records + `world/spawn` | `showcase` loads its gems from data | skip the spawn pass: gem count is zero |
 | B3 | No map import (Tiled/TMX/JSON) | `tools` cook step + `tilemap` loader | `showcase` loads a cooked map | corrupt one cell: the collision assertion fails |
 | B4 | No build-time atlas packing | `mtc assets` atlas manifest + `render/atlas` load | `showcase` art from a pack | drop a frame from the manifest: the animator assertion fails |

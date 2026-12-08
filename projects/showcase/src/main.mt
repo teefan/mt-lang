@@ -15,6 +15,7 @@
 ## Controls: WASD/arrows move, P or Esc pauses.
 ## `MT_SHOWCASE_SMOKE_FRAMES=N` runs N frames headless and exits 0/1.
 import std.app as app
+import std.bitset as bitset
 import std.collide as collide
 import std.component_table as ct
 import std.ecs as ecs
@@ -29,6 +30,7 @@ import std.fs as fs
 import std.world.level as level
 import std.raylib.debug_console as debug
 import std.render.atlas as atlas_mod
+import std.render.autotile as autotile
 import std.render.camera as camera
 import std.motion.path as motion
 import std.motion.controller as motion_ctrl
@@ -191,6 +193,15 @@ struct Game:
     controller_config: motion_ctrl.Config
     solids: vec.Vec[motion_ctrl.Solid]
     minimap: surface.Surface
+    ## The wall terrain whose 16 variants the atlas carries.
+    walls: autotile.Terrain
+    wall_sheet: rl.Texture
+    ## Autotiled tiles drawn since the last reset, and how many of them used a
+    ## masked variant rather than the base picture.  The gate asserts more than one
+    ## distinct variant appeared: if every tile resolved to the same name the
+    ## picture would look flat and every other check would still pass.
+    autotiled: int
+    wall_variants: bitset.Bitset
     ## The cue's jitter generator.  Explicit state, so a headless run and a replay
     ## hear the same coin pitches.
     rng: random.Rng
@@ -239,7 +250,7 @@ struct Game:
 ## two gems in the same tick are heard as two.
 extending Game:
     public static function create(attract: bool) -> Game:
-        var g = Game(world = world.World.create(512), positions = ct.ComponentTable[Position].create(), previous = ct.ComponentTable[PreviousPosition].create(), velocities = ct.ComponentTable[Velocity].create(), actors = ct.ComponentTable[Actor].create(), bodies = ct.ComponentTable[Body].create(), gems = ct.ComponentTable[Gem].create(), players = ct.ComponentTable[Player].create(), physics_bodies = ct.ComponentTable[PhysicsBody].create(), physics = physics.Physics.create(vec2(x = 0.0, y = GRAVITY_Y)), player_body = motion_ctrl.create(float<-TILE * 2.0 + PLAYER_SIZE, float<-TILE * 2.0 + PLAYER_SIZE, PLAYER_SIZE / 2.0, PLAYER_SIZE / 2.0), controller_config = motion_ctrl.default_config(), solids = vec.Vec[motion_ctrl.Solid].create(), minimap = surface.create(MINIMAP_W, MINIMAP_H), rng = random.from_seed(0xC0FFEEu), coin_pitches = zero[array[float, 8]], coin_cues = 0, tick = 0, ramp_steps = 0, platform_steps = 0, state = GameState(score = 0, remaining = ROUND_SECONDS, won = false, over = false, paused = false), player = ent.Entity(index = 0u, generation = 0u), draw = dl.DrawList.create(1024), cam = camera.Camera2DEx.create(float<-WINDOW_WIDTH, float<-WINDOW_HEIGHT), pool = particles.Pool.create(256), atlas = atlas_mod.Atlas.create(), textures = zero[array[rl.Texture, 2]], tiles = tilemap.Layer.create(MAP_W, MAP_H), score_tween = tween.Tween.create(0.0, 0.0, 0.35, tween.Easing.ease_out_cubic), shake_done = false, frame = 0, demo = attract, sounds = rl_audio.SoundBank.create(), coin_sound = 0, save = zero[SaveData], tracks = music.create(), fades = 0, pause_menu = menu.create(3), patrol = motion.create(motion.PathKind.closed), follower = motion.Follower(path = zero[ptr[motion.Path]], t = 0.0, speed = 0.0, mode = motion.FollowMode.ping_pong, direction = 1.0, done = false), sentinel = ent.Entity(index = 0u, generation = 0u))
+        var g = Game(world = world.World.create(512), positions = ct.ComponentTable[Position].create(), previous = ct.ComponentTable[PreviousPosition].create(), velocities = ct.ComponentTable[Velocity].create(), actors = ct.ComponentTable[Actor].create(), bodies = ct.ComponentTable[Body].create(), gems = ct.ComponentTable[Gem].create(), players = ct.ComponentTable[Player].create(), physics_bodies = ct.ComponentTable[PhysicsBody].create(), physics = physics.Physics.create(vec2(x = 0.0, y = GRAVITY_Y)), player_body = motion_ctrl.create(float<-TILE * 2.0 + PLAYER_SIZE, float<-TILE * 2.0 + PLAYER_SIZE, PLAYER_SIZE / 2.0, PLAYER_SIZE / 2.0), controller_config = motion_ctrl.default_config(), solids = vec.Vec[motion_ctrl.Solid].create(), minimap = surface.create(MINIMAP_W, MINIMAP_H), walls = zero[autotile.Terrain], wall_sheet = zero[rl.Texture], wall_variants = bitset.create(), autotiled = 0, rng = random.from_seed(0xC0FFEEu), coin_pitches = zero[array[float, 8]], coin_cues = 0, tick = 0, ramp_steps = 0, platform_steps = 0, state = GameState(score = 0, remaining = ROUND_SECONDS, won = false, over = false, paused = false), player = ent.Entity(index = 0u, generation = 0u), draw = dl.DrawList.create(1024), cam = camera.Camera2DEx.create(float<-WINDOW_WIDTH, float<-WINDOW_HEIGHT), pool = particles.Pool.create(256), atlas = atlas_mod.Atlas.create(), textures = zero[array[rl.Texture, 2]], tiles = tilemap.Layer.create(MAP_W, MAP_H), score_tween = tween.Tween.create(0.0, 0.0, 0.35, tween.Easing.ease_out_cubic), shake_done = false, frame = 0, demo = attract, sounds = rl_audio.SoundBank.create(), coin_sound = 0, save = zero[SaveData], tracks = music.create(), fades = 0, pause_menu = menu.create(3), patrol = motion.create(motion.PathKind.closed), follower = motion.Follower(path = zero[ptr[motion.Path]], t = 0.0, speed = 0.0, mode = motion.FollowMode.ping_pong, direction = 1.0, done = false), sentinel = ent.Entity(index = 0u, generation = 0u))
         g.cam.set_bounds(float<-MAP_W * float<-TILE, float<-MAP_H * float<-TILE)
         g.cam.deadzone = rl.Rectangle(x = 0.0, y = 0.0, width = 220.0, height = 160.0)
         g.cam.smoothing = 0.35
@@ -258,6 +269,10 @@ extending Game:
         this.physics.release()
         this.solids.release()
         this.minimap.release()
+        this.walls.release()
+        if this.wall_sheet.width > 0:
+            rl.unload_texture(this.wall_sheet)
+        this.wall_variants.release()
         this.tiles.release()
         this.patrol.release()
         this.world.release()
@@ -681,6 +696,47 @@ function load_art(g: ref[Game]) -> void:
         g.atlas.add_named(f"hero_walk_#{i}", src, sheet_slot)
         i += 1
     g.atlas.add_named("gem_0", rl.Rectangle(x = 0.0, y = 0.0, width = 32.0, height = 32.0), gem_slot)
+    build_wall_sheet(ref_of(g))
+
+## Generate the 16 wall variants into one 4x4 sheet and record them in the atlas.
+##
+## Generated rather than loaded so the gate needs no asset files, the same reason
+## the rest of the art is procedural.  Each cell is the same block with its
+## outward edges drawn, keyed by the canonical mask number: bit 1 north, bit 2
+## east, bit 4 south, bit 8 west.  Generating it from the mask is also the proof
+## the numbering is coherent — a cell's drawn edges and the mask that selects it
+## come from one loop.
+function build_wall_sheet(g: ref[Game]) -> void:
+    let sheet = rl.gen_image_color(TILE * 4, TILE * 4, rl.Color(r = 44, g = 54, b = 74, a = 255))
+    defer:
+        rl.unload_image(sheet)
+    let edge = rl.Color(r = 96, g = 118, b = 150, a = 255)
+    var mask = 0
+    while mask < autotile.MASK_COUNT:
+        let cell_x = mask % 4 * TILE
+        let cell_y = mask / 4 * TILE
+        let cell = rl.Color(r = 52, g = 64, b = 88, a = 255)
+        rl.image_draw_rectangle(sheet, cell_x, cell_y, TILE, TILE, cell)
+        let m = ubyte<-mask
+        # An edge is drawn on every side with no neighbour, which is what the mask
+        # bit means.
+        if not autotile.has(m, autotile.MASK_NORTH):
+            rl.image_draw_rectangle(sheet, cell_x, cell_y, TILE, 3, edge)
+        if not autotile.has(m, autotile.MASK_SOUTH):
+            rl.image_draw_rectangle(sheet, cell_x, cell_y + TILE - 3, TILE, 3, edge)
+        if not autotile.has(m, autotile.MASK_WEST):
+            rl.image_draw_rectangle(sheet, cell_x, cell_y, 3, TILE, edge)
+        if not autotile.has(m, autotile.MASK_EAST):
+            rl.image_draw_rectangle(sheet, cell_x + TILE - 3, cell_y, 3, TILE, edge)
+        mask += 1
+    let texture = rl.load_texture_from_image(sheet)
+    let slot = g.atlas.add_texture(texture)
+    # Owned by the game, so the atlas only borrows it; `release` unloads it.
+    g.wall_sheet = texture
+    let _ = g.atlas.split_grid(slot, 4, 4, "wall_")
+    let kinds: array[int, 1] = array[int, 1](TILE_WALL)
+    g.walls = autotile.create(kinds.as_span(), "wall_")
+
 
 # ── input ──
 function build_input() -> inp.InputMap:
@@ -841,6 +897,10 @@ function step_play(g: ref[Game], input: ref[inp.InputSnapshot], map: ref[inp.Inp
 function draw_play(g: ref[Game], clock: ref[app.FrameClock]) -> void:
     let alpha = clock.alpha()
     g.draw.clear()
+    # Per-frame, not cumulative: the gate asks whether *a* frame drew masked
+    # variants, which is the question that has an answer.  `wall_variants` stays
+    # cumulative so it answers "which ones were ever used".
+    g.autotiled = 0
     # Tiles: only the ones inside the camera view, on the floor layer.
     let view = g.cam.visible_rect()
     let first_tx = int<-(view.x / float<-TILE)
@@ -853,7 +913,33 @@ function draw_play(g: ref[Game], clock: ref[app.FrameClock]) -> void:
         while tx <= last_tx:
             let id = g.tile_at(tx, ty)
             if id == TILE_WALL:
-                g.draw.push(g.draw.key(LAYER_FLOOR, float<-ty * float<-TILE), float<-tx * float<-TILE + float<-TILE / 2.0, float<-ty * float<-TILE + float<-TILE / 2.0, float<-TILE / 2.0, rl.Color(r = 58, g = 70, b = 96, a = 255))
+                # Walls are drawn through their neighbour mask: a wall on the
+                # map's edge shows an edge, a buried one does not.  The variant is
+                # recorded so the gate can assert more than one appeared.
+                let mask = g.tiles.mask_at(tx, ty, ref_of(g.walls))
+                let name = g.walls.name_for(mask)
+                match g.atlas.rect_for(name):
+                    Option.some as rect:
+                        match g.atlas.texture_for(name):
+                            Option.some as atlas_tex:
+                                let white = rl.Color(r = 255, g = 255, b = 255, a = 255)
+                                g.draw.push_atlas(
+                                    g.draw.key(LAYER_FLOOR, float<-ty * float<-TILE),
+                                    float<-tx * float<-TILE + float<-TILE / 2.0,
+                                    float<-ty * float<-TILE + float<-TILE / 2.0,
+                                    float<-TILE / 2.0,
+                                    white,
+                                    atlas_tex.value,
+                                    rect.value,
+                                    0.0,
+                                    false
+                                )
+                                g.autotiled += 1
+                                g.wall_variants.set(ptr_uint<-int<-mask)
+                            Option.none:
+                                pass
+                    Option.none:
+                        pass
             else if id == TILE_RAMP_UP:
                 # A ramp is drawn as a rotated quad so the picture matches the
                 # surface the controller walks: 45 degrees, pivoting on its
@@ -1029,6 +1115,20 @@ function minimap_shows_player(g: ref[Game]) -> bool:
             dx += 1
         dy += 1
     return false
+
+## How many distinct wall variants the mask selected over the run.
+##
+## The gate's autotiling evidence: with the mask disabled every wall resolves to
+## the same name, so this is 1 and the tile count is unchanged — the picture still
+## fills, which is why counting tiles would prove nothing.
+function wall_variant_count(g: ref[Game]) -> int:
+    var count = 0
+    var mask = 0
+    while mask < autotile.MASK_COUNT:
+        if g.wall_variants.test(ptr_uint<-mask):
+            count += 1
+        mask += 1
+    return count
 
 ## True when at least two recorded coin cues were played at different pitches.
 ##
@@ -1460,6 +1560,15 @@ function main() -> int:
                     # observable difference between "randomised" and "not".
                     if not coin_pitches_vary(ref_of(g)):
                         return 13
+                    # Autotiling: the walls must have drawn through the mask, and
+                    # more than one variant must have appeared.  One variant for
+                    # every wall is exactly what a disabled mask lookup produces --
+                    # the tiles still draw, so only the distinct count tells them
+                    # apart.
+                    if g.autotiled == 0:
+                        return 14
+                    if wall_variant_count(ref_of(g)) < 2:
+                        return 15
                 # The 3600-frame tier proves the save layer end to end: write,
                 # read back, write again, and compare the bytes.  A version or
                 # checksum mismatch is a typed error, so a fail here is never a
