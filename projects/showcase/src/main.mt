@@ -27,6 +27,7 @@ import std.render.camera as camera
 import std.render.draw_list as dl
 import std.render.particles as particles
 import std.render.sprite as sprite
+import std.render.tilemap as tilemap
 import std.screen as screen
 import std.tween as tween
 import std.world as world
@@ -124,7 +125,7 @@ struct Game:
     pool: particles.Pool
     atlas: atlas_mod.Atlas
     textures: array[rl.Texture, 2]
-    tiles: array[int, 1200]
+    tiles: tilemap.Layer
     score_tween: tween.Tween
     shake_done: bool
     frame: long
@@ -157,6 +158,7 @@ extending Game:
     public editable function build_map() -> void:
         ## A contiguous floor with a wall border and a few pillars.  Deterministic,
         ## so a headless run and an interactive one see the same map.
+        this.tiles.fill(TILE_FLOOR)
         var y = 0
         while y < MAP_H:
             var x = 0
@@ -167,32 +169,18 @@ extending Game:
                 # Interior pillars on a 6x5 lattice.
                 if x % 7 == 3 and y % 6 == 2 and x > 2 and y > 2 and x < MAP_W - 3 and y < MAP_H - 3:
                     tile = TILE_WALL
-                this.tiles[y * MAP_W + x] = tile
+                this.tiles.set(x, y, tile)
                 x += 1
             y += 1
 
     public function tile_at(tx: int, ty: int) -> int:
-        if tx < 0 or ty < 0 or tx >= MAP_W or ty >= MAP_H:
-            return TILE_WALL
-        return this.tiles[ty * MAP_W + tx]
+        return this.tiles.at(tx, ty)
 
     public function can_stand(x: float, y: float, half: float) -> bool:
         ## True when the rectangle at `(x, y)` with half-extent `half` overlaps no
         ## wall tile.  Tile-derived collision, so the map data is the only source of
         ## truth.
-        let left = int<-((x - half) / float<-TILE)
-        let right = int<-((x + half) / float<-TILE)
-        let top = int<-((y - half) / float<-TILE)
-        let bottom = int<-((y + half) / float<-TILE)
-        var ty = top
-        while ty <= bottom:
-            var tx = left
-            while tx <= right:
-                if this.tile_at(tx, ty) == TILE_WALL:
-                    return false
-                tx += 1
-            ty += 1
-        return true
+        return this.tiles.can_stand_against(x, y, half, float<-TILE, TILE_WALL)
 
     public editable function spawn_actor(x: float, y: float, half: float, layer: int, row: str) -> ent.Entity:
         let e = this.world.spawn()
@@ -200,14 +188,12 @@ extending Game:
         this.previous.set(e.index, PreviousPosition(x = x, y = y))
         this.actors.set(e.index, Actor(half = half, layer = layer))
         this.bodies.set(e.index, Body(anim = sprite.Animator.create(sprite.Clip.still(row)), atlas_row = row))
-        let made = ent.Entity(index = e.index, generation = e.generation)
-        return made
+        return e
 
     public editable function populate() -> void:
         this.player = this.spawn_actor(float<-TILE * 2.0 + PLAYER_SIZE, float<-TILE * 2.0 + PLAYER_SIZE, PLAYER_SIZE / 2.0, LAYER_PLAYER, "hero_idle_")
         this.players.set(this.player.index, Player(facing_left = false, walk_time = 0.0))
         this.velocities.set(this.player.index, Velocity(dx = 0.0, dy = 0.0))
-        # Gems on a deterministic lattice.
         var i = 0
         while i < GEM_COUNT:
             let tx = 4 + i % 6 * 5
@@ -217,16 +203,13 @@ extending Game:
             i += 1
 
     public editable function reset_round() -> void:
-        this.state = GameState(score = 0, remaining = ROUND_SECONDS, won = false, over = false, paused = false)
-        # Revive every gem; the rows already exist, so this is a flag flip rather
-        # than a spawn, which is why the round restarts without leaking entities.
+        ## Revive every gem for a new round.  The rows already exist, so this is a
+        ## flag flip rather than a spawn -- which is why a restart does not leak.
         var q = ecs.Query1[Gem].create(this.gems)
         while true:
             let row = q.next() else:
                 break
             unsafe: read(row.a).collected = false
-        this.score_tween.reset(0.0, 0.0, 0.35, tween.Easing.ease_out_cubic)
-        this.cam.snap_to(float<-TILE * 2.0, float<-TILE * 2.0)
 
 # ── textures and atlas ──
 ## Art is generated rather than loaded so the gate needs no asset files;

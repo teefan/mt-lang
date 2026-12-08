@@ -5967,6 +5967,11 @@
         "rc": 0,
         "diags": []
       },
+      "std/render/tilemap.mt": {
+        "digest": "0dfbea7b69901a92a68c9bb4ddd5e1e84cce040698af2786d3c8b59db2c93fe9",
+        "rc": 0,
+        "diags": []
+      },
       "std/result.mt": {
         "digest": "d6a83d902f5e51c439211e44056c923c135022ec9598a0f8c4cc0eec7ec77d8b",
         "rc": 0,
@@ -6306,6 +6311,11 @@
       },
       "std/world.mt": {
         "digest": "8171bb3b0ae0250a4ad05987dbbfc6c9e5176fc2319c6f3f59833b3ba0236a2f",
+        "rc": 0,
+        "diags": []
+      },
+      "std/world/level.mt": {
+        "digest": "3f39d50f0e0356d607a16161c74e1e0ffd81a93938116367fe3bec81dc36e8f9",
         "rc": 0,
         "diags": []
       },

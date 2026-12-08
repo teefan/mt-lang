@@ -10554,11 +10554,19 @@ public function check_generic_member(
             return task_take_result_field_type(unsafe: read(args.data + 0))
         return types.Type.ty_error
     if name == "span":
-        # The host's `Span#fields`: the element pointer and the length.
+        # The host's `Span#fields`: the element pointer and the length.  A span
+        # has no methods of its own, so anything else is a genuine miss — and
+        # silently returning `ty_error` let `s.slice(0z, 2z)` through `check`
+        # only to emit a call to a function that does not exist.
         if member == "data" and args.len >= 1:
             return types.generic_type(name = "ptr", args = alloc_one_type_arg(unsafe: read(args.data + 0)))
         if member == "len":
             return types.primitive("ptr_uint")
+        if is_method_call:
+            report(ctx, line, column, unknown_member_message("method", "span", member))
+        else:
+            report(ctx, line, column, unknown_member_message("field", "span", member))
+        return types.Type.ty_error
     if name == "array":
         # `array[T, N]` has no members of its own: its length is the
         # compile-time `N`, so `.len` is not a field.  Rejecting it here keeps
