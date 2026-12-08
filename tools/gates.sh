@@ -218,6 +218,10 @@ gate_cmd() {
         collect_smoke) echo "gates_collect_smoke" ;;
         showcase_smoke) echo "gates_showcase_smoke" ;;
         assets_cook)   echo "gates_assets_cook" ;;
+        tetris_smoke)  echo "gates_tetris_smoke" ;;
+        packed_assets_smoke) echo "gates_packed_assets_smoke" ;;
+        hot_reload_smoke) echo "gates_hot_reload_smoke" ;;
+        audio_bank_smoke) echo "gates_audio_bank_smoke" ;;
         ecs_audio_assets_smoke) echo "gates_ecs_audio_assets_smoke" ;;
         lsp_conformance) echo "ruby tools/lsp_conformance.rb --bin build/stage2/mtc" ;;
         valgrind_lsp)  echo "if command -v valgrind >/dev/null; then gates_valgrind; else echo 'skipped: valgrind not installed'; fi" ;;
