@@ -49,7 +49,11 @@ or accepted a value that was silently inert):
 - the showcase's tilemap was initialised `zero[array[int, 1200]]` into a
   `tilemap.Layer` field, so it was a zeroed struct: `fill`/`set` were no-ops and
   the Phase-4 acceptance test had been testing nothing.  Now a real
-  `Layer.create`, with a gate assertion that catches a regression.
+  `Layer.create`, with a gate assertion that catches a regression;
+- a struct containing a built-in vec/mat/quat field generated
+  `left.field != right.field` into the C: the field is a C struct but has no IR
+  declaration, so no equality helper was registered.  The emitter now compares
+  the aggregate's components.
 
 Three further defects were found by the new modules' own tests before shipping:
 `swept move_and_collide` tunneled through thin walls, `move_circle` under-resolved
@@ -68,8 +72,8 @@ validation.  The same pass closed two `void` value-type cases (a parameter
 substituted to `void`, a `void` local), while keeping `void` valid as a return
 type and generic argument.  Full detail and verification are in the Handoff.
 
-**Verification.**  `test/mt` **169 / 0**, `projects/mtc` **23 / 0**, conformance
-**80 / 0**, bootstrap fixed point holds (`stage2.c == stage3.c`), all four
+**Verification.**  `test/mt` **171 / 0**, `projects/mtc` **23 / 0**, conformance
+**81 / 0**, bootstrap fixed point holds (`stage2.c == stage3.c`), all four
 oracles 0 differ, examples **318 / 318**, refactor guard ok, the game/asset
 smokes green (showcase 120/1800/3600, bounce, arena, collect, box2d, async,
 audio, assets), LSP conformance **38 / 38**, and valgrind within the 16 KiB
@@ -87,20 +91,22 @@ test writes names from temporaries, churns the allocator, and requires every nam
 still resolve — it fails against the old code.  Valgrind is now clean apart from two
 errors inside NVIDIA's EGL driver.
 
-**Next.**  Phase D of the parity roadmap: systems.  **Phases A–C are complete**
+**Next.**  Phase E of the parity roadmap: the adoption proof.  **Phases A–D are
+complete** — physics and feedback, content data, presentation, and systems
 (`std/physics2d`, `std/motion/controller`, `std/render/surface`, audio pitch/pan,
 `std/render/autotile`, `std/world/spawn`, `std/world/map_import`, atlas packing,
 `std/render/light2d`, `std/render/material`, `std/text/locale`, `ui.Scroll`,
-`menu.Focus`, `render/text_field`) and **D3 has landed** (`std/world/settings`;
-the showcase settings page persists and applies music, shake, fullscreen, volume,
-locale and name), with `showcase` as the caller throughout — its player is a
+`menu.Focus`, `render/text_field`, `std/world/settings`, `std/replay`,
+`std/motion/nav`), with `showcase` as the caller throughout — its player is a
 platformer, its HUD carries a minimap, its coin cue is pitch-jittered, its walls
-are drawn through terrain masks from a cooked pack, its gems come from level data,
-its level is loaded from a Tiled JSON map, a torch lights it, a palette material
-grades it, its HUD text comes from a two-locale catalog, and its settings page
-scrolls, chains focus, takes typed input and keeps what it changed across a
-restart.  The remaining Phase D items are D2 (replay recorder) and D1
-(pathfinding).
+are drawn through terrain masks from a cooked pack, its gems come from level
+data, its level is loaded from a Tiled JSON map, a torch lights it, a palette
+material grades it, its HUD text comes from a two-locale catalog, its settings
+page scrolls, chains focus, takes typed input and keeps what it changed across a
+restart, its seeker paths around the wall block, and its smoke records and
+replays a 1200-frame input stream.  What remains is the adoption debt the
+scorecard marks Partial: `render/viewport`, `render/nine_slice` and the
+`render/text` wrappers.
 
 ## Handoff (current, 0.28.0)
 
@@ -206,15 +212,56 @@ the bus apply exits 33, and bypassing the shake guard exits 34.  `test/mt`
 **23 / 0**, examples **318 / 318**, showcase 120/1800/3600 green, refactor guard
 and ratchet ok.
 
+**Phase D2 landed — deterministic input replay.**  `std/replay` records each
+frame's `InputSnapshot` and the state digest the game computes, writes a
+versioned file, and plays it back.  It sits beside `app`, not inside the shell:
+`app` owns the tick contract, the module owns the file and digest mixing.
+`InputSnapshot` is now `@[packed] @[serializable]`; it was already fixed-size and
+pointer-free.  The showcase composes the digest over the controller/player,
+sentinel/follower, rigid-body poses, gems, timer/score, RNG and the settings
+page's focus/scroll/name; visual-only state is excluded.
+
+The gate is a 1200-frame pair: record a run with one scripted jump and the
+pause/settings demo, replay and compare every frame, then zero the first
+nonzero key frame and require **35**.  Unit tests cover snapshot copying,
+capacity, the file round trip, garbage input and digest sensitivity.  `test/mt`
+**170 / 0** (the replay test), `projects/mtc` **23 / 0**, examples **318 / 318**,
+showcase 120/1800/3600 + the replay pair green, refactor guard and ratchet ok.
+
+**Phase D1 landed — tile-grid navigation.**  `std/motion/nav` compiles a
+walkable grid into a `graph.DenseGraph` with cardinal edges; `find_path` runs
+`graph.astar` with a Manhattan `proc` capturing the query's target.  The graph
+API's heuristic parameter widened from `fn` to `proc` so a query can capture its
+target; named heuristics still coerce, and the graph tests are unchanged.  The
+module is pure (ADR-011): the caller fills the grid from its tilemap.  The
+showcase caller is a seeker that paths from the floor left of the central wall
+block to the right of it and walks the route.  The gate requires a path (**36**),
+the expected 25-cell detour (**37**), and the seeker to finish it (**38**);
+closing one corridor cell changes the route and exits 37, which is the ADR's
+sabotage case, verified.  Unit tests pin the detour, the cardinal-only rule, an
+unbuilt grid, a blocked endpoint, equal endpoints and the corridor close.
+`test/mt` **171 / 0**, `projects/mtc` **23 / 0**, examples **318 / 318**,
+showcase 120/1800/3600 + the replay pair green, guard and ratchet ok.
+
+**Closed — nested aggregate equality.**  `==`/`!=` on a struct containing a
+built-in vec/mat/quat field used to emit `left.field != right.field` into the C:
+the field is a C struct but has no IR declaration, so no `mt_struct_eq_*` helper
+was registered.  `emit_eq_field_guard` now compares the aggregate's components
+(vec2/3/4, ivec2/3/4, quat, and mat3/mat4 columns); a byte compare was rejected
+because it would make `-0.0` differ from `0.0` while a scalar float field
+compares equal.  Case: `conformance/types/struct_builtin_aggregate_equality`; it
+fails on the pre-fix compiler (invalid `mt_quat`/`mt_mat3` operands) and passes
+now.  Conformance **81 / 0**.
+
 The active line is the 2D game API parity program
-(`docs/game-api-parity.md`): **Phases A–C are complete**, **D3 landed**
-(`std/world/settings`), and the remaining Phase D items are D2 (replay recorder)
-and D1 (navigation).  Verified surface: `test/mt` **169 / 0**, `projects/mtc`
-**23 / 0**, conformance **80 / 0**, bootstrap fixed point holds, refactor guard
-ok, examples **318 / 318**, the four oracles 0 differ, and the game/LSP gates
-green (`tools/gates.sh --areas oracles,std,examples,lsp --tier 2 --run`
-confirms the tree).  No release is cut from this line yet; 0.27.0 remains the
-newest tag.
+(`docs/game-api-parity.md`): **Phases A–D are complete** (`std/replay`,
+`std/world/settings`, `std/motion/nav`), and what remains is the Phase E adoption
+proof for `render/viewport`, `render/nine_slice` and the `render/text` wrappers.
+Verified surface: `test/mt` **171 / 0**, `projects/mtc` **23 / 0**, conformance
+**81 / 0**, bootstrap fixed point holds, refactor guard ok, examples
+**318 / 318**, the four oracles 0 differ, and the game/LSP gates green
+(`tools/gates.sh --areas oracles,std,examples,lsp --tier 2 --run` confirms the
+tree).  No release is cut from this line yet; 0.27.0 remains the newest tag.
 
 ## 0.27.0 (released)
 
@@ -5282,7 +5329,7 @@ their historical record is the archived tag `archive/host-ruby-0.4.26`.
 | DAP | Track F; `docs/dap-design.md` | `ruby tools/dap_smoke.rb`; `ruby tools/dap_async_probe.rb` |
 | Bootstrap / release | `docs/bootstrap-design.md`; `vendor/bootstrap/README.md`; `docs/build-guide.md` §10 | `tools/bootstrap.sh`; `tools/release.sh`; `tools/release_container_smoke.sh dist/...` |
 | CI | `.github/workflows/ci.yml` | GitHub Actions: bootstrap, `test/mt`, strict types, conformance, structural guard, oracles, LSP, examples, bindings, docs, release, container smoke |
-| In-language tests | `docs/testing.md` | `build/stage2/mtc test test/mt -I .` (169/0) |
+| In-language tests | `docs/testing.md` | `build/stage2/mtc test test/mt -I .` (171/0) |
 | Refactoring pass | `docs/refactoring.md` | `tools/gates.sh --areas refactor --run`; `ruby tools/refactor_guard.rb --check --strict --ratchet` |
 | Example builds | Track H | `tools/gates.sh --areas examples --run` (318/318) |
 | Multi-TU split | `tools/split_build.rb`; C2 notes | `ruby tools/split_build.rb --self build/stage2/mtc` (samples + split-compiler suites); `--quick` for CI sample coverage |
@@ -5300,7 +5347,7 @@ Iterate cheap, prove once:
   gate set for the working-tree diff (or accepts `--areas linter`); `--run`
   executes them with logs under `tmp/gates/`.  Hard proofs: `tools/bootstrap.sh`
   (fixed point + the suite) and `build/stage2/mtc test test/mt -I .`
-  (169/0), then the sweep that covers the area (goldens/examples/DAP/LSP smoke).
+  (171/0), then the sweep that covers the area (goldens/examples/DAP/LSP smoke).
 - **Batch the ceremony, not the care.**  Land 3–5 fixes per commit, each
   verified before the next; run tier 2 once on the frozen tree.  A batch costs
   about an hour instead of five ~45-minute cycles.

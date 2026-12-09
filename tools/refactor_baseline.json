@@ -1654,7 +1654,7 @@
     ]
   },
   "sizes": {
-    "total_code": 151207,
+    "total_code": 151273,
     "functions_over_limit": 44,
     "files_over_limit": 15,
     "files": {
@@ -1713,8 +1713,8 @@
         "max_function": 78
       },
       "projects/mtc/src/mtc/c_backend/c_backend.mt": {
-        "lines": 5628,
-        "code": 4563,
+        "lines": 5639,
+        "code": 4569,
         "max_line": 214,
         "max_function": 122
       },
@@ -1725,10 +1725,10 @@
         "max_function": 272
       },
       "projects/mtc/src/mtc/c_backend/equality.mt": {
-        "lines": 651,
-        "code": 546,
+        "lines": 724,
+        "code": 606,
         "max_line": 170,
-        "max_function": 87
+        "max_function": 89
       },
       "projects/mtc/src/mtc/c_backend/expression.mt": {
         "lines": 451,
@@ -2863,6 +2863,6 @@
   "markers": [],
   "tests": {
     "projects": 23,
-    "test_mt": 170
+    "test_mt": 172
   }
 }

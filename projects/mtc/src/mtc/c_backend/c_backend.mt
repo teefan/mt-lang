@@ -4759,6 +4759,17 @@ function is_vec_math_name(name: str) -> bool:
     )
 
 
+## True when `t` is a built-in vector/matrix/quaternion: a primitive in the type
+## system but a C struct in the generated code.  The equality emitter needs this
+## to compare components; the fallback `left != right` is invalid C for them.
+public function is_builtin_aggregate_type(t: types.Type) -> bool:
+    match t:
+        types.Type.ty_primitive as p:
+            return is_vec_math_name(p.name)
+        _:
+            return false
+
+
 function is_void_type(t: types.Type) -> bool:
     match t:
         types.Type.ty_primitive as p:

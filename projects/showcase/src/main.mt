@@ -37,6 +37,7 @@ import std.render.autotile as autotile
 import std.render.camera as camera
 import std.motion.path as motion
 import std.motion.controller as motion_ctrl
+import std.motion.nav as nav
 import std.render.menu as menu
 import std.physics2d as physics
 import std.string as string
@@ -58,6 +59,8 @@ import std.world as world
 import std.world.spawn as spawn
 import std.world.map_import as map_import
 import std.world.settings as settings
+import std.env as env
+import std.replay as replay
 
 const WINDOW_WIDTH: int = 960
 const WINDOW_HEIGHT: int = 640
@@ -77,6 +80,15 @@ const TILE_WALL: int = 2
 const TILE_RAMP_UP: int = 3
 ## A one-way platform: solid from above, pass-through from below and sideways.
 const TILE_PLATFORM: int = 4
+## The nav caller: a seeker on the floor left of the central wall block, pathing
+## to the right of it.  The block forces a detour; the gate asserts the path
+## length, and closing the corridor changes it.
+const NAV_START_X: int = 5
+const NAV_START_Y: int = 25
+const NAV_GOAL_X: int = 25
+const NAV_GOAL_Y: int = 25
+const NAV_PATH_CELLS: int = 25
+const NAV_SPEED: float = 90.0
 ## Spawn-record kinds.  An integer the game interprets; `std.world.spawn` does not
 ## know what a gem is, which is what lets the level data live in a file.
 const KIND_GEM: int = 1
@@ -155,6 +167,11 @@ const SETTINGS_PATH: str = "tmp/showcase-settings.save"
 ## number, so a later UI can offer a real range without changing the format.
 const VOLUME_LOUD: int = 70
 const VOLUME_QUIET: int = 30
+## The replay pair is opt-in: a normal run never records or plays, and the two
+## paths are files under `tmp/` so the gate owns their lifetime.
+const REPLAY_RECORD_ENV: str = "MT_SHOWCASE_REPLAY_RECORD"
+const REPLAY_PLAY_ENV: str = "MT_SHOWCASE_REPLAY_PLAY"
+const REPLAY_CAPACITY: int = 4096
 ## raygui calls made since startup. A module global because `draw` may not mutate
 ## the game, and this is the proof the widget layer is on the path.
 var gui_calls: int = 0
@@ -358,6 +375,13 @@ struct Game:
     patrol: motion.Path
     follower: motion.Follower
     sentinel: ent.Entity
+    ## The tilemap-to-nav bridge and the route it found.  `nav_index` is the
+    ## cell the seeker is heading for, so the gate can prove the route was
+    ## actually walked rather than merely computed.
+    nav_grid: nav.NavGrid
+    nav_path: nav.Path
+    nav_index: int
+    seeker: ent.Entity
 
 ## Title and play music.  The pair exists so the screen change can crossfade
 ## rather than cut -- the one place a game's music transition is audible.
@@ -368,7 +392,7 @@ struct Game:
 ## two gems in the same tick are heard as two.
 extending Game:
     public static function create(headless: bool) -> Game:
-        var g = Game(world = world.World.create(512), positions = ct.ComponentTable[Position].create(), previous = ct.ComponentTable[PreviousPosition].create(), velocities = ct.ComponentTable[Velocity].create(), actors = ct.ComponentTable[Actor].create(), bodies = ct.ComponentTable[Body].create(), gems = ct.ComponentTable[Gem].create(), players = ct.ComponentTable[Player].create(), physics_bodies = ct.ComponentTable[PhysicsBody].create(), physics = physics.Physics.create(vec2(x = 0.0, y = GRAVITY_Y)), player_body = motion_ctrl.create(float<-TILE * 2.0 + PLAYER_SIZE, float<-TILE * 2.0 + PLAYER_SIZE, PLAYER_SIZE / 2.0, PLAYER_SIZE / 2.0), controller_config = motion_ctrl.default_config(), solids = vec.Vec[motion_ctrl.Solid].create(), minimap = surface.create(MINIMAP_W, MINIMAP_H), lighting = light2d.Lighting.create(WINDOW_WIDTH, WINDOW_HEIGHT), scene = surface.create(WINDOW_WIDTH, WINDOW_HEIGHT), palette = zero[material.Material], palette_shader = zero[rl.Shader], palette_strength = 0.0, palette_ready = false, settings_scroll = ui.create_scroll(float<-SETTINGS_ROWS * SETTINGS_ROW_H, SETTINGS_VIEW_H), settings_focus = menu.create_focus(SETTINGS_ROWS), player_name = text_field.create(ptr_uint<-settings.NAME_CAPACITY), prefs = settings.defaults(), settings_loaded = false, settings_applied_bus = 0.0, shake_events = 0, fullscreen_on = false, headless = headless, focus_wraps = 0, scroll_max_seen = 0.0, typed_bytes = 0, catalog = locale.create("en"), locales_ready = false, hud_score_text = "", settings_name_label = "", palette_dark = zero[rl.Color], palette_light = zero[rl.Color], torch_energy = 1.0, walls = zero[autotile.Terrain], wall_sheet = zero[rl.Texture], level_spawns = spawn.create(), map_imported = false, art_packed = false, map_cells = 0, wall_variants = bitset.create(), autotiled = 0, rng = random.from_seed(0xC0FFEEu), coin_pitches = zero[array[float, 8]], coin_cues = 0, tick = 0, ramp_steps = 0, platform_steps = 0, state = GameState(score = 0, remaining = ROUND_SECONDS, won = false, over = false, paused = false), player = ent.Entity(index = 0u, generation = 0u), draw = dl.DrawList.create(1024), cam = camera.Camera2DEx.create(float<-WINDOW_WIDTH, float<-WINDOW_HEIGHT), pool = particles.Pool.create(256), atlas = atlas_mod.Atlas.create(), textures = zero[array[rl.Texture, 2]], tiles = tilemap.Layer.create(MAP_W, MAP_H), score_tween = tween.Tween.create(0.0, 0.0, 0.35, tween.Easing.ease_out_cubic), shake_done = false, frame = 0, demo = headless, sounds = rl_audio.SoundBank.create(), coin_sound = 0, save = zero[SaveData], tracks = music.create(), fades = 0, pause_menu = menu.create(4), patrol = motion.create(motion.PathKind.closed), follower = motion.Follower(path = zero[ptr[motion.Path]], t = 0.0, speed = 0.0, mode = motion.FollowMode.ping_pong, direction = 1.0, done = false), sentinel = ent.Entity(index = 0u, generation = 0u))
+        var g = Game(world = world.World.create(512), positions = ct.ComponentTable[Position].create(), previous = ct.ComponentTable[PreviousPosition].create(), velocities = ct.ComponentTable[Velocity].create(), actors = ct.ComponentTable[Actor].create(), bodies = ct.ComponentTable[Body].create(), gems = ct.ComponentTable[Gem].create(), players = ct.ComponentTable[Player].create(), physics_bodies = ct.ComponentTable[PhysicsBody].create(), physics = physics.Physics.create(vec2(x = 0.0, y = GRAVITY_Y)), player_body = motion_ctrl.create(float<-TILE * 2.0 + PLAYER_SIZE, float<-TILE * 2.0 + PLAYER_SIZE, PLAYER_SIZE / 2.0, PLAYER_SIZE / 2.0), controller_config = motion_ctrl.default_config(), solids = vec.Vec[motion_ctrl.Solid].create(), minimap = surface.create(MINIMAP_W, MINIMAP_H), lighting = light2d.Lighting.create(WINDOW_WIDTH, WINDOW_HEIGHT), scene = surface.create(WINDOW_WIDTH, WINDOW_HEIGHT), palette = zero[material.Material], palette_shader = zero[rl.Shader], palette_strength = 0.0, palette_ready = false, settings_scroll = ui.create_scroll(float<-SETTINGS_ROWS * SETTINGS_ROW_H, SETTINGS_VIEW_H), settings_focus = menu.create_focus(SETTINGS_ROWS), player_name = text_field.create(ptr_uint<-settings.NAME_CAPACITY), prefs = settings.defaults(), settings_loaded = false, settings_applied_bus = 0.0, shake_events = 0, fullscreen_on = false, headless = headless, focus_wraps = 0, scroll_max_seen = 0.0, typed_bytes = 0, catalog = locale.create("en"), locales_ready = false, hud_score_text = "", settings_name_label = "", palette_dark = zero[rl.Color], palette_light = zero[rl.Color], torch_energy = 1.0, walls = zero[autotile.Terrain], wall_sheet = zero[rl.Texture], level_spawns = spawn.create(), map_imported = false, art_packed = false, map_cells = 0, wall_variants = bitset.create(), autotiled = 0, rng = random.from_seed(0xC0FFEEu), coin_pitches = zero[array[float, 8]], coin_cues = 0, tick = 0, ramp_steps = 0, platform_steps = 0, state = GameState(score = 0, remaining = ROUND_SECONDS, won = false, over = false, paused = false), player = ent.Entity(index = 0u, generation = 0u), draw = dl.DrawList.create(1024), cam = camera.Camera2DEx.create(float<-WINDOW_WIDTH, float<-WINDOW_HEIGHT), pool = particles.Pool.create(256), atlas = atlas_mod.Atlas.create(), textures = zero[array[rl.Texture, 2]], tiles = tilemap.Layer.create(MAP_W, MAP_H), score_tween = tween.Tween.create(0.0, 0.0, 0.35, tween.Easing.ease_out_cubic), shake_done = false, frame = 0, demo = headless, sounds = rl_audio.SoundBank.create(), coin_sound = 0, save = zero[SaveData], tracks = music.create(), fades = 0, pause_menu = menu.create(4), patrol = motion.create(motion.PathKind.closed), follower = motion.Follower(path = zero[ptr[motion.Path]], t = 0.0, speed = 0.0, mode = motion.FollowMode.ping_pong, direction = 1.0, done = false), sentinel = ent.Entity(index = 0u, generation = 0u), nav_grid = nav.create(MAP_W, MAP_H), nav_path = nav.create_path(), nav_index = 0, seeker = ent.Entity(index = 0u, generation = 0u))
         g.cam.set_bounds(float<-MAP_W * float<-TILE, float<-MAP_H * float<-TILE)
         g.cam.deadzone = rl.Rectangle(x = 0.0, y = 0.0, width = 220.0, height = 160.0)
         g.cam.smoothing = 0.35
@@ -399,6 +423,8 @@ extending Game:
             rl.unload_texture(this.wall_sheet)
         this.wall_variants.release()
         this.tiles.release()
+        this.nav_path.release()
+        this.nav_grid.release()
         this.patrol.release()
         this.world.release()
         this.draw.release()
@@ -421,8 +447,9 @@ extending Game:
         this.map_imported = false
         if this.load_map():
             this.map_imported = true
-            return
-        this.build_map_procedural()
+        else:
+            this.build_map_procedural()
+        this.build_nav()
 
     public editable function load_map() -> bool:
         ## Read `LEVEL_PATH`, translate it, and populate the grid and the spawn
@@ -512,6 +539,23 @@ extending Game:
                     ))
                 x += 1
             y += 1
+
+    public editable function build_nav() -> void:
+        ## The tilemap-to-nav bridge.  The seeker is a top-down actor, so a cell
+        ## is walkable when it is not a wall; ramps, platforms and empty cells are
+        ## walkable.  The player's platformer collision is a different question
+        ## and is deliberately not consulted here.
+        var y = 0
+        while y < MAP_H:
+            var x = 0
+            while x < MAP_W:
+                this.nav_grid.set_walkable(x, y, this.tile_at(x, y) != TILE_WALL)
+                x += 1
+            y += 1
+        this.nav_grid.build()
+        this.nav_path.release()
+        this.nav_path = this.nav_grid.find_path(NAV_START_X, NAV_START_Y, NAV_GOAL_X, NAV_GOAL_Y)
+        this.nav_index = 0
 
     public function tile_at(tx: int, ty: int) -> int:
         return this.tiles.at(tx, ty)
@@ -650,6 +694,10 @@ extending Game:
         this.patrol.finish()
         this.follower = motion.Follower.create(ref_of(this.patrol), 90.0, motion.FollowMode.ping_pong)
         this.sentinel = this.spawn_actor(float<-TILE * 3.0 + 16.0, float<-TILE * 3.0 + 16.0, 10.0, LAYER_GEM, "gem_")
+        # The nav caller: a seeker that walks the route `motion/nav` found from
+        # the floor left of the wall block to the right of it.  The start is the
+        # route's first cell.
+        this.seeker = this.spawn_actor((float<-NAV_START_X + 0.5) * TILE, (float<-NAV_START_Y + 0.5) * TILE, 8.0, LAYER_GEM, "gem_")
         this.build_physics()
 
     public editable function reset_round() -> void:
@@ -907,6 +955,93 @@ function showcase_level_roundtrip(g: ref[Game], prefix: str) -> bool:
                 i += 1
     return true
 
+## Fold one position row into a digest.  A missing row contributes nothing: a
+## replay compares the state that exists, and a missing player row is a broken
+## invariant elsewhere rather than a reason to abort the comparison.
+function digest_position(hash: uint, table: ref[ct.ComponentTable[Position]], index: uint) -> uint:
+    let p = table.get(index) else:
+        return hash
+    var h = hash
+    unsafe:
+        h = replay.digest_float(h, read(p).x)
+        h = replay.digest_float(h, read(p).y)
+    return h
+
+## The state a replay compares.  These are the fields a dropped input must move:
+## the controller and the player row, the sentinel/follower, the rigid-body
+## poses, gem collection, the round timer/score, RNG, and the settings page's own
+## state (the headless demo drives that page through the same snapshot).
+## Visual-only state is deliberately excluded: a digest that changed on a
+## particle jitter would report divergence no input caused.
+function showcase_digest(g: ref[Game]) -> uint:
+    var h = replay.DIGEST_OFFSET
+    h = replay.digest_int(h, int<-g.tick)
+    h = replay.digest_int(h, g.state.score)
+    h = replay.digest_float(h, g.state.remaining)
+    h = replay.digest_bool(h, g.state.won)
+    h = replay.digest_bool(h, g.state.over)
+    h = replay.digest_bool(h, g.state.paused)
+    h = replay.digest_float(h, g.player_body.x)
+    h = replay.digest_float(h, g.player_body.y)
+    h = replay.digest_float(h, g.player_body.vx)
+    h = replay.digest_float(h, g.player_body.vy)
+    h = replay.digest_bool(h, g.player_body.on_floor)
+    h = replay.digest_bool(h, g.player_body.on_ramp)
+    h = replay.digest_float(h, g.player_body.coyote)
+    h = replay.digest_float(h, g.player_body.buffer)
+    h = replay.digest_int(h, g.player_body.wall_dir)
+    h = replay.digest_float(h, g.follower.t)
+    h = replay.digest_float(h, g.follower.direction)
+    h = replay.digest_bool(h, g.follower.done)
+    h = replay.digest_ulong(h, g.rng.state)
+    h = replay.digest_ulong(h, g.rng.increment)
+    h = replay.digest_int(h, g.ramp_steps)
+    h = replay.digest_int(h, g.platform_steps)
+    h = replay.digest_int(h, g.coin_cues)
+    h = replay.digest_int(h, g.shake_events)
+    h = replay.digest_int(h, int<-g.pool.live_count())
+    h = replay.digest_int(h, g.pause_menu.selected)
+    h = replay.digest_int(h, g.settings_focus.focused)
+    h = replay.digest_float(h, g.settings_scroll.offset)
+    h = replay.digest_int(h, g.focus_wraps)
+    h = replay.digest_int(h, g.typed_bytes)
+    h = replay.digest_str(h, g.player_name.value())
+    h = replay.digest_str(h, g.catalog.active_code())
+    h = replay.digest_bool(h, g.prefs.music)
+    h = replay.digest_bool(h, g.prefs.shake)
+    h = replay.digest_bool(h, g.prefs.fullscreen)
+    h = replay.digest_int(h, g.prefs.volume)
+    h = replay.digest_str(h, g.prefs.name_view())
+    h = replay.digest_str(h, g.prefs.locale_view())
+    h = digest_position(h, g.positions, g.player.index)
+    h = digest_position(h, g.positions, g.sentinel.index)
+    h = replay.digest_int(h, g.nav_index)
+    h = replay.digest_int(h, g.nav_path.len())
+    h = replay.digest_bool(h, g.nav_path.found)
+    h = digest_position(h, g.positions, g.seeker.index)
+    var gems = ecs.Query1[Gem].create(g.gems)
+    while true:
+        let row = gems.next() else:
+            break
+        unsafe:
+            h = replay.digest_bool(h, read(row.a).collected)
+    var bodies = ecs.Query2[PhysicsBody, Position].create(g.physics_bodies, g.positions)
+    while true:
+        let row = bodies.next() else:
+            break
+        unsafe:
+            h = replay.digest_float(h, read(row.a).angle)
+            h = replay.digest_float(h, read(row.b).x)
+            h = replay.digest_float(h, read(row.b).y)
+    var players = ecs.Query1[Player].create(g.players)
+    while true:
+        let row = players.next() else:
+            break
+        unsafe:
+            h = replay.digest_bool(h, read(row.a).facing_left)
+            h = replay.digest_float(h, read(row.a).walk_time)
+    return h
+
 ## Load the sound bank.  A machine with no audio device still plays the game --
 ## the cues are dropped, which is the right trade for a game and the only way the
 ## headless gate can run at all.
@@ -1118,6 +1253,49 @@ function standing_on_platform(g: ref[Game]) -> bool:
     let row_below = int<-((feet + 1.0) / float<-TILE)
     return g.tile_at(cell_x, row_at) == TILE_PLATFORM or g.tile_at(cell_x, row_below) == TILE_PLATFORM
 
+## Advance the nav seeker toward the next path cell.  The route is cardinal, so
+## one axis changes at a time; no distance estimate is needed and the movement is
+## deterministic.  The index advances only when the cell centre is reached, so a
+## slow tick cannot skip a cell.
+function step_seeker(g: ref[Game], step: float) -> void:
+    if g.nav_index + 1 >= g.nav_path.len():
+        return
+    let next = g.nav_path.at(g.nav_index + 1) else:
+        return
+    let sp = g.positions.get(g.seeker.index) else:
+        return
+    let tx = (float<-next.x + 0.5) * TILE
+    let ty = (float<-next.y + 0.5) * TILE
+    var sx = 0.0
+    var sy = 0.0
+    unsafe:
+        sx = read(sp).x
+        sy = read(sp).y
+    let budget = NAV_SPEED * step
+    let dx = tx - sx
+    if dx != 0.0:
+        let dist = if dx < 0.0: -dx else: dx
+        let move = if budget < dist: budget else: dist
+        unsafe:
+            read(sp).x = sx + (if dx < 0.0: -move else: move)
+    else:
+        let dy = ty - sy
+        let dist = if dy < 0.0: -dy else: dy
+        let move = if budget < dist: budget else: dist
+        unsafe:
+            read(sp).y = sy + (if dy < 0.0: -move else: move)
+    var nx = 0.0
+    var ny = 0.0
+    unsafe:
+        nx = read(sp).x
+        ny = read(sp).y
+    let rdx = tx - nx
+    let rdy = ty - ny
+    let adx = if rdx < 0.0: -rdx else: rdx
+    let ady = if rdy < 0.0: -rdy else: rdy
+    if adx < 0.01 and ady < 0.01:
+        g.nav_index += 1
+
 # ── simulation ──
 function step_play(g: ref[Game], input: ref[inp.InputSnapshot], map: ref[inp.InputMap], dt: double) -> void:
     let step = float<-dt
@@ -1139,12 +1317,10 @@ function step_play(g: ref[Game], input: ref[inp.InputSnapshot], map: ref[inp.Inp
             dx -= 1.0
         if map.check_digital_snapshot(ACTION_RIGHT, input):
             dx += 1.0
-    # The jump: a scripted press in headless mode (so the gate exercises the
-    # slope and the plank), the real key otherwise.  `just_pressed` gives exactly
-    # one request per press, which is what the buffer is for.
-    var jump = false
-    if not g.demo:
-        jump = input.just_pressed(rl.KeyboardKey.KEY_SPACE)
+    # The jump is always an input edge.  A normal headless demo never presses
+    # SPACE, so it stays autonomous; the replay pair scripts exactly one press so
+    # a dropped frame changes the trajectory.
+    var jump = input.just_pressed(rl.KeyboardKey.KEY_SPACE)
     g.player_body.vx = dx * PLAYER_SPEED
     if jump:
         motion_ctrl.request_jump(ref_of(g.player_body), g.controller_config)
@@ -1240,6 +1416,7 @@ function step_play(g: ref[Game], input: ref[inp.InputSnapshot], map: ref[inp.Inp
         unsafe:
             read(sp).x = sentinel_pos.x
             read(sp).y = sentinel_pos.y
+    step_seeker(g, step)
     # The camera follows the player.  It was configured with a deadzone, smoothing
     # and bounds and then never driven, so the player walked off-screen and the
     # gate's "camera moved" check passed only because `snap_to` had set a non-zero
@@ -1360,6 +1537,14 @@ function draw_play(g: ref[Game], clock: ref[app.FrameClock]) -> void:
         unsafe:
             let s = read(sp)
             g.draw.push(g.draw.key(LAYER_GEM, s.y), s.x, s.y, 9.0, rl.Color(r = 210, g = 120, b = 220, a = 255))
+    # The nav seeker: the same filled-quad treatment in a different colour, so
+    # the two path callers are distinguishable in a frame.
+    if g.positions.get(g.seeker.index) != null:
+        let sp = g.positions.get(g.seeker.index) else:
+            return
+        unsafe:
+            let s = read(sp)
+            g.draw.push(g.draw.key(LAYER_GEM, s.y), s.x, s.y, 8.0, rl.Color(r = 90, g = 200, b = 140, a = 255))
     # Particles ride the same list, so they interleave by depth.
     g.pool.append_to(g.draw)
     # The HUD rides the top layer, so the layer half of the key is exercised.
@@ -2054,6 +2239,13 @@ function drive_settings_demo(input: ref[inp.InputSnapshot], frame: int, write_ch
     if write_changes and elapsed == 40:
         input.set_key(rl.KeyboardKey.KEY_ENTER, true)
 
+## Synthesize one gameplay input edge for the replay pair.  The ordinary smoke
+## tiers pass `active` false, so their autonomous demo is unchanged; the recorder
+## captures this press and the replayer must reproduce the jump.
+function drive_replay_demo(input: ref[inp.InputSnapshot], frame: int, active: bool) -> void:
+    if active and frame == 120:
+        input.set_key(rl.KeyboardKey.KEY_SPACE, true)
+
 ## One frame of the settings page.
 ##
 ## The order is the point: move the chain, then scroll to keep the focused row
@@ -2212,6 +2404,47 @@ function main() -> int:
     config.target_fps = 144
     config.seed = 0xC0FFEEu
     let headless = config.resolve_headless()
+    # Replay is a headless-only test mode: a displayed frame can run several
+    # ticks, so an interactive recording would not map one snapshot to one step.
+    var record_path: str = ""
+    var play_path: str = ""
+    var recording = false
+    var playback = false
+    match env.get(REPLAY_RECORD_ENV):
+        Option.some as value:
+            if value.value.len > 0:
+                record_path = value.value
+                recording = true
+        Option.none:
+            pass
+    match env.get(REPLAY_PLAY_ENV):
+        Option.some as value:
+            if value.value.len > 0:
+                play_path = value.value
+                playback = true
+        Option.none:
+            pass
+    if recording and playback:
+        return 2
+    if (recording or playback) and headless == 0:
+        return 2
+    if recording and headless > REPLAY_CAPACITY:
+        return 2
+    var recorder = replay.create(REPLAY_CAPACITY)
+    if playback:
+        match replay.load(play_path):
+            Result.failure:
+                recorder.release()
+                return 2
+            Result.success as ok:
+                recorder.release()
+                recorder = ok.value
+        if recorder.len() < headless:
+            recorder.release()
+            return 2
+    # Registered after the load so it owns the recorder that is actually used.
+    defer:
+        recorder.release()
     # The window must exist before any GPU work: textures and the atlas are
     # uploaded at startup, and raylib refuses to load them without a GL context.
     rl.init_window(config.width, config.height, config.title)
@@ -2251,6 +2484,7 @@ function main() -> int:
     let _ = stack.push(SLOT_TITLE)
     stack.begin_transition(screen.TransitionKind.fade_black, 0.4)
     var frames = 0
+    var replay_checked = 0
     while not rl.window_should_close():
         let frame_dt = if headless > 0: FIXED_DT else: double<-rl.get_frame_time()
         # The showcase keeps its own loop: it needs the screen stack, the music
@@ -2258,11 +2492,22 @@ function main() -> int:
         # screens are locals the stack indexes.  `app.run` models a single
         # step/draw pair; folding the stack into `Game` would be a rewrite, not a
         # prologue swap.  The simple games (bounce, arena, collect) adopt `run`.
-        app.latch_input(ref_of(snapshot), frame_dt)
-        # The headless gate drives the settings page through the same snapshot a
-        # keyboard fills, so the demo is a replay rather than a second code path.
-        if headless > 0:
-            drive_settings_demo(ref_of(snapshot), frames, headless == 1800)
+        if playback:
+            match recorder.at(frames):
+                Option.none:
+                    return 35
+                Option.some as recorded:
+                    # The recorded snapshot already carries the previous-frame
+                    # edges `begin_frame` produced; do not latch over it.
+                    snapshot = recorded.value
+        else:
+            app.latch_input(ref_of(snapshot), frame_dt)
+            # The headless gate drives the settings page through the same snapshot
+            # a keyboard fills, so the demo is a replay rather than a second code
+            # path.  The replay pair adds one gameplay jump for the digest to see.
+            if headless > 0:
+                drive_settings_demo(ref_of(snapshot), frames, headless == 1800)
+                drive_replay_demo(ref_of(snapshot), frames, recording)
 
         # raylib advances a stream only when asked, and the fade needs its own
         # clock -- both run off the real frame delta, not the fixed step.
@@ -2354,9 +2599,35 @@ function main() -> int:
         debug.debug_set_lines(ref_of(g.debug), debug_lines.as_span())
         debug.debug_draw(ref_of(g.debug), 16)
         stack.draw_transition(WINDOW_WIDTH, WINDOW_HEIGHT)
+        # Record/compare after draw: the settings page sets field state while
+        # drawing, and a digest taken before it would miss that frame's change.
+        if recording or playback:
+            let digest = showcase_digest(ref_of(g))
+            if recording:
+                if not recorder.record(ref_of(snapshot), digest):
+                    return 2
+            if playback:
+                match recorder.digest_at(frames):
+                    Option.none:
+                        return 35
+                    Option.some as expected:
+                        if digest != expected.value:
+                            return 35
+                        replay_checked += 1
         if headless > 0:
             frames += 1
             if frames >= headless:
+                # The recorder is written once the run is complete; the reader
+                # then compares every frame, so a short recording is a failure
+                # rather than a silent early pass.
+                if recording:
+                    match replay.save(record_path, ref_of(recorder)):
+                        Result.failure:
+                            return 2
+                        Result.success:
+                            pass
+                if playback and replay_checked != headless:
+                    return 35
                 # A long run must prove the whole stack ran: the title advanced,
                 # the play screen collected gems, the camera followed, particles
                 # spawned, and the draw list stayed ordered.
@@ -2526,7 +2797,25 @@ function main() -> int:
                         return 34
                     if not showcase_save_roundtrip(ref_of(g)):
                         return 2
+                    # Navigation: the route exists (36), is the expected detour
+                    # around the wall block (37), and carried the seeker to the
+                    # goal (38).  Closing the corridor changes the length or
+                    # removes the path, which is the ADR's sabotage case.
+                    if not g.nav_path.found:
+                        return 36
+                    if g.nav_path.len() != NAV_PATH_CELLS:
+                        return 37
+                    if g.nav_index + 1 < g.nav_path.len():
+                        return 38
                 return 0
+    # A window can close before the headless budget is spent; save the tail in
+    # both opt-in modes so a short run is a file, not a silent no-op.
+    if recording:
+        match replay.save(record_path, ref_of(recorder)):
+            Result.failure:
+                return 2
+            Result.success:
+                pass
     # A real window can close with the settings page still on the stack; the
     # headless tiers save at the pop or on change, but this covers the last edit.
     save_prefs(ref_of(g))

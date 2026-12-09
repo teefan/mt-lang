@@ -819,11 +819,10 @@ things it makes explicit that the earlier §§6e–6f left implicit:
   shipped unused; the parity record makes "caller + sabotage gate + unit test" the
   acceptance rule (ADR-002).
 - **The remaining gaps cluster.**  The first pass closed physics integration
-  (A1), content data (B1–B4) and presentation (C1–C4), and D3 added persisted,
-  applied settings; what remains is **systems** — a tilemap→graph bridge and a
-  replay recorder — plus the three modules still waiting for a game caller
-  (`viewport`, `nine_slice`, the `text` wrappers).  Rendering breadth is not the
-  problem; the tick/snapshot contracts and adoption are.
+  (A1), content data (B1–B4), presentation (C1–C4) and systems (D1–D3); what
+  remains is the three modules still waiting for a game caller (`viewport`,
+  `nine_slice`, the `text` wrappers).  Rendering breadth is not the problem;
+  the tick/snapshot contracts are settled and adoption is.
 
 ## 7. Measured constraints (probes)
 

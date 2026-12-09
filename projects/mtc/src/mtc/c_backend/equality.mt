@@ -542,11 +542,82 @@ function emit_struct_eq_helper(e: ref[c_backend.Emitter], outer_c: str, fields: 
     c_backend.emit_newline(e)
 
 
+## Emit one component comparison for a built-in vector field.
+function emit_eq_component(
+    e: ref[c_backend.Emitter],
+    left_expr: str,
+    right_expr: str,
+    component: str,
+    indent: ptr_uint
+) -> void:
+    let pad = c_backend.indent_c(indent)
+    c_backend.emit_append(e, strings.join_six(
+        pad,
+        "if (",
+        strings.join_three(left_expr, ".", component),
+        " != ",
+        strings.join_three(right_expr, ".", component),
+        ") return false;"
+    ))
+    c_backend.emit_newline(e)
+
+
+## Emit the `count` float/int components of one built-in vector expression.
+function emit_eq_vec_components(
+    e: ref[c_backend.Emitter],
+    left_expr: str,
+    right_expr: str,
+    count: int,
+    indent: ptr_uint
+) -> void:
+    emit_eq_component(e, left_expr, right_expr, "x", indent)
+    if count >= 2:
+        emit_eq_component(e, left_expr, right_expr, "y", indent)
+    if count >= 3:
+        emit_eq_component(e, left_expr, right_expr, "z", indent)
+    if count >= 4:
+        emit_eq_component(e, left_expr, right_expr, "w", indent)
+
+
+## Built-in vec/mat/quat values are C structs but have no IR struct declaration,
+## so no `mt_struct_eq_*` helper is registered for them.  Compare components: a
+## plain `!=` on the aggregate is invalid C, and a byte compare would make -0.0
+## differ from 0.0 while a scalar float field compares equal.
+function emit_builtin_aggregate_eq_guard(
+    e: ref[c_backend.Emitter],
+    left_expr: str,
+    right_expr: str,
+    field_ty: types.Type,
+    indent: ptr_uint
+) -> void:
+    match field_ty:
+        types.Type.ty_primitive as p:
+            let name = p.name
+            if name == "vec2" or name == "ivec2":
+                emit_eq_vec_components(e, left_expr, right_expr, 2, indent)
+            else if name == "vec3" or name == "ivec3":
+                emit_eq_vec_components(e, left_expr, right_expr, 3, indent)
+            else if name == "vec4" or name == "ivec4" or name == "quat":
+                emit_eq_vec_components(e, left_expr, right_expr, 4, indent)
+            else if name == "mat3":
+                emit_eq_vec_components(e, strings.join_two(left_expr, ".col0"), strings.join_two(right_expr, ".col0"), 3, indent)
+                emit_eq_vec_components(e, strings.join_two(left_expr, ".col1"), strings.join_two(right_expr, ".col1"), 3, indent)
+                emit_eq_vec_components(e, strings.join_two(left_expr, ".col2"), strings.join_two(right_expr, ".col2"), 3, indent)
+            else if name == "mat4":
+                emit_eq_vec_components(e, strings.join_two(left_expr, ".col0"), strings.join_two(right_expr, ".col0"), 4, indent)
+                emit_eq_vec_components(e, strings.join_two(left_expr, ".col1"), strings.join_two(right_expr, ".col1"), 4, indent)
+                emit_eq_vec_components(e, strings.join_two(left_expr, ".col2"), strings.join_two(right_expr, ".col2"), 4, indent)
+                emit_eq_vec_components(e, strings.join_two(left_expr, ".col3"), strings.join_two(right_expr, ".col3"), 4, indent)
+        _:
+            pass
+
+
 ## Emit the C guard comparing one field (or nested element) by type:
 ##   str                 → mt_str_equal
 ##   struct / variant    → the corresponding helper
 ##   value nullable      → has_value flag, then the wrapped value
 ##   array               → element-wise loop
+##   vec/mat/quat        → component comparisons
 ##   anything else       → `!=`
 public function emit_eq_field_guard(
     e: ref[c_backend.Emitter],
@@ -605,6 +676,8 @@ public function emit_eq_field_guard(
         )
         c_backend.emit_append(e, strings.join_two(pad, "}"))
         c_backend.emit_newline(e)
+    else if c_backend.is_builtin_aggregate_type(field_ty):
+        emit_builtin_aggregate_eq_guard(e, left_expr, right_expr, field_ty, indent)
     else:
         let cname = c_backend.c_type(field_ty)
         if e.variant_eq_set.contains(cname):

@@ -43,7 +43,7 @@ rule is ADR-002 and it is enforced by review, not by tooling.
 
 ## 2. Scorecard (measured against the tree)
 
-Counts are from `test/mt` 169 files / 0 failed and the four game projects.
+Counts are from `test/mt` 171 files / 0 failed and the four game projects.
 
 | Category | Godot / Unity / GameMaker analogue | State | Where |
 | --- | --- | --- | --- |
@@ -68,10 +68,10 @@ Counts are from `test/mt` 169 files / 0 failed and the four game projects.
 | Screen stack + transitions | SceneTree change + transition | **Complete** | `screen` |
 | Tweening / easing | Tween node; DOTween; GM alarms+lerp | **Complete** | `tween` |
 | Debug overlay, pause/step | Remote inspector; profilers | **Strong** — no remote inspect | `raylib/debug_console`, `tracy` |
-| Pathfinding | NavigationServer2D; A*; GM `mp_grid` | **Partial** — A* exists, **no tilemap bridge, no navmesh** | `graph`, `spatial` |
+| Pathfinding | NavigationServer2D; A*; GM `mp_grid` | **Strong** — A* over a walkable tile grid with cardinal paths; the showcase seeker uses it; no navmesh or dynamic obstacles | `motion/nav`, `graph` |
 | AI helpers | behaviour trees/FSM are plugins or DIY | **Partial** — modules exist, **zero game callers** | `fsm`, `behavior_tree`, `goap`, `htn`, `steering`, `blackboard` |
 | Randomness / noise | `RandomNumberGenerator`, FastNoiseLite | **Complete** | `random`, `noise` |
-| Replay / determinism | partial everywhere | **Partial** — primitives, **no recorder** | `app`, `input` |
+| Replay / determinism | partial everywhere | **Strong** — records input plus per-frame state digests, plays it back, and proves a dropped frame diverges; no cross-build guarantee | `replay`, `app`, `input` |
 | Networking | `MultiplayerPeer`; NetCode | **Missing** for gameplay (transports exist) | `net`, `enet`, `http`, `tls` |
 | Render targets / post-FX | SubViewport; RenderTexture; GM surfaces | **Strong** — offscreen target, presentation, projection and a named-uniform material pass; no built-in blur/normal-map passes | `render/surface`, `render/viewport`, `render/material` |
 | 2D lighting / shaders | CanvasItem lights; URP 2D | **Strong** for lights — point lights, additive map, multiply composite; no shadows, no normal maps | `render/light2d` |
@@ -89,9 +89,9 @@ failure the rule exists to prevent.  Adoption is the Phase E proof; until then
 they are a liability, not an asset.
 
 **Reading of the table:** the runtime surface is broad and mostly *strong*.  The
-physics, content and presentation gaps closed in Phases A–C; what remains is
-**systems** (a tilemap→graph bridge, a replay recorder) and the adoption debt the
-Partial rows name.  That is what Phases D–E attack.
+physics, content, presentation and systems gaps closed in Phases A–D; what
+remains is the adoption debt the Partial rows name.  That is what Phase E
+attacks.
 
 ---
 
@@ -705,8 +705,8 @@ borrows, deliberately, and says so.
 
 | # | Gap | Module | Caller | Sabotage check |
 | --- | --- | --- | --- | --- |
-| D1 | A* exists but no tilemap→graph bridge, no navmesh | `motion/nav` over `graph.astar` + `tilemap` | `showcase` enemy pathing | close the corridor: the path length assertion fails |
-| D2 | No replay recorder | `app` recorder over `InputSnapshot` | `showcase` headless replay | drop one frame of input: the state digest differs |
+| D1 | **DONE** — a walkable tile grid compiled to a graph and searched with A* | `std/motion/nav` over `graph.astar`; the caller fills the grid from its tilemap | `showcase` seeker paths around the wall block | proved: closing one corridor cell changes the path length and exits **37** |
+| D2 | **DONE** — replay records input and a per-frame state digest | `std/replay` over `app`'s tick contract and `InputSnapshot` | `showcase` 1200-frame record/replay pair | proved: zeroing one frame's keys makes the replay exit **35** |
 | D3 | **DONE** — settings persist across a restart and are applied | `std/world/settings` (POD record, defaults, clamp) over `world/level` | `showcase` settings page: music, shake, fullscreen, volume, locale, name | proved: no file exits 32; a skipped bus apply exits 33; an ignored shake guard exits 34 |
 | D4 | No gameplay networking (transports only) | deferred; record as non-goal until a game needs it | — | — |
 
@@ -730,6 +730,40 @@ applies it, and checks the restored values (**32**), the bus gain read back from
 the mixer (**33**), and that no shake started while shake was disabled (**34**).
 All three are sabotage-proved.  Unit tests pin defaults, clamping, a save/load
 round trip, and that a save does not mutate its caller.
+
+**Landed (Phase D2).** `std/replay` records the `InputSnapshot` a tick saw plus a
+state digest, writes a versioned file, and plays it back.  It lives beside `app`
+rather than inside it: the shell owns the tick, the module owns the file format
+and the digest mixing.  `InputSnapshot` gained `@[packed] @[serializable]`, which
+it already qualified for — fixed-size and pointer-free.
+
+The digest belongs to the game.  The showcase composes `digest_*` over the
+controller/player row, the sentinel/follower, the rigid-body poses, gem
+collection, the timer/score, RNG state and the settings page's focus/scroll/name.
+Visual-only state is deliberately excluded: a digest that changed on a particle
+jitter would report a divergence no input caused.
+
+The 1200-frame smoke pair records a run that includes one scripted jump and the
+pause/settings demo, replays it, and compares every frame.  The gate then zeroes
+the first input frame with a nonzero key and requires exit **35**: dropping the
+jump makes the next digest differ.  Unit tests cover snapshot copying, capacity,
+the file round trip, garbage input, and digest sensitivity.
+
+**Landed (Phase D1).** `std/motion/nav` is a walkable grid compiled to a
+`graph.DenseGraph` with cardinal edges; `find_path` runs `graph.astar` with a
+Manhattan `proc` that captures the query's target.  It is pure: the caller fills
+the grid from its tilemap — the showcase marks a cell walkable when it is not
+`TILE_WALL` — and the module never imports raylib (ADR-011).  `graph.astar`'s
+heuristic parameter widened from `fn` to `proc` so the target can be captured;
+named heuristics still coerce, and the graph tests pass unchanged.
+
+The showcase caller is a seeker that paths from the floor left of the central
+wall block to the right of it and walks the route.  The block forces a 25-cell
+route; the gate requires the path to exist (**36**), its length to be 25
+(**37**), and the seeker to finish it (**38**).  Closing one corridor cell makes
+the route longer, which exits 37 — the ADR's sabotage case.  Unit tests pin the
+detour, the cardinal-only rule, an unbuilt grid, a blocked endpoint, equal
+endpoints, and the corridor close.
 
 ### Phase E — Proof
 

@@ -12,6 +12,7 @@
 ##   if map.check_digital(ACTION_JUMP, key_down, mouse_down, gamepad_down):
 ##       do_jump()
 
+import std.serialize as serialize
 import std.vec as vec
 
 
@@ -58,6 +59,9 @@ public const GAMEPAD_AXIS_CAPACITY: ptr_uint = 8
 ## `just_pressed`/`just_released` read the edge from the two halves.  The order
 ## matters: call `begin_frame` once per displayed frame, then write the current
 ## held state.
+## Fixed-size and pointer-free, so a replay can pack it byte-for-byte.
+@[packed]
+@[serializable]
 public struct InputSnapshot:
     keys: array[bool, 512]
     mouse_buttons: array[bool, 8]

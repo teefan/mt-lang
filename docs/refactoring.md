@@ -251,7 +251,7 @@ enter the source metrics.  The strict ratchet is now the gate command
 
 | Metric | Value |
 | --- | --- |
-| source files / lines / code lines | 200 / 185,130 / 151,207 |
+| source files / lines / code lines | 200 / 185,214 / 151,273 |
 | layering edges / violations | 123 / 0 |
 | naming / vocabulary / alias violations | 0 / 0 / 0 |
 | dead exports (unused / test-only) | 0 / 7 |
@@ -259,7 +259,7 @@ enter the source metrics.  The strict ratchet is now the gate command
 | functions ≥ 200 lines | 44 |
 | files ≥ 2,000 code lines | 15 |
 | markers | 0 |
-| test files (projects/mtc / test/mt) | 23 / 170 |
+| test files (projects/mtc / test/mt) | 23 / 172 |
 
 Session 280 (specialization-time checking) refreshed this baseline: the new
 `semantic/specializations.mt` plus the analyzer and lowering support add 791
@@ -273,6 +273,18 @@ Phase D3 (settings persistence) adds `std/world/settings.mt` and
 `test/mt/settings_test.mt`.  The compiler-source metrics are unchanged — the
 guard's source scan is `projects/mtc/src` — and the raw `test/mt` count moves to
 170; no new over-limit function, file, layering violation or dead export.
+
+Phase D2 (input replay) adds `std/replay.mt` and `test/mt/replay_test.mt`,
+moving the raw `test/mt` count to 171; again no compiler-source metric, layering
+or dead-export change.
+
+Phase D1 (tile-grid navigation) adds `std/motion/nav.mt` and
+`test/mt/nav_test.mt`, moving the raw `test/mt` count to 172.  `std/graph.mt`'s
+A* heuristic parameter widens from `fn` to `proc`; the graph tests are unchanged.
+
+The Phase D review closed a nested-aggregate equality defect: the equality
+emitter and the `c_backend` predicate add **66 code lines** (151,207 → 151,273,
+185,214 source lines) with no duplication, layering or over-limit change.
 
 Session 172 refreshed the baseline after C3 per-TU object caching: split
 builds now compile one `cc -c` object per unit, key each object by source +

@@ -57,6 +57,8 @@ work is archived on `archive/post-0.18`.
   | `std/text/locale` (Phase C3) | no localization | showcase English + Vietnamese |
   | `ui.Scroll` / `menu.Focus` / `text_field` (Phase C4) | no UI scroll, text entry or focus chain | showcase settings screen |
   | `std/world/settings` (Phase D3) | settings reset on every launch; music/shake/fullscreen/volume rows were inert | showcase settings page (persisted + applied) |
+  | `std/replay` (Phase D2) | input primitives but no recorder; divergence was invisible | showcase 1200-frame record/replay pair + sabotaged frame |
+  | `std/motion/nav` (Phase D1) | A* existed but no tilemap bridge | showcase seeker paths around the wall block |
 
   **Four defects the pass found, all "`check` accepted what the C rejected or
   what was silently inert":** an imported Milk Tea function used as a value
@@ -401,8 +403,49 @@ work is archived on `archive/post-0.18`.
   caller.  Verification: `test/mt` **169/0**, `projects/mtc` **23/0**, examples
   **318/318**, showcase 120/1800/3600 green, refactor guard ok.
 
-  **Phases A–C are complete, and D3 landed.**  Next: D2 replay, then D1 nav
-  (pathfinding), per the roadmap.
+  **Phase D2 landed — `std/replay`.**  A recorder of `(InputSnapshot, state
+  digest)` frames, a versioned file format, and playback.  The digest belongs to
+  the game: the showcase composes it over the controller/player, sentinel and
+  follower, rigid-body poses, gems, timer/score, RNG and the settings page's
+  focus/scroll/name; visual-only state is excluded so a particle jitter cannot
+  report a false divergence.  `InputSnapshot` is now `@[packed]
+  @[serializable]` — it was already fixed-size and pointer-free.
+
+  The gate is a 1200-frame pair: record a run with one scripted jump and the
+  pause/settings demo, replay it and compare every frame, then zero the first
+  nonzero key frame and require exit **35**.  Unit tests cover snapshot copying,
+  capacity, the file round trip, garbage input, and digest sensitivity.
+  Verification: `test/mt` **170/0**, `projects/mtc` **23/0**, examples
+  **318/318**, showcase 120/1800/3600 + replay pair green, guard ok.
+
+  **Phase D1 landed — `std/motion/nav`.**  A walkable grid compiled to a
+  `graph.DenseGraph` with cardinal edges; `find_path` runs `graph.astar` with a
+  Manhattan `proc` that captures the query's target (the graph API's heuristic
+  parameter widened from `fn` to `proc`).  The module stays pure: the caller
+  fills the grid from its tilemap, and `std/motion` never imports raylib
+  (ADR-011).  The showcase seeker paths from the floor left of the central wall
+  block to the right of it and walks the route.
+
+  The gate requires a path (**36**), the expected 25-cell detour (**37**), and
+  the seeker to finish it (**38**).  Closing one corridor cell changes the route
+  and exits 37 — the ADR's sabotage case, verified.  Unit tests pin the detour,
+  the cardinal-only rule, an unbuilt grid, a blocked endpoint, equal endpoints,
+  and the corridor close.  Verification: `test/mt` **171/0**, `projects/mtc`
+  **23/0**, examples **318/318**, showcase 120/1800/3600 + replay pair green,
+  guard ok.
+
+  **Compiler defect closed (Phase D review) — nested aggregate equality.**  A
+  struct containing a built-in vec/mat/quat field generated
+  `left.field != right.field` into the C; the field is a C struct but has no IR
+  declaration, so no equality helper was registered.  `emit_eq_field_guard` now
+  compares the aggregate's components (vec2/3/4, ivec2/3/4, quat, mat3/mat4
+  columns), keeping float value equality rather than a byte compare.  Case
+  `conformance/types/struct_builtin_aggregate_equality` fails on the pre-fix
+  compiler (invalid `mt_quat`/`mt_mat3` operands) and passes now; conformance
+  **81/0**.
+
+  **Phases A–D are complete.**  Next: Phase E — the adoption proof for
+  `viewport`, `nine_slice` and the `text` wrappers.
   `TweenSeq` is pruned from the record (parity ADR §6, non-goals): chaining needs
   a heterogeneous tween list the language does not allow.
 
@@ -541,7 +584,7 @@ work is archived on `archive/post-0.18`.
   spec-derived wrap conformance case is landed, generated C carries the
   required `-fwrapv` notice, and the explicit own-to-raw escape is
   `heap.own_to_ptr`.
-- **Conformance and inference**: conformance has **80** spec-derived cases;
+- **Conformance and inference**: conformance has **81** spec-derived cases;
   strict assignability is default-on, and `--strict-inference` is implemented
   but intentionally default-off. The generic value-parameter and non-nullable
   `null` gaps are closed.

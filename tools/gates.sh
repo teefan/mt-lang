@@ -163,7 +163,7 @@ gate_label() {
         dev_build)      echo "dev build + IR verify to tmp/mtc-dev from the seed (~1 min)" ;;
         dev_tests)      echo "self-host suite, one process per file (~1 min)" ;;
         bootstrap)      echo "bootstrap --fast: fixed point only (~3 min)" ;;
-        test_mt)        echo "test/mt under stage2 (158 files / 0 failed)" ;;
+        test_mt)        echo "test/mt under stage2 (171 files / 0 failed)" ;;
         golden_cli)     echo "recorded CLI oracle (231 cases)" ;;
         golden_diag)    echo "recorded diagnostics oracle (std+examples)" ;;
         golden_lint)    echo "recorded lint oracle (corpus)" ;;
@@ -183,7 +183,7 @@ gate_label() {
         bounce_smoke)   echo "bounce 2D game smoke under Xvfb (120 + 1800 frames, sim advances)" ;;
         arena_smoke)    echo "arena 2D game smoke under Xvfb (y-sorted draw list, 120 + 1800 frames)" ;;
         collect_smoke)  echo "collect 2D game smoke under Xvfb (textures + std.input + alpha, 120 + 1800)" ;;
-        showcase_smoke) echo "showcase game smoke: every framework module (world/ecs/app/screen/render)" ;;
+        showcase_smoke) echo "showcase game smoke: every framework module (world/ecs/app/screen/render/motion/replay/settings)" ;;
         packed_assets_smoke) echo "packed font/shader load smoke under Xvfb" ;;
         hot_reload_smoke) echo "shared plugin build/load/call smoke" ;;
         audio_bank_smoke) echo "raylib sound bank runtime smoke" ;;
@@ -548,7 +548,8 @@ gates_showcase_smoke() {
     # Settings persistence is a cross-tier contract: the 1800 run writes and the
     # 3600 run reads.  Start from a clean file so the writer's values are known.
     local settings_file="$ROOT/projects/showcase/tmp/showcase-settings.save"
-    rm -f "$settings_file" "$settings_file.tmp"
+    local replay_file="$ROOT/projects/showcase/tmp/showcase-replay.bin"
+    rm -f "$settings_file" "$settings_file.tmp" "$replay_file"
     out="$(cd "$ROOT/projects/showcase" && MT_SMOKE_FRAMES=120 timeout 90 xvfb-run -a "$bin" 2>&1)"
     run_rc=$?
     if [ "$run_rc" -ne 0 ]; then
@@ -559,7 +560,7 @@ gates_showcase_smoke() {
     out="$(cd "$ROOT/projects/showcase" && MT_SMOKE_FRAMES=1800 timeout 120 xvfb-run -a "$bin" 2>&1)"
     run_rc=$?
     if [ "$run_rc" -ne 0 ]; then
-        echo "showcase smoke: FAIL simulation (rc=$run_rc) -- no gem collected, camera did not follow, the draw list lost its order, a physics body never fell (7), the jointed plank never swung (8), the ramp was never used (9), the plank was never stood on (10), the minimap was never presented (11), it presented without the player's dot (12), the coin cues never varied in pitch (13), no wall was drawn through a terrain mask (14), every wall used one variant (15), the level data held no gems (16), the spawn pass did not create one entity per record (17), the level did not come from the map file (18), the map did not translate every cell (19), the wall art did not come from the cooked pack (20), the light map had no light (21), it had no gradient (22), the palette material did not resolve (23), it did not grade the frame (24), the locale tables did not load (25), the HUD label was not translated (26), a localized lookup missed every locale (27), the focus chain never wrapped (28), the settings list never scrolled (29), the text field took no typed input (30), or the settings name row drew its catalogue key instead of its translation (31)"
+        echo "showcase smoke: FAIL simulation (rc=$run_rc) -- no gem collected, camera did not follow, the draw list lost its order, a physics body never fell (7), the jointed plank never swung (8), the ramp was never used (9), the plank was never stood on (10), the minimap was never presented (11), it presented without the player's dot (12), the coin cues never varied in pitch (13), no wall was drawn through a terrain mask (14), every wall used one variant (15), the level data held no gems (16), the spawn pass did not create one entity per record (17), the level did not come from the map file (18), the map did not translate every cell (19), the wall art did not come from the cooked pack (20), the light map had no light (21), it had no gradient (22), the palette material did not resolve (23), it did not grade the frame (24), the locale tables did not load (25), the HUD label was not translated (26), a localized lookup missed every locale (27), the focus chain never wrapped (28), the settings list never scrolled (29), the text field took no typed input (30), the settings name row drew its catalogue key instead of its translation (31), no nav path was found (36), the nav path was not the expected detour (37), or the seeker did not finish the route (38)"
         printf '%s\n' "$out" | tail -8
         return 1
     fi
@@ -570,8 +571,60 @@ gates_showcase_smoke() {
         printf '%s\n' "$out" | tail -8
         return 1
     fi
+    # Replay pair: 1200 frames reach the scripted jump and the settings demo.
+    # Both runs start from a clean settings file so they see the same defaults.
+    rm -f "$settings_file" "$settings_file.tmp" "$replay_file"
+    out="$(cd "$ROOT/projects/showcase" && MT_SMOKE_FRAMES=1200 MT_SHOWCASE_REPLAY_RECORD=tmp/showcase-replay.bin timeout 150 xvfb-run -a "$bin" 2>&1)"
+    run_rc=$?
+    if [ "$run_rc" -ne 0 ] || [ ! -f "$replay_file" ]; then
+        echo "showcase smoke: FAIL replay record (rc=$run_rc)"
+        printf '%s\n' "$out" | tail -8
+        return 1
+    fi
     rm -f "$settings_file" "$settings_file.tmp"
-    echo "showcase smoke: ok (120 + 1800 + 3600 frames, screens + camera + particles + atlas + input + save + settings persist/apply + physics+bodies+joint + controller + minimap + voice pitch + autotile + spawn data + map import + atlas pack + lighting + material + locale + settings UI)"
+    out="$(cd "$ROOT/projects/showcase" && MT_SMOKE_FRAMES=1200 MT_SHOWCASE_REPLAY_PLAY=tmp/showcase-replay.bin timeout 150 xvfb-run -a "$bin" 2>&1)"
+    run_rc=$?
+    if [ "$run_rc" -ne 0 ]; then
+        echo "showcase smoke: FAIL replay playback (rc=$run_rc)"
+        printf '%s\n' "$out" | tail -8
+        return 1
+    fi
+    # Sabotage: zero the whole input payload of the first frame with a nonzero
+    # key byte.  The entry layout is digest-then-input; keys are the first 512
+    # bytes of the input, so pointer/axis noise cannot be mistaken for input.
+    if ! ruby -e '
+path = ARGV[0]
+d = File.binread(path)
+magic, version, count, input_size = d.unpack("V4")
+abort "bad header" unless magic == 0x5052544D && version == 1 && input_size > 0
+entry = 4 + input_size
+target = nil
+count.times do |i|
+  off = 16 + i * entry
+  keys = d.byteslice(off + 4, 512)
+  if keys && keys.bytes.any? { |b| b != 0 }
+    target = i
+    d[off + 4, input_size] = "\0".b * input_size
+    break
+  end
+end
+abort "no key input found" if target.nil?
+File.binwrite(path, d)
+' "$replay_file"; then
+        echo "showcase smoke: FAIL replay sabotage setup"
+        return 1
+    fi
+    rm -f "$settings_file" "$settings_file.tmp"
+    out="$(cd "$ROOT/projects/showcase" && MT_SMOKE_FRAMES=1200 MT_SHOWCASE_REPLAY_PLAY=tmp/showcase-replay.bin timeout 150 xvfb-run -a "$bin" 2>&1)"
+    run_rc=$?
+    if [ "$run_rc" -ne 35 ]; then
+        echo "showcase smoke: FAIL replay sabotage (rc=$run_rc, expected 35)"
+        printf '%s\n' "$out" | tail -8
+        return 1
+    fi
+    rm -f "$replay_file"
+    rm -f "$settings_file" "$settings_file.tmp"
+    echo "showcase smoke: ok (120 + 1800 + 3600 + replay 1200 record/play/sabotage, screens + camera + particles + atlas + input + save + settings persist/apply + input replay + nav pathing + physics+bodies+joint + controller + minimap + voice pitch + autotile + spawn data + map import + atlas pack + lighting + material + locale + settings UI)"
 }
 
 # Packed fonts and shaders need a real GPU context.  Build the smoke, run it
