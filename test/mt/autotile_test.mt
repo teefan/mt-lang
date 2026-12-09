@@ -97,6 +97,38 @@ function test_has_reports_the_bits() -> void:
     expect(not autotile.has(mask, autotile.MASK_SOUTH), "south clear")
     expect(not autotile.has(mask, autotile.MASK_WEST), "west clear")
 
+# ── name ownership ──
+@[test]
+function test_generated_names_outlive_the_format_temporary() -> void:
+    ## Regression: `names` used to store a borrowed `str`, and the names this module
+    ## generates come from `f"<prefix><i>"` — a temporary freed at the end of the
+    ## statement.  Storing the view kept the freed buffer, which valgrind reported as
+    ## an invalid read in `index_of` right after `load_art`.
+    ##
+    ## The test writes a name from a temporary, forces enough allocation to reuse the
+    ## freed block, then looks the name up: with a borrowed view it reads garbage and
+    ## the lookup fails.
+    var atlas = atlas_mod.Atlas.create()
+    defer: atlas.release()
+    let slot = atlas.add_texture(zero[rl.Texture])
+    var i = 0
+    while i < 8:
+        atlas.add_named(f"gen_#{i}", rl.Rectangle(x = float<-i, y = 0.0, width = 1.0, height = 1.0), slot)
+        i += 1
+    # Churn the allocator so a dangling pointer would be overwritten.
+    var churn = 0
+    while churn < 200:
+        let scratch = f"gen_#{churn}"
+        let _ = scratch.len
+        churn += 1
+    var found = 0
+    var j = 0
+    while j < 8:
+        if atlas.index_of(f"gen_#{j}") == j:
+            found += 1
+        j += 1
+    expect_eq(found, 8, "every generated name still resolves to its own entry")
+
 # ── frame-table loading ──
 @[test]
 function test_frame_table_expands_into_named_rects() -> void:

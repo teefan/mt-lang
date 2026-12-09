@@ -20,6 +20,7 @@
 ##   let src = atlas.rect_for("tile_3") else: ...
 ##   let tex = atlas.texture_for("tile_3") else: ...
 import std.json as json
+import std.string as string
 import std.raylib as rl
 import std.str
 import std.vec as vec
@@ -27,17 +28,20 @@ import std.vec as vec
 ## The name → (texture, rect) table.
 public struct Atlas:
     textures: vec.Vec[rl.Texture]
-    names: vec.Vec[str]
+    ## Entry names, **owned**.  A borrowed `str` would dangle here: the names this
+    ## module generates come from `f"<prefix><i>"`, which is a temporary freed at the
+    ## end of the statement, so storing a view kept the freed buffer.  Valgrind found
+    ## it as an invalid read in `index_of` straight after `load_art`.
+    names: vec.Vec[string.String]
     rects: vec.Vec[rl.Rectangle]
     texture_index: vec.Vec[int]
 
 ## Textures this atlas references, by index.  Borrowed, not owned.
-## Entry names, parallel to `rects` and `texture_index`.
 ## Each entry's source rectangle.
 ## Each entry's index into `textures`.
 extending Atlas:
     public static function create() -> Atlas:
-        return Atlas(textures = vec.Vec[rl.Texture].create(), names = vec.Vec[str].create(), rects = vec.Vec[rl.Rectangle].create(), texture_index = vec.Vec[int].create())
+        return Atlas(textures = vec.Vec[rl.Texture].create(), names = vec.Vec[string.String].create(), rects = vec.Vec[rl.Rectangle].create(), texture_index = vec.Vec[int].create())
 
     public editable function add_texture(texture: rl.Texture) -> int:
         ## Borrow a texture.  Returns its index, which entries then reference.
@@ -59,7 +63,7 @@ extending Atlas:
         while i < this.names.len():
             let entry = this.names.get(i) else:
                 break
-            if unsafe: read(entry).equal(name):
+            if unsafe: read(entry).as_str().equal(name):
                 return int<-i
             i += 1
         return -1
@@ -77,7 +81,7 @@ extending Atlas:
                 read(rect_ptr) = source
                 read(tex_ptr) = texture
             return
-        this.names.push(name)
+        this.names.push(string.String.from_str(name))
         this.rects.push(source)
         this.texture_index.push(texture)
 
@@ -228,10 +232,17 @@ extending Atlas:
         ## Entries borrow their textures, so releasing the atlas frees only the
         ## bookkeeping.  The caller still unloads the textures themselves.
         this.textures.release()
+        var i: ptr_uint = 0
+        while i < this.names.len():
+            let entry = this.names.get(i) else:
+                break
+            unsafe: read(entry).release()
+            i += 1
         this.names.release()
         this.rects.release()
         this.texture_index.release()
 
-## `<prefix><index>` without allocating a format buffer per call.
+## `<prefix><index>`.  The result is a **temporary owned by the format buffer**, so
+## a caller that keeps it must copy it -- `add_named` does.
 function join_index(prefix: str, index: int) -> str:
     return f"#{prefix}#{index}"

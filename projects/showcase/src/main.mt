@@ -30,6 +30,7 @@ import std.world.level as level
 import std.raylib.debug_console as debug
 import std.raylib.packed_assets as packed
 import std.render.material as material
+import std.render.text_field as text_field
 import std.text.locale as locale
 import std.render.atlas as atlas_mod
 import std.render.autotile as autotile
@@ -44,6 +45,7 @@ import std.render.particles as particles
 import std.render.sprite as sprite
 import std.render.light2d as light2d
 import std.render.material as material
+import std.render.text_field as text_field
 import std.text.locale as locale
 import std.render.surface as surface
 import std.render.text as text
@@ -120,11 +122,31 @@ const SLOT_TITLE: int = 0
 const SLOT_PLAY: int = 1
 const SLOT_OVER: int = 2
 const SLOT_PAUSE: int = 3
+const SLOT_SETTINGS: int = 4
+
+# The settings page: eight rows in a four-row box, so it scrolls.
+const SETTINGS_ROWS: int = 8
+const SETTINGS_ROW_H: float = 30.0
+const SETTINGS_VIEW_ROWS: int = 4
+const SETTINGS_VIEW_H: float = SETTINGS_ROW_H * float<-SETTINGS_VIEW_ROWS
+# Row identities.  The toggle rows are bits in `settings_flags`.
+const ROW_MUSIC: int = 0
+const ROW_SHAKE: int = 1
+const ROW_FULLSCREEN: int = 2
+const ROW_NAME: int = 3
+const ROW_LANGUAGE: int = 4
+const ROW_VOLUME: int = 5
+const ROW_RESET: int = 6
+const ROW_BACK: int = 7
 ## Headless runs enter the pause screen between these frame numbers and leave,
 ## so the gate covers the menu and the raygui caller.  Explicit frame counts, not
 ## an inferred "no input" condition: a test path must be selected by a switch.
 const DEMO_PAUSE_FROM: int = 900
 const DEMO_PAUSE_TO: int = 960
+## Headless runs open the settings page between these frames, so the gate covers
+## scrolling, the focus chain and the text field.  Frame counts, not input.
+const DEMO_SETTINGS_FROM: int = 1000
+const DEMO_SETTINGS_TO: int = 1140
 ## raygui calls made since startup. A module global because `draw` may not mutate
 ## the game, and this is the proof the widget layer is on the path.
 var gui_calls: int = 0
@@ -219,6 +241,19 @@ struct Game:
     palette_strength: float
     ## Set once the palette shader and all its uniforms resolved.
     palette_ready: bool
+    ## The settings page: a scroll over eight rows, a focus chain across them, and
+    ## one text field.  Owned by the game so the state survives leaving the page.
+    settings_scroll: ui.Scroll
+    settings_focus: menu.Focus
+    player_name: text_field.Field
+    ## Rows that are toggles, held as bits so the page needs no fifteen fields.
+    settings_flags: uint
+    ## How many times the focus chain wrapped this run, which is the gate's evidence
+    ## that navigation is closed.
+    focus_wraps: int
+    ## Scroll offsets and typed bytes observed, for the gate.
+    scroll_max_seen: float
+    typed_bytes: int
     ## The localized text table and the locale the game is running in.
     catalog: locale.Catalog
     ## Whether both locale tables loaded, so the gate can require the translated
@@ -307,7 +342,7 @@ struct Game:
 ## two gems in the same tick are heard as two.
 extending Game:
     public static function create(attract: bool) -> Game:
-        var g = Game(world = world.World.create(512), positions = ct.ComponentTable[Position].create(), previous = ct.ComponentTable[PreviousPosition].create(), velocities = ct.ComponentTable[Velocity].create(), actors = ct.ComponentTable[Actor].create(), bodies = ct.ComponentTable[Body].create(), gems = ct.ComponentTable[Gem].create(), players = ct.ComponentTable[Player].create(), physics_bodies = ct.ComponentTable[PhysicsBody].create(), physics = physics.Physics.create(vec2(x = 0.0, y = GRAVITY_Y)), player_body = motion_ctrl.create(float<-TILE * 2.0 + PLAYER_SIZE, float<-TILE * 2.0 + PLAYER_SIZE, PLAYER_SIZE / 2.0, PLAYER_SIZE / 2.0), controller_config = motion_ctrl.default_config(), solids = vec.Vec[motion_ctrl.Solid].create(), minimap = surface.create(MINIMAP_W, MINIMAP_H), lighting = light2d.Lighting.create(WINDOW_WIDTH, WINDOW_HEIGHT), scene = surface.create(WINDOW_WIDTH, WINDOW_HEIGHT), palette = zero[material.Material], palette_shader = zero[rl.Shader], palette_strength = 0.0, palette_ready = false, catalog = locale.create("en"), locales_ready = false, hud_score_text = "", palette_dark = zero[rl.Color], palette_light = zero[rl.Color], torch_energy = 1.0, walls = zero[autotile.Terrain], wall_sheet = zero[rl.Texture], level_spawns = spawn.create(), map_imported = false, art_packed = false, map_cells = 0, wall_variants = bitset.create(), autotiled = 0, rng = random.from_seed(0xC0FFEEu), coin_pitches = zero[array[float, 8]], coin_cues = 0, tick = 0, ramp_steps = 0, platform_steps = 0, state = GameState(score = 0, remaining = ROUND_SECONDS, won = false, over = false, paused = false), player = ent.Entity(index = 0u, generation = 0u), draw = dl.DrawList.create(1024), cam = camera.Camera2DEx.create(float<-WINDOW_WIDTH, float<-WINDOW_HEIGHT), pool = particles.Pool.create(256), atlas = atlas_mod.Atlas.create(), textures = zero[array[rl.Texture, 2]], tiles = tilemap.Layer.create(MAP_W, MAP_H), score_tween = tween.Tween.create(0.0, 0.0, 0.35, tween.Easing.ease_out_cubic), shake_done = false, frame = 0, demo = attract, sounds = rl_audio.SoundBank.create(), coin_sound = 0, save = zero[SaveData], tracks = music.create(), fades = 0, pause_menu = menu.create(3), patrol = motion.create(motion.PathKind.closed), follower = motion.Follower(path = zero[ptr[motion.Path]], t = 0.0, speed = 0.0, mode = motion.FollowMode.ping_pong, direction = 1.0, done = false), sentinel = ent.Entity(index = 0u, generation = 0u))
+        var g = Game(world = world.World.create(512), positions = ct.ComponentTable[Position].create(), previous = ct.ComponentTable[PreviousPosition].create(), velocities = ct.ComponentTable[Velocity].create(), actors = ct.ComponentTable[Actor].create(), bodies = ct.ComponentTable[Body].create(), gems = ct.ComponentTable[Gem].create(), players = ct.ComponentTable[Player].create(), physics_bodies = ct.ComponentTable[PhysicsBody].create(), physics = physics.Physics.create(vec2(x = 0.0, y = GRAVITY_Y)), player_body = motion_ctrl.create(float<-TILE * 2.0 + PLAYER_SIZE, float<-TILE * 2.0 + PLAYER_SIZE, PLAYER_SIZE / 2.0, PLAYER_SIZE / 2.0), controller_config = motion_ctrl.default_config(), solids = vec.Vec[motion_ctrl.Solid].create(), minimap = surface.create(MINIMAP_W, MINIMAP_H), lighting = light2d.Lighting.create(WINDOW_WIDTH, WINDOW_HEIGHT), scene = surface.create(WINDOW_WIDTH, WINDOW_HEIGHT), palette = zero[material.Material], palette_shader = zero[rl.Shader], palette_strength = 0.0, palette_ready = false, settings_scroll = ui.create_scroll(float<-SETTINGS_ROWS * SETTINGS_ROW_H, SETTINGS_VIEW_H), settings_focus = menu.create_focus(SETTINGS_ROWS), player_name = text_field.create("settings.name", 24), settings_flags = 0u, focus_wraps = 0, scroll_max_seen = 0.0, typed_bytes = 0, catalog = locale.create("en"), locales_ready = false, hud_score_text = "", palette_dark = zero[rl.Color], palette_light = zero[rl.Color], torch_energy = 1.0, walls = zero[autotile.Terrain], wall_sheet = zero[rl.Texture], level_spawns = spawn.create(), map_imported = false, art_packed = false, map_cells = 0, wall_variants = bitset.create(), autotiled = 0, rng = random.from_seed(0xC0FFEEu), coin_pitches = zero[array[float, 8]], coin_cues = 0, tick = 0, ramp_steps = 0, platform_steps = 0, state = GameState(score = 0, remaining = ROUND_SECONDS, won = false, over = false, paused = false), player = ent.Entity(index = 0u, generation = 0u), draw = dl.DrawList.create(1024), cam = camera.Camera2DEx.create(float<-WINDOW_WIDTH, float<-WINDOW_HEIGHT), pool = particles.Pool.create(256), atlas = atlas_mod.Atlas.create(), textures = zero[array[rl.Texture, 2]], tiles = tilemap.Layer.create(MAP_W, MAP_H), score_tween = tween.Tween.create(0.0, 0.0, 0.35, tween.Easing.ease_out_cubic), shake_done = false, frame = 0, demo = attract, sounds = rl_audio.SoundBank.create(), coin_sound = 0, save = zero[SaveData], tracks = music.create(), fades = 0, pause_menu = menu.create(4), patrol = motion.create(motion.PathKind.closed), follower = motion.Follower(path = zero[ptr[motion.Path]], t = 0.0, speed = 0.0, mode = motion.FollowMode.ping_pong, direction = 1.0, done = false), sentinel = ent.Entity(index = 0u, generation = 0u))
         g.cam.set_bounds(float<-MAP_W * float<-TILE, float<-MAP_H * float<-TILE)
         g.cam.deadzone = rl.Rectangle(x = 0.0, y = 0.0, width = 220.0, height = 160.0)
         g.cam.smoothing = 0.35
@@ -329,6 +364,7 @@ extending Game:
         this.lighting.release()
         this.scene.release()
         this.palette.release()
+        this.player_name.release()
         this.catalog.release()
         if this.palette_shader.id > 0:
             rl.unload_shader(this.palette_shader)
@@ -1728,8 +1764,9 @@ extending OverScreen:
 ## widget is on the draw path, which is what "raygui is the widget layer" should
 ## have meant all along.
 const PAUSE_RESUME: int = 0
-const PAUSE_RESTART: int = 1
-const PAUSE_QUIT: int = 2
+const PAUSE_SETTINGS: int = 1
+const PAUSE_RESTART: int = 2
+const PAUSE_QUIT: int = 3
 
 ## One frame of the pause menu, applied to the real game.
 ##
@@ -1741,6 +1778,10 @@ function pause_update(g: ref[Game], input: ref[inp.InputSnapshot], dt: float) ->
             if picked.value == PAUSE_QUIT:
                 app.request_exit()
                 return screen.ScreenRequest.exit
+            if picked.value == PAUSE_SETTINGS:
+                # The settings page is a screen of its own; the pause menu pushes it
+                # and Back pops to here, so the pause state is preserved.
+                return screen.ScreenRequest.push
             if picked.value == PAUSE_RESTART:
                 g.reset_round()
                 g.state.score = 0
@@ -1759,10 +1800,14 @@ struct PauseScreen implements screen.ScreenState:
     input: ptr[inp.InputSnapshot]
     clock: ptr[app.FrameClock]
     chosen: bool
+    ## Where a `push` request goes.  The stack reads `request_target()` on the frame
+    ## a request is applied, so a screen that can push *two* places has to say which
+    ## — returning a constant would push the pause screen onto itself.
+    next_target: int
 
 extending PauseScreen:
     public static function make(g: ref[Game], input: ref[inp.InputSnapshot], clock: ref[app.FrameClock]) -> PauseScreen:
-        return PauseScreen(game = ptr_of(g), input = ptr_of(input), clock = ptr_of(clock), chosen = false)
+        return PauseScreen(game = ptr_of(g), input = ptr_of(input), clock = ptr_of(clock), chosen = false, next_target = SLOT_PAUSE)
 
     public editable function update(dt: double) -> screen.ScreenRequest:
         unsafe:
@@ -1773,7 +1818,11 @@ extending PauseScreen:
             # The menu lives in the game, so it is mutated through a `ref`: a
             # `read` of the pointer would copy the whole struct and the selection
             # would never persist.
-            return pause_update(this.game, this.input, float<-dt)
+            this.next_target = SLOT_PAUSE
+            let request = pause_update(this.game, this.input, float<-dt)
+            if request == screen.ScreenRequest.push:
+                this.next_target = SLOT_SETTINGS
+            return request
 
     public function draw() -> void:
         unsafe:
@@ -1785,7 +1834,7 @@ extending PauseScreen:
             text.draw_aligned("PAUSED", panel.x, panel.y + 12.0, panel.width, 26, text.Align.center, rl.Color(r = 230, g = 235, b = 245, a = 255))
             let rows = ui.inset(panel, 24.0)
             let menu_box = rl.Rectangle(x = rows.x, y = rows.y + 44.0, width = rows.width, height = rows.height - 60.0)
-            var items = array[str, 3]("Resume", "Restart", "Quit")
+            var items = array[str, 4]("Resume", "Settings", "Restart", "Quit")
             g.pause_menu.draw(menu_box, items.as_span(), 20)
             # The raygui caller: a themed button under the menu, drawn so the
             # widget layer is exercised.  It is not the interactive path.
@@ -1794,10 +1843,235 @@ extending PauseScreen:
             gui_calls += 1
 
     public function request_target() -> int:
-        return SLOT_PAUSE
+        return this.next_target
 
     public function name() -> str:
         return "pause"
+
+## The settings page: a scrolling list with a focus chain and one text field.
+##
+## This is the caller for three pieces at once — `ui.Scroll` (eight rows in a
+## four-row box), `menu.Focus` (a closed chain, so a gamepad player can never be
+## stuck at the bottom) and `text_field.Field` (a name that is typed, not
+## click-cycled).
+##
+## Three state owners in one page is exactly where a UI goes wrong: the chain says
+## which row has focus, the scroll says which rows are visible, and the field says
+## whether typing is live.  They are kept in agreement by one function, `settings_step`,
+## rather than by each widget guessing.
+struct SettingsScreen implements screen.ScreenState:
+    game: ptr[Game]
+    input: ptr[inp.InputSnapshot]
+    clock: ptr[app.FrameClock]
+    elapsed: float
+
+extending SettingsScreen:
+    public static function make(g: ref[Game], input: ref[inp.InputSnapshot], clock: ref[app.FrameClock]) -> SettingsScreen:
+        return SettingsScreen(game = ptr_of(g), input = ptr_of(input), clock = ptr_of(clock), elapsed = 0.0)
+
+    public editable function update(dt: double) -> screen.ScreenRequest:
+        unsafe:
+            if read(this.input).just_pressed(rl.KeyboardKey.KEY_ESCAPE):
+                return screen.ScreenRequest.pop
+            return settings_step(this.game, this.input, float<-dt)
+
+    public function draw() -> void:
+        rl.begin_drawing()
+        defer:
+            rl.end_drawing()
+        rl.clear_background(rl.Color(r = 14, g = 16, b = 22, a = 255))
+        unsafe:
+            let g = read(this.game)
+            let panel = ui.centered(float<-WINDOW_WIDTH, float<-WINDOW_HEIGHT, 460.0, 300.0)
+            ui.draw_panel(panel, rl.Color(r = 22, g = 26, b = 36, a = 245), rl.Color(r = 90, g = 104, b = 130, a = 255))
+            let heading = g.catalog.peek("settings.title")
+            text.draw_aligned(heading, panel.x, panel.y + 12.0, panel.width, 24, text.Align.center, rl.Color(r = 230, g = 235, b = 245, a = 255))
+            let view = rl.Rectangle(x = panel.x + 20.0, y = panel.y + 48.0, width = panel.width - 40.0, height = SETTINGS_VIEW_H)
+            draw_settings_rows(this.game, view)
+            # A scrollbar, so an eight-row list in a four-row box is visibly scrollable
+            # rather than looking like the whole page.
+            draw_scrollbar(view, g.settings_scroll)
+
+    public function request_target() -> int:
+        return SLOT_SETTINGS
+
+    public function name() -> str:
+        return "settings"
+
+## Draw the visible rows, offset by the scroll.
+##
+## Clipped with a scissor so a partially scrolled row is cut at the viewport edge
+## instead of drawing over the heading.  Without the clip the top row bleeds into
+## the title, which is the bug a scroll always has.
+function draw_settings_rows(g: ref[Game], view: rl.Rectangle) -> void:
+    let scroll = g.settings_scroll
+    let (first, last) = ui.visible_rows(scroll, SETTINGS_ROW_H)
+    rl.begin_scissor_mode(int<-view.x, int<-view.y, int<-view.width, int<-view.height)
+    defer:
+        rl.end_scissor_mode()
+    var row = first
+    while row < last and row < SETTINGS_ROWS:
+        let y = view.y + float<-row * SETTINGS_ROW_H - scroll.offset
+        let box = rl.Rectangle(x = view.x, y = y, width = view.width, height = SETTINGS_ROW_H - 2.0)
+        let focused = g.settings_focus.is_focused(row)
+        if focused:
+            rl.draw_rectangle_rec(box, rl.Color(r = 60, g = 90, b = 150, a = 200))
+            rl.draw_rectangle_lines_ex(box, 1.0, rl.Color(r = 140, g = 190, b = 255, a = 255))
+        if row == ROW_NAME:
+            # The text field draws itself, so the page owns no second copy of the
+            # caret or the value.
+            g.player_name.active = focused
+            g.player_name.draw(box, 18)
+        else:
+            let label = settings_label(g, row)
+            text.draw_aligned(label, box.x + 10.0, box.y + 6.0, box.width * 0.5, 18, text.Align.start, rl.Color(r = 225, g = 230, b = 240, a = 255))
+            let value = settings_value(g, row)
+            text.draw_aligned(value, box.x + box.width * 0.5, box.y + 6.0, box.width * 0.5 - 10.0, 18, text.Align.end, rl.Color(r = 170, g = 180, b = 200, a = 255))
+        row += 1
+
+## A thin bar on the right edge showing how much of the page is visible.
+function draw_scrollbar(view: rl.Rectangle, scroll: ui.Scroll) -> void:
+    let max_offset = scroll.max_offset()
+    if max_offset <= 0.0:
+        return
+    let bar = rl.Rectangle(x = view.x + view.width - 6.0, y = view.y, width = 4.0, height = view.height)
+    rl.draw_rectangle_rec(bar, rl.Color(r = 40, g = 46, b = 60, a = 255))
+    let fraction = scroll.viewport_height / scroll.content_height
+    let thumb_h = view.height * fraction
+    let travel = view.height - thumb_h
+    let thumb_y = view.y + travel * (scroll.offset / max_offset)
+    rl.draw_rectangle_rec(rl.Rectangle(x = bar.x, y = thumb_y, width = bar.width, height = thumb_h), rl.Color(r = 110, g = 140, b = 190, a = 255))
+
+## The label for a settings row, translated.
+function settings_label(g: ref[Game], row: int) -> str:
+    # A row id is an index, not an enum, so this is a chain rather than a `match`:
+    # `match` in this language dispatches on sum-type variants, not integer cases.
+    if row == ROW_MUSIC:
+        return g.catalog.peek("settings.music")
+    if row == ROW_SHAKE:
+        return g.catalog.peek("settings.shake")
+    if row == ROW_FULLSCREEN:
+        return g.catalog.peek("settings.fullscreen")
+    if row == ROW_NAME:
+        return g.catalog.peek("settings.name")
+    if row == ROW_LANGUAGE:
+        return g.catalog.peek("settings.language")
+    if row == ROW_VOLUME:
+        return g.catalog.peek("settings.volume")
+    if row == ROW_RESET:
+        return g.catalog.peek("settings.reset")
+    return g.catalog.peek("settings.back")
+
+## The current value of a settings row, drawn on the right.
+function settings_value(g: ref[Game], row: int) -> str:
+    if row == ROW_LANGUAGE:
+        return g.catalog.active_code()
+    if row == ROW_VOLUME:
+        return if flag_on(g.settings_flags, ROW_VOLUME): "loud" else: "quiet"
+    if row == ROW_MUSIC or row == ROW_SHAKE or row == ROW_FULLSCREEN:
+        return if flag_on(g.settings_flags, row): "on" else: "off"
+    return ""
+
+function flag_on(set_bits: uint, row: int) -> bool:
+    let bit = uint<-1 << ptr_uint<-row
+    return set_bits & bit != 0u
+
+function flip_flag(g: ref[Game], row: int) -> void:
+    let bit = uint<-1 << ptr_uint<-row
+    g.settings_flags = g.settings_flags ^ bit
+
+## Synthesize one frame of settings-page input for the headless gate.
+##
+## This writes into the same `InputSnapshot` that `latch_input` fills, so the page
+## cannot tell a scripted press from a real one — which is the property that makes
+## the gate's evidence meaningful.  Tab walks the chain past both ends (proving it
+## wraps), the walk scrolls the list, and the field receives a typed name.
+##
+## Frame-relative and finite: a fixed script, not a random walk.
+function drive_settings_demo(input: ref[inp.InputSnapshot], frame: int) -> void:
+    # Opening the page: the pause menu's "Settings" row, chosen the way a player
+    # would.  Driving the page directly would leave that menu item unproven, and an
+    # unreachable screen is the failure this whole program exists to catch.
+    let since_pause = frame - DEMO_PAUSE_FROM
+    if since_pause >= 4 and since_pause < 7:
+        # Down from Resume to Settings; held for a few frames so a frame with no
+        # simulation tick cannot swallow the edge.
+        input.set_key(rl.KeyboardKey.KEY_DOWN, true)
+    if since_pause >= 10 and since_pause < 13:
+        input.set_key(rl.KeyboardKey.KEY_ENTER, true)
+    let elapsed = frame - DEMO_SETTINGS_FROM
+    if elapsed < 0 or elapsed > DEMO_SETTINGS_TO - DEMO_SETTINGS_FROM:
+        return
+    # Tab must be *released* between presses: the chain reads `just_pressed`, so a
+    # key held down is one move, and eight moves need eight press/release pairs.
+    # Eight presses from row 0 walk 1..7 and then wrap to 0, so the chain is proved
+    # closed exactly once.
+    if elapsed >= 4 and elapsed < 20 and elapsed % 2 == 0:
+        input.set_key(rl.KeyboardKey.KEY_TAB, true)
+    # Three more presses land on the name row (3), so the field is the one that
+    # receives the typing rather than a toggle.
+    if elapsed >= 24 and elapsed < 30 and elapsed % 2 == 0:
+        input.set_key(rl.KeyboardKey.KEY_TAB, true)
+    # One frame of typing: four bytes, the four a person types in a frame.
+    if elapsed == 34:
+        input.push_text('M')
+        input.push_text('i')
+        input.push_text('l')
+        input.push_text('k')
+
+## One frame of the settings page.
+##
+## The order is the point: move the chain, then scroll to keep the focused row
+## visible, then let the field read input only when it is the focused row.  Doing
+## the field first would apply a keystroke to the row that is about to lose focus.
+function settings_step(g: ref[Game], input: ref[inp.InputSnapshot], dt: float) -> screen.ScreenRequest:
+    let _ = dt
+    let before = g.settings_focus.focused
+    # Tab moves along the chain; the direction keys move within the row's value.
+    g.settings_focus.update(input, rl.KeyboardKey.KEY_TAB, rl.KeyboardKey.KEY_LEFT)
+    if g.settings_focus.focused != before:
+        # A wrap is a move to an end from the *other* end: that is what proves the
+        # chain is closed rather than merely moving.
+        if (before == 0 and g.settings_focus.focused == SETTINGS_ROWS - 1) or (before == SETTINGS_ROWS - 1 and g.settings_focus.focused == 0):
+            g.focus_wraps += 1
+        # Keep the focused row on screen with the least scroll that does it.
+        let row_top = float<-g.settings_focus.focused * SETTINGS_ROW_H
+        g.settings_scroll.ensure_visible(row_top, SETTINGS_ROW_H)
+        let seen = g.settings_scroll.offset
+        if seen > g.scroll_max_seen:
+            g.scroll_max_seen = seen
+    # The field is active only when its row has focus; `draw` also sets this, but a
+    # headless run never draws, so the rule has to live in the update.
+    g.player_name.active = g.settings_focus.focused == ROW_NAME
+    let typed_before = g.player_name.value().len
+    g.player_name.update(input)
+    if g.player_name.value().len > typed_before:
+        g.typed_bytes += int<-(g.player_name.value().len - typed_before)
+    if input.just_pressed(rl.KeyboardKey.KEY_ENTER):
+        return settings_activate(g)
+    return screen.ScreenRequest.stay
+
+## Apply the focused row's action.  `Back` pops; the toggles flip a bit.
+function settings_activate(g: ref[Game]) -> screen.ScreenRequest:
+    let row = g.settings_focus.focused
+    if row == ROW_BACK:
+        return screen.ScreenRequest.pop
+    if row == ROW_RESET:
+        g.reset_round()
+        g.state.score = 0
+        g.state.remaining = ROUND_SECONDS
+        g.state.won = false
+        g.state.over = false
+        return screen.ScreenRequest.pop
+    if row == ROW_LANGUAGE:
+        # Switching the catalog's locale is the whole point of the setting, and it
+        # re-renders every label on this page.
+        let next = if g.catalog.active_code() == "en": "vi" else: "en"
+        let _ = g.catalog.set_locale(next)
+        return screen.ScreenRequest.stay
+    if row != ROW_NAME:
+        flip_flag(g, row)
+    return screen.ScreenRequest.stay
 
 ## The title screen: a tweened prompt, then play.
 struct TitleScreen implements screen.ScreenState:
@@ -1867,6 +2141,7 @@ function main() -> int:
     var play = PlayScreen.make(ref_of(g), ref_of(snapshot), ref_of(map), ref_of(clock))
     var over = OverScreen.make(ref_of(g), ref_of(clock))
     var paused = PauseScreen.make(ref_of(g), ref_of(snapshot), ref_of(clock))
+    var settings = SettingsScreen.make(ref_of(g), ref_of(snapshot), ref_of(clock))
     var stack = screen.Stack.create()
     let _ = stack.push(SLOT_TITLE)
     stack.begin_transition(screen.TransitionKind.fade_black, 0.4)
@@ -1879,6 +2154,11 @@ function main() -> int:
         # step/draw pair; folding the stack into `Game` would be a rewrite, not a
         # prologue swap.  The simple games (bounce, arena, collect) adopt `run`.
         app.latch_input(ref_of(snapshot), frame_dt)
+        # The headless gate drives the settings page through the same snapshot a
+        # keyboard fills, so the demo is a replay rather than a second code path.
+        if headless > 0:
+            drive_settings_demo(ref_of(snapshot), frames)
+
         # raylib advances a stream only when asked, and the fade needs its own
         # clock -- both run off the real frame delta, not the fixed step.
         music.update(ref_of(g.tracks), float<-frame_dt)
@@ -1903,6 +2183,9 @@ function main() -> int:
             else if slot == SLOT_PAUSE:
                 stack.request = paused.update(FIXED_DT)
                 stack.target = paused.request_target()
+            else if slot == SLOT_SETTINGS:
+                stack.request = settings.update(FIXED_DT)
+                stack.target = settings.request_target()
             else:
                 stack.request = over.update(FIXED_DT)
                 stack.target = over.request_target()
@@ -1922,6 +2205,11 @@ function main() -> int:
             stack.target = SLOT_PAUSE
             stack.transition = screen.Transition.none()
             let _ = stack.apply_request()
+        if headless > 0 and frames == DEMO_SETTINGS_TO and stack.top() == SLOT_SETTINGS:
+            stack.request = screen.ScreenRequest.pop
+            stack.target = SLOT_SETTINGS
+            stack.transition = screen.Transition.none()
+            let _ = stack.apply_request()
         if headless > 0 and frames == DEMO_PAUSE_TO and stack.top() == SLOT_PAUSE:
             stack.request = screen.ScreenRequest.pop
             stack.target = SLOT_PAUSE
@@ -1933,6 +2221,8 @@ function main() -> int:
             title.draw()
         else if slot == SLOT_PLAY:
             play.draw()
+        else if slot == SLOT_SETTINGS:
+            settings.draw()
         else if slot == SLOT_PAUSE:
             paused.draw()
         else:
@@ -2067,6 +2357,18 @@ function main() -> int:
                         return 26
                     if g.catalog.misses > 0:
                         return 27
+                    # Settings page: the focus chain must be closed (28), the list
+                    # must have scrolled (29), and the text field must have taken
+                    # typed input (30).  Each is a distinct mechanism, so one broken
+                    # one cannot be masked by the others.
+                    if g.focus_wraps < 1:
+                        return 28
+                    if g.scroll_max_seen <= 0.0:
+                        return 29
+                    if g.typed_bytes < 4:
+                        return 30
+                    if not g.player_name.value().equal("Milk"):
+                        return 30
                 # The 3600-frame tier proves the save layer end to end: write,
                 # read back, write again, and compare the bytes.  A version or
                 # checksum mismatch is a typed error, so a fail here is never a

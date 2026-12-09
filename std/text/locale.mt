@@ -66,6 +66,21 @@ extending Locale:
             i += 1
         return Option[str].none
 
+## Where a resolved string came from.  The distinction between `base` and `missing`
+## is the module's reason to exist: both render text, and only one is a bug.
+public enum Source: ubyte
+    ## The active locale translated it.
+    active = 0
+    ## The base locale answered, so this key is untranslated.
+    base = 1
+    ## Nothing answered; the text is the key itself.
+    missing = 2
+
+## One resolved lookup.
+public struct Resolved:
+    text: str
+    source: Source
+
 ## Every locale plus the bookkeeping a missing key needs.
 public struct Catalog:
     locales: vec.Vec[Locale]
@@ -174,35 +189,54 @@ extending Catalog:
         return unsafe: read(entry).code.as_str()
 
     public editable function text(key: str) -> str:
-        ## The string for `key` in the active locale, falling back to the base
-        ## locale and finally to the key itself.
+        ## The string for `key`, counting where it came from.
         ##
-        ## Returning `key` when nothing matches is deliberate: a placeholder is
-        ## visible on screen, where an empty string looks like a layout bug.  The
-        ## price is that the key and a real translation are indistinguishable at the
-        ## call site, which is why `misses` is counted here.
+        ## A lookup that fell back to the base locale is not an error — a partially
+        ## translated catalogue is the normal state of one — but it is a fact worth
+        ## counting, because it is the only signal that separates "translated" from
+        ## "quietly showing English".
+        let found = this.resolve(key)
+        match found.source:
+            Source.active:
+                pass
+            Source.base:
+                this.fallbacks += 1
+            Source.missing:
+                this.misses += 1
+        return found.text
+
+    public function peek(key: str) -> str:
+        ## The string for `key` without counting anything.
+        ##
+        ## A draw call is given an immutable game, so it cannot use `text` — and more
+        ## importantly should not: a counter that moves while drawing would depend on
+        ## how many frames were rendered, not on whether the catalogue is complete.
+        ## Counting belongs to the code that decides what to show, which runs once per
+        ## frame in `update`; `peek` is what a renderer uses.
+        return this.resolve(key).text
+
+    public function resolve(key: str) -> Resolved:
+        ## Walk the fallback chain once: active locale, then base, then the key.
+        ##
+        ## Both `text` and `peek` read this, so they cannot disagree about what a
+        ## lookup means — the counters are the only difference between them.
         if this.active >= 0 and ptr_uint<-this.active < this.locales.len():
             let entry = this.locales.get(ptr_uint<-this.active) else:
-                return key
+                return Resolved(text = key, source = Source.missing)
             match unsafe: read(entry).text(key):
                 Option.some as found:
-                    return found.value
-                Option.none:
-                    # Counted only when there is a *different* locale to fall back
-                    # to: with a single loaded locale a miss is a miss, not a
-                    # fallback, and counting both would double-report it.
-                    if this.base >= 0 and this.base != this.active:
-                        this.fallbacks += 1
-        if this.base >= 0 and ptr_uint<-this.base < this.locales.len() and this.base != this.active:
-            let entry = this.locales.get(ptr_uint<-this.base) else:
-                return key
-            match unsafe: read(entry).text(key):
-                Option.some as found:
-                    return found.value
+                    return Resolved(text = found.value, source = Source.active)
                 Option.none:
                     pass
-        this.misses += 1
-        return key
+        if this.base >= 0 and ptr_uint<-this.base < this.locales.len() and this.base != this.active:
+            let entry = this.locales.get(ptr_uint<-this.base) else:
+                return Resolved(text = key, source = Source.missing)
+            match unsafe: read(entry).text(key):
+                Option.some as found:
+                    return Resolved(text = found.value, source = Source.base)
+                Option.none:
+                    pass
+        return Resolved(text = key, source = Source.missing)
 
     public function has(key: str) -> bool:
         ## True when the active locale itself translates `key`, with no fallback.

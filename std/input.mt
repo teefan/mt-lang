@@ -33,6 +33,9 @@ public struct InputAction:
 
 
 public const KEY_CAPACITY: ptr_uint = 512
+## Bytes of typed text one snapshot can carry.  A frame that types more than this
+## is a paste, which needs its own path rather than a bigger buffer.
+public const TEXT_CAPACITY: ptr_uint = 64
 public const MOUSE_CAPACITY: ptr_uint = 8
 public const GAMEPAD_CAPACITY: ptr_uint = 4
 public const GAMEPAD_BUTTON_CAPACITY: ptr_uint = 32
@@ -64,6 +67,17 @@ public struct InputSnapshot:
     previous_keys: array[bool, 512]
     previous_mouse: array[bool, 8]
     previous_gamepads: array[array[bool, 32], 4]
+    ## Text typed this frame, as UTF-8 bytes.  Typing is an *event stream*, not a
+    ## key state: `get_char_pressed` drains a queue, and two frames of "a" are four
+    ## frames of "aa" — nothing about a held key says how many characters arrived.
+    ## So the bytes are part of the snapshot, which is what keeps a text field
+    ## replayable alongside the rest of the input.
+    text: array[ubyte, 64]
+    ## How many of `text` are valid.
+    text_len: ptr_uint
+    ## Whether backspace was pressed this frame.  Deleting is an edge, so it rides
+    ## with the other edges rather than being inferred from a held key.
+    backspace_pressed: bool
 
 
 public struct InputMap:
@@ -75,6 +89,27 @@ public struct InputMap:
 extending InputSnapshot:
     public static function create() -> InputSnapshot:
         return zero[InputSnapshot]
+
+
+    public editable function push_text(value: ubyte) -> void:
+        ## Append one typed byte, dropping it once the buffer is full.
+        ##
+        ## Dropping rather than growing keeps the snapshot a fixed-size value, which
+        ## is what lets it be copied into a replay.  A frame that fills 64 bytes is
+        ## already past what a person can type.
+        if this.text_len >= TEXT_CAPACITY:
+            return
+        this.text[this.text_len] = value
+        this.text_len += 1
+
+
+    public function text_bytes() -> span[ubyte]:
+        ## The bytes typed this frame.
+        return span[ubyte](data = ptr_of(this.text[0]), len = this.text_len)
+
+
+    public editable function set_backspace(pressed: bool) -> void:
+        this.backspace_pressed = pressed
 
 
     public editable function set_pointer(x: float, y: float) -> void:
@@ -164,6 +199,10 @@ extending InputSnapshot:
                 this.previous_gamepads[d][b] = this.gamepads[d][b]
                 b += 1
             d += 1
+        # Typed text is per-frame, not kept: it is an event stream, so a new frame
+        # starts empty and the backend pushes what arrived during it.
+        this.text_len = 0
+        this.backspace_pressed = false
 
 
     public function just_pressed(code: int) -> bool:

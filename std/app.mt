@@ -268,6 +268,36 @@ public function run[T](config: AppConfig, state: ref[T], latch: fn(snapshot: ref
 ##
 ## It rotates the edge state first (`begin_frame`), so `just_pressed` works for a
 ## caller that reads keys through this snapshot instead of calling raylib.
+## Encode one Unicode codepoint into UTF-8 bytes and push them to the snapshot.
+##
+## `get_char_pressed` returns a codepoint, not a byte, so anything above ASCII
+## arrives as a single int that has to be split.  A text field that pushed the low
+## byte would show `?` for every accented character — which in a game with a
+## Vietnamese locale is most of the text.  Invalid codepoints (surrogates,
+## negatives, out of range) are dropped rather than encoded into nonsense.
+public function push_utf8(snapshot: ref[inp.InputSnapshot], codepoint: int) -> void:
+    if codepoint < 0 or codepoint > 0x10FFFF:
+        return
+    if codepoint >= 0xD800 and codepoint <= 0xDFFF:
+        return
+    if codepoint < 0x80:
+        snapshot.push_text(ubyte<-codepoint)
+        return
+    if codepoint < 0x800:
+        snapshot.push_text(ubyte<-(0xC0 | codepoint >> 6))
+        snapshot.push_text(ubyte<-(0x80 | codepoint & 0x3F))
+        return
+    if codepoint < 0x10000:
+        snapshot.push_text(ubyte<-(0xE0 | codepoint >> 12))
+        snapshot.push_text(ubyte<-(0x80 | codepoint >> 6 & 0x3F))
+        snapshot.push_text(ubyte<-(0x80 | codepoint & 0x3F))
+        return
+    snapshot.push_text(ubyte<-(0xF0 | codepoint >> 18))
+    snapshot.push_text(ubyte<-(0x80 | codepoint >> 12 & 0x3F))
+    snapshot.push_text(ubyte<-(0x80 | codepoint >> 6 & 0x3F))
+    snapshot.push_text(ubyte<-(0x80 | codepoint & 0x3F))
+
+
 public function latch_input(snapshot: ref[inp.InputSnapshot], dt: double) -> void:
     let _ = dt
     # Rotate held -> previous before overwriting, or every key would look
@@ -285,6 +315,15 @@ public function latch_input(snapshot: ref[inp.InputSnapshot], dt: double) -> voi
     snapshot.set_key(rl.KeyboardKey.KEY_SPACE, rl.is_key_down(rl.KeyboardKey.KEY_SPACE))
     snapshot.set_key(rl.KeyboardKey.KEY_ESCAPE, rl.is_key_down(rl.KeyboardKey.KEY_ESCAPE))
     snapshot.set_key(rl.KeyboardKey.KEY_P, rl.is_key_down(rl.KeyboardKey.KEY_P))
+    snapshot.set_key(rl.KeyboardKey.KEY_BACKSPACE, rl.is_key_down(rl.KeyboardKey.KEY_BACKSPACE))
+    snapshot.set_key(rl.KeyboardKey.KEY_TAB, rl.is_key_down(rl.KeyboardKey.KEY_TAB))
+    snapshot.set_key(rl.KeyboardKey.KEY_ENTER, rl.is_key_down(rl.KeyboardKey.KEY_ENTER))
+    # `get_char_pressed` drains a queue, so it must run exactly once per frame:
+    # calling it twice would halve the typed text.
+    var typed = rl.get_char_pressed()
+    while typed > 0:
+        push_utf8(snapshot, typed)
+        typed = rl.get_char_pressed()
     let left = rl.MouseButton.MOUSE_BUTTON_LEFT
     let right = rl.MouseButton.MOUSE_BUTTON_RIGHT
     snapshot.set_mouse_button(left, rl.is_mouse_button_down(left))

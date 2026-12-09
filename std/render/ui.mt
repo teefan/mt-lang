@@ -119,3 +119,87 @@ public function draw_dim(parent_w: float, parent_h: float, strength: float) -> v
 ## exists so the intent is explicit at a call site.
 public function as_rectangle(box: Rect) -> rl.Rectangle:
     return box
+
+# ── scrolling ──
+#
+# A settings page or a save list is longer than the box it draws into, and the
+# arithmetic that goes wrong is the clamp: an offset past the end leaves a blank
+# panel, and a negative one draws the first row under the header.  Keeping it here
+# means every scrolling list agrees about where the ends are.
+
+## A vertical scroll position: how far the content is scrolled, and how far it may
+## go.
+##
+## `offset` is pixels scrolled *down* from the content's top, so drawing row `i` at
+## `box.y + i * row_h - offset` is always correct.  `content_height` is the full
+## height of what is being paged through, which the caller computes from its item
+## count; `viewport_height` is the box it is being drawn into.
+public struct Scroll:
+    offset: float
+    content_height: float
+    viewport_height: float
+
+## A scroll over `content_height` in a `viewport_height` box, at the top.
+public function create_scroll(content_height: float, viewport_height: float) -> Scroll:
+    return Scroll(offset = 0.0, content_height = content_height, viewport_height = viewport_height)
+
+extending Scroll:
+    public function max_offset() -> float:
+        ## The furthest the content can scroll, which is zero when it all fits.
+        ##
+        ## A viewport taller than the content is not an error — a short settings
+        ## page in a tall panel is normal — so this clamps at zero rather than
+        ## reporting a negative maximum a caller would have to special-case.
+        let span = this.content_height - this.viewport_height
+        return if span > 0.0: span else: 0.0
+
+    public editable function scroll_by(delta: float) -> void:
+        ## Move the offset by `delta` pixels and clamp it into `[0, max_offset]`.
+        this.offset = clamp_offset(this.offset + delta, this.max_offset())
+
+    public editable function scroll_to(offset: float) -> void:
+        this.offset = clamp_offset(offset, this.max_offset())
+
+    public editable function ensure_visible(row_top: float, row_height: float) -> void:
+        ## Scroll the least amount that brings `[row_top, row_top + row_height)`
+        ## into view.
+        ##
+        ## This is what keyboard navigation needs: moving the focus to a row that is
+        ## off-screen must scroll it into view, and scrolling to *centre* it would
+        ## move the list under the player on every keypress.  The least move is the
+        ## one that looks like nothing happened.
+        if row_top < this.offset:
+            this.offset = clamp_offset(row_top, this.max_offset())
+            return
+        let row_bottom = row_top + row_height
+        let view_bottom = this.offset + this.viewport_height
+        if row_bottom > view_bottom:
+            this.offset = clamp_offset(row_bottom - this.viewport_height, this.max_offset())
+
+    public editable function reset() -> void:
+        this.offset = 0.0
+
+## Clamp a scroll offset into `[0, max]`.  Public so a caller with its own scroll
+## needs no second copy of the two comparisons.
+public function clamp_offset(offset: float, max_offset: float) -> float:
+    var value = offset
+    if value < 0.0:
+        value = 0.0
+    if value > max_offset:
+        value = max_offset
+    return value
+
+## The first and last row index visible at this scroll position, for a list of
+## `row_height` rows.  `last` is exclusive.
+##
+## Returned as a pair because a caller iterating a row range needs both, and a
+## second call would be a second chance to get the rounding wrong.  A partial row at
+## either edge is included, which is what makes a scrolled list look continuous.
+public function visible_rows(scroll: Scroll, row_height: float) -> (int, int):
+    if row_height <= 0.0:
+        return (0, 0)
+    var first = int<-(scroll.offset / row_height)
+    if first < 0:
+        first = 0
+    var last = int<-((scroll.offset + scroll.viewport_height) / row_height) + 1
+    return (first, last)

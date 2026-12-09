@@ -28,13 +28,18 @@
 ##   mat.end()
 import std.raylib as rl
 import std.str
+import std.string as string
 import std.vec as vec
 
 ## A compiled shader and the uniform locations resolved by name.
 public struct Material:
     shader: rl.Shader
-    ## Uniform names, in the order they were given.
-    names: vec.Vec[str]
+    ## Uniform names, in the order they were given, **owned**.
+    ##
+    ## A borrowed `str` would dangle: `location_of` reads these on every `set_*`
+    ## call, and a caller that passed `f"..."` would have handed over a temporary.
+    ## The same defect was found in `Atlas` by valgrind.
+    names: vec.Vec[string.String]
     ## Locations parallel to `names`; -1 means the shader does not have it.
     locations: vec.Vec[int]
 
@@ -43,7 +48,7 @@ public struct Material:
 ## Locations are resolved here and never again: a per-frame `get_shader_location`
 ## is a driver call per uniform per draw, and the name cannot change at runtime.
 public function create(shader: rl.Shader, uniforms: span[str]) -> Material:
-    var material = Material(shader = shader, names = vec.Vec[str].create(), locations = vec.Vec[int].create())
+    var material = Material(shader = shader, names = vec.Vec[string.String].create(), locations = vec.Vec[int].create())
     # An invalid shader must not be queried: `get_shader_location` dereferences the
     # program id, so asking it about a shader that failed to compile crashes rather
     # than returning -1.  Recording the names against -1 keeps the material usable
@@ -52,7 +57,7 @@ public function create(shader: rl.Shader, uniforms: span[str]) -> Material:
     var i: ptr_uint = 0
     while i < uniforms.len:
         let name = uniforms[i]
-        material.names.push(name)
+        material.names.push(string.String.from_str(name))
         material.locations.push(if usable: rl.get_shader_location(shader, name) else: -1)
         i += 1
     return material
@@ -83,7 +88,7 @@ extending Material:
         while i < this.names.len():
             let slot = this.names.get(i) else:
                 break
-            if unsafe: read(slot).equal(name):
+            if unsafe: read(slot).as_str().equal(name):
                 let loc = this.locations.get(i) else:
                     return -1
                 return unsafe: read(loc)
@@ -126,5 +131,11 @@ extending Material:
         ## Release the bookkeeping.  The shader is **borrowed**: its texture slots
         ## and its own lifetime belong to whoever loaded it, which is why this does
         ## not unload it.
+        var i: ptr_uint = 0
+        while i < this.names.len():
+            let entry = this.names.get(i) else:
+                break
+            unsafe: read(entry).release()
+            i += 1
         this.names.release()
         this.locations.release()

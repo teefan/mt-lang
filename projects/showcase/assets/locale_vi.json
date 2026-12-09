@@ -2,5 +2,14 @@
   "hud.score": "điểm",
   "hud.gems": "ngọc",
   "game.cleared": "HOÀN THÀNH",
-  "game.time_up": "HẾT GIỜ"
+  "game.time_up": "HẾT GIỜ",
+  "settings.title": "CÀI ĐẶT",
+  "settings.music": "Nhạc",
+  "settings.shake": "Rung màn hình",
+  "settings.fullscreen": "Toàn màn hình",
+  "settings.name": "Tên người chơi",
+  "settings.language": "Ngôn ngữ",
+  "settings.volume": "Âm lượng",
+  "settings.reset": "Chơi lại",
+  "settings.back": "Quay lại"
 }

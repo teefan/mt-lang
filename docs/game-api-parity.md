@@ -54,7 +54,7 @@ Counts are from `test/mt` 158 files / 0 failed and the four game projects.
 | Camera | Camera2D + limits; Cinemachine | **Strong** — no multi-viewport (`viewport` built, unadopted) | `render/camera`, `render/viewport` |
 | Tilemaps | TileMapLayer + terrains; GM room tiles | **Strong** — autotiling via 4-bit neighbour masks; no map import yet | `render/tilemap`, `render/autotile` |
 | Text layout | RichTextLabel; TMP | **Strong** — no localization; the parity wrappers are unadopted | `render/text` |
-| UI | Control nodes; uGUI; GM (none built-in) | **Partial** — no scroll/input/focus chain | `render/ui`, `render/menu`, `raygui` |
+| UI | Control nodes; uGUI; GM (none built-in) | **Strong** — clamped scrolling, a closed focus chain, and replayable text entry with UTF-8 encoding | `render/ui`, `render/menu`, `render/text_field`, `raygui` |
 | Nine-slice / tiling | NinePatchRect; 9-slice | **Partial** — module + tests, **no game caller yet** | `render/nine_slice` |
 | Particles | GPUParticles2D; GM particle editor | **Strong** — runtime only | `render/particles` |
 | Kinematic collision | `move_and_collide`, `place_meeting` | **Complete** | `collide` |
@@ -593,7 +593,79 @@ the gate's sabotage check.
 | C1 | **DONE** — 2D lighting | `std/render/light2d` (light map, additive + multiply) | `showcase` torch | proved: no light added exits 21; a light that does not light the map exits 22 |
 | C2 | **DONE** — material/shader helper | `std/render/material` (named uniforms, resolved once) | `showcase` palette swap | proved: skipping the uniform upload makes the 1800-frame tier exit 24 |
 | C3 | **DONE** — localization | `std/text/locale` (keyed table, counted fallback, locale-aware numbers) | `showcase` English + Vietnamese | proved: removing a key exits 26; a key in no locale exits 27 |
-| C4 | UI lacks scroll, text input, focus chain | `render/ui`, `render/menu` | `showcase` settings screen | remove focus wrap: the navigation assertion fails |
+| C4 | **DONE** — scroll, text input, focus chain | `ui.Scroll` (clamped; least-move reveal), `menu.Focus` (closed chain), `text_field.Field` + UTF-8 typing in `InputSnapshot` | `showcase` settings screen: 8 rows in a 4-row box | proved: wrap off exits 28; scroll frozen exits 29; field deactivated exits 30 |
+
+**Landed (Phase C4).** Three pieces, because a settings page needs all three and
+each fails differently.
+
+`ui.Scroll` is the clamp: an offset past the end leaves a blank panel and a
+negative one draws the first row under the heading, so both ends are enforced in
+one place. `ensure_visible` scrolls the **least** amount that brings a row into
+view — scrolling to centre it would move the list under the player on every
+keypress, which reads as the page jumping rather than as navigation. `visible_rows`
+includes a partial row at each edge so a scrolled list does not pop rows in and out
+at the boundary.
+
+`menu.Focus` is a chain over *widgets*, not choices, which is why it is not
+`Menu`: Tab moves along the chain while the direction keys move within a widget's
+value. The property that matters is that the chain is **closed** — pressing next on
+the last widget reaches the first, or a gamepad player can never leave the bottom
+of the page. `focus_by` uses a modulo rather than a loop so a delta larger than the
+chain wraps in constant time.
+
+Text entry was the real gap. `InputSnapshot` carried keys, buttons, axes and a
+pointer, but **no typed text**, so a text field could only have been built by
+reading `GetCharPressed` live — unreplayable and untestable, the same defect §4.1
+was written to kill. The snapshot now carries the typed bytes and a backspace edge,
+cleared by `begin_frame`; `app.push_utf8` encodes a codepoint into UTF-8, which is
+what keeps an accented character from rendering as `?` in a game with a Vietnamese
+locale. Surrogates and out-of-range codepoints are dropped rather than written.
+
+`render/text_field` is a single-line field that owns its buffer and reads only the
+snapshot. Its known limit is recorded rather than hidden: **editing is byte-based**,
+so the caret can rest inside a multi-byte character and backspace removes one byte.
+Grapheme-aware editing needs a grapheme database the tree does not have, and a
+player-name field does not justify one.
+
+One API split came out of the caller. `Catalog.text` counts, and a `draw` receives an
+**immutable** game, so a renderer cannot call it — and should not: a counter that
+moves while drawing measures frames rendered, not catalogue completeness. `peek`
+walks the same chain without counting, and `resolve` returns both the text and where
+it came from (`active`/`base`/`missing`), so the two paths cannot disagree about what
+a lookup means.
+
+The caller is a settings page of eight rows in a four-row box, with toggles, a
+language switch, and a typed player name. The headless gate drives it through the
+same snapshot a keyboard fills — eight press/release Tab pairs, so the chain wraps
+exactly once, then a frame of typing. The gate requires the chain to have wrapped
+(**28**), the list to have scrolled (**29**), and the field to have taken four typed
+bytes and hold `"Milk"` (**30**). All three sabotages are proved: turning wrap off
+exits 28, freezing `ensure_visible` exits 29, deactivating the field exits 30.
+
+Two traps worth recording. The demo's first version set Tab **true every frame**, so
+the chain saw one `just_pressed` and moved once — a held key is one move, and the
+script has to release between presses. And `match` dispatches on sum-type variants,
+not integer literals, so a row id is an if-chain.
+
+**A use-after-free found while verifying C4.** The showcase smoke segfaulted once
+(rc 139) in a run that had passed twenty times before, so it was chased rather than
+retried. Valgrind reported 3082 invalid reads: `std/render/atlas` stored entry names
+as borrowed `str`, but the names it *generates* come from `f"<prefix><i>"`, which is
+a temporary freed at the end of the statement. Every generated name dangled, and
+`index_of` read 12 bytes that `load_art` had already freed. Heap reuse made it
+timing-dependent, which is why it looked intermittent.
+
+The atlas now owns its names. `std/render/material` had the identical shape —
+`location_of` reads stored names on every `set_*` — so it was fixed the same way,
+and `std/intern`, where borrowing is the design, now states that a caller must never
+intern a temporary. The regression test writes names from temporaries, churns the
+allocator to force reuse, and requires each name to resolve to its own entry; it
+fails against the old code. One candidate test was **dropped** rather than kept: its
+churn never reused the freed block, so it passed under the bug and proved nothing.
+
+The general rule this exposes: a registry that outlives a call must own its keys.
+`Atlas`, `Material` and `text.locale`'s `Catalog` now all do; only `Interner`
+borrows, deliberately, and says so.
 
 ### Phase D — Systems
 

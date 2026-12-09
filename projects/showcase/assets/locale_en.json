@@ -2,5 +2,14 @@
   "hud.score": "score",
   "hud.gems": "gems",
   "game.cleared": "CLEARED",
-  "game.time_up": "TIME UP"
+  "game.time_up": "TIME UP",
+  "settings.title": "SETTINGS",
+  "settings.music": "Music",
+  "settings.shake": "Screen shake",
+  "settings.fullscreen": "Fullscreen",
+  "settings.name": "Player name",
+  "settings.language": "Language",
+  "settings.volume": "Volume",
+  "settings.reset": "Reset run",
+  "settings.back": "Back"
 }

@@ -4,6 +4,10 @@ import std.vec
 
 public type IdentId = ptr_uint
 
+## **Interned strings are borrowed, and must outlive the interner.**  Copying would
+## defeat the purpose — deduplication is only useful if identity is the caller's
+## existing string — so a caller must never intern a temporary such as `f"..."`.
+## A `String` it owns, or a literal, is correct; the interner cannot check.
 public struct Interner:
     table: map.Map[str, ptr_uint]
     strings: vec.Vec[str]

@@ -57,11 +57,11 @@ function test_names_keep_their_declared_order() -> void:
     let zero_ptr = mat.names.get(0) else:
         expect(false, "name 0 exists")
         return
-    expect_eq(unsafe: read(zero_ptr), "first")
+    expect(unsafe: read(zero_ptr).as_str() == "first", "the first name")
     let two_ptr = mat.names.get(2) else:
         expect(false, "name 2 exists")
         return
-    expect_eq(unsafe: read(two_ptr), "third")
+    expect(unsafe: read(two_ptr).as_str() == "third", "the third name")
     expect_eq(mat.locations.len(), mat.names.len(), "one location per name")
 
 @[test]

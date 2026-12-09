@@ -269,3 +269,88 @@ public function clicked_item(menu: ref[Menu], box: ui.Rect, input: ref[inp.Input
 ## to use for anything a gate must cover.
 public function raygui_button(box: ui.Rect, label: str) -> bool:
     return raygui.button(box, label) == 1
+
+# ── focus chain ──
+#
+# A settings page is not a list: it is a mix of toggles and text fields laid out in
+# rows, and "next widget" has to mean something across them.  The chain is the
+# order a player visits them, and the one property that matters is that it is
+# *closed*: pressing next on the last widget must reach the first, or a gamepad
+# player can never leave the bottom of the page without knowing to press up.
+#
+# Tab moves along the chain; the direction keys move within a widget's value.  That
+# split is why this is separate from `Menu`: a menu wraps a list of choices, a chain
+# wraps a list of *controls*, each of which may have its own left/right state.
+
+## The focus position within a settings page.
+##
+## `focused` is always a valid index in `[0, count)` for a non-empty chain, so a
+## caller never guards it; an empty chain reports `-1` and consumes nothing.
+public struct Focus:
+    focused: int
+    count: int
+    wrap: bool
+
+## A chain over `count` widgets, focused on the first.
+public function create_focus(count: int) -> Focus:
+    if count < 0:
+        fatal(c"create_focus: count must not be negative")
+    return Focus(focused = if count > 0: 0 else: -1, count = count, wrap = true)
+
+extending Focus:
+    public editable function focus_next() -> void:
+        ## Move to the next widget, wrapping past the end.
+        if this.count <= 0:
+            return
+        if this.focused < this.count - 1:
+            this.focused += 1
+        else if this.wrap:
+            this.focused = 0
+
+    public editable function focus_previous() -> void:
+        ## Move to the previous widget, wrapping past the start.
+        if this.count <= 0:
+            return
+        if this.focused > 0:
+            this.focused -= 1
+        else if this.wrap:
+            this.focused = this.count - 1
+
+    public editable function focus_by(delta: int) -> void:
+        ## Move `delta` widgets, in either direction, wrapping.
+        ##
+        ## A `delta` larger than the chain must wrap repeatedly rather than clamp,
+        ## which is what makes `focus_by(-1)` from index 0 land on the last widget.
+        ## Computed with a modulo rather than a loop so a huge delta is free.
+        if this.count <= 0:
+            return
+        var next = this.focused + delta
+        if this.wrap:
+            next = next % this.count
+            if next < 0:
+                next += this.count
+        else:
+            if next < 0:
+                next = 0
+            if next >= this.count:
+                next = this.count - 1
+        this.focused = next
+
+    public editable function focus(index: int) -> void:
+        ## Focus a specific widget, ignoring out-of-range indices.
+        if index >= 0 and index < this.count:
+            this.focused = index
+
+    public editable function update(input: ref[inp.InputSnapshot], forward_key: int, backward_key: int) -> void:
+        ## Advance the chain by one frame: the forward key moves on, the backward key
+        ## moves back, and either wraps.
+        ##
+        ## Edges come from the snapshot, so a recorded input drives the page exactly
+        ## as a keyboard does — the same contract as `Menu.update`.
+        if input.just_pressed(forward_key):
+            this.focus_next()
+        if input.just_pressed(backward_key):
+            this.focus_previous()
+
+    public function is_focused(index: int) -> bool:
+        return index == this.focused

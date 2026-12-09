@@ -55,6 +55,7 @@ work is archived on `archive/post-0.18`.
   | `std/render/light2d` (Phase C1) | no 2D lighting helpers | showcase torch |
   | `std/render/material` (Phase C2) | no material/shader helper | showcase palette swap |
   | `std/text/locale` (Phase C3) | no localization | showcase English + Vietnamese |
+  | `ui.Scroll` / `menu.Focus` / `text_field` (Phase C4) | no UI scroll, text entry or focus chain | showcase settings screen |
 
   **Four defects the pass found, all "`check` accepted what the C rejected or
   what was silently inert":** an imported Milk Tea function used as a value
@@ -297,11 +298,42 @@ work is archived on `archive/post-0.18`.
   translated, **27** a lookup missed every locale.  26 compares against the
   Vietnamese value, not just "not the key", so a quiet fallback to English fails.
 
-  Verification: `test/mt` **167/0**, the game smokes green.
+  Verification: `test/mt` **168/0**, the game smokes green.
 
-  **Next:** Phase C4 — UI scroll, text input and a focus chain in `render/ui` and
-  `render/menu`, with a showcase settings screen and "remove focus wrap: the
-  navigation assertion fails".
+  **Phase C4 landed — scroll, focus chain, text entry.**  `ui.Scroll` clamps both
+  ends in one place and `ensure_visible` scrolls the *least* amount that reveals a
+  row (centring would move the list under the player on every keypress).
+  `menu.Focus` is a closed chain over widgets, separate from `Menu` over choices,
+  with `focus_by` on a modulo so a large delta wraps in constant time.
+
+  Text entry was the real gap: `InputSnapshot` had no typed text, so a field could
+  only have read `GetCharPressed` live — unreplayable, the defect §4.1 exists to
+  prevent.  The snapshot now carries the bytes and a backspace edge, and
+  `app.push_utf8` encodes codepoints so an accented character is not `?`.
+  `render/text_field` is byte-based by design; grapheme-aware editing needs a
+  grapheme database the tree lacks, recorded as the known limit.
+
+  One API split from the caller: `Catalog.text` counts and `draw` gets an immutable
+  game, so renderers use `peek`; `resolve` returns the text *and* its source
+  (`active`/`base`/`missing`) so the two paths cannot disagree.
+
+  Caller: a settings page of eight rows in a four-row box with toggles, a language
+  switch and a typed name, driven headlessly through the same snapshot a keyboard
+  fills.  New codes: **28** the chain never wrapped, **29** the list never
+  scrolled, **30** the field took no input.  All three sabotages proved.
+
+  **Fixed while verifying C4**: `std/render/atlas` kept entry names as borrowed
+  `str` while generating them from `f"..."` temporaries, so every generated name
+  dangled.  Found by chasing a one-off SIGSEGV (rc 139) in the showcase smoke with
+  valgrind: 3082 invalid reads, `index_of` reading a 12-byte block freed at
+  `load_art`.  The atlas now owns its names; `std/render/material` had the same
+  shape and was fixed too; `std/intern` borrows by design and now documents that a
+  caller must not intern a temporary.  A regression test churns the allocator and
+  requires every generated name to resolve — it fails against the old code.
+  Valgrind is clean apart from two errors inside NVIDIA's EGL driver.
+
+  **Phases A, B and C are complete.**  Next: Phase D — systems (`std/ecs` query
+  ergonomics, save/load, scene transitions) per the roadmap.
   `TweenSeq` is pruned from the record (parity ADR §6, non-goals): chaining needs
   a heterogeneous tween list the language does not allow.
 
