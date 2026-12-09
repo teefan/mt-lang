@@ -48,8 +48,10 @@ import std.render.light2d as light2d
 import std.render.material as material
 import std.render.text_field as text_field
 import std.text.locale as locale
+import std.render.nine_slice as nine_slice
 import std.render.surface as surface
 import std.render.text as text
+import std.render.viewport as render_viewport
 import std.render.ui as ui
 import std.render.tilemap as tilemap
 import std.screen as screen
@@ -65,6 +67,18 @@ import std.replay as replay
 const WINDOW_WIDTH: int = 960
 const WINDOW_HEIGHT: int = 640
 const FIXED_DT: double = 1.0 / 60.0
+# The letterbox colour is deliberately distinct from every in-game background:
+# the gate samples the bar to prove `present` actually painted the window.
+const VIEWPORT_BAR_R: ubyte = 26ub
+const VIEWPORT_BAR_G: ubyte = 15ub
+const VIEWPORT_BAR_B: ubyte = 46ub
+# The headless resize: 1000x700 still fits one whole 960x640 virtual screen, so
+# an integer viewport letterboxes it at (20, 30) instead of leaving it at (0, 0).
+const DEMO_VIEWPORT_RESIZE_FROM: int = 240
+const DEMO_VIEWPORT_W: int = 1000
+const DEMO_VIEWPORT_H: int = 700
+const PANEL_TEXTURE_SIZE: int = 16
+const PANEL_MARGIN: float = 4.0
 # ── the tile grid ──
 #
 # A tilemap module is Phase 4; until then the grid lives here, because the
@@ -258,6 +272,9 @@ struct Game:
     ## The world is drawn into this target and then blitted, so a post-process
     ## material has something to run on and a gate has something to read back.
     scene: surface.Surface
+    ## The virtual-resolution owner.  Every screen draws at the virtual size and
+    ## `present` scales the result into whatever window size the OS gave us.
+    viewport: render_viewport.Viewport
     ## The palette-swap material and the shader it borrows.
     palette: material.Material
     palette_shader: rl.Shader
@@ -356,6 +373,20 @@ struct Game:
     state: GameState
     player: ent.Entity
     draw: dl.DrawList
+    ## Screen-space UI items: the nine-slice panel rides its own list so it is
+    ## never drawn through the world camera.
+    ui_draw: dl.DrawList
+    ## The generated 16x16 nine-slice frame.  Owned; released with the game.
+    panel_texture: rl.Texture
+    ## Items the settings panel decomposed into this run, and the resize count.
+    ## The gate reads both so the adoption cannot silently become inert.
+    panel_items: int
+    viewport_resizes: int
+    ## Text-wrapper evidence from the settings page.
+    help_lines: int
+    help_height: float
+    outline_calls: int
+    markup_width: float
     cam: camera.Camera2DEx
     pool: particles.Pool
     atlas: atlas_mod.Atlas
@@ -392,7 +423,8 @@ struct Game:
 ## two gems in the same tick are heard as two.
 extending Game:
     public static function create(headless: bool) -> Game:
-        var g = Game(world = world.World.create(512), positions = ct.ComponentTable[Position].create(), previous = ct.ComponentTable[PreviousPosition].create(), velocities = ct.ComponentTable[Velocity].create(), actors = ct.ComponentTable[Actor].create(), bodies = ct.ComponentTable[Body].create(), gems = ct.ComponentTable[Gem].create(), players = ct.ComponentTable[Player].create(), physics_bodies = ct.ComponentTable[PhysicsBody].create(), physics = physics.Physics.create(vec2(x = 0.0, y = GRAVITY_Y)), player_body = motion_ctrl.create(float<-TILE * 2.0 + PLAYER_SIZE, float<-TILE * 2.0 + PLAYER_SIZE, PLAYER_SIZE / 2.0, PLAYER_SIZE / 2.0), controller_config = motion_ctrl.default_config(), solids = vec.Vec[motion_ctrl.Solid].create(), minimap = surface.create(MINIMAP_W, MINIMAP_H), lighting = light2d.Lighting.create(WINDOW_WIDTH, WINDOW_HEIGHT), scene = surface.create(WINDOW_WIDTH, WINDOW_HEIGHT), palette = zero[material.Material], palette_shader = zero[rl.Shader], palette_strength = 0.0, palette_ready = false, settings_scroll = ui.create_scroll(float<-SETTINGS_ROWS * SETTINGS_ROW_H, SETTINGS_VIEW_H), settings_focus = menu.create_focus(SETTINGS_ROWS), player_name = text_field.create(ptr_uint<-settings.NAME_CAPACITY), prefs = settings.defaults(), settings_loaded = false, settings_applied_bus = 0.0, shake_events = 0, fullscreen_on = false, headless = headless, focus_wraps = 0, scroll_max_seen = 0.0, typed_bytes = 0, catalog = locale.create("en"), locales_ready = false, hud_score_text = "", settings_name_label = "", palette_dark = zero[rl.Color], palette_light = zero[rl.Color], torch_energy = 1.0, walls = zero[autotile.Terrain], wall_sheet = zero[rl.Texture], level_spawns = spawn.create(), map_imported = false, art_packed = false, map_cells = 0, wall_variants = bitset.create(), autotiled = 0, rng = random.from_seed(0xC0FFEEu), coin_pitches = zero[array[float, 8]], coin_cues = 0, tick = 0, ramp_steps = 0, platform_steps = 0, state = GameState(score = 0, remaining = ROUND_SECONDS, won = false, over = false, paused = false), player = ent.Entity(index = 0u, generation = 0u), draw = dl.DrawList.create(1024), cam = camera.Camera2DEx.create(float<-WINDOW_WIDTH, float<-WINDOW_HEIGHT), pool = particles.Pool.create(256), atlas = atlas_mod.Atlas.create(), textures = zero[array[rl.Texture, 2]], tiles = tilemap.Layer.create(MAP_W, MAP_H), score_tween = tween.Tween.create(0.0, 0.0, 0.35, tween.Easing.ease_out_cubic), shake_done = false, frame = 0, demo = headless, sounds = rl_audio.SoundBank.create(), coin_sound = 0, save = zero[SaveData], tracks = music.create(), fades = 0, pause_menu = menu.create(4), patrol = motion.create(motion.PathKind.closed), follower = motion.Follower(path = zero[ptr[motion.Path]], t = 0.0, speed = 0.0, mode = motion.FollowMode.ping_pong, direction = 1.0, done = false), sentinel = ent.Entity(index = 0u, generation = 0u), nav_grid = nav.create(MAP_W, MAP_H), nav_path = nav.create_path(), nav_index = 0, seeker = ent.Entity(index = 0u, generation = 0u))
+        var g = Game(world = world.World.create(512), positions = ct.ComponentTable[Position].create(), previous = ct.ComponentTable[PreviousPosition].create(), velocities = ct.ComponentTable[Velocity].create(), actors = ct.ComponentTable[Actor].create(), bodies = ct.ComponentTable[Body].create(), gems = ct.ComponentTable[Gem].create(), players = ct.ComponentTable[Player].create(), physics_bodies = ct.ComponentTable[PhysicsBody].create(), physics = physics.Physics.create(vec2(x = 0.0, y = GRAVITY_Y)), player_body = motion_ctrl.create(float<-TILE * 2.0 + PLAYER_SIZE, float<-TILE * 2.0 + PLAYER_SIZE, PLAYER_SIZE / 2.0, PLAYER_SIZE / 2.0), controller_config = motion_ctrl.default_config(), solids = vec.Vec[motion_ctrl.Solid].create(), minimap = surface.create(MINIMAP_W, MINIMAP_H), lighting = light2d.Lighting.create(WINDOW_WIDTH, WINDOW_HEIGHT), scene = surface.create(WINDOW_WIDTH, WINDOW_HEIGHT), palette = zero[material.Material], palette_shader = zero[rl.Shader], palette_strength = 0.0, palette_ready = false, settings_scroll = ui.create_scroll(float<-SETTINGS_ROWS * SETTINGS_ROW_H, SETTINGS_VIEW_H), settings_focus = menu.create_focus(SETTINGS_ROWS), player_name = text_field.create(ptr_uint<-settings.NAME_CAPACITY), prefs = settings.defaults(), settings_loaded = false, settings_applied_bus = 0.0, shake_events = 0, fullscreen_on = false, headless = headless, focus_wraps = 0, scroll_max_seen = 0.0, typed_bytes = 0, catalog = locale.create("en"), locales_ready = false, hud_score_text = "", settings_name_label = "", palette_dark = zero[rl.Color], palette_light = zero[rl.Color], torch_energy = 1.0, walls = zero[autotile.Terrain], wall_sheet = zero[rl.Texture], level_spawns = spawn.create(), map_imported = false, art_packed = false, map_cells = 0, wall_variants = bitset.create(), autotiled = 0, rng = random.from_seed(0xC0FFEEu), coin_pitches = zero[array[float, 8]], coin_cues = 0, tick = 0, ramp_steps = 0, platform_steps = 0, state = GameState(score = 0, remaining = ROUND_SECONDS, won = false, over = false, paused = false), player = ent.Entity(index = 0u, generation = 0u), draw = dl.DrawList.create(1024), cam = camera.Camera2DEx.create(float<-WINDOW_WIDTH, float<-WINDOW_HEIGHT), pool = particles.Pool.create(256), atlas = atlas_mod.Atlas.create(), textures = zero[array[rl.Texture, 2]], tiles = tilemap.Layer.create(MAP_W, MAP_H), score_tween = tween.Tween.create(0.0, 0.0, 0.35, tween.Easing.ease_out_cubic), shake_done = false, frame = 0, demo = headless, sounds = rl_audio.SoundBank.create(), coin_sound = 0, save = zero[SaveData], tracks = music.create(), fades = 0, pause_menu = menu.create(4), patrol = motion.create(motion.PathKind.closed), follower = motion.Follower(path = zero[ptr[motion.Path]], t = 0.0, speed = 0.0, mode = motion.FollowMode.ping_pong, direction = 1.0, done = false), sentinel = ent.Entity(index = 0u, generation = 0u), nav_grid = nav.create(MAP_W, MAP_H), nav_path = nav.create_path(), nav_index = 0, seeker = ent.Entity(index = 0u, generation = 0u), viewport = render_viewport.create(WINDOW_WIDTH, WINDOW_HEIGHT, render_viewport.ScaleMode.integer), ui_draw = dl.DrawList.create(16), panel_texture = make_panel_texture(), panel_items = 0, viewport_resizes = 0, help_lines = 0, help_height = 0.0, outline_calls = 0, markup_width = 0.0)
+        g.viewport.set_background(rl.Color(r = VIEWPORT_BAR_R, g = VIEWPORT_BAR_G, b = VIEWPORT_BAR_B, a = 255))
         g.cam.set_bounds(float<-MAP_W * float<-TILE, float<-MAP_H * float<-TILE)
         g.cam.deadzone = rl.Rectangle(x = 0.0, y = 0.0, width = 220.0, height = 160.0)
         g.cam.smoothing = 0.35
@@ -413,6 +445,10 @@ extending Game:
         this.minimap.release()
         this.lighting.release()
         this.scene.release()
+        this.viewport.release()
+        this.ui_draw.release()
+        if this.panel_texture.width > 0:
+            rl.unload_texture(this.panel_texture)
         this.palette.release()
         this.player_name.release()
         this.catalog.release()
@@ -1060,6 +1096,17 @@ function load_audio(g: ref[Game]) -> void:
     if rl.is_music_valid(title_music):
         music.play(ref_of(g.tracks), music.Track.a)
 
+## The nine-slice source: a 16x16 frame with a 2 px bevel and a flat centre.
+## Generated rather than shipped because the panel is UI chrome, not content;
+## the nine-slice module is what keeps the corners crisp at any panel size.
+function make_panel_texture() -> rl.Texture:
+    var image = rl.gen_image_color(PANEL_TEXTURE_SIZE, PANEL_TEXTURE_SIZE, rl.Color(r = 58, g = 64, b = 82, a = 255))
+    rl.image_draw_rectangle(image, 2, 2, 12, 12, rl.Color(r = 38, g = 44, b = 58, a = 255))
+    rl.image_draw_rectangle(image, 4, 4, 8, 8, rl.Color(r = 28, g = 32, b = 44, a = 255))
+    let texture = rl.load_texture_from_image(image)
+    rl.unload_image(image)
+    return texture
+
 function load_art(g: ref[Game]) -> void:
     let sheet = rl.gen_image_checked(128, 64, 8, 4, rl.Color(r = 90, g = 160, b = 220, a = 255), rl.Color(r = 60, g = 110, b = 170, a = 255))
     unsafe: read(ptr_of(g.textures[0])) = rl.load_texture_from_image(sheet)
@@ -1557,7 +1604,6 @@ function draw_play(g: ref[Game], clock: ref[app.FrameClock]) -> void:
         g.scene.begin(rl.Color(r = 16, g = 18, b = 24, a = 255))
         g.palette.begin()
     else:
-        rl.begin_drawing()
         rl.clear_background(rl.Color(r = 16, g = 18, b = 24, a = 255))
     g.cam.begin()
     while g.draw.next():
@@ -1572,10 +1618,8 @@ function draw_play(g: ref[Game], clock: ref[app.FrameClock]) -> void:
     if g.palette_ready:
         g.palette.end()
         g.scene.end()
-        rl.begin_drawing()
-        defer:
-            rl.end_drawing()
-        let full = rl.Rectangle(x = 0.0, y = 0.0, width = float<-WINDOW_WIDTH, height = float<-WINDOW_HEIGHT)
+        let screen = g.viewport.world_rect()
+        let full = rl.Rectangle(x = 0.0, y = 0.0, width = screen.width, height = screen.height)
         g.scene.blit(full, rl.Color(r = 255, g = 255, b = 255, a = 255))
     # The light map is composited over the *scene*, before the HUD, so the HUD
     # stays readable at night -- a game that dims its own score is telling the
@@ -1606,7 +1650,8 @@ function draw_lighting(g: ref[Game]) -> void:
     torch.energy = g.torch_energy
     g.lighting.add(torch)
     g.lighting.end()
-    let dst = rl.Rectangle(x = 0.0, y = 0.0, width = float<-WINDOW_WIDTH, height = float<-WINDOW_HEIGHT)
+    let screen = g.viewport.world_rect()
+    let dst = rl.Rectangle(x = 0.0, y = 0.0, width = screen.width, height = screen.height)
     g.lighting.present(dst, rl.Color(r = 255, g = 255, b = 255, a = 255))
 
 ## The minimap: the whole level in a corner, drawn into an offscreen target and
@@ -1655,9 +1700,10 @@ function draw_minimap(g: ref[Game]) -> void:
     rl.draw_circle(int<-px, int<-py, 2.0, rl.Color(r = 255, g = 240, b = 64, a = 255))
     g.minimap.end()
     # Present it in the HUD's bottom-right corner, inset from the edge.
+    let screen = g.viewport.world_rect()
     let dst = rl.Rectangle(
-        x = float<-WINDOW_WIDTH - float<-MINIMAP_W - 12.0,
-        y = float<-WINDOW_HEIGHT - float<-MINIMAP_H - 12.0,
+        x = screen.width - float<-MINIMAP_W - 12.0,
+        y = screen.height - float<-MINIMAP_H - 12.0,
         width = float<-MINIMAP_W,
         height = float<-MINIMAP_H
     )
@@ -1688,6 +1734,23 @@ function minimap_shows_player(g: ref[Game]) -> bool:
             dx += 1
         dy += 1
     return false
+
+## True when `present` painted the window's letterbox bar.  This reads the real
+## framebuffer, not the virtual target: a target-only check cannot see a missing
+## presentation, and the bar is the one pixel the game never draws itself.
+function viewport_letterbox_is_painted() -> bool:
+    let image = rl.load_image_from_screen()
+    defer:
+        rl.unload_image(image)
+    let color = rl.get_image_color(image, 2, 2)
+    return color.r == VIEWPORT_BAR_R and color.g == VIEWPORT_BAR_G and color.b == VIEWPORT_BAR_B
+
+## The production `resize` path must have run and landed on the pure fit for the
+## resized window.  A stale (0, 0) fit means the window event was ignored, even
+## though the virtual target and the present call still exist.
+function viewport_fit_is_exact(g: ref[Game]) -> bool:
+    let expected = render_viewport.compute_fit(WINDOW_WIDTH, WINDOW_HEIGHT, DEMO_VIEWPORT_W, DEMO_VIEWPORT_H, render_viewport.ScaleMode.integer)
+    return g.viewport_resizes > 0 and g.viewport.dst_x == expected.x and g.viewport.dst_y == expected.y and g.viewport.dst_w == expected.w and g.viewport.dst_h == expected.h
 
 ## How many distinct wall variants the mask selected over the run.
 ##
@@ -1840,10 +1903,12 @@ function luma(color: rl.Color) -> int:
 function draw_hud(g: ref[Game]) -> void:
     draw_minimap(g)
     # Anchored and formatted rather than hard-coded: the score used to be drawn
-    # at a literal (16, 14) and the timer as a raw float.
+    # at a literal (16, 14) and the timer as a raw float.  The anchors use the
+    # virtual rect, never the window size, so a resize cannot move the HUD.
+    let screen = g.viewport.world_rect()
     let margin_x = 16.0
     let margin_y = 14.0
-    let hud = ui.anchor(ui.Edge.top_left, float<-WINDOW_WIDTH, float<-WINDOW_HEIGHT, margin_x, margin_y, 420.0, 28.0)
+    let hud = ui.anchor(ui.Edge.top_left, screen.width, screen.height, margin_x, margin_y, 420.0, 28.0)
     let punch = g.score_tween.value()
     let size = 22 + int<-(punch * 6.0)
     # The label comes from the catalog and the number is formatted for the locale:
@@ -1865,14 +1930,14 @@ function draw_hud(g: ref[Game]) -> void:
     var clock = text.format_time(g.state.remaining)
     defer:
         clock.release()
-    let clock_box = ui.anchor(ui.Edge.top_right, float<-WINDOW_WIDTH, float<-WINDOW_HEIGHT, margin_x, margin_y, 200.0, 28.0)
+    let clock_box = ui.anchor(ui.Edge.top_right, screen.width, screen.height, margin_x, margin_y, 200.0, 28.0)
     text.draw_aligned(clock.as_str(), clock_box.x, clock_box.y, clock_box.width, 20, text.Align.end, rl.Color(r = 200, g = 206, b = 218, a = 255))
     if g.state.over:
         let message = if g.state.won: g.catalog.text("game.cleared") else: g.catalog.text("game.time_up")
         # A dimmed full-screen layer plus a centred block, instead of a literal
         # (400, 290) that only lined up at one window size.
-        ui.draw_dim(float<-WINDOW_WIDTH, float<-WINDOW_HEIGHT, 0.45)
-        let panel = ui.centered(float<-WINDOW_WIDTH, float<-WINDOW_HEIGHT, 360.0, 120.0)
+        ui.draw_dim(screen.width, screen.height, 0.45)
+        let panel = ui.centered(screen.width, screen.height, 360.0, 120.0)
         ui.draw_panel(panel, rl.Color(r = 24, g = 28, b = 38, a = 235), rl.Color(r = 90, g = 100, b = 120, a = 255))
         text.draw_aligned(message, panel.x, panel.y + 30.0, panel.width, 40, text.Align.center, rl.Color(r = 240, g = 220, b = 120, a = 255))
 
@@ -2033,8 +2098,9 @@ extending PauseScreen:
         unsafe:
             let g = read(this.game)
             draw_play(this.game, this.clock)
-            ui.draw_dim(float<-WINDOW_WIDTH, float<-WINDOW_HEIGHT, 0.55)
-            let panel = ui.centered(float<-WINDOW_WIDTH, float<-WINDOW_HEIGHT, 360.0, 220.0)
+            let screen = g.viewport.world_rect()
+            ui.draw_dim(screen.width, screen.height, 0.55)
+            let panel = ui.centered(screen.width, screen.height, 360.0, 220.0)
             ui.draw_panel(panel, rl.Color(r = 22, g = 26, b = 36, a = 240), rl.Color(r = 90, g = 104, b = 130, a = 255))
             text.draw_aligned("PAUSED", panel.x, panel.y + 12.0, panel.width, 26, text.Align.center, rl.Color(r = 230, g = 235, b = 245, a = 255))
             let rows = ui.inset(panel, 24.0)
@@ -2081,27 +2147,62 @@ extending SettingsScreen:
             return settings_step(this.game, this.input, float<-dt)
 
     public function draw() -> void:
-        rl.begin_drawing()
-        defer:
-            rl.end_drawing()
         rl.clear_background(rl.Color(r = 14, g = 16, b = 22, a = 255))
         unsafe:
             let g = read(this.game)
-            let panel = ui.centered(float<-WINDOW_WIDTH, float<-WINDOW_HEIGHT, 460.0, 300.0)
-            ui.draw_panel(panel, rl.Color(r = 22, g = 26, b = 36, a = 245), rl.Color(r = 90, g = 104, b = 130, a = 255))
+            let screen = g.viewport.world_rect()
+            let panel = ui.centered(screen.width, screen.height, 460.0, 300.0)
+            # The panel is the `render/nine_slice` caller: a generated 16x16
+            # frame stretched to 460x300 without smearing its corners.
+            draw_settings_panel(this.game, panel)
             let heading = g.catalog.peek("settings.title")
-            text.draw_aligned(heading, panel.x, panel.y + 12.0, panel.width, 24, text.Align.center, rl.Color(r = 230, g = 235, b = 245, a = 255))
+            draw_settings_heading(this.game, panel, heading)
             let view = rl.Rectangle(x = panel.x + 20.0, y = panel.y + 48.0, width = panel.width - 40.0, height = SETTINGS_VIEW_H)
             draw_settings_rows(this.game, view)
             # A scrollbar, so an eight-row list in a four-row box is visibly scrollable
             # rather than looking like the whole page.
             draw_scrollbar(view, g.settings_scroll)
+            draw_settings_footer(this.game, panel)
 
     public function request_target() -> int:
         return SLOT_SETTINGS
 
     public function name() -> str:
         return "settings"
+
+## Draw the settings panel from the generated nine-slice frame.  The push
+## returns nine for a 460x300 panel; the gate reads `panel_items`, so replacing
+## the panel with a flat rect (or collapsing its margins) is observable.
+function draw_settings_panel(g: ref[Game], panel: rl.Rectangle) -> void:
+    let src = rl.Rectangle(x = 0.0, y = 0.0, width = float<-PANEL_TEXTURE_SIZE, height = float<-PANEL_TEXTURE_SIZE)
+    var frame = nine_slice.create(g.panel_texture, src, PANEL_MARGIN, PANEL_MARGIN, PANEL_MARGIN, PANEL_MARGIN)
+    g.ui_draw.clear()
+    g.panel_items = frame.push(ref_of(g.ui_draw), g.ui_draw.key(0, 0.0), panel, rl.Color(r = 255, g = 255, b = 255, a = 255))
+    g.ui_draw.sort()
+    while g.ui_draw.next():
+        dl.submit(g.ui_draw.current())
+
+## The page title uses the outlined text wrapper; the outline keeps the heading
+## readable over the panel's bevel, and `outline_calls` makes the adoption
+## observable from the gate.
+function draw_settings_heading(g: ref[Game], panel: rl.Rectangle, heading: str) -> void:
+    let width = text.measure(heading, 24)
+    let x = int<-(panel.x + (panel.width - width) / 2.0)
+    text.draw_outlined(heading, x, int<-(panel.y + 12.0), 24, rl.Color(r = 230, g = 235, b = 245, a = 255), rl.Color(r = 10, g = 12, b = 18, a = 255))
+    g.outline_calls += 1
+
+## The footer adopts the one-off wrappers: `wrap`/`measure_block` for the
+## evidence, `draw_wrapped` for the paragraph, and `draw_markup` for the key
+## hint.  All three were built but had no caller before this page.
+function draw_settings_footer(g: ref[Game], panel: rl.Rectangle) -> void:
+    let help = "Adjust settings with the arrow keys, press Enter to change a value, and press Escape to return to the game."
+    let help_width = panel.width - 40.0
+    var lines = text.wrap(help, 14, help_width)
+    g.help_lines = int<-lines.len()
+    text.release_lines(ref_of(lines))
+    g.help_height = text.measure_block(help, 14, help_width)
+    text.draw_wrapped(help, panel.x + 20.0, panel.y + 48.0 + SETTINGS_VIEW_H + 8.0, help_width, 14, text.Align.center, text.Align.start, rl.Color(r = 170, g = 180, b = 200, a = 255))
+    g.markup_width = text.draw_markup("#ffd866Enter#e6eaf2 change   #ffd866Esc#e6eaf2 back", int<-(panel.x + 20.0), int<-(panel.y + 252.0), 14, rl.Color(r = 170, g = 180, b = 200, a = 255))
 
 ## Draw the visible rows, offset by the scroll.
 ##
@@ -2383,9 +2484,6 @@ extending TitleScreen:
         return screen.ScreenRequest.stay
 
     public function draw() -> void:
-        rl.begin_drawing()
-        defer:
-            rl.end_drawing()
         rl.clear_background(rl.Color(r = 16, g = 18, b = 24, a = 255))
         rl.draw_text("MILK TEA SHOWCASE", 300, 250, 32, rl.Color(r = 225, g = 230, b = 240, a = 255))
         rl.draw_text("collect the gems", 400, 300, 20, rl.Color(r = 150, g = 160, b = 180, a = 255))
@@ -2508,6 +2606,11 @@ function main() -> int:
             if headless > 0:
                 drive_settings_demo(ref_of(snapshot), frames, headless == 1800)
                 drive_replay_demo(ref_of(snapshot), frames, recording)
+                # Resize once so the viewport's production `is_window_resized`
+                # path runs.  Integer scaling letterboxes 960x640 inside
+                # 1000x700 at (20, 30) instead of the initial (0, 0).
+                if frames == DEMO_VIEWPORT_RESIZE_FROM:
+                    rl.set_window_size(DEMO_VIEWPORT_W, DEMO_VIEWPORT_H)
 
         # raylib advances a stream only when asked, and the fade needs its own
         # clock -- both run off the real frame delta, not the fixed step.
@@ -2578,7 +2681,16 @@ function main() -> int:
             stack.target = SLOT_PAUSE
             stack.transition = screen.Transition.none()
             let _ = stack.apply_request()
-        # Draw the top screen, then the transition wash over it.
+        # A window resize must reach the only owner of the transform.  Doing this
+        # before drawing means the same frame's presentation already uses the new
+        # fit; the counter is the gate's evidence that the path ran.
+        if rl.is_window_resized():
+            g.viewport.resize(rl.get_screen_width(), rl.get_screen_height())
+            g.viewport_resizes += 1
+        # Draw the top screen and the transition wash into the virtual target,
+        # then let `present` scale the whole frame into the window.  No screen
+        # begins or ends drawing: the viewport owns that boundary now.
+        g.viewport.begin()
         let slot = stack.top()
         if slot == SLOT_TITLE:
             title.draw()
@@ -2590,6 +2702,11 @@ function main() -> int:
             paused.draw()
         else:
             over.draw()
+        stack.draw_transition(g.viewport.virtual_w, g.viewport.virtual_h)
+        g.viewport.end()
+        g.viewport.present()
+        # The debug overlay is a dev tool, not game UI: it stays in window space
+        # so it remains readable at any virtual scale.
         rl.begin_drawing()
         defer:
             rl.end_drawing()
@@ -2598,7 +2715,6 @@ function main() -> int:
         var debug_lines = array[str, 3](f"score #{g.state.score}", f"gems #{g.gems.count()}/#{spawn.count_kind(ref_of(g.level_spawns), KIND_GEM)}", f"particles #{g.pool.live_count()}")
         debug.debug_set_lines(ref_of(g.debug), debug_lines.as_span())
         debug.debug_draw(ref_of(g.debug), 16)
-        stack.draw_transition(WINDOW_WIDTH, WINDOW_HEIGHT)
         # Record/compare after draw: the settings page sets field state while
         # drawing, and a digest taken before it would miss that frame's change.
         if recording or playback:
@@ -2770,6 +2886,22 @@ function main() -> int:
                     # call itself is a review matter, not a gate's.
                     if not g.settings_name_label.equal("Tên người chơi"):
                         return 31
+                    # Phase E adoption: the virtual frame is presented through
+                    # the viewport (39/40), the settings panel decomposes into
+                    # nine pieces (41), and the wrapped/outlined/markup text
+                    # wrappers ran (42/43).  Each check targets a different
+                    # failure: a stale fit, a missing present, a flat panel, or
+                    # a text path that silently fell back.
+                    if not viewport_fit_is_exact(ref_of(g)):
+                        return 39
+                    if not viewport_letterbox_is_painted():
+                        return 40
+                    if g.panel_items != 9 or g.panel_texture.width <= 0:
+                        return 41
+                    if g.help_lines < 2 or g.help_height <= 0.0:
+                        return 42
+                    if g.outline_calls == 0 or g.markup_width <= 0.0:
+                        return 43
                 # The 3600-frame tier proves the save layer end to end: write,
                 # read back, write again, and compare the bytes.  A version or
                 # checksum mismatch is a typed error, so a fail here is never a

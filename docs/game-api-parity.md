@@ -51,11 +51,11 @@ Counts are from `test/mt` 171 files / 0 failed and the four game projects.
 | Entities / components | nodes + scripts; DOTS; GM instances | **Complete** | `entity`, `component_table`, `ecs` (Queries 1–3), `archetype`, `sparse_set`, `world` |
 | Depth ordering | `z_index`, sorting layers, GM depth | **Complete** | `render/draw_list` (packed key) |
 | Sprite atlas + animation | AnimatedSprite2D; GM sprite editor | **Strong** — no state machine/blend/events | `render/atlas`, `render/sprite` |
-| Camera | Camera2D + limits; Cinemachine | **Strong** — no multi-viewport (`viewport` built, unadopted) | `render/camera`, `render/viewport` |
+| Camera | Camera2D + limits; Cinemachine | **Strong** — `viewport` owns virtual→window scaling in the showcase; no multi-viewport, no second-game caller | `render/camera`, `render/viewport` |
 | Tilemaps | TileMapLayer + terrains; GM room tiles | **Strong** — autotiling via 4-bit neighbour masks and a Tiled JSON importer; no TMX/XML | `render/tilemap`, `render/autotile`, `world/map_import` |
-| Text layout | RichTextLabel; TMP | **Strong** — localization via `text/locale`; the parity wrappers are unadopted | `render/text`, `text/locale` |
+| Text layout | RichTextLabel; TMP | **Strong** — localization plus wrapped/outlined/markup text in the showcase settings page; no second-game caller | `render/text`, `text/locale` |
 | UI | Control nodes; uGUI; GM (none built-in) | **Strong** — clamped scrolling, a closed focus chain, and replayable text entry with UTF-8 encoding | `render/ui`, `render/menu`, `render/text_field`, `raygui` |
-| Nine-slice / tiling | NinePatchRect; 9-slice | **Partial** — module + tests, **no game caller yet** | `render/nine_slice` |
+| Nine-slice / tiling | NinePatchRect; 9-slice | **Strong** — the showcase settings panel calls it; the tiled-fill half has no caller; no second game | `render/nine_slice` |
 | Particles | GPUParticles2D; GM particle editor | **Strong** — runtime only | `render/particles` |
 | Kinematic collision | `move_and_collide`, `place_meeting` | **Complete** | `collide` |
 | Character controller | `CharacterBody2D`, slopes, `IsOnFloor`; GM `place_meeting` | **Strong** — slopes, one-way platforms, coyote time, jump buffering; no ladder/moving-platform carry | `motion/controller` |
@@ -73,7 +73,7 @@ Counts are from `test/mt` 171 files / 0 failed and the four game projects.
 | Randomness / noise | `RandomNumberGenerator`, FastNoiseLite | **Complete** | `random`, `noise` |
 | Replay / determinism | partial everywhere | **Strong** — records input plus per-frame state digests, plays it back, and proves a dropped frame diverges; no cross-build guarantee | `replay`, `app`, `input` |
 | Networking | `MultiplayerPeer`; NetCode | **Missing** for gameplay (transports exist) | `net`, `enet`, `http`, `tls` |
-| Render targets / post-FX | SubViewport; RenderTexture; GM surfaces | **Strong** — offscreen target, presentation, projection and a named-uniform material pass; no built-in blur/normal-map passes | `render/surface`, `render/viewport`, `render/material` |
+| Render targets / post-FX | SubViewport; RenderTexture; GM surfaces | **Strong** — offscreen target, viewport presentation, projection and a named-uniform material pass; no built-in blur/normal-map passes | `render/surface`, `render/viewport`, `render/material` |
 | 2D lighting / shaders | CanvasItem lights; URP 2D | **Strong** for lights — point lights, additive map, multiply composite; no shadows, no normal maps | `render/light2d` |
 | Localization | `TranslationServer`; TMP fallbacks | **Strong** — keyed tables with a counted fallback chain and locale number grouping; no markup-aware translation or plural rules | `text/locale` |
 | Prefabs / entity spawn data | `PackedScene`; prefabs | **Strong** — a level's entities are POD records that save and load; no scene graph | `world/spawn`, `world/level` |
@@ -81,17 +81,17 @@ Counts are from `test/mt` 171 files / 0 failed and the four game projects.
 | Editor | the actual product | **Non-goal** | ADR-001 |
 | Mobile / console export | — | **Non-goal** (not requested; separate product) | ADR-001 |
 
-**Three modules from the parity pass are built and unit-tested but not yet
-adopted**: `render/viewport`, `render/nine_slice`, and the new `render/text`
-wrappers.  They are scored *Partial* on purpose — ADR-002 applies to the author of
-this record too, and marking them Complete because the module exists is the exact
-failure the rule exists to prevent.  Adoption is the Phase E proof; until then
-they are a liability, not an asset.
+**The three adoption-debt modules are now adopted by the showcase** (Phase E):
+`render/viewport` presents every frame, `render/nine_slice` draws the settings
+panel, and the `render/text` wrappers draw its heading, help and key hint.  They
+remain **Strong**, not Complete, because the band requires a second game and no
+second game uses them yet.  The Phase E gate proves each path and was
+sabotage-checked.
 
 **Reading of the table:** the runtime surface is broad and mostly *strong*.  The
-physics, content, presentation and systems gaps closed in Phases A–D; what
-remains is the adoption debt the Partial rows name.  That is what Phase E
-attacks.
+physics, content, presentation and systems gaps closed in Phases A–D, and the
+adoption debt Phase E named is closed.  What remains is the AI-helper cluster
+(zero game callers) and the second-game condition on the Strong rows.
 
 ---
 
@@ -489,6 +489,11 @@ Gameplay is always in virtual coordinates; input maps through `mouse_virtual`;
 **Consequences.** New HUD/UI code anchors against the virtual rect, never a
 literal. A game that reads `get_screen_width()` for layout is a bug.
 
+**Landed (Phase E).** Every showcase screen draws into the viewport, the HUD,
+minimap, lighting and scene blits use `world_rect()`, and the only window-size
+reads are the viewport's own resize and the debug overlay (a dev tool, not game
+UI). The 1800 tier resizes the window and checks the fit and the painted bar.
+
 ### ADR-006 — Input and UI are snapshot-driven; OS-level widgets are an escape hatch
 
 **Context.** `InputSnapshot` had no edge state, so every menu and the debug
@@ -767,9 +772,25 @@ endpoints, and the corridor close.
 
 ### Phase E — Proof
 
-A fifth game, or a `showcase` extension, that calls **every** Phase A–D module.
-The acceptance test for the whole program: if a phase is not used by a shipped
-game, that phase is not done (ADR-002).
+**Landed.** The showcase is the acceptance caller. Every screen draws into a
+960x640 `render/viewport` target with integer scaling; `present` blits it to
+the window, `resize` follows `is_window_resized`, and the HUD/UI anchors use
+`world_rect()`, never the window size. The settings page draws a
+`render/nine_slice` panel from a generated 16x16 frame and uses
+`text.wrap`/`measure_block`/`draw_wrapped`/`draw_outlined`/`draw_markup` for
+its heading, help and key hint.
+
+The 1800-frame tier resizes the window to 1000x700 and requires the fit to be
+the pure `compute_fit` result (**39**), the letterbox bar to be painted in the
+real framebuffer (**40**), the panel to decompose into nine pieces (**41**), the
+help block to wrap to at least two lines (**42**), and the outlined/markup text
+to run (**43**). Each code was proved by breaking the specific path.
+
+The adoption found a real `std/render/text` defect: `append_word` pushed the
+current line into the vector and then released the same buffer, leaving the
+pushed line dangling; a multi-line wrap double-freed under valgrind. The
+ownership transfer is fixed, and the settings footer draws for 140 frames
+without a fault.
 
 ---
 

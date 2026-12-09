@@ -763,19 +763,20 @@ The decision record for the 2D API is
 only, no editor, no platform export).  This section records what the first
 execution pass closed and, more usefully, what it broke open.
 
-**Scope closed in this pass.**  Every item below is built and gated; three are
-not yet adopted by a game, and the table says so (`—`):
+**Scope closed in this pass.**  Every item below is built and gated; the three
+adoption-debt modules now have showcase callers through Phase E, and the table
+records them:
 
 | Wave | Module | Closes | Caller |
 | --- | --- | --- | --- |
 | 0 | `std/app` contract, `std/input` edges | `app.run` had no callers; no `just_pressed` | bounce |
 | 1 | `std/collide` | four hand-rolled collision tests | bounce, arena, collect |
-| 2 | `std/render/viewport` | every game baked `WINDOW_WIDTH` into bounds | — |
-| 3 | `DrawItem` pair / `nine_slice` | items were forced square; panels could not scale | submit: showcase, collect; `nine_slice`: — |
+| 2 | `std/render/viewport` | every game baked `WINDOW_WIDTH` into bounds | showcase (every screen; Phase E) |
+| 3 | `DrawItem` pair / `nine_slice` | items were forced square; panels could not scale | submit: showcase, collect; `nine_slice`: showcase settings panel (Phase E) |
 | 4 | `std/render/menu` | no pause menu anywhere; raygui had no caller | showcase |
 | 5 | `std/motion/path` | no patrols/platforms; `path_start` analogue | showcase |
 | 6 | `std/world/level` slots + migration | a version header with no upgrade path | showcase |
-| 7 | `std/render/text` | no outline, no markup, no measured block | — |
+| 7 | `std/render/text` | no outline, no markup, no measured block | showcase settings heading/help/hint (Phase E) |
 | 8 | `std/timer` | hand-rolled countdowns losing their remainder | arena |
 
 **Four defects the work found, all one class: `check` accepted what the C
@@ -819,10 +820,12 @@ things it makes explicit that the earlier §§6e–6f left implicit:
   shipped unused; the parity record makes "caller + sabotage gate + unit test" the
   acceptance rule (ADR-002).
 - **The remaining gaps cluster.**  The first pass closed physics integration
-  (A1), content data (B1–B4), presentation (C1–C4) and systems (D1–D3); what
-  remains is the three modules still waiting for a game caller (`viewport`,
-  `nine_slice`, the `text` wrappers).  Rendering breadth is not the problem;
-  the tick/snapshot contracts are settled and adoption is.
+  (A1), content data (B1–B4), presentation (C1–C4), systems (D1–D3), and Phase E
+  adopted the three modules that were still waiting for a game caller
+  (`viewport`, `nine_slice`, the `text` wrappers), each with a sabotage-checked
+  gate (39–43).  What remains is the AI-helper cluster (zero game callers) and
+  the second-game condition on the Strong rows; rendering breadth is not the
+  problem, and the tick/snapshot contracts are settled.
 
 ## 7. Measured constraints (probes)
 

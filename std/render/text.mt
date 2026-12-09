@@ -163,8 +163,11 @@ function append_word(lines: ref[vec.Vec[string.String]], current: ref[string.Str
         current.append(word)
         candidate.release()
         return
+    # `Vec.push` moves a shallow copy of the `String`; releasing `current` here
+    # would free the buffer the pushed line still points at.  Overwriting the
+    # local transfers the old buffer to the vector and gives the local the next
+    # line's storage.
     lines.push(current)
-    current.release()
     unsafe: read(ptr_of(current)) = string.String.from_str(word)
     candidate.release()
 

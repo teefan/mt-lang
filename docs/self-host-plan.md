@@ -27,15 +27,17 @@ gate that fails when sabotaged, and a unit test on the arithmetic).
 
 Nine waves landed, each with a caller and a sabotage-checked gate:
 `std/app`'s `run` contract (bounce), `std/collide` (bounce/arena/collect),
-`std/render/viewport`, `std/render/nine_slice` + `DrawItem` half-extents
-(showcase), `std/render/menu` (showcase; first raygui caller), `std/motion/path`
-(showcase patrol), `std/world/level` slots and migration (showcase save tier),
-`std/render/text` wrappers, and `std/timer` adoption (arena).  **Phase A1 adds a
-tenth: `std/physics2d`** — the Box2D step+sync integration, with `showcase`
-stepping a crate pile and a revolute-hinged plank.  Two modules — `viewport` and
-the text wrappers — are built and unit-tested but not yet adopted by a game; that
-adoption is scheduled, and the parity scorecard marks them accordingly rather
-than claiming them done.
+`std/render/viewport` (showcase every frame), `std/render/nine_slice` + `DrawItem`
+half-extents (showcase settings panel), `std/render/menu` (showcase; first raygui
+caller), `std/motion/path` (showcase patrol), `std/world/level` slots and
+migration (showcase save tier), `std/render/text` wrappers (showcase settings
+heading/help/hint), and `std/timer` adoption (arena).  **Phase A1 adds a tenth:
+`std/physics2d`** — the Box2D step+sync integration, with `showcase` stepping a
+crate pile and a revolute-hinged plank.  The three adoption-debt modules —
+`viewport`, `nine_slice` and the `text` wrappers — were adopted by the showcase's
+Phase E work; each path has a sabotage-checked gate (39–43), and the parity
+scorecard records them as Strong rather than Complete because no second game uses
+them yet.
 
 **Compiler defects fixed** (all one class — `check` accepted what the C rejected,
 or accepted a value that was silently inert):
@@ -75,8 +77,9 @@ type and generic argument.  Full detail and verification are in the Handoff.
 **Verification.**  `test/mt` **171 / 0**, `projects/mtc` **23 / 0**, conformance
 **81 / 0**, bootstrap fixed point holds (`stage2.c == stage3.c`), all four
 oracles 0 differ, examples **318 / 318**, refactor guard ok, the game/asset
-smokes green (showcase 120/1800/3600, bounce, arena, collect, box2d, async,
-audio, assets), LSP conformance **38 / 38**, and valgrind within the 16 KiB
+smokes green (showcase 120/1800/3600 + the replay pair + Phase E codes 39–43,
+bounce, arena, collect, box2d, async, audio, assets), LSP conformance **38 / 38**,
+and valgrind within the 16 KiB
 budget with a flat soak slope.
 
 **Fixed while verifying C4.**  `std/render/atlas` stored entry names as borrowed
@@ -91,8 +94,8 @@ test writes names from temporaries, churns the allocator, and requires every nam
 still resolve — it fails against the old code.  Valgrind is now clean apart from two
 errors inside NVIDIA's EGL driver.
 
-**Next.**  Phase E of the parity roadmap: the adoption proof.  **Phases A–D are
-complete** — physics and feedback, content data, presentation, and systems
+**Phase E landed — the adoption proof.**  **Phases A–E are complete** — physics
+and feedback, content data, presentation, systems, and the adoption proof
 (`std/physics2d`, `std/motion/controller`, `std/render/surface`, audio pitch/pan,
 `std/render/autotile`, `std/world/spawn`, `std/world/map_import`, atlas packing,
 `std/render/light2d`, `std/render/material`, `std/text/locale`, `ui.Scroll`,
@@ -104,9 +107,15 @@ data, its level is loaded from a Tiled JSON map, a torch lights it, a palette
 material grades it, its HUD text comes from a two-locale catalog, its settings
 page scrolls, chains focus, takes typed input and keeps what it changed across a
 restart, its seeker paths around the wall block, and its smoke records and
-replays a 1200-frame input stream.  What remains is the adoption debt the
-scorecard marks Partial: `render/viewport`, `render/nine_slice` and the
-`render/text` wrappers.
+replays a 1200-frame input stream.  Phase E adds the missing three: every screen
+draws into a 960x640 `render/viewport`; the settings panel is a
+`render/nine_slice`; and its heading, help and key hint use the `render/text`
+wrappers.  The 1800 tier resizes the window and gates the fit (39), the painted
+letterbox (40), nine panel pieces (41), the wrapped help (42), and the
+outlined/markup text (43); all five were sabotage-proven.  The adoption also
+found and fixed a line-ownership double free in `std/render/text`.  The remaining
+scorecard gaps are the AI-helper cluster (zero game callers) and the second-game
+condition on the Strong rows.
 
 ## Handoff (current, 0.28.0)
 
@@ -253,13 +262,30 @@ compares equal.  Case: `conformance/types/struct_builtin_aggregate_equality`; it
 fails on the pre-fix compiler (invalid `mt_quat`/`mt_mat3` operands) and passes
 now.  Conformance **81 / 0**.
 
+**Phase E landed — adoption proof.**  The showcase now draws every screen into a
+960x640 `render/viewport` (integer scaling, `present`, `resize` on
+`is_window_resized`); the HUD, minimap and lighting anchors use `world_rect()`.
+The settings page draws a `render/nine_slice` panel from a generated 16x16 frame
+and uses `text.wrap`/`measure_block`/`draw_wrapped`/`draw_outlined`/`draw_markup`
+for its heading, help and key hint.  The 1800 tier resizes the window to 1000x700
+and gates the fit (**39**), the painted letterbox in the real framebuffer
+(**40**), nine panel pieces (**41**), the wrapped help (**42**), and the
+outlined/markup text (**43**); each was sabotage-proven.  The adoption exposed a
+`std/render/text` ownership bug: `append_word` freed the line it had just pushed,
+so a multi-line wrap double-freed on release.  Fixed; the settings footer now
+draws for 140 frames without a fault.  `test/mt` **171 / 0**, `projects/mtc`
+**23 / 0**, conformance **81 / 0**, examples **318 / 318**, showcase
+120/1800/3600 + the replay pair + Phase E 39–43 green, guard and ratchet ok.
+
 The active line is the 2D game API parity program
-(`docs/game-api-parity.md`): **Phases A–D are complete** (`std/replay`,
-`std/world/settings`, `std/motion/nav`), and what remains is the Phase E adoption
-proof for `render/viewport`, `render/nine_slice` and the `render/text` wrappers.
-Verified surface: `test/mt` **171 / 0**, `projects/mtc` **23 / 0**, conformance
-**81 / 0**, bootstrap fixed point holds, refactor guard ok, examples
-**318 / 318**, the four oracles 0 differ, and the game/LSP gates green
+(`docs/game-api-parity.md`): **Phases A–E are complete** (`std/replay`,
+`std/world/settings`, `std/motion/nav`, and the Phase E adoption of
+`render/viewport`, `render/nine_slice` and the `render/text` wrappers).  The
+remaining scorecard gaps are the AI-helper cluster (zero game callers) and the
+second-game condition on the Strong rows.  Verified surface: `test/mt`
+**171 / 0**, `projects/mtc` **23 / 0**, conformance **81 / 0**, bootstrap fixed
+point holds, refactor guard ok, examples **318 / 318**, the four oracles 0
+differ, and the game/LSP gates green
 (`tools/gates.sh --areas oracles,std,examples,lsp --tier 2 --run` confirms the
 tree).  No release is cut from this line yet; 0.27.0 remains the newest tag.
 

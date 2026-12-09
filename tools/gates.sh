@@ -560,14 +560,14 @@ gates_showcase_smoke() {
     out="$(cd "$ROOT/projects/showcase" && MT_SMOKE_FRAMES=1800 timeout 120 xvfb-run -a "$bin" 2>&1)"
     run_rc=$?
     if [ "$run_rc" -ne 0 ]; then
-        echo "showcase smoke: FAIL simulation (rc=$run_rc) -- no gem collected, camera did not follow, the draw list lost its order, a physics body never fell (7), the jointed plank never swung (8), the ramp was never used (9), the plank was never stood on (10), the minimap was never presented (11), it presented without the player's dot (12), the coin cues never varied in pitch (13), no wall was drawn through a terrain mask (14), every wall used one variant (15), the level data held no gems (16), the spawn pass did not create one entity per record (17), the level did not come from the map file (18), the map did not translate every cell (19), the wall art did not come from the cooked pack (20), the light map had no light (21), it had no gradient (22), the palette material did not resolve (23), it did not grade the frame (24), the locale tables did not load (25), the HUD label was not translated (26), a localized lookup missed every locale (27), the focus chain never wrapped (28), the settings list never scrolled (29), the text field took no typed input (30), the settings name row drew its catalogue key instead of its translation (31), no nav path was found (36), the nav path was not the expected detour (37), or the seeker did not finish the route (38)"
+        echo "showcase smoke: FAIL simulation (rc=$run_rc) -- no gem collected, camera did not follow, the draw list lost its order, a physics body never fell (7), the jointed plank never swung (8), the ramp was never used (9), the plank was never stood on (10), the minimap was never presented (11), it presented without the player's dot (12), the coin cues never varied in pitch (13), no wall was drawn through a terrain mask (14), every wall used one variant (15), the level data held no gems (16), the spawn pass did not create one entity per record (17), the level did not come from the map file (18), the map did not translate every cell (19), the wall art did not come from the cooked pack (20), the light map had no light (21), it had no gradient (22), the palette material did not resolve (23), it did not grade the frame (24), the locale tables did not load (25), the HUD label was not translated (26), a localized lookup missed every locale (27), the focus chain never wrapped (28), the settings list never scrolled (29), the text field took no typed input (30), the settings name row drew its catalogue key instead of its translation (31), the viewport fit was not applied on resize (39), the letterbox was not painted (40), the settings panel did not decompose into nine pieces (41), the help paragraph did not wrap (42), or the outlined/markup text did not run (43)"
         printf '%s\n' "$out" | tail -8
         return 1
     fi
     out="$(cd "$ROOT/projects/showcase" && MT_SMOKE_FRAMES=3600 timeout 180 xvfb-run -a "$bin" 2>&1)"
     run_rc=$?
     if [ "$run_rc" -ne 0 ]; then
-        echo "showcase smoke: FAIL long run (rc=$run_rc) -- settings were not restored (32), the restored volume was not applied (33), the restored shake setting was ignored (34), or the save round-trip was not byte-identical (2)"
+        echo "showcase smoke: FAIL long run (rc=$run_rc) -- settings were not restored (32), the restored volume was not applied (33), the restored shake setting was ignored (34), the save round-trip was not byte-identical (2), nav pathing failed (36-38), or an 1800-tier Phase E check failed (39-43)"
         printf '%s\n' "$out" | tail -8
         return 1
     fi
@@ -624,7 +624,7 @@ File.binwrite(path, d)
     fi
     rm -f "$replay_file"
     rm -f "$settings_file" "$settings_file.tmp"
-    echo "showcase smoke: ok (120 + 1800 + 3600 + replay 1200 record/play/sabotage, screens + camera + particles + atlas + input + save + settings persist/apply + input replay + nav pathing + physics+bodies+joint + controller + minimap + voice pitch + autotile + spawn data + map import + atlas pack + lighting + material + locale + settings UI)"
+    echo "showcase smoke: ok (120 + 1800 + 3600 + replay 1200 record/play/sabotage, screens + camera + particles + atlas + input + save + settings persist/apply + input replay + nav pathing + viewport + nine-slice + text wrappers + physics+bodies+joint + controller + minimap + voice pitch + autotile + spawn data + map import + atlas pack + lighting + material + locale + settings UI)"
 }
 
 # Packed fonts and shaders need a real GPU context.  Build the smoke, run it

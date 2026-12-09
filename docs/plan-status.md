@@ -30,19 +30,19 @@ work is archived on `archive/post-0.18`.
   caller, a gate that fails when sabotaged, and a unit test on the arithmetic.
 
   First execution pass landed nine waves, and Phase A1 adds a tenth.  Every
-  module below is built and gated; two are unit-tested but not yet adopted by a
-  game, and the table says so rather than implying a caller:
+  module below is built and gated; the three adoption-debt modules now have
+  showcase callers and Phase E gates:
 
   | Module | Closes | Caller |
   | --- | --- | --- |
   | `std/app` contract + `std/input` edges | `app.run` had no callers; no `just_pressed` | bounce |
   | `std/collide` | four hand-rolled collision tests | bounce, arena, collect |
-  | `std/render/viewport` | `WINDOW_WIDTH` baked into bounds/HUD/camera | — (adoption pending) |
-  | `DrawItem` half-extents + `std/render/nine_slice` | panels could not scale without smearing; items were forced square | submit: showcase/collect; `nine_slice`: — |
+  | `std/render/viewport` | `WINDOW_WIDTH` baked into bounds/HUD/camera | showcase every screen; resize + letterbox gates 39/40 |
+  | `DrawItem` half-extents + `std/render/nine_slice` | panels could not scale without smearing; items were forced square | submit: showcase/collect; `nine_slice`: showcase settings panel (41); tiled fill still uncalled |
   | `std/render/menu` | no pause menu; raygui had no caller | showcase |
   | `std/motion/path` | no patrols or moving platforms | showcase |
   | `std/world/level` slots + migration | a version header with no upgrade path | showcase |
-  | `std/render/text` (wrap/measure/outline/markup) | no measured block, no inline colour | — (adoption pending) |
+  | `std/render/text` (wrap/measure/outline/markup) | no measured block, no inline colour | showcase settings heading/help/hint (42/43) |
   | `std/timer` | hand-rolled countdowns dropped their remainder | arena |
   | `std/physics2d` (Phase A1) | the Box2D engine was bound but no game stepped it | showcase (crates + jointed plank) |
   | `std/motion/controller` (Phase A2) | no slopes, one-way platforms or coyote time | showcase player (now a platformer) |
@@ -444,8 +444,20 @@ work is archived on `archive/post-0.18`.
   compiler (invalid `mt_quat`/`mt_mat3` operands) and passes now; conformance
   **81/0**.
 
-  **Phases A–D are complete.**  Next: Phase E — the adoption proof for
-  `viewport`, `nine_slice` and the `text` wrappers.
+  **Phase E landed — adoption proof.**  The showcase draws every screen into a
+  960x640 `render/viewport` (integer scaling, `present`, `resize` on
+  `is_window_resized`); the HUD, minimap and lighting anchors use `world_rect()`.
+  The settings page draws a `render/nine_slice` panel from a generated 16x16
+  frame and uses `text.wrap`/`measure_block`/`draw_wrapped`/`draw_outlined`/
+  `draw_markup` for its heading, help and key hint.  The 1800 tier resizes the
+  window to 1000x700 and gates the fit (39), the painted letterbox (40), nine
+  panel pieces (41), the wrapped help (42), and the outlined/markup text (43);
+  each was sabotage-proven.  The adoption found and fixed a `std/render/text`
+  ownership bug: `append_word` freed the line it had just pushed, so a
+  multi-line wrap double-freed on release.
+
+  **Phases A–E are complete.**  Remaining scorecard gaps: the AI-helper cluster
+  (zero game callers) and the second-game condition on the Strong rows.
   `TweenSeq` is pruned from the record (parity ADR §6, non-goals): chaining needs
   a heterogeneous tween list the language does not allow.
 
