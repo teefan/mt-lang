@@ -134,41 +134,6 @@ public function format_time(seconds: float) -> string.String:
         return string.String.from_str(f"#{hours}:#{pad2(minutes)}:#{pad2(secs)}")
     return string.String.from_str(f"#{minutes}:#{pad2(secs)}")
 
-## A count with thousands separators, for a score.  `12345` reads as `12,345`.
-##
-## Returns an owned `String`: the digits are built back-to-front, so the result
-## must outlive this call.  A caller that only needs it for one `draw_text` uses
-## `format_count_str`, which releases it.
-public function format_count(value: int) -> string.String:
-    var negative = value < 0
-    var magnitude = value
-    if negative:
-        magnitude = -value
-    var digits = string.String.create()
-    defer:
-        digits.release()
-    var remaining = magnitude
-    var group = 0
-    if remaining == 0:
-        digits.push_byte('0')
-    while remaining > 0:
-        if group > 0 and group % 3 == 0:
-            digits.push_byte(',')
-        digits.push_byte(ubyte<-(48 + remaining % 10))
-        remaining = remaining / 10
-        group += 1
-    var result = string.String.create()
-    if negative:
-        result.push_byte('-')
-    # `String` exposes no random access, so read the reversed digits through the
-    # `str` view it hands back.
-    let reversed = digits.as_str()
-    var i = reversed.len
-    while i > 0:
-        i -= 1
-        result.push_byte(reversed.byte_at(i))
-    return result
-
 public function release_lines(lines: ref[vec.Vec[string.String]]) -> void:
     var i: ptr_uint = 0
     while i < lines.len():

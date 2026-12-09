@@ -83,30 +83,6 @@ function expect_time(seconds: float, want: str) -> void:
     expect(formatted.as_str().equal(want), want)
 
 @[test]
-function test_count_format_matches_a_hand_shifted_transcript() -> void:
-    # Compared as strings rather than typed out: these are the documented values.
-    var zero = text.format_count(0)
-    defer:
-        zero.release()
-    expect(zero.as_str().equal("0"), "zero")
-    var small = text.format_count(42)
-    defer:
-        small.release()
-    expect(small.as_str().equal("42"), "no separator below 1000")
-    var thousand = text.format_count(1000)
-    defer:
-        thousand.release()
-    expect(thousand.as_str().equal("1,000"), "one thousand")
-    var big = text.format_count(1234567)
-    defer:
-        big.release()
-    expect(big.as_str().equal("1,234,567"), "millions")
-    var negative = text.format_count(-4500)
-    defer:
-        negative.release()
-    expect(negative.as_str().equal("-4,500"), "negative keeps its sign")
-
-@[test]
 function test_wrap_breaks_on_width() -> void:
     # `measure_text` needs a GL context, which a unit test has no guarantee of
     # (it returns 0 before `init_window`).  So the box is derived from the

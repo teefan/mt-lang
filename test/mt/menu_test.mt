@@ -241,3 +241,32 @@ function test_toggle_flips_only_on_a_click() -> void:
     idle_snap.begin_frame()
     idle_snap.set_pointer(box.x + 10.0, box.y + 10.0)
     expect(menu.toggle_value(box, true, ref_of(idle_snap)), "no click keeps the value")
+
+# ── the shared index step ──
+@[test]
+function test_step_index_wraps_both_ways() -> void:
+    ## `Menu` and `Focus` both move a selection through this, so the ends are worth
+    ## pinning once rather than through each wrapper.
+    expect_eq(menu.step_index(0, 3, 1, true), 1, "forward")
+    expect_eq(menu.step_index(2, 3, 1, true), 0, "forward off the end")
+    expect_eq(menu.step_index(0, 3, -1, true), 2, "back off the start")
+    expect_eq(menu.step_index(1, 3, 0, true), 1, "no move")
+
+@[test]
+function test_step_index_clamps_without_wrap() -> void:
+    expect_eq(menu.step_index(2, 3, 1, false), 2, "stops at the end")
+    expect_eq(menu.step_index(0, 3, -1, false), 0, "stops at the start")
+    expect_eq(menu.step_index(1, 3, 5, false), 2, "a big step clamps")
+    expect_eq(menu.step_index(1, 3, -5, false), 0)
+
+@[test]
+function test_step_index_wraps_a_delta_larger_than_the_list() -> void:
+    ## The modulo, not a loop: a delta of 7 over 3 items must land where 7 steps land.
+    expect_eq(menu.step_index(2, 3, 7, true), 0, "7 forward from index 2")
+    expect_eq(menu.step_index(2, 3, -7, true), 1, "7 back from index 2")
+    expect_eq(menu.step_index(0, 3, 6, true), 0, "a whole number of laps is a no-op")
+
+@[test]
+function test_step_index_reports_an_empty_list() -> void:
+    expect_eq(menu.step_index(0, 0, 1, true), -1, "nothing to select")
+    expect_eq(menu.step_index(-1, 0, -1, false), -1)

@@ -19,7 +19,8 @@
 ## This is a helper over raw raylib, not a shader graph: there is no editor, no
 ## pass graph and no automatic batching (ADR-001).
 ##
-##   var mat = material.create(shader, uniforms = ["tint", "strength"])
+##   let uniforms = array[str, 2]("tint", "strength")
+##   var mat = material.create(shader, uniforms.as_span())
 ##   if mat.missing() > 0: log("material lost a uniform")
 ##   mat.set_vec4("tint", 0.9, 0.2, 0.3, 1.0)
 ##   mat.set_float("strength", 0.5)
@@ -43,7 +44,7 @@ public struct Material:
     ## Locations parallel to `names`; -1 means the shader does not have it.
     locations: vec.Vec[int]
 
-## Compile a material from a shader and a list of uniform names.
+## Wrap a compiled shader, resolving the locations of `uniforms` once.
 ##
 ## Locations are resolved here and never again: a per-frame `get_shader_location`
 ## is a driver call per uniform per draw, and the name cannot change at runtime.
@@ -63,9 +64,6 @@ public function create(shader: rl.Shader, uniforms: span[str]) -> Material:
     return material
 
 extending Material:
-    public function is_valid() -> bool:
-        return rl.is_shader_valid(this.shader)
-
     public function missing() -> int:
         ## How many of the declared uniforms the shader does not have.
         ##

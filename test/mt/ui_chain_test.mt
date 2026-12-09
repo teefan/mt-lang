@@ -58,7 +58,7 @@ function test_visible_rows_covers_partial_rows() -> void:
     expect_eq(first, 0, "starts at the top")
     expect_eq(last, 6, "five full rows plus the partial one")
     var moved = ui.create_scroll(1000.0, 200.0)
-    moved.scroll_to(100.0)
+    moved.scroll_by(100.0)
     let (f2, l2) = ui.visible_rows(moved, 40.0)
     expect_eq(f2, 2, "offset 100 skips two 40px rows")
     expect_eq(l2, 8, "and reaches index 7 plus the partial")
@@ -134,7 +134,7 @@ function test_focus_update_reads_snapshot_edges() -> void:
 # ── text entry ──
 @[test]
 function test_a_field_appends_typed_bytes() -> void:
-    var field = text_field.create("name", 16)
+    var field = text_field.create(16)
     defer: field.release()
     field.active = true
     var input = inp.InputSnapshot.create()
@@ -149,7 +149,7 @@ function test_a_field_appends_typed_bytes() -> void:
 function test_a_field_respects_its_capacity() -> void:
     ## The buffer is fixed-capacity by contract, so the limit is enforced on insert
     ## rather than left to the caller.
-    var field = text_field.create("name", 3)
+    var field = text_field.create(3)
     defer: field.release()
     field.active = true
     var input = inp.InputSnapshot.create()
@@ -164,7 +164,7 @@ function test_a_field_respects_its_capacity() -> void:
 
 @[test]
 function test_backspace_removes_one_byte_and_stops_when_empty() -> void:
-    var field = text_field.create("name", 16)
+    var field = text_field.create(16)
     defer: field.release()
     field.active = true
     field.set_value("abc")
@@ -189,7 +189,7 @@ function test_backspace_removes_one_byte_and_stops_when_empty() -> void:
 function test_an_inactive_field_consumes_nothing() -> void:
     ## Only the focused field in a chain takes input; typing must not reach the
     ## other fields on the page.
-    var field = text_field.create("name", 16)
+    var field = text_field.create(16)
     defer: field.release()
     var input = inp.InputSnapshot.create()
     input.begin_frame()
@@ -199,7 +199,7 @@ function test_an_inactive_field_consumes_nothing() -> void:
 
 @[test]
 function test_set_value_truncates_to_capacity() -> void:
-    var field = text_field.create("name", 4)
+    var field = text_field.create(4)
     defer: field.release()
     field.set_value("abcdefgh")
     expect(field.value() == "abcd", "truncated to the field's capacity")

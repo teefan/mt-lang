@@ -5,8 +5,8 @@
 ## draws as the *key* (or as nothing) in that language only, and nobody notices
 ## until a player does.
 ##
-## So a `Catalog` records every lookup that fell back, and `misses()` is the number
-## of keys that resolved in no locale at all.  A gate can require zero; a
+## So a `Catalog` records every lookup that fell back, and `misses` is the number of
+## keys that resolved in no locale at all.  A gate can require zero; a
 ## development build can draw them in red.  That report is the module's reason to
 ## exist — a plain map lookup has the same behaviour and no way to notice.
 ##
@@ -19,10 +19,11 @@
 ## showing ten placeholder keys.  The base locale is the fallback for everything.
 ##
 ##   var catalog = locale.create("en")
-##   catalog.add_locale("vi", json_text)
-##   catalog.set_locale("vi")
+##   let _ = catalog.add_locale("en", english_json)
+##   let _ = catalog.add_locale("vi", vietnamese_json)
+##   let _ = catalog.set_locale("vi")
 ##   let title = catalog.text("menu.title")     # falls back to "en" if untranslated
-##   if catalog.misses() > 0: warn(...)
+##   if catalog.misses > 0: warn("catalogue incomplete")
 import std.json as json
 import std.str
 import std.string as string
@@ -251,8 +252,12 @@ extending Catalog:
                 return false
 
     public editable function reset_counts() -> void:
-        ## Zero the fallback and miss counters.  A caller resets per frame or per
-        ## screen so the count describes what was drawn, not the whole run.
+        ## Zero the fallback and miss counters.
+        ##
+        ## Optional: the counts accumulate by default, which is what a startup check
+        ## or a gate wants — "did anything ever miss".  A caller that wants the count
+        ## to describe one screen resets at its start.  The showcase does not reset,
+        ## so its `misses` is the whole run.
         this.fallbacks = 0
         this.misses = 0
 

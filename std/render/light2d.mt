@@ -1,8 +1,7 @@
 ## 2D lighting: a light map accumulated in a surface, composited over the scene.
 ##
 ## The gap this fills is the one every 2D game hits at dusk: a torch, a lamp, a
-## glowing enemy, and the vignette that makes the edge of the screen read as night
-## rather than as nothing.  `std/` had the pieces — a render target
+## glowing enemy.  `std/` had the pieces — a render target
 ## (`render/surface`), a radial gradient (`gen_image_gradient_radial`) and
 ## additive blending — and no composition of them.
 ##
@@ -21,7 +20,11 @@
 ## **Shadow casting is not here either.**  Occluding a light needs the light map's
 ## geometry and the level's occluders to agree, which is a second system (and is
 ## what Godot's `Light2D` + `Occluder2D` pair does).  This module gives a credible
-## torch and a vignette; it does not pretend to give a dungeon.
+## torch; it does not pretend to give a dungeon.
+##
+## **No vignette either.**  Darkening the screen edges is a separate overlay a caller
+## draws itself, or the effect of a low `ambient`; folding it in would make the light
+## map's own falloff impossible to reason about.
 ##
 ##   var lights = light2d.create(320, 180)
 ##   defer: lights.release()
@@ -29,7 +32,8 @@
 ##   lights.begin(rl.Color(r = 18, g = 20, b = 30, a = 255))   # the ambient floor
 ##   lights.add(torch)                                          # in light-map space
 ##   lights.end()
-##   lights.present(0, 0, rl.Color(r = 255, g = 255, b = 255, a = 255))
+##   let full = rl.Rectangle(x = 0.0, y = 0.0, width = 320.0, height = 180.0)
+##   lights.present(full, rl.Color(r = 255, g = 255, b = 255, a = 255))
 import std.raylib as rl
 import std.render.surface as surface
 

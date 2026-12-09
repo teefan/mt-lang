@@ -12,9 +12,11 @@
 ## have; a single-line field for a player name does not justify one.  Recorded
 ## here as the known limit rather than left to be discovered.
 ##
-##   var field = text_field.create("player", 16)
-##   var editing = field.update(input, KEY_ENTER)
-##   field.draw(box, 18, editing)
+##   var field = text_field.create(16)
+##   field.active = true          # a focus chain sets this
+##   field.update(input)          # one frame of typing
+##   field.draw(box, "Player name", 18)   # the caret appears only while active
+##   let name = field.value()
 ##
 ## The caret is always at the end: this is a value field, not an editor, and
 ## mid-string insertion without selection is a feature nobody uses in a menu.
@@ -24,21 +26,25 @@ import std.render.text as text
 import std.render.ui as ui
 import std.string as string
 
-## A text field: its buffer, the label drawn beside it, and whether it is focused.
+## A text field: its buffer, its byte limit, and whether it is focused.
+##
+## **The label is not owned.**  A field is a buffer and a caret; the text beside it
+## belongs to the caller, because the caller is the one that knows the locale.  The
+## first version stored `label` and drew it verbatim, so the showcase's settings page
+## rendered the raw key `settings.name` in both languages — the exact silent failure
+## `std/text/locale` exists to expose.  `draw` takes the label for that reason.
 ##
 ## `buffer` is owned.  `capacity` is the byte limit, enforced on insert so the
 ## buffer cannot grow past what the caller budgeted for.
 public struct Field:
-    label: string.String
     buffer: string.String
     capacity: ptr_uint
     ## Whether this field currently receives typed input.  A chain sets it.
     active: bool
 
-## A field labelled `label` with an empty buffer and a `capacity`-byte limit.
-public function create(label: str, capacity: ptr_uint) -> Field:
+## A field with an empty buffer and a `capacity`-byte limit.
+public function create(capacity: ptr_uint) -> Field:
     return Field(
-        label = string.String.from_str(label),
         buffer = string.String.create(),
         capacity = capacity,
         active = false
@@ -46,7 +52,6 @@ public function create(label: str, capacity: ptr_uint) -> Field:
 
 extending Field:
     public editable function release() -> void:
-        this.label.release()
         this.buffer.release()
 
     public function value() -> str:
@@ -83,23 +88,27 @@ extending Field:
         if input.backspace_pressed and this.buffer.len() > 0:
             this.buffer.truncate(this.buffer.len() - 1)
 
-    public function draw(box: ui.Rect, font_size: int) -> void:
-        ## Draw the label on the left and the value on the right, with the caret
-        ## shown as a trailing bar when active.
+    public function draw(box: ui.Rect, label: str, font_size: int) -> void:
+        ## Draw `label` on the left and the value on the right, with the caret shown
+        ## as a trailing bar when active.
+        ##
+        ## `label` is a parameter rather than field state: it is localized text, and a
+        ## field that stored it would have to be rebuilt whenever the locale changed.
         ##
         ## The caret is a static block rather than a blink: a blink needs a clock,
         ## and a field that is focused is already told apart by its border.
         let border = if this.active: rl.Color(r = 160, g = 210, b = 255, a = 255) else: rl.Color(r = 90, g = 100, b = 120, a = 255)
         let fill = if this.active: rl.Color(r = 30, g = 40, b = 58, a = 255) else: rl.Color(r = 24, g = 28, b = 38, a = 255)
         ui.draw_panel(box, fill, border)
-        text.draw_aligned(this.label.as_str(), box.x + 10.0, box.y + (box.height - float<-font_size) / 2.0, box.width * 0.4, font_size, text.Align.start, rl.Color(r = 190, g = 198, b = 212, a = 255))
-        var value_text = this.buffer.as_str()
-        let caret = if this.active: "_" else: ""
-        if caret.len > 0:
-            var with_caret = string.String.from_str(value_text)
-            defer:
-                with_caret.release()
-            with_caret.append(caret)
-            text.draw_aligned(with_caret.as_str(), box.x + box.width * 0.4, box.y + (box.height - float<-font_size) / 2.0, box.width * 0.6 - 10.0, font_size, text.Align.start, rl.Color(r = 235, g = 238, b = 245, a = 255))
-        else:
-            text.draw_aligned(value_text, box.x + box.width * 0.4, box.y + (box.height - float<-font_size) / 2.0, box.width * 0.6 - 10.0, font_size, text.Align.start, rl.Color(r = 235, g = 238, b = 245, a = 255))
+        let row_y = box.y + (box.height - float<-font_size) / 2.0
+        text.draw_aligned(label, box.x + 10.0, row_y, box.width * 0.4, font_size, text.Align.start, rl.Color(r = 190, g = 198, b = 212, a = 255))
+        let value_x = box.x + box.width * 0.4
+        let value_width = box.width * 0.6 - 10.0
+        let value_text = this.buffer.as_str()
+        text.draw_aligned(value_text, value_x, row_y, value_width, font_size, text.Align.start, rl.Color(r = 235, g = 238, b = 245, a = 255))
+        if this.active:
+            # The caret is drawn beside the value rather than appended to a copy of
+            # it: `draw` runs every frame, and a copy would be an allocation per
+            # frame for one underscore.
+            let caret_x = value_x + text.measure(value_text, font_size)
+            text.draw_aligned("_", caret_x, row_y, 20.0, font_size, text.Align.start, rl.Color(r = 235, g = 238, b = 245, a = 255))

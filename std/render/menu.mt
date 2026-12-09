@@ -83,18 +83,12 @@ extending Menu:
     public editable function move_up() -> void:
         if this.count <= 0:
             return
-        if this.selected > 0:
-            this.selected -= 1
-        else if this.wrap:
-            this.selected = this.count - 1
+        this.selected = step_index(this.selected, this.count, -1, this.wrap)
 
     public editable function move_down() -> void:
         if this.count <= 0:
             return
-        if this.selected < this.count - 1:
-            this.selected += 1
-        else if this.wrap:
-            this.selected = 0
+        this.selected = step_index(this.selected, this.count, 1, this.wrap)
 
     public editable function update(input: ref[inp.InputSnapshot], up_key: int, down_key: int, accept_key: int, dt: float) -> Option[int]:
         ## Advance the menu by one frame.
@@ -169,6 +163,29 @@ extending Menu:
     public editable function select(index: int) -> void:
         if index >= 0 and index < this.count:
             this.selected = index
+
+## Move a selection by `delta` within `[0, count)`, wrapping or clamping.
+##
+## The one implementation of "which index is next", shared by `Menu` and `Focus`:
+## they differ in what a selection *means* (a choice, a control), not in how it
+## moves, and a second copy of this arithmetic is a second place for an off-by-one.
+##
+## Wrapping is a modulo rather than a loop, so a `delta` larger than the list is
+## free; clamping follows the language's usual "stay at the end" rule.
+public function step_index(current: int, count: int, delta: int, wrap: bool) -> int:
+    if count <= 0:
+        return -1
+    var next = current + delta
+    if wrap:
+        next = next % count
+        if next < 0:
+            next += count
+        return next
+    if next < 0:
+        return 0
+    if next >= count:
+        return count - 1
+    return next
 
 ## Draw an immediate-mode button.  Hover and press both come from the snapshot,
 ## so the button is replayable and works headless.
@@ -302,19 +319,13 @@ extending Focus:
         ## Move to the next widget, wrapping past the end.
         if this.count <= 0:
             return
-        if this.focused < this.count - 1:
-            this.focused += 1
-        else if this.wrap:
-            this.focused = 0
+        this.focused = step_index(this.focused, this.count, 1, this.wrap)
 
     public editable function focus_previous() -> void:
         ## Move to the previous widget, wrapping past the start.
         if this.count <= 0:
             return
-        if this.focused > 0:
-            this.focused -= 1
-        else if this.wrap:
-            this.focused = this.count - 1
+        this.focused = step_index(this.focused, this.count, -1, this.wrap)
 
     public editable function focus_by(delta: int) -> void:
         ## Move `delta` widgets, in either direction, wrapping.
@@ -324,22 +335,7 @@ extending Focus:
         ## Computed with a modulo rather than a loop so a huge delta is free.
         if this.count <= 0:
             return
-        var next = this.focused + delta
-        if this.wrap:
-            next = next % this.count
-            if next < 0:
-                next += this.count
-        else:
-            if next < 0:
-                next = 0
-            if next >= this.count:
-                next = this.count - 1
-        this.focused = next
-
-    public editable function focus(index: int) -> void:
-        ## Focus a specific widget, ignoring out-of-range indices.
-        if index >= 0 and index < this.count:
-            this.focused = index
+        this.focused = step_index(this.focused, this.count, delta, this.wrap)
 
     public editable function update(input: ref[inp.InputSnapshot], forward_key: int, backward_key: int) -> void:
         ## Advance the chain by one frame: the forward key moves on, the backward key

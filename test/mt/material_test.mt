@@ -68,4 +68,4 @@ function test_names_keep_their_declared_order() -> void:
 function test_a_null_shader_is_not_valid() -> void:
     var mat = material.create(no_shader(), array[str, 1]("tint").as_span())
     defer: mat.release()
-    expect(not mat.is_valid(), "a zero shader is not valid")
+    expect(not rl.is_shader_valid(mat.shader), "a zero shader is not valid")

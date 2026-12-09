@@ -593,7 +593,7 @@ the gate's sabotage check.
 | C1 | **DONE** — 2D lighting | `std/render/light2d` (light map, additive + multiply) | `showcase` torch | proved: no light added exits 21; a light that does not light the map exits 22 |
 | C2 | **DONE** — material/shader helper | `std/render/material` (named uniforms, resolved once) | `showcase` palette swap | proved: skipping the uniform upload makes the 1800-frame tier exit 24 |
 | C3 | **DONE** — localization | `std/text/locale` (keyed table, counted fallback, locale-aware numbers) | `showcase` English + Vietnamese | proved: removing a key exits 26; a key in no locale exits 27 |
-| C4 | **DONE** — scroll, text input, focus chain | `ui.Scroll` (clamped; least-move reveal), `menu.Focus` (closed chain), `text_field.Field` + UTF-8 typing in `InputSnapshot` | `showcase` settings screen: 8 rows in a 4-row box | proved: wrap off exits 28; scroll frozen exits 29; field deactivated exits 30 |
+| C4 | **DONE** — scroll, text input, focus chain | `ui.Scroll` (clamped; least-move reveal), `menu.Focus` (closed chain), `text_field.Field` + UTF-8 typing in `InputSnapshot` | `showcase` settings screen: 8 rows in a 4-row box | proved: wrap off exits 28; scroll frozen exits 29; field deactivated exits 30; a raw catalogue key as a label exits 31 |
 
 **Landed (Phase C4).** Three pieces, because a settings page needs all three and
 each fails differently.
@@ -646,6 +646,41 @@ Two traps worth recording. The demo's first version set Tab **true every frame**
 the chain saw one `just_pressed` and moved once — a held key is one move, and the
 script has to release between presses. And `match` dispatches on sum-type variants,
 not integer literals, so a row id is an if-chain.
+
+**Review of Phase C (before Phase D).**  Four defects, all in code this phase
+added, none caught by a gate.
+
+1. **The settings name row drew its catalogue key.** `text_field.Field` owned a
+   `label` and drew it verbatim, so the page rendered `settings.name` in both
+   languages — the exact failure `std/text/locale` exists to expose, hiding inside
+   the caller that was supposed to prove it. No gate could see it: check 26 looked
+   at the HUD label, and nothing looked at the settings page. The field no longer
+   owns a label; `draw` takes it, because the caller is the one that knows the
+   locale. A new check (**31**) compares the drawn label against the *Vietnamese*
+   string, so a raw key and a quiet English fallback both fail.
+2. **`text.format_count` was orphaned.** C3 replaced its last caller with
+   `locale.format_number`, leaving two implementations of digit grouping in the
+   tree and one of them dead. Deleted, with its five tests; `format_number` is the
+   implementation. Its doc had also referenced a `format_count_str` that never
+   existed.
+3. **Dead exports.** `ui.Scroll.reset`, `ui.Scroll.scroll_to`, `menu.Focus.focus`
+   and `material.Material.is_valid` were added with no caller outside a test — I
+   wrote them from habit rather than need. Removed. `clamp_offset`'s doc justified
+   itself with a hypothetical caller that did not exist, and `scroll_to`'s tests now
+   use `scroll_by`.
+4. **`Menu` and `Focus` reimplemented the same index arithmetic** — five copies of
+   "move within `[0, count)`, wrapping or clamping". They differ in what a selection
+   *means*, not in how it moves. `step_index` is now the single implementation, with
+   its own tests for the wrap/clamp/empty cases.
+
+Also corrected: four doc examples that could not compile (`light2d`'s `present`
+signature, `text_field`'s `update`/`draw` arity, `material`'s array literal, and
+`locale`'s `misses()` called as a method), and a **vignette the lighting module
+claimed to provide and did not** — neither the module nor the showcase draws one.
+
+The general lesson, and the one worth carrying into Phase D: a gate proves the
+mechanism it names, and nothing else. Three of these four defects lived in exactly
+the paths the gates were pointed *away* from.
 
 **A use-after-free found while verifying C4.** The showcase smoke segfaulted once
 (rc 139) in a run that had passed twenty times before, so it was chased rather than

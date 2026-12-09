@@ -332,6 +332,22 @@ work is archived on `archive/post-0.18`.
   requires every generated name to resolve — it fails against the old code.
   Valgrind is clean apart from two errors inside NVIDIA's EGL driver.
 
+  **Phase C review (before D) found four defects the gates missed.**  The settings
+  name row drew its catalogue key — `text_field.Field` owned a `label` and drew it
+  verbatim, so the page showed `settings.name` in both languages, the very failure
+  the locale module exists to expose.  The field no longer owns a label; `draw`
+  takes it, and check **31** compares the drawn label against the Vietnamese string.
+  `text.format_count` was orphaned by C3 (deleted, with its tests — `format_number`
+  is the implementation).  Four dead exports removed (`Scroll.reset`,
+  `Scroll.scroll_to`, `Focus.focus`, `Material.is_valid`), all written from habit
+  with no caller.  `Menu` and `Focus` reimplemented the same index arithmetic five
+  times; `step_index` is now the one implementation.  Four non-compiling doc
+  examples and a vignette the lighting module claimed but never drew were also
+  corrected.
+
+  Lesson for Phase D: a gate proves the mechanism it names and nothing else — three
+  of the four defects sat in paths the gates were pointed away from.
+
   **Phases A, B and C are complete.**  Next: Phase D — systems (`std/ecs` query
   ergonomics, save/load, scene transitions) per the roadmap.
   `TweenSeq` is pruned from the record (parity ADR §6, non-goals): chaining needs

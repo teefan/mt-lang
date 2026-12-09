@@ -157,9 +157,6 @@ extending Scroll:
         ## Move the offset by `delta` pixels and clamp it into `[0, max_offset]`.
         this.offset = clamp_offset(this.offset + delta, this.max_offset())
 
-    public editable function scroll_to(offset: float) -> void:
-        this.offset = clamp_offset(offset, this.max_offset())
-
     public editable function ensure_visible(row_top: float, row_height: float) -> void:
         ## Scroll the least amount that brings `[row_top, row_top + row_height)`
         ## into view.
@@ -176,11 +173,8 @@ extending Scroll:
         if row_bottom > view_bottom:
             this.offset = clamp_offset(row_bottom - this.viewport_height, this.max_offset())
 
-    public editable function reset() -> void:
-        this.offset = 0.0
-
-## Clamp a scroll offset into `[0, max]`.  Public so a caller with its own scroll
-## needs no second copy of the two comparisons.
+## Clamp a scroll offset into `[0, max]`.  Every method above goes through this, so
+## the two comparisons exist once.
 public function clamp_offset(offset: float, max_offset: float) -> float:
     var value = offset
     if value < 0.0:
@@ -195,6 +189,10 @@ public function clamp_offset(offset: float, max_offset: float) -> float:
 ## Returned as a pair because a caller iterating a row range needs both, and a
 ## second call would be a second chance to get the rounding wrong.  A partial row at
 ## either edge is included, which is what makes a scrolled list look continuous.
+##
+## `last` is an upper bound, not a guarantee: it can exceed the row count when the
+## content is shorter than the viewport allows for, so a caller must clamp it against
+## its own item count before indexing.
 public function visible_rows(scroll: Scroll, row_height: float) -> (int, int):
     if row_height <= 0.0:
         return (0, 0)
