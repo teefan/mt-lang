@@ -353,6 +353,40 @@ path (exit **20**); dropping the `atlas_*` keys makes it exit 20, and cutting th
 grid to 2x2 — losing 12 of the 16 variants — makes the autotile check exit **14**,
 because the masks that selected those names now resolve to nothing.
 
+### Phase B review (post-B4)
+
+The same pass as the Phase A review, over all four B waves. It found one real
+problem and three smaller ones, all of the same kind: **code written for a need
+that a later wave solved differently, and never removed.**
+
+1. **`append_autotiled` had no caller.** `showcase` carried an inline copy of the
+   loop — the exact drift the module exists to prevent, and invisible because the
+   refactor guard only scans `projects/mtc/src`, so `std/` has no unused-export
+   check at all. Fixed by giving the module a `append_autotiled_masked` variant
+   that reports which masks it used (which is what the game needed and the plain
+   form could not provide), and calling it once for the whole view. The game's
+   draw loop is now the module's loop.
+2. **`spawn.encode`/`parse` were speculative.** Written in B2 for a cook step
+   that B3 solved with a Tiled JSON importer instead; the level file is committed
+   by hand. Deleted — the POD list already round-trips through `world/level`,
+   which is the path that is actually used.
+3. **`next_free_alias` went dead** when the A4 fix routed callers through
+   `next_free_alias_slot`. Deleted.
+4. **`atlas_inset` was parsed and never exercised.** Rather than delete a knob the
+   manifest advertises, it now has a test: a 2 px inset on a 32 px cell yields a
+   28 px frame 2 px in.
+
+Also settled while reviewing: `all_kinds_below` was test-only, so it is now called
+by `load_map` — an object whose kind the game does not know is data the spawn pass
+would silently skip, the same rule already applied to unknown gids. And the
+`TILE_FLOOR` mapping entry is kept with a comment: the current level paints no
+floor, but an unmapped gid would make a legitimate edit fail the build.
+
+**The lesson worth keeping:** the guard's blind spot is structural, not
+accidental. Every dead export in this review is in `std/`, and none of them would
+have been caught by any existing gate — they were only found by grepping for
+callers.
+
 ### ADR-005 — Virtual resolution owns the coordinate transform
 
 **Context.** All four games bake `WINDOW_WIDTH` into clamps, HUD coordinates,

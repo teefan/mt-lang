@@ -346,6 +346,11 @@ extending Game:
             # An unknown gid means the map and the tile ids disagree; running on
             # the partial grid would hide a data error behind a plausible level.
             return false
+        # The same rule for objects: a record whose kind the game does not know is
+        # data the spawn pass would silently skip.  This is the check
+        # `all_kinds_below` exists for.
+        if not spawn.all_kinds_below(ref_of(imported.spawns), KIND_COUNT):
+            return false
         this.tiles.fill(TILE_EMPTY)
         let _ = imported.blit_into(ref_of(this.tiles))
         this.level_spawns = imported.spawns
@@ -568,6 +573,10 @@ extending Game:
 ## than assumed).  Every id the layout uses is listed; an unlisted one is counted
 ## as unknown and makes `load_map` refuse the map rather than run a partial level.
 function wall_mappings() -> array[map_import.TileMapping, 5]:
+    ## `TILE_FLOOR` is mapped even though the current level paints no cell with it:
+    ## a decorated floor is a legitimate tile a designer will place, and an unmapped
+    ## gid makes `load_map` refuse the whole map.  Mapping it costs nothing and
+    ## turning a valid edit into a build failure would be the worse trade.
     return array[map_import.TileMapping, 5](
         map_import.TileMapping(gid = 0, id = TILE_EMPTY),
         map_import.TileMapping(gid = 1, id = TILE_FLOOR),
@@ -1093,40 +1102,26 @@ function draw_play(g: ref[Game], clock: ref[app.FrameClock]) -> void:
     let last_tx = int<-((view.x + view.width) / float<-TILE)
     let first_ty = int<-(view.y / float<-TILE)
     let last_ty = int<-((view.y + view.height) / float<-TILE)
+    # Walls are a terrain pass, not part of the per-tile loop: the mask needs the
+    # whole grid in view, and `append_autotiled_masked` records which variants it
+    # used so the gate can require more than one.
+    let wall_view = g.cam.visible_rect()
+    let drawn_walls = g.tiles.append_autotiled_masked(
+        ref_of(g.draw),
+        ref_of(g.atlas),
+        ref_of(g.walls),
+        float<-TILE,
+        wall_view,
+        LAYER_FLOOR,
+        ptr_of(g.wall_variants)
+    )
+    g.autotiled += drawn_walls
     var ty = first_ty
     while ty <= last_ty:
         var tx = first_tx
         while tx <= last_tx:
             let id = g.tile_at(tx, ty)
-            if id == TILE_WALL:
-                # Walls are drawn through their neighbour mask: a wall on the
-                # map's edge shows an edge, a buried one does not.  The variant is
-                # recorded so the gate can assert more than one appeared.
-                let mask = g.tiles.mask_at(tx, ty, ref_of(g.walls))
-                let name = g.walls.name_for(mask)
-                match g.atlas.rect_for(name):
-                    Option.some as rect:
-                        match g.atlas.texture_for(name):
-                            Option.some as atlas_tex:
-                                let white = rl.Color(r = 255, g = 255, b = 255, a = 255)
-                                g.draw.push_atlas(
-                                    g.draw.key(LAYER_FLOOR, float<-ty * float<-TILE),
-                                    float<-tx * float<-TILE + float<-TILE / 2.0,
-                                    float<-ty * float<-TILE + float<-TILE / 2.0,
-                                    float<-TILE / 2.0,
-                                    white,
-                                    atlas_tex.value,
-                                    rect.value,
-                                    0.0,
-                                    false
-                                )
-                                g.autotiled += 1
-                                g.wall_variants.set(ptr_uint<-int<-mask)
-                            Option.none:
-                                pass
-                    Option.none:
-                        pass
-            else if id == TILE_RAMP_UP:
+            if id == TILE_RAMP_UP:
                 # A ramp is drawn as a rotated quad so the picture matches the
                 # surface the controller walks: 45 degrees, pivoting on its
                 # centre, which is exactly the diagonal of the cell.

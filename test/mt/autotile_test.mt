@@ -5,6 +5,8 @@
 ## border behaviour, and the name fallback.  A mask that numbered its bits the
 ## other way round would still produce sixteen distinct tiles — every count-based
 ## assertion would pass — and the edges would be on the wrong sides.
+import std.raylib as rl
+import std.render.atlas as atlas_mod
 import std.render.autotile as autotile
 import std.vec as vec
 
@@ -94,3 +96,49 @@ function test_has_reports_the_bits() -> void:
     expect(autotile.has(mask, autotile.MASK_EAST), "east set")
     expect(not autotile.has(mask, autotile.MASK_SOUTH), "south clear")
     expect(not autotile.has(mask, autotile.MASK_WEST), "west clear")
+
+# ── frame-table loading ──
+@[test]
+function test_frame_table_expands_into_named_rects() -> void:
+    ## The loader half of `[build.atlas]`: a cooked table must produce exactly the
+    ## names and rectangles `split_grid` would, or the packed and hand-registered
+    ## paths diverge in what a name means.
+    var atlas = atlas_mod.Atlas.create()
+    defer: atlas.release()
+    let table = "{\"columns\":2,\"rows\":2,\"cell_w\":16,\"cell_h\":16,\"inset\":0,\"prefix\":\"w_\"}"
+    # A zero texture never resolves, but frame registration does not need it.
+    let slot = atlas.add_texture(zero[rl.Texture])
+    let count = atlas.load_frame_table(table, slot)
+    expect_eq(count, 4, "four frames")
+    let r = atlas.rect_for("w_3") else:
+        expect(false, "w_3 exists")
+        return
+    expect_eq(r.x, 16.0, "column 1")
+    expect_eq(r.y, 16.0, "row 1")
+    expect_eq(r.width, 16.0)
+    expect_eq(r.height, 16.0)
+
+@[test]
+function test_frame_table_inset_shrinks_every_frame() -> void:
+    ## The inset branch is plumbed through the manifest and the loader; without
+    ## this it is parsed and never exercised.
+    var atlas = atlas_mod.Atlas.create()
+    defer: atlas.release()
+    let table = "{\"columns\":1,\"rows\":1,\"cell_w\":32,\"cell_h\":32,\"inset\":2,\"prefix\":\"i_\"}"
+    let slot = atlas.add_texture(zero[rl.Texture])
+    let _ = atlas.load_frame_table(table, slot)
+    let r = atlas.rect_for("i_0") else:
+        expect(false, "i_0 exists")
+        return
+    expect_eq(r.x, 2.0, "inset from the left")
+    expect_eq(r.y, 2.0, "inset from the top")
+    expect_eq(r.width, 28.0, "inset removes two pixels per side")
+    expect_eq(r.height, 28.0)
+
+@[test]
+function test_frame_table_rejects_a_bad_table() -> void:
+    var atlas = atlas_mod.Atlas.create()
+    defer: atlas.release()
+    let slot = atlas.add_texture(zero[rl.Texture])
+    expect_eq(atlas.load_frame_table("not json", slot), 0, "garbage registers nothing")
+    expect_eq(atlas.load_frame_table("{\"columns\":0,\"rows\":2,\"cell_w\":8,\"cell_h\":8,\"prefix\":\"x_\"}", slot), 0, "a zero column count is rejected")

@@ -25,7 +25,6 @@
 ##
 ## `Spawn` is `@[packed]` so its size is the sum of its fields and a save written
 ## by one build reads in the next.
-import std.vec as vec
 
 ## The default capacity of a `List`.  A level with more entities than this raises
 ## it explicitly, so the limit is a decision rather than an accident.
@@ -106,71 +105,3 @@ public function all_kinds_below(list: ref[List], kind_count: int) -> bool:
             return false
         i += 1
     return true
-
-## Parse a record list from a flat byte span (kind, x, y, tag interleaved as
-## little-endian `int`, `float`, `float`, `int`).
-##
-## The cook step (Phase B3) produces this shape; having the parser here means the
-## writer and the reader agree by construction rather than by a shared document.
-## Returns the number of records read, or -1 when the span is not a whole number of
-## records or does not fit — a partial record is a corrupt file, not a short level.
-public const RECORD_BYTES: ptr_uint = 16
-
-public function parse(bytes: span[ubyte]) -> Result[List, int]:
-    if bytes.len % RECORD_BYTES != 0:
-        return Result[List, int].failure(error = -1)
-    let total = int<-(bytes.len / RECORD_BYTES)
-    if total > LIST_CAPACITY:
-        return Result[List, int].failure(error = -2)
-    var list = create()
-    var i = 0
-    while i < total:
-        let base = ptr_uint<-i * RECORD_BYTES
-        let record = Spawn(
-            kind = read_i32(bytes, base),
-            x = read_f32(bytes, base + 4),
-            y = read_f32(bytes, base + 8),
-            tag = read_i32(bytes, base + 12)
-        )
-        let _ = list.push(record)
-        i += 1
-    return Result[List, int].success(value = list)
-
-## Serialise a list to its flat byte form.  The inverse of `parse`, and the shape
-## a cook step writes.
-public function encode(list: ref[List]) -> vec.Vec[ubyte]:
-    var encoded = vec.Vec[ubyte].create()
-    encoded.reserve(ptr_uint<-list.count * RECORD_BYTES)
-    var i = 0
-    while i < list.count:
-        let record = list.items[i]
-        push_i32(ref_of(encoded), record.kind)
-        push_f32(ref_of(encoded), record.x)
-        push_f32(ref_of(encoded), record.y)
-        push_i32(ref_of(encoded), record.tag)
-        i += 1
-    return encoded
-
-## Little-endian 32-bit reads.  Written out rather than reusing `std.binary` so the
-## byte order is this module's contract and cannot drift with a helper's default.
-function read_i32(bytes: span[ubyte], offset: ptr_uint) -> int:
-    var value: uint = 0u
-    var i: ptr_uint = 0
-    while i < 4:
-        value = value | uint<-(unsafe: read(bytes.data + offset + i)) << uint<-(i * 8)
-        i += 1
-    return int<-value
-
-function read_f32(bytes: span[ubyte], offset: ptr_uint) -> float:
-    let bits = read_i32(bytes, offset)
-    return unsafe: reinterpret[float](bits)
-
-function push_i32(encoded: ref[vec.Vec[ubyte]], value: int) -> void:
-    let bits = uint<-value
-    var i: ptr_uint = 0
-    while i < 4:
-        encoded.push(ubyte<-((bits >> uint<-(i * 8)) & 0xFFu))
-        i += 1
-
-function push_f32(encoded: ref[vec.Vec[ubyte]], value: float) -> void:
-    push_i32(encoded, unsafe: reinterpret[int](value))

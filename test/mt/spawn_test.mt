@@ -103,53 +103,6 @@ function test_list_is_pod_and_round_trips_through_serialize() -> void:
             expect(false, "a POD list must unpack")
     expect_eq(packed.as_span().len, ptr_uint<-size_of(spawn.List), "packed size is the struct size")
 
-# ── the flat byte form ──
-@[test]
-function test_encode_and_parse_round_trip() -> void:
-    ## The cook-step format.  A field order mismatch between writer and reader
-    ## would still round-trip in `encode`/`parse` if both were wrong the same way,
-    ## so the byte count and one explicit offset are asserted too.
-    var list = spawn.create()
-    let _ = list.push(sample(3, 96.0, 320.0, 12))
-    let _ = list.push(sample(5, -17.5, 0.25, 0))
-    var encoded = spawn.encode(ref_of(list))
-    expect_eq(encoded.len(), ptr_uint<-2 * spawn.RECORD_BYTES, "two records of 16 bytes")
-    match spawn.parse(encoded.as_span()):
-        Result.success as ok:
-            expect_eq(ok.value.count, 2)
-            expect_eq(ok.value.items[0].kind, 3)
-            expect_eq(ok.value.items[0].x, 96.0)
-            expect_eq(ok.value.items[0].y, 320.0)
-            expect_eq(ok.value.items[0].tag, 12)
-            expect_eq(ok.value.items[1].kind, 5)
-            expect_eq(ok.value.items[1].x, -17.5)
-            expect_eq(ok.value.items[1].tag, 0)
-        Result.failure:
-            expect(false, "a well-formed span parses")
-
-@[test]
-function test_parse_rejects_a_partial_record() -> void:
-    var list = spawn.create()
-    let _ = list.push(sample(1, 1.0, 2.0, 3))
-    var encoded = spawn.encode(ref_of(list))
-    # Drop one byte: a truncated file, not a short level.
-    match spawn.parse(encoded.as_span()[0..encoded.len() - 1]):
-        Result.success:
-            expect(false, "a partial record must not parse")
-        Result.failure as err:
-            expect_eq(err.error, -1, "reported as a malformed span")
-
-@[test]
-function test_parse_rejects_more_than_capacity() -> void:
-    ## A file promising more records than the level budget must be rejected, not
-    ## truncated: silently spawning the first 64 of 100 would look like a level.
-    var bytes = zero[array[ubyte, 1040]]
-    match spawn.parse(bytes.as_span()):
-        Result.success:
-            expect(false, "an oversized span must not parse")
-        Result.failure as err:
-            expect_eq(err.error, -2, "reported as over capacity")
-
 # ── the game's use ──
 @[test]
 function test_a_level_can_be_counted_before_spawning() -> void:

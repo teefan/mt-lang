@@ -218,6 +218,20 @@ work is archived on `archive/post-0.18`.
 
   Verification: `test/mt` **164/0**, the game smokes green, `assets_cook` green.
 
+  **Phase B review — four dead or unverified exports fixed.**  All of one kind:
+  code written for a need a later wave solved differently, never removed.
+  `append_autotiled` had **no caller** — `showcase` carried an inline copy of the
+  loop, invisible because the refactor guard only scans `projects/mtc/src`, so
+  `std/` has no unused-export check.  The module gained `append_autotiled_masked`
+  (reporting the masks used, which is what the game needed) and the game now calls
+  it.  `spawn.encode`/`parse` were speculative — B3 used a Tiled importer instead —
+  and are deleted; `next_free_alias` went dead in the A4 fix and is deleted;
+  `atlas_inset` was parsed and never exercised, and now has a test.
+  `all_kinds_below` was test-only, so `load_map` now calls it: an object kind the
+  game does not know is data the spawn pass would silently skip.
+
+  Verification: `test/mt` **164/0**, the game smokes green.
+
   **Phase B is complete.**  Next: Phase C — presentation.  C1 is 2D lighting
   (`std/render/light2d`), or a recorded non-goal.
   `TweenSeq` is pruned from the record (parity ADR §6, non-goals): chaining needs

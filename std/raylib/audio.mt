@@ -153,15 +153,6 @@ extending SoundBank:
                 this.voice_alias[voice] = -1
         return voice
 
-    public function next_free_alias(sound_id: ptr_uint) -> Option[ptr[rl.Sound]]:
-        ## The first alias of `sound_id` that is not currently playing, or none when
-        ## the whole pool is in use.
-        let slot = this.next_free_alias_slot(sound_id) else:
-            return Option[ptr[rl.Sound]].none
-        let alias_ptr = this.aliases.get(ptr_uint<-slot) else:
-            return Option[ptr[rl.Sound]].none
-        return Option[ptr[rl.Sound]].some(value = alias_ptr)
-
     public function next_free_alias_slot(sound_id: ptr_uint) -> Option[int]:
         ## The flattened alias index `next_free_alias` would return, so a caller can
         ## remember which handle a voice is playing through.
