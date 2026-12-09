@@ -87,7 +87,62 @@ input.
 
 ## Handoff (current, 0.28.0)
 
-No open compiler defect.  The active line is the 2D game API parity program
+**Three open compiler defects**, all found by writing the game modules of Phases
+A–C and each reproduced against `build/stage2/mtc` at `2a6f0837`.  They share the
+class the 0.27.0 notes call out — `check` accepts what the C rejects — except the
+third, which aborts instead of diagnosing.  None is worked around in the tree
+today; each was avoided by writing different code, which is why they survived the
+phase gates.
+
+1. **A local named after an imported module alias makes codegen emit a
+   module-qualified symbol.**  Sema resolves the method on the local's own type —
+   so `check` passes — but the C backend builds the symbol from the local's *name*
+   as if it were the module alias:
+
+   ```mt
+   import std.render.text as text
+   import std.string as string
+   function probe(source: str) -> int:
+       var text = string.String.from_str(source)
+       defer: text.release()
+       return 0
+   ```
+
+   → `implicit declaration of function 'std_render_text_as_str'`, and the same for
+   `std_render_text_release`.  `std.render.text` has no `as_str`, so this is not a
+   resolution tie: the qualifier is misused at emission.  Generalises to any module
+   (`import std.vec as vec` + `var vec = ...` → `std_vec_as_str`).  This is the
+   `token_mod` shape fixed in 0.27.0; that fix covered sema, not codegen.
+   Encountered in Phase B3 (renamed the local to `source`).
+
+2. **`%` with a float operand passes `check` and fails in the C.**  `+ - * /`
+   promote `float`/`int` correctly; `%` does not, in either order and with a
+   literal or a variable:
+
+   ```mt
+   let a = 7.0 % 2      # invalid operands to binary % (have 'float' and 'int')
+   let b = 2 % 7.0      # ... (have 'int' and 'float')
+   ```
+
+   The manual lists `%` among arithmetic (line 142) and restricts it to integer
+   lanes for SIMD (line 1052), so sema should reject a float operand rather than
+   emit it.  Encountered in Phase A2 (rewrote the layout arithmetic in integers).
+
+3. **Explicit type arguments on a foreign function abort the compiler.**  A user
+   generic accepts them (`identity[float](1.5)` is fine); a foreign one does not:
+
+   ```mt
+   rl.set_shader_value[float](zero[rl.Shader], 0, 1.0, 0)
+   ```
+
+   → `lowering: could not find generic function decl for set_shader_value`, then
+   **SIGABRT (rc 134, core dumped)**.  This should be a sema error at the call —
+   "cannot supply type arguments to a foreign function" — because the message alone
+   is survivable and the abort is not: a compiler that dies on bad input loses the
+   rest of the file's diagnostics.  Encountered in Phase C2 (inferred the argument
+   type from the value instead).
+
+The active line is the 2D game API parity program
 (`docs/game-api-parity.md`): **Phases A and B are complete**, **C1–C4 landed**
 (`std/render/light2d`, `std/render/material`, `std/text/locale`, `ui.Scroll`,
 `menu.Focus`, `render/text_field`), and its next

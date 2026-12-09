@@ -332,6 +332,15 @@ work is archived on `archive/post-0.18`.
   requires every generated name to resolve — it fails against the old code.
   Valgrind is clean apart from two errors inside NVIDIA's EGL driver.
 
+  **Three open compiler defects**, all found while writing the Phase A–C modules
+  and reproduced at `2a6f0837`; details and reproducers are in
+  `docs/self-host-plan.md` (Handoff).  A local named after an imported module alias
+  makes codegen emit a module-qualified symbol (`check` passes, C fails) — the
+  `token_mod` shape, fixed in sema in 0.27.0 but not in codegen.  `%` with a float
+  operand passes `check` and fails in C, though the manual restricts it to integers.
+  Explicit type arguments on a foreign function ("`set_shader_value[float](...)`")
+  abort the compiler with SIGABRT instead of reporting an error.
+
   **Phase C review (before D) found four defects the gates missed.**  The settings
   name row drew its catalogue key — `text_field.Field` owned a `label` and drew it
   verbatim, so the page showed `settings.name` in both languages, the very failure
