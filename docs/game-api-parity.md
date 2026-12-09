@@ -303,6 +303,31 @@ per record (exit **17**).
 change to `Spawn`'s layout would bump it, and the header would then reject old
 level files rather than misreading them.
 
+**Landed (Phase B3).** `std/world/map_import` reads a **Tiled JSON** map into a
+grid plus spawn records. Tiled's native format is XML and `std/` has no XML
+parser; writing one to read a map would be a parser, a DOM and an entity decoder
+for a format that has a JSON export `std/json` already reads. Accepting a TMX
+subset later is a parser decision, not a reason to half-write one now.
+
+Two translation rules are the module's actual content, because both are silent
+when wrong:
+
+- **Global ids are not this engine's ids.** A Tiled tile layer stores
+  `firstgid + index`, with 0 empty; a level uses small local ids. The caller
+  supplies the `gid -> id` table, and an unmapped gid is counted and left empty
+  rather than becoming a wrong tile — `load_map` refuses a map with any unknown
+  gid, since running on a partial grid hides a data error behind a plausible
+  level.
+- **Tiled's origin is a corner; a `Spawn` wants a centre.** An object's `x`/`y`
+  is its top-left, so the importer adds half its size. Left to the game, every
+  level would repeat a half-tile offset.
+
+The caller is the showcase: `build_map` loads `assets/level.json` and only falls
+back to the procedural layout if it is absent, and `map_imported` records which
+path ran so the gate can require the imported one (exit **18**) and that every
+cell translated (exit **19**). Corrupting a single ramp cell in the map file
+makes the ramp-unused check exit **9** — the ADR's own sabotage case.
+
 ### ADR-005 — Virtual resolution owns the coordinate transform
 
 **Context.** All four games bake `WINDOW_WIDTH` into clamps, HUD coordinates,
@@ -408,7 +433,7 @@ the gate's sabotage check.
 | --- | --- | --- | --- | --- |
 | B1 | **DONE** — terrain masks | `std/render/autotile` + `tilemap.mask_at`/`append_autotiled` | `showcase` wall sheet | proved: bypassing the mask exits 14; pinning it to one value exits 15 |
 | B2 | **DONE** — level content is data | `std/world/spawn` (record list, POD, encode/parse) | `showcase` gems from records | proved: skipping the spawn pass exits 17; empty level data exits 16 |
-| B3 | No map import (Tiled/TMX/JSON) | `tools` cook step + `tilemap` loader | `showcase` loads a cooked map | corrupt one cell: the collision assertion fails |
+| B3 | **DONE** — map import | `std/world/map_import` (Tiled JSON → grid + spawns) | `showcase` loads `assets/level.json` | proved: a missing map exits 18; corrupting one ramp cell exits 9 |
 | B4 | No build-time atlas packing | `mtc assets` atlas manifest + `render/atlas` load | `showcase` art from a pack | drop a frame from the manifest: the animator assertion fails |
 
 ### Phase C — Presentation

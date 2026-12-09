@@ -50,6 +50,7 @@ work is archived on `archive/post-0.18`.
   | `raylib/audio` pitch/pan (Phase A4) | retro SFX played flat and identical | showcase coin cue |
   | `std/render/autotile` (Phase B1) | every tile variant hand-placed | showcase wall sheet |
   | `std/world/spawn` (Phase B2) | level entities hard-coded in `populate` | showcase gems |
+  | `std/world/map_import` (Phase B3) | levels written in code, not authored | showcase `assets/level.json` |
 
   **Four defects the pass found, all "`check` accepted what the C rejected or
   what was silently inert":** an imported Milk Tea function used as a value
@@ -179,9 +180,27 @@ work is archived on `archive/post-0.18`.
 
   Verification: `test/mt` **163/0**, the game smokes green.
 
-  **Next:** Phase B3 — map import (a cook step reading a Tiled/JSON map into the
-  tilemap), with the showcase loading a cooked map and "corrupt one cell: the
-  collision assertion fails" as the sabotage check.
+  **Phase B3 landed — `std/world/map_import`.**  Tiled **JSON** into a grid and
+  spawn records.  JSON rather than TMX because `std/` has no XML parser and Tiled
+  exports JSON natively; writing an XML parser to read a map would be three
+  parsers for a format that already has a reader here.
+
+  Two translations are the module: a Tiled layer's global ids become the game's
+  small ids through a caller-supplied table (an unmapped gid is counted and makes
+  `load_map` refuse the map rather than run a partial level), and an object's
+  top-left corner becomes the centre a `Spawn` wants.  Both are silent when wrong,
+  which is why they are the unit tests.
+
+  Caller: the showcase loads `assets/level.json`; `map_imported` records that the
+  imported path ran, so a broken import cannot pass by falling back.  New codes:
+  **18** if the level did not come from the map file, **19** if it did not
+  translate every cell.  Corrupting one ramp cell in the map makes the ramp-unused
+  check exit **9** — the ADR's own sabotage case, verified.
+
+  Verification: `test/mt` **164/0**, the game smokes green.
+
+  **Next:** Phase B4 — build-time atlas packing (`mtc assets` atlas manifest +
+  `render/atlas` load), so the showcase's art comes from a pack.
   `TweenSeq` is pruned from the record (parity ADR §6, non-goals): chaining needs
   a heterogeneous tween list the language does not allow.
 

@@ -49,6 +49,7 @@ import std.tween as tween
 import std.vec as vec
 import std.world as world
 import std.world.spawn as spawn
+import std.world.map_import as map_import
 
 const WINDOW_WIDTH: int = 960
 const WINDOW_HEIGHT: int = 640
@@ -79,6 +80,9 @@ const MUSIC_FADE_SECONDS: float = 1.5
 ## Half-range of the coin cue's pitch/pan jitter.  0.08 is about a semitone and a
 ## half: audible as variation, not as a wrong note.
 const COIN_JITTER: float = 0.08
+## The cooked level, relative to the game's working directory (the gate runs from
+## `projects/showcase`).
+const LEVEL_PATH: str = "assets/level.json"
 const COIN_SOUND_PATH: str = "examples/raylib/resources/coin.wav"
 const TITLE_MUSIC_PATH: str = "examples/raylib/resources/country.mp3"
 const PLAY_MUSIC_PATH: str = "examples/raylib/resources/target.ogg"
@@ -205,6 +209,13 @@ struct Game:
     ## the win condition use is the data's count, not a constant that can drift
     ## from it.
     level_spawns: spawn.List
+    ## True when the level came from `assets/level.json` rather than the
+    ## procedural fallback.  The gate asserts it, because a fallback that silently
+    ## stood in for the import would leave the claim untested.
+    map_imported: bool
+    ## How many cells the imported map translated, so the gate can prove the whole
+    ## layer was read rather than a prefix.
+    map_cells: int
     ## Autotiled tiles drawn since the last reset, and how many of them used a
     ## masked variant rather than the base picture.  The gate asserts more than one
     ## distinct variant appeared: if every tile resolved to the same name the
@@ -259,7 +270,7 @@ struct Game:
 ## two gems in the same tick are heard as two.
 extending Game:
     public static function create(attract: bool) -> Game:
-        var g = Game(world = world.World.create(512), positions = ct.ComponentTable[Position].create(), previous = ct.ComponentTable[PreviousPosition].create(), velocities = ct.ComponentTable[Velocity].create(), actors = ct.ComponentTable[Actor].create(), bodies = ct.ComponentTable[Body].create(), gems = ct.ComponentTable[Gem].create(), players = ct.ComponentTable[Player].create(), physics_bodies = ct.ComponentTable[PhysicsBody].create(), physics = physics.Physics.create(vec2(x = 0.0, y = GRAVITY_Y)), player_body = motion_ctrl.create(float<-TILE * 2.0 + PLAYER_SIZE, float<-TILE * 2.0 + PLAYER_SIZE, PLAYER_SIZE / 2.0, PLAYER_SIZE / 2.0), controller_config = motion_ctrl.default_config(), solids = vec.Vec[motion_ctrl.Solid].create(), minimap = surface.create(MINIMAP_W, MINIMAP_H), walls = zero[autotile.Terrain], wall_sheet = zero[rl.Texture], level_spawns = spawn.create(), wall_variants = bitset.create(), autotiled = 0, rng = random.from_seed(0xC0FFEEu), coin_pitches = zero[array[float, 8]], coin_cues = 0, tick = 0, ramp_steps = 0, platform_steps = 0, state = GameState(score = 0, remaining = ROUND_SECONDS, won = false, over = false, paused = false), player = ent.Entity(index = 0u, generation = 0u), draw = dl.DrawList.create(1024), cam = camera.Camera2DEx.create(float<-WINDOW_WIDTH, float<-WINDOW_HEIGHT), pool = particles.Pool.create(256), atlas = atlas_mod.Atlas.create(), textures = zero[array[rl.Texture, 2]], tiles = tilemap.Layer.create(MAP_W, MAP_H), score_tween = tween.Tween.create(0.0, 0.0, 0.35, tween.Easing.ease_out_cubic), shake_done = false, frame = 0, demo = attract, sounds = rl_audio.SoundBank.create(), coin_sound = 0, save = zero[SaveData], tracks = music.create(), fades = 0, pause_menu = menu.create(3), patrol = motion.create(motion.PathKind.closed), follower = motion.Follower(path = zero[ptr[motion.Path]], t = 0.0, speed = 0.0, mode = motion.FollowMode.ping_pong, direction = 1.0, done = false), sentinel = ent.Entity(index = 0u, generation = 0u))
+        var g = Game(world = world.World.create(512), positions = ct.ComponentTable[Position].create(), previous = ct.ComponentTable[PreviousPosition].create(), velocities = ct.ComponentTable[Velocity].create(), actors = ct.ComponentTable[Actor].create(), bodies = ct.ComponentTable[Body].create(), gems = ct.ComponentTable[Gem].create(), players = ct.ComponentTable[Player].create(), physics_bodies = ct.ComponentTable[PhysicsBody].create(), physics = physics.Physics.create(vec2(x = 0.0, y = GRAVITY_Y)), player_body = motion_ctrl.create(float<-TILE * 2.0 + PLAYER_SIZE, float<-TILE * 2.0 + PLAYER_SIZE, PLAYER_SIZE / 2.0, PLAYER_SIZE / 2.0), controller_config = motion_ctrl.default_config(), solids = vec.Vec[motion_ctrl.Solid].create(), minimap = surface.create(MINIMAP_W, MINIMAP_H), walls = zero[autotile.Terrain], wall_sheet = zero[rl.Texture], level_spawns = spawn.create(), map_imported = false, map_cells = 0, wall_variants = bitset.create(), autotiled = 0, rng = random.from_seed(0xC0FFEEu), coin_pitches = zero[array[float, 8]], coin_cues = 0, tick = 0, ramp_steps = 0, platform_steps = 0, state = GameState(score = 0, remaining = ROUND_SECONDS, won = false, over = false, paused = false), player = ent.Entity(index = 0u, generation = 0u), draw = dl.DrawList.create(1024), cam = camera.Camera2DEx.create(float<-WINDOW_WIDTH, float<-WINDOW_HEIGHT), pool = particles.Pool.create(256), atlas = atlas_mod.Atlas.create(), textures = zero[array[rl.Texture, 2]], tiles = tilemap.Layer.create(MAP_W, MAP_H), score_tween = tween.Tween.create(0.0, 0.0, 0.35, tween.Easing.ease_out_cubic), shake_done = false, frame = 0, demo = attract, sounds = rl_audio.SoundBank.create(), coin_sound = 0, save = zero[SaveData], tracks = music.create(), fades = 0, pause_menu = menu.create(3), patrol = motion.create(motion.PathKind.closed), follower = motion.Follower(path = zero[ptr[motion.Path]], t = 0.0, speed = 0.0, mode = motion.FollowMode.ping_pong, direction = 1.0, done = false), sentinel = ent.Entity(index = 0u, generation = 0u))
         g.cam.set_bounds(float<-MAP_W * float<-TILE, float<-MAP_H * float<-TILE)
         g.cam.deadzone = rl.Rectangle(x = 0.0, y = 0.0, width = 220.0, height = 160.0)
         g.cam.smoothing = 0.35
@@ -294,13 +305,52 @@ extending Game:
         music.release(ref_of(this.tracks))
 
     public editable function build_map() -> void:
-        ## A side-view platformer course.  Deterministic, so a headless run and
-        ## an interactive one see the same map.
+        ## The level comes from a cooked Tiled JSON map, not from code.  The
+        ## procedural layout is kept as a fallback so a checkout without the asset
+        ## still runs, but the gate runs the imported path — that is the one this
+        ## phase is about.
         ##
-        ## The floor is solid *ground*, not a painted floor: the controller reads
-        ## the same grid, so a tile id is the only thing that makes a cell stand
-        ## on.  The ramp and the one-way plank are the two shapes tile collision
-        ## alone cannot express, which is why they exist here.
+        ## `map_imported` records which path ran, because "the level loaded from
+        ## data" is the claim and a fallback that silently stood in for it would
+        ## make the claim untested.
+        this.map_imported = false
+        if this.load_map():
+            this.map_imported = true
+            return
+        this.build_map_procedural()
+
+    public editable function load_map() -> bool:
+        ## Read `LEVEL_PATH`, translate it, and populate the grid and the spawn
+        ## records.  False on any failure, so the caller can fall back rather than
+        ## run on a half-built level.
+        # Not `text`: that name is the `std.render.text` module alias in this file,
+        # and a local of the same name shadows it.
+        var source = fs.read_text(LEVEL_PATH) else:
+            return false
+        defer:
+            source.release()
+        let mappings = wall_mappings()
+        let result = map_import.parse_map(source.as_str(), mappings.as_span(), level_kind_for)
+        var imported = result else:
+            return false
+        defer:
+            imported.release()
+        if imported.width != MAP_W or imported.height != MAP_H:
+            return false
+        if imported.unknown != 0:
+            # An unknown gid means the map and the tile ids disagree; running on
+            # the partial grid would hide a data error behind a plausible level.
+            return false
+        this.tiles.fill(TILE_EMPTY)
+        let _ = imported.blit_into(ref_of(this.tiles))
+        this.level_spawns = imported.spawns
+        this.map_cells = imported.cells
+        this.build_solids()
+        return true
+
+    public editable function build_map_procedural() -> void:
+        ## The fallback layout: kept so a checkout without `assets/level.json`
+        ## still plays, and so the import has something to be compared against.
         this.tiles.fill(TILE_EMPTY)
         let ground_row = MAP_H - 4
         var y = 0
@@ -315,29 +365,15 @@ extending Game:
                 this.tiles.set(x, y, tile)
                 x += 1
             y += 1
-        # A two-cell ramp rising out of the ground onto a ledge.  The ramp's high
-        # end and the ledge's top are the *same* row: a ramp that ended one row
-        # below the ledge would leave a 32 px box face, and a box face is not
-        # climbable (only a ramp may be stepped onto).
         this.tiles.set(10, ground_row - 1, TILE_RAMP_UP)
         this.tiles.set(10, ground_row - 2, TILE_RAMP_UP)
         this.tiles.set(11, ground_row - 1, TILE_RAMP_UP)
         this.tiles.set(11, ground_row - 2, TILE_RAMP_UP)
-        # The ledge's top (ground_row - 2) is exactly the ramp's high end, so the
-        # body walks straight on.  This is why the ramp is four cells and not two:
-        # a two-row ramp over a two-row ledge has to rise 64 px to meet it, and a
-        # cell is 32 px tall, so each column needs both rows.
         var lx = 12
         while lx <= 18:
             this.tiles.set(lx, ground_row - 2, TILE_WALL)
             this.tiles.set(lx, ground_row - 1, TILE_WALL)
             lx += 1
-        # A pit bridged by a one-way plank at the ground row.  The patrol has to
-        # cross it, so the plank genuinely carries the player: if landing on a
-        # one-way surface broke, the body would fall into the pit instead of
-        # standing on it, and the gate's plank counter would stay zero.  The
-        # ground *is* removed under the plank — a plank lying over solid floor
-        # would prove nothing.
         var pitx = 20
         while pitx <= 23:
             this.tiles.set(pitx, ground_row, TILE_EMPTY)
@@ -520,6 +556,31 @@ extending Game:
 ## the one-way plank.  A function rather than a loop over two strides because the
 ## three groups are on three different surfaces, and a floating gem is
 ## unreachable once gravity exists.
+## The gid -> tile id table for `assets/level.json`.
+##
+## The map is authored with our own ids as gids (a one-tile tileset whose
+## `firstgid` is 1 would shift them, which is why the mapping is explicit rather
+## than assumed).  Every id the layout uses is listed; an unlisted one is counted
+## as unknown and makes `load_map` refuse the map rather than run a partial level.
+function wall_mappings() -> array[map_import.TileMapping, 5]:
+    return array[map_import.TileMapping, 5](
+        map_import.TileMapping(gid = 0, id = TILE_EMPTY),
+        map_import.TileMapping(gid = 1, id = TILE_FLOOR),
+        map_import.TileMapping(gid = 2, id = TILE_WALL),
+        map_import.TileMapping(gid = 3, id = TILE_RAMP_UP),
+        map_import.TileMapping(gid = 4, id = TILE_PLATFORM)
+    )
+
+## A Tiled object's `name` to a spawn kind, or -1 to skip it.
+##
+## The one piece of game-specific knowledge the importer needs.  Matching on the
+## name means a designer writes `gem` in the editor, which is the whole point of
+## having an editor-less data path.
+function level_kind_for(name: str) -> int:
+    if name.len == 3 and name.byte_at(0) == 103 and name.byte_at(1) == 101 and name.byte_at(2) == 109:
+        return KIND_GEM
+    return -1
+
 ## The level's spawn records, as authored data.
 ##
 ## The three groups sit on the three surfaces the course has: the ground run, the
@@ -1590,6 +1651,14 @@ function main() -> int:
                     # Comparing against the data rather than a constant is the
                     # point: a spawn pass that dropped records fails here, and
                     # adding a record to the level raises the target.
+                    # The level must have come from the map file, not the
+                    # procedural fallback: without this a broken import would pass
+                    # by silently falling back, which is the failure mode that
+                    # makes an import untested.
+                    if not g.map_imported:
+                        return 18
+                    if g.map_cells != MAP_W * MAP_H:
+                        return 19
                     let wanted = spawn.count_kind(ref_of(g.level_spawns), KIND_GEM)
                     if wanted == 0:
                         return 16
