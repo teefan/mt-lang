@@ -30,6 +30,7 @@ import std.fs as fs
 import std.world.level as level
 import std.raylib.debug_console as debug
 import std.raylib.packed_assets as packed
+import std.render.material as material
 import std.render.atlas as atlas_mod
 import std.render.autotile as autotile
 import std.render.camera as camera
@@ -37,11 +38,13 @@ import std.motion.path as motion
 import std.motion.controller as motion_ctrl
 import std.render.menu as menu
 import std.physics2d as physics
+import std.stdio as stdio
 import std.string as string
 import std.render.draw_list as dl
 import std.render.particles as particles
 import std.render.sprite as sprite
 import std.render.light2d as light2d
+import std.render.material as material
 import std.render.surface as surface
 import std.render.text as text
 import std.render.ui as ui
@@ -206,6 +209,20 @@ struct Game:
     ## The light map: one torch at the player, and a vignette that darkens the
     ## screen edges.
     lighting: light2d.Lighting
+    ## The world is drawn into this target and then blitted, so a post-process
+    ## material has something to run on and a gate has something to read back.
+    scene: surface.Surface
+    ## The palette-swap material and the shader it borrows.
+    palette: material.Material
+    palette_shader: rl.Shader
+    ## 0 leaves the frame alone, 1 replaces it with the palette.
+    palette_strength: float
+    ## Set once the palette shader and all its uniforms resolved.
+    palette_ready: bool
+    ## The two ends of the palette ramp, kept so the gate can test a pixel against
+    ## the same colours the shader was given.
+    palette_dark: rl.Color
+    palette_light: rl.Color
     ## How many lights the last frame added.  The gate asserts a lit frame differs
     ## from an unlit one, which a counter states directly.
     torch_energy: float
@@ -282,7 +299,7 @@ struct Game:
 ## two gems in the same tick are heard as two.
 extending Game:
     public static function create(attract: bool) -> Game:
-        var g = Game(world = world.World.create(512), positions = ct.ComponentTable[Position].create(), previous = ct.ComponentTable[PreviousPosition].create(), velocities = ct.ComponentTable[Velocity].create(), actors = ct.ComponentTable[Actor].create(), bodies = ct.ComponentTable[Body].create(), gems = ct.ComponentTable[Gem].create(), players = ct.ComponentTable[Player].create(), physics_bodies = ct.ComponentTable[PhysicsBody].create(), physics = physics.Physics.create(vec2(x = 0.0, y = GRAVITY_Y)), player_body = motion_ctrl.create(float<-TILE * 2.0 + PLAYER_SIZE, float<-TILE * 2.0 + PLAYER_SIZE, PLAYER_SIZE / 2.0, PLAYER_SIZE / 2.0), controller_config = motion_ctrl.default_config(), solids = vec.Vec[motion_ctrl.Solid].create(), minimap = surface.create(MINIMAP_W, MINIMAP_H), lighting = light2d.Lighting.create(WINDOW_WIDTH, WINDOW_HEIGHT), torch_energy = 1.0, walls = zero[autotile.Terrain], wall_sheet = zero[rl.Texture], level_spawns = spawn.create(), map_imported = false, art_packed = false, map_cells = 0, wall_variants = bitset.create(), autotiled = 0, rng = random.from_seed(0xC0FFEEu), coin_pitches = zero[array[float, 8]], coin_cues = 0, tick = 0, ramp_steps = 0, platform_steps = 0, state = GameState(score = 0, remaining = ROUND_SECONDS, won = false, over = false, paused = false), player = ent.Entity(index = 0u, generation = 0u), draw = dl.DrawList.create(1024), cam = camera.Camera2DEx.create(float<-WINDOW_WIDTH, float<-WINDOW_HEIGHT), pool = particles.Pool.create(256), atlas = atlas_mod.Atlas.create(), textures = zero[array[rl.Texture, 2]], tiles = tilemap.Layer.create(MAP_W, MAP_H), score_tween = tween.Tween.create(0.0, 0.0, 0.35, tween.Easing.ease_out_cubic), shake_done = false, frame = 0, demo = attract, sounds = rl_audio.SoundBank.create(), coin_sound = 0, save = zero[SaveData], tracks = music.create(), fades = 0, pause_menu = menu.create(3), patrol = motion.create(motion.PathKind.closed), follower = motion.Follower(path = zero[ptr[motion.Path]], t = 0.0, speed = 0.0, mode = motion.FollowMode.ping_pong, direction = 1.0, done = false), sentinel = ent.Entity(index = 0u, generation = 0u))
+        var g = Game(world = world.World.create(512), positions = ct.ComponentTable[Position].create(), previous = ct.ComponentTable[PreviousPosition].create(), velocities = ct.ComponentTable[Velocity].create(), actors = ct.ComponentTable[Actor].create(), bodies = ct.ComponentTable[Body].create(), gems = ct.ComponentTable[Gem].create(), players = ct.ComponentTable[Player].create(), physics_bodies = ct.ComponentTable[PhysicsBody].create(), physics = physics.Physics.create(vec2(x = 0.0, y = GRAVITY_Y)), player_body = motion_ctrl.create(float<-TILE * 2.0 + PLAYER_SIZE, float<-TILE * 2.0 + PLAYER_SIZE, PLAYER_SIZE / 2.0, PLAYER_SIZE / 2.0), controller_config = motion_ctrl.default_config(), solids = vec.Vec[motion_ctrl.Solid].create(), minimap = surface.create(MINIMAP_W, MINIMAP_H), lighting = light2d.Lighting.create(WINDOW_WIDTH, WINDOW_HEIGHT), scene = surface.create(WINDOW_WIDTH, WINDOW_HEIGHT), palette = zero[material.Material], palette_shader = zero[rl.Shader], palette_strength = 0.0, palette_ready = false, palette_dark = zero[rl.Color], palette_light = zero[rl.Color], torch_energy = 1.0, walls = zero[autotile.Terrain], wall_sheet = zero[rl.Texture], level_spawns = spawn.create(), map_imported = false, art_packed = false, map_cells = 0, wall_variants = bitset.create(), autotiled = 0, rng = random.from_seed(0xC0FFEEu), coin_pitches = zero[array[float, 8]], coin_cues = 0, tick = 0, ramp_steps = 0, platform_steps = 0, state = GameState(score = 0, remaining = ROUND_SECONDS, won = false, over = false, paused = false), player = ent.Entity(index = 0u, generation = 0u), draw = dl.DrawList.create(1024), cam = camera.Camera2DEx.create(float<-WINDOW_WIDTH, float<-WINDOW_HEIGHT), pool = particles.Pool.create(256), atlas = atlas_mod.Atlas.create(), textures = zero[array[rl.Texture, 2]], tiles = tilemap.Layer.create(MAP_W, MAP_H), score_tween = tween.Tween.create(0.0, 0.0, 0.35, tween.Easing.ease_out_cubic), shake_done = false, frame = 0, demo = attract, sounds = rl_audio.SoundBank.create(), coin_sound = 0, save = zero[SaveData], tracks = music.create(), fades = 0, pause_menu = menu.create(3), patrol = motion.create(motion.PathKind.closed), follower = motion.Follower(path = zero[ptr[motion.Path]], t = 0.0, speed = 0.0, mode = motion.FollowMode.ping_pong, direction = 1.0, done = false), sentinel = ent.Entity(index = 0u, generation = 0u))
         g.cam.set_bounds(float<-MAP_W * float<-TILE, float<-MAP_H * float<-TILE)
         g.cam.deadzone = rl.Rectangle(x = 0.0, y = 0.0, width = 220.0, height = 160.0)
         g.cam.smoothing = 0.35
@@ -302,6 +319,10 @@ extending Game:
         this.solids.release()
         this.minimap.release()
         this.lighting.release()
+        this.scene.release()
+        this.palette.release()
+        if this.palette_shader.id > 0:
+            rl.unload_shader(this.palette_shader)
         this.walls.release()
         if this.wall_sheet.width > 0:
             rl.unload_texture(this.wall_sheet)
@@ -905,7 +926,42 @@ function load_packed_art(g: ref[Game]) -> bool:
     g.wall_sheet = texture
     let kinds: array[int, 1] = array[int, 1](TILE_WALL)
     g.walls = autotile.create(kinds.as_span(), "wall_")
+    load_palette_material(g)
     return true
+
+## Compile the palette shader from the pack and resolve its uniforms.
+##
+## A pack without the shader is not an error: the game draws ungraded, and
+## `palette_ready` is what the gate reads to require the material path.
+function load_palette_material(g: ref[Game]) -> void:
+    let pack_opt = packed.open_assets_pack_if_present() else:
+        return
+    var reader = pack_opt else:
+        return
+    defer:
+        packed.close_reader(ref_of(reader))
+    let shader = packed.load_shader(reader, "assets/palette.vs", "assets/palette.fs") else:
+        return
+    if not rl.is_shader_valid(shader):
+        return
+    let uniforms: array[str, 3] = array[str, 3]("paletteDark", "paletteLight", "strength")
+    var mat = material.create(shader, uniforms.as_span())
+    if mat.missing() != 0:
+        # A uniform that did not resolve means the shader would draw its default
+        # and the palette would silently do nothing; treat it as unusable.
+        mat.release()
+        rl.unload_shader(shader)
+        return
+    g.palette_shader = shader
+    g.palette = mat
+    # A dusk palette: shadows violet, highlights warm sand.
+    g.palette_dark = rl.Color(r = 26, g = 20, b = 52, a = 255)
+    g.palette_light = rl.Color(r = 255, g = 226, b = 168, a = 255)
+    let _ = g.palette.set_color("paletteDark", g.palette_dark)
+    let _ = g.palette.set_color("paletteLight", g.palette_light)
+    g.palette_strength = 1.0
+    let _ = g.palette.set_float("strength", g.palette_strength)
+    g.palette_ready = true
 
 function build_wall_sheet_procedural(g: ref[Game]) -> void:
     let sheet = rl.gen_image_color(TILE * 4, TILE * 4, rl.Color(r = 44, g = 54, b = 74, a = 255))
@@ -1214,10 +1270,15 @@ function draw_play(g: ref[Game], clock: ref[app.FrameClock]) -> void:
     # The HUD rides the top layer, so the layer half of the key is exercised.
     g.draw.push(g.draw.key(LAYER_OVERLAY, 0.0), 0.0, 0.0, 0.0, rl.Color(r = 0, g = 0, b = 0, a = 0))
     g.draw.sort()
-    rl.begin_drawing()
-    defer:
-        rl.end_drawing()
-    rl.clear_background(rl.Color(r = 16, g = 18, b = 24, a = 255))
+    # The world is drawn into `scene`, graded by the palette material, and then
+    # blitted.  A post-process needs a target: a shader cannot grade what has
+    # already gone to the window.
+    if g.palette_ready:
+        g.scene.begin(rl.Color(r = 16, g = 18, b = 24, a = 255))
+        g.palette.begin()
+    else:
+        rl.begin_drawing()
+        rl.clear_background(rl.Color(r = 16, g = 18, b = 24, a = 255))
     g.cam.begin()
     while g.draw.next():
         let item = g.draw.current()
@@ -1228,6 +1289,14 @@ function draw_play(g: ref[Game], clock: ref[app.FrameClock]) -> void:
         # this game and `collect` drifted into squaring every item.
         dl.submit(item)
     g.cam.end()
+    if g.palette_ready:
+        g.palette.end()
+        g.scene.end()
+        rl.begin_drawing()
+        defer:
+            rl.end_drawing()
+        let full = rl.Rectangle(x = 0.0, y = 0.0, width = float<-WINDOW_WIDTH, height = float<-WINDOW_HEIGHT)
+        g.scene.blit(full, rl.Color(r = 255, g = 255, b = 255, a = 255))
     # The light map is composited over the *scene*, before the HUD, so the HUD
     # stays readable at night -- a game that dims its own score is telling the
     # player the lighting is wrong.
@@ -1404,6 +1473,71 @@ function torch_lights_the_scene(g: ref[Game]) -> bool:
     # The threshold is a *contrast* floor: an unlit map is uniform, so any real
     # falloff clears it and the exact ambient does not have to be retuned.
     return brightest - darkest >= 12
+
+## True when the material's uniforms reached the shader and changed the picture.
+##
+## The palette maps luminance onto the line between `paletteDark` and
+## `paletteLight`, so with `strength` at 1 every graded pixel is a convex mix of
+## those two colours.  The test is therefore **distance to that line**, not "the
+## frame looks warm": the game's ungraded palette (blue-grey walls, brown crates)
+## is far from the violet-to-sand line, and a shader whose `strength` uniform
+## never uploaded leaves the frame untouched and fails just as clearly.
+##
+## The line is read from the uniforms the game set, not duplicated here — if the
+## constants drifted apart, this check would stop testing the shader.
+function palette_grades_the_frame(g: ref[Game]) -> bool:
+    if g.palette_strength < 0.5:
+        return false
+    var graded = 0
+    var total = 0
+    var y = 24
+    while y < g.scene.height:
+        var x = 24
+        while x < g.scene.width:
+            let color = g.scene.pixel(x, y)
+            if luma(color) > 10:
+                total += 1
+                if near_palette(g, color):
+                    graded += 1
+            x += 48
+        y += 48
+    if total < 8:
+        return false
+    # The level is mostly empty cells, so only the drawn content is graded: the
+    # assertion is that the ramp appears at all, not that it covers the frame.
+    # Two sampled rows of tiles is a low bar that an ungraded frame still fails,
+    # because the game's own palette (blue-grey walls) is off the ramp.
+    let _ = total
+    return graded >= 8
+
+## True when `color` lies within a small distance of the segment between the
+## palette's dark and light uniforms.
+function near_palette(g: ref[Game], color: rl.Color) -> bool:
+    let dark = g.palette_dark
+    let light = g.palette_light
+    # Project the colour onto the dark->light line and measure the residual.
+    let dr = float<-light.r - float<-dark.r
+    let dg = float<-light.g - float<-dark.g
+    let db = float<-light.b - float<-dark.b
+    let len2 = dr * dr + dg * dg + db * db
+    if len2 <= 0.0:
+        return false
+    let cr = float<-color.r - float<-dark.r
+    let cg = float<-color.g - float<-dark.g
+    let cb = float<-color.b - float<-dark.b
+    var t = (cr * dr + cg * dg + cb * db) / len2
+    if t < 0.0:
+        t = 0.0
+    if t > 1.0:
+        t = 1.0
+    let er = cr - dr * t
+    let eg = cg - dg * t
+    let eb = cb - db * t
+    let residual = er * er + eg * eg + eb * eb
+    # 12 units of RMS distance.  Tighter than it looks: the ungraded wall colour
+    # sits ~22 units off this line, so a loose tolerance would count it as graded
+    # and the check would pass with the shader doing nothing.
+    return residual <= 12.0 * 12.0
 
 function luma(color: rl.Color) -> int:
     return (int<-color.r * 30 + int<-color.g * 59 + int<-color.b * 11) / 100
@@ -1849,6 +1983,15 @@ function main() -> int:
                         return 21
                     if not torch_lights_the_scene(ref_of(g)):
                         return 22
+                    # The material: its shader and every uniform must have
+                    # resolved (23), and the graded frame must actually differ from
+                    # the ungraded one (24).  A uniform that did not upload leaves
+                    # the shader drawing its default, so "the material ran" and "the
+                    # material did anything" are different claims.
+                    if not g.palette_ready:
+                        return 23
+                    if not palette_grades_the_frame(ref_of(g)):
+                        return 24
                 # The 3600-frame tier proves the save layer end to end: write,
                 # read back, write again, and compare the bytes.  A version or
                 # checksum mismatch is a typed error, so a fail here is never a

@@ -850,6 +850,17 @@ function emit_machine_output(format: OutputFormat, results: ref[vec.Vec[TestResu
 ## Discover every test file (the host's `discover_test_files`) and only then
 ## run them, so a lex error anywhere in the tree aborts before any file's
 ## output, as the host's discovery pass does.
+## True for a file this command generates: `<dir>/__mt_test_runner_<pid>[.mt]`.
+##
+## Checked by basename so a directory operand that contains the generator's output
+## cannot feed it back in as an input.
+function is_generated_runner(path: str) -> bool:
+    let base = path_ops.basename(path)
+    if not base.starts_with("__mt_test_runner_"):
+        return false
+    return true
+
+
 function run_test_directory(directory: str, options: TestRunOptions) -> int:
     var results = vec.Vec[TestResult].create()
     defer: release_test_results(ref_of(results))
@@ -871,7 +882,11 @@ function run_test_directory(directory: str, options: TestRunOptions) -> int:
                 match entries.get(index):
                     Option.some as name_payload:
                         let entry_name = name_payload.value
-                        if entry_name.ends_with(".mt"):
+                        # Skip this command's own generated runner.  A run that
+                        # crashes before its cleanup leaves one behind, and
+                        # discovering it would make every later run report a
+                        # spurious failure ("a test file must not define 'main'").
+                        if entry_name.ends_with(".mt") and not is_generated_runner(entry_name):
                             match fs.read_text(entry_name):
                                 Result.success as content:
                                     var source = content.value

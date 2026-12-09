@@ -384,6 +384,34 @@ which fails when `follow` is removed (exit **1**). The gate's check ordering was
 also restructured so the camera failure is reported before the lighting symptom it
 causes.
 
+**Landed (Phase C2).** `std/render/material` is a shader plus its named uniforms.
+The reason it exists is one raylib behaviour: `get_shader_location` returns -1 for
+a misspelled uniform and `set_shader_value` with -1 silently does nothing, so a
+material that has lost half its inputs still draws — it just draws every default.
+A `Material` therefore resolves locations **once** at construction and reports
+`missing()`; `set_float`/`set_vec4`/`set_color` return false for a name the shader
+does not have.
+
+A second raylib behaviour shaped it: querying an **invalid** shader crashes rather
+than returning -1 (`get_shader_location` dereferences the program id). `create`
+checks `is_shader_valid` first and records the names against -1, so a material
+describing a shader that failed to compile is still inspectable. The unit tests
+caught this — they build materials over a null shader on purpose.
+
+The caller is a palette swap in the showcase: a fragment shader mapping luminance
+between two uniform colours, loaded from the cooked pack (`.vs`/`.fs` are packed
+asset entries). A post-process needs a target, so the world now renders into a
+scene surface and is blitted; that surface is also what the gate reads back, since
+screen readback returns black under Xvfb.
+
+The gate requires the material's uniforms to have resolved (exit **23**) and the
+graded frame to lie on the palette ramp (exit **24**). The second assertion is
+deliberately a *distance to the line between the two uniform colours* read from the
+game, not "the frame looks warm": the first version of this test used a loose
+tolerance and counted the **ungraded** wall colour as graded, so it would have
+passed with the shader doing nothing. Skipping the uniform upload makes the tier
+exit 24.
+
 ### Phase B review (post-B4)
 
 The same pass as the Phase A review, over all four B waves. It found one real
@@ -531,7 +559,7 @@ the gate's sabotage check.
 | # | Gap | Module | Caller | Sabotage check |
 | --- | --- | --- | --- | --- |
 | C1 | **DONE** — 2D lighting | `std/render/light2d` (light map, additive + multiply) | `showcase` torch | proved: no light added exits 21; a light that does not light the map exits 22 |
-| C2 | No material/shader helper | `std/render/material` over `rlgl` | `showcase` palette swap | skip uniform upload: the colour assertion fails |
+| C2 | **DONE** — material/shader helper | `std/render/material` (named uniforms, resolved once) | `showcase` palette swap | proved: skipping the uniform upload makes the 1800-frame tier exit 24 |
 | C3 | No localization | `std/text/locale` + `text.draw_markup` | `showcase` two locales | remove a key: the fallback assertion fails |
 | C4 | UI lacks scroll, text input, focus chain | `render/ui`, `render/menu` | `showcase` settings screen | remove focus wrap: the navigation assertion fails |
 

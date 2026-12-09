@@ -53,6 +53,7 @@ work is archived on `archive/post-0.18`.
   | `std/world/map_import` (Phase B3) | levels written in code, not authored | showcase `assets/level.json` |
   | `mtc assets` atlas packing (Phase B4) | art sheets hand-registered per game | showcase wall sheet |
   | `std/render/light2d` (Phase C1) | no 2D lighting helpers | showcase torch |
+  | `std/render/material` (Phase C2) | no material/shader helper | showcase palette swap |
 
   **Four defects the pass found, all "`check` accepted what the C rejected or
   what was silently inert":** an imported Milk Tea function used as a value
@@ -255,8 +256,30 @@ work is archived on `archive/post-0.18`.
 
   Verification: `test/mt` **165/0**, the game smokes green.
 
-  **Next:** Phase C2 — a material/shader helper (`std/render/material`), with a
-  showcase palette swap and "skip uniform upload: the colour assertion fails"
+  **Phase C2 landed — `std/render/material`.**  A shader plus its named uniforms.
+  The module exists for one raylib behaviour: a misspelled uniform resolves to -1
+  and `set_shader_value` with -1 silently does nothing, so a material that has lost
+  its inputs still draws — every default.  Locations are resolved once at
+  construction and `missing()` reports the rest; the setters return false for a
+  name the shader lacks.
+
+  It also guards a crash the unit tests found: `get_shader_location` on an
+  *invalid* shader dereferences the program id, so `create` checks
+  `is_shader_valid` first and records -1s.
+
+  Caller: a palette swap in the showcase, shader loaded from the cooked pack.  A
+  post-process needs a target, so the world renders into a scene surface and is
+  blitted; the gate reads that surface back, because screen readback is black
+  under Xvfb.  New codes: **23** if the material did not resolve, **24** if it did
+  not grade the frame.  The first version of 24 used a loose tolerance that
+  counted the *ungraded* wall colour as graded — it would have passed with the
+  shader doing nothing, so the test is now a distance to the line between the two
+  uniform colours, read from the game.
+
+  Verification: `test/mt` **166/0**, the game smokes green.
+
+  **Next:** Phase C3 — localization (`std/text/locale` + `text.draw_markup`), with
+  a two-locale showcase and "remove a key: the fallback assertion fails".
   `TweenSeq` is pruned from the record (parity ADR §6, non-goals): chaining needs
   a heterogeneous tween list the language does not allow.
 
