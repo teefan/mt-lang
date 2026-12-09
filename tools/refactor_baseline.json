@@ -1651,7 +1651,7 @@
     ]
   },
   "sizes": {
-    "total_code": 150193,
+    "total_code": 150366,
     "functions_over_limit": 44,
     "files_over_limit": 15,
     "files": {
@@ -2058,9 +2058,9 @@
         "max_function": 264
       },
       "projects/mtc/src/mtc/loader/package_manifest.mt": {
-        "lines": 626,
-        "code": 532,
-        "max_line": 119,
+        "lines": 739,
+        "code": 615,
+        "max_line": 148,
         "max_function": 193
       },
       "projects/mtc/src/mtc/loader/path_resolver.mt": {
@@ -2526,10 +2526,10 @@
         "max_function": 204
       },
       "projects/mtc/src/mtc/main/assets_cli.mt": {
-        "lines": 98,
-        "code": 88,
-        "max_line": 98,
-        "max_function": 75
+        "lines": 220,
+        "code": 178,
+        "max_line": 149,
+        "max_function": 92
       },
       "projects/mtc/src/mtc/main/bindings_cli.mt": {
         "lines": 700,
@@ -2854,6 +2854,6 @@
   "markers": [],
   "tests": {
     "projects": 23,
-    "test_mt": 158
+    "test_mt": 164
   }
 }

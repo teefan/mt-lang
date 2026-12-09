@@ -99,7 +99,40 @@ public struct PackageBuild:
     output_path: Option[string.String]
     ## Absolute `build.assets` paths, in manifest order.
     assets: vec.Vec[string.String]
+    ## The optional `[build.atlas]` description: a sheet sliced into named frames.
+    atlas: Option[AtlasSpec]
     html_template: Option[string.String]
+
+
+## `[build.atlas]`: slice one packed sheet into a table of named frames.
+##
+## **Grid slicing, not bin packing.**  `stb_rect_pack` exists and would pack
+## arbitrary images more tightly, but a manifest that names a sheet and a grid is
+## what a game actually has: an artist exports a fixed grid, and `split_grid` on
+## the loader side already assumes it.  Bin packing here would mean the frames'
+## positions become build-dependent, so a level file referencing a frame would
+## break when its neighbour image changed size.  A grid is stable by construction.
+##
+## **The frame table is emitted data, not a texture.**  `mtc assets` does not link
+## raylib and should not: it writes a JSON table of `name -> (x, y, w, h)` into the
+## pack beside the sheet, and `render/atlas` loads both.  That keeps the cook step
+## free of a GPU dependency and makes the table inspectable.
+public struct AtlasSpec:
+    ## Absolute path to the sheet, which is also a `build.assets` entry.
+    sheet: string.String
+    columns: int
+    rows: int
+    prefix: string.String
+    ## Inset applied to every frame, for sheets whose cells have a border.  A
+    ## non-zero inset is what keeps a 1 px outline from bleeding into the
+    ## neighbour at a scaled blit.
+    inset: int
+
+
+extending AtlasSpec:
+    public editable function release() -> void:
+        this.sheet.release()
+        this.prefix.release()
 
 
 extending PackageBuild:
@@ -116,6 +149,11 @@ extending PackageBuild:
         match this.output_path:
             Option.some as output:
                 output.value.release()
+            Option.none:
+                pass
+        match this.atlas:
+            Option.some as spec:
+                spec.value.release()
             Option.none:
                 pass
         match this.html_template:
@@ -437,6 +475,22 @@ function finish_package_build(
         Result.success:
             pass
 
+    var atlas: Option[AtlasSpec] = Option[AtlasSpec].none
+    if build_table != null:
+        if unsafe: read(build_table).entries.contains("atlas_sheet"):
+            match parse_atlas_spec(build_table, root):
+                Result.success as spec:
+                    atlas = Option[AtlasSpec].some(value = spec.value)
+                Result.failure as atlas_failure:
+                    var atlas_error = atlas_failure.error
+                    match output_path:
+                        Option.some as owned_output:
+                            owned_output.value.release()
+                        Option.none:
+                            pass
+                    release_asset_paths(ref_of(assets))
+                    return Result[Option[PackageBuild], string.String].failure(error = atlas_error)
+
     var html_template: Option[string.String] = Option[string.String].none
     match table_string(build_table, "html_template"):
         Option.some as declared_template:
@@ -470,6 +524,7 @@ function finish_package_build(
         platform = platform,
         output_path = output_path,
         assets = assets,
+        atlas = atlas,
         html_template = html_template,
     )))
 
@@ -624,3 +679,61 @@ function path_within(path: str, root: str) -> bool:
     if not path.slice(0, root.len).equal(root):
         return false
     return path.byte_at(root.len) == '/'
+
+## Parse a `[build.atlas]` table.
+##
+## Every field is required: a sheet without a grid is a pack entry, not an atlas,
+## and guessing a default grid would produce frames silently in the wrong places.
+function parse_atlas_spec(table: ptr[toml.Table], root: str) -> Result[AtlasSpec, string.String]:
+    var sheet_value = ""
+    match table_string(table, "atlas_sheet"):
+        Option.some as sheet:
+            sheet_value = sheet.value
+        Option.none:
+            return Result[AtlasSpec, string.String].failure(error = string.String.from_str("build.atlas needs atlas_sheet"))
+    var columns = 0
+    var rows = 0
+    match table_integer(table, "atlas_columns"):
+        Option.some as value:
+            columns = int<-value.value
+        Option.none:
+            return Result[AtlasSpec, string.String].failure(error = string.String.from_str("build.atlas needs atlas_columns"))
+    match table_integer(table, "atlas_rows"):
+        Option.some as value:
+            rows = int<-value.value
+        Option.none:
+            return Result[AtlasSpec, string.String].failure(error = string.String.from_str("build.atlas needs atlas_rows"))
+    if columns <= 0 or rows <= 0:
+        return Result[AtlasSpec, string.String].failure(error = string.String.from_str("build.atlas atlas_columns and atlas_rows must be positive"))
+    var prefix = ""
+    match table_string(table, "atlas_prefix"):
+        Option.some as value:
+            prefix = value.value
+        Option.none:
+            return Result[AtlasSpec, string.String].failure(error = string.String.from_str("build.atlas needs atlas_prefix"))
+    var inset = 0
+    match table_integer(table, "atlas_inset"):
+        Option.some as value:
+            inset = int<-value.value
+        Option.none:
+            inset = 0
+    var prefix_owned = string.String.from_str(prefix)
+    let sheet_abs = resolve_under(root, sheet_value)
+    if not fs.is_file(sheet_abs.as_str()):
+        var message = string.String.from_str("build.atlas sheet not found: ")
+        message.append(sheet_value)
+        return Result[AtlasSpec, string.String].failure(error = message)
+    return Result[AtlasSpec, string.String].success(value = AtlasSpec(
+        sheet = sheet_abs,
+        columns = columns,
+        rows = rows,
+        prefix = prefix_owned,
+        inset = inset
+    ))
+
+
+function table_integer(table: ptr[toml.Table]?, key: str) -> Option[long]:
+    if table == null:
+        return Option[long].none
+    unsafe:
+        return read(table).entries.get_integer(key)

@@ -328,6 +328,31 @@ path ran so the gate can require the imported one (exit **18**) and that every
 cell translated (exit **19**). Corrupting a single ramp cell in the map file
 makes the ramp-unused check exit **9** — the ADR's own sabotage case.
 
+**Landed (Phase B4).** Atlas packing is a build step, which settles the open
+question above. `package.toml` gains four flat keys (`atlas_sheet`,
+`atlas_columns`, `atlas_rows`, `atlas_prefix`), and `mtc assets` reads the sheet's
+size from its PNG header — 24 bytes, no image decoder — and writes a
+`name -> x,y,w,h` frame table into the pack beside the sheet.
+`atlas.load_frame_table` expands that table into the same rows `split_grid` would
+have produced, so a game queries frames by name either way.
+
+**The cook does not link raylib.** That is the constraint that shaped it: a
+build step needing a GPU context cannot run in CI, and slicing a grid is
+arithmetic on the header's two integers. It is also why the frame table is
+emitted data rather than a baked texture atlas.
+
+**A grid, not bin packing.** `stb_rect_pack` would pack more tightly, but a
+manifest naming a sheet and a grid is what an artist actually exports, and grid
+positions are stable: a bin packer would move every frame when one neighbouring
+image changed size, breaking a level file that references a frame by name.
+
+The caller is the showcase's wall sheet: `build_wall_sheet` loads
+`assets/walls.png` and `atlas.json` from the pack and records `art_packed`, and
+the procedural sheet survives only as a fallback. The gate requires the packed
+path (exit **20**); dropping the `atlas_*` keys makes it exit 20, and cutting the
+grid to 2x2 — losing 12 of the 16 variants — makes the autotile check exit **14**,
+because the masks that selected those names now resolve to nothing.
+
 ### ADR-005 — Virtual resolution owns the coordinate transform
 
 **Context.** All four games bake `WINDOW_WIDTH` into clamps, HUD coordinates,
@@ -434,7 +459,7 @@ the gate's sabotage check.
 | B1 | **DONE** — terrain masks | `std/render/autotile` + `tilemap.mask_at`/`append_autotiled` | `showcase` wall sheet | proved: bypassing the mask exits 14; pinning it to one value exits 15 |
 | B2 | **DONE** — level content is data | `std/world/spawn` (record list, POD, encode/parse) | `showcase` gems from records | proved: skipping the spawn pass exits 17; empty level data exits 16 |
 | B3 | **DONE** — map import | `std/world/map_import` (Tiled JSON → grid + spawns) | `showcase` loads `assets/level.json` | proved: a missing map exits 18; corrupting one ramp cell exits 9 |
-| B4 | No build-time atlas packing | `mtc assets` atlas manifest + `render/atlas` load | `showcase` art from a pack | drop a frame from the manifest: the animator assertion fails |
+| B4 | **DONE** — build-time atlas packing | `build.atlas_*` manifest keys + `mtc assets` frame table + `atlas.load_frame_table` | `showcase` walls from the pack | proved: a pack with no table exits 20; a 2x2 grid (12 frames dropped) exits 14 |
 
 ### Phase C — Presentation
 
@@ -514,6 +539,8 @@ the same commit.
 - **D4 networking**: transports exist; rollback does not. Do not build it until a
   game needs it — building netcode without a consumer is the `std/tween` mistake
   at a much larger cost.
-- **B4 atlas packing**: whether packing belongs in `mtc assets` (a build step) or
-  stays a caller-side concern. The build step is the no-editor answer; it needs a
-  manifest format decision.
+- ~~**B4 atlas packing**~~: **decided** — a build step, as flat `build.atlas_*`
+  keys rather than a `[build.atlas]` sub-table (this TOML parser has no
+  dotted-table support, and adding it would touch every manifest reader for one
+  section). The format is a grid, not bin packing, so frame positions do not move
+  when a neighbouring image changes size.

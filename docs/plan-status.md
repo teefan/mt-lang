@@ -51,6 +51,7 @@ work is archived on `archive/post-0.18`.
   | `std/render/autotile` (Phase B1) | every tile variant hand-placed | showcase wall sheet |
   | `std/world/spawn` (Phase B2) | level entities hard-coded in `populate` | showcase gems |
   | `std/world/map_import` (Phase B3) | levels written in code, not authored | showcase `assets/level.json` |
+  | `mtc assets` atlas packing (Phase B4) | art sheets hand-registered per game | showcase wall sheet |
 
   **Four defects the pass found, all "`check` accepted what the C rejected or
   what was silently inert":** an imported Milk Tea function used as a value
@@ -199,8 +200,26 @@ work is archived on `archive/post-0.18`.
 
   Verification: `test/mt` **164/0**, the game smokes green.
 
-  **Next:** Phase B4 — build-time atlas packing (`mtc assets` atlas manifest +
-  `render/atlas` load), so the showcase's art comes from a pack.
+  **Phase B4 landed — build-time atlas packing.**  Four flat `build.atlas_*` keys
+  in `package.toml`; `mtc assets` reads the sheet's size from its PNG header and
+  writes a `name -> rect` frame table into the pack beside it, and
+  `atlas.load_frame_table` expands it into the same rows `split_grid` produces.
+  The cook does not link raylib — slicing a grid is arithmetic on two integers,
+  and a build step needing a GPU context cannot run in CI.
+
+  Flat keys rather than a `[build.atlas]` sub-table: this TOML parser has no
+  dotted-table support, and adding it would touch every manifest reader for one
+  section.  A grid rather than bin packing, so frame positions do not move when a
+  neighbouring image changes size.  The ADR's open B4 question is resolved.
+
+  Caller: the showcase loads its wall sheet and table from the pack, and
+  `art_packed` makes the gate require that path (**20**).  Dropping the keys exits
+  20; cutting the grid to 2x2 (12 frames lost) exits **14**.
+
+  Verification: `test/mt` **164/0**, the game smokes green, `assets_cook` green.
+
+  **Phase B is complete.**  Next: Phase C — presentation.  C1 is 2D lighting
+  (`std/render/light2d`), or a recorded non-goal.
   `TweenSeq` is pruned from the record (parity ADR §6, non-goals): chaining needs
   a heterogeneous tween list the language does not allow.
 

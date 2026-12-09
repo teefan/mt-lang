@@ -19,6 +19,7 @@
 ##
 ##   let src = atlas.rect_for("tile_3") else: ...
 ##   let tex = atlas.texture_for("tile_3") else: ...
+import std.json as json
 import std.raylib as rl
 import std.str
 import std.vec as vec
@@ -142,6 +143,86 @@ extending Atlas:
 
     public function entry_count() -> ptr_uint:
         return this.names.len()
+
+    public editable function load_frame_table(table_json: str, texture: int) -> int:
+        ## Register every frame a cooked atlas table describes against `texture`.
+        ##
+        ## This is the loader half of `[build.atlas]`: `mtc assets` writes
+        ## `columns`, `rows`, `cell_w`, `cell_h`, `inset` and `prefix`, and this
+        ## expands them into the same `name -> rect` rows `split_grid` would have
+        ## produced.  Expanding here rather than storing the grid means a game
+        ## queries frames by name exactly as with a hand-registered sheet, and the
+        ## two paths cannot diverge in what a name means.
+        ##
+        ## Returns how many frames were registered; 0 means the text was not a
+        ## table, which is a build error rather than a runtime one.
+        var root: json.Value
+        match json.parse(table_json):
+            Result.failure:
+                return 0
+            Result.success as ok:
+                root = ok.value
+        defer:
+            json.release_value(root)
+        let obj_ptr = root.as_object() else:
+            return 0
+        let obj = obj_ptr
+        var columns = 0
+        var rows = 0
+        var cell_w = 0
+        var cell_h = 0
+        var inset = 0
+        var prefix = ""
+        match obj.get_number("columns"):
+            Option.some as v:
+                columns = int<-v.value
+            Option.none:
+                return 0
+        match obj.get_number("rows"):
+            Option.some as v:
+                rows = int<-v.value
+            Option.none:
+                return 0
+        match obj.get_number("cell_w"):
+            Option.some as v:
+                cell_w = int<-v.value
+            Option.none:
+                return 0
+        match obj.get_number("cell_h"):
+            Option.some as v:
+                cell_h = int<-v.value
+            Option.none:
+                return 0
+        match obj.get_number("inset"):
+            Option.some as v:
+                inset = int<-v.value
+            Option.none:
+                inset = 0
+        match obj.get_string("prefix"):
+            Option.some as v:
+                prefix = v.value
+            Option.none:
+                return 0
+        if columns <= 0 or rows <= 0 or cell_w <= 0 or cell_h <= 0:
+            return 0
+        var count = 0
+        var index = 0
+        var row = 0
+        while row < rows:
+            var column = 0
+            while column < columns:
+                let name = join_index(prefix, index)
+                let x = float<-column * cell_w + inset
+                let y = float<-row * cell_h + inset
+                let w = float<-cell_w - inset * 2
+                let h = float<-cell_h - inset * 2
+                if w > 0.0 and h > 0.0:
+                    this.add_named(name, rl.Rectangle(x = x, y = y, width = w, height = h), texture)
+                    count += 1
+                index += 1
+                column += 1
+            row += 1
+        return count
 
     public editable function release() -> void:
         ## Entries borrow their textures, so releasing the atlas frees only the

@@ -11,3 +11,12 @@ default = "linux"
 
 [build]
 entry = "src/main.mt"
+assets = "assets"
+# Slice `assets/walls.png` into the 16 terrain variants and pack the frame table
+# beside it.  Flat keys rather than a `[build.atlas]` sub-table: this TOML parser
+# has no dotted-table support, and adding it would touch every manifest reader
+# for one section.
+atlas_sheet = "assets/walls.png"
+atlas_columns = 4
+atlas_rows = 4
+atlas_prefix = "wall_"

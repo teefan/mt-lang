@@ -29,6 +29,7 @@ import std.raylib.music as music
 import std.fs as fs
 import std.world.level as level
 import std.raylib.debug_console as debug
+import std.raylib.packed_assets as packed
 import std.render.atlas as atlas_mod
 import std.render.autotile as autotile
 import std.render.camera as camera
@@ -213,6 +214,10 @@ struct Game:
     ## procedural fallback.  The gate asserts it, because a fallback that silently
     ## stood in for the import would leave the claim untested.
     map_imported: bool
+    ## True when the wall art came from the cooked pack rather than the procedural
+    ## fallback.  The gate requires this, because a fallback that silently stood in
+    ## for the pack would leave the packing untested.
+    art_packed: bool
     ## How many cells the imported map translated, so the gate can prove the whole
     ## layer was read rather than a prefix.
     map_cells: int
@@ -270,7 +275,7 @@ struct Game:
 ## two gems in the same tick are heard as two.
 extending Game:
     public static function create(attract: bool) -> Game:
-        var g = Game(world = world.World.create(512), positions = ct.ComponentTable[Position].create(), previous = ct.ComponentTable[PreviousPosition].create(), velocities = ct.ComponentTable[Velocity].create(), actors = ct.ComponentTable[Actor].create(), bodies = ct.ComponentTable[Body].create(), gems = ct.ComponentTable[Gem].create(), players = ct.ComponentTable[Player].create(), physics_bodies = ct.ComponentTable[PhysicsBody].create(), physics = physics.Physics.create(vec2(x = 0.0, y = GRAVITY_Y)), player_body = motion_ctrl.create(float<-TILE * 2.0 + PLAYER_SIZE, float<-TILE * 2.0 + PLAYER_SIZE, PLAYER_SIZE / 2.0, PLAYER_SIZE / 2.0), controller_config = motion_ctrl.default_config(), solids = vec.Vec[motion_ctrl.Solid].create(), minimap = surface.create(MINIMAP_W, MINIMAP_H), walls = zero[autotile.Terrain], wall_sheet = zero[rl.Texture], level_spawns = spawn.create(), map_imported = false, map_cells = 0, wall_variants = bitset.create(), autotiled = 0, rng = random.from_seed(0xC0FFEEu), coin_pitches = zero[array[float, 8]], coin_cues = 0, tick = 0, ramp_steps = 0, platform_steps = 0, state = GameState(score = 0, remaining = ROUND_SECONDS, won = false, over = false, paused = false), player = ent.Entity(index = 0u, generation = 0u), draw = dl.DrawList.create(1024), cam = camera.Camera2DEx.create(float<-WINDOW_WIDTH, float<-WINDOW_HEIGHT), pool = particles.Pool.create(256), atlas = atlas_mod.Atlas.create(), textures = zero[array[rl.Texture, 2]], tiles = tilemap.Layer.create(MAP_W, MAP_H), score_tween = tween.Tween.create(0.0, 0.0, 0.35, tween.Easing.ease_out_cubic), shake_done = false, frame = 0, demo = attract, sounds = rl_audio.SoundBank.create(), coin_sound = 0, save = zero[SaveData], tracks = music.create(), fades = 0, pause_menu = menu.create(3), patrol = motion.create(motion.PathKind.closed), follower = motion.Follower(path = zero[ptr[motion.Path]], t = 0.0, speed = 0.0, mode = motion.FollowMode.ping_pong, direction = 1.0, done = false), sentinel = ent.Entity(index = 0u, generation = 0u))
+        var g = Game(world = world.World.create(512), positions = ct.ComponentTable[Position].create(), previous = ct.ComponentTable[PreviousPosition].create(), velocities = ct.ComponentTable[Velocity].create(), actors = ct.ComponentTable[Actor].create(), bodies = ct.ComponentTable[Body].create(), gems = ct.ComponentTable[Gem].create(), players = ct.ComponentTable[Player].create(), physics_bodies = ct.ComponentTable[PhysicsBody].create(), physics = physics.Physics.create(vec2(x = 0.0, y = GRAVITY_Y)), player_body = motion_ctrl.create(float<-TILE * 2.0 + PLAYER_SIZE, float<-TILE * 2.0 + PLAYER_SIZE, PLAYER_SIZE / 2.0, PLAYER_SIZE / 2.0), controller_config = motion_ctrl.default_config(), solids = vec.Vec[motion_ctrl.Solid].create(), minimap = surface.create(MINIMAP_W, MINIMAP_H), walls = zero[autotile.Terrain], wall_sheet = zero[rl.Texture], level_spawns = spawn.create(), map_imported = false, art_packed = false, map_cells = 0, wall_variants = bitset.create(), autotiled = 0, rng = random.from_seed(0xC0FFEEu), coin_pitches = zero[array[float, 8]], coin_cues = 0, tick = 0, ramp_steps = 0, platform_steps = 0, state = GameState(score = 0, remaining = ROUND_SECONDS, won = false, over = false, paused = false), player = ent.Entity(index = 0u, generation = 0u), draw = dl.DrawList.create(1024), cam = camera.Camera2DEx.create(float<-WINDOW_WIDTH, float<-WINDOW_HEIGHT), pool = particles.Pool.create(256), atlas = atlas_mod.Atlas.create(), textures = zero[array[rl.Texture, 2]], tiles = tilemap.Layer.create(MAP_W, MAP_H), score_tween = tween.Tween.create(0.0, 0.0, 0.35, tween.Easing.ease_out_cubic), shake_done = false, frame = 0, demo = attract, sounds = rl_audio.SoundBank.create(), coin_sound = 0, save = zero[SaveData], tracks = music.create(), fades = 0, pause_menu = menu.create(3), patrol = motion.create(motion.PathKind.closed), follower = motion.Follower(path = zero[ptr[motion.Path]], t = 0.0, speed = 0.0, mode = motion.FollowMode.ping_pong, direction = 1.0, done = false), sentinel = ent.Entity(index = 0u, generation = 0u))
         g.cam.set_bounds(float<-MAP_W * float<-TILE, float<-MAP_H * float<-TILE)
         g.cam.deadzone = rl.Rectangle(x = 0.0, y = 0.0, width = 220.0, height = 160.0)
         g.cam.smoothing = 0.35
@@ -849,7 +854,43 @@ function load_art(g: ref[Game]) -> void:
 ## east, bit 4 south, bit 8 west.  Generating it from the mask is also the proof
 ## the numbering is coherent — a cell's drawn edges and the mask that selects it
 ## come from one loop.
+## Load the wall sheet and its frame table from the cooked pack, or build both
+## procedurally when there is no pack.
+##
+## The packed path is the one this phase is about: `mtc assets` sliced the sheet
+## and wrote the table, and `atlas.load_frame_table` expands it into the same
+## names `split_grid` would have produced.  `art_packed` records which path ran so
+## the gate can require the packed one.
 function build_wall_sheet(g: ref[Game]) -> void:
+    if load_packed_art(g):
+        g.art_packed = true
+        return
+    build_wall_sheet_procedural(g)
+
+function load_packed_art(g: ref[Game]) -> bool:
+    let pack_opt = packed.open_assets_pack_if_present() else:
+        return false
+    var reader = pack_opt else:
+        return false
+    defer:
+        packed.close_reader(ref_of(reader))
+    var texture = packed.load_texture(reader, "assets/walls.png") else:
+        return false
+    let table = reader.read_bytes("atlas.json") else:
+        return false
+    let table_text = table.as_str() else:
+        rl.unload_texture(texture)
+        return false
+    let slot = g.atlas.add_texture(texture)
+    if g.atlas.load_frame_table(table_text, slot) == 0:
+        rl.unload_texture(texture)
+        return false
+    g.wall_sheet = texture
+    let kinds: array[int, 1] = array[int, 1](TILE_WALL)
+    g.walls = autotile.create(kinds.as_span(), "wall_")
+    return true
+
+function build_wall_sheet_procedural(g: ref[Game]) -> void:
     let sheet = rl.gen_image_color(TILE * 4, TILE * 4, rl.Color(r = 44, g = 54, b = 74, a = 255))
     defer:
         rl.unload_image(sheet)
@@ -1655,6 +1696,11 @@ function main() -> int:
                     # procedural fallback: without this a broken import would pass
                     # by silently falling back, which is the failure mode that
                     # makes an import untested.
+                    # The art must have come from the cooked pack.  Without this a
+                    # broken cook would pass by falling back to the procedural
+                    # sheet, which is exactly how an asset pipeline goes untested.
+                    if not g.art_packed:
+                        return 20
                     if not g.map_imported:
                         return 18
                     if g.map_cells != MAP_W * MAP_H:

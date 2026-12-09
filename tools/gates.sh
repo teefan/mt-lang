@@ -532,7 +532,15 @@ gates_showcase_smoke() {
         echo "showcase smoke: xvfb-run is required"
         return 1
     fi
-    if ! timeout 300 build/stage2/mtc build projects/showcase -I . -o "$bin" >"$build_log" 2>&1; then
+    # Cook the pack first: the game loads its wall sheet and frame table from it,
+    # and the gate requires that path (exit 20 otherwise).  A build step that is not
+    # run here would make the smoke test the fallback.
+    if ! timeout 180 build/stage2/mtc assets projects/showcase -o "$ROOT/projects/showcase/assets.mtpack" >"$build_log" 2>&1; then
+        echo "showcase smoke: FAIL asset cook"
+        tail -5 "$build_log"
+        return 1
+    fi
+    if ! timeout 300 build/stage2/mtc build projects/showcase -I . -o "$bin" >>"$build_log" 2>&1; then
         echo "showcase smoke: FAIL build"
         tail -5 "$build_log"
         return 1
@@ -558,7 +566,7 @@ gates_showcase_smoke() {
         printf '%s\n' "$out" | tail -8
         return 1
     fi
-    echo "showcase smoke: ok (120 + 1800 + 3600 frames, screens + camera + particles + atlas + input + save + physics+bodies+joint + controller + minimap + voice pitch + autotile + spawn data + map import)"
+    echo "showcase smoke: ok (120 + 1800 + 3600 frames, screens + camera + particles + atlas + input + save + physics+bodies+joint + controller + minimap + voice pitch + autotile + spawn data + map import + atlas pack)"
 }
 
 # Packed fonts and shaders need a real GPU context.  Build the smoke, run it
