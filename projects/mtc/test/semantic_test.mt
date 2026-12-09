@@ -72,6 +72,29 @@ function expect_flagged(source: str) -> void:
     expect(diagnostic_count(source) > 0)
 
 
+## True when any diagnostic's message contains `needle`.  `expect_flagged` only
+## says *something* was reported, which passes for the wrong reason: a test that
+## asserts the wrong message is a test that will not notice the right one go away.
+function has_diagnostic_containing(source: str, needle: str) -> bool:
+    var pdiags = vec.Vec[pstate.ParseDiagnostic].create()
+    defer: pdiags.release()
+    let file = parser.parse_source(source, ref_of(pdiags))
+    if pdiags.len() > 0:
+        return false
+    var analysis = analyzer.check_source_file(file)
+    defer: analysis.diagnostics.release()
+    var found = false
+    var i: ptr_uint = 0
+    while i < analysis.diagnostics.len():
+        let d = analysis.diagnostics.get(i) else:
+            break
+        if unsafe: read(d).message.contains_substring(needle):
+            found = true
+            break
+        i += 1
+    return found
+
+
 @[test]
 function test_valid_function_is_clean() -> void:
     var source = <<-SRC
@@ -3933,3 +3956,130 @@ function test_tuple_literal_array_and_span_are_explicit() -> void:
     var analysis = analyzer.check_source_file(file)
     defer: analysis.diagnostics.release()
     expect_eq(int<-analysis.diagnostics.len(), 0)
+
+
+# ── integer-only operators ──
+#
+# `% & | ^ << >>` have no floating-point form.  The analyzer used to promote a
+# float sibling to the common numeric type, so `check` accepted the program and
+# the C compiler rejected it ("invalid operands to binary").  Every operand order
+# and both literal/variable forms are covered because the promotion path differed
+# between them.
+@[test]
+function test_modulo_rejects_a_float_left_operand() -> void:
+    var source = <<-SRC
+        function main() -> int:
+            let a = 7.0 % 2
+            return 0
+    SRC
+    expect(has_diagnostic_containing(source, "requires integer operands"))
+
+
+@[test]
+function test_modulo_rejects_a_float_right_operand() -> void:
+    var source = <<-SRC
+        function main() -> int:
+            let a = 2 % 7.0
+            return 0
+    SRC
+    expect(has_diagnostic_containing(source, "requires integer operands"))
+
+
+@[test]
+function test_modulo_rejects_two_floats() -> void:
+    var source = <<-SRC
+        function main() -> int:
+            let a = 7.0 % 2.0
+            return 0
+    SRC
+    expect(has_diagnostic_containing(source, "requires integer operands"))
+
+
+@[test]
+function test_every_integer_only_operator_rejects_a_float() -> void:
+    ## The whole family shares one check; a test per operator would pass even if
+    ## one member were dropped from it, so this pins the set.
+    var and_source = <<-SRC
+        function main() -> int:
+            let a = 7.0 & 2
+            return 0
+    SRC
+    var or_source = <<-SRC
+        function main() -> int:
+            let a = 7.0 | 2
+            return 0
+    SRC
+    var xor_source = <<-SRC
+        function main() -> int:
+            let a = 7.0 ^ 2
+            return 0
+    SRC
+    var shl_source = <<-SRC
+        function main() -> int:
+            let a = 7.0 << 2
+            return 0
+    SRC
+    var shr_source = <<-SRC
+        function main() -> int:
+            let a = 7.0 >> 2
+            return 0
+    SRC
+    expect(has_diagnostic_containing(and_source, "requires integer operands"), "&")
+    expect(has_diagnostic_containing(or_source, "requires integer operands"), "|")
+    expect(has_diagnostic_containing(xor_source, "requires integer operands"), "^")
+    expect(has_diagnostic_containing(shl_source, "requires integer operands"), "<<")
+    expect(has_diagnostic_containing(shr_source, "requires integer operands"), ">>")
+
+
+@[test]
+function test_integer_arithmetic_is_still_clean() -> void:
+    ## The obvious way to break the fix: reject too much.
+    var source = <<-SRC
+        function main() -> int:
+            let a = 7 % 2
+            let b = 7 & 2
+            let c = 7 | 2
+            let d = 7 ^ 2
+            let e = 7 << 2
+            let f = 7 >> 2
+            let g = 7.0 + 2
+            let h = 7.0 * 2.0
+            return a + b + c + d + e + f
+    SRC
+    expect_clean(source)
+
+
+# ── explicit type arguments ──
+@[test]
+function test_type_arguments_on_a_foreign_function_are_flagged() -> void:
+    ## Used to pass `check` and then abort lowering with
+    ## "could not find generic function decl" (SIGABRT).
+    var source = <<-SRC
+        foreign function f(x: float) -> void = c.f
+        function main() -> int:
+            f[float](1.0)
+            return 0
+    SRC
+    expect(has_diagnostic_containing(source, "cannot supply type arguments to foreign function"))
+
+
+@[test]
+function test_type_arguments_on_a_non_generic_function_are_flagged() -> void:
+    var source = <<-SRC
+        function helper(x: int) -> int:
+            return x
+        function main() -> int:
+            return helper[int](1)
+    SRC
+    expect(has_diagnostic_containing(source, "does not take type arguments"))
+
+
+@[test]
+function test_type_arguments_on_a_real_generic_are_still_clean() -> void:
+    var source = <<-SRC
+        function identity[T](v: T) -> T:
+            return v
+        function main() -> int:
+            return identity[int](1)
+    SRC
+    expect_clean(source)

@@ -87,60 +87,75 @@ input.
 
 ## Handoff (current, 0.28.0)
 
-**Three open compiler defects**, all found by writing the game modules of Phases
-A–C and each reproduced against `build/stage2/mtc` at `2a6f0837`.  They share the
-class the 0.27.0 notes call out — `check` accepts what the C rejects — except the
-third, which aborts instead of diagnosing.  None is worked around in the tree
-today; each was avoided by writing different code, which is why they survived the
-phase gates.
+**Three compiler defects found by the Phase A–C game modules, and fixed.**  All
+three were hit while writing `std/` game code, avoided at the time by writing
+different code, then reproduced against the pre-fix `build/stage2/mtc` and fixed
+in the compiler.  Each now has a conformance case that fails against that old
+binary, so none can return silently.
 
-1. **A local named after an imported module alias makes codegen emit a
-   module-qualified symbol.**  Sema resolves the method on the local's own type —
-   so `check` passes — but the C backend builds the symbol from the local's *name*
-   as if it were the module alias:
+1. **A local named after an imported module alias emitted a module-qualified
+   symbol.**  Sema resolved the method on the local's own type, so `check` passed,
+   but lowering consulted the import table for any identifier receiver and built
+   the C name from the alias — `std_render_text_as_str` for a local `String` named
+   `text`, followed by a C failure.  This is the `token_mod` shape fixed in
+   0.27.0, whose fix covered sema and not the lowering.  Fixed by
+   `type_helpers.shadows_import_alias`, applied at both sites that treat an
+   identifier as an alias (a plain member call, and a generic callee).  Case:
+   `conformance/types/module_alias_shadowed_by_local` (run mode).
 
-   ```mt
-   import std.render.text as text
-   import std.string as string
-   function probe(source: str) -> int:
-       var text = string.String.from_str(source)
-       defer: text.release()
-       return 0
-   ```
+2. **`% & | ^ << >>` accepted a float operand and failed in the C.**  The
+   analyzer promoted a float sibling to the common numeric type for every
+   arithmetic operator, but these six have no floating-point form, so `check`
+   accepted the program and the C compiler rejected it with "invalid operands to
+   binary".  Fixed in `infer_numeric_binary_type` before the literal-adaptation
+   step (which is how `7.0 % 2` became a float modulo), using one
+   `is_integer_only_op` check for the family.  Cases:
+   `conformance/types/integer_only_operator_float` plus analyzer tests covering
+   each operator, both operand orders, and the integer forms staying clean.
 
-   → `implicit declaration of function 'std_render_text_as_str'`, and the same for
-   `std_render_text_release`.  `std.render.text` has no `as_str`, so this is not a
-   resolution tie: the qualifier is misused at emission.  Generalises to any module
-   (`import std.vec as vec` + `var vec = ...` → `std_vec_as_str`).  This is the
-   `token_mod` shape fixed in 0.27.0; that fix covered sema, not codegen.
-   Encountered in Phase B3 (renamed the local to `source`).
+3. **Explicit type arguments on a foreign or non-generic function aborted the
+   compiler.**  `rl.set_shader_value[float](…)` reached lowering, printed "could
+   not find generic function decl" and died with SIGABRT (rc 134); a non-generic
+   user function did the same.  Both sites returned `ty_error` with no diagnostic,
+   which is why `check` was silent.  Fixed by reporting
+   `cannot supply type arguments to foreign function` /
+   `function X does not take type arguments`.  Cases:
+   `conformance/types/type_args_on_foreign_function` and
+   `type_args_on_non_generic_function`.
 
-2. **`%` with a float operand passes `check` and fails in the C.**  `+ - * /`
-   promote `float`/`int` correctly; `%` does not, in either order and with a
-   literal or a variable:
+Verification after the fixes: `test/mt` **168 / 0**, `projects/mtc` tests 23 / 0,
+bootstrap fixed point holds (`stage2.c == stage3.c`), conformance **67 / 0**
+(4 new), and all four oracles unchanged — `golden_cli` 231 / 0 differ,
+`golden_diag` 524 files 0 differ, `golden_lint` 715 files 0 differ,
+`golden_format` 911 files × 3 modes 0 differ.  The refactor baseline was refreshed
+for +45 code lines across four compiler files, with no new over-limit function.
 
-   ```mt
-   let a = 7.0 % 2      # invalid operands to binary % (have 'float' and 'int')
-   let b = 2 % 7.0      # ... (have 'int' and 'float')
-   ```
+**One further defect in the same symptom class, still open.**  A generic function
+body is type-checked against its *type parameters* and never re-checked against the
+arguments of a concrete instantiation, so an instantiated body can still reach the
+C compiler with a type error.  `%` on a type-parameter operand is one instance:
 
-   The manual lists `%` among arithmetic (line 142) and restricts it to integer
-   lanes for SIMD (line 1052), so sema should reject a float operand rather than
-   emit it.  Encountered in Phase A2 (rewrote the layout arithmetic in integers).
+```mt
+function mod[T](a: T, b: T) -> T:
+    return a % b
+let f = mod(7.0, 2.0)      # C: invalid operands to binary %
+```
 
-3. **Explicit type arguments on a foreign function abort the compiler.**  A user
-   generic accepts them (`identity[float](1.5)` is fine); a foreign one does not:
+and it is not specific to operators:
 
-   ```mt
-   rl.set_shader_value[float](zero[rl.Shader], 0, 1.0, 0)
-   ```
+```mt
+function bad[T](a: T) -> int:
+    return a
+let _ = bad("x")           # C: incompatible types when returning mt_str
+```
 
-   → `lowering: could not find generic function decl for set_shader_value`, then
-   **SIGABRT (rc 134, core dumped)**.  This should be a sema error at the call —
-   "cannot supply type arguments to a foreign function" — because the message alone
-   is survivable and the abort is not: a compiler that dies on bad input loses the
-   rest of the file's diagnostics.  Encountered in Phase C2 (inferred the argument
-   type from the value instead).
+Both pass `check` and fail in the C.  This is a monomorphization question — does a
+specialization re-enter the analyzer with its substitution bound, once per
+instantiation, cached per key — and it is a different mechanism from the three
+above, so it was recorded rather than patched at the lowering site (a lowering-time
+check would only convert one C error into one lowering error and leave the rest).
+Nothing in `std/` or the games reaches it: no generic function in the tree uses an
+integer-only operator on a type parameter.
 
 The active line is the 2D game API parity program
 (`docs/game-api-parity.md`): **Phases A and B are complete**, **C1–C4 landed**

@@ -372,3 +372,42 @@ public function reserved_value_message(kind_label: str, name: str) -> str:
     buf.append(" uses reserved built-in type name ")
     buf.append(name)
     return buf.as_str()
+
+
+## Explicit type arguments on a foreign function (`rl.set_shader_value[float](…)`).
+##
+## The foreign signature is a boundary projection, so there is no generic
+## declaration to instantiate: lowering used to die on exactly this call with
+## "could not find generic function decl" and a SIGABRT.
+public function foreign_type_args_message(name: str) -> str:
+    var buf = string.String.create()
+    buf.append("cannot supply type arguments to foreign function ")
+    buf.append(name)
+    return buf.as_str()
+
+
+## Explicit type arguments on a function that declares no type parameters
+## (`helper[int](x)`), which is a mistake rather than an unsupported form.
+public function non_generic_type_args_message(name: str) -> str:
+    var buf = string.String.create()
+    buf.append("function ")
+    buf.append(name)
+    buf.append(" does not take type arguments")
+    return buf.as_str()
+
+
+## An operator that has no floating-point form was given a float operand.
+##
+## `% & | ^ << >>` are integer-only in C and in the manual (which restricts `%`
+## to integer lanes even for SIMD), but the analyzer promoted a float sibling to
+## the common numeric type, so `check` accepted what the C compiler then rejected
+## with "invalid operands to binary".
+public function integer_only_operator_message(op: str, left: types.Type, right: types.Type) -> str:
+    var buf = string.String.create()
+    buf.append("operator '")
+    buf.append(op)
+    buf.append("' requires integer operands, got ")
+    buf.append(types.type_to_string(left))
+    buf.append(" and ")
+    buf.append(types.type_to_string(right))
+    return buf.as_str()

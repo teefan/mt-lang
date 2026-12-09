@@ -4748,9 +4748,13 @@ public function lower_monomorphized_call(
                 callee_name = ma.member_name
                 match read(ma.receiver):
                     ast.Expr.expr_identifier as rid:
-                        let mod_ptr = ctx.analysis.imports.get(rid.name)
-                        if mod_ptr != null:
-                            restricted_module = Option[str].some(value = read(mod_ptr))
+                        # Same shadowing rule as a plain member call: a local
+                        # named after an alias is a value, so the callee is a
+                        # method on it rather than a generic in that module.
+                        if not type_helpers.shadows_import_alias(ctx, rid.name):
+                            let mod_ptr = ctx.analysis.imports.get(rid.name)
+                            if mod_ptr != null:
+                                restricted_module = Option[str].some(value = read(mod_ptr))
                     _:
                         pass
             _:

@@ -1,0 +1,6 @@
+{
+  "mode": "run",
+  "stdout": "shadowed\n",
+  "exit": 0,
+  "strict": true
+}

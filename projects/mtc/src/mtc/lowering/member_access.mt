@@ -494,7 +494,17 @@ public function lower_member_call(
                                         return lowering.lower_static_call_args(ctx, smi.value, args)
                                 Option.none:
                                     pass
-                        let mod_ptr = ctx.analysis.imports.get(recv_id.name)
+                        # A local shadows an import alias: `var text = ...;
+                        # text.as_str()` is a method on the local, not a member of
+                        # the module named `text`.  Sema already resolves it that
+                        # way, so consulting the alias table here emitted a symbol
+                        # for a module member that does not exist
+                        # (`std_render_text_as_str` for a local `String`).  The
+                        # program then failed in the C compiler, after `check`
+                        # accepted it.
+                        var mod_ptr: ptr[str]? = null
+                        if not type_helpers.shadows_import_alias(ctx, recv_id.name):
+                            mod_ptr = ctx.analysis.imports.get(recv_id.name)
                         if mod_ptr != null:
                             let target_module = read(mod_ptr)
                             # Check if member_name is a struct in the imported module

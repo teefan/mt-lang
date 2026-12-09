@@ -332,14 +332,31 @@ work is archived on `archive/post-0.18`.
   requires every generated name to resolve — it fails against the old code.
   Valgrind is clean apart from two errors inside NVIDIA's EGL driver.
 
-  **Three open compiler defects**, all found while writing the Phase A–C modules
-  and reproduced at `2a6f0837`; details and reproducers are in
-  `docs/self-host-plan.md` (Handoff).  A local named after an imported module alias
-  makes codegen emit a module-qualified symbol (`check` passes, C fails) — the
-  `token_mod` shape, fixed in sema in 0.27.0 but not in codegen.  `%` with a float
-  operand passes `check` and fails in C, though the manual restricts it to integers.
-  Explicit type arguments on a foreign function ("`set_shader_value[float](...)`")
-  abort the compiler with SIGABRT instead of reporting an error.
+  **Three compiler defects found by the Phase A–C modules, now fixed.**  Each was
+  avoided at the time by writing different code, and each now has a conformance
+  case that fails against the old compiler:
+
+  - a local named after an imported module alias made the lowering emit a
+    module-qualified symbol (`std_render_text_as_str`) — `check` passed, the C
+    failed.  The `token_mod` shape fixed in 0.27.0, whose fix covered sema and not
+    the lowering; `type_helpers.shadows_import_alias` now guards both sites that
+    treat an identifier as an alias.
+  - `% & | ^ << >>` accepted a float operand and failed in the C: the analyzer
+    promoted it to the common numeric type, but these operators have no
+    floating-point form.  Rejected before the literal-adaptation step, one check
+    for the family.
+  - explicit type arguments on a foreign or non-generic function returned
+    `ty_error` with no diagnostic, passed `check`, and aborted lowering with
+    SIGABRT.  Now reported at the call.
+
+  Verification after the fixes: `test/mt` 168/0, `projects/mtc` 23/0, bootstrap
+  fixed point, conformance 67/0, all four oracles 0 differ, 19 gates green.
+
+  **Still open, same symptom, different mechanism:** a generic body is never
+  re-checked at instantiation, so `mod[T](a, b) { return a % b }` called with
+  floats — and `bad[T](a) -> int { return a }` called with a `str` — pass `check`
+  and fail in the C.  A monomorphization change (re-enter sema per specialization
+  key), not a lowering patch.
 
   **Phase C review (before D) found four defects the gates missed.**  The settings
   name row drew its catalogue key — `text_field.Field` owned a `label` and drew it

@@ -738,6 +738,20 @@ public function is_int_type(t: types.Type) -> bool:
             return false
 
 
+## True when `name` is a local binding, which shadows an import alias of the same
+## name (`var text = …` over `import std.render.text as text`).
+##
+## Sema applies that rule; the lowering has to apply it too, because a call whose
+## receiver is an identifier is emitted as a module member when the identifier is
+## looked up in the alias table.  Missing it produced a symbol for a module member
+## that does not exist (`std_render_text_as_str`) and a C failure after `check`
+## had accepted the program.
+public function shadows_import_alias(ctx: ref[lowering.LoweringContext], name: str) -> bool:
+    return match find_local_binding(ctx, name):
+        Option.some: true
+        Option.none: false
+
+
 public function find_local_binding(ctx: ref[lowering.LoweringContext], name: str) -> Option[lowering.LocalBinding]:
     if ctx.locals.len() == 0:
         return Option[lowering.LocalBinding].none

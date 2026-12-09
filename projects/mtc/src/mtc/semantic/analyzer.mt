@@ -7008,6 +7008,12 @@ function infer_binary_operands(
     return types.Type.ty_error
 
 
+## The operators with no floating-point form.  `%` is the manual's integer
+## remainder; the bitwise and shift family is integer by definition.
+function is_integer_only_op(op: str) -> bool:
+    return op.equal("%") or op.equal("&") or op.equal("|") or op.equal("^") or op.equal("<<") or op.equal(">>")
+
+
 function infer_numeric_binary_type(
     ctx: ref[Context],
     op: str,
@@ -7016,6 +7022,12 @@ function infer_numeric_binary_type(
     lt: types.Type,
     rt: types.Type
 ) -> types.Type:
+    # Rejected before the literal-adaptation below: `7.0 % 2` must not harmonize
+    # `2` to float and then take the common type, which is how a float modulo
+    # used to reach the C compiler.
+    if is_integer_only_op(op) and (types.is_float_type(lt) or types.is_float_type(rt)):
+        report(ctx, expr_source_line(left), 1, diag.integer_only_operator_message(op, lt, rt))
+        return types.Type.ty_error
     # The host's `propagating_expected_type`: an arithmetic binary's numeric
     # expected type reaches both operands, so a bare float literal in a
     # float context takes that type (`val / 4294967296.0` in a `next_double`
@@ -7915,6 +7927,17 @@ function check_specialization_call(
                 # instance of the specialized builtin type.
                 if id.name.equal("array") or id.name.equal("span"):
                     return check_builtin_construction(ctx, scope, id.name, type_args, arg_exprs, id.line, id.column)
+                # Explicit type arguments on a function that declares none.  The
+                # value is unusable either way, but naming the reason is what keeps
+                # the program out of lowering, where the same call used to abort
+                # ("could not find generic function decl", SIGABRT).
+                if scope_get(scope, id.name) == null:
+                    let sigp = ctx.functions.get(id.name)
+                    if sigp != null:
+                        if read(sigp).is_extern:
+                            report(ctx, id.line, id.column, diag.foreign_type_args_message(id.name))
+                        else:
+                            report(ctx, id.line, id.column, diag.non_generic_type_args_message(id.name))
                 return types.Type.ty_error
             ast.Expr.expr_member_access as ma:
                 # `alias.fn[T](...)`: an imported generic function called with
@@ -8080,6 +8103,18 @@ function check_imported_specialization_call(
                         let binding_ptr = find_binding(ctx, read(module_name_ptr)) else:
                             return types.Type.ty_error
                         let tps_ptr = read(binding_ptr).function_type_params.get(ma.member_name) else:
+                            # The member may be a real function that declares no
+                            # type parameters.  Saying so is the diagnostic
+                            # lowering would otherwise abort for want of: an
+                            # explicit argument list on a foreign function used
+                            # to vanish into `ty_error`, pass `check`, and die in
+                            # lowering with a SIGABRT.
+                            let sigp = read(binding_ptr).functions.get(ma.member_name)
+                            if sigp != null:
+                                if read(sigp).is_extern:
+                                    report(ctx, ma.line, ma.column, diag.foreign_type_args_message(ma.member_name))
+                                else:
+                                    report(ctx, ma.line, ma.column, diag.non_generic_type_args_message(ma.member_name))
                             return types.Type.ty_error
                         let sigp = read(binding_ptr).functions.get(ma.member_name) else:
                             return types.Type.ty_error
