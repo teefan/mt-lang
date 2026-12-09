@@ -74,7 +74,7 @@ Counts are from `test/mt` 158 files / 0 failed and the four game projects.
 | Replay / determinism | partial everywhere | **Partial** — primitives, **no recorder** | `app`, `input` |
 | Networking | `MultiplayerPeer`; NetCode | **Missing** for gameplay (transports exist) | `net`, `enet`, `http`, `tls` |
 | Render targets / post-FX | SubViewport; RenderTexture; GM surfaces | **Strong** — offscreen target + presentation + projection; no shader pass yet | `render/surface`, `render/viewport` |
-| 2D lighting / shaders | CanvasItem lights; URP 2D | **Missing** as helpers (raw `rlgl`/`gl` only) | — |
+| 2D lighting / shaders | CanvasItem lights; URP 2D | **Strong** for lights — point lights, additive map, multiply composite; no shadows, no normal maps | `render/light2d` |
 | Localization | `TranslationServer`; TMP fallbacks | **Missing** | — |
 | Prefabs / entity spawn data | `PackedScene`; prefabs | **Strong** — a level's entities are POD records that save and load; no scene graph | `world/spawn`, `world/level` |
 | Settings/config | `ConfigFile`; PlayerPrefs | **Missing** | — |
@@ -353,6 +353,37 @@ path (exit **20**); dropping the `atlas_*` keys makes it exit 20, and cutting th
 grid to 2x2 — losing 12 of the 16 variants — makes the autotile check exit **14**,
 because the masks that selected those names now resolve to nothing.
 
+**Landed (Phase C1).** `std/render/light2d` is a light map: lights accumulate
+**additively** into an offscreen target (`render/surface`) and the map is
+**multiplied** over the frame. Additive accumulation means two torches are
+brighter than one; multiply composition means a red torch darkens a blue wall
+instead of turning it grey, because brightness is a product and hue is not.
+
+**No shader.** The multiply is a blend mode, so the module runs on the plain
+raylib path with nothing to compile or ship. Normal maps, per-light blend modes
+and shadow casting are shader work and stay out of scope (ADR-001's non-goals).
+`gen_image_gradient_radial` supplies the falloff once, and every light is that
+texture scaled and tinted — one upload rather than N.
+
+The caller is a torch on the showcase player, composited over the scene and
+**before** the HUD: a game that dims its own score is telling the player the
+lighting is wrong. The gate requires a light to have been added (exit **21**) and
+the map to have a gradient (exit **22**). The contrast test rather than a
+brightness threshold is deliberate — a threshold needs retuning with the ambient
+colour, while "some pixel is brighter than another" holds at any ambient and is
+exactly what a disabled light pass breaks. A light that is added but lands nowhere
+(tested by shrinking its radius to 1 px) exits 22, which a call counter alone
+would miss.
+
+**The lighting exposed a real pre-existing bug.** `showcase` configured its camera
+with a deadzone, smoothing and bounds and then **never called `follow`**, so the
+player walked off-screen and the torch with it. The gate had a "camera moved"
+check that could never fail: it tested `target_position().x > 0.0`, and `snap_to`
+sets a non-zero target at startup. It now asserts the camera is *near the player*,
+which fails when `follow` is removed (exit **1**). The gate's check ordering was
+also restructured so the camera failure is reported before the lighting symptom it
+causes.
+
 ### Phase B review (post-B4)
 
 The same pass as the Phase A review, over all four B waves. It found one real
@@ -499,7 +530,7 @@ the gate's sabotage check.
 
 | # | Gap | Module | Caller | Sabotage check |
 | --- | --- | --- | --- | --- |
-| C1 | No 2D lighting helpers | `std/render/light2d` (or record as non-goal) | `showcase` torch/vignette | disable the light pass: luminance assertion fails |
+| C1 | **DONE** — 2D lighting | `std/render/light2d` (light map, additive + multiply) | `showcase` torch | proved: no light added exits 21; a light that does not light the map exits 22 |
 | C2 | No material/shader helper | `std/render/material` over `rlgl` | `showcase` palette swap | skip uniform upload: the colour assertion fails |
 | C3 | No localization | `std/text/locale` + `text.draw_markup` | `showcase` two locales | remove a key: the fallback assertion fails |
 | C4 | UI lacks scroll, text input, focus chain | `render/ui`, `render/menu` | `showcase` settings screen | remove focus wrap: the navigation assertion fails |

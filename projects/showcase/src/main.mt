@@ -41,6 +41,7 @@ import std.string as string
 import std.render.draw_list as dl
 import std.render.particles as particles
 import std.render.sprite as sprite
+import std.render.light2d as light2d
 import std.render.surface as surface
 import std.render.text as text
 import std.render.ui as ui
@@ -202,6 +203,12 @@ struct Game:
     controller_config: motion_ctrl.Config
     solids: vec.Vec[motion_ctrl.Solid]
     minimap: surface.Surface
+    ## The light map: one torch at the player, and a vignette that darkens the
+    ## screen edges.
+    lighting: light2d.Lighting
+    ## How many lights the last frame added.  The gate asserts a lit frame differs
+    ## from an unlit one, which a counter states directly.
+    torch_energy: float
     ## The wall terrain whose 16 variants the atlas carries.
     walls: autotile.Terrain
     wall_sheet: rl.Texture
@@ -275,7 +282,7 @@ struct Game:
 ## two gems in the same tick are heard as two.
 extending Game:
     public static function create(attract: bool) -> Game:
-        var g = Game(world = world.World.create(512), positions = ct.ComponentTable[Position].create(), previous = ct.ComponentTable[PreviousPosition].create(), velocities = ct.ComponentTable[Velocity].create(), actors = ct.ComponentTable[Actor].create(), bodies = ct.ComponentTable[Body].create(), gems = ct.ComponentTable[Gem].create(), players = ct.ComponentTable[Player].create(), physics_bodies = ct.ComponentTable[PhysicsBody].create(), physics = physics.Physics.create(vec2(x = 0.0, y = GRAVITY_Y)), player_body = motion_ctrl.create(float<-TILE * 2.0 + PLAYER_SIZE, float<-TILE * 2.0 + PLAYER_SIZE, PLAYER_SIZE / 2.0, PLAYER_SIZE / 2.0), controller_config = motion_ctrl.default_config(), solids = vec.Vec[motion_ctrl.Solid].create(), minimap = surface.create(MINIMAP_W, MINIMAP_H), walls = zero[autotile.Terrain], wall_sheet = zero[rl.Texture], level_spawns = spawn.create(), map_imported = false, art_packed = false, map_cells = 0, wall_variants = bitset.create(), autotiled = 0, rng = random.from_seed(0xC0FFEEu), coin_pitches = zero[array[float, 8]], coin_cues = 0, tick = 0, ramp_steps = 0, platform_steps = 0, state = GameState(score = 0, remaining = ROUND_SECONDS, won = false, over = false, paused = false), player = ent.Entity(index = 0u, generation = 0u), draw = dl.DrawList.create(1024), cam = camera.Camera2DEx.create(float<-WINDOW_WIDTH, float<-WINDOW_HEIGHT), pool = particles.Pool.create(256), atlas = atlas_mod.Atlas.create(), textures = zero[array[rl.Texture, 2]], tiles = tilemap.Layer.create(MAP_W, MAP_H), score_tween = tween.Tween.create(0.0, 0.0, 0.35, tween.Easing.ease_out_cubic), shake_done = false, frame = 0, demo = attract, sounds = rl_audio.SoundBank.create(), coin_sound = 0, save = zero[SaveData], tracks = music.create(), fades = 0, pause_menu = menu.create(3), patrol = motion.create(motion.PathKind.closed), follower = motion.Follower(path = zero[ptr[motion.Path]], t = 0.0, speed = 0.0, mode = motion.FollowMode.ping_pong, direction = 1.0, done = false), sentinel = ent.Entity(index = 0u, generation = 0u))
+        var g = Game(world = world.World.create(512), positions = ct.ComponentTable[Position].create(), previous = ct.ComponentTable[PreviousPosition].create(), velocities = ct.ComponentTable[Velocity].create(), actors = ct.ComponentTable[Actor].create(), bodies = ct.ComponentTable[Body].create(), gems = ct.ComponentTable[Gem].create(), players = ct.ComponentTable[Player].create(), physics_bodies = ct.ComponentTable[PhysicsBody].create(), physics = physics.Physics.create(vec2(x = 0.0, y = GRAVITY_Y)), player_body = motion_ctrl.create(float<-TILE * 2.0 + PLAYER_SIZE, float<-TILE * 2.0 + PLAYER_SIZE, PLAYER_SIZE / 2.0, PLAYER_SIZE / 2.0), controller_config = motion_ctrl.default_config(), solids = vec.Vec[motion_ctrl.Solid].create(), minimap = surface.create(MINIMAP_W, MINIMAP_H), lighting = light2d.Lighting.create(WINDOW_WIDTH, WINDOW_HEIGHT), torch_energy = 1.0, walls = zero[autotile.Terrain], wall_sheet = zero[rl.Texture], level_spawns = spawn.create(), map_imported = false, art_packed = false, map_cells = 0, wall_variants = bitset.create(), autotiled = 0, rng = random.from_seed(0xC0FFEEu), coin_pitches = zero[array[float, 8]], coin_cues = 0, tick = 0, ramp_steps = 0, platform_steps = 0, state = GameState(score = 0, remaining = ROUND_SECONDS, won = false, over = false, paused = false), player = ent.Entity(index = 0u, generation = 0u), draw = dl.DrawList.create(1024), cam = camera.Camera2DEx.create(float<-WINDOW_WIDTH, float<-WINDOW_HEIGHT), pool = particles.Pool.create(256), atlas = atlas_mod.Atlas.create(), textures = zero[array[rl.Texture, 2]], tiles = tilemap.Layer.create(MAP_W, MAP_H), score_tween = tween.Tween.create(0.0, 0.0, 0.35, tween.Easing.ease_out_cubic), shake_done = false, frame = 0, demo = attract, sounds = rl_audio.SoundBank.create(), coin_sound = 0, save = zero[SaveData], tracks = music.create(), fades = 0, pause_menu = menu.create(3), patrol = motion.create(motion.PathKind.closed), follower = motion.Follower(path = zero[ptr[motion.Path]], t = 0.0, speed = 0.0, mode = motion.FollowMode.ping_pong, direction = 1.0, done = false), sentinel = ent.Entity(index = 0u, generation = 0u))
         g.cam.set_bounds(float<-MAP_W * float<-TILE, float<-MAP_H * float<-TILE)
         g.cam.deadzone = rl.Rectangle(x = 0.0, y = 0.0, width = 220.0, height = 160.0)
         g.cam.smoothing = 0.35
@@ -294,6 +301,7 @@ extending Game:
         this.physics.release()
         this.solids.release()
         this.minimap.release()
+        this.lighting.release()
         this.walls.release()
         if this.wall_sheet.width > 0:
             rl.unload_texture(this.wall_sheet)
@@ -1081,6 +1089,11 @@ function step_play(g: ref[Game], input: ref[inp.InputSnapshot], map: ref[inp.Inp
         unsafe:
             read(sp).x = sentinel_pos.x
             read(sp).y = sentinel_pos.y
+    # The camera follows the player.  It was configured with a deadzone, smoothing
+    # and bounds and then never driven, so the player walked off-screen and the
+    # gate's "camera moved" check passed only because `snap_to` had set a non-zero
+    # target at startup -- a check that could never fail.
+    g.cam.follow(g.player_body.x, g.player_body.y, dt)
     # The rigid-body half of the session: advance the solver, then copy its
     # poses into the rows.  After the `PreviousPosition` latch at the top of the
     # function, so interpolation still has the tick's start state to blend from.
@@ -1215,7 +1228,37 @@ function draw_play(g: ref[Game], clock: ref[app.FrameClock]) -> void:
         # this game and `collect` drifted into squaring every item.
         dl.submit(item)
     g.cam.end()
+    # The light map is composited over the *scene*, before the HUD, so the HUD
+    # stays readable at night -- a game that dims its own score is telling the
+    # player the lighting is wrong.
+    draw_lighting(g)
     draw_hud(g)
+
+## Build the light map for this frame and multiply it over the scene.
+##
+## The map is drawn through the camera so a light's world position and the map
+## pixel agree: `begin` opens the target, the camera is applied inside it, and
+## `present` multiplies over the window.  Building it in screen space instead
+## would need the camera's offset at every call site, which is the conversion
+## `render/camera` exists to own.
+function draw_lighting(g: ref[Game]) -> void:
+    if not g.lighting.target.is_valid():
+        return
+    # Ambient is what an unlit pixel multiplies down to.  Not black: a pitch-dark
+    # frame hides the map the player is walking through.
+    let ambient = rl.Color(r = 54, g = 58, b = 70, a = 255)
+    g.lighting.begin(ambient)
+    # No camera inside the map: the map is screen-space, and the torch is drawn
+    # where the player appears on screen.  Applying the camera here would put the
+    # light at the player's *world* position in a screen-sized map, which is off
+    # the target for most of the level.
+    let view = g.cam.visible_rect()
+    var torch = light2d.create_light(g.player_body.x - view.x, g.player_body.y - view.y, 190.0, rl.Color(r = 255, g = 214, b = 150, a = 255))
+    torch.energy = g.torch_energy
+    g.lighting.add(torch)
+    g.lighting.end()
+    let dst = rl.Rectangle(x = 0.0, y = 0.0, width = float<-WINDOW_WIDTH, height = float<-WINDOW_HEIGHT)
+    g.lighting.present(dst, rl.Color(r = 255, g = 255, b = 255, a = 255))
 
 ## The minimap: the whole level in a corner, drawn into an offscreen target and
 ## then blitted into the HUD.
@@ -1332,6 +1375,38 @@ function coin_pitches_vary(g: ref[Game]) -> bool:
             j += 1
         i += 1
     return false
+
+## True when the light map contains a gradient: some pixel is measurably brighter
+## than some other pixel.
+##
+## Not "the pixel at the torch is bright": locating the torch in map space needs the
+## camera's exact transform, and the camera is only snapped once in this game.  The
+## property the module exists to provide is that light *falls off*, which holds at
+## any camera position and at any ambient level — and a frame with the light pass
+## disabled has a uniform map, so this is exactly what sabotage breaks.
+##
+## Samples a coarse grid rather than every pixel: the map is 960x640 and this is a
+## once-per-gate readback through the CPU.
+function torch_lights_the_scene(g: ref[Game]) -> bool:
+    var brightest = -1
+    var darkest = 1000
+    var y = 8
+    while y < g.lighting.target.height:
+        var x = 8
+        while x < g.lighting.target.width:
+            let value = luma(g.lighting.target.pixel(x, y))
+            if value > brightest:
+                brightest = value
+            if value < darkest:
+                darkest = value
+            x += 48
+        y += 48
+    # The threshold is a *contrast* floor: an unlit map is uniform, so any real
+    # falloff clears it and the exact ambient does not have to be retuned.
+    return brightest - darkest >= 12
+
+function luma(color: rl.Color) -> int:
+    return (int<-color.r * 30 + int<-color.g * 59 + int<-color.b * 11) / 100
 
 function draw_hud(g: ref[Game]) -> void:
     draw_minimap(g)
@@ -1680,40 +1755,15 @@ function main() -> int:
                 # the play screen collected gems, the camera followed, particles
                 # spawned, and the draw list stayed ordered.
                 if headless >= 1800:
-                    # Level data first: every record the level holds must have
-                    # become an entity.  This runs before the "a gem was
-                    # collected" check because with no gems that check can never
-                    # pass, and it would report the symptom rather than the cause.
-                    # Comparing against the data rather than a constant is the
-                    # point: a spawn pass that dropped records fails here, and
-                    # adding a record to the level raises the target.
-                    # The level must have come from the map file, not the
-                    # procedural fallback: without this a broken import would pass
-                    # by silently falling back, which is the failure mode that
-                    # makes an import untested.
-                    # The art must have come from the cooked pack.  Without this a
-                    # broken cook would pass by falling back to the procedural
-                    # sheet, which is exactly how an asset pipeline goes untested.
-                    if not g.art_packed:
-                        return 20
-                    if not g.map_imported:
-                        return 18
-                    if g.map_cells != MAP_W * MAP_H:
-                        return 19
-                    let wanted = spawn.count_kind(ref_of(g.level_spawns), KIND_GEM)
-                    if wanted == 0:
-                        return 16
-                    if g.gems.count() != ptr_uint<-wanted:
-                        return 17
-                    let ordered = g.draw.is_ordered()
-                    let collected = g.state.score > 0
-                    let moved = g.cam.target_position().x > 0.0
-                    # The tilemap must be a real grid, not a zeroed struct.  It
-                    # was `zero[array[int, 1200]]` in a `tilemap.Layer` field for
-                    # a while, which compiled to width=0/height=0: every `fill`
-                    # and `set` was a silent no-op and `can_stand` always passed.
-                    # Assert on the map itself, so a regression fails here rather
-                    # than passing on an invisible level.
+                    # Ordered by what each check depends on, so a failure names its
+                    # cause rather than a symptom: the map, then the camera that
+                    # frames it, then the content that fills it, then the effects
+                    # drawn over it.
+                    #
+                    # The tilemap must be a real grid, not a zeroed struct.  It was
+                    # `zero[array[int, 1200]]` in a `tilemap.Layer` field for a
+                    # while, which compiled to width=0/height=0: every `fill` and
+                    # `set` was a silent no-op and `can_stand` always passed.
                     let map_real = g.tiles.width == MAP_W and g.tiles.height == MAP_H
                     let wall_solid = not g.can_stand(float<-TILE / 2.0, float<-TILE / 2.0, float<-TILE / 4.0)
                     if not (map_real and wall_solid):
@@ -1722,59 +1772,83 @@ function main() -> int:
                     # proves the menu path and the raygui caller run under GL.
                     if gui_calls == 0:
                         return 5
-                    # The path follower must have carried the sentinel off its
-                    # spawn point; a path with no caller buys nothing.
-                    let sentinel_moved = g.follower.t > 0.01
-                    # The title must have handed over to play, which is what
-                    # requests the crossfade.
+                    # The title must have handed over to play, which requests the
+                    # crossfade.
                     if g.fades < 1:
                         return 3
+                    # The camera must have *tracked* the player.  It has to be near
+                    # it, not merely at some non-zero target: `snap_to` sets one at
+                    # startup, so a `> 0.0` test was true before the camera ever
+                    # followed anything.
+                    let cam = g.cam.target_position()
+                    let cam_dx = cam.x - g.player_body.x
+                    let cam_dy = cam.y - g.player_body.y
+                    let cam_abs = if cam_dx < 0.0: -cam_dx else: cam_dx
+                    let cam_abs_y = if cam_dy < 0.0: -cam_dy else: cam_dy
+                    let moved = cam_abs < 200.0 and cam_abs_y < 300.0
+                    let ordered = g.draw.is_ordered()
+                    let collected = g.state.score > 0
                     if not (ordered and collected and moved):
                         return 1
-                    if not sentinel_moved:
+                    # The path follower must have carried the sentinel off its spawn
+                    # point; a path with no caller buys nothing.
+                    if g.follower.t <= 0.01:
                         return 6
-                    # The rigid-body integration: a crate must have fallen away
-                    # from where the game placed it, and the jointed plank must
-                    # have rotated about its hinge.  Both are read from the
-                    # solver's own poses, so a `step` that never ran fails here
-                    # rather than passing on a world that merely exists.
+                    # The rigid-body integration: a crate must have left its spawn
+                    # pose and the hinged plank must have rotated, both read from the
+                    # solver's own poses.
                     if not g.physics_fell():
                         return 7
                     if not g.plank_swung():
                         return 8
-                    # The platformer controller: the player must have walked up
-                    # the ramp and stood on the one-way plank.  Both are counted
-                    # from the controller's own surface report, so removing the
-                    # slope rule or the one-way rule fails here rather than
-                    # quietly drawing the same picture.
+                    # The platformer controller: the ramp and the one-way plank must
+                    # both have been used, counted from the controller's surface
+                    # report.
                     if g.ramp_steps == 0:
                         return 9
                     if g.platform_steps == 0:
                         return 10
-                    # The render target: it must have been presented, and its
-                    # pixels must be the picture the projection asked for.  A
-                    # counter alone would pass with the blit drawing nothing, so
-                    # the readback checks the player's own dot at the position
-                    # the projection maps it to.
+                    # The render target: presented (11) and actually painting the
+                    # player's dot at the pixel the projection names (12).
                     if g.minimap.presents == 0:
                         return 11
                     if not minimap_shows_player(ref_of(g)):
                         return 12
-                    # Per-voice pitch: the coin cues must have varied.  A cue that
-                    # always plays at 1.0 passes every other check here — the
-                    # sound fires, the score rises — so the spread is the only
-                    # observable difference between "randomised" and "not".
+                    # The coin cues must have varied in pitch: a cue that always
+                    # plays at 1.0 passes every other check here.
                     if not coin_pitches_vary(ref_of(g)):
                         return 13
-                    # Autotiling: the walls must have drawn through the mask, and
-                    # more than one variant must have appeared.  One variant for
-                    # every wall is exactly what a disabled mask lookup produces --
-                    # the tiles still draw, so only the distinct count tells them
-                    # apart.
+                    # Autotiling: walls drawn through the mask (14) and more than one
+                    # variant used (15) -- one variant is what a disabled mask makes.
                     if g.autotiled == 0:
                         return 14
                     if wall_variant_count(ref_of(g)) < 2:
                         return 15
+                    # Level data: the map holds gems (16) and the spawn pass created
+                    # one entity per record (17).
+                    let wanted = spawn.count_kind(ref_of(g.level_spawns), KIND_GEM)
+                    if wanted == 0:
+                        return 16
+                    if g.gems.count() != ptr_uint<-wanted:
+                        return 17
+                    # The level came from the map file (18) and translated every cell
+                    # (19) rather than falling back to the procedural layout.
+                    if not g.map_imported:
+                        return 18
+                    if g.map_cells != MAP_W * MAP_H:
+                        return 19
+                    # The art came from the cooked pack (20) rather than the
+                    # procedural fallback.
+                    if not g.art_packed:
+                        return 20
+                    # Lighting: a light was added (21) and the map has a gradient
+                    # (22).  A counter alone would only prove the call ran, so the
+                    # contrast is measured; disabling the pass leaves the map
+                    # uniform.
+                    if g.lighting.lights_drawn == 0:
+                        return 21
+                    if not torch_lights_the_scene(ref_of(g)):
+                        return 22
                 # The 3600-frame tier proves the save layer end to end: write,
                 # read back, write again, and compare the bytes.  A version or
                 # checksum mismatch is a typed error, so a fail here is never a

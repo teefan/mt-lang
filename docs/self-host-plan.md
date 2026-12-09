@@ -56,25 +56,26 @@ Three further defects were found by the new modules' own tests before shipping:
 a centre inside the box, and the path follower mishandled multi-lap steps and
 exact arrival.
 
-**Verification.**  `test/mt` **164 / 0**, bootstrap fixed point holds
+**Verification.**  `test/mt` **165 / 0**, bootstrap fixed point holds
 (`stage2.c == stage3.c`), refactor guard ok, the game smokes green (showcase
 120/1800/3600, bounce 120/1800, arena 120/1800, collect 120/1800, box2d).
 
-**Next.**  Phase C1 of the parity roadmap: 2D lighting (`std/render/light2d`), or
-a recorded non-goal.  **Phase A and Phase B are complete** (`std/physics2d`,
+**Next.**  Phase C2 of the parity roadmap: a material/shader helper
+(`std/render/material`).  **Phases A and B are complete** (`std/physics2d`,
 `std/motion/controller`, `std/render/surface`, audio pitch/pan, `std/render/autotile`,
-`std/world/spawn`, `std/world/map_import`, atlas packing), with `showcase` as the
-caller throughout — its player is a platformer, its HUD carries a minimap, its coin
-cue is pitch-jittered, its walls are drawn through terrain masks from a cooked
-pack, its gems come from level data, and its level is loaded from a Tiled JSON
-map.
+`std/world/spawn`, `std/world/map_import`, atlas packing) and **C1 has landed**
+(`std/render/light2d`), with `showcase` as the caller throughout — its player is a
+platformer, its HUD carries a minimap, its coin cue is pitch-jittered, its walls
+are drawn through terrain masks from a cooked pack, its gems come from level data,
+its level is loaded from a Tiled JSON map, and a torch lights it.
 
 ## Handoff (current, 0.28.0)
 
 No open compiler defect.  The active line is the 2D game API parity program
-(`docs/game-api-parity.md`): **Phases A and B are complete** and its next
-scheduled item is Phase C1, 2D lighting.  Verified surface: `test/mt`
-**164 / 0**, bootstrap fixed point holds, refactor guard ok, and the game smokes
+(`docs/game-api-parity.md`): **Phases A and B are complete**, **C1 landed**
+(`std/render/light2d`), and its next scheduled item is Phase C2, a material/shader
+helper.  Verified surface: `test/mt`
+**165 / 0**, bootstrap fixed point holds, refactor guard ok, and the game smokes
 green (`tools/gates.sh --areas std,examples --run` confirms the tree).
 No release is cut from this line yet; 0.27.0 remains the newest tag.
 

@@ -52,6 +52,7 @@ work is archived on `archive/post-0.18`.
   | `std/world/spawn` (Phase B2) | level entities hard-coded in `populate` | showcase gems |
   | `std/world/map_import` (Phase B3) | levels written in code, not authored | showcase `assets/level.json` |
   | `mtc assets` atlas packing (Phase B4) | art sheets hand-registered per game | showcase wall sheet |
+  | `std/render/light2d` (Phase C1) | no 2D lighting helpers | showcase torch |
 
   **Four defects the pass found, all "`check` accepted what the C rejected or
   what was silently inert":** an imported Milk Tea function used as a value
@@ -232,8 +233,30 @@ work is archived on `archive/post-0.18`.
 
   Verification: `test/mt` **164/0**, the game smokes green.
 
-  **Phase B is complete.**  Next: Phase C — presentation.  C1 is 2D lighting
-  (`std/render/light2d`), or a recorded non-goal.
+  **Phase B is complete.**
+
+  **Phase C1 landed — `std/render/light2d`.**  A light map: lights accumulate
+  additively into a `render/surface` target and the map multiplies over the frame.
+  Additive because two torches must be brighter than one; multiply because a red
+  torch must darken a blue wall rather than grey it.  No shader — the multiply is
+  a blend mode, so there is nothing to compile or ship; shadows and normal maps
+  stay out of scope.  One radial gradient texture is reused by every light.
+
+  Caller: a torch on the showcase player, composited before the HUD so the score
+  stays readable at night.  New codes: **21** if no light was added, **22** if the
+  map has no gradient.  Both proved by sabotage; the second needed a light that
+  runs but lands nowhere, since a counter alone would pass.
+
+  **The lighting exposed a real pre-existing bug:** `showcase` configured its
+  camera with a deadzone, smoothing and bounds and never called `follow`, so the
+  player walked off-screen.  The "camera moved" gate check could never fail — it
+  tested `target_position().x > 0.0`, which `snap_to` sets at startup.  It now
+  asserts the camera is near the player and fails when `follow` is removed.
+
+  Verification: `test/mt` **165/0**, the game smokes green.
+
+  **Next:** Phase C2 — a material/shader helper (`std/render/material`), with a
+  showcase palette swap and "skip uniform upload: the colour assertion fails"
   `TweenSeq` is pruned from the record (parity ADR §6, non-goals): chaining needs
   a heterogeneous tween list the language does not allow.
 
