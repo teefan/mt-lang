@@ -23,6 +23,7 @@ import mtc.parser.ast as ast
 import mtc.parser.parser as parser
 import mtc.parser.state as pstate
 import mtc.semantic.analyzer as analyzer
+import mtc.semantic.specializations as specializations
 import mtc.loader.binder as binder
 import mtc.loader.path_resolver as resolver
 
@@ -1456,6 +1457,39 @@ public function check_program_with_source(
     # `bindings` must outlive the analyses: each Analysis keeps a stable handle
     # to this map for later re-analysis (the fix engine).  Leaked at program end
     # like the retained analyses, per the analyzer's arena convention.
+
+    # Specialization-time checking: re-check every recorded generic instantiation
+    # with its concrete type arguments bound.  Only a clean analysis has the
+    # complete declaration environment this relies on; a program that already
+    # failed would otherwise report cascading body errors from a degraded context.
+    var has_errors = false
+    var ei: ptr_uint = 0
+    while ei < diagnostics.len():
+        let diagnostic_ptr = diagnostics.get(ei) else:
+            break
+        if unsafe: read(diagnostic_ptr).severity == "error":
+            has_errors = true
+            break
+        ei += 1
+    if not has_errors:
+        var specialized = specializations.check(analyses.as_span())
+        var si: ptr_uint = 0
+        while si < specialized.diagnostics.len():
+            let diagnostic_ptr = specialized.diagnostics.get(si) else:
+                break
+            let diagnostic = unsafe: read(diagnostic_ptr)
+            diagnostics.push(LoadDiagnostic(
+                path = string.String.from_str(diagnostic.path.as_str()),
+                line = diagnostic.line,
+                column = diagnostic.column,
+                length = diagnostic.length,
+                message = string.String.from_str(diagnostic.message.as_str()),
+                severity = diagnostic.severity,
+                code = diagnostic.code,
+                symbol_name = string.String.from_str(""),
+            ))
+            si += 1
+        specializations.release_run(ref_of(specialized))
 
     var owning_type_names = build_owning_type_names(ref_of(analyses))
 

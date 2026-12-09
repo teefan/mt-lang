@@ -272,6 +272,27 @@ struct FlowName:
     name: str
     ty: types.Type
 
+
+## One call-site instantiation of a generic function or method, recorded while
+## the module is checked and re-checked program-wide once every module's
+## declarations are known.  `type_args` is in the callee declaration's type
+## parameter order (value and lifetime parameters skipped); a method's receiver
+## type carries its own type arguments, so `extending Vec[T]` needs no entry in
+## `type_args`.  A body is re-checked only when every argument is concrete.
+public struct SpecializationRequest:
+    owner_module: str
+    name: str
+    is_method: bool
+    receiver: types.Type
+    type_args: vec.Vec[types.Type]
+    line: ptr_uint
+    column: ptr_uint
+    ## The module whose call site requested the instance (diagnostic context).
+    requested_in: str
+    ## Nesting depth from the requesting body (0 at a top-level call site).
+    depth: ptr_uint
+
+
 public struct Context:
     value_names: map_mod.Map[str, bool]
     type_names: map_mod.Map[str, bool]
@@ -487,22 +508,41 @@ public struct Context:
     ## True while checking a body the host only name-checks (a generic body):
     ## no ids are allocated and no sites recorded there.
     suppress_binding_records: bool
+    ## Concrete type-parameter bindings while re-checking a specialization's
+    ## body.  Empty during the declaration pass; consulted before `type_params`
+    ## so a type parameter resolves to the instantiation's concrete type.
+    type_param_values: map_mod.Map[str, types.Type]
+    ## Distinct call-site instantiations recorded for the program-level
+    ## specialization re-check (`record_specialization`).
+    specialization_requests: vec.Vec[SpecializationRequest]
+    ## Dedupe keys for `specialization_requests` within this analysis.
+    recorded_specializations: map_mod.Map[str, bool]
+    ## Nesting depth of the specialization body being re-checked (0 during the
+    ## ordinary declaration pass).
+    specialization_depth: ptr_uint
     module_name: str
 
 public struct Analysis:
     source_file: ast.SourceFile
     diagnostics: vec.Vec[SemanticDiagnostic]
     type_names: map_mod.Map[str, bool]
+    ## See `Context.value_names`: module-level values (const/var/event).
+    value_names: map_mod.Map[str, bool]
     structs: map_mod.Map[str, span[FieldEntry]]
     unions: map_mod.Map[str, span[FieldEntry]]
     functions: map_mod.Map[str, FnSig]
     value_types: map_mod.Map[str, types.Type]
     method_keys: map_mod.Map[str, bool]
     method_sigs: map_mod.Map[str, FnSig]
+    ## See `Context.prelude_method_sigs`: the seeded prelude modules' methods.
+    prelude_method_sigs: map_mod.Map[str, FnSig]
     ## See `ModuleBinding.method_order`: the LSP's completion merge reads this.
     method_order: vec.Vec[str]
     static_member_types: map_mod.Map[str, bool]
     match_case_names: map_mod.Map[str, span[str]]
+    ## See `Context.match_case_types`: which static-member types are enums,
+    ## flags or variants (a `match` scrutinee).
+    match_case_types: map_mod.Map[str, bool]
     ## See `ModuleBinding.member_names`: the LSP's type-receiver completion
     ## lists these (flags members included).
     member_names: map_mod.Map[str, span[str]]
@@ -530,6 +570,9 @@ public struct Analysis:
     ## See `Context.method_type_params`: the module's declared methods' type
     ## parameters, exported through `ModuleBinding.method_type_params`.
     method_type_params: map_mod.Map[str, span[ast.TypeParam]]
+    ## See `Context.function_type_params`: declared generic parameters per
+    ## function, so a specialization re-check can rebuild the same environment.
+    function_type_params: map_mod.Map[str, span[ast.TypeParam]]
     ## See `Context.callable_value_sites`: the bare function names used as
     ## values, which the token scanner renders `function`.
     callable_value_sites: vec.Vec[CallableValueSite]
@@ -557,6 +600,9 @@ public struct Analysis:
     field_attribute_applications: map_mod.Map[str, span[ast.AttributeApplication]]
     events: map_mod.Map[str, EventInfo]
     type_alias_types: map_mod.Map[str, types.Type]
+    ## See `Context.type_aliases`: alias target declarations, so a re-check
+    ## resolves an alias in a generic body the same way the module did.
+    type_aliases: map_mod.Map[str, ptr[ast.TypeRef]]
     # Literal extending-target name → resolved type name for alias-qualified
     # blocks (`extending b3.Vec3:` → `b3Vec3`), so importers can resolve the
     # methods by the name a receiver resolves to.
@@ -564,6 +610,9 @@ public struct Analysis:
     ## Declared generic parameters per type name, so an instantiated receiver
     ## (`Vec[int]`) can substitute them.
     type_param_names: map_mod.Map[str, span[ast.TypeParam]]
+    ## See `Context.variant_param_names`: declared variant parameters
+    ## (`Option` -> `[T]`), the substitution domain for an arm payload.
+    variant_param_names: map_mod.Map[str, span[str]]
     ## Receiver identifiers of `editable` method calls, with their lines.
     editable_receiver_sites: vec.Vec[EditableSite]
     ## See `ThisTypeEntry`: the implicit `this` type of each non-static
@@ -615,6 +664,9 @@ public struct Analysis:
     method_receiver_types: map_mod.Map[str, types.Type]
     ## See `Context.import_symbol_counts`.
     import_symbol_counts: map_mod.Map[str, ptr_uint]
+    ## Distinct call-site instantiations this module requested; the loader
+    ## re-checks them against each owner module once the program is analyzed.
+    specialization_requests: vec.Vec[SpecializationRequest]
 
 
 public function check_source_file(file: ast.SourceFile) -> Analysis:
@@ -645,6 +697,301 @@ public function check_module_requiring_resolved_imports(
     return check_module_opts(file, imported_modules, module_name, source_path, true)
 
 
+## Build every declaration fact a body check consults: names, resolved types,
+## function/method signatures, const values, structures, variants, interfaces
+## and compile-time reflection tables.  Shared by the ordinary module check and
+## the specialization re-check so the two environments cannot drift.  The steps
+## that are diagnostics-only (interface conformance, static asserts) and the
+## ordinary body passes stay with their callers.
+function prepare_module_declarations(ctx: ref[Context], file: ast.SourceFile) -> (ast.SourceFile, span[ast.Decl]):
+    let source = expand_emit_declarations(file)
+    collect_import_aliases(ctx, source)
+    declare_named_types(ctx, source)
+    install_prelude_types(ctx)
+    declare_attributes(ctx, source)
+    let when_extra = expand_module_when(ctx, source)
+    # Values and functions are declared before struct fields resolve: an array
+    # size in a struct field may name a module constant
+    # (`ground_ids: array[BodyId, MAX_GROUND_BODIES]`), and the type resolver
+    # folds it from `const_values`.
+    declare_values_and_functions(ctx, source)
+    declare_values_and_functions_extra(ctx, when_extra)
+    collect_struct_fields(ctx, source)
+    collect_struct_fields_extra(ctx, when_extra)
+    collect_variant_arm_fields(ctx, source.declarations)
+    collect_variant_arm_fields(ctx, when_extra)
+    check_attribute_applications(ctx, source)
+    collect_extending_methods(ctx, source)
+    collect_enum_variant_members(ctx, source)
+    collect_interfaces(ctx, source)
+    register_event_methods(ctx)
+    register_task_methods(ctx)
+    return (source, when_extra)
+
+
+## Bind a declaration's type parameters to a request's concrete arguments.
+## `args` holds one entry per non-value, non-lifetime parameter, in order.
+function bind_specialization_type_params(
+    ctx: ref[Context],
+    type_params: span[ast.TypeParam],
+    args: span[types.Type]
+) -> void:
+    var ti: ptr_uint = 0
+    var ai: ptr_uint = 0
+    while ti < type_params.len:
+        var tp: ast.TypeParam
+        unsafe:
+            tp = read(type_params.data + ti)
+        if not tp.is_value and not tp.is_lifetime:
+            if ai < args.len:
+                ctx.type_param_values.set(tp.name, unsafe: read(args.data + ai))
+            ai += 1
+        ti += 1
+
+
+## Bind the receiver's own type parameters (`extending Vec[T]:`) from the
+## concrete receiver type's arguments.  A value-position argument (a literal
+## length) is consumed without a binding: it is not a type parameter.
+function bind_receiver_specialization_params(ctx: ref[Context], target: ptr[ast.TypeRef], receiver: types.Type) -> void:
+    let concrete = type_instance_arguments(receiver)
+    if concrete.len == 0:
+        return
+    unsafe:
+        let target_ref = read(target)
+        var i: ptr_uint = 0
+        var ci: ptr_uint = 0
+        while i < target_ref.arguments.len and ci < concrete.len:
+            let argument = read(target_ref.arguments.data + i)
+            let name = qname_to_str(argument.name)
+            let concrete_arg = read(concrete.data + ci)
+            match concrete_arg:
+                types.Type.ty_literal_int:
+                    pass
+                _:
+                    if is_type_param_identifier(ctx, name):
+                        ctx.type_param_values.set(name, concrete_arg)
+            ci += 1
+            i += 1
+
+
+## The declared name of a receiver type (`Vec[int]` -> `Vec`).
+function receiver_decl_name(t: types.Type) -> str:
+    match t:
+        types.Type.ty_imported as im:
+            return unsafe: read(im.payload).name
+        types.Type.ty_named as n:
+            return unsafe: read(n.payload).name
+        types.Type.ty_generic as g:
+            return unsafe: read(g.payload).name
+        _:
+            return ""
+
+
+## True when an `extending` block's target names the request's receiver, either
+## directly, by its short nested name, or through a declared alias.
+function extending_block_matches(ctx: ref[Context], target: ptr[ast.TypeRef], receiver: types.Type) -> bool:
+    let receiver_name = receiver_decl_name(receiver)
+    if receiver_name.len == 0:
+        return false
+    let base = unsafe: qname_to_str(read(target).name)
+    if base == receiver_name or last_dotted_segment(base) == receiver_name:
+        return true
+    let canonical = ctx.extending_canonical_names.get(base)
+    if canonical != null and unsafe: read(canonical) == receiver_name:
+        return true
+    return false
+
+
+## Check one specialized function body against its declaration.  False when the
+## owner module no longer declares the function (a stale request from a cached
+## analysis), which is left permissive rather than reported.
+function try_check_function_in(ctx: ref[Context], declarations: span[ast.Decl], req: SpecializationRequest) -> bool:
+    var i: ptr_uint = 0
+    while i < declarations.len:
+        var d: ast.Decl
+        unsafe:
+            d = read(declarations.data + i)
+        match d:
+            ast.Decl.decl_function as fun:
+                if fun.name == req.name and fun.type_params.len > 0:
+                    bind_specialization_type_params(ctx, fun.type_params, req.type_args.as_span())
+                    check_function_body(
+                        ctx,
+                        unsafe: reinterpret[ptr_uint](declarations.data + i),
+                        fun.name,
+                        fun.line,
+                        fun.type_params,
+                        fun.method_params,
+                        fun.return_type,
+                        fun.body,
+                        fun.is_async
+                    )
+                    return true
+            _:
+                pass
+        i += 1
+    return false
+
+
+## Check one specialized method body against its `extending` declaration.
+## Receiver parameters bind from the concrete receiver; method parameters bind
+## from the request's explicit/inferred arguments.
+function try_check_method_in(ctx: ref[Context], declarations: span[ast.Decl], req: SpecializationRequest) -> bool:
+    var i: ptr_uint = 0
+    while i < declarations.len:
+        var d: ast.Decl
+        unsafe:
+            d = read(declarations.data + i)
+        match d:
+            ast.Decl.decl_extending_block as ex:
+                if extending_block_matches(ctx, ex.type_name, req.receiver):
+                    var j: ptr_uint = 0
+                    while j < ex.methods.len:
+                        var m: ast.Method
+                        unsafe:
+                            m = read(ex.methods.data + j)
+                        if m.name == req.name:
+                            bind_receiver_specialization_params(ctx, ex.type_name, req.receiver)
+                            bind_specialization_type_params(ctx, m.type_params, req.type_args.as_span())
+                            let this_type = resolve_type_value(ctx, unsafe: read(ex.type_name))
+                            check_method_body(
+                                ctx,
+                                this_type,
+                                m,
+                                ex.type_name,
+                                unsafe: reinterpret[ptr_uint](ex.methods.data + j)
+                            )
+                            return true
+                        j += 1
+            _:
+                pass
+        i += 1
+    return false
+
+
+## The rendered instantiation appended to every diagnostic a re-check produces,
+## so a library body error names the caller's concrete arguments.
+function specialization_suffix(req: SpecializationRequest) -> str:
+    var buf = string.String.create()
+    buf.append(" (in specialization ")
+    if req.is_method:
+        buf.append(naming.type_to_s_qualified(req.receiver))
+        buf.append(".")
+    buf.append(req.name)
+    var i: ptr_uint = 0
+    while i < req.type_args.len():
+        let arg = req.type_args.get(i) else:
+            break
+        buf.append("[")
+        buf.append(naming.type_to_s_qualified(unsafe: read(arg)))
+        buf.append("]")
+        i += 1
+    buf.append(")")
+    return buf.as_str()
+
+
+## Check one request's body with its concrete substitution bound, then append
+## the instantiation context to each new diagnostic.
+function check_one_specialization(
+    ctx: ref[Context],
+    source: ast.SourceFile,
+    when_extra: span[ast.Decl],
+    req: SpecializationRequest
+) -> void:
+    ctx.specialization_depth = req.depth
+    ctx.type_param_values.release()
+    ctx.type_param_values = map_mod.Map[str, types.Type].create()
+    let start = ctx.diagnostics.len()
+    var found = false
+    if req.is_method:
+        found = try_check_method_in(ctx, source.declarations, req)
+        if not found:
+            found = try_check_method_in(ctx, when_extra, req)
+    else:
+        found = try_check_function_in(ctx, source.declarations, req)
+        if not found:
+            found = try_check_function_in(ctx, when_extra, req)
+    if ctx.diagnostics.len() > start:
+        let suffix = specialization_suffix(req)
+        var i: ptr_uint = start
+        while i < ctx.diagnostics.len():
+            var diagnostic = unsafe: read(ctx.diagnostics.data + i)
+            diagnostic.message = strings.join_two(diagnostic.message, suffix)
+            unsafe:
+                read(ctx.diagnostics.data + i) = diagnostic
+            i += 1
+    ctx.specialization_depth = 0
+
+
+## A checker environment seeded from a completed module analysis.  The fact maps
+## are the analysis's own tables (read-only during a body check); every map the
+## body check writes — resolved expression types, flow records, own transfers,
+## diagnostics, recorded requests — is fresh.  `alias_types` is deliberately
+## fresh because `resolve_alias` memoizes into it; the alias targets themselves
+## come from the copied `type_aliases`, so re-resolution is exact.
+function create_specialization_context(analysis: Analysis) -> Context:
+    var ctx = create_context(analysis.module_name, analysis.imported_modules, false)
+    ctx.value_names = analysis.value_names
+    ctx.type_names = analysis.type_names
+    ctx.type_aliases = analysis.type_aliases
+    ctx.type_alias_types = analysis.type_alias_types
+    ctx.structs = analysis.structs
+    ctx.unions = analysis.unions
+    ctx.method_keys = analysis.method_keys
+    ctx.method_sigs = analysis.method_sigs
+    ctx.prelude_method_sigs = analysis.prelude_method_sigs
+    ctx.method_order = analysis.method_order
+    ctx.static_member_types = analysis.static_member_types
+    ctx.match_case_types = analysis.match_case_types
+    ctx.match_case_names = analysis.match_case_names
+    ctx.member_names = analysis.member_names
+    ctx.variant_types = analysis.variant_types
+    ctx.functions = analysis.functions
+    ctx.value_types = analysis.value_types
+    ctx.interfaces = analysis.interfaces
+    ctx.extending_canonical_names = analysis.extending_canonical_names
+    ctx.type_param_names = analysis.type_param_names
+    ctx.variant_param_names = analysis.variant_param_names
+    ctx.function_type_params = analysis.function_type_params
+    ctx.method_type_params = analysis.method_type_params
+    ctx.implemented = analysis.implemented_interfaces
+    ctx.import_aliases = analysis.imports
+    ctx.import_order = analysis.import_order
+    ctx.types = analysis.types
+    ctx.declared_attributes = analysis.declared_attributes
+    ctx.arm_payload_field_types = analysis.arm_payload_field_types
+    ctx.declared_const_values = analysis.declared_const_values
+    ctx.const_values = analysis.const_values
+    ctx.event_types = analysis.events
+    ctx.mutating_param_indices = analysis.mutating_param_indices
+    ctx.directional_param_modes = analysis.directional_param_modes
+    ctx.method_receiver_types = analysis.method_receiver_types
+    ctx.uses_parallel_for = analysis.uses_parallel_for
+    ctx.suppress_binding_records = true
+    ctx.tooling_facts = false
+    return ctx
+
+
+## Re-check a batch of specializations against one module's declarations.  The
+## environment is reconstructed from the module's `Analysis` rather than
+## re-resolving every declaration: a call site's decision depends on the same
+## tables the analyzer recorded, and a body check writes none of them.  Nested
+## requests are returned for the program-level driver's worklist.
+public function check_specialized_bodies(
+    analysis: Analysis,
+    requests: span[SpecializationRequest]
+) -> (vec.Vec[SemanticDiagnostic], vec.Vec[SpecializationRequest]):
+    var ctx = create_specialization_context(analysis)
+    let source = analysis.source_file
+    let when_extra = analysis.when_declarations
+    var i: ptr_uint = 0
+    while i < requests.len:
+        let req = unsafe: read(requests.data + i)
+        check_one_specialization(ref_of(ctx), source, when_extra, req)
+        i += 1
+    return (ctx.diagnostics, ctx.specialization_requests)
+
+
 public function check_module_opts(
     file: ast.SourceFile,
     imported_modules: ptr[map_mod.Map[str, ModuleBinding]]?,
@@ -657,32 +1004,11 @@ public function check_module_opts(
     # engine reuses it).  Copying the map here would snapshot its bucket array,
     # which `set` frees when the table grows.
     var ctx = create_context(module_name, imported_modules, require_resolved_imports)
-    let source = expand_emit_declarations(file)
-    collect_import_aliases(ref_of(ctx), source)
-    declare_named_types(ref_of(ctx), source)
-    install_prelude_types(ref_of(ctx))
-    declare_attributes(ref_of(ctx), source)
-    var when_extra = expand_module_when(ref_of(ctx), source)
-    # Values and functions are declared before struct fields resolve: an array
-    # size in a struct field may name a module constant
-    # (`ground_ids: array[BodyId, MAX_GROUND_BODIES]`), and the type resolver
-    # folds it from `const_values`.
-    declare_values_and_functions(ref_of(ctx), source)
-    declare_values_and_functions_extra(ref_of(ctx), when_extra)
-    collect_struct_fields(ref_of(ctx), source)
-    collect_struct_fields_extra(ref_of(ctx), when_extra)
-    collect_variant_arm_fields(ref_of(ctx), source.declarations)
-    collect_variant_arm_fields(ref_of(ctx), when_extra)
-    check_attribute_applications(ref_of(ctx), source)
-    collect_extending_methods(ref_of(ctx), source)
+    let (source, when_extra) = prepare_module_declarations(ref_of(ctx), file)
     # The host allocates its binding ids across two declaration phases — values
     # (`declare_top_level_values`) then function/method parameters
     # (`declare_functions`) — before any body is checked.
     allocate_declaration_binding_ids(ref_of(ctx), source.declarations, when_extra)
-    collect_enum_variant_members(ref_of(ctx), source)
-    collect_interfaces(ref_of(ctx), source)
-    register_event_methods(ref_of(ctx))
-    register_task_methods(ref_of(ctx))
     check_functions(ref_of(ctx), source)
     check_extending_methods(ref_of(ctx), source)
     check_interface_conformances(ref_of(ctx), source)
@@ -692,15 +1018,18 @@ public function check_module_opts(
         source_file = source,
         diagnostics = ctx.diagnostics,
         type_names = ctx.type_names,
+        value_names = ctx.value_names,
         structs = ctx.structs,
         unions = ctx.unions,
         functions = ctx.functions,
         value_types = ctx.value_types,
         method_keys = ctx.method_keys,
         method_sigs = ctx.method_sigs,
+        prelude_method_sigs = ctx.prelude_method_sigs,
         method_order = ctx.method_order,
         static_member_types = ctx.static_member_types,
         match_case_names = ctx.match_case_names,
+        match_case_types = ctx.match_case_types,
         member_names = ctx.member_names,
         variant_types = ctx.variant_types,
         interfaces = ctx.interfaces,
@@ -714,6 +1043,7 @@ public function check_module_opts(
         arm_binding_types = ctx.arm_binding_types,
         arm_payload_field_types = ctx.arm_payload_field_types,
         method_type_params = ctx.method_type_params,
+        function_type_params = ctx.function_type_params,
         callable_value_sites = ctx.callable_value_sites,
         flow_types = ctx.flow_types,
         declared_const_values = ctx.declared_const_values,
@@ -740,8 +1070,10 @@ public function check_module_opts(
         field_attribute_applications = build_field_attr_app_spans(ref_of(ctx)),
         events = ctx.event_types,
         type_alias_types = ctx.type_alias_types,
+        type_aliases = ctx.type_aliases,
         extending_canonical_names = ctx.extending_canonical_names,
         type_param_names = ctx.type_param_names,
+        variant_param_names = ctx.variant_param_names,
         editable_receiver_sites = ctx.editable_receiver_sites,
         this_types = ctx.this_types,
         import_order = ctx.import_order,
@@ -762,6 +1094,7 @@ public function check_module_opts(
         interface_order = ctx.interface_order,
         method_receiver_types = ctx.method_receiver_types,
         import_symbol_counts = ctx.import_symbol_counts,
+        specialization_requests = ctx.specialization_requests,
     )
 
 
@@ -862,6 +1195,10 @@ function create_context(
         method_receiver_types = map_mod.Map[str, types.Type].create(),
         import_symbol_counts = map_mod.Map[str, ptr_uint].create(),
         suppress_binding_records = false,
+        type_param_values = map_mod.Map[str, types.Type].create(),
+        specialization_requests = vec.Vec[SpecializationRequest].create(),
+        recorded_specializations = map_mod.Map[str, bool].create(),
+        specialization_depth = 0,
         module_name = module_name,
     )
 
@@ -1118,6 +1455,240 @@ function report_at(ctx: ref[Context], line: ptr_uint, column: ptr_uint, length: 
         severity = "error",
         code = "sema/error",
     ))
+
+
+## The type arguments carried by an instantiated receiver type.  `ty_named`
+## denotes a non-generic local declaration, so it carries none.
+public function type_instance_arguments(t: types.Type) -> span[types.Type]:
+    match t:
+        types.Type.ty_generic as g:
+            return unsafe: read(g.payload).args
+        types.Type.ty_imported as im:
+            return unsafe: read(im.payload).args
+        _:
+            return span[types.Type]()
+
+
+## The maximum specialization nesting a re-check will follow.  A generic body
+## that instantiates itself with a growing type (`f[T] -> f[array[T]]`) would
+## otherwise never terminate; lowering has the same shape, so the cap converts
+## a hang into a diagnostic.
+const MAX_SPECIALIZATION_DEPTH: ptr_uint = 64
+
+
+## The canonical identity of one instantiation: owner module, declaration and
+## its qualified concrete arguments.  Shared by the recording site and the
+## program-level driver so request deduplication is exactly one rule.
+public function specialization_request_key(
+    owner_module: str,
+    name: str,
+    is_method: bool,
+    receiver: types.Type,
+    type_args: span[types.Type]
+) -> str:
+    var buf = string.String.create()
+    buf.append(owner_module)
+    buf.append("::")
+    buf.append(if is_method: "method:" else: "fn:")
+    if is_method:
+        buf.append(naming.type_to_s_qualified(receiver))
+        buf.append(".")
+    buf.append(name)
+    var i: ptr_uint = 0
+    while i < type_args.len:
+        buf.append("[")
+        buf.append(naming.type_to_s_qualified(unsafe: read(type_args.data + i)))
+        buf.append("]")
+        i += 1
+    return buf.as_str()
+
+
+## Record one call-site instantiation for the program-level specialization
+## re-check.  `type_args` is in the callee's declaration order (type parameters
+## only).  Requests with any unresolved or merely symbolic argument are skipped:
+## re-checking against `ty_error`/`ty_var` could not decide anything the generic
+## pass did not already accept (and a concrete instantiation of the enclosing
+## body will record the real arguments later).
+public function record_specialization(
+    ctx: ref[Context],
+    owner_module: str,
+    name: str,
+    is_method: bool,
+    receiver: types.Type,
+    type_args: span[types.Type],
+    line: ptr_uint,
+    column: ptr_uint
+) -> void:
+    if owner_module.len == 0 or name.len == 0:
+        return
+    if is_method:
+        if types.contains_error(receiver) or types.contains_type_var(receiver):
+            return
+        if type_instance_arguments(receiver).len == 0 and type_args.len == 0:
+            return
+    else if type_args.len == 0:
+        return
+    var i: ptr_uint = 0
+    while i < type_args.len:
+        let arg = unsafe: read(type_args.data + i)
+        if types.contains_error(arg) or types.contains_type_var(arg):
+            return
+        i += 1
+    if ctx.specialization_depth + 1 > MAX_SPECIALIZATION_DEPTH:
+        report(ctx, line, column, "specialization nesting exceeds 64 levels")
+        return
+    let key = specialization_request_key(owner_module, name, is_method, receiver, type_args)
+    if ctx.recorded_specializations.contains(key):
+        return
+    ctx.recorded_specializations.set(key, true)
+    var args = vec.Vec[types.Type].create()
+    i = 0
+    while i < type_args.len:
+        args.push(unsafe: read(type_args.data + i))
+        i += 1
+    ctx.specialization_requests.push(SpecializationRequest(
+        owner_module = owner_module,
+        name = name,
+        is_method = is_method,
+        receiver = receiver,
+        type_args = args,
+        line = line,
+        column = column,
+        requested_in = ctx.module_name,
+        depth = ctx.specialization_depth + 1,
+    ))
+
+
+## Collect a call's substitution map into declaration order for a function with
+## the given type parameters.  False when any type parameter is unbound.
+public function ordered_inferred_type_args(
+    type_params: span[ast.TypeParam],
+    subs: ref[map_mod.Map[str, types.Type]],
+    dest: ref[vec.Vec[types.Type]]
+) -> bool:
+    var i: ptr_uint = 0
+    while i < type_params.len:
+        var tp: ast.TypeParam
+        unsafe:
+            tp = read(type_params.data + i)
+        if not tp.is_value and not tp.is_lifetime:
+            let bound = subs.get(tp.name)
+            if bound == null:
+                return false
+            dest.push(unsafe: read(bound))
+        i += 1
+    return true
+
+
+## Collect explicit type arguments in declaration order, skipping value and
+## lifetime positions.  False when the argument list does not align with the
+## declaration (the call site already reports that shape).
+public function ordered_explicit_type_args(
+    ctx: ref[Context],
+    type_params: span[ast.TypeParam],
+    type_args: span[ast.TypeArgument],
+    dest: ref[vec.Vec[types.Type]]
+) -> bool:
+    if type_params.len != type_args.len:
+        return false
+    var i: ptr_uint = 0
+    while i < type_params.len:
+        var tp: ast.TypeParam
+        unsafe:
+            tp = read(type_params.data + i)
+        if not tp.is_value and not tp.is_lifetime:
+            var arg: ast.TypeArgument
+            unsafe:
+                arg = read(type_args.data + i)
+            dest.push(resolve_type(ctx, arg.value))
+        i += 1
+    return true
+
+
+## Record an instantiation whose concrete arguments are already ordered.
+public function record_specialization_args(
+    ctx: ref[Context],
+    owner_module: str,
+    name: str,
+    is_method: bool,
+    receiver: types.Type,
+    args: ref[vec.Vec[types.Type]],
+    line: ptr_uint,
+    column: ptr_uint
+) -> void:
+    record_specialization(ctx, owner_module, name, is_method, receiver, args.as_span(), line, column)
+
+
+## Record a function call's specialization from an inferred substitution map.
+public function record_inferred_function_call(
+    ctx: ref[Context],
+    owner_module: str,
+    name: str,
+    type_params: span[ast.TypeParam],
+    subs: ref[map_mod.Map[str, types.Type]],
+    line: ptr_uint,
+    column: ptr_uint
+) -> void:
+    var ordered = vec.Vec[types.Type].create()
+    defer: ordered.release()
+    if ordered_inferred_type_args(type_params, subs, ref_of(ordered)):
+        record_specialization_args(
+            ctx,
+            owner_module,
+            name,
+            false,
+            types.Type.ty_error,
+            ref_of(ordered),
+            line,
+            column
+        )
+
+
+## Record a function call's specialization from its explicit type arguments.
+public function record_explicit_function_call(
+    ctx: ref[Context],
+    owner_module: str,
+    name: str,
+    type_params: span[ast.TypeParam],
+    type_args: span[ast.TypeArgument],
+    line: ptr_uint,
+    column: ptr_uint
+) -> void:
+    var ordered = vec.Vec[types.Type].create()
+    defer: ordered.release()
+    if ordered_explicit_type_args(ctx, type_params, type_args, ref_of(ordered)):
+        record_specialization_args(
+            ctx,
+            owner_module,
+            name,
+            false,
+            types.Type.ty_error,
+            ref_of(ordered),
+            line,
+            column
+        )
+
+
+## Record a method call's specialization: receiver arguments live on the
+## receiver type, method-level arguments are already ordered in `args`.
+public function record_method_specialization(
+    ctx: ref[Context],
+    receiver: types.Type,
+    method_name: str,
+    args: ref[vec.Vec[types.Type]],
+    line: ptr_uint,
+    column: ptr_uint
+) -> void:
+    record_specialization_args(
+        ctx,
+        method_owner_module(ctx, receiver, method_name),
+        method_name,
+        true,
+        receiver,
+        args,
+        line,
+        column
+    )
 
 
 ## Record each import's alias -> module name so member access on an alias
@@ -2809,6 +3380,12 @@ function resolve_named(
     line: ptr_uint,
     column: ptr_uint
 ) -> types.Type:
+    # A specialization re-check binds each in-scope type parameter to the
+    # instantiation's concrete type; the declaration pass leaves the map empty
+    # and falls through to the type variable below.
+    let concrete_param = ctx.type_param_values.get(name)
+    if concrete_param != null:
+        return unsafe: read(concrete_param)
     # An in-scope generic type parameter is a type variable, carrying whatever
     # `implements` constraints its declaration gave it.
     if ctx.type_params.contains(name):
@@ -3442,6 +4019,10 @@ function check_method_body(
         if is_reserved_name(p.name):
             report(ctx, p.line, p.column, diag.reserved_value_message("parameter", p.name))
         let param_ty = resolve_type_value(ctx, p.param_type)
+        # See `check_function_body`: `void` cannot be a parameter type, including
+        # when a receiver's type argument makes it so at an instantiation.
+        if types.is_void(param_ty):
+            report(ctx, p.line, p.column, "void cannot be used as a parameter type")
         scope_set(ref_of(scope), p.name, param_ty)
         scope_set_storage(ref_of(scope), p.name, param_ty)
         scope_set_let(ref_of(scope), p.name)
@@ -3524,6 +4105,11 @@ function check_function_body(
         if is_reserved_name(p.name):
             report(ctx, p.line, p.column, diag.reserved_value_message("parameter", p.name))
         let param_ty = resolve_type_value(ctx, p.param_type)
+        # `void` is a return type, not a value type: a C signature cannot carry
+        # a `void` parameter.  This also catches a type parameter instantiated to
+        # `void` in a parameter position during a specialization re-check.
+        if types.is_void(param_ty):
+            report(ctx, p.line, p.column, "void cannot be used as a parameter type")
         scope_set(ref_of(scope), p.name, param_ty)
         scope_set_storage(ref_of(scope), p.name, param_ty)
         scope_set_let(ref_of(scope), p.name)
@@ -3554,7 +4140,9 @@ function check_function_body(
     ctx.current_return_type = ret
     # The host's `run_nullability_pre_pass`: build the body's control-flow graph
     # and solve the non-null dataflow before checking any statement, so every
-    # statement's check sees the narrowing that all incoming paths prove.
+    # statement's check sees the narrowing that all incoming paths prove.  A
+    # specialization re-check runs it too: the concrete substitution can make a
+    # value nullable where the declaration pass saw only a type variable.
     flow_builder.cfg_clear(ref_of(ctx.flow_cfg))
     flow_builder.build_graph_into(ref_of(ctx.flow_cfg), ref_of(ctx.flow_graph), params, b)
     flow_graph.flow_init_into(ref_of(ctx.flow), ctx.flow_cfg.next_id, ctx.flow_graph.next_id)
@@ -4056,14 +4644,17 @@ function check_return_stmt(
         report(ctx, line, column, "return is not allowed inside a parallel block")
     let rv = value
     if rv != null:
-        if types.is_void(chk.ret):
-            report(ctx, line, column, "void function may not return a value")
         # The return type is the value's expected type (the host's
         # `lower_return_stmt` contextual lowering).
         let ret_saved_hint = ctx.expected_type_hint
         ctx.expected_type_hint = chk.ret
         let vt = infer_expr(ctx, scope, rv)
         ctx.expected_type_hint = ret_saved_hint
+        # `return expr` in a void function is legal when `expr` is itself void:
+        # that is what a generic wrapper does at its `void` instantiation
+        # (`std.async.wait[void]`), and C accepts `return <void expr>;`.
+        if types.is_void(chk.ret) and not types.is_void(vt) and not types.contains_error(vt):
+            report(ctx, line, column, "void function may not return a value")
         mark_own_move(ctx, scope, rv, chk.ret)
         if types.is_raw_pointer(chk.ret):
             mark_own_transfer(ctx, scope, rv)
@@ -5488,8 +6079,31 @@ function iterator_loop_element_type(ctx: ref[Context], iterable_ty: types.Type) 
     let base = unwrap_ref(iterable_ty)
     let iter_ret = method_return_type(ctx, base, "iter") else:
         return types.Type.ty_error
+    # The for-loop protocol instantiates these three method bodies in lowering
+    # without a source-level call.  Record them here so the specialization pass
+    # re-checks a user iterator's body with the concrete element type.
+    record_specialization(
+        ctx,
+        method_owner_module(ctx, base, "iter"),
+        "iter",
+        true,
+        base,
+        span[types.Type](),
+        0,
+        0
+    )
     let next_ret = method_return_type(ctx, iter_ret, "next") else:
         return types.Type.ty_error
+    record_specialization(
+        ctx,
+        method_owner_module(ctx, iter_ret, "next"),
+        "next",
+        true,
+        iter_ret,
+        span[types.Type](),
+        0,
+        0
+    )
     match next_ret:
         types.Type.ty_nullable as nl:
             let item_ty = unsafe: read(nl.base)
@@ -5500,6 +6114,16 @@ function iterator_loop_element_type(ctx: ref[Context], iterable_ty: types.Type) 
             if p.name.equal("bool"):
                 let current_ret = method_return_type(ctx, iter_ret, "current") else:
                     return types.Type.ty_error
+                record_specialization(
+                    ctx,
+                    method_owner_module(ctx, iter_ret, "current"),
+                    "current",
+                    true,
+                    iter_ret,
+                    span[types.Type](),
+                    0,
+                    0
+                )
                 return current_ret
         _:
             pass
@@ -5512,7 +6136,37 @@ function iterator_loop_element_type(ctx: ref[Context], iterable_ty: types.Type) 
 ## everything else through `resolve_method_sig`.
 function method_return_type(ctx: ref[Context], recv: types.Type, method_name: str) -> Option[types.Type]:
     match recv:
-        types.Type.ty_imported:
+        types.Type.ty_imported as im:
+            let im_bp = unsafe: read(im.payload)
+            if im_bp.module_name.equal(ctx.module_name):
+                # A local generic instance is represented as `ty_imported` with
+                # this module as its owner; its methods live in `ctx.method_sigs`,
+                # not in an import binding.  Substitute the receiver's type
+                # arguments so `List[T].iter()` yields `ListIter[str]` here too.
+                match resolve_method_sig(ctx, recv, method_name):
+                    Option.some as sig:
+                        if not sig.value.has_return_type:
+                            return Option[types.Type].some(value = types.primitive("void"))
+                        var subs = map_mod.Map[str, types.Type].create()
+                        defer: subs.release()
+                        match receiver_type_param_names_for(ctx, recv):
+                            Option.some as names:
+                                let actual_args = type_instance_arguments(recv)
+                                var i: ptr_uint = 0
+                                while i < names.value.len and i < actual_args.len:
+                                    unsafe:
+                                        subs.set(
+                                            read(names.value.data + i),
+                                            read(actual_args.data + i)
+                                        )
+                                    i += 1
+                            Option.none:
+                                pass
+                        return Option[types.Type].some(
+                            value = substitute_type(sig.value.return_type, ref_of(subs))
+                        )
+                    Option.none:
+                        return Option[types.Type].none
             return imported_method_return_type(ctx, recv, method_name)
         types.Type.ty_named as n:
             let n_np = unsafe: read(n.payload)
@@ -5780,6 +6434,11 @@ function check_local(
     if lt != null:
         declared = resolve_type(ctx, lt)
         has_declared = true
+        # A local of type `void` has no C representation; reject it here rather
+        # than at the C compiler.  A generic local (`let x: T`) reaches this at
+        # its `T = void` re-check.
+        if types.is_void(declared):
+            report(ctx, line, column, "void cannot be used as a local's type")
         if ctx.tooling_facts:
             ctx.local_decl_types.set(line, declared)
 
@@ -6312,7 +6971,24 @@ function infer_await_type(ctx: ref[Context], scope: ref[sscope.Scope], expressio
         types.Type.ty_generic as task_g:
             let task_g_bp = unsafe: read(task_g.payload)
             if task_g_bp.name == "Task" and task_g_bp.args.len == 1:
-                return unsafe: read(task_g_bp.args.data + 0)
+                let inner_ty = unsafe: read(task_g_bp.args.data + 0)
+                # The async main lowering synthesizes `std.async.wait[T]`
+                # without a source call; record it so its body is re-checked
+                # with the concrete payload type.
+                var wait_args = vec.Vec[types.Type].create()
+                defer: wait_args.release()
+                wait_args.push(inner_ty)
+                record_specialization_args(
+                    ctx,
+                    "std.async",
+                    "wait",
+                    false,
+                    types.Type.ty_error,
+                    ref_of(wait_args),
+                    expr_source_line(expression),
+                    expr_source_column(expression)
+                )
+                return inner_ty
         _:
             pass
     return awaited
@@ -7893,6 +8569,15 @@ function check_specialization_call(
                 if tps_ptr != null and scope_get(scope, id.name) == null:
                     var subs = map_mod.Map[str, types.Type].create()
                     validate_explicit_type_args(ctx, read(tps_ptr), type_args, ref_of(subs), id.line, id.column)
+                    record_explicit_function_call(
+                        ctx,
+                        ctx.module_name,
+                        id.name,
+                        read(tps_ptr),
+                        type_args,
+                        id.line,
+                        id.column
+                    )
                     let sigp = ctx.functions.get(id.name)
                     if sigp != null:
                         if check_call:
@@ -8026,11 +8711,46 @@ function check_specialized_method_call(
     var subs = map_mod.Map[str, types.Type].create()
     defer: subs.release()
     validate_explicit_type_args(ctx, tps, type_args, ref_of(subs), line, column)
+    var ordered_args = vec.Vec[types.Type].create()
+    defer: ordered_args.release()
+    if ordered_explicit_type_args(ctx, tps, type_args, ref_of(ordered_args)):
+        record_method_specialization(ctx, recv_ty, method_name, ref_of(ordered_args), line, column)
     # The host's specialized-call arm records/enforces an editable receiver
     # exactly like a normal member call.
     check_editable_receiver_immutable(ctx, scope, receiver, recv_ty, method_name, line, column)
     check_substituted_arguments(ctx, method_name, sig, arg_exprs, arg_types, ref_of(subs), line, column)
     return substitute_type(sig.return_type, ref_of(subs))
+
+
+## The module whose `extending` block declares a method body for a receiver
+## type: this module for its own block, the first imported binding that
+## registers the key in the host's import order, or the seeded prelude owner for
+## `Option`/`Result`.  Empty when no loaded module declares it, which the
+## specialization pass treats as permissive.
+public function method_owner_module(ctx: ref[Context], receiver: types.Type, method_name: str) -> str:
+    let type_name = receiver_decl_name(receiver)
+    if type_name.len == 0:
+        return ""
+    let key = method_key(type_name, method_name)
+    if ctx.method_sigs.contains(key):
+        return ctx.module_name
+    var i: ptr_uint = 0
+    while i < ctx.import_order.len():
+        let module_ptr = ctx.import_order.get(i) else:
+            break
+        let module_name = unsafe: read(module_ptr)
+        let binding = find_binding(ctx, module_name) else:
+            i += 1
+            continue
+        if unsafe: read(binding).method_sigs.contains(key):
+            return module_name
+        i += 1
+    if ctx.prelude_method_sigs.contains(key):
+        if type_name == "Option":
+            return "std.option"
+        if type_name == "Result":
+            return "std.result"
+    return ""
 
 
 ## The declared type parameters of a method on a receiver type: the analyzer's
@@ -8121,6 +8841,15 @@ function check_imported_specialization_call(
                         var subs = map_mod.Map[str, types.Type].create()
                         defer: subs.release()
                         validate_explicit_type_args(ctx, read(tps_ptr), type_args, ref_of(subs), ma.line, ma.column)
+                        record_explicit_function_call(
+                            ctx,
+                            read(module_name_ptr),
+                            ma.member_name,
+                            read(tps_ptr),
+                            type_args,
+                            ma.line,
+                            ma.column
+                        )
                         check_substituted_arguments(
                             ctx,
                             ma.member_name,
@@ -9349,6 +10078,15 @@ function try_imported_call(
                                 defer: subs.release()
                                 unify_call_arguments(ctx, scope, sig.params, args, arg_types, ref_of(subs))
                                 validate_inferred_type_args(ctx, read(tps_ptr), ref_of(subs), ma.line, ma.column)
+                                record_inferred_function_call(
+                                    ctx,
+                                    read(module_name_ptr),
+                                    ma.member_name,
+                                    read(tps_ptr),
+                                    ref_of(subs),
+                                    ma.line,
+                                    ma.column
+                                )
                                 return Option[types.Type].some(value = substitute_type(sig.return_type, ref_of(subs)))
                             return Option[types.Type].some(value = sig.return_type)
 
@@ -9593,6 +10331,44 @@ public function receiver_type_param_names(ctx: ref[Context], type_name: str) -> 
     if declared != null:
         return Option[span[str]].some(value = variant_type_param_names(unsafe: read(declared)))
     return Option[span[str]].none
+
+
+## The declared type-parameter names of any instantiated receiver: a local
+## generic (whose instance is `ty_imported` with this module's name), an
+## imported generic (`ty_imported`), a synthesized prelude generic
+## (`ty_generic`), or a bare `ty_named`.  Imported declarations come from the
+## module binding; the local tables win when both know the name.
+public function receiver_type_param_names_for(
+    ctx: ref[Context],
+    receiver: types.Type
+) -> Option[span[str]]:
+    let name = receiver_decl_name(receiver)
+    if name.len == 0:
+        return Option[span[str]].none
+    match receiver_type_param_names(ctx, name):
+        Option.some as local:
+            return Option[span[str]].some(value = local.value)
+        Option.none:
+            pass
+    match receiver:
+        types.Type.ty_imported as im:
+            let im_bp = unsafe: read(im.payload)
+            let binding = find_binding(ctx, im_bp.module_name) else:
+                return Option[span[str]].none
+            let declared = unsafe: read(binding).type_param_names.get(im_bp.name) else:
+                return Option[span[str]].none
+            return Option[span[str]].some(value = variant_type_param_names(unsafe: read(declared)))
+        types.Type.ty_named as n:
+            let n_np = unsafe: read(n.payload)
+            if n_np.module_name.len == 0:
+                return Option[span[str]].none
+            let binding = find_binding(ctx, n_np.module_name) else:
+                return Option[span[str]].none
+            let declared = unsafe: read(binding).type_param_names.get(n_np.name) else:
+                return Option[span[str]].none
+            return Option[span[str]].some(value = variant_type_param_names(unsafe: read(declared)))
+        _:
+            return Option[span[str]].none
 
 ## When the receiver is a `let`-bound value and the method is `editable`, flag the
 ## call.  `ref` (borrow) and `var` (mutable) receivers are fine.
@@ -11189,6 +11965,15 @@ function check_call(
                     var subs = map_mod.Map[str, types.Type].create()
                     unify_call_arguments(ctx, scope, sig.params, args, arg_types, ref_of(subs))
                     validate_inferred_type_args(ctx, read(tps_ptr), ref_of(subs), id.line, id.column)
+                    record_inferred_function_call(
+                        ctx,
+                        ctx.module_name,
+                        id.name,
+                        read(tps_ptr),
+                        ref_of(subs),
+                        id.line,
+                        id.column
+                    )
                     return substitute_type(sig.return_type, ref_of(subs))
                 return sig.return_type
             _:

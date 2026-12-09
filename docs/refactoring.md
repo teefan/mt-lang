@@ -247,6 +247,33 @@ test-only.  The conformance `.mt` cases live outside `projects/mtc` and do not
 enter the source metrics.  The strict ratchet is now the gate command
 (`--check --strict --ratchet`), not just the invariant check.
 
+## 6a. Current baseline (0.28.0 line, 2026-12-09)
+
+| Metric | Value |
+| --- | --- |
+| source files / lines / code lines | 200 / 185,130 / 151,207 |
+| layering edges / violations | 123 / 0 |
+| naming / vocabulary / alias violations | 0 / 0 / 0 |
+| dead exports (unused / test-only) | 0 / 7 |
+| duplication (windows / duplicated lines) | 1,263 / 8,619 (window 12) |
+| functions ≥ 200 lines | 44 |
+| files ≥ 2,000 code lines | 15 |
+| markers | 0 |
+| test files (projects/mtc / test/mt) | 23 / 170 |
+
+Session 280 (specialization-time checking) refreshed this baseline: the new
+`semantic/specializations.mt` plus the analyzer and lowering support add 791
+code lines (150,416 → 151,207) and 26 duplicated lines (8,593 → 8,619).  The
+new module is 132 code lines; no new over-limit function or file, no layering
+violation, and the one added `test/mt` fixture moves the test count to 169.
+The duplication delta is the repeated record/check prologue in the analyzer and
+member-call paths, reviewed and accepted rather than hidden.
+
+Phase D3 (settings persistence) adds `std/world/settings.mt` and
+`test/mt/settings_test.mt`.  The compiler-source metrics are unchanged — the
+guard's source scan is `projects/mtc/src` — and the raw `test/mt` count moves to
+170; no new over-limit function, file, layering violation or dead export.
+
 Session 172 refreshed the baseline after C3 per-TU object caching: split
 builds now compile one `cc -c` object per unit, key each object by source +
 header + compiler identity/flags, store exact key material and an object-content

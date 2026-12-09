@@ -748,11 +748,12 @@ public function lower_specialization_expr(
                                         and not ctx.spec_in_progress.contains(vspec_key)
                                     ):
                                         # A function *reference* instantiates the
-                                        # binding but the host analyzer does not
-                                        # validate the referenced body (that is
-                                        # the `infer_call` path's job), so its
-                                        # nested calls are lowering-created.
-                                        ctx.next_spec_body_validated = Option[bool].some(value = false)
+                                        # binding.  The analyzer records this
+                                        # explicit specialization (`check_
+                                        # specialization_call`) and re-checks its
+                                        # body with the concrete arguments even
+                                        # though the reference is not a call.
+                                        ctx.next_spec_body_validated = Option[bool].some(value = true)
                                         lowering.lower_and_cache_specialization(
                                             ctx,
                                             vgm.value,

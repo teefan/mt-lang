@@ -673,7 +673,10 @@ letting the plan read as fully satisfied:
 | **raygui widgets** | **zero game callers.** The plan endorsed raygui as "the widget layer"; the UI work came out as layout helpers (`anchor`, `centered`, `column`/`row`) and no game draws a widget. |
 
 The last two are the ones worth acting on: a module with no caller occupies a line
-in the plan and buys nothing, which is the exact rule §6 exists to enforce.
+in the plan and buys nothing, which is the exact rule §6 exists to enforce.  Later
+parity waves closed four of these rows: `std/app` is adopted by `bounce` (wave 0),
+raygui has a caller through `std/render/menu` (wave 4), and `std/world/level`
+gained save slots plus `load_slot_migrated` (wave 6).
 
 #### The Phase 5 gate, item by item
 
@@ -815,10 +818,12 @@ things it makes explicit that the earlier §§6e–6f left implicit:
 - **A module with no caller is a bug in the plan.**  `std/tween` and `app.run` both
   shipped unused; the parity record makes "caller + sabotage gate + unit test" the
   acceptance rule (ADR-002).
-- **The remaining gaps cluster.**  Physics integration (Box2D is bound but no game
-  steps it), content data (prefabs, autotiling, map import), and presentation
-  (general render target, lighting, localization).  Rendering breadth is not the
-  problem; integration and authoring are.
+- **The remaining gaps cluster.**  The first pass closed physics integration
+  (A1), content data (B1–B4) and presentation (C1–C4), and D3 added persisted,
+  applied settings; what remains is **systems** — a tilemap→graph bridge and a
+  replay recorder — plus the three modules still waiting for a game caller
+  (`viewport`, `nine_slice`, the `text` wrappers).  Rendering breadth is not the
+  problem; the tick/snapshot contracts and adoption are.
 
 ## 7. Measured constraints (probes)
 

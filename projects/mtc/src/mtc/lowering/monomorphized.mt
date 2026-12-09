@@ -973,6 +973,22 @@ function validate_spec_creation_graph(spec_infos: ref[map_mod.Map[str, lowering.
                     pre_changed = true
             pki += 1
 
+    # Coverage invariant: the analyzer records every generic instantiation —
+    # source call sites, the for-loop iterator protocol, and the synthesized
+    # async `wait` — and re-checks each body with its concrete arguments.  An
+    # unvalidated generic specialization means a synthesized lowering path
+    # escaped that recording, which is exactly the hole this pass closes.  Fail
+    # loudly instead of letting the C compiler discover the body error.
+    var invariant_keys = read(spec_infos).keys()
+    while true:
+        let kp = invariant_keys.next() else:
+            break
+        let key = unsafe: read(kp)
+        let info_ptr = read(spec_infos).get(key) else:
+            continue
+        if not unsafe: read(info_ptr).body_validated:
+            fatal(strings.join_two("lowering: generic specialization escaped analyzer validation: ", key))
+
 
 ## Append the declarations of a module-level `when`'s selected branch to `out`.
 function append_selected_when_decls(

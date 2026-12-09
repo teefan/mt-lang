@@ -569,16 +569,17 @@ function lower_custom_iter_for(
     iterable: ptr[ast.Expr],
     body_ptr: ptr[ast.Stmt]?
 ) -> void:
-    # The host's `iterator_loop_type` instantiates `iter`/`next`/`current` while
-    # analyzing the loop but never validates their bodies, so those
-    # specializations' nested calls are lowering-created.
+    # The analyzer records `iter`/`next`/`current` as specialization requests at
+    # the for-loop site (`iterator_loop_element_type`), so their bodies are
+    # re-checked with the loop's concrete receiver type before lowering.  These
+    # synthesized calls are therefore analyzer-validated instances.
     let iter_callee = async_cps.alloc_ast_expr(ast.Expr.expr_member_access(
         receiver = iterable,
         member_name = "iter",
         line = 0,
         column = 0
     ))
-    ctx.next_spec_body_validated = Option[bool].some(value = false)
+    ctx.next_spec_body_validated = Option[bool].some(value = true)
     let iter_call = lowering.lower_call(ctx, iter_callee, span[ast.Argument](), iter_callee)
     ctx.next_spec_body_validated = Option[bool].none
     let iter_ty = lowering.ir_expr_type(iter_call)
@@ -600,7 +601,7 @@ function lower_custom_iter_for(
         line = 0,
         column = 0
     ))
-    ctx.next_spec_body_validated = Option[bool].some(value = false)
+    ctx.next_spec_body_validated = Option[bool].some(value = true)
     let next_call = lowering.lower_call(ctx, next_callee, span[ast.Argument](), next_callee)
     ctx.next_spec_body_validated = Option[bool].none
     let next_ty = lowering.ir_expr_type(next_call)
@@ -618,7 +619,7 @@ function lower_custom_iter_for(
             line = 0,
             column = 0
         ))
-        ctx.next_spec_body_validated = Option[bool].some(value = false)
+        ctx.next_spec_body_validated = Option[bool].some(value = true)
         cur_call = lowering.lower_call(ctx, cur_callee, span[ast.Argument](), cur_callee)
         ctx.next_spec_body_validated = Option[bool].none
         cur_ty = lowering.ir_expr_type(cur_call)

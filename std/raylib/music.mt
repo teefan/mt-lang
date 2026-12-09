@@ -3,8 +3,10 @@
 ## raylib gives one volume per stream and no notion of a transition, so the two
 ## mistakes a game makes on its own are: cutting the old track dead (audible) and
 ## leaving both playing at full volume (a single blaring track).  This holds the
-## fade curve in one place and makes the invariant explicit — at any moment the
-## two tracks' gains sum to one, so a transition never changes the total level.
+## fade curve in one place and makes the invariant explicit — while the bank is
+## enabled, the two tracks' gains sum to one, so a transition never changes the
+## total level.  The master switch multiplies the curve, so muting during a fade
+## does not disturb its progress.
 ##
 ## The caller owns the streams: `MusicBank` stores them as values and unloads only
 ## what it was told to own.
@@ -29,6 +31,10 @@ public struct MusicBank:
     ## The track being faded *to* while `fading`; the one being faded from is the
     ## other slot.
     target: Track
+    ## A master switch.  A settings page needs "music off" to survive a
+    ## crossfade, so the fade curve is multiplied by this.  Writing stream
+    ## volumes directly would be undone by the next `play`/`crossfade`/`update`.
+    enabled: bool
 
 
 ## A bank with no streams.  `set_track` loads them later, once the audio device
@@ -40,22 +46,39 @@ public function create() -> MusicBank:
         fading = false,
         progress = 0.0,
         duration = 0.0,
-        target = Track.a
+        target = Track.a,
+        enabled = true
     )
 
 
 ## The gain of `track` for a fade that is `progress` of the way to `target`.
 ##
-## Outside a fade this is 1 for the audible track and 0 for the other; during one
-## it is the linear ramp.  Linear is deliberate: an equal-power curve sounds
-## better for *correlated* material, but game tracks are uncorrelated, and a
-## linear ramp keeps the sum at exactly one, which is the property the test pins.
+## Outside a fade this is 1 for the audible track and 0 for the other (both 0
+## while disabled); during one it is the linear ramp.  Linear is deliberate: an
+## equal-power curve sounds better for *correlated* material, but game tracks are
+## uncorrelated, and a linear ramp keeps the sum at exactly one, which is the
+## property the test pins.
 public function gain_for(bank: MusicBank, track: Track) -> float:
+    if not bank.enabled:
+        return 0.0
     if not bank.fading:
         return if track == bank.target: 1.0 else: 0.0
     if track == bank.target:
         return bank.progress
     return 1.0 - bank.progress
+
+
+## Turn the whole bank on or off without disturbing the fade state.  Disabling
+## silences both streams; enabling restores the current curve, so a mute during a
+## transition does not restart or jump the fade.
+public function set_enabled(bank: ref[MusicBank], enabled: bool) -> void:
+    bank.enabled = enabled
+    var i = 0
+    while i < 2:
+        let stream = bank.streams[i]
+        if rl.is_music_valid(stream):
+            rl.set_music_volume(stream, gain_for(unsafe: read(ptr_of(bank)), track_of(i)))
+        i += 1
 
 
 ## Install a stream into a slot.  The previous occupant is unloaded.

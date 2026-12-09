@@ -16,6 +16,22 @@ function test_gain_outside_a_fade_is_one_and_zero() -> void:
 
 
 @[test]
+function test_disabled_bank_mutes_both_tracks_and_restores_the_curve() -> void:
+    # A settings mute must not be overwritten by the next crossfade: the switch
+    # multiplies the curve rather than writing stream volumes itself.
+    var bank = music.create()
+    bank.fading = true
+    bank.progress = 0.25
+    bank.target = music.Track.a
+    music.set_enabled(ref_of(bank), false)
+    expect_eq(music.gain_for(bank, music.Track.a), 0.0)
+    expect_eq(music.gain_for(bank, music.Track.b), 0.0)
+    music.set_enabled(ref_of(bank), true)
+    expect_eq(music.gain_for(bank, music.Track.a), 0.25)
+    expect_eq(music.gain_for(bank, music.Track.b), 0.75)
+
+
+@[test]
 function test_gains_sum_to_one_through_a_fade() -> void:
     # The property that matters: a transition must not change the total level.
     # A curve that dips (both quiet at the midpoint) is audible as a hole, and one

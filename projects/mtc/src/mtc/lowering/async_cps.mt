@@ -2793,12 +2793,12 @@ function ensure_async_wait_specialization(ctx: ref[lowering.LoweringContext], in
     let spec_key = key.as_str()
 
     if not ctx.caches.specializations.contains(spec_key) and not ctx.spec_in_progress.contains(spec_key):
-        # The async main's `wait` call is synthesized during lowering, not seen
-        # by the analyzer, so its instance (and everything its body creates) is
-        # creator-gated rather than pre-instantiated.
+        # The async main's `wait` call is synthesized during lowering, but the
+        # analyzer records it at every `await` (`infer_await_type`), so its body
+        # has been re-checked with the concrete payload type.
         var values = map_mod.Map[str, long].create()
         defer: values.release()
-        lowering.lower_and_cache_specialization_with_sub(ctx, gm, ref_of(sub), ref_of(values), spec_key, false)
+        lowering.lower_and_cache_specialization_with_sub(ctx, gm, ref_of(sub), ref_of(values), spec_key, true)
     return Option[str].some(value = spec_key)
 
 

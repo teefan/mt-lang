@@ -57,6 +57,7 @@ import std.vec as vec
 import std.world as world
 import std.world.spawn as spawn
 import std.world.map_import as map_import
+import std.world.settings as settings
 
 const WINDOW_WIDTH: int = 960
 const WINDOW_HEIGHT: int = 640
@@ -129,7 +130,7 @@ const SETTINGS_ROWS: int = 8
 const SETTINGS_ROW_H: float = 30.0
 const SETTINGS_VIEW_ROWS: int = 4
 const SETTINGS_VIEW_H: float = SETTINGS_ROW_H * float<-SETTINGS_VIEW_ROWS
-# Row identities.  The toggle rows are bits in `settings_flags`.
+# Row identities.  Each toggle reads and writes a field of the persisted record.
 const ROW_MUSIC: int = 0
 const ROW_SHAKE: int = 1
 const ROW_FULLSCREEN: int = 2
@@ -147,6 +148,13 @@ const DEMO_PAUSE_TO: int = 960
 ## scrolling, the focus chain and the text field.  Frame counts, not input.
 const DEMO_SETTINGS_FROM: int = 1000
 const DEMO_SETTINGS_TO: int = 1140
+## Settings live beside the save proofs under `tmp/`, not in a save slot: a
+## player's volume must survive resetting a run.
+const SETTINGS_PATH: str = "tmp/showcase-settings.save"
+## The two levels the volume row cycles between.  The settings record stores the
+## number, so a later UI can offer a real range without changing the format.
+const VOLUME_LOUD: int = 70
+const VOLUME_QUIET: int = 30
 ## raygui calls made since startup. A module global because `draw` may not mutate
 ## the game, and this is the proof the widget layer is on the path.
 var gui_calls: int = 0
@@ -245,8 +253,24 @@ struct Game:
     settings_scroll: ui.Scroll
     settings_focus: menu.Focus
     player_name: text_field.Field
-    ## Rows that are toggles, held as bits so the page needs no fifteen fields.
-    settings_flags: uint
+    ## The persisted settings.  The page edits this record directly, so what it
+    ## shows and what `world/settings` writes cannot disagree.
+    prefs: settings.Settings
+    ## True when the file existed and loaded.  The gate distinguishes "first run"
+    ## from "restored settings" with this rather than inferring it from values.
+    settings_loaded: bool
+    ## The SFX bus gain `apply_runtime_prefs` actually set, read back from the
+    ## mixer so the gate proves the setting was applied, not merely loaded.
+    settings_applied_bus: float
+    ## Shakes started since startup.  With shake disabled this must stay zero,
+    ## which is what proves the setting is consulted at the effect site.
+    shake_events: int
+    ## The OS fullscreen state this game last set, so a toggle is a transition
+    ## rather than a blind `toggle_fullscreen` on every apply.
+    fullscreen_on: bool
+    ## Whether the run is headless, so settings that need a window are skipped
+    ## without threading a parameter through every screen.
+    headless: bool
     ## How many times the focus chain wrapped this run, which is the gate's evidence
     ## that navigation is closed.
     focus_wraps: int
@@ -343,8 +367,8 @@ struct Game:
 ## Sound effects.  The coin cue fires on collection; the pool layers it so
 ## two gems in the same tick are heard as two.
 extending Game:
-    public static function create(attract: bool) -> Game:
-        var g = Game(world = world.World.create(512), positions = ct.ComponentTable[Position].create(), previous = ct.ComponentTable[PreviousPosition].create(), velocities = ct.ComponentTable[Velocity].create(), actors = ct.ComponentTable[Actor].create(), bodies = ct.ComponentTable[Body].create(), gems = ct.ComponentTable[Gem].create(), players = ct.ComponentTable[Player].create(), physics_bodies = ct.ComponentTable[PhysicsBody].create(), physics = physics.Physics.create(vec2(x = 0.0, y = GRAVITY_Y)), player_body = motion_ctrl.create(float<-TILE * 2.0 + PLAYER_SIZE, float<-TILE * 2.0 + PLAYER_SIZE, PLAYER_SIZE / 2.0, PLAYER_SIZE / 2.0), controller_config = motion_ctrl.default_config(), solids = vec.Vec[motion_ctrl.Solid].create(), minimap = surface.create(MINIMAP_W, MINIMAP_H), lighting = light2d.Lighting.create(WINDOW_WIDTH, WINDOW_HEIGHT), scene = surface.create(WINDOW_WIDTH, WINDOW_HEIGHT), palette = zero[material.Material], palette_shader = zero[rl.Shader], palette_strength = 0.0, palette_ready = false, settings_scroll = ui.create_scroll(float<-SETTINGS_ROWS * SETTINGS_ROW_H, SETTINGS_VIEW_H), settings_focus = menu.create_focus(SETTINGS_ROWS), player_name = text_field.create(24), settings_flags = 0u, focus_wraps = 0, scroll_max_seen = 0.0, typed_bytes = 0, catalog = locale.create("en"), locales_ready = false, hud_score_text = "", settings_name_label = "", palette_dark = zero[rl.Color], palette_light = zero[rl.Color], torch_energy = 1.0, walls = zero[autotile.Terrain], wall_sheet = zero[rl.Texture], level_spawns = spawn.create(), map_imported = false, art_packed = false, map_cells = 0, wall_variants = bitset.create(), autotiled = 0, rng = random.from_seed(0xC0FFEEu), coin_pitches = zero[array[float, 8]], coin_cues = 0, tick = 0, ramp_steps = 0, platform_steps = 0, state = GameState(score = 0, remaining = ROUND_SECONDS, won = false, over = false, paused = false), player = ent.Entity(index = 0u, generation = 0u), draw = dl.DrawList.create(1024), cam = camera.Camera2DEx.create(float<-WINDOW_WIDTH, float<-WINDOW_HEIGHT), pool = particles.Pool.create(256), atlas = atlas_mod.Atlas.create(), textures = zero[array[rl.Texture, 2]], tiles = tilemap.Layer.create(MAP_W, MAP_H), score_tween = tween.Tween.create(0.0, 0.0, 0.35, tween.Easing.ease_out_cubic), shake_done = false, frame = 0, demo = attract, sounds = rl_audio.SoundBank.create(), coin_sound = 0, save = zero[SaveData], tracks = music.create(), fades = 0, pause_menu = menu.create(4), patrol = motion.create(motion.PathKind.closed), follower = motion.Follower(path = zero[ptr[motion.Path]], t = 0.0, speed = 0.0, mode = motion.FollowMode.ping_pong, direction = 1.0, done = false), sentinel = ent.Entity(index = 0u, generation = 0u))
+    public static function create(headless: bool) -> Game:
+        var g = Game(world = world.World.create(512), positions = ct.ComponentTable[Position].create(), previous = ct.ComponentTable[PreviousPosition].create(), velocities = ct.ComponentTable[Velocity].create(), actors = ct.ComponentTable[Actor].create(), bodies = ct.ComponentTable[Body].create(), gems = ct.ComponentTable[Gem].create(), players = ct.ComponentTable[Player].create(), physics_bodies = ct.ComponentTable[PhysicsBody].create(), physics = physics.Physics.create(vec2(x = 0.0, y = GRAVITY_Y)), player_body = motion_ctrl.create(float<-TILE * 2.0 + PLAYER_SIZE, float<-TILE * 2.0 + PLAYER_SIZE, PLAYER_SIZE / 2.0, PLAYER_SIZE / 2.0), controller_config = motion_ctrl.default_config(), solids = vec.Vec[motion_ctrl.Solid].create(), minimap = surface.create(MINIMAP_W, MINIMAP_H), lighting = light2d.Lighting.create(WINDOW_WIDTH, WINDOW_HEIGHT), scene = surface.create(WINDOW_WIDTH, WINDOW_HEIGHT), palette = zero[material.Material], palette_shader = zero[rl.Shader], palette_strength = 0.0, palette_ready = false, settings_scroll = ui.create_scroll(float<-SETTINGS_ROWS * SETTINGS_ROW_H, SETTINGS_VIEW_H), settings_focus = menu.create_focus(SETTINGS_ROWS), player_name = text_field.create(ptr_uint<-settings.NAME_CAPACITY), prefs = settings.defaults(), settings_loaded = false, settings_applied_bus = 0.0, shake_events = 0, fullscreen_on = false, headless = headless, focus_wraps = 0, scroll_max_seen = 0.0, typed_bytes = 0, catalog = locale.create("en"), locales_ready = false, hud_score_text = "", settings_name_label = "", palette_dark = zero[rl.Color], palette_light = zero[rl.Color], torch_energy = 1.0, walls = zero[autotile.Terrain], wall_sheet = zero[rl.Texture], level_spawns = spawn.create(), map_imported = false, art_packed = false, map_cells = 0, wall_variants = bitset.create(), autotiled = 0, rng = random.from_seed(0xC0FFEEu), coin_pitches = zero[array[float, 8]], coin_cues = 0, tick = 0, ramp_steps = 0, platform_steps = 0, state = GameState(score = 0, remaining = ROUND_SECONDS, won = false, over = false, paused = false), player = ent.Entity(index = 0u, generation = 0u), draw = dl.DrawList.create(1024), cam = camera.Camera2DEx.create(float<-WINDOW_WIDTH, float<-WINDOW_HEIGHT), pool = particles.Pool.create(256), atlas = atlas_mod.Atlas.create(), textures = zero[array[rl.Texture, 2]], tiles = tilemap.Layer.create(MAP_W, MAP_H), score_tween = tween.Tween.create(0.0, 0.0, 0.35, tween.Easing.ease_out_cubic), shake_done = false, frame = 0, demo = headless, sounds = rl_audio.SoundBank.create(), coin_sound = 0, save = zero[SaveData], tracks = music.create(), fades = 0, pause_menu = menu.create(4), patrol = motion.create(motion.PathKind.closed), follower = motion.Follower(path = zero[ptr[motion.Path]], t = 0.0, speed = 0.0, mode = motion.FollowMode.ping_pong, direction = 1.0, done = false), sentinel = ent.Entity(index = 0u, generation = 0u))
         g.cam.set_bounds(float<-MAP_W * float<-TILE, float<-MAP_H * float<-TILE)
         g.cam.deadzone = rl.Rectangle(x = 0.0, y = 0.0, width = 220.0, height = 160.0)
         g.cam.smoothing = 0.35
@@ -757,19 +781,9 @@ function demo_axis(g: ref[Game]) -> float:
 ## non-deterministic (padding, timestamps, an unordered map), and the whole point
 ## of the checksum header is that a reader can trust the bytes.
 function showcase_save_roundtrip(g: ref[Game]) -> bool:
-    # A fresh clone has no `tmp/`, and the gate runs from `projects/showcase`
-    # where it does not exist either -- `save` would fail on the temp file and
-    # the tier would report a round-trip failure rather than the missing
-    # directory it actually was.
-    let dir = "tmp"
-    if not fs.is_directory(dir):
-        match fs.create_directories(dir):
-            Result.failure as failure:
-                var error = failure.error
-                error.release()
-                return false
-            Result.success:
-                pass
+    # A fresh clone has no `tmp/`; `ensure_tmp_dir` owns that rule for settings too.
+    if not ensure_tmp_dir():
+        return false
     # Slots, not a single fixed path: this is the shape a player-facing save has,
     # and it is the only way to prove two slots stay independent.
     let prefix = "tmp/showcase-"
@@ -1181,20 +1195,24 @@ function step_play(g: ref[Game], input: ref[inp.InputSnapshot], map: ref[inp.Inp
             if ddx * ddx + ddy * ddy <= reach * reach:
                 read(row.a).collected = true
                 picked += 1
-                # Feedback: particles, a shake, and a score tween.
+                # Feedback: particles, a shake, and a score tween.  The shake is
+                # the setting's effect site: with it off the camera must stay
+                # still, which is what gate code 34 reads.
                 g.pool.burst(10, gp.x, gp.y, particles.Effect.sparks(), 0.0)
-                g.cam.shake(4.0)
+                if g.prefs.shake:
+                    g.cam.shake(4.0)
+                    g.shake_events += 1
                 g.score_tween.reset(0.0, 1.0, 0.3, tween.Easing.ease_out_cubic)
         if picked > 0:
             var cue: int = 0
             while cue < picked:
                 # Per-voice pitch and pan: three coins in one tick are three
                 # separate events rather than one sample three times.
-                let settings = rl_audio.jitter(COIN_JITTER, ref_of(g.rng))
+                let cue_params = rl_audio.jitter(COIN_JITTER, ref_of(g.rng))
                 if g.coin_cues < 8:
-                    g.coin_pitches[g.coin_cues] = settings.pitch
+                    g.coin_pitches[g.coin_cues] = cue_params.pitch
                 g.coin_cues += 1
-                let _ = g.sounds.play_with(g.coin_sound, 5, 0, settings)
+                let _ = g.sounds.play_with(g.coin_sound, 5, 0, cue_params)
                 cue += 1
             g.state.score += picked * 10
     # Round timer.
@@ -1969,18 +1987,14 @@ function settings_value(g: ref[Game], row: int) -> str:
     if row == ROW_LANGUAGE:
         return g.catalog.active_code()
     if row == ROW_VOLUME:
-        return if flag_on(g.settings_flags, ROW_VOLUME): "loud" else: "quiet"
-    if row == ROW_MUSIC or row == ROW_SHAKE or row == ROW_FULLSCREEN:
-        return if flag_on(g.settings_flags, row): "on" else: "off"
+        return if g.prefs.volume >= VOLUME_LOUD: "loud" else: "quiet"
+    if row == ROW_MUSIC:
+        return if g.prefs.music: "on" else: "off"
+    if row == ROW_SHAKE:
+        return if g.prefs.shake: "on" else: "off"
+    if row == ROW_FULLSCREEN:
+        return if g.prefs.fullscreen: "on" else: "off"
     return ""
-
-function flag_on(set_bits: uint, row: int) -> bool:
-    let bit = uint<-1 << ptr_uint<-row
-    return set_bits & bit != 0u
-
-function flip_flag(g: ref[Game], row: int) -> void:
-    let bit = uint<-1 << ptr_uint<-row
-    g.settings_flags = g.settings_flags ^ bit
 
 ## Synthesize one frame of settings-page input for the headless gate.
 ##
@@ -1990,7 +2004,13 @@ function flip_flag(g: ref[Game], row: int) -> void:
 ## wraps), the walk scrolls the list, and the field receives a typed name.
 ##
 ## Frame-relative and finite: a fixed script, not a random walk.
-function drive_settings_demo(input: ref[inp.InputSnapshot], frame: int) -> void:
+##
+## `write_changes` splits the script into a writer and a reader.  The 1800-frame
+## tier writes settings (music and shake off, volume low, a typed name) and the
+## 3600-frame tier loads them; the same navigation runs in both so the reader
+## still proves the chain, the scroll and the field without changing what it
+## restored before the checks read it.
+function drive_settings_demo(input: ref[inp.InputSnapshot], frame: int, write_changes: bool) -> void:
     # Opening the page: the pause menu's "Settings" row, chosen the way a player
     # would.  Driving the page directly would leave that menu item unproven, and an
     # unreachable screen is the failure this whole program exists to catch.
@@ -2010,9 +2030,17 @@ function drive_settings_demo(input: ref[inp.InputSnapshot], frame: int) -> void:
     # closed exactly once.
     if elapsed >= 4 and elapsed < 20 and elapsed % 2 == 0:
         input.set_key(rl.KeyboardKey.KEY_TAB, true)
-    # Three more presses land on the name row (3), so the field is the one that
-    # receives the typing rather than a toggle.
-    if elapsed >= 24 and elapsed < 30 and elapsed % 2 == 0:
+    # Music is centered after the wrap.  The writer flips it off; the reader
+    # leaves the loaded value alone.
+    if write_changes and elapsed == 22:
+        input.set_key(rl.KeyboardKey.KEY_ENTER, true)
+    # One press moves to shake; the writer flips that too.
+    if elapsed == 24:
+        input.set_key(rl.KeyboardKey.KEY_TAB, true)
+    if write_changes and elapsed == 26:
+        input.set_key(rl.KeyboardKey.KEY_ENTER, true)
+    # Two more presses land on the name row (3).
+    if elapsed == 28 or elapsed == 30:
         input.set_key(rl.KeyboardKey.KEY_TAB, true)
     # One frame of typing: four bytes, the four a person types in a frame.
     if elapsed == 34:
@@ -2020,6 +2048,11 @@ function drive_settings_demo(input: ref[inp.InputSnapshot], frame: int) -> void:
         input.push_text('i')
         input.push_text('l')
         input.push_text('k')
+    # Two more presses reach volume (5); the writer cycles it to the quiet level.
+    if elapsed == 36 or elapsed == 38:
+        input.set_key(rl.KeyboardKey.KEY_TAB, true)
+    if write_changes and elapsed == 40:
+        input.set_key(rl.KeyboardKey.KEY_ENTER, true)
 
 ## One frame of the settings page.
 ##
@@ -2054,7 +2087,8 @@ function settings_step(g: ref[Game], input: ref[inp.InputSnapshot], dt: float) -
         return settings_activate(g)
     return screen.ScreenRequest.stay
 
-## Apply the focused row's action.  `Back` pops; the toggles flip a bit.
+## Apply the focused row's action.  `Back` pops, `Reset` restarts the round, and
+## every other row edits the persisted record.
 function settings_activate(g: ref[Game]) -> screen.ScreenRequest:
     let row = g.settings_focus.focused
     if row == ROW_BACK:
@@ -2071,10 +2105,74 @@ function settings_activate(g: ref[Game]) -> screen.ScreenRequest:
         # re-renders every label on this page.
         let next = if g.catalog.active_code() == "en": "vi" else: "en"
         let _ = g.catalog.set_locale(next)
+        g.prefs.set_locale(next)
+        save_prefs(g)
         return screen.ScreenRequest.stay
-    if row != ROW_NAME:
-        flip_flag(g, row)
+    if row == ROW_MUSIC:
+        g.prefs.music = not g.prefs.music
+    else if row == ROW_SHAKE:
+        g.prefs.shake = not g.prefs.shake
+    else if row == ROW_FULLSCREEN:
+        g.prefs.fullscreen = not g.prefs.fullscreen
+    else if row == ROW_VOLUME:
+        g.prefs.volume = if g.prefs.volume >= VOLUME_LOUD: VOLUME_QUIET else: VOLUME_LOUD
+    else if row == ROW_NAME:
+        return screen.ScreenRequest.stay
+    apply_runtime_prefs(g)
+    save_prefs(g)
     return screen.ScreenRequest.stay
+
+## Push the live settings into the systems that read them.  This is separate from
+## loading because a toggle must take effect immediately, while the name field is
+## seeded once at startup; re-applying the record here would wipe typing.
+function apply_runtime_prefs(g: ref[Game]) -> void:
+    g.sounds.set_bus_volume(0, float<-g.prefs.volume / 100.0)
+    # Read the mixer back, so the gate proves the bus actually moved rather than
+    # that the field changed.
+    g.settings_applied_bus = g.sounds.mixer.bus_volume(0)
+    music.set_enabled(ref_of(g.tracks), g.prefs.music)
+    if g.prefs.locale_len > 0:
+        let _ = g.catalog.set_locale(g.prefs.locale_view())
+    if not g.headless and g.prefs.fullscreen != g.fullscreen_on:
+        rl.toggle_fullscreen()
+        g.fullscreen_on = g.prefs.fullscreen
+
+## Load the settings file and seed the live state.  A missing or unreadable file
+## is first-run, not an error: defaults are applied and `settings_loaded` stays
+## false so the gate can tell the two apart.
+function load_prefs(g: ref[Game]) -> void:
+    g.prefs = settings.defaults()
+    match settings.load(SETTINGS_PATH):
+        Result.success as ok:
+            g.prefs = ok.value
+            g.settings_loaded = true
+        Result.failure:
+            pass
+    g.player_name.set_value(g.prefs.name_view())
+    apply_runtime_prefs(g)
+
+## Persist the page's live values.  The name is copied from the field here
+## rather than kept in two places; every other row already edits `prefs`.
+function save_prefs(g: ref[Game]) -> void:
+    g.prefs.set_name(g.player_name.value())
+    g.prefs.set_locale(g.catalog.active_code())
+    if not ensure_tmp_dir():
+        return
+    let _ = settings.save(SETTINGS_PATH, g.prefs)
+
+## `tmp/` is not in a fresh checkout.  The save smoke and settings both write
+## there, so one helper owns the rule.
+function ensure_tmp_dir() -> bool:
+    let dir = "tmp"
+    if fs.is_directory(dir):
+        return true
+    match fs.create_directories(dir):
+        Result.failure as failure_payload:
+            var error = failure_payload.error
+            error.release()
+            return false
+        Result.success:
+            return true
 
 ## The title screen: a tweened prompt, then play.
 struct TitleScreen implements screen.ScreenState:
@@ -2129,6 +2227,10 @@ function main() -> int:
         g.release()
     load_art(ref_of(g))
     load_audio(ref_of(g))
+    # Settings are applied after both the catalog and the sound bank exist: the
+    # volume goes to the mixer, the locale to the catalog, and the name to the
+    # field.  A missing file leaves the first-run defaults.
+    load_prefs(ref_of(g))
     g.build_map()
     g.populate()
     g.cam.snap_to(float<-TILE * 2.0, float<-TILE * 2.0)
@@ -2144,7 +2246,7 @@ function main() -> int:
     var play = PlayScreen.make(ref_of(g), ref_of(snapshot), ref_of(map), ref_of(clock))
     var over = OverScreen.make(ref_of(g), ref_of(clock))
     var paused = PauseScreen.make(ref_of(g), ref_of(snapshot), ref_of(clock))
-    var settings = SettingsScreen.make(ref_of(g), ref_of(snapshot), ref_of(clock))
+    var settings_screen = SettingsScreen.make(ref_of(g), ref_of(snapshot), ref_of(clock))
     var stack = screen.Stack.create()
     let _ = stack.push(SLOT_TITLE)
     stack.begin_transition(screen.TransitionKind.fade_black, 0.4)
@@ -2160,7 +2262,7 @@ function main() -> int:
         # The headless gate drives the settings page through the same snapshot a
         # keyboard fills, so the demo is a replay rather than a second code path.
         if headless > 0:
-            drive_settings_demo(ref_of(snapshot), frames)
+            drive_settings_demo(ref_of(snapshot), frames, headless == 1800)
 
         # raylib advances a stream only when asked, and the fade needs its own
         # clock -- both run off the real frame delta, not the fixed step.
@@ -2187,8 +2289,8 @@ function main() -> int:
                 stack.request = paused.update(FIXED_DT)
                 stack.target = paused.request_target()
             else if slot == SLOT_SETTINGS:
-                stack.request = settings.update(FIXED_DT)
-                stack.target = settings.request_target()
+                stack.request = settings_screen.update(FIXED_DT)
+                stack.target = settings_screen.request_target()
             else:
                 stack.request = over.update(FIXED_DT)
                 stack.target = over.request_target()
@@ -2202,7 +2304,16 @@ function main() -> int:
                 let target = if after == SLOT_TITLE: music.Track.a else: music.Track.b
                 music.crossfade(ref_of(g.tracks), target, MUSIC_FADE_SECONDS)
                 g.fades += 1
+                if before == SLOT_SETTINGS:
+                    # Leaving the page is the save point for the typed name;
+                    # every other row already saved when it changed.
+                    save_prefs(ref_of(g))
             tick_i += 1
+        if headless > 0 and frames == DEMO_SETTINGS_FROM:
+            # The reader starts with the persisted name; clear the field so both
+            # tiers type the same four bytes and check 30 stays a field check
+            # rather than "the loaded value happens to match".
+            g.player_name.set_value("")
         if headless > 0 and frames == DEMO_PAUSE_FROM and stack.top() != SLOT_PAUSE:
             stack.request = screen.ScreenRequest.push
             stack.target = SLOT_PAUSE
@@ -2213,6 +2324,10 @@ function main() -> int:
             stack.target = SLOT_SETTINGS
             stack.transition = screen.Transition.none()
             let _ = stack.apply_request()
+            # This pop is synthesized outside the tick loop, so it does not pass
+            # through the screen-change save above; the typed name still has to
+            # be written before the next tier reads the file.
+            save_prefs(ref_of(g))
         if headless > 0 and frames == DEMO_PAUSE_TO and stack.top() == SLOT_PAUSE:
             stack.request = screen.ScreenRequest.pop
             stack.target = SLOT_PAUSE
@@ -2225,7 +2340,7 @@ function main() -> int:
         else if slot == SLOT_PLAY:
             play.draw()
         else if slot == SLOT_SETTINGS:
-            settings.draw()
+            settings_screen.draw()
         else if slot == SLOT_PAUSE:
             paused.draw()
         else:
@@ -2389,7 +2504,30 @@ function main() -> int:
                 # checksum mismatch is a typed error, so a fail here is never a
                 # silent wrong read.
                 if headless >= 3600:
+                    # Settings: the 1800-frame writer flipped music and shake off,
+                    # volume to the quiet level and typed a name; this process
+                    # must have loaded those values.  `settings_applied_bus` is
+                    # read back from the mixer, so 33 proves the setting reached
+                    # the audio path rather than only the record.
+                    if not g.settings_loaded:
+                        return 32
+                    if g.prefs.music or g.prefs.shake:
+                        return 32
+                    if g.prefs.volume != VOLUME_QUIET:
+                        return 32
+                    if not g.prefs.name_view().equal("Milk"):
+                        return 32
+                    let expected_bus = float<-VOLUME_QUIET / 100.0
+                    if not (g.settings_applied_bus - expected_bus < 0.001 and expected_bus - g.settings_applied_bus < 0.001):
+                        return 33
+                    # With shake disabled, collecting a gem must not start one.
+                    # Removing the guard makes this non-zero.
+                    if g.shake_events != 0:
+                        return 34
                     if not showcase_save_roundtrip(ref_of(g)):
                         return 2
                 return 0
+    # A real window can close with the settings page still on the stack; the
+    # headless tiers save at the pop or on change, but this covers the last edit.
+    save_prefs(ref_of(g))
     return 0

@@ -1125,6 +1125,8 @@ Rules:
 - There are no separate `hashes` or `equates` constraints. Generic bodies that call `hash[T](...)`, `equal[T](...)`, or `order[T](...)` rely on specialization-time checking of the canonical associated functions.
 - Current type parameters may be used as type expressions for associated function calls in generic bodies, such as `T.default()` or `T.tag()`.
 - Constraint kinds compose with `and`: `T implements ScreenState and Named` remains valid.
+- A generic body is checked in two phases. The declaration is checked with its type parameters abstract; each concrete instantiation is then re-checked with the arguments substituted. The instantiation check covers what the abstract pass must leave permissive — integer-only operators, member access, assignability and return types — and it includes instantiations the compiler synthesizes: the `for` iterator protocol's `iter`/`next`/`current` and `std.async.wait` for `await`. A generic body that is never instantiated is only checked at declaration. A mismatch found at an instantiation is reported at the body with the concrete arguments named.
+- `void` is a return type, not a value type: it cannot be a parameter type or a local's type. A `void`-typed expression may be returned from a `void` function. `void` remains valid as a generic argument (`Task[void]`, `Result[void, E]`).
 
 Type arguments can be:
 

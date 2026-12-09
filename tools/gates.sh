@@ -545,6 +545,10 @@ gates_showcase_smoke() {
         tail -5 "$build_log"
         return 1
     fi
+    # Settings persistence is a cross-tier contract: the 1800 run writes and the
+    # 3600 run reads.  Start from a clean file so the writer's values are known.
+    local settings_file="$ROOT/projects/showcase/tmp/showcase-settings.save"
+    rm -f "$settings_file" "$settings_file.tmp"
     out="$(cd "$ROOT/projects/showcase" && MT_SMOKE_FRAMES=120 timeout 90 xvfb-run -a "$bin" 2>&1)"
     run_rc=$?
     if [ "$run_rc" -ne 0 ]; then
@@ -562,11 +566,12 @@ gates_showcase_smoke() {
     out="$(cd "$ROOT/projects/showcase" && MT_SMOKE_FRAMES=3600 timeout 180 xvfb-run -a "$bin" 2>&1)"
     run_rc=$?
     if [ "$run_rc" -ne 0 ]; then
-        echo "showcase smoke: FAIL save round-trip (rc=$run_rc) -- save, load and re-save did not produce identical bytes"
+        echo "showcase smoke: FAIL long run (rc=$run_rc) -- settings were not restored (32), the restored volume was not applied (33), the restored shake setting was ignored (34), or the save round-trip was not byte-identical (2)"
         printf '%s\n' "$out" | tail -8
         return 1
     fi
-    echo "showcase smoke: ok (120 + 1800 + 3600 frames, screens + camera + particles + atlas + input + save + physics+bodies+joint + controller + minimap + voice pitch + autotile + spawn data + map import + atlas pack + lighting + material + locale + settings)"
+    rm -f "$settings_file" "$settings_file.tmp"
+    echo "showcase smoke: ok (120 + 1800 + 3600 frames, screens + camera + particles + atlas + input + save + settings persist/apply + physics+bodies+joint + controller + minimap + voice pitch + autotile + spawn data + map import + atlas pack + lighting + material + locale + settings UI)"
 }
 
 # Packed fonts and shaders need a real GPU context.  Build the smoke, run it

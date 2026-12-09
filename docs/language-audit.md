@@ -20,7 +20,7 @@ simple line is **0.26.4** (tag `v0.26.4`):
 - The affine type/drop-hook/owned-teardown experiment was reverted.
 - `own[T]` is move-only with explicit `heap.release`; automatic scope release
   has been removed.
-- Current verified shape: `test/mt` 126/0, ASAN 126/0, conformance 63/63.
+- Verified shape at 0.26.4: `test/mt` 126/0, ASAN 126/0, conformance 63/63.
 - `own[T]` is manual-only; automatic cleanup and container auto-drop are
   removed. The language semantics are frozen for the 0.26 review. Destructors,
   affine typing, borrow checking and a general RAII surface are not planned.

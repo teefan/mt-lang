@@ -1,0 +1,7 @@
+{
+  "mode": "check",
+  "strict": true,
+  "errors": [
+    { "code": "sema/error", "message_contains": "return type mismatch: expected int, got str" }
+  ]
+}

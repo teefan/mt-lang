@@ -56,9 +56,24 @@ Three further defects were found by the new modules' own tests before shipping:
 a centre inside the box, and the path follower mishandled multi-lap steps and
 exact arrival.
 
-**Verification.**  `test/mt` **168 / 0**, bootstrap fixed point holds
-(`stage2.c == stage3.c`), refactor guard ok, the game smokes green (showcase
-120/1800/3600, bounce 120/1800, arena 120/1800, collect 120/1800, box2d).
+**Specialization-time checking closed the monomorphization gap.**  A generic
+body was checked once against its type parameters and never per instantiation,
+so `%` on a float instantiation or a `T` returned as a concrete non-`T` type
+passed `check` and failed in the C.  Sema records every instantiation
+(`SpecializationRequest`) and `mtc.semantic.specializations` re-checks each
+distinct body with its arguments bound, including methods, function values, the
+`for` iterator protocol, and `await`'s `std.async.wait[T]`.  A lowering
+invariant now aborts on any generic instance created without analyzer
+validation.  The same pass closed two `void` value-type cases (a parameter
+substituted to `void`, a `void` local), while keeping `void` valid as a return
+type and generic argument.  Full detail and verification are in the Handoff.
+
+**Verification.**  `test/mt` **169 / 0**, `projects/mtc` **23 / 0**, conformance
+**80 / 0**, bootstrap fixed point holds (`stage2.c == stage3.c`), all four
+oracles 0 differ, examples **318 / 318**, refactor guard ok, the game/asset
+smokes green (showcase 120/1800/3600, bounce, arena, collect, box2d, async,
+audio, assets), LSP conformance **38 / 38**, and valgrind within the 16 KiB
+budget with a flat soak slope.
 
 **Fixed while verifying C4.**  `std/render/atlas` stored entry names as borrowed
 `str`, but the names it *generates* come from `f"<prefix><i>"` — a temporary freed at
@@ -72,18 +87,20 @@ test writes names from temporaries, churns the allocator, and requires every nam
 still resolve — it fails against the old code.  Valgrind is now clean apart from two
 errors inside NVIDIA's EGL driver.
 
-**Next.**  Phase D of the parity roadmap: systems.
-**Phases A and B are complete** (`std/physics2d`,
-`std/motion/controller`, `std/render/surface`, audio pitch/pan, `std/render/autotile`,
-`std/world/spawn`, `std/world/map_import`, atlas packing) and **C1–C3 have
-landed** (`std/render/light2d`, `std/render/material`, `std/text/locale`, `ui.Scroll`,
-`menu.Focus`, `render/text_field`), with `showcase` as the
-caller throughout — its player is a platformer, its HUD carries a minimap, its coin
-cue is pitch-jittered, its walls are drawn through terrain masks from a cooked
-pack, its gems come from level data, its level is loaded from a Tiled JSON map, a
-torch lights it, a palette material grades it, its HUD text comes from a
-two-locale catalog, and its settings page scrolls, chains focus and takes typed
-input.
+**Next.**  Phase D of the parity roadmap: systems.  **Phases A–C are complete**
+(`std/physics2d`, `std/motion/controller`, `std/render/surface`, audio pitch/pan,
+`std/render/autotile`, `std/world/spawn`, `std/world/map_import`, atlas packing,
+`std/render/light2d`, `std/render/material`, `std/text/locale`, `ui.Scroll`,
+`menu.Focus`, `render/text_field`) and **D3 has landed** (`std/world/settings`;
+the showcase settings page persists and applies music, shake, fullscreen, volume,
+locale and name), with `showcase` as the caller throughout — its player is a
+platformer, its HUD carries a minimap, its coin cue is pitch-jittered, its walls
+are drawn through terrain masks from a cooked pack, its gems come from level data,
+its level is loaded from a Tiled JSON map, a torch lights it, a palette material
+grades it, its HUD text comes from a two-locale catalog, and its settings page
+scrolls, chains focus, takes typed input and keeps what it changed across a
+restart.  The remaining Phase D items are D2 (replay recorder) and D1
+(pathfinding).
 
 ## Handoff (current, 0.28.0)
 
@@ -130,41 +147,74 @@ bootstrap fixed point holds (`stage2.c == stage3.c`), conformance **67 / 0**
 `golden_format` 911 files × 3 modes 0 differ.  The refactor baseline was refreshed
 for +45 code lines across four compiler files, with no new over-limit function.
 
-**One further defect in the same symptom class, still open.**  A generic function
-body is type-checked against its *type parameters* and never re-checked against the
-arguments of a concrete instantiation, so an instantiated body can still reach the
-C compiler with a type error.  `%` on a type-parameter operand is one instance:
+**Closed — the monomorphization gap, with specialization-time checking.**  A
+generic function body used to be checked once against its type parameters and
+never re-checked for a concrete instantiation, so `mod[T](a, b) { return a % b }`
+called with floats, and `bad[T](a) -> int { return a }` called with a `str`,
+passed `check` and failed in the C.  Sema now records each call-site
+instantiation and `mtc.semantic.specializations` re-checks every distinct body
+with its arguments bound, in a checker environment reconstructed from the
+defining module's `Analysis` (the fact maps are read-only; every scratch map is
+fresh).  Coverage is local and imported functions, explicit and inferred calls,
+function values, and methods (receiver arguments plus method-level arguments);
+the driver deduplicates by canonical request key, guards recursive
+instantiations, and caps divergent nesting.
 
-```mt
-function mod[T](a: T, b: T) -> T:
-    return a % b
-let f = mod(7.0, 2.0)      # C: invalid operands to binary %
-```
+Two instantiations the lowerer synthesizes have no source-level call, so the
+analyzer records them where their types are known: the `for` iterator protocol
+(`iter`/`next`/`current`, in `iterator_loop_element_type`) and `await`'s
+`std.async.wait[T]` (in `infer_await_type`).  Lowering now marks those
+instances analyzer-validated, and a new invariant in
+`validate_spec_creation_graph` aborts with a named specialization if any generic
+instance was created without validation — a future synthesized path cannot
+reintroduce this class silently.  The driver runs in its own heap region; the
+loader copies the diagnostics out and `release_run` frees the region, so the
+LSP path is flat (the soak slope is negative) and valgrind stays inside the
+16 KiB budget.
 
-and it is not specific to operators:
+The pass also closed two C-invalid `void` cases of the same class: a type
+parameter substituted to `void` in a parameter position, and a local annotated
+`void`, are rejected at `check`.  `void` remains valid as a return type and as a
+generic argument (`Task[void]`, `Result[void, E]`); returning a `void`-typed
+expression from a `void` function is accepted, which `std.async.wait[void]`
+relies on.
 
-```mt
-function bad[T](a: T) -> int:
-    return a
-let _ = bad("x")           # C: incompatible types when returning mt_str
-```
+Verification: `test/mt` **168 / 0**, `projects/mtc` **23 / 0**, conformance
+**80 / 0** (13 new specialization cases), bootstrap fixed point holds, all four
+oracles 0 differ, examples **318 / 318**, the game/asset smokes green, LSP
+conformance **38 / 38**, valgrind **0 errors** within budget, and the LSP soak
+slope is flat.  No release is cut from this line yet; 0.27.0 remains the newest
+tag.
 
-Both pass `check` and fail in the C.  This is a monomorphization question — does a
-specialization re-enter the analyzer with its substitution bound, once per
-instantiation, cached per key — and it is a different mechanism from the three
-above, so it was recorded rather than patched at the lowering site (a lowering-time
-check would only convert one C error into one lowering error and leave the rest).
-Nothing in `std/` or the games reaches it: no generic function in the tree uses an
-integer-only operator on a type parameter.
+**Phase D3 landed — settings that persist and apply.**  `std/world/settings` is
+a POD record (three toggles, a 0..100 volume, fixed-capacity name and locale)
+written through `world/level` under its own path, so resetting a save does not
+reset preferences.  `defaults` makes a missing or unreadable file first-run;
+`clamp` bounds the volume and both length fields; `save` clamps a copy so the
+page keeps showing the value it had.  The showcase restores and applies the
+record: volume to the SFX bus (read back from the mixer), music through a new
+master `enabled` flag in `raylib/music` (a direct stream-volume write is undone
+by a crossfade), shake at the gem-collection effect site, locale to the catalog,
+name to the field, and fullscreen only off-headless.
+
+The smoke is a writer/reader pair: the 1800-frame tier flips music and shake off,
+sets volume quiet and types the name; the 3600-frame tier loads the file.
+Codes **32** (restored values), **33** (the mixer bus moved) and **34** (no shake
+with the setting off) are sabotage-proved: removing the file exits 32, skipping
+the bus apply exits 33, and bypassing the shake guard exits 34.  `test/mt`
+**169 / 0** (the settings tests and the music mute test), `projects/mtc`
+**23 / 0**, examples **318 / 318**, showcase 120/1800/3600 green, refactor guard
+and ratchet ok.
 
 The active line is the 2D game API parity program
-(`docs/game-api-parity.md`): **Phases A and B are complete**, **C1–C4 landed**
-(`std/render/light2d`, `std/render/material`, `std/text/locale`, `ui.Scroll`,
-`menu.Focus`, `render/text_field`), and its next
-scheduled item is Phase D, systems.  Verified surface: `test/mt`
-**168 / 0**, bootstrap fixed point holds, refactor guard ok, and the game smokes
-green (`tools/gates.sh --areas std,examples --run` confirms the tree).
-No release is cut from this line yet; 0.27.0 remains the newest tag.
+(`docs/game-api-parity.md`): **Phases A–C are complete**, **D3 landed**
+(`std/world/settings`), and the remaining Phase D items are D2 (replay recorder)
+and D1 (navigation).  Verified surface: `test/mt` **169 / 0**, `projects/mtc`
+**23 / 0**, conformance **80 / 0**, bootstrap fixed point holds, refactor guard
+ok, examples **318 / 318**, the four oracles 0 differ, and the game/LSP gates
+green (`tools/gates.sh --areas oracles,std,examples,lsp --tier 2 --run`
+confirms the tree).  No release is cut from this line yet; 0.27.0 remains the
+newest tag.
 
 ## 0.27.0 (released)
 
@@ -5221,8 +5271,8 @@ their historical record is the archived tag `archive/host-ruby-0.4.26`.
 | Workstream | Read | Verify with |
 | --- | --- | --- |
 | CLI behavior | Track B; `tools/golden/README.md` | `ruby tools/cli_parity.rb --expect tools/golden/cli.json -q` (231 cases) |
-| Analyzer / `check` diagnostics | the session-72/139/141 records | `ruby tools/diag_parity.rb check std examples --expect tools/golden/diag.json -q` (507-row fixture; digest-changed and unrecorded inputs are skipped) |
-| Linter | Track C; the linter sections of `docs/language-design.md` | `ruby tools/lint_parity.rb --expect tools/golden/lint.json -q` (704-row fixture; digest-changed and unrecorded inputs are skipped) |
+| Analyzer / `check` diagnostics | the session-72/139/141 records | `ruby tools/diag_parity.rb check std examples --expect tools/golden/diag.json -q` (537-row fixture; digest-changed and unrecorded inputs are skipped) |
+| Linter | Track C; the linter sections of `docs/language-design.md` | `ruby tools/lint_parity.rb --expect tools/golden/lint.json -q` (736-row fixture; digest-changed and unrecorded inputs are skipped) |
 | Formatter (`:tidy`, `:preserve`, `:canonical`) | Track E/formatter history at `d8a199c7` §7 | `ruby tools/format_parity.rb all -j 4 --expect tools/golden/format.json -q` |
 | Wasm build/preview | Track B item 1; `wasm_preview.mt` | `ruby tools/wasm_smoke.rb --self build/stage2/mtc` |
 | Docs server | Track B item 2; `docs_app.mt` | `ruby tools/docs_smoke.rb --self build/stage2/mtc` |
@@ -5232,7 +5282,7 @@ their historical record is the archived tag `archive/host-ruby-0.4.26`.
 | DAP | Track F; `docs/dap-design.md` | `ruby tools/dap_smoke.rb`; `ruby tools/dap_async_probe.rb` |
 | Bootstrap / release | `docs/bootstrap-design.md`; `vendor/bootstrap/README.md`; `docs/build-guide.md` §10 | `tools/bootstrap.sh`; `tools/release.sh`; `tools/release_container_smoke.sh dist/...` |
 | CI | `.github/workflows/ci.yml` | GitHub Actions: bootstrap, `test/mt`, strict types, conformance, structural guard, oracles, LSP, examples, bindings, docs, release, container smoke |
-| In-language tests | `docs/testing.md` | `build/stage2/mtc test test/mt -I .` (126/0) |
+| In-language tests | `docs/testing.md` | `build/stage2/mtc test test/mt -I .` (169/0) |
 | Refactoring pass | `docs/refactoring.md` | `tools/gates.sh --areas refactor --run`; `ruby tools/refactor_guard.rb --check --strict --ratchet` |
 | Example builds | Track H | `tools/gates.sh --areas examples --run` (318/318) |
 | Multi-TU split | `tools/split_build.rb`; C2 notes | `ruby tools/split_build.rb --self build/stage2/mtc` (samples + split-compiler suites); `--quick` for CI sample coverage |
@@ -5250,7 +5300,7 @@ Iterate cheap, prove once:
   gate set for the working-tree diff (or accepts `--areas linter`); `--run`
   executes them with logs under `tmp/gates/`.  Hard proofs: `tools/bootstrap.sh`
   (fixed point + the suite) and `build/stage2/mtc test test/mt -I .`
-  (126/0), then the sweep that covers the area (goldens/examples/DAP/LSP smoke).
+  (169/0), then the sweep that covers the area (goldens/examples/DAP/LSP smoke).
 - **Batch the ceremony, not the care.**  Land 3–5 fixes per commit, each
   verified before the next; run tier 2 once on the frozen tree.  A batch costs
   about an hour instead of five ~45-minute cycles.

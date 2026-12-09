@@ -1,6 +1,7 @@
 ## Member-call checking, extracted from semantic/analyzer.mt.
 
 import std.map as map_mod
+import std.vec as vec
 
 import mtc.parser.ast as ast
 import mtc.semantic.types as types
@@ -255,43 +256,52 @@ public function check_typed_method_call(
     match analyzer.resolve_method_sig(ctx, receiver_type, method_name):
         Option.some as sig:
             analyzer.check_signature_call(ctx, method_name, sig.value, args, arg_types, any_named, line, column)
-            var type_name: Option[str] = Option[str].none
-            match receiver_type:
-                types.Type.ty_named as n:
-                    let n_np = unsafe: read(n.payload)
-                    type_name = Option[str].some(value = n_np.name)
-                _:
-                    pass
-            match type_name:
-                Option.some as tn:
-                    let key = analyzer.method_key(tn.value, method_name)
-                    let tps_ptr = ctx.method_type_params.get(key)
-                    if tps_ptr != null:
-                        var subs = map_mod.Map[str, types.Type].create()
-                        analyzer.unify_call_args(sig.value.params, arg_types, ref_of(subs))
-                        unsafe: analyzer.validate_inferred_type_args(ctx, read(tps_ptr), ref_of(subs), line, column)
-                        return analyzer.substitute_type(sig.value.return_type, ref_of(subs))
+            # Method-level type parameters (`Store.pick[U]`) come from args.
+            match analyzer.method_type_params_of(ctx, receiver_type, method_name):
+                Option.some as tps:
+                    var subs = map_mod.Map[str, types.Type].create()
+                    analyzer.unify_call_args(sig.value.params, arg_types, ref_of(subs))
+                    analyzer.validate_inferred_type_args(ctx, tps.value, ref_of(subs), line, column)
+                    var ordered_args = vec.Vec[types.Type].create()
+                    defer: ordered_args.release()
+                    if analyzer.ordered_inferred_type_args(tps.value, ref_of(subs), ref_of(ordered_args)):
+                        analyzer.record_method_specialization(
+                            ctx,
+                            receiver_type,
+                            method_name,
+                            ref_of(ordered_args),
+                            line,
+                            column
+                        )
+                    return analyzer.substitute_type(sig.value.return_type, ref_of(subs))
                 Option.none:
                     pass
             # A generic receiver carries its own type arguments, which substitute
             # the type's declared parameters in the method's signature
             # (`Option[int].unwrap()` -> `int`, `Vec[int].first()` -> `ptr[int]`).
-            match receiver_type:
-                types.Type.ty_generic as g:
-                    let g_bp = unsafe: read(g.payload)
-                    match analyzer.receiver_type_param_names(ctx, g_bp.name):
-                        Option.some as pnames:
-                            var subs = map_mod.Map[str, types.Type].create()
-                            defer: subs.release()
-                            var pi: ptr_uint = 0
-                            while pi < pnames.value.len and pi < g_bp.args.len:
-                                unsafe:
-                                    subs.set(read(pnames.value.data + pi), read(g_bp.args.data + pi))
-                                pi += 1
-                            return analyzer.substitute_type(sig.value.return_type, ref_of(subs))
-                        Option.none:
-                            pass
-                _:
+            match analyzer.receiver_type_param_names_for(ctx, receiver_type):
+                Option.some as pnames:
+                    let actual_args = analyzer.type_instance_arguments(receiver_type)
+                    if actual_args.len > 0:
+                        var subs = map_mod.Map[str, types.Type].create()
+                        defer: subs.release()
+                        var pi: ptr_uint = 0
+                        while pi < pnames.value.len and pi < actual_args.len:
+                            unsafe:
+                                subs.set(read(pnames.value.data + pi), read(actual_args.data + pi))
+                            pi += 1
+                        var ordered_args = vec.Vec[types.Type].create()
+                        defer: ordered_args.release()
+                        analyzer.record_method_specialization(
+                            ctx,
+                            receiver_type,
+                            method_name,
+                            ref_of(ordered_args),
+                            line,
+                            column
+                        )
+                        return analyzer.substitute_type(sig.value.return_type, ref_of(subs))
+                Option.none:
                     pass
             return sig.value.return_type
         Option.none:

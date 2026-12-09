@@ -43,7 +43,7 @@ rule is ADR-002 and it is enforced by review, not by tooling.
 
 ## 2. Scorecard (measured against the tree)
 
-Counts are from `test/mt` 158 files / 0 failed and the four game projects.
+Counts are from `test/mt` 169 files / 0 failed and the four game projects.
 
 | Category | Godot / Unity / GameMaker analogue | State | Where |
 | --- | --- | --- | --- |
@@ -52,8 +52,8 @@ Counts are from `test/mt` 158 files / 0 failed and the four game projects.
 | Depth ordering | `z_index`, sorting layers, GM depth | **Complete** | `render/draw_list` (packed key) |
 | Sprite atlas + animation | AnimatedSprite2D; GM sprite editor | **Strong** — no state machine/blend/events | `render/atlas`, `render/sprite` |
 | Camera | Camera2D + limits; Cinemachine | **Strong** — no multi-viewport (`viewport` built, unadopted) | `render/camera`, `render/viewport` |
-| Tilemaps | TileMapLayer + terrains; GM room tiles | **Strong** — autotiling via 4-bit neighbour masks; no map import yet | `render/tilemap`, `render/autotile` |
-| Text layout | RichTextLabel; TMP | **Strong** — no localization; the parity wrappers are unadopted | `render/text` |
+| Tilemaps | TileMapLayer + terrains; GM room tiles | **Strong** — autotiling via 4-bit neighbour masks and a Tiled JSON importer; no TMX/XML | `render/tilemap`, `render/autotile`, `world/map_import` |
+| Text layout | RichTextLabel; TMP | **Strong** — localization via `text/locale`; the parity wrappers are unadopted | `render/text`, `text/locale` |
 | UI | Control nodes; uGUI; GM (none built-in) | **Strong** — clamped scrolling, a closed focus chain, and replayable text entry with UTF-8 encoding | `render/ui`, `render/menu`, `render/text_field`, `raygui` |
 | Nine-slice / tiling | NinePatchRect; 9-slice | **Partial** — module + tests, **no game caller yet** | `render/nine_slice` |
 | Particles | GPUParticles2D; GM particle editor | **Strong** — runtime only | `render/particles` |
@@ -73,11 +73,11 @@ Counts are from `test/mt` 158 files / 0 failed and the four game projects.
 | Randomness / noise | `RandomNumberGenerator`, FastNoiseLite | **Complete** | `random`, `noise` |
 | Replay / determinism | partial everywhere | **Partial** — primitives, **no recorder** | `app`, `input` |
 | Networking | `MultiplayerPeer`; NetCode | **Missing** for gameplay (transports exist) | `net`, `enet`, `http`, `tls` |
-| Render targets / post-FX | SubViewport; RenderTexture; GM surfaces | **Strong** — offscreen target + presentation + projection; no shader pass yet | `render/surface`, `render/viewport` |
+| Render targets / post-FX | SubViewport; RenderTexture; GM surfaces | **Strong** — offscreen target, presentation, projection and a named-uniform material pass; no built-in blur/normal-map passes | `render/surface`, `render/viewport`, `render/material` |
 | 2D lighting / shaders | CanvasItem lights; URP 2D | **Strong** for lights — point lights, additive map, multiply composite; no shadows, no normal maps | `render/light2d` |
 | Localization | `TranslationServer`; TMP fallbacks | **Strong** — keyed tables with a counted fallback chain and locale number grouping; no markup-aware translation or plural rules | `text/locale` |
 | Prefabs / entity spawn data | `PackedScene`; prefabs | **Strong** — a level's entities are POD records that save and load; no scene graph | `world/spawn`, `world/level` |
-| Settings/config | `ConfigFile`; PlayerPrefs | **Missing** | — |
+| Settings/config | `ConfigFile`; PlayerPrefs | **Strong** — a POD record through `world/level`, restored and applied by the showcase; no second game | `world/settings` |
 | Editor | the actual product | **Non-goal** | ADR-001 |
 | Mobile / console export | — | **Non-goal** (not requested; separate product) | ADR-001 |
 
@@ -85,14 +85,13 @@ Counts are from `test/mt` 158 files / 0 failed and the four game projects.
 adopted**: `render/viewport`, `render/nine_slice`, and the new `render/text`
 wrappers.  They are scored *Partial* on purpose — ADR-002 applies to the author of
 this record too, and marking them Complete because the module exists is the exact
-failure the rule exists to prevent.  Adoption is in the roadmap (§4, Phase A3/B1
-and the Phase E proof); until then they are a liability, not an asset.
+failure the rule exists to prevent.  Adoption is the Phase E proof; until then
+they are a liability, not an asset.
 
 **Reading of the table:** the runtime surface is broad and mostly *strong*.  The
-physics integration gap closed in Phase A1; the remaining pieces cluster in two
-places — **content data** (prefabs, autotiling, import) and **presentation
-extras** (surfaces, lighting, localization).  That clustering is what the
-roadmap attacks next.
+physics, content and presentation gaps closed in Phases A–C; what remains is
+**systems** (a tilemap→graph bridge, a replay recorder) and the adoption debt the
+Partial rows name.  That is what Phases D–E attack.
 
 ---
 
@@ -708,8 +707,29 @@ borrows, deliberately, and says so.
 | --- | --- | --- | --- | --- |
 | D1 | A* exists but no tilemap→graph bridge, no navmesh | `motion/nav` over `graph.astar` + `tilemap` | `showcase` enemy pathing | close the corridor: the path length assertion fails |
 | D2 | No replay recorder | `app` recorder over `InputSnapshot` | `showcase` headless replay | drop one frame of input: the state digest differs |
-| D3 | No settings/config persistence | `world/settings` over `level` | `showcase` volume/fullscreen | remove the save: settings revert |
+| D3 | **DONE** — settings persist across a restart and are applied | `std/world/settings` (POD record, defaults, clamp) over `world/level` | `showcase` settings page: music, shake, fullscreen, volume, locale, name | proved: no file exits 32; a skipped bus apply exits 33; an ignored shake guard exits 34 |
 | D4 | No gameplay networking (transports only) | deferred; record as non-goal until a game needs it | — | — |
+
+**Landed (Phase D3).** `std/world/settings` is a POD `Settings` record — three
+toggles, a 0..100 volume, fixed-capacity name and locale bytes — persisted
+through `world/level` under its own path, so resetting a save does not reset
+preferences.  The module owns two boundary rules: `defaults` makes a missing or
+unreadable file first-run rather than an error, and `clamp` treats a length field
+as untrusted even after the checksum passes.  `save` clamps a copy, so a page can
+keep showing a value the file normalizes.
+
+Two settings needed a real effect, not just a stored bit.  `raylib/music` gained
+a master `enabled` flag multiplied into `gain_for`, because a stream volume
+written by a settings page is undone by the next crossfade; the showcase's gem
+collection consults `shake` at the effect site.  The volume is applied to the SFX
+bus and the gate reads the mixer back; fullscreen is applied only off-headless.
+
+The showcase smoke is now a writer/reader pair: the 1800-frame tier flips music,
+shake and volume, types a name and saves; the 3600-frame tier loads the file,
+applies it, and checks the restored values (**32**), the bus gain read back from
+the mixer (**33**), and that no shake started while shake was disabled (**34**).
+All three are sabotage-proved.  Unit tests pin defaults, clamping, a save/load
+round trip, and that a save does not mutate its caller.
 
 ### Phase E — Proof
 
@@ -765,9 +785,10 @@ the same commit.
 
 ## 8. Open questions
 
-- **C1 lighting**: 2D lighting is the largest presentation gap and the least
-  certain. Decide whether it ships as a module or is recorded as a non-goal with
-  "use a shader" as the answer. It needs a concrete game that wants it.
+- ~~**C1 lighting**~~: **decided and landed** — `render/light2d` ships the light
+  map (additive accumulation, multiply composite, no shader), with the showcase
+  torch as its caller and gate codes 21/22 as proof. Shadows and normal maps stay
+  out of scope (ADR-001's non-goals).
 - **D4 networking**: transports exist; rollback does not. Do not build it until a
   game needs it — building netcode without a consumer is the `std/tween` mistake
   at a much larger cost.

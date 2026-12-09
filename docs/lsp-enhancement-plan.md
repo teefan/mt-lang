@@ -465,7 +465,7 @@ Tier 2 (once per commit, frozen sources):
 
 ```sh
 tools/bootstrap.sh                                        # fixed point + 23/0
-build/stage2/mtc test test/mt -I .                       # 126/0
+build/stage2/mtc test test/mt -I .                       # 169/0
 tools/gates.sh --areas lsp --run                         # conformance, valgrind, soak
 ruby tools/lsp_parity.rb record --server self --out tmp/lsp-self.json --stress
 ruby tools/lsp_soak.rb --quiet                           # raw slope in the 70–80 band

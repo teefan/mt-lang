@@ -56,6 +56,7 @@ work is archived on `archive/post-0.18`.
   | `std/render/material` (Phase C2) | no material/shader helper | showcase palette swap |
   | `std/text/locale` (Phase C3) | no localization | showcase English + Vietnamese |
   | `ui.Scroll` / `menu.Focus` / `text_field` (Phase C4) | no UI scroll, text entry or focus chain | showcase settings screen |
+  | `std/world/settings` (Phase D3) | settings reset on every launch; music/shake/fullscreen/volume rows were inert | showcase settings page (persisted + applied) |
 
   **Four defects the pass found, all "`check` accepted what the C rejected or
   what was silently inert":** an imported Milk Tea function used as a value
@@ -352,11 +353,15 @@ work is archived on `archive/post-0.18`.
   Verification after the fixes: `test/mt` 168/0, `projects/mtc` 23/0, bootstrap
   fixed point, conformance 67/0, all four oracles 0 differ, 19 gates green.
 
-  **Still open, same symptom, different mechanism:** a generic body is never
-  re-checked at instantiation, so `mod[T](a, b) { return a % b }` called with
-  floats — and `bad[T](a) -> int { return a }` called with a `str` — pass `check`
-  and fail in the C.  A monomorphization change (re-enter sema per specialization
-  key), not a lowering patch.
+  **Specialization-time checking (same symptom, different mechanism) — closed
+  in 0.28.0.**  Sema records every instantiation and
+  `mtc.semantic.specializations` re-checks each distinct body with its concrete
+  arguments bound: local/imported calls, explicit and inferred calls, function
+  values, methods, the `for` iterator protocol, and `await`'s
+  `std.async.wait[T]`.  Lowering fails loudly on any generic instance created
+  without analyzer validation.  The same pass rejects `void` in parameter and
+  local position (it stays valid as a return type and generic argument).  Cases:
+  `conformance/types/generic_specialization_*` (13).
 
   **Phase C review (before D) found four defects the gates missed.**  The settings
   name row drew its catalogue key — `text_field.Field` owned a `label` and drew it
@@ -374,8 +379,30 @@ work is archived on `archive/post-0.18`.
   Lesson for Phase D: a gate proves the mechanism it names and nothing else — three
   of the four defects sat in paths the gates were pointed away from.
 
-  **Phases A, B and C are complete.**  Next: Phase D — systems (`std/ecs` query
-  ergonomics, save/load, scene transitions) per the roadmap.
+  **Phase D3 landed — `std/world/settings`.**  A POD record (music, shake,
+  fullscreen, volume 0..100, fixed-capacity name and locale) persisted through
+  `world/level` under its own path, so resetting a save does not reset
+  preferences.  `defaults` treats a missing or corrupt file as first-run rather
+  than an error; `clamp` bounds the volume and both length fields; `save` clamps a
+  copy, so a page never shows a value the file silently changed.  The showcase
+  settings page now restores and applies all of it.
+
+  Two settings needed a consumer rather than a stored bit.  `raylib/music` gained
+  a master `enabled` flag multiplied into `gain_for`, because a stream volume
+  written by a settings page is undone by the next crossfade; the showcase's gem
+  collection consults `shake` at the effect site.  Volume is applied to the SFX
+  bus and the gate reads the mixer back; fullscreen is applied only off-headless.
+
+  The smoke is a writer/reader pair: the 1800-frame tier flips music, shake and
+  volume, types a name and saves; the 3600-frame tier loads and applies it.
+  Codes **32** (restored values), **33** (the mixer bus actually moved) and **34**
+  (no shake with the setting off) are all sabotage-proved.  Unit tests pin
+  defaults, clamping, a save/load round trip, and that a save does not mutate its
+  caller.  Verification: `test/mt` **169/0**, `projects/mtc` **23/0**, examples
+  **318/318**, showcase 120/1800/3600 green, refactor guard ok.
+
+  **Phases A–C are complete, and D3 landed.**  Next: D2 replay, then D1 nav
+  (pathfinding), per the roadmap.
   `TweenSeq` is pruned from the record (parity ADR §6, non-goals): chaining needs
   a heterogeneous tween list the language does not allow.
 
@@ -514,7 +541,7 @@ work is archived on `archive/post-0.18`.
   spec-derived wrap conformance case is landed, generated C carries the
   required `-fwrapv` notice, and the explicit own-to-raw escape is
   `heap.own_to_ptr`.
-- **Conformance and inference**: conformance has **63** spec-derived cases;
+- **Conformance and inference**: conformance has **80** spec-derived cases;
   strict assignability is default-on, and `--strict-inference` is implemented
   but intentionally default-off. The generic value-parameter and non-nullable
   `null` gaps are closed.
