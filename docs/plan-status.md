@@ -54,6 +54,7 @@ work is archived on `archive/post-0.18`.
   | `mtc assets` atlas packing (Phase B4) | art sheets hand-registered per game | showcase wall sheet |
   | `std/render/light2d` (Phase C1) | no 2D lighting helpers | showcase torch |
   | `std/render/material` (Phase C2) | no material/shader helper | showcase palette swap |
+  | `std/text/locale` (Phase C3) | no localization | showcase English + Vietnamese |
 
   **Four defects the pass found, all "`check` accepted what the C rejected or
   what was silently inert":** an imported Milk Tea function used as a value
@@ -278,8 +279,29 @@ work is archived on `archive/post-0.18`.
 
   Verification: `test/mt` **166/0**, the game smokes green.
 
-  **Next:** Phase C3 — localization (`std/text/locale` + `text.draw_markup`), with
-  a two-locale showcase and "remove a key: the fallback assertion fails".
+  **Phase C3 landed — `std/text/locale`.**  A keyed string table whose fallback is
+  *counted*: a key missing from one locale draws as the key (or as nothing) in that
+  language only, and nobody notices until a player does.  `text` returns the key
+  itself when nothing matches — a placeholder is visible where an empty string
+  looks like a layout bug — and the catalog counts every fallback and every miss.
+  `format_number` handles the non-string part: `1,234` is English, `1.234` is
+  Vietnamese.
+
+  Two bugs the tests caught: the base locale was pre-created empty, so adding the
+  real table made a *second* locale with the same code and the empty one stayed
+  active; and a miss with a single locale loaded counted as both a fallback and a
+  miss.
+
+  Caller: a two-locale showcase (English, Vietnamese) drawing its HUD from the
+  catalog.  New codes: **25** tables did not load, **26** the HUD label was not
+  translated, **27** a lookup missed every locale.  26 compares against the
+  Vietnamese value, not just "not the key", so a quiet fallback to English fails.
+
+  Verification: `test/mt` **167/0**, the game smokes green.
+
+  **Next:** Phase C4 — UI scroll, text input and a focus chain in `render/ui` and
+  `render/menu`, with a showcase settings screen and "remove focus wrap: the
+  navigation assertion fails".
   `TweenSeq` is pruned from the record (parity ADR §6, non-goals): chaining needs
   a heterogeneous tween list the language does not allow.
 

@@ -75,7 +75,7 @@ Counts are from `test/mt` 158 files / 0 failed and the four game projects.
 | Networking | `MultiplayerPeer`; NetCode | **Missing** for gameplay (transports exist) | `net`, `enet`, `http`, `tls` |
 | Render targets / post-FX | SubViewport; RenderTexture; GM surfaces | **Strong** — offscreen target + presentation + projection; no shader pass yet | `render/surface`, `render/viewport` |
 | 2D lighting / shaders | CanvasItem lights; URP 2D | **Strong** for lights — point lights, additive map, multiply composite; no shadows, no normal maps | `render/light2d` |
-| Localization | `TranslationServer`; TMP fallbacks | **Missing** | — |
+| Localization | `TranslationServer`; TMP fallbacks | **Strong** — keyed tables with a counted fallback chain and locale number grouping; no markup-aware translation or plural rules | `text/locale` |
 | Prefabs / entity spawn data | `PackedScene`; prefabs | **Strong** — a level's entities are POD records that save and load; no scene graph | `world/spawn`, `world/level` |
 | Settings/config | `ConfigFile`; PlayerPrefs | **Missing** | — |
 | Editor | the actual product | **Non-goal** | ADR-001 |
@@ -412,6 +412,38 @@ tolerance and counted the **ungraded** wall colour as graded, so it would have
 passed with the shader doing nothing. Skipping the uniform upload makes the tier
 exit 24.
 
+**Landed (Phase C3).** `std/text/locale` is a keyed string table with the fallback
+made **visible**. The failure mode localisation actually has is silent: a key
+missing from one locale draws as the key (or as nothing) in that language only, and
+nobody notices until a player does. So `Catalog` counts every lookup that fell back
+to the base locale and every one that resolved nowhere, and `text` returns the
+**key itself** when nothing matches — a placeholder is visible on screen, where an
+empty string looks like a layout bug.
+
+`text` is `editable` because a lookup records a diagnostic; that is the module's
+whole content, not an accident of the API.
+
+Two design points settled while building it:
+- **The base is identified by code, not by index.** `create` does not pre-create an
+  empty base locale — the first version did, so `add_locale("en", …)` added a
+  *second* locale with the same code and the empty one stayed active. Caught by the
+  first unit test that loaded a table.
+- **A miss is not a fallback.** With one locale loaded there is nowhere to fall
+  back to, so counting both made a single missing key register twice. The fallback
+  counter now increments only when a *different* base locale could have answered.
+
+`format_number` is the one localisation concern that is not a string table: `1,234`
+is English, `1.234` is Vietnamese. A game that formats its score in one style has
+a number that reads wrong everywhere else.
+
+The caller is a two-locale showcase (English and Vietnamese) drawing its HUD from
+the catalog, with both tables packed as assets. The gate requires the tables to
+load (**25**), the HUD label to be the translated string (**26**), and no lookup to
+miss every locale (**27**). 26 compares against the *Vietnamese* value rather than
+merely "not the key", which is what catches a run that quietly fell back to
+English. Both sabotages are proved: removing a key exits 26, a key in no locale
+exits 27.
+
 ### Phase B review (post-B4)
 
 The same pass as the Phase A review, over all four B waves. It found one real
@@ -560,7 +592,7 @@ the gate's sabotage check.
 | --- | --- | --- | --- | --- |
 | C1 | **DONE** — 2D lighting | `std/render/light2d` (light map, additive + multiply) | `showcase` torch | proved: no light added exits 21; a light that does not light the map exits 22 |
 | C2 | **DONE** — material/shader helper | `std/render/material` (named uniforms, resolved once) | `showcase` palette swap | proved: skipping the uniform upload makes the 1800-frame tier exit 24 |
-| C3 | No localization | `std/text/locale` + `text.draw_markup` | `showcase` two locales | remove a key: the fallback assertion fails |
+| C3 | **DONE** — localization | `std/text/locale` (keyed table, counted fallback, locale-aware numbers) | `showcase` English + Vietnamese | proved: removing a key exits 26; a key in no locale exits 27 |
 | C4 | UI lacks scroll, text input, focus chain | `render/ui`, `render/menu` | `showcase` settings screen | remove focus wrap: the navigation assertion fails |
 
 ### Phase D — Systems

@@ -21,7 +21,6 @@ import std.component_table as ct
 import std.ecs as ecs
 import std.entity as ent
 import std.input as inp
-import std.math as math
 import std.random as random
 import std.raylib as rl
 import std.raylib.audio as rl_audio
@@ -31,6 +30,7 @@ import std.world.level as level
 import std.raylib.debug_console as debug
 import std.raylib.packed_assets as packed
 import std.render.material as material
+import std.text.locale as locale
 import std.render.atlas as atlas_mod
 import std.render.autotile as autotile
 import std.render.camera as camera
@@ -38,13 +38,13 @@ import std.motion.path as motion
 import std.motion.controller as motion_ctrl
 import std.render.menu as menu
 import std.physics2d as physics
-import std.stdio as stdio
 import std.string as string
 import std.render.draw_list as dl
 import std.render.particles as particles
 import std.render.sprite as sprite
 import std.render.light2d as light2d
 import std.render.material as material
+import std.text.locale as locale
 import std.render.surface as surface
 import std.render.text as text
 import std.render.ui as ui
@@ -219,6 +219,14 @@ struct Game:
     palette_strength: float
     ## Set once the palette shader and all its uniforms resolved.
     palette_ready: bool
+    ## The localized text table and the locale the game is running in.
+    catalog: locale.Catalog
+    ## Whether both locale tables loaded, so the gate can require the translated
+    ## path rather than the fallback.
+    locales_ready: bool
+    ## The translation used for the HUD this frame, kept so a gate can assert the
+    ## text is not the key.
+    hud_score_text: str
     ## The two ends of the palette ramp, kept so the gate can test a pixel against
     ## the same colours the shader was given.
     palette_dark: rl.Color
@@ -299,7 +307,7 @@ struct Game:
 ## two gems in the same tick are heard as two.
 extending Game:
     public static function create(attract: bool) -> Game:
-        var g = Game(world = world.World.create(512), positions = ct.ComponentTable[Position].create(), previous = ct.ComponentTable[PreviousPosition].create(), velocities = ct.ComponentTable[Velocity].create(), actors = ct.ComponentTable[Actor].create(), bodies = ct.ComponentTable[Body].create(), gems = ct.ComponentTable[Gem].create(), players = ct.ComponentTable[Player].create(), physics_bodies = ct.ComponentTable[PhysicsBody].create(), physics = physics.Physics.create(vec2(x = 0.0, y = GRAVITY_Y)), player_body = motion_ctrl.create(float<-TILE * 2.0 + PLAYER_SIZE, float<-TILE * 2.0 + PLAYER_SIZE, PLAYER_SIZE / 2.0, PLAYER_SIZE / 2.0), controller_config = motion_ctrl.default_config(), solids = vec.Vec[motion_ctrl.Solid].create(), minimap = surface.create(MINIMAP_W, MINIMAP_H), lighting = light2d.Lighting.create(WINDOW_WIDTH, WINDOW_HEIGHT), scene = surface.create(WINDOW_WIDTH, WINDOW_HEIGHT), palette = zero[material.Material], palette_shader = zero[rl.Shader], palette_strength = 0.0, palette_ready = false, palette_dark = zero[rl.Color], palette_light = zero[rl.Color], torch_energy = 1.0, walls = zero[autotile.Terrain], wall_sheet = zero[rl.Texture], level_spawns = spawn.create(), map_imported = false, art_packed = false, map_cells = 0, wall_variants = bitset.create(), autotiled = 0, rng = random.from_seed(0xC0FFEEu), coin_pitches = zero[array[float, 8]], coin_cues = 0, tick = 0, ramp_steps = 0, platform_steps = 0, state = GameState(score = 0, remaining = ROUND_SECONDS, won = false, over = false, paused = false), player = ent.Entity(index = 0u, generation = 0u), draw = dl.DrawList.create(1024), cam = camera.Camera2DEx.create(float<-WINDOW_WIDTH, float<-WINDOW_HEIGHT), pool = particles.Pool.create(256), atlas = atlas_mod.Atlas.create(), textures = zero[array[rl.Texture, 2]], tiles = tilemap.Layer.create(MAP_W, MAP_H), score_tween = tween.Tween.create(0.0, 0.0, 0.35, tween.Easing.ease_out_cubic), shake_done = false, frame = 0, demo = attract, sounds = rl_audio.SoundBank.create(), coin_sound = 0, save = zero[SaveData], tracks = music.create(), fades = 0, pause_menu = menu.create(3), patrol = motion.create(motion.PathKind.closed), follower = motion.Follower(path = zero[ptr[motion.Path]], t = 0.0, speed = 0.0, mode = motion.FollowMode.ping_pong, direction = 1.0, done = false), sentinel = ent.Entity(index = 0u, generation = 0u))
+        var g = Game(world = world.World.create(512), positions = ct.ComponentTable[Position].create(), previous = ct.ComponentTable[PreviousPosition].create(), velocities = ct.ComponentTable[Velocity].create(), actors = ct.ComponentTable[Actor].create(), bodies = ct.ComponentTable[Body].create(), gems = ct.ComponentTable[Gem].create(), players = ct.ComponentTable[Player].create(), physics_bodies = ct.ComponentTable[PhysicsBody].create(), physics = physics.Physics.create(vec2(x = 0.0, y = GRAVITY_Y)), player_body = motion_ctrl.create(float<-TILE * 2.0 + PLAYER_SIZE, float<-TILE * 2.0 + PLAYER_SIZE, PLAYER_SIZE / 2.0, PLAYER_SIZE / 2.0), controller_config = motion_ctrl.default_config(), solids = vec.Vec[motion_ctrl.Solid].create(), minimap = surface.create(MINIMAP_W, MINIMAP_H), lighting = light2d.Lighting.create(WINDOW_WIDTH, WINDOW_HEIGHT), scene = surface.create(WINDOW_WIDTH, WINDOW_HEIGHT), palette = zero[material.Material], palette_shader = zero[rl.Shader], palette_strength = 0.0, palette_ready = false, catalog = locale.create("en"), locales_ready = false, hud_score_text = "", palette_dark = zero[rl.Color], palette_light = zero[rl.Color], torch_energy = 1.0, walls = zero[autotile.Terrain], wall_sheet = zero[rl.Texture], level_spawns = spawn.create(), map_imported = false, art_packed = false, map_cells = 0, wall_variants = bitset.create(), autotiled = 0, rng = random.from_seed(0xC0FFEEu), coin_pitches = zero[array[float, 8]], coin_cues = 0, tick = 0, ramp_steps = 0, platform_steps = 0, state = GameState(score = 0, remaining = ROUND_SECONDS, won = false, over = false, paused = false), player = ent.Entity(index = 0u, generation = 0u), draw = dl.DrawList.create(1024), cam = camera.Camera2DEx.create(float<-WINDOW_WIDTH, float<-WINDOW_HEIGHT), pool = particles.Pool.create(256), atlas = atlas_mod.Atlas.create(), textures = zero[array[rl.Texture, 2]], tiles = tilemap.Layer.create(MAP_W, MAP_H), score_tween = tween.Tween.create(0.0, 0.0, 0.35, tween.Easing.ease_out_cubic), shake_done = false, frame = 0, demo = attract, sounds = rl_audio.SoundBank.create(), coin_sound = 0, save = zero[SaveData], tracks = music.create(), fades = 0, pause_menu = menu.create(3), patrol = motion.create(motion.PathKind.closed), follower = motion.Follower(path = zero[ptr[motion.Path]], t = 0.0, speed = 0.0, mode = motion.FollowMode.ping_pong, direction = 1.0, done = false), sentinel = ent.Entity(index = 0u, generation = 0u))
         g.cam.set_bounds(float<-MAP_W * float<-TILE, float<-MAP_H * float<-TILE)
         g.cam.deadzone = rl.Rectangle(x = 0.0, y = 0.0, width = 220.0, height = 160.0)
         g.cam.smoothing = 0.35
@@ -321,6 +329,7 @@ extending Game:
         this.lighting.release()
         this.scene.release()
         this.palette.release()
+        this.catalog.release()
         if this.palette_shader.id > 0:
             rl.unload_shader(this.palette_shader)
         this.walls.release()
@@ -927,7 +936,37 @@ function load_packed_art(g: ref[Game]) -> bool:
     let kinds: array[int, 1] = array[int, 1](TILE_WALL)
     g.walls = autotile.create(kinds.as_span(), "wall_")
     load_palette_material(g)
+    load_locales(g)
     return true
+
+## Load both locale tables from the pack and select Vietnamese, so the translated
+## path is the one the game runs and the gate can require it.
+##
+## A pack without the tables leaves `locales_ready` false and the game falls back to
+## the key text -- visible on screen, which is the point of a placeholder.
+function load_locales(g: ref[Game]) -> void:
+    let pack_opt = packed.open_assets_pack_if_present() else:
+        return
+    var reader = pack_opt else:
+        return
+    defer:
+        packed.close_reader(ref_of(reader))
+    let english = reader.read_bytes("assets/locale_en.json") else:
+        return
+    let english_text = english.as_str() else:
+        return
+    let vietnamese = reader.read_bytes("assets/locale_vi.json") else:
+        return
+    let vietnamese_text = vietnamese.as_str() else:
+        return
+    let en_idx = g.catalog.add_locale("en", english_text)
+    if en_idx < 0:
+        return
+    if g.catalog.add_locale("vi", vietnamese_text) < 0:
+        return
+    if not g.catalog.set_locale("vi"):
+        return
+    g.locales_ready = true
 
 ## Compile the palette shader from the pack and resolve its uniforms.
 ##
@@ -1539,6 +1578,21 @@ function near_palette(g: ref[Game], color: rl.Color) -> bool:
     # and the check would pass with the shader doing nothing.
     return residual <= 12.0 * 12.0
 
+## True when the HUD label came from the active locale rather than the key.
+##
+## The catalog's `misses` counter would also catch this, but a gate that only
+## reads a counter cannot tell "the lookup succeeded" from "nothing looked it up".
+## Comparing the drawn text against the key *and* against the base locale's string
+## pins the third case: a Vietnamese run that quietly fell back to English.
+function localized_hud_is_translated(g: ref[Game]) -> bool:
+    if g.hud_score_text.len == 0:
+        return false
+    if g.hud_score_text.equal("hud.score"):
+        return false
+    # The Vietnamese table's value; the base locale's is "score", so a fallback
+    # would be caught here even if the miss counter were not checked.
+    return g.hud_score_text.equal("điểm")
+
 function luma(color: rl.Color) -> int:
     return (int<-color.r * 30 + int<-color.g * 59 + int<-color.b * 11) / 100
 
@@ -1551,19 +1605,29 @@ function draw_hud(g: ref[Game]) -> void:
     let hud = ui.anchor(ui.Edge.top_left, float<-WINDOW_WIDTH, float<-WINDOW_HEIGHT, margin_x, margin_y, 420.0, 28.0)
     let punch = g.score_tween.value()
     let size = 22 + int<-(punch * 6.0)
-    # `format_count` returns an owned String; interpolate through its view.
-    var score_count = text.format_count(g.state.score)
+    # The label comes from the catalog and the number is formatted for the locale:
+    # `1,234` is English and `1.234` is Vietnamese.  The translated label is kept
+    # on the game so the gate can assert it is not the key.
+    g.hud_score_text = g.catalog.text("hud.score")
+    var score_value = locale.format_number(g.state.score, if g.catalog.active_code() == "vi": '.' else: ',')
     defer:
-        score_count.release()
-    let score_line = f"score #{score_count.as_str()}"
-    text.draw_shadowed(score_line, int<-hud.x, int<-hud.y, size, rl.Color(r = 225, g = 230, b = 240, a = 255), rl.Color(r = 10, g = 12, b = 18, a = 255))
+        score_value.release()
+    # Built by appending rather than interpolating: `#` is the interpolation
+    # delimiter, so a literal separator inside an f-string is a trap.
+    var score_line = string.String.create()
+    defer:
+        score_line.release()
+    score_line.append(g.hud_score_text)
+    score_line.push_byte(' ')
+    score_line.append(score_value.as_str())
+    text.draw_shadowed(score_line.as_str(), int<-hud.x, int<-hud.y, size, rl.Color(r = 225, g = 230, b = 240, a = 255), rl.Color(r = 10, g = 12, b = 18, a = 255))
     var clock = text.format_time(g.state.remaining)
     defer:
         clock.release()
     let clock_box = ui.anchor(ui.Edge.top_right, float<-WINDOW_WIDTH, float<-WINDOW_HEIGHT, margin_x, margin_y, 200.0, 28.0)
     text.draw_aligned(clock.as_str(), clock_box.x, clock_box.y, clock_box.width, 20, text.Align.end, rl.Color(r = 200, g = 206, b = 218, a = 255))
     if g.state.over:
-        let message = if g.state.won: "CLEARED" else: "TIME UP"
+        let message = if g.state.won: g.catalog.text("game.cleared") else: g.catalog.text("game.time_up")
         # A dimmed full-screen layer plus a centred block, instead of a literal
         # (400, 290) that only lined up at one window size.
         ui.draw_dim(float<-WINDOW_WIDTH, float<-WINDOW_HEIGHT, 0.45)
@@ -1992,6 +2056,17 @@ function main() -> int:
                         return 23
                     if not palette_grades_the_frame(ref_of(g)):
                         return 24
+                    # Localization: both tables must have loaded (25), the active
+                    # locale must translate the HUD label (26), and no lookup may
+                    # have missed (27).  A catalog that fell back to the base locale
+                    # still draws English text, which looks like a working game in
+                    # the wrong language -- the counts are what tell them apart.
+                    if not g.locales_ready:
+                        return 25
+                    if not localized_hud_is_translated(ref_of(g)):
+                        return 26
+                    if g.catalog.misses > 0:
+                        return 27
                 # The 3600-frame tier proves the save layer end to end: write,
                 # read back, write again, and compare the bytes.  A version or
                 # checksum mismatch is a typed error, so a fail here is never a
