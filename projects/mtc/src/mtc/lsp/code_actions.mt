@@ -1001,8 +1001,8 @@ function extract_diagnostic_info(ws: ref[workspace.Workspace], uri: str, diag: j
         var start_char = number_of(start_obj, "character")
         var end_char = number_of(end_obj, "character")
         if ws.position_encoding_utf16:
-            start_char = ws.position_byte_offset(uri, info_line, start_char)
-            end_char = ws.position_byte_offset(uri, info_line, end_char)
+            start_char = ws.position_byte_column(uri, info_line, start_char)
+            end_char = ws.position_byte_column(uri, info_line, end_char)
         return Option[DiagnosticInfo].some(value = DiagnosticInfo(
             code = code,
             line = info_line,

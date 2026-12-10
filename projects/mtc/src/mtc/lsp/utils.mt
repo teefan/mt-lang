@@ -66,8 +66,9 @@ public function utf16_column_to_byte(line_text: str, column: ptr_uint) -> ptr_ui
 
 
 ## The byte offset of a UTF-16 LSP position in `source`: `line` is 0-based and
-## `character` counts UTF-16 code units.  A line past the end of the text
-## returns `character` unchanged (see `utf16_column_to_byte`).
+## `character` counts UTF-16 code units.  The result is an absolute offset in
+## `source`: the line's start plus the converted column.  A column past the line
+## clamps to the line end; a line past the text clamps to the text length.
 public function position_to_byte_utf16(source: str, line: ptr_uint, character: ptr_uint) -> ptr_uint:
     var current: ptr_uint = 0
     var start: ptr_uint = 0
@@ -75,13 +76,52 @@ public function position_to_byte_utf16(source: str, line: ptr_uint, character: p
     while i < source.len:
         if source.byte_at(i) == '\n':
             if current == line:
-                return utf16_column_to_byte(source.slice(start, i - start), character)
+                return start + utf16_column_to_byte(source.slice(start, i - start), character)
             current += 1
             start = i + 1
         i += 1
     if current == line:
-        return utf16_column_to_byte(source.slice(start, source.len - start), character)
-    return character
+        return start + utf16_column_to_byte(source.slice(start, source.len - start), character)
+    return source.len
+
+
+## The absolute byte offset of a 0-based line's first byte.  A line past the
+## text answers the text length, so subtracting it from a clamped position
+## yields a within-line column of 0.
+public function line_start_offset(source: str, line: ptr_uint) -> ptr_uint:
+    var current: ptr_uint = 0
+    var start: ptr_uint = 0
+    var i: ptr_uint = 0
+    while i < source.len:
+        if source.byte_at(i) == '\n':
+            if current == line:
+                return start
+            current += 1
+            start = i + 1
+        i += 1
+    if current == line:
+        return start
+    return source.len
+
+
+## The byte column of a UTF-16 LSP position within its line.  Request handlers
+## that scan a line (`cursor.identifier_at`) take a column, not an absolute
+## offset; `didChange` ranges take the absolute form above.
+public function position_to_column_utf16(source: str, line: ptr_uint, character: ptr_uint) -> ptr_uint:
+    let absolute = position_to_byte_utf16(source, line, character)
+    let start = line_start_offset(source, line)
+    if absolute >= start:
+        return absolute - start
+    return 0
+
+
+## The byte column of a UTF-8 LSP position within its line.
+public function position_to_column_utf8(source: str, line: ptr_uint, character: ptr_uint) -> ptr_uint:
+    let absolute = position_to_byte_utf8(source, line, character)
+    let start = line_start_offset(source, line)
+    if absolute >= start:
+        return absolute - start
+    return 0
 
 
 ## The byte offset of every line start in `source`, including the final line

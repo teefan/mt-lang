@@ -147,8 +147,8 @@ function apply_range_edit(
     source: str, start_line: ptr_uint, start_char: ptr_uint,
     end_line: ptr_uint, end_char: ptr_uint, new_text: str,
 ) -> string.String:
-    let start_byte = ws.position_byte_offset_in(source, start_line, start_char)
-    let end_byte = ws.position_byte_offset_in(source, end_line, end_char)
+    let start_byte = ws.position_absolute_byte_in(source, start_line, start_char)
+    let end_byte = ws.position_absolute_byte_in(source, end_line, end_char)
     var diag_msg = string.String.create()
     diag_msg.append_format(f"lsp: range_edit src=#{source.len} L#{start_line}:#{start_char}->b#{start_byte} L#{end_line}:#{end_char}->b#{end_byte}")
     log.debug(diag_msg.as_str())

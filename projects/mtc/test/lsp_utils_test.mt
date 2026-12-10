@@ -59,13 +59,42 @@ function test_position_to_byte_lines() -> void:
     let source = "## §1 x\nab§c\ntail"
     if utils.position_to_byte_utf16(source, 0, 4) != 5:
         expect(false, "first line conversion")
-    if utils.position_to_byte_utf16(source, 1, 2) != 2:
-        expect(false, "second line byte offset within the line")
-    if utils.position_to_byte_utf16(source, 2, 4) != 4:
+    if utils.position_to_byte_utf16(source, 1, 2) != 11:
+        expect(false, "second line byte offset is absolute")
+    if utils.position_to_byte_utf16(source, 2, 4) != 19:
         expect(false, "last line without a trailing newline")
-    # A line past the end keeps the raw character.
-    if utils.position_to_byte_utf16(source, 7, 3) != 3:
-        expect(false, "missing line keeps the raw character")
+    # A line past the end clamps to the text length.
+    if utils.position_to_byte_utf16(source, 7, 3) != source.len:
+        expect(false, "missing line clamps to the text length")
+    # A document ending in a newline has an empty final line at the text end;
+    # a whole-document replacement ends there.
+    let trailing = "ab\ncd\n"
+    if utils.position_to_byte_utf16(trailing, 2, 0) != trailing.len:
+        expect(false, "empty final line maps to the text end")
+    # An astral first line shifts the second line by four bytes, not two units.
+    let astral = "😀\nab"
+    if utils.position_to_byte_utf16(astral, 1, 1) != 6:
+        expect(false, "second line after an astral first line")
+    return
+
+
+@[test]
+function test_position_to_column_lines() -> void:
+    let source = "## §1 x\nab§c\ntail"
+    if utils.position_to_column_utf16(source, 0, 4) != 5:
+        expect(false, "first line column")
+    if utils.position_to_column_utf16(source, 1, 2) != 2:
+        expect(false, "second line column is within the line")
+    if utils.position_to_column_utf16(source, 2, 4) != 4:
+        expect(false, "last line column")
+    if utils.position_to_column_utf16(source, 7, 3) != 0:
+        expect(false, "past-end line has no column")
+    let astral = "😀\nab"
+    if utils.position_to_column_utf16(astral, 1, 1) != 1:
+        expect(false, "column after an astral first line")
+    let utf8 = "a§b\ncd"
+    if utils.position_to_column_utf8(utf8, 1, 1) != 1:
+        expect(false, "utf-8 second line column")
     return
 
 

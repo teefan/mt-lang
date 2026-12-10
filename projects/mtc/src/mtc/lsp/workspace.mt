@@ -720,23 +720,31 @@ extending Workspace:
             bindings = vec.Vec[scope_mod.Binding].create(),
         )
 
-    ## The byte offset of an incoming LSP position (0-based line, character in
-    ## UTF-16 code units) in the document's current text.  Positions are
-    ## converted once at the request boundary so the byte-based scanners see
-    ## the columns a spec client means; an unknown document keeps the raw
-    ## character.
-    public editable function position_byte_offset(uri: str, line: ptr_uint, character: ptr_uint) -> ptr_uint:
+    ## The byte column of an incoming LSP position (0-based line, character in
+    ## UTF-16 code units) within its line in the document's current text.
+    ## Positions are converted once at the request boundary so the line-based
+    ## scanners see the columns a spec client means; an unknown document keeps
+    ## the raw character.
+    public editable function position_byte_column(uri: str, line: ptr_uint, character: ptr_uint) -> ptr_uint:
         var path = uri_ops.file_uri_to_path(uri) else:
             return character
         defer: path.release()
         var source = this.document_text(path.as_str()) else:
             return character
-        return this.position_byte_offset_in(source.text, line, character)
+        return this.position_byte_column_in(source.text, line, character)
 
-    ## The byte offset of an incoming position in `source` under the negotiated
-    ## encoding.  `didChange` applies edits against its own in-progress buffer,
-    ## so it converts against that text rather than the cached document.
-    public function position_byte_offset_in(source: str, line: ptr_uint, character: ptr_uint) -> ptr_uint:
+    ## The within-line byte column of an incoming position in `source` under
+    ## the negotiated encoding.  Request handlers that scan a line use this.
+    public function position_byte_column_in(source: str, line: ptr_uint, character: ptr_uint) -> ptr_uint:
+        if this.position_encoding_utf16:
+            return utils.position_to_column_utf16(source, line, character)
+        return utils.position_to_column_utf8(source, line, character)
+
+    ## The absolute byte offset of an incoming position in `source` under the
+    ## negotiated encoding.  `didChange` applies edits against its own
+    ## in-progress buffer, so it converts against that text and needs the
+    ## absolute form; a range end on the empty final line maps to the text end.
+    public function position_absolute_byte_in(source: str, line: ptr_uint, character: ptr_uint) -> ptr_uint:
         if this.position_encoding_utf16:
             return utils.position_to_byte_utf16(source, line, character)
         return utils.position_to_byte_utf8(source, line, character)

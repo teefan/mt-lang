@@ -380,6 +380,19 @@ def publish_for(client, uri, timeout, require_items: false)
   end
 end
 
+## The last diagnostics publish for `uri` in a short burst.  didOpen publishes
+## twice (clear, then check) and a change may publish again after its refresh,
+## so a case that asserts the settled state must not read the first message only.
+def settled_diagnostics(client, uri, timeout)
+  last = publish_for(client, uri, timeout)
+  loop do
+    nxt = publish_for(client, uri, 0.25)
+    break if nxt.nil?
+    last = nxt
+  end
+  Array(last&.dig("params", "diagnostics"))
+end
+
 
 UTF16_SOURCE = <<~MT
   function add(a: int, b: int) -> int:
@@ -408,6 +421,24 @@ DID_CHANGE_SOURCE = <<~MT
   function main() -> int:
       let s = "😀" + 1
       return 1
+MT
+
+WHOLE_REPLACE_OLD = <<~MT
+  function old_value() -> int:
+      return 1
+
+  function main() -> int:
+      return old_value()
+MT
+
+WHOLE_REPLACE_NEW = <<~MT
+  ## Replaced document.
+
+  function new_value() -> int:
+      return 2
+
+  function main() -> int:
+      return new_value()
 MT
 
 DOCS_SOURCE = <<~MT
@@ -621,6 +652,7 @@ add_case("encoding/utf8-negotiation") do |ctx, client|
   ctx.eq(token && token[:length], 6, "UTF-8 semantic token length (bytes)") if token
 
   range = client.request("textDocument/hover", hover_params(path, 5, 21)).dig("result", "range")
+  ctx.check(range, "UTF-8 hover returned no range on a later line")
   ctx.eq(range && range.dig("start", "character"), 21, "UTF-8 hover range start") if range
   ctx.eq(range && range.dig("end", "character"), 27, "UTF-8 hover range end") if range
 
@@ -774,7 +806,47 @@ add_case("utf16/did-change") do |ctx, client|
     ctx.check(new_text.include?("replaced"), "didChange did not insert the replacement text")
     ctx.check(!new_text.include?("1replaced"),
               "didChange used scalar columns: the replacement landed after the '1'")
+    ctx.check(new_text.include?('let s = "😀" + replaced'),
+              "didChange landed on the wrong line: positions must be absolute")
   end
+end
+
+
+add_case("didChange/whole-document-replace") do |ctx, client|
+  init!(client, ctx.root)
+  path = write_fixture(ctx.root, "main.mt", WHOLE_REPLACE_OLD)
+  uri = path_to_uri(path)
+  open!(client, path, version: 1)
+  publish_for(client, uri, 5.0)
+
+  # A select-all paste sends one edit spanning the whole document. The end is
+  # the empty final line after the trailing newline; that position must map to
+  # the text length, not to byte 0.
+  settled_diagnostics(client, uri, 5.0)
+  old_line_count = WHOLE_REPLACE_OLD.lines.length
+  client.notify("textDocument/didChange", {
+    "textDocument" => { "uri" => uri, "version" => 2 },
+    "contentChanges" => [{
+      "range" => { "start" => { "line" => 0, "character" => 0 },
+                   "end" => { "line" => old_line_count, "character" => 0 } },
+      "text" => WHOLE_REPLACE_NEW,
+    }],
+  })
+
+  response = client.request("textDocument/formatting", {
+    "textDocument" => { "uri" => uri },
+    "options" => { "tabSize" => 4, "insertSpaces" => true },
+  })
+  new_text = response.dig("result", 0, "newText")
+  ctx.check(new_text, "formatting returned no edit")
+  if new_text
+    ctx.check(new_text.include?("new_value"), "replacement text is missing")
+    ctx.check(!new_text.include?("old_value"),
+              "replacement kept the old document: the range end did not reach the text end")
+  end
+
+  diagnostics = settled_diagnostics(client, uri, 5.0)
+  ctx.eq(diagnostics.length, 0, "replaced document should have no diagnostics")
 end
 
 

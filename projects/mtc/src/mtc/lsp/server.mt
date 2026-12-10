@@ -367,8 +367,8 @@ function dispatch_known_method(
     else if method == "textDocument/inlayHint":
         let uri = extract_text_doc_uri(msg.params)
         var range = extract_range_lines(msg.params)
-        let start_char = ws.position_byte_offset(uri, range.start_line, range.start_char)
-        let end_char = ws.position_byte_offset(uri, range.end_line, range.end_char)
+        let start_char = ws.position_byte_column(uri, range.start_line, range.start_char)
+        let end_char = ws.position_byte_column(uri, range.end_line, range.end_char)
         inlay.handle_inlay_hint(ws, uri, range.start_line, start_char, range.end_line, end_char, msg.id)
     else if method == "textDocument/onTypeFormatting":
         var pos = position_params(ws, msg.params)
@@ -404,7 +404,7 @@ function position_params(ws: ref[workspace.Workspace], params: json.Value) -> Po
     return PositionParams(
         uri = p.uri,
         line = p.line,
-        character = ws.position_byte_offset(p.uri, p.line, p.character),
+        character = ws.position_byte_column(p.uri, p.line, p.character),
         valid = true,
     )
 
@@ -517,7 +517,7 @@ function extract_selection_positions(ws: ref[workspace.Workspace], uri: str, par
                 let line = number_field(pos_obj, "line")
                 let character = number_field(pos_obj, "character")
                 result.push(line)
-                result.push(ws.position_byte_offset(uri, line, character))
+                result.push(ws.position_byte_column(uri, line, character))
             i += 1
     return result
 
