@@ -142,6 +142,7 @@ FIXTURES = {
     function helper(x: int) -> int:
         return x + 1
 
+
     function main() -> int:
         print(helper(41))
         return 0

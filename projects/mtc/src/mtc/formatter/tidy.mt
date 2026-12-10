@@ -17,6 +17,7 @@ import mtc.formatter.cst as cst
 import mtc.lexer.lexer as lexer_mod
 import mtc.lexer.token as token_mod
 import mtc.lexer.token_kinds as tk
+import mtc.lexer.trivia as triv
 import mtc.linter.config as lint_config
 import mtc.parser.parser as parser
 import mtc.parser.state as pstate
@@ -100,6 +101,11 @@ public function format_source_profiled(
         FormatMode.preserve:
             result = format_preserve(source, profile)
         FormatMode.tidy:
+            result = format_tidy(source, path, resolve_max_line_length(path, explicit_max_line_length), profile)
+        FormatMode.safe:
+            ## `safe` is the source-preserving default.  It is an alias for
+            ## tidy; the old `safe = canonical` mapping destroyed blank lines
+            ## and collapsed multi-line calls.
             result = format_tidy(source, path, resolve_max_line_length(path, explicit_max_line_length), profile)
         _:
             result = format_canonical(source, profile)
@@ -188,19 +194,567 @@ public function format_tidy(
     profile_mod.record(profile, "format.normalize", profile_mod.now_ms() - norm_started)
     defer: normalized.release()
 
+    let punct_started = profile_mod.now_ms()
+    var punctuated = normalize_punctuation_spacing(normalized.as_str())
+    profile_mod.record(profile, "format.punctuation", profile_mod.now_ms() - punct_started)
+    defer: punctuated.release()
+
+    let spacing_started = profile_mod.now_ms()
+    var spaced = normalize_operator_spacing(punctuated.as_str())
+    profile_mod.record(profile, "format.operators", profile_mod.now_ms() - spacing_started)
+    defer: spaced.release()
+
     let wrap_started = profile_mod.now_ms()
-    var wrapped = wrap_long_argument_lists(normalized.as_str(), max_line_length, path)
+    var wrapped = wrap_long_argument_lists(spaced.as_str(), max_line_length, path)
     profile_mod.record(profile, "format.wrap", profile_mod.now_ms() - wrap_started)
     defer: wrapped.release()
 
-    var wrap_tokens = lexer_mod.lex(wrapped.as_str())
+    let commas_started = profile_mod.now_ms()
+    var comma_fixed = ensure_multiline_trailing_commas(wrapped.as_str())
+    profile_mod.record(profile, "format.trailing_commas", profile_mod.now_ms() - commas_started)
+    defer: comma_fixed.release()
+
+    var wrap_tokens = lexer_mod.lex(comma_fixed.as_str())
     defer: wrap_tokens.release()
-    var protected = protected_string_lines(wrapped.as_str(), wrap_tokens, false)
+    var protected = protected_string_lines(comma_fixed.as_str(), wrap_tokens, false)
     defer: protected.release()
     let blank_started = profile_mod.now_ms()
-    var result = normalize_blank_lines_with(wrapped.as_str(), protected.as_span())
+    var result = normalize_blank_lines_with(comma_fixed.as_str(), protected.as_span())
     profile_mod.record(profile, "format.blank_lines", profile_mod.now_ms() - blank_started)
     return Option[string.String].some(value = result)
+
+# =============================================================================
+#  Punctuation and comment spacing
+# =============================================================================
+
+## One replacement in the normalized source: `[start, end)` becomes
+## `replacement`.  Insertions have `start == end`.
+struct SpacingEdit:
+    start: ptr_uint
+    end: ptr_uint
+    replacement: str
+
+## Normalize the spaces around colons and inline comments.  The CST normalizer
+## only collapses interior runs to one space; Black/ruff also require no space
+## before a colon, one after a same-line colon, two before an inline comment,
+## and one after a plain `#`.  Token/trivia offsets keep strings, f-strings and
+## comments out of the edit ranges.
+function normalize_punctuation_spacing(source: str) -> string.String:
+    var diags = vec.Vec[token_mod.LexDiagnostic].create()
+    defer: diags.release()
+    var lexed = lexer_mod.lex_with_trivia(source, ref_of(diags))
+    defer:
+        lexed.tokens.release()
+        lexed.trivia.release()
+    if diags.len() > 0:
+        return string.String.from_str(source)
+
+    var edits = vec.Vec[SpacingEdit].create()
+    defer: edits.release()
+
+    var ti: ptr_uint = 0
+    while ti < lexed.tokens.len():
+        let token_ptr = lexed.tokens.get(ti) else:
+            break
+        let token = unsafe: read(token_ptr)
+        if token.kind == tk.TokenKind.colon:
+            push_colon_spacing_edits(source, token, ref_of(edits))
+        ti += 1
+
+    var vi: ptr_uint = 0
+    while vi < lexed.trivia.len():
+        let entry_ptr = lexed.trivia.get(vi) else:
+            break
+        let entry = unsafe: read(entry_ptr)
+        if entry.kind == triv.TriviaKind.comment:
+            push_comment_spacing_edits(source, entry, ref_of(edits))
+        vi += 1
+
+    sort_spacing_edits(ref_of(edits))
+    return apply_spacing_edits(source, ref_of(edits))
+
+
+function line_start_offset(source: str, offset: ptr_uint) -> ptr_uint:
+    var i = offset
+    while i > 0:
+        if source.byte_at(i - 1) == '\n':
+            break
+        i -= 1
+    return i
+
+
+function push_spacing_edit(
+    edits: ref[vec.Vec[SpacingEdit]],
+    start: ptr_uint,
+    end: ptr_uint,
+    replacement: str
+) -> void:
+    edits.push(SpacingEdit(start = start, end = end, replacement = replacement))
+
+
+function push_colon_spacing_edits(
+    source: str,
+    token: token_mod.Token,
+    edits: ref[vec.Vec[SpacingEdit]]
+) -> void:
+    let line_start = line_start_offset(source, token.start_offset)
+
+    var before = token.start_offset
+    while before > line_start and is_space_or_tab(source.byte_at(before - 1)):
+        before -= 1
+    # Never eat the line's indentation if the colon is the first token.
+    if before > line_start and before < token.start_offset:
+        push_spacing_edit(edits, before, token.start_offset, "")
+
+    var after = token.end_offset
+    while after < source.len and is_space_or_tab(source.byte_at(after)):
+        after += 1
+
+    if after >= source.len or source.byte_at(after) == '\n':
+        if after > token.end_offset:
+            push_spacing_edit(edits, token.end_offset, after, "")
+        return
+    # An inline comment owns the gap before `#`; the comment pass sets two.
+    if source.byte_at(after) == '#':
+        return
+    push_spacing_edit(edits, token.end_offset, after, " ")
+
+
+function push_comment_spacing_edits(
+    source: str,
+    entry: triv.TriviaEntry,
+    edits: ref[vec.Vec[SpacingEdit]]
+) -> void:
+    let start = entry.start_offset
+    if start >= source.len:
+        return
+    # A full-line comment's trivia entry includes its leading indentation;
+    # anchor on the `#` itself so the inline/full-line test is correct.
+    var hash = start
+    while hash < entry.end_offset and hash < source.len:
+        if source.byte_at(hash) == '#':
+            break
+        hash += 1
+    if hash >= entry.end_offset or hash >= source.len:
+        return
+    let comment_start = hash
+
+    let line_start = line_start_offset(source, comment_start)
+    var before = comment_start
+    while before > line_start and is_space_or_tab(source.byte_at(before - 1)):
+        before -= 1
+
+    if before > line_start:
+        # Inline comment: exactly two spaces before `#`.
+        if comment_start - before != 2:
+            push_spacing_edit(edits, before, comment_start, "  ")
+
+    # `##` documentation keeps its marker; `#!` / `#:` are directives.
+    let marker_end = comment_start + 1
+    if marker_end >= source.len:
+        return
+    let marker = source.byte_at(marker_end)
+    if marker == '#' or marker == '\n':
+        return
+    if marker == ' ' or marker == '\t' or marker == '!' or marker == ':':
+        return
+    push_spacing_edit(edits, marker_end, marker_end, " ")
+
+
+function sort_spacing_edits(edits: ref[vec.Vec[SpacingEdit]]) -> void:
+    var i: ptr_uint = 1
+    while i < edits.len():
+        let key_entry = edits.get(i) else:
+            break
+        let key = unsafe: read(key_entry)
+        var j = i
+        while j > 0:
+            let previous_entry = edits.get(j - 1) else:
+                break
+            let previous = unsafe: read(previous_entry)
+            if previous.start <= key.start:
+                break
+            let shift_target = edits.get(j) else:
+                break
+            unsafe:
+                read(shift_target) = previous
+            j -= 1
+        let insert_target = edits.get(j) else:
+            break
+        unsafe:
+            read(insert_target) = key
+        i += 1
+
+
+function apply_spacing_edits(source: str, edits: ref[vec.Vec[SpacingEdit]]) -> string.String:
+    var output = string.String.create()
+    var cursor: ptr_uint = 0
+    var i: ptr_uint = 0
+    while i < edits.len():
+        let entry = edits.get(i) else:
+            break
+        let edit = unsafe: read(entry)
+        if (
+            edit.start >= cursor
+            and edit.end >= edit.start
+            and edit.start <= source.len
+            and edit.end <= source.len
+        ):
+            append_to(ref_of(output), slice_span(source, cursor, edit.start))
+            append_to(ref_of(output), edit.replacement)
+            cursor = edit.end
+        i += 1
+    append_to(ref_of(output), slice_span(source, cursor, source.len))
+    return output
+
+
+## Normalize horizontal gaps between tokens: one space around binary
+## operators, no space inside delimiters or around `.`, `..`, and casts, and
+## no space after unary `-`/`+`/`~`/`!`.  Gaps that contain comments are left
+## to the comment pass.
+function normalize_operator_spacing(source: str) -> string.String:
+    var tokens = lexer_mod.lex(source)
+    defer: tokens.release()
+    var edits = vec.Vec[SpacingEdit].create()
+    defer: edits.release()
+    var significant = vec.Vec[ptr_uint].create()
+    defer: significant.release()
+
+    var i: ptr_uint = 0
+    while i < tokens.len():
+        let entry = tokens.get(i) else:
+            break
+        if not structural_token(unsafe: read(entry)):
+            significant.push(i)
+        i += 1
+
+    var k: ptr_uint = 0
+    while k + 1 < significant.len():
+        let prev = token_at(tokens, significant, k)
+        let next = token_at(tokens, significant, k + 1)
+        if prev.line == next.line and prev.kind != tk.TokenKind.colon and next.kind != tk.TokenKind.colon:
+            let gap_start = prev.end_offset
+            let gap_end = next.start_offset
+            if (
+                gap_start <= gap_end
+                and gap_end <= source.len
+                and horizontal_space_only(source, gap_start, gap_end)
+            ):
+                let desired = desired_gap(tokens, significant, k)
+                let current = gap_end - gap_start
+                if desired == 0 and current > 0:
+                    push_spacing_edit(edits, gap_start, gap_end, "")
+                else if desired == 1 and current != 1:
+                    push_spacing_edit(edits, gap_start, gap_end, " ")
+        k += 1
+
+    if edits.len() == 0:
+        return string.String.from_str(source)
+    sort_spacing_edits(ref_of(edits))
+    return apply_spacing_edits(source, ref_of(edits))
+
+
+function token_at(tokens: vec.Vec[token_mod.Token], significant: vec.Vec[ptr_uint], index: ptr_uint) -> token_mod.Token:
+    let token_index_ptr = significant.get(index) else:
+        return token_mod.Token(kind = tk.TokenKind.eof, start_offset = 0, end_offset = 0, line = 0, column = 0)
+    let token_index = unsafe: read(token_index_ptr)
+    let token_ptr = tokens.get(token_index) else:
+        return token_mod.Token(kind = tk.TokenKind.eof, start_offset = 0, end_offset = 0, line = 0, column = 0)
+    return unsafe: read(token_ptr)
+
+
+function horizontal_space_only(source: str, start: ptr_uint, end: ptr_uint) -> bool:
+    var i = start
+    while i < end:
+        let b = source.byte_at(i)
+        if b != ' ' and b != '\t':
+            return false
+        i += 1
+    return true
+
+
+function desired_gap(
+    tokens: vec.Vec[token_mod.Token],
+    significant: vec.Vec[ptr_uint],
+    k: ptr_uint
+) -> ptr_uint:
+    let prev = token_at(tokens, significant, k)
+    let next = token_at(tokens, significant, k + 1)
+
+    # `Type<-Expr` is a prefix cast, not less-than followed by unary minus.
+    # The parser relies on the adjacent `<` and `-`; keep both gaps at zero.
+    if next.kind == tk.TokenKind.less and is_cast_less(tokens, significant, k + 1):
+        return 0
+    if prev.kind == tk.TokenKind.less and is_cast_less(tokens, significant, k):
+        return 0
+
+    # No space before closing punctuation, commas, member access, or type
+    # suffixes.
+    if (
+        next.kind == tk.TokenKind.comma
+        or next.kind == tk.TokenKind.rparen
+        or next.kind == tk.TokenKind.rbracket
+        or next.kind == tk.TokenKind.dot
+        or next.kind == tk.TokenKind.colon
+        or next.kind == tk.TokenKind.question
+        or next.kind == tk.TokenKind.dot_dot
+    ):
+        return 0
+
+    # No space after opening punctuation, member access, attributes, nullable
+    # markers, or ranges.
+    if (
+        prev.kind == tk.TokenKind.lparen
+        or prev.kind == tk.TokenKind.lbracket
+        or prev.kind == tk.TokenKind.dot
+        or prev.kind == tk.TokenKind.at
+        or prev.kind == tk.TokenKind.question
+        or prev.kind == tk.TokenKind.dot_dot
+    ):
+        return 0
+
+    if next.kind == tk.TokenKind.lparen:
+        if (
+            prev.kind == tk.TokenKind.identifier
+            or prev.kind == tk.TokenKind.rparen
+            or prev.kind == tk.TokenKind.rbracket
+            or prev.kind == tk.TokenKind.tk_fn
+            or prev.kind == tk.TokenKind.tk_proc
+        ):
+            return 0
+        if prev.kind == tk.TokenKind.tilde:
+            return 0
+        if prev.kind == tk.TokenKind.plus or prev.kind == tk.TokenKind.minus:
+            if not operator_is_binary(tokens, significant, k):
+                return 0
+        return 1
+
+    if next.kind == tk.TokenKind.lbracket:
+        if (
+            prev.kind == tk.TokenKind.identifier
+            or prev.kind == tk.TokenKind.rparen
+            or prev.kind == tk.TokenKind.rbracket
+            or prev.kind == tk.TokenKind.tk_dyn
+        ):
+            return 0
+        return 1
+
+    if prev.kind == tk.TokenKind.comma:
+        return 1
+
+    if is_operator_kind(prev.kind):
+        if prev.kind == tk.TokenKind.plus or prev.kind == tk.TokenKind.minus:
+            if not operator_is_binary(tokens, significant, k):
+                return 0
+            return 1
+        if prev.kind == tk.TokenKind.tilde:
+            return 0
+        return 1
+
+    return 1
+
+
+function is_operator_kind(kind: tk.TokenKind) -> bool:
+    return (
+        kind == tk.TokenKind.plus
+        or kind == tk.TokenKind.minus
+        or kind == tk.TokenKind.star
+        or kind == tk.TokenKind.slash
+        or kind == tk.TokenKind.percent
+        or kind == tk.TokenKind.amp
+        or kind == tk.TokenKind.pipe
+        or kind == tk.TokenKind.caret
+        or kind == tk.TokenKind.shift_left
+        or kind == tk.TokenKind.shift_right
+        or kind == tk.TokenKind.equal
+        or kind == tk.TokenKind.equal_equal
+        or kind == tk.TokenKind.bang_equal
+        or kind == tk.TokenKind.less
+        or kind == tk.TokenKind.less_equal
+        or kind == tk.TokenKind.greater
+        or kind == tk.TokenKind.greater_equal
+        or kind == tk.TokenKind.plus_equal
+        or kind == tk.TokenKind.minus_equal
+        or kind == tk.TokenKind.star_equal
+        or kind == tk.TokenKind.slash_equal
+        or kind == tk.TokenKind.percent_equal
+        or kind == tk.TokenKind.amp_equal
+        or kind == tk.TokenKind.pipe_equal
+        or kind == tk.TokenKind.caret_equal
+        or kind == tk.TokenKind.shift_left_equal
+        or kind == tk.TokenKind.shift_right_equal
+        or kind == tk.TokenKind.arrow
+        or kind == tk.TokenKind.dot_dot
+        or kind == tk.TokenKind.tilde
+    )
+
+
+## True when the `<` at `less_index` is the `<` of an adjacent `<-` cast.
+function is_cast_less(
+    tokens: vec.Vec[token_mod.Token],
+    significant: vec.Vec[ptr_uint],
+    less_index: ptr_uint
+) -> bool:
+    if less_index + 1 >= significant.len():
+        return false
+    let less = token_at(tokens, significant, less_index)
+    let minus = token_at(tokens, significant, less_index + 1)
+    if less.kind != tk.TokenKind.less or minus.kind != tk.TokenKind.minus:
+        return false
+    return less.end_offset == minus.start_offset
+
+
+## `-`/`+` is binary when an operand ends immediately before it; otherwise it
+## is unary.  Other operator kinds in `is_operator_kind` are always binary
+## except `~` and `!`, which the gap rules treat as unary.
+function operator_is_binary(
+    tokens: vec.Vec[token_mod.Token],
+    significant: vec.Vec[ptr_uint],
+    operator_index: ptr_uint
+) -> bool:
+    if operator_index == 0:
+        return false
+    let previous = token_at(tokens, significant, operator_index - 1)
+    return (
+        previous.kind == tk.TokenKind.identifier
+        or previous.kind == tk.TokenKind.integer
+        or previous.kind == tk.TokenKind.float_literal
+        or previous.kind == tk.TokenKind.string
+        or previous.kind == tk.TokenKind.cstring
+        or previous.kind == tk.TokenKind.char_literal
+        or previous.kind == tk.TokenKind.fstring
+        or previous.kind == tk.TokenKind.rparen
+        or previous.kind == tk.TokenKind.rbracket
+    )
+
+
+## Add a trailing comma to an already-multiline call or declaration list.
+## Black/ruff treat the comma as the "keep this exploded" marker, and an
+## exploded list without it is half-formatted.  Only `(` groups whose opening
+## delimiter follows a callable name are touched; parenthesized expressions
+## (`if (...)`, `return (...)`, `let x = (...)`) must not grow a comma.
+function ensure_multiline_trailing_commas(source: str) -> string.String:
+    var tokens = lexer_mod.lex(source)
+    defer: tokens.release()
+    var edits = vec.Vec[SpacingEdit].create()
+    defer: edits.release()
+    var stack = vec.Vec[ptr_uint].create()
+    defer: stack.release()
+
+    var i: ptr_uint = 0
+    while i < tokens.len():
+        let token_ptr = tokens.get(i) else:
+            break
+        let token = unsafe: read(token_ptr)
+        if token.kind == tk.TokenKind.lparen:
+            stack.push(i)
+        else if token.kind == tk.TokenKind.rparen:
+            let open_option = stack.pop()
+            if open_option.is_none():
+                i += 1
+                continue
+            let open_index = open_option.unwrap()
+            let open_entry = tokens.get(open_index) else:
+                i += 1
+                continue
+            let open_token = unsafe: read(open_entry)
+            if open_token.line >= token.line:
+                i += 1
+                continue
+
+            let previous = previous_significant_token(tokens, open_index)
+            if previous.is_none():
+                i += 1
+                continue
+            let previous_token = previous.unwrap()
+            if (
+                previous_token.kind != tk.TokenKind.identifier
+                and previous_token.kind != tk.TokenKind.rparen
+                and previous_token.kind != tk.TokenKind.rbracket
+            ):
+                i += 1
+                continue
+
+            let last = previous_significant_token_before(tokens, i, open_index)
+            if last.is_none():
+                i += 1
+                continue
+            let last_token = last.unwrap()
+            if last_token.kind == tk.TokenKind.comma or last_token.line >= token.line:
+                i += 1
+                continue
+            let first = next_significant_token_after(tokens, open_index, i)
+            if first.is_none():
+                i += 1
+                continue
+            let first_token = first.unwrap()
+            ## A compact inner line (all arguments on one continuation line)
+            ## is not an exploded list; only add the comma when the content
+            ## itself spans multiple lines.
+            if first_token.line >= last_token.line:
+                i += 1
+                continue
+
+            push_spacing_edit(edits, last_token.end_offset, last_token.end_offset, ",")
+        i += 1
+
+    if edits.len() == 0:
+        return string.String.from_str(source)
+    sort_spacing_edits(ref_of(edits))
+    return apply_spacing_edits(source, ref_of(edits))
+
+
+function previous_significant_token(tokens: vec.Vec[token_mod.Token], before_index: ptr_uint) -> Option[token_mod.Token]:
+    var i = before_index
+    while i > 0:
+        i -= 1
+        let entry = tokens.get(i) else:
+            break
+        let token = unsafe: read(entry)
+        if not structural_token(token):
+            return Option[token_mod.Token].some(value = token)
+    return Option[token_mod.Token].none
+
+
+function previous_significant_token_before(
+    tokens: vec.Vec[token_mod.Token],
+    close_index: ptr_uint,
+    open_index: ptr_uint
+) -> Option[token_mod.Token]:
+    var i = close_index
+    while i > open_index + 1:
+        i -= 1
+        let entry = tokens.get(i) else:
+            break
+        let token = unsafe: read(entry)
+        if not structural_token(token):
+            return Option[token_mod.Token].some(value = token)
+    return Option[token_mod.Token].none
+
+
+function next_significant_token_after(
+    tokens: vec.Vec[token_mod.Token],
+    open_index: ptr_uint,
+    close_index: ptr_uint
+) -> Option[token_mod.Token]:
+    var i = open_index + 1
+    while i < close_index:
+        let entry = tokens.get(i) else:
+            break
+        let token = unsafe: read(entry)
+        if not structural_token(token):
+            return Option[token_mod.Token].some(value = token)
+        i += 1
+    return Option[token_mod.Token].none
+
+
+function structural_token(token: token_mod.Token) -> bool:
+    return (
+        token.kind == tk.TokenKind.newline
+        or token.kind == tk.TokenKind.indent
+        or token.kind == tk.TokenKind.dedent
+        or token.kind == tk.TokenKind.eof
+    )
 
 # =============================================================================
 #  Text helpers
@@ -515,6 +1069,10 @@ function leading_indent_width(line: str) -> ptr_uint:
             break
         i += 1
     return i
+
+
+function line_indented(line: str) -> bool:
+    return leading_indent_width(line) > 0
 
 
 function leading_indent_text(line: str) -> str:
@@ -1013,10 +1571,7 @@ public function normalize_blank_lines_with(source: str, protected: span[bool]) -
                 else if previous_was_comment and blank_run == 0 and line_is_doc_comment(previous_content_line):
                     needed = 0
                 else if decorated.is_some():
-                    if bodyless_function_header_at(lines, decorated.unwrap()):
-                        needed = 1
-                    else:
-                        needed = 2
+                    needed = if line_indented(line): 1 else: 2
                 else if previous_content_index.is_some() and line_inside_attribute_application(
                     lines,
                     previous_content_index.unwrap()
@@ -1037,41 +1592,34 @@ public function normalize_blank_lines_with(source: str, protected: span[bool]) -
                         else if interface_block_header_line(previous_content_line):
                             needed = 0
                         else:
-                            needed = 1
+                            needed = if line_indented(line): 1 else: 2
                     else if extending_block_header_line(previous_content_line):
                         needed = 0
                     else if previous_was_comment:
                         needed = 1
                     else if previous_was_bodyful_function:
-                        needed = 2
+                        needed = if line_indented(line): 1 else: 2
                     else:
-                        needed = 2
+                        needed = if line_indented(line): 1 else: 2
                 else if current_group.is_some():
                     let group = current_group.unwrap()
+                    ## PEP 8 / Black / ruff format: two blank lines around
+                    ## top-level type declarations; module-level const/var/
+                    ## directive groups keep their one-line grouping.
                     if (
-                        group == DeclGroup.struct_decl
-                        and previous_group.is_some()
-                        and previous_group.unwrap() == DeclGroup.struct_decl
+                        group == DeclGroup.const_decl
+                        or group == DeclGroup.var_decl
+                        or group == DeclGroup.directive
                     ):
-                        needed = 1
-                    else if (
-                        group == DeclGroup.enum_decl
-                        and previous_group.is_some()
-                        and previous_group.unwrap() == DeclGroup.enum_decl
-                    ):
-                        needed = 1
-                    else if (
-                        group == DeclGroup.union_decl
-                        and previous_group.is_some()
-                        and previous_group.unwrap() == DeclGroup.union_decl
-                    ):
-                        needed = 1
-                    else if previous_group.is_some() and group != previous_group.unwrap():
-                        needed = 1
-                    else if blank_run < 1:
-                        needed = blank_run
+                        if previous_group.is_some() and group == previous_group.unwrap():
+                            if blank_run < 1:
+                                needed = blank_run
+                            else:
+                                needed = 1
+                        else:
+                            needed = 1
                     else:
-                        needed = 1
+                        needed = 2
                 else:
                     if blank_run < 1:
                         needed = blank_run
@@ -1320,6 +1868,21 @@ function build_wrap_fix_from_parts(
     var candidates = long_line_wrap_candidates(line, line_tokens)
     defer: release_wrap_candidates(ref_of(candidates))
 
+    ## A control header with a top-level `and`/`or` chain wraps as a whole
+    ## condition first.  Otherwise a long header (`if a and b(...) and c`)
+    ## preferred exploding the inner call and left the condition split across
+    ## the first and last lines.
+    let chain_first = build_wrapped_logical_chain_fix(
+        lines,
+        line_index,
+        line,
+        line_tokens,
+        line_terminator,
+        validate
+    )
+    if chain_first.is_some():
+        return chain_first
+
     if candidates.len() > 0:
         sort_wrap_candidates(ref_of(candidates))
         var candidate_index: ptr_uint = 0
@@ -1327,6 +1890,24 @@ function build_wrap_fix_from_parts(
             let candidate_entry = candidates.get(candidate_index) else:
                 break
             let candidate = unsafe: read(candidate_entry)
+            if not function_line(line):
+                let compact = build_compact_delimited_group_text(
+                    line,
+                    candidate,
+                    indent,
+                    item_indent.as_str(),
+                    line_terminator,
+                    max_line_length
+                )
+                if compact.is_some():
+                    var compact_text = compact.unwrap()
+                    if (
+                        not compact_text.as_str().equal(original_line)
+                        and ((not validate) or validate_wrap(lines, line_index, compact_text.as_str()))
+                    ):
+                        return Option[WrapFix].some(value = WrapFix(line_index = line_index, new_text = compact_text))
+                    compact_text.release()
+
             var new_text = build_wrapped_delimited_group_text(
                 line,
                 candidate,
@@ -1545,6 +2126,58 @@ function build_long_line_wrap_candidate(
     )
 
 
+function build_compact_delimited_group_text(
+    line: str,
+    candidate: WrapCandidate,
+    indent: str,
+    item_indent: str,
+    line_terminator: str,
+    max_line_length: ptr_uint,
+) -> Option[string.String]:
+    var content_chars: ptr_uint = 0
+    var index: ptr_uint = 0
+    while index < candidate.arguments.len():
+        let argument_entry = candidate.arguments.get(index) else:
+            break
+        if index > 0:
+            content_chars += 2
+        content_chars += utf8_char_count(unsafe: read(argument_entry))
+        index += 1
+
+    let inner_chars = utf8_char_count(item_indent) + content_chars
+    let prefix_chars = (
+        utf8_char_count(char_slice(line, 0, candidate.start_char))
+        + utf8_char_count(candidate.opening_delimiter)
+    )
+    let suffix_chars = (
+        utf8_char_count(indent)
+        + utf8_char_count(candidate.closing_delimiter)
+        + utf8_char_count(char_slice_from(line, candidate.end_char))
+    )
+    if inner_chars > max_line_length or prefix_chars > max_line_length or suffix_chars > max_line_length:
+        return Option[string.String].none
+
+    var output = string.String.create()
+    append_to(ref_of(output), char_slice(line, 0, candidate.start_char))
+    append_to(ref_of(output), candidate.opening_delimiter)
+    append_to(ref_of(output), "\n")
+    append_to(ref_of(output), item_indent)
+    index = 0
+    while index < candidate.arguments.len():
+        let argument_entry = candidate.arguments.get(index) else:
+            break
+        if index > 0:
+            append_to(ref_of(output), ", ")
+        append_to(ref_of(output), unsafe: read(argument_entry))
+        index += 1
+    append_to(ref_of(output), "\n")
+    append_to(ref_of(output), indent)
+    append_to(ref_of(output), candidate.closing_delimiter)
+    append_to(ref_of(output), char_slice_from(line, candidate.end_char))
+    append_to(ref_of(output), line_terminator)
+    return Option[string.String].some(value = output)
+
+
 function build_wrapped_delimited_group_text(
     line: str,
     candidate: WrapCandidate,
@@ -1563,8 +2196,7 @@ function build_wrapped_delimited_group_text(
             break
         append_to(ref_of(output), item_indent)
         append_to(ref_of(output), unsafe: read(argument_entry))
-        if index + 1 < candidate.arguments.len():
-            append_to(ref_of(output), ",")
+        append_to(ref_of(output), ",")
         append_to(ref_of(output), "\n")
         index += 1
 

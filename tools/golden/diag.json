@@ -3041,20 +3041,7 @@
       "examples/raylib/shapes/rectangle_advanced.mt": {
         "digest": "e7f7aeaf53783ca5aeeb3afe61315a97c20ad989bb803f73910cd85900bef380",
         "rc": 0,
-        "diags": [
-          [
-            "trailing-list-comma",
-            "trailing comma in call argument list is redundant",
-            74,
-            103
-          ],
-          [
-            "trailing-list-comma",
-            "trailing comma in call argument list is redundant",
-            78,
-            87
-          ]
-        ]
+        "diags": []
       },
       "examples/raylib/shapes/rectangle_scaling.mt": {
         "digest": "c6ab6626220cb5577975b05a847962c40b58aa532d113ea84f40a064c5974cfc",
@@ -3344,12 +3331,6 @@
             "unsafe block contains no unsafe operations and can be removed",
             25,
             5
-          ],
-          [
-            "trailing-list-comma",
-            "trailing comma in call argument list is redundant",
-            63,
-            71
           ]
         ]
       },
@@ -4285,12 +4266,6 @@
             "cast to same type is redundant: ptr_uint<-",
             484,
             37
-          ],
-          [
-            "trailing-list-comma",
-            "trailing comma in call argument list is redundant",
-            590,
-            48
           ]
         ]
       },

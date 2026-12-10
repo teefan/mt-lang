@@ -120,6 +120,35 @@ function format_one_path(
             return main.report_missing_source(path)
 
 
+## Format one batch file with an optional phase profile.  The profile is
+## created and released per file; `--timings` on a directory therefore reports
+## each file rather than silently ignoring the flag.
+function format_source_for_batch(
+    source: str,
+    path: str,
+    mode: tidy.FormatMode,
+    explicit_max_line_length: ptr_uint,
+    timings: bool,
+) -> Option[string.String]:
+    let started_ms = monotonic_ms()
+    var format_profile = profile_mod.create()
+    defer: profile_mod.release(ref_of(format_profile))
+    var profile_ptr: ptr[profile_mod.Profile]? = null
+    if timings:
+        profile_ptr = ptr_of(format_profile)
+    var formatted = tidy.format_source_profiled(
+        source,
+        path,
+        mode,
+        explicit_max_line_length,
+        profile_ptr
+    ) else:
+        return Option[string.String].none
+    if timings:
+        print_format_profile(path, monotonic_ms() - started_ms, ref_of(format_profile))
+    return Option[string.String].some(value = formatted)
+
+
 ## Format several sources (a directory operand or more than one path).  The
 ## host requires --check or --write here and prints a batch summary.
 function format_paths_command(
@@ -128,6 +157,7 @@ function format_paths_command(
     write_mode: bool,
     mode: tidy.FormatMode,
     explicit_max_line_length: ptr_uint,
+    timings: bool,
 ) -> int:
     if check_mode:
         var needs = vec.Vec[string.String].create()
@@ -141,7 +171,13 @@ function format_paths_command(
                 Result.success as content:
                     var source = content.value
                     defer: source.release()
-                    var formatted = tidy.format_source(source.as_str(), path, mode, explicit_max_line_length) else:
+                    var formatted = format_source_for_batch(
+                        source.as_str(),
+                        path,
+                        mode,
+                        explicit_max_line_length,
+                        timings
+                    ) else:
                         return report_format_failure(path, source.as_str())
                     defer: formatted.release()
                     if source.as_str() != formatted.as_str():
@@ -168,7 +204,13 @@ function format_paths_command(
             Result.success as content:
                 var source = content.value
                 defer: source.release()
-                var formatted = tidy.format_source(source.as_str(), path, mode, explicit_max_line_length) else:
+                var formatted = format_source_for_batch(
+                    source.as_str(),
+                    path,
+                    mode,
+                    explicit_max_line_length,
+                    timings
+                ) else:
                     return report_format_failure(path, source.as_str())
                 defer: formatted.release()
                 if source.as_str() != formatted.as_str():
@@ -198,7 +240,9 @@ public function format_command(args: span[str]) -> int:
     var check_mode = false
     var write_mode = false
     var timings = false
-    var mode = tidy.FormatMode.safe
+    ## `tidy` is the source-preserving formatter (Black/ruff-format shape).
+    ## `canonical` remains available as the explicit AST pretty printer.
+    var mode = tidy.FormatMode.tidy
     var explicit_max_line_length: ptr_uint = 0
     var ai: ptr_uint = 1
     while ai < args.len:
@@ -304,7 +348,14 @@ public function format_command(args: span[str]) -> int:
         return 0
 
     if multiple_sources:
-        return format_paths_command(ref_of(paths), check_mode, write_mode, mode, explicit_max_line_length)
+        return format_paths_command(
+            ref_of(paths),
+            check_mode,
+            write_mode,
+            mode,
+            explicit_max_line_length,
+            timings
+        )
 
     let path_ptr = paths.get(0) else:
         return 0

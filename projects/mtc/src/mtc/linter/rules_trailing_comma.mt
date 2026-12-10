@@ -1,5 +1,9 @@
-## trailing-list-comma rule — a redundant comma before a call's `)`.
+## trailing-list-comma rule — a redundant comma in a single-line call.
 ## Token-based; extracted from linter/linter.mt.
+##
+## A trailing comma in a multi-line call is the formatter's "keep exploded"
+## marker (`mtc format --tidy` adds it), so only a call whose `(` and `)` share
+## a line is flagged.
 
 import std.map as map_mod
 import std.vec as vec
@@ -94,6 +98,7 @@ function check_trailing_comma(
         cursor += 1
     if not have_lparen:
         return
+    let open_token = unsafe: read(ts.data + lparen_idx)
 
     # Track a comma seen at depth 0; a non-trivia token clears it, so it only
     # survives if it sits immediately before the closing paren.
@@ -111,7 +116,7 @@ function check_trailing_comma(
                 paren_depth += 1
             else if k == tk.TokenKind.rparen:
                 if paren_depth == 0 and bracket_depth == 0:
-                    if have_comma:
+                    if have_comma and t.line == open_token.line:
                         let key = location_key(comma_line, comma_col)
                         if not warned.contains(key):
                             warned.set(key, true)
@@ -122,7 +127,7 @@ function check_trailing_comma(
                                 comma_col,
                                 1,
                                 "trailing-list-comma",
-                                "trailing comma in call argument list is redundant",
+                                "trailing comma in single-line call argument list is redundant",
                                 "hint"
                             )
                     return

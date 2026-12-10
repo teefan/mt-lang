@@ -6,7 +6,7 @@ import std.terminal as terminal
 
 ## The CLI version string, printed by `mtc version`; `tools/release.sh` checks
 ## that the general help banner carries the same version.
-public const VERSION: str = "0.28.2"
+public const VERSION: str = "0.29.0"
 
 
 ## Emit one line of a help block to stdout, or to stderr when `to_err`.
@@ -20,7 +20,7 @@ function emit_line(to_err: bool, text: str) -> void:
 
 ## The general help (`mtc`, `mtc help`, `mtc --help`).
 public function print_help(to_err: bool) -> void:
-    emit_line(to_err, "mtc 0.28.2 — the Milk Tea compiler")
+    emit_line(to_err, "mtc 0.29.0 — the Milk Tea compiler")
     emit_line(to_err, "")
     emit_line(to_err, "Usage: mtc <command> [options]")
     emit_line(to_err, "")
@@ -385,10 +385,10 @@ function print_project_command_help(command: str, to_err: bool) -> bool:
         emit_line(to_err, "  Options:")
         emit_line(to_err, "    --check          Report files that need formatting without writing them.")
         emit_line(to_err, "    --write, -w      Rewrite files in place.")
-        emit_line(to_err, "    --safe           Format only unambiguous style changes (default).")
-        emit_line(to_err, "    --canonical      Apply all canonical style normalisations.")
+        emit_line(to_err, "    --tidy           Source-preserving normalize, wrap, and blank lines (default).")
+        emit_line(to_err, "    --safe           Alias for --tidy (source-preserving).")
+        emit_line(to_err, "    --canonical      AST pretty printer; may drop blank lines and reflow code.")
         emit_line(to_err, "    --preserve       Preserve existing formatting where possible.")
-        emit_line(to_err, "    --tidy           Apply tidy formatting with line wrapping and blank-line normalization.")
         emit_line(to_err, "    --max-line-length N")
         emit_line(to_err, "                     Override the line length used by tidy mode.")
         emit_line(to_err, "    --timings        Print per-file format timing breakdown.")

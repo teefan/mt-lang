@@ -23,6 +23,13 @@ function format_tidy(source: str) -> string.String:
     return formatted
 
 
+## `:tidy` with an explicit maximum line length.
+function format_tidy_at(source: str, max_line_length: ptr_uint) -> string.String:
+    let formatted = tidy.format_tidy(source, "test.mt", max_line_length, null) else:
+        return string.String.from_str("FAIL: tidy refused to format")
+    return formatted
+
+
 ## `:preserve` (CST reconstruct).
 function format_preserve(source: str) -> string.String:
     let formatted = tidy.format_preserve(source, null) else:
@@ -46,7 +53,7 @@ function test_tidy_blank_lines_and_comments() -> void:
 
     expect_eq(
         formatted.as_str(),
-        "import std.vec as vec\n\n\n## Doc comment.\nstruct Sample:\n    x:int\n    y:int\n\nstruct Other:\n    z:int\n\n\nextending Sample:\n    function sum() -> int:\n        return this.x + this.y\n\n\nfunction main() -> int:\n    # inline comment\n    return 0\n",
+        "import std.vec as vec\n\n\n## Doc comment.\nstruct Sample:\n    x: int\n    y: int\n\n\nstruct Other:\n    z: int\n\n\nextending Sample:\n    function sum() -> int:\n        return this.x + this.y\n\n\nfunction main() -> int:\n    # inline comment\n    return 0\n",
     )
 
 
@@ -100,6 +107,102 @@ function test_tidy_preserves_blank_separating_doc_comment() -> void:
 
     expect(formatted.as_str().contains_substring("## Not attached.\n\nfunction main"))
 
+@[test]
+function test_tidy_methods_get_one_blank_line() -> void:
+    var source = string.String.from_str(
+        "extending Sample:\n    function a() -> void:\n        pass\n    function b() -> void:\n        pass\n",
+    )
+    defer: source.release()
+
+    var formatted = format_tidy(source.as_str())
+    defer: formatted.release()
+
+    expect_eq(
+        formatted.as_str(),
+        "extending Sample:\n    function a() -> void:\n        pass\n\n    function b() -> void:\n        pass\n",
+    )
+
+
+@[test]
+function test_tidy_two_blanks_between_type_declarations() -> void:
+    var source = string.String.from_str(
+        "struct Alpha:\n    x: int\nstruct Beta:\n    y: int\nenum Color:\n    red = 0\n",
+    )
+    defer: source.release()
+
+    var formatted = format_tidy(source.as_str())
+    defer: formatted.release()
+
+    expect_eq(
+        formatted.as_str(),
+        "struct Alpha:\n    x: int\n\n\nstruct Beta:\n    y: int\n\n\nenum Color:\n    red = 0\n",
+    )
+
+
+@[test]
+function test_tidy_normalizes_colon_spacing() -> void:
+    var source = string.String.from_str(
+        "struct Sample:\n    x:int\n    y : int\nfunction pick(value:int) -> int:\n    match value:\n        0:1\n        _:2\n",
+    )
+    defer: source.release()
+
+    var formatted = format_tidy(source.as_str())
+    defer: formatted.release()
+
+    expect_eq(
+        formatted.as_str(),
+        "struct Sample:\n    x: int\n    y: int\n\n\nfunction pick(value: int) -> int:\n    match value:\n        0: 1\n        _: 2\n",
+    )
+
+
+@[test]
+function test_tidy_normalizes_comment_spacing() -> void:
+    var source = string.String.from_str(
+        "function main() -> void:\n    #comment\n    var x = 1 # inline\n    var y = 2  #  already\n    ##doc\n    var s = \"a: b # c\"\n",
+    )
+    defer: source.release()
+
+    var formatted = format_tidy(source.as_str())
+    defer: formatted.release()
+
+    expect_eq(
+        formatted.as_str(),
+        "function main() -> void:\n    # comment\n    var x = 1  # inline\n    var y = 2  #  already\n    ##doc\n    var s = \"a: b # c\"\n",
+    )
+
+
+@[test]
+function test_tidy_normalizes_operator_spacing() -> void:
+    var source = string.String.from_str(
+        "function main() -> int:\n    var x=1\n    let y=x+1\n    if x==2:\n        x=x*2\n    return x+y\n",
+    )
+    defer: source.release()
+
+    var formatted = format_tidy(source.as_str())
+    defer: formatted.release()
+
+    expect_eq(
+        formatted.as_str(),
+        "function main() -> int:\n    var x = 1\n    let y = x + 1\n    if x == 2:\n        x = x * 2\n    return x + y\n",
+    )
+
+
+@[test]
+function test_tidy_preserves_cast_range_and_index_spacing() -> void:
+    var source = string.String.from_str(
+        "function main() -> void:\n    let a=int<-x\n    let b=0..n\n    let c=f( 1 , 2 )\n    let d=-x + +y\n    let e=foo [ 0 ]\n    let f=float<-(x + 1)\n",
+    )
+    defer: source.release()
+
+    var formatted = format_tidy(source.as_str())
+    defer: formatted.release()
+
+    expect_eq(
+        formatted.as_str(),
+        "function main() -> void:\n    let a = int<-x\n    let b = 0..n\n    let c = f(1, 2)\n    let d = -x + +y\n    let e = foo[0]\n    let f = float<-(x + 1)\n",
+    )
+
+
 # =============================================================================
 #  Long-line wrapping
 # =============================================================================
@@ -117,7 +220,41 @@ function test_tidy_wraps_argument_lists() -> void:
 
     expect_eq(
         formatted.as_str(),
-        "function main() -> int:\n    return call_alpha(\n        argument_one,\n        argument_two,\n        argument_three,\n        argument_four,\n        argument_five,\n        argument_six,\n        argument_seven,\n        argument_eight\n    )\n",
+        "function main() -> int:\n    return call_alpha(\n        argument_one,\n        argument_two,\n        argument_three,\n        argument_four,\n        argument_five,\n        argument_six,\n        argument_seven,\n        argument_eight,\n    )\n",
+    )
+
+
+@[test]
+function test_tidy_compact_call_keeps_arguments_on_one_line() -> void:
+    var source = string.String.from_str(
+        "function main() -> int:\n    return call_alpha(1000000, 2000000, 3000000, 4000000)\n",
+    )
+    defer: source.release()
+
+    var formatted = format_tidy_at(source.as_str(), 50)
+    defer: formatted.release()
+
+    expect_eq(
+        formatted.as_str(),
+        "function main() -> int:\n    return call_alpha(\n        1000000, 2000000, 3000000, 4000000\n    )\n",
+    )
+
+
+@[test]
+function test_tidy_wraps_control_header_before_an_inner_call() -> void:
+    ## The whole `and` chain is the condition; wrapping the nested call left
+    ## the first and last condition segments on unrelated lines.
+    var source = string.String.from_str(
+        "function main() -> void:\n    if alpha > 0 and model.holds_center(state, side) and beta > 0 and gamma > 0 and delta > 0:\n        pass\n",
+    )
+    defer: source.release()
+
+    var formatted = format_tidy_at(source.as_str(), 80)
+    defer: formatted.release()
+
+    expect_eq(
+        formatted.as_str(),
+        "function main() -> void:\n    if (\n        alpha > 0\n        and model.holds_center(state, side)\n        and beta > 0\n        and gamma > 0\n        and delta > 0\n    ):\n        pass\n",
     )
 
 
@@ -151,7 +288,7 @@ function test_tidy_wraps_chain_of_equal_width_groups() -> void:
 
     expect_eq(
         formatted.as_str(),
-        "function main() -> bool:\n    if a and b:\n        if c:\n            if d:\n                return expr_calls(cond.condition, name) or expr_calls(\n                    cond.then_expression,\n                    name\n                ) or expr_calls(cond.else_expression, name)\n    return false\n",
+        "function main() -> bool:\n    if a and b:\n        if c:\n            if d:\n                return expr_calls(cond.condition, name) or expr_calls(\n                    cond.then_expression, name\n                ) or expr_calls(cond.else_expression, name)\n    return false\n",
     )
 
 

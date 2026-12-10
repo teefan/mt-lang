@@ -626,7 +626,21 @@ function test_small_event_capacity_clean() -> void:
 
 
 @[test]
-function test_trailing_list_comma_flagged() -> void:
+function test_trailing_list_comma_flagged_on_single_line() -> void:
+    var source = <<-SRC
+        function side(a: int, b: int) -> int:
+            return a + b
+
+        function demo() -> int:
+            return side(1, 2,)
+    SRC
+    expect_one(source, "trailing-list-comma")
+
+
+@[test]
+function test_multiline_trailing_comma_allowed() -> void:
+    ## The formatter adds this comma to keep an exploded call exploded; the
+    ## linter must not call it redundant.
     var source = <<-SRC
         function side(a: int, b: int) -> int:
             return a + b
@@ -637,7 +651,7 @@ function test_trailing_list_comma_flagged() -> void:
                 2,
             )
     SRC
-    expect_one(source, "trailing-list-comma")
+    expect_none(source, "trailing-list-comma")
 
 
 @[test]
