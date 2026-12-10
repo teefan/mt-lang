@@ -5,7 +5,7 @@ originally implemented the language is archived at `archive/host-ruby-0.4.26`.
 In the historical records below, "parity" means byte-identical against that
 archived reference and "better" a documented deliberate extension.
 
-**Start here:** read the *0.28.0* section, the *current Handoff*,
+**Start here:** read the *0.29.1* and *0.28.0* sections, the *current Handoff*,
 and *How to start a work session*.  The session-158 *Handoff*, the historical
 *Status at a glance* table and the *Ledger* are provenance only.  The
 pre-compaction version of this file —
@@ -13,7 +13,42 @@ with the full session-by-session records (§0a–§0k, §1–§7) — is at comm
 `d8a199c7`; use `git show d8a199c7:docs/self-host-plan.md` when you need the
 history.
 
-## 0.28.0 (released, current)
+## 0.29.1 (released, current)
+
+Bugfix release.  A `str` local passed to a `str as cstr` foreign boundary could
+be emitted as a raw `(const char*) value.data` without NUL termination when a
+literal assignment in one branch of an `if`/`match` re-granted cstr-backed
+status after another branch had assigned a dynamic slice.  The lowering visits
+branches in source order, not as a dataflow join, so the flag was unsound: a
+dynamic slice could run into whatever followed it in memory.
+
+The fix grants cstr-backed status only from a declaration's initializer (or a
+format temporary).  An assignment preserves the flag when the assigned value is
+cstr-backed and clears it otherwise, but never grants it.  The rule is
+conservative and branch-order independent, so `if`/`match` arms and loop bodies
+need no merge pass.  Literal-initialized locals and format temporaries keep the
+no-copy fast path; a local declared without a cstr-backed initializer now copies
+at the boundary even if every assignment is a literal.
+
+Regression coverage in `projects/mtc/test/lowering_test.mt` pins the dynamic-
+first, literal-first, and loop-body cases; all emit
+`mt_foreign_str_to_cstr_temp`.  This was found by Silent Contact's hidden-window
+UI tour, whose runtime screenshot path is a slice of the environment string.
+
+Verification: bootstrap fixed point, self-host 23/0, `test/mt` 168/0, split
+build ok, watch smoke 100 rebuilds, examples 318/0, `golden_cli` 231/231,
+`golden_diag` 552 files 0 differ, `golden_lint` 751 files 0 differ,
+`golden_format` 992 files 0 differ.  `tools/split_build.rb` now excludes
+`test/mt/fixtures/` from the expected suite count (it was counting non-test
+inputs).
+
+Release: tag `v0.29.1`; artifact `dist/mtc-0.29.1-linux-x86_64.tar.gz`
+(**4,024,261 B**, sha256
+`902b2ce7f7c7da901246c05639a7a57a10fceea47d3d0ffba1ca9bc906074e21`); seed
+refreshed at `vendor/bootstrap/linux-x86_64/mtc` (**6,316,432 B**, sha256
+`4b4cbda772b85c52c3833c5ccc1ec3cc463b592137f8544a868ebbf611975770`).
+
+## 0.28.0 (released)
 
 Post-0.27.0 line.  Two things are in the tree beyond the 0.27.0 tag: the 2D game
 API **parity program**, and the compiler defects that program exposed.
