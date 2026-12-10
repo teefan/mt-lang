@@ -1654,8 +1654,8 @@
     ]
   },
   "sizes": {
-    "total_code": 151261,
-    "functions_over_limit": 44,
+    "total_code": 151273,
+    "functions_over_limit": 43,
     "files_over_limit": 15,
     "files": {
       "projects/mtc/src/mtc/bindgen.mt": {
@@ -2139,8 +2139,8 @@
         "max_function": 327
       },
       "projects/mtc/src/mtc/lowering/expressions.mt": {
-        "lines": 1071,
-        "code": 833,
+        "lines": 1078,
+        "code": 845,
         "max_line": 193,
         "max_function": 234
       },

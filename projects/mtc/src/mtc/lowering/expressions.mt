@@ -629,69 +629,11 @@ public function lower_binary_expr(
             result_ty = lt
         else if lowering.is_integer_scrutinee(rt) and types.type_to_string(lt) == "int":
             result_ty = rt
-    # Re-type an integer literal against the other operand's integer
-    # type (e.g. `b == 0` where `b: ubyte`, `p + 1` where `p: ptr_uint`),
-    # mirroring the host's `harmonize_binary_integer_literal_types`.
-    # The literal is recognized *syntactically* — not by its inferred
-    # type — because the inference itself follows the peer
-    # (`std/noise.mt`'s `state * 6364136223846793005` types the
-    # constant `ulong`, and a value > 2^31 is `long` on its own).
-    let harm_lt = lowering.ir_expr_type(left)
-    let harm_rt = lowering.ir_expr_type(right)
-    # Pointer arithmetic: the host lowers the integer offset with the
-    # pointer as its expected type, which falls back to the literal's
-    # default `int` — an explicit `0z` suffix is ignored
-    # (`paths + 0z` carries an `int` literal).
-    if operator == "+" or operator == "-":
-        if (types.is_pointer_type(harm_lt) or types.is_ref_type(harm_lt)) and control_flow.ast_is_integer_literal(right_ast):
-            right = lowering.int_literal_to_context_type(right_ast, types.primitive("int"), right)
-        else if (types.is_pointer_type(harm_rt) or types.is_ref_type(harm_rt)) and control_flow.ast_is_integer_literal(left_ast):
-            left = lowering.int_literal_to_context_type(left_ast, types.primitive("int"), left)
-    if types.is_integer_type(harm_rt):
-        let hl = lowering.int_literal_to_context_type(left_ast, harm_rt, left)
-        if hl != left:
-            left = hl
-        # The host lowers each binary operand with the peer's type
-        # as its expected type (`lower_expression(... expected_type:)`),
-        # so an `if` expression operand takes the peer's type on both
-        # branches (`(if c: 1 else: 0) != ptr_uint_value`).
-        left = lowering.conditional_value_to_context_type(ctx, left_ast, harm_rt, left)
-    if types.is_integer_type(harm_lt):
-        let hr = lowering.int_literal_to_context_type(right_ast, harm_lt, right)
-        if hr != right:
-            right = hr
-        right = lowering.conditional_value_to_context_type(ctx, right_ast, harm_lt, right)
-    # The same expected-type propagation for a float peer: an `if`
-    # expression operand takes the peer's type on both branches
-    # (`(if c: W else: H) / sqrtf(x)` casts each branch to float).
-    if types.is_float_type(harm_rt):
-        left = lowering.conditional_value_to_context_type(ctx, left_ast, harm_rt, left)
-    if types.is_float_type(harm_lt):
-        right = lowering.conditional_value_to_context_type(ctx, right_ast, harm_lt, right)
-    # The recorded result type carries the host's propagated expected
-    # type: a bare float literal in an arithmetic binary takes it,
-    # so `next_double`'s `val / 4294967296.0` promotes both operands
-    # to `double` (the analyzer's hint propagation records the
-    # contextual type).  An explicit `f`/`d` suffix keeps its own
-    # type.
-    if type_helpers.is_pure_arithmetic_operator(operator) and types.is_float_type(result_ty):
-        if lowering.is_bare_float_literal(left_ast) and not types.type_equals(lowering.ir_expr_type(left), result_ty):
-            left = lowering.float_literal_to_context_type(left_ast, result_ty, left)
-        if lowering.is_bare_float_literal(right_ast) and not types.type_equals(lowering.ir_expr_type(right), result_ty):
-            right = lowering.float_literal_to_context_type(right_ast, result_ty, right)
-    # Re-type a *bare* float literal operand against a float peer
-    # (`payload.value == 2.718…` with a `double` peer stays a double
-    # literal — the host's contextual literal inference).  An explicit
-    # `f`/`d` suffix keeps its own type and is cast by the promotion
-    # below instead; without this the literal keeps its default
-    # `float` type and the cast truncates it.
-    let flt = lowering.ir_expr_type(left)
-    let frt = lowering.ir_expr_type(right)
-    if types.is_float_type(frt) and types.is_float_type(flt):
-        if lowering.is_bare_float_literal(left_ast):
-            left = lowering.float_literal_to_context_type(left_ast, frt, left)
-        if lowering.is_bare_float_literal(right_ast):
-            right = lowering.float_literal_to_context_type(right_ast, flt, right)
+    # Literal and conditional operands take the peer's expected type; the
+    # helper mutates both operands and the result type.
+    harmonize_binary_operand_types(
+        ctx, operator, left_ast, right_ast, ref_of(left), ref_of(right), ref_of(result_ty)
+    )
     # Balance mixed-width integer and int/float operands: cast the
     # narrower operand up to the common type, matching Ruby's
     # usual-arithmetic-conversion casts (redundant casts are elided
@@ -710,6 +652,71 @@ public function lower_binary_expr(
         Option.none:
             pass
     return lowering.alloc_expr(ir.Expr.expr_binary(operator = operator, left = left, right = right, ty = result_ty))
+
+
+## Harmonize binary operands against each other's expected types.  Integer and
+## float literals, conditional operands and pointer offsets take the peer's
+## type; the result type follows a propagated float type.  Operands and result
+## are refs because all three are updated.
+function harmonize_binary_operand_types(
+    ctx: ref[lowering.LoweringContext],
+    operator: str,
+    left_ast: ptr[ast.Expr],
+    right_ast: ptr[ast.Expr],
+    left: ref[ptr[ir.Expr]],
+    right: ref[ptr[ir.Expr]],
+    result_ty: ref[types.Type]
+) -> void:
+    let harm_lt = lowering.ir_expr_type(read(left))
+    let harm_rt = lowering.ir_expr_type(read(right))
+    # Pointer arithmetic: the host lowers the integer offset with the pointer
+    # as its expected type, which falls back to the literal's default `int` —
+    # an explicit `0z` suffix is ignored (`paths + 0z` carries an `int` literal).
+    if operator == "+" or operator == "-":
+        if (types.is_pointer_type(harm_lt) or types.is_ref_type(harm_lt)) and control_flow.ast_is_integer_literal(right_ast):
+            read(right) = lowering.int_literal_to_context_type(right_ast, types.primitive("int"), read(right))
+        else if (types.is_pointer_type(harm_rt) or types.is_ref_type(harm_rt)) and control_flow.ast_is_integer_literal(left_ast):
+            read(left) = lowering.int_literal_to_context_type(left_ast, types.primitive("int"), read(left))
+    if types.is_integer_type(harm_rt):
+        let hl = lowering.int_literal_to_context_type(left_ast, harm_rt, read(left))
+        if hl != read(left):
+            read(left) = hl
+        # Each operand is lowered with the peer's type as its expected type, so
+        # an `if` operand takes it on both branches
+        # (`(if c: 1 else: 0) != ptr_uint_value`).
+        read(left) = lowering.conditional_value_to_context_type(ctx, left_ast, harm_rt, read(left))
+    if types.is_integer_type(harm_lt):
+        let hr = lowering.int_literal_to_context_type(right_ast, harm_lt, read(right))
+        if hr != read(right):
+            read(right) = hr
+        read(right) = lowering.conditional_value_to_context_type(ctx, right_ast, harm_lt, read(right))
+    # The same propagation for a float peer: an `if` operand takes the peer's
+    # type on both branches (`(if c: W else: H) / sqrtf(x)`).
+    if types.is_float_type(harm_rt):
+        read(left) = lowering.conditional_value_to_context_type(ctx, left_ast, harm_rt, read(left))
+    if types.is_float_type(harm_lt):
+        read(right) = lowering.conditional_value_to_context_type(ctx, right_ast, harm_lt, read(right))
+    # The recorded result type carries the host's propagated expected type: a
+    # bare float literal in an arithmetic binary takes it, so `next_double`'s
+    # `val / 4294967296.0` promotes both operands to `double`.  An explicit
+    # `f`/`d` suffix keeps its own type.
+    if type_helpers.is_pure_arithmetic_operator(operator) and types.is_float_type(read(result_ty)):
+        if lowering.is_bare_float_literal(left_ast) and not types.type_equals(lowering.ir_expr_type(read(left)), read(result_ty)):
+            read(left) = lowering.float_literal_to_context_type(left_ast, read(result_ty), read(left))
+        if lowering.is_bare_float_literal(right_ast) and not types.type_equals(lowering.ir_expr_type(read(right)), read(result_ty)):
+            read(right) = lowering.float_literal_to_context_type(right_ast, read(result_ty), read(right))
+    # Re-type a *bare* float literal operand against a float peer
+    # (`payload.value == 2.718…` with a `double` peer stays a double literal).
+    # An explicit `f`/`d` suffix keeps its own type and is cast by the
+    # promotion below; without this the literal keeps its default `float` type
+    # and the cast truncates it.
+    let flt = lowering.ir_expr_type(read(left))
+    let frt = lowering.ir_expr_type(read(right))
+    if types.is_float_type(frt) and types.is_float_type(flt):
+        if lowering.is_bare_float_literal(left_ast):
+            read(left) = lowering.float_literal_to_context_type(left_ast, frt, read(left))
+        if lowering.is_bare_float_literal(right_ast):
+            read(right) = lowering.float_literal_to_context_type(right_ast, flt, read(right))
 
 
 public function lower_specialization_expr(
