@@ -15,17 +15,10 @@ import mtc.c_backend.equality as equality
 import mtc.c_backend.slice as slice_emitter
 
 
-public function generate_c_impl(
-    input_program: ir.Program,
-    emit_line_directives: bool,
-    debug_guards: bool,
-    export_public: bool,
-    split: ptr[c_backend.SplitOutput]?
-) -> string.String:
+## Merge concrete generic structs and str-buffer structs into the declaration
+## list the backend sorts and emits, so their fields participate in every scan.
+function merge_program_structs(input_program: ir.Program) -> ir.Program:
     var program = input_program
-    # Concrete generic struct instances are carried outside the IR's `:structs`
-    # section (host parity).  Merge them into the declaration list the backend
-    # sorts and emits, so their fields participate in every scan below.
     if program.monomorphized_structs.len > 0 or program.str_buffer_structs.len > 0:
         var merged = vec.Vec[ir.StructDecl].create()
         var mi: ptr_uint = 0
@@ -60,6 +53,18 @@ public function generate_c_impl(
             str_buffer_structs = program.str_buffer_structs,
             arena = program.arena,
         )
+    return program
+
+
+## Create the emitter and install the per-generation backing-name maps.  The
+## maps are heap-allocated because the C backend keeps pointers to them for the
+## whole generation.
+function create_emitter(
+    program: ir.Program,
+    split: ptr[c_backend.SplitOutput]?,
+    emit_line_directives: bool,
+    debug_guards: bool
+) -> c_backend.Emitter:
     var e = c_backend.Emitter(
         buffer = string.String.create(),
         str_lit_map = map_mod.Map[str, str].create(),
@@ -98,6 +103,18 @@ public function generate_c_impl(
     e.current_fn_linkage = ""
     e.array_call_temps = map_mod.Map[ptr_uint, str].create()
     e.array_call_temp_counter = 0
+    return e
+
+
+public function generate_c_impl(
+    input_program: ir.Program,
+    emit_line_directives: bool,
+    debug_guards: bool,
+    export_public: bool,
+    split: ptr[c_backend.SplitOutput]?
+) -> string.String:
+    var program = merge_program_structs(input_program)
+    var e = create_emitter(program, split, emit_line_directives, debug_guards)
     var opaques = map_mod.Map[str, bool].create()
     var oi: ptr_uint = 0
     while oi < program.opaques.len:

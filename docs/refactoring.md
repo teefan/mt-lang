@@ -144,7 +144,7 @@ affected the local loop only.
 
 ### Size, markers, tests
 
-- **151,273 code lines**; **43 functions ≥ 200 lines** (the tidy pass wraps
+- **151,284 code lines**; **42 functions ≥ 200 lines** (the tidy pass wraps
   long signatures/expressions, so raw spans grew; the three pre-format
   functions were `binding_at` 385, `collect_binding_flags` 211, and
   `resolve_cursor` 200); **15 files ≥ 2,000 code lines**. The ratchet counts
@@ -256,12 +256,12 @@ enter the source metrics.  The strict ratchet is now the gate command
 
 | Metric | Value |
 | --- | --- |
-| source files / lines / code lines | 200 / 185,209 / 151,273 |
+| source files / lines / code lines | 200 / 185,226 / 151,284 |
 | layering edges / violations | 123 / 0 |
 | naming / vocabulary / alias violations | 0 / 0 / 0 |
 | dead exports (unused / test-only) | 0 / 7 |
 | duplication (windows / duplicated lines) | 1,263 / 8,619 (window 12) |
-| functions ≥ 200 lines | 43 |
+| functions ≥ 200 lines | 42 |
 | files ≥ 2,000 code lines | 15 |
 | markers | 0 |
 | test files (projects/mtc / test/mt) | 23 / 169 |
@@ -303,6 +303,13 @@ drops from 215 to under 200 lines and the helper is under 200.  Over-limit
 functions move **44 → 43**; total code rises **12 lines** (the helper
 signature/doc/call) and source lines 7, with duplication, layering and dead
 exports unchanged.  The baseline was refreshed for this reviewed shape change.
+
+The second slice splits the whole-program C driver: `merge_program_structs` and
+`create_emitter` leave `generate_c_impl` at under 200 lines (272 → 198).
+Over-limit functions move **43 → 42**; total code rises **11 lines** (helper
+signatures/doc/calls) and source lines 17.  Duplication, layering and dead
+exports are unchanged; the baseline was refreshed again for this reviewed shape
+change.
 
 Session 172 refreshed the baseline after C3 per-TU object caching: split
 builds now compile one `cc -c` object per unit, key each object by source +

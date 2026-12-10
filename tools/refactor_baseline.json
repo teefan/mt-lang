@@ -1654,8 +1654,8 @@
     ]
   },
   "sizes": {
-    "total_code": 151273,
-    "functions_over_limit": 43,
+    "total_code": 151284,
+    "functions_over_limit": 42,
     "files_over_limit": 15,
     "files": {
       "projects/mtc/src/mtc/bindgen.mt": {
@@ -1719,10 +1719,10 @@
         "max_function": 122
       },
       "projects/mtc/src/mtc/c_backend/driver.mt": {
-        "lines": 289,
-        "code": 247,
+        "lines": 306,
+        "code": 258,
         "max_line": 257,
-        "max_function": 272
+        "max_function": 198
       },
       "projects/mtc/src/mtc/c_backend/equality.mt": {
         "lines": 724,
