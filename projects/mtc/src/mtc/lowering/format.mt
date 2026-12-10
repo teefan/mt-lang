@@ -436,11 +436,20 @@ public function is_cstr_backed_lowered(ctx: ref[lowering.LoweringContext], ep: p
                 return false
 
 
-## The host's `update_cstr_metadata_for_assignment!`: an assignment to a `str`
-## local refreshes whether its storage is still cstr-backed.  `= <cstr-backed
-## value>` keeps it; every other assignment and every compound assignment
-## clears it (`skybox_file_name = dropped_path` turns a literal-backed local
-## into a plain `str`, so a later `str as cstr` boundary must copy it).
+## Refresh a `str` local's cstr-backed flag after an assignment.  Only the
+## declaration's initializer may *grant* cstr-backed status.  An assignment may
+## keep it when the value is cstr-backed, and must clear it otherwise.
+##
+## An assignment must never grant the flag: a conditional assignment is not a
+## property of every path, and the lowering visits branches in source order, not
+## as a dataflow join.  Granting it from `else: p = "literal"` after
+## `then: p = dynamic_slice` would make a later `str as cstr` boundary pass the
+## dynamic slice's raw pointer without NUL termination.  Keeping grant-on-
+## declaration is sound because the initializer executes unconditionally;
+## clearing on a dynamic assignment is sound because a clear is conservative on
+## every path.  This also covers `match` arms and loop bodies without a separate
+## merge pass: a dynamic assignment anywhere in the lowered body clears the
+## flag and no later literal assignment can restore it.
 public function update_cstr_metadata_for_assignment_mt(
     ctx: ref[lowering.LoweringContext],
     target: ptr[ast.Expr],
@@ -466,9 +475,7 @@ public function update_cstr_metadata_for_assignment_mt(
                                     )
                                 _:
                                     pass
-                        if backed:
-                            ctx.format_state.cstr_backed.set(lb.value.c_name, true)
-                        else:
+                        if not backed:
                             let _removed = ctx.format_state.cstr_backed.remove(lb.value.c_name)
                     Option.none:
                         pass

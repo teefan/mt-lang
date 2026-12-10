@@ -19,7 +19,9 @@ ROOT = File.expand_path("..", __dir__)
 self_bin = File.join(ROOT, "build/stage2/mtc")
 source_version = File.read(File.join(ROOT, "projects/mtc/src/mtc/cli_help.mt"))[/^public const VERSION: str = "([^"]+)"/, 1]
 self_test_count = Dir[File.join(ROOT, "projects/mtc/test/*.mt")].length
-main_test_count = Dir[File.join(ROOT, "test/mt/**/*.mt")].length
+main_test_count = Dir[File.join(ROOT, "test/mt/**/*.mt")]
+  .reject { |path| path.include?("/fixtures/") }
+  .length
 quick = false
 
 argv = ARGV.dup

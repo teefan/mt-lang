@@ -2449,6 +2449,28 @@ function test_cstr_backed_strings_pass_data_directly() -> void:
         function make() -> str:
             return "plain"
 
+        function dynamic_first(flag: bool) -> void:
+            var first_path: str = ""
+            if flag:
+                first_path = make()
+            else:
+                first_path = "literal.png"
+            wrap.show(first_path)
+
+        function literal_first(flag: bool) -> void:
+            var second_path: str = ""
+            if flag:
+                second_path = "literal.png"
+            else:
+                second_path = make()
+            wrap.show(second_path)
+
+        function loop_dynamic(flag: bool) -> void:
+            var third_path: str = ""
+            while flag:
+                third_path = make()
+            wrap.show(third_path)
+
         function main() -> int:
             let lit = "hello"
             let fmt = f"n#{1}"
@@ -2456,6 +2478,9 @@ function test_cstr_backed_strings_pass_data_directly() -> void:
             wrap.show(lit)
             wrap.show(fmt)
             wrap.show(dynamic)
+            dynamic_first(true)
+            literal_first(true)
+            loop_dynamic(false)
             return 0
     SRC
     if not write_main_file(root.as_str(), source):
@@ -2474,6 +2499,13 @@ function test_cstr_backed_strings_pass_data_directly() -> void:
     expect(text.contains_substring("(IR::Call :callee \"takes_cstr\" :arguments ((IR::Cast :target_type (Types::Primitive :name \"cstr\") :expression (IR::Member :receiver (IR::Name :name \"lit\" :type (Types::StringView) :pointer false) :member \"data\""))
     expect(text.contains_substring("(IR::Call :callee \"takes_cstr\" :arguments ((IR::Cast :target_type (Types::Primitive :name \"cstr\") :expression (IR::Member :receiver (IR::Name :name \"fmt\" :type (Types::StringView) :pointer false) :member \"data\""))
     expect(text.contains_substring(":value (IR::Call :callee \"mt_foreign_str_to_cstr_temp\" :arguments ((IR::Name :name \"dynamic\""))
+    ## A conditional assignment must not grant cstr-backed status.  The
+    ## declaration starts marked; the dynamic branch clears it, and the literal
+    ## branch may not restore it.  This must hold in either source order and in
+    ## a loop body, without a branch-merge pass.
+    expect(text.contains_substring(":value (IR::Call :callee \"mt_foreign_str_to_cstr_temp\" :arguments ((IR::Name :name \"first_path\""))
+    expect(text.contains_substring(":value (IR::Call :callee \"mt_foreign_str_to_cstr_temp\" :arguments ((IR::Name :name \"second_path\""))
+    expect(text.contains_substring(":value (IR::Call :callee \"mt_foreign_str_to_cstr_temp\" :arguments ((IR::Name :name \"third_path\""))
 
 
 @[test]

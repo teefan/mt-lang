@@ -1270,6 +1270,7 @@ Parameter and boundary rules:
 - imported foreign declarations do not spell this surface as `str as ptr[char]`; the public text boundary stays `str as cstr` even when the raw callee argument type is `ptr[char]`
 - a string literal or existing `cstr` value may satisfy `str as cstr` without temporary storage
 - a dynamic `str` argument for `str as cstr` is materialized automatically at the foreign boundary for the duration of the call
+- cstr-backed status is granted only by a declaration's initializer (or a format temporary); an assignment may preserve it when the assigned value is cstr-backed, but must clear it otherwise. A conditional assignment therefore never grants the no-copy path, which keeps the status sound across `if`/`match` joins and loop bodies without a merge pass.
 - imported foreign declarations may accept `span[str]` or `array[str, N]` for string-list APIs even when the raw callee wants `span[cstr]`, `span[ptr[char]]`, or pointer-plus-length forms; that marshalling belongs to the declaration, not to the call site
 - `in name: T` means the raw foreign target takes a read-only pointer; call sites pass an ordinary expression and the boundary lowers by taking a const address, materializing a temporary first when the expression is not directly addressable
 - `out name: T` means the raw foreign target takes a writable pointer; call sites pass an ordinary mutable addressable lvalue
