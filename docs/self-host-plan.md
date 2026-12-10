@@ -289,8 +289,19 @@ need — `goap`, `htn`, `behavior_tree` — were pruned with their tests; keepin
 would have left the AI row Partial under ADR-002.  The scorecard marks the
 composed stack **Strong**, pending a second game.
 
-The active line is the 2D game API parity program
-(`docs/game-api-parity.md`): **Phases A–E are complete** (`std/replay`,
+**Self-host maintenance checkpoint — parked.**  Two committed slices reduce
+over-limit functions **44 → 42**: `d8ef5f4` extracts the binary operand
+harmonization from `lower_binary_expr`, and `6c547c6` splits the C generation
+driver into `merge_program_structs` + `create_emitter`.  A third span-helper
+extraction was trialled and **reverted**: the showcase 3600 tier failed code 9
+(`ramp_steps == 0`), so it is not part of the tree.  The structural debt is
+parked at **42** functions ≥200 lines, **15** files ≥2,000 code lines and
+**8,619** duplicated lines; the next candidates are the `std_catalog`/
+`toolchain_bindings` data dispatchers and `lower_async_fn`.  `docs/refactoring.md`
+is the structural record.
+
+The active line returns to the current ADR (`docs/game-api-parity.md`):
+**Phases A–E are complete** (`std/replay`,
 `std/world/settings`, `std/motion/nav`, and the Phase E adoption of
 `render/viewport`, `render/nine_slice` and the `render/text` wrappers), and the
 AI-helper row is resolved by the showcase guard.  The remaining scorecard gap is

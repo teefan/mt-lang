@@ -311,6 +311,12 @@ signatures/doc/calls) and source lines 17.  Duplication, layering and dead
 exports are unchanged; the baseline was refreshed again for this reviewed shape
 change.
 
+A further span-type helper extraction from `emit_program_types` was trialled
+and **reverted**: the compiler gates passed, but the showcase 3600 tier failed
+code 9 (`ramp_steps == 0`), so it is not part of this baseline.  The two
+committed slices above are the landed maintenance work; the remaining debt is
+parked at 42 over-limit functions, 15 large files and 8,619 duplicated lines.
+
 Session 172 refreshed the baseline after C3 per-TU object caching: split
 builds now compile one `cc -c` object per unit, key each object by source +
 header + compiler identity/flags, store exact key material and an object-content

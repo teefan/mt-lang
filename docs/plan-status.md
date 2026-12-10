@@ -461,10 +461,17 @@ work is archived on `archive/post-0.18`.
   by zeroing the see radius.  `goap`, `htn` and `behavior_tree` were pruned with
   their tests; `test/mt` is **168/0**.
 
-  **Phases A–E are complete.**  Remaining scorecard gap: the second-game
-  condition on the Strong rows (the AI row is now Strong, pending a second
-  game).  `TweenSeq` is pruned from the record (parity ADR §6, non-goals):
-  chaining needs a heterogeneous tween list the language does not allow.
+  **Self-host maintenance checkpoint — parked.**  Two committed slices
+  (`d8ef5f4`, `6c547c6`) reduce over-limit functions **44 → 42**.  A third
+  span-helper extraction was reverted after the showcase 3600 tier failed code
+  9 (`ramp_steps == 0`).  The debt is parked at 42 functions / 15 files /
+  8,619 duplicated lines; `docs/refactoring.md` is the record.
+
+  **Phases A–E are complete.**  The active line returns to the game API ADR.
+  Remaining scorecard gap: the second-game condition on the Strong rows (the AI
+  row is now Strong, pending a second game).  `TweenSeq` is pruned from the
+  record (parity ADR §6, non-goals): chaining needs a heterogeneous tween list
+  the language does not allow.
 
 - **Release 0.26.4 (session 274)**: a patch release for two user-visible
   defects.  `str` now rejects unknown members (`s.as_cstr()` used to pass
