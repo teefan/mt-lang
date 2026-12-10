@@ -13,11 +13,14 @@ with the full session-by-session records (§0a–§0k, §1–§7) — is at comm
 `d8a199c7`; use `git show d8a199c7:docs/self-host-plan.md` when you need the
 history.
 
-## 0.28.0 (unreleased, current)
+## 0.28.0 (released, current)
 
-Post-0.27.0 line.  No release is cut from it yet.  Two things are in the tree
-beyond the 0.27.0 tag: the 2D game API **parity program**, and the compiler
-defects that program exposed.
+Post-0.27.0 line.  Two things are in the tree beyond the 0.27.0 tag: the 2D game
+API **parity program**, and the compiler defects that program exposed.
+
+Release: tag `v0.28.0`; artifact `dist/mtc-0.28.0-linux-x86_64.tar.gz`
+(sha256 `ad3658050f6555d1c9f1f98d5fe817aa9ec1eead6b53893c468f2bdb228d2832`);
+the bootstrap seed is refreshed to the same binary.
 
 **Program.**  [game-api-parity.md](./game-api-parity.md) is the durable record:
 ADRs, the measured parity scorecard, the gap register and the phased roadmap.
@@ -201,8 +204,7 @@ Verification: `test/mt` **168 / 0**, `projects/mtc` **23 / 0**, conformance
 **80 / 0** (13 new specialization cases), bootstrap fixed point holds, all four
 oracles 0 differ, examples **318 / 318**, the game/asset smokes green, LSP
 conformance **38 / 38**, valgrind **0 errors** within budget, and the LSP soak
-slope is flat.  No release is cut from this line yet; 0.27.0 remains the newest
-tag.
+slope is flat.  This line is released as **0.28.0** (tag `v0.28.0`).
 
 **Phase D3 landed — settings that persist and apply.**  `std/world/settings` is
 a POD record (three toggles, a 0..100 volume, fixed-capacity name and locale)
@@ -310,7 +312,7 @@ the second-game condition on the Strong rows.  Verified surface: `test/mt`
 point holds, refactor guard ok, examples **318 / 318**, the four oracles 0
 differ, and the game/LSP gates green
 (`tools/gates.sh --areas oracles,std,examples,lsp --tier 2 --run` confirms the
-tree).  No release is cut from this line yet; 0.27.0 remains the newest tag.
+tree).  This line is released as **0.28.0** (tag `v0.28.0`).
 
 ## 0.27.0 (released)
 
@@ -377,7 +379,7 @@ checksums are in the status table above.  Confirm the current tree with
 
 ## Contents
 
-- [0.28.0 (unreleased, current)](#0280-unreleased-current)
+- [0.28.0 (released, current)](#0280-released-current)
 - [Handoff (current, 0.28.0)](#handoff-current-0280)
 - [0.27.0 (released)](#0270-released)
 - [0.26.4 final-review status](#0264-final-review-status) — historical

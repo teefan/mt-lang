@@ -1,8 +1,8 @@
 # Planning Status
 
-Current project line: **0.28.0, unreleased** (`main`).  The newest tag is
-`v0.27.0`; the tree is ahead of it.  The affine, drop-hook and owned-teardown
-work is archived on `archive/post-0.18`.
+Current project line: **0.28.0, released** (`main`).  The newest tag is
+`v0.28.0`.  The affine, drop-hook and owned-teardown work is archived on
+`archive/post-0.18`.
 
 ## Authoritative documents
 
