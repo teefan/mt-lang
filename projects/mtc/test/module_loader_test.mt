@@ -1529,6 +1529,38 @@ function test_module_cache_reuses_an_unchanged_closure() -> void:
     second.release()
 
 
+## A cached Analysis is a by-value struct, but its `imported_modules` points at
+## the Program-owned bindings map. A later Program reuses the cached Analysis,
+## so every reused analysis must be rebound to the new program's table; the
+## previous program (and its bindings) is already released.
+@[test]
+function test_module_cache_rebinds_imported_modules() -> void:
+    var root = fs.create_temporary_directory_in_system_temp("mtc_l3_") else:
+        expect(false, "could not create temp dir")
+    defer: cleanup_dir(ref_of(root))
+    expect(write_file(root.as_str(), "lib.mt", LIB_ADD), "could not write lib.mt")
+    expect(write_file(root.as_str(), "main.mt", MAIN_ADD_CORRECT), "could not write main.mt")
+
+    var cache = loader.create_module_cache()
+    defer: loader.release_module_cache(ref_of(cache))
+
+    var first = load_main_with_cache(ref_of(root), ptr_of(cache), null)
+    expect_eq(int<-first.diagnostic_count(), 0)
+    first.release()
+
+    var second = load_main_with_cache(ref_of(root), ptr_of(cache), null)
+    expect_eq(int<-second.diagnostic_count(), 0)
+    let bindings = second.bindings
+    var i: ptr_uint = 0
+    while i < second.analyses.len():
+        let ap = second.analyses.get(i) else:
+            break
+        unsafe:
+            expect(read(ap).imported_modules == bindings)
+        i += 1
+    second.release()
+
+
 @[test]
 function test_module_cache_reanalyzes_only_the_changed_root() -> void:
     var root = fs.create_temporary_directory_in_system_temp("mtc_l3_") else:

@@ -1453,6 +1453,18 @@ public function check_program_with_source(
             else:
                 reuse_cached_module(module_ptr, cache, bindings_ptr, ref_of(analyses), ref_of(diagnostics))
             oi += 1
+    # A cached analysis was built against an earlier program's bindings map.
+    # Rebind every retained analysis to this program's table before anything
+    # downstream (the linter, lowering) reads `imported_modules`; the earlier
+    # program may already be released, leaving that pointer dangling.
+    var rebind_i: ptr_uint = 0
+    while rebind_i < analyses.len():
+        let analysis_ptr = analyses.get(rebind_i) else:
+            break
+        unsafe:
+            read(analysis_ptr).imported_modules = bindings_ptr
+        rebind_i += 1
+
     visited.release()
     # `bindings` must outlive the analyses: each Analysis keeps a stable handle
     # to this map for later re-analysis (the fix engine).  Leaked at program end
