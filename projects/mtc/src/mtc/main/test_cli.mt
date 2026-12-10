@@ -296,11 +296,28 @@ function run_compile_fail_file(
 
     var eff_roots = vec.Vec[str].create()
     defer: eff_roots.release()
+    var eff_owned = vec.Vec[string.String].create()
+    defer: eff_owned.release()
     var ri: ptr_uint = 0
     while ri < options.roots.len:
         unsafe:
             eff_roots.push(read(options.roots.data + ri))
         ri += 1
+
+    # A compile-fail fixture resolves imports exactly like a test runner: the
+    # explicit roots, the project/package roots, and the compiler's own `std`
+    # root. Without this, a fixture that imports `std.*` reports `module not
+    # found` and never reaches the diagnostic it expects.
+    main.add_module_roots(file_path, ref_of(eff_roots), ref_of(eff_owned))
+    match fs.current_directory():
+        Result.success as cwd_payload:
+            var cwd = cwd_payload.value
+            main.add_module_roots(cwd.as_str(), ref_of(eff_roots), ref_of(eff_owned))
+            cwd.release()
+        Result.failure as cwd_failure:
+            var cwd_error = cwd_failure.error
+            cwd_error.release()
+
     eff_roots.push(path_ops.dirname(file_path))
 
     # Fixture files run one after another, so the whole check is region-scoped:

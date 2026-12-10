@@ -9137,6 +9137,14 @@ function cast_side_incompatible(ctx: ref[Context], t: types.Type) -> bool:
     match t:
         types.Type.ty_named as n:
             let n_np = unsafe: read(n.payload)
+            # A named type resolved in another module (a struct field of an
+            # enum declared beside it, exported through the binding) carries
+            # that module's name; look its enum/flags/variant up in the owning
+            # binding, not in the importer's table.
+            if n_np.module_name.len > 0 and n_np.module_name != ctx.module_name:
+                let binding = find_binding(ctx, n_np.module_name) else:
+                    return false
+                return not unsafe: read(binding).static_member_types.contains(n_np.name)
             return not ctx.static_member_types.contains(n_np.name)
         types.Type.ty_imported as im:
             let im_bp = unsafe: read(im.payload)

@@ -129,8 +129,43 @@ function all_call_args_named(call_args: span[ast.Argument]) -> bool:
     return true
 
 
+## A value-form specialization on a member access (`lib.Type[T].none`,
+## `vec.Vec[T].create()`) requires a PascalCase member name.  Fields and
+## SCREAMING_SNAKE constants are values, so `state.structures[data.RELAY].side`
+## is an index.  Call-form specializations (`lib.generic[T](…)`) are decided by
+## `specialization_call_target` instead, because a generic function member is
+## lower-case.
+function member_name_is_type_like(name: str) -> bool:
+    if name.len == 0:
+        return false
+    let first = name[0]
+    if first < 'A' or first > 'Z':
+        return false
+    for i in 1..name.len:
+        let ch = name[i]
+        if ch >= 'a' and ch <= 'z':
+            return true
+    return false
+
+
+## True for a callee that is not a member access (bare identifier) or whose
+## member name is type-like.  See `member_name_is_type_like`.
+function specialization_callee_is_type_like(callee: ptr[ast.Expr]) -> bool:
+    unsafe:
+        match read(callee):
+            ast.Expr.expr_member_access as ma:
+                return member_name_is_type_like(ma.member_name)
+            _:
+                return true
+
+
 ## True when the `name[args]` form (no call) is a genuine type specialization
 ## rather than an index access.
+##
+## An imported member is the ambiguous case: `lib.NAMES[i]` is an index, while
+## `lib.List[int]` is a type instance.  The parser has no semantic knowledge of
+## the imported module, so the value form requires a PascalCase member name and
+## *definite* type arguments; an arbitrary identifier is an index.
 public function specialization_value_target(
     s: ref[pstate.ParserState],
     callee: ptr[ast.Expr],
@@ -138,11 +173,13 @@ public function specialization_value_target(
 ) -> bool:
     if is_identifier_named(callee, "zero") and all_explicit_specialization_args(s, args):
         return true
-    if expressions.specialization_target(callee) and all_definite_type_args(s, args):
+    if (
+        expressions.specialization_target(callee)
+        and all_definite_type_args(s, args)
+        and specialization_callee_is_type_like(callee)
+    ):
         return true
     if generic_callable_specialization_target(s, callee) and all_explicit_specialization_args(s, args):
-        return true
-    if imported_member_specialization_target(s, callee) and all_explicit_specialization_args(s, args):
         return true
     return false
 
