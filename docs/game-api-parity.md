@@ -43,7 +43,7 @@ rule is ADR-002 and it is enforced by review, not by tooling.
 
 ## 2. Scorecard (measured against the tree)
 
-Counts are from `test/mt` 171 files / 0 failed and the four game projects.
+Counts are from `test/mt` 168 files / 0 failed and the four game projects.
 
 | Category | Godot / Unity / GameMaker analogue | State | Where |
 | --- | --- | --- | --- |
@@ -69,7 +69,7 @@ Counts are from `test/mt` 171 files / 0 failed and the four game projects.
 | Tweening / easing | Tween node; DOTween; GM alarms+lerp | **Complete** | `tween` |
 | Debug overlay, pause/step | Remote inspector; profilers | **Strong** — no remote inspect | `raylib/debug_console`, `tracy` |
 | Pathfinding | NavigationServer2D; A*; GM `mp_grid` | **Strong** — A* over a walkable tile grid with cardinal paths; the showcase seeker uses it; no navmesh or dynamic obstacles | `motion/nav`, `graph` |
-| AI helpers | behaviour trees/FSM are plugins or DIY | **Partial** — modules exist, **zero game callers** | `fsm`, `behavior_tree`, `goap`, `htn`, `steering`, `blackboard` |
+| AI helpers | behaviour trees/FSM are plugins or DIY | **Strong** — `fsm`/`blackboard`/`steering` drive the showcase guard; `goap`/`htn`/`behavior_tree` pruned; no second game | `fsm`, `blackboard`, `steering` |
 | Randomness / noise | `RandomNumberGenerator`, FastNoiseLite | **Complete** | `random`, `noise` |
 | Replay / determinism | partial everywhere | **Strong** — records input plus per-frame state digests, plays it back, and proves a dropped frame diverges; no cross-build guarantee | `replay`, `app`, `input` |
 | Networking | `MultiplayerPeer`; NetCode | **Missing** for gameplay (transports exist) | `net`, `enet`, `http`, `tls` |
@@ -90,8 +90,9 @@ sabotage-checked.
 
 **Reading of the table:** the runtime surface is broad and mostly *strong*.  The
 physics, content, presentation and systems gaps closed in Phases A–D, and the
-adoption debt Phase E named is closed.  What remains is the AI-helper cluster
-(zero game callers) and the second-game condition on the Strong rows.
+adoption debt Phase E named is closed and the AI-helper row is resolved in the
+showcase; what remains is the second-game condition on the Strong rows. §9
+reports what is unscheduled and why.
 
 ---
 
@@ -852,3 +853,70 @@ the same commit.
   dotted-table support, and adding it would touch every manifest reader for one
   section). The format is a grid, not bin packing, so frame positions do not move
   when a neighbouring image changes size.
+
+---
+
+## 9. Remaining work (post-Phase E)
+
+Phases A–E are landed and the ADRs are accepted; the only open question is D4,
+deliberately deferred. What remains is adoption and breadth, not a new runtime
+primitive. Every item is still subject to ADR-002: a named game caller, a gate
+that fails when the feature is sabotaged, and a unit test. An item with no caller
+is unscheduled, not a head start.
+
+### 9.1 AI helpers — resolved
+
+The row was the only Partial: six modules with tests and no callers. The
+decision is **adopt the composed guard, prune the rest**:
+
+- `fsm`, `blackboard` and `steering` drive the showcase's flying sentry
+  (patrol → notice → chase → return). The blackboard is the shared
+  perception/target state; the FSM state hooks write the steering target; the
+  guard's colour is the FSM state. Gate **44** requires a transition to chase and
+  was sabotage-proven by zeroing the see radius.
+- `goap`, `htn` and `behavior_tree` had no game need and were pruned with their
+  tests. Keeping them would have left the row Partial under ADR-002. The
+  scorecard marks the composed stack **Strong**, pending a second game.
+
+### 9.2 The second-game condition — the Strong rows
+
+The **Complete** band requires all four conditions *and a second game*. The
+Strong rows have one caller and, for most, one documented gap; they are not
+Phase E adoption debt. Closing one means a second game plus closing or
+explicitly re-scoping that gap:
+
+- **Sprite atlas/animation** — no state machine, blend, or events.
+- **Camera** — no multi-viewport.
+- **Tilemaps** — no TMX/XML.
+- **Nine-slice/tiling** — `push_tiled` has no caller.
+- **Particles** — runtime only.
+- **Character controller** — no ladder or moving-platform carry.
+- **Rigid-body physics** — no compound bodies.
+- **Input** — no rebinding persistence or touch.
+- **Audio** — no DSP.
+- **Debug overlay** — no remote inspect.
+- **Pathfinding** — no navmesh or dynamic obstacles.
+- **Replay** — no cross-build guarantee.
+- **Render targets/post-FX** — no built-in blur or normal-map passes.
+- **2D lighting** — no shadows or normal maps.
+- **Localization** — no markup-aware translation or plural rules.
+- **Prefabs/spawn data** — no scene graph.
+- **AI helpers** — the fsm/blackboard/steering guard is showcase-only.
+- **Text, UI and Settings** — no additional module gap listed; second caller only.
+
+No second game is assigned; `showcase` is the first caller throughout. The
+scorecard remains the source of truth for which row has which gap.
+
+### 9.3 Deferred and excluded
+
+- **D4 networking** — transports exist, gameplay networking does not. It stays
+  deferred until a game needs it (Open questions); building netcode without a
+  consumer is the `std/tween` failure at a much larger cost. Not scheduled.
+- **Editor and mobile/console export** — ADR-001 non-goals; not debt.
+- **The breadth gaps themselves** are not all scheduled. Several are explicit
+  scope boundaries (no shadows/normal maps, no TMX/XML, no scene graph, no
+  multi-viewport); a game that needs one creates the next ADR or phase.
+
+There is no Phase F in the record. The AI caller-or-prune choice is recorded
+above; the remaining in-scope decision is the second-game assignment. No second
+game has a named caller or gate yet, so it is unscheduled.

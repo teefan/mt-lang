@@ -1654,7 +1654,7 @@
     ]
   },
   "sizes": {
-    "total_code": 151273,
+    "total_code": 151261,
     "functions_over_limit": 44,
     "files_over_limit": 15,
     "files": {
@@ -2817,10 +2817,10 @@
         "max_function": 208
       },
       "projects/mtc/src/mtc/std_catalog.mt": {
-        "lines": 517,
-        "code": 505,
+        "lines": 505,
+        "code": 493,
         "max_line": 98,
-        "max_function": 474
+        "max_function": 462
       },
       "projects/mtc/src/mtc/strings.mt": {
         "lines": 105,
@@ -2863,6 +2863,6 @@
   "markers": [],
   "tests": {
     "projects": 23,
-    "test_mt": 172
+    "test_mt": 169
   }
 }

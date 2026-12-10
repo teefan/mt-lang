@@ -66,10 +66,6 @@ public function std_registry_lookup(name: str) -> Option[StdEntryInfo]:
         category = "Text & Formatting",
         description = "Base64 encode and decode."
     ))
-    if name == "behavior_tree": return Option[StdEntryInfo].some(value = StdEntryInfo(
-        category = "AI & Behavior",
-        description = "Behavior trees with sequence, selector, decorator, and leaf nodes."
-    ))
     if name == "binary": return Option[StdEntryInfo].some(value = StdEntryInfo(
         category = "Data & Serialization",
         description = "Binary reader/writer with explicit endianness and error reporting."
@@ -158,10 +154,6 @@ public function std_registry_lookup(name: str) -> Option[StdEntryInfo]:
         category = "AI & Behavior",
         description = "Finite state machines with table-driven transitions and dispatch."
     ))
-    if name == "goap": return Option[StdEntryInfo].some(value = StdEntryInfo(
-        category = "AI & Behavior",
-        description = "Goal-oriented action planning (GOAP) with forward search."
-    ))
     if name == "graph": return Option[StdEntryInfo].some(value = StdEntryInfo(
         category = "Game & Graphics",
         description = "Weighted graph algorithms such as shortest paths and reachability."
@@ -173,10 +165,6 @@ public function std_registry_lookup(name: str) -> Option[StdEntryInfo]:
     if name == "hash": return Option[StdEntryInfo].some(value = StdEntryInfo(
         category = "Core & Patterns",
         description = "Canonical hash, equality, and ordering for common primitive types."
-    ))
-    if name == "htn": return Option[StdEntryInfo].some(value = StdEntryInfo(
-        category = "AI & Behavior",
-        description = "Hierarchical Task Network (HTN) planner."
     ))
     if name == "http": return Option[StdEntryInfo].some(value = StdEntryInfo(
         category = "Network",

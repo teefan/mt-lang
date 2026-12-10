@@ -823,9 +823,11 @@ things it makes explicit that the earlier §§6e–6f left implicit:
   (A1), content data (B1–B4), presentation (C1–C4), systems (D1–D3), and Phase E
   adopted the three modules that were still waiting for a game caller
   (`viewport`, `nine_slice`, the `text` wrappers), each with a sabotage-checked
-  gate (39–43).  What remains is the AI-helper cluster (zero game callers) and
-  the second-game condition on the Strong rows; rendering breadth is not the
-  problem, and the tick/snapshot contracts are settled.
+  gate (39–43).  The AI-helper row is resolved by the showcase guard
+  (`fsm`/`blackboard`/`steering`, gate 44); the unused `goap`, `htn` and
+  `behavior_tree` were pruned.  What remains is the second-game condition on the
+  Strong rows; rendering breadth is not the problem, and the tick/snapshot
+  contracts are settled.
 
 ## 7. Measured constraints (probes)
 

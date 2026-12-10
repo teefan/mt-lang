@@ -444,7 +444,7 @@ extending Box[T]:
         # An inferred generic call (`peek`) whose argument is a `ref_of(this)`
         # builtin: the specialization must be created from the substituted
         # receiver type.  (The equivalent regression for an extending block on
-        # an *imported* generic type is the fsm/htn/goap family in `test/mt`.)
+        # an *imported* generic type is `std/fsm` in `test/mt`.)
         return peek(ref_of(this))
 
 

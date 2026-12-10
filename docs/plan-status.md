@@ -456,10 +456,15 @@ work is archived on `archive/post-0.18`.
   ownership bug: `append_word` freed the line it had just pushed, so a
   multi-line wrap double-freed on release.
 
-  **Phases A–E are complete.**  Remaining scorecard gaps: the AI-helper cluster
-  (zero game callers) and the second-game condition on the Strong rows.
-  `TweenSeq` is pruned from the record (parity ADR §6, non-goals): chaining needs
-  a heterogeneous tween list the language does not allow.
+  **AI helpers resolved.**  The showcase guard uses `fsm` + `blackboard` +
+  `steering`; gate **44** requires the chase transition and was sabotage-proven
+  by zeroing the see radius.  `goap`, `htn` and `behavior_tree` were pruned with
+  their tests; `test/mt` is **168/0**.
+
+  **Phases A–E are complete.**  Remaining scorecard gap: the second-game
+  condition on the Strong rows (the AI row is now Strong, pending a second
+  game).  `TweenSeq` is pruned from the record (parity ADR §6, non-goals):
+  chaining needs a heterogeneous tween list the language does not allow.
 
 - **Release 0.26.4 (session 274)**: a patch release for two user-visible
   defects.  `str` now rejects unknown members (`s.as_cstr()` used to pass

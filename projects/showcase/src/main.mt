@@ -62,7 +62,10 @@ import std.world.spawn as spawn
 import std.world.map_import as map_import
 import std.world.settings as settings
 import std.env as env
+import std.fsm as fsm
+import std.blackboard as bb
 import std.replay as replay
+import std.steering
 
 const WINDOW_WIDTH: int = 960
 const WINDOW_HEIGHT: int = 640
@@ -103,6 +106,20 @@ const NAV_GOAL_X: int = 25
 const NAV_GOAL_Y: int = 25
 const NAV_PATH_CELLS: int = 25
 const NAV_SPEED: float = 90.0
+# ── the AI guard: fsm + blackboard + steering ──
+#
+# A flying sentry above the floor.  It patrols a short beat, notices the player
+# through the blackboard, chases with `vec2.arrive`, loses the player when the
+# demo runs the far side of the arena, and returns home.  The values are fixed
+# so the headless demo and the replay pair see the same transitions.
+const GUARD_HOME_X: float = 288.0
+const GUARD_HOME_Y: float = 704.0
+const GUARD_PATROL_RADIUS: float = 48.0
+const GUARD_SEE_RADIUS: float = 150.0
+const GUARD_LOST_RADIUS: float = 280.0
+const GUARD_ARRIVE_RADIUS: float = 6.0
+const GUARD_SPEED: float = 110.0
+const GUARD_SLOWING: float = 32.0
 ## Spawn-record kinds.  An integer the game interprets; `std.world.spawn` does not
 ## know what a gem is, which is what lets the level data live in a file.
 const KIND_GEM: int = 1
@@ -241,6 +258,97 @@ struct PhysicsBody:
 struct Player:
     facing_left: bool
     walk_time: float
+
+# ── the AI guard: fsm + blackboard + steering ──
+#
+# The guard is the adoption caller for all three modules.  The blackboard is the
+# shared state: the game writes the player's position and the perception flags,
+# the FSM guards read `sees`/`lost`/`at_home`, and the state hooks write the
+# steering target.  The FSM owns the mode; the game owns the movement.
+enum GuardState: ubyte
+    patrol = 0
+    chase = 1
+    returning = 2
+
+enum GuardEvent: ubyte
+    player_near = 0
+    player_lost = 1
+    home = 2
+
+## The FSM context is the board plus the counters the gate reads.  The board is
+## seeded with every key in `reset_guard`; the per-tick writes overwrite entries,
+## so the shared vector's length never changes during play.
+struct GuardContext:
+    board: ptr[bb.Blackboard[float]]
+    chases: int
+    transitions: int
+
+function guard_board_get(board: ptr[bb.Blackboard[float]], key: str) -> float:
+    unsafe:
+        match read(board).get(key):
+            Option.some as found:
+                return found.value
+            Option.none:
+                return 0.0
+
+function guard_board_set(board: ptr[bb.Blackboard[float]], key: str, value: float) -> void:
+    unsafe:
+        read(board).set(key, value)
+
+function guard_states_equal(left: GuardState, right: GuardState) -> bool:
+    return left == right
+
+function guard_events_equal(left: GuardEvent, right: GuardEvent) -> bool:
+    return left == right
+
+function guard_sees(context: ptr[GuardContext], _input: GuardEvent, _current: GuardState, _next: GuardState) -> bool:
+    let board = unsafe: read(context).board
+    return guard_board_get(board, "sees") > 0.5
+
+function guard_lost(context: ptr[GuardContext], _input: GuardEvent, _current: GuardState, _next: GuardState) -> bool:
+    let board = unsafe: read(context).board
+    return guard_board_get(board, "lost") > 0.5
+
+function guard_at_home(context: ptr[GuardContext], _input: GuardEvent, _current: GuardState, _next: GuardState) -> bool:
+    let board = unsafe: read(context).board
+    return guard_board_get(board, "at_home") > 0.5
+
+function guard_enter_chase(context: ptr[GuardContext], _input: GuardEvent, _previous: GuardState, _next: GuardState) -> void:
+    unsafe:
+        read(context).chases += 1
+        read(context).transitions += 1
+    let board = unsafe: read(context).board
+    guard_board_set(board, "alert", 1.0)
+
+function guard_leave_chase(context: ptr[GuardContext], _input: GuardEvent, _previous: GuardState, _next: GuardState) -> void:
+    unsafe:
+        read(context).transitions += 1
+    let board = unsafe: read(context).board
+    guard_board_set(board, "alert", 0.0)
+
+function guard_enter_patrol(context: ptr[GuardContext], _input: GuardEvent, _previous: GuardState, _next: GuardState) -> void:
+    unsafe:
+        read(context).transitions += 1
+    let board = unsafe: read(context).board
+    guard_board_set(board, "alert", 0.0)
+
+function guard_noop_state(_context: ptr[GuardContext], _state: GuardState) -> void:
+    pass
+
+function guard_update_patrol(context: ptr[GuardContext], _state: GuardState) -> void:
+    let board = unsafe: read(context).board
+    guard_board_set(board, "target_x", guard_board_get(board, "patrol_x"))
+    guard_board_set(board, "target_y", guard_board_get(board, "patrol_y"))
+
+function guard_update_chase(context: ptr[GuardContext], _state: GuardState) -> void:
+    let board = unsafe: read(context).board
+    guard_board_set(board, "target_x", guard_board_get(board, "player_x"))
+    guard_board_set(board, "target_y", guard_board_get(board, "player_y"))
+
+function guard_update_return(context: ptr[GuardContext], _state: GuardState) -> void:
+    let board = unsafe: read(context).board
+    guard_board_set(board, "target_x", guard_board_get(board, "home_x"))
+    guard_board_set(board, "target_y", guard_board_get(board, "home_y"))
 
 # ── state ──
 struct GameState:
@@ -413,6 +521,57 @@ struct Game:
     nav_path: nav.Path
     nav_index: int
     seeker: ent.Entity
+    ## The AI guard.  The FSM owns its mode; the board is the shared perception
+    ## and target state; the steering module supplies the movement force.
+    guard: ent.Entity
+    guard_machine: fsm.StateMachine[GuardState, GuardEvent, GuardContext]
+    guard_board: bb.Blackboard[float]
+    guard_chases: int
+    guard_transitions: int
+    guard_patrol_side: int
+
+## Wire the guard's state graph once.  The transitions read the blackboard,
+## which is the same state the perception pass writes each tick.
+function guard_machine_setup(g: ref[Game]) -> void:
+    g.guard_machine.add_transition(fsm.Transition[GuardState, GuardEvent, GuardContext].create(
+        GuardState.patrol,
+        GuardEvent.player_near,
+        GuardState.chase,
+        guard_sees,
+        guard_enter_chase
+    ))
+    g.guard_machine.add_transition(fsm.Transition[GuardState, GuardEvent, GuardContext].create(
+        GuardState.chase,
+        GuardEvent.player_lost,
+        GuardState.returning,
+        guard_lost,
+        guard_leave_chase
+    ))
+    g.guard_machine.add_transition(fsm.Transition[GuardState, GuardEvent, GuardContext].create(
+        GuardState.returning,
+        GuardEvent.home,
+        GuardState.patrol,
+        guard_at_home,
+        guard_enter_patrol
+    ))
+    g.guard_machine.add_state_hooks(fsm.StateHooks[GuardState, GuardContext].create(
+        GuardState.patrol,
+        guard_noop_state,
+        guard_noop_state,
+        guard_update_patrol
+    ))
+    g.guard_machine.add_state_hooks(fsm.StateHooks[GuardState, GuardContext].create(
+        GuardState.chase,
+        guard_noop_state,
+        guard_noop_state,
+        guard_update_chase
+    ))
+    g.guard_machine.add_state_hooks(fsm.StateHooks[GuardState, GuardContext].create(
+        GuardState.returning,
+        guard_noop_state,
+        guard_noop_state,
+        guard_update_return
+    ))
 
 ## Title and play music.  The pair exists so the screen change can crossfade
 ## rather than cut -- the one place a game's music transition is audible.
@@ -423,8 +582,9 @@ struct Game:
 ## two gems in the same tick are heard as two.
 extending Game:
     public static function create(headless: bool) -> Game:
-        var g = Game(world = world.World.create(512), positions = ct.ComponentTable[Position].create(), previous = ct.ComponentTable[PreviousPosition].create(), velocities = ct.ComponentTable[Velocity].create(), actors = ct.ComponentTable[Actor].create(), bodies = ct.ComponentTable[Body].create(), gems = ct.ComponentTable[Gem].create(), players = ct.ComponentTable[Player].create(), physics_bodies = ct.ComponentTable[PhysicsBody].create(), physics = physics.Physics.create(vec2(x = 0.0, y = GRAVITY_Y)), player_body = motion_ctrl.create(float<-TILE * 2.0 + PLAYER_SIZE, float<-TILE * 2.0 + PLAYER_SIZE, PLAYER_SIZE / 2.0, PLAYER_SIZE / 2.0), controller_config = motion_ctrl.default_config(), solids = vec.Vec[motion_ctrl.Solid].create(), minimap = surface.create(MINIMAP_W, MINIMAP_H), lighting = light2d.Lighting.create(WINDOW_WIDTH, WINDOW_HEIGHT), scene = surface.create(WINDOW_WIDTH, WINDOW_HEIGHT), palette = zero[material.Material], palette_shader = zero[rl.Shader], palette_strength = 0.0, palette_ready = false, settings_scroll = ui.create_scroll(float<-SETTINGS_ROWS * SETTINGS_ROW_H, SETTINGS_VIEW_H), settings_focus = menu.create_focus(SETTINGS_ROWS), player_name = text_field.create(ptr_uint<-settings.NAME_CAPACITY), prefs = settings.defaults(), settings_loaded = false, settings_applied_bus = 0.0, shake_events = 0, fullscreen_on = false, headless = headless, focus_wraps = 0, scroll_max_seen = 0.0, typed_bytes = 0, catalog = locale.create("en"), locales_ready = false, hud_score_text = "", settings_name_label = "", palette_dark = zero[rl.Color], palette_light = zero[rl.Color], torch_energy = 1.0, walls = zero[autotile.Terrain], wall_sheet = zero[rl.Texture], level_spawns = spawn.create(), map_imported = false, art_packed = false, map_cells = 0, wall_variants = bitset.create(), autotiled = 0, rng = random.from_seed(0xC0FFEEu), coin_pitches = zero[array[float, 8]], coin_cues = 0, tick = 0, ramp_steps = 0, platform_steps = 0, state = GameState(score = 0, remaining = ROUND_SECONDS, won = false, over = false, paused = false), player = ent.Entity(index = 0u, generation = 0u), draw = dl.DrawList.create(1024), cam = camera.Camera2DEx.create(float<-WINDOW_WIDTH, float<-WINDOW_HEIGHT), pool = particles.Pool.create(256), atlas = atlas_mod.Atlas.create(), textures = zero[array[rl.Texture, 2]], tiles = tilemap.Layer.create(MAP_W, MAP_H), score_tween = tween.Tween.create(0.0, 0.0, 0.35, tween.Easing.ease_out_cubic), shake_done = false, frame = 0, demo = headless, sounds = rl_audio.SoundBank.create(), coin_sound = 0, save = zero[SaveData], tracks = music.create(), fades = 0, pause_menu = menu.create(4), patrol = motion.create(motion.PathKind.closed), follower = motion.Follower(path = zero[ptr[motion.Path]], t = 0.0, speed = 0.0, mode = motion.FollowMode.ping_pong, direction = 1.0, done = false), sentinel = ent.Entity(index = 0u, generation = 0u), nav_grid = nav.create(MAP_W, MAP_H), nav_path = nav.create_path(), nav_index = 0, seeker = ent.Entity(index = 0u, generation = 0u), viewport = render_viewport.create(WINDOW_WIDTH, WINDOW_HEIGHT, render_viewport.ScaleMode.integer), ui_draw = dl.DrawList.create(16), panel_texture = make_panel_texture(), panel_items = 0, viewport_resizes = 0, help_lines = 0, help_height = 0.0, outline_calls = 0, markup_width = 0.0)
+        var g = Game(world = world.World.create(512), positions = ct.ComponentTable[Position].create(), previous = ct.ComponentTable[PreviousPosition].create(), velocities = ct.ComponentTable[Velocity].create(), actors = ct.ComponentTable[Actor].create(), bodies = ct.ComponentTable[Body].create(), gems = ct.ComponentTable[Gem].create(), players = ct.ComponentTable[Player].create(), physics_bodies = ct.ComponentTable[PhysicsBody].create(), physics = physics.Physics.create(vec2(x = 0.0, y = GRAVITY_Y)), player_body = motion_ctrl.create(float<-TILE * 2.0 + PLAYER_SIZE, float<-TILE * 2.0 + PLAYER_SIZE, PLAYER_SIZE / 2.0, PLAYER_SIZE / 2.0), controller_config = motion_ctrl.default_config(), solids = vec.Vec[motion_ctrl.Solid].create(), minimap = surface.create(MINIMAP_W, MINIMAP_H), lighting = light2d.Lighting.create(WINDOW_WIDTH, WINDOW_HEIGHT), scene = surface.create(WINDOW_WIDTH, WINDOW_HEIGHT), palette = zero[material.Material], palette_shader = zero[rl.Shader], palette_strength = 0.0, palette_ready = false, settings_scroll = ui.create_scroll(float<-SETTINGS_ROWS * SETTINGS_ROW_H, SETTINGS_VIEW_H), settings_focus = menu.create_focus(SETTINGS_ROWS), player_name = text_field.create(ptr_uint<-settings.NAME_CAPACITY), prefs = settings.defaults(), settings_loaded = false, settings_applied_bus = 0.0, shake_events = 0, fullscreen_on = false, headless = headless, focus_wraps = 0, scroll_max_seen = 0.0, typed_bytes = 0, catalog = locale.create("en"), locales_ready = false, hud_score_text = "", settings_name_label = "", palette_dark = zero[rl.Color], palette_light = zero[rl.Color], torch_energy = 1.0, walls = zero[autotile.Terrain], wall_sheet = zero[rl.Texture], level_spawns = spawn.create(), map_imported = false, art_packed = false, map_cells = 0, wall_variants = bitset.create(), autotiled = 0, rng = random.from_seed(0xC0FFEEu), coin_pitches = zero[array[float, 8]], coin_cues = 0, tick = 0, ramp_steps = 0, platform_steps = 0, state = GameState(score = 0, remaining = ROUND_SECONDS, won = false, over = false, paused = false), player = ent.Entity(index = 0u, generation = 0u), draw = dl.DrawList.create(1024), cam = camera.Camera2DEx.create(float<-WINDOW_WIDTH, float<-WINDOW_HEIGHT), pool = particles.Pool.create(256), atlas = atlas_mod.Atlas.create(), textures = zero[array[rl.Texture, 2]], tiles = tilemap.Layer.create(MAP_W, MAP_H), score_tween = tween.Tween.create(0.0, 0.0, 0.35, tween.Easing.ease_out_cubic), shake_done = false, frame = 0, demo = headless, sounds = rl_audio.SoundBank.create(), coin_sound = 0, save = zero[SaveData], tracks = music.create(), fades = 0, pause_menu = menu.create(4), patrol = motion.create(motion.PathKind.closed), follower = motion.Follower(path = zero[ptr[motion.Path]], t = 0.0, speed = 0.0, mode = motion.FollowMode.ping_pong, direction = 1.0, done = false), sentinel = ent.Entity(index = 0u, generation = 0u), nav_grid = nav.create(MAP_W, MAP_H), nav_path = nav.create_path(), nav_index = 0, seeker = ent.Entity(index = 0u, generation = 0u), guard = ent.Entity(index = 0u, generation = 0u), guard_machine = fsm.StateMachine[GuardState, GuardEvent, GuardContext].create(GuardState.patrol, guard_states_equal, guard_events_equal), guard_board = bb.Blackboard[float].create(), guard_chases = 0, guard_transitions = 0, guard_patrol_side = 0, viewport = render_viewport.create(WINDOW_WIDTH, WINDOW_HEIGHT, render_viewport.ScaleMode.integer), ui_draw = dl.DrawList.create(16), panel_texture = make_panel_texture(), panel_items = 0, viewport_resizes = 0, help_lines = 0, help_height = 0.0, outline_calls = 0, markup_width = 0.0)
         g.viewport.set_background(rl.Color(r = VIEWPORT_BAR_R, g = VIEWPORT_BAR_G, b = VIEWPORT_BAR_B, a = 255))
+        guard_machine_setup(ref_of(g))
         g.cam.set_bounds(float<-MAP_W * float<-TILE, float<-MAP_H * float<-TILE)
         g.cam.deadzone = rl.Rectangle(x = 0.0, y = 0.0, width = 220.0, height = 160.0)
         g.cam.smoothing = 0.35
@@ -461,6 +621,8 @@ extending Game:
         this.tiles.release()
         this.nav_path.release()
         this.nav_grid.release()
+        this.guard_machine.release()
+        this.guard_board.release()
         this.patrol.release()
         this.world.release()
         this.draw.release()
@@ -734,7 +896,43 @@ extending Game:
         # the floor left of the wall block to the right of it.  The start is the
         # route's first cell.
         this.seeker = this.spawn_actor((float<-NAV_START_X + 0.5) * TILE, (float<-NAV_START_Y + 0.5) * TILE, 8.0, LAYER_GEM, "gem_")
+        # The AI guard: a flying sentry above the floor.  It is the caller for
+        # fsm, blackboard and steering; the board is seeded in `reset_guard`.
+        this.guard = this.spawn_actor(GUARD_HOME_X, GUARD_HOME_Y, 9.0, LAYER_GEM, "gem_")
+        this.reset_guard()
         this.build_physics()
+
+    public editable function reset_guard() -> void:
+        ## Put the guard back on its home beat and clear the AI state.  The board
+        ## is seeded with every key before play, so the per-tick writes only
+        ## overwrite entries and never change the shared vector's length.
+        let gp = this.positions.get(this.guard.index) else:
+            return
+        unsafe:
+            read(gp).x = GUARD_HOME_X
+            read(gp).y = GUARD_HOME_Y
+        this.guard_board.clear()
+        this.guard_board.set("home_x", GUARD_HOME_X)
+        this.guard_board.set("home_y", GUARD_HOME_Y)
+        this.guard_board.set("patrol_x", GUARD_HOME_X + GUARD_PATROL_RADIUS)
+        this.guard_board.set("patrol_y", GUARD_HOME_Y)
+        this.guard_board.set("target_x", GUARD_HOME_X + GUARD_PATROL_RADIUS)
+        this.guard_board.set("target_y", GUARD_HOME_Y)
+        this.guard_board.set("guard_x", GUARD_HOME_X)
+        this.guard_board.set("guard_y", GUARD_HOME_Y)
+        this.guard_board.set("player_x", GUARD_HOME_X)
+        this.guard_board.set("player_y", GUARD_HOME_Y)
+        this.guard_board.set("distance", 0.0)
+        this.guard_board.set("sees", 0.0)
+        this.guard_board.set("lost", 0.0)
+        this.guard_board.set("at_home", 1.0)
+        this.guard_board.set("alert", 0.0)
+        this.guard_chases = 0
+        this.guard_transitions = 0
+        this.guard_patrol_side = 0
+        if not this.guard_machine.is_in_state(GuardState.patrol):
+            var ctx = GuardContext(board = ptr_of(this.guard_board), chases = 0, transitions = 0)
+            let _ = this.guard_machine.set_state(ref_of(ctx), GuardState.patrol)
 
     public editable function reset_round() -> void:
         ## Revive every gem for a new round.  The rows already exist, so this is a
@@ -744,6 +942,7 @@ extending Game:
             let row = q.next() else:
                 break
             unsafe: read(row.a).collected = false
+        this.reset_guard()
 
 # ── textures and atlas ──
 ## Where gem `index` sits on the course: the ground run, the ramp and ledge, then
@@ -1055,6 +1254,11 @@ function showcase_digest(g: ref[Game]) -> uint:
     h = replay.digest_int(h, g.nav_path.len())
     h = replay.digest_bool(h, g.nav_path.found)
     h = digest_position(h, g.positions, g.seeker.index)
+    h = replay.digest_int(h, int<-g.guard_machine.state())
+    h = replay.digest_int(h, g.guard_chases)
+    h = replay.digest_int(h, g.guard_transitions)
+    h = replay.digest_int(h, g.guard_patrol_side)
+    h = digest_position(h, g.positions, g.guard.index)
     var gems = ecs.Query1[Gem].create(g.gems)
     while true:
         let row = gems.next() else:
@@ -1343,6 +1547,69 @@ function step_seeker(g: ref[Game], step: float) -> void:
     if adx < 0.01 and ady < 0.01:
         g.nav_index += 1
 
+## Advance the AI guard.  Perception writes the blackboard, the FSM decides the
+## mode, the state hooks write the steering target, and `vec2.arrive` supplies
+## the movement.  No module reads the other's internals: the board is the seam.
+function step_guard(g: ref[Game], step: float) -> void:
+    let gp = g.positions.get(g.guard.index) else:
+        return
+    var gx = 0.0
+    var gy = 0.0
+    unsafe:
+        gx = read(gp).x
+        gy = read(gp).y
+    let board = ptr_of(g.guard_board)
+    guard_board_set(board, "guard_x", gx)
+    guard_board_set(board, "guard_y", gy)
+    guard_board_set(board, "player_x", g.player_body.x)
+    guard_board_set(board, "player_y", g.player_body.y)
+    let player_dx = g.player_body.x - gx
+    let player_dy = g.player_body.y - gy
+    let distance = vec2(x = player_dx, y = player_dy).length()
+    let home_dx = GUARD_HOME_X - gx
+    let home_dy = GUARD_HOME_Y - gy
+    let home_distance = vec2(x = home_dx, y = home_dy).length()
+    guard_board_set(board, "distance", distance)
+    guard_board_set(board, "sees", if distance <= GUARD_SEE_RADIUS: 1.0 else: 0.0)
+    guard_board_set(board, "lost", if distance > GUARD_LOST_RADIUS: 1.0 else: 0.0)
+    guard_board_set(board, "at_home", if home_distance <= GUARD_ARRIVE_RADIUS: 1.0 else: 0.0)
+
+    var ctx = GuardContext(board = board, chases = g.guard_chases, transitions = g.guard_transitions)
+    let state = g.guard_machine.state()
+    var next_event: Option[GuardEvent] = Option[GuardEvent].none
+    if state == GuardState.patrol and distance <= GUARD_SEE_RADIUS:
+        next_event = Option[GuardEvent].some(value = GuardEvent.player_near)
+    else if state == GuardState.chase and distance > GUARD_LOST_RADIUS:
+        next_event = Option[GuardEvent].some(value = GuardEvent.player_lost)
+    else if state == GuardState.returning and home_distance <= GUARD_ARRIVE_RADIUS:
+        next_event = Option[GuardEvent].some(value = GuardEvent.home)
+    match next_event:
+        Option.some as found:
+            let _ = g.guard_machine.dispatch(ref_of(ctx), found.value)
+        Option.none:
+            pass
+    g.guard_machine.tick(ref_of(ctx))
+    g.guard_chases = ctx.chases
+    g.guard_transitions = ctx.transitions
+
+    # The patrol beat turns around at each waypoint; the side is part of the
+    # replay digest, because it changes the next target.
+    if g.guard_machine.is_in_state(GuardState.patrol):
+        let patrol_x = guard_board_get(board, "patrol_x")
+        let patrol_y = guard_board_get(board, "patrol_y")
+        let to_patrol = vec2(x = patrol_x - gx, y = patrol_y - gy)
+        if to_patrol.length() <= GUARD_ARRIVE_RADIUS:
+            g.guard_patrol_side = 1 - g.guard_patrol_side
+            let side = if g.guard_patrol_side == 0: 1.0 else: -1.0
+            guard_board_set(board, "patrol_x", GUARD_HOME_X + side * GUARD_PATROL_RADIUS)
+
+    let target_x = guard_board_get(board, "target_x")
+    let target_y = guard_board_get(board, "target_y")
+    let force = vec2.arrive(vec2(x = gx, y = gy), zero[vec2], vec2(x = target_x, y = target_y), GUARD_SPEED, GUARD_SLOWING)
+    unsafe:
+        read(gp).x = gx + force.x * step
+        read(gp).y = gy + force.y * step
+
 # ── simulation ──
 function step_play(g: ref[Game], input: ref[inp.InputSnapshot], map: ref[inp.InputMap], dt: double) -> void:
     let step = float<-dt
@@ -1464,6 +1731,7 @@ function step_play(g: ref[Game], input: ref[inp.InputSnapshot], map: ref[inp.Inp
             read(sp).x = sentinel_pos.x
             read(sp).y = sentinel_pos.y
     step_seeker(g, step)
+    step_guard(g, step)
     # The camera follows the player.  It was configured with a deadzone, smoothing
     # and bounds and then never driven, so the player walked off-screen and the
     # gate's "camera moved" check passed only because `snap_to` had set a non-zero
@@ -1592,6 +1860,20 @@ function draw_play(g: ref[Game], clock: ref[app.FrameClock]) -> void:
         unsafe:
             let s = read(sp)
             g.draw.push(g.draw.key(LAYER_GEM, s.y), s.x, s.y, 8.0, rl.Color(r = 90, g = 200, b = 140, a = 255))
+    # The AI guard: its colour is the FSM state, so the mode is visible as well
+    # as digestible.  Patrol amber, chase red, return gold.
+    if g.positions.get(g.guard.index) != null:
+        let sp = g.positions.get(g.guard.index) else:
+            return
+        unsafe:
+            let s = read(sp)
+            let state = g.guard_machine.state()
+            var color = rl.Color(r = 235, g = 165, b = 70, a = 255)
+            if state == GuardState.chase:
+                color = rl.Color(r = 235, g = 75, b = 75, a = 255)
+            else if state == GuardState.returning:
+                color = rl.Color(r = 230, g = 205, b = 90, a = 255)
+            g.draw.push(g.draw.key(LAYER_GEM, s.y), s.x, s.y, 9.0, color)
     # Particles ride the same list, so they interleave by depth.
     g.pool.append_to(g.draw)
     # The HUD rides the top layer, so the layer half of the key is exercised.
@@ -2902,6 +3184,12 @@ function main() -> int:
                         return 42
                     if g.outline_calls == 0 or g.markup_width <= 0.0:
                         return 43
+                    # The AI guard: the fsm/blackboard/steering caller.  A
+                    # transition to chase proves the state graph, the shared
+                    # board and the perception pass all ran; a guard that never
+                    # leaves patrol fails here.
+                    if g.guard_chases == 0:
+                        return 44
                 # The 3600-frame tier proves the save layer end to end: write,
                 # read back, write again, and compare the bytes.  A version or
                 # checksum mismatch is a typed error, so a fail here is never a

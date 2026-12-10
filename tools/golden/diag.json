@@ -22,7 +22,7 @@
         ]
       },
       "examples/audio_bank_smoke.mt": {
-        "digest": "f6d855115e40347ae312ef7ebb2e1ffecbe09060021c9646bfede255ff0847de",
+        "digest": "d028e8a429349127f60a6ec10910321daa3a3454bbbc3922e83b305913bb0750",
         "rc": 0,
         "diags": []
       },
@@ -4188,19 +4188,25 @@
         ]
       },
       "std/app.mt": {
-        "digest": "a7155731d188a0c5dae22e32b44b2d2a1a5b726279021ac4829efe5048ba28b6",
+        "digest": "44588a73ec1f95d04cccc9585be39d5f8cb7d0ff53456ef99703da2fd1cb60e8",
         "rc": 0,
         "diags": [
           [
             "line-too-long",
-            "line exceeds max length of 120 columns (142); wrap the expression",
-            145,
+            "line exceeds max length of 120 columns (170); wrap the expression",
+            155,
             121
           ],
           [
             "line-too-long",
-            "line exceeds max length of 120 columns (197); wrap the expression",
-            167,
+            "line exceeds max length of 120 columns (225); wrap the expression",
+            255,
+            121
+          ],
+          [
+            "line-too-long",
+            "line exceeds max length of 120 columns (308); wrap the expression",
+            233,
             121
           ]
         ]
@@ -4315,11 +4321,6 @@
       },
       "std/base64.mt": {
         "digest": "fd88cc3f166905e4ed2c0d2c051f4f567485b9d5c35718643ac2013b6a445913",
-        "rc": 0,
-        "diags": []
-      },
-      "std/behavior_tree.mt": {
-        "digest": "3e17305865959549434c4df054b1ff8297c29a57a828b846025302ce0161f0ee",
         "rc": 0,
         "diags": []
       },
@@ -5051,6 +5052,108 @@
         "rc": 0,
         "diags": []
       },
+      "std/collide.mt": {
+        "digest": "9346275af03b20a1b7cae0ff6ee3103ecd7248e3e865edd45c75a466f4888685",
+        "rc": 0,
+        "diags": [
+          [
+            "line-too-long",
+            "line exceeds max length of 120 columns (134); wrap the expression",
+            204,
+            121
+          ],
+          [
+            "line-too-long",
+            "line exceeds max length of 120 columns (137); wrap the expression",
+            514,
+            121
+          ],
+          [
+            "line-too-long",
+            "line exceeds max length of 120 columns (138)",
+            95,
+            121
+          ],
+          [
+            "line-too-long",
+            "line exceeds max length of 120 columns (140); wrap the expression",
+            503,
+            121
+          ],
+          [
+            "prefer-let",
+            "variable 'x' is never reassigned, prefer 'let'",
+            165,
+            9
+          ],
+          [
+            "prefer-struct-with",
+            "copies 2 field(s) from `box`; use `box.with(half_w, half_h = …)`",
+            386,
+            17
+          ],
+          [
+            "prefer-struct-with",
+            "copies 2 field(s) from `box`; use `box.with(half_w, half_h = …)`",
+            392,
+            17
+          ],
+          [
+            "redundant-cast",
+            "cast to same type is redundant: float<-",
+            158,
+            16
+          ],
+          [
+            "redundant-unsafe",
+            "unsafe block contains no unsafe operations and can be removed",
+            224,
+            25
+          ],
+          [
+            "redundant-unsafe",
+            "unsafe block contains no unsafe operations and can be removed",
+            249,
+            25
+          ],
+          [
+            "redundant-unsafe",
+            "unsafe block contains no unsafe operations and can be removed",
+            293,
+            21
+          ],
+          [
+            "redundant-unsafe",
+            "unsafe block contains no unsafe operations and can be removed",
+            367,
+            21
+          ],
+          [
+            "redundant-unsafe",
+            "unsafe block contains no unsafe operations and can be removed",
+            514,
+            31
+          ],
+          [
+            "redundant-unsafe",
+            "unsafe block contains no unsafe operations and can be removed",
+            514,
+            58
+          ],
+          [
+            "redundant-unsafe",
+            "unsafe block contains no unsafe operations and can be removed",
+            514,
+            89
+          ],
+          [
+            "redundant-unsafe",
+            "unsafe block contains no unsafe operations and can be removed",
+            514,
+            118
+          ]
+        ]
+      },
       "std/color.mt": {
         "digest": "c3c13a87144c211b1c0b9c46788f4593b97c405e2c66e2d38fef47165fe88960",
         "rc": 0,
@@ -5216,13 +5319,8 @@
         "rc": 0,
         "diags": []
       },
-      "std/goap.mt": {
-        "digest": "2b940a4b98fbf41d8ccb63a3b6c4956b25a4ceb9f50116794401b2e6e2504aa0",
-        "rc": 0,
-        "diags": []
-      },
       "std/graph.mt": {
-        "digest": "96c0630c236f242eb66b5ee4a5bef8352ce100845737cce0e467ab20b88fb73f",
+        "digest": "dc956ad0f2c1a5287c0e3938fd32e58ae240a6629b2cbd3552b433fa8caa7767",
         "rc": 0,
         "diags": []
       },
@@ -5238,11 +5336,6 @@
       },
       "std/hot_reload.mt": {
         "digest": "bc875f007d9aa037da9a9ba004b8dabe891e67bb68f04456a272bddf9df8f5ab",
-        "rc": 0,
-        "diags": []
-      },
-      "std/htn.mt": {
-        "digest": "8bdd2bcc1b236b9e28de7d4bcae2b254f8a493d51d0bdef30654eb70e9316845",
         "rc": 0,
         "diags": []
       },
@@ -5301,19 +5394,25 @@
         ]
       },
       "std/input.mt": {
-        "digest": "7cb5d4e32b325db99ca094aeed0085002d283f73390563880804f95882d44d0f",
+        "digest": "48c9c71d2e6c6a11835e002032dcc188592bc03995b3fa75b7e5340c095b9da6",
         "rc": 0,
         "diags": [
           [
             "line-too-long",
             "line exceeds max length of 120 columns (123); wrap the expression",
-            221,
+            332,
             121
+          ],
+          [
+            "unused-import",
+            "unused import 'serialize'",
+            15,
+            25
           ]
         ]
       },
       "std/intern.mt": {
-        "digest": "b66215c3521413d9548b51e22f3361324e59c9b3c940a7bc5922327b28b39872",
+        "digest": "255650f6e5b645cc64714e606defde59dcd53ce6233622d2d42c8b9a708e8bbe",
         "rc": 0,
         "diags": []
       },
@@ -5459,6 +5558,71 @@
         "digest": "865014ba8e2a198fed30cea97ff1548a2f5dce03f35510bde93adfc59070e1d4",
         "rc": 0,
         "diags": []
+      },
+      "std/motion/controller.mt": {
+        "digest": "b6bb3e2657c07cb0de765738ebc63c18ed5fee498f662b5a3033e48a13cf9ef4",
+        "rc": 0,
+        "diags": []
+      },
+      "std/motion/nav.mt": {
+        "digest": "06ebb1cf356d53e0223c30210a8c2c421a6a5bbdb1d7962c92dc6290e64bbe12",
+        "rc": 0,
+        "diags": [
+          [
+            "prefer-let",
+            "variable 'heuristic' is never reassigned, prefer 'let'",
+            132,
+            13
+          ],
+          [
+            "redundant-cast",
+            "implicit widening makes this cast redundant: float<-",
+            137,
+            20
+          ]
+        ]
+      },
+      "std/motion/path.mt": {
+        "digest": "d3343fed8d995ab9fd09592bd5163ee45702ec8b57b0a6f9ea7503c00d9bd55e",
+        "rc": 0,
+        "diags": [
+          [
+            "line-too-long",
+            "line exceeds max length of 120 columns (158)",
+            175,
+            121
+          ],
+          [
+            "line-too-long",
+            "line exceeds max length of 120 columns (158)",
+            176,
+            121
+          ],
+          [
+            "prefer-inline-if",
+            "if/else with single-statement branches can be written inline",
+            299,
+            17
+          ],
+          [
+            "prefer-inline-if",
+            "if/else with single-statement branches can be written inline",
+            307,
+            17
+          ],
+          [
+            "prefer-let",
+            "variable 'scaled' is never reassigned, prefer 'let'",
+            160,
+            13
+          ],
+          [
+            "redundant-cast",
+            "implicit float widening makes this cast redundant: float<-",
+            162,
+            30
+          ]
+        ]
       },
       "std/multiset.mt": {
         "digest": "4b1f3bb0f9f0b9fd0231e5c13b42bdd94451fc32f6ca09f1f9da48bbc56dc7ee",
@@ -5712,6 +5876,11 @@
         "rc": 0,
         "diags": []
       },
+      "std/physics2d.mt": {
+        "digest": "b93ca97c457d26e89bc8e92c9b4b805f6f7c8e1190888ebbab5b002552a87749",
+        "rc": 0,
+        "diags": []
+      },
       "std/pool.mt": {
         "digest": "7915929c740a0608f79c483f52846fef34e0e6709c0a5a2389cec37ecfe4e16e",
         "rc": 0,
@@ -5797,13 +5966,13 @@
         "diags": []
       },
       "std/raylib/audio.mt": {
-        "digest": "50c20d8e45fbac0d1da4f66861e8de5af5457e5fc66b15d46c748cb0f7ba6338",
+        "digest": "b201428cf7905286d3894833ae60aae73063546d19fe0d2d6514722bae2f61a1",
         "rc": 0,
         "diags": [
           [
             "line-too-long",
-            "line exceeds max length of 120 columns (129); wrap the expression",
-            26,
+            "line exceeds max length of 120 columns (169); wrap the expression",
+            88,
             121
           ]
         ]
@@ -5831,7 +6000,7 @@
         "diags": []
       },
       "std/raylib/music.mt": {
-        "digest": "1faf6d68b84d30bbfcfaf14d025794385f04aa688012fa5c1222055da3f7701e",
+        "digest": "7e2829144977798bf63a013f12e0861c24fd2da2500c70d3c554e10674e0325c",
         "rc": 0,
         "diags": []
       },
@@ -5856,22 +6025,27 @@
         "diags": []
       },
       "std/render/atlas.mt": {
-        "digest": "c7db4af51560545b6c8569e3e52dfd92c5c589ecc799dabc111c6d0e8377db87",
+        "digest": "c51b7731ef106e6be390208267d73ddfcbddf2ce1aee1dcc207d33b0f203a681",
         "rc": 0,
         "diags": [
           [
             "line-too-long",
             "line exceeds max length of 120 columns (131); wrap the expression",
-            106,
+            111,
             121
           ],
           [
             "line-too-long",
-            "line exceeds max length of 120 columns (171); wrap the expression",
-            39,
+            "line exceeds max length of 120 columns (181); wrap the expression",
+            44,
             121
           ]
         ]
+      },
+      "std/render/autotile.mt": {
+        "digest": "82b540c3a3c4538994a0a0e908c7618e479071039ebaa61cd7d051d70786d45a",
+        "rc": 0,
+        "diags": []
       },
       "std/render/camera.mt": {
         "digest": "877529543a29bf304639c4ccb5ed85a723c83a9db3b9dd0b78ca98b977628253",
@@ -5904,38 +6078,428 @@
         ]
       },
       "std/render/draw_list.mt": {
-        "digest": "d0c1928b98076e20cae851eba9acbcb81bc917c94c42d558800dd6fae927dffb",
+        "digest": "76279f2436875ea4273f6848cb34bc5a1e011bd7039ceda5f3603179a577e8b4",
         "rc": 0,
         "diags": [
           [
             "line-too-long",
+            "line exceeds max length of 120 columns (129); wrap the expression",
+            126,
+            121
+          ],
+          [
+            "line-too-long",
+            "line exceeds max length of 120 columns (133); wrap the expression",
+            235,
+            121
+          ],
+          [
+            "line-too-long",
             "line exceeds max length of 120 columns (135); wrap the expression",
-            117,
+            141,
+            121
+          ],
+          [
+            "line-too-long",
+            "line exceeds max length of 120 columns (154); wrap the expression",
+            131,
+            121
+          ],
+          [
+            "line-too-long",
+            "line exceeds max length of 120 columns (180); wrap the expression",
+            159,
+            121
+          ],
+          [
+            "line-too-long",
+            "line exceeds max length of 120 columns (181); wrap the expression",
+            173,
             121
           ],
           [
             "line-too-long",
             "line exceeds max length of 120 columns (184); wrap the expression",
-            121,
+            145,
             121
           ],
           [
             "line-too-long",
-            "line exceeds max length of 120 columns (187); wrap the expression",
-            128,
+            "line exceeds max length of 120 columns (193); wrap the expression",
+            165,
             121
           ],
           [
             "line-too-long",
-            "line exceeds max length of 120 columns (233); wrap the expression",
+            "line exceeds max length of 120 columns (200); wrap the expression",
+            163,
+            121
+          ],
+          [
+            "line-too-long",
+            "line exceeds max length of 120 columns (204); wrap the expression",
+            157,
+            121
+          ],
+          [
+            "line-too-long",
+            "line exceeds max length of 120 columns (250); wrap the expression",
+            143,
+            121
+          ],
+          [
+            "line-too-long",
+            "line exceeds max length of 120 columns (259); wrap the expression",
+            124,
+            121
+          ],
+          [
+            "line-too-long",
+            "line exceeds max length of 120 columns (263); wrap the expression",
+            129,
+            121
+          ],
+          [
+            "line-too-long",
+            "line exceeds max length of 120 columns (274); wrap the expression",
+            139,
+            121
+          ]
+        ]
+      },
+      "std/render/light2d.mt": {
+        "digest": "e970a2bf6ad639625fd8c18c458eeba724820f6233150f77a2f97c7f8ebc7476",
+        "rc": 0,
+        "diags": [
+          [
+            "line-too-long",
+            "line exceeds max length of 120 columns (150); wrap the expression",
+            72,
+            121
+          ],
+          [
+            "prefer-let",
+            "variable 'value' is never reassigned, prefer 'let'",
+            136,
+            9
+          ],
+          [
+            "prefer-struct-with",
+            "copies 3 field(s) from `light.color`; use `light.color.with(a = …)`",
+            101,
+            23
+          ],
+          [
+            "redundant-cast",
+            "implicit float widening makes this cast redundant: float<-",
+            136,
+            17
+          ]
+        ]
+      },
+      "std/render/material.mt": {
+        "digest": "0e4d20fae8d8d40962c08af7892de87d6cccfffd19abd35e8fa9c974c8a10c2b",
+        "rc": 0,
+        "diags": [
+          [
+            "line-too-long",
+            "line exceeds max length of 120 columns (130); wrap the expression",
             119,
             121
           ],
           [
+            "redundant-cast",
+            "implicit float widening makes this cast redundant: float<-",
+            119,
+            36
+          ],
+          [
+            "redundant-cast",
+            "implicit float widening makes this cast redundant: float<-",
+            119,
+            60
+          ],
+          [
+            "redundant-cast",
+            "implicit float widening makes this cast redundant: float<-",
+            119,
+            84
+          ],
+          [
+            "redundant-cast",
+            "implicit float widening makes this cast redundant: float<-",
+            119,
+            108
+          ]
+        ]
+      },
+      "std/render/menu.mt": {
+        "digest": "7d2a846f693f5e5929d750164899e9a6503419fb6822e067aaa7ea8ace52baae",
+        "rc": 0,
+        "diags": [
+          [
             "line-too-long",
-            "line exceeds max length of 120 columns (242); wrap the expression",
-            115,
+            "line exceeds max length of 120 columns (122); wrap the expression",
+            270,
             121
+          ],
+          [
+            "line-too-long",
+            "line exceeds max length of 120 columns (123)",
+            202,
+            121
+          ],
+          [
+            "line-too-long",
+            "line exceeds max length of 120 columns (130); wrap the expression",
+            143,
+            121
+          ],
+          [
+            "line-too-long",
+            "line exceeds max length of 120 columns (138); wrap the expression",
+            93,
+            121
+          ],
+          [
+            "line-too-long",
+            "line exceeds max length of 120 columns (148); wrap the expression",
+            144,
+            121
+          ],
+          [
+            "line-too-long",
+            "line exceeds max length of 120 columns (169); wrap the expression",
+            217,
+            121
+          ],
+          [
+            "line-too-long",
+            "line exceeds max length of 120 columns (173); wrap the expression",
+            252,
+            121
+          ],
+          [
+            "line-too-long",
+            "line exceeds max length of 120 columns (202); wrap the expression",
+            236,
+            121
+          ],
+          [
+            "prefer-struct-with",
+            "copies 2 field(s) from `box`; use `box.with(y, height = …)`",
+            138,
+            26
+          ],
+          [
+            "prefer-struct-with",
+            "copies 3 field(s) from `box`; use `box.with(width = …)`",
+            249,
+            25
+          ],
+          [
+            "redundant-cast",
+            "implicit float widening makes this cast redundant: float<-",
+            135,
+            21
+          ],
+          [
+            "redundant-cast",
+            "implicit float widening makes this cast redundant: float<-",
+            138,
+            59
+          ],
+          [
+            "redundant-cast",
+            "implicit float widening makes this cast redundant: float<-",
+            144,
+            72
+          ],
+          [
+            "redundant-cast",
+            "implicit float widening makes this cast redundant: float<-",
+            153,
+            21
+          ],
+          [
+            "redundant-cast",
+            "implicit float widening makes this cast redundant: float<-",
+            156,
+            57
+          ],
+          [
+            "redundant-cast",
+            "implicit float widening makes this cast redundant: float<-",
+            217,
+            59
+          ],
+          [
+            "redundant-cast",
+            "implicit float widening makes this cast redundant: float<-",
+            236,
+            86
+          ],
+          [
+            "redundant-cast",
+            "implicit float widening makes this cast redundant: float<-",
+            252,
+            63
+          ],
+          [
+            "redundant-cast",
+            "implicit float widening makes this cast redundant: float<-",
+            258,
+            21
+          ]
+        ]
+      },
+      "std/render/nine_slice.mt": {
+        "digest": "7f1e9709f3fb6969fbddf264bc1cef472baddb449e1c1e680742a2887dd705d0",
+        "rc": 0,
+        "diags": [
+          [
+            "line-too-long",
+            "line exceeds max length of 120 columns (123); wrap the expression",
+            86,
+            121
+          ],
+          [
+            "line-too-long",
+            "line exceeds max length of 120 columns (126); wrap the expression",
+            93,
+            121
+          ],
+          [
+            "line-too-long",
+            "line exceeds max length of 120 columns (130); wrap the expression",
+            43,
+            121
+          ],
+          [
+            "line-too-long",
+            "line exceeds max length of 120 columns (149); wrap the expression",
+            105,
+            121
+          ],
+          [
+            "line-too-long",
+            "line exceeds max length of 120 columns (163); wrap the expression",
+            59,
+            121
+          ],
+          [
+            "prefer-let",
+            "variable 'dst_hs' is never reassigned, prefer 'let'",
+            73,
+            13
+          ],
+          [
+            "prefer-let",
+            "variable 'dst_ws' is never reassigned, prefer 'let'",
+            69,
+            13
+          ],
+          [
+            "prefer-let",
+            "variable 'dst_xs' is never reassigned, prefer 'let'",
+            68,
+            13
+          ],
+          [
+            "prefer-let",
+            "variable 'dst_ys' is never reassigned, prefer 'let'",
+            72,
+            13
+          ],
+          [
+            "prefer-let",
+            "variable 'src_hs' is never reassigned, prefer 'let'",
+            71,
+            13
+          ],
+          [
+            "prefer-let",
+            "variable 'src_ws' is never reassigned, prefer 'let'",
+            67,
+            13
+          ],
+          [
+            "prefer-let",
+            "variable 'src_xs' is never reassigned, prefer 'let'",
+            66,
+            13
+          ],
+          [
+            "prefer-let",
+            "variable 'src_ys' is never reassigned, prefer 'let'",
+            70,
+            13
+          ],
+          [
+            "prefer-struct-with",
+            "copies 2 field(s) from `src`; use `src.with(width, height = …)`",
+            121,
+            28
+          ],
+          [
+            "redundant-cast",
+            "implicit float widening makes this cast redundant: float<-",
+            143,
+            8
+          ],
+          [
+            "redundant-cast",
+            "implicit float widening makes this cast redundant: float<-",
+            145,
+            8
+          ],
+          [
+            "redundant-unsafe",
+            "unsafe block contains no unsafe operations and can be removed",
+            79,
+            26
+          ],
+          [
+            "redundant-unsafe",
+            "unsafe block contains no unsafe operations and can be removed",
+            80,
+            26
+          ],
+          [
+            "redundant-unsafe",
+            "unsafe block contains no unsafe operations and can be removed",
+            81,
+            26
+          ],
+          [
+            "redundant-unsafe",
+            "unsafe block contains no unsafe operations and can be removed",
+            82,
+            26
+          ],
+          [
+            "redundant-unsafe",
+            "unsafe block contains no unsafe operations and can be removed",
+            86,
+            54
+          ],
+          [
+            "redundant-unsafe",
+            "unsafe block contains no unsafe operations and can be removed",
+            86,
+            79
+          ],
+          [
+            "redundant-unsafe",
+            "unsafe block contains no unsafe operations and can be removed",
+            87,
+            36
+          ],
+          [
+            "redundant-unsafe",
+            "unsafe block contains no unsafe operations and can be removed",
+            88,
+            36
           ]
         ]
       },
@@ -5986,10 +6550,21 @@
         "rc": 0,
         "diags": []
       },
+      "std/render/surface.mt": {
+        "digest": "982f2e7603a1fb47e9a11aeaf604b9b66b179f203f5c67a8e6708c5a596bd57e",
+        "rc": 0,
+        "diags": []
+      },
       "std/render/text.mt": {
-        "digest": "67729f577ff1854d1b918cc634f577dd3ee0e2ae1792c62ffa1511f6553954da",
+        "digest": "5def05571ddd7a1d1b7f6d159546be0b0fefbc22feaba8ad6a826e9e33369480",
         "rc": 0,
         "diags": [
+          [
+            "line-too-long",
+            "line exceeds max length of 120 columns (122); wrap the expression",
+            212,
+            121
+          ],
           [
             "line-too-long",
             "line exceeds max length of 120 columns (133); wrap the expression",
@@ -5999,7 +6574,7 @@
           [
             "line-too-long",
             "line exceeds max length of 120 columns (139); wrap the expression",
-            183,
+            148,
             121
           ],
           [
@@ -6009,10 +6584,10 @@
             121
           ],
           [
-            "prefer-let",
-            "variable 'negative' is never reassigned, prefer 'let'",
-            143,
-            9
+            "line-too-long",
+            "line exceeds max length of 120 columns (166); wrap the expression",
+            281,
+            121
           ],
           [
             "redundant-cast",
@@ -6025,29 +6600,83 @@
             "implicit float widening makes this cast redundant: float<-",
             99,
             57
+          ],
+          [
+            "redundant-cast",
+            "implicit widening makes this cast redundant: float<-",
+            198,
+            12
+          ]
+        ]
+      },
+      "std/render/text_field.mt": {
+        "digest": "a15d8e4a64e6a49145ace9e81574b247656ebbbe5833c6bf87f40b1dea3b165d",
+        "rc": 0,
+        "diags": [
+          [
+            "line-too-long",
+            "line exceeds max length of 120 columns (124); wrap the expression",
+            101,
+            121
+          ],
+          [
+            "line-too-long",
+            "line exceeds max length of 120 columns (131); wrap the expression",
+            100,
+            121
+          ],
+          [
+            "line-too-long",
+            "line exceeds max length of 120 columns (131); wrap the expression",
+            114,
+            121
+          ],
+          [
+            "line-too-long",
+            "line exceeds max length of 120 columns (141); wrap the expression",
+            108,
+            121
+          ],
+          [
+            "line-too-long",
+            "line exceeds max length of 120 columns (145); wrap the expression",
+            104,
+            121
+          ],
+          [
+            "redundant-cast",
+            "implicit float widening makes this cast redundant: float<-",
+            103,
+            43
           ]
         ]
       },
       "std/render/tilemap.mt": {
-        "digest": "0db7c18991e35e8d3fc00648d837c241dafce705fb31a5bb34948ad880665bf1",
+        "digest": "b1eb4a06c9c7f543b80c6bb1fda9a716dabb5152709e849a7baafe6aa3eaefb9",
         "rc": 0,
         "diags": [
           [
             "line-too-long",
             "line exceeds max length of 120 columns (156); wrap the expression",
-            144,
+            219,
             121
           ],
           [
             "line-too-long",
             "line exceeds max length of 120 columns (165); wrap the expression",
-            116,
+            191,
             121
+          ],
+          [
+            "redundant-cast",
+            "cast to same type is redundant: ptr<-",
+            186,
+            34
           ]
         ]
       },
       "std/render/ui.mt": {
-        "digest": "f7b1d016b7245f5d7589a087cea114560134a2ce7d35d8b6fbacd1019869f5a7",
+        "digest": "709399148e14fb7cf23f121f76d4133ddc74f57a4e3a0dde520f1c770b1efe7b",
         "rc": 0,
         "diags": [
           [
@@ -6061,6 +6690,66 @@
             "line exceeds max length of 120 columns (140); wrap the expression",
             38,
             121
+          ],
+          [
+            "prefer-let",
+            "variable 'last' is never reassigned, prefer 'let'",
+            202,
+            9
+          ]
+        ]
+      },
+      "std/render/viewport.mt": {
+        "digest": "c44262679c0d560773447d37a96ec9a78bc2b7c67e8e03e9541cc29066ed73db",
+        "rc": 0,
+        "diags": [
+          [
+            "line-too-long",
+            "line exceeds max length of 120 columns (139); wrap the expression",
+            134,
+            121
+          ],
+          [
+            "line-too-long",
+            "line exceeds max length of 120 columns (294); wrap the expression",
+            88,
+            121
+          ],
+          [
+            "redundant-cast",
+            "implicit float widening makes this cast redundant: float<-",
+            154,
+            16
+          ],
+          [
+            "redundant-cast",
+            "implicit float widening makes this cast redundant: float<-",
+            156,
+            16
+          ],
+          [
+            "redundant-cast",
+            "implicit widening makes this cast redundant: float<-",
+            155,
+            17
+          ],
+          [
+            "redundant-cast",
+            "implicit widening makes this cast redundant: float<-",
+            157,
+            17
+          ]
+        ]
+      },
+      "std/replay.mt": {
+        "digest": "81e4d2c8a86c7c701f7e7f29c432923340fbe03ee3d7ccd1050a1a2f031e8509",
+        "rc": 0,
+        "diags": [
+          [
+            "redundant-unsafe",
+            "unsafe block contains no unsafe operations and can be removed",
+            70,
+            40
           ]
         ]
       },
@@ -6097,13 +6786,13 @@
         "diags": []
       },
       "std/screen.mt": {
-        "digest": "b0738e380598aa629416d41e934bda9c0cff9571d87f96edcb1737e06cb48d34",
+        "digest": "7be919a41dac995c436c5a6b556b461ffccfb6bbc834e811dcc988d87193759b",
         "rc": 0,
         "diags": [
           [
             "line-too-long",
             "line exceeds max length of 120 columns (162); wrap the expression",
-            116,
+            124,
             121
           ]
         ]
@@ -6227,6 +6916,24 @@
         "digest": "29ebb3ebc33038e88f69fa0592f30c299470154179be55ae4b28476341e54ea3",
         "rc": 0,
         "diags": []
+      },
+      "std/text/locale.mt": {
+        "digest": "a8a773d017aacc8082b142f47d0789a90b712c05f73843f2d6c4c87e99db0ea6",
+        "rc": 0,
+        "diags": [
+          [
+            "prefer-let",
+            "variable 'locale_index' is never reassigned, prefer 'let'",
+            128,
+            13
+          ],
+          [
+            "prefer-let",
+            "variable 'negative' is never reassigned, prefer 'let'",
+            283,
+            9
+          ]
+        ]
       },
       "std/thread.mt": {
         "digest": "45113dcbbd66f985af9131d59d3c81c8a1004ae41b739ab9a6b77e73c928ba64",
@@ -6402,21 +7109,48 @@
         "diags": []
       },
       "std/world.mt": {
-        "digest": "8171bb3b0ae0250a4ad05987dbbfc6c9e5176fc2319c6f3f59833b3ba0236a2f",
+        "digest": "a8faf52bfe841303a7bf27762727800b1db8b1f551d3be69ca16117d771a4bcb",
         "rc": 0,
         "diags": []
       },
       "std/world/level.mt": {
-        "digest": "78859899e48177e5923ae575d6f307fad175640929b1023ee72faa695e612135",
+        "digest": "06d75bcc7b51d4876789394a044dd952fa2feeae1c97ad6ca3c42dfd7bcefb03",
         "rc": 0,
         "diags": [
           [
             "line-too-long",
             "line exceeds max length of 120 columns (149); wrap the expression",
-            104,
+            105,
             121
+          ],
+          [
+            "line-too-long",
+            "line exceeds max length of 120 columns (150); wrap the expression",
+            410,
+            121
+          ],
+          [
+            "redundant-cast",
+            "implicit widening makes this cast redundant: ptr_uint<-",
+            355,
+            33
           ]
         ]
+      },
+      "std/world/map_import.mt": {
+        "digest": "fd1210131e603e04f6c075012503a42220dfaf708108b7340111027c12d58477",
+        "rc": 0,
+        "diags": []
+      },
+      "std/world/settings.mt": {
+        "digest": "fbaec36d3e495737d8d9e160f31993cad583b81668ac353fa6e42d70bcc96c81",
+        "rc": 0,
+        "diags": []
+      },
+      "std/world/spawn.mt": {
+        "digest": "0c21fe243e73d3a3be636a6ce13b6830c3a0342e42c9fec9f43ea931360d46ee",
+        "rc": 0,
+        "diags": []
       },
       "std/zstd.mt": {
         "digest": "c2f459daf32ce5ad95fd32b2e2e322eca3ea5fa2d0781ee517c1e51459de63e7",

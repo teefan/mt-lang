@@ -37,7 +37,9 @@ crate pile and a revolute-hinged plank.  The three adoption-debt modules —
 `viewport`, `nine_slice` and the `text` wrappers — were adopted by the showcase's
 Phase E work; each path has a sabotage-checked gate (39–43), and the parity
 scorecard records them as Strong rather than Complete because no second game uses
-them yet.
+them yet.  The AI-helper row is resolved by the showcase guard
+(`fsm`/`blackboard`/`steering`, gate 44); the unused `goap`/`htn`/`behavior_tree`
+were pruned.
 
 **Compiler defects fixed** (all one class — `check` accepted what the C rejected,
 or accepted a value that was silently inert):
@@ -74,10 +76,10 @@ validation.  The same pass closed two `void` value-type cases (a parameter
 substituted to `void`, a `void` local), while keeping `void` valid as a return
 type and generic argument.  Full detail and verification are in the Handoff.
 
-**Verification.**  `test/mt` **171 / 0**, `projects/mtc` **23 / 0**, conformance
+**Verification.**  `test/mt` **168 / 0**, `projects/mtc` **23 / 0**, conformance
 **81 / 0**, bootstrap fixed point holds (`stage2.c == stage3.c`), all four
 oracles 0 differ, examples **318 / 318**, refactor guard ok, the game/asset
-smokes green (showcase 120/1800/3600 + the replay pair + Phase E codes 39–43,
+smokes green (showcase 120/1800/3600 + the replay pair + Phase E/AI codes 39–44,
 bounce, arena, collect, box2d, async, audio, assets), LSP conformance **38 / 38**,
 and valgrind within the 16 KiB
 budget with a flat soak slope.
@@ -113,9 +115,10 @@ draws into a 960x640 `render/viewport`; the settings panel is a
 wrappers.  The 1800 tier resizes the window and gates the fit (39), the painted
 letterbox (40), nine panel pieces (41), the wrapped help (42), and the
 outlined/markup text (43); all five were sabotage-proven.  The adoption also
-found and fixed a line-ownership double free in `std/render/text`.  The remaining
-scorecard gaps are the AI-helper cluster (zero game callers) and the second-game
-condition on the Strong rows.
+found and fixed a line-ownership double free in `std/render/text`.  The AI-helper
+row is resolved separately by the showcase guard (fsm/blackboard/steering, code
+44); the unused goap/htn/behavior_tree modules were pruned.  The remaining
+scorecard gap is the second-game condition on the Strong rows.
 
 ## Handoff (current, 0.28.0)
 
@@ -273,17 +276,26 @@ and gates the fit (**39**), the painted letterbox in the real framebuffer
 outlined/markup text (**43**); each was sabotage-proven.  The adoption exposed a
 `std/render/text` ownership bug: `append_word` freed the line it had just pushed,
 so a multi-line wrap double-freed on release.  Fixed; the settings footer now
-draws for 140 frames without a fault.  `test/mt` **171 / 0**, `projects/mtc`
+draws for 140 frames without a fault.  `test/mt` **168 / 0**, `projects/mtc`
 **23 / 0**, conformance **81 / 0**, examples **318 / 318**, showcase
-120/1800/3600 + the replay pair + Phase E 39–43 green, guard and ratchet ok.
+120/1800/3600 + the replay pair + Phase E/AI 39–44 green, guard and ratchet ok.
+
+**AI helpers resolved — composed guard, prune the rest.**  The showcase's flying
+sentry is the caller for `fsm` + `blackboard` + `steering`: the board carries
+perception and the steering target, the FSM owns patrol/chase/return, and
+`vec2.arrive` moves the guard.  Gate **44** requires a transition to chase; zeroing
+the see radius exits 44, proving the check.  The three modules that had no game
+need — `goap`, `htn`, `behavior_tree` — were pruned with their tests; keeping them
+would have left the AI row Partial under ADR-002.  The scorecard marks the
+composed stack **Strong**, pending a second game.
 
 The active line is the 2D game API parity program
 (`docs/game-api-parity.md`): **Phases A–E are complete** (`std/replay`,
 `std/world/settings`, `std/motion/nav`, and the Phase E adoption of
-`render/viewport`, `render/nine_slice` and the `render/text` wrappers).  The
-remaining scorecard gaps are the AI-helper cluster (zero game callers) and the
-second-game condition on the Strong rows.  Verified surface: `test/mt`
-**171 / 0**, `projects/mtc` **23 / 0**, conformance **81 / 0**, bootstrap fixed
+`render/viewport`, `render/nine_slice` and the `render/text` wrappers), and the
+AI-helper row is resolved by the showcase guard.  The remaining scorecard gap is
+the second-game condition on the Strong rows.  Verified surface: `test/mt`
+**168 / 0**, `projects/mtc` **23 / 0**, conformance **81 / 0**, bootstrap fixed
 point holds, refactor guard ok, examples **318 / 318**, the four oracles 0
 differ, and the game/LSP gates green
 (`tools/gates.sh --areas oracles,std,examples,lsp --tier 2 --run` confirms the
@@ -5344,9 +5356,9 @@ their historical record is the archived tag `archive/host-ruby-0.4.26`.
 | Workstream | Read | Verify with |
 | --- | --- | --- |
 | CLI behavior | Track B; `tools/golden/README.md` | `ruby tools/cli_parity.rb --expect tools/golden/cli.json -q` (231 cases) |
-| Analyzer / `check` diagnostics | the session-72/139/141 records | `ruby tools/diag_parity.rb check std examples --expect tools/golden/diag.json -q` (537-row fixture; digest-changed and unrecorded inputs are skipped) |
-| Linter | Track C; the linter sections of `docs/language-design.md` | `ruby tools/lint_parity.rb --expect tools/golden/lint.json -q` (736-row fixture; digest-changed and unrecorded inputs are skipped) |
-| Formatter (`:tidy`, `:preserve`, `:canonical`) | Track E/formatter history at `d8a199c7` §7 | `ruby tools/format_parity.rb all -j 4 --expect tools/golden/format.json -q` |
+| Analyzer / `check` diagnostics | the session-72/139/141 records | `ruby tools/diag_parity.rb check std examples --expect tools/golden/diag.json -q` (552-row fixture; digest-changed and unrecorded inputs are skipped) |
+| Linter | Track C; the linter sections of `docs/language-design.md` | `ruby tools/lint_parity.rb --expect tools/golden/lint.json -q` (752-row fixture; digest-changed and unrecorded inputs are skipped) |
+| Formatter (`:tidy`, `:preserve`, `:canonical`) | Track E/formatter history at `d8a199c7` §7 | `ruby tools/format_parity.rb all -j 4 --expect tools/golden/format.json -q` (992-file corpus × 3 modes) |
 | Wasm build/preview | Track B item 1; `wasm_preview.mt` | `ruby tools/wasm_smoke.rb --self build/stage2/mtc` |
 | Docs server | Track B item 2; `docs_app.mt` | `ruby tools/docs_smoke.rb --self build/stage2/mtc` |
 | Imported bindings / bindgen | Track D; `docs/bootstrap-design.md` | `build/stage2/mtc imported-bindings --all --check`; `build/stage2/mtc bindings ...`; `tools/rebind_binding.rb --all --check` |
@@ -5355,7 +5367,7 @@ their historical record is the archived tag `archive/host-ruby-0.4.26`.
 | DAP | Track F; `docs/dap-design.md` | `ruby tools/dap_smoke.rb`; `ruby tools/dap_async_probe.rb` |
 | Bootstrap / release | `docs/bootstrap-design.md`; `vendor/bootstrap/README.md`; `docs/build-guide.md` §10 | `tools/bootstrap.sh`; `tools/release.sh`; `tools/release_container_smoke.sh dist/...` |
 | CI | `.github/workflows/ci.yml` | GitHub Actions: bootstrap, `test/mt`, strict types, conformance, structural guard, oracles, LSP, examples, bindings, docs, release, container smoke |
-| In-language tests | `docs/testing.md` | `build/stage2/mtc test test/mt -I .` (171/0) |
+| In-language tests | `docs/testing.md` | `build/stage2/mtc test test/mt -I .` (168/0) |
 | Refactoring pass | `docs/refactoring.md` | `tools/gates.sh --areas refactor --run`; `ruby tools/refactor_guard.rb --check --strict --ratchet` |
 | Example builds | Track H | `tools/gates.sh --areas examples --run` (318/318) |
 | Multi-TU split | `tools/split_build.rb`; C2 notes | `ruby tools/split_build.rb --self build/stage2/mtc` (samples + split-compiler suites); `--quick` for CI sample coverage |
@@ -5373,7 +5385,7 @@ Iterate cheap, prove once:
   gate set for the working-tree diff (or accepts `--areas linter`); `--run`
   executes them with logs under `tmp/gates/`.  Hard proofs: `tools/bootstrap.sh`
   (fixed point + the suite) and `build/stage2/mtc test test/mt -I .`
-  (171/0), then the sweep that covers the area (goldens/examples/DAP/LSP smoke).
+  (168/0), then the sweep that covers the area (goldens/examples/DAP/LSP smoke).
 - **Batch the ceremony, not the care.**  Land 3–5 fixes per commit, each
   verified before the next; run tier 2 once on the frozen tree.  A batch costs
   about an hour instead of five ~45-minute cycles.

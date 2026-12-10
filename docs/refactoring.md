@@ -251,7 +251,7 @@ enter the source metrics.  The strict ratchet is now the gate command
 
 | Metric | Value |
 | --- | --- |
-| source files / lines / code lines | 200 / 185,214 / 151,273 |
+| source files / lines / code lines | 200 / 185,202 / 151,261 |
 | layering edges / violations | 123 / 0 |
 | naming / vocabulary / alias violations | 0 / 0 / 0 |
 | dead exports (unused / test-only) | 0 / 7 |
@@ -259,7 +259,7 @@ enter the source metrics.  The strict ratchet is now the gate command
 | functions ≥ 200 lines | 44 |
 | files ≥ 2,000 code lines | 15 |
 | markers | 0 |
-| test files (projects/mtc / test/mt) | 23 / 172 |
+| test files (projects/mtc / test/mt) | 23 / 169 |
 
 Session 280 (specialization-time checking) refreshed this baseline: the new
 `semantic/specializations.mt` plus the analyzer and lowering support add 791
@@ -285,6 +285,12 @@ A* heuristic parameter widens from `fn` to `proc`; the graph tests are unchanged
 The Phase D review closed a nested-aggregate equality defect: the equality
 emitter and the `c_backend` predicate add **66 code lines** (151,207 → 151,273,
 185,214 source lines) with no duplication, layering or over-limit change.
+
+The AI-helper row adopts `fsm`/`blackboard`/`steering` in the showcase guard and
+prunes `behavior_tree`/`goap`/`htn` with their three tests.  The compiler's
+`std_catalog` loses the three entries (**12 code lines**, 151,273 → 151,261;
+185,214 → 185,202 source lines), and the raw `test/mt` count moves to 169.  No
+duplication, layering, over-limit or dead-export change.
 
 Session 172 refreshed the baseline after C3 per-TU object caching: split
 builds now compile one `cc -c` object per unit, key each object by source +
