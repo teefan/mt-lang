@@ -1,6 +1,6 @@
 # Milk Tea Language Manual
 
-This manual documents the Milk Tea language as implemented today (0.26.1) in the lexer, parser, semantic checker, and compiler tests.
+This manual documents the Milk Tea language as implemented today (0.29.3) in the lexer, parser, semantic checker, and compiler tests.
 
 Package manifests and build or run workflow are documented separately in `docs/build-guide.md`. The `@[test]` attribute, assertion intrinsics, and `mtc test` runner are documented in `docs/testing.md`.
 
@@ -85,7 +85,7 @@ let total = subtotal +
 
 The continuation operator set is closed: `+` `-` `*` `/` `%`, `|` `&` `^`, `<<` `>>`, `==` `!=` `<` `<=` `>` `>=`, `and` `or` `is`, and `..`. Assignment operators and unary `not` are excluded — wrap in `()` when a break is needed there.
 
-Starting a new physical line with an operator is a hard error (`operator '<op>' cannot start a statement`); end the previous line with the operator, or wrap the expression in `()` if that layout is clearer. Member-access chains that exceed one line wrap in `()` with leading dots:
+Starting a new physical line with an operator is a hard error (`operator '<op>' cannot start a statement`); end the previous line with the operator, or wrap the expression in `()` if that layout is clearer. The one exception is a match-arm or-pattern, which may continue with `|` at the arm's indentation (§4.2). Member-access chains that exceed one line wrap in `()` with leading dots:
 
 ```mt
 let total = (
@@ -699,6 +699,9 @@ match kind:
     _:
         return 1
 ```
+
+A deeper-indented `|` is not a continuation. The same rule covers match
+expressions.
 
 Rules:
 

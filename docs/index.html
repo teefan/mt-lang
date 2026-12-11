@@ -254,7 +254,7 @@ p + p{margin-top:-.25rem}
     </button>
     <span style="font-size:.75rem">
       <a href="https://github.com/teefan/mt-lang" style="color:inherit;text-decoration:none" title="Source code on GitHub">&#9757; GitHub</a>
-      &nbsp;&middot;&nbsp; v0.26.4
+      &nbsp;&middot;&nbsp; v0.29.3
     </span>
   </div>
 </aside>
@@ -344,7 +344,7 @@ function main() -> int:
       <tr><td><code>mtc check &lt;path&gt;</code></td><td>Type-check + lint; reports all diagnostics sorted by line</td></tr>
       <tr><td><code>mtc run &lt;path&gt;</code></td><td>Build and execute</td></tr>
       <tr><td><code>mtc build &lt;path&gt;</code></td><td>Build only (emit C, compile, link)</td></tr>
-      <tr><td><code>mtc format &lt;path&gt;</code></td><td>Format source to stdout (<code>--write</code> rewrites in place, <code>--check</code> verifies)</td></tr>
+      <tr><td><code>mtc format &lt;path&gt;</code></td><td>Format source to stdout (<code>--write</code> rewrites in place, <code>--check</code> verifies; <code>--tidy</code> is the default)</td></tr>
       <tr><td><code>mtc lint &lt;path&gt;</code></td><td>Run linter (<code>--fix</code> to apply fixes)</td></tr>
       <tr><td><code>mtc test &lt;path&gt;</code></td><td>Discover and run <code>@[test]</code> functions</td></tr>
       <tr><td><code>mtc new &lt;name&gt;</code></td><td>Scaffold a new package</td></tr>
@@ -377,10 +377,10 @@ extending Vec2:
 <div class="code-wrap">
 <button class="copy-btn" onclick="copyCode(this)">Copy</button>
 <pre><code>/* Generated C */
-#include <stdbool.h>
-#include <stdint.h>
-#include <string.h>
-#include <stdio.h>
+#include &lt;stdbool.h&gt;
+#include &lt;stdint.h&gt;
+#include &lt;string.h&gt;
+#include &lt;stdio.h&gt;
 
 typedef struct main_Vec2 main_Vec2;
 
@@ -949,7 +949,7 @@ import mylib.utils</code></pre>
     <li>Indentation must be a multiple of <strong>4 spaces</strong></li>
     <li>Indentation increases by <strong>one level at a time</strong></li>
     <li>Newlines end statements except inside <code>()</code> and <code>[]</code>, or when the previous line ends with a binary operator</li>
-    <li>Starting a line with an operator is a hard parse error (<code>operator '&lt;op&gt;' cannot start a statement</code>); continuation is signaled by ending the previous line with the operator, never by starting the next one with it</li>
+    <li>Starting a line with an operator is a hard parse error (<code>operator '&lt;op&gt;' cannot start a statement</code>); continuation is signaled by ending the previous line with the operator, never by starting the next one with it. The exception is a match-arm or-pattern continuing with <code>|</code> at the arm's indentation.</li>
   </ul>
 
 <div class="code-wrap">
@@ -1605,6 +1605,20 @@ match token:
         use_value(n.value)
     Token.eof:
         return</code></pre>
+</div>
+
+  <h3>Or-Patterns</h3>
+  <p>Multiple pattern values may share one arm body with <code>|</code>. A multi-line pattern may continue with <code>|</code> at the arm's indentation.</p>
+<div class="code-wrap">
+<button class="copy-btn" onclick="copyCode(this)">Copy</button>
+<pre><code>match kind:
+    EventKind.quit | EventKind.cancel:
+        return 0
+    EventKind.fire | EventKind.indirect
+    | EventKind.smoke:
+        return 1
+    _:
+        return 2</code></pre>
 </div>
 
   <h3>Expression Form</h3>
@@ -2337,7 +2351,7 @@ function attach(window: ref[Window]) -> Result[void, EventError]:
       <tr><td><code>mtc lower &lt;path&gt;</code></td><td>Print lowered IR</td></tr>
       <tr><td><code>mtc debug &lt;file.mt&gt;</code></td><td>Print debug info (tokens, AST, facts, bindings, diagnostics)</td></tr>
       <tr><td><code>mtc emit-c &lt;path&gt;</code></td><td>Emit generated C to stdout</td></tr>
-      <tr><td><code>mtc format &lt;path&gt;</code></td><td>Format source to stdout (<code>--write</code> rewrites in place, <code>--check</code> verifies)</td></tr>
+      <tr><td><code>mtc format &lt;path&gt;</code></td><td>Format source to stdout (<code>--write</code> rewrites in place, <code>--check</code> verifies; <code>--tidy</code> is the default)</td></tr>
       <tr><td><code>mtc lint &lt;path&gt;</code></td><td>Run linter (<code>--fix</code>, <code>--select</code>, <code>--ignore</code>)</td></tr>
       <tr><td><code>mtc test &lt;path&gt;</code></td><td>Discover and run <code>@[test]</code> functions</td></tr>
       <tr><td><code>mtc watch &lt;path&gt;</code></td><td>Poll source files and rebuild on change (<code>--run</code>, <code>--interval MS</code>, <code>--split</code>)</td></tr>
@@ -2540,7 +2554,7 @@ ignore:
     <li><code>==</code>/<code>!=</code> on structs and variants requires all fields equality-comparable; use <code>equal[T]</code> for non-comparable types</li>
     <li>Range expressions are restricted to <code>for</code>-loop iterables, range-index reads (<code>a[start..stop]</code>), and range-index assignment targets</li>
     <li><code>str</code> views are immutable borrowed text; index and range-index results cannot be assigned through</li>
-    <li>A statement cannot begin with a binary operator (including <code>+</code>, <code>-</code>, <code>and</code>, <code>or</code>, <code>is</code>, <code>..</code>); continuation requires ending the previous line with the operator or wrapping in <code>()</code></li>
+    <li>A statement cannot begin with a binary operator (including <code>+</code>, <code>-</code>, <code>and</code>, <code>or</code>, <code>is</code>, <code>..</code>); continuation requires ending the previous line with the operator or wrapping in <code>()</code>. The exception is a match-arm or-pattern continuing with <code>|</code> at the arm's indentation.</li>
     <li>A free function name is usable as a callable value only where an expected <code>fn(...)</code> or <code>proc(...)</code> type supplies the coercion (annotated local, argument, return, or field initializer); an unannotated <code>let f = some_function</code> is rejected. Method names and unspecialized generic functions must be called. No-payload variant arms are values; payload arms are constructors and must be called.</li>
   </ul>
 

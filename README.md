@@ -85,7 +85,7 @@ for i in 0 ..
     pass
 ```
 
-Starting a physical line with an operator is a hard parse error (`operator '<op>' cannot start a statement`). Continue by ending the previous line with the operator, or wrap the expression in `()` if that layout reads better. The continuation operator set is closed: `+` `-` `*` `/` `%`, `|` `&` `^`, `<<` `>>`, `==` `!=` `<` `<=` `>` `>=`, `and` `or` `is`, and `..`. Member-access chains that exceed one line wrap in `()` with leading dots:
+Starting a physical line with an operator is a hard parse error (`operator '<op>' cannot start a statement`). Continue by ending the previous line with the operator, or wrap the expression in `()` if that layout reads better. The one exception is a match-arm or-pattern, which may continue with `|` at the arm's indentation. The continuation operator set is closed: `+` `-` `*` `/` `%`, `|` `&` `^`, `<<` `>>`, `==` `!=` `<` `<=` `>` `>=`, `and` `or` `is`, and `..`. Member-access chains that exceed one line wrap in `()` with leading dots:
 
 ```mt
 let total = (
@@ -1168,7 +1168,7 @@ Current compiler rejects:
 - `str` is an immutable borrowed view: index and range-index results cannot be assigned through
 - a free function name is only usable as a callable value where an expected `fn(...)` or `proc(...)` type supplies the coercion (annotated local, argument, return, or field initializer); an unannotated `let f = some_function` is rejected. Method names and unspecialized generic functions must be called. No-payload variant arms are values; payload arms are constructors and must be called.
 - `read(...)` of a raw pointer requires `unsafe`
-- a statement cannot begin with a binary operator (including `+`, `-`, `and`, `or`, `is`, `..`); continuation requires ending the previous line with the operator or wrapping in `()`
+- a statement cannot begin with a binary operator (including `+`, `-`, `and`, `or`, `is`, `..`); continuation requires ending the previous line with the operator or wrapping in `()` (the exception is a match-arm or-pattern continuing with `|` at the arm's indentation)
 
 ### Control flow restrictions
 
@@ -1221,7 +1221,7 @@ mtc run    <path>             # Build and execute (--no-cache to build and run w
 mtc watch  <path>             # Poll source files and rebuild on change (--split, --run, --interval MS)
 mtc debug  <file.mt>          # Print debug info (tokens, AST, facts, bindings, diagnostics)
 mtc emit-c <path>             # Emit generated C to stdout
-mtc format <path>             # Format source to stdout (--write rewrites in place, --check verifies)
+mtc format <path>             # Format source to stdout (--write rewrites in place, --check verifies; --tidy is the default)
 mtc lint   <path>             # Run linter (--fix to apply fixes, --select/--ignore to filter)
 mtc test   <path>             # Discover and run @[test] functions (--timeout, --mem, --jobs)
 mtc new    <name>             # Scaffold a new package (package.toml + src/main.mt)
