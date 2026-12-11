@@ -1344,6 +1344,29 @@ public function check_program_with_source(
         ref_of(run),
     )
 
+    # A `String.append_format` / `String.assign_format` call lowers directly
+    # into `std.fmt` helper calls.  The format methods live on `std.string`,
+    # which does not import `std.fmt` (and cannot: fmt builds on String), so a
+    # program that uses the sink without importing `std.fmt` used to pass
+    # `check` and emit calls to undeclared `std_fmt_*` functions.  Seed the
+    # module whenever a loaded source calls a sink method; the reachability pass
+    # still prunes every helper the program does not use.
+    if modules_use_format_sink(ref_of(modules)):
+        seed_prelude_module(
+            "std.fmt",
+            norm_roots,
+            platform,
+            root_name_owner.as_str(),
+            "",
+            ref_of(modules),
+            ref_of(visited),
+            ref_of(on_stack),
+            ref_of(order),
+            ref_of(diagnostics),
+            ref_of(unresolved_import_paths),
+            ref_of(run)
+        )
+
     # When the requested root was already parsed as a prelude dependency
     # (e.g. lowering std/option.mt), move it to the end of `order` so it is
     # still the program root — the last analysis.
@@ -1711,6 +1734,22 @@ function build_owning_type_names(analyses: ref[vec.Vec[analyzer.Analysis]]) -> v
 ## its declarations — in particular the `extending` method bodies — are checked
 ## and available to lowering.  Unresolvable prelude modules are skipped silently
 ## because the analyzer synthesizes the prelude types regardless.
+## True when any loaded module calls a String format sink.  The source scan is
+## deliberately modest: a comment mentioning `.append_format` only pulls in an
+## otherwise unused module, while a real call is the case that must not emit
+## undeclared helpers.
+function modules_use_format_sink(modules: ref[vec.Vec[LoadedModule]]) -> bool:
+    var index: ptr_uint = 0
+    while index < modules.len():
+        let module_ptr = modules.get(index) else:
+            break
+        let source = unsafe: read(module_ptr).source.as_str()
+        if source.contains_substring(".append_format") or source.contains_substring(".assign_format"):
+            return true
+        index += 1
+    return false
+
+
 function seed_prelude_module(
     module_name: str,
     roots: span[str],
