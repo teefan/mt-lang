@@ -3958,6 +3958,8 @@ public function render_initializer(e: ref[Emitter], ep: ptr[ir.Expr]) -> str:
     unsafe:
         match read(ep):
             ir.Expr.expr_aggregate_literal as agg:
+                if aggregate_has_array_fill_field(ep):
+                    return expression.render_aggregate_with_array_fills(e, agg.ty, agg.fields)
                 return render_aggregate_initializer(e, agg.fields)
             ir.Expr.expr_array_literal as arr:
                 return render_array_literal_initializer(e, arr.elements)
@@ -4104,34 +4106,46 @@ function render_aggregate_initializer(e: ref[Emitter], fields: span[ir.Aggregate
     return buf.as_str()
 
 
-## True when `ep` is a named (non-positional) struct aggregate literal with at
-## least one field whose value is an array-returning call.  Such a field cannot
-## appear in a C initializer (array-returning calls use the `void f(T
-## (*__mt_out)[N], ...)` out-param convention); the field is filled with an
-## out-param call after the struct is built (see
-## emit_aggregate_with_array_call_fields).
-public function aggregate_has_array_call_field(e: ref[Emitter], ep: ptr[ir.Expr]) -> bool:
+## True when a field value cannot appear directly in a C initializer: an
+## array-valued expression that is neither an array literal nor a zero init
+## (another array, or an array-returning call).  C forbids array assignment, so
+## such a field is filled after the struct is initialized.
+public function needs_array_fill(ep: ptr[ir.Expr]) -> bool:
+    if not is_array_type(expr_result_type(ep)):
+        return false
+    return not array_direct_initializer(ep)
+
+
+## True when a named struct aggregate's field span has a value that needs an
+## array fill.  Positional (tuple) aggregates are excluded: their fields are
+## elements, not named members, and the direct initializer form stays in use.
+public function fields_have_array_fill(fields: span[ir.AggregateField]) -> bool:
+    if fields.len == 0:
+        return false
+    if unsafe: read(fields.data + 0).name.starts_with("_"):
+        return false
+    var i: ptr_uint = 0
+    while i < fields.len:
+        if needs_array_fill(unsafe: read(fields.data + i).value):
+            return true
+        i += 1
+    return false
+
+
+## True when `ep` is a named struct aggregate literal with a field that needs a
+## post-initialization array fill.
+public function aggregate_has_array_fill_field(ep: ptr[ir.Expr]) -> bool:
     unsafe:
         match read(ep):
             ir.Expr.expr_aggregate_literal as agg:
-                if agg.fields.len == 0:
-                    return false
-                if read(agg.fields.data + 0).name.starts_with("_"):
-                    return false
-                var i: ptr_uint = 0
-                while i < agg.fields.len:
-                    if expr_is_array_call(e, read(agg.fields.data + i).value):
-                        return true
-                    i += 1
-                return false
+                return fields_have_array_fill(agg.fields)
             _:
                 return false
 
 
-## Render a struct aggregate initializer that omits any array-returning-call
-## fields (they are filled afterwards); the omitted fields are left
-## zero-initialized by C's partial initialization.
-function render_aggregate_omitting_array_calls(e: ref[Emitter], fields: span[ir.AggregateField]) -> str:
+## Render a struct aggregate initializer that omits array-fill fields; the
+## omitted fields are left zero-initialized by C's partial initialization.
+public function render_aggregate_omitting_array_fills(e: ref[Emitter], fields: span[ir.AggregateField]) -> str:
     var buf = string.String.create()
     buf.append("{ ")
     var first = true
@@ -4139,7 +4153,7 @@ function render_aggregate_omitting_array_calls(e: ref[Emitter], fields: span[ir.
     while i < fields.len:
         unsafe:
             let f = read(fields.data + i)
-            if not expr_is_array_call(e, f.value):
+            if not needs_array_fill(f.value):
                 if not first:
                     buf.append(", ")
                 first = false
@@ -4154,30 +4168,36 @@ function render_aggregate_omitting_array_calls(e: ref[Emitter], fields: span[ir.
     return buf.as_str()
 
 
-## Emit `<decl> = { non-array-call fields }; f(&<target>.field, args);` for a
-## struct aggregate with array-returning-call fields.  `target_ref` is the C
-## lvalue of the struct (e.g. `light`).
-public function emit_aggregate_with_array_call_fields(
+## One C statement (no newline) that fills `target_ref.field` from `field`:
+## either the call's out-param convention or a `memcpy` for an array value.
+public function render_array_fill_statement(
+    e: ref[Emitter],
+    target_ref: str,
+    field: ir.AggregateField
+) -> str:
+    let member = strings.join_three(target_ref, ".", c_safe_field_name(field.name))
+    if expr_is_array_call(e, field.value):
+        return strings.join_two(emit_array_call(e, field.value, strings.join_three("&(", member, ")")), ";")
+    return strings.join_five("memcpy(", member, ", ", render_expr(e, field.value), strings.join_three(", sizeof(", member, "));"))
+
+
+## Emit `<decl> = { non-fill fields }; <fill each array field>` for a struct
+## aggregate with array-valued fields.  `target_ref` is the C lvalue of the
+## struct (e.g. `light`).
+public function emit_aggregate_with_array_fills(
     e: ref[Emitter],
     indent: str,
     decl: str,
     target_ref: str,
     fields: span[ir.AggregateField]
 ) -> void:
-    emit_line(e, strings.join_five(indent, decl, " = ", render_aggregate_omitting_array_calls(e, fields), ";"))
+    emit_line(e, strings.join_five(indent, decl, " = ", render_aggregate_omitting_array_fills(e, fields), ";"))
     var i: ptr_uint = 0
     while i < fields.len:
         unsafe:
             let f = read(fields.data + i)
-            if expr_is_array_call(e, f.value):
-                emit_line(
-                    e,
-                    strings.join_three(
-                        indent,
-                        emit_array_call(e, f.value, strings.join_four("&", target_ref, ".", c_safe_field_name(f.name))),
-                        ";"
-                    )
-                )
+            if needs_array_fill(f.value):
+                emit_line(e, strings.join_three(indent, render_array_fill_statement(e, target_ref, f), ""))
         i += 1
 
 

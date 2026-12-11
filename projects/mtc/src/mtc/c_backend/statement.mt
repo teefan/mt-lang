@@ -96,14 +96,14 @@ public function emit_statement(e: ref[c_backend.Emitter], sp: ptr[ir.Stmt], leve
                             ";"
                         )
                     )
-                else if c_backend.aggregate_has_array_call_field(e, loc.value):
-                    # `let s = S(arr = <array-returning call>, ...)` — build the
-                    # struct with the array-call field omitted, then fill it via
-                    # the callee's out-param `f(&s.arr, ...)`.
+                else if c_backend.aggregate_has_array_fill_field(loc.value):
+                    # `let s = S(arr = other.arr, ...)` or an array-returning
+                    # call — build the struct with the array field omitted, then
+                    # fill it with `memcpy` or the callee's out-param.
                     unsafe:
                         match read(loc.value):
                             ir.Expr.expr_aggregate_literal as agg:
-                                c_backend.emit_aggregate_with_array_call_fields(
+                                c_backend.emit_aggregate_with_array_fills(
                                     e,
                                     indent,
                                     c_backend.c_decl(loc.ty, loc.linkage_name),

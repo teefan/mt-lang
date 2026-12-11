@@ -5,7 +5,7 @@ originally implemented the language is archived at `archive/host-ruby-0.4.26`.
 In the historical records below, "parity" means byte-identical against that
 archived reference and "better" a documented deliberate extension.
 
-**Start here:** read the *0.29.5*, *0.29.4*, and *0.29.3* sections, the *current
+**Start here:** read the *0.29.6*, *0.29.5*, *0.29.4*, and *0.29.3* sections, the *current
 Handoff*,
 and *How to start a work session*.  The session-158 *Handoff*, the historical
 *Status at a glance* table and the *Ledger* are provenance only.  The
@@ -14,7 +14,31 @@ with the full session-by-session records (§0a–§0k, §1–§7) — is at comm
 `d8a199c7`; use `git show d8a199c7:docs/self-host-plan.md` when you need the
 history.
 
-## 0.29.5 (released, current)
+## 0.29.6 (unreleased)
+
+Silent Contact M8 dogfooding release. One `c_backend` defect is fixed:
+
+- **Array-valued struct literal fields.** A struct literal field initialized
+  from another array (`B(ys = a.xs)`) emitted the array expression, which
+  decays to a pointer, into the first element of a C designated initializer;
+  the build failed with `initialization of 'int' from 'int32_t *'`. The backend
+  now classifies array-valued aggregate fields as post-initialization fills:
+  `memcpy` after a local declaration, and a C statement expression in value
+  position; array-returning calls keep the `__mt_out` convention. Nested
+  aggregates use the same path.
+
+Regression coverage: `projects/mtc/test/c_backend_test.mt::
+test_struct_array_field_copies_use_memcpy` and
+`conformance/types/struct_array_field_copy.mt` (run case checks value
+semantics after the source array is mutated).
+
+Verification with the working-tree dev compiler: `projects/mtc` 23 files / 0
+failed, `test/mt` 170 files / 0 failed, conformance 83/83, and the Silent
+Contact `View(anim_from_x = m.anim_from_x)` repro builds and runs.
+
+Release: pending.
+
+## 0.29.5 (released)
 
 Veil dogfooding release.  Three defects found while building the privacy-first
 image viewer are fixed:

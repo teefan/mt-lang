@@ -144,6 +144,49 @@ function test_struct_aggregate_initializer() -> void:
     expect_contains(text, ".y = 2")
     return
 
+@[test]
+function test_struct_array_field_copies_use_memcpy() -> void:
+    ## C cannot initialize or assign an array member from another array.  A
+    ## struct literal with an array-valued field must build the struct first
+    ## and then memcpy the field; an array-returning call uses its out-param.
+    ## Regression case for `View(anim_from_x = m.anim_from_x)` in Silent Contact.
+    var source = <<-SRC
+        struct A:
+            xs: array[ubyte, 4]
+
+        struct B:
+            ys: array[ubyte, 4]
+
+        function make() -> array[ubyte, 4]:
+            return array[ubyte, 4](1, 2, 3, 4)
+
+        function copy(a: A) -> B:
+            return B(ys = a.xs)
+
+        function call_fill() -> B:
+            return B(ys = make())
+
+        function main() -> int:
+            var a = A(xs = zero[array[ubyte, 4]])
+            let local = B(ys = a.xs)
+            let called = B(ys = make())
+            let returned = copy(a)
+            let from_call = call_fill()
+            return int<-local.ys[0] + int<-called.ys[0] + int<-returned.ys[0] + int<-from_call.ys[0]
+    SRC
+    var c = compile_to_c(source)
+    defer: c.release()
+    let text = c.as_str()
+    # Local statement: fill after the declaration.
+    expect_contains(text, "memcpy(local.ys, a.xs, sizeof(local.ys));")
+    expect_contains(text, "memcpy(called.ys, ")
+    # Expression position (return): a statement expression owns the temp.
+    expect_contains(text, "memcpy(__mt_agg.ys, a.xs, sizeof(__mt_agg.ys));")
+    expect_contains(text, "memcpy(__mt_agg.ys, ")
+    expect(not text.contains_substring(".ys = a.xs"))
+    expect(not text.contains_substring(".ys = main_make"))
+
+
 # =============================================================================
 #  Enums
 # =============================================================================

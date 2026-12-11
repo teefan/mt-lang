@@ -260,7 +260,40 @@ public function render_indirect_call(e: ref[c_backend.Emitter], callee: ptr[ir.E
 
 
 public function render_aggregate_literal(e: ref[c_backend.Emitter], ty: types.Type, fields: span[ir.AggregateField]) -> str:
+    if c_backend.fields_have_array_fill(fields):
+        return render_aggregate_with_array_fills(e, ty, fields)
     return strings.join_four("(", c_backend.c_type(ty), ")", c_backend.render_aggregate_initializer(e, fields))
+
+
+## Render an aggregate literal that needs post-initialization array fills as a
+## C statement expression:
+##   `({ T __mt_agg = { non-fill fields }; memcpy(...); ...; __mt_agg; })`
+##
+## C cannot initialize an array member from another array, and an aggregate
+## literal is an expression, so the fill has to happen in a scope of its own
+## before the value is produced.  The block scope also keeps nested literals
+## from colliding on the temp name.
+public function render_aggregate_with_array_fills(
+    e: ref[c_backend.Emitter],
+    ty: types.Type,
+    fields: span[ir.AggregateField]
+) -> str:
+    var buf = string.String.create()
+    buf.append("({ ")
+    buf.append(c_backend.c_decl(ty, "__mt_agg"))
+    buf.append(" = ")
+    buf.append(c_backend.render_aggregate_omitting_array_fills(e, fields))
+    buf.append("; ")
+    var i: ptr_uint = 0
+    while i < fields.len:
+        unsafe:
+            let f = read(fields.data + i)
+            if c_backend.needs_array_fill(f.value):
+                buf.append(c_backend.render_array_fill_statement(e, "__mt_agg", f))
+                buf.append(" ")
+        i += 1
+    buf.append("__mt_agg; })")
+    return buf.as_str()
 
 
 ## Render an array literal in initializer position: `{ e0, e1, ... }`.  An empty

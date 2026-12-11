@@ -302,6 +302,9 @@ struct Vec2:
     y: float
 ```
 
+Structs are value types. Assignment, argument passing, and aggregate literals
+copy the value; an array member is copied element by element, not aliased.
+
 ```mt
 struct Counter:
     value: int
