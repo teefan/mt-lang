@@ -1804,6 +1804,19 @@ function prepare_vendored_raylib(roots: span[str]) -> Result[bool, string.String
         compile.push(include_flag.as_str())
         compile.push("-DPLATFORM_DESKTOP_GLFW")
         compile.push("-DGRAPHICS_API_OPENGL_43")
+        # raylib's config.h disables several image decoders by default.  The
+        # `std.raylib` binding exposes `LoadImage`, so a format the library
+        # documents but this archive omits is a std defect: Veil found that
+        # every JPEG rendered NO PREVIEW.  Enable the full image set so the
+        # vendored archive matches the binding surface.
+        compile.push("-DSUPPORT_FILEFORMAT_TGA=1")
+        compile.push("-DSUPPORT_FILEFORMAT_JPG=1")
+        compile.push("-DSUPPORT_FILEFORMAT_PSD=1")
+        compile.push("-DSUPPORT_FILEFORMAT_HDR=1")
+        compile.push("-DSUPPORT_FILEFORMAT_KTX=1")
+        compile.push("-DSUPPORT_FILEFORMAT_ASTC=1")
+        compile.push("-DSUPPORT_FILEFORMAT_PKM=1")
+        compile.push("-DSUPPORT_FILEFORMAT_PVR=1")
         compile.push("-o")
         compile.push(object_file)
         match run_build_tool(compile.as_span(), "vendored raylib compile"):

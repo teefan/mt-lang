@@ -14,9 +14,9 @@ with the full session-by-session records (§0a–§0k, §1–§7) — is at comm
 `d8a199c7`; use `git show d8a199c7:docs/self-host-plan.md` when you need the
 history.
 
-## 0.29.6 (unreleased)
+## 0.29.6 (released)
 
-Silent Contact M8 dogfooding release. One `c_backend` defect is fixed:
+Silent Contact M8 and Veil dogfooding release. Two defects are fixed:
 
 - **Array-valued struct literal fields.** A struct literal field initialized
   from another array (`B(ys = a.xs)`) emitted the array expression, which
@@ -26,17 +26,33 @@ Silent Contact M8 dogfooding release. One `c_backend` defect is fixed:
   `memcpy` after a local declaration, and a C statement expression in value
   position; array-returning calls keep the `__mt_out` convention. Nested
   aggregates use the same path.
+- **Vendored raylib image formats.** The vendored raylib build defined only
+  `PLATFORM_DESKTOP_GLFW` and `GRAPHICS_API_OPENGL_43`, so raylib's `config.h`
+  kept the disabled-by-default decoders: JPEG, TGA, PSD, HDR, KTX, ASTC, PKM,
+  and PVR. `std.raylib.load_image` therefore returned a 0x0 image for every
+  JPEG; Veil showed NO PREVIEW for an ordinary photo folder. The vendored
+  compile now defines `SUPPORT_FILEFORMAT_{TGA,JPG,PSD,HDR,KTX,ASTC,PKM,PVR}=1`,
+  matching the image formats the binding exposes. Regression:
+  `test/mt/raylib_image_test.mt` embeds a 16x16 JPEG, writes it to a temporary
+  file, and asserts that `load_image` returns 16x16.
 
 Regression coverage: `projects/mtc/test/c_backend_test.mt::
-test_struct_array_field_copies_use_memcpy` and
+test_struct_array_field_copies_use_memcpy`,
 `conformance/types/struct_array_field_copy.mt` (run case checks value
-semantics after the source array is mutated).
+semantics after the source array is mutated), and
+`test/mt/raylib_image_test.mt`.
 
-Verification with the working-tree dev compiler: `projects/mtc` 23 files / 0
-failed, `test/mt` 170 files / 0 failed, conformance 83/83, and the Silent
-Contact `View(anim_from_x = m.anim_from_x)` repro builds and runs.
+Verification: bootstrap fixed point (`stage2.c == stage3.c`), self-host 23 files
+/ 0 failed, `test/mt` 171 files / 0 failed, conformance 83/83, `golden_cli`
+231/231 (re-recorded for the version strings), strict-types census 0, the
+refactor guard strict ratchet clean (baseline refreshed with the array-field
+change), and `release_smoke` passed.
 
-Release: pending.
+Release: tag `v0.29.6`; artifact `dist/mtc-0.29.6-linux-x86_64.tar.gz`
+(**4,033,047 B**, sha256
+`c291553775a8a4c07b90a73318c03199a0ad595d2b3848708a7c3d27a0a720a9`); seed
+refreshed at `vendor/bootstrap/linux-x86_64/mtc` (**6,325,400 B**, sha256
+`d7147eb7476c9632e102f7200a29be7160a7d9794714b93dd3296cccaa4f3324`).
 
 ## 0.29.5 (released)
 
