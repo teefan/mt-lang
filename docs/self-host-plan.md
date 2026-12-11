@@ -5,7 +5,7 @@ originally implemented the language is archived at `archive/host-ruby-0.4.26`.
 In the historical records below, "parity" means byte-identical against that
 archived reference and "better" a documented deliberate extension.
 
-**Start here:** read the *0.29.3* and *0.29.2* sections, the *current Handoff*,
+**Start here:** read the *0.29.4* and *0.29.3* sections, the *current Handoff*,
 and *How to start a work session*.  The session-158 *Handoff*, the historical
 *Status at a glance* table and the *Ledger* are provenance only.  The
 pre-compaction version of this file —
@@ -13,7 +13,29 @@ with the full session-by-session records (§0a–§0k, §1–§7) — is at comm
 `d8a199c7`; use `git show d8a199c7:docs/self-host-plan.md` when you need the
 history.
 
-## 0.29.3 (released, current)
+## 0.29.4 (released, current)
+
+`std.input` wheel release.  `InputSnapshot` gains a `wheel: vec2` event: it is
+zeroed by `begin_frame`, filled by `std.app`'s `latch_input` from Raylib's
+`GetMouseWheelMoveV`, and carried by the packed replay format alongside the rest
+of the frame.  `set_wheel`/`wheel_delta` are the public API.  A 3D camera can
+zoom without bypassing the latched input or making replays incomplete.
+
+Regression coverage: the analog-state test in `test/mt/input_state_test.mt` and
+the wheel round trip in `test/mt/replay_test.mt`.
+
+Verification: bootstrap fixed point, self-host 23/0, `test/mt` 168/0,
+`golden_cli` 231/231 (re-recorded for the version strings), `golden_diag`
+550 files 0 differ, `golden_lint` 745 files 0 differ, `golden_format`
+980 files × 3 modes 0 differ, examples 318/0.
+
+Release: tag `v0.29.4`; artifact `dist/mtc-0.29.4-linux-x86_64.tar.gz`
+(**4,026,113 B**, sha256
+`69e138d46b796cb8944e7035f1fbf21d1fe33f8f0aee7eea869edf05613a6145`); seed
+refreshed at `vendor/bootstrap/linux-x86_64/mtc` (**6,316,432 B**, sha256
+`f58b1a77346e658c602c535c8efe6a720201594f1f8bf6a0d32e1c93b9e00492`).
+
+## 0.29.3 (released)
 
 Parser ergonomics release.  A `match` arm or-pattern may continue on the next
 line with `|` at the arm's indentation:
