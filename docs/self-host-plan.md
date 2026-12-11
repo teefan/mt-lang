@@ -5,7 +5,7 @@ originally implemented the language is archived at `archive/host-ruby-0.4.26`.
 In the historical records below, "parity" means byte-identical against that
 archived reference and "better" a documented deliberate extension.
 
-**Start here:** read the *0.29.1* and *0.28.0* sections, the *current Handoff*,
+**Start here:** read the *0.29.3* and *0.29.2* sections, the *current Handoff*,
 and *How to start a work session*.  The session-158 *Handoff*, the historical
 *Status at a glance* table and the *Ledger* are provenance only.  The
 pre-compaction version of this file —
@@ -13,7 +13,61 @@ with the full session-by-session records (§0a–§0k, §1–§7) — is at comm
 `d8a199c7`; use `git show d8a199c7:docs/self-host-plan.md` when you need the
 history.
 
-## 0.29.1 (released, current)
+## 0.29.3 (released, current)
+
+Parser ergonomics release.  A `match` arm or-pattern may continue on the next
+line with `|` at the arm's indentation:
+
+```mt
+match kind:
+    EventKind.fire | EventKind.indirect
+    | EventKind.smoke:
+        return 1
+```
+
+The pattern list previously stopped at the newline and reported `expected ':'
+after match pattern`; only the line-continuation protocol's trailing `|`
+(`fire |` at the end of a line) could wrap a pattern.  Both forms are accepted
+now.  The continuation must stay at the arm's indentation: the parser skips
+newlines only, so a deeper-indented pipe still fails (the lexer would emit an
+`indent` token).  The same change covers match statements and match
+expressions.
+
+Regression coverage: `parser_test` pins both forms, `semantic_test` pins the
+expanded arms, and `tidy_formatter_test` pins that the formatter preserves a
+hand-wrapped pattern.  The language manual (§4.2) documents the layout.  Found
+by Silent Contact's M7 3D slice (`design/mt-dogfooding-m7.md`, finding 1).
+
+Verification: bootstrap fixed point, self-host 23/0, `test/mt` 168/0,
+`golden_cli` 231/231 (re-recorded for the version strings), `golden_diag`
+552 files 0 differ, `golden_lint` 747 files 0 differ, `golden_format`
+984 files × 3 modes 0 differ, examples 318/0.
+
+Release: tag `v0.29.3`; artifact `dist/mtc-0.29.3-linux-x86_64.tar.gz`
+(**4,024,400 B**, sha256
+`a543d8a71428164fb544f59a0ce69752f6d9b28b5044658e568406856706ba66`); seed
+refreshed at `vendor/bootstrap/linux-x86_64/mtc` (**6,316,432 B**, sha256
+`dc012f01238fd5c11b344d710e6fc7a770b2b97643f8704579a0eab2e8d26148`).
+
+## 0.29.2 (released)
+
+LSP loader fix.  A cached `Analysis` keeps a pointer into the `Program`-owned
+imported-modules table.  A later `Program` reused the cached analysis after
+the earlier program's bindings were released, and the linter's imported-struct
+lookup read freed memory (SIGSEGV, or SIGFPE when the garbage capacity was
+zero) during `workspace/diagnostic`.  The loader now rebinds every retained
+analysis to the current program's bindings table before lowering/linting.
+
+Regression coverage: `test_module_cache_rebinds_imported_modules` in
+`projects/mtc/test/module_loader_test.mt`.
+
+Release: tag `v0.29.2`; artifact `dist/mtc-0.29.2-linux-x86_64.tar.gz`
+(**4,024,177 B**, sha256
+`93a927c8ae7269bac893f715698e0982b70fae703227e3af3c8b5486a3bbd604`); seed
+refreshed at `vendor/bootstrap/linux-x86_64/mtc` (**6,316,432 B**, sha256
+`dd7035e9bdcba5e68ffda7a6488a5a56fd5d0a62e0f9aaa2e02fed61ab17b264`).
+
+## 0.29.1 (released)
 
 Bugfix release.  A `str` local passed to a `str as cstr` foreign boundary could
 be emitted as a raw `(const char*) value.data` without NUL termination when a
