@@ -446,6 +446,30 @@ function test_specialized_call_argument_narrowed_conditional_is_clean() -> void:
 
 
 @[test]
+function test_str_buffer_construction_call_is_flagged() -> void:
+    # A builtin type has no call constructor.  Before the diagnostic the call
+    # typed as `error`, `check` passed, and the C backend emitted `void buf`.
+    var source = <<-SRC
+        function main() -> int:
+            var buffer = str_buffer[64]()
+            buffer.assign_format("ok")
+            return 0
+    SRC
+    expect(has_diagnostic_containing(source, "builtin type str_buffer cannot be called"))
+
+
+@[test]
+function test_option_type_construction_call_is_flagged() -> void:
+    # `Option[int]` is used as a receiver (`Option[int].some(...)`), not called.
+    var source = <<-SRC
+        function main() -> int:
+            let value = Option[int](value = 1)
+            return 0
+    SRC
+    expect(has_diagnostic_containing(source, "builtin type Option cannot be called"))
+
+
+@[test]
 function test_unknown_name_is_flagged() -> void:
     # A bare identifier that resolves to no local, value, function, or type is
     # a typo or missing import.

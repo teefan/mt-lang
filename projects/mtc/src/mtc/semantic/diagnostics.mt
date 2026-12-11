@@ -396,6 +396,20 @@ public function non_generic_type_args_message(name: str) -> str:
     return buf.as_str()
 
 
+## A call on a builtin type that has no call constructor (`str_buffer[64]()`).
+##
+## The type is zero-initialized through a declaration instead
+## (`var buffer: str_buffer[64]`).  This is a diagnostic, not a codegen path:
+## before it existed the call typed as `error`, `check` passed, and the C backend
+## emitted a `void` declaration plus calls to a function that did not exist.
+public function builtin_type_call_message(name: str) -> str:
+    var buf = string.String.create()
+    buf.append("builtin type ")
+    buf.append(name)
+    buf.append(" cannot be called; declare a value of that type instead")
+    return buf.as_str()
+
+
 ## An operator that has no floating-point form was given a float operand.
 ##
 ## `% & | ^ << >>` are integer-only in C and in the manual (which restricts `%`

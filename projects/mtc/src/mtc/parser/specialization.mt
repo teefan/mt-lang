@@ -25,7 +25,7 @@ function is_identifier_named(callee: ptr[ast.Expr], name: str) -> bool:
                 return false
 
 
-function builtin_specialization_target(callee: ptr[ast.Expr]) -> bool:
+public function builtin_specialization_target(callee: ptr[ast.Expr]) -> bool:
     unsafe:
         match read(callee):
             ast.Expr.expr_identifier as id:
@@ -34,7 +34,9 @@ function builtin_specialization_target(callee: ptr[ast.Expr]) -> bool:
                     or id.name == "zero" or id.name == "ptr" or id.name == "const_ptr"
                     or id.name == "own" or id.name == "ref" or id.name == "adapt"
                     or id.name == "equal" or id.name == "hash" or id.name == "order"
-                    or id.name == "simd" or id.name == "SoA"
+                    or id.name == "simd" or id.name == "SoA" or id.name == "str_buffer"
+                    or id.name == "atomic" or id.name == "Task" or id.name == "Option"
+                    or id.name == "Result"
                 )
             _:
                 return false

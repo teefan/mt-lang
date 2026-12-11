@@ -361,11 +361,17 @@ function postfix_bracket_starts_specialization(s: ref[pstate.ParserState], left:
         return false
     # An integer in the bracket is normally an index: `fns[0]()` calls through
     # the element.  It is a genuine type argument only for a generic callable
-    # with value parameters (`bytes_for[32]()`), which the parser already knows
-    # by name.  Without this exception the speculative type-argument parse
-    # accepts `0` and the call loses its receiver, reaching lowering as a
-    # generic specialization of a local.
-    if parser.check_next(s, tk.TokenKind.integer) and not specialization.generic_callable_specialization_target(s, left):
+    # with value parameters (`bytes_for[32]()`) or a builtin type constructor
+    # (`str_buffer[64]()`, which is invalid but must parse as a specialization
+    # so the analyzer can name the error), which the parser already knows by
+    # name.  Without this exception the speculative type-argument parse accepts
+    # `0` and the call loses its receiver, reaching lowering as a generic
+    # specialization of a local.
+    if (
+        parser.check_next(s, tk.TokenKind.integer)
+        and not specialization.generic_callable_specialization_target(s, left)
+        and not specialization.builtin_specialization_target(left)
+    ):
         return false
     return parser.matching_rbracket_index(s, s.stream.current).is_some()
 

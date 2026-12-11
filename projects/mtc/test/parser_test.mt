@@ -789,6 +789,20 @@ function test_parses_str_buffer() -> void:
 
 
 @[test]
+function test_parses_str_buffer_call_as_specialization() -> void:
+    # `str_buffer[64]()` is not a valid constructor, but it must parse as a
+    # specialization so the analyzer can report the builtin-type error instead
+    # of the parser silently treating it as an index call.
+    var source = <<-SRC
+        function test() -> int:
+            var buf = str_buffer[64]()
+            buf.assign("hello")
+            return 0
+    SRC
+    check_parse(source)
+
+
+@[test]
 function test_parses_static_assert() -> void:
     var source = <<-SRC
         static_assert(size_of(int) == 4, "int must be 4 bytes")

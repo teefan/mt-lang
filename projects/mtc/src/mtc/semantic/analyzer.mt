@@ -3640,6 +3640,17 @@ function is_generic_constructor_name(name: str) -> bool:
         or name == "Option" or name == "Result" or name == "SoA" or name == "simd"
     )
 
+
+## Generic builtin types that are *not* callable constructors.  `array`, `span`,
+## `simd`, and `Task` are constructible (`array[int, 3](...)`, `Task[T](...)`);
+## the rest are type forms only, so `str_buffer[64]()` must be a diagnostic.
+function is_non_callable_builtin_type_name(name: str) -> bool:
+    return (
+        name == "ptr" or name == "const_ptr" or name == "own" or name == "ref"
+        or name == "str_buffer" or name == "atomic" or name == "Option"
+        or name == "Result" or name == "SoA"
+    )
+
 # =============================================================================
 #  Function body checking
 # =============================================================================
@@ -8612,6 +8623,15 @@ function check_specialization_call(
                 # instance of the specialized builtin type.
                 if id.name.equal("array") or id.name.equal("span"):
                     return check_builtin_construction(ctx, scope, id.name, type_args, arg_exprs, id.line, id.column)
+                # A call on a generic builtin *type* that has no constructor
+                # (`str_buffer[64]()`).  Without this report the expression typed as
+                # `error` and the C backend emitted `void status` plus calls to a
+                # function that did not exist, so `check` passed and the C compiler
+                # failed with "variable or field declared void".  `Task` is a
+                # constructible builtin (named fields), so it is not in this set.
+                if check_call and is_non_callable_builtin_type_name(id.name) and not ctx.functions.contains(id.name) and scope_get(scope, id.name) == null:
+                    report(ctx, id.line, id.column, diag.builtin_type_call_message(id.name))
+                    return types.Type.ty_error
                 # Explicit type arguments on a function that declares none.  The
                 # value is unusable either way, but naming the reason is what keeps
                 # the program out of lowering, where the same call used to abort
