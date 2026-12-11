@@ -5,7 +5,8 @@ originally implemented the language is archived at `archive/host-ruby-0.4.26`.
 In the historical records below, "parity" means byte-identical against that
 archived reference and "better" a documented deliberate extension.
 
-**Start here:** read the *0.29.4* and *0.29.3* sections, the *current Handoff*,
+**Start here:** read the *0.29.5*, *0.29.4*, and *0.29.3* sections, the *current
+Handoff*,
 and *How to start a work session*.  The session-158 *Handoff*, the historical
 *Status at a glance* table and the *Ledger* are provenance only.  The
 pre-compaction version of this file —
@@ -13,7 +14,49 @@ with the full session-by-session records (§0a–§0k, §1–§7) — is at comm
 `d8a199c7`; use `git show d8a199c7:docs/self-host-plan.md` when you need the
 history.
 
-## 0.29.4 (released, current)
+## 0.29.5 (released, current)
+
+Veil dogfooding release.  Three defects found while building the privacy-first
+image viewer are fixed:
+
+- **`std.fs` on a release install.**  `std.c.fs` links libuv, but
+  `prepare_vendored_libraries` never called `ensure_vendored_source` for
+  `libuv-upstream`, so an installed compiler failed with `vendored libuv source
+  not found` even though every other vendored library was fetched on demand.
+  The libuv branch now matches the others.
+- **`str_buffer[N]()` miscompile.**  The call parsed as an index access on a
+  value named `str_buffer`, typed as `error`, and emitted `void status;` plus
+  calls to undeclared helpers; `check` passed and only the C compiler failed.
+  The parser now treats a builtin type constructor with an integer argument as a
+  specialization, and the analyzer reports `builtin type str_buffer cannot be
+  called` for non-callable builtin types (`str_buffer`, `ptr`, `own`, `ref`,
+  `atomic`, `Option`, `Result`, `SoA`).  `Task`, `array`, `span`, and `simd`
+  remain callable.
+- **`String` format sinks without `std.fmt`.**  `String.append_format` /
+  `assign_format` with a format string lower into `std_fmt_append_*` helpers.
+  A program whose closure did not import `std.fmt` emitted calls to undeclared
+  helpers, including in `mtc test`.  The loader now seeds `std.fmt` when a
+  loaded source calls a sink method; reachability still prunes unused helpers.
+
+Regression coverage: `test/mt/diagnostics/str_buffer_call.mt`,
+`test/mt/format_sink_import_test.mt`, parser and semantic tests for the
+builtin-type call, and `projects/mtc/test/module_loader_test.mt` where the
+sink-import scan is exercised through the full `test/mt` suite.
+
+Verification: bootstrap fixed point, self-host 23/0, `test/mt` 170/0,
+`golden_cli` 231/231 (re-recorded for the version strings), `golden_diag`
+550 files changed=2 differ=0, `golden_lint` 740 files changed=12 differ=0,
+`golden_format` 975 files × 3 modes changed=19 unrecorded=1 differ=0,
+examples 318/0, conformance 82/82, strict-types 0, valgrind LSP 0 errors.
+The refactor baseline was refreshed: it still carried the pre-0.29 tidy sizes.
+
+Release: tag `v0.29.5`; artifact `dist/mtc-0.29.5-linux-x86_64.tar.gz`
+(**4,029,793 B**, sha256
+`0b1824b69b238d699ea7f6b587f13da86a767051f9a5ff0331e5acb37b5265e5`); seed
+refreshed at `vendor/bootstrap/linux-x86_64/mtc` (**6,320,680 B**, sha256
+`a207cae55b4af68f06c5f3342226ddfaea361544de365009d1d4de571355b178`).
+
+## 0.29.4 (released)
 
 `std.input` wheel release.  `InputSnapshot` gains a `wheel: vec2` event: it is
 zeroed by `begin_frame`, filled by `std.app`'s `latch_input` from Raylib's
