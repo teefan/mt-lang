@@ -6926,6 +6926,12 @@ function infer_index_access_type(
     ctx.expected_type_hint = types.Type.ty_error
     let _ix = infer_expr(ctx, scope, index)
     ctx.expected_type_hint = index_saved_hint
+    if types.is_ref_type(rt):
+        # A ref is a single-object alias, not an indexable container.  The
+        # natural spelling `values[i]` used to type as the whole array and emit
+        # `memcpy(values[i], ...)`; require the explicit read instead.
+        report(ctx, 0, 0, "ref cannot be indexed directly; use read(ref)[index]")
+        return types.Type.ty_error
     if types.is_raw_pointer(rt) and not in_generic_body(ctx):
         if ctx.unsafe_depth == 0:
             report(ctx, 0, 0, "pointer indexing requires unsafe")

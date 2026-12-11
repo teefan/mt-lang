@@ -5,7 +5,7 @@ originally implemented the language is archived at `archive/host-ruby-0.4.26`.
 In the historical records below, "parity" means byte-identical against that
 archived reference and "better" a documented deliberate extension.
 
-**Start here:** read the *0.29.6*, *0.29.5*, *0.29.4*, and *0.29.3* sections, the *current
+**Start here:** read the *0.29.7*, *0.29.6*, and *0.29.5* sections, the *current
 Handoff*,
 and *How to start a work session*.  The session-158 *Handoff*, the historical
 *Status at a glance* table and the *Ledger* are provenance only.  The
@@ -13,6 +13,40 @@ pre-compaction version of this file —
 with the full session-by-session records (§0a–§0k, §1–§7) — is at commit
 `d8a199c7`; use `git show d8a199c7:docs/self-host-plan.md` when you need the
 history.
+
+## 0.29.7 (released)
+
+Veil browsing dogfooding release. Two defects found while designing the folder
+navigator are fixed:
+
+- **Non-UTF-8 directory names.** `fs.list_entries` validated every name and
+  failed the whole directory on the first name that was not valid UTF-8, so a
+  single `0xFF` byte made a folder unreadable. `std.fs` now exposes
+  `list_entries_lossy`, which skips such names and counts them in
+  `Entries.skipped_non_utf8`; the strict `list_entries` keeps its existing
+  contract for callers that need validation. Regression: `test/mt/fs_test.mt`
+  creates a raw `bad_<0xFF>.png` through the C stdio binding and asserts that
+  the lossy listing succeeds with one skip while the strict listing fails.
+- **`ref[array]` direct indexing.** `values[0]` on a `ref[array[T, N]]` passed
+  `mtc check` with only a strict-types warning, then emitted
+  `memcpy(values[0], ...)` and failed in the C compiler. The semantic analyzer
+  now reports `ref cannot be indexed directly; use read(ref)[index]` and
+  returns the error type. The valid `read(values)[index]` spelling is pinned by
+  `test/mt/ref_array_test.mt`; the diagnostic is pinned by
+  `test/mt/diagnostics/ref_array_index.mt`.
+
+Verification: bootstrap fixed point (`stage2.c == stage3.c`), self-host 23 files
+/ 0 failed, `test/mt` 174 files / 0 failed, conformance 83/83, `golden_cli`
+231/231 (re-recorded for the version strings), `golden_diag` differ=0,
+`golden_lint` differ=0, `golden_format` differ=0, 318 examples compiled, strict
+types census 0, and the refactor guard strict ratchet clean (baseline refreshed
+for the three added diagnostic lines).
+
+Release: tag `v0.29.7`; artifact `dist/mtc-0.29.7-linux-x86_64.tar.gz`
+(**4,033,353 B**, sha256
+`9d51873aa41a844149236c724d5ddb595e0ffc9bfb996341b74e74b62f08ec60`); seed
+refreshed at `vendor/bootstrap/linux-x86_64/mtc` (**6,325,456 B**, sha256
+`a3119c09eeb1b73292647166642bcfce8e21a3fbd5d6b9e4751f5e0cce0bc31e`).
 
 ## 0.29.6 (released)
 

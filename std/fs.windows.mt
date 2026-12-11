@@ -18,6 +18,9 @@ public struct Error:
 
 public struct Entries:
     values: vec.Vec[string.String]
+    ## Names omitted because they are not valid UTF-8.  Always zero for
+    ## `list_entries`; `list_entries_lossy` counts them here.
+    skipped_non_utf8: ptr_uint
 
 public enum MetadataKind: int
     none = 0
@@ -211,7 +214,7 @@ public function read_lines(path: str) -> Result[Entries, Error]:
 
                 values.push(string.String.from_str(content_text.slice(start, stop - start)))
 
-            return Result[Entries, Error].success(value= Entries(values = values))
+            return Result[Entries, Error].success(value= Entries(values = values, skipped_non_utf8 = 0))
 
 
 public function read_bytes(path: str) -> Result[bytes.Bytes, Error]:
@@ -582,7 +585,20 @@ public function create_temporary_file_in_system_temp(prefix: str, suffix: str) -
     return create_temporary_file(root.as_str(), prefix, suffix)
 
 
+## List a directory's entry names.  A name that is not valid UTF-8 fails the
+## whole listing; use `list_entries_lossy` when the caller can continue without
+## the invalid names.
 public function list_entries(path: str) -> Result[Entries, Error]:
+    return list_entries_impl(path, false)
+
+
+## Like `list_entries`, but names that are not valid UTF-8 are skipped and
+## counted in `Entries.skipped_non_utf8` instead of failing the directory.
+public function list_entries_lossy(path: str) -> Result[Entries, Error]:
+    return list_entries_impl(path, true)
+
+
+function list_entries_impl(path: str, lossy: bool) -> Result[Entries, Error]:
     var storage = arena.create(path.len + 1)
     defer: storage.release()
 
@@ -593,6 +609,7 @@ public function list_entries(path: str) -> Result[Entries, Error]:
         return Result[Entries, Error].failure(error= take_error(raw_error, "fs list entries failed"))
 
     var values = vec.Vec[string.String].with_capacity(raw_entries.count)
+    var skipped: ptr_uint = 0
     var index: ptr_uint = 0
     if raw_entries.count != 0 and (raw_entries.data == null or raw_entries.lengths == null):
         fatal(c"fs.list_entries missing storage")
@@ -604,14 +621,19 @@ public function list_entries(path: str) -> Result[Entries, Error]:
             let owned = take_owned_string(read(data_ptr + index), read(length_ptr + index))
             match validate_utf8_string(owned, "fs.list_entries requires UTF-8 entry names"):
                 Result.failure as payload:
-                    var remaining = index + 1
-                    while remaining < raw_entries.count:
-                        heap.release(read(data_ptr + remaining))
-                        remaining += 1
-                    heap.release(raw_entries.data)
-                    heap.release(raw_entries.lengths)
-                    release_string_values(ref_of(values))
-                    return Result[Entries, Error].failure(error= payload.error)
+                    if lossy:
+                        var invalid_error = payload.error
+                        invalid_error.release()
+                        skipped += 1
+                    else:
+                        var remaining = index + 1
+                        while remaining < raw_entries.count:
+                            heap.release(read(data_ptr + remaining))
+                            remaining += 1
+                        heap.release(raw_entries.data)
+                        heap.release(raw_entries.lengths)
+                        release_string_values(ref_of(values))
+                        return Result[Entries, Error].failure(error= payload.error)
                 Result.success as validated_payload:
                     values.push(validated_payload.value)
 
@@ -619,14 +641,17 @@ public function list_entries(path: str) -> Result[Entries, Error]:
 
     heap.release(raw_entries.data)
     heap.release(raw_entries.lengths)
-    return Result[Entries, Error].success(value= Entries(values = values))
+    return Result[Entries, Error].success(value= Entries(
+        values = values,
+        skipped_non_utf8 = skipped,
+    ))
 
 
 public function list_files_recursive(path: str) -> Result[Entries, Error]:
     if is_file(path):
         var values = vec.Vec[string.String].create()
         values.push(string.String.from_str(path))
-        return Result[Entries, Error].success(value= Entries(values = values))
+        return Result[Entries, Error].success(value= Entries(values = values, skipped_non_utf8 = 0))
 
     if not is_directory(path):
         if exists(path):
@@ -643,7 +668,7 @@ public function list_files_recursive(path: str) -> Result[Entries, Error]:
             release_string_values(ref_of(values))
             return Result[Entries, Error].failure(error= payload.error)
         Result.success:
-            return Result[Entries, Error].success(value= Entries(values = values))
+            return Result[Entries, Error].success(value= Entries(values = values, skipped_non_utf8 = 0))
 
 
 function collect_files_recursive(path: str, output: ref[vec.Vec[string.String]]) -> Result[bool, Error]:
