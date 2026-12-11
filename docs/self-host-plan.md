@@ -39,9 +39,9 @@ image viewer are fixed:
   loaded source calls a sink method; reachability still prunes unused helpers.
 
 Regression coverage: `test/mt/diagnostics/str_buffer_call.mt`,
-`test/mt/format_sink_import_test.mt`, parser and semantic tests for the
-builtin-type call, and `projects/mtc/test/module_loader_test.mt` where the
-sink-import scan is exercised through the full `test/mt` suite.
+`test/mt/format_sink_import_test.mt`, and parser and semantic tests for the
+builtin-type call.  The sink-import test runs through the full loader and test
+runner, so it covers both the missing-helper build and the `mtc test` path.
 
 Verification: bootstrap fixed point, self-host 23/0, `test/mt` 170/0,
 `golden_cli` 231/231 (re-recorded for the version strings), `golden_diag`
