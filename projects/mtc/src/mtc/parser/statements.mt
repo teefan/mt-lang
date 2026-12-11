@@ -479,7 +479,9 @@ public function parse_match_arm_into(s: ref[pstate.ParserState], arms: ref[vec.V
             wild_cn = read(pstate.previous_token(s)).column
     else:
         patterns.push(parse_pattern(s))
-        while pstate.match_kind(s, tk.TokenKind.pipe):
+        while pattern_pipe_ahead(s):
+            parser.skip_newlines(s)
+            pstate.consume(s, tk.TokenKind.pipe, c"expected '|' in match pattern")
             patterns.push(parse_pattern(s))
     var binding_name: Option[str] = Option[str].none
     var binding_line: ptr_uint = 0
@@ -727,6 +729,34 @@ public function parse_pattern(s: ref[pstate.ParserState]) -> ptr[ast.Expr]:
         read(range_node) = ast.Expr.expr_range(start_expr = pattern, end_expr = end_expr, line = dd_ln, column = dd_cn)
         return range_node
     return pattern
+
+
+## True when the pattern list continues with a `|`, either on this line or at
+## the start of a continuation line:
+##
+##     events.EventKind.fire | events.EventKind.indirect
+##     | events.EventKind.smoke: 1
+##
+## A leading-pipe continuation keeps the arm's indentation, so the lexer emits
+## newlines but no indent/dedent before the pipe.
+public function pattern_pipe_ahead(s: ref[pstate.ParserState]) -> bool:
+    if pstate.check(s, tk.TokenKind.pipe):
+        return true
+    if not pstate.check(s, tk.TokenKind.newline):
+        return false
+    var index = s.stream.current
+    let token_count = s.stream.tokens.len()
+    while index < token_count:
+        let tok_opt = s.stream.tokens.get(index) else:
+            return false
+        var kind: tk.TokenKind
+        unsafe:
+            kind = read(tok_opt).kind
+        if kind == tk.TokenKind.newline:
+            index += 1
+            continue
+        return kind == tk.TokenKind.pipe
+    return false
 
 
 function parse_when_stmt(s: ref[pstate.ParserState]) -> ptr[ast.Stmt]:

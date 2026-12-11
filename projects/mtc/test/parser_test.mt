@@ -407,6 +407,34 @@ function test_parses_match_with_pipe() -> void:
 
 
 @[test]
+function test_parses_match_with_leading_pipe_continuation() -> void:
+    var source = <<-SRC
+        function test() -> int:
+            return match result:
+                0 | 1
+                | 2: 10
+                3
+                | 4: 20
+                _: 0
+    SRC
+    check_parse(source)
+
+
+@[test]
+function test_parses_statement_match_with_leading_pipe_continuation() -> void:
+    var source = <<-SRC
+        function test() -> int:
+            match result:
+                0 | 1
+                | 2:
+                    return 10
+                _:
+                    return 0
+    SRC
+    check_parse(source)
+
+
+@[test]
 function test_parses_match_else_wildcard() -> void:
     var source = <<-SRC
         function test() -> int:

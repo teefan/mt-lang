@@ -381,6 +381,24 @@ function test_tidy_preserves_continuation_newlines() -> void:
 
 
 @[test]
+function test_tidy_preserves_leading_pipe_pattern_lines() -> void:
+    ## A hand-wrapped or-pattern may continue with `|` at the start of the
+    ## next line.  Tidy has no match-pattern wrap or collapse pass, so it must
+    ## leave that continuation exactly as written.
+    var source = string.String.from_str(
+        "function classify(n: int) -> int:\n    return match n:\n        0 | 1\n        | 2: 7\n        _: 0\n",
+    )
+    defer: source.release()
+
+    var first = format_tidy(source.as_str())
+    defer: first.release()
+    expect(first.as_str().contains_substring("0 | 1\n        | 2: 7"))
+    var second = format_tidy(first.as_str())
+    defer: second.release()
+    expect_eq(second.as_str(), first.as_str())
+
+
+@[test]
 function test_tidy_wraps_more_than_100_long_lines_in_one_pass() -> void:
     ## The wrap-fix budget must scale with the file: a fixed 100 left the
     ## remaining long lines for the next `format` invocation, so a file with

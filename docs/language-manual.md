@@ -688,6 +688,18 @@ match kind:
         return 1
 ```
 
+A multi-line pattern may continue with `|` at the start of the next line, at
+the arm's indentation:
+
+```mt
+match kind:
+    EventKind.quit | EventKind.cancel
+    | EventKind.interrupt:
+        return 0
+    _:
+        return 1
+```
+
 Rules:
 
 - For enum scrutinee: all members must be covered unless a `_` arm is present.

@@ -992,6 +992,32 @@ function test_integer_match_with_wildcard_is_clean() -> void:
 
 
 @[test]
+function test_expression_multiline_or_pattern_is_clean() -> void:
+    var source = <<-SRC
+        function f(n: int) -> int:
+            return match n:
+                0 | 1
+                | 2: 10
+                _: 0
+    SRC
+    expect_clean(source)
+
+
+@[test]
+function test_statement_multiline_or_pattern_is_clean() -> void:
+    var source = <<-SRC
+        function f(n: int) -> int:
+            match n:
+                0 | 1
+                | 2:
+                    return 10
+                _:
+                    return 0
+    SRC
+    expect_clean(source)
+
+
+@[test]
 function test_str_match_without_wildcard_is_flagged() -> void:
     var source = <<-SRC
         function f(s: str) -> int:

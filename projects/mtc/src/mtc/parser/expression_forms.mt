@@ -97,7 +97,9 @@ public function parse_match_expr_arm_into(s: ref[pstate.ParserState], arms: ref[
             wild_cn = read(pstate.previous_token(s)).column
     else:
         patterns.push(statements.parse_pattern(s))
-        while pstate.match_kind(s, tk.TokenKind.pipe):
+        while statements.pattern_pipe_ahead(s):
+            parser.skip_newlines(s)
+            pstate.consume(s, tk.TokenKind.pipe, c"expected '|' in match pattern")
             patterns.push(statements.parse_pattern(s))
     var binding_name: Option[str] = Option[str].none
     var binding_line: ptr_uint = 0
