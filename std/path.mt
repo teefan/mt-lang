@@ -201,6 +201,9 @@ public function dirname(path: str) -> str:
     return "."
 
 
+## The final extension of the basename, including the leading dot (`".png"`),
+## or none when the basename has no dot.  `stem` returns the basename without
+## the extension.
 public function extension(path: str) -> Option[str]:
     let name = basename(path)
     match extension_dot(name):

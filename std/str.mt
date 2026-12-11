@@ -218,6 +218,10 @@ extending str:
         return true
 
 
+    ## A view of `len` bytes starting at `start`.  The start and the resulting
+    ## end must land on UTF-8 boundaries; the call aborts otherwise.  When a
+    ## limit came from display width or a byte count, walk back with
+    ## `utf8_continuation_byte` before slicing a name.
     public function slice(start: ptr_uint, len: ptr_uint) -> str:
         if start > this.len:
             fatal(c"str slice start out of bounds")

@@ -773,15 +773,26 @@ public function lower_array_as_span(
     receiver: ptr[ast.Expr],
     array_ty: types.Type
 ) -> ptr[ir.Expr]:
-    let elem_ty = lowering.generic_first_arg(array_ty)
+    var effective_ty = array_ty
+    var recv = lowering.lower_expr(ctx, receiver)
+    # A ref/own receiver is a pointer to the array; dereference it so the
+    # element address and length come from the array value.
+    if types.is_ref_type(effective_ty) or types.is_own_type(effective_ty):
+        let referent = types.pointer_element(effective_ty)
+        recv = lowering.alloc_expr(ir.Expr.expr_unary(
+            operator = "*",
+            operand = recv,
+            ty = referent
+        ))
+        effective_ty = referent
+    let elem_ty = lowering.generic_first_arg(effective_ty)
     let ptr_uint_ty = types.primitive("ptr_uint")
     # Recover the length from the array type; if it lost its literal length
     # (a const/var reference whose recorded type dropped the count), resolve it
     # from the declaration's type annotation.
-    var length = array_length_of(array_ty)
+    var length = array_length_of(effective_ty)
     if length == 0:
         length = comptime.const_array_length(ctx, receiver)
-    let recv = lowering.lower_expr(ctx, receiver)
     let zero_index = lowering.alloc_expr(ir.Expr.expr_integer_literal(value = 0, ty = ptr_uint_ty))
     # The host's `lower_array_to_span_expression` uses a plain `IR::Index` for
     # the decay's `&array[0]` (an unchecked element pointer, not a runtime

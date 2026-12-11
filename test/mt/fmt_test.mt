@@ -126,6 +126,24 @@ function test_fmt_str_buffer_format_sinks() -> void:
     expect(buffer.as_str() == "abcx|abcx", "buffer aliased append")
 
 
+function fill_ref_buffer(buffer: ref[str_buffer[64]]) -> void:
+    buffer.clear()
+    buffer.assign("hello")
+    buffer.append(" world")
+    buffer.append_format(f"|#{7:x}")
+    buffer.assign_format(f"#{buffer.as_str()}!")
+    let _ = buffer.len()
+    let _ = buffer.capacity()
+    let _ = buffer.as_cstr()
+
+
+@[test]
+function test_fmt_str_buffer_methods_through_a_ref_receiver() -> void:
+    var buffer: str_buffer[64]
+    fill_ref_buffer(ref_of(buffer))
+    expect(buffer.as_str() == "hello world|7!", "ref receiver methods")
+
+
 @[test]
 function test_fmt_custom_format_hooks() -> void:
     let point = Point(x = 2, y = 3)

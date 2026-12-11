@@ -1654,7 +1654,7 @@
     ]
   },
   "sizes": {
-    "total_code": 152024,
+    "total_code": 152075,
     "functions_over_limit": 42,
     "files_over_limit": 15,
     "files": {
@@ -2109,8 +2109,8 @@
         "max_function": 230
       },
       "projects/mtc/src/mtc/lowering/control_flow.mt": {
-        "lines": 799,
-        "code": 646,
+        "lines": 810,
+        "code": 655,
         "max_line": 120,
         "max_function": 216
       },
@@ -2181,8 +2181,8 @@
         "max_function": 87
       },
       "projects/mtc/src/mtc/lowering/lowering.mt": {
-        "lines": 12100,
-        "code": 8924,
+        "lines": 12161,
+        "code": 8966,
         "max_line": 157,
         "max_function": 179
       },
@@ -2193,7 +2193,7 @@
         "max_function": 291
       },
       "projects/mtc/src/mtc/lowering/member_access.mt": {
-        "lines": 1022,
+        "lines": 1025,
         "code": 841,
         "max_line": 138,
         "max_function": 281
@@ -2863,6 +2863,6 @@
   "markers": [],
   "tests": {
     "projects": 23,
-    "test_mt": 176
+    "test_mt": 177
   }
 }

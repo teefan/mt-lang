@@ -3222,15 +3222,24 @@ public function lower_simd_with_call(
     simd_ty: types.Type,
     args: span[ast.Argument]
 ) -> ptr[ir.Expr]:
-    let elem_ty = types.simd_element_type(simd_ty)
-    let src = lower_expr(ctx, receiver)
+    var effective_ty = simd_ty
+    var src = lower_expr(ctx, receiver)
+    if types.is_ref_type(effective_ty) or types.is_own_type(effective_ty):
+        let referent = types.pointer_element(effective_ty)
+        src = alloc_expr(ir.Expr.expr_unary(
+            operator = "*",
+            operand = src,
+            ty = referent
+        ))
+        effective_ty = referent
+    let elem_ty = types.simd_element_type(effective_ty)
     let index_ast = unsafe: read(args.data + 0).arg_value
     var index_ir = lower_expr(ctx, index_ast)
     index_ir = literal_value_to_context_type(ctx, index_ast, types.primitive("int"), index_ir)
     let value_ast = unsafe: read(args.data + 1).arg_value
     var value_ir = lower_expr(ctx, value_ast)
     value_ir = literal_value_to_context_type(ctx, value_ast, elem_ty, value_ir)
-    return alloc_expr(ir.Expr.expr_simd_lane_with(src = src, index = index_ir, value = value_ir, ty = simd_ty))
+    return alloc_expr(ir.Expr.expr_simd_lane_with(src = src, index = index_ir, value = value_ir, ty = effective_ty))
 
 
 ## Fields of a struct, searching the current module first and then every analysis
@@ -3254,6 +3263,16 @@ public function find_struct_fields_anywhere(
     return Option[span[analyzer.FieldEntry]].none
 
 
+## True when `t` is a SIMD vector or a `ref`/`own` to one.  Method calls
+## auto-dereference ref/own receivers, so builtin SIMD methods dispatch on the
+## referent.
+public function is_simd_receiver_type(t: types.Type) -> bool:
+    var effective = t
+    while types.is_ref_type(effective) or types.is_own_type(effective):
+        effective = types.pointer_element(effective)
+    return types.is_simd_type(effective)
+
+
 ## Lower `.with(x = val, ...)` to an aggregate literal copy with specified
 ## fields replaced.  Mirrors Ruby's :struct_with lowering.
 public function lower_with_call(
@@ -3262,8 +3281,18 @@ public function lower_with_call(
     recv_ty: types.Type,
     args: span[ast.Argument]
 ) -> ptr[ir.Expr]:
-    let recv = lower_expr(ctx, receiver)
-    let name = type_helpers.nominal_type_name(recv_ty)
+    var effective_ty = recv_ty
+    var recv = lower_expr(ctx, receiver)
+    # A ref/own receiver is a pointer; copy the referent, not the pointer.
+    if types.is_ref_type(effective_ty) or types.is_own_type(effective_ty):
+        let referent = types.pointer_element(effective_ty)
+        recv = alloc_expr(ir.Expr.expr_unary(
+            operator = "*",
+            operand = recv,
+            ty = referent
+        ))
+        effective_ty = referent
+    let name = type_helpers.nominal_type_name(effective_ty)
     var field_names = vec.Vec[str].create()
     var field_types = vec.Vec[types.Type].create()
     if type_helpers.is_vec_math_name(name):
@@ -3271,7 +3300,7 @@ public function lower_with_call(
     else:
         var struct_name = name
         if struct_name.len == 0:
-            match recv_ty:
+            match effective_ty:
                 types.Type.ty_named as n:
                     let n_np = unsafe: read(n.payload)
                     struct_name = n_np.name
@@ -3392,7 +3421,7 @@ public function lower_with_call(
             fval = alloc_expr(ir.Expr.expr_member(receiver = recv, member = fname, ty = ftype))
         fields.push(ir.AggregateField(name = fname, value = fval))
         fi += 1
-    return alloc_expr(ir.Expr.expr_aggregate_literal(ty = recv_ty, fields = fields.as_span()))
+    return alloc_expr(ir.Expr.expr_aggregate_literal(ty = effective_ty, fields = fields.as_span()))
 
 
 ## Find the LocalBinding for a name in ctx.locals, if it exists.
@@ -4093,6 +4122,17 @@ public function is_array_type(t: types.Type) -> bool:
             return g_bp.name == "array" and g_bp.args.len == 2
         _:
             return false
+
+
+## True when `t` is an array or a `ref`/`own` to one.  Method calls
+## auto-dereference ref/own receivers, so builtin array methods dispatch on the
+## referent.  Kept separate from `is_array_type`, which several lowering paths
+## use for value/storage decisions where a ref must stay distinct.
+public function is_array_receiver_type(t: types.Type) -> bool:
+    var effective = t
+    while types.is_ref_type(effective) or types.is_own_type(effective):
+        effective = types.pointer_element(effective)
+    return is_array_type(effective)
 
 
 public function is_span_type(t: types.Type) -> bool:
@@ -8028,9 +8068,14 @@ public function is_void_type(t: types.Type) -> bool:
             return false
 
 
-## True when a type is a str_buffer[N] type.
+## True when a type is a str_buffer[N] type, including through a `ref` or
+## `own` receiver: method calls auto-dereference those, so the builtin methods
+## must be recognised the same way ordinary methods are.
 public function is_str_buffer_type(t: types.Type) -> bool:
-    match t:
+    var effective = t
+    while types.is_ref_type(effective) or types.is_own_type(effective):
+        effective = types.pointer_element(effective)
+    match effective:
         types.Type.ty_generic as g:
             let g_bp = unsafe: read(g.payload)
             return g_bp.name == "str_buffer"
@@ -8038,9 +8083,14 @@ public function is_str_buffer_type(t: types.Type) -> bool:
             return false
 
 
-## True when a type is an atomic[T] type.
+## True when a type is an atomic[T] type, including through a `ref` or `own`
+## receiver: method calls auto-dereference those, so the builtin methods must be
+## recognised the same way ordinary methods are.
 public function is_atomic_type(t: types.Type) -> bool:
-    match t:
+    var effective = t
+    while types.is_ref_type(effective) or types.is_own_type(effective):
+        effective = types.pointer_element(effective)
+    match effective:
         types.Type.ty_generic as g:
             let g_bp = unsafe: read(g.payload)
             return g_bp.name == "atomic"
@@ -8050,7 +8100,10 @@ public function is_atomic_type(t: types.Type) -> bool:
 
 ## The element type T of an atomic[T] type, or ty_error for a malformed one.
 function atomic_element_type(t: types.Type) -> types.Type:
-    match t:
+    var effective = t
+    while types.is_ref_type(effective) or types.is_own_type(effective):
+        effective = types.pointer_element(effective)
+    match effective:
         types.Type.ty_generic as g:
             let g_bp = unsafe: read(g.payload)
             if g_bp.args.len >= 1:
@@ -8076,7 +8129,11 @@ public function lower_atomic_method(
     let void_ty = ctx.void_ty
     let int_ty = types.primitive("int")
     let ptr_ty = types.generic_type(name = "ptr", args = sp_type(elem_ty))
-    let addr = alloc_expr(ir.Expr.expr_address_of(expression = recv, ty = ptr_ty))
+    # A ref/own receiver is already the address of the atomic value; taking its
+    # address again would produce an atomic**.  A value receiver needs `&recv`.
+    var addr = recv
+    if not (types.is_ref_type(recv_ty) or types.is_own_type(recv_ty)):
+        addr = alloc_expr(ir.Expr.expr_address_of(expression = recv, ty = ptr_ty))
     let seq_cst = alloc_expr(ir.Expr.expr_integer_literal(value = 5l, ty = int_ty))
     if method_name == "load":
         return alloc_expr(ir.Expr.expr_call(
@@ -9721,9 +9778,13 @@ public function is_str_buffer_char_ptr_boundary(param: ast.ForeignParam) -> bool
 
 
 ## The capacity N of a concrete `str_buffer[N]` type (the `ty_literal_int` type
-## argument), or 0 when it cannot be recovered.
+## argument), or 0 when it cannot be recovered.  A `ref`/`own` receiver is
+## unwrapped so the builtin methods work through the automatic dereference.
 public function str_buffer_capacity_of(ty: types.Type) -> long:
-    match ty:
+    var effective = ty
+    while types.is_ref_type(effective) or types.is_own_type(effective):
+        effective = types.pointer_element(effective)
+    match effective:
         types.Type.ty_generic as g:
             let g_bp = unsafe: read(g.payload)
             if g_bp.name == "str_buffer" and g_bp.args.len >= 1:

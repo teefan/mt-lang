@@ -753,12 +753,15 @@ public function lower_member_dispatch(
                 # Builtin `array[T, N].as_span()` → span aggregate literal
                 # `{ data = &arr[0], len = N }`.  Intercept before method
                 # resolution so it does not fall to the `<module>_mt_as_span`
-                # fallback (mirrors Ruby's :array_as_span lowering).
-                if lowering.is_array_type(recv_ty) and ma.member_name == "as_span" and args.len == 0:
+                # fallback (mirrors Ruby's :array_as_span lowering).  A
+                # `ref[array]` receiver is dereferenced first, matching the
+                # auto-deref rule for method calls.
+                if lowering.is_array_receiver_type(recv_ty) and ma.member_name == "as_span" and args.len == 0:
                     return control_flow.lower_array_as_span(ctx, ma.receiver, recv_ty)
                 # Builtin `simd[E, N].with(lane, value)` — copy the vector with
-                # one lane replaced (GCC statement expression).
-                if types.is_simd_type(recv_ty) and ma.member_name == "with":
+                # one lane replaced (GCC statement expression).  A ref/own
+                # receiver is dereferenced by the lowering.
+                if lowering.is_simd_receiver_type(recv_ty) and ma.member_name == "with":
                     return lowering.lower_simd_with_call(ctx, ma.receiver, recv_ty, args)
                 # Builtin `.with(x = val, ...)` — aggregate copy with specified
                 # fields replaced, mirroring Ruby's :struct_with lowering.

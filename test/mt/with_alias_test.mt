@@ -45,6 +45,19 @@ function test_with_on_a_local_struct_still_works() -> void:
     expect_eq(q.a, 9)
     expect_eq(q.b, 2)
 
+
+function replace_through_ref(pair: ref[Pair]) -> Pair:
+    return pair.with(a = 10)
+
+
+@[test]
+function test_with_through_a_ref_receiver() -> void:
+    var p = Pair(a = 1, b = 2)
+    let q = replace_through_ref(ref_of(p))
+    expect_eq(q.a, 10)
+    expect_eq(q.b, 2)
+
+
 struct Pair:
     a: int
     b: int
