@@ -47,9 +47,9 @@ public const GAMEPAD_AXIS_CAPACITY: ptr_uint = 8
 ## Backends fill this snapshot; gameplay code never needs platform callbacks.
 ##
 ## Digital state (`keys`, `mouse_buttons`, `gamepads`) and analog state
-## (`pointer`, `axes`) are separate: a 2D game needs a pointer position and at
-## least one stick/throttle axis, and neither is expressible as a bool.  A
-## replay is only complete if it carries both halves.
+## (`pointer`, `wheel`, `axes`) are separate: a 2D game needs a pointer position
+## and at least one stick/throttle axis, and none of these is expressible as a
+## bool.  A replay is only complete if it carries both halves.
 ##
 ## **Edges are part of the snapshot.**  Kept-state alone cannot express "pressed
 ## this frame", so before this every game and the debug overlay called
@@ -67,6 +67,9 @@ public struct InputSnapshot:
     mouse_buttons: array[bool, 8]
     gamepads: array[array[bool, 32], 4]
     pointer: vec2
+    ## Mouse-wheel delta this frame.  A wheel is an event, not a held state;
+    ## positive y scrolls up/away, positive x scrolls right.
+    wheel: vec2
     axes: array[array[float, 8], 4]
     previous_keys: array[bool, 512]
     previous_mouse: array[bool, 8]
@@ -122,6 +125,17 @@ extending InputSnapshot:
 
     public function pointer_position() -> vec2:
         return this.pointer
+
+
+    public editable function set_wheel(x: float, y: float) -> void:
+        ## Record this frame's wheel delta.  The backend calls this once per
+        ## frame; zero means no scroll.
+        this.wheel = vec2(x = x, y = y)
+
+
+    public function wheel_delta() -> vec2:
+        ## The wheel delta recorded for this frame.
+        return this.wheel
 
 
     public editable function set_axis(device: int, axis: int, value: float) -> void:
@@ -204,9 +218,11 @@ extending InputSnapshot:
                 b += 1
             d += 1
         # Typed text is per-frame, not kept: it is an event stream, so a new frame
-        # starts empty and the backend pushes what arrived during it.
+        # starts empty and the backend pushes what arrived during it.  The wheel
+        # is the same shape: a delta, not a held state.
         this.text_len = 0
         this.backspace_pressed = false
+        this.wheel = vec2(x = 0.0, y = 0.0)
 
 
     public function just_pressed(code: int) -> bool:

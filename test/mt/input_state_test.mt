@@ -35,6 +35,14 @@ function test_input_snapshot_carries_analog_state() -> void:
     expect_eq(p.x, 12.5)
     expect_eq(p.y, 40.25)
 
+    let no_wheel = state.wheel_delta()
+    expect_eq(no_wheel.x, 0.0)
+    expect_eq(no_wheel.y, 0.0)
+    state.set_wheel(-1.5, 2.25)
+    let w = state.wheel_delta()
+    expect_eq(w.x, -1.5)
+    expect_eq(w.y, 2.25)
+
     expect_eq(state.axis_value(0, 0), 0.0)
     state.set_axis(0, 0, -0.5)
     state.set_axis(3, 7, 1.0)

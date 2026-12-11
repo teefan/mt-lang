@@ -330,3 +330,5 @@ public function latch_input(snapshot: ref[inp.InputSnapshot], dt: double) -> voi
     snapshot.set_mouse_button(right, rl.is_mouse_button_down(right))
     let mouse = rl.get_mouse_position()
     snapshot.set_pointer(mouse.x, mouse.y)
+    let wheel = rl.get_mouse_wheel_move_v()
+    snapshot.set_wheel(wheel.x, wheel.y)
