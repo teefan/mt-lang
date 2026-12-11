@@ -1725,6 +1725,11 @@ function prepare_vendored_libraries(program: loader.Program, program_roots: span
                 pass
 
     if uses_libuv_support(program):
+        match ensure_vendored_source(roots, "libuv-upstream", "libuv"):
+            Result.failure as missing:
+                return Result[bool, string.String].failure(error = missing.error)
+            Result.success:
+                pass
         match prepare_vendored_libuv(roots):
             Result.failure as failure:
                 return Result[bool, string.String].failure(error = failure.error)
