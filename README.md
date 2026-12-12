@@ -1342,7 +1342,7 @@ mtc check --format json src/main.mt
 ```
 
 ```json
-{"schema":"mtc.check.v1","version":"0.29.9","ok":false,"files":1,
+{"schema":"mtc.check.v1","version":"0.30.0","ok":false,"files":1,
  "summary":{"errors":1,"warnings":0,"notes":0},
  "diagnostics":[{"path":"src/main.mt","line":2,"column":12,"length":0,
    "severity":"error","code":"sema/error","message":"unknown type floa"}]}

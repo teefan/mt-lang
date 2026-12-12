@@ -5,7 +5,7 @@ originally implemented the language is archived at `archive/host-ruby-0.4.26`.
 In the historical records below, "parity" means byte-identical against that
 archived reference and "better" a documented deliberate extension.
 
-**Start here:** read the *0.30.0 (unreleased)*, *0.29.9*, *0.29.8*, and *0.29.7*
+**Start here:** read the *0.30.0 (released)*, *0.29.9*, *0.29.8*, and *0.29.7*
 sections, the *0.28.0 handoff (historical)*,
 and *How to start a work session*.  The session-158 *Handoff*, the historical
 *Status at a glance* table and the *Ledger* are provenance only.  The
@@ -14,7 +14,7 @@ with the full session-by-session records (§0a–§0k, §1–§7) — is at comm
 `d8a199c7`; use `git show d8a199c7:docs/self-host-plan.md` when you need the
 history.
 
-## 0.30.0 (unreleased)
+## 0.30.0 (released)
 
 Checker-honesty work from the Pearl dogfooding review (2026-12-12), phase 1.
 The review documents live outside the repository at
@@ -80,6 +80,12 @@ const-storage fixtures + 1 positive test); examples 318/0; strict-types census
 0 differ); `golden_lint` 735 files (17 changed, 0 differ); bindings 29/29;
 `split_build` full ok; `format_lint` clean; refactor baseline refreshed for the
 reviewed structural addition.
+
+Release: tag `v0.30.0`; artifact `dist/mtc-0.30.0-linux-x86_64.tar.gz`
+(4,090,505 B, sha256
+`cd16e569bfd6ee2869ec961a0d20fec717ab1fa81e69eedd60ba73dbaab2346b`); seed
+refreshed at `vendor/bootstrap/linux-x86_64/mtc` (6,403,408 B, sha256
+`849b0968b513ebdc286f5c495198cfc910d176a2ef723377c1361759055264b6`).
 
 Remaining review phases: name-aware named tuples and the `definitely_incompatible`
 shape rules (phase 2), the strict-C gate (phase 3), uniform parenthesized
@@ -759,6 +765,7 @@ checksums are in the status table above.  Confirm the current tree with
 
 ## Contents
 
+- [0.30.0 (released)](#0300-released)
 - [0.29.9 (released)](#0299-released)
 - [0.29.8 (released)](#0298-released)
 - [0.29.7 (released)](#0297-released)
