@@ -3,7 +3,7 @@
 #
 # Usage:
 #   tools/release.sh [--version X.Y.Z] [--out DIR] [--refresh-seed]
-#                    [--skip-build]
+#                    [--install] [--skip-build]
 #
 #   --version X.Y.Z   Expected version; must match cli_help.VERSION.  The
 #                     version is an authored source constant, never derived
@@ -12,6 +12,9 @@
 #   --refresh-seed    Copy the release compiler into vendor/bootstrap/<platform>
 #                     and regenerate mtc.sha256.  Commit the result to make it
 #                     the seed for the next release cycle.
+#   --install         Run the packaged install.sh after the smoke test, so the
+#                     local mtc resolves the new version.  The prefix defaults
+#                     are install.sh's: ~/.local/opt/mtc and ~/.local/bin.
 #   --skip-build      Package the existing build/stage2/mtc.
 #
 # The package layout is the runtime contract:
@@ -24,7 +27,7 @@
 #     VERSION, README.md, LICENSE
 #
 # Exit status: 0 when the package builds, packs, and passes the clean-path
-# smoke test.
+# smoke test (and installs, with --install).
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -34,6 +37,7 @@ cd "$ROOT"
 VERSION=""
 OUT="$ROOT/dist"
 REFRESH_SEED=0
+INSTALL=0
 SKIP_BUILD=0
 PLATFORM="$(uname -s | tr '[:upper:]' '[:lower:]')-$(uname -m)"
 
@@ -42,9 +46,10 @@ while [ $# -gt 0 ]; do
         --version)      VERSION="${2:-}"; shift 2 ;;
         --out)          OUT="${2:-}"; shift 2 ;;
         --refresh-seed) REFRESH_SEED=1; shift ;;
+        --install)      INSTALL=1; shift ;;
         --skip-build)   SKIP_BUILD=1; shift ;;
         -h|--help)
-            sed -n '2,28p' "$0" | sed 's/^# \{0,1\}//'
+            sed -n '2,30p' "$0" | sed 's/^# \{0,1\}//'
             exit 0
             ;;
         *)
@@ -129,3 +134,8 @@ echo "── artifact: $OUT/$NAME.tar.gz"
 cat "$OUT/$NAME.tar.gz.sha256"
 
 tools/release_smoke.sh "$OUT/$NAME.tar.gz" "$VERSION"
+
+if [ "$INSTALL" -eq 1 ]; then
+    echo "── installing release locally"
+    "$STAGE/install.sh" --force
+fi

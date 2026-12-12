@@ -614,7 +614,12 @@ Build the archive with:
 ```sh
 tools/release.sh --version <version>   # reads cli_help.VERSION and verifies it
 tools/release.sh --refresh-seed        # also refresh vendor/bootstrap/<platform>/
+tools/release.sh --install             # also install the archive locally
 ```
+
+`--install` runs the packaged `install.sh --force` after the smoke test, which
+installs `~/.local/opt/mtc/<version>`, points `current` at it, and links
+`~/.local/bin/mtc`; the script never edits shell startup files.
 
 `tools/release.sh` sets `CC=$PWD/tools/cc-openssl3.sh` when `CC` is unset.  The
 wrapper adds `-I/usr/include/openssl-3 -L/usr/lib/openssl-3` when the host ships
