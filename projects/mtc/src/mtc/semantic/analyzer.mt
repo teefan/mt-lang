@@ -164,6 +164,14 @@ public struct ThisTypeEntry:
     line: ptr_uint
     ty: types.Type
 
+## One loop binding visible while its body is checked.  `is_meta` marks a
+## binding produced by a reflection builtin (`fields_of`, `members_of`,
+## `attributes_of`) or typed as a handle, whose `.type` is a compile-time
+## meta-variable rather than a module-qualified type name.
+public struct ReflectionBinding:
+    name: str
+    is_meta: bool
+
 public struct EventInfo:
     name: str
     capacity: int
@@ -371,12 +379,11 @@ public struct Context:
     ## the alias are reported as unknown names (the LSP's `allow_missing_imports`
     ## equivalent).  The compile path leaves it false and stays permissive.
     require_resolved_imports: bool
-    ## Non-zero inside the body of a `for` over reflection handles
-    ## (`inline for field in fields_of(T)`).  The qualifier of a meta-variable
-    ## type (`field.type`) is not an import alias; the analyzer cannot resolve
-    ## it and the per-element compile-time pass does, so the missing-alias
-    ## diagnostic stays quiet here.
-    reflection_depth: int
+    ## The loop bindings currently in scope, innermost last.  A dotted type
+    ## whose qualifier is a reflection binding (`field.type`) is a meta-variable
+    ## the compile-time pass resolves; the same spelling on an ordinary binding
+    ## is a missing import.
+    reflection_bindings: vec.Vec[ReflectionBinding]
     ## See `strict_assignability_enabled`.
     strict_assignability: bool
     ## See `strict_inference_enabled`.
@@ -1158,7 +1165,7 @@ function create_context(
         import_aliases = map_mod.Map[str, str].create(),
         imported_modules = imported_modules,
         require_resolved_imports = require_resolved_imports,
-        reflection_depth = 0,
+        reflection_bindings = vec.Vec[ReflectionBinding].create(),
         strict_assignability = strict_assignability_enabled,
         strict_inference = strict_inference_enabled,
         tooling_facts = tooling_facts_enabled,
@@ -3500,9 +3507,9 @@ function resolve_named(
         #    alias map is collected from this module's imports before analysis,
         #    so an absent alias is not a load-order artefact; nested
         #    `Parent.Nested` types are registered under their dotted name and
-        #    resolve before this arm.  Inside a `for` over reflection handles,
-        #    a qualifier may be the loop binding (`field.type`), which only the
-        #    per-element compile-time pass resolves, so stay quiet there.
+        #    resolve before this arm.  A qualifier that names a reflection loop
+        #    binding (`field.type`) is a meta-variable the per-element
+        #    compile-time pass resolves, so that one stays quiet.
         match name.find_byte('.'):
             Option.some as dot:
                 let alias = name.slice(0, dot.value)
@@ -3521,7 +3528,7 @@ function resolve_named(
                         let declared = binding.private_structs.contains(member) or binding.types.contains(member) or binding.structs.contains(member)
                         if not declared:
                             report(ctx, line, column, qualified_type_message(ctx, name))
-                else if ctx.reflection_depth == 0:
+                else if not reflection_binding_is_meta(ctx, alias):
                     report(ctx, line, column, qualified_type_message(ctx, name))
             Option.none:
                 pass
@@ -4632,17 +4639,18 @@ function check_stmt_inner(ctx: ref[Context], scope: ref[sscope.Scope], chk: Chec
                 if fr.bindings.len != fr.iterables.len and not enumerate:
                     report(ctx, fr.line, fr.column, diag.for_arity_message(fr.bindings.len, fr.iterables.len))
                 scope_enter(scope)
-                let bound_handle = bind_for_binding_types(ctx, scope, fr.bindings, fr.iterables, fr.threaded, enumerate)
-                let over_reflection = bound_handle or for_iterables_use_reflection(fr.iterables)
-                if over_reflection:
-                    ctx.reflection_depth += 1
+                let pushed_bindings = bind_for_binding_types(
+                    ctx, scope, fr.bindings, fr.iterables, fr.threaded, enumerate
+                )
                 if fr.threaded:
                     ctx.uses_parallel_for = true
                     check_body(ctx, scope, check_flags(chk.ret, true, chk.inside_defer, true), fr.body)
                 else:
                     check_body(ctx, scope, check_flags(chk.ret, true, chk.inside_defer, chk.inside_parallel), fr.body)
-                if over_reflection:
-                    ctx.reflection_depth -= 1
+                var popped: ptr_uint = 0
+                while popped < pushed_bindings:
+                    let _ = ctx.reflection_bindings.pop()
+                    popped += 1
                 scope_leave(scope)
             ast.Stmt.stmt_match as m:
                 check_match_stmt(ctx, scope, chk, m.scrutinee, m.arms, m.line, m.column)
@@ -6132,36 +6140,47 @@ function is_reflection_handle_type(t: types.Type) -> bool:
             return false
 
 
-## True when a for loop iterates a reflection builtin directly
-## (`fields_of(T)`, `members_of(E)`, `attributes_of(...)`).  The analyzer
-## leaves those results unresolved (`ty_error`), so the syntactic form is what
-## identifies the loop before its body is checked; a loop over a value already
-## typed as an array of handles is caught by `bind_for_binding_types`.
-function for_iterables_use_reflection(iterables: span[ast.Expr]) -> bool:
-    var i: ptr_uint = 0
-    while i < iterables.len:
-        unsafe:
-            match read(iterables.data + i):
-                ast.Expr.expr_call as call:
-                    match read(call.callee):
-                        ast.Expr.expr_identifier as id:
-                            if (
-                                id.name.equal("fields_of")
-                                or id.name.equal("members_of")
-                                or id.name.equal("attributes_of")
-                            ):
-                                return true
-                        _:
-                            pass
-                _:
-                    pass
-        i += 1
+## True when a for iterable is a reflection builtin call
+## (`fields_of(T)`, `members_of(E)`, `attributes_of(...)`).  The analyzer leaves
+## those results unresolved (`ty_error`), so the syntactic form is what
+## identifies a loop binding before its body is checked.
+function iterable_uses_reflection_builtin(iterable: ptr[ast.Expr]) -> bool:
+    unsafe:
+        match read(iterable):
+            ast.Expr.expr_call as call:
+                match read(call.callee):
+                    ast.Expr.expr_identifier as id:
+                        return (
+                            id.name.equal("fields_of")
+                            or id.name.equal("members_of")
+                            or id.name.equal("attributes_of")
+                        )
+                    _:
+                        pass
+            _:
+                pass
     return false
 
 
-## Bind a loop's names and return true when any binding is a reflection handle,
-## so the body's `field.type`-style meta-variables stay exempt from the
-## missing-import diagnostic.
+## True when the innermost visible binding named `name` is a reflection
+## meta-variable.  Shadowing a meta binding with an ordinary loop variable
+## removes the exemption for the inner body.
+function reflection_binding_is_meta(ctx: ref[Context], name: str) -> bool:
+    var i = ctx.reflection_bindings.len()
+    while i > 0:
+        i -= 1
+        let entry = ctx.reflection_bindings.get(i) else:
+            continue
+        unsafe:
+            if read(entry).name.equal(name):
+                return read(entry).is_meta
+    return false
+
+
+## Bind a loop's names and push one `ReflectionBinding` per name, returning how
+## many were pushed so the caller can pop them after the body.  A binding is a
+## meta-variable when its iterable is a reflection builtin or its resolved type
+## is a compile-time handle.
 function bind_for_binding_types(
     ctx: ref[Context],
     scope: ref[sscope.Scope],
@@ -6169,7 +6188,7 @@ function bind_for_binding_types(
     iterables: span[ast.Expr],
     threaded: bool,
     enumerate: bool,
-) -> bool:
+) -> ptr_uint:
     if enumerate:
         let index_binding = unsafe: read(bindings.data + 0)
         let value_binding = unsafe: read(bindings.data + 1)
@@ -6181,6 +6200,7 @@ function bind_for_binding_types(
             types.primitive("ptr_uint"),
             unsafe: reinterpret[ptr_uint](bindings.data + 0),
         )
+        ctx.reflection_bindings.push(ReflectionBinding(name = index_binding.name, is_meta = false))
         bind_for_name(
             ctx,
             scope,
@@ -6188,19 +6208,23 @@ function bind_for_binding_types(
             value_ty,
             unsafe: reinterpret[ptr_uint](bindings.data + 1),
         )
-        return is_reflection_handle_type(value_ty)
-    var over_reflection = false
+        let value_meta = (
+            iterable_uses_reflection_builtin(unsafe: iterables.data + 0)
+            or is_reflection_handle_type(value_ty)
+        )
+        ctx.reflection_bindings.push(ReflectionBinding(name = value_binding.name, is_meta = value_meta))
+        return 2
     var i: ptr_uint = 0
     while i < bindings.len:
         var binding: ast.ForBinding
         unsafe:
             binding = read(bindings.data + i)
         var binding_ty: types.Type = types.Type.ty_error
+        var iterable_meta = false
         if i < iterables.len:
             let iterable_ptr: ptr[ast.Expr] = unsafe: iterables.data + i
+            iterable_meta = iterable_uses_reflection_builtin(iterable_ptr)
             binding_ty = for_binding_type(ctx, scope, iterable_ptr, threaded)
-        if is_reflection_handle_type(binding_ty):
-            over_reflection = true
         bind_for_name(
             ctx,
             scope,
@@ -6208,8 +6232,12 @@ function bind_for_binding_types(
             binding_ty,
             unsafe: reinterpret[ptr_uint](bindings.data + i),
         )
+        ctx.reflection_bindings.push(ReflectionBinding(
+            name = binding.name,
+            is_meta = iterable_meta or is_reflection_handle_type(binding_ty),
+        ))
         i += 1
-    return over_reflection
+    return bindings.len
 
 
 function for_binding_type(
@@ -12848,6 +12876,10 @@ public function arity_message(name: str, expected: ptr_uint, got: ptr_uint) -> s
 
 public function const_borrow_message(name: str) -> str:
     return diag.const_borrow_message(name)
+
+
+public function const_as_span_message(name: str) -> str:
+    return diag.const_as_span_message(name)
 
 
 public function unknown_member_message(kind: str, type_name: str, member: str) -> str:
