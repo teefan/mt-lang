@@ -3,10 +3,18 @@ external
 link "uv"
 include "sync_support.h"
 
+
 opaque mt_mutex = c"mt_mutex"
+
+
 opaque mt_condition = c"mt_condition"
+
+
 opaque mt_semaphore = c"mt_semaphore"
+
+
 opaque mt_atomic_uint = c"mt_atomic_uint"
+
 
 external function mt_mutex_create(out out_mutex: ptr[mt_mutex]?) -> int
 external function mt_mutex_create_recursive(out out_mutex: ptr[mt_mutex]?) -> int

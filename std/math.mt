@@ -6,6 +6,7 @@ public const QUARTER_PI: double = 0.7853981633974483
 public const TAU: double = 6.283185307179586
 public const E: double = 2.718281828459045
 
+
 public foreign function abs(value: double) -> double = c.mt_math_abs
 public foreign function sqrt(value: double) -> double = c.mt_math_sqrt
 public foreign function pow(base: double, exponent: double) -> double = c.mt_math_pow

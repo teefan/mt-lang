@@ -9,6 +9,7 @@ const GLSL_VERSION: int = 330
 const MAX_SPOTS: int = 3
 const MAX_STARS: int = 400
 
+
 struct Spot:
     position: rl.Vector2
     speed: rl.Vector2
@@ -17,6 +18,7 @@ struct Spot:
     position_loc: int
     inner_loc: int
     radius_loc: int
+
 
 struct Star:
     position: rl.Vector2
@@ -28,8 +30,8 @@ function reset_star() -> Star:
         position = rl.Vector2(x = SCREEN_WIDTH / 2.0, y = SCREEN_HEIGHT / 2.0),
         speed = rl.Vector2(
             x = rl.get_random_value(-1000, 1000) / 100.0,
-            y = rl.get_random_value(-1000, 1000) / 100.0
-        )
+            y = rl.get_random_value(-1000, 1000) / 100.0,
+        ),
     )
 
     while not ((math.abs(double<-star.speed.x) + math.abs(double<-star.speed.y)) > 1.0):
@@ -99,32 +101,32 @@ function main() -> int:
         spots[index] = Spot(
             position = rl.Vector2(
                 x = float<-rl.get_random_value(64, SCREEN_WIDTH - 64),
-                y = float<-rl.get_random_value(64, SCREEN_HEIGHT - 64)
+                y = float<-rl.get_random_value(64, SCREEN_HEIGHT - 64),
             ),
             speed = speed,
             inner = 28.0 * (index + 1),
             radius = 48.0 * (index + 1),
             position_loc = rl.get_shader_location(shader, position_name),
             inner_loc = rl.get_shader_location(shader, inner_name),
-            radius_loc = rl.get_shader_location(shader, radius_name)
+            radius_loc = rl.get_shader_location(shader, radius_name),
         )
         rl.set_shader_value(
             shader,
             spots[index].position_loc,
             spots[index].position,
-            int<-rl.ShaderUniformDataType.SHADER_UNIFORM_VEC2
+            int<-rl.ShaderUniformDataType.SHADER_UNIFORM_VEC2,
         )
         rl.set_shader_value(
             shader,
             spots[index].inner_loc,
             spots[index].inner,
-            int<-rl.ShaderUniformDataType.SHADER_UNIFORM_FLOAT
+            int<-rl.ShaderUniformDataType.SHADER_UNIFORM_FLOAT,
         )
         rl.set_shader_value(
             shader,
             spots[index].radius_loc,
             spots[index].radius,
-            int<-rl.ShaderUniformDataType.SHADER_UNIFORM_FLOAT
+            int<-rl.ShaderUniformDataType.SHADER_UNIFORM_FLOAT,
         )
         index += 1
 
@@ -134,7 +136,7 @@ function main() -> int:
         shader,
         screen_width_location,
         screen_width_value,
-        int<-rl.ShaderUniformDataType.SHADER_UNIFORM_FLOAT
+        int<-rl.ShaderUniformDataType.SHADER_UNIFORM_FLOAT,
     )
 
     rl.set_target_fps(60)
@@ -168,7 +170,7 @@ function main() -> int:
                 shader,
                 spot.position_loc,
                 spot.position,
-                int<-rl.ShaderUniformDataType.SHADER_UNIFORM_VEC2
+                int<-rl.ShaderUniformDataType.SHADER_UNIFORM_VEC2,
             )
             index += 1
 

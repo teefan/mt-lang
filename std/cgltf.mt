@@ -76,6 +76,7 @@ public type material_variant = c.cgltf_material_variant
 public type asset = c.cgltf_asset
 public type data = c.cgltf_data
 
+
 public foreign function parse(options: const_ptr[options], data: const_ptr[void], size: ptr_uint, out_data: ptr[ptr[data]]) -> result = c.cgltf_parse
 public foreign function parse_file(options: const_ptr[options], path: str as cstr, out_data: ptr[ptr[data]]) -> result = c.cgltf_parse_file
 public foreign function load_buffers(options: const_ptr[options], data: ptr[data], gltf_path: str as cstr) -> result = c.cgltf_load_buffers

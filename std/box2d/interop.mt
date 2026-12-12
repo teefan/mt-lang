@@ -9,14 +9,11 @@ extending b2.Vec2:
     public function to_vec2() -> vec2:
         return vec2(x = this.x, y = this.y)
 
-
     public function to_vector2() -> rl.Vector2:
         return rl.Vector2(x = this.x, y = this.y)
 
-
     public static function from_vec2(value: vec2) -> b2.Vec2:
         return b2.Vec2(x = value.x, y = value.y)
-
 
     public static function from_vector2(value: rl.Vector2) -> b2.Vec2:
         return b2.Vec2(x = value.x, y = value.y)
@@ -38,5 +35,5 @@ public function hex_to_color(color: b2.HexColor) -> rl.Color:
         r = ubyte<-((value >> 16) & 0xFFu),
         g = ubyte<-((value >> 8) & 0xFFu),
         b = ubyte<-(value & 0xFFu),
-        a = 255ub
+        a = 255ub,
     )

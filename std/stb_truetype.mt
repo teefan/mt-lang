@@ -19,6 +19,7 @@ public const MACSTYLE_ITALIC: int = c.STBTT_MACSTYLE_ITALIC
 public const MACSTYLE_UNDERSCORE: int = c.STBTT_MACSTYLE_UNDERSCORE
 public const MACSTYLE_NONE: int = c.STBTT_MACSTYLE_NONE
 
+
 public foreign function bake_font_bitmap(data: const_ptr[ubyte], offset: int, pixel_height: float, pixels: ptr[ubyte], pw: int, ph: int, first_char: int, num_chars: int, chardata: ptr[bakedchar]) -> int = c.stbtt_BakeFontBitmap
 public foreign function get_baked_quad(chardata: const_ptr[bakedchar], pw: int, ph: int, char_index: int, xpos: ptr[float], ypos: ptr[float], q: ptr[aligned_quad], opengl_fillrule: int) -> void = c.stbtt_GetBakedQuad
 public foreign function get_scaled_font_v_metrics(fontdata: const_ptr[ubyte], index: int, size: float, ascent: ptr[float], descent: ptr[float], line_gap: ptr[float]) -> void = c.stbtt_GetScaledFontVMetrics

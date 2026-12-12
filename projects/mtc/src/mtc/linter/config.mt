@@ -32,9 +32,8 @@ extending LintConfig:
             select = vec.Vec[string.String].create(),
             has_ignore = false,
             ignore = vec.Vec[string.String].create(),
-            max_line_length = 0
+            max_line_length = 0,
         )
-
 
     public editable function release() -> void:
         release_values(ref_of(this.select))

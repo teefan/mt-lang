@@ -249,7 +249,7 @@ function eval_binary(
     in_base: ptr[Cell],
     operator: str,
     left_expr: ptr[ast.Expr],
-    right_expr: ptr[ast.Expr]
+    right_expr: ptr[ast.Expr],
 ) -> Cell:
     let left = eval_expr(cfg, in_base, left_expr)
     if operator.equal("and"):
@@ -281,7 +281,7 @@ function eval_binary(
                 s = "",
                 lo = left.i,
                 hi = right.i,
-                exprs = span[ast.Expr]()
+                exprs = span[ast.Expr](),
             )
         return nac_cell()
     if operator.equal("==") or operator.equal("!="):
@@ -419,7 +419,7 @@ function eval_index_access(
     receiver: Cell,
     index: ptr[ast.Expr],
     cfg: ref[flow_builder.Cfg],
-    in_base: ptr[Cell]
+    in_base: ptr[Cell],
 ) -> Cell:
     unsafe:
         match read(index):
@@ -445,7 +445,7 @@ function eval_index_access(
                         s = "",
                         lo = receiver.lo + lo,
                         hi = receiver.lo + hi,
-                        exprs = span[ast.Expr]()
+                        exprs = span[ast.Expr](),
                     )
                 if receiver.tag == TAG_EXPRS:
                     let lo = start_i
@@ -538,7 +538,7 @@ public function eval_expr(cfg: ref[flow_builder.Cfg], in_base: ptr[Cell], ep: pt
                         s = "",
                         lo = start_cell.i,
                         hi = end_cell.i,
-                        exprs = span[ast.Expr]()
+                        exprs = span[ast.Expr](),
                     )
                 return nac_cell()
             ast.Expr.expr_expression_list as el:
@@ -754,7 +754,7 @@ public function node_condition(node: ptr[flow_graph.CfgNode]) -> ptr[ast.Expr]?:
 public function condition_value_of(
     cfg: ref[flow_builder.Cfg],
     states: ref[FlowStates],
-    node: ptr[flow_graph.CfgNode]
+    node: ptr[flow_graph.CfgNode],
 ) -> Option[bool]:
     let cond = node_condition(node) else:
         return Option[bool].none

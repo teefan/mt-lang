@@ -60,6 +60,7 @@ public struct Header:
 ## FNV-1a of the payload, so corruption is caught before unpacking.
 public const HEADER_SIZE: ptr_uint = 16
 
+
 ## A view of `[offset, offset + count)` within `data`.  `span` has no `slice`
 ## member — a call to one type-checks and then emits a function that does not
 ## exist — so a sub-span is constructed explicitly.
@@ -70,6 +71,7 @@ function sub_span(data: span[ubyte], offset: ptr_uint, count: ptr_uint) -> span[
     if count < avail:
         avail = count
     return span[ubyte](data = unsafe: data.data + offset, len = avail)
+
 
 ## FNV-1a over a byte span.  Four lines rather than a dependency: the header
 ## needs one stable 32-bit checksum, and a save written by one build must hash
@@ -83,6 +85,7 @@ function checksum(data: span[ubyte]) -> uint:
         i += 1
     return h
 
+
 ## Magic as the integer the header stores (little-endian byte order).
 function magic_value() -> uint:
     var value: uint = 0u
@@ -91,6 +94,7 @@ function magic_value() -> uint:
         value = value | uint<-MAGIC.byte_at(i) << uint<-(i * 8)
         i += 1
     return value
+
 
 ## Write `value` to `path`, atomically.
 ##
@@ -102,7 +106,12 @@ public function save[T](path: str, value: ref[T]) -> Result[bool, LoadError]:
     defer:
         payload.release()
     let payload_span = payload.as_span()
-    let header = Header(magic = magic_value(), version = FORMAT_VERSION, payload_len = uint<-payload_span.len, payload_hash = checksum(payload_span))
+    let header = Header(
+        magic = magic_value(),
+        version = FORMAT_VERSION,
+        payload_len = uint<-payload_span.len,
+        payload_hash = checksum(payload_span),
+    )
     # `std.binary.Writer` is the appendable byte sink; `Bytes` is immutable.
     var file = bin.Writer.create()
     defer:
@@ -132,6 +141,7 @@ public function save[T](path: str, value: ref[T]) -> Result[bool, LoadError]:
             return Result[bool, LoadError].failure(error = LoadError.io)
         Result.success:
             return Result[bool, LoadError].success(value = true)
+
 
 ## Read `path` into a fresh `T`.
 ##
@@ -178,6 +188,7 @@ public function load[T](path: str) -> Result[T, LoadError]:
                 Result.success as ok:
                     return Result[T, LoadError].success(value = ok.value)
 
+
 ## True when `path` looks like a save for this build: magic and version match.
 ## Cheap enough for a settings screen to probe several slots.
 public function is_compatible(path: str) -> bool:
@@ -201,6 +212,7 @@ public function is_compatible(path: str) -> bool:
                 Result.success as ok:
                     let header = ok.value
                     return header.magic == magic_value() and header.version == FORMAT_VERSION
+
 
 ## A human-readable name for an error, for a status line.
 public function error_text(error: LoadError) -> str:
@@ -268,6 +280,7 @@ public function slot_path(prefix: str, index: int) -> string.String:
     path.append(".save")
     return path
 
+
 ## Read only the header, without trusting the payload.
 ##
 ## This is what `list_slots` uses: showing a slot's version and size must not
@@ -296,12 +309,14 @@ public function read_header(path: str) -> Option[Header]:
                         return Option[Header].none
                     return Option[Header].some(value = header)
 
+
 ## Write `value` to a numbered slot under `prefix`.
 public function save_slot[T](prefix: str, index: int, value: ref[T]) -> Result[bool, LoadError]:
     var path = slot_path(prefix, index)
     defer:
         path.release()
     return save(path.as_str(), value)
+
 
 ## Read a numbered slot.  A slot written by a different format version is a
 ## `version_mismatch`; use `load_slot_migrated` to upgrade it instead.
@@ -311,12 +326,14 @@ public function load_slot[T](prefix: str, index: int) -> Result[T, LoadError]:
         path.release()
     return load[T](path.as_str())
 
+
 ## Whether a slot file is present, whatever its contents.
 public function slot_exists(prefix: str, index: int) -> bool:
     var path = slot_path(prefix, index)
     defer:
         path.release()
     return fs.exists(path.as_str())
+
 
 ## Delete a slot.  True when the file is gone afterwards, so deleting an absent
 ## slot is a success rather than a failure a caller has to special-case.
@@ -333,6 +350,7 @@ public function delete_slot(prefix: str, index: int) -> bool:
             var err = failure_payload.error
             err.release()
             return false
+
 
 ## Enumerate `[0, max)` slots into a caller-owned vector.
 ##
@@ -358,6 +376,7 @@ public function list_slots(prefix: str, max: int) -> vec.Vec[SlotInfo]:
         slots.push(info)
         i += 1
     return slots
+
 
 ## The slot with the highest `score`, among those that load and are compatible.
 ##
@@ -407,7 +426,12 @@ public function best_slot[T](prefix: str, max: int, score: fn(value: ref[T]) -> 
 ## The migrated value is **not** written back: loading a save must not mutate the
 ## disk, and a caller that wants to persist the upgrade calls `save_slot` with the
 ## returned value.
-public function load_slot_migrated[Old, New](prefix: str, index: int, old_version: uint, convert: fn(old: ref[Old]) -> New) -> Result[New, LoadError]:
+public function load_slot_migrated[Old, New](
+    prefix: str,
+    index: int,
+    old_version: uint,
+    convert: fn(old: ref[Old]) -> New,
+) -> Result[New, LoadError]:
     var path = slot_path(prefix, index)
     defer:
         path.release()
@@ -427,6 +451,7 @@ public function load_slot_migrated[Old, New](prefix: str, index: int, old_versio
                 Result.success as ok:
                     var old_value = ok.value
                     return Result[New, LoadError].success(value = convert(ref_of(old_value)))
+
 
 ## Read a save whose header declares `expected_version`, ignoring the current
 ## `FORMAT_VERSION`.

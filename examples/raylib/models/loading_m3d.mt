@@ -37,7 +37,7 @@ function main() -> int:
         target = rl.Vector3(x = 0.0, y = 0.4, z = 0.0),
         up = rl.Vector3(x = 0.0, y = 1.0, z = 0.0),
         fovy = 45.0,
-        projection = int<-rl.CameraProjection.CAMERA_PERSPECTIVE
+        projection = int<-rl.CameraProjection.CAMERA_PERSPECTIVE,
     )
 
     let model = rl.load_model("models/m3d/cesium_man.m3d")
@@ -89,7 +89,7 @@ function main() -> int:
             rl.get_screen_width() - 210,
             rl.get_screen_height() - 20,
             10,
-            rl.GRAY
+            rl.GRAY,
         )
         rl.end_drawing()
 

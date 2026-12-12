@@ -8,7 +8,6 @@ import std.string as string
 import std.thread as thread
 import std.vec as vec
 
-
 var tls_worker_a_ok: bool = false
 var tls_worker_b_ok: bool = false
 var shared_region: heap.Region = zero[heap.Region]

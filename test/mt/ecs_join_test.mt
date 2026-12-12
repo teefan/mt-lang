@@ -1,8 +1,8 @@
 import std.component_table as component_table
 import std.ecs as ecs
 
-
 var join_total: int = 0
+
 
 function add_join(index: uint, position: ptr[int], velocity: ptr[int]) -> void:
     let _ = index

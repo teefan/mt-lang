@@ -18,7 +18,7 @@ function draw_text_styled(
     position: rl.Vector2,
     font_size: float,
     spacing: float,
-    color: rl.Color
+    color: rl.Color,
 ) -> void:
     var font = font_arg
     if font.texture.id == 0:
@@ -37,7 +37,7 @@ function draw_text_styled(
         var codepoint_byte_count = 0
         let codepoint = rl.get_codepoint_next(
             styled_text.slice(ptr_uint<-index, ptr_uint<-(text_len - index)),
-            codepoint_byte_count
+            codepoint_byte_count,
         )
         var advance = codepoint_byte_count
         if codepoint == 0x3f:
@@ -52,7 +52,7 @@ function draw_text_styled(
         if codepoint == 91:
             if index + 2 < text_len and styled_text.slice(
                 ptr_uint<-(index + 1),
-                1z
+                1z,
             ).equal("r") and styled_text.slice(ptr_uint<-(index + 2), 1z).equal("]"):
                 front_color = color
                 back_color = rl.BLANK
@@ -64,7 +64,7 @@ function draw_text_styled(
                     var hex_len = 0
                     while index + 2 + hex_len < text_len and not styled_text.slice(
                         ptr_uint<-(index + 2 + hex_len),
-                        1z
+                        1z,
                     ).equal("]"):
                         let hex_char = styled_text.slice(ptr_uint<-(index + 2 + hex_len), 1z)
                         if not is_hex_digit(hex_char):
@@ -73,7 +73,7 @@ function draw_text_styled(
 
                     if hex_len > 0 and index + 2 + hex_len < text_len and styled_text.slice(
                         ptr_uint<-(index + 2 + hex_len),
-                        1z
+                        1z,
                     ).equal("]"):
                         let hex_text = styled_text.slice(ptr_uint<-(index + 2), ptr_uint<-hex_len)
                         let hex_value = uint<-libc.parse_ulong_to_end(hex_text, null, 16)
@@ -103,9 +103,9 @@ function draw_text_styled(
                     x = position.x + text_offset_x,
                     y = position.y + text_offset_y - back_padding,
                     width = increase_x,
-                    height = font_size + 2.0 * back_padding
+                    height = font_size + 2.0 * back_padding,
                 ),
-                back_color
+                back_color,
             )
 
         if codepoint != 32 and codepoint != 9:
@@ -114,7 +114,7 @@ function draw_text_styled(
                 codepoint,
                 rl.Vector2(x = position.x + text_offset_x, y = position.y + text_offset_y),
                 font_size,
-                front_color
+                front_color,
             )
 
         text_offset_x += increase_x
@@ -139,7 +139,7 @@ function measure_text_styled(font_arg: rl.Font, styled_text: str, font_size: flo
         var codepoint_byte_count = 0
         let codepoint = rl.get_codepoint_next(
             styled_text.slice(ptr_uint<-index, ptr_uint<-(text_len - index)),
-            codepoint_byte_count
+            codepoint_byte_count,
         )
         var advance = codepoint_byte_count
         if codepoint == 0x3f:
@@ -148,7 +148,7 @@ function measure_text_styled(font_arg: rl.Font, styled_text: str, font_size: flo
         if codepoint == 91:
             if index + 2 < text_len and styled_text.slice(
                 ptr_uint<-(index + 1),
-                1z
+                1z,
             ).equal("r") and styled_text.slice(ptr_uint<-(index + 2), 1z).equal("]"):
                 index += 3
                 continue
@@ -158,7 +158,7 @@ function measure_text_styled(font_arg: rl.Font, styled_text: str, font_size: flo
                     var hex_len = 0
                     while index + 2 + hex_len < text_len and not styled_text.slice(
                         ptr_uint<-(index + 2 + hex_len),
-                        1z
+                        1z,
                     ).equal("]"):
                         let hex_char = styled_text.slice(ptr_uint<-(index + 2 + hex_len), 1z)
                         if not is_hex_digit(hex_char):
@@ -167,7 +167,7 @@ function measure_text_styled(font_arg: rl.Font, styled_text: str, font_size: flo
 
                     if hex_len > 0 and index + 2 + hex_len < text_len and styled_text.slice(
                         ptr_uint<-(index + 2 + hex_len),
-                        1z
+                        1z,
                     ).equal("]"):
                         index += hex_len + 3
                         continue
@@ -215,7 +215,7 @@ function main() -> int:
             "Let's be [c%02x%02x%02xFF]CREATIVE[r] !!!",
             random_color.r,
             random_color.g,
-            random_color.b
+            random_color.b,
         ))
         text_size = measure_text_styled(rl.get_font_default(), dynamic_text, 40.0, 2.0)
 
@@ -228,7 +228,7 @@ function main() -> int:
             rl.Vector2(x = 100.0, y = 80.0),
             20.0,
             2.0,
-            rl.BLACK
+            rl.BLACK,
         )
         draw_text_styled(
             rl.get_font_default(),
@@ -236,7 +236,7 @@ function main() -> int:
             rl.Vector2(x = 100.0, y = 120.0),
             20.0,
             2.0,
-            rl.BLACK
+            rl.BLACK,
         )
         draw_text_styled(
             rl.get_font_default(),
@@ -244,7 +244,7 @@ function main() -> int:
             rl.Vector2(x = 100.0, y = 160.0),
             20.0,
             2.0,
-            rl.BLACK
+            rl.BLACK,
         )
         draw_text_styled(
             rl.get_font_default(),
@@ -252,7 +252,7 @@ function main() -> int:
             rl.Vector2(x = 100.0, y = 200.0),
             20.0,
             2.0,
-            rl.Color(r = 0, g = 0, b = 0, a = 100)
+            rl.Color(r = 0, g = 0, b = 0, a = 100),
         )
         draw_text_styled(rl.get_font_default(), dynamic_text, rl.Vector2(x = 100.0, y = 240.0), 40.0, 2.0, rl.BLACK)
         rl.draw_rectangle_lines(100, 240, int<-text_size.x, int<-text_size.y, rl.GREEN)

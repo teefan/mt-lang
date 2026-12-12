@@ -4,6 +4,7 @@
 import std.path as path
 import std.str as str
 
+
 @[test]
 function test_path_predicates() -> void:
     expect(path.is_absolute("/tmp/project"))
@@ -97,7 +98,6 @@ function test_path_relative_path() -> void:
             var relative = payload.value
             relative.release()
             expect(false, "relative_path across drives should be none")
-
 
 
 @[test]

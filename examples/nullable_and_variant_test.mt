@@ -13,16 +13,19 @@ import std.string as string
 #   - C keyword arm name sanitization (Bug 11)
 # ============================================================
 
+
 variant Expr:
     integer_literal(value: int)
     binary_op(operator: str, left: Expr, right: Expr)
     unary_op(operator: str, operand: Expr)
-    sizeof(byte_size: int)          ## C keyword arm → sanitized
-    switch(val: int)                ## C keyword arm → sanitized
+    sizeof(byte_size: int)  ## C keyword arm → sanitized
+    switch(val: int)  ## C keyword arm → sanitized
+
 
 struct Tree:
     label: string.String
     count: int
+
 
 variant Forest:
     empty
@@ -71,7 +74,6 @@ function forest_depth(f: Forest) -> int:
                 return ld + 1
             return rd + 1
 
-
 # ============================================================
 # Section 2 — Nullable struct fields (Bugs 5, 6, 10)
 #   - assign value to var x: T? = null
@@ -79,10 +81,12 @@ function forest_depth(f: Forest) -> int:
 #   - construct struct with nullable fields from rvalue (func call)
 # ============================================================
 
+
 struct Config:
     port: int?
     label: string.String?
     meta: Meta?
+
 
 struct Meta:
     version: int
@@ -99,7 +103,7 @@ function make_version() -> int:
 
 function exercise_nullable_struct_fields() -> int:
     # Bug 5: assign non-null to var T? = null
-    var port: int? = null
+    var port: int?= null
     port = 8080
 
     # Bug 10: nullable struct field from rvalue (func call)
@@ -115,7 +119,6 @@ function exercise_nullable_struct_fields() -> int:
 
     return 0
 
-
 # ============================================================
 # Section 3 — let-else and var-else with nullable primitives (Bug 8)
 #   - int?, str?, bool? unwrapping via let-else
@@ -125,31 +128,31 @@ function exercise_nullable_struct_fields() -> int:
 function consume_int(val: int) -> int:
     return val + 1
 
+
 function consume_bool(val: bool) -> bool:
     return not val
 
 
 function exercise_let_else_primitive() -> int:
     # let-else on int? (non-null case — should unwrap)
-    let a: int? = 42
+    let a: int?= 42
     let a_val = a else:
         return 1
-    let a_result = consume_int(a_val)       ## must pass value, not pointer
+    let a_result = consume_int(a_val)  ## must pass value, not pointer
 
     # let-else on int? (also non-null)
-    let b: int? = 99
+    let b: int?= 99
     let b_val = b else:
         return 2
     var b_result = consume_int(b_val)
 
     # var-else on bool?
-    let c: bool? = true
+    let c: bool?= true
     let c_val = c else:
         return 3
     var c_result = consume_bool(c_val)
 
     return a_result
-
 
 # ============================================================
 # Section 4 — let-else and var-else with nullable structs (Bug 8)
@@ -166,7 +169,7 @@ function consume_tree(t: Forest) -> int:
 
 function exercise_let_else_struct() -> int:
     # let-else on struct?
-    let cfg: Config? = Config(
+    let cfg: Config?= Config(
         port = 3000,
         label = string.String.from_str("config"),
         meta = Meta(version = 1, debug = true))
@@ -175,29 +178,29 @@ function exercise_let_else_struct() -> int:
     let cfg_result = consume_config(cfg_val)  ## must pass value, not pointer
 
     # let-else on variant?
-    let tree: Forest? = Forest.empty
+    let tree: Forest?= Forest.empty
     let tree_val = tree else:
         return 11
     let tree_result = consume_tree(tree_val)  ## must pass value, not pointer
 
     return cfg_result + tree_result
 
-
 # ============================================================
 # Section 5 — Multiple let-else chains (nested unwrap)
 # ============================================================
 
 function make_value() -> int?:
-    let result: int? = 7
+    let result: int?= 7
     return result
+
 
 function double_make(val: int?) -> int?:
     return val
 
 
 function exercise_chained_let_else() -> int:
-    let x: int? = 10
-    let y: int? = 20
+    let x: int?= 10
+    let y: int?= 20
 
     let x_val = x else:
         return 100
@@ -206,12 +209,12 @@ function exercise_chained_let_else() -> int:
 
     return x_val + y_val
 
-
 # ============================================================
 # Section 6 — Nullable assignment to variant field (Bug 6)
 #   - Variant constructor with nullable fields
 #   - Already-nullable pass-through (no double wrapping)
 # ============================================================
+
 
 variant NullableFields:
     with_values(port: int?, name: string.String?)
@@ -225,10 +228,9 @@ function build_nullable_variant(raw: int) -> NullableFields:
 
 function build_with_nullable() -> NullableFields:
     # already-nullable local → nullable field (no double wrapping)
-    var opt: int? = null
+    var opt: int?= null
     opt = 99
     return NullableFields.with_values(port = opt, name = null)
-
 
 # ============================================================
 # Section 7 — Edge cases
@@ -246,7 +248,6 @@ function nullable_from_func() -> int:
     result = result + val2
 
     return result
-
 
 # ============================================================
 # main — run all sections and verify

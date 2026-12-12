@@ -430,6 +430,7 @@ public const SCRIPT_UNDO_MAX: int = c.FLECS_SCRIPT_UNDO_MAX
 public const MEMBER_DESC_CACHE_SIZE: int = c.ECS_MEMBER_DESC_CACHE_SIZE
 public const META_MAX_SCOPE_DEPTH: int = c.ECS_META_MAX_SCOPE_DEPTH
 
+
 public foreign function vec_init(allocator: ptr[ecs_allocator_t], vec: ptr[ecs_vec_t], size: int, elem_count: int) -> void = c.ecs_vec_init
 public foreign function vec_init_w_dbg_info(allocator: ptr[ecs_allocator_t], vec: ptr[ecs_vec_t], size: int, elem_count: int, type_name: str as cstr) -> void = c.ecs_vec_init_w_dbg_info
 public foreign function vec_init_if(vec: ptr[ecs_vec_t], size: int) -> void = c.ecs_vec_init_if

@@ -42,8 +42,8 @@ const PLUS_BYTE: ubyte = '+'
 const MINUS_BYTE: ubyte = '-'
 
 const INDENT_SIZE: ptr_uint = 4
-const PLAIN_HEREDOC_PREFIX_LEN: ptr_uint = 3 # <<-
-const CHEAD_FHEREDOC_PREFIX_LEN: ptr_uint = 4 # c<<- / f<<-
+const PLAIN_HEREDOC_PREFIX_LEN: ptr_uint = 3  # <<-
+const CHEAD_FHEREDOC_PREFIX_LEN: ptr_uint = 4  # c<<- / f<<-
 
 # Exact match of Ruby Lexer::LINE_CONTINUATION_OPERATORS (19 entries).
 #
@@ -108,7 +108,7 @@ public function lex(source: str) -> vec.Vec[token_mod.Token]:
 
 public function lex_reporting(
     source: str,
-    diagnostics: ref[vec.Vec[token_mod.LexDiagnostic]]
+    diagnostics: ref[vec.Vec[token_mod.LexDiagnostic]],
 ) -> vec.Vec[token_mod.Token]:
     var session = LexSession(
         tokens = vec.Vec[token_mod.Token].create(),
@@ -370,7 +370,7 @@ function lex_lines(session: ref[LexSession]) -> void:
                     line_start,
                     line_content_len,
                     indent,
-                    false
+                    false,
                 )
                 pos = s_result.next_pos
                 consumed_lines = s_result.lines_consumed
@@ -391,7 +391,7 @@ function lex_lines(session: ref[LexSession]) -> void:
                         line_start,
                         line_content_len,
                         indent,
-                        true
+                        true,
                     )
                     pos = s_result.next_pos
                     consumed_lines = s_result.lines_consumed
@@ -547,7 +547,7 @@ function emit_indentation(
     session: ref[LexSession],
     indent: ptr_uint,
     line_number: ptr_uint,
-    line_offset: ptr_uint
+    line_offset: ptr_uint,
 ) -> void:
     if indent % INDENT_SIZE != 0:
         session_fatal(session, c"indentation must use multiples of 4 spaces", line_number, 1)
@@ -789,6 +789,7 @@ function is_identifier_part_near(source: str, pos: ptr_uint, line_stop: ptr_uint
 #  String scan result
 # =============================================================================
 
+
 struct StringScanResult:
     next_pos: ptr_uint
     lines_consumed: ptr_uint
@@ -816,7 +817,7 @@ function scan_string_adjacent(
         line_start + line_content_len,
         line_number,
         line_start,
-        is_cstring
+        is_cstring,
     )
     var segment_end = first_end
 
@@ -873,7 +874,7 @@ function scan_string_adjacent(
                 nl_start + nl_len,
                 next_line_number,
                 nl_start,
-                is_cstring
+                is_cstring,
             )
 
             if not line_remainder_is_blank(source, seg_end, nl_start + nl_len):
@@ -1090,7 +1091,7 @@ function scan_heredoc(
                 session,
                 c"unexpected characters after heredoc tag",
                 line_number,
-                start - line_start_cached(source, start) + 1
+                start - line_start_cached(source, start) + 1,
             )
             return StringScanResult(next_pos = start, lines_consumed = 1)
 
@@ -1129,7 +1130,7 @@ function scan_heredoc(
             session,
             c"unterminated heredoc literal",
             line_number,
-            start - line_start_cached(source, start) + 1
+            start - line_start_cached(source, start) + 1,
         )
         content_line_starts.release()
         content_line_lengths.release()

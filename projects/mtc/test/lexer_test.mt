@@ -26,7 +26,7 @@ function test_keyword_lookup_unknown() -> void:
 
 @[test]
 function test_basic_lexing() -> void:
-    let source= <<-SRC
+    let source = <<-SRC
         let x = 42
     SRC
     var tokens = lexer.lex(source)
@@ -36,7 +36,7 @@ function test_basic_lexing() -> void:
 
 @[test]
 function test_numbers_lexing() -> void:
-    let source= <<-SRC
+    let source = <<-SRC
         0xff 0b1010 3.14 42u
     SRC
     var tokens = lexer.lex(source)
@@ -46,7 +46,7 @@ function test_numbers_lexing() -> void:
 
 @[test]
 function test_indentation_lexing() -> void:
-    let source= <<-SRC
+    let source = <<-SRC
         if true:
             x
         else:
@@ -59,7 +59,7 @@ function test_indentation_lexing() -> void:
 
 @[test]
 function test_operators_lexing() -> void:
-    let source= <<-SRC
+    let source = <<-SRC
         a + b << c == d
     SRC
     var tokens = lexer.lex(source)
@@ -69,7 +69,7 @@ function test_operators_lexing() -> void:
 
 @[test]
 function test_function_lexing() -> void:
-    let source= <<-SRC
+    let source = <<-SRC
         function main() -> int:
             return 0
     SRC
@@ -80,7 +80,7 @@ function test_function_lexing() -> void:
 
 @[test]
 function test_adjacent_strings_merge() -> void:
-    let source= <<-SRC
+    let source = <<-SRC
         const title = "hello "
             "world"
     SRC
@@ -92,7 +92,7 @@ function test_adjacent_strings_merge() -> void:
 
 @[test]
 function test_same_level_strings_do_not_merge() -> void:
-    let source= <<-SRC
+    let source = <<-SRC
         "one"
         "two"
     SRC
@@ -104,7 +104,7 @@ function test_same_level_strings_do_not_merge() -> void:
 
 @[test]
 function test_adjacent_cstrings_merge() -> void:
-    let source= <<-SRC
+    let source = <<-SRC
         const s: cstr = c"alpha"
             c" beta"
             c" gamma"
@@ -117,7 +117,7 @@ function test_adjacent_cstrings_merge() -> void:
 
 @[test]
 function test_string_escape_sequences() -> void:
-    let source= <<-SRC
+    let source = <<-SRC
         "hello\nworld"
     SRC
     var tokens = lexer.lex(source)
@@ -127,7 +127,7 @@ function test_string_escape_sequences() -> void:
 
 @[test]
 function test_char_literal_normal() -> void:
-    let source= <<-SRC
+    let source = <<-SRC
         'a'
     SRC
     var tokens = lexer.lex(source)
@@ -137,7 +137,7 @@ function test_char_literal_normal() -> void:
 
 @[test]
 function test_char_literal_escape() -> void:
-    let source= <<-SRC
+    let source = <<-SRC
         '\n'
     SRC
     var tokens = lexer.lex(source)
@@ -147,7 +147,7 @@ function test_char_literal_escape() -> void:
 
 @[test]
 function test_char_literal_hex_escape() -> void:
-    let source= <<-SRC
+    let source = <<-SRC
         '\x41'
     SRC
     var tokens = lexer.lex(source)
@@ -157,7 +157,7 @@ function test_char_literal_hex_escape() -> void:
 
 @[test]
 function test_line_continuation_suppresses_newline() -> void:
-    let source= <<-SRC
+    let source = <<-SRC
         let values = 1 ..
             4
     SRC
@@ -177,7 +177,7 @@ function test_line_continuation_suppresses_newline() -> void:
 
 @[test]
 function test_integer_suffixes() -> void:
-    let source= <<-SRC
+    let source = <<-SRC
         42ub 100z 7i
     SRC
     var tokens = lexer.lex(source)
@@ -188,7 +188,7 @@ function test_integer_suffixes() -> void:
 
 @[test]
 function test_basic_heredoc() -> void:
-    let source= <<-SRC
+    let source = <<-SRC
         const text = <<-TEXT
             alpha
               beta
@@ -201,7 +201,7 @@ function test_basic_heredoc() -> void:
 
 @[test]
 function test_cstring_heredoc() -> void:
-    let source= <<-SRC
+    let source = <<-SRC
         const shader = c<<-GLSL
             void main() {}
         GLSL
@@ -213,7 +213,7 @@ function test_cstring_heredoc() -> void:
 
 @[test]
 function test_basic_format_string() -> void:
-    let source= <<-SRC
+    let source = <<-SRC
         const msg = f"count=#{42}"
     SRC
     var tokens = lexer.lex(source)
@@ -223,7 +223,7 @@ function test_basic_format_string() -> void:
 
 @[test]
 function test_format_string_with_nested_braces() -> void:
-    let source= <<-SRC
+    let source = <<-SRC
         f"nested=#{if flag: 1 else: 2}"
     SRC
     var tokens = lexer.lex(source)
@@ -233,13 +233,13 @@ function test_format_string_with_nested_braces() -> void:
 
 @[test]
 function test_cstring_literal() -> void:
-    let source= <<-SRC
+    let source = <<-SRC
         c"hello"
     SRC
     var tokens = lexer.lex(source)
     expect(
         count_by_kind(ref_of(tokens), tk.TokenKind.string) == 0,
-        "c\"...\" should not produce a regular string token"
+        "c\"...\" should not produce a regular string token",
     )
     expect(count_by_kind(ref_of(tokens), tk.TokenKind.cstring) == 1, "c\"...\" should produce 1 cstring token")
     return
@@ -247,7 +247,7 @@ function test_cstring_literal() -> void:
 
 @[test]
 function test_format_heredoc() -> void:
-    let source= <<-SRC
+    let source = <<-SRC
         const msg = f<<-FMT
             value=#{count}
         FMT
@@ -259,7 +259,7 @@ function test_format_heredoc() -> void:
 
 @[test]
 function test_float_scientific_notation() -> void:
-    let source= <<-SRC
+    let source = <<-SRC
         1e10 2E-3 3.14e2
     SRC
     var tokens = lexer.lex(source)
@@ -270,7 +270,7 @@ function test_float_scientific_notation() -> void:
 
 @[test]
 function test_float_with_suffix() -> void:
-    let source= <<-SRC
+    let source = <<-SRC
         1.0f 2.0d
     SRC
     var tokens = lexer.lex(source)
@@ -281,7 +281,7 @@ function test_float_with_suffix() -> void:
 
 @[test]
 function test_integer_underscore_separator() -> void:
-    let source= <<-SRC
+    let source = <<-SRC
         1_000_000 0xff_ff
     SRC
     var tokens = lexer.lex(source)
@@ -292,7 +292,7 @@ function test_integer_underscore_separator() -> void:
 
 @[test]
 function test_comment_skipped() -> void:
-    let source= <<-SRC
+    let source = <<-SRC
         # this is a comment
         let x = 1
     SRC
@@ -303,7 +303,7 @@ function test_comment_skipped() -> void:
 
 @[test]
 function test_doc_comment_skipped() -> void:
-    let source= <<-SRC
+    let source = <<-SRC
         ## doc comment
         let x = 1
     SRC
@@ -314,7 +314,7 @@ function test_doc_comment_skipped() -> void:
 
 @[test]
 function test_blank_lines_skipped() -> void:
-    let source= <<-SRC
+    let source = <<-SRC
 
         let x = 1
 
@@ -334,7 +334,7 @@ function test_crlf_handling() -> void:
 
 @[test]
 function test_keyword_boundary() -> void:
-    let source= <<-SRC
+    let source = <<-SRC
         ifx while_ forx else_if
     SRC
     var tokens = lexer.lex(source)
@@ -345,7 +345,7 @@ function test_keyword_boundary() -> void:
 
 @[test]
 function test_hex_integer_mixed_case() -> void:
-    let source= <<-SRC
+    let source = <<-SRC
         0xAb 0xFF 0Xff
     SRC
     var tokens = lexer.lex(source)

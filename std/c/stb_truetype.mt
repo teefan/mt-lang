@@ -3,10 +3,12 @@ external
 
 include "stb_truetype.h"
 
+
 struct stbtt__buf:
     data: ptr[ubyte]
     cursor: int
     size: int
+
 
 struct stbtt_bakedchar:
     x0: ushort
@@ -17,7 +19,9 @@ struct stbtt_bakedchar:
     yoff: float
     xadvance: float
 
+
 external function stbtt_BakeFontBitmap(data: const_ptr[ubyte], offset: int, pixel_height: float, pixels: ptr[ubyte], pw: int, ph: int, first_char: int, num_chars: int, chardata: ptr[stbtt_bakedchar]) -> int
+
 
 struct stbtt_aligned_quad:
     x0: float
@@ -29,8 +33,10 @@ struct stbtt_aligned_quad:
     s1: float
     t1: float
 
+
 external function stbtt_GetBakedQuad(chardata: const_ptr[stbtt_bakedchar], pw: int, ph: int, char_index: int, xpos: ptr[float], ypos: ptr[float], q: ptr[stbtt_aligned_quad], opengl_fillrule: int) -> void
 external function stbtt_GetScaledFontVMetrics(fontdata: const_ptr[ubyte], index: int, size: float, ascent: ptr[float], descent: ptr[float], lineGap: ptr[float]) -> void
+
 
 struct stbtt_packedchar:
     x0: ushort
@@ -43,9 +49,11 @@ struct stbtt_packedchar:
     xoff2: float
     yoff2: float
 
+
 external function stbtt_PackBegin(spc: ptr[stbtt_pack_context], pixels: ptr[ubyte], width: int, height: int, stride_in_bytes: int, padding: int, alloc_context: ptr[void]) -> int
 external function stbtt_PackEnd(spc: ptr[stbtt_pack_context]) -> void
 external function stbtt_PackFontRange(spc: ptr[stbtt_pack_context], fontdata: const_ptr[ubyte], font_index: int, font_size: float, first_unicode_char_in_range: int, num_chars_in_range: int, chardata_for_range: ptr[stbtt_packedchar]) -> int
+
 
 struct stbtt_pack_range:
     font_size: float
@@ -56,10 +64,12 @@ struct stbtt_pack_range:
     h_oversample: ubyte
     v_oversample: ubyte
 
+
 external function stbtt_PackFontRanges(spc: ptr[stbtt_pack_context], fontdata: const_ptr[ubyte], font_index: int, ranges: ptr[stbtt_pack_range], num_ranges: int) -> int
 external function stbtt_PackSetOversampling(spc: ptr[stbtt_pack_context], h_oversample: uint, v_oversample: uint) -> void
 external function stbtt_PackSetSkipMissingCodepoints(spc: ptr[stbtt_pack_context], skip: int) -> void
 external function stbtt_GetPackedQuad(chardata: const_ptr[stbtt_packedchar], pw: int, ph: int, char_index: int, xpos: ptr[float], ypos: ptr[float], q: ptr[stbtt_aligned_quad], align_to_integer: int) -> void
+
 
 struct stbtt_pack_context:
     user_allocator_context: ptr[void]
@@ -74,8 +84,10 @@ struct stbtt_pack_context:
     pixels: ptr[ubyte]
     nodes: ptr[void]
 
+
 external function stbtt_GetNumberOfFonts(data: const_ptr[ubyte]) -> int
 external function stbtt_GetFontOffsetForIndex(data: const_ptr[ubyte], index: int) -> int
+
 
 struct stbtt_fontinfo:
     userdata: ptr[void]
@@ -101,6 +113,7 @@ struct stbtt_fontinfo:
     fontdicts: stbtt__buf
     fdselect: stbtt__buf
 
+
 external function stbtt_InitFont(info: ptr[stbtt_fontinfo], data: const_ptr[ubyte], offset: int) -> int
 external function stbtt_FindGlyphIndex(info: const_ptr[stbtt_fontinfo], unicode_codepoint: int) -> int
 external function stbtt_ScaleForPixelHeight(info: const_ptr[stbtt_fontinfo], pixels: float) -> float
@@ -119,13 +132,16 @@ external function stbtt_GetGlyphVMetrics(info: const_ptr[stbtt_fontinfo], glyph_
 external function stbtt_GetGlyphKernAdvance(info: const_ptr[stbtt_fontinfo], glyph1: int, glyph2: int) -> int
 external function stbtt_GetGlyphBox(info: const_ptr[stbtt_fontinfo], glyph_index: int, x0: ptr[int], y0: ptr[int], x1: ptr[int], y1: ptr[int]) -> int
 
+
 struct stbtt_kerningentry:
     glyph1: int
     glyph2: int
     advance: int
 
+
 external function stbtt_GetKerningTableLength(info: const_ptr[stbtt_fontinfo]) -> int
 external function stbtt_GetKerningTable(info: const_ptr[stbtt_fontinfo], table: ptr[stbtt_kerningentry], table_length: int) -> int
+
 
 struct stbtt_vertex:
     x: short
@@ -136,6 +152,7 @@ struct stbtt_vertex:
     cy1: short
     type: ubyte
     padding: ubyte
+
 
 external function stbtt_IsGlyphEmpty(info: const_ptr[stbtt_fontinfo], glyph_index: int) -> int
 external function stbtt_GetCodepointShape(info: const_ptr[stbtt_fontinfo], unicode_codepoint: int, vertices: ptr[ptr[stbtt_vertex]]) -> int
@@ -160,11 +177,13 @@ external function stbtt_MakeGlyphBitmapSubpixelPrefilter(info: const_ptr[stbtt_f
 external function stbtt_GetGlyphBitmapBox(font: const_ptr[stbtt_fontinfo], glyph: int, scale_x: float, scale_y: float, ix0: ptr[int], iy0: ptr[int], ix1: ptr[int], iy1: ptr[int]) -> void
 external function stbtt_GetGlyphBitmapBoxSubpixel(font: const_ptr[stbtt_fontinfo], glyph: int, scale_x: float, scale_y: float, shift_x: float, shift_y: float, ix0: ptr[int], iy0: ptr[int], ix1: ptr[int], iy1: ptr[int]) -> void
 
+
 struct stbtt__bitmap:
     w: int
     h: int
     stride: int
     pixels: ptr[ubyte]
+
 
 external function stbtt_Rasterize(result: ptr[stbtt__bitmap], flatness_in_pixels: float, vertices: ptr[stbtt_vertex], num_verts: int, scale_x: float, scale_y: float, shift_x: float, shift_y: float, x_off: int, y_off: int, invert: int, userdata: ptr[void]) -> void
 external function stbtt_FreeSDF(bitmap: ptr[ubyte], userdata: ptr[void]) -> void

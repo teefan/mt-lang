@@ -96,7 +96,7 @@ public function handle_signature_help(
 function build_signature_help_json(
     sig: ref[analyzer.FnSig],
     func_name: str,
-    active_parameter: ptr_uint
+    active_parameter: ptr_uint,
 ) -> string.String:
     var result = string.String.create()
     result.append("{\"signatures\":[{\"label\":\"")

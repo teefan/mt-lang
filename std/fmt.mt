@@ -303,14 +303,14 @@ public function format_value[T](output: ref[string.String], value: const_ptr[T])
                 return
         output.append("{ ")
         var first = true
-        inline for field in fields_of(T):
+        inline for field in fields_of (T):
             if not first:
                 output.append(", ")
 
             first = false
             output.append(field.name)
             output.append(" = ")
-            let offset = offset_of(T, field)
+            let offset = offset_of (T, field)
             format_value[field.type](output, const_ptr[field.type]<-(ptr[ubyte]<-value + offset))
 
         output.append(" }")

@@ -115,7 +115,7 @@ function public_type_name(
         spec_strip_prefix,
         spec_rule_kinds,
         spec_rule_patterns,
-        spec_rule_replacements
+        spec_rule_replacements,
     )
     var sanitized = naming.sanitize_type_binding_name(name.as_str())
     name.release()
@@ -142,7 +142,7 @@ function public_value_name(
         spec_strip_prefix,
         spec_rule_kinds,
         spec_rule_patterns,
-        spec_rule_replacements
+        spec_rule_replacements,
     )
     var sanitized = naming.sanitize_value_binding_name(name.as_str())
     name.release()
@@ -171,7 +171,7 @@ function public_const_name(
         spec_strip_prefix,
         spec_rule_kinds,
         spec_rule_patterns,
-        spec_rule_replacements
+        spec_rule_replacements,
     )
     var sanitized = naming.sanitize_value_binding_name(name.as_str())
     name.release()
@@ -946,7 +946,7 @@ public function collect_cross_module_imports(
                         read(param_ptr).param_type.as_str(),
                         raw_imports,
                         ref_of(imports),
-                        ref_of(seen)
+                        ref_of(seen),
                     )
                 pi += 1
 

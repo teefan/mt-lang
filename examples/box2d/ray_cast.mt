@@ -13,6 +13,7 @@ import std.box2d as b2
 import std.raylib as rl
 import examples.box2d.common as common
 
+
 struct RayCast implements common.Sample:
     world: b2.WorldId
     circle: b2.Circle
@@ -32,12 +33,13 @@ struct RayCast implements common.Sample:
     rotating: bool
     show_fraction: bool
 
+
 function ray_cast_create(world_id: b2.WorldId) -> RayCast:
     common.enable_mouse_grab(false)
     let triangle_points: array[b2.Vec2, 3] = array[b2.Vec2, 3](
         b2.Vec2(x = -2.0, y = 0.0),
         b2.Vec2(x = 2.0, y = 0.0),
-        b2.Vec2(x = 2.0, y = 3.0)
+        b2.Vec2(x = 2.0, y = 3.0),
     )
     let triangle_hull = b2.compute_hull(const_ptr_of(triangle_points[0]), 3)
     return RayCast(
@@ -46,13 +48,13 @@ function ray_cast_create(world_id: b2.WorldId) -> RayCast:
         capsule = b2.Capsule(
             center1 = b2.Vec2(x = -1.0, y = 1.0),
             center2 = b2.Vec2(x = 1.0, y = -1.0),
-            radius = 1.5
+            radius = 1.5,
         ),
         box = b2.make_box(2.0, 2.0),
         triangle = b2.make_polygon(const_ptr_of(triangle_hull), 0.0),
         segment = b2.Segment(
             point1 = b2.Vec2(x = -3.0, y = 0.0),
-            point2 = b2.Vec2(x = 3.0, y = 0.0)
+            point2 = b2.Vec2(x = 3.0, y = 0.0),
         ),
         transform = b2.b2Transform_identity,
         angle = 0.0,
@@ -64,8 +66,9 @@ function ray_cast_create(world_id: b2.WorldId) -> RayCast:
         ray_drag = false,
         translating = false,
         rotating = false,
-        show_fraction = false
+        show_fraction = false,
     )
+
 
 extending RayCast:
     editable function on_step() -> void:
@@ -120,7 +123,7 @@ extending RayCast:
                     common.draw_world_string(
                         p.add(b2.Vec2(x = 0.05, y = -0.02)),
                         f"#{output.fraction:.2}",
-                        b2.HexColor.b2_colorWhite
+                        b2.HexColor.b2_colorWhite,
                     )
         else:
             common.draw_world_segment(p1, p2, b2.HexColor.b2_colorWhite)
@@ -137,7 +140,7 @@ extending RayCast:
             point = b2.b2Vec2_zero,
             fraction = 0.0,
             iterations = 0,
-            hit = false
+            hit = false,
         )
 
         # circle
@@ -146,7 +149,7 @@ extending RayCast:
         var input = b2.RayCastInput(
             origin = t.inv_mul_point(this.ray_start),
             translation = t.q.mul_vector_inv(this.ray_end.sub(this.ray_start)),
-            maxFraction = max_fraction
+            maxFraction = max_fraction,
         )
         var local_output = b2.cast_ray_circle(const_ptr_of(this.circle), const_ptr_of(input))
         if local_output.hit:
@@ -164,7 +167,7 @@ extending RayCast:
         input = b2.RayCastInput(
             origin = t.inv_mul_point(this.ray_start),
             translation = t.q.mul_vector_inv(this.ray_end.sub(this.ray_start)),
-            maxFraction = max_fraction
+            maxFraction = max_fraction,
         )
         local_output = b2.cast_ray_capsule(const_ptr_of(this.capsule), const_ptr_of(input))
         if local_output.hit:
@@ -180,7 +183,7 @@ extending RayCast:
         input = b2.RayCastInput(
             origin = t.inv_mul_point(this.ray_start),
             translation = t.q.mul_vector_inv(this.ray_end.sub(this.ray_start)),
-            maxFraction = max_fraction
+            maxFraction = max_fraction,
         )
         local_output = b2.cast_ray_polygon(const_ptr_of(this.box), const_ptr_of(input))
         if local_output.hit:
@@ -196,7 +199,7 @@ extending RayCast:
         input = b2.RayCastInput(
             origin = t.inv_mul_point(this.ray_start),
             translation = t.q.mul_vector_inv(this.ray_end.sub(this.ray_start)),
-            maxFraction = max_fraction
+            maxFraction = max_fraction,
         )
         local_output = b2.cast_ray_polygon(const_ptr_of(this.triangle), const_ptr_of(input))
         if local_output.hit:
@@ -214,7 +217,7 @@ extending RayCast:
         input = b2.RayCastInput(
             origin = t.inv_mul_point(this.ray_start),
             translation = t.q.mul_vector_inv(this.ray_end.sub(this.ray_start)),
-            maxFraction = max_fraction
+            maxFraction = max_fraction,
         )
         local_output = b2.cast_ray_segment(const_ptr_of(this.segment), const_ptr_of(input), false)
         if local_output.hit:
@@ -226,6 +229,7 @@ extending RayCast:
         common.draw_text_line("left drag: ray  shift+drag: translate  ctrl+drag: rotate")
         common.draw_text_line("F: fraction  R: reset")
 
+
 function main() -> int:
     let world_id = common.create_world()
     var sample = ray_cast_create(world_id)
@@ -234,5 +238,5 @@ function main() -> int:
         "Box2D - Ray Cast",
         b2.Vec2(x = 0.0, y = 20.0),
         17.5,
-        world_id
+        world_id,
     )

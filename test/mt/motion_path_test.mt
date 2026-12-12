@@ -8,10 +8,12 @@
 ## of stalling.
 import std.motion.path as path
 
+
 function near(a: float, b: float, eps: float) -> bool:
     let d = a - b
     let ad = if d < 0.0: -d else: d
     return ad <= eps
+
 
 function make_linear() -> path.Path:
     var p = path.create(path.PathKind.linear)
@@ -20,6 +22,7 @@ function make_linear() -> path.Path:
     p.push(100.0, 100.0)
     p.finish()
     return p
+
 
 # ── endpoints ──
 @[test]
@@ -32,6 +35,7 @@ function test_a_linear_path_hits_its_endpoints() -> void:
     let end = p.at(1.0)
     expect(near(end.x, 100.0, 0.001) and near(end.y, 100.0, 0.001), "ends at the last point")
 
+
 @[test]
 function test_t_is_clamped() -> void:
     var p = make_linear()
@@ -42,6 +46,7 @@ function test_t_is_clamped() -> void:
     let above = p.at(9.0)
     expect(near(above.y, 100.0, 0.001), "above one clamps to the end")
 
+
 @[test]
 function test_total_length_is_the_polyline_distance() -> void:
     var p = make_linear()
@@ -49,6 +54,7 @@ function test_total_length_is_the_polyline_distance() -> void:
         p.release()
     # 100 right, then 100 down.
     expect(near(p.total_length(), 200.0, 0.01))
+
 
 # ── arc-length sampling ──
 @[test]
@@ -61,6 +67,7 @@ function test_half_way_is_half_the_distance_not_half_the_points() -> void:
     let mid = p.at(0.5)
     expect(near(mid.x, 100.0, 0.01), "x at the corner")
     expect(near(mid.y, 0.0, 0.01), "y at the corner")
+
 
 @[test]
 function test_unequal_segments_still_sample_by_distance() -> void:
@@ -77,6 +84,7 @@ function test_unequal_segments_still_sample_by_distance() -> void:
     expect(near(mid.x, 200.0, 0.01), "half of 400 is 200 along x")
     expect(near(mid.y, 0.0, 0.01), "still on the first segment")
 
+
 @[test]
 function test_a_degenerate_path_does_not_divide_by_zero() -> void:
     # All points identical: total length is zero, and sampling must return a
@@ -90,6 +98,7 @@ function test_a_degenerate_path_does_not_divide_by_zero() -> void:
     let mid = p.at(0.5)
     expect(near(mid.x, 5.0, 0.001) and near(mid.y, 7.0, 0.001), "the single point")
 
+
 @[test]
 function test_an_empty_path_is_the_origin() -> void:
     var p = path.create(path.PathKind.linear)
@@ -98,6 +107,7 @@ function test_an_empty_path_is_the_origin() -> void:
     p.finish()
     let mid = p.at(0.5)
     expect(mid.x == 0.0 and mid.y == 0.0, "no points, no position")
+
 
 # ── curves ──
 @[test]
@@ -114,6 +124,7 @@ function test_a_catmull_rom_curve_passes_through_its_points() -> void:
     expect(near(start.x, 0.0, 0.001) and near(start.y, 0.0, 0.001), "touches the first point")
     let end = p.at(1.0)
     expect(near(end.x, 100.0, 0.001) and near(end.y, 0.0, 0.001), "touches the last point")
+
 
 @[test]
 function test_a_closed_curve_has_no_seam() -> void:
@@ -133,6 +144,7 @@ function test_a_closed_curve_has_no_seam() -> void:
     expect(near(dx, 0.0, 2.0), "x joins")
     expect(near(dy, 0.0, 2.0), "y joins")
 
+
 @[test]
 function test_a_curve_tangent_points_along_the_path() -> void:
     var p = make_linear()
@@ -142,6 +154,7 @@ function test_a_curve_tangent_points_along_the_path() -> void:
     # The first segment runs +x, so the tangent is (1, 0).
     expect(near(tan.x, 1.0, 0.01), "tangent x")
     expect(near(tan.y, 0.0, 0.01), "tangent y")
+
 
 # ── following ──
 @[test]
@@ -159,6 +172,7 @@ function test_a_follower_walks_at_its_speed() -> void:
     expect(near(f.t, 1.0, 0.01), "the end after 2 s")
     expect(f.done, "a once follower reports done")
 
+
 @[test]
 function test_a_once_follower_stops_at_the_end() -> void:
     var p = make_linear()
@@ -170,6 +184,7 @@ function test_a_once_follower_stops_at_the_end() -> void:
     let _ = f.step(1.0)
     expect(near(f.t, 1.0, 0.001), "still at the end")
 
+
 @[test]
 function test_a_loop_follower_wraps_and_keeps_the_overshoot() -> void:
     var p = make_linear()
@@ -180,6 +195,7 @@ function test_a_loop_follower_wraps_and_keeps_the_overshoot() -> void:
     let _ = f.step(3.0)
     expect(near(f.t, 0.5, 0.02), "wrapped, keeping the overshoot")
     expect(not f.done, "a loop never finishes")
+
 
 @[test]
 function test_a_ping_pong_follower_reflects_instead_of_stalling() -> void:
@@ -193,6 +209,7 @@ function test_a_ping_pong_follower_reflects_instead_of_stalling() -> void:
     expect(f.direction < 0.0, "now travelling backwards")
     expect(not f.done)
 
+
 @[test]
 function test_ping_pong_returns_to_the_start() -> void:
     var p = make_linear()
@@ -204,6 +221,7 @@ function test_ping_pong_returns_to_the_start() -> void:
     expect(near(f.t, 0.0, 0.05), "back at the start")
     expect(f.direction > 0.0, "heading out again")
 
+
 @[test]
 function test_a_follower_on_an_empty_path_is_parked() -> void:
     var p = path.create(path.PathKind.linear)
@@ -213,6 +231,7 @@ function test_a_follower_on_an_empty_path_is_parked() -> void:
     var f = path.Follower.create(ref_of(p), 100.0, path.FollowMode.loop)
     let pos = f.step(1.0)
     expect(pos.x == 0.0 and pos.y == 0.0, "no position, no crash")
+
 
 @[test]
 function test_reset_and_seek() -> void:

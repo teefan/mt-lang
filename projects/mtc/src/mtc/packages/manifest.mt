@@ -48,6 +48,7 @@ public struct PackageManifest:
     html_template_path: Option[string.String]
     dependencies: vec.Vec[PackageDependency]
 
+
 struct ManifestLocation:
     manifest_path: string.String
     root_dir: string.String
@@ -56,7 +57,11 @@ struct ManifestLocation:
 ## Nested generic argument types spelled as aliases: the parser reads
 ## `Result[vec.Vec[...], ...]` in expression position as an index expression.
 type AssetPathList = vec.Vec[string.String]
+
+
 type DependencyList = vec.Vec[PackageDependency]
+
+
 type OptionalPath = Option[string.String]
 
 
@@ -64,20 +69,16 @@ extending PackageDependency:
     public function path_dependency() -> bool:
         return this.path.is_some()
 
-
     public function git_dependency() -> bool:
         return this.git.is_some()
 
-
     public function registry() -> bool:
         return this.version_req.is_some() and not this.path_dependency() and not this.git_dependency()
-
 
     public function exact_registry_version() -> bool:
         if not this.registry():
             return false
         return this.version.is_some()
-
 
     public editable function release() -> void:
         this.name.release()
@@ -102,7 +103,6 @@ extending PackageManifest:
             PackageKind.library:
                 return "library"
         return "application"
-
 
     public editable function release() -> void:
         this.root_dir.release()
@@ -190,7 +190,7 @@ public function load(path: str) -> Result[PackageManifest, string.String]:
         ref_of(document),
         requested.as_str(),
         location.root_dir.as_str(),
-        location.manifest_path.as_str()
+        location.manifest_path.as_str(),
     )
 
 
@@ -298,7 +298,7 @@ function resolve_manifest_path(path: str) -> Result[ManifestLocation, string.Str
             value = ManifestLocation(
                 manifest_path = manifest_path,
                 root_dir = string.String.from_str(path),
-            )
+            ),
         )
 
     if path_ops.basename(path).equal("package.toml"):
@@ -311,7 +311,7 @@ function resolve_manifest_path(path: str) -> Result[ManifestLocation, string.Str
             value = ManifestLocation(
                 manifest_path = string.String.from_str(path),
                 root_dir = root_dir,
-            )
+            ),
         )
 
     var current = string.String.from_str(path_ops.dirname(path))
@@ -323,7 +323,7 @@ function resolve_manifest_path(path: str) -> Result[ManifestLocation, string.Str
                 value = ManifestLocation(
                     manifest_path = candidate,
                     root_dir = string.String.from_str(current.as_str()),
-                )
+                ),
             )
         candidate.release()
         let parent = path_ops.dirname(current.as_str())
@@ -487,7 +487,7 @@ function build_manifest(
             assets_paths = assets,
             html_template_path = html_template,
             dependencies = dependencies,
-        )
+        ),
     )
 
 
@@ -980,7 +980,7 @@ function parse_dependency(
 function unsupported_dependency(
     name: str,
     manifest_path: str,
-    class_name: str
+    class_name: str,
 ) -> Result[PackageDependency, string.String]:
     var message = string.String.from_str("dependency ")
     message.append(name)
@@ -1010,17 +1010,17 @@ function parse_dependency_object(
     if git_rev_value.is_some() and git_value.is_none():
         return dependency_error_owned(
             name, manifest_path, " declares rev without git", ref_of(version_value), ref_of(git_value),
-            ref_of(git_rev_value), ref_of(git_subdir_value), ref_of(path_value)
+            ref_of(git_rev_value), ref_of(git_subdir_value), ref_of(path_value),
         )
     if git_subdir_value.is_some() and git_value.is_none():
         return dependency_error_owned(
             name, manifest_path, " declares subdir without git", ref_of(version_value), ref_of(git_value),
-            ref_of(git_rev_value), ref_of(git_subdir_value), ref_of(path_value)
+            ref_of(git_rev_value), ref_of(git_subdir_value), ref_of(path_value),
         )
     if version_value.is_some() and git_value.is_some():
         return dependency_error_owned(
             name, manifest_path, " cannot combine version with git resolution", ref_of(version_value),
-            ref_of(git_value), ref_of(git_rev_value), ref_of(git_subdir_value), ref_of(path_value)
+            ref_of(git_value), ref_of(git_rev_value), ref_of(git_subdir_value), ref_of(path_value),
         )
 
     var declared_sources: ptr_uint = 0
@@ -1034,12 +1034,12 @@ function parse_dependency_object(
     if declared_sources == 0:
         return dependency_error_owned(
             name, manifest_path, " must declare version, git, or path", ref_of(version_value),
-            ref_of(git_value), ref_of(git_rev_value), ref_of(git_subdir_value), ref_of(path_value)
+            ref_of(git_value), ref_of(git_rev_value), ref_of(git_subdir_value), ref_of(path_value),
         )
     if declared_sources > 1:
         return dependency_error_owned(
             name, manifest_path, " must choose exactly one of version, git, or path", ref_of(version_value),
-            ref_of(git_value), ref_of(git_rev_value), ref_of(git_subdir_value), ref_of(path_value)
+            ref_of(git_value), ref_of(git_rev_value), ref_of(git_subdir_value), ref_of(path_value),
         )
 
     if path_value.is_some():
@@ -1099,7 +1099,7 @@ function parse_dependency_object(
         if git_rev_value.is_none():
             return dependency_error_owned(
                 name, manifest_path, " uses git resolution but is missing rev", ref_of(version_value),
-                ref_of(git_value), ref_of(git_rev_value), ref_of(git_subdir_value), ref_of(path_value)
+                ref_of(git_value), ref_of(git_rev_value), ref_of(git_subdir_value), ref_of(path_value),
             )
         return Result[PackageDependency, string.String].success(
             value = PackageDependency(
@@ -1110,7 +1110,7 @@ function parse_dependency_object(
                 git_rev = git_rev_value,
                 git_subdir = git_subdir_value,
                 path = Option[string.String].none,
-            )
+            ),
         )
 
     # A version-only spec.
@@ -1123,7 +1123,7 @@ function parse_dependency_object(
                 ref_of(git_value),
                 ref_of(git_rev_value),
                 ref_of(git_subdir_value),
-                ref_of(path_value)
+                ref_of(path_value),
             )
             return Result[PackageDependency, string.String].failure(error = req_failure.error)
         Result.success as req_payload:
@@ -1211,5 +1211,5 @@ function dependency_from_requirement(
             git_rev = Option[string.String].none,
             git_subdir = Option[string.String].none,
             path = Option[string.String].none,
-        )
+        ),
     )

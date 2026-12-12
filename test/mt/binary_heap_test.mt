@@ -3,8 +3,10 @@
 
 import std.binary_heap as binary_heap
 
+
 struct Key:
     value: int
+
 
 extending Key:
     static function order(left: const_ptr[Key], right: const_ptr[Key]) -> int:

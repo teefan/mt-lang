@@ -8,15 +8,18 @@ import std.string as string
 import mtc.parser.ast as ast
 import mtc.linter.linter as linter_mod
 
+
 struct DocLine:
     line: ptr_uint
     column: ptr_uint
     text: str
 
+
 struct DocParamTag:
     name: str
     line: ptr_uint
     column: ptr_uint
+
 
 struct DocTagParse:
     tag: str
@@ -190,7 +193,7 @@ function process_doc_definition(
     param_names: ref[vec.Vec[str]],
     return_type: ptr[ast.TypeRef]?,
     path: str,
-    warnings: ref[vec.Vec[linter_mod.Warning]]
+    warnings: ref[vec.Vec[linter_mod.Warning]],
 ) -> void:
     var docs = collect_doc_block(lines, decl_line)
     defer: docs.release()
@@ -222,7 +225,7 @@ function process_doc_definition(
                             6,
                             "doc-tag",
                             "doc tag @param requires a parameter name",
-                            "hint"
+                            "hint",
                         )
                     else:
                         match parse_param_name(payload):
@@ -237,7 +240,7 @@ function process_doc_definition(
                                     6,
                                     "doc-tag",
                                     "doc tag @param has an invalid parameter name",
-                                    "hint"
+                                    "hint",
                                 )
                 else if tag.equal("return") or tag.equal("returns"):
                     has_return = true
@@ -257,7 +260,7 @@ function process_doc_definition(
                         tag.len + 1,
                         "doc-tag",
                         msg.as_str(),
-                        "hint"
+                        "hint",
                     )
             Option.none:
                 pass
@@ -277,7 +280,7 @@ function process_doc_definition(
                 1,
                 "doc-tag",
                 "callable doc tags are only valid on function and method declarations",
-                "hint"
+                "hint",
             )
             pi += 1
         if has_return:
@@ -289,7 +292,7 @@ function process_doc_definition(
                 1,
                 "doc-tag",
                 "callable doc tags are only valid on function and method declarations",
-                "hint"
+                "hint",
             )
         return
 
@@ -320,7 +323,7 @@ public function lint_doc_tags(
     decls: span[ast.Decl],
     source: str,
     path: str,
-    warnings: ref[vec.Vec[linter_mod.Warning]]
+    warnings: ref[vec.Vec[linter_mod.Warning]],
 ) -> void:
     var lines = split_lines(source)
     defer: lines.release()
@@ -342,7 +345,7 @@ public function lint_doc_tags(
                         ref_of(pn),
                         fun.return_type,
                         path,
-                        warnings
+                        warnings,
                     )
                 ast.Decl.decl_extending_block as ex:
                     var j: ptr_uint = 0
@@ -357,7 +360,7 @@ public function lint_doc_tags(
                             ref_of(pn),
                             m.return_type,
                             path,
-                            warnings
+                            warnings,
                         )
                         pn.release()
                         j += 1
@@ -372,7 +375,7 @@ public function lint_doc_tags(
                         ref_of(pn),
                         ef.return_type,
                         path,
-                        warnings
+                        warnings,
                     )
                 ast.Decl.decl_foreign_function as ff:
                     var pn = param_names_of_foreign(ff.foreign_params)
@@ -385,7 +388,7 @@ public function lint_doc_tags(
                         ref_of(pn),
                         ff.return_type,
                         path,
-                        warnings
+                        warnings,
                     )
                 ast.Decl.decl_const as c:
                     process_doc_definition(
@@ -396,7 +399,7 @@ public function lint_doc_tags(
                         ref_of(empty_names),
                         null,
                         path,
-                        warnings
+                        warnings,
                     )
                 ast.Decl.decl_var as v:
                     process_doc_definition(
@@ -407,7 +410,7 @@ public function lint_doc_tags(
                         ref_of(empty_names),
                         null,
                         path,
-                        warnings
+                        warnings,
                     )
                 ast.Decl.decl_struct as s:
                     process_doc_definition(
@@ -418,7 +421,7 @@ public function lint_doc_tags(
                         ref_of(empty_names),
                         null,
                         path,
-                        warnings
+                        warnings,
                     )
                 ast.Decl.decl_union as u:
                     process_doc_definition(
@@ -429,7 +432,7 @@ public function lint_doc_tags(
                         ref_of(empty_names),
                         null,
                         path,
-                        warnings
+                        warnings,
                     )
                 ast.Decl.decl_enum as e:
                     process_doc_definition(
@@ -440,7 +443,7 @@ public function lint_doc_tags(
                         ref_of(empty_names),
                         null,
                         path,
-                        warnings
+                        warnings,
                     )
                 ast.Decl.decl_flags as f:
                     process_doc_definition(
@@ -451,7 +454,7 @@ public function lint_doc_tags(
                         ref_of(empty_names),
                         null,
                         path,
-                        warnings
+                        warnings,
                     )
                 ast.Decl.decl_variant as va:
                     process_doc_definition(
@@ -462,7 +465,7 @@ public function lint_doc_tags(
                         ref_of(empty_names),
                         null,
                         path,
-                        warnings
+                        warnings,
                     )
                 ast.Decl.decl_opaque as o:
                     process_doc_definition(
@@ -473,7 +476,7 @@ public function lint_doc_tags(
                         ref_of(empty_names),
                         null,
                         path,
-                        warnings
+                        warnings,
                     )
                 ast.Decl.decl_type_alias as ta:
                     process_doc_definition(
@@ -484,7 +487,7 @@ public function lint_doc_tags(
                         ref_of(empty_names),
                         null,
                         path,
-                        warnings
+                        warnings,
                     )
                 ast.Decl.decl_interface as iface:
                     process_doc_definition(
@@ -495,7 +498,7 @@ public function lint_doc_tags(
                         ref_of(empty_names),
                         null,
                         path,
-                        warnings
+                        warnings,
                     )
                 ast.Decl.decl_event as ev:
                     process_doc_definition(
@@ -506,7 +509,7 @@ public function lint_doc_tags(
                         ref_of(empty_names),
                         null,
                         path,
-                        warnings
+                        warnings,
                     )
                 ast.Decl.decl_attribute as at:
                     process_doc_definition(
@@ -517,7 +520,7 @@ public function lint_doc_tags(
                         ref_of(empty_names),
                         null,
                         path,
-                        warnings
+                        warnings,
                     )
                 _:
                     pass

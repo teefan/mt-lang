@@ -12,6 +12,7 @@ public function scalar_capture_demo() -> int:
         return x * offset
     return multiply(5)
 
+
 public function array_capture_demo() -> int:
     let weights = array[int, 4](1, 2, 3, 4)
     let sum_weights = proc() -> int:
@@ -70,6 +71,7 @@ public function make_scaler(factor: double) -> proc(value: double) -> double:
     return proc(value: double) -> double:
         return value * factor
 
+
 public function make_curried_adder(a: int) -> proc(b: int) -> int:
     return proc(b: int) -> int:
         return a + b
@@ -90,10 +92,12 @@ public function mixed_capture_demo() -> int:
 # 7. Proc stored in struct fields
 # ---------------------------------------------------------------------------
 
+
 struct ProcHolder:
     transform: proc(value: int) -> int
     predicate: proc(item: int) -> bool
     cleanup: proc() -> void
+
 
 public function proc_struct_demo() -> int:
     let factor = 10
@@ -136,6 +140,7 @@ public function build_processor(base: int, mode: int) -> types.Callback:
     return proc(value: int) -> int:
         return value * base
 
+
 public function proc_array_from_factory_demo() -> int:
     var processors: array[types.Callback, 2]
     processors[0] = build_processor(5, 0)
@@ -156,10 +161,12 @@ public function listener_demo(threshold: int) -> bool:
 # 11. Proc in variant payload field
 # ---------------------------------------------------------------------------
 
+
 variant CallbackVariant:
     simple(cb: proc() -> int)
     mapped(cb: proc(x: int) -> int, factor: int)
     none
+
 
 public function variant_proc_demo(which: int) -> int:
     let base = 10
@@ -191,8 +198,10 @@ public function variant_proc_demo(which: int) -> int:
 public function identity_int(x: int) -> int:
     return x
 
+
 public function apply_transform(t: proc(x: int) -> int, value: int) -> int:
     return t(value)
+
 
 public function function_to_proc_coercion_demo() -> int:
     return apply_transform(identity_int, 42)

@@ -30,7 +30,7 @@ function test_rejects_non_semver() -> void:
             expect(
                 message.as_str().equal(
                     "package version \"1.2\" must use semantic version format MAJOR.MINOR.PATCH"
-                )
+                ),
             )
         Result.success:
             expect(false, "1.2 should not parse")
@@ -99,7 +99,7 @@ function test_empty_segment_rejected() -> void:
             expect(
                 message.as_str().equal(
                     "req \">=1.2.3,, <2.0.0\" contains an empty constraint"
-                )
+                ),
             )
         Result.success:
             expect(false, "empty segment should fail")

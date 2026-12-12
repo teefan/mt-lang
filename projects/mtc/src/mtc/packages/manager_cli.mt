@@ -362,7 +362,7 @@ function fetch_locked(path: str) -> Result[bool, string.String]:
         match pkg_source.materialize_identity(
             resolver.cache_root.as_str(),
             package.package_name.as_str(),
-            ref_of(package.identity)
+            ref_of(package.identity),
         ):
             Result.failure as fetch_failure:
                 return Result[bool, string.String].failure(error = fetch_failure.error)
@@ -402,6 +402,7 @@ function release_locked_packages(packages: ref[vec.Vec[package_lock.LockedPackag
 # =============================================================================
 #  add
 # =============================================================================
+
 
 struct AddSpec:
     version_req: Option[string.String]
@@ -543,6 +544,7 @@ function deps_add(args: span[str]) -> int:
         stdio.print_line(f"added #{name.as_str()} in #{manifest_path.as_str()}")
     return 0
 
+
 struct ParsedDependencyArgument:
     name: string.String
     requirement: Option[string.String]
@@ -573,7 +575,7 @@ function parse_dependency_argument(argument: str) -> Result[ParsedDependencyArgu
         value = ParsedDependencyArgument(
             name = string.String.from_str(raw_name),
             requirement = requirement,
-        )
+        ),
     )
 
 
@@ -1112,7 +1114,7 @@ function selective_update(path: str, names: ref[vec.Vec[string.String]]) -> int:
                         if dependency.identity.kind == pkg_source.SourceKind.registry_:
                             var key = pkg_source.registry_dependency_key(
                                 parent_key.as_str(),
-                                dependency.package_name.as_str()
+                                dependency.package_name.as_str(),
                             )
                             pinned.push(pkg_source.ResolvedVersion(
                                 key = key,

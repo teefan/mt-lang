@@ -5,6 +5,7 @@ import std.str as str
 import std.string as string
 import std.toml as toml
 
+
 @[test]
 function test_toml_parse_query_render_roundtrip() -> void:
     var source = string.String.create()
@@ -107,4 +108,3 @@ function test_toml_parse_query_render_roundtrip() -> void:
                     defer: broken_error.release()
                     expect(broken_error.line == 1z, "error line == 1")
                     expect(broken_error.column != 0z, "error column != 0")
-

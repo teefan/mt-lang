@@ -12,5 +12,6 @@ public const MAX_CHANNELS: int = c.STB_VORBIS_MAX_CHANNELS
 public const PUSHDATA_CRC_COUNT: int = c.STB_VORBIS_PUSHDATA_CRC_COUNT
 public const FAST_HUFFMAN_LENGTH: int = c.STB_VORBIS_FAST_HUFFMAN_LENGTH
 
+
 public foreign function decode_filename(filename: str as cstr, channels: ptr[int], sample_rate: ptr[int], output: ptr[ptr[short]]) -> int = c.stb_vorbis_decode_filename
 public foreign function decode_memory(mem: const_ptr[ubyte], len: int, channels: ptr[int], sample_rate: ptr[int], output: ptr[ptr[short]]) -> int = c.stb_vorbis_decode_memory

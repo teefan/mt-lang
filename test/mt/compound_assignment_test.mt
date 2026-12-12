@@ -1,5 +1,6 @@
 # In-language tests for compound-assignment type checking.
 
+
 @[test]
 function test_integer_compound_assignment() -> void:
     var value = 1

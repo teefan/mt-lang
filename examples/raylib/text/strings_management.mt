@@ -7,6 +7,7 @@ const MAX_TEXT_PARTICLES: int = 100
 const FONT_SIZE: int = 30
 const INITIAL_TEXT: str = "raylib => fun videogames programming!"
 
+
 struct TextParticle:
     text: str_buffer[100]
     rect: rl.Rectangle
@@ -25,7 +26,7 @@ function random_particle_color() -> rl.Color:
         r = ubyte<-rl.get_random_value(0, 255),
         g = ubyte<-rl.get_random_value(0, 255),
         b = ubyte<-rl.get_random_value(0, 255),
-        a = 255
+        a = 255,
     )
 
 
@@ -40,7 +41,7 @@ function create_text_particle(source_text: str, x: float, y: float, color: rl.Co
         friction = 0.99,
         elasticity = 0.9,
         color = color,
-        grabbed = false
+        grabbed = false,
     )
 
     particle.text.assign(source_text)
@@ -52,13 +53,13 @@ function create_text_particle(source_text: str, x: float, y: float, color: rl.Co
 function prepare_first_text_particle(
     source_text: str,
     particles: ref[array[TextParticle, MAX_TEXT_PARTICLES]],
-    particle_count: ref[int]
+    particle_count: ref[int],
 ) -> void:
     read(particles)[0] = create_text_particle(
         source_text,
         SCREEN_WIDTH / 2.0,
         SCREEN_HEIGHT / 2.0,
-        rl.RAYWHITE
+        rl.RAYWHITE,
     )
     unsafe: read(particle_count) = 1
 
@@ -66,7 +67,7 @@ function prepare_first_text_particle(
 function reallocate_text_particles(
     particles: ref[array[TextParticle, MAX_TEXT_PARTICLES]],
     particle_pos: int,
-    particle_count: ref[int]
+    particle_count: ref[int],
 ) -> void:
     var index = particle_pos + 1
     while index < read(particle_count):
@@ -79,7 +80,7 @@ function slice_text_particle(
     particles: ref[array[TextParticle, MAX_TEXT_PARTICLES]],
     particle_pos: int,
     slice_length: int,
-    particle_count: ref[int]
+    particle_count: ref[int],
 ) -> void:
     let source_text = read(particles)[particle_pos].text.as_str()
     let length = int<-rl.text_length(source_text)
@@ -95,7 +96,7 @@ function slice_text_particle(
                 piece_text,
                 read(particles)[particle_pos].rect.x + index * read(particles)[particle_pos].rect.width / length,
                 read(particles)[particle_pos].rect.y,
-                random_particle_color()
+                random_particle_color(),
             )
             unsafe: read(particle_count) += 1
             index += slice_length
@@ -106,7 +107,7 @@ function slice_text_particle(
 function slice_text_particle_by_char(
     particles: ref[array[TextParticle, MAX_TEXT_PARTICLES]],
     char_to_slice: char,
-    particle_count: ref[int]
+    particle_count: ref[int],
 ) -> void:
     let particle = read(particles)[0]
     let source_text = particle.text.as_str()
@@ -129,7 +130,7 @@ function slice_text_particle_by_char(
                 source_text.slice(ptr_uint<-index, ptr_uint<-advance),
                 particle.rect.x + index * particle.rect.width / length,
                 particle.rect.y,
-                random_particle_color()
+                random_particle_color(),
             )
             unsafe: read(particle_count) += 1
         index += advance
@@ -143,7 +144,7 @@ function slice_text_particle_by_char(
             token_text,
             particle.rect.x + index * particle.rect.width / effective_length,
             particle.rect.y,
-            random_particle_color()
+            random_particle_color(),
         )
         unsafe: read(particle_count) += 1
         index += 1
@@ -155,7 +156,7 @@ function glue_text_particles(
     particles: ref[array[TextParticle, MAX_TEXT_PARTICLES]],
     grabbed_index: int,
     target_index: int,
-    particle_count: ref[int]
+    particle_count: ref[int],
 ) -> int:
     if (
         grabbed_index < 0
@@ -173,7 +174,7 @@ function glue_text_particles(
         merged_text.as_str(),
         read(particles)[grabbed_index].rect.x,
         read(particles)[grabbed_index].rect.y,
-        rl.RAYWHITE
+        rl.RAYWHITE,
     )
     particle.grabbed = true
     read(particles)[read(particle_count)] = particle
@@ -241,7 +242,7 @@ function main() -> int:
                 if not text_particles[index].grabbed:
                     text_particles[index].vel = rl.Vector2(
                         x = float<-rl.get_random_value(-2000, 2000),
-                        y = float<-rl.get_random_value(-2000, 2000)
+                        y = float<-rl.get_random_value(-2000, 2000),
                     )
                 index += 1
 
@@ -252,35 +253,35 @@ function main() -> int:
             prepare_first_text_particle(
                 text.chars_as_str(rl.text_to_upper_ptr(INITIAL_TEXT)),
                 ref_of(text_particles),
-                ref_of(particle_count)
+                ref_of(particle_count),
             )
             grabbed_index = -1
         if rl.is_key_pressed(rl.KeyboardKey.KEY_THREE):
             prepare_first_text_particle(
                 text.chars_as_str(rl.text_to_lower_ptr(INITIAL_TEXT)),
                 ref_of(text_particles),
-                ref_of(particle_count)
+                ref_of(particle_count),
             )
             grabbed_index = -1
         if rl.is_key_pressed(rl.KeyboardKey.KEY_FOUR):
             prepare_first_text_particle(
                 text.chars_as_str(rl.text_to_pascal_ptr("raylib_fun_videogames_programming")),
                 ref_of(text_particles),
-                ref_of(particle_count)
+                ref_of(particle_count),
             )
             grabbed_index = -1
         if rl.is_key_pressed(rl.KeyboardKey.KEY_FIVE):
             prepare_first_text_particle(
                 text.chars_as_str(rl.text_to_snake_ptr("RaylibFunVideogamesProgramming")),
                 ref_of(text_particles),
-                ref_of(particle_count)
+                ref_of(particle_count),
             )
             grabbed_index = -1
         if rl.is_key_pressed(rl.KeyboardKey.KEY_SIX):
             prepare_first_text_particle(
                 text.chars_as_str(rl.text_to_camel_ptr("raylib_fun_videogames_programming")),
                 ref_of(text_particles),
-                ref_of(particle_count)
+                ref_of(particle_count),
             )
             grabbed_index = -1
 
@@ -325,13 +326,13 @@ function main() -> int:
                     while other < particle_count:
                         if other != grabbed_index and text_particles[grabbed_index].grabbed and rl.check_collision_recs(
                             text_particles[grabbed_index].rect,
-                            text_particles[other].rect
+                            text_particles[other].rect,
                         ):
                             grabbed_index = glue_text_particles(
                                 ref_of(text_particles),
                                 grabbed_index,
                                 other,
-                                ref_of(particle_count)
+                                ref_of(particle_count),
                             )
                             break
                         other += 1
@@ -348,9 +349,9 @@ function main() -> int:
                     x = particle.rect.x - particle.border_width,
                     y = particle.rect.y - particle.border_width,
                     width = particle.rect.width + particle.border_width * 2.0,
-                    height = particle.rect.height + particle.border_width * 2.0
+                    height = particle.rect.height + particle.border_width * 2.0,
                 ),
-                rl.BLACK
+                rl.BLACK,
             )
             rl.draw_rectangle_rec(particle.rect, particle.color)
             rl.draw_text(
@@ -358,7 +359,7 @@ function main() -> int:
                 int<-(particle.rect.x + particle.padding),
                 int<-(particle.rect.y + particle.padding),
                 FONT_SIZE,
-                rl.BLACK
+                rl.BLACK,
             )
             index += 1
 
@@ -367,7 +368,7 @@ function main() -> int:
             10,
             10,
             10,
-            rl.DARKGRAY
+            rl.DARKGRAY,
         )
         rl.draw_text("slice a text particle by pressing it with the mouse right button", 10, 30, 10, rl.DARKGRAY)
         rl.draw_text(
@@ -375,7 +376,7 @@ function main() -> int:
             10,
             50,
             10,
-            rl.DARKGRAY
+            rl.DARKGRAY,
         )
         rl.draw_text("glue text particles by grabbing than and keeping left control pressed", 10, 70, 10, rl.DARKGRAY)
         rl.draw_text("1 to 6 to reset", 10, 90, 10, rl.DARKGRAY)
@@ -384,7 +385,7 @@ function main() -> int:
             10,
             110,
             10,
-            rl.DARKGRAY
+            rl.DARKGRAY,
         )
         let particle_count_text = rl.text_format("TEXT PARTICLE COUNT: %d", particle_count)
         rl.draw_text(particle_count_text, 10, rl.get_screen_height() - 30, 20, rl.BLACK)

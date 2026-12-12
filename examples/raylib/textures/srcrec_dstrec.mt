@@ -22,13 +22,13 @@ function main() -> int:
         x = 0.0,
         y = 0.0,
         width = float<-frame_width,
-        height = float<-frame_height
+        height = float<-frame_height,
     )
     let dest_rect = rl.Rectangle(
         x = SCREEN_WIDTH / 2.0,
         y = SCREEN_HEIGHT / 2.0,
         width = frame_width * 2.0,
-        height = frame_height * 2.0
+        height = frame_height * 2.0,
     )
     let origin = rl.Vector2(x = float<-frame_width, y = float<-frame_height)
 

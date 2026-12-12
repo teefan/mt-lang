@@ -128,7 +128,7 @@ function parse_command_options(
             if ai + 1 >= args.len:
                 test_cli.eprint_missing_option_value(arg)
                 return Option[BuildOptions].none
-            options.output_override = Option[str].some(value= args[ai + 1])
+            options.output_override = Option[str].some(value = args[ai + 1])
             ai += 2
             continue
         if mode == BuildCommandMode.build and arg == "--clean":
@@ -174,7 +174,7 @@ function parse_command_options(
             if ai + 1 >= args.len:
                 test_cli.eprint_missing_option_value(arg)
                 return Option[BuildOptions].none
-            options.keep_c_path = Option[str].some(value= args[ai + 1])
+            options.keep_c_path = Option[str].some(value = args[ai + 1])
             ai += 2
             continue
         if arg == "--cc":
@@ -309,7 +309,7 @@ function build_command_impl(args: span[str], watch_cache: ptr[loader.ModuleCache
         filtered.as_span(),
         ref_of(roots),
         ref_of(owned_roots),
-        ref_of(options.platform)
+        ref_of(options.platform),
     ) else:
         return 1
 
@@ -318,7 +318,7 @@ function build_command_impl(args: span[str], watch_cache: ptr[loader.ModuleCache
         options.locked_flag,
         options.frozen_flag,
         ref_of(roots),
-        ref_of(owned_roots)
+        ref_of(owned_roots),
     ) != 0:
         return 1
 
@@ -367,7 +367,7 @@ function build_command_impl(args: span[str], watch_cache: ptr[loader.ModuleCache
 
     let build_output = resolve_build_output(
         path, ref_of(options), package_opt, ref_of(roots), ref_of(entry_path_owner), ref_of(source_root_owner),
-        ref_of(output_owner), ref_of(bundle_root), ref_of(clean_target)
+        ref_of(output_owner), ref_of(bundle_root), ref_of(clean_target),
     ) else:
         return 1
     let effective = build_output.effective
@@ -497,14 +497,16 @@ function finish_build(program: loader.Program, run: BuildRun) -> int:
     match build_driver.build(
         program, ir_program, run.output_owner, run.options.c_compiler, run.roots, run.options.sanitize,
         run.options.profile_name, run.options.debug_guards, run.options.kind, run.options.platform, run.build_template, run.build_assets,
-        run.options.keep_c_path, run.options.split, run.options.use_cache
+        run.options.keep_c_path, run.options.split, run.options.use_cache,
     ):
         Result.success as built:
             var output = built.value
             defer: output.release()
             if run.cache_enabled:
                 build_cache.store(run.cache_key, output.as_str())
-            match stage_package_assets(run.package_opt, run.output_owner, run.options.bundle_mode, run.options.platform):
+            match stage_package_assets(
+                run.package_opt, run.output_owner, run.options.bundle_mode, run.options.platform
+            ):
                 Result.success:
                     pass
                 Result.failure as asset_failure:
@@ -566,7 +568,6 @@ function finish_build(program: loader.Program, run: BuildRun) -> int:
             return 1
 
 
-
 ## Print one policy-free status line for the watch cache.  Parse/analysis counts
 ## are the ModuleCache's verification counters: a leaf edit should move them,
 ## a no-op save should not re-parse.
@@ -576,7 +577,7 @@ function print_watch_cache(cache: ref[loader.ModuleCache]) -> void:
     stdio.print_format(
         c"watch: cache parse=%zu analysis=%zu\n",
         cache.parse_count,
-        cache.analysis_count
+        cache.analysis_count,
     )
 
 
@@ -596,7 +597,7 @@ function watch_build_atomic(
     build_args: span[str],
     cache: ref[loader.ModuleCache],
     temporary_output: str,
-    final_output: str
+    final_output: str,
 ) -> bool:
     match fs.remove(temporary_output):
         Result.success:
@@ -824,7 +825,7 @@ public function watch_command(args: span[str]) -> int:
         files.len(),
         interval_ms,
         int<-output.as_str().len,
-        output.as_str().data
+        output.as_str().data,
     )
     let _ = terminal.flush_stdout()
 
@@ -855,7 +856,6 @@ public function watch_command(args: span[str]) -> int:
                 stdio.print_line("source changed during rebuild; rebuilding")
             let _ = terminal.flush_stdout()
     return 0
-
 
 
 ## Release the optional package manifest (its owned strings) at scope exit.
@@ -1128,7 +1128,7 @@ function resolve_build_output(
                     return Option[BuildOutput].none
                 resolve_bundle_paths(
                     pkg, read(options).output_override, read(options).platform, read(options).profile_name, bundle_root,
-                    output_owner
+                    output_owner,
                 )
                 match read(options).output_override:
                     Option.some:
@@ -1158,7 +1158,7 @@ function resolve_build_output(
                                 defer: computed.release()
                                 var with_platform = path_ops.join(
                                     computed.as_str(),
-                                    main.platform_label(read(options).platform)
+                                    main.platform_label(read(options).platform),
                                 )
                                 defer: with_platform.release()
                                 var with_profile = path_ops.join(with_platform.as_str(), read(options).profile_name)
@@ -1247,7 +1247,7 @@ function compute_build_cache_key(program: ref[loader.Program], options: BuildOpt
             pass
     return build_cache.compute_key(
         program, options.c_compiler, main.platform_label(options.platform), options.profile_name, options.sanitize,
-        build_guards
+        build_guards,
     )
 
 
@@ -1368,7 +1368,7 @@ function resolve_run_output(
                                 defer: computed.release()
                                 var with_platform = path_ops.join(
                                     computed.as_str(),
-                                    main.platform_label(options.platform)
+                                    main.platform_label(options.platform),
                                 )
                                 defer: with_platform.release()
                                 var with_profile = path_ops.join(with_platform.as_str(), options.profile_name)
@@ -1466,7 +1466,7 @@ public function run_command(args: span[str]) -> int:
         filtered.as_span(),
         ref_of(roots),
         ref_of(owned_roots),
-        ref_of(options.platform)
+        ref_of(options.platform),
     ) else:
         return 1
     if main.apply_package_resolution(
@@ -1474,7 +1474,7 @@ public function run_command(args: span[str]) -> int:
         options.locked_flag,
         options.frozen_flag,
         ref_of(roots),
-        ref_of(owned_roots)
+        ref_of(owned_roots),
     ) != 0:
         return 1
     var entry_path_owner = string.String.create()
@@ -1485,7 +1485,7 @@ public function run_command(args: span[str]) -> int:
         path,
         ref_of(roots),
         ref_of(entry_path_owner),
-        ref_of(source_root_owner)
+        ref_of(source_root_owner),
     ) else:
         return 1
     if not fs.exists(effective):
@@ -1609,7 +1609,7 @@ public function run_command(args: span[str]) -> int:
     match build_driver.build(
         program, ir_program, output_path.as_str(), options.c_compiler, roots.as_span(), options.sanitize,
         options.profile_name, options.debug_guards, build_driver.BuildKind.executable, options.platform,
-        run_template, run_assets, options.keep_c_path, options.split, options.use_cache
+        run_template, run_assets, options.keep_c_path, options.split, options.use_cache,
     ):
         Result.success as built:
             var built_path = built.value
@@ -1618,7 +1618,7 @@ public function run_command(args: span[str]) -> int:
             defer: owned_output.release()
             match stage_run_bundle(
                 package_opt, owned_output.as_str(), bundle_root.as_str(), options.bundle_mode, options.archive_mode,
-                options.platform
+                options.platform,
             ):
                 Result.success:
                     pass

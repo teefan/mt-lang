@@ -18,7 +18,7 @@ function save_storage_value(position: int, value: int) -> bool:
     if data != null:
         defer: rl.unload_file_data(data)
 
-        let stored_values = data_size / int<-size_of(int)
+        let stored_values = data_size / int<-size_of (int)
         var index = 0
         while index < stored_values and index < STORAGE_VALUE_COUNT:
             unsafe:
@@ -31,8 +31,8 @@ function save_storage_value(position: int, value: int) -> bool:
         STORAGE_DATA_FILE,
         unsafe: span[ubyte](
             data = ptr[ubyte]<-ptr_of(values[0]),
-            len = ptr_uint<-(STORAGE_VALUE_COUNT * int<-size_of(int))
-        )
+            len = ptr_uint<-(STORAGE_VALUE_COUNT * int<-size_of (int)),
+        ),
     )
 
 
@@ -45,7 +45,7 @@ function load_storage_value(position: int) -> int:
         return 0
     defer: rl.unload_file_data(data)
 
-    if data_size < (position + 1) * int<-size_of(int):
+    if data_size < (position + 1) * int<-size_of (int):
         return 0
 
     unsafe:

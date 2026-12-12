@@ -10,11 +10,13 @@
 import std.box3d as b3
 import examples.box3d.common as common
 
+
 struct Sensor implements common.Sample:
     world: b3.WorldId
     sensor_shape: b3.ShapeId
     visitor: b3.BodyId
     destroyed: bool
+
 
 function sensor_create(world_id: b3.WorldId) -> Sensor:
     common.add_ground_box(10.0)
@@ -41,6 +43,7 @@ function sensor_create(world_id: b3.WorldId) -> Sensor:
     let sensor_shape_id = b3.create_hull_shape(sensor_body, sensor_shape, sensor_box.base)
     return Sensor(world = world_id, sensor_shape = sensor_shape_id, visitor = visitor, destroyed = false)
 
+
 extending Sensor:
     editable function on_step() -> void:
         if this.destroyed:
@@ -62,6 +65,7 @@ extending Sensor:
             common.draw_text_line("visitor destroyed on sensor touch")
         else:
             common.draw_text_line("sensor: visitor drops through the box")
+
 
 function same_shape(a: b3.ShapeId, b: b3.ShapeId) -> bool:
     return a.index1 == b.index1 and a.world0 == b.world0 and a.generation == b.generation

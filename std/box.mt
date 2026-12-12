@@ -21,20 +21,17 @@ extending Box[T]:
 
         return storage
 
-
     public function get() -> T:
         let storage = this.storage else:
             fatal(c"box.Box.get released box")
 
         return read(storage)
 
-
     public function set(value: T) -> void:
         let storage = this.storage else:
             fatal(c"box.Box.set released box")
 
         read(storage) = move_value(value)
-
 
     public function replace(value: T) -> T:
         let storage = this.storage else:
@@ -44,16 +41,13 @@ extending Box[T]:
         read(storage) = move_value(value)
         return previous
 
-
     public function update(body: proc(value: T) -> T) -> T:
         let next = body(this.get())
         this.set(next)
         return next
 
-
     public function is_released() -> bool:
         return this.storage == null
-
 
     public editable function release() -> void:
         let storage = this.storage else:

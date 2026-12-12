@@ -10,6 +10,7 @@ public variant Result[T, E]:
     success(value: T)
     failure(error: E)
 
+
 extending Result[T, E]:
     ## Returns true when the result holds a success value.
     public function is_success() -> bool:
@@ -73,7 +74,7 @@ extending Result[T, E]:
             Result.success as payload:
                 return payload.value
             Result.failure as payload:
-                return f(error=payload.error)
+                return f(error = payload.error)
 
     ## Maps the error through a closure while preserving the success value.
     public function map_error[F](f: proc(error: E) -> F) -> Result[T, F]:

@@ -15,7 +15,7 @@ function draw_texture_poly(
     points: ref[array[rl.Vector2, MAX_POINTS]],
     texcoords: ref[array[rl.Vector2, MAX_POINTS]],
     point_count: int,
-    tint: rl.Color
+    tint: rl.Color,
 ) -> void:
     rlgl.set_texture(texture.id)
     rlgl.begin(rlgl.RL_TRIANGLES)
@@ -60,7 +60,7 @@ function main() -> int:
         rl.Vector2(x = 0.75, y = 1.0),
         rl.Vector2(x = 1.0, y = 0.75),
         rl.Vector2(x = 1.0, y = 0.5),
-        rl.Vector2(x = 0.75, y = 0.0)
+        rl.Vector2(x = 0.75, y = 0.0),
     )
 
     var points: array[rl.Vector2, MAX_POINTS] = zero[array[rl.Vector2, MAX_POINTS]]
@@ -81,7 +81,7 @@ function main() -> int:
         points[7],
         points[8],
         points[9],
-        points[10]
+        points[10],
     )
 
     let texture = rl.load_texture("cat.png")
@@ -108,7 +108,7 @@ function main() -> int:
             ref_of(positions),
             ref_of(texcoords),
             MAX_POINTS,
-            rl.WHITE
+            rl.WHITE,
         )
 
         rl.end_drawing()

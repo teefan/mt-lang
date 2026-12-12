@@ -13,7 +13,7 @@ function main() -> int:
         target = rl.Vector3(x = 0.0, y = 0.0, z = 0.0),
         up = rl.Vector3(x = 0.0, y = 1.0, z = 0.0),
         fovy = 45.0,
-        projection = int<-rl.CameraProjection.CAMERA_PERSPECTIVE
+        projection = int<-rl.CameraProjection.CAMERA_PERSPECTIVE,
     )
 
     let cube_position = rl.Vector3(x = 0.0, y = 1.0, z = 0.0)
@@ -43,14 +43,14 @@ function main() -> int:
                         min = rl.Vector3(
                             x = cube_position.x - cube_size.x / 2.0,
                             y = cube_position.y - cube_size.y / 2.0,
-                            z = cube_position.z - cube_size.z / 2.0
+                            z = cube_position.z - cube_size.z / 2.0,
                         ),
                         max = rl.Vector3(
                             x = cube_position.x + cube_size.x / 2.0,
                             y = cube_position.y + cube_size.y / 2.0,
-                            z = cube_position.z + cube_size.z / 2.0
-                        )
-                    )
+                            z = cube_position.z + cube_size.z / 2.0,
+                        ),
+                    ),
                 )
             else:
                 collision.hit = false
@@ -79,7 +79,7 @@ function main() -> int:
                 (SCREEN_WIDTH - rl.measure_text(label, 30)) / 2,
                 int<-((SCREEN_HEIGHT) * 0.1),
                 30,
-                rl.GREEN
+                rl.GREEN,
             )
 
         rl.draw_text("Right click mouse to toggle camera controls", 10, 430, 10, rl.GRAY)

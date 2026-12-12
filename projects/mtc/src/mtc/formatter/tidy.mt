@@ -79,7 +79,7 @@ public function format_source(
     source: str,
     path: str,
     mode: FormatMode,
-    explicit_max_line_length: ptr_uint
+    explicit_max_line_length: ptr_uint,
 ) -> Option[string.String]:
     return format_source_profiled(source, path, mode, explicit_max_line_length, null)
 
@@ -93,7 +93,7 @@ public function format_source_profiled(
     path: str,
     mode: FormatMode,
     explicit_max_line_length: ptr_uint,
-    profile: ptr[profile_mod.Profile]?
+    profile: ptr[profile_mod.Profile]?,
 ) -> Option[string.String]:
     let started = profile_mod.now_ms()
     var result = Option[string.String].none
@@ -178,7 +178,7 @@ public function format_tidy(
     source: str,
     path: str,
     max_line_length: ptr_uint,
-    profile: ptr[profile_mod.Profile]?
+    profile: ptr[profile_mod.Profile]?,
 ) -> Option[string.String]:
     var diags = vec.Vec[token_mod.LexDiagnostic].create()
     defer: diags.release()
@@ -234,6 +234,7 @@ struct SpacingEdit:
     end: ptr_uint
     replacement: str
 
+
 ## Normalize the spaces around colons and inline comments.  The CST normalizer
 ## only collapses interior runs to one space; Black/ruff also require no space
 ## before a colon, one after a same-line colon, two before an inline comment,
@@ -287,7 +288,7 @@ function push_spacing_edit(
     edits: ref[vec.Vec[SpacingEdit]],
     start: ptr_uint,
     end: ptr_uint,
-    replacement: str
+    replacement: str,
 ) -> void:
     edits.push(SpacingEdit(start = start, end = end, replacement = replacement))
 
@@ -295,7 +296,7 @@ function push_spacing_edit(
 function push_colon_spacing_edits(
     source: str,
     token: token_mod.Token,
-    edits: ref[vec.Vec[SpacingEdit]]
+    edits: ref[vec.Vec[SpacingEdit]],
 ) -> void:
     let line_start = line_start_offset(source, token.start_offset)
 
@@ -323,7 +324,7 @@ function push_colon_spacing_edits(
 function push_comment_spacing_edits(
     source: str,
     entry: triv.TriviaEntry,
-    edits: ref[vec.Vec[SpacingEdit]]
+    edits: ref[vec.Vec[SpacingEdit]],
 ) -> void:
     let start = entry.start_offset
     if start >= source.len:
@@ -476,7 +477,7 @@ function horizontal_space_only(source: str, start: ptr_uint, end: ptr_uint) -> b
 function desired_gap(
     tokens: vec.Vec[token_mod.Token],
     significant: vec.Vec[ptr_uint],
-    k: ptr_uint
+    k: ptr_uint,
 ) -> ptr_uint:
     let prev = token_at(tokens, significant, k)
     let next = token_at(tokens, significant, k + 1)
@@ -593,7 +594,7 @@ function is_operator_kind(kind: tk.TokenKind) -> bool:
 function is_cast_less(
     tokens: vec.Vec[token_mod.Token],
     significant: vec.Vec[ptr_uint],
-    less_index: ptr_uint
+    less_index: ptr_uint,
 ) -> bool:
     if less_index + 1 >= significant.len():
         return false
@@ -610,7 +611,7 @@ function is_cast_less(
 function operator_is_binary(
     tokens: vec.Vec[token_mod.Token],
     significant: vec.Vec[ptr_uint],
-    operator_index: ptr_uint
+    operator_index: ptr_uint,
 ) -> bool:
     if operator_index == 0:
         return false
@@ -704,7 +705,10 @@ function ensure_multiline_trailing_commas(source: str) -> string.String:
     return apply_spacing_edits(source, ref_of(edits))
 
 
-function previous_significant_token(tokens: vec.Vec[token_mod.Token], before_index: ptr_uint) -> Option[token_mod.Token]:
+function previous_significant_token(
+    tokens: vec.Vec[token_mod.Token],
+    before_index: ptr_uint,
+) -> Option[token_mod.Token]:
     var i = before_index
     while i > 0:
         i -= 1
@@ -719,7 +723,7 @@ function previous_significant_token(tokens: vec.Vec[token_mod.Token], before_ind
 function previous_significant_token_before(
     tokens: vec.Vec[token_mod.Token],
     close_index: ptr_uint,
-    open_index: ptr_uint
+    open_index: ptr_uint,
 ) -> Option[token_mod.Token]:
     var i = close_index
     while i > open_index + 1:
@@ -735,7 +739,7 @@ function previous_significant_token_before(
 function next_significant_token_after(
     tokens: vec.Vec[token_mod.Token],
     open_index: ptr_uint,
-    close_index: ptr_uint
+    close_index: ptr_uint,
 ) -> Option[token_mod.Token]:
     var i = open_index + 1
     while i < close_index:
@@ -1170,7 +1174,7 @@ function line_inside_bodyless_function_header(lines: vec.Vec[str], line_index: p
             return bodyless_function_header_at(lines, cursor) and line_in_function_header_span(
                 lines,
                 cursor,
-                line_index
+                line_index,
             )
     return false
 
@@ -1574,7 +1578,7 @@ public function normalize_blank_lines_with(source: str, protected: span[bool]) -
                     needed = if line_indented(line): 1 else: 2
                 else if previous_content_index.is_some() and line_inside_attribute_application(
                     lines,
-                    previous_content_index.unwrap()
+                    previous_content_index.unwrap(),
                 ):
                     needed = 0
                 else if extending_block_header_line(line):
@@ -1586,7 +1590,7 @@ public function normalize_blank_lines_with(source: str, protected: span[bool]) -
                     if bodyless_function_header_at(lines, line_index):
                         if previous_content_index.is_some() and line_inside_bodyless_function_header(
                             lines,
-                            previous_content_index.unwrap()
+                            previous_content_index.unwrap(),
                         ):
                             needed = 0
                         else if interface_block_header_line(previous_content_line):
@@ -1667,6 +1671,7 @@ public function normalize_blank_lines_with(source: str, protected: span[bool]) -
 #  Long-line wrapping (host 71-216 + 623-778)
 # =============================================================================
 
+
 struct WrapCandidate:
     depth: ptr_uint
     start_char: ptr_uint
@@ -1675,11 +1680,13 @@ struct WrapCandidate:
     closing_delimiter: str
     arguments: vec.Vec[str]
 
+
 struct ChainCandidate:
     start_char: ptr_uint
     end_char: ptr_uint
     operators: vec.Vec[str]
     segments: vec.Vec[str]
+
 
 struct DelimiterEntry:
     kind: tk.TokenKind
@@ -1878,7 +1885,7 @@ function build_wrap_fix_from_parts(
         line,
         line_tokens,
         line_terminator,
-        validate
+        validate,
     )
     if chain_first.is_some():
         return chain_first
@@ -1897,7 +1904,7 @@ function build_wrap_fix_from_parts(
                     indent,
                     item_indent.as_str(),
                     line_terminator,
-                    max_line_length
+                    max_line_length,
                 )
                 if compact.is_some():
                     var compact_text = compact.unwrap()
@@ -1913,7 +1920,7 @@ function build_wrap_fix_from_parts(
                 candidate,
                 indent,
                 item_indent.as_str(),
-                line_terminator
+                line_terminator,
             )
             if new_text.as_str().equal(original_line):
                 new_text.release()
@@ -2034,7 +2041,7 @@ function long_line_wrap_candidates(line: str, line_tokens: vec.Vec[token_mod.Tok
                         line_tokens,
                         opening.index,
                         index,
-                        opening.depth
+                        opening.depth,
                     )
                     if candidate.is_some():
                         candidates.push(candidate.unwrap())
@@ -2114,12 +2121,12 @@ function build_long_line_wrap_candidate(
             opening_delimiter = slice_span(
                 line,
                 open_token.column - 1,
-                open_token.end_offset - open_token.start_offset + open_token.column - 1
+                open_token.end_offset - open_token.start_offset + open_token.column - 1,
             ),
             closing_delimiter = slice_span(
                 line,
                 close_token.column - 1,
-                close_token.end_offset - close_token.start_offset + close_token.column - 1
+                close_token.end_offset - close_token.start_offset + close_token.column - 1,
             ),
             arguments = arguments,
         ),

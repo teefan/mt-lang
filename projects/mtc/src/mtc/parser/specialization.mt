@@ -171,7 +171,7 @@ function specialization_callee_is_type_like(callee: ptr[ast.Expr]) -> bool:
 public function specialization_value_target(
     s: ref[pstate.ParserState],
     callee: ptr[ast.Expr],
-    args: span[ast.TypeArgument]
+    args: span[ast.TypeArgument],
 ) -> bool:
     if is_identifier_named(callee, "zero") and all_explicit_specialization_args(s, args):
         return true
@@ -191,14 +191,14 @@ public function specialization_call_target(
     s: ref[pstate.ParserState],
     callee: ptr[ast.Expr],
     args: span[ast.TypeArgument],
-    call_args: span[ast.Argument]
+    call_args: span[ast.Argument],
 ) -> bool:
     if (is_identifier_named(
         callee,
-        "default"
+        "default",
     ) or is_identifier_named(
         callee,
-        "zero"
+        "zero",
     )) and not callee_known_type_like(s, callee) and not generic_callable_specialization_target(s, callee):
         return false
     if builtin_specialization_target(callee):
@@ -256,7 +256,7 @@ public function parse_primary(s: ref[pstate.ParserState]) -> ptr[ast.Expr]:
         unsafe:
             ln = tok.line
             cn = tok.column
-        var target: ptr[ast.TypeRef]? = null
+        var target: ptr[ast.TypeRef]?= null
         if pstate.match_kind(s, tk.TokenKind.lbracket):
             target = declarations.parse_type_ref(s)
             pstate.consume(s, tk.TokenKind.rbracket, c"expected ']' after null type")
@@ -391,7 +391,7 @@ function parse_keyword_identifier(s: ref[pstate.ParserState]) -> ptr[ast.Expr]:
         read(node) = ast.Expr.expr_identifier(
             name = token_mod.token_lexeme(t, s.source),
             line = t.line,
-            column = t.column
+            column = t.column,
         )
     return node
 
@@ -407,7 +407,7 @@ function parse_paren_primary(s: ref[pstate.ParserState]) -> ptr[ast.Expr]:
     var first_expr: ptr[ast.Expr]
     if (parser.check_name(s) or parser.keyword_token_check(pstate.peek(s))) and parser.check_next(
         s,
-        tk.TokenKind.equal
+        tk.TokenKind.equal,
     ):
         var name_str: str
         let nt = pstate.peek(s) else:
@@ -432,7 +432,7 @@ function parse_paren_primary(s: ref[pstate.ParserState]) -> ptr[ast.Expr]:
                 break
             if (parser.check_name(s) or parser.keyword_token_check(pstate.peek(s))) and parser.check_next(
                 s,
-                tk.TokenKind.equal
+                tk.TokenKind.equal,
             ):
                 var name_str: str
                 let nt2 = pstate.peek(s) else:

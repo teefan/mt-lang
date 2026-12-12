@@ -37,7 +37,7 @@ function test_str_contains() -> bool:
 
 function test_str_slice() -> bool:
     let s = "hello world"
-    let sub = s.slice(0, 5)         ## "hello"
+    let sub = s.slice(0, 5)  ## "hello"
     return sub.equal("hello")
 
 
@@ -55,7 +55,6 @@ function test_str_find() -> bool:
             return true
         else:
             return false
-
 
 # ============================================================
 # Section 2 — string.String builder (create, append, assign)
@@ -98,7 +97,6 @@ function test_string_len_capacity() -> bool:
     s.append("hello")
     return s.len() == 5 and s.capacity() >= 5
 
-
 # ============================================================
 # Section 3 — std.fmt format operations
 # ============================================================
@@ -130,7 +128,6 @@ function test_fmt_append_multiple() -> bool:
     fmt.append_bool(ref_of(s), true)
     return s.as_str().equal("count=5 ok=true")
 
-
 # ============================================================
 # Section 4 — cstr interop
 # ============================================================
@@ -150,13 +147,12 @@ function test_cstr_len() -> bool:
     let c = c"hello"
     return str.cstr_len(c) == 5
 
-
 # ============================================================
 # Section 5 — Nullable strings with let-else
 # ============================================================
 
 function test_nullable_string_assignment() -> bool:
-    var opt: string.String? = null
+    var opt: string.String?= null
     opt = string.String.from_str("hello")
     let val = opt else:
         return false
@@ -164,7 +160,7 @@ function test_nullable_string_assignment() -> bool:
 
 
 function test_nullable_string_passed_to_function() -> bool:
-    let opt: string.String? = string.String.from_str("world")
+    let opt: string.String?= string.String.from_str("world")
     let val = opt else:
         return false
     return consume_string(val)
@@ -172,7 +168,6 @@ function test_nullable_string_passed_to_function() -> bool:
 
 function consume_string(s: string.String) -> bool:
     return s.as_str().equal("world")
-
 
 # ============================================================
 # Audit Notes (verified against compiler, June 2026)
@@ -246,7 +241,6 @@ function test_str_lifetime_safe_in_scope() -> bool:
     return borrowed.equal("hello")
     ## s still in scope here — safe
 
-
 # ISSUE 4 (FIXED): `String.equals(other)` is now available. Previously
 # the only option was the static `String.equal(left, right: const_ptr)`.
 function test_string_equal() -> bool:
@@ -282,10 +276,9 @@ function test_option_exists_needs_match() -> bool:
     let found = s.find_substring("xyz")
     match found:
         Option[ptr_uint].some:
-            return false   ## unreachable — "xyz" not found
+            return false  ## unreachable — "xyz" not found
         else:
-            return true    ## else = not found
-
+            return true  ## else = not found
 
 # ============================================================
 # main — run all sections and surface results

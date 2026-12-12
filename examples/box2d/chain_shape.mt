@@ -36,13 +36,15 @@ const CHAIN_POINTS: array[b2.Vec2, CHAIN_COUNT] = array[b2.Vec2, CHAIN_COUNT](
     b2.Vec2(x = -38.3644981, y = 6.2840004),
     b2.Vec2(x = -42.3334999, y = 9.59125137),
     b2.Vec2(x = -47.625, y = 11.5755005),
-    b2.Vec2(x = -56.885498, y = 12.8985004)
+    b2.Vec2(x = -56.885498, y = 12.8985004),
 )
+
 
 enum ShapeKind:
     circle
     capsule
     box
+
 
 struct ChainShape implements common.Sample:
     world: b2.WorldId
@@ -54,6 +56,7 @@ struct ChainShape implements common.Sample:
     restitution: float
     friction: float
 
+
 function chain_shape_create(world_id: b2.WorldId) -> ChainShape:
     var sample = ChainShape(
         world = world_id,
@@ -63,11 +66,12 @@ function chain_shape_create(world_id: b2.WorldId) -> ChainShape:
         shape_id = b2.b2_nullShapeId,
         shape_kind = ShapeKind.circle,
         restitution = 0.0,
-        friction = 0.2
+        friction = 0.2,
     )
     sample.create_scene()
     sample.launch()
     return sample
+
 
 extending ChainShape:
     editable function create_scene() -> void:
@@ -112,7 +116,7 @@ extending ChainShape:
                 let capsule = b2.Capsule(
                     center1 = b2.Vec2(x = -0.5, y = 0.0),
                     center2 = b2.Vec2(x = 0.5, y = 0.0),
-                    radius = 0.25
+                    radius = 0.25,
                 )
                 this.shape_id = b2.create_capsule_shape(this.body_id, shape_def, capsule)
             ShapeKind.box:
@@ -153,12 +157,12 @@ extending ChainShape:
         common.draw_world_segment(
             b2.Vec2(x = 0.0, y = 0.0),
             b2.Vec2(x = 0.5, y = 0.0),
-            b2.HexColor.b2_colorRed
+            b2.HexColor.b2_colorRed,
         )
         common.draw_world_segment(
             b2.Vec2(x = 0.0, y = 0.0),
             b2.Vec2(x = 0.0, y = 0.5),
-            b2.HexColor.b2_colorGreen
+            b2.HexColor.b2_colorGreen,
         )
 
     function shape_label() -> str:
@@ -172,6 +176,7 @@ extending ChainShape:
         common.draw_text_line(f"restitution = #{this.restitution:.2}  controls: 1/2/3 shape  Space launch")
         common.draw_text_line("[ ] friction  - / = restitution")
 
+
 function main() -> int:
     let world_id = common.create_world()
     var sample = chain_shape_create(world_id)
@@ -180,5 +185,5 @@ function main() -> int:
         "Box2D - Chain Shape",
         b2.Vec2(x = 0.0, y = 0.0),
         25.0 * 1.75,
-        world_id
+        world_id,
     )

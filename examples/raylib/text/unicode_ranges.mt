@@ -107,9 +107,9 @@ function main() -> int:
                 x = 400.0,
                 y = 16.0,
                 width = font.texture.width * atlas_scale,
-                height = font.texture.height * atlas_scale
+                height = font.texture.height * atlas_scale,
             ),
-            rl.BLACK
+            rl.BLACK,
         )
         rl.draw_texture_pro(
             font.texture,
@@ -118,11 +118,11 @@ function main() -> int:
                 x = 400.0,
                 y = 16.0,
                 width = font.texture.width * atlas_scale,
-                height = font.texture.height * atlas_scale
+                height = font.texture.height * atlas_scale,
             ),
             rl.Vector2(x = 0.0, y = 0.0),
             0.0,
-            rl.WHITE
+            rl.WHITE,
         )
         rl.draw_rectangle_lines(400, 16, 380, 380, rl.RED)
 
@@ -130,7 +130,7 @@ function main() -> int:
             "ATLAS SIZE: %ix%i px (x%02.2f)",
             font.texture.width,
             font.texture.height,
-            atlas_scale
+            atlas_scale,
         )
         let glyph_count_text = rl.text_format("CODEPOINTS GLYPHS LOADED: %i", font.glyphCount)
         rl.draw_text(atlas_size_text, 20, 380, 20, rl.BLUE)
@@ -140,7 +140,7 @@ function main() -> int:
             SCREEN_WIDTH - 300,
             SCREEN_HEIGHT - 20,
             10,
-            rl.GRAY
+            rl.GRAY,
         )
 
         if generated_this_frame:

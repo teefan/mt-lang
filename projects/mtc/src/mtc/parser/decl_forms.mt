@@ -18,7 +18,7 @@ import mtc.parser.expressions as expressions
 public function parse_struct_decl(
     s: ref[pstate.ParserState],
     attrs: span[ast.AttributeApplication],
-    visibility: bool
+    visibility: bool,
 ) -> ptr[ast.Decl]:
     let tok = pstate.peek(s)
     var ln: ptr_uint = 0
@@ -98,7 +98,7 @@ public function parse_struct_decl(
 function extract_layout_attributes(
     attrs: span[ast.AttributeApplication],
     packed: ref[bool],
-    alignment: ref[int]
+    alignment: ref[int],
 ) -> void:
     var i: ptr_uint = 0
     while i < attrs.len:
@@ -122,7 +122,7 @@ function extract_layout_attributes(
 public function parse_struct_member(
     s: ref[pstate.ParserState],
     attrs: span[ast.AttributeApplication],
-    visibility: bool
+    visibility: bool,
 ) -> ast.Field:
     let tok = pstate.peek(s)
     var ln: ptr_uint = 0
@@ -213,14 +213,14 @@ function make_named_type_ref(s: ref[pstate.ParserState], name: str, ln: ptr_uint
                 parts = parts.as_span(),
                 type_arguments = span[ast.TypeRef](),
                 line = ln,
-                column = cn
+                column = cn,
             ),
             arguments = span[ast.TypeRef](), nullable = false,
             lifetime = Option[str].none, line = ln, column = cn,
             fn_params = span[ast.Param](), fn_return = null,
             is_proc = false, is_fn = false,
             dyn_interface = ast.QualifiedName(parts = span[str](), type_arguments = span[ast.TypeRef]()),
-            is_dyn = false, is_tuple = false
+            is_dyn = false, is_tuple = false,
         )
     return node
 
@@ -283,7 +283,7 @@ public function parse_enum_decl(
     s: ref[pstate.ParserState],
     is_flags: bool,
     attrs: span[ast.AttributeApplication],
-    visibility: bool
+    visibility: bool,
 ) -> ptr[ast.Decl]:
     let tok = pstate.peek(s)
     var ln: ptr_uint = 0
@@ -295,7 +295,7 @@ public function parse_enum_decl(
     parser.consume_name(s, c"expected enum name")
     let name = parser.previous_lexeme(s)
     pstate.consume(s, tk.TokenKind.colon, c"expected ':' after enum name")
-    var backing_type: ptr[ast.TypeRef]? = null
+    var backing_type: ptr[ast.TypeRef]?= null
     if pstate.check(s, tk.TokenKind.newline) or pstate.check(s, tk.TokenKind.indent):
         backing_type = make_int_type_ref(s, ln, name.len + 1)
     else:
@@ -316,7 +316,7 @@ public function parse_enum_decl(
                 mcn = read(mtok).column
         parser.consume_name_allowing_keywords(s, c"expected member name")
         let mname = parser.previous_lexeme(s)
-        var mvalue: ptr[ast.Expr]? = null
+        var mvalue: ptr[ast.Expr]?= null
         var value_explicit = false
         if pstate.match_kind(s, tk.TokenKind.equal):
             let explicit = expressions.parse_expr(s)
@@ -332,7 +332,7 @@ public function parse_enum_decl(
             value = mvalue,
             line = mln,
             column = mcn,
-            value_explicit = value_explicit
+            value_explicit = value_explicit,
         ))
         parser.skip_newlines(s)
     pstate.consume(s, tk.TokenKind.dedent, c"expected end of enum body")
@@ -351,7 +351,7 @@ public function parse_enum_decl(
 public function parse_variant_decl(
     s: ref[pstate.ParserState],
     attrs: span[ast.AttributeApplication],
-    visibility: bool
+    visibility: bool,
 ) -> ptr[ast.Decl]:
     let tok = pstate.peek(s)
     var ln: ptr_uint = 0
@@ -483,7 +483,7 @@ function parse_interface_method(s: ref[pstate.ParserState]) -> ast.InterfaceMeth
     parser.consume_name(s, c"expected method name")
     let name = parser.previous_lexeme(s)
     let params = declarations.parse_params(s)
-    var return_type: ptr[ast.TypeRef]? = null
+    var return_type: ptr[ast.TypeRef]?= null
     if pstate.match_kind(s, tk.TokenKind.arrow):
         return_type = declarations.parse_type_ref(s)
     parser.consume_end_of_statement(s)
@@ -567,7 +567,7 @@ function struct_member_is_method(s: ref[pstate.ParserState]) -> bool:
 function parse_method_def(
     s: ref[pstate.ParserState],
     attrs: span[ast.AttributeApplication],
-    visibility: bool
+    visibility: bool,
 ) -> ast.Method:
     var is_async = pstate.match_kind(s, tk.TokenKind.tk_async)
     var kind = ast.MethodKind.mk_plain
@@ -603,7 +603,7 @@ function parse_method_def(
         type_params = tps.as_span()
         lifetime_params = lts.as_span()
     let params = declarations.parse_params(s)
-    var return_type: ptr[ast.TypeRef]? = null
+    var return_type: ptr[ast.TypeRef]?= null
     if pstate.match_kind(s, tk.TokenKind.arrow):
         return_type = declarations.parse_type_ref(s)
     let body = declarations.parse_block(s)
@@ -637,10 +637,10 @@ public function parse_extern_decl(s: ref[pstate.ParserState], attrs: span[ast.At
         type_params = tps.as_span()
         lifetime_params = lts.as_span()
     let (params, variadic) = parse_foreign_params(s)
-    var return_type: ptr[ast.TypeRef]? = null
+    var return_type: ptr[ast.TypeRef]?= null
     if pstate.match_kind(s, tk.TokenKind.arrow):
         return_type = declarations.parse_type_ref(s)
-    var mapping: ptr[ast.Expr]? = null
+    var mapping: ptr[ast.Expr]?= null
     if pstate.match_kind(s, tk.TokenKind.equal):
         mapping = expressions.parse_expr(s)
     parser.consume_end_of_statement(s)
@@ -654,7 +654,7 @@ public function parse_extern_decl(s: ref[pstate.ParserState], attrs: span[ast.At
 public function parse_foreign_decl(
     s: ref[pstate.ParserState],
     attrs: span[ast.AttributeApplication],
-    visibility: bool
+    visibility: bool,
 ) -> ptr[ast.Decl]:
     let tok = pstate.peek(s)
     var ln: ptr_uint = 0
@@ -748,7 +748,7 @@ public function parse_static_assert(s: ref[pstate.ParserState]) -> ptr[ast.Decl]
 public function parse_event_decl(
     s: ref[pstate.ParserState],
     attrs: span[ast.AttributeApplication],
-    visibility: bool
+    visibility: bool,
 ) -> ptr[ast.Decl]:
     let tok = pstate.peek(s)
     var ln: ptr_uint = 0
@@ -763,7 +763,7 @@ public function parse_event_decl(
     pstate.consume(s, tk.TokenKind.integer, c"expected capacity")
     let capacity = int<-parser.parse_int_literal(parser.previous_lexeme(s))
     pstate.consume(s, tk.TokenKind.rbracket, c"expected ']'")
-    var payload_type: ptr[ast.TypeRef]? = null
+    var payload_type: ptr[ast.TypeRef]?= null
     if pstate.match_kind(s, tk.TokenKind.lparen):
         payload_type = declarations.parse_type_ref(s)
         pstate.consume(s, tk.TokenKind.rparen, c"expected ')'")

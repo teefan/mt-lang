@@ -16,6 +16,7 @@ import std.box2d as b2
 import std.raylib as rl
 import examples.box2d.common as common
 
+
 struct WheelJoint implements common.Sample:
     world: b2.WorldId
     joint_id: b2.JointId
@@ -26,6 +27,7 @@ struct WheelJoint implements common.Sample:
     enable_spring: bool
     enable_motor: bool
     enable_limit: bool
+
 
 function wheel_joint_create(world_id: b2.WorldId) -> WheelJoint:
     let ground = b2.create_body(world_id, b2.default_body_def())
@@ -39,7 +41,7 @@ function wheel_joint_create(world_id: b2.WorldId) -> WheelJoint:
         damping_ratio = 0.7,
         enable_spring = true,
         enable_motor = true,
-        enable_limit = true
+        enable_limit = true,
     )
 
     var body_def = b2.default_body_def()
@@ -49,7 +51,7 @@ function wheel_joint_create(world_id: b2.WorldId) -> WheelJoint:
     let capsule = b2.Capsule(
         center1 = b2.Vec2(x = 0.0, y = -0.5),
         center2 = b2.Vec2(x = 0.0, y = 0.5),
-        radius = 0.5
+        radius = 0.5,
     )
     b2.create_capsule_shape(body, b2.default_shape_def(), capsule)
 
@@ -72,6 +74,7 @@ function wheel_joint_create(world_id: b2.WorldId) -> WheelJoint:
     sample.joint_id = b2.create_wheel_joint(world_id, joint_def)
 
     return sample
+
 
 extending WheelJoint:
     editable function on_step() -> void:
@@ -114,6 +117,7 @@ extending WheelJoint:
         common.draw_text_line(f"motor torque = #{torque:.2}  L limit  M motor  S spring")
         common.draw_text_line("Up/Dn speed  [] torque  ,/. hertz  -/= damping")
 
+
 function main() -> int:
     let world_id = common.create_world()
     var sample = wheel_joint_create(world_id)
@@ -122,5 +126,5 @@ function main() -> int:
         "Box2D - Wheel",
         b2.Vec2(x = 0.0, y = 10.0),
         25.0 * 0.15,
-        world_id
+        world_id,
     )

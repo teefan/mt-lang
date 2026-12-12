@@ -131,7 +131,7 @@ function main() -> int:
             let label = process_text(index)
             let label_x = int<-(toggle_rects[index].x + toggle_rects[index].width / 2.0 - rl.measure_text(
                 label,
-                10
+                10,
             ) / 2.0)
 
             rl.draw_rectangle_rec(toggle_rects[index], fill)
@@ -140,7 +140,7 @@ function main() -> int:
                 int<-toggle_rects[index].y,
                 int<-toggle_rects[index].width,
                 int<-toggle_rects[index].height,
-                stroke
+                stroke,
             )
             rl.draw_text(label, label_x, int<-toggle_rects[index].y + 11, 10, label_color)
             index += 1

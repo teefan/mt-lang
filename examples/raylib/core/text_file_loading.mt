@@ -91,7 +91,7 @@ function main() -> int:
         offset = rl.Vector2(x = 0.0, y = 0.0),
         target = rl.Vector2(x = 0.0, y = 0.0),
         rotation = 0.0,
-        zoom = 1.0
+        zoom = 1.0,
     )
 
     let raw_text = rl.load_file_text(FILE_NAME) else:
@@ -144,7 +144,7 @@ function main() -> int:
             scroll_bar.y = math.lerp(
                 float<-text_top,
                 (SCREEN_HEIGHT) - scroll_bar.height,
-                (cam.target.y - text_top) / text_height - SCREEN_HEIGHT
+                (cam.target.y - text_top) / text_height - SCREEN_HEIGHT,
             )
 
         rl.begin_drawing()

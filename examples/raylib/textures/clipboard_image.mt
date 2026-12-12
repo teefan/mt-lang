@@ -4,6 +4,7 @@ const SCREEN_WIDTH: int = 800
 const SCREEN_HEIGHT: int = 450
 const MAX_TEXTURE_COLLECTION: int = 20
 
+
 struct TextureCollection:
     texture: rl.Texture2D
     position: rl.Vector2
@@ -62,20 +63,20 @@ function main() -> int:
                         x = 0.0,
                         y = 0.0,
                         width = float<-collection[index].texture.width,
-                        height = float<-collection[index].texture.height
+                        height = float<-collection[index].texture.height,
                     ),
                     rl.Rectangle(
                         x = collection[index].position.x,
                         y = collection[index].position.y,
                         width = float<-collection[index].texture.width,
-                        height = float<-collection[index].texture.height
+                        height = float<-collection[index].texture.height,
                     ),
                     rl.Vector2(
                         x = collection[index].texture.width * 0.5,
-                        y = collection[index].texture.height * 0.5
+                        y = collection[index].texture.height * 0.5,
                     ),
                     0.0,
-                    rl.WHITE
+                    rl.WHITE,
                 )
             index += 1
 

@@ -9,7 +9,7 @@ function no_op_audio_callback(
     _userdata: ptr[void],
     _stream: ptr[sdl.AudioStream],
     _additional: int,
-    _total: int
+    _total: int,
 ) -> void:
     pass
 
@@ -27,7 +27,7 @@ function main() -> int:
         WINDOW_HEIGHT,
         sdl.WINDOW_RESIZABLE,
         window,
-        renderer
+        renderer,
     ):
         fatal(f"could not create window/renderer: #{sdl.get_error()}")
     defer: sdl.destroy_renderer(renderer)

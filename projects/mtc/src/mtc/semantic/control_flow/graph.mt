@@ -149,7 +149,7 @@ public function graph_add_node(
     kind: str,
     statement: ptr_uint,
     line: ptr_uint,
-    column: ptr_uint
+    column: ptr_uint,
 ) -> ptr_uint:
     let id = read(graph).next_id
     let raw = heap.must_alloc[CfgNode](1)
@@ -221,7 +221,7 @@ public function graph_set_edge_refinement(
     from: ptr_uint,
     to: ptr_uint,
     key: ptr_uint,
-    non_null: bool
+    non_null: bool,
 ) -> void:
     var i: ptr_uint = 0
     while i < read(graph).edge_refinements.len():
@@ -292,7 +292,7 @@ function graph_rpo_visit(
     graph: ref[CfgGraph],
     visited: ref[map_mod.Map[ptr_uint, bool]],
     ids: ref[vec.Vec[ptr_uint]],
-    id: ptr_uint
+    id: ptr_uint,
 ) -> void:
     if id == 0:
         return
@@ -645,7 +645,7 @@ function pred_edge_state(
     pred: ptr_uint,
     to: ptr_uint,
     work: ptr[bool],
-    has: ref[bool]
+    has: ref[bool],
 ) -> void:
     let row = read(flow).row_size
     let node = graph_node(graph, pred) else:

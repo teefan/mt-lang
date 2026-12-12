@@ -142,6 +142,7 @@ function test_reference_index_stamps() -> void:
     expect(not refidx.is_indexed(ref_of(index), "/a.mt"))
     expect_eq(int<-index.retained_bytes, 0)
 
+
 # A file whose parse produces diagnostics used to abort the whole server:
 # `collect_file_symbols_with_source` allocated `parse_diags` inside the parse
 # region, ended the region, and then released the Vec anyway.  `end_region`
@@ -177,6 +178,7 @@ function test_index_file_with_parse_diagnostics_does_not_double_free() -> void:
     # The file is still indexed: the fix must not trade the crash for skipping.
     expect_eq(int<-index.files.len(), 1)
 
+
 @[test]
 function test_index_file_without_diagnostics_still_indexed() -> void:
     var root = fs.create_temporary_directory_in_system_temp("mtc_lsp_idx_") else:
@@ -201,6 +203,7 @@ function test_index_file_without_diagnostics_still_indexed() -> void:
     expect_eq(int<-index.files.len(), 1)
     expect(index.entries.len() > 0u)
 
+
 function write_test_file(path: str, content: str) -> bool:
     match fs.create_directories(path_ops.dirname(path)):
         Result.failure as f:
@@ -216,6 +219,7 @@ function write_test_file(path: str, content: str) -> bool:
             return false
         Result.success:
             return true
+
 
 function release_test_dir(dir: ref[string.String]) -> void:
     match fs.remove_tree(dir.as_str()):

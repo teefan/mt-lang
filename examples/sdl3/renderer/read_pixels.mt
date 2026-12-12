@@ -18,7 +18,7 @@ function main() -> int:
         WINDOW_HEIGHT,
         sdl.WINDOW_RESIZABLE,
         window,
-        renderer
+        renderer,
     ):
         fatal(f"could not create window/renderer: #{sdl.get_error()}")
     defer: sdl.destroy_renderer(renderer)
@@ -28,7 +28,7 @@ function main() -> int:
         renderer,
         WINDOW_WIDTH,
         WINDOW_HEIGHT,
-        sdl.RendererLogicalPresentation.SDL_LOGICAL_PRESENTATION_LETTERBOX
+        sdl.RendererLogicalPresentation.SDL_LOGICAL_PRESENTATION_LETTERBOX,
     ):
         pass
 
@@ -43,7 +43,7 @@ function main() -> int:
     sdl.destroy_surface(surface)
     defer: sdl.destroy_texture(texture)
 
-    var converted_texture: ptr[sdl.Texture]? = null
+    var converted_texture: ptr[sdl.Texture]?= null
     var converted_texture_width: int = 0
     var converted_texture_height: int = 0
     defer:
@@ -78,7 +78,7 @@ function main() -> int:
             const_ptr_of(dst_rect),
             double<-rotation,
             const_ptr_of(center),
-            sdl.FlipMode.SDL_FLIP_NONE
+            sdl.FlipMode.SDL_FLIP_NONE,
         )
 
         var read_surface = sdl.render_read_pixels(renderer, null)
@@ -103,7 +103,7 @@ function main() -> int:
                     sdl.PixelFormat.SDL_PIXELFORMAT_RGBA8888,
                     sdl.TextureAccess.SDL_TEXTUREACCESS_STREAMING,
                     surface_width,
-                    surface_height
+                    surface_height,
                 )
                 if converted_texture == null:
                     fatal(f"could not recreate conversion texture: #{sdl.get_error()}")

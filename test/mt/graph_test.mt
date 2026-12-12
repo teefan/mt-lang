@@ -3,7 +3,6 @@
 
 import std.graph as gmod
 
-
 # ── helpers ──
 
 function build_triangle() -> gmod.Graph[str]:
@@ -60,8 +59,8 @@ function dist(n: ptr_uint) -> float:
     let ady = if dy < 0.0: -dy else: dy
     return adx + ady
 
-
 # ── Dijkstra tests ──
+
 
 @[test]
 function test_dijkstra_source_dist_zero() -> void:
@@ -76,7 +75,6 @@ function test_dijkstra_source_dist_zero() -> void:
 
     let d = paths.distance_to(0)
     expect(d >= -0.001 and d <= 0.001, "source distance is 0")
-
 
 
 @[test]
@@ -97,7 +95,6 @@ function test_dijkstra_correct_distances() -> void:
     expect(d2 >= 4.999 and d2 <= 5.001, "A->C dist is 5 via B")
 
 
-
 @[test]
 function test_dijkstra_has_path() -> void:
     var g = build_triangle()
@@ -112,7 +109,6 @@ function test_dijkstra_has_path() -> void:
     expect(paths.has_path_to(0))
     expect(paths.has_path_to(2))
     expect(not paths.has_path_to(999))
-
 
 
 @[test]
@@ -146,7 +142,6 @@ function test_dijkstra_empty_graph() -> void:
     expect(not paths.has_path_to(0))
 
 
-
 @[test]
 function test_dijkstra_source_oob() -> void:
     var g = build_triangle()
@@ -160,9 +155,8 @@ function test_dijkstra_source_oob() -> void:
 
     expect(not paths.has_path_to(0))
 
-
-
 # ── A* tests ──
+
 
 @[test]
 function test_astar_basic_path() -> void:
@@ -178,7 +172,6 @@ function test_astar_basic_path() -> void:
     expect(path.len() >= 4, "path from corner to corner >= 4 steps")
 
 
-
 @[test]
 function test_astar_source_equals_target() -> void:
     var g = build_grid()
@@ -191,7 +184,6 @@ function test_astar_source_equals_target() -> void:
     defer: path.release()
 
     expect(path.len() == 1, "path from node to itself has 1 node")
-
 
 
 @[test]
@@ -211,7 +203,6 @@ function test_astar_unreachable() -> void:
     expect(path.len() == 0, "no path against directed edge")
 
 
-
 @[test]
 function test_astar_empty_graph() -> void:
     var g = gmod.Graph[str].create()
@@ -224,4 +215,3 @@ function test_astar_empty_graph() -> void:
     defer: path.release()
 
     expect(path.len() == 0, "empty graph returns empty path")
-

@@ -15,14 +15,11 @@ extending SnapshotValues[K, V]:
     public static function create(values: linked_map.Entries[K, V]) -> SnapshotValues[K, V]:
         return SnapshotValues[K, V](values = values)
 
-
     public function iter() -> SnapshotValues[K, V]:
         return this
 
-
     public editable function next() -> bool:
         return this.values.next()
-
 
     public function current() -> V:
         let entry = this.values.current()
@@ -34,14 +31,11 @@ extending SnapshotEntries[K, V]:
     public static function create(values: linked_map.Entries[K, V]) -> SnapshotEntries[K, V]:
         return SnapshotEntries[K, V](values = values)
 
-
     public function iter() -> SnapshotEntries[K, V]:
         return this
 
-
     public editable function next() -> bool:
         return this.values.next()
-
 
     public function current() -> SnapshotEntry[K, V]:
         let entry = this.values.current()

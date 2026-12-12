@@ -42,7 +42,7 @@ public function emitted_constants(program: ir.Program, funcs: span[ir.Function])
                 read(program.globals.data + i).value,
                 ref_of(by_name),
                 ref_of(referenced),
-                program
+                program,
             )
         i += 1
     i = 0
@@ -74,7 +74,7 @@ function add_constant_ref(
     name: str,
     by_name: ref[map_mod.Map[str, ptr_uint]],
     referenced: ref[map_mod.Map[str, bool]],
-    program: ir.Program
+    program: ir.Program,
 ) -> void:
     if referenced.contains(name):
         return
@@ -90,7 +90,7 @@ function collect_constant_refs_stmts(
     body: span[ir.Stmt],
     by_name: ref[map_mod.Map[str, ptr_uint]],
     referenced: ref[map_mod.Map[str, bool]],
-    program: ir.Program
+    program: ir.Program,
 ) -> void:
     var i: ptr_uint = 0
     while i < body.len:
@@ -103,7 +103,7 @@ function collect_constant_refs_stmt(
     sp: ptr[ir.Stmt],
     by_name: ref[map_mod.Map[str, ptr_uint]],
     referenced: ref[map_mod.Map[str, bool]],
-    program: ir.Program
+    program: ir.Program,
 ) -> void:
     unsafe:
         match read(sp):
@@ -153,7 +153,7 @@ function collect_constant_refs_expr(
     ep: ptr[ir.Expr],
     by_name: ref[map_mod.Map[str, ptr_uint]],
     referenced: ref[map_mod.Map[str, bool]],
-    program: ir.Program
+    program: ir.Program,
 ) -> void:
     unsafe:
         match read(ep):
@@ -311,7 +311,7 @@ function reach_from_stmts(
     body: span[ir.Stmt],
     func_names: ref[map_mod.Map[str, bool]],
     reachable: ref[map_mod.Map[str, bool]],
-    worklist: ref[vec.Vec[str]]
+    worklist: ref[vec.Vec[str]],
 ) -> void:
     var i: ptr_uint = 0
     while i < body.len:
@@ -324,7 +324,7 @@ function reach_from_stmt(
     sp: ptr[ir.Stmt],
     func_names: ref[map_mod.Map[str, bool]],
     reachable: ref[map_mod.Map[str, bool]],
-    worklist: ref[vec.Vec[str]]
+    worklist: ref[vec.Vec[str]],
 ) -> void:
     unsafe:
         match read(sp):
@@ -368,7 +368,7 @@ function reach_from_expr(
     ep: ptr[ir.Expr],
     func_names: ref[map_mod.Map[str, bool]],
     reachable: ref[map_mod.Map[str, bool]],
-    worklist: ref[vec.Vec[str]]
+    worklist: ref[vec.Vec[str]],
 ) -> void:
     unsafe:
         match read(ep):

@@ -5,6 +5,7 @@ import std.vec as vec
 const SCREEN_WIDTH: int = 800
 const SCREEN_HEIGHT: int = 450
 
+
 struct ColorRect:
     color: rl.Color
     rect: rl.Rectangle
@@ -15,7 +16,7 @@ function generate_random_color() -> rl.Color:
         r = ubyte<-rl.get_random_value(0, 255),
         g = ubyte<-rl.get_random_value(0, 255),
         b = ubyte<-rl.get_random_value(0, 255),
-        a = 255ub
+        a = 255ub,
     )
 
 
@@ -23,7 +24,7 @@ function generate_random_color_rect_sequence(
     rect_count: int,
     rect_width: float,
     screen_width: float,
-    screen_height: float
+    screen_height: float,
 ) -> vec.Vec[ColorRect]:
     var rectangles = vec.Vec[ColorRect].with_capacity(ptr_uint<-rect_count)
     let sequence = rl.load_random_sequence(uint<-rect_count, 0, rect_count - 1) else:
@@ -44,8 +45,8 @@ function generate_random_color_rect_sequence(
                 x = start_x + (index) * rect_width,
                 y = screen_height - (rect_height),
                 width = rect_width,
-                height = float<-rect_height
-            )
+                height = float<-rect_height,
+            ),
         ))
         index += 1
 
@@ -87,7 +88,7 @@ function main() -> int:
         rect_count,
         rect_size,
         float<-SCREEN_WIDTH,
-        0.75 * SCREEN_HEIGHT
+        0.75 * SCREEN_HEIGHT,
     )
     defer: rectangles.release()
 
@@ -105,7 +106,7 @@ function main() -> int:
                 rect_count,
                 rect_size,
                 float<-SCREEN_WIDTH,
-                0.75 * SCREEN_HEIGHT
+                0.75 * SCREEN_HEIGHT,
             )
 
         if rl.is_key_pressed(rl.KeyboardKey.KEY_DOWN) and rect_count >= 4:
@@ -116,7 +117,7 @@ function main() -> int:
                 rect_count,
                 rect_size,
                 float<-SCREEN_WIDTH,
-                0.75 * SCREEN_HEIGHT
+                0.75 * SCREEN_HEIGHT,
             )
 
         rl.begin_drawing()
@@ -139,7 +140,7 @@ function main() -> int:
             10,
             SCREEN_HEIGHT - 32,
             20,
-            rl.BLACK
+            rl.BLACK,
         )
         rl.draw_text(f"Count: #{rect_count} rectangles", 10, 10, 20, rl.MAROON)
         rl.draw_fps(SCREEN_WIDTH - 80, 10)

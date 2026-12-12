@@ -8,6 +8,7 @@ public type LongDiv = c.lldiv_t
 public const EXIT_FAILURE: int = c.EXIT_FAILURE
 public const EXIT_SUCCESS: int = c.EXIT_SUCCESS
 
+
 public foreign function parse_double(text: str as cstr) -> double = c.atof
 public foreign function parse_int(text: str as cstr) -> int = c.atoi
 public foreign function parse_long(text: str as cstr) -> ptr_int = c.atol
@@ -21,15 +22,14 @@ public foreign function parse_ulong_long_to_end(text: str as cstr, end_ptr: ptr[
 public foreign function fork_process() -> int = posix.fork
 public foreign function wait_process(pid: int, status: ptr[int], options: int) -> int = posix.waitpid
 public foreign function exit_process(status: int) -> void = c.exit
-
-public foreign function get_environment_variable(name: str as cstr) -> cstr? = c.getenv
+public foreign function get_environment_variable(name: str as cstr) -> cstr?= c.getenv
 public foreign function set_environment_variable(name: str as cstr, value: str as cstr, overwrite: int) -> int = c.setenv
 public foreign function unset_environment_variable(name: str as cstr) -> int = c.unsetenv
 public foreign function create_temp_file[N](template: str_buffer[N] as ptr[char]) -> int = c.mkstemp
 public foreign function create_temp_file_with_suffix[N](template: str_buffer[N] as ptr[char], suffix_length: int) -> int = c.mkstemps
-public foreign function create_temp_directory[N](template: str_buffer[N] as ptr[char]) -> cstr? = c.mkdtemp
-public foreign function resolve_path[N](name: str as cstr, resolved: str_buffer[N] as ptr[char]) -> cstr? = c.realpath
-public foreign function binary_search(key: const_ptr[void], base: const_ptr[void], count: ptr_uint, element_size: ptr_uint, compare: fn(a: const_ptr[void], b: const_ptr[void]) -> int) -> ptr[void]? = c.bsearch
+public foreign function create_temp_directory[N](template: str_buffer[N] as ptr[char]) -> cstr?= c.mkdtemp
+public foreign function resolve_path[N](name: str as cstr, resolved: str_buffer[N] as ptr[char]) -> cstr?= c.realpath
+public foreign function binary_search(key: const_ptr[void], base: const_ptr[void], count: ptr_uint, element_size: ptr_uint, compare: fn(a: const_ptr[void], b: const_ptr[void]) -> int) -> ptr[void]?= c.bsearch
 public foreign function sort_array(base: ptr[void], count: ptr_uint, element_size: ptr_uint, compare: fn(a: const_ptr[void], b: const_ptr[void]) -> int) -> void = c.qsort
 public foreign function abs_int(value: int) -> int = c.abs
 public foreign function abs_long(value: ptr_int) -> ptr_int = c.labs

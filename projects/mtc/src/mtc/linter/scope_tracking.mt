@@ -87,7 +87,7 @@ function push_w(
     length: ptr_uint,
     code: str,
     msg: str,
-    sev: str
+    sev: str,
 ) -> void:
     warnings.push(ScopeWarning(
         path = path,
@@ -96,7 +96,7 @@ function push_w(
         length = length,
         code = code,
         message = msg,
-        severity = sev
+        severity = sev,
     ))
 
 
@@ -105,7 +105,7 @@ function warn_unused_import(
     path: str,
     name: str,
     line: ptr_uint,
-    column: ptr_uint
+    column: ptr_uint,
 ) -> void:
     var buf = string.String.create()
     buf.append("unused import '")
@@ -148,7 +148,7 @@ public function ctx_set_sites(
     ctx: ref[ScopeContext],
     editable_sites: span[analyzer.EditableSite],
     mutating_sites: span[analyzer.EditableSite],
-    mutable_lvalue_sites: span[analyzer.EditableSite]
+    mutable_lvalue_sites: span[analyzer.EditableSite],
 ) -> void:
     read(ctx).editable_sites = editable_sites
     read(ctx).mutating_sites = mutating_sites
@@ -265,7 +265,7 @@ public function ctx_declare_local(
     line: ptr_uint,
     col: ptr_uint,
     is_var: bool,
-    reserved_fix: ptr_uint
+    reserved_fix: ptr_uint,
 ) -> void:
     let c = unsafe: read(ctx)
     if c.scope_count == 0 or name.len == 0:
@@ -281,7 +281,7 @@ public function ctx_declare_local(
         binding_kind = BINDING_LOCAL,
         allow_prefer_let = allow,
         mutated = false,
-        reserved_fix = reserved_fix
+        reserved_fix = reserved_fix,
     )
     read(ctx).entries.push(ScopeEntry(name = name, binding = bd))
     add_scope_count(ctx)
@@ -292,7 +292,7 @@ public function ctx_declare_param(
     name: str,
     line: ptr_uint,
     col: ptr_uint,
-    reserved_fix: ptr_uint
+    reserved_fix: ptr_uint,
 ) -> void:
     if name.len == 0 or name.starts_with("_"):
         return
@@ -305,7 +305,7 @@ public function ctx_declare_param(
         binding_kind = BINDING_PARAM,
         allow_prefer_let = false,
         mutated = false,
-        reserved_fix = reserved_fix
+        reserved_fix = reserved_fix,
     )
     read(ctx).entries.push(ScopeEntry(name = name, binding = bd))
     add_scope_count(ctx)
@@ -430,6 +430,7 @@ function ctx_mark_editable_member(member_expr: ptr[ast.Expr], ctx: ref[ScopeCont
             _:
                 pass
 
+
 struct RootIdentifier:
     name: str
     line: ptr_uint
@@ -445,7 +446,7 @@ function receiver_root_identifier(receiver: ptr[ast.Expr]) -> Option[RootIdentif
                 return Option[RootIdentifier].some(value = RootIdentifier(
                     name = id.name,
                     line = id.line,
-                    column = id.column
+                    column = id.column,
                 ))
             ast.Expr.expr_member_access as ma:
                 return receiver_root_identifier(ma.receiver)
@@ -486,7 +487,7 @@ function ctx_mutating_site_contains(
     sites: span[analyzer.EditableSite],
     name: str,
     line: ptr_uint,
-    column: ptr_uint
+    column: ptr_uint,
 ) -> bool:
     var i: ptr_uint = 0
     unsafe:
@@ -568,7 +569,7 @@ function check_unused_imports(
     path: str,
     unresolved_import_paths: span[str],
     credited: span[bool],
-    warnings: ref[vec.Vec[ScopeWarning]]
+    warnings: ref[vec.Vec[ScopeWarning]],
 ) -> void:
     var i: ptr_uint = 0
     while i < file.imports.len:
@@ -1035,7 +1036,7 @@ public struct ImportMethodProvider:
 ## loaded program's analyses; an unresolved import gets a null analysis.
 public function build_import_method_providers(
     file: ast.SourceFile,
-    analyses: span[analyzer.Analysis]
+    analyses: span[analyzer.Analysis],
 ) -> vec.Vec[ImportMethodProvider]:
     var providers = vec.Vec[ImportMethodProvider].create()
     var i: ptr_uint = 0
@@ -1044,7 +1045,7 @@ public function build_import_method_providers(
             match read(file.imports.data + i):
                 ast.Decl.decl_import as im:
                     var dotted = import_path_dotted(im.path)
-                    var found: ptr[analyzer.Analysis]? = null
+                    var found: ptr[analyzer.Analysis]?= null
                     var ai: ptr_uint = 0
                     while ai < analyses.len:
                         let ap = analyses.data + ai
@@ -1055,7 +1056,7 @@ public function build_import_method_providers(
                     if found != null:
                         providers.push(ImportMethodProvider(
                             module_name = read(ptr[analyzer.Analysis]<-found).module_name,
-                            analysis = found
+                            analysis = found,
                         ))
                     else:
                         providers.push(ImportMethodProvider(module_name = "", analysis = null))
@@ -1075,7 +1076,7 @@ public function build_import_method_providers(
 public function collect_import_credits(
     file: ast.SourceFile,
     providers: span[ImportMethodProvider],
-    analysis: ptr[analyzer.Analysis]?
+    analysis: ptr[analyzer.Analysis]?,
 ) -> vec.Vec[bool]:
     var credited = vec.Vec[bool].create()
     var i: ptr_uint = 0
@@ -1175,7 +1176,7 @@ function credit_walk_decl(
     providers: span[ImportMethodProvider],
     credit_flags: ptr[bool],
     analysis: ptr[analyzer.Analysis]?,
-    import_names: span[str]
+    import_names: span[str],
 ) -> void:
     unsafe:
         match read(decl):
@@ -1275,7 +1276,7 @@ function credit_walk_stmt_opt(
     providers: span[ImportMethodProvider],
     credit_flags: ptr[bool],
     analysis: ptr[analyzer.Analysis]?,
-    import_names: span[str]
+    import_names: span[str],
 ) -> void:
     let sp = stmt else:
         return
@@ -1287,7 +1288,7 @@ function credit_walk_stmt(
     providers: span[ImportMethodProvider],
     credit_flags: ptr[bool],
     analysis: ptr[analyzer.Analysis]?,
-    import_names: span[str]
+    import_names: span[str],
 ) -> void:
     unsafe:
         match read(stmt):
@@ -1362,7 +1363,7 @@ function credit_walk_expr_opt(
     providers: span[ImportMethodProvider],
     credit_flags: ptr[bool],
     analysis: ptr[analyzer.Analysis]?,
-    import_names: span[str]
+    import_names: span[str],
 ) -> void:
     let ep = expr else:
         return
@@ -1374,7 +1375,7 @@ function credit_walk_expr(
     providers: span[ImportMethodProvider],
     credit_flags: ptr[bool],
     analysis: ptr[analyzer.Analysis]?,
-    import_names: span[str]
+    import_names: span[str],
 ) -> void:
     unsafe:
         match read(expr):
@@ -1401,7 +1402,7 @@ function credit_walk_expr(
                         providers,
                         credit_flags,
                         analysis,
-                        import_names
+                        import_names,
                     )
                     i += 1
             ast.Expr.expr_index_access as ix:
@@ -1476,7 +1477,7 @@ function credit_member_call(
     providers: span[ImportMethodProvider],
     credit_flags: ptr[bool],
     analysis: ptr[analyzer.Analysis]?,
-    import_names: span[str]
+    import_names: span[str],
 ) -> void:
     let ap = analysis else:
         return
@@ -1516,7 +1517,7 @@ function credit_member_call(
 function credit_hook_call(
     callee: ptr[ast.Expr],
     providers: span[ImportMethodProvider],
-    credit_flags: ptr[bool]
+    credit_flags: ptr[bool],
 ) -> void:
     unsafe:
         match read(callee):

@@ -35,7 +35,7 @@ function main() -> int:
         target = rl.Vector3(x = 0.0, y = 2.0, z = 0.0),
         up = rl.Vector3(x = 0.0, y = 1.0, z = 0.0),
         fovy = 45.0,
-        projection = int<-rl.CameraProjection.CAMERA_PERSPECTIVE
+        projection = int<-rl.CameraProjection.CAMERA_PERSPECTIVE,
     )
 
     let model = rl.load_model("models/gltf/robot.glb")
@@ -125,7 +125,7 @@ function main() -> int:
                         anim_current_frame0,
                         anim1,
                         anim_current_frame1,
-                        anim_blend_factor
+                        anim_blend_factor,
                     )
                 else:
                     rl.update_model_animation_ex(
@@ -134,7 +134,7 @@ function main() -> int:
                         anim_current_frame1,
                         anim0,
                         anim_current_frame0,
-                        anim_blend_factor
+                        anim_blend_factor,
                     )
 
                 if anim_blend_factor > 1.0:
@@ -146,7 +146,6 @@ function main() -> int:
                     anim_blend_factor = 0.0
                     anim_transition = false
                     anim_blend_time_counter = 0.0
-
             else:
                 if current_anim_playing == 0:
                     anim_current_frame0 += anim_frame_speed0
@@ -188,7 +187,7 @@ function main() -> int:
             frame_speed_text0,
             anim_frame_speed0,
             0.1,
-            2.0
+            2.0,
         )
         gui.enable()
 
@@ -200,7 +199,7 @@ function main() -> int:
             "",
             anim_frame_speed1,
             0.1,
-            2.0
+            2.0,
         )
         gui.enable()
 
@@ -209,7 +208,7 @@ function main() -> int:
             rl.Rectangle(x = 10.0, y = 10.0, width = 160.0, height = 24.0),
             animation_names,
             anim_index0,
-            dropdown_edit_mode0
+            dropdown_edit_mode0,
         ) != 0:
             dropdown_edit_mode0 = not dropdown_edit_mode0
 
@@ -223,7 +222,7 @@ function main() -> int:
             "",
             anim_blend_progress,
             0.0,
-            1.0
+            1.0,
         )
         gui.set_style(gui.Control.PROGRESSBAR, int<-gui.ProgressBarProperty.PROGRESS_SIDE, 0)
 
@@ -231,7 +230,7 @@ function main() -> int:
             rl.Rectangle(x = rl.get_screen_width() - 170.0, y = 10.0, width = 160.0, height = 24.0),
             animation_names,
             anim_index1,
-            dropdown_edit_mode1
+            dropdown_edit_mode1,
         ) != 0:
             dropdown_edit_mode1 = not dropdown_edit_mode1
 
@@ -240,13 +239,13 @@ function main() -> int:
                 x = 60.0,
                 y = rl.get_screen_height() - 60.0,
                 width = rl.get_screen_width() - 180.0,
-                height = 20.0
+                height = 20.0,
             ),
             "ANIM 0",
             timeline_text0,
             anim_frame_progress0,
             0.0,
-            float<-anim0.keyframeCount
+            float<-anim0.keyframeCount,
         )
         var index = 0
         while index < anim0.keyframeCount:
@@ -259,13 +258,13 @@ function main() -> int:
                 x = 60.0,
                 y = rl.get_screen_height() - 30.0,
                 width = rl.get_screen_width() - 180.0,
-                height = 20.0
+                height = 20.0,
             ),
             "ANIM 1",
             timeline_text1,
             anim_frame_progress1,
             0.0,
-            float<-anim1.keyframeCount
+            float<-anim1.keyframeCount,
         )
         index = 0
         while index < anim1.keyframeCount:

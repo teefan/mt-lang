@@ -99,7 +99,7 @@ public function create_response() -> Response:
         status_code = 200,
         reason = string.String.from_str("OK"),
         headers = vec.Vec[HttpHeader].create(),
-        body = bytes.Bytes.empty()
+        body = bytes.Bytes.empty(),
     )
 
 
@@ -136,7 +136,7 @@ public function response_set_header(response: ref[Response], name: str, value: s
 
     response.headers.push(HttpHeader(
         name = string.String.from_str(name),
-        value = string.String.from_str(value)
+        value = string.String.from_str(value),
     ))
 
 
@@ -203,7 +203,7 @@ public function parse_request(raw_data: span[ubyte]) -> Result[Request, string.S
 
             headers.push(HttpHeader(
                 name = string.String.from_str(name_text),
-                value = string.String.from_str(value_text)
+                value = string.String.from_str(value_text),
             ))
 
             index = line_end + 2
@@ -220,7 +220,7 @@ public function parse_request(raw_data: span[ubyte]) -> Result[Request, string.S
         query = query,
         headers = headers,
         body = body_data,
-        raw_url = string.String.from_str(raw_url)
+        raw_url = string.String.from_str(raw_url),
     ))
 
 
@@ -533,7 +533,7 @@ async function send_file_response(
     message: str,
     content_type: str,
     body: span[ubyte],
-    head_only: bool
+    head_only: bool,
 ) -> void:
     var code_str = fmt.to_string_int(code)
     defer: code_str.release()
@@ -549,7 +549,7 @@ function sorted_insert(
     names: ref[vec.Vec[string.String]],
     dir_flags: ref[vec.Vec[bool]],
     value: string.String,
-    is_directory: bool
+    is_directory: bool,
 ) -> void:
     var index: ptr_uint = 0
     while index < names.len():

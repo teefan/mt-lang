@@ -122,6 +122,7 @@ function release_stamp_keys(values: ref[map_mod.Map[string_mod.String, DocumentS
         unsafe:
             read(key_ptr).release()
 
+
 ## True when the recorded disk stamp for `path` equals the observed one, so the
 ## document's text need not be re-read.
 public function matches_stamp(
@@ -129,7 +130,7 @@ public function matches_stamp(
     path: str,
     size: ptr_uint,
     modified_seconds: ptr_int,
-    modified_nanoseconds: ptr_int
+    modified_nanoseconds: ptr_int,
 ) -> bool:
     var key = string_mod.String.from_str(path)
     defer: key.release()
@@ -146,7 +147,7 @@ public function record_stamp(
     path: str,
     size: ptr_uint,
     modified_seconds: ptr_int,
-    modified_nanoseconds: ptr_int
+    modified_nanoseconds: ptr_int,
 ) -> void:
     var key = string_mod.String.from_str(path)
     defer: key.release()
@@ -381,7 +382,7 @@ function release_document(document: ptr[IndexedDocument]) -> void:
 public function documents_importing(
     index: ref[ReferenceIndex],
     module_name: str,
-    results: ref[vec.Vec[string_mod.String]]
+    results: ref[vec.Vec[string_mod.String]],
 ) -> void:
     var di: ptr_uint = 0
     while di < index.documents.len():
@@ -411,7 +412,7 @@ public function documents_importing(
 function collect_document_metadata(
     source: str,
     identifiers: ref[vec.Vec[IdentifierToken]],
-    imports: ref[vec.Vec[str]]
+    imports: ref[vec.Vec[str]],
 ) -> void:
     var lex_diags = vec.Vec[token_mod.LexDiagnostic].create()
     defer: lex_diags.release()
@@ -442,7 +443,7 @@ function collect_import_name(
     source: str,
     tokens: ref[vec.Vec[token_mod.Token]],
     import_index: ptr_uint,
-    imports: ref[vec.Vec[str]]
+    imports: ref[vec.Vec[str]],
 ) -> void:
     var start: ptr_uint = 0
     var end: ptr_uint = 0

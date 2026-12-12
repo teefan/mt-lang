@@ -61,6 +61,7 @@ public struct Hit:
     normal_y: float
     depth: float
 
+
 extending Rect:
     public static function create(cx: float, cy: float, half_w: float, half_h: float) -> Rect:
         return Rect(cx = cx, cy = cy, half_w = half_w, half_h = half_h)
@@ -118,6 +119,7 @@ extending Rect:
         ## stored body.
         return Rect(cx = this.cx, cy = this.cy, half_w = this.half_w, half_h = this.half_h)
 
+
 extending Circle:
     public static function create(cx: float, cy: float, r: float) -> Circle:
         return Circle(cx = cx, cy = cy, r = r)
@@ -157,6 +159,7 @@ extending Circle:
         let dy = other.cy - this.cy
         return float<-sqrt_float(dx * dx + dy * dy)
 
+
 ## `sqrt` without pulling in the whole `std.math` surface.  The module exists to
 ## be dependency-free so a unit test can import it with no window.
 function sqrt_float(v: float) -> float:
@@ -169,6 +172,7 @@ function sqrt_float(v: float) -> float:
         guess = (guess + x / guess) / 2.0
         i += 1
     return guess
+
 
 ## The point on `box`'s boundary nearest to `(px, py)`.  Inside the box this is
 ## the point itself, which is what makes the circle/box test read as "distance
@@ -186,11 +190,14 @@ public function closest_point_on_rect(box: Rect, px: float, py: float) -> (float
         ny = box.bottom()
     return (nx, ny)
 
+
 public function point_in_rect(box: Rect, px: float, py: float) -> bool:
     return box.contains(px, py)
 
+
 public function point_in_circle(circle: Circle, px: float, py: float) -> bool:
     return circle.contains(px, py)
+
 
 ## Move an axis-aligned box by `(dx, dy)` and resolve it against `solids`.
 ##
@@ -201,7 +208,15 @@ public function point_in_circle(circle: Circle, px: float, py: float) -> bool:
 ##
 ## `solids` is a span so a caller can read straight out of its own table or a
 ## tilemap query without copying.  Empty means an unobstructed move.
-public function move_and_collide(cx: float, cy: float, half_w: float, half_h: float, dx: float, dy: float, solids: span[Rect]) -> Hit:
+public function move_and_collide(
+    cx: float,
+    cy: float,
+    half_w: float,
+    half_h: float,
+    dx: float,
+    dy: float,
+    solids: span[Rect],
+) -> Hit:
     var x = cx
     var y = cy
     var hit = false
@@ -272,6 +287,7 @@ public function move_and_collide(cx: float, cy: float, half_w: float, half_h: fl
         y += allowed
     return Hit(x = x, y = y, hit = hit, normal_x = normal_x, normal_y = normal_y, depth = depth)
 
+
 ## Move a circle and resolve it against `solids` by pushing out along the
 ## shortest exit.  A circle has no axes to separate, so this is the general
 ## minimum-translation form.
@@ -339,6 +355,7 @@ public function move_circle(cx: float, cy: float, r: float, dx: float, dy: float
         i += 1
     return Hit(x = x, y = y, hit = hit, normal_x = normal_x, normal_y = normal_y, depth = depth)
 
+
 function min4(a: float, b: float, c: float, d: float) -> float:
     var m = a
     if b < m:
@@ -348,6 +365,7 @@ function min4(a: float, b: float, c: float, d: float) -> float:
     if d < m:
         m = d
     return m
+
 
 ## Move a circle along `(dx, dy)` and stop at the first solid it would reach,
 ## leaving it resting against the surface.  Use this for anything fast: a
@@ -377,6 +395,7 @@ public function sweep_circle(cx: float, cy: float, r: float, dx: float, dy: floa
     let untravelled = (1.0 - best_t) * sqrt_float(dx * dx + dy * dy)
     return Hit(x = x, y = y, hit = found, normal_x = 0.0, normal_y = 0.0, depth = untravelled)
 
+
 ## True when a circle of radius `r` travelling from `(cx, cy)` by `(dx, dy)`
 ## comes within reach of `box` at any point of the path.
 function solid_hits_circle_over_path(cx: float, cy: float, r: float, dx: float, dy: float, box: Rect) -> bool:
@@ -385,6 +404,7 @@ function solid_hits_circle_over_path(cx: float, cy: float, r: float, dx: float, 
     # the box grown by `r` on each axis.
     let grown = Rect(cx = box.cx, cy = box.cy, half_w = box.half_w + r, half_h = box.half_h + r)
     return segment_hits_rect(cx, cy, cx + dx, cy + dy, grown)
+
 
 ## The fraction of the path `[0, 1]` at which the circle first touches `box`,
 ## by bisection.  `solid_hits_circle_over_path` must be true for the whole path.
@@ -431,6 +451,7 @@ function contact_fraction(cx: float, cy: float, r: float, dx: float, dy: float, 
         return 1.0
     return t_min
 
+
 ## Does the segment `(x0, y0) -> (x1, y1)` hit `box`?  Slab method, so a hitscan
 ## or a line-of-sight check is one call and cannot tunnel.
 public function segment_hits_rect(x0: float, y0: float, x1: float, y1: float, box: Rect) -> bool:
@@ -473,6 +494,7 @@ public function segment_hits_rect(x0: float, y0: float, x1: float, y1: float, bo
         t_max = t2y
     return t_min < t_max
 
+
 ## Does the segment hit `circle`?  Quadratic against the projection of the
 ## circle centre onto the segment, so a bullet-vs-actor check is exact.
 public function segment_hits_circle(x0: float, y0: float, x1: float, y1: float, circle: Circle) -> bool:
@@ -494,13 +516,19 @@ public function segment_hits_circle(x0: float, y0: float, x1: float, y1: float, 
     let oy = py - circle.cy
     return ox * ox + oy * oy < circle.r * circle.r
 
+
 ## Build a `Vec[Rect]` from a game's component rows, for the callers that keep
 ## solids in a table.  Returned owned; the caller releases it.
 ##
 ## A `Vec` rather than a span because the caller's table is not contiguous with
 ## the shape it wants (`Position` and `Collider` are two rows), which is the
 ## reason `bounce` held a pointer across a walk instead.
-public function collect_solids(centers_x: span[float], centers_y: span[float], half_ws: span[float], half_hs: span[float]) -> vec.Vec[Rect]:
+public function collect_solids(
+    centers_x: span[float],
+    centers_y: span[float],
+    half_ws: span[float],
+    half_hs: span[float],
+) -> vec.Vec[Rect]:
     var result = vec.Vec[Rect].create()
     var n = centers_x.len
     if centers_y.len < n:
@@ -511,6 +539,11 @@ public function collect_solids(centers_x: span[float], centers_y: span[float], h
         n = half_hs.len
     var i: ptr_uint = 0
     while i < n:
-        result.push(Rect(cx = unsafe: centers_x[i], cy = unsafe: centers_y[i], half_w = unsafe: half_ws[i], half_h = unsafe: half_hs[i]))
+        result.push(Rect(
+            cx = unsafe: centers_x[i],
+            cy = unsafe: centers_y[i],
+            half_w = unsafe: half_ws[i],
+            half_h = unsafe: half_hs[i],
+        ))
         i += 1
     return result

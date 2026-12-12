@@ -16,7 +16,7 @@ const POINTS_OF_INTEREST: array[array[float, 3], 6] = array[array[float, 3], 6](
     array[float, 3](-0.748880744, -0.0562955774, 9237.59082),
     array[float, 3](-1.78385007, -0.0156200649, 14599.5283),
     array[float, 3](-0.0985441282, -0.924688697, 26259.8535),
-    array[float, 3](0.317785531, -0.0322612226, 29297.9258)
+    array[float, 3](0.317785531, -0.0322612226, 29297.9258),
 )
 
 
@@ -48,7 +48,7 @@ function main() -> int:
         shader,
         max_iterations_location,
         max_iterations,
-        int<-rl.ShaderUniformDataType.SHADER_UNIFORM_INT
+        int<-rl.ShaderUniformDataType.SHADER_UNIFORM_INT,
     )
 
     var show_controls = true
@@ -115,7 +115,7 @@ function main() -> int:
             let mouse_position = rl.get_mouse_position()
             let offset_velocity = rl.Vector2(
                 x = (mouse_position.x / SCREEN_WIDTH - 0.5) * OFFSET_SPEED_MULTIPLIER / zoom,
-                y = (mouse_position.y / SCREEN_HEIGHT - 0.5) * OFFSET_SPEED_MULTIPLIER / zoom
+                y = (mouse_position.y / SCREEN_HEIGHT - 0.5) * OFFSET_SPEED_MULTIPLIER / zoom,
             )
             offset[0] += rl.get_frame_time() * offset_velocity.x
             offset[1] += rl.get_frame_time() * offset_velocity.y
@@ -131,7 +131,7 @@ function main() -> int:
                 shader,
                 max_iterations_location,
                 max_iterations,
-                int<-rl.ShaderUniformDataType.SHADER_UNIFORM_INT
+                int<-rl.ShaderUniformDataType.SHADER_UNIFORM_INT,
             )
 
         rl.begin_texture_mode(target)

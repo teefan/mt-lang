@@ -5,7 +5,7 @@ public struct Bitset:
     word_count: ptr_uint
     bit_count: ptr_uint
 
-const WORD_BITS: ptr_uint = 8 * size_of(ptr_uint)
+const WORD_BITS: ptr_uint = 8 * size_of (ptr_uint)
 
 
 function word_index(bit_index: ptr_uint) -> ptr_uint:
@@ -50,10 +50,8 @@ extending Bitset:
     public function len() -> ptr_uint:
         return this.bit_count
 
-
     public function is_empty() -> bool:
         return this.bit_count == 0
-
 
     public editable function set(index: ptr_uint) -> void:
         let wi = word_index(index)
@@ -66,7 +64,6 @@ extending Bitset:
             let word_ptr = words + wi
             read(word_ptr) = read(word_ptr) | ptr_uint<-1 << bit
 
-
     public editable function clear(index: ptr_uint) -> void:
         let wi = word_index(index)
         if wi >= this.word_count:
@@ -77,7 +74,6 @@ extending Bitset:
         unsafe:
             let word_ptr = words + wi
             read(word_ptr) = read(word_ptr) & ~(ptr_uint<-1 << bit)
-
 
     public function test(index: ptr_uint) -> bool:
         let wi = word_index(index)
@@ -90,7 +86,6 @@ extending Bitset:
             let word_ptr = words + wi
             return (read(word_ptr) >> bit & ptr_uint<-1) != 0
 
-
     public editable function toggle(index: ptr_uint) -> void:
         let wi = word_index(index)
         if wi >= this.word_count:
@@ -101,7 +96,6 @@ extending Bitset:
         unsafe:
             let word_ptr = words + wi
             read(word_ptr) = read(word_ptr) ^ ptr_uint<-1 << bit
-
 
     public function count() -> ptr_uint:
         if this.words == null:
@@ -115,7 +109,6 @@ extending Bitset:
                 wi += 1
         return total
 
-
     public function any() -> bool:
         if this.words == null:
             return false
@@ -127,7 +120,6 @@ extending Bitset:
                     return true
                 wi += 1
         return false
-
 
     public function all() -> bool:
         if this.bit_count == 0:
@@ -150,10 +142,8 @@ extending Bitset:
                     return false
         return true
 
-
     public function none() -> bool:
         return not this.any()
-
 
     public function find_first_set() -> Option[ptr_uint]:
         if this.words == null:
@@ -170,7 +160,6 @@ extending Bitset:
                         pass
                 wi += 1
         return Option[ptr_uint].none
-
 
     public function find_first_clear() -> Option[ptr_uint]:
         if this.bit_count == 0:
@@ -205,7 +194,6 @@ extending Bitset:
                             pass
         return Option[ptr_uint].some(value = this.bit_count)
 
-
     public editable function clear_all() -> void:
         if this.words == null:
             return
@@ -214,7 +202,6 @@ extending Bitset:
             while wi < this.word_count:
                 read(ptr[ptr_uint]<-this.words + wi) = 0
                 wi += 1
-
 
     public editable function reserve(min_bits: ptr_uint) -> void:
         if min_bits <= this.bit_count:
@@ -230,7 +217,6 @@ extending Bitset:
                 wi += 1
         this.word_count = new_word_count
         this.bit_count = new_word_count * WORD_BITS
-
 
     public editable function release() -> void:
         heap.release(this.words)

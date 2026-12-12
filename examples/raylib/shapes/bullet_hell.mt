@@ -7,6 +7,7 @@ const SCREEN_HEIGHT: int = 450
 const MAX_BULLETS: int = 500000
 const DEG_TO_RAD: float = rl.PI / 180.0
 
+
 struct Bullet:
     position: rl.Vector2
     acceleration: rl.Vector2
@@ -59,7 +60,7 @@ function main() -> int:
                 if bullet_count < MAX_BULLETS:
                     bullets[bullet_count].position = rl.Vector2(
                         x = SCREEN_WIDTH / 2.0,
-                        y = SCREEN_HEIGHT / 2.0
+                        y = SCREEN_HEIGHT / 2.0,
                     )
                     bullets[bullet_count].disabled = false
                     bullets[bullet_count].color = bullet_color[row % 2]
@@ -67,7 +68,7 @@ function main() -> int:
                     let bullet_direction = base_direction + degrees_per_row * row
                     bullets[bullet_count].acceleration = rl.Vector2(
                         x = bullet_speed * float<-math.cos(double<-(bullet_direction * DEG_TO_RAD)),
-                        y = bullet_speed * float<-math.sin(double<-(bullet_direction * DEG_TO_RAD))
+                        y = bullet_speed * float<-math.sin(double<-(bullet_direction * DEG_TO_RAD)),
                     )
                     bullet_count += 1
                 row += 1
@@ -121,13 +122,13 @@ function main() -> int:
             rl.Rectangle(x = SCREEN_WIDTH / 2.0, y = SCREEN_HEIGHT / 2.0, width = 120.0, height = 120.0),
             rl.Vector2(x = 60.0, y = 60.0),
             magic_circle_rotation,
-            rl.PURPLE
+            rl.PURPLE,
         )
         rl.draw_rectangle_pro(
             rl.Rectangle(x = SCREEN_WIDTH / 2.0, y = SCREEN_HEIGHT / 2.0, width = 120.0, height = 120.0),
             rl.Vector2(x = 60.0, y = 60.0),
             magic_circle_rotation + 45.0,
-            rl.PURPLE
+            rl.PURPLE,
         )
         rl.draw_circle_lines(SCREEN_WIDTH / 2, SCREEN_HEIGHT / 2, 70.0, rl.BLACK)
         rl.draw_circle_lines(SCREEN_WIDTH / 2, SCREEN_HEIGHT / 2, 50.0, rl.BLACK)
@@ -141,7 +142,7 @@ function main() -> int:
                         bullet_texture.texture,
                         int<-(bullets[index].position.x - bullet_texture.texture.width * 0.5),
                         int<-(bullets[index].position.y - bullet_texture.texture.height * 0.5),
-                        bullets[index].color
+                        bullets[index].color,
                     )
                 index += 1
         else:
@@ -176,8 +177,8 @@ function main() -> int:
                 bullet_rows,
                 bullet_speed,
                 angle_increment,
-                spawn_cooldown
-            )
+                spawn_cooldown,
+            ),
         )
         rl.draw_text(status_text, 155, 420, 10, rl.GREEN)
         rl.end_drawing()

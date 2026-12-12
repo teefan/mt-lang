@@ -41,12 +41,14 @@ public const MAGIC_HASH -> uint:
 # when — compile-time conditional (only chosen branch type-checked)
 # ---------------------------------------------------------------------------
 
+
 enum Platform: ubyte
     linux = 1
     windows = 2
     wasm = 3
 
 public const TARGET: Platform = Platform.linux
+
 
 public function platform_name() -> str:
     when TARGET:
@@ -62,14 +64,15 @@ public function platform_name() -> str:
 # ---------------------------------------------------------------------------
 
 public function all_transform_fields_are_double() -> bool:
-    inline for field in fields_of(types.Transform):
+    inline for field in fields_of (types.Transform):
         if field.type != double:
             return false
     return true
 
+
 public function entity_kind_count() -> int:
     var count: int = 0
-    inline for member in members_of(types.EntityKind):
+    inline for member in members_of (types.EntityKind):
         let _name = member.name
         count += 1
     return count
@@ -90,6 +93,7 @@ public const NEXT_POW2 -> int:
 
 public const MODE: types.EntityKind = types.EntityKind.player
 
+
 public function mode_label() -> str:
     when MODE:
         types.EntityKind.player:
@@ -106,6 +110,7 @@ public function mode_label() -> str:
 # ---------------------------------------------------------------------------
 
 public const DEBUG_ENABLED: bool = false
+
 
 public function debug_log(message: str) -> void:
     when DEBUG_ENABLED:
@@ -125,7 +130,7 @@ public function int_for_bits[N: int]() -> type:
         return int
     else if N == 64:
         return long
-    static_assert(false, "unsupported bit width")
+    static_assert (false, "unsupported bit width")
 
 public const Int32: type = int_for_bits[32]
 
@@ -133,16 +138,17 @@ public const Int32: type = int_for_bits[32]
 # has_attribute, attribute_arg — compile-time attribute reflection
 # ---------------------------------------------------------------------------
 
-static_assert(
-    has_attribute(types.Header16, packed),
+static_assert (
+    has_attribute (types.Header16, packed),
     "Header16 must be packed"
 )
 
+
 public function all_packed_attributes() -> int:
     var count: int = 0
-    inline for attr in attributes_of(types.Header16):
+    inline for attr in attributes_of (types.Header16):
         count += 1
-    inline for attr in attributes_of(types.Header16, packed):
+    inline for attr in attributes_of (types.Header16, packed):
         count += 1
     return count
 
@@ -152,7 +158,7 @@ public function all_packed_attributes() -> int:
 
 public function field_info[T]() -> str:
     var result: str = ""
-    inline for field in fields_of(T):
+    inline for field in fields_of (T):
         let info = f"#{field.name}=#{size_of(field.type)}"
         var _info = info
     return result
@@ -162,8 +168,8 @@ public function field_info[T]() -> str:
 # ---------------------------------------------------------------------------
 
 public const function verify_sizes() -> bool:
-    static_assert(size_of(int) == 4, "int must be 4 bytes")
-    static_assert(size_of(double) == 8, "double must be 8 bytes")
+    static_assert (size_of (int) == 4, "int must be 4 bytes")
+    static_assert (size_of (double) == 8, "double must be 8 bytes")
     return true
 
 # ---------------------------------------------------------------------------
@@ -188,6 +194,7 @@ public const STRICT_DOUBLE: double = 3.14d
 public const ONE_MILLION: int = 1_000_000
 public const HEX_WITH_SEP: uint = 0xff_ff_00_00
 
+
 @[deprecated("use new_identity instead")]
 public function identity_4x4() -> mat4:
     return mat4(
@@ -196,6 +203,7 @@ public function identity_4x4() -> mat4:
         col2 = vec4(x = 0.0, y = 0.0, z = 1.0, w = 0.0),
         col3 = vec4(x = 0.0, y = 0.0, z = 0.0, w = 1.0),
     )
+
 
 # emit: compile-time code generation from const function
 public const function generate_check() -> void:

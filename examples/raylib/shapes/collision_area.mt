@@ -15,7 +15,7 @@ function main() -> int:
         x = rl.get_screen_width() / 2.0 - 30.0,
         y = rl.get_screen_height() / 2.0 - 30.0,
         width = 60.0,
-        height = 60.0
+        height = 60.0,
     )
     var box_collision = zero[rl.Rectangle]
     let screen_upper_limit = 40
@@ -66,17 +66,17 @@ function main() -> int:
                 (rl.get_screen_width() / 2) - (rl.measure_text("COLLISION!", 20) / 2),
                 (screen_upper_limit / 2) - 10,
                 20,
-                rl.BLACK
+                rl.BLACK,
             )
             rl.draw_text(
                 text.cstr_as_str(rl.text_format(
                     "Collision Area: %i",
-                    int<-box_collision.width * int<-box_collision.height
+                    int<-box_collision.width * int<-box_collision.height,
                 )),
                 (rl.get_screen_width() / 2) - 100,
                 screen_upper_limit + 10,
                 20,
-                rl.BLACK
+                rl.BLACK,
             )
 
         rl.draw_text("Press SPACE to PAUSE/RESUME", 20, SCREEN_HEIGHT - 35, 20, rl.LIGHTGRAY)

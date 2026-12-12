@@ -8,6 +8,7 @@ const ROUNDTRIP_PATH: str = "tmp/settings_roundtrip.save"
 const CLAMP_PATH: str = "tmp/settings_clamp.save"
 const MISSING_PATH: str = "tmp/settings_missing.save"
 
+
 function ensure_tmp() -> void:
     if fs.is_directory("tmp"):
         return
@@ -18,6 +19,7 @@ function ensure_tmp() -> void:
             expect(false, "could not create tmp/")
         Result.success:
             pass
+
 
 @[test]
 function test_defaults_are_neutral() -> void:
@@ -30,6 +32,7 @@ function test_defaults_are_neutral() -> void:
     expect_eq(value.locale_len, 0)
     expect_eq(int<-value.name_view().len, 0)
     expect_eq(int<-value.locale_view().len, 0)
+
 
 @[test]
 function test_settings_round_trip() -> void:
@@ -62,6 +65,7 @@ function test_settings_round_trip() -> void:
             expect(loaded.locale_view().equal("vi"), "locale restored")
     let _ = fs.remove(ROUNDTRIP_PATH)
 
+
 @[test]
 function test_clamp_bounds_every_field() -> void:
     var value = settings.defaults()
@@ -84,6 +88,7 @@ function test_clamp_bounds_every_field() -> void:
     value.clamp()
     expect_eq(value.name_len, 0)
     expect_eq(value.locale_len, 0)
+
 
 @[test]
 function test_save_clamps_without_mutating_the_caller() -> void:
@@ -110,6 +115,7 @@ function test_save_clamps_without_mutating_the_caller() -> void:
             expect_eq(ok.value.volume, 100)
             expect_eq(ok.value.name_len, settings.NAME_CAPACITY)
     let _ = fs.remove(CLAMP_PATH)
+
 
 @[test]
 function test_missing_file_is_io() -> void:

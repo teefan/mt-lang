@@ -11,6 +11,7 @@ import std.render.ui as ui
 import std.string as string
 import std.vec as vec
 
+
 @[test]
 function test_anchor_top_left_insets() -> void:
     let box = ui.anchor(ui.Edge.top_left, 800.0, 600.0, 16.0, 12.0, 320.0, 40.0)
@@ -18,6 +19,7 @@ function test_anchor_top_left_insets() -> void:
     expect(box.y == 12.0, "y inset")
     expect(box.width == 320.0)
     expect(box.height == 40.0)
+
 
 @[test]
 function test_anchor_top_right_and_bottom() -> void:
@@ -28,12 +30,14 @@ function test_anchor_top_right_and_bottom() -> void:
     expect(br.x == 800.0 - 100.0 - 16.0)
     expect(br.y == 600.0 - 30.0 - 12.0, "bottom aligned")
 
+
 @[test]
 function test_centered_rect_is_centred() -> void:
     let box = ui.centered(800.0, 600.0, 320.0, 120.0)
     expect(box.x == (800.0 - 320.0) / 2.0)
     expect(box.y == (600.0 - 120.0) / 2.0)
     expect(box.width == 320.0)
+
 
 @[test]
 function test_anchor_is_stable_across_screen_sizes() -> void:
@@ -44,6 +48,7 @@ function test_anchor_is_stable_across_screen_sizes() -> void:
     expect(small.x == large.x, "left inset is size-independent")
     expect(small.x + small.width <= 640.0, "fits the small screen")
 
+
 @[test]
 function test_below_stacks() -> void:
     let first = ui.anchor(ui.Edge.top_left, 800.0, 600.0, 10.0, 10.0, 200.0, 20.0)
@@ -51,6 +56,7 @@ function test_below_stacks() -> void:
     expect(second.x == first.x)
     expect(second.y == first.y + first.height + 4.0, "stacked with a gap")
     expect(second.width == first.width)
+
 
 @[test]
 function test_inset_and_split() -> void:
@@ -66,6 +72,7 @@ function test_inset_and_split() -> void:
     let mid = ui.row(inner, 1, 3)
     expect(mid.y == top.y + top.height, "rows stack")
 
+
 @[test]
 function test_time_format() -> void:
     expect_time(0.0, "0:00")
@@ -76,11 +83,13 @@ function test_time_format() -> void:
     # Negative clamps rather than printing a negative clock.
     expect_time(-5.0, "0:00")
 
+
 function expect_time(seconds: float, want: str) -> void:
     var formatted = text.format_time(seconds)
     defer:
         formatted.release()
     expect(formatted.as_str().equal(want), want)
+
 
 @[test]
 function test_wrap_breaks_on_width() -> void:
@@ -99,6 +108,7 @@ function test_wrap_breaks_on_width() -> void:
     else:
         expect_eq(int<-lines.len(), 1, "no font metrics: the text is emitted unbroken")
 
+
 @[test]
 function test_wrap_honours_explicit_newlines() -> void:
     var lines = vec.Vec[string.String].create()
@@ -106,6 +116,7 @@ function test_wrap_honours_explicit_newlines() -> void:
         text.release_lines(ref_of(lines))
     text.wrap_into("one\ntwo", 20, 10000.0, ref_of(lines))
     expect_eq(int<-lines.len(), 2, "explicit newline breaks")
+
 
 @[test]
 function test_wrap_keeps_an_overlong_word() -> void:
@@ -117,6 +128,7 @@ function test_wrap_keeps_an_overlong_word() -> void:
     text.wrap_into("supercalifragilistic", 20, 1.0, ref_of(lines))
     expect_eq(int<-lines.len(), 1, "the word survives")
 
+
 # ── the debug overlay's pause contract ──
 #
 # `ticks_this_frame` is where pause lives: a paused frame runs no fixed ticks, and
@@ -127,11 +139,13 @@ function test_debug_runs_ticks_when_playing() -> void:
     var state = debug.debug_init()
     expect_eq(debug.ticks_this_frame(ref_of(state), 3), 3, "playing passes the count through")
 
+
 @[test]
 function test_debug_pause_runs_no_ticks() -> void:
     var state = debug.debug_init()
     state.paused = true
     expect_eq(debug.ticks_this_frame(ref_of(state), 3), 0, "paused runs nothing")
+
 
 @[test]
 function test_debug_step_runs_exactly_one_tick() -> void:
@@ -142,12 +156,14 @@ function test_debug_step_runs_exactly_one_tick() -> void:
     # The request is consumed, so the next frame is paused again.
     expect_eq(debug.ticks_this_frame(ref_of(state), 3), 0, "request consumed")
 
+
 @[test]
 function test_debug_time_scale_zero_when_paused() -> void:
     var state = debug.debug_init()
     expect(debug.time_scale(ref_of(state)) == 1.0, "normal speed")
     state.paused = true
     expect(debug.time_scale(ref_of(state)) == 0.0, "paused stops time")
+
 
 @[test]
 function test_debug_set_lines_records_the_count() -> void:
@@ -157,6 +173,7 @@ function test_debug_set_lines_records_the_count() -> void:
     expect_eq(int<-state.line_count, 2)
     expect(state.lines[0].equal("alpha"), "first line")
     expect(state.lines[1].equal("beta"), "second line")
+
 
 # ── the same layout at two screen sizes ──
 #
@@ -179,6 +196,7 @@ function test_anchor_margins_hold_at_two_sizes() -> void:
         expect_eq(box.y, 12.0)
         i += 1
 
+
 @[test]
 function test_centered_stays_centered_at_two_sizes() -> void:
     let sizes = array[float, 4](800.0, 600.0, 1024.0, 768.0)
@@ -195,6 +213,7 @@ function test_centered_stays_centered_at_two_sizes() -> void:
         let bottom_gap = h - (box.y + box.height)
         expect(top_gap - bottom_gap < 0.001 and bottom_gap - top_gap < 0.001, "vertically centred")
         i += 1
+
 
 @[test]
 function test_column_stacks_downward_at_two_sizes() -> void:
@@ -217,6 +236,7 @@ function test_column_stacks_downward_at_two_sizes() -> void:
 # `#rrggbb` markup run is pure and is what these pin -- the draw call itself
 # needs a window.
 
+
 @[test]
 function test_wrap_returns_owned_lines_the_caller_releases() -> void:
     var lines = text.wrap("one two three four", 16, 1.0)
@@ -226,12 +246,14 @@ function test_wrap_returns_owned_lines_the_caller_releases() -> void:
     # own line rather than being dropped).
     expect(lines.len() > 0, "text produced lines")
 
+
 @[test]
 function test_wrap_of_empty_text_is_empty() -> void:
     var lines = text.wrap("", 16, 100.0)
     defer:
         text.release_lines(ref_of(lines))
     expect_eq(int<-lines.len(), 0)
+
 
 @[test]
 function test_parse_hex_color_reads_six_digits() -> void:
@@ -244,6 +266,7 @@ function test_parse_hex_color_reads_six_digits() -> void:
             expect_eq(int<-parsed.value.a, 255, "alpha defaults opaque")
         Option.none:
             expect(false, "six hex digits must parse")
+
 
 @[test]
 function test_parse_hex_color_accepts_both_cases() -> void:
@@ -259,6 +282,7 @@ function test_parse_hex_color_accepts_both_cases() -> void:
                     expect(false, "uppercase must parse")
         Option.none:
             expect(false, "lowercase must parse")
+
 
 @[test]
 function test_parse_hex_color_rejects_bad_input() -> void:

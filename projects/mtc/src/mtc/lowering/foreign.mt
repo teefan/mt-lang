@@ -30,7 +30,7 @@ import mtc.lowering.utils as utils
 public function foreign_call_substitution(
     ctx: ref[lowering.LoweringContext],
     info: lowering.ForeignInfo,
-    args: span[ast.Argument]
+    args: span[ast.Argument],
 ) -> map_mod.Map[str, types.Type]:
     var sub = map_mod.Map[str, types.Type].create()
     var tpi: ptr_uint = 0
@@ -48,11 +48,10 @@ public function foreign_call_substitution(
     return sub
 
 
-
 public function foreign_call_needs_materialized_value(
     ctx: ref[lowering.LoweringContext],
     info: lowering.ForeignInfo,
-    args: span[ast.Argument]
+    args: span[ast.Argument],
 ) -> bool:
     let mapping = info.mapping else:
         return false
@@ -71,7 +70,6 @@ public function foreign_call_needs_materialized_value(
         i += 1
     return false
 
-
 ## The host's `materialize_prepared_expression` with prefix `foreign_expr`: a
 ## statement-lowered foreign call in an expression position stores its result in
 ## a `__mt_foreign_expr_N` local before the enclosing statement.  A value that
@@ -81,7 +79,7 @@ public function lower_foreign_call(
     ctx: ref[lowering.LoweringContext],
     info: lowering.ForeignInfo,
     args: span[ast.Argument],
-    call_ep: ptr[ast.Expr]
+    call_ep: ptr[ast.Expr],
 ) -> ptr[ir.Expr]:
     # The host lowers a generic wrapper under its call-site specialization
     # (`binding.type_substitutions`), so `T as const_ptr[void]` boundary
@@ -103,18 +101,17 @@ public function lower_foreign_call(
     if ctx.hoist.mode != lowering.HoistMode.hm_off and ctx.hoist.root_ep != call_ep and foreign_call_needs_materialized_value(
         ctx,
         info,
-        args
+        args,
     ):
         result = lowering.materialize_foreign_expr(ctx, result, info.return_ty)
     return result
-
 
 
 public function lower_foreign_call_direct(
     ctx: ref[lowering.LoweringContext],
     info: lowering.ForeignInfo,
     args: span[ast.Argument],
-    call_ep: ptr[ast.Expr]
+    call_ep: ptr[ast.Expr],
 ) -> ptr[ir.Expr]:
     var ir_args = vec.Vec[ir.Expr].create()
     var setup = vec.Vec[ir.Stmt].create()
@@ -141,7 +138,7 @@ public function lower_foreign_call_direct(
             lowered = lowering.materialize_foreign_address_arg(
                 ctx,
                 lower_foreign_arg(ctx, info, param, prepared.arg_value),
-                ref_of(setup)
+                ref_of(setup),
             )
         else:
             # A variadic slot has no declared type; the host still converts a
@@ -169,10 +166,12 @@ public function lower_foreign_call_direct(
                 ty = cstr_ty,
                 value = lowered,
                 line = 0,
-                source_path = ""
+                source_path = "",
             ))
             cstr_temps.push(tc)
-            lowered = lowering.alloc_expr(ir.Expr.expr_name(name = tc, ty = cstr_ty, pointer = Option[bool].some(value = false)))
+            lowered = lowering.alloc_expr(ir.Expr.expr_name(
+                name = tc, ty = cstr_ty, pointer = Option[bool].some(value = false)
+            ))
         unsafe:
             ir_args.push(read(lowered))
         ai += 1
@@ -191,7 +190,9 @@ public function lower_foreign_call_direct(
     if mapping != null:
         match simple_mapping_callee(mapping):
             Option.some as callee:
-                match lowering.mapping_call_return_type(ctx, info.owner_module, callee.value.receiver, callee.value.name):
+                match lowering.mapping_call_return_type(
+                    ctx, info.owner_module, callee.value.receiver, callee.value.name
+                ):
                     Option.some as raw_ret:
                         call_ty = raw_ret.value
                     Option.none:
@@ -201,7 +202,6 @@ public function lower_foreign_call_direct(
     let call = lowering.alloc_expr(ir.Expr.expr_call(callee = info.c_name, arguments = ir_args.as_span(), ty = call_ty))
     return wrap_foreign_cstr_frees(ctx, ref_of(setup), call, ret_ty, ref_of(cstr_temps), call_ep)
 
-
 ## The host's consuming-argument rule (`consuming_foreign_release_assignments`):
 ## after a statement-position foreign call, each bare nullable local passed to a
 ## `consuming` parameter is nulled and refined to null for later statements.
@@ -210,7 +210,7 @@ public function lower_inline_foreign_mapping(
     ctx: ref[lowering.LoweringContext],
     info: lowering.ForeignInfo,
     args: span[ast.Argument],
-    call_ep: ptr[ast.Expr]
+    call_ep: ptr[ast.Expr],
 ) -> ptr[ir.Expr]:
     let mapping = info.mapping else:
         fatal(c"lowering: inline foreign mapping missing expression")
@@ -241,7 +241,7 @@ public function lower_inline_foreign_mapping(
                     ctx,
                     arg.arg_value,
                     declared_ty,
-                    lowering.lower_expr(ctx, arg.arg_value)
+                    lowering.lower_expr(ctx, arg.arg_value),
                 )
                 let public_lowered = unsafe: read(public_ir)
                 match public_lowered:
@@ -250,7 +250,7 @@ public function lower_inline_foreign_mapping(
                             name = pub_alias,
                             c_name = nm.name,
                             ty = declared_ty,
-                            pointer = Option[bool].some(value = false)
+                            pointer = Option[bool].some(value = false),
                         ))
                     _:
                         let tcp = lowering.fresh_c_temp_name(ctx, "foreign_arg_public")
@@ -260,13 +260,13 @@ public function lower_inline_foreign_mapping(
                             ty = declared_ty,
                             value = public_ir,
                             line = 0,
-                            source_path = ""
+                            source_path = "",
                         ))
                         ctx.locals.push(lowering.LocalBinding(
                             name = pub_alias,
                             c_name = tcp,
                             ty = declared_ty,
-                            pointer = Option[bool].some(value = false)
+                            pointer = Option[bool].some(value = false),
                         ))
         i += 1
 
@@ -290,7 +290,7 @@ public function lower_inline_foreign_mapping(
                     let alias_id = async_cps.alloc_ast_expr(ast.Expr.expr_identifier(
                         name = pub_alias2,
                         line = 0,
-                        column = 0
+                        column = 0,
                     ))
                     source_arg = ast.Argument(arg_name = arg2.arg_name, arg_value = alias_id)
             source_arg = lowering.prepare_foreign_in_argument_mt(ctx, info, param2, source_arg, ref_of(setup))
@@ -309,7 +309,9 @@ public function lower_inline_foreign_mapping(
                 # binding's module and is not resolvable from the caller.
                 let projected_ty = lowering.ir_expr_type(value)
                 if param_type_is_span(param2.param_type) and lowering.is_array_type(projected_ty):
-                    let span_ty = types.generic_type(name = "span", args = lowering.sp_type(lowering.generic_first_arg(projected_ty)))
+                    let span_ty = types.generic_type(
+                        name = "span", args = lowering.sp_type(lowering.generic_first_arg(projected_ty))
+                    )
                     value = lowering.array_value_to_span(value, projected_ty, span_ty)
             values.set(param2.name, value)
         i += 1
@@ -369,13 +371,13 @@ public function lower_inline_foreign_mapping(
                         ty = temp_ty,
                         value = value4,
                         line = 0,
-                        source_path = ""
+                        source_path = "",
                     ))
                     ctx.locals.push(lowering.LocalBinding(
                         name = param4.name,
                         c_name = tc,
                         ty = temp_ty,
-                        pointer = Option[bool].some(value = false)
+                        pointer = Option[bool].some(value = false),
                     ))
                     if lowering.is_foreign_cstr_temp_call(value4):
                         cstr_temps.push(tc)
@@ -391,7 +393,6 @@ public function lower_inline_foreign_mapping(
             break
 
     return wrap_foreign_cstr_frees(ctx, ref_of(setup), result, info.return_ty, ref_of(cstr_temps), call_ep)
-
 
 ## The host's `addressable_storage_expression?` over the AST: an identifier,
 ## a member/element chain rooted at one, or a `read(...)` call.  An `in`
@@ -410,7 +411,6 @@ public function foreign_argument_operand(ep: ptr[ast.Expr]) -> ptr[ast.Expr]:
             _:
                 return ep
 
-
 ## The host's `prepare_foreign_in_argument`: an `in` argument whose operand is
 ## not addressable storage is materialized into a `foreign_in` temp before the
 ## value is lowered, so the boundary's address-of has an lvalue to take.
@@ -418,7 +418,7 @@ public function foreign_argument_operand(ep: ptr[ast.Expr]) -> ptr[ast.Expr]:
 public function foreign_param_context_type(
     ctx: ref[lowering.LoweringContext],
     info: lowering.ForeignInfo,
-    param: ast.ForeignParam
+    param: ast.ForeignParam,
 ) -> types.Type:
     var saved_module = ctx.module_name
     var saved_analysis = ctx.analysis
@@ -430,11 +430,12 @@ public function foreign_param_context_type(
             Option.none:
                 pass
     var ctx_pt = param.param_type
-    let ctx_ty = lowering.opaqueify_type(ctx, deep_alias_target(ctx, lowering.qualify_type(ctx, lowering.resolve_type_ref(ctx, ptr_of(ctx_pt)))))
+    let ctx_ty = lowering.opaqueify_type(
+        ctx, deep_alias_target(ctx, lowering.qualify_type(ctx, lowering.resolve_type_ref(ctx, ptr_of(ctx_pt))))
+    )
     ctx.module_name = saved_module
     ctx.analysis = saved_analysis
     return ctx_ty
-
 
 ## The declared return type of a foreign wrapper call, resolved in its
 ## declaring module — the host's `infer_expression_type` for a call.  A simple
@@ -442,7 +443,10 @@ public function foreign_param_context_type(
 ## (`ptr[char]` for a `cstr?` wrapper, the 3j rule), so a local declaration
 ## inferred from the call needs this.  None when the callee is not a wrapper.
 
-public function foreign_wrapper_call_return_type(ctx: ref[lowering.LoweringContext], callee: ptr[ast.Expr]) -> Option[types.Type]:
+public function foreign_wrapper_call_return_type(
+    ctx: ref[lowering.LoweringContext],
+    callee: ptr[ast.Expr],
+) -> Option[types.Type]:
     unsafe:
         match read(callee):
             ast.Expr.expr_identifier as id:
@@ -465,12 +469,15 @@ public function foreign_wrapper_call_return_type(ctx: ref[lowering.LoweringConte
             _:
                 return Option[types.Type].none
 
-
 ## The resolved `as` boundary type of a foreign wrapper parameter, in the
 ## module that declares the wrapper — the host's `parameter.boundary_type`
 ## (`resolve_type_ref` in the owner).
 
-public function foreign_boundary_type(ctx: ref[lowering.LoweringContext], info: lowering.ForeignInfo, param: ast.ForeignParam) -> types.Type:
+public function foreign_boundary_type(
+    ctx: ref[lowering.LoweringContext],
+    info: lowering.ForeignInfo,
+    param: ast.ForeignParam,
+) -> types.Type:
     match param.boundary_type:
         Option.some as boundary:
             var saved_module = ctx.module_name
@@ -489,7 +496,6 @@ public function foreign_boundary_type(ctx: ref[lowering.LoweringContext], info: 
             return bt
         Option.none:
             return types.Type.ty_error
-
 
 ## True when a value of type `actual` may be projected to the foreign boundary
 ## `expected` by an `IR::Cast` — the pointer/nullable/cstr subset of the host's
@@ -559,12 +565,11 @@ public function foreign_projection_cast_compatible(actual: types.Type, expected:
     return false
 
 
-
 public function lower_foreign_arg(
     ctx: ref[lowering.LoweringContext],
     info: lowering.ForeignInfo,
     param: ast.ForeignParam,
-    arg: ptr[ast.Expr]
+    arg: ptr[ast.Expr],
 ) -> ptr[ir.Expr]:
     match param.boundary_type:
         Option.some as boundary:
@@ -590,7 +595,7 @@ public function lower_foreign_arg(
                             address = lowering.alloc_expr(ir.Expr.expr_cast(
                                 target_type = in_target,
                                 expression = op.value,
-                                ty = in_target
+                                ty = in_target,
                             ))
                     Option.none:
                         address = lowering.alloc_expr(ir.Expr.expr_address_of(expression = lowered_val, ty = in_target))
@@ -643,13 +648,15 @@ public function lower_foreign_arg(
                 if types.is_nullable_type(slot_ty) and lowering.is_nullable_pointer_like(slot_ty):
                     slot_ty = types.unwrap_nullable(slot_ty)
                 let slot_is_pointer = types.is_raw_pointer(slot_ty) or types.is_ref_type(slot_ty) or types.is_own_type(slot_ty)
-                let slot_ptr_ty = types.generic_type(name = "ptr", args = lowering.sp_type(lowering.qualify_type(ctx, slot_ty)))
+                let slot_ptr_ty = types.generic_type(
+                    name = "ptr", args = lowering.sp_type(lowering.qualify_type(ctx, slot_ty))
+                )
                 match addr_operand_expr(lowered):
                     Option.some as op:
                         return lowering.alloc_expr(ir.Expr.expr_cast(
                             target_type = slot_ptr_ty,
                             expression = op.value,
-                            ty = slot_ptr_ty
+                            ty = slot_ptr_ty,
                         ))
                     Option.none:
                         pass
@@ -668,14 +675,16 @@ public function lower_foreign_arg(
                     # The host types the null with the parameter's declared
                     # type (`c.time(null)` carries `Nullable(ptr[ptr_int])`,
                     # not `void`).
-                    return lowering.null_literal_to_context_type(arg, foreign_param_context_type(ctx, info, param), lowered)
+                    return lowering.null_literal_to_context_type(
+                        arg, foreign_param_context_type(ctx, info, param), lowered
+                    )
                 let in_arg_ty = lowering.ir_expr_type(lowered)
                 if types.is_raw_pointer(in_arg_ty) or types.is_ref_type(in_arg_ty) or types.is_own_type(in_arg_ty):
                     return lowered
                 let in_val_ty = foreign_param_context_type(ctx, info, param)
                 return lowering.alloc_expr(ir.Expr.expr_address_of(
                     expression = lowered,
-                    ty = types.generic_type(name = "const_ptr", args = lowering.sp_type(in_val_ty))
+                    ty = types.generic_type(name = "const_ptr", args = lowering.sp_type(in_val_ty)),
                 ))
             # A plain pointer/ref param passed a non-pointer value borrows it.
             var pt_copy = param.param_type
@@ -686,7 +695,7 @@ public function lower_foreign_arg(
                     if not types.is_raw_pointer(arg_ty) and not types.is_own_type(arg_ty):
                         let borrowed = lowering.alloc_expr(ir.Expr.expr_address_of(
                             expression = lowered,
-                            ty = types.primitive("ptr[void]")
+                            ty = types.primitive("ptr[void]"),
                         ))
                         return project_foreign_boundary(ctx, borrowed, foreign_boundary_type(ctx, info, param))
             # Every bare literal takes the parameter's declared type — the
@@ -699,7 +708,6 @@ public function lower_foreign_arg(
             var typed = lowering.literal_value_to_context_type(ctx, arg, ctx_ty, lowered)
             typed = lowering.contextual_numeric_cast(ctx, arg, typed, ctx_ty, false, false)
             return project_foreign_boundary(ctx, typed, foreign_boundary_type(ctx, info, param))
-
 
 
 public function foreign_mapping_is_simple(mapping: ptr[ast.Expr]) -> bool:
@@ -718,7 +726,6 @@ public function foreign_mapping_is_simple(mapping: ptr[ast.Expr]) -> bool:
                         return false
             _:
                 return false
-
 
 ## The resolved type of `member` on a receiver that is an instance of a struct
 ## defined in ANOTHER module.  The analyzer stores field types with names bare
@@ -743,31 +750,30 @@ public function is_plain_foreign_call_value(ep: ptr[ir.Expr]) -> bool:
             _:
                 return false
 
-
 ## The parameter's declared type, resolved in its *declaring* module and
 ## deepened/opaqueified: the context type the host's
 ## `lower_contextual_expression` gives every foreign argument (session 44,
 ## items 3ag/5b).
 
-
 public function is_void_pointer_type(t: types.Type) -> bool:
     return types.is_pointer_type(t) and types.is_void(types.pointer_element(t))
-
 
 ## The host's `foreign_identity_projection_expression`: a value at a foreign
 ## boundary keeps its type when equal to the boundary, is `IR::Cast` when the
 ## types are projection-compatible, and is otherwise left unchanged (the self's
 ## type resolution is coarser than the host's in a few nominal corners).
 
-
-public function project_foreign_boundary(ctx: ref[lowering.LoweringContext], value: ptr[ir.Expr], boundary: types.Type) -> ptr[ir.Expr]:
+public function project_foreign_boundary(
+    ctx: ref[lowering.LoweringContext],
+    value: ptr[ir.Expr],
+    boundary: types.Type,
+) -> ptr[ir.Expr]:
     let value_ty = lowering.ir_expr_type(value)
     if types.type_equals(value_ty, boundary):
         return value
     if foreign_projection_cast_compatible(value_ty, boundary):
         return lowering.alloc_expr(ir.Expr.expr_cast(target_type = boundary, expression = value, ty = boundary))
     return value
-
 
 ## A `str` argument at a `cstr` boundary (a declared `str as cstr` parameter or
 ## a variadic slot): a string literal becomes a C string literal; an already
@@ -776,8 +782,11 @@ public function project_foreign_boundary(ctx: ref[lowering.LoweringContext], val
 ## `data` pointer in an `IR::Cast(cstr)`; anything else takes the malloc-backed
 ## `mt_foreign_str_to_cstr_temp` copy (hoisted/freed by the caller).
 
-
-public function lower_cstr_argument(ctx: ref[lowering.LoweringContext], arg: ptr[ast.Expr], lowered_str: ptr[ir.Expr]) -> ptr[ir.Expr]:
+public function lower_cstr_argument(
+    ctx: ref[lowering.LoweringContext],
+    arg: ptr[ast.Expr],
+    lowered_str: ptr[ir.Expr],
+) -> ptr[ir.Expr]:
     let cstr_ty = types.primitive("cstr")
     unsafe:
         match read(arg):
@@ -796,7 +805,7 @@ public function lower_cstr_argument(ctx: ref[lowering.LoweringContext], arg: ptr
         let data_member = lowering.alloc_expr(ir.Expr.expr_member(
             receiver = lowered_str,
             member = "data",
-            ty = types.generic_type(name = "ptr", args = lowering.sp_type(types.primitive("char")))
+            ty = types.generic_type(name = "ptr", args = lowering.sp_type(types.primitive("char"))),
         ))
         return lowering.alloc_expr(ir.Expr.expr_cast(target_type = cstr_ty, expression = data_member, ty = cstr_ty))
     return lowering.alloc_expr(ir.Expr.expr_call(
@@ -812,14 +821,12 @@ public function boundary_is_cstr(boundary: ast.TypeRef) -> bool:
     unsafe:
         return read(boundary.name.parts.data + 0) == "cstr"
 
-
 ## Follow a module-local type alias chain to its target type.  A foreign
 ## boundary's pointer element is the host's `parameter.type` — the *resolved*
 ## declared type — so `WorldDef` (a wrapper alias of `c.b2WorldDef`) must deepen
 ## to the raw `b2WorldDef`; `qualify_type` deliberately keeps std.c-targeting
 ## aliases by name for C-signature purposes, which is why this exists
 ## (session 43, item 3q).
-
 
 public function deep_alias_target(ctx: ref[lowering.LoweringContext], t: types.Type) -> types.Type:
     var current = t
@@ -866,16 +873,14 @@ public function deep_alias_target(ctx: ref[lowering.LoweringContext], t: types.T
                         return current
     return current
 
-
 ## The target of an alias named `type_name` declared in *some* module, accepted
 ## only when it is an imported type of the given `module_name` (the pairing
 ## `qualify_type` leaves for a std.c-targeting alias).
 
-
 public function resolve_alias_targeting_module(
     analyses: span[analyzer.Analysis],
     module_name: str,
-    type_name: str
+    type_name: str,
 ) -> Option[types.Type]:
     var ai: ptr_uint = 0
     while ai < analyses.len:
@@ -896,7 +901,7 @@ public function resolve_alias_targeting_module(
                             return Option[types.Type].some(value = types.imported_type(
                                 module_name = aim_bp.module_name,
                                 name = aim_bp.name,
-                                args = aim_bp.args
+                                args = aim_bp.args,
                             ))
                         return Option[types.Type].none
                     _:
@@ -904,13 +909,11 @@ public function resolve_alias_targeting_module(
         ai += 1
     return Option[types.Type].none
 
-
 ## The operand an address-taking foreign boundary should cast rather than
 ## address again — the host's `lower_addr_expression`: an `IR::Name` with
 ## `pointer: true` (a C pointer variable, e.g. an editable method's `this`
 ## receiver) is itself the pointer, and `*p` unwraps to `p`.  None for
 ## everything else (which takes `IR::AddressOf`).
-
 
 public function addr_operand_expr(ep: ptr[ir.Expr]) -> Option[ptr[ir.Expr]]:
     unsafe:
@@ -926,10 +929,8 @@ public function addr_operand_expr(ep: ptr[ir.Expr]) -> Option[ptr[ir.Expr]]:
             _:
                 return Option[ptr[ir.Expr]].none
 
-
 ## True when a declared foreign parameter type is spelled `span[T]`, i.e. the
 ## array→span boundary coercion applies to its argument.
-
 
 public function param_type_is_span(type_ref: ast.TypeRef) -> bool:
     if type_ref.name.parts.len != 1:
@@ -944,7 +945,6 @@ public function param_type_is_span(type_ref: ast.TypeRef) -> bool:
 ## Pre-scan declarations to map each external function to its C name and each
 ## foreign function to its mapped C function and boundary parameters, so calls
 ## can be lowered to direct C calls.
-
 
 public function collect_foreign_functions(ctx: ref[lowering.LoweringContext], decls: span[ast.Decl]) -> void:
     var i: ptr_uint = 0
@@ -987,14 +987,16 @@ public function collect_foreign_functions(ctx: ref[lowering.LoweringContext], de
                 pass
         i += 1
 
-
 ## Resolve a cross-module foreign function call: find a `foreign function` decl
 ## named `name` in the target module and build its lowering.ForeignInfo (mapped C name +
 ## return type + params) resolved in the owner module's context.  Returns none
 ## when the target has no such foreign function.
 
-
-public function imported_foreign_call(ctx: ref[lowering.LoweringContext], target_module: str, name: str) -> Option[lowering.ForeignInfo]:
+public function imported_foreign_call(
+    ctx: ref[lowering.LoweringContext],
+    target_module: str,
+    name: str,
+) -> Option[lowering.ForeignInfo]:
     let owner_a = lowering.find_imported_analysis(ctx, target_module) else:
         return Option[lowering.ForeignInfo].none
     var saved_module = ctx.module_name
@@ -1030,15 +1032,17 @@ public function imported_foreign_call(ctx: ref[lowering.LoweringContext], target
     ctx.analysis = saved_analysis
     return result
 
-
 ## Resolve a cross-module external function call: find an `external function`
 ## decl named `name` in the target module and return its bare C linkage name
 ## (or `= target` mapping) plus resolved return type.  External functions carry
 ## no module prefix, so a cross-module call must use this bare name instead of
 ## `<module>_<name>`.  Returns none when the target has no such external function.
 
-
-public function imported_extern_call(ctx: ref[lowering.LoweringContext], target_module: str, name: str) -> Option[lowering.ForeignInfo]:
+public function imported_extern_call(
+    ctx: ref[lowering.LoweringContext],
+    target_module: str,
+    name: str,
+) -> Option[lowering.ForeignInfo]:
     let owner_a = lowering.find_imported_analysis(ctx, target_module) else:
         return Option[lowering.ForeignInfo].none
     var saved_module = ctx.module_name
@@ -1058,7 +1062,7 @@ public function imported_extern_call(ctx: ref[lowering.LoweringContext], target_
                     if ef.return_type != null:
                         ret = lowering.qualify_type(
                             ctx,
-                            type_helpers.resolve_return_type(ctx, Option[analyzer.FnSig].none, ef.return_type)
+                            type_helpers.resolve_return_type(ctx, Option[analyzer.FnSig].none, ef.return_type),
                         )
                     result = Option[lowering.ForeignInfo].some(value = lowering.ForeignInfo(
                         c_name = extern_c_name(ef.name, ef.mapping),
@@ -1076,14 +1080,16 @@ public function imported_extern_call(ctx: ref[lowering.LoweringContext], target_
     ctx.analysis = saved_analysis
     return result
 
-
 ## The C linkage name of an external function declared in `target_module`,
 ## honoring a `= c"..."` rename mapping (`external function foo = c"__real"`
 ## resolves to `__real`).  Returns none when `name` is not an external function
 ## of that module, so callers can fall back to the bare member name.
 
-
-public function imported_extern_c_name(ctx: ref[lowering.LoweringContext], target_module: str, name: str) -> Option[str]:
+public function imported_extern_c_name(
+    ctx: ref[lowering.LoweringContext],
+    target_module: str,
+    name: str,
+) -> Option[str]:
     let owner_a = lowering.find_imported_analysis(ctx, target_module) else:
         return Option[str].none
     var di: ptr_uint = 0
@@ -1100,18 +1106,16 @@ public function imported_extern_c_name(ctx: ref[lowering.LoweringContext], targe
         di += 1
     return Option[str].none
 
-
 ## Lower a cross-module external function call.  External functions use their
 ## bare C name; `out`/`inout` parameters are passed by address (`&arg`) so the C
 ## function can write back through the pointer, mirroring Ruby's
 ## lower_foreign_pointer_argument_value.
 
-
 public function lower_extern_call(
     ctx: ref[lowering.LoweringContext],
     info: lowering.ForeignInfo,
     args: span[ast.Argument],
-    call_ep: ptr[ast.Expr]
+    call_ep: ptr[ast.Expr],
 ) -> ptr[ir.Expr]:
     var ir_args = vec.Vec[ir.Expr].create()
     var i: ptr_uint = 0
@@ -1131,7 +1135,7 @@ public function lower_extern_call(
                 ctx,
                 arg.arg_value,
                 foreign_param_context_type(ctx, info, param),
-                lowered
+                lowered,
             )
             if (
                 param.param_mode == ast.ForeignParamMode.fmode_out
@@ -1146,13 +1150,15 @@ public function lower_extern_call(
                 var slot_ty = foreign_param_context_type(ctx, info, param)
                 if types.is_nullable_type(slot_ty) and lowering.is_nullable_pointer_like(slot_ty):
                     slot_ty = types.unwrap_nullable(slot_ty)
-                let slot_ptr_ty = types.generic_type(name = "ptr", args = lowering.sp_type(lowering.qualify_type(ctx, slot_ty)))
+                let slot_ptr_ty = types.generic_type(
+                    name = "ptr", args = lowering.sp_type(lowering.qualify_type(ctx, slot_ty))
+                )
                 match addr_operand_expr(lowered):
                     Option.some as op:
                         lowered = lowering.alloc_expr(ir.Expr.expr_cast(
                             target_type = slot_ptr_ty,
                             expression = op.value,
-                            ty = slot_ptr_ty
+                            ty = slot_ptr_ty,
                         ))
                     Option.none:
                         lowered = lowering.alloc_expr(ir.Expr.expr_address_of(expression = lowered, ty = slot_ptr_ty))
@@ -1162,14 +1168,12 @@ public function lower_extern_call(
     return lowering.alloc_expr(ir.Expr.expr_call(
         callee = info.c_name,
         arguments = ir_args.as_span(),
-        ty = type_helpers.expr_type(ctx, call_ep)
+        ty = type_helpers.expr_type(ctx, call_ep),
     ))
-
 
 ## Pre-scan function declarations to record each one's resolved return type in
 ## ctx.function_returns, so call lowering can use the correct type even when the
 ## analyzer left it unresolved (tuple returns, array returns, etc.).
-
 
 public function resolve_foreign_c_name(ctx: ref[lowering.LoweringContext], mapping: ptr[ast.Expr]) -> str:
     unsafe:
@@ -1199,12 +1203,10 @@ public function resolve_foreign_c_name(ctx: ref[lowering.LoweringContext], mappi
             _:
                 return ""
 
-
 ## True when a foreign `= target` mapping is a bare name (`= atoi`,
 ## `= c.InitWindow`): the call then lowers 1:1 through the mapped C function.
 ## Call, cast, and construction mappings are inline expressions that must be
 ## expanded with argument substitution instead.
-
 
 public function extern_c_name(name: str, mapping: ptr[ast.Expr]?) -> str:
     let m = mapping else:
@@ -1220,7 +1222,6 @@ public function extern_c_name(name: str, mapping: ptr[ast.Expr]?) -> str:
             _:
                 return name
 
-
 ## The C name a foreign function maps to: resolve its `= target` identifier
 ## through the external registry (so `= atoi` yields the external's C name),
 ## falling back to the target name.  A `= c.Name` member mapping resolves the
@@ -1235,7 +1236,9 @@ public function simple_mapping_callee(mapping: ptr[ast.Expr]) -> Option[lowering
     unsafe:
         match read(mapping):
             ast.Expr.expr_member_access as ma:
-                return Option[lowering.SimpleCallee].some(value = lowering.SimpleCallee(receiver = ma.receiver, name = ma.member_name))
+                return Option[lowering.SimpleCallee].some(value = lowering.SimpleCallee(
+                    receiver = ma.receiver, name = ma.member_name
+                ))
             ast.Expr.expr_prefix_cast as pc:
                 return simple_mapping_callee(pc.expression)
             ast.Expr.expr_call as call:
@@ -1247,7 +1250,7 @@ public function simple_mapping_callee(mapping: ptr[ast.Expr]) -> Option[lowering
 public function append_foreign_consuming_releases(
     ctx: ref[lowering.LoweringContext],
     output: ref[vec.Vec[ir.Stmt]],
-    ep: ptr[ast.Expr]
+    ep: ptr[ast.Expr],
 ) -> void:
     var info_opt = Option[lowering.ForeignInfo].none
     var call_args = span[ast.Argument]()
@@ -1308,7 +1311,7 @@ public function append_foreign_consuming_releases(
                                         let target = lowering.alloc_expr(ir.Expr.expr_name(
                                             name = b.c_name,
                                             ty = storage_ty,
-                                            pointer = b.pointer
+                                            pointer = b.pointer,
                                         ))
                                         output.push(ir.Stmt.stmt_assignment(
                                             target = target,
@@ -1331,7 +1334,7 @@ public function wrap_foreign_cstr_frees(
     result: ptr[ir.Expr],
     ret_ty: types.Type,
     cstr_temps: ref[vec.Vec[str]],
-    call_ep: ptr[ast.Expr]
+    call_ep: ptr[ast.Expr],
 ) -> ptr[ir.Expr]:
     if ctx.hoist.mode != lowering.HoistMode.hm_off:
         var hs: ptr_uint = 0
@@ -1369,13 +1372,15 @@ public function wrap_foreign_cstr_frees(
                 ty = ret_ty,
                 value = result,
                 line = 0,
-                source_path = ""
+                source_path = "",
             ))
             var hi: ptr_uint = 0
             while hi < cstr_temps.len():
                 ctx.hoist.stmts.push(lowering.free_cstr_temp_stmt(lowering.cstr_temp_name(cstr_temps, hi)))
                 hi += 1
-            return lowering.alloc_expr(ir.Expr.expr_name(name = rt, ty = ret_ty, pointer = Option[bool].some(value = false)))
+            return lowering.alloc_expr(ir.Expr.expr_name(
+                name = rt, ty = ret_ty, pointer = Option[bool].some(value = false)
+            ))
         var hj: ptr_uint = 0
         while hj < cstr_temps.len():
             ctx.hoist.cleanups.push(lowering.free_cstr_temp_stmt(lowering.cstr_temp_name(cstr_temps, hj)))
@@ -1403,13 +1408,15 @@ public function wrap_foreign_cstr_frees(
         ty = ret_ty,
         value = result,
         line = 0,
-        source_path = ""
+        source_path = "",
     ))
     var fj: ptr_uint = 0
     while fj < cstr_temps.len():
         setup.push(lowering.free_cstr_temp_stmt(lowering.cstr_temp_name(cstr_temps, fj)))
         fj += 1
-    let ret_result = lowering.alloc_expr(ir.Expr.expr_name(name = rt, ty = ret_ty, pointer = Option[bool].some(value = false)))
+    let ret_result = lowering.alloc_expr(ir.Expr.expr_name(
+        name = rt, ty = ret_ty, pointer = Option[bool].some(value = false)
+    ))
     return lowering.alloc_expr(ir.Expr.expr_stmt_expr(setup = setup.as_span(), result = ret_result, ty = ret_ty))
 
 
@@ -1417,7 +1424,7 @@ public function walk_mapping_expr(
     ctx: ref[lowering.LoweringContext],
     ep: ptr[ast.Expr],
     top_ret_ty: types.Type,
-    owner_module: str
+    owner_module: str,
 ) -> ptr[ir.Expr]:
     if not lowering.mapping_contains_external_call(ctx, ep):
         return lowering.lower_expr(ctx, ep)
@@ -1428,7 +1435,9 @@ public function walk_mapping_expr(
                     ast.Expr.expr_member_access as ma:
                         if not lowering.member_receiver_is_local(ctx, ma.receiver):
                             var cargs = vec.Vec[ir.Expr].create()
-                            let raw_info = lowering.mapping_call_foreign_info(ctx, owner_module, ma.receiver, ma.member_name)
+                            let raw_info = lowering.mapping_call_foreign_info(
+                                ctx, owner_module, ma.receiver, ma.member_name
+                            )
                             var k: ptr_uint = 0
                             while k < call.args.len:
                                 var a: ast.Argument
@@ -1449,7 +1458,7 @@ public function walk_mapping_expr(
                                                 ctx,
                                                 a.arg_value,
                                                 foreign_param_context_type(ctx, ri.value, raw_param),
-                                                arg_ir
+                                                arg_ir,
                                             )
                                     Option.none:
                                         pass
@@ -1464,7 +1473,7 @@ public function walk_mapping_expr(
                             return lowering.alloc_expr(ir.Expr.expr_call(
                                 callee = ma.member_name,
                                 arguments = cargs.as_span(),
-                                ty = call_ty
+                                ty = call_ty,
                             ))
                         return lowering.lower_expr(ctx, ep)
                     ast.Expr.expr_specialization:
@@ -1481,7 +1490,9 @@ public function walk_mapping_expr(
                 # member.  The member's type is the mapping's own return type here
                 # (the field IS the projected result).
                 let recv = walk_mapping_expr(ctx, ma.receiver, top_ret_ty, owner_module)
-                return lowering.alloc_expr(ir.Expr.expr_member(receiver = recv, member = ma.member_name, ty = top_ret_ty))
+                return lowering.alloc_expr(ir.Expr.expr_member(
+                    receiver = recv, member = ma.member_name, ty = top_ret_ty
+                ))
             ast.Expr.expr_binary_op as bin:
                 let l = walk_mapping_expr(ctx, bin.left, top_ret_ty, owner_module)
                 let r = walk_mapping_expr(ctx, bin.right, top_ret_ty, owner_module)

@@ -7,7 +7,7 @@ import engine.types as types
 # ---------------------------------------------------------------------------
 
 public function guard_nullable_demo() -> int:
-    let ptr: ptr[int]? = null
+    let ptr: ptr[int]?= null
     let value = ptr else:
         return 0
     unsafe:

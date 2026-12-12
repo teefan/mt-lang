@@ -48,6 +48,7 @@ public struct MuxedSession:
     next_group_id: ushort
     current_frame: uint
 
+
 struct FragBuffer:
     group_id: ushort
     peer_id: uint
@@ -59,6 +60,7 @@ struct FragBuffer:
     received_bits: uint
     data: bytes.Bytes
     last_frame: uint
+
 
 struct WireHeader:
     channel_id: ubyte
@@ -80,7 +82,7 @@ extending MuxedConfig:
     public static function default() -> MuxedConfig:
         return MuxedConfig(
             fragment_size = 1000,
-            fragment_timeout_frames = 120
+            fragment_timeout_frames = 120,
         )
 
 
@@ -93,7 +95,7 @@ public function mux_connect_on(
     runtime: aio.Runtime,
     local_address: net.SocketAddress,
     remote_address: net.SocketAddress,
-    config: MuxedConfig
+    config: MuxedConfig,
 ) -> Result[MuxedConnection, net.Error]:
     let payload_size = config.fragment_size + wire_header_size + fragment_header_size + 32
     let session_config = sess.Config.default(payload_size)
@@ -110,7 +112,7 @@ public function mux_connect_on(
                 event_queue = deque.Deque[MuxedMessage].create(),
                 frag_buffers = vec.Vec[FragBuffer].create(),
                 next_group_id = 1,
-                current_frame = 0
+                current_frame = 0,
             )
             return Result[MuxedConnection, net.Error].success(value = conn)
 
@@ -118,7 +120,7 @@ public function mux_connect_on(
 public async function mux_connect(
     local_address: net.SocketAddress,
     remote_address: net.SocketAddress,
-    config: MuxedConfig
+    config: MuxedConfig,
 ) -> Result[MuxedConnection, net.Error]:
     match mux_connect_on(aio.current_runtime(), local_address, remote_address, config):
         Result.failure as p:
@@ -136,7 +138,7 @@ public async function mux_connect(
 public function mux_listen_on(
     runtime: aio.Runtime,
     local_address: net.SocketAddress,
-    config: MuxedConfig
+    config: MuxedConfig,
 ) -> Result[MuxedSession, net.Error]:
     let payload_size = config.fragment_size + wire_header_size + fragment_header_size + 32
     let session_config = sess.Config.default(payload_size)
@@ -153,13 +155,13 @@ public function mux_listen_on(
                 event_queue = deque.Deque[MuxedMessage].create(),
                 frag_buffers = vec.Vec[FragBuffer].create(),
                 next_group_id = 1,
-                current_frame = 0
+                current_frame = 0,
             ))
 
 
 public function mux_listen(
     local_address: net.SocketAddress,
-    config: MuxedConfig
+    config: MuxedConfig,
 ) -> Result[MuxedSession, net.Error]:
     return mux_listen_on(aio.current_runtime(), local_address, config)
 
@@ -172,18 +174,14 @@ extending MuxedConnection:
         this.event_queue.release()
         this.conn.release()
 
-
     public function state() -> sess.ConnectionState:
         return this.conn.state()
-
 
     public function local_address() -> Result[net.SocketAddress, net.Error]:
         return this.conn.local_address()
 
-
     public function peer_address() -> Result[net.SocketAddress, net.Error]:
         return this.conn.peer_address()
-
 
     public async editable function connect_to_peer() -> Result[bool, net.Error]:
         match await this.conn.connect_to_peer():
@@ -191,7 +189,6 @@ extending MuxedConnection:
                 return Result[bool, net.Error].failure(error = p.error)
             Result.success as p:
                 return Result[bool, net.Error].success(value = p.value)
-
 
     public async editable function tick(frame: uint) -> Result[bool, net.Error]:
         this.current_frame = frame
@@ -204,10 +201,8 @@ extending MuxedConnection:
             Result.success as p:
                 return Result[bool, net.Error].success(value = p.value)
 
-
     public editable function try_recv() -> Option[MuxedMessage]:
         return this.event_queue.pop_front()
-
 
     public async editable function recv() -> Result[Option[MuxedMessage], net.Error]:
         while true:
@@ -240,17 +235,15 @@ extending MuxedConnection:
                                         Option.none:
                                             pass
 
-
     public async editable function mux_send(
         channel_id: ubyte,
         type_id: ushort,
         data: span[ubyte],
-        send_flags: ubyte
+        send_flags: ubyte,
     ) -> Result[bool, net.Error]:
         if (send_flags & flag_fragmented) != 0 and data.len > this.config.fragment_size:
             return await send_fragmented_conn(ref_of(this), channel_id, type_id, data, send_flags)
         return await send_single_conn(ref_of(this), channel_id, type_id, data, send_flags)
-
 
     public async editable function disconnect() -> Result[bool, net.Error]:
         match await this.conn.disconnect_peer():
@@ -268,14 +261,11 @@ extending MuxedSession:
         this.event_queue.release()
         this.session.release()
 
-
     public function local_address() -> Result[net.SocketAddress, net.Error]:
         return this.session.local_address()
 
-
     public function peer_count() -> ptr_uint:
         return this.session.peer_count()
-
 
     public async editable function tick(frame: uint) -> Result[bool, net.Error]:
         this.current_frame = frame
@@ -288,10 +278,8 @@ extending MuxedSession:
             Result.success as p:
                 return Result[bool, net.Error].success(value = p.value)
 
-
     public editable function try_recv() -> Option[MuxedMessage]:
         return this.event_queue.pop_front()
-
 
     public async editable function recv() -> Result[Option[MuxedMessage], net.Error]:
         while true:
@@ -324,18 +312,16 @@ extending MuxedSession:
                                         Option.none:
                                             pass
 
-
     public async editable function mux_send(
         peer_id: uint,
         channel_id: ubyte,
         type_id: ushort,
         data: span[ubyte],
-        send_flags: ubyte
+        send_flags: ubyte,
     ) -> Result[bool, net.Error]:
         if (send_flags & flag_fragmented) != 0 and data.len > this.config.fragment_size:
             return await send_fragmented_session(ref_of(this), peer_id, channel_id, type_id, data, send_flags)
         return await send_single_session(ref_of(this), peer_id, channel_id, type_id, data, send_flags)
-
 
     public async editable function kick(peer_id: uint, reason: ubyte) -> Result[bool, net.Error]:
         match await this.session.kick(peer_id, reason):
@@ -361,7 +347,7 @@ function encode_fragment_frame(
     group_id: ushort,
     frag_index: ushort,
     total: ushort,
-    payload: span[ubyte]
+    payload: span[ubyte],
 ) -> bytes.Bytes:
     var w = bin.Writer.with_capacity(wire_header_size + fragment_header_size + payload.len)
     w.write_ubyte(channel_id)
@@ -379,7 +365,7 @@ async function send_single_conn(
     channel_id: ubyte,
     type_id: ushort,
     data: span[ubyte],
-    send_flags: ubyte
+    send_flags: ubyte,
 ) -> Result[bool, net.Error]:
     var frame = encode_frame(channel_id, type_id, send_flags, data)
     defer: frame.release()
@@ -396,7 +382,7 @@ async function send_single_session(
     channel_id: ubyte,
     type_id: ushort,
     data: span[ubyte],
-    send_flags: ubyte
+    send_flags: ubyte,
 ) -> Result[bool, net.Error]:
     var frame = encode_frame(channel_id, type_id, send_flags, data)
     defer: frame.release()
@@ -412,7 +398,7 @@ async function send_fragmented_conn(
     channel_id: ubyte,
     type_id: ushort,
     data: span[ubyte],
-    send_flags: ubyte
+    send_flags: ubyte,
 ) -> Result[bool, net.Error]:
     let group_id = mux.next_group_id
     mux.next_group_id += 1
@@ -453,7 +439,7 @@ async function send_fragmented_session(
     channel_id: ubyte,
     type_id: ushort,
     data: span[ubyte],
-    send_flags: ubyte
+    send_flags: ubyte,
 ) -> Result[bool, net.Error]:
     let group_id = mux.next_group_id
     mux.next_group_id += 1
@@ -501,7 +487,7 @@ function decode_wire_header(data: span[ubyte]) -> Result[WireHeader, net.Error]:
     return Result[WireHeader, net.Error].success(value = WireHeader(
         channel_id = channel_id,
         type_id = type_id,
-        msg_flags = wire_flags
+        msg_flags = wire_flags,
     ))
 
 
@@ -534,7 +520,7 @@ function demux_conn(mux: ref[MuxedConnection], ev: ref[sess.PeerEvent], frame: u
             channel_id = meta_channel,
             type_id = type_peer_joined,
             msg_flags = 0,
-            payload = bytes.Bytes.empty()
+            payload = bytes.Bytes.empty(),
         ))
         ev.release()
         return
@@ -545,7 +531,7 @@ function demux_conn(mux: ref[MuxedConnection], ev: ref[sess.PeerEvent], frame: u
             channel_id = meta_channel,
             type_id = type_peer_left,
             msg_flags = 0,
-            payload = bytes.Bytes.empty()
+            payload = bytes.Bytes.empty(),
         ))
         ev.release()
         return
@@ -579,7 +565,7 @@ function demux_conn(mux: ref[MuxedConnection], ev: ref[sess.PeerEvent], frame: u
                     channel_id = h.channel_id,
                     type_id = h.type_id,
                     msg_flags = h.msg_flags,
-                    payload = payload
+                    payload = payload,
                 ))
             ev.release()
 
@@ -591,7 +577,7 @@ function demux_session(mux: ref[MuxedSession], ev: ref[sess.PeerEvent], frame: u
             channel_id = meta_channel,
             type_id = type_peer_joined,
             msg_flags = 0,
-            payload = bytes.Bytes.empty()
+            payload = bytes.Bytes.empty(),
         ))
         ev.release()
         return
@@ -602,7 +588,7 @@ function demux_session(mux: ref[MuxedSession], ev: ref[sess.PeerEvent], frame: u
             channel_id = meta_channel,
             type_id = type_peer_left,
             msg_flags = 0,
-            payload = bytes.Bytes.empty()
+            payload = bytes.Bytes.empty(),
         ))
         ev.release()
         return
@@ -636,7 +622,7 @@ function demux_session(mux: ref[MuxedSession], ev: ref[sess.PeerEvent], frame: u
                     channel_id = h.channel_id,
                     type_id = h.type_id,
                     msg_flags = h.msg_flags,
-                    payload = payload
+                    payload = payload,
                 ))
             ev.release()
 
@@ -664,7 +650,7 @@ function handle_fragment_conn(mux: ref[MuxedConnection], h: WireHeader, data: sp
             total,
             data,
             frame,
-            0
+            0,
         )
 
 
@@ -673,7 +659,7 @@ function handle_fragment_session(
     h: WireHeader,
     data: span[ubyte],
     frame: uint,
-    peer_id: uint
+    peer_id: uint,
 ) -> void:
     if data.len < wire_header_size + fragment_header_size:
         return
@@ -697,7 +683,7 @@ function handle_fragment_session(
             total,
             data,
             frame,
-            peer_id
+            peer_id,
         )
 
 
@@ -711,7 +697,7 @@ function assemble_fragment(
     total: ushort,
     data: span[ubyte],
     frame: uint,
-    peer_id: uint
+    peer_id: uint,
 ) -> void:
     let payload_start = wire_header_size + fragment_header_size
     if data.len <= payload_start:
@@ -741,7 +727,7 @@ function assemble_fragment(
             received_count = 1,
             received_bits = (1 << (uint<-frag_index)),
             data = buf,
-            last_frame = frame
+            last_frame = frame,
         ))
         let dest_start = ptr_uint<-frag_index * config.fragment_size
         if dest_start + payload_len <= full_size:
@@ -775,7 +761,7 @@ function assemble_fragment(
             channel_id = h.channel_id,
             type_id = h.type_id,
             msg_flags = h.msg_flags,
-            payload = final_data
+            payload = final_data,
         ))
         unsafe: read(buf_ptr).data.release()
         buffers.remove(ptr_uint<-buf_index)
@@ -786,7 +772,7 @@ function copy_bytes(
     dest_offset: ptr_uint,
     src_data: span[ubyte],
     src_offset: ptr_uint,
-    count: ptr_uint
+    count: ptr_uint,
 ) -> void:
     unsafe:
         var i: ptr_uint = 0

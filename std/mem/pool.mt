@@ -42,7 +42,7 @@ public function create_aligned(slot_size_bytes: ptr_uint, slot_count: ptr_uint, 
             slot_size = slot_size_bytes,
             slot_alignment = slot_alignment(slot_size_bytes, normalized_alignment),
             slot_count = 0,
-            used_count = 0
+            used_count = 0,
         )
 
     if slot_size_bytes == 0:
@@ -78,13 +78,13 @@ public function create_aligned(slot_size_bytes: ptr_uint, slot_count: ptr_uint, 
             slot_size = slot_size_bytes,
             slot_alignment = slot_alignment(slot_size_bytes, normalized_alignment),
             slot_count = slot_count,
-            used_count = 0
+            used_count = 0,
         )
 
 
 public function slot_size_for[T]() -> ptr_uint:
-    let size = ptr_uint<-size_of(T)
-    let alignment = ptr_uint<-align_of(T)
+    let size = ptr_uint<-size_of (T)
+    let alignment = ptr_uint<-align_of (T)
     let mask = alignment - 1
     if size > heap.ptr_uint_max - mask:
         fatal(c"pool.slot_size_for overflow")
@@ -93,13 +93,12 @@ public function slot_size_for[T]() -> ptr_uint:
 
 
 public function create_for[T](slot_count: ptr_uint) -> Pool:
-    return create_aligned(slot_size_for[T](), slot_count, align_of(T))
+    return create_aligned(slot_size_for[T](), slot_count, align_of (T))
 
 
 extending Pool:
     public function remaining_slots() -> ptr_uint:
         return this.slot_count - this.used_count
-
 
     public editable function alloc_bytes() -> ptr[ubyte]?:
         if this.free_head == heap.ptr_uint_max:
@@ -118,10 +117,9 @@ extending Pool:
             this.used_count = this.used_count + 1
             return memory + (index * this.slot_size)
 
-
     public editable function alloc[T]() -> ptr[T]?:
-        let size = ptr_uint<-size_of(T)
-        let alignment = ptr_uint<-align_of(T)
+        let size = ptr_uint<-size_of (T)
+        let alignment = ptr_uint<-align_of (T)
         let mask = alignment - 1
         if size > heap.ptr_uint_max - mask:
             return null
@@ -136,7 +134,6 @@ extending Pool:
             return null
 
         return unsafe: ptr[T]<-memory
-
 
     public editable function release_bytes(slot: ptr[ubyte]?) -> bool:
         if slot == null:
@@ -168,13 +165,11 @@ extending Pool:
             this.used_count = this.used_count - 1
             return true
 
-
     public editable function release_slot[T](slot: ptr[T]?) -> bool:
         if slot == null:
             return false
 
         return unsafe: this.release_bytes(ptr[ubyte]<-slot)
-
 
     public editable function release() -> void:
         heap.release(this.memory)

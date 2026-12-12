@@ -11,6 +11,7 @@ const LAST_WINDOW_SIZE: int = SAMPLE_RATE / 100
 const LAST_WINDOW_START: int = SAMPLE_RATE - LAST_WINDOW_SIZE
 const TWO_PI: float = rl.PI * 2.0
 
+
 enum WaveType: int
     SINE = 0
     SQUARE = 1

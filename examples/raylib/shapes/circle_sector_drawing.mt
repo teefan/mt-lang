@@ -34,7 +34,7 @@ function main() -> int:
             start_angle,
             end_angle,
             int<-segments,
-            rl.fade(rl.MAROON, 0.6)
+            rl.fade(rl.MAROON, 0.6),
         )
 
         gui.slider_bar(
@@ -43,7 +43,7 @@ function main() -> int:
             text.cstr_as_str(rl.text_format("%.2f", start_angle)),
             start_angle,
             0.0,
-            720.0
+            720.0,
         )
         gui.slider_bar(
             rl.Rectangle(x = 600.0, y = 70.0, width = 120.0, height = 20.0),
@@ -51,7 +51,7 @@ function main() -> int:
             text.cstr_as_str(rl.text_format("%.2f", end_angle)),
             end_angle,
             0.0,
-            720.0
+            720.0,
         )
         gui.slider_bar(
             rl.Rectangle(x = 600.0, y = 140.0, width = 120.0, height = 20.0),
@@ -59,7 +59,7 @@ function main() -> int:
             text.cstr_as_str(rl.text_format("%.2f", outer_radius)),
             outer_radius,
             0.0,
-            200.0
+            200.0,
         )
         gui.slider_bar(
             rl.Rectangle(x = 600.0, y = 170.0, width = 120.0, height = 20.0),
@@ -67,7 +67,7 @@ function main() -> int:
             text.cstr_as_str(rl.text_format("%.2f", segments)),
             segments,
             0.0,
-            100.0
+            100.0,
         )
 
         min_segments = float<-math.ceil(double<-((end_angle - start_angle) / 90.0))

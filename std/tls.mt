@@ -11,7 +11,10 @@ import std.str as text
 import std.string as string
 import std.vec as vec
 
+
 type NativeHandle = libuv.uv_handle_t
+
+
 type NativePollHandle = libuv.uv_poll_t
 
 const tls_io_ready: int = 0
@@ -26,11 +29,13 @@ public struct Error:
 public struct Stream:
     state: ptr[StreamState]?
 
+
 struct StreamState:
     client: ptr[c.mt_tls_client]?
     tcp: net.TcpStream
     fd: int
     pending_operation: bool
+
 
 struct PollState:
     ready: bool
@@ -125,7 +130,7 @@ function poll_task(state: ptr[PollState]) -> Task[Result[int, Error]]:
             ready = poll_ready,
             set_waiter = poll_set_waiter,
             release = poll_release,
-            take_result = poll_take_result
+            take_result = poll_take_result,
         )
 
 
@@ -359,7 +364,7 @@ async function handshake_on(runtime: aio.Runtime, state_raw: ptr[StreamState]?) 
 async function write_on(
     runtime: aio.Runtime,
     state_raw: ptr[StreamState]?,
-    content: span[ubyte]
+    content: span[ubyte],
 ) -> Result[ptr_uint, Error]:
     if content.len == 0:
         return Result[ptr_uint, Error].success(value = 0)
@@ -379,7 +384,7 @@ async function write_on(
             unsafe: content.data + offset,
             content.len - offset,
             transferred,
-            raw_error
+            raw_error,
         )
         if status_code == tls_io_ready:
             if transferred == 0:
@@ -404,7 +409,7 @@ async function write_on(
 async function read_once_on(
     runtime: aio.Runtime,
     state_raw: ptr[StreamState]?,
-    max_bytes: ptr_uint
+    max_bytes: ptr_uint,
 ) -> Result[bytes.Bytes, Error]:
     if max_bytes == 0:
         return Result[bytes.Bytes, Error].failure(error = tls_error("tls read requires max_bytes > 0"))
@@ -510,7 +515,7 @@ public async function client_on(runtime: aio.Runtime, host: str, transport: net.
             owned_transport.release()
             return Result[Stream, Error].failure(error = take_net_error(payload.error))
         Result.success as payload:
-            var raw_client: ptr[c.mt_tls_client]? = null
+            var raw_client: ptr[c.mt_tls_client]?= null
             var host_storage = arena.create(host.len + 1)
             defer: host_storage.release()
 
@@ -560,7 +565,7 @@ extending Stream:
                 fatal(c"tls stream released with a pending operation")
 
             let client = state.client
-            if client != null[ptr[c.mt_tls_client]]:
+            if client != null [ptr[c.mt_tls_client]]:
                 c.mt_tls_client_release(client)
                 state.client = null
 
@@ -571,14 +576,11 @@ extending Stream:
         heap.release(state)
         this.state = null
 
-
     public function write_bytes(content: span[ubyte]) -> Task[Result[ptr_uint, Error]]:
         return write_on(aio.current_runtime(), this.state, content)
 
-
     public function read_once(max_bytes: ptr_uint) -> Task[Result[bytes.Bytes, Error]]:
         return read_once_on(aio.current_runtime(), this.state, max_bytes)
-
 
     public function shutdown() -> Task[Result[bool, Error]]:
         return shutdown_on(aio.current_runtime(), this.state)
@@ -596,7 +598,7 @@ public function exchange(host: str, port: int, request: span[ubyte]) -> Result[b
         request.data,
         request.len,
         raw_response,
-        raw_error
+        raw_error,
     )
     if status_code != 0:
         return Result[bytes.Bytes, Error].failure(error = take_error(raw_error, "tls exchange failed"))

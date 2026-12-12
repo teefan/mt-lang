@@ -90,6 +90,7 @@ public struct Body:
     ## -1 when a wall is on the left, +1 on the right, 0 when the move was free.
     wall_dir: int
 
+
 ## The tuning a game starts from.
 public function default_config() -> Config:
     return Config(
@@ -98,8 +99,9 @@ public function default_config() -> Config:
         jump_speed = 620.0,
         coyote_seconds = 0.10,
         buffer_seconds = 0.12,
-        step_up = DEFAULT_STEP_UP
+        step_up = DEFAULT_STEP_UP,
     )
+
 
 ## A body standing at `(x, y)` with no velocity.
 public function create(x: float, y: float, half_w: float, half_h: float) -> Body:
@@ -114,8 +116,9 @@ public function create(x: float, y: float, half_w: float, half_h: float) -> Body
         on_ramp = false,
         coyote = 0.0,
         buffer = 0.0,
-        wall_dir = 0
+        wall_dir = 0,
     )
+
 
 ## Ask for a jump, using `config`'s buffer window.
 ##
@@ -126,6 +129,7 @@ public function create(x: float, y: float, half_w: float, half_h: float) -> Body
 ## the field it was supposed to mirror.
 public function request_jump(body: ref[Body], config: Config) -> void:
     body.buffer = config.buffer_seconds
+
 
 ## The top surface of `solid` at horizontal position `x`.
 ##
@@ -144,9 +148,11 @@ public function surface_y_at(solid: Solid, x: float) -> float:
         return rect.top() + t * (rect.half_h * 2.0)
     return rect.top()
 
+
 ## True when `x` lies inside the solid's horizontal span.
 public function spans_x(solid: Solid, x: float) -> bool:
     return x >= solid.rect.left() and x <= solid.rect.right()
+
 
 ## The highest point of `solid`'s surface under a body of half-width `half_w`
 ## centred at `x`, or `none` when the body does not overlap the solid at all.
@@ -176,6 +182,7 @@ public function footprint_surface(solid: Solid, x: float, half_w: float) -> Opti
     let a = surface_y_at(solid, lo)
     let b = surface_y_at(solid, hi)
     return Option[float].some(value = if a < b: a else: b)
+
 
 ## Advance one fixed step.
 ##
@@ -243,7 +250,7 @@ function move_horizontal(
     half_h: float,
     dx: float,
     config: Config,
-    solids: span[Solid]
+    solids: span[Solid],
 ) -> HMove:
     if dx == 0.0:
         return HMove(x = x, blocked = false)
@@ -268,6 +275,7 @@ function move_horizontal(
         i += 1
     return HMove(x = x + allowed, blocked = blocked)
 
+
 ## Whether `solid` stops a horizontal move of `dx` from `(x, y)`.
 function blocks_horizontally(
     solid: Solid,
@@ -277,7 +285,7 @@ function blocks_horizontally(
     half_h: float,
     feet: float,
     dx: float,
-    config: Config
+    config: Config,
 ) -> bool:
     let rect = solid.rect
     if solid.surface == Surface.one_way:
@@ -294,6 +302,7 @@ function blocks_horizontally(
     if not spans_x(solid, lead_x):
         return false
     return feet > surface_y_at(solid, lead_x) + config.step_up
+
 
 ## The vertical resolve: land on the nearest surface at or below the feet, and
 ## stop the head against the underside of a `box` while rising.

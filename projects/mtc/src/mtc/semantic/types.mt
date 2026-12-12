@@ -163,7 +163,7 @@ public function event_type(name: str, capacity: ptr_uint, payload_type: ptr[Type
             name = name,
             capacity = capacity,
             payload_type = payload_type,
-            linkage_name = linkage_name
+            linkage_name = linkage_name,
         )
     return Type.ty_event(payload = payload)
 
@@ -219,7 +219,7 @@ public function function_type(
     return_type: ptr[Type],
     variadic: bool,
     is_proc: bool,
-    param_names: span[str]
+    param_names: span[str],
 ) -> Type:
     var payload = heap.must_alloc[FunctionType](1)
     unsafe:
@@ -252,7 +252,7 @@ public function variant_arm_payload_raw(
     module_name: str,
     c_name: str,
     display_name: str,
-    fields: span[PayloadField]
+    fields: span[PayloadField],
 ) -> Type:
     var payload = heap.must_alloc[VariantArmPayload](1)
     unsafe:
@@ -295,7 +295,7 @@ public function variant_arm_payload_with(
     c_name: str,
     arm_name: str,
     variant_text: str,
-    fields: span[PayloadField]
+    fields: span[PayloadField],
 ) -> Type:
     var buf = string.String.create()
     buf.append(variant_name)
@@ -1426,7 +1426,7 @@ function nominal_definitely_different(a: Type, b: Type) -> bool:
                             unsafe:
                                 if not type_equals(
                                     read(args_a.value.data + i),
-                                    read(args_b.value.data + i)
+                                    read(args_b.value.data + i),
                                 ):
                                     return true
                             i += 1

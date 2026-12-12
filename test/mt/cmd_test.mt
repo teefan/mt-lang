@@ -30,7 +30,6 @@ function test_cmd_invoke_revert() -> void:
     expect(ctr.value == 0, "revert decrements")
 
 
-
 @[test]
 function test_history_execute_undo() -> void:
     var ctr = Counter(value = 0)
@@ -44,7 +43,6 @@ function test_history_execute_undo() -> void:
     hist.undo()
     expect(ctr.value == 0, "undo restores")
     expect(hist.can_redo(), "can redo after undo")
-
 
 
 @[test]
@@ -62,7 +60,6 @@ function test_history_redo() -> void:
     expect(hist.can_undo(), "can undo after redo")
 
 
-
 @[test]
 function test_history_redo_clears_redo_stack() -> void:
     var ctr = Counter(value = 0)
@@ -75,7 +72,6 @@ function test_history_redo_clears_redo_stack() -> void:
     hist.execute(cmd.Cmd[Counter].create(ptr_of(ctr), inc, dec))
     # New execute should clear redo stack
     expect(not hist.can_redo(), "redo cleared by new execute")
-
 
 
 @[test]
@@ -91,7 +87,6 @@ function test_history_clear() -> void:
     expect(not hist.can_redo(), "redo cleared")
 
 
-
 @[test]
 function test_history_empty_undo() -> void:
     var hist = cmd.History[Counter].create()
@@ -99,7 +94,6 @@ function test_history_empty_undo() -> void:
 
     expect(not hist.can_undo(), "no undo available")
     expect(not hist.undo(), "undo returns false")
-
 
 
 @[test]
@@ -120,7 +114,6 @@ function test_recording() -> void:
     expect(ctr.value == 3, "all three replayed")
 
 
-
 @[test]
 function test_history_counts() -> void:
     var ctr = Counter(value = 0)
@@ -135,4 +128,3 @@ function test_history_counts() -> void:
     hist.undo()
     expect(hist.undo_count() == 1, "undo count 1 after undo")
     expect(hist.redo_count() == 1, "redo count 1 after undo")
-

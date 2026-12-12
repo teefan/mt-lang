@@ -35,7 +35,7 @@ function test_heap_contract_edges() -> void:
     expect(aligned != null, "aligned alloc non-null")
     heap.release_bytes(aligned)
 
-    let matrix = heap.alloc_bytes_aligned(size_of(Mat4), ptr_uint<-align_of(Mat4))
+    let matrix = heap.alloc_bytes_aligned(size_of (Mat4), ptr_uint<-align_of (Mat4))
     expect(matrix != null, "alloc_aligned non-null")
     heap.release_bytes(matrix)
 

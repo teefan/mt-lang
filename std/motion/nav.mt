@@ -38,6 +38,7 @@ public struct NavGrid:
     graph: graph.DenseGraph[int]
     built: bool
 
+
 ## A grid with every cell blocked.  A caller marks walkable cells and then calls
 ## `build`; changing the grid after `build` requires another `build`.
 public function create(width: int, height: int) -> NavGrid:
@@ -53,9 +54,11 @@ public function create(width: int, height: int) -> NavGrid:
     builder.release()
     return NavGrid(width = width, height = height, walkable = walkable, graph = compiled, built = false)
 
+
 ## A path value a game can hold before its first query.
 public function create_path() -> Path:
     return Path(found = false, cells = vec.Vec[Cell].create())
+
 
 extending NavGrid:
     public editable function release() -> void:
@@ -147,11 +150,12 @@ extending NavGrid:
             let index = unsafe: read(node)
             result.cells.push(Cell(
                 x = int<-(index % ptr_uint<-width),
-                y = int<-(index / ptr_uint<-width)
+                y = int<-(index / ptr_uint<-width),
             ))
             i += 1
         result.found = result.cells.len() > 0
         return result
+
 
 extending Path:
     public function len() -> int:

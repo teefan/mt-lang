@@ -10,8 +10,10 @@ import std.render.atlas as atlas_mod
 import std.render.camera as camera
 import std.render.sprite as sprite
 
+
 function fake_texture(width: int, height: int) -> rl.Texture:
     return rl.Texture(id = 1u, width = width, height = height, mipmaps = 1, format = 0)
+
 
 @[test]
 function test_atlas_add_and_lookup() -> void:
@@ -34,6 +36,7 @@ function test_atlas_add_and_lookup() -> void:
         return
     expect_eq(got.width, 64)
 
+
 @[test]
 function test_atlas_add_texture_is_idempotent() -> void:
     var a = atlas_mod.Atlas.create()
@@ -43,6 +46,7 @@ function test_atlas_add_texture_is_idempotent() -> void:
     let first = a.add_texture(tex)
     let second = a.add_texture(tex)
     expect_eq(first, second, "the same texture id reuses its slot")
+
 
 @[test]
 function test_atlas_readding_a_name_overwrites() -> void:
@@ -58,6 +62,7 @@ function test_atlas_readding_a_name_overwrites() -> void:
         expect(false, "missing")
         return
     expect(src.x == 8.0, "the second definition won")
+
 
 @[test]
 function test_atlas_split_grid_names_row_major() -> void:
@@ -86,6 +91,7 @@ function test_atlas_split_grid_names_row_major() -> void:
     expect(last.x == 48.0, "t7 x")
     expect(last.y == 16.0, "t7 y")
 
+
 @[test]
 function test_atlas_split_strip() -> void:
     var a = atlas_mod.Atlas.create()
@@ -99,6 +105,7 @@ function test_atlas_split_strip() -> void:
     expect(f5.x == 80.0, "last frame offset")
     expect(f5.width == 16.0)
 
+
 @[test]
 function test_atlas_count_prefixed() -> void:
     var a = atlas_mod.Atlas.create()
@@ -110,6 +117,7 @@ function test_atlas_count_prefixed() -> void:
     # A prefix that does not exist counts zero, so a caller can probe.
     expect_eq(a.count_prefixed("run_"), 0)
 
+
 @[test]
 function test_atlas_ignores_a_zero_size_sheet() -> void:
     var a = atlas_mod.Atlas.create()
@@ -118,6 +126,7 @@ function test_atlas_ignores_a_zero_size_sheet() -> void:
     let slot = a.add_texture(zero[rl.Texture])
     expect_eq(a.split_grid(slot, 4, 4, "x"), 0, "a zero-size sheet yields nothing")
     expect_eq(a.entry_count(), 0)
+
 
 # ── sprite animation ──
 @[test]
@@ -132,6 +141,7 @@ function test_animator_loops() -> void:
     expect_eq(anim.step(0.1), 0)
     expect(not anim.is_finished(), "loop never finishes")
 
+
 @[test]
 function test_animator_once_stops_on_the_last_frame() -> void:
     var anim = sprite.Animator.create(sprite.Clip.range("hit_", 3, 10.0, sprite.LoopMode.once))
@@ -142,6 +152,7 @@ function test_animator_once_stops_on_the_last_frame() -> void:
     # Further steps clamp.
     expect_eq(anim.step(1.0), 2)
     expect(anim.is_finished(), "still finished")
+
 
 @[test]
 function test_animator_ping_pong() -> void:
@@ -154,6 +165,7 @@ function test_animator_ping_pong() -> void:
     expect_eq(anim.step(0.1), 1, "reversed at the start")
     expect(not anim.is_finished(), "ping-pong never finishes")
 
+
 @[test]
 function test_animator_play_keeps_the_playhead_for_the_same_clip() -> void:
     var anim = sprite.Animator.create(sprite.Clip.range("walk_", 4, 10.0, sprite.LoopMode.loop))
@@ -165,6 +177,7 @@ function test_animator_play_keeps_the_playhead_for_the_same_clip() -> void:
     anim.play(sprite.Clip.range("walk_", 4, 10.0, sprite.LoopMode.loop))
     expect_eq(anim.frame, frame_before)
 
+
 @[test]
 function test_animator_play_restarts_for_a_different_clip() -> void:
     var anim = sprite.Animator.create(sprite.Clip.range("walk_", 4, 10.0, sprite.LoopMode.loop))
@@ -172,6 +185,7 @@ function test_animator_play_restarts_for_a_different_clip() -> void:
     let _ = anim.step(0.1)
     anim.play(sprite.Clip.range("idle_", 2, 5.0, sprite.LoopMode.loop))
     expect_eq(anim.frame, 0, "new clip starts at its first frame")
+
 
 @[test]
 function test_animator_frame_name_matches_the_atlas_convention() -> void:
@@ -181,16 +195,19 @@ function test_animator_frame_name_matches_the_atlas_convention() -> void:
     let clip = sprite.Clip.range("hero_walk_", 4, 10.0, sprite.LoopMode.loop)
     expect(clip.frame_name(3).equal("hero_walk_3"), "clamped frame name")
 
+
 @[test]
 function test_animator_still_clip_does_not_advance() -> void:
     var anim = sprite.Animator.create(sprite.Clip.still("idle"))
     expect_eq(anim.step(10.0), 0, "a still clip holds frame 0")
     expect_eq(anim.clip.count, 1)
 
+
 @[test]
 function test_animator_progress() -> void:
     let anim = sprite.Animator.create(sprite.Clip.range("x_", 3, 10.0, sprite.LoopMode.once))
     expect(anim.progress() == 0.0, "starts at 0")
+
 
 # ── camera ──
 @[test]
@@ -200,6 +217,7 @@ function test_camera_centres_without_a_deadzone() -> void:
     let target = cam.target_position()
     expect(target.x == 100.0, "centred on x")
     expect(target.y == 50.0, "centred on y")
+
 
 @[test]
 function test_camera_deadzone_does_not_move_for_small_motion() -> void:
@@ -212,6 +230,7 @@ function test_camera_deadzone_does_not_move_for_small_motion() -> void:
     # 150 px is outside it, so the camera catches up to the edge.
     cam.follow(150.0, 0.0, 0.016)
     expect(cam.target_position().x == 50.0, "outside: follows to the boundary")
+
 
 @[test]
 function test_camera_bounds_clamp_the_view() -> void:
@@ -228,6 +247,7 @@ function test_camera_bounds_clamp_the_view() -> void:
     expect(t2.x == 1600.0, "clamped to width - half viewport")
     expect(t2.y == 900.0)
 
+
 @[test]
 function test_camera_centres_a_level_smaller_than_the_viewport() -> void:
     var cam = camera.Camera2DEx.create(800.0, 600.0)
@@ -238,6 +258,7 @@ function test_camera_centres_a_level_smaller_than_the_viewport() -> void:
     # rather than snapping to a negative coordinate.
     expect(t.x == 200.0, "centred horizontally")
     expect(t.y == 150.0, "centred vertically")
+
 
 @[test]
 function test_camera_shake_decays_to_zero() -> void:
@@ -254,6 +275,7 @@ function test_camera_shake_decays_to_zero() -> void:
     expect(cam.shake_amount == 0.0, "shake decayed to zero")
     expect(cam.shake_offset.x == 0.0, "offset reset")
 
+
 @[test]
 function test_camera_shake_is_deterministic() -> void:
     # A headless gate must reproduce exactly, so the shake cannot use the RNG.
@@ -268,6 +290,7 @@ function test_camera_shake_is_deterministic() -> void:
     expect(a.shake_offset.x == b.shake_offset.x, "same x")
     expect(a.shake_offset.y == b.shake_offset.y, "same y")
 
+
 @[test]
 function test_camera_visible_rect() -> void:
     var cam = camera.Camera2DEx.create(800.0, 600.0)
@@ -277,6 +300,7 @@ function test_camera_visible_rect() -> void:
     expect(view.y == 700.0, "top edge")
     expect(view.width == 800.0)
     expect(view.height == 600.0)
+
 
 @[test]
 function test_camera_smoothing_converges() -> void:

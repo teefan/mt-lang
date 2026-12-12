@@ -24,6 +24,7 @@ public struct DebugState:
     lines: array[str, 12]
     line_count: ptr_uint
 
+
 ## Whether the overlay is available at all (a release build may pass false).
 ## F3 toggles this.
 ## Frozen when true: the loop runs no fixed ticks.
@@ -31,7 +32,16 @@ public struct DebugState:
 ## Multiplier the loop applies to its delta.  1.0 is normal, 0.25 is slow.
 ## Caller-supplied lines.  `line_count` says how many are live.
 public function debug_init() -> DebugState:
-    return DebugState(enabled = true, visible = false, paused = false, step_requested = false, time_scale = 1.0, lines = zero[array[str, 12]], line_count = 0)
+    return DebugState(
+        enabled = true,
+        visible = false,
+        paused = false,
+        step_requested = false,
+        time_scale = 1.0,
+        lines = zero[array[str, 12]],
+        line_count = 0,
+    )
+
 
 ## Replace the caller lines.  The views must outlive the draw, so a game passes
 ## stable strings (a state name, or a `str` it holds for the frame) rather than
@@ -42,6 +52,7 @@ public function debug_set_lines(state: ref[DebugState], lines: span[str]) -> voi
         unsafe: state.lines[count] = read(lines.data + count)
         count += 1
     state.line_count = count
+
 
 ## Read the toggles.  Call once per frame before stepping.
 ##
@@ -62,6 +73,7 @@ public function debug_update(state: ref[DebugState]) -> void:
         else:
             state.time_scale = if state.time_scale >= 0.5: 0.25 else: 1.0
 
+
 ## How many fixed ticks the loop should run this frame.
 ##
 ## `wanted` is what the clock computed.  While paused it is zero, except on the
@@ -75,11 +87,13 @@ public function ticks_this_frame(state: ref[DebugState], wanted: int) -> int:
         return 0
     return wanted
 
+
 ## The delta multiplier the loop applies (0 when paused, 1 when normal).
 public function time_scale(state: ref[DebugState]) -> float:
     if state.paused:
         return 0.0
     return state.time_scale
+
 
 ## Draw the overlay.  Call last, outside any camera transform.
 public function debug_draw(state: ref[DebugState], font_size: int) -> void:
@@ -110,6 +124,7 @@ public function debug_draw(state: ref[DebugState], font_size: int) -> void:
             draw_row(line, panel_x, y, font_size, rl.Color(r = 180, g = 210, b = 235, a = 255))
         y += row
         i += 1
+
 
 ## One panel row: clipped to the panel width, so a long value cannot overdraw.
 function draw_row(text: str, panel_x: int, y: int, font_size: int, tint: rl.Color) -> void:

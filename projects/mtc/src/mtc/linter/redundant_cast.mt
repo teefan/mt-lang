@@ -324,7 +324,7 @@ public function ctx_create(source: str, analysis: ptr[analyzer.Analysis]?) -> Co
         diags = vec.Vec[Diag].create(),
         lines = strings.split_lines(source),
         analysis = analysis,
-        generic_body = false
+        generic_body = false,
     )
 
 
@@ -397,7 +397,7 @@ function check_cast(
     target_type: ptr[ast.TypeRef],
     inner: ptr[ast.Expr],
     line: ptr_uint,
-    column: ptr_uint
+    column: ptr_uint,
 ) -> void:
     let target_name = type_last_name(target_type)
     if target_name.len == 0:
@@ -515,7 +515,7 @@ function flag_literal(ctx: ref[Context], ep: ptr[ast.Expr]?) -> void:
                             c.line,
                             c.column,
                             "integer literal coercion makes this cast redundant",
-                            target_name
+                            target_name,
                         )
                     _:
                         pass
@@ -553,7 +553,7 @@ function check_binary_operand(ctx: ref[Context], op: str, operand: ptr[ast.Expr]
         cast_line(operand),
         cast_column(operand),
         "implicit float widening makes this cast redundant",
-        type_ref_name
+        type_ref_name,
     )
 
 
@@ -628,7 +628,7 @@ function check_literal_operand(ctx: ref[Context], op: str, operand: ptr[ast.Expr
                     cast_line(operand),
                     cast_column(operand),
                     "integer literal coercion makes this cast redundant",
-                    target_name
+                    target_name,
                 )
             _:
                 pass

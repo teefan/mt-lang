@@ -3,8 +3,10 @@
 
 import std.priority_queue as priority_queue
 
+
 struct Key:
     value: int
+
 
 extending Key:
     static function order(left: const_ptr[Key], right: const_ptr[Key]) -> int:

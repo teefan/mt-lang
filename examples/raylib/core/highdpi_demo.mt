@@ -10,7 +10,7 @@ function draw_text_center(text: str, x: int, y: int, font_size: int, color: rl.C
     let size = rl.measure_text_ex(rl.get_font_default(), text, float<-font_size, 3.0)
     let position = rl.Vector2(
         x = (x) - size.x / 2.0,
-        y = (y) - size.y / 2.0
+        y = (y) - size.y / 2.0,
     )
     rl.draw_text_ex(rl.get_font_default(), text, position, float<-font_size, 3.0, color)
 
@@ -52,14 +52,14 @@ function main() -> int:
             window_center,
             70,
             20,
-            rl.LIGHTGRAY
+            rl.LIGHTGRAY,
         )
         draw_text_center(
             f"Window is #{rl.get_screen_width()} \"logical points\" wide",
             window_center,
             logical_grid_desc_y,
             20,
-            rl.ORANGE
+            rl.ORANGE,
         )
 
         var odd = true
@@ -71,7 +71,7 @@ function main() -> int:
                     logical_grid_top,
                     CELL_SIZE,
                     logical_grid_bottom - logical_grid_top,
-                    rl.ORANGE
+                    rl.ORANGE,
                 )
 
             draw_text_center(f"#{logical_x}", logical_x, logical_grid_label_y, 10, rl.LIGHTGRAY)
@@ -92,7 +92,7 @@ function main() -> int:
                     pixel_grid_top,
                     int<-cell_size_px,
                     pixel_grid_bottom - pixel_grid_top,
-                    rl.Color(r = 0, g = 121, b = 241, a = 100)
+                    rl.Color(r = 0, g = 121, b = 241, a = 100),
                 )
 
             rl.draw_line(x, pixel_grid_top, int<-((render_x) / dpi_scale.x), pixel_grid_label_y - 10, rl.GRAY)
@@ -108,14 +108,14 @@ function main() -> int:
             window_center,
             pixel_grid_desc_y,
             20,
-            rl.BLUE
+            rl.BLUE,
         )
 
         let text = "Can you see this?"
         let size = rl.measure_text_ex(rl.get_font_default(), text, 20.0, 3.0)
         let position = rl.Vector2(
             x = (rl.get_screen_width()) - size.x - 5.0,
-            y = (rl.get_screen_height()) - size.y - 5.0
+            y = (rl.get_screen_height()) - size.y - 5.0,
         )
         rl.draw_text_ex(rl.get_font_default(), text, position, 20.0, 3.0, rl.LIGHTGRAY)
 

@@ -4,19 +4,24 @@ link "tracyclient"
 link "stdc++"
 include "TracyC.h"
 
+
 opaque TracyCZoneCtx = c"TracyCZoneCtx"
 
+
 opaque TracyCSourceLocation
+
 
 struct TracyCGpuTime:
     gpu_time: long
     query_id: ushort
     context: ubyte
 
+
 struct TracyCGpuZoneName:
     query_id: ushort
     context: ubyte
     name: cstr
+
 
 external function tracy_emit_zone_begin(srcloc: const_ptr[TracyCSourceLocation]?, active: int) -> TracyCZoneCtx = c"___tracy_emit_zone_begin"
 external function tracy_emit_zone_begin_callstack(srcloc: const_ptr[TracyCSourceLocation]?, depth: int, active: int) -> TracyCZoneCtx = c"___tracy_emit_zone_begin_callstack"

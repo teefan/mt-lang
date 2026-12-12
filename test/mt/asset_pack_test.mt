@@ -6,6 +6,7 @@ import std.path as path_ops
 import std.string as string
 import std.vec as vec
 
+
 function cleanup_dir(dir: ref[string.String]) -> void:
     match fs.remove_tree(dir.as_str()):
         Result.failure as failure:

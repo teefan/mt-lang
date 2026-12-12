@@ -73,7 +73,7 @@ function parser_error_at(
     line: ptr_uint,
     col: ptr_uint,
     lexeme: str,
-    kind: str
+    kind: str,
 ) -> void:
     pstate.parser_error_at(s, msg, line, col, lexeme, kind)
 
@@ -211,7 +211,7 @@ public function panic_error_expr(s: ref[pstate.ParserState]) -> ptr[ast.Expr]:
         read(node) = ast.Expr.expr_error(
             line = s.panic_line,
             column = s.panic_column,
-            message = str.cstr_as_str(s.panic_message)
+            message = str.cstr_as_str(s.panic_message),
         )
     return node
 
@@ -359,7 +359,7 @@ const BUILTIN_TYPE_NAMES: array[str, 46] = array[str, 46](
     "mat3", "mat4", "quat", "ptr", "const_ptr", "own", "ref", "span", "array",
     "str_buffer", "atomic", "Task", "Option", "Result", "SoA",
     "struct_handle", "field_handle", "callable_handle", "attribute_handle",
-    "member_handle", "type", "EventError", "Subscription"
+    "member_handle", "type", "EventError", "Subscription",
 )
 
 
@@ -489,7 +489,7 @@ function seed_known_names(s: ref[pstate.ParserState]) -> void:
                             ):
                                 s.known_generic_callable_names.set(
                                     token_mod.token_lexeme(read(name_opt), s.source),
-                                    true
+                                    true,
                                 )
                                 index += 3
                                 continue
@@ -507,7 +507,7 @@ function seed_known_names(s: ref[pstate.ParserState]) -> void:
                             ):
                                 s.known_generic_callable_names.set(
                                     token_mod.token_lexeme(read(name_opt), s.source),
-                                    true
+                                    true,
                                 )
                                 index += 3
                                 continue
@@ -610,7 +610,7 @@ public function parse_format_string_expr(
     s: ref[pstate.ParserState],
     lexeme: str,
     line: ptr_uint,
-    column: ptr_uint
+    column: ptr_uint,
 ) -> own[ast.Expr]:
     var content: str = ""
     var decode_escapes = true
@@ -805,7 +805,7 @@ function parse_embedded_expr(
     s: ref[pstate.ParserState],
     source: str,
     line: ptr_uint,
-    column: ptr_uint
+    column: ptr_uint,
 ) -> ptr[ast.Expr]:
     var padded = string.String.create()
     var n: ptr_uint = 0
@@ -1072,7 +1072,7 @@ function parse_raw_module_body(s: ref[pstate.ParserState], module_line: ptr_uint
         skip_newlines(s)
     while check(s, tk.TokenKind.tk_link) or check(s, tk.TokenKind.tk_include) or check(
         s,
-        tk.TokenKind.tk_compiler_flag
+        tk.TokenKind.tk_compiler_flag,
     ):
         let directive = parse_raw_module_directive(s)
         unsafe:
@@ -1164,7 +1164,7 @@ function parse_import(s: ref[pstate.ParserState]) -> ptr[ast.Decl]:
         alias_name = alias_name,
         line = ln,
         column = local_cn,
-        length = local_len
+        length = local_len,
     )
     return node
 
@@ -1333,7 +1333,7 @@ public function parse_decl(s: ref[pstate.ParserState]) -> ptr[ast.Decl]:
 function parse_union_decl(
     s: ref[pstate.ParserState],
     attrs: span[ast.AttributeApplication],
-    visibility: bool
+    visibility: bool,
 ) -> ptr[ast.Decl]:
     let tok = peek(s)
     var ln: ptr_uint = 0
@@ -1355,7 +1355,7 @@ function parse_union_decl(
         fields.push(decl_forms.parse_struct_member(
             s,
             span[ast.AttributeApplication](),
-            not field_private
+            not field_private,
         ))
         skip_newlines(s)
     consume(s, tk.TokenKind.dedent, c"expected end of union body")

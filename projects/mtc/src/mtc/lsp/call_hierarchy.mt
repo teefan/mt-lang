@@ -115,7 +115,7 @@ public function handle_prepare_call_hierarchy(
                 name.len,
                 "",
                 source,
-                ws.position_encoding_utf16
+                ws.position_encoding_utf16,
             )
             result.append("]")
             proto.write_response_raw(id, result.as_str())
@@ -184,7 +184,7 @@ public function handle_incoming_calls(
                             occ.line,
                             occ.column,
                             source,
-                            ws.position_encoding_utf16
+                            ws.position_encoding_utf16,
                         )
                         target_uri.release()
                         # Only report once per caller per file.
@@ -267,12 +267,13 @@ public function handle_outgoing_calls(
             callee.column,
             callee.length,
             source,
-            ws.position_encoding_utf16
+            ws.position_encoding_utf16,
         )
         ci += 1
 
     result.append("]")
     proto.write_response_raw(id, result.as_str())
+
 
 struct CalleeRef:
     name: str

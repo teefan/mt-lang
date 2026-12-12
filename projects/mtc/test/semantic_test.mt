@@ -2749,14 +2749,14 @@ function build_flow(
     cfg: ref[cfgb.Cfg],
     graph: ref[cfgg.CfgGraph],
     flow: ref[cfgg.NullabilityFlow],
-    body_out: ref[ptr[ast.Stmt]?]
+    body_out: ref[ptr[ast.Stmt]?],
 ) -> bool:
     var pdiags = vec.Vec[pstate.ParseDiagnostic].create()
     defer: pdiags.release()
     let file = parser.parse_source(source, ref_of(pdiags))
     if pdiags.len() > 0:
         return false
-    var body: ptr[ast.Stmt]? = null
+    var body: ptr[ast.Stmt]?= null
     var params = span[ast.Param]()
     unsafe:
         var i: ptr_uint = 0
@@ -2796,7 +2796,7 @@ function nonnull_at(
     graph: ref[cfgg.CfgGraph],
     flow: ref[cfgg.NullabilityFlow],
     stmt: ptr[ast.Stmt]?,
-    key: ptr_uint
+    key: ptr_uint,
 ) -> bool:
     return cfgg.nonnull_before(flow, node_of(graph, stmt), key)
 
@@ -2874,7 +2874,7 @@ function test_cfg_terminating_guard_narrows_after_it() -> void:
     defer: cfgg.graph_release(ref_of(graph))
     var flow = cfgg.flow_create(0, 0)
     defer: cfgg.flow_release(ref_of(flow))
-    var body: ptr[ast.Stmt]? = null
+    var body: ptr[ast.Stmt]?= null
     if not build_flow(source, ref_of(cfg), ref_of(graph), ref_of(flow), ref_of(body)):
         expect(false, "the guard source did not build")
         return
@@ -2902,7 +2902,7 @@ function test_cfg_false_edge_refines_when_the_then_branch_returns() -> void:
     defer: cfgg.graph_release(ref_of(graph))
     var flow = cfgg.flow_create(0, 0)
     defer: cfgg.flow_release(ref_of(flow))
-    var body: ptr[ast.Stmt]? = null
+    var body: ptr[ast.Stmt]?= null
     if not build_flow(source, ref_of(cfg), ref_of(graph), ref_of(flow), ref_of(body)):
         expect(false, "the guard source did not build")
         return
@@ -2912,7 +2912,7 @@ function test_cfg_false_edge_refines_when_the_then_branch_returns() -> void:
     expect(nonnull_at(ref_of(graph), ref_of(flow), then_return, key), "handle is non-null in the != null branch")
     expect(
         not nonnull_at(ref_of(graph), ref_of(flow), after_return, key),
-        "handle is not non-null after the merging if"
+        "handle is not non-null after the merging if",
     )
 
 
@@ -2930,7 +2930,7 @@ function test_cfg_write_removes_the_refinement() -> void:
     defer: cfgg.graph_release(ref_of(graph))
     var flow = cfgg.flow_create(0, 0)
     defer: cfgg.flow_release(ref_of(flow))
-    var body: ptr[ast.Stmt]? = null
+    var body: ptr[ast.Stmt]?= null
     if not build_flow(source, ref_of(cfg), ref_of(graph), ref_of(flow), ref_of(body)):
         expect(false, "the write source did not build")
         return
@@ -2954,7 +2954,7 @@ function test_cfg_fallthrough_branch_does_not_narrow_after_merge() -> void:
     defer: cfgg.graph_release(ref_of(graph))
     var flow = cfgg.flow_create(0, 0)
     defer: cfgg.flow_release(ref_of(flow))
-    var body: ptr[ast.Stmt]? = null
+    var body: ptr[ast.Stmt]?= null
     if not build_flow(source, ref_of(cfg), ref_of(graph), ref_of(flow), ref_of(body)):
         expect(false, "the fallthrough source did not build")
         return
@@ -2962,7 +2962,7 @@ function test_cfg_fallthrough_branch_does_not_narrow_after_merge() -> void:
     let after_if = block_statement(body, 1)
     expect(
         not nonnull_at(ref_of(graph), ref_of(flow), after_if, key),
-        "handle is not non-null after a fallthrough branch"
+        "handle is not non-null after a fallthrough branch",
     )
 
 
@@ -2978,7 +2978,7 @@ function test_cfg_while_body_keeps_the_condition_refinement() -> void:
     defer: cfgg.graph_release(ref_of(graph))
     var flow = cfgg.flow_create(0, 0)
     defer: cfgg.flow_release(ref_of(flow))
-    var body: ptr[ast.Stmt]? = null
+    var body: ptr[ast.Stmt]?= null
     if not build_flow(source, ref_of(cfg), ref_of(graph), ref_of(flow), ref_of(body)):
         expect(false, "the loop source did not build")
         return
@@ -3006,7 +3006,7 @@ function test_cfg_for_header_records_bindings_and_reads() -> void:
     defer: cfgg.graph_release(ref_of(graph))
     var flow = cfgg.flow_create(0, 0)
     defer: cfgg.flow_release(ref_of(flow))
-    var body: ptr[ast.Stmt]? = null
+    var body: ptr[ast.Stmt]?= null
     if not build_flow(source, ref_of(cfg), ref_of(graph), ref_of(flow), ref_of(body)):
         expect(false, "the for source did not build")
         return
@@ -3023,7 +3023,7 @@ function test_cfg_for_header_records_bindings_and_reads() -> void:
         return
     expect(
         has_read_key(assignment, total_key) and has_read_key(assignment, item_key),
-        "the body assignment reads total and item"
+        "the body assignment reads total and item",
     )
 
 
@@ -3042,7 +3042,7 @@ function test_cfg_match_arm_binding_is_a_write_then_a_read() -> void:
     defer: cfgg.graph_release(ref_of(graph))
     var flow = cfgg.flow_create(0, 0)
     defer: cfgg.flow_release(ref_of(flow))
-    var body: ptr[ast.Stmt]? = null
+    var body: ptr[ast.Stmt]?= null
     if not build_flow(source, ref_of(cfg), ref_of(graph), ref_of(flow), ref_of(body)):
         expect(false, "the match source did not build")
         return
@@ -3072,7 +3072,7 @@ function test_cfg_unsafe_and_defer_nesting() -> void:
     defer: cfgg.graph_release(ref_of(graph))
     var flow = cfgg.flow_create(0, 0)
     defer: cfgg.flow_release(ref_of(flow))
-    var body: ptr[ast.Stmt]? = null
+    var body: ptr[ast.Stmt]?= null
     if not build_flow(source, ref_of(cfg), ref_of(graph), ref_of(flow), ref_of(body)):
         expect(false, "the nesting source did not build")
         return
@@ -3083,7 +3083,7 @@ function test_cfg_unsafe_and_defer_nesting() -> void:
     expect(nonnull_at(ref_of(graph), ref_of(flow), use_return, key), "the nesting keeps the narrowing")
     expect(
         node_of(ref_of(graph), first_statement(inner_body(block_statement(body, 1)))) > 0,
-        "the defer body has a node"
+        "the defer body has a node",
     )
 
 
@@ -3105,7 +3105,7 @@ function test_cfg_break_and_continue_targets() -> void:
     defer: cfgg.graph_release(ref_of(graph))
     var flow = cfgg.flow_create(0, 0)
     defer: cfgg.flow_release(ref_of(flow))
-    var body: ptr[ast.Stmt]? = null
+    var body: ptr[ast.Stmt]?= null
     if not build_flow(source, ref_of(cfg), ref_of(graph), ref_of(flow), ref_of(body)):
         expect(false, "the loop control source did not build")
         return
@@ -3116,11 +3116,11 @@ function test_cfg_break_and_continue_targets() -> void:
     let after_loop = block_statement(body, 2)
     expect(
         node_of_kind_succ(ref_of(graph), "break", node_of(ref_of(graph), after_loop)) != null,
-        "break targets the statement after the loop"
+        "break targets the statement after the loop",
     )
     expect(
         cfgg.graph_reaches(ref_of(graph), cond_id, node_of(ref_of(graph), after_loop)),
-        "the loop's false edge reaches the following statement"
+        "the loop's false edge reaches the following statement",
     )
 
 
@@ -3783,7 +3783,7 @@ function test_match_on_arm_payload_is_flagged() -> void:
     let diag = unsafe: read(dp)
     expect(
         diag.message == "match requires an enum, variant, or integer scrutinee, got Outer.some payload",
-        "match scrutinee message"
+        "match scrutinee message",
     )
     expect_eq(int<-diag.line, 12)
     expect_eq(int<-diag.column, 13)
@@ -3825,7 +3825,7 @@ function test_strict_assignability_warns_on_fallback() -> void:
     expect(diag.code == "strict-types", "strict-types code")
     expect(
         diag.message == "strict assignability: implicit Box[int] -> Box[str]",
-        "strict-types message"
+        "strict-types message",
     )
     expect_eq(int<-diag.line, 9)
     expect_eq(int<-diag.column, 17)

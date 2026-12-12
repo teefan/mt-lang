@@ -264,7 +264,7 @@ public function check_redundant_else(
     else_line: ptr_uint,
     else_column: ptr_uint,
     path: str,
-    warnings: ref[vec.Vec[linter_mod.Warning]]
+    warnings: ref[vec.Vec[linter_mod.Warning]],
 ) -> void:
     if not block_is_nonempty(else_body):
         return
@@ -285,5 +285,5 @@ public function check_redundant_else(
         4,
         "redundant-else",
         "else block is redundant because all preceding branches return",
-        "warning"
+        "warning",
     )

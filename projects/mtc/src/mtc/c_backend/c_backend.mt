@@ -101,12 +101,10 @@ public struct Emitter:
     split_unit_sources: vec.Vec[string.String]
     split_unit_index: ptr_uint
 
-
 ## One module unit in a split render.
 public struct SplitUnit:
     module_name: string.String
     source: string.String
-
 
 ## The three render products: a shared header, a data unit for globals and
 ## static assertions, and one C unit per owning module.
@@ -120,7 +118,7 @@ public function create_split_output() -> SplitOutput:
     return SplitOutput(
         header = string.String.create(),
         data = string.String.create(),
-        units = vec.Vec[SplitUnit].create()
+        units = vec.Vec[SplitUnit].create(),
     )
 
 
@@ -144,13 +142,15 @@ struct GenericVariantArmInfo:
     name: str
     fields: span[ir.Field]
 
+
 struct GenericVariantInfo:
     arms: span[GenericVariantArmInfo]
 
 ## std.c.* struct backing C names (`timespec` -> `struct timespec`), populated by
 ## `generate_c` from the program's type aliases so function signatures and field
 ## declarations use the declared C spelling (mirrors Ruby's std_c_backing).
-var std_c_backing_names: ptr[map_mod.Map[str, str]]? = null
+var std_c_backing_names: ptr[map_mod.Map[str, str]]?= null
+
 
 public function set_std_c_backing_names(value: ptr[map_mod.Map[str, str]]?) -> void:
     std_c_backing_names = value
@@ -158,7 +158,8 @@ public function set_std_c_backing_names(value: ptr[map_mod.Map[str, str]]?) -> v
 ## Declared opaques' C backing names (`std_sdl3_Window` -> `SDL_Window`),
 ## populated by `generate_c` from the program's opaque decls so `c_type` renders
 ## opaque values as their backing type (mirrors Ruby's `opaque_c_type_name`).
-var opaque_backing_names: ptr[map_mod.Map[str, str]]? = null
+var opaque_backing_names: ptr[map_mod.Map[str, str]]?= null
+
 
 public function set_opaque_backing_names(value: ptr[map_mod.Map[str, str]]?) -> void:
     opaque_backing_names = value
@@ -174,7 +175,7 @@ public function generate_c(
     input_program: ir.Program,
     emit_line_directives: bool,
     debug_guards: bool,
-    export_public: bool
+    export_public: bool,
 ) -> string.String:
     return driver.generate_c_impl(input_program, emit_line_directives, debug_guards, export_public, null)
 
@@ -184,14 +185,14 @@ public function generate_c_split(
     emit_line_directives: bool,
     debug_guards: bool,
     export_public: bool,
-    output: ref[SplitOutput]
+    output: ref[SplitOutput],
 ) -> void:
     var ignored = driver.generate_c_impl(
         input_program,
         emit_line_directives,
         debug_guards,
         export_public,
-        ptr_of(output)
+        ptr_of(output),
     )
     ignored.release()
 
@@ -502,12 +503,12 @@ function emit_str_concat_helper(e: ref[Emitter]) -> void:
     emit_line(e, "static mt_str mt_str_concat(mt_str a, mt_str b) {")
     emit_line(
         e,
-        "  if (b.len > MT_STR_CONCAT_BUF_SIZE || a.len > MT_STR_CONCAT_BUF_SIZE - b.len) mt_fatal(\"str concatenation exceeded the 256 KiB per-thread scratch budget; use std.string.String for repeated building\");"
+        "  if (b.len > MT_STR_CONCAT_BUF_SIZE || a.len > MT_STR_CONCAT_BUF_SIZE - b.len) mt_fatal(\"str concatenation exceeded the 256 KiB per-thread scratch budget; use std.string.String for repeated building\");",
     )
     emit_line(e, "  uintptr_t total = a.len + b.len;")
     emit_line(
         e,
-        "  if (mt_str_concat_offset > MT_STR_CONCAT_BUF_SIZE - total) mt_fatal(\"str concatenation exceeded the 256 KiB per-thread scratch budget; use std.string.String for repeated building\");"
+        "  if (mt_str_concat_offset > MT_STR_CONCAT_BUF_SIZE - total) mt_fatal(\"str concatenation exceeded the 256 KiB per-thread scratch budget; use std.string.String for repeated building\");",
     )
     emit_line(e, "  char* buf = mt_str_concat_buf + mt_str_concat_offset;")
     emit_line(e, "  if (a.len > 0) memcpy(buf, a.data, a.len);")
@@ -734,7 +735,7 @@ public function collect_generic_variants(program: ir.Program) -> vec.Vec[ir.Vari
 function collect_gv_from_func(
     func: ir.Function,
     seen: ref[map_mod.Map[str, bool]],
-    result: ref[vec.Vec[ir.VariantDecl]]
+    result: ref[vec.Vec[ir.VariantDecl]],
 ) -> void:
     collect_gv_from_type(func.return_type, seen, result)
     var pi: ptr_uint = 0
@@ -748,7 +749,7 @@ function collect_gv_from_func(
 function collect_gv_from_stmts(
     body: span[ir.Stmt],
     seen: ref[map_mod.Map[str, bool]],
-    result: ref[vec.Vec[ir.VariantDecl]]
+    result: ref[vec.Vec[ir.VariantDecl]],
 ) -> void:
     var i: ptr_uint = 0
     while i < body.len:
@@ -796,7 +797,7 @@ function collect_gv_from_stmts(
 function collect_gv_from_expr(
     ep: ptr[ir.Expr],
     seen: ref[map_mod.Map[str, bool]],
-    result: ref[vec.Vec[ir.VariantDecl]]
+    result: ref[vec.Vec[ir.VariantDecl]],
 ) -> void:
     collect_gv_from_type(expr_result_type(ep), seen, result)
     unsafe:
@@ -853,7 +854,7 @@ function collect_gv_from_expr(
 function collect_gv_from_type(
     ty: types.Type,
     seen: ref[map_mod.Map[str, bool]],
-    result: ref[vec.Vec[ir.VariantDecl]]
+    result: ref[vec.Vec[ir.VariantDecl]],
 ) -> void:
     match ty:
         types.Type.ty_generic as g:
@@ -891,7 +892,7 @@ function collect_gv_from_type(
                 arms.push(ir.VariantArm(
                     name = arm.name,
                     linkage_name = strings.join_three(c_name, "_", arm.name),
-                    fields = fields.as_span()
+                    fields = fields.as_span(),
                 ))
                 ai += 1
             result.push(ir.VariantDecl(
@@ -1034,14 +1035,14 @@ function stmt_calls(sp: ptr[ir.Stmt], name: str) -> bool:
             ir.Stmt.stmt_if as iff:
                 return expr_calls(iff.condition, name) or body_calls(iff.then_body, name) or body_calls(
                     else_stmts_or_empty(iff.else_body),
-                    name
+                    name,
                 )
             ir.Stmt.stmt_while as w:
                 return expr_calls(w.condition, name) or body_calls(w.body, name)
             ir.Stmt.stmt_for as f:
                 return stmt_calls(f.init, name) or expr_calls(
                     f.condition,
-                    name
+                    name,
                 ) or stmt_calls(f.post, name) or body_calls(f.body, name)
             ir.Stmt.stmt_switch as sw:
                 if expr_calls(sw.expression, name):
@@ -1083,7 +1084,7 @@ function expr_calls(ep: ptr[ir.Expr], name: str) -> bool:
             ir.Expr.expr_conditional as cond:
                 return expr_calls(cond.condition, name) or expr_calls(
                     cond.then_expression,
-                    name
+                    name,
                 ) or expr_calls(cond.else_expression, name)
             ir.Expr.expr_member as member:
                 return expr_calls(member.receiver, name)
@@ -1145,7 +1146,7 @@ function str_literal_order(a: ptr[str], b: ptr[str]) -> int:
 function collect_from_stmts(
     body: span[ir.Stmt],
     seen: ref[map_mod.Map[str, bool]],
-    collected: ref[vec.Vec[str]]
+    collected: ref[vec.Vec[str]],
 ) -> void:
     var i: ptr_uint = 0
     while i < body.len:
@@ -1423,14 +1424,14 @@ public function generic_c_type(name: str, args: span[types.Type]) -> str:
             "mt_simd_",
             naming.type_c_key(unsafe: read(args.data + 0)),
             "x",
-            naming.type_c_key(unsafe: read(args.data + 1))
+            naming.type_c_key(unsafe: read(args.data + 1)),
         )
     # array[T, N] in type position (e.g. sizeof) → <elem>[<N>]
     if name == "array" and args.len >= 2:
         return strings.join_three(
             c_type(unsafe: read(args.data + 0)),
             "[",
-            strings.join_two(naming.type_c_key(unsafe: read(args.data + 1)), "]")
+            strings.join_two(naming.type_c_key(unsafe: read(args.data + 1)), "]"),
         )
     # Generic variant: `<name>_<type0>_<type1>_...`.  The caller module prefix
     # is added by `qualified_c_name` when the type is `ty_imported`.
@@ -1466,7 +1467,7 @@ function simd_type_name(t: types.Type) -> str:
         "mt_simd_",
         naming.type_c_key(types.simd_element_type(t)),
         "x",
-        long_to_str(types.simd_lane_count(t))
+        long_to_str(types.simd_lane_count(t)),
     )
 
 
@@ -1539,7 +1540,7 @@ function maybe_add_simd(t: types.Type, seen: ref[map_mod.Map[str, bool]], collec
 function simd_from_fields(
     fields: span[ir.Field],
     seen: ref[map_mod.Map[str, bool]],
-    collected: ref[vec.Vec[types.Type]]
+    collected: ref[vec.Vec[types.Type]],
 ) -> void:
     var i: ptr_uint = 0
     while i < fields.len:
@@ -1551,7 +1552,7 @@ function simd_from_fields(
 function simd_from_stmts(
     body: span[ir.Stmt],
     seen: ref[map_mod.Map[str, bool]],
-    collected: ref[vec.Vec[types.Type]]
+    collected: ref[vec.Vec[types.Type]],
 ) -> void:
     var i: ptr_uint = 0
     while i < body.len:
@@ -1563,7 +1564,7 @@ function simd_from_stmts(
 function simd_from_stmt(
     sp: ptr[ir.Stmt],
     seen: ref[map_mod.Map[str, bool]],
-    collected: ref[vec.Vec[types.Type]]
+    collected: ref[vec.Vec[types.Type]],
 ) -> void:
     unsafe:
         match read(sp):
@@ -1611,8 +1612,8 @@ function emit_simd_typedefs(e: ref[Emitter], simd_types: vec.Vec[types.Type]) ->
                     elem_c,
                     " ",
                     simd_type_name(t),
-                    strings.join_three(" __attribute__((__vector_size__(", long_to_str(width), ")));")
-                )
+                    strings.join_three(" __attribute__((__vector_size__(", long_to_str(width), ")));"),
+                ),
             )
         i += 1
 
@@ -1714,7 +1715,7 @@ function maybe_add_span(t: types.Type, seen: ref[map_mod.Map[str, bool]], collec
 function add_nested_spans(
     t: types.Type,
     seen: ref[map_mod.Map[str, bool]],
-    collected: ref[vec.Vec[types.Type]]
+    collected: ref[vec.Vec[types.Type]],
 ) -> void:
     match t:
         types.Type.ty_generic as g:
@@ -1739,7 +1740,7 @@ function add_nested_spans(
 function add_span_args(
     args: span[types.Type],
     seen: ref[map_mod.Map[str, bool]],
-    collected: ref[vec.Vec[types.Type]]
+    collected: ref[vec.Vec[types.Type]],
 ) -> void:
     var i: ptr_uint = 0
     while i < args.len:
@@ -1755,7 +1756,7 @@ function is_raw_type_param_name(name: str) -> bool:
 function span_from_stmts(
     body: span[ir.Stmt],
     seen: ref[map_mod.Map[str, bool]],
-    collected: ref[vec.Vec[types.Type]]
+    collected: ref[vec.Vec[types.Type]],
 ) -> void:
     var i: ptr_uint = 0
     while i < body.len:
@@ -1767,7 +1768,7 @@ function span_from_stmts(
 function span_from_stmt(
     sp: ptr[ir.Stmt],
     seen: ref[map_mod.Map[str, bool]],
-    collected: ref[vec.Vec[types.Type]]
+    collected: ref[vec.Vec[types.Type]],
 ) -> void:
     unsafe:
         match read(sp):
@@ -1813,7 +1814,7 @@ function span_from_stmt(
 function span_from_expr(
     ep: ptr[ir.Expr],
     seen: ref[map_mod.Map[str, bool]],
-    collected: ref[vec.Vec[types.Type]]
+    collected: ref[vec.Vec[types.Type]],
 ) -> void:
     maybe_add_span(expr_result_type(ep), seen, collected)
     unsafe:
@@ -1897,7 +1898,7 @@ function is_tuple_type(t: types.Type) -> bool:
 public function collect_tuple_types(
     functions: span[ir.Function],
     program: ir.Program,
-    gen_variants: ref[vec.Vec[ir.VariantDecl]]
+    gen_variants: ref[vec.Vec[ir.VariantDecl]],
 ) -> vec.Vec[types.Type]:
     var seen = map_mod.Map[str, bool].create()
     var collected = vec.Vec[types.Type].create()
@@ -1948,7 +1949,10 @@ public function collect_tuple_types(
 ## Drop tuples whose value struct the lowering already registered as a
 ## `Program.structs` declaration, so it is emitted once (from the IR, like the
 ## host) instead of through the backend's own collection.
-public function filter_declared_tuple_types(tuple_types: vec.Vec[types.Type], program: ir.Program) -> vec.Vec[types.Type]:
+public function filter_declared_tuple_types(
+    tuple_types: vec.Vec[types.Type],
+    program: ir.Program,
+) -> vec.Vec[types.Type]:
     var declared = map_mod.Map[str, bool].create()
     var i: ptr_uint = 0
     while i < program.structs.len:
@@ -1970,7 +1974,7 @@ public function filter_declared_tuple_types(tuple_types: vec.Vec[types.Type], pr
 function tuple_from_fields(
     fields: span[ir.Field],
     seen: ref[map_mod.Map[str, bool]],
-    collected: ref[vec.Vec[types.Type]]
+    collected: ref[vec.Vec[types.Type]],
 ) -> void:
     var i: ptr_uint = 0
     while i < fields.len:
@@ -1991,7 +1995,7 @@ function maybe_add_tuple(t: types.Type, seen: ref[map_mod.Map[str, bool]], colle
 function tuple_from_stmts(
     body: span[ir.Stmt],
     seen: ref[map_mod.Map[str, bool]],
-    collected: ref[vec.Vec[types.Type]]
+    collected: ref[vec.Vec[types.Type]],
 ) -> void:
     var i: ptr_uint = 0
     while i < body.len:
@@ -2003,7 +2007,7 @@ function tuple_from_stmts(
 function tuple_from_stmt(
     sp: ptr[ir.Stmt],
     seen: ref[map_mod.Map[str, bool]],
-    collected: ref[vec.Vec[types.Type]]
+    collected: ref[vec.Vec[types.Type]],
 ) -> void:
     unsafe:
         match read(sp):
@@ -2042,7 +2046,7 @@ function tuple_from_stmt(
 function tuple_from_expr(
     ep: ptr[ir.Expr],
     seen: ref[map_mod.Map[str, bool]],
-    collected: ref[vec.Vec[types.Type]]
+    collected: ref[vec.Vec[types.Type]],
 ) -> void:
     unsafe:
         match read(ep):
@@ -2348,7 +2352,7 @@ public function c_decl(t: types.Type, name: str) -> str:
                     return strings.join_six(c_type(elem_t), " ", inner_name, "[", long_to_str(array_length(t)), "]")
                 return c_fn_ptr_declarator(
                     elem_t,
-                    strings.join_four(inner_name, "[", long_to_str(array_length(t)), "]")
+                    strings.join_four(inner_name, "[", long_to_str(array_length(t)), "]"),
                 )
             _:
                 pass
@@ -2391,7 +2395,7 @@ public function c_decl(t: types.Type, name: str) -> str:
                 let c_name = strings.join_three(
                     "mt_str_buffer_",
                     naming.type_c_key(unsafe: read(g_bp.args.data + 0)),
-                    ""
+                    "",
                 )
                 return strings.join_three(c_name, " ", name)
             return strings.join_three(generic_c_type(g_bp.name, g_bp.args), " ", name)
@@ -2419,8 +2423,8 @@ function emit_enum(e: ref[Emitter], enum_decl: ir.EnumDecl) -> void:
             "typedef ",
             c_type(enum_decl.backing_type),
             " ",
-            strings.join_two(enum_decl.linkage_name, ";")
-        )
+            strings.join_two(enum_decl.linkage_name, ";"),
+        ),
     )
     if enum_decl.members.len == 0:
         return
@@ -2539,7 +2543,7 @@ function collect_soa_from_function(
     e: ref[Emitter],
     func: ir.Function,
     seen: ref[map_mod.Map[str, bool]],
-    program: ir.Program
+    program: ir.Program,
 ) -> void:
     collect_soa_from_type(e, func.return_type, seen, program)
     var pi: ptr_uint = 0
@@ -2555,7 +2559,7 @@ function collect_soa_from_stmts(
     e: ref[Emitter],
     body: span[ir.Stmt],
     seen: ref[map_mod.Map[str, bool]],
-    program: ir.Program
+    program: ir.Program,
 ) -> void:
     var i: ptr_uint = 0
     while i < body.len:
@@ -2589,7 +2593,7 @@ function collect_soa_from_type(
     e: ref[Emitter],
     ty: types.Type,
     seen: ref[map_mod.Map[str, bool]],
-    program: ir.Program
+    program: ir.Program,
 ) -> void:
     match ty:
         types.Type.ty_generic as g:
@@ -2654,8 +2658,8 @@ public function emit_variant_forward(e: ref[Emitter], vd: ir.VariantDecl) -> voi
         strings.join_three(
             "typedef struct ",
             vd.linkage_name,
-            strings.join_two(" ", strings.join_two(vd.linkage_name, ";"))
-        )
+            strings.join_two(" ", strings.join_two(vd.linkage_name, ";")),
+        ),
     )
     var i: ptr_uint = 0
     while i < vd.arms.len:
@@ -2667,8 +2671,8 @@ public function emit_variant_forward(e: ref[Emitter], vd: ir.VariantDecl) -> voi
                     strings.join_three(
                         "typedef struct ",
                         arm.linkage_name,
-                        strings.join_two(" ", strings.join_two(arm.linkage_name, ";"))
-                    )
+                        strings.join_two(" ", strings.join_two(arm.linkage_name, ";")),
+                    ),
                 )
         i += 1
 
@@ -2712,8 +2716,8 @@ public function emit_variant(e: ref[Emitter], vd: ir.VariantDecl) -> void:
                                 "  ",
                                 c_decl(f.ty, strings.join_two("*", c_safe_field_name(f.name))),
                                 ";",
-                                ""
-                            )
+                                "",
+                            ),
                         )
                     else:
                         emit_line(e, strings.join_four("  ", c_field_decl(f.ty, c_safe_field_name(f.name)), ";", ""))
@@ -2724,8 +2728,8 @@ public function emit_variant(e: ref[Emitter], vd: ir.VariantDecl) -> void:
                     strings.join_three(
                         "typedef struct ",
                         arm.linkage_name,
-                        strings.join_two(" ", strings.join_two(arm.linkage_name, ";"))
-                    )
+                        strings.join_two(" ", strings.join_two(arm.linkage_name, ";")),
+                    ),
                 )
         i += 1
 
@@ -2746,8 +2750,8 @@ public function emit_variant(e: ref[Emitter], vd: ir.VariantDecl) -> void:
                         "_kind_",
                         arm.name,
                         strings.join_three(" = ", ptr_uint_to_str(i), suffix),
-                        ""
-                    )
+                        "",
+                    ),
                 )
             i += 1
         emit_line(e, "};")
@@ -2762,7 +2766,7 @@ public function emit_variant(e: ref[Emitter], vd: ir.VariantDecl) -> void:
                 if arm.fields.len > 0:
                     emit_line(
                         e,
-                        strings.join_six("  struct ", arm.linkage_name, " ", c_safe_field_name(arm.name), ";", "")
+                        strings.join_six("  struct ", arm.linkage_name, " ", c_safe_field_name(arm.name), ";", ""),
                     )
             i += 1
         emit_line(e, "};")
@@ -2798,7 +2802,7 @@ function topo_visit_struct(
     index: ptr_uint,
     by_linkage: ref[map_mod.Map[str, ptr_uint]],
     visited: ref[map_mod.Map[str, bool]],
-    result: ref[vec.Vec[ir.StructDecl]]
+    result: ref[vec.Vec[ir.StructDecl]],
 ) -> void:
     var s: ir.StructDecl
     unsafe:
@@ -2909,7 +2913,7 @@ function by_value_dep_key(ty: types.Type) -> Option[str]:
                 return Option[str].some(value = strings.join_three(
                     "mt_str_buffer_",
                     naming.type_c_key(unsafe: read(g_bp.args.data + 0)),
-                    ""
+                    "",
                 ))
             # Pointer-like generics need only a forward declaration, not a
             # by-value dependency.
@@ -2927,7 +2931,7 @@ function by_value_dep_key(ty: types.Type) -> Option[str]:
                 return Option[str].some(value = strings.join_three(
                     "mt_task_",
                     naming.type_c_key(unsafe: read(g_bp.args.data + 0)),
-                    ""
+                    "",
                 ))
             # A generic variant instance embedded by value (e.g.
             # `Option[span[str]]` → `Option_span_str`): it depends on the concrete
@@ -3003,7 +3007,7 @@ function type_node_deps(
     program_variants: span[ir.VariantDecl],
     opt_structs: ref[vec.Vec[OptionStructEntry]],
     task_elements: ref[map_mod.Map[str, types.Type]],
-    tuple_types: vec.Vec[types.Type]
+    tuple_types: vec.Vec[types.Type],
 ) -> vec.Vec[str]:
     var deps = vec.Vec[str].create()
     if node.kind == 0:
@@ -3058,7 +3062,7 @@ public function topo_sort_types(
     opt_structs: ref[vec.Vec[OptionStructEntry]],
     task_seen: ref[map_mod.Map[str, bool]],
     task_elements: ref[map_mod.Map[str, types.Type]],
-    tuple_types: vec.Vec[types.Type]
+    tuple_types: vec.Vec[types.Type],
 ) -> vec.Vec[TypeNode]:
     var nodes = vec.Vec[TypeNode].create()
     var by_key = map_mod.Map[str, ptr_uint].create()
@@ -3151,7 +3155,7 @@ public function topo_sort_types(
             tuple_types,
             ref_of(by_key),
             ref_of(visited),
-            ref_of(result)
+            ref_of(result),
         )
         i += 1
     return result
@@ -3168,7 +3172,7 @@ function topo_visit_type(
     tuple_types: vec.Vec[types.Type],
     by_key: ref[map_mod.Map[str, ptr_uint]],
     visited: ref[map_mod.Map[str, bool]],
-    result: ref[vec.Vec[TypeNode]]
+    result: ref[vec.Vec[TypeNode]],
 ) -> void:
     var node: TypeNode
     let node_ptr = nodes.get(index) else:
@@ -3197,7 +3201,7 @@ function topo_visit_type(
                     tuple_types,
                     by_key,
                     visited,
-                    result
+                    result,
                 )
         di += 1
     result.push(node)
@@ -3576,7 +3580,7 @@ public function render_for_clause(e: ref[Emitter], sp: ptr[ir.Stmt]) -> str:
                     " = ",
                     render_initializer(e, loc.value),
                     "",
-                    ""
+                    "",
                 )
             ir.Stmt.stmt_assignment as asg:
                 return strings.join_five(render_expr(e, asg.target), " ", asg.operator, " ", render_expr(e, asg.value))
@@ -3618,7 +3622,7 @@ function render_stmt_expr_stmt(e: ref[Emitter], sp: ptr[ir.Stmt]) -> str:
                     asg.operator,
                     " ",
                     render_expr(e, asg.value),
-                    ";"
+                    ";",
                 )
             ir.Stmt.stmt_expression as ex:
                 return strings.join_two(render_expr(e, ex.expression), ";")
@@ -3646,7 +3650,7 @@ public function collect_checked_index_types(functions: span[ir.Function]) -> vec
 function checked_from_stmts(
     body: span[ir.Stmt],
     seen: ref[map_mod.Map[str, bool]],
-    collected: ref[vec.Vec[types.Type]]
+    collected: ref[vec.Vec[types.Type]],
 ) -> void:
     var i: ptr_uint = 0
     while i < body.len:
@@ -3658,7 +3662,7 @@ function checked_from_stmts(
 function checked_from_stmt(
     sp: ptr[ir.Stmt],
     seen: ref[map_mod.Map[str, bool]],
-    collected: ref[vec.Vec[types.Type]]
+    collected: ref[vec.Vec[types.Type]],
 ) -> void:
     unsafe:
         match read(sp):
@@ -3700,7 +3704,7 @@ function checked_from_stmt(
 function checked_from_expr(
     ep: ptr[ir.Expr],
     seen: ref[map_mod.Map[str, bool]],
-    collected: ref[vec.Vec[types.Type]]
+    collected: ref[vec.Vec[types.Type]],
 ) -> void:
     unsafe:
         match read(ep):
@@ -3818,7 +3822,7 @@ public function collect_checked_span_index_types(functions: span[ir.Function]) -
 function span_index_from_stmts(
     body: span[ir.Stmt],
     seen: ref[map_mod.Map[str, bool]],
-    collected: ref[vec.Vec[types.Type]]
+    collected: ref[vec.Vec[types.Type]],
 ) -> void:
     var i: ptr_uint = 0
     while i < body.len:
@@ -3830,7 +3834,7 @@ function span_index_from_stmts(
 function span_index_from_stmt(
     sp: ptr[ir.Stmt],
     seen: ref[map_mod.Map[str, bool]],
-    collected: ref[vec.Vec[types.Type]]
+    collected: ref[vec.Vec[types.Type]],
 ) -> void:
     unsafe:
         match read(sp):
@@ -3872,7 +3876,7 @@ function span_index_from_stmt(
 function span_index_from_expr(
     ep: ptr[ir.Expr],
     seen: ref[map_mod.Map[str, bool]],
-    collected: ref[vec.Vec[types.Type]]
+    collected: ref[vec.Vec[types.Type]],
 ) -> void:
     unsafe:
         match read(ep):
@@ -3981,7 +3985,7 @@ public function render_variant_initializer(
     ty: types.Type,
     arm_name: str,
     fields: span[ir.AggregateField],
-    as_expression: bool
+    as_expression: bool,
 ) -> str:
     # Resolve the outer C type name directly: `ty_generic` builds `<name>_<type0>_...`,
     # `ty_imported` uses `qualified_c_name`, everything else delegates to `c_type`.
@@ -4173,12 +4177,14 @@ public function render_aggregate_omitting_array_fills(e: ref[Emitter], fields: s
 public function render_array_fill_statement(
     e: ref[Emitter],
     target_ref: str,
-    field: ir.AggregateField
+    field: ir.AggregateField,
 ) -> str:
     let member = strings.join_three(target_ref, ".", c_safe_field_name(field.name))
     if expr_is_array_call(e, field.value):
         return strings.join_two(emit_array_call(e, field.value, strings.join_three("&(", member, ")")), ";")
-    return strings.join_five("memcpy(", member, ", ", render_expr(e, field.value), strings.join_three(", sizeof(", member, "));"))
+    return strings.join_five(
+        "memcpy(", member, ", ", render_expr(e, field.value), strings.join_three(", sizeof(", member, "));")
+    )
 
 
 ## Emit `<decl> = { non-fill fields }; <fill each array field>` for a struct
@@ -4189,7 +4195,7 @@ public function emit_aggregate_with_array_fills(
     indent: str,
     decl: str,
     target_ref: str,
-    fields: span[ir.AggregateField]
+    fields: span[ir.AggregateField],
 ) -> void:
     emit_line(e, strings.join_five(indent, decl, " = ", render_aggregate_omitting_array_fills(e, fields), ";"))
     var i: ptr_uint = 0
@@ -4675,7 +4681,7 @@ public function emit_str_buffer_helpers(e: ref[Emitter]) -> void:
     emit_line(e, "")
     emit_line(
         e,
-        "static void mt_str_buffer_assign(mt_str value, char* data, uintptr_t cap, uintptr_t* len, bool* dirty) {"
+        "static void mt_str_buffer_assign(mt_str value, char* data, uintptr_t cap, uintptr_t* len, bool* dirty) {",
     )
     emit_line(e, "  if (value.len > cap) mt_fatal(\"str_buffer.assign exceeds capacity\");")
     emit_line(e, "  memcpy(data, value.data, value.len);")
@@ -4686,7 +4692,7 @@ public function emit_str_buffer_helpers(e: ref[Emitter]) -> void:
     emit_line(e, "")
     emit_line(
         e,
-        "static void mt_str_buffer_append(mt_str suffix, char* data, uintptr_t cap, uintptr_t* len, bool* dirty) {"
+        "static void mt_str_buffer_append(mt_str suffix, char* data, uintptr_t cap, uintptr_t* len, bool* dirty) {",
     )
     emit_line(e, "  uintptr_t current = mt_str_buffer_len(data, cap, len, dirty);")
     emit_line(e, "  uintptr_t total = current + suffix.len;")
@@ -5013,7 +5019,7 @@ public function extract_bare_name(qname: str) -> str:
 function collect_opt_type(
     needed: ref[map_mod.Map[str, types.Type]],
     opaques: ref[map_mod.Map[str, bool]],
-    t: types.Type
+    t: types.Type,
 ) -> void:
     match t:
         types.Type.ty_nullable as nl:
@@ -5065,7 +5071,7 @@ function collect_opt_type(
 
 public function collect_opt_struct_decls(
     program: ir.Program,
-    opaques: ref[map_mod.Map[str, bool]]
+    opaques: ref[map_mod.Map[str, bool]],
 ) -> vec.Vec[OptionStructEntry]:
     var needed = map_mod.Map[str, types.Type].create()
     var fi: ptr_uint = 0
@@ -5151,7 +5157,7 @@ public function collect_opt_struct_decls(
 function collect_opt_from_stmts(
     needed: ref[map_mod.Map[str, types.Type]],
     opaques: ref[map_mod.Map[str, bool]],
-    body: span[ir.Stmt]
+    body: span[ir.Stmt],
 ) -> void:
     var i: ptr_uint = 0
     while i < body.len:
@@ -5209,7 +5215,7 @@ function collect_opt_from_stmts(
 function collect_opt_from_expr(
     needed: ref[map_mod.Map[str, types.Type]],
     opaques: ref[map_mod.Map[str, bool]],
-    ep: ptr[ir.Expr]
+    ep: ptr[ir.Expr],
 ) -> void:
     collect_opt_type(needed, opaques, expr_result_type(ep))
 
@@ -5546,7 +5552,7 @@ function uses_builtin_helpers(program: ir.Program) -> bool:
             let f = read(program.functions.data + i)
             if body_calls(
                 f.body,
-                "mt_order_func"
+                "mt_order_func",
             ) or body_calls(f.body, "mt_equal_func") or body_calls(f.body, "mt_hash_func"):
                 return true
         i += 1
@@ -5653,6 +5659,7 @@ function emit_free_foreign_cstr_helper(e: ref[Emitter]) -> void:
     emit_line(e, "static void mt_free_foreign_cstr_temp(const char* value) {")
     emit_line(e, "  free((void*)value);")
     emit_line(e, "}")
+
 
 ## Expression rendering lives in c_backend/expression.mt.
 public function render_expr(e: ref[Emitter], ep: ptr[ir.Expr]) -> str:

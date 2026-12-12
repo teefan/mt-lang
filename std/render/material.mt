@@ -44,6 +44,7 @@ public struct Material:
     ## Locations parallel to `names`; -1 means the shader does not have it.
     locations: vec.Vec[int]
 
+
 ## Wrap a compiled shader, resolving the locations of `uniforms` once.
 ##
 ## Locations are resolved here and never again: a per-frame `get_shader_location`
@@ -62,6 +63,7 @@ public function create(shader: rl.Shader, uniforms: span[str]) -> Material:
         material.locations.push(if usable: rl.get_shader_location(shader, name) else: -1)
         i += 1
     return material
+
 
 extending Material:
     public function missing() -> int:
@@ -116,7 +118,9 @@ extending Material:
         ##
         ## The conversion is the module's job because every caller would otherwise
         ## write `/ 255.0` in four places and get one of them wrong.
-        return this.set_vec4(name, float<-color.r / 255.0, float<-color.g / 255.0, float<-color.b / 255.0, float<-color.a / 255.0)
+        return this.set_vec4(
+            name, float<-color.r / 255.0, float<-color.g / 255.0, float<-color.b / 255.0, float<-color.a / 255.0
+        )
 
     public function begin() -> void:
         ## Draw everything after this through the material, until `end`.

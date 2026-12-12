@@ -28,9 +28,9 @@ function main() -> int:
     var text_box_edit_mode = false
 
     var hash_crc32: uint = 0
-    var hash_md5: ptr[uint]? = null
-    var hash_sha1: ptr[uint]? = null
-    var hash_sha256: ptr[uint]? = null
+    var hash_md5: ptr[uint]?= null
+    var hash_sha1: ptr[uint]?= null
+    var hash_sha256: ptr[uint]?= null
 
     var crc32_text: str_buffer[16]
     crc32_text.assign("00000000")
@@ -58,13 +58,13 @@ function main() -> int:
         if gui.text_box(
             gui.Rectangle(x = 40.0, y = 64.0, width = 720.0, height = 32.0),
             text_input,
-            text_box_edit_mode
+            text_box_edit_mode,
         ) != 0:
             text_box_edit_mode = not text_box_edit_mode
 
         let btn_compute_hashes = gui.button(
             gui.Rectangle(x = 40.0, y = 104.0, width = 720.0, height = 32.0),
-            "COMPUTE INPUT DATA HASHES"
+            "COMPUTE INPUT DATA HASHES",
         ) != 0
         if btn_compute_hashes:
             let input_text = text_input.as_str()

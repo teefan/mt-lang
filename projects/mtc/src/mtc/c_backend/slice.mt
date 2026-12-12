@@ -18,7 +18,7 @@ public function collect_slice_helpers(
     has_str: ref[bool],
     has_str_index: ref[bool],
     has_str_concat: ref[bool],
-    span_types: ref[vec.Vec[types.Type]]
+    span_types: ref[vec.Vec[types.Type]],
 ) -> void:
     var seen = map_mod.Map[str, bool].create()
     var i: ptr_uint = 0
@@ -30,7 +30,7 @@ public function collect_slice_helpers(
                 has_str_index,
                 has_str_concat,
                 span_types,
-                ref_of(seen)
+                ref_of(seen),
             )
         i += 1
 
@@ -41,7 +41,7 @@ function collect_slice_from_stmts(
     has_str_index: ref[bool],
     has_str_concat: ref[bool],
     span_types: ref[vec.Vec[types.Type]],
-    seen: ref[map_mod.Map[str, bool]]
+    seen: ref[map_mod.Map[str, bool]],
 ) -> void:
     var i: ptr_uint = 0
     while i < body.len:
@@ -56,7 +56,7 @@ function collect_slice_from_stmt(
     has_str_index: ref[bool],
     has_str_concat: ref[bool],
     span_types: ref[vec.Vec[types.Type]],
-    seen: ref[map_mod.Map[str, bool]]
+    seen: ref[map_mod.Map[str, bool]],
 ) -> void:
     unsafe:
         match read(sp):
@@ -82,7 +82,7 @@ function collect_slice_from_stmt(
                     has_str_index,
                     has_str_concat,
                     span_types,
-                    seen
+                    seen,
                 )
             ir.Stmt.stmt_while as w:
                 collect_slice_from_expr(w.condition, has_str, has_str_index, has_str_concat, span_types, seen)
@@ -102,7 +102,7 @@ function collect_slice_from_stmt(
                         has_str_index,
                         has_str_concat,
                         span_types,
-                        seen
+                        seen,
                     )
                     ci += 1
             _:
@@ -115,7 +115,7 @@ function collect_slice_from_expr(
     has_str_index: ref[bool],
     has_str_concat: ref[bool],
     span_types: ref[vec.Vec[types.Type]],
-    seen: ref[map_mod.Map[str, bool]]
+    seen: ref[map_mod.Map[str, bool]],
 ) -> void:
     unsafe:
         match read(ep):
@@ -141,7 +141,7 @@ function collect_slice_from_expr(
                         has_str_index,
                         has_str_concat,
                         span_types,
-                        seen
+                        seen,
                     )
                     ai += 1
             ir.Expr.expr_call_indirect as call:
@@ -154,7 +154,7 @@ function collect_slice_from_expr(
                         has_str_index,
                         has_str_concat,
                         span_types,
-                        seen
+                        seen,
                     )
                     bi += 1
             ir.Expr.expr_unary as un:
@@ -188,7 +188,7 @@ function collect_slice_from_expr(
                     has_str_index,
                     has_str_concat,
                     span_types,
-                    seen
+                    seen,
                 )
             ir.Expr.expr_aggregate_literal as agg:
                 var fi: ptr_uint = 0
@@ -199,7 +199,7 @@ function collect_slice_from_expr(
                         has_str_index,
                         has_str_concat,
                         span_types,
-                        seen
+                        seen,
                     )
                     fi += 1
             ir.Expr.expr_variant_literal as vl:
@@ -211,7 +211,7 @@ function collect_slice_from_expr(
                         has_str_index,
                         has_str_concat,
                         span_types,
-                        seen
+                        seen,
                     )
                     vi += 1
             ir.Expr.expr_array_literal as arr:
@@ -223,7 +223,7 @@ function collect_slice_from_expr(
                         has_str_index,
                         has_str_concat,
                         span_types,
-                        seen
+                        seen,
                     )
                     ei += 1
             ir.Expr.expr_stmt_expr as se:
@@ -241,7 +241,7 @@ public function emit_slice_helpers(
     has_str: bool,
     has_str_index: bool,
     has_str_concat: bool,
-    span_types: vec.Vec[types.Type]
+    span_types: vec.Vec[types.Type],
 ) -> void:
     if has_str:
         emit_str_slice_helper(e)
@@ -267,7 +267,7 @@ function emit_str_slice_helper(e: ref[c_backend.Emitter]) -> void:
     c_backend.emit_line(e, "  if (start > stop || stop > text.len) mt_fatal(\"str slice out of bounds\");")
     c_backend.emit_line(
         e,
-        "  if (!mt_str_utf8_boundary(text, start) || !mt_str_utf8_boundary(text, stop)) mt_fatal(\"str slice bounds must be UTF-8 code-unit boundaries\");"
+        "  if (!mt_str_utf8_boundary(text, start) || !mt_str_utf8_boundary(text, stop)) mt_fatal(\"str slice bounds must be UTF-8 code-unit boundaries\");",
     )
     c_backend.emit_line(e, "  return (mt_str){ .data = text.data + start, .len = stop - start };")
     c_backend.emit_line(e, "}")
@@ -284,13 +284,13 @@ function emit_span_slice_helper(e: ref[c_backend.Emitter], span_ty: types.Type) 
             span_name,
             " ",
             helper,
-            strings.join_three("(", span_name, " span, uintptr_t start, uintptr_t stop) {")
-        )
+            strings.join_three("(", span_name, " span, uintptr_t start, uintptr_t stop) {"),
+        ),
     )
     c_backend.emit_line(e, "  if (start > stop || stop > span.len) mt_fatal(\"span slice out of bounds\");")
     c_backend.emit_line(
         e,
-        strings.join_five("  return (", span_name, "){ .data = span.data + start, .len = stop - start };", "", "")
+        strings.join_five("  return (", span_name, "){ .data = span.data + start, .len = stop - start };", "", ""),
     )
     c_backend.emit_line(e, "}")
     c_backend.emit_line(e, "")

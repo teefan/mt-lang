@@ -698,7 +698,7 @@ function parse_module_name(file_path: str) -> string.String:
 public function expand_source_operands(
     inputs: span[str],
     paths: ref[vec.Vec[str]],
-    owner: ref[vec.Vec[string.String]]
+    owner: ref[vec.Vec[string.String]],
 ) -> void:
     var ii: ptr_uint = 0
     while ii < inputs.len:
@@ -778,7 +778,7 @@ public function extract_resolution_flags_span(args: span[str], remaining: ref[ve
         frozen = false,
         warnings_as_errors = false,
         strict_types = true,
-        strict_inference = false
+        strict_inference = false,
     )
     var i: ptr_uint = 0
     while i < args.len:
@@ -867,7 +867,7 @@ function apply_locked_resolution(
     path: str,
     resolution: ResolutionFlags,
     roots: ref[vec.Vec[str]],
-    owned: ref[vec.Vec[string.String]]
+    owned: ref[vec.Vec[string.String]],
 ) -> int:
     if not resolution.locked:
         return 0
@@ -1132,7 +1132,7 @@ function check_one_file(
         source_path,
         ref_of(file_roots),
         ref_of(entry_path_owner),
-        ref_of(source_root_owner)
+        ref_of(source_root_owner),
     ) else:
         return Option[CheckFileResult].none
 
@@ -1419,7 +1419,7 @@ function check_command(args: span[str]) -> int:
             platform,
             resolution,
             lower_after_check,
-            scoped
+            scoped,
         ) else:
             fi += 1
             continue
@@ -1660,7 +1660,7 @@ public function print_diagnostic_block(
     line: ptr_uint,
     column: ptr_uint,
     code: str,
-    message: str
+    message: str,
 ) -> void:
     var block = string.String.create()
     defer: block.release()
@@ -2236,7 +2236,7 @@ function lint_one_file(
             # grows are ordinary heap allocated *before* the per-file region:
             # an existing libc allocation grows through `libc.realloc` and is
             # never captured by the region.
-            var file_profile: ptr[profile_mod.Profile]? = null
+            var file_profile: ptr[profile_mod.Profile]?= null
             if lint_flags.timings:
                 file_profile = create_heap_profile()
 
@@ -2248,7 +2248,7 @@ function lint_one_file(
             begin_file_region(ref_of(file_region), scoped)
             let scanned = lint_file_scoped(
                 src.as_str(), fp, lint_target, lint_flags, platform, lint_roots.as_span(),
-                select_set, ignore_set, file_profile
+                select_set, ignore_set, file_profile,
             )
             end_file_region(ref_of(file_region))
 
@@ -2352,7 +2352,7 @@ function lint_command(args: span[str]) -> int:
         let scoped = should_scope_file(source_files.len() - (fi + 1))
         let result = lint_one_file(
             fp, lint_flags, platform, roots.as_span(), ref_of(owned_roots), select_set.as_span(), ignore_set.as_span(),
-            ref_of(timing_entries), scoped
+            ref_of(timing_entries), scoped,
         ) else:
             return 1
         if result.had_warnings:
@@ -2451,7 +2451,7 @@ public function parse_source_operand(
     args: span[str],
     roots: ref[vec.Vec[str]],
     owned_roots: ref[vec.Vec[string.String]],
-    platform: ref[resolver.Platform]
+    platform: ref[resolver.Platform],
 ) -> Option[str]:
     var file_path: Option[str] = Option[str].none
     var i: ptr_uint = 1
@@ -2626,7 +2626,7 @@ function lower_command(args: span[str]) -> int:
             sexpr,
             verify_ir,
             multiple and not sexpr,
-            paths.len() - (pi + 1)
+            paths.len() - (pi + 1),
         )
         if rc != 0:
             return rc
@@ -2645,7 +2645,7 @@ function lower_one_path(
     sexpr: bool,
     verify_ir: bool,
     header: bool,
-    remaining_files: ptr_uint
+    remaining_files: ptr_uint,
 ) -> int:
     var entry_path_owner = string.String.create()
     var source_root_owner = string.String.create()
@@ -2805,7 +2805,7 @@ function emit_c_one_path(
     platform: resolver.Platform,
     verify_ir: bool,
     remaining_files: ptr_uint,
-    split_dir: Option[str]
+    split_dir: Option[str],
 ) -> int:
     var entry_path_owner = string.String.create()
     var source_root_owner = string.String.create()
@@ -2986,7 +2986,7 @@ function emit_c_command(args: span[str]) -> int:
             ref_of(roots),
             ref_of(owned_roots),
             ref_of(program_paths),
-            ref_of(resolved_owner)
+            ref_of(resolved_owner),
         ):
             return 1
         ii += 1
@@ -3028,7 +3028,7 @@ function emit_c_command(args: span[str]) -> int:
             platform,
             verify_ir,
             program_paths.len() - (pi + 1),
-            split_dir
+            split_dir,
         )
         if rc != 0:
             return rc
@@ -3063,7 +3063,7 @@ function read_toml_str(source: str, section: str, key: str) -> Option[string.Str
                 pos = skip_line(source, pos)
                 continue
             let sec_name = source.slice(pos + 1, close - pos - 1)
-            current = Option[str].some(value= sec_name)
+            current = Option[str].some(value = sec_name)
             pos = close + 1
             continue
         if b == 9 or b == 32:
@@ -3084,7 +3084,7 @@ function read_toml_str(source: str, section: str, key: str) -> Option[string.Str
                         let val_end = find_byte(source, val_start + 1, ubyte<-91, ubyte<-34) else:
                             pos = skip_line(source, pos)
                             continue
-                        return Option[string.String].some(value= string.String.from_str(
+                        return Option[string.String].some(value = string.String.from_str(
                             source.slice(val_start + 1, val_end - val_start - 1)
                         ))
                 pos = skip_line(source, pos)
@@ -3112,7 +3112,7 @@ function find_byte(source: str, start: ptr_uint, t1: ubyte, needle: ubyte) -> Op
         if b == 10 or b == t1:
             return Option[ptr_uint].none
         if b == needle:
-            return Option[ptr_uint].some(value= pos)
+            return Option[ptr_uint].some(value = pos)
         pos += 1
     return Option[ptr_uint].none
 
@@ -3123,7 +3123,7 @@ function skip_ws_to(source: str, start: ptr_uint, target: ubyte) -> Option[ptr_u
     while pos < end_pos:
         let b = source.byte_at(pos)
         if b == target:
-            return Option[ptr_uint].some(value= pos)
+            return Option[ptr_uint].some(value = pos)
         if b == 10 or b == 13 or b == 35:
             return Option[ptr_uint].none
         if b != 9 and b != 32:
@@ -3150,7 +3150,7 @@ function resolve_package_entry(
     dir: str,
     roots: ref[vec.Vec[str]],
     entry_owner: ref[string.String],
-    source_root_owner: ref[string.String]
+    source_root_owner: ref[string.String],
 ) -> Option[str]:
     var manifest_path = path_ops.join(dir, "package.toml")
     defer: manifest_path.release()
@@ -3220,7 +3220,7 @@ function resolve_package_entry(
         return Option[str].none
     read(entry_owner).release()
     read(entry_owner) = entry_path
-    return Option[str].some(value= entry_owner.as_str())
+    return Option[str].some(value = entry_owner.as_str())
 
 
 ## Resolve the effective source path for a build target.  When `raw_path` is a
@@ -3232,12 +3232,12 @@ public function effective_source_path(
     raw_path: str,
     roots: ref[vec.Vec[str]],
     entry_owner: ref[string.String],
-    source_root_owner: ref[string.String]
+    source_root_owner: ref[string.String],
 ) -> Option[str]:
     if fs.is_directory(raw_path):
         return resolve_package_entry(raw_path, roots, entry_owner, source_root_owner)
 
-    return Option[str].some(value= raw_path)
+    return Option[str].some(value = raw_path)
 
 
 ## Walk up from `source_path` to find the nearest parent directory that
@@ -3280,7 +3280,7 @@ function discover_project_root(source_path: str, roots: ref[vec.Vec[str]], owned
 public function add_module_roots(
     source_path: str,
     roots: ref[vec.Vec[str]],
-    owned: ref[vec.Vec[string.String]]
+    owned: ref[vec.Vec[string.String]],
 ) -> void:
     discover_project_root(source_path, roots, owned)
 
@@ -3598,7 +3598,7 @@ function completions_command(args: span[str]) -> int:
                 int<-(entry.name.len),
                 entry.name.data,
                 int<-(entry.summary.len),
-                entry.summary.data
+                entry.summary.data,
             )
             zi += 1
         stdio.print_line("  )")
@@ -3685,7 +3685,7 @@ function cache_command(args: span[str]) -> int:
             c"cache  %zu programs, %zu binaries, %zu objects  (",
             st.programs,
             st.binaries,
-            st.objects
+            st.objects,
         )
         print_human_size(st.total_bytes)
         stdio.print_format(c")\n  root  %.*s\n", int<-(root_text.len), root_text.data)
@@ -3702,6 +3702,7 @@ function cache_command(args: span[str]) -> int:
 
 function toolchain_command(args: span[str]) -> int:
     return toolchain_cli.run(args)
+
 
 struct CommandSummary:
     name: str
@@ -3803,7 +3804,7 @@ function push_lint_timing(
     path: str,
     profile: ptr[profile_mod.Profile]?,
     total_ms: double,
-    pre_fix: bool
+    pre_fix: bool,
 ) -> void:
     let p = profile else:
         return
@@ -3811,7 +3812,7 @@ function push_lint_timing(
         path = string.String.from_str(path),
         profile = p,
         total_ms = total_ms,
-        pre_fix = pre_fix
+        pre_fix = pre_fix,
     ))
 
 
@@ -3997,7 +3998,7 @@ public function parse_positive_int(text: str) -> Option[ptr_uint]:
         i += 1
     if value == 0:
         return Option[ptr_uint].none
-    return Option[ptr_uint].some(value= value)
+    return Option[ptr_uint].some(value = value)
 
 
 public function ptr_uint_to_str(value: ptr_uint) -> str:

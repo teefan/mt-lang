@@ -23,14 +23,11 @@ extending Tracker:
     public editable function release() -> void:
         this.entries.release()
 
-
     public function count() -> ptr_uint:
         return this.entries.len()
 
-
     public function is_empty() -> bool:
         return this.entries.len() == 0
-
 
     public function total_bytes() -> ptr_uint:
         var total: ptr_uint = 0
@@ -40,7 +37,6 @@ extending Tracker:
             total += unsafe: read(ep).size
             ep = iter.next()
         return total
-
 
     public function report() -> void:
         if this.entries.len() == 0:
@@ -83,9 +79,9 @@ public function must_alloc_bytes(tracker: ref[Tracker], size: ptr_uint, tag: Tag
 
 
 public function alloc[T](tracker: ref[Tracker], count: ptr_uint, tag: Tag) -> own[T]?:
-    let raw = heap.alloc_bytes(size_of(T) * count) else:
+    let raw = heap.alloc_bytes(size_of (T) * count) else:
         return null
-    tracker.entries.push(Entry(pointer = raw, size = size_of(T) * count, tag = tag))
+    tracker.entries.push(Entry(pointer = raw, size = size_of (T) * count, tag = tag))
     unsafe:
         return own[T]<-raw
 

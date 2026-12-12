@@ -41,6 +41,7 @@ const ENEMY_SPEED_MAX: float = 130.0
 const ENEMY_SPAWN_INTERVAL: float = 0.75
 const ENEMY_MAX: int = 24
 const ARENA_MARGIN: float = 24.0
+
 # This game's layers.  The packing scheme itself lives in `std.render.draw_list`
 # (a packed total key, because `Vec.sort_by` is not stable -- docs
 # game-framework.md §7b B); these are just the bands this game uses.
@@ -48,34 +49,42 @@ const LAYER_FLOOR: int = 0
 const LAYER_ACTOR: int = 1
 const LAYER_HUD: int = 2
 
+
 # ── components ──
 struct Position:
     x: float
     y: float
 
+
 struct Velocity:
     dx: float
     dy: float
 
+
 struct Circle:
     radius: float
+
 
 struct Bullet:
     lifetime: float
 
+
 struct Enemy:
     speed: float
+
 
 struct Player:
     cooldown: float
     aim_x: float
     aim_y: float
 
+
 struct GameState:
     score: int
     lives: int
     spawn_timer: timer.Timer
     over_requested: bool
+
 
 # ── draw list (inline: this is what std/render/draw_list.mt would extract) ──
 # ── world ──
@@ -93,6 +102,7 @@ struct World:
     frame: int
     demo: bool
 
+
 ## Attract mode: the player aims at the nearest enemy and fires by itself.
 ## An explicit mode, not something inferred from input -- a headless CI run
 ## has no mouse and no keyboard, and what a hidden window reports for
@@ -100,7 +110,25 @@ struct World:
 ## flaky.
 extending World:
     public static function create(attract: bool) -> World:
-        var w = World(entities = ent.EntityAllocator.create(), positions = ct.ComponentTable[Position].create(), velocities = ct.ComponentTable[Velocity].create(), circles = ct.ComponentTable[Circle].create(), bullets = ct.ComponentTable[Bullet].create(), enemies = ct.ComponentTable[Enemy].create(), players = ct.ComponentTable[Player].create(), state = GameState(score = 0, lives = 3, spawn_timer = timer.Timer.create(ENEMY_SPAWN_INTERVAL, true), over_requested = false), player = ent.Entity(index = 0u, generation = 0u), draw = dl.DrawList.create(512), frame = 0, demo = attract)
+        var w = World(
+            entities = ent.EntityAllocator.create(),
+            positions = ct.ComponentTable[Position].create(),
+            velocities = ct.ComponentTable[Velocity].create(),
+            circles = ct.ComponentTable[Circle].create(),
+            bullets = ct.ComponentTable[Bullet].create(),
+            enemies = ct.ComponentTable[Enemy].create(),
+            players = ct.ComponentTable[Player].create(),
+            state = GameState(
+                score = 0,
+                lives = 3,
+                spawn_timer = timer.Timer.create(ENEMY_SPAWN_INTERVAL, true),
+                over_requested = false,
+            ),
+            player = ent.Entity(index = 0u, generation = 0u),
+            draw = dl.DrawList.create(512),
+            frame = 0,
+            demo = attract,
+        )
         w.positions.reserve(512)
         w.velocities.reserve(512)
         w.circles.reserve(512)
@@ -139,12 +167,15 @@ extending World:
 
 public const ENEMY_MAX_AS_PTR: ptr_uint = 24
 
+
 # ── helpers ──
 function abs_f(v: float) -> float:
     return if v < 0.0: -v else: v
 
+
 function length_f(x: float, y: float) -> float:
     return float<-math.sqrt(double<-x * x + double<-y * y)
+
 
 # ── input ──
 function read_move_axis() -> (float, float):
@@ -163,6 +194,7 @@ function read_move_axis() -> (float, float):
         dx = dx / len
         dy = dy / len
     return (dx, dy)
+
 
 # ── systems ──
 ## The nearest live enemy, as an index.  None when the arena is empty.
@@ -184,6 +216,7 @@ function nearest_enemy(w: ref[World], x: float, y: float) -> Option[ptr_uint]:
                 best_d2 = d2
                 found = true
     return if found: Option[ptr_uint].some(value = best_index) else: Option[ptr_uint].none
+
 
 function step_player(w: ref[World], dt: float) -> void:
     let (dx, dy) = read_move_axis()
@@ -230,6 +263,7 @@ function step_player(w: ref[World], dt: float) -> void:
             if read(pl).cooldown > 0.0:
                 read(pl).cooldown = read(pl).cooldown - dt
 
+
 function step_bullets(w: ref[World], dt: float) -> void:
     var expired = vec.Vec[ent.Entity].create()
     defer:
@@ -260,6 +294,7 @@ function step_bullets(w: ref[World], dt: float) -> void:
         w.remove_actor(unsafe: read(e))
         i += 1
 
+
 function step_enemies(w: ref[World], dt: float) -> void:
     var q = ecs.Query2[Enemy, Position].create(w.enemies, w.positions)
     while true:
@@ -274,6 +309,7 @@ function step_enemies(w: ref[World], dt: float) -> void:
             if len > 0.001:
                 read(row.b).x = p.x + px / len * e.speed * dt
                 read(row.b).y = p.y + py / len * e.speed * dt
+
 
 function step_spawner(w: ref[World], dt: float) -> void:
     if w.enemies.count() >= ENEMY_MAX_AS_PTR:
@@ -304,7 +340,9 @@ function step_spawner(w: ref[World], dt: float) -> void:
         x = float<-WINDOW_WIDTH - ARENA_MARGIN
         y = float<-rl.get_random_value(0, WINDOW_HEIGHT)
     let e = w.spawn_circle(x, y, ENEMY_RADIUS)
-    let speed = float<-ENEMY_SPEED_MIN + float<-rl.get_random_value(0, 100) / 100.0 * (ENEMY_SPEED_MAX - ENEMY_SPEED_MIN)
+    let speed = float<-ENEMY_SPEED_MIN + float<-rl.get_random_value(
+        0, 100
+    ) / 100.0 * (ENEMY_SPEED_MAX - ENEMY_SPEED_MIN)
     w.enemies.set(e.index, Enemy(speed = speed))
 
 ## Bullet/enemy and enemy/player collisions.  Both mutate tables, so the pairs
@@ -316,13 +354,16 @@ var bullet_hit: uint = 0u
 var enemy_hit: uint = 0u
 var pair_found: bool = false
 
+
 function note_bullet(index: uint, value: ptr[Bullet]) -> void:
     let _ = value
     bullet_hit = index
 
+
 function note_enemy(index: uint, value: ptr[Enemy]) -> void:
     let _ = value
     enemy_hit = index
+
 
 ## Circle-vs-circle, from `std.collide`.  The hand-written version used `<=`,
 ## which counts two circles that are exactly tangent as a hit — fine here only
@@ -340,6 +381,7 @@ function overlap(w: ref[World], a_index: ptr_uint, b_index: ptr_uint) -> bool:
         let a = collide.Circle(cx = read(pa).x, cy = read(pa).y, r = read(ca).radius)
         let b = collide.Circle(cx = read(pb).x, cy = read(pb).y, r = read(cb).radius)
         return a.overlaps_circle(b)
+
 
 function step_collisions(w: ref[World]) -> void:
     # Two phases: find the hits, then apply them.  Mutating a table while a
@@ -383,6 +425,7 @@ function step_collisions(w: ref[World]) -> void:
                 w.state.over_requested = true
             break
 
+
 function try_fire(w: ref[World]) -> void:
     var firing = rl.is_key_down(rl.KeyboardKey.KEY_SPACE) or rl.is_mouse_button_down(rl.MouseButton.MOUSE_BUTTON_LEFT)
     if w.demo:
@@ -406,6 +449,7 @@ function try_fire(w: ref[World]) -> void:
         w.velocities.set(b.index, Velocity(dx = aim_x * BULLET_SPEED, dy = aim_y * BULLET_SPEED))
         w.bullets.set(b.index, Bullet(lifetime = BULLET_LIFETIME))
 
+
 function step_game(w: ref[World], dt: float) -> void:
     step_player(w, dt)
     try_fire(w)
@@ -414,6 +458,7 @@ function step_game(w: ref[World], dt: float) -> void:
     step_spawner(w, dt)
     step_collisions(w)
     w.frame += 1
+
 
 # ── draw ──
 function push_actor(w: ref[World], index: ptr_uint, color: rl.Color) -> void:
@@ -425,6 +470,7 @@ function push_actor(w: ref[World], index: ptr_uint, color: rl.Color) -> void:
         let p = read(pos)
         let c = read(cir)
         w.draw.push(w.draw.key(LAYER_ACTOR, p.y), p.x, p.y, c.radius, color)
+
 
 function draw_world(w: ref[World]) -> void:
     rl.begin_drawing()
@@ -461,10 +507,12 @@ function draw_world(w: ref[World]) -> void:
             # every actor here is square, so either half would do.
             rl.draw_circle(int<-d.x, int<-d.y, d.half_w, d.tint)
 
+
 ## The list's own invariant, which `draw_list.is_ordered` owns; this wrapper
 ## keeps the call site readable.
 function draw_list_ordered(w: ref[World]) -> bool:
     return w.draw.is_ordered()
+
 
 ## The HUD must sort last: it is on the highest layer.  Kept here because it is
 ## a property of THIS game's layering, not of the list.
@@ -477,8 +525,10 @@ function last_is_hud(w: ref[World]) -> bool:
         return false
     return dl.layer_of(w.draw.current()) == LAYER_HUD
 
+
 function fmt_hud(score: int, lives: int, enemies: ptr_uint) -> str:
     return f"score #{score}  lives #{lives}  enemies #{enemies}"
+
 
 function main() -> int:
     var smoke_frames: int = 0

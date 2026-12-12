@@ -43,12 +43,13 @@ extending b2.Vec2:
     public function length() -> float:
         return float<-math.sqrt(double<-(this.x * this.x + this.y * this.y))
 
-    public     function length_sq() -> float:
+    public function length_sq() -> float:
         return this.x * this.x + this.y * this.y
 
     public function normalize() -> b2.Vec2:
         let len = this.length()
         return b2.Vec2(x = this.x / len, y = this.y / len)
+
 
 extending b2.Rot:
     public function mul_vector(v: b2.Vec2) -> b2.Vec2:
@@ -63,6 +64,7 @@ extending b2.Rot:
     public function y_axis() -> b2.Vec2:
         return b2.Vec2(x = -this.s, y = this.c)
 
+
 extending b2.Transform:
     public function mul_point(p: b2.Vec2) -> b2.Vec2:
         return this.p.add(this.q.mul_vector(p))
@@ -70,39 +72,51 @@ extending b2.Transform:
     public function inv_mul_point(p: b2.Vec2) -> b2.Vec2:
         return this.q.mul_vector_inv(p.sub(this.p))
 
+
 public function make_rot(angle: float) -> b2.Rot:
     let cs = b2.compute_cos_sin(angle)
     return b2.Rot(c = cs.cosine, s = cs.sine)
 
+
 public function local_frame_at(body_id: b2.BodyId, world_point: b2.Vec2, angle: float) -> b2.Transform:
     return b2.Transform(p = b2.body_get_local_point(body_id, world_point), q = make_rot(angle))
+
 
 public function local_frame(point: b2.Vec2, angle: float) -> b2.Transform:
     return b2.Transform(p = point, q = make_rot(angle))
 
+
 public function axis_angle(axis: b2.Vec2) -> float:
     return float<-math.atan2(double<-axis.y, double<-axis.x)
+
 
 public function min_float(a: float, b: float) -> float:
     return if a < b: a else: b
 
+
 public function max_float(a: float, b: float) -> float:
     return if a > b: a else: b
+
 
 public function clamp_float(value: float, lo: float, hi: float) -> float:
     return max_float(lo, min_float(value, hi))
 
+
 public function min_int(a: int, b: int) -> int:
     return if a < b: a else: b
+
 
 public function max_int(a: int, b: int) -> int:
     return if a > b: a else: b
 
+
 public function clamp_int(value: int, lo: int, hi: int) -> int:
     return max_int(lo, min_int(value, hi))
 
+
 public function abs_float(value: float) -> float:
     return if value < 0.0: -value else: value
+
 
 public function get_length_and_normalize(v: b2.Vec2) -> (float, b2.Vec2):
     let len = v.length()
@@ -110,28 +124,34 @@ public function get_length_and_normalize(v: b2.Vec2) -> (float, b2.Vec2):
         return (0.0, b2.b2Vec2_zero)
     return (len, b2.Vec2(x = v.x / len, y = v.y / len))
 
+
 public function spring_damper(
     hertz: float,
     damping_ratio: float,
     position: float,
     velocity: float,
-    time_step: float
+    time_step: float,
 ) -> float:
     let omega = 2.0 * b2.B2_PI * hertz
     let omega_h = omega * time_step
     return (velocity - omega * omega_h * position) / (1.0 + 2.0 * damping_ratio * omega_h + omega_h * omega_h)
 
+
 public function rot_product(a: b2.Rot, b: b2.Rot) -> b2.Rot:
     return b2.Rot(c = a.c * b.c - a.s * b.s, s = a.s * b.c + a.c * b.s)
+
 
 public function rot_inv_product(a: b2.Rot, b: b2.Rot) -> b2.Rot:
     return b2.Rot(c = a.c * b.c + a.s * b.s, s = a.c * b.s - a.s * b.c)
 
+
 public function mul_transforms(a: b2.Transform, b: b2.Transform) -> b2.Transform:
     return b2.Transform(p = a.p.add(a.q.mul_vector(b.p)), q = rot_product(a.q, b.q))
 
+
 public function inv_mul_transforms(a: b2.Transform, b: b2.Transform) -> b2.Transform:
     return b2.Transform(p = a.q.mul_vector_inv(b.p.sub(a.p)), q = rot_inv_product(a.q, b.q))
+
 
 public function transform_polygon(t: b2.Transform, p: b2.Polygon) -> b2.Polygon:
     var result = p
@@ -152,18 +172,20 @@ public function hex_to_color(color: b2.HexColor) -> rl.Color:
         r = ubyte<-((value >> 16) & 0xFFu),
         g = ubyte<-((value >> 8) & 0xFFu),
         b = ubyte<-(value & 0xFFu),
-        a = 255ub
+        a = 255ub,
     )
 
 # =============================================================================
 # Camera
 # =============================================================================
 
+
 struct Camera:
     center: b2.Vec2
     zoom: float
     width: float
     height: float
+
 
 extending Camera:
     public function convert_screen_to_world(screen: rl.Vector2) -> b2.Vec2:
@@ -177,7 +199,7 @@ extending Camera:
         let upper = this.center.add(extents)
         return b2.Vec2(
             x = (1.0 - u) * lower.x + u * upper.x,
-            y = (1.0 - v) * lower.y + v * upper.y
+            y = (1.0 - v) * lower.y + v * upper.y,
         )
 
     public function convert_world_to_screen(world: b2.Vec2) -> rl.Vector2:
@@ -209,17 +231,22 @@ var s_stepped: bool = false
 var s_mouse_grab_enabled: bool = true
 var s_mouse_world: b2.Vec2
 
+
 public function enable_mouse_grab(enable: bool) -> void:
     s_mouse_grab_enabled = enable
+
 
 public function mouse_world_point() -> b2.Vec2:
     return s_mouse_world
 
+
 public function set_camera_center(center: b2.Vec2) -> void:
     s_camera.center = center
 
+
 public function paused() -> bool:
     return s_paused
+
 
 public function stepped() -> bool:
     return s_stepped
@@ -235,14 +262,17 @@ public function draw_world_segment(p1: b2.Vec2, p2: b2.Vec2, color: b2.HexColor)
     let s2 = s_camera.convert_world_to_screen(p2)
     rl.draw_line_ex(s1, s2, 2.0, hex_to_color(color))
 
+
 public function draw_world_point(p: b2.Vec2, size: float, color: b2.HexColor) -> void:
     let screen = s_camera.convert_world_to_screen(p)
     rl.draw_circle_v(screen, 0.5 * size, hex_to_color(color))
+
 
 public function draw_world_circle(center: b2.Vec2, radius: float, color: b2.HexColor) -> void:
     let screen = s_camera.convert_world_to_screen(center)
     let pixel_radius = radius * s_camera.pixels_per_world_unit()
     rl.draw_circle_lines_v(screen, pixel_radius, hex_to_color(color))
+
 
 public function draw_world_aabb(aabb: b2.AABB, color: b2.HexColor) -> void:
     let lower = aabb.lowerBound
@@ -252,20 +282,24 @@ public function draw_world_aabb(aabb: b2.AABB, color: b2.HexColor) -> void:
     draw_world_segment(upper, b2.Vec2(x = lower.x, y = upper.y), color)
     draw_world_segment(b2.Vec2(x = lower.x, y = upper.y), lower, color)
 
+
 public function draw_world_transform(transform: b2.Transform) -> void:
     let axis_scale = 0.2
     let p = transform.p
     draw_world_segment(p, p.add(transform.q.x_axis().scale(axis_scale)), b2.HexColor.b2_colorRed)
     draw_world_segment(p, p.add(transform.q.y_axis().scale(axis_scale)), b2.HexColor.b2_colorGreen)
 
+
 public function draw_world_string(pos: b2.Vec2, text: str, color: b2.HexColor) -> void:
     let screen = s_camera.convert_world_to_screen(pos)
     rl.draw_text_ex(rl.get_font_default(), text, screen, 20.0, 1.0, hex_to_color(color))
+
 
 public function draw_world_solid_circle(center: b2.Vec2, radius: float, color: b2.HexColor) -> void:
     let screen = s_camera.convert_world_to_screen(center)
     let pixel_radius = radius * s_camera.pixels_per_world_unit()
     rl.draw_circle_v(screen, pixel_radius, hex_to_color(color))
+
 
 public function draw_world_solid_capsule(p1: b2.Vec2, p2: b2.Vec2, radius: float, color: b2.HexColor) -> void:
     let s1 = s_camera.convert_world_to_screen(p1)
@@ -276,11 +310,12 @@ public function draw_world_solid_capsule(p1: b2.Vec2, p2: b2.Vec2, radius: float
     rl.draw_circle_v(s1, pixel_radius, fill)
     rl.draw_circle_v(s2, pixel_radius, fill)
 
+
 public function draw_world_solid_polygon(
     transform: b2.Transform,
     vertices: const_ptr[b2.Vec2],
     vertex_count: int,
-    color: b2.HexColor
+    color: b2.HexColor,
 ) -> void:
     if vertex_count < 3:
         return
@@ -293,12 +328,13 @@ public function draw_world_solid_polygon(
             index += 1
     rl.draw_triangle_fan_ptr(const_ptr_of(s_poly_points[0]), vertex_count, hex_to_color(color))
 
+
 function debug_draw_polygon(
     transform: b2.Transform,
     vertices: const_ptr[b2.Vec2],
     vertex_count: int,
     color: b2.HexColor,
-    _context: ptr[void]
+    _context: ptr[void],
 ) -> void:
     if vertex_count < 2:
         return
@@ -311,55 +347,65 @@ function debug_draw_polygon(
             last = current
             index += 1
 
+
 function debug_draw_solid_polygon(
     transform: b2.Transform,
     vertices: const_ptr[b2.Vec2],
     vertex_count: int,
     _radius: float,
     color: b2.HexColor,
-    _context: ptr[void]
+    _context: ptr[void],
 ) -> void:
     draw_world_solid_polygon(transform, vertices, vertex_count, color)
 
+
 function debug_draw_circle(center: b2.Vec2, radius: float, color: b2.HexColor, _context: ptr[void]) -> void:
     draw_world_circle(center, radius, color)
+
 
 function debug_draw_solid_circle(
     transform: b2.Transform,
     center: b2.Vec2,
     radius: float,
     color: b2.HexColor,
-    _context: ptr[void]
+    _context: ptr[void],
 ) -> void:
     let screen = s_camera.convert_world_to_screen(transform.mul_point(center))
     let pixel_radius = radius * s_camera.pixels_per_world_unit()
     rl.draw_circle_v(screen, pixel_radius, hex_to_color(color))
+
 
 function debug_draw_solid_capsule(
     p1: b2.Vec2,
     p2: b2.Vec2,
     radius: float,
     color: b2.HexColor,
-    _context: ptr[void]
+    _context: ptr[void],
 ) -> void:
     draw_world_solid_capsule(p1, p2, radius, color)
+
 
 function debug_draw_line(p1: b2.Vec2, p2: b2.Vec2, color: b2.HexColor, _context: ptr[void]) -> void:
     draw_world_segment(p1, p2, color)
 
+
 function debug_draw_bounds(aabb: b2.AABB, color: b2.HexColor, _context: ptr[void]) -> void:
     draw_world_aabb(aabb, color)
+
 
 function debug_draw_transform(transform: b2.Transform, _context: ptr[void]) -> void:
     draw_world_transform(transform)
 
+
 function debug_draw_point(p: b2.Vec2, size: float, color: b2.HexColor, _context: ptr[void]) -> void:
     draw_world_point(p, size, color)
+
 
 function debug_draw_string(world_pos: b2.Vec2, text: cstr, color: b2.HexColor, _context: ptr[void]) -> void:
     let screen = s_camera.convert_world_to_screen(world_pos)
     let label = str_mod.cstr_as_str(text)
     rl.draw_text_ex(rl.get_font_default(), label, screen, 20.0, 1.0, hex_to_color(color))
+
 
 function setup_debug_draw() -> void:
     let default_draw = b2.default_debug_draw()
@@ -391,6 +437,7 @@ var s_query_result: b2.BodyId = b2.b2_nullBodyId
 var s_mouse_grab_joint: b2.JointId = b2.b2_nullJointId
 var s_mouse_grab_body: b2.BodyId = b2.b2_nullBodyId
 
+
 function overlap_query_callback(shape_id: b2.ShapeId, _context: ptr[void]) -> bool:
     let body = b2.shape_get_body(shape_id)
     if b2.body_get_type(body) != b2.BodyType.b2_dynamicBody:
@@ -400,8 +447,10 @@ function overlap_query_callback(shape_id: b2.ShapeId, _context: ptr[void]) -> bo
         return false
     return true
 
+
 public function null_context() -> ptr[void]:
     return unsafe: reinterpret[ptr[void]](ptr_of(s_dummy_context))
+
 
 function destroy_mouse_grab() -> void:
     if b2.joint_is_valid(s_mouse_grab_joint):
@@ -410,6 +459,7 @@ function destroy_mouse_grab() -> void:
     if s_mouse_grab_body != b2.b2_nullBodyId:
         b2.destroy_body(s_mouse_grab_body)
         s_mouse_grab_body = b2.b2_nullBodyId
+
 
 function mouse_down(world_point: b2.Vec2) -> void:
     if s_mouse_grab_joint != b2.b2_nullJointId:
@@ -446,11 +496,14 @@ function mouse_down(world_point: b2.Vec2) -> void:
     s_mouse_grab_joint = b2.create_motor_joint(s_world_id, joint_def)
     b2.body_set_awake(s_query_result, true)
 
+
 function mouse_move(world_point: b2.Vec2) -> void:
     s_mouse_world = world_point
 
+
 function mouse_up(_world_point: b2.Vec2) -> void:
     destroy_mouse_grab()
+
 
 function update_mouse_grab(time_step: float) -> void:
     if s_mouse_grab_joint != b2.b2_nullJointId and not b2.joint_is_valid(s_mouse_grab_joint):
@@ -461,7 +514,7 @@ function update_mouse_grab(time_step: float) -> void:
         s_mouse_grab_body,
         b2.Transform(p = s_mouse_world, q = b2.b2Rot_identity),
         time_step,
-        true
+        true,
     )
 
 # =============================================================================
@@ -469,7 +522,9 @@ function update_mouse_grab(time_step: float) -> void:
 # =============================================================================
 
 var g_random_seed: uint = 12345
+
 const RAND_LIMIT: uint = 32767
+
 
 public function random_int() -> int:
     var x = g_random_seed
@@ -479,12 +534,15 @@ public function random_int() -> int:
     g_random_seed = x
     return int<-(x % (RAND_LIMIT + 1u))
 
+
 public function random_float() -> float:
     let value = random_int() & int<-RAND_LIMIT
     return (value) / 32767.0
 
+
 public function random_float_range(lo: float, hi: float) -> float:
     return lo + random_float() * (hi - lo)
+
 
 public function random_polygon(extent: float) -> b2.Polygon:
     var points: array[b2.Vec2, b2.B2_MAX_POLYGON_VERTICES]
@@ -493,7 +551,7 @@ public function random_polygon(extent: float) -> b2.Polygon:
     while index < count:
         points[index] = b2.Vec2(
             x = random_float_range(-extent, extent),
-            y = random_float_range(-extent, extent)
+            y = random_float_range(-extent, extent),
         )
         index += 1
     let hull = b2.compute_hull(const_ptr_of(points[0]), count)
@@ -514,12 +572,15 @@ public interface Sample:
 
 var s_text_line: int = 0
 
+
 public function draw_text_line(text: str) -> void:
     rl.draw_text(text, 5, s_text_line, 20, rl.LIGHTGRAY)
     s_text_line += 22
 
+
 function step_world(time_step: float) -> void:
     b2.world_step(s_world_id, time_step, SUB_STEP_COUNT)
+
 
 public function run(sample: dyn[Sample], title: str, center: b2.Vec2, zoom: float, world_id: b2.WorldId) -> int:
     s_world_id = world_id
@@ -527,7 +588,7 @@ public function run(sample: dyn[Sample], title: str, center: b2.Vec2, zoom: floa
         center = center,
         zoom = zoom,
         width = float<-SCREEN_WIDTH,
-        height = float<-SCREEN_HEIGHT
+        height = float<-SCREEN_HEIGHT,
     )
     setup_debug_draw()
 

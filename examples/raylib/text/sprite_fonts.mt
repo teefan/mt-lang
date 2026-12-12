@@ -31,7 +31,7 @@ function main() -> int:
         "ROMULUS FONT designed by Hewett Tsoi",
         "PIXANTIQUA FONT designed by Gerhard Grossmann",
         "ALPHA_BETA FONT designed by Brian Kent (AEnigma)",
-        "JUPITER_CRASH FONT designed by Brian Kent (AEnigma)"
+        "JUPITER_CRASH FONT designed by Brian Kent (AEnigma)",
     )
     let spacings = array[int, MAX_FONTS](2, 4, 8, 4, 3, 4, 4, 1)
     let colors = array[rl.Color, MAX_FONTS](
@@ -42,7 +42,7 @@ function main() -> int:
         rl.DARKPURPLE,
         rl.LIME,
         rl.GOLD,
-        rl.RED
+        rl.RED,
     )
     var positions: array[rl.Vector2, MAX_FONTS] = zero[array[rl.Vector2, MAX_FONTS]]
 
@@ -54,7 +54,7 @@ function main() -> int:
             fonts[index],
             messages[index],
             font_size,
-            spacing
+            spacing,
         ).x / 2.0
         positions[index].y = 60.0 + fonts[index].baseSize + 45.0 * index
         index += 1
@@ -80,7 +80,7 @@ function main() -> int:
                 positions[index],
                 fonts[index].baseSize * 2.0,
                 float<-spacings[index],
-                colors[index]
+                colors[index],
             )
             index += 1
 

@@ -13,6 +13,7 @@ import std.box2d as b2
 import std.raylib as rl
 import examples.box2d.common as common
 
+
 struct Sleep implements common.Sample:
     world: b2.WorldId
     pendulum_id: b2.BodyId
@@ -23,13 +24,14 @@ struct Sleep implements common.Sample:
     sleep_velocity: float
     angular_damping: float
 
+
 function sleep_create(world_id: b2.WorldId) -> Sleep:
     let ground = b2.create_body(world_id, b2.default_body_def())
     var ground_shape_def = b2.default_shape_def()
     ground_shape_def.enableSensorEvents = true
     let segment = b2.Segment(
         point1 = b2.Vec2(x = -40.0, y = 0.0),
-        point2 = b2.Vec2(x = 40.0, y = 0.0)
+        point2 = b2.Vec2(x = 40.0, y = 0.0),
     )
     let ground_shape_id = b2.create_segment_shape(ground, ground_shape_def, segment)
 
@@ -41,7 +43,7 @@ function sleep_create(world_id: b2.WorldId) -> Sleep:
         sensor_ids = zero[array[b2.ShapeId, 2]],
         sensor_touching = zero[array[bool, 2]],
         sleep_velocity = 0.05,
-        angular_damping = 0.5
+        angular_damping = 0.5,
     )
 
     # two bodies created asleep with attached sensors
@@ -53,7 +55,7 @@ function sleep_create(world_id: b2.WorldId) -> Sleep:
     var capsule = b2.Capsule(
         center1 = b2.Vec2(x = 0.0, y = 1.0),
         center2 = b2.Vec2(x = 1.0, y = 1.0),
-        radius = 0.75
+        radius = 0.75,
     )
     var index = 0
     while index < 2:
@@ -65,7 +67,7 @@ function sleep_create(world_id: b2.WorldId) -> Sleep:
         capsule = b2.Capsule(
             center1 = b2.Vec2(x = 0.0, y = 1.0),
             center2 = b2.Vec2(x = 1.0, y = 1.0),
-            radius = 1.0
+            radius = 1.0,
         )
         sample.sensor_ids[index] = b2.create_capsule_shape(body, sensor_shape_def, capsule)
         index += 1
@@ -110,7 +112,7 @@ function sleep_create(world_id: b2.WorldId) -> Sleep:
     let pendulum_capsule = b2.Capsule(
         center1 = b2.Vec2(x = 0.0, y = 0.0),
         center2 = b2.Vec2(x = 90.0, y = 0.0),
-        radius = 0.25
+        radius = 0.25,
     )
     b2.create_capsule_shape(sample.pendulum_id, sensor_shape_def, pendulum_capsule)
     let pendulum_pivot = body_def.position
@@ -131,6 +133,7 @@ function sleep_create(world_id: b2.WorldId) -> Sleep:
     b2.create_polygon_shape(contact_destroy_body, sensor_shape_def, square)
 
     return sample
+
 
 extending Sleep:
     editable function toggle_invoker() -> void:
@@ -195,6 +198,7 @@ extending Sleep:
         common.draw_text_line(f"angular damping = #{this.angular_damping:.2}")
         common.draw_text_line("C: invoker  ,/.: sleep  -/=: damping")
 
+
 function main() -> int:
     let world_id = common.create_world()
     var sample = sleep_create(world_id)
@@ -203,5 +207,5 @@ function main() -> int:
         "Box2D - Sleep",
         b2.Vec2(x = 3.0, y = 50.0),
         25.0 * 2.2,
-        world_id
+        world_id,
     )

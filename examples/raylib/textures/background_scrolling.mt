@@ -45,14 +45,14 @@ function main() -> int:
             rl.Vector2(x = scrolling_back, y = 20.0),
             0.0,
             2.0,
-            rl.WHITE
+            rl.WHITE,
         )
         rl.draw_texture_ex(
             background,
             rl.Vector2(x = (background.width * 2) + scrolling_back, y = 20.0),
             0.0,
             2.0,
-            rl.WHITE
+            rl.WHITE,
         )
 
         rl.draw_texture_ex(midground, rl.Vector2(x = scrolling_mid, y = 20.0), 0.0, 2.0, rl.WHITE)
@@ -61,7 +61,7 @@ function main() -> int:
             rl.Vector2(x = (midground.width * 2) + scrolling_mid, y = 20.0),
             0.0,
             2.0,
-            rl.WHITE
+            rl.WHITE,
         )
 
         rl.draw_texture_ex(
@@ -69,14 +69,14 @@ function main() -> int:
             rl.Vector2(x = scrolling_fore, y = 70.0),
             0.0,
             2.0,
-            rl.WHITE
+            rl.WHITE,
         )
         rl.draw_texture_ex(
             foreground,
             rl.Vector2(x = (foreground.width * 2) + scrolling_fore, y = 70.0),
             0.0,
             2.0,
-            rl.WHITE
+            rl.WHITE,
         )
 
         rl.draw_text("BACKGROUND SCROLLING & PARALLAX", 10, 10, 20, rl.RED)
@@ -85,7 +85,7 @@ function main() -> int:
             SCREEN_WIDTH - 330,
             SCREEN_HEIGHT - 20,
             10,
-            rl.RAYWHITE
+            rl.RAYWHITE,
         )
         rl.end_drawing()
 

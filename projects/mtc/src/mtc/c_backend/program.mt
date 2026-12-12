@@ -22,7 +22,7 @@ function emit_program_types(
     tuple_types: vec.Vec[types.Type],
     gen_variants: vec.Vec[ir.VariantDecl],
     opt_structs: vec.Vec[c_backend.OptionStructEntry],
-    funcs: span[ir.Function]
+    funcs: span[ir.Function],
 ) -> void:
     var i: ptr_uint = 0
     var gen_variants_mut = gen_variants
@@ -46,7 +46,9 @@ function emit_program_types(
             unsafe:
                 c_backend.emit_line(
                     e,
-                    strings.join_three("typedef struct ", c_backend.span_type_name(c_backend.array_element_type(read(ty_ptr))), ";")
+                    strings.join_three(
+                        "typedef struct ", c_backend.span_type_name(c_backend.array_element_type(read(ty_ptr))), ";"
+                    ),
                 )
             si += 1
         if span_types.len() > 0:
@@ -60,8 +62,8 @@ function emit_program_types(
                     strings.join_three(
                         "typedef struct ",
                         s.linkage_name,
-                        strings.join_two(" ", strings.join_two(s.linkage_name, ";"))
-                    )
+                        strings.join_two(" ", strings.join_two(s.linkage_name, ";")),
+                    ),
                 )
             i += 1
         i = 0
@@ -73,8 +75,8 @@ function emit_program_types(
                     strings.join_three(
                         "typedef union ",
                         u.linkage_name,
-                        strings.join_two(" ", strings.join_two(u.linkage_name, ";"))
-                    )
+                        strings.join_two(" ", strings.join_two(u.linkage_name, ";")),
+                    ),
                 )
             i += 1
         i = 0
@@ -107,8 +109,8 @@ function emit_program_types(
                     strings.join_three(
                         "typedef struct ",
                         os.decl.linkage_name,
-                        strings.join_two(" ", strings.join_two(os.decl.linkage_name, ";"))
-                    )
+                        strings.join_two(" ", strings.join_two(os.decl.linkage_name, ";")),
+                    ),
                 )
             i += 1
         c_backend.emit_line(e, "")
@@ -147,7 +149,7 @@ function emit_program_types(
             ref_of(opt_structs_mut),
             ref_of(task_seen),
             ref_of(task_elements),
-            tuple_types
+            tuple_types,
         )
         var toi: ptr_uint = 0
         while toi < type_order.len():
@@ -203,7 +205,9 @@ function emit_program_types(
             unsafe:
                 c_backend.emit_line(
                     e,
-                    strings.join_three("typedef struct ", c_backend.span_type_name(c_backend.array_element_type(read(ty_ptr))), ";")
+                    strings.join_three(
+                        "typedef struct ", c_backend.span_type_name(c_backend.array_element_type(read(ty_ptr))), ";"
+                    ),
                 )
             span_si += 1
         span_si = 0
@@ -230,7 +234,7 @@ function emit_program_bodies(
     slice_has_str_index: bool,
     slice_has_str_concat: bool,
     slice_span_types: vec.Vec[types.Type],
-    use_entry_argv: bool
+    use_entry_argv: bool,
 ) -> void:
     if e.split_mode:
         e.split_target = 1
@@ -243,8 +247,8 @@ function emit_program_bodies(
                     e,
                     strings.join_two(
                         c_backend.function_signature(read(funcs.data + i), export_public, e.split_mode),
-                        ";"
-                    )
+                        ";",
+                    ),
                 )
             i += 1
         c_backend.emit_line(e, "")
@@ -322,7 +326,9 @@ function emit_program_bodies(
             var gd: ptr_uint = 0
             while gd < program.globals.len:
                 unsafe:
-                    c_backend.emit_line(e, c_backend.render_global_definition(ref_of(e), read(program.globals.data + gd)))
+                    c_backend.emit_line(
+                        e, c_backend.render_global_definition(ref_of(e), read(program.globals.data + gd))
+                    )
                 gd += 1
             e.split_target = 1
         else:

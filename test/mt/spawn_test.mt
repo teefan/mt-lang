@@ -8,8 +8,10 @@
 import std.serialize as serialize
 import std.world.spawn as spawn
 
+
 function sample(kind: int, x: float, y: float, tag: int) -> spawn.Spawn:
     return spawn.Spawn(kind = kind, x = x, y = y, tag = tag)
+
 
 # ── the list ──
 @[test]
@@ -17,6 +19,7 @@ function test_create_is_empty() -> void:
     var list = spawn.create()
     expect(list.is_empty(), "a new list holds nothing")
     expect_eq(list.len(), 0)
+
 
 @[test]
 function test_push_and_at() -> void:
@@ -35,12 +38,14 @@ function test_push_and_at() -> void:
     expect_eq(second.tag, 7)
     expect_eq(second.y, 4.25)
 
+
 @[test]
 function test_at_out_of_range_is_none() -> void:
     var list = spawn.create()
     let _ = list.push(sample(1, 0.0, 0.0, 0))
     expect(list.at(-1) == Option[spawn.Spawn].none, "negative index")
     expect(list.at(1) == Option[spawn.Spawn].none, "one past the end")
+
 
 @[test]
 function test_a_full_list_reports_instead_of_dropping() -> void:
@@ -54,6 +59,7 @@ function test_a_full_list_reports_instead_of_dropping() -> void:
     expect(not list.push(sample(1, 0.0, 0.0, 999)), "the push past capacity fails")
     expect_eq(list.len(), spawn.LIST_CAPACITY, "the count did not grow")
 
+
 @[test]
 function test_clear_keeps_the_storage() -> void:
     var list = spawn.create()
@@ -61,6 +67,7 @@ function test_clear_keeps_the_storage() -> void:
     list.clear()
     expect(list.is_empty(), "cleared")
     expect(list.push(sample(2, 0.0, 0.0, 0)), "push works after clear")
+
 
 @[test]
 function test_count_kind() -> void:
@@ -72,6 +79,7 @@ function test_count_kind() -> void:
     expect_eq(spawn.count_kind(ref_of(list), 2), 1)
     expect_eq(spawn.count_kind(ref_of(list), 3), 0)
 
+
 @[test]
 function test_all_kinds_below_rejects_an_unknown_kind() -> void:
     ## A cook step's validation: data the game cannot spawn is a data error.
@@ -82,6 +90,7 @@ function test_all_kinds_below_rejects_an_unknown_kind() -> void:
     expect(not spawn.all_kinds_below(ref_of(list), 4), "4 is out of a 4-kind range")
     let _ = list.push(sample(-1, 0.0, 0.0, 0))
     expect(not spawn.all_kinds_below(ref_of(list), 5), "a negative kind is out of range")
+
 
 # ── the save round trip ──
 @[test]
@@ -101,7 +110,8 @@ function test_list_is_pod_and_round_trips_through_serialize() -> void:
             expect_eq(ok.value.items[1].y, 0.25)
         Result.failure:
             expect(false, "a POD list must unpack")
-    expect_eq(packed.as_span().len, ptr_uint<-size_of(spawn.List), "packed size is the struct size")
+    expect_eq(packed.as_span().len, ptr_uint<-size_of (spawn.List), "packed size is the struct size")
+
 
 # ── the game's use ──
 @[test]

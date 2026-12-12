@@ -12,12 +12,12 @@ function main() -> int:
     let colors = array[rl.Color, MAX_COLORS_COUNT](
         rl.DARKGRAY, rl.MAROON, rl.ORANGE, rl.DARKGREEN, rl.DARKBLUE, rl.DARKPURPLE, rl.DARKBROWN,
         rl.GRAY, rl.RED, rl.GOLD, rl.LIME, rl.BLUE, rl.VIOLET, rl.BROWN, rl.LIGHTGRAY, rl.PINK, rl.YELLOW,
-        rl.GREEN, rl.SKYBLUE, rl.PURPLE, rl.BEIGE
+        rl.GREEN, rl.SKYBLUE, rl.PURPLE, rl.BEIGE,
     )
     let color_names = array[str, MAX_COLORS_COUNT](
         "DARKGRAY", "MAROON", "ORANGE", "DARKGREEN", "DARKBLUE", "DARKPURPLE", "DARKBROWN",
         "GRAY", "RED", "GOLD", "LIME", "BLUE", "VIOLET", "BROWN", "LIGHTGRAY", "PINK", "YELLOW",
-        "GREEN", "SKYBLUE", "PURPLE", "BEIGE"
+        "GREEN", "SKYBLUE", "PURPLE", "BEIGE",
     )
 
     var color_rects: array[rl.Rectangle, MAX_COLORS_COUNT] = zero[array[rl.Rectangle, MAX_COLORS_COUNT]]
@@ -56,7 +56,7 @@ function main() -> int:
             rl.get_screen_width() - 180,
             rl.get_screen_height() - 40,
             10,
-            rl.GRAY
+            rl.GRAY,
         )
 
         index = 0
@@ -70,7 +70,7 @@ function main() -> int:
                     int<-(color_rects[index].y + color_rects[index].height - 26.0),
                     int<-color_rects[index].width,
                     20,
-                    rl.BLACK
+                    rl.BLACK,
                 )
                 rl.draw_rectangle_lines_ex(color_rects[index], 6.0, rl.fade(rl.BLACK, 0.3))
                 let name_width = rl.measure_text(color_names[index], 10)
@@ -79,7 +79,7 @@ function main() -> int:
                     int<-(color_rects[index].x + color_rects[index].width - name_width - 12.0),
                     int<-(color_rects[index].y + color_rects[index].height - 20.0),
                     10,
-                    colors[index]
+                    colors[index],
                 )
             index += 1
 

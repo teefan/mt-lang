@@ -16,6 +16,7 @@ const FALLBACK_SOUND: str = "projects/tetris/assets/line_clear.wav"
 
 var joined: int = 0
 
+
 function visit_entity(index: uint, position: ptr[int], velocity: ptr[int]) -> void:
     let _ = index
     unsafe:

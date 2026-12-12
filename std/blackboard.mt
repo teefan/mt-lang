@@ -11,15 +11,12 @@
 
 import std.vec as vec
 
-
 public struct BlackboardEntry[T]:
     key: str
     value: T
 
-
 public struct Blackboard[T]:
     entries: vec.Vec[BlackboardEntry[T]]
-
 
 # ── internal helpers ──
 
@@ -30,7 +27,6 @@ function find_entry[T](board: ref[Blackboard[T]], key: str) -> ptr[BlackboardEnt
                 return entry
     return null
 
-
 # ── public API ──
 
 extending Blackboard[T]:
@@ -39,7 +35,6 @@ extending Blackboard[T]:
             entries = vec.Vec[BlackboardEntry[T]].create()
         )
 
-
     public editable function set(key: str, value: T) -> void:
         let existing = find_entry(ref_of(this), key)
         if existing != null:
@@ -47,7 +42,6 @@ extending Blackboard[T]:
                 read(ptr[BlackboardEntry[T]]<-existing).value = value
             return
         this.entries.push(BlackboardEntry[T](key = key, value = value))
-
 
     public function get(key: str) -> Option[T]:
         var n = this.entries.len()
@@ -61,7 +55,6 @@ extending Blackboard[T]:
             i += 1
         return Option[T].none
 
-
     public function has(key: str) -> bool:
         var n = this.entries.len()
         var i: ptr_uint = 0
@@ -73,7 +66,6 @@ extending Blackboard[T]:
                     return true
             i += 1
         return false
-
 
     public editable function remove(key: str) -> void:
         var n = this.entries.len()
@@ -87,14 +79,11 @@ extending Blackboard[T]:
                     return
             i += 1
 
-
     public editable function clear() -> void:
         this.entries.clear()
 
-
     public function count() -> ptr_uint:
         return this.entries.len()
-
 
     public editable function release() -> void:
         this.entries.release()

@@ -13,10 +13,12 @@ import std.raygui as gui
 import std.raylib as rl
 import examples.box3d.common as common
 
+
 struct BodyType implements common.Sample:
     platform: b3.BodyId
     payload: b3.BodyId
     time: float
+
 
 function body_type_create(world_id: b3.WorldId) -> BodyType:
     common.add_ground_box(20.0)
@@ -40,12 +42,17 @@ function body_type_create(world_id: b3.WorldId) -> BodyType:
     b3.create_hull_shape(payload, payload_shape, payload_box.base)
     return BodyType(platform = platform, payload = payload, time = 0.0)
 
+
 extending BodyType:
     editable function on_step() -> void:
         this.time += 1.0 / common.HERTZ
         if this.time > 2.0:
             let t = this.time - 2.0
-            let point = b3.Vec3(x = 4.0 * float<-math.cos(double<-t), y = 1.0 * (float<-math.sin(double<-(2.0 * t)) + 1.0) + 1.0, z = 0.0)
+            let point = b3.Vec3(
+                x = 4.0 * float<-math.cos(double<-t),
+                y = 1.0 * (float<-math.sin(double<-(2.0 * t)) + 1.0) + 1.0,
+                z = 0.0,
+            )
             let rotation = common.quat_from_axis_angle(b3.b3Vec3_axisZ, 2.0 * t)
             b3.body_set_target_transform(this.platform, b3.Transform(p = point, q = rotation), 1.0 / common.HERTZ, true)
         if rl.is_key_pressed(rl.KeyboardKey.KEY_T):
@@ -61,11 +68,16 @@ extending BodyType:
         let label = if body_kind == b3.BodyType.b3_kinematicBody: "kinematic" else: "dynamic"
         common.draw_text_line(f"platform type: #{label} (T to toggle)")
         common.draw_text_line("Left mouse drags dynamic bodies")
-        let pressed = gui.button(rl.Rectangle(x = 20.0, y = 60.0, width = 180.0, height = 30.0), f"Toggle type (currently #{label})")
+        let pressed = gui.button(
+            rl.Rectangle(x = 20.0, y = 60.0, width = 180.0, height = 30.0), f"Toggle type (currently #{label})"
+        )
         if pressed != 0:
             this.toggle_platform()
+
 
 function main() -> int:
     let world_id = common.create_world()
     var sample = body_type_create(world_id)
-    return common.run(adapt[common.Sample](ref_of(sample)), "Box3D - Body Type", b3.Vec3(x = 0.0, y = 2.0, z = 0.0), 15.0)
+    return common.run(
+        adapt[common.Sample](ref_of(sample)), "Box3D - Body Type", b3.Vec3(x = 0.0, y = 2.0, z = 0.0), 15.0
+    )

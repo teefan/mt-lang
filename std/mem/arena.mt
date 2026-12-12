@@ -33,22 +33,21 @@ public function create_aligned(capacity_bytes: ptr_uint, alignment: ptr_uint) ->
             memory = own[ubyte]<-memory,
             capacity = capacity_bytes,
             alignment = normalized_alignment,
-            offset = 0
+            offset = 0,
         )
 
 
 public function create_for[T](count: ptr_uint) -> Arena:
-    let element_size = ptr_uint<-size_of(T)
+    let element_size = ptr_uint<-size_of (T)
     if heap.mul_overflows(count, element_size):
         fatal(c"arena.create_for size overflow")
 
-    return create_aligned(count * element_size, align_of(T))
+    return create_aligned(count * element_size, align_of (T))
 
 
 extending Arena:
     public function mark() -> Mark:
         return this.offset
-
 
     public editable function reset(mark: Mark) -> void:
         if mark > this.offset:
@@ -56,14 +55,11 @@ extending Arena:
 
         this.offset = mark
 
-
     public function remaining_bytes() -> ptr_uint:
         return this.capacity - this.offset
 
-
     public editable function alloc_bytes(size_bytes: ptr_uint) -> ptr[ubyte]?:
         return this.alloc_bytes_aligned(size_bytes, 1)
-
 
     public editable function alloc_bytes_aligned(size_bytes: ptr_uint, alignment: ptr_uint) -> ptr[ubyte]?:
         let backing = this.memory else:
@@ -89,17 +85,15 @@ extending Arena:
         this.offset = aligned_offset + size_bytes
         return result
 
-
     public editable function alloc[T](count: ptr_uint) -> ptr[T]?:
-        let element_size = ptr_uint<-size_of(T)
+        let element_size = ptr_uint<-size_of (T)
         if heap.mul_overflows(count, element_size):
             return null
 
-        let memory = this.alloc_bytes_aligned(count * element_size, ptr_uint<-align_of(T)) else:
+        let memory = this.alloc_bytes_aligned(count * element_size, ptr_uint<-align_of (T)) else:
             return null
 
         return unsafe: ptr[T]<-memory
-
 
     public editable function try_to_cstr(text: str) -> cstr?:
         if text.len == heap.ptr_uint_max:
@@ -114,7 +108,6 @@ extending Arena:
             read(buffer + text.len) = zero[char]
             return cstr<-buffer
 
-
     public editable function to_cstr(text: str) -> cstr:
         if text.len == heap.ptr_uint_max:
             fatal(c"arena.to_cstr size overflow")
@@ -127,7 +120,6 @@ extending Arena:
             let buffer = ptr[char]<-memory
             read(buffer + text.len) = zero[char]
             return cstr<-buffer
-
 
     public editable function release() -> void:
         heap.release(this.memory)

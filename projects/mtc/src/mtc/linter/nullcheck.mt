@@ -155,7 +155,7 @@ function add_single_pair(
     right: ptr[ast.Expr],
     positive: bool,
     null_on_true: bool,
-    pairs: ref[vec.Vec[NullPair]]
+    pairs: ref[vec.Vec[NullPair]],
 ) -> void:
     let name = null_compared_name(left, right)
     if name.len == 0:
@@ -645,7 +645,7 @@ function walk_if(
     branches: span[ast.IfBranch],
     else_body: ptr[ast.Stmt]?,
     state: ref[vec.Vec[str]],
-    diags: ref[vec.Vec[Diag]]
+    diags: ref[vec.Vec[Diag]],
 ) -> void:
     var current = copy_set(state)
     var after = vec.Vec[str].create()

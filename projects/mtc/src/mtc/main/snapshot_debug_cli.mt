@@ -221,7 +221,7 @@ public function debug_command(args: span[str]) -> int:
     main.split_include_pairs(
         unsafe: span[str](data = args.data + 1, len = args.len - 1),
         ref_of(roots),
-        ref_of(stripped)
+        ref_of(stripped),
     )
     if stripped.is_empty():
         main.eprint_line("missing source file path")
@@ -257,7 +257,7 @@ public function debug_command(args: span[str]) -> int:
         resolution.locked,
         resolution.frozen,
         ref_of(roots),
-        ref_of(owned_roots)
+        ref_of(owned_roots),
     ) != 0:
         return 1
 
@@ -269,7 +269,7 @@ public function debug_command(args: span[str]) -> int:
         path,
         ref_of(roots),
         ref_of(entry_path_owner),
-        ref_of(source_root_owner)
+        ref_of(source_root_owner),
     ) else:
         return 1
     if not fs.exists(effective):

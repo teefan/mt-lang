@@ -23,6 +23,7 @@ const MAX_BODIES: int = 512
 const MAX_SHAPES: int = 16
 public const DEG_TO_RAD: float = 0.017453292519943295
 
+
 # =============================================================================
 # Vec3 math helpers
 # =============================================================================
@@ -46,7 +47,11 @@ extending b3.Vec3:
         return this.x * other.x + this.y * other.y + this.z * other.z
 
     public function cross(other: b3.Vec3) -> b3.Vec3:
-        return b3.Vec3(x = this.y * other.z - this.z * other.y, y = this.z * other.x - this.x * other.z, z = this.x * other.y - this.y * other.x)
+        return b3.Vec3(
+            x = this.y * other.z - this.z * other.y,
+            y = this.z * other.x - this.x * other.z,
+            z = this.x * other.y - this.y * other.x,
+        )
 
     public function length() -> float:
         return float<-math.sqrt(double<-(this.x * this.x + this.y * this.y + this.z * this.z))
@@ -60,6 +65,7 @@ extending b3.Vec3:
             return b3.b3Vec3_zero
         return this.scale(1.0 / len)
 
+
 # =============================================================================
 # Quat math helpers (from box3d math_functions.h inline functions)
 # =============================================================================
@@ -69,14 +75,17 @@ public function quat_from_axis_angle(axis: b3.Vec3, radians: float) -> b3.Quat:
     let c = math.cos(double<-half)
     return b3.Quat(v = axis.scale(float<-s), s = float<-c)
 
+
 public function mul_quat(a: b3.Quat, b: b3.Quat) -> b3.Quat:
     let va = a.v
     let vb = b.v
     return b3.Quat(v = va.scale(b.s).add(vb.scale(a.s)).add(va.cross(vb)), s = a.s * b.s - va.dot(vb))
 
+
 public function mul_quat_vec(q: b3.Quat, v: b3.Vec3) -> b3.Vec3:
     let t = q.v.cross(v).scale(2.0)
     return v.add(t.scale(q.s)).add(q.v.cross(t))
+
 
 public function quat_axis_angle(q: b3.Quat) -> (b3.Vec3, float):
     let clamped = if q.s > 1.0: 1.0 else: if q.s < -1.0: -1.0 else: q.s
@@ -85,6 +94,7 @@ public function quat_axis_angle(q: b3.Quat) -> (b3.Vec3, float):
     if vlen > 0.0001:
         return (q.v.scale(1.0 / vlen), angle)
     return (b3.Vec3(x = 1.0, y = 0.0, z = 0.0), 0.0)
+
 
 # =============================================================================
 # Transform math helpers
@@ -96,8 +106,10 @@ extending b3.Transform:
     public function rotate(v: b3.Vec3) -> b3.Vec3:
         return mul_quat_vec(this.q, v)
 
+
 public function mul_transforms(a: b3.Transform, b: b3.Transform) -> b3.Transform:
     return b3.Transform(p = a.p.add(mul_quat_vec(a.q, b.p)), q = mul_quat(a.q, b.q))
+
 
 # =============================================================================
 # Vec3 <-> raylib Vector3
@@ -105,15 +117,20 @@ public function mul_transforms(a: b3.Transform, b: b3.Transform) -> b3.Transform
 public function to_rl_v3(v: b3.Vec3) -> rl.Vector3:
     return rl.Vector3(x = v.x, y = v.y, z = v.z)
 
+
 public function from_rl_v3(v: rl.Vector3) -> b3.Vec3:
     return b3.Vec3(x = v.x, y = v.y, z = v.z)
+
 
 # =============================================================================
 # Hex color conversion (b3HexColor is 0xRRGGBB)
 # =============================================================================
 public function hex_to_color(color: b3.HexColor) -> rl.Color:
     let value = uint<-color
-    return rl.Color(r = ubyte<-(value >> 16 & 0xFFu), g = ubyte<-(value >> 8 & 0xFFu), b = ubyte<-(value & 0xFFu), a = 255ub)
+    return rl.Color(
+        r = ubyte<-(value >> 16 & 0xFFu), g = ubyte<-(value >> 8 & 0xFFu), b = ubyte<-(value & 0xFFu), a = 255ub
+    )
+
 
 # =============================================================================
 # Camera (orbit)
@@ -125,19 +142,31 @@ struct Camera:
     distance: float
     fov: float
 
+
 # degrees around Y
 # degrees above horizontal
 public function default_camera(target: b3.Vec3, distance: float) -> Camera:
     return Camera(target = target, yaw = 30.0, pitch = 20.0, distance = distance, fov = 45.0)
+
 
 extending Camera:
     public function to_raylib() -> rl.Camera3D:
         let yaw_r = this.yaw * DEG_TO_RAD
         let pitch_r = this.pitch * DEG_TO_RAD
         let cp = math.cos(double<-pitch_r)
-        let dir = b3.Vec3(x = float<-(math.cos(double<-yaw_r) * cp), y = float<-math.sin(double<-pitch_r), z = float<-(math.sin(double<-yaw_r) * cp))
+        let dir = b3.Vec3(
+            x = float<-(math.cos(double<-yaw_r) * cp),
+            y = float<-math.sin(double<-pitch_r),
+            z = float<-(math.sin(double<-yaw_r) * cp),
+        )
         let pos = this.target.add(dir.scale(this.distance))
-        return rl.Camera3D(position = to_rl_v3(pos), target = to_rl_v3(this.target), up = rl.Vector3(x = 0.0, y = 1.0, z = 0.0), fovy = this.fov, projection = int<-rl.CameraProjection.CAMERA_PERSPECTIVE)
+        return rl.Camera3D(
+            position = to_rl_v3(pos),
+            target = to_rl_v3(this.target),
+            up = rl.Vector3(x = 0.0, y = 1.0, z = 0.0),
+            fovy = this.fov,
+            projection = int<-rl.CameraProjection.CAMERA_PERSPECTIVE,
+        )
 
 # =============================================================================
 # Module state
@@ -157,27 +186,34 @@ var s_body_count: int = 0
 var s_dummy_context: int = 0
 var s_text_line: int = 0
 
+
 public function track_body(body: b3.BodyId) -> void:
     if s_body_count < MAX_BODIES:
         s_bodies[s_body_count] = body
         s_body_count += 1
 
+
 public function enable_drag(enable: bool) -> void:
     s_drag_enabled = enable
+
 
 public function mouse_world_point() -> b3.Vec3:
     return s_drag_point
 
+
 public function set_camera_target(target: b3.Vec3) -> void:
     s_camera.target = target
 
+
 public function paused() -> bool:
     return s_paused
+
 
 public function stepped() -> bool:
     return s_stepped
 
 var s_drag_point: b3.Vec3
+
 
 # =============================================================================
 # Debug draw callbacks (fed to b3World_Draw for joints, contacts, strings, ...)
@@ -185,9 +221,11 @@ var s_drag_point: b3.Vec3
 function debug_draw_segment(p1: b3.Vec3, p2: b3.Vec3, color: b3.HexColor, _context: ptr[void]) -> void:
     rl.draw_line_3d(to_rl_v3(p1), to_rl_v3(p2), hex_to_color(color))
 
+
 function debug_draw_point(p: b3.Vec3, size: float, color: b3.HexColor, _context: ptr[void]) -> void:
     let _s = size
     rl.draw_sphere(to_rl_v3(p), 0.15, hex_to_color(color))
+
 
 function debug_draw_transform(transform: b3.Transform, _context: ptr[void]) -> void:
     let scale = 0.5
@@ -199,13 +237,23 @@ function debug_draw_transform(transform: b3.Transform, _context: ptr[void]) -> v
     rl.draw_line_3d(to_rl_v3(p), to_rl_v3(p.add(axis_y.scale(scale))), rl.GREEN)
     rl.draw_line_3d(to_rl_v3(p), to_rl_v3(p.add(axis_z.scale(scale))), rl.BLUE)
 
+
 function debug_draw_sphere(p: b3.Vec3, radius: float, color: b3.HexColor, alpha: float, _context: ptr[void]) -> void:
     let _a = alpha
     rl.draw_sphere_wires(to_rl_v3(p), radius, 6, 12, hex_to_color(color))
 
-function debug_draw_capsule(p1: b3.Vec3, p2: b3.Vec3, radius: float, color: b3.HexColor, alpha: float, _context: ptr[void]) -> void:
+
+function debug_draw_capsule(
+    p1: b3.Vec3,
+    p2: b3.Vec3,
+    radius: float,
+    color: b3.HexColor,
+    alpha: float,
+    _context: ptr[void],
+) -> void:
     let _a = alpha
     rl.draw_cylinder_wires_ex(to_rl_v3(p1), to_rl_v3(p2), radius, radius, 12, hex_to_color(color))
+
 
 function debug_draw_bounds(aabb: b3.AABB, color: b3.HexColor, _context: ptr[void]) -> void:
     let lower = aabb.lowerBound
@@ -214,17 +262,21 @@ function debug_draw_bounds(aabb: b3.AABB, color: b3.HexColor, _context: ptr[void
     let center = lower.add(upper).scale(0.5)
     draw_oriented_box(center, b3.b3Quat_identity, size, color)
 
+
 function debug_draw_box(extents: b3.Vec3, transform: b3.Transform, color: b3.HexColor, _context: ptr[void]) -> void:
     draw_oriented_box(transform.p, transform.q, extents.scale(2.0), color)
+
 
 function debug_draw_string(p: b3.Vec3, text: cstr, color: b3.HexColor, _context: ptr[void]) -> void:
     let screen = rl.get_world_to_screen(to_rl_v3(p), s_camera.to_raylib())
     let label = str_mod.cstr_as_str(text)
     rl.draw_text_ex(rl.get_font_default(), label, screen, 20.0, 1.0, hex_to_color(color))
 
+
 function draw_oriented_box(center: b3.Vec3, rotation: b3.Quat, size: b3.Vec3, color: b3.HexColor) -> void:
     let (axis, angle) = quat_axis_angle(rotation)
     rl.draw_model_ex(s_cube_model, to_rl_v3(center), to_rl_v3(axis), angle, to_rl_v3(size), hex_to_color(color))
+
 
 function setup_debug_draw() -> void:
     let default_draw = b3.default_debug_draw()
@@ -240,6 +292,7 @@ function setup_debug_draw() -> void:
     s_debug_draw.drawJoints = true
     s_debug_draw.drawContacts = true
 
+
 # =============================================================================
 # Shape / body rendering
 # =============================================================================
@@ -254,6 +307,7 @@ function shape_color(body: b3.BodyId) -> b3.HexColor:
             if b3.body_is_awake(body):
                 return b3.HexColor.b3_colorTan
             return b3.HexColor.b3_colorLightSlateGray
+
 
 function draw_shape(shape: b3.ShapeId, transform: b3.WorldTransform, body: b3.BodyId) -> void:
     let shape_type = b3.shape_get_type(shape)
@@ -287,6 +341,7 @@ function draw_shape(shape: b3.ShapeId, transform: b3.WorldTransform, body: b3.Bo
             let center = lower.add(upper).scale(0.5)
             draw_oriented_box(center, b3.b3Quat_identity, size, b3.HexColor.b3_colorDarkGray)
 
+
 function draw_body(body: b3.BodyId) -> void:
     if not b3.body_is_valid(body):
         return
@@ -301,12 +356,14 @@ function draw_body(body: b3.BodyId) -> void:
         draw_shape(shapes[index], transform, body)
         index += 1
 
+
 public function draw_world() -> void:
     var index = 0
     while index < s_body_count:
         draw_body(s_bodies[index])
         index += 1
     b3.world_draw(s_world_id, s_debug_draw, ulong<-0xFFFFFFFF)
+
 
 # =============================================================================
 # Mouse picking (ray-based drag; box3d has no mouse joint)
@@ -318,6 +375,7 @@ function ray_ground_point(ray: rl.Ray) -> b3.Vec3:
         return origin
     let t = -origin.y / direction.y
     return b3.Vec3(x = origin.x + t * direction.x, y = 0.0, z = origin.z + t * direction.z)
+
 
 function mouse_down(ray: rl.Ray) -> void:
     if s_drag_body != b3.b3_nullBodyId:
@@ -334,6 +392,7 @@ function mouse_down(ray: rl.Ray) -> void:
     s_drag_body = picked
     let center = b3.body_get_position(s_drag_body)
     s_drag_grab_offset = result.point.sub(center)
+
 
 function mouse_move(ground: b3.Vec3) -> void:
     if s_drag_body == b3.b3_nullBodyId:
@@ -356,6 +415,7 @@ function mouse_move(ground: b3.Vec3) -> void:
         accel = accel.scale(200.0 / accel_len)
     b3.body_apply_force(s_drag_body, accel.scale(mass), center, true)
 
+
 function mouse_up() -> void:
     s_drag_body = b3.b3_nullBodyId
 
@@ -363,7 +423,9 @@ function mouse_up() -> void:
 # Deterministic randomness (mirrors shared/random.h)
 # =============================================================================
 var g_random_seed: uint = 12345
+
 const RAND_LIMIT: uint = 32767
+
 
 public function random_int() -> int:
     var x = g_random_seed
@@ -373,15 +435,19 @@ public function random_int() -> int:
     g_random_seed = x
     return int<-(x % (RAND_LIMIT + 1u))
 
+
 public function random_float() -> float:
     let value = random_int() & int<-RAND_LIMIT
     return value / 32767.0
 
+
 public function random_float_range(lo: float, hi: float) -> float:
     return lo + random_float() * (hi - lo)
 
+
 public function random_vec3(lo: float, hi: float) -> b3.Vec3:
     return b3.Vec3(x = random_float_range(lo, hi), y = random_float_range(lo, hi), z = random_float_range(lo, hi))
+
 
 # =============================================================================
 # World / body / shape factory helpers
@@ -391,8 +457,10 @@ public function create_world() -> b3.WorldId:
     s_world_id = b3.create_world(world_def)
     return s_world_id
 
+
 public function world_id() -> b3.WorldId:
     return s_world_id
+
 
 public function add_ground_box(extent: float) -> b3.BodyId:
     var body_def = b3.default_body_def()
@@ -403,6 +471,7 @@ public function add_ground_box(extent: float) -> b3.BodyId:
     let box = b3.make_box_hull(extent, 0.5, extent)
     b3.create_hull_shape(ground, shape_def, box.base)
     return ground
+
 
 public function make_dynamic_box(position: b3.Vec3, hx: float, hy: float, hz: float) -> b3.BodyId:
     var body_def = b3.default_body_def()
@@ -415,6 +484,7 @@ public function make_dynamic_box(position: b3.Vec3, hx: float, hy: float, hz: fl
     b3.create_hull_shape(body, shape_def, box.base)
     return body
 
+
 public function make_dynamic_sphere(position: b3.Vec3, radius: float) -> b3.BodyId:
     var body_def = b3.default_body_def()
     body_def.type = b3.BodyType.b3_dynamicBody
@@ -426,6 +496,7 @@ public function make_dynamic_sphere(position: b3.Vec3, radius: float) -> b3.Body
     b3.create_sphere_shape(body, shape_def, sphere)
     return body
 
+
 public function make_dynamic_capsule(position: b3.Vec3, half_height: float, radius: float) -> b3.BodyId:
     var body_def = b3.default_body_def()
     body_def.type = b3.BodyType.b3_dynamicBody
@@ -433,15 +504,21 @@ public function make_dynamic_capsule(position: b3.Vec3, half_height: float, radi
     let body = b3.create_body(s_world_id, body_def)
     track_body(body)
     let shape_def = b3.default_shape_def()
-    let capsule = b3.Capsule(center1 = b3.Vec3(x = 0.0, y = -half_height, z = 0.0), center2 = b3.Vec3(x = 0.0, y = half_height, z = 0.0), radius = radius)
+    let capsule = b3.Capsule(
+        center1 = b3.Vec3(x = 0.0, y = -half_height, z = 0.0),
+        center2 = b3.Vec3(x = 0.0, y = half_height, z = 0.0),
+        radius = radius,
+    )
     b3.create_capsule_shape(body, shape_def, capsule)
     return body
+
 
 # =============================================================================
 # Scalar helpers
 # =============================================================================
 public function clamp_float(value: float, lo: float, hi: float) -> float:
     return if value < lo: lo else: if value > hi: hi else: value
+
 
 public function abs_float(value: float) -> float:
     return if value < 0.0: -value else: value
@@ -453,12 +530,14 @@ public interface Sample:
     editable function on_step() -> void
     editable function draw_overlay() -> void
 
+
 # Called every frame after the world step; samples poll rl.is_key_pressed
 # and read contact/sensor/body events here.
 # Called each frame in 2D overlay space after the world render.
 public function draw_text_line(text: str) -> void:
     rl.draw_text(text, 5, s_text_line, 20, rl.LIGHTGRAY)
     s_text_line += 22
+
 
 # Optional 3D scene-draw hook that samples can install to draw extra geometry
 # (rays, contact points, gizmos) inside the 3D pass each frame.
@@ -467,8 +546,10 @@ function noop_scene_draw() -> void:
 
 var s_scene_draw: fn() -> void = noop_scene_draw
 
+
 public function set_scene_draw(fcn: fn() -> void) -> void:
     s_scene_draw = fcn
+
 
 function update_camera_input() -> void:
     if rl.is_mouse_button_down(rl.MouseButton.MOUSE_BUTTON_RIGHT):
@@ -485,6 +566,7 @@ function update_camera_input() -> void:
     let wheel = rl.get_mouse_wheel_move()
     if wheel != 0.0:
         s_camera.distance = clamp_float(s_camera.distance * (1.0 - 0.1 * wheel), 0.5, 500.0)
+
 
 public function run(sample: dyn[Sample], title: str, target: b3.Vec3, distance: float) -> int:
     s_camera = default_camera(target, distance)

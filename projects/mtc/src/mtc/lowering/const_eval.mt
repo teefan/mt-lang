@@ -23,7 +23,7 @@ function enum_member_value_in_module(
     ctx: ref[lowering.LoweringContext],
     module_name: str,
     type_name: str,
-    member_name: str
+    member_name: str,
 ) -> Option[long]:
     let a = lowering.find_imported_analysis(ctx, module_name) else:
         return Option[long].none
@@ -74,7 +74,7 @@ public function enum_member_value_in_file(
     ctx: ref[lowering.LoweringContext],
     file: ast.SourceFile,
     type_name: str,
-    member_name: str
+    member_name: str,
 ) -> Option[long]:
     var di: ptr_uint = 0
     while di < file.declarations.len:
@@ -120,7 +120,7 @@ public function enum_member_value_in_file(
 public function try_const_value_ir(
     ctx: ref[lowering.LoweringContext],
     ep: ptr[ast.Expr],
-    env: ref[map_mod.Map[str, ptr[ir.Expr]]]
+    env: ref[map_mod.Map[str, ptr[ir.Expr]]],
 ) -> Option[ptr[ir.Expr]]:
     unsafe:
         match read(ep):
@@ -128,28 +128,28 @@ public function try_const_value_ir(
                 return Option[ptr[ir.Expr]].some(value = lowering.alloc_expr(lowering.integer_literal_expr(
                     lit.lexeme,
                     lit.value,
-                    types.primitive("int")
+                    types.primitive("int"),
                 )))
             ast.Expr.expr_float_literal as lit:
                 return Option[ptr[ir.Expr]].some(value = lowering.alloc_expr(ir.Expr.expr_float_literal(
                     value = lit.value,
-                    ty = types.primitive("float")
+                    ty = types.primitive("float"),
                 )))
             ast.Expr.expr_bool_literal as b:
                 return Option[ptr[ir.Expr]].some(value = lowering.alloc_expr(ir.Expr.expr_boolean_literal(
                     value = b.value,
-                    ty = ctx.bool_ty
+                    ty = ctx.bool_ty,
                 )))
             ast.Expr.expr_string_literal as s:
                 return Option[ptr[ir.Expr]].some(value = lowering.alloc_expr(ir.Expr.expr_string_literal(
                     value = s.value,
                     ty = types.Type.ty_str,
-                    cstring = s.is_cstring
+                    cstring = s.is_cstring,
                 )))
             ast.Expr.expr_char_literal as c:
                 return Option[ptr[ir.Expr]].some(value = lowering.alloc_expr(ir.Expr.expr_integer_literal(
                     value = long<-c.value,
-                    ty = types.primitive("ubyte")
+                    ty = types.primitive("ubyte"),
                 )))
             ast.Expr.expr_null_literal as nl:
                 let tr = nl.target_type
@@ -172,12 +172,12 @@ public function try_const_value_ir(
                 if id.name == "true":
                     return Option[ptr[ir.Expr]].some(value = lowering.alloc_expr(ir.Expr.expr_boolean_literal(
                         value = true,
-                        ty = ctx.bool_ty
+                        ty = ctx.bool_ty,
                     )))
                 if id.name == "false":
                     return Option[ptr[ir.Expr]].some(value = lowering.alloc_expr(ir.Expr.expr_boolean_literal(
                         value = false,
-                        ty = ctx.bool_ty
+                        ty = ctx.bool_ty,
                     )))
                 return Option[ptr[ir.Expr]].none
             ast.Expr.expr_binary_op as bin:
@@ -212,7 +212,7 @@ public function try_const_value_ir(
                             Option.some as mv:
                                 operand_ir = Option[ptr[ir.Expr]].some(value = lowering.alloc_expr(ir.Expr.expr_integer_literal(
                                     value = mv.value,
-                                    ty = types.primitive("int")
+                                    ty = types.primitive("int"),
                                 )))
                             Option.none:
                                 pass
@@ -252,7 +252,7 @@ public function try_const_value_ir(
                                     let truth = if is_float_operand: fvalue != 0.0 else: value != 0
                                     return Option[ptr[ir.Expr]].some(value = lowering.alloc_expr(ir.Expr.expr_boolean_literal(
                                         value = truth,
-                                        ty = target
+                                        ty = target,
                                     )))
                                 let width = comptime.const_integer_width(target_name)
                                 if width > 0:
@@ -260,7 +260,7 @@ public function try_const_value_ir(
                                     iv = lowering.wrap_int_value(iv, width, types.is_signed_integer_name(target_name))
                                     return Option[ptr[ir.Expr]].some(value = lowering.alloc_expr(ir.Expr.expr_integer_literal(
                                         value = iv,
-                                        ty = target
+                                        ty = target,
                                     )))
                                 if target_name == "float" or target_name == "double":
                                     var dv = if is_float_operand: fvalue else: double<-value
@@ -268,14 +268,14 @@ public function try_const_value_ir(
                                         dv = lowering.float32_round(dv)
                                     return Option[ptr[ir.Expr]].some(value = lowering.alloc_expr(ir.Expr.expr_float_literal(
                                         value = dv,
-                                        ty = target
+                                        ty = target,
                                     )))
                                 return Option[ptr[ir.Expr]].none
                             return Option[ptr[ir.Expr]].none
                         return Option[ptr[ir.Expr]].some(value = lowering.alloc_expr(ir.Expr.expr_cast(
                             target_type = target,
                             expression = ov.value,
-                            ty = target
+                            ty = target,
                         )))
                     Option.none:
                         pass
@@ -320,7 +320,7 @@ public function try_const_value_ir(
                     Option.some as v:
                         return Option[ptr[ir.Expr]].some(value = lowering.alloc_expr(ir.Expr.expr_integer_literal(
                             value = v.value,
-                            ty = types.primitive("ptr_uint")
+                            ty = types.primitive("ptr_uint"),
                         )))
                     Option.none:
                         return Option[ptr[ir.Expr]].none
@@ -330,7 +330,7 @@ public function try_const_value_ir(
                     Option.some as v:
                         return Option[ptr[ir.Expr]].some(value = lowering.alloc_expr(ir.Expr.expr_integer_literal(
                             value = v.value,
-                            ty = types.primitive("ptr_uint")
+                            ty = types.primitive("ptr_uint"),
                         )))
                     Option.none:
                         return Option[ptr[ir.Expr]].none
@@ -340,7 +340,7 @@ public function try_const_value_ir(
                     Option.some as v:
                         return Option[ptr[ir.Expr]].some(value = lowering.alloc_expr(ir.Expr.expr_integer_literal(
                             value = v.value,
-                            ty = types.primitive("ptr_uint")
+                            ty = types.primitive("ptr_uint"),
                         )))
                     Option.none:
                         return Option[ptr[ir.Expr]].none
@@ -392,14 +392,14 @@ public function retag_pure_integer_const(v: ir.Expr, target_ty: types.Type) -> i
             return ir.Expr.expr_unary(
                 operator = u.operator,
                 operand = lowering.alloc_expr(retag_pure_integer_const(unsafe: read(u.operand), target_ty)),
-                ty = target_ty
+                ty = target_ty,
             )
         ir.Expr.expr_binary as b:
             return ir.Expr.expr_binary(
                 operator = b.operator,
                 left = lowering.alloc_expr(retag_pure_integer_const(unsafe: read(b.left), target_ty)),
                 right = lowering.alloc_expr(retag_pure_integer_const(unsafe: read(b.right), target_ty)),
-                ty = target_ty
+                ty = target_ty,
             )
         _:
             return v
@@ -431,7 +431,7 @@ public function retype_const_literal(v: ir.Expr, target_ty: types.Type) -> ir.Ex
 public function lower_imported_const_initializer(
     ctx: ref[lowering.LoweringContext],
     ep: ptr[ast.Expr],
-    expected_ty: types.Type
+    expected_ty: types.Type,
 ) -> Option[ptr[ir.Expr]]:
     var target_module = ""
     var const_name = ""
@@ -451,7 +451,7 @@ public function lower_imported_const_initializer(
                 return Option[ptr[ir.Expr]].none
     let imported = lowering.find_imported_analysis(ctx, target_module) else:
         return Option[ptr[ir.Expr]].none
-    var init_ast: ptr[ast.Expr]? = null
+    var init_ast: ptr[ast.Expr]?= null
     var di: ptr_uint = 0
     while di < imported.source_file.declarations.len:
         unsafe:
@@ -557,7 +557,7 @@ public function try_const_typed_value_ir(
     ctx: ref[lowering.LoweringContext],
     ep: ptr[ast.Expr],
     env: ref[map_mod.Map[str, ptr[ir.Expr]]],
-    target_ty: types.Type
+    target_ty: types.Type,
 ) -> Option[ptr[ir.Expr]]:
     unsafe:
         match read(ep):
@@ -581,24 +581,24 @@ public function try_const_typed_value_ir(
                         return Option[ptr[ir.Expr]].some(value = lowering.alloc_expr(lowering.integer_literal_expr(
                             lit.lexeme,
                             lit.value,
-                            target_ty
+                            target_ty,
                         )))
                     ast.Expr.expr_float_literal as lit:
                         return Option[ptr[ir.Expr]].some(value = lowering.alloc_expr(ir.Expr.expr_float_literal(
                             value = lit.value,
-                            ty = target_ty
+                            ty = target_ty,
                         )))
                     ast.Expr.expr_char_literal as ch:
                         return Option[ptr[ir.Expr]].some(value = lowering.alloc_expr(ir.Expr.expr_integer_literal(
                             value = long<-ch.value,
-                            ty = target_ty
+                            ty = target_ty,
                         )))
                     ast.Expr.expr_string_literal as sl:
                         let cs = sl.is_cstring or tp.name == "cstr"
                         return Option[ptr[ir.Expr]].some(value = lowering.alloc_expr(ir.Expr.expr_string_literal(
                             value = sl.value,
                             ty = target_ty,
-                            cstring = cs
+                            cstring = cs,
                         )))
                     _:
                         pass
@@ -620,7 +620,7 @@ public function try_const_typed_value_ir(
                                 i += 1
                             return Option[ptr[ir.Expr]].some(value = lowering.alloc_expr(ir.Expr.expr_array_literal(
                                 ty = target_ty,
-                                elements = elements.as_span()
+                                elements = elements.as_span(),
                             )))
                         _:
                             pass
@@ -632,7 +632,7 @@ public function try_const_typed_value_ir(
 function try_const_tuple_ir(
     ctx: ref[lowering.LoweringContext],
     elements: span[ast.Expr],
-    env: ref[map_mod.Map[str, ptr[ir.Expr]]]
+    env: ref[map_mod.Map[str, ptr[ir.Expr]]],
 ) -> Option[ptr[ir.Expr]]:
     var values = vec.Vec[ir.Expr].create()
     var tys = vec.Vec[types.Type].create()
@@ -655,7 +655,7 @@ function try_const_tuple_ir(
     let tup_ty = types.tuple_type(elements = tys.as_span(), field_names = Option[span[str]].none)
     return Option[ptr[ir.Expr]].some(value = lowering.alloc_expr(ir.Expr.expr_aggregate_literal(
         ty = tup_ty,
-        fields = fields.as_span()
+        fields = fields.as_span(),
     )))
 
 
@@ -664,7 +664,7 @@ function try_const_index_ir(
     ctx: ref[lowering.LoweringContext],
     receiver: ptr[ast.Expr],
     index: ptr[ast.Expr],
-    env: ref[map_mod.Map[str, ptr[ir.Expr]]]
+    env: ref[map_mod.Map[str, ptr[ir.Expr]]],
 ) -> Option[ptr[ir.Expr]]:
     match try_const_value_ir(ctx, receiver, env):
         Option.some as rv:
@@ -686,7 +686,7 @@ function try_const_index_ir(
                                     i += 1
                                 return Option[ptr[ir.Expr]].some(value = lowering.alloc_expr(ir.Expr.expr_array_literal(
                                     ty = al.ty,
-                                    elements = elements.as_span()
+                                    elements = elements.as_span(),
                                 )))
                             ir.Expr.expr_string_literal as sl:
                                 if s_opt < 0 or e_opt > long<-sl.value.len or s_opt > e_opt:
@@ -697,7 +697,7 @@ function try_const_index_ir(
                                 return Option[ptr[ir.Expr]].some(value = lowering.alloc_expr(ir.Expr.expr_string_literal(
                                     value = sliced,
                                     ty = types.Type.ty_str,
-                                    cstring = false
+                                    cstring = false,
                                 )))
                             _:
                                 return Option[ptr[ir.Expr]].none
@@ -716,7 +716,7 @@ function try_const_index_ir(
                             return Option[ptr[ir.Expr]].none
                         return Option[ptr[ir.Expr]].some(value = lowering.alloc_expr(ir.Expr.expr_integer_literal(
                             value = long<-sl.value.byte_at(ptr_uint<-idx_opt),
-                            ty = types.primitive("ubyte")
+                            ty = types.primitive("ubyte"),
                         )))
                     _:
                         return Option[ptr[ir.Expr]].none
@@ -733,7 +733,7 @@ function imported_const_value_ir(
     ctx: ref[lowering.LoweringContext],
     receiver: ptr[ast.Expr],
     member: str,
-    env: ref[map_mod.Map[str, ptr[ir.Expr]]]
+    env: ref[map_mod.Map[str, ptr[ir.Expr]]],
 ) -> Option[ptr[ir.Expr]]:
     var alias: str
     unsafe:
@@ -772,7 +772,7 @@ function try_const_member_ir(
     ctx: ref[lowering.LoweringContext],
     receiver: ptr[ast.Expr],
     member: str,
-    env: ref[map_mod.Map[str, ptr[ir.Expr]]]
+    env: ref[map_mod.Map[str, ptr[ir.Expr]]],
 ) -> Option[ptr[ir.Expr]]:
     match imported_const_value_ir(ctx, receiver, member, env):
         Option.some as imported:
@@ -800,13 +800,13 @@ function try_const_member_ir(
                         if member == "len":
                             return Option[ptr[ir.Expr]].some(value = lowering.alloc_expr(ir.Expr.expr_integer_literal(
                                 value = long<-sl.value.len,
-                                ty = types.primitive("int")
+                                ty = types.primitive("int"),
                             )))
                     ir.Expr.expr_array_literal as al:
                         if member == "len":
                             return Option[ptr[ir.Expr]].some(value = lowering.alloc_expr(ir.Expr.expr_integer_literal(
                                 value = long<-al.elements.len,
-                                ty = types.primitive("int")
+                                ty = types.primitive("int"),
                             )))
                     _:
                         pass
@@ -821,7 +821,7 @@ function try_const_call_ir(
     ctx: ref[lowering.LoweringContext],
     callee: ptr[ast.Expr],
     args: span[ast.Argument],
-    env: ref[map_mod.Map[str, ptr[ir.Expr]]]
+    env: ref[map_mod.Map[str, ptr[ir.Expr]]],
 ) -> Option[ptr[ir.Expr]]:
     unsafe:
         match read(callee):
@@ -864,7 +864,7 @@ function try_const_call_ir(
                                 rid.name,
                                 ma.member_name,
                                 Option[ptr[ir.Expr]].none,
-                                args
+                                args,
                             )
                         # Qualified struct literal through an import alias
                         # (`rl.Color(r = …)`), which the bare-name branch above
@@ -902,7 +902,7 @@ function try_const_call_ir(
                                             inner_ma.member_name,
                                             ma.member_name,
                                             args,
-                                            env
+                                            env,
                                         )
                                     return try_const_method_value(
                                         ctx,
@@ -910,7 +910,7 @@ function try_const_call_ir(
                                         inner_ma.member_name,
                                         ma.member_name,
                                         Option[ptr[ir.Expr]].none,
-                                        args
+                                        args,
                                     )
                             _:
                                 pass
@@ -928,7 +928,7 @@ function try_const_call_ir(
                                     sn.value,
                                     ma.member_name,
                                     Option[ptr[ir.Expr]].some(value = rv.value),
-                                    args
+                                    args,
                                 )
                             Option.none:
                                 pass
@@ -948,7 +948,7 @@ function try_const_method_value(
     struct_name: str,
     method_name: str,
     receiver: Option[ptr[ir.Expr]],
-    args: span[ast.Argument]
+    args: span[ast.Argument],
 ) -> Option[ptr[ir.Expr]]:
     let decls = ctx.analysis.source_file.declarations
     var i: ptr_uint = 0
@@ -990,7 +990,7 @@ function try_const_array_literal_ir(
     ctx: ref[lowering.LoweringContext],
     type_args: span[ast.TypeArgument],
     args: span[ast.Argument],
-    env: ref[map_mod.Map[str, ptr[ir.Expr]]]
+    env: ref[map_mod.Map[str, ptr[ir.Expr]]],
 ) -> Option[ptr[ir.Expr]]:
     if type_args.len != 2:
         return Option[ptr[ir.Expr]].none
@@ -1015,7 +1015,7 @@ function try_const_array_literal_ir(
             Option.some as mv:
                 elements.push(unsafe: read(lowering.alloc_expr(ir.Expr.expr_integer_literal(
                     value = mv.value,
-                    ty = element_ty
+                    ty = element_ty,
                 ))))
             Option.none:
                 match try_const_value_ir(ctx, arg_ast, env):
@@ -1029,7 +1029,7 @@ function try_const_array_literal_ir(
         i += 1
     return Option[ptr[ir.Expr]].some(value = lowering.alloc_expr(ir.Expr.expr_array_literal(
         ty = array_ty,
-        elements = elements.as_span()
+        elements = elements.as_span(),
     )))
 
 
@@ -1041,7 +1041,7 @@ public function try_const_attribute_arg_ir(
     ctx: ref[lowering.LoweringContext],
     type_args: span[ast.TypeArgument],
     args: span[ast.Argument],
-    env: ref[map_mod.Map[str, ptr[ir.Expr]]]
+    env: ref[map_mod.Map[str, ptr[ir.Expr]]],
 ) -> Option[ptr[ir.Expr]]:
     if type_args.len != 1 or args.len != 2:
         return Option[ptr[ir.Expr]].none
@@ -1073,7 +1073,7 @@ function find_attribute_arg_literal(
     field_name: str,
     attr_name: str,
     arg_name: str,
-    ty: types.Type
+    ty: types.Type,
 ) -> Option[ptr[ir.Expr]]:
     var di: ptr_uint = 0
     while di < ctx.analysis.source_file.declarations.len:
@@ -1106,7 +1106,7 @@ function attribute_apps_arg_literal(
     apps: span[ast.AttributeApplication],
     attr_name: str,
     arg_name: str,
-    ty: types.Type
+    ty: types.Type,
 ) -> Option[ptr[ir.Expr]]:
     var ai: ptr_uint = 0
     while ai < apps.len:
@@ -1170,7 +1170,7 @@ function attribute_param_index(ctx: ref[lowering.LoweringContext], attr_name: st
 function attribute_arg_value_to_ir(
     ctx: ref[lowering.LoweringContext],
     ep: ptr[ast.Expr],
-    ty: types.Type
+    ty: types.Type,
 ) -> Option[ptr[ir.Expr]]:
     let result_ty = if types.is_error(ty): types.Type.ty_str else: ty
     unsafe:
@@ -1179,18 +1179,18 @@ function attribute_arg_value_to_ir(
                 return Option[ptr[ir.Expr]].some(value = lowering.alloc_expr(ir.Expr.expr_string_literal(
                     value = s.value,
                     ty = result_ty,
-                    cstring = s.is_cstring
+                    cstring = s.is_cstring,
                 )))
             ast.Expr.expr_integer_literal as lit:
                 return Option[ptr[ir.Expr]].some(value = lowering.alloc_expr(lowering.integer_literal_expr(
                     lit.lexeme,
                     lit.value,
-                    result_ty
+                    result_ty,
                 )))
             ast.Expr.expr_bool_literal as b:
                 return Option[ptr[ir.Expr]].some(value = lowering.alloc_expr(ir.Expr.expr_boolean_literal(
                     value = b.value,
-                    ty = result_ty
+                    ty = result_ty,
                 )))
             _:
                 pass
@@ -1204,7 +1204,7 @@ function try_const_struct_literal_ir(
     ctx: ref[lowering.LoweringContext],
     target: types.Type,
     args: span[ast.Argument],
-    env: ref[map_mod.Map[str, ptr[ir.Expr]]]
+    env: ref[map_mod.Map[str, ptr[ir.Expr]]],
 ) -> Option[ptr[ir.Expr]]:
     var struct_name = ""
     var field_module = ctx.module_name
@@ -1246,7 +1246,7 @@ function try_const_struct_literal_ir(
         i += 1
     return Option[ptr[ir.Expr]].some(value = lowering.alloc_expr(ir.Expr.expr_aggregate_literal(
         ty = target,
-        fields = fields.as_span()
+        fields = fields.as_span(),
     )))
 
 
@@ -1255,7 +1255,7 @@ function try_const_variant_literal_ir(
     variant_name: str,
     arm_name: str,
     args: span[ast.Argument],
-    env: ref[map_mod.Map[str, ptr[ir.Expr]]]
+    env: ref[map_mod.Map[str, ptr[ir.Expr]]],
 ) -> Option[ptr[ir.Expr]]:
     var fields = vec.Vec[ir.AggregateField].create()
     var i: ptr_uint = 0
@@ -1275,7 +1275,7 @@ function try_const_variant_literal_ir(
     return Option[ptr[ir.Expr]].some(value = lowering.alloc_expr(ir.Expr.expr_variant_literal(
         ty = var_ty,
         arm_name = arm_name,
-        fields = fields.as_span()
+        fields = fields.as_span(),
     )))
 
 
@@ -1285,11 +1285,11 @@ function try_const_function_value(
     ctx: ref[lowering.LoweringContext],
     func_name: str,
     args: span[ast.Argument],
-    caller_env: ref[map_mod.Map[str, ptr[ir.Expr]]]
+    caller_env: ref[map_mod.Map[str, ptr[ir.Expr]]],
 ) -> Option[ptr[ir.Expr]]:
     let decls = ctx.analysis.source_file.declarations
     var i: ptr_uint = 0
-    var func_body: ptr[ast.Stmt]? = null
+    var func_body: ptr[ast.Stmt]?= null
     var func_params: span[ast.Param] = span[ast.Param]()
     while i < decls.len:
         unsafe:
@@ -1323,7 +1323,7 @@ function try_const_function_value(
 public function try_const_value_body(
     ctx: ref[lowering.LoweringContext],
     body: ptr[ast.Stmt]?,
-    env: ref[map_mod.Map[str, ptr[ir.Expr]]]
+    env: ref[map_mod.Map[str, ptr[ir.Expr]]],
 ) -> Option[ptr[ir.Expr]]:
     match comptime.const_flow_body(ctx, env, body):
         comptime_types.ConstFlow.cf_value as v:
@@ -1367,7 +1367,7 @@ public function try_const_equality(ctx: ref[lowering.LoweringContext], ep: ptr[a
 public function resolve_const_operand(
     ctx: ref[lowering.LoweringContext],
     ep: ptr[ast.Expr],
-    depth: int
+    depth: int,
 ) -> Option[ptr[ast.Expr]]:
     if depth > 32:
         return Option[ptr[ast.Expr]].none
@@ -1509,7 +1509,7 @@ function find_enum_member_value(members: span[ast.EnumMember], name: str) -> lon
 ## value when the expression can be resolved.
 public function try_evaluate_const_expr(
     ctx: ref[lowering.LoweringContext],
-    ep: ptr[ast.Expr]
+    ep: ptr[ast.Expr],
 ) -> Option[comptime_types.ConstValue]:
     unsafe:
         match read(ep):
@@ -1626,7 +1626,7 @@ public function try_evaluate_const_expr(
 function evaluate_const_prefix_cast(
     ctx: ref[lowering.LoweringContext],
     target_type: ptr[ast.TypeRef],
-    expression: ptr[ast.Expr]
+    expression: ptr[ast.Expr],
 ) -> Option[comptime_types.ConstValue]:
     match try_evaluate_const_expr(ctx, expression):
         Option.some as inner:
@@ -1644,7 +1644,7 @@ function evaluate_const_prefix_cast(
                                 return Option[comptime_types.ConstValue].some(value = comptime_types.ConstValue.cv_int(value = wrap_const_integer(
                                     iv.value,
                                     width,
-                                    types.is_signed_integer_name(p.name)
+                                    types.is_signed_integer_name(p.name),
                                 )))
                             if types.is_float_type(target_ty):
                                 return Option[comptime_types.ConstValue].some(value = comptime_types.ConstValue.cv_int(value = iv.value))
@@ -1683,7 +1683,7 @@ function wrap_const_integer(value: long, width: int, signed: bool) -> long:
 function evaluate_const_unary(
     ctx: ref[lowering.LoweringContext],
     op: str,
-    operand: ptr[ast.Expr]
+    operand: ptr[ast.Expr],
 ) -> Option[comptime_types.ConstValue]:
     match try_evaluate_const_expr(ctx, operand):
         Option.some as val:
@@ -1708,7 +1708,7 @@ function evaluate_const_binary(
     ctx: ref[lowering.LoweringContext],
     op: str,
     left: ptr[ast.Expr],
-    right: ptr[ast.Expr]
+    right: ptr[ast.Expr],
 ) -> Option[comptime_types.ConstValue]:
     match try_evaluate_const_expr(ctx, left):
         Option.some as lv:
@@ -1735,11 +1735,11 @@ function try_evaluate_const_function_call(
     ctx: ref[lowering.LoweringContext],
     func_name: str,
     args: span[ast.Argument],
-    caller_vars: ref[map_mod.Map[str, long]]
+    caller_vars: ref[map_mod.Map[str, long]],
 ) -> Option[ptr[ir.Expr]]:
     let decls = ctx.analysis.source_file.declarations
     var i: ptr_uint = 0
-    var func_body: ptr[ast.Stmt]? = null
+    var func_body: ptr[ast.Stmt]?= null
     var func_params: span[ast.Param] = span[ast.Param]()
     while i < decls.len:
         unsafe:
@@ -1781,7 +1781,7 @@ function try_evaluate_const_function_call(
 function try_evaluate_const_body(
     ctx: ref[lowering.LoweringContext],
     variables: ref[map_mod.Map[str, long]],
-    body: ptr[ast.Stmt]?
+    body: ptr[ast.Stmt]?,
 ) -> Option[ptr[ir.Expr]]:
     let b = body else:
         return Option[ptr[ir.Expr]].none
@@ -1804,7 +1804,7 @@ function try_evaluate_const_body(
 function evaluate_const_stmt(
     ctx: ref[lowering.LoweringContext],
     variables: ref[map_mod.Map[str, long]],
-    sp: ptr[ast.Stmt]
+    sp: ptr[ast.Stmt],
 ) -> Option[ptr[ir.Expr]]:
     unsafe:
         match read(sp):
@@ -1923,7 +1923,7 @@ function evaluate_const_iterable(ctx: ref[lowering.LoweringContext], ep: ast.Exp
 function evaluate_const_expr_to_long(
     ctx: ref[lowering.LoweringContext],
     variables: ref[map_mod.Map[str, long]],
-    ep: ptr[ast.Expr]
+    ep: ptr[ast.Expr],
 ) -> Option[long]:
     match evaluate_const_expr_to_ir(ctx, variables, ep):
         Option.some as irv:
@@ -1999,7 +1999,7 @@ function evaluate_const_expr_to_long_standalone_bin(
     ctx: ref[lowering.LoweringContext],
     op: str,
     left: ptr[ast.Expr],
-    right: ptr[ast.Expr]
+    right: ptr[ast.Expr],
 ) -> Option[long]:
     match evaluate_const_expr_to_long_standalone(ctx, left):
         Option.some as lv:
@@ -2016,7 +2016,7 @@ function evaluate_const_expr_to_long_standalone_bin(
 function evaluate_const_expr_to_ir(
     ctx: ref[lowering.LoweringContext],
     variables: ref[map_mod.Map[str, long]],
-    ep: ptr[ast.Expr]
+    ep: ptr[ast.Expr],
 ) -> Option[ptr[ir.Expr]]:
     unsafe:
         match read(ep):
@@ -2054,7 +2054,7 @@ function evaluate_const_expr_to_ir(
                                 return evaluate_const_binary_ir(
                                     op = bin.operator,
                                     left = left_ir.value,
-                                    right = right_ir.value
+                                    right = right_ir.value,
                                 )
                             Option.none:
                                 pass

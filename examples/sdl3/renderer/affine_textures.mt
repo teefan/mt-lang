@@ -18,7 +18,7 @@ function main() -> int:
         WINDOW_HEIGHT,
         sdl.WINDOW_RESIZABLE,
         window,
-        renderer
+        renderer,
     ):
         fatal(f"could not create window/renderer: #{sdl.get_error()}")
     defer: sdl.destroy_renderer(renderer)
@@ -28,7 +28,7 @@ function main() -> int:
         renderer,
         WINDOW_WIDTH,
         WINDOW_HEIGHT,
-        sdl.RendererLogicalPresentation.SDL_LOGICAL_PRESENTATION_LETTERBOX
+        sdl.RendererLogicalPresentation.SDL_LOGICAL_PRESENTATION_LETTERBOX,
     ):
         pass
 
@@ -59,7 +59,7 @@ function main() -> int:
         let k = array[float, 3](
             3.0 / sdl.sqrtf(50.0),
             4.0 / sdl.sqrtf(50.0),
-            5.0 / sdl.sqrtf(50.0)
+            5.0 / sdl.sqrtf(50.0),
         )
         var mat: array[float, 9]
         mat[0] = cos_value + (1.0 - cos_value) * k[0] * k[0]
@@ -97,15 +97,15 @@ function main() -> int:
                 down_index ^= 7
             let origin = sdl.FPoint(
                 x = x0 + px * corners[2 * origin_index],
-                y = y0 + px * corners[1 + 2 * origin_index]
+                y = y0 + px * corners[1 + 2 * origin_index],
             )
             let right = sdl.FPoint(
                 x = x0 + px * corners[2 * right_index],
-                y = y0 + px * corners[1 + 2 * right_index]
+                y = y0 + px * corners[1 + 2 * right_index],
             )
             let down = sdl.FPoint(
                 x = x0 + px * corners[2 * down_index],
-                y = y0 + px * corners[1 + 2 * down_index]
+                y = y0 + px * corners[1 + 2 * down_index],
             )
             sdl.render_texture_affine(
                 renderer,
@@ -113,7 +113,7 @@ function main() -> int:
                 null,
                 const_ptr_of(origin),
                 const_ptr_of(right),
-                const_ptr_of(down)
+                const_ptr_of(down),
             )
 
         sdl.render_present(renderer)

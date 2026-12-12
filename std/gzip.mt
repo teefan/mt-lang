@@ -56,15 +56,15 @@ public function compress_bytes_with_level(data: span[ubyte], level: int) -> Resu
         return Result[
             bytes.Bytes,
             Error
-        ].failure(error= static_error("gzip compression level must be between -1 and 9"))
+        ].failure(error = static_error("gzip compression level must be between -1 and 9"))
 
     var raw_bytes = zero[c.mt_zlib_bytes]
     var raw_error = zero[c.mt_zlib_error]
     let status_code = c.mt_gzip_compress(data.data, data.len, level, raw_bytes, raw_error)
     if status_code != 0:
-        return Result[bytes.Bytes, Error].failure(error= take_error(raw_error, "gzip compress failed"))
+        return Result[bytes.Bytes, Error].failure(error = take_error(raw_error, "gzip compress failed"))
 
-    return Result[bytes.Bytes, Error].success(value= take_owned_bytes(raw_bytes.data, raw_bytes.len))
+    return Result[bytes.Bytes, Error].success(value = take_owned_bytes(raw_bytes.data, raw_bytes.len))
 
 
 public function decompress_bytes(data: span[ubyte]) -> Result[bytes.Bytes, Error]:
@@ -72,6 +72,6 @@ public function decompress_bytes(data: span[ubyte]) -> Result[bytes.Bytes, Error
     var raw_error = zero[c.mt_zlib_error]
     let status_code = c.mt_gzip_decompress(data.data, data.len, raw_bytes, raw_error)
     if status_code != 0:
-        return Result[bytes.Bytes, Error].failure(error= take_error(raw_error, "gzip decompress failed"))
+        return Result[bytes.Bytes, Error].failure(error = take_error(raw_error, "gzip decompress failed"))
 
-    return Result[bytes.Bytes, Error].success(value= take_owned_bytes(raw_bytes.data, raw_bytes.len))
+    return Result[bytes.Bytes, Error].success(value = take_owned_bytes(raw_bytes.data, raw_bytes.len))

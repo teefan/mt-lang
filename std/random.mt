@@ -35,39 +35,32 @@ extending Rng:
         let left_rot = (32u - rot) & 31u
         return (xorshifted >> rot) | (xorshifted << left_rot)
 
-
     public editable function next_ulong() -> ulong:
         let hi = ulong<-this.next_uint()
         let lo = ulong<-this.next_uint()
         return (hi << 32ul) | lo
 
-
     public editable function next_double() -> double:
         let val = this.next_uint()
         return val / 4294967296.0
-
 
     public editable function next_float() -> float:
         let val = this.next_uint()
         return val / 4294967296.0
 
-
     public editable function next_ubyte() -> ubyte:
         let val = this.next_uint()
         return ubyte<-(val & 0xFFu)
 
-
     public editable function next_bool() -> bool:
         let val = this.next_uint()
         return (val & 1u) != 0u
-
 
     public editable function next_uint_range(min: uint, max: uint) -> uint:
         if min >= max:
             return min
         let range = max - min
         return min + (this.next_uint() % range)
-
 
     public editable function next_int_range(min: int, max: int) -> int:
         if min >= max:
@@ -76,20 +69,16 @@ extending Rng:
         let offset = this.next_uint() % range
         return min + int<-offset
 
-
     public editable function next_double_range(min: double, max: double) -> double:
         let t = this.next_double()
         return min + (max - min) * t
-
 
     public editable function next_float_range(min: float, max: float) -> float:
         let t = this.next_float()
         return min + (max - min) * t
 
-
     public editable function chance(probability: double) -> bool:
         return this.next_double() < probability
-
 
     public editable function pick_ref[T](items: span[T]) -> ptr[T]?:
         let len = items.len
@@ -97,7 +86,6 @@ extending Rng:
             return null
         let index = ptr_uint<-this.next_uint_range(0u, uint<-len)
         return items.data + index
-
 
     public editable function pick[T](items: ref[vec.Vec[T]]) -> Option[T]:
         let len = items.len()
@@ -107,7 +95,6 @@ extending Rng:
         let ptr = items.get(index) else:
             return Option[T].none()
         return Option[T].some(value = unsafe: read(ptr))
-
 
     public editable function shuffle[T](items: ref[vec.Vec[T]]) -> void:
         let n = items.len()
@@ -119,21 +106,18 @@ extending Rng:
             items.swap(i, j)
             i -= 1
 
-
     public editable function skip(count: ptr_uint) -> void:
         var i: ptr_uint = 0
         while i < count:
             this.next_uint()
             i += 1
 
-
     public editable function fork() -> Rng:
         let seed = this.next_ulong()
         return from_seed(seed)
 
-
     public editable function seeds() -> array[ulong, 4]:
         return array[ulong, 4](
             this.next_ulong(), this.next_ulong(),
-            this.next_ulong(), this.next_ulong()
+            this.next_ulong(), this.next_ulong(),
         )

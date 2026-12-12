@@ -36,7 +36,7 @@ public function macro_candidates(
     tu_path: str,
     clang_bin: str,
     clang_args: span[str],
-    opts: ref[bindgen.BindgenOptions]
+    opts: ref[bindgen.BindgenOptions],
 ) -> vec.Vec[string.String]:
     var names = vec.Vec[string.String].create()
     var values = vec.Vec[string.String].create()
@@ -85,7 +85,7 @@ public function macro_candidates(
                 if current_file.as_str().len == 0 or not bindgen.tracked_macro_file(
                     current_file.as_str(),
                     read(opts).header_path.as_str(),
-                    opts
+                    opts,
                 ):
                     continue
                 var si: ptr_uint = 8
@@ -270,7 +270,7 @@ function is_macro_body_char(b: ubyte) -> bool:
 public function lower_constant(
     node: ptr[json.Object]?,
     expected_type: str,
-    opts: ref[bindgen.BindgenOptions]
+    opts: ref[bindgen.BindgenOptions],
 ) -> Option[string.String]:
     let n = node else:
         return Option[string.String].none
@@ -387,6 +387,7 @@ function lower_zero_value(expected_type: str, opts: ref[bindgen.BindgenOptions])
     cast.append("<-0")
     return Option[string.String].some(value = cast)
 
+
 struct ArrayTypeInfo:
     element_type: str
     length: ptr_uint
@@ -429,7 +430,7 @@ function parse_array_type(expected_type: str) -> Option[ArrayTypeInfo]:
 function lower_init_list(
     node: ptr[json.Object]?,
     expected_type: str,
-    opts: ref[bindgen.BindgenOptions]
+    opts: ref[bindgen.BindgenOptions],
 ) -> Option[string.String]:
     if bindgen.find_aggregate_node(expected_type) != null:
         return lower_init_list_fields(node, expected_type, opts)
@@ -443,7 +444,7 @@ function lower_init_list(
 function lower_array_init_list(
     node: ptr[json.Object]?,
     array_info: ArrayTypeInfo,
-    opts: ref[bindgen.BindgenOptions]
+    opts: ref[bindgen.BindgenOptions],
 ) -> Option[string.String]:
     var rendered = string.String.from_str("array[")
     rendered.append(array_info.element_type)
@@ -489,7 +490,7 @@ function array_element_node(node: ptr[json.Object]?, index: ptr_uint) -> ptr[jso
 function lower_init_list_fields(
     node: ptr[json.Object]?,
     expected_type: str,
-    opts: ref[bindgen.BindgenOptions]
+    opts: ref[bindgen.BindgenOptions],
 ) -> Option[string.String]:
     let record = bindgen.find_aggregate_node(expected_type) else:
         return Option[string.String].none

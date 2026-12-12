@@ -39,6 +39,7 @@ public struct World:
     frame: long
     destroyed: ptr_uint
 
+
 ## Monotonic simulation-step counter.  Bumped by `begin_frame`; a game reads
 ## it for timers that must be frame-indexed rather than time-indexed.
 ## Retired slots, for observability and for a gate to assert on.

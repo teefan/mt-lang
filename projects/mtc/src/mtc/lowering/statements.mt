@@ -45,7 +45,11 @@ function return_value_is_pointer_lowered(ctx: ref[lowering.LoweringContext], val
                 return false
 
 
-public function lower_return_stmt(ctx: ref[lowering.LoweringContext], output: ref[vec.Vec[ir.Stmt]], sp: ptr[ast.Stmt]) -> void:
+public function lower_return_stmt(
+    ctx: ref[lowering.LoweringContext],
+    output: ref[vec.Vec[ir.Stmt]],
+    sp: ptr[ast.Stmt],
+) -> void:
     unsafe:
         match read(sp):
             ast.Stmt.stmt_ret as r:
@@ -65,7 +69,7 @@ public function lower_return_stmt(ctx: ref[lowering.LoweringContext], output: re
                                 ctx,
                                 output,
                                 async_cps.direct_await_inner(rv),
-                                Option[ptr[ir.Expr]].some(value = async_cps.async_result_target(ctx, ret_ty))
+                                Option[ptr[ir.Expr]].some(value = async_cps.async_result_target(ctx, ret_ty)),
                             )
                             lowering.flush_all_defers(ctx, output)
                             async_cps.async_complete_statements(ctx, output, ret_ty, Option[ptr[ir.Expr]].none)
@@ -93,7 +97,7 @@ public function lower_return_stmt(ctx: ref[lowering.LoweringContext], output: re
                                 ctx,
                                 output,
                                 ret_ty,
-                                Option[ptr[ir.Expr]].some(value = lowered)
+                                Option[ptr[ir.Expr]].some(value = lowered),
                             )
                         return
                     # A void return (or no value): cleanups precede completion.
@@ -125,13 +129,13 @@ public function lower_return_stmt(ctx: ref[lowering.LoweringContext], output: re
                         output.push(ir.Stmt.stmt_return(
                             value = wrapped,
                             line = r.line,
-                            source_path = ctx.analysis.source_path
+                            source_path = ctx.analysis.source_path,
                         ))
                     else:
                         output.push(ir.Stmt.stmt_return(
                             value = null,
                             line = r.line,
-                            source_path = ctx.analysis.source_path
+                            source_path = ctx.analysis.source_path,
                         ))
                     return
                 # `return match ...`: a match expression has no direct C form, so
@@ -150,24 +154,24 @@ public function lower_return_stmt(ctx: ref[lowering.LoweringContext], output: re
                             ty = ret_ty,
                             value = zero_init,
                             line = 0,
-                            source_path = ""
+                            source_path = "",
                         ))
                         let result_ref = lowering.alloc_expr(ir.Expr.expr_name(
                             name = tc,
                             ty = ret_ty,
-                            pointer = Option[bool].some(value = false)
+                            pointer = Option[bool].some(value = false),
                         ))
                         match_mod.lower_match_expr_to_ref(ctx, output, me.scrutinee, me.arms, result_ref)
                         lowering.flush_all_defers(ctx, output)
                         let ret_ref = lowering.alloc_expr(ir.Expr.expr_name(
                             name = tc,
                             ty = ret_ty,
-                            pointer = Option[bool].some(value = false)
+                            pointer = Option[bool].some(value = false),
                         ))
                         output.push(ir.Stmt.stmt_return(
                             value = ret_ref,
                             line = r.line,
-                            source_path = ctx.analysis.source_path
+                            source_path = ctx.analysis.source_path,
                         ))
                         return
                     _:
@@ -177,7 +181,9 @@ public function lower_return_stmt(ctx: ref[lowering.LoweringContext], output: re
                 # control leaves.  If the value is not a trivial literal, hoist
                 # it into a temp so the cleanups cannot invalidate it (the host's
                 # return-value hoist + cleanup preamble, `block.rb:495-511`).
-                let hoisted = lowering.lower_expr_hoisting(ctx, output, value, lowering.is_array_type(ctx.current_fn_return_type))
+                let hoisted = lowering.lower_expr_hoisting(
+                    ctx, output, value, lowering.is_array_type(ctx.current_fn_return_type)
+                )
                 let lowered = lowering.coerce_return_literal_to_cstr(ctx, value, hoisted.value)
                 # Re-type an integer literal return value against the function's
                 # return type (e.g. `return 0` in a `ptr_uint` function), matching
@@ -199,7 +205,7 @@ public function lower_return_stmt(ctx: ref[lowering.LoweringContext], output: re
                     ret_cond,
                     ret_ty0,
                     types.is_float_type(ret_ty0) and not lowering.is_foreign_call_initializer(ctx, value),
-                    false
+                    false,
                 )
                 let wrapped = if ctx.inside_async: tasks.make_task_literal(ret_typed) else: ret_typed
                 # `return this` from an `editable` method, or any return whose
@@ -221,19 +227,21 @@ public function lower_return_stmt(ctx: ref[lowering.LoweringContext], output: re
                     wrapped_final = lowering.alloc_expr(ir.Expr.expr_unary(
                         operator = "*",
                         operand = wrapped,
-                        ty = declared_ret
+                        ty = declared_ret,
                     ))
                 # A returned str/cstr (or a struct containing one) transfers the
                 # dynamic format temp's buffer to the caller, so its release is
                 # dropped; every other return type keeps the release.
-                let ret_cleanups = lowering.filter_return_format_cleanups(ctx, ctx.current_fn_return_type, hoisted.cleanups)
+                let ret_cleanups = lowering.filter_return_format_cleanups(
+                    ctx, ctx.current_fn_return_type, hoisted.cleanups
+                )
                 # A returned proc-containing value is retained before the defers
                 # (whose proc releases would otherwise free it) when it is not a
                 # fresh literal — the host's `needs_proc_retain` rule
                 # (`block.rb:503-509`).
                 let ret_needs_proc_retain = lowering.has_pending_defers(ctx) and proc_mod.contains_proc_storage_type(
                     ctx,
-                    ctx.current_fn_return_type
+                    ctx.current_fn_return_type,
                 ) and not proc_mod.proc_expr_contains_proc_expr(value)
                 if ((ret_cleanups.len > 0 or lowering.has_pending_defers(ctx)) and not lowering.cleanup_safe_return_expr(value)) or ret_needs_proc_retain:
                     # The host's hoist declares the temp with the *function's*
@@ -251,12 +259,12 @@ public function lower_return_stmt(ctx: ref[lowering.LoweringContext], output: re
                         ty = ret_ty,
                         value = wrapped_final,
                         line = 0,
-                        source_path = ""
+                        source_path = "",
                     ))
                     let rref = lowering.alloc_expr(ir.Expr.expr_name(
                         name = rc,
                         ty = ret_ty,
-                        pointer = Option[bool].some(value = false)
+                        pointer = Option[bool].some(value = false),
                     ))
                     if ret_needs_proc_retain:
                         proc_mod.proc_contained_retain_stmts(ctx, rref, ret_ty, output)
@@ -265,21 +273,24 @@ public function lower_return_stmt(ctx: ref[lowering.LoweringContext], output: re
                     output.push(ir.Stmt.stmt_return(
                         value = rref,
                         line = r.line,
-                        source_path = ctx.analysis.source_path
+                        source_path = ctx.analysis.source_path,
                     ))
                     return
                 lowering.append_cleanup_stmts(output, ret_cleanups)
                 lowering.flush_all_defers(ctx, output)
-                output.push(ir.Stmt.stmt_return(value = wrapped_final, line = r.line, source_path = ctx.analysis.source_path))
+                output.push(ir.Stmt.stmt_return(
+                    value = wrapped_final, line = r.line, source_path = ctx.analysis.source_path
+                ))
             _:
                 pass
+
 
 public function lower_propagate_return(
     ctx: ref[lowering.LoweringContext],
     output: ref[vec.Vec[ir.Stmt]],
     operand: ptr[ast.Expr],
     line: ptr_uint,
-    source_path: str
+    source_path: str,
 ) -> void:
     # The host's normalization hoists an embedded await out of a `?` operand
     # into a `__mt_async_tmp_<N>` local before the propagation lowers it
@@ -307,14 +318,14 @@ public function lower_propagate_return(
         ty = storage_ty,
         value = value_ir,
         line = 0,
-        source_path = ""
+        source_path = "",
     ))
     if not had_window:
         lowering.append_span_stmts(output, window_collected.cleanups.as_span())
     let storage_ref = lowering.alloc_expr(ir.Expr.expr_name(
         name = storage_c,
         ty = storage_ty,
-        pointer = Option[bool].some(value = false)
+        pointer = Option[bool].some(value = false),
     ))
 
     let kind = lowering.guard_storage_kind(ctx, storage_ty)
@@ -363,7 +374,7 @@ public function lower_propagate_return(
                 let failure_result = lowering.alloc_expr(ir.Expr.expr_variant_literal(
                     ty = result_failure,
                     arm_name = "failure",
-                    fields = result_fail_fields.as_span()
+                    fields = result_fail_fields.as_span(),
                 ))
                 var task_fields = vec.Vec[ir.AggregateField].create()
                 let void_zero = lowering.alloc_expr(ir.Expr.expr_integer_literal(value = 0, ty = ctx.ptr_void_ty))
@@ -374,20 +385,22 @@ public function lower_propagate_return(
                 task_fields.push(ir.AggregateField(name = "release", value = void_zero))
                 task_fields.push(ir.AggregateField(name = "take_result", value = void_zero))
                 task_fields.push(ir.AggregateField(name = "cancel", value = void_zero))
-                fail_value = lowering.alloc_expr(ir.Expr.expr_aggregate_literal(ty = ret_ty, fields = task_fields.as_span()))
+                fail_value = lowering.alloc_expr(ir.Expr.expr_aggregate_literal(
+                    ty = ret_ty, fields = task_fields.as_span()
+                ))
             else:
                 var fail_fields = vec.Vec[ir.AggregateField].create()
                 fail_fields.push(ir.AggregateField(name = "error", value = error_member))
                 fail_value = lowering.alloc_expr(ir.Expr.expr_variant_literal(
                     ty = ret_ty,
                     arm_name = "failure",
-                    fields = fail_fields.as_span()
+                    fields = fail_fields.as_span(),
                 ))
         else if kind == "option":
             fail_value = lowering.alloc_expr(ir.Expr.expr_variant_literal(
                 ty = ret_ty,
                 arm_name = "none",
-                fields = span[ir.AggregateField]()
+                fields = span[ir.AggregateField](),
             ))
 
     # Failure branch: return the appropriate failure value.
@@ -399,7 +412,7 @@ public function lower_propagate_return(
     output.push(ir.Stmt.stmt_if(
         condition = cond,
         then_body = fail_body.as_span(),
-        else_body = Option[span[ir.Stmt]].none
+        else_body = Option[span[ir.Stmt]].none,
     ))
 
     # On success, return the unwrapped value.
@@ -407,11 +420,12 @@ public function lower_propagate_return(
     let success_val = lowering.guard_success_projection(ctx, kind, storage_ty, storage_ref, success_ty)
     output.push(ir.Stmt.stmt_return(value = success_val, line = line, source_path = source_path))
 
+
 public function lower_plain_local_stmt(
     ctx: ref[lowering.LoweringContext],
     output: ref[vec.Vec[ir.Stmt]],
     sp: ptr[ast.Stmt],
-    c_name: str
+    c_name: str,
 ) -> void:
     unsafe:
         match read(sp):
@@ -430,7 +444,9 @@ public function lower_plain_local_stmt(
                     var storage_is_array = false
                     let declared_ref0 = loc.stmt_type
                     if declared_ref0 != null:
-                        storage_is_array = lowering.is_array_type(lowering.resolve_type_ref(ctx, unsafe: ptr[ast.TypeRef]<-declared_ref0))
+                        storage_is_array = lowering.is_array_type(lowering.resolve_type_ref(
+                            ctx, unsafe: ptr[ast.TypeRef]<-declared_ref0
+                        ))
                     if not storage_is_array:
                         storage_is_array = lowering.is_array_type(type_helpers.expr_type(ctx, init))
                     # The async statement preparers materialize array calls
@@ -448,7 +464,7 @@ public function lower_plain_local_stmt(
                     # `var a: array[T, N] = (e0, e1, ...)` lowers the tuple
                     # literal directly to an array initializer (a tuple value
                     # cannot be memcpy'd into an array).
-                    var direct_array: ptr[ir.Expr]? = null
+                    var direct_array: ptr[ir.Expr]?= null
                     let declared_ref = loc.stmt_type
                     if declared_ref != null:
                         let declared_ty = lowering.resolve_type_ref(ctx, unsafe: ptr[ast.TypeRef]<-declared_ref)
@@ -463,7 +479,7 @@ public function lower_plain_local_stmt(
                                             ei += 1
                                         direct_array = lowering.alloc_expr(ir.Expr.expr_array_literal(
                                             ty = declared_ty,
-                                            elements = elements.as_span()
+                                            elements = elements.as_span(),
                                         ))
                                     _:
                                         pass
@@ -500,7 +516,9 @@ public function lower_plain_local_stmt(
                         unsafe:
                             match read(ptr[ast.Expr]<-init):
                                 ast.Expr.expr_identifier:
-                                    ty = lowering.qualify_type(ctx, type_helpers.fallback_type(ctx, ptr[ast.Expr]<-init))
+                                    ty = lowering.qualify_type(
+                                        ctx, type_helpers.fallback_type(ctx, ptr[ast.Expr]<-init)
+                                    )
                                 ast.Expr.expr_call as call:
                                     match foreign_mod.foreign_wrapper_call_return_type(ctx, call.callee):
                                         Option.some as declared:
@@ -545,7 +563,7 @@ public function lower_plain_local_stmt(
                         value_expr,
                         loc.stmt_type != null and types.is_float_type(ty) and not lowering.is_foreign_call_initializer(
                             ctx,
-                            ptr[ast.Expr]<-init
+                            ptr[ast.Expr]<-init,
                         ),
                         false,
                     )
@@ -588,7 +606,7 @@ public function lower_plain_local_stmt(
                     name = loc.name,
                     c_name = c_name,
                     ty = ty,
-                    pointer = Option[bool].some(value = false)
+                    pointer = Option[bool].some(value = false),
                 ))
                 if format.cstr_backed_binding(ctx, ty, init, value_expr):
                     ctx.format_state.cstr_backed.set(c_name, true)
@@ -600,7 +618,7 @@ public function lower_plain_local_stmt(
                     let proc_local_ref = lowering.alloc_expr(ir.Expr.expr_name(
                         name = c_name,
                         ty = ty,
-                        pointer = Option[bool].some(value = false)
+                        pointer = Option[bool].some(value = false),
                     ))
                     var proc_release_body = vec.Vec[ir.Stmt].create()
                     proc_mod.proc_nullable_release_stmts(ctx, proc_local_ref, ty, ref_of(proc_release_body))
@@ -610,7 +628,12 @@ public function lower_plain_local_stmt(
             _:
                 pass
 
-function lower_assignment_stmt(ctx: ref[lowering.LoweringContext], output: ref[vec.Vec[ir.Stmt]], sp: ptr[ast.Stmt]) -> void:
+
+function lower_assignment_stmt(
+    ctx: ref[lowering.LoweringContext],
+    output: ref[vec.Vec[ir.Stmt]],
+    sp: ptr[ast.Stmt],
+) -> void:
     unsafe:
         match read(sp):
             ast.Stmt.stmt_assignment as asg:
@@ -626,14 +649,14 @@ function lower_assignment_stmt(ctx: ref[lowering.LoweringContext], output: ref[v
                             ctx,
                             output,
                             async_cps.direct_await_inner(asg.value),
-                            Option[ptr[ir.Expr]].some(value = asg_target)
+                            Option[ptr[ir.Expr]].some(value = asg_target),
                         )
                         return
                     let hoisted = async_cps.async_hoist_awaits(ctx, output, asg.value)
                     output.push(ir.Stmt.stmt_assignment(
                         target = lowering.lower_assignment_target(ctx, asg.target),
                         operator = asg.operator,
-                        value = lowering.lower_expr(ctx, hoisted)
+                        value = lowering.lower_expr(ctx, hoisted),
                     ))
                     return
                 # Lower `arr[start..end] = (e1, e2, ...)` — range index assignment.
@@ -649,7 +672,7 @@ function lower_assignment_stmt(ctx: ref[lowering.LoweringContext], output: ref[v
                                             output,
                                             idx_target.receiver,
                                             rng.start_expr,
-                                            els.elements
+                                            els.elements,
                                         )
                                         return
                                     _:
@@ -690,7 +713,7 @@ function lower_assignment_stmt(ctx: ref[lowering.LoweringContext], output: ref[v
                         let target = lowering.alloc_expr(ir.Expr.expr_unary(
                             operator = "*",
                             operand = deref_target,
-                            ty = deref_ty
+                            ty = deref_ty,
                         ))
                         let hoist_base = output.len()
                         let hoist_saved = lowering.begin_stmt_setup(ctx, lowering.HoistMode.hm_value)
@@ -706,7 +729,7 @@ function lower_assignment_stmt(ctx: ref[lowering.LoweringContext], output: ref[v
                             deref_ty,
                             value,
                             types.is_float_type(deref_ty) and not lowering.is_foreign_call_initializer(ctx, asg.value),
-                            false
+                            false,
                         )
                         output.push(ir.Stmt.stmt_assignment(target = target, operator = asg.operator, value = value))
                         let read_target_cleanups = if format.format_owning_target_type(ctx, deref_ty, 0):
@@ -761,7 +784,7 @@ function lower_assignment_stmt(ctx: ref[lowering.LoweringContext], output: ref[v
                             target,
                             value,
                             target_ty,
-                            math_name
+                            math_name,
                         )
                         output.push(ir.Stmt.stmt_assignment(target = target, operator = "=", value = expanded))
                         let math_cleanups = if format.format_owning_target_type(ctx, target_ty, 0):
@@ -790,12 +813,12 @@ function lower_assignment_stmt(ctx: ref[lowering.LoweringContext], output: ref[v
                         ty = target_ty,
                         value = value,
                         line = 0,
-                        source_path = ""
+                        source_path = "",
                     ))
                     let rhs_ref = lowering.alloc_expr(ir.Expr.expr_name(
                         name = rhs_c,
                         ty = target_ty,
-                        pointer = Option[bool].some(value = false)
+                        pointer = Option[bool].some(value = false),
                     ))
                     proc_mod.proc_selective_retain_stmts(ctx, rhs_ref, asg.value, target_ty, output)
                     proc_mod.proc_nullable_release_stmts(ctx, target, target_ty, output)
@@ -866,14 +889,14 @@ function lower_while_stmt(ctx: ref[lowering.LoweringContext], output: ref[vec.Ve
                             ty = ctx.bool_ty,
                             value = cond_ir,
                             line = 0,
-                            source_path = ""
+                            source_path = "",
                         ))
                         cond_name = cond_tmp
                     lowering.append_hoist_cleanups(ref_of(wbody), cond_collected)
                     let cond_ref = lowering.alloc_expr(ir.Expr.expr_name(
                         name = cond_name,
                         ty = ctx.bool_ty,
-                        pointer = Option[bool].some(value = false)
+                        pointer = Option[bool].some(value = false),
                     ))
                     # Use goto labels so user-written `break`/`continue` inside the
                     # loop body (including inside match→switch arms) still exit the
@@ -896,10 +919,10 @@ function lower_while_stmt(ctx: ref[lowering.LoweringContext], output: ref[vec.Ve
                         condition = lowering.alloc_expr(ir.Expr.expr_unary(
                             operator = "not",
                             operand = cond_ref,
-                            ty = ctx.bool_ty
+                            ty = ctx.bool_ty,
                         )),
                         then_body = brk.as_span(),
-                        else_body = Option[span[ir.Stmt]].none
+                        else_body = Option[span[ir.Stmt]].none,
                     ))
                     ctx.async_cps_active = loop_cps
                     ctx.async_force_cps_body = loop_needs_cps
@@ -913,7 +936,7 @@ function lower_while_stmt(ctx: ref[lowering.LoweringContext], output: ref[vec.Ve
                     var wrap = vec.Vec[ir.Stmt].create()
                     wrap.push(ir.Stmt.stmt_while(
                         condition = lowering.alloc_expr(ir.Expr.expr_boolean_literal(value = true, ty = ctx.bool_ty)),
-                        body = wbody.as_span()
+                        body = wbody.as_span(),
                     ))
                     if lowering.contains_label_target(wbody.as_span(), bl):
                         wrap.push(ir.Stmt.stmt_label(name = bl))
@@ -1004,7 +1027,11 @@ function lower_for_stmt(ctx: ref[lowering.LoweringContext], output: ref[vec.Vec[
                 pass
 
 
-function lower_expression_stmt(ctx: ref[lowering.LoweringContext], output: ref[vec.Vec[ir.Stmt]], sp: ptr[ast.Stmt]) -> void:
+function lower_expression_stmt(
+    ctx: ref[lowering.LoweringContext],
+    output: ref[vec.Vec[ir.Stmt]],
+    sp: ptr[ast.Stmt],
+) -> void:
     unsafe:
         match read(sp):
             ast.Stmt.stmt_expression as ex:
@@ -1015,7 +1042,7 @@ function lower_expression_stmt(ctx: ref[lowering.LoweringContext], output: ref[v
                         ctx,
                         output,
                         async_cps.direct_await_inner(ex.expression),
-                        Option[ptr[ir.Expr]].none
+                        Option[ptr[ir.Expr]].none,
                     )
                     return
                 # Bare `expr?` propagation: unwrap the result and return on failure.
@@ -1066,7 +1093,7 @@ function lower_expression_stmt(ctx: ref[lowering.LoweringContext], output: ref[v
                     output.push(ir.Stmt.stmt_expression(
                         expression = lowered,
                         line = ex.line,
-                        source_path = ctx.analysis.source_path
+                        source_path = ctx.analysis.source_path,
                     ))
                 # A consuming foreign call nulls its argument bindings after the
                 # call (the host's `consuming_foreign_release_assignments`),
@@ -1094,7 +1121,11 @@ function lower_when_stmt(ctx: ref[lowering.LoweringContext], output: ref[vec.Vec
                 pass
 
 
-function lower_parallel_block_stmt(ctx: ref[lowering.LoweringContext], output: ref[vec.Vec[ir.Stmt]], sp: ptr[ast.Stmt]) -> void:
+function lower_parallel_block_stmt(
+    ctx: ref[lowering.LoweringContext],
+    output: ref[vec.Vec[ir.Stmt]],
+    sp: ptr[ast.Stmt],
+) -> void:
     unsafe:
         match read(sp):
             ast.Stmt.stmt_parallel_block as pb:
@@ -1103,7 +1134,11 @@ function lower_parallel_block_stmt(ctx: ref[lowering.LoweringContext], output: r
                 pass
 
 
-function lower_gather_stmt(ctx: ref[lowering.LoweringContext], output: ref[vec.Vec[ir.Stmt]], sp: ptr[ast.Stmt]) -> void:
+function lower_gather_stmt(
+    ctx: ref[lowering.LoweringContext],
+    output: ref[vec.Vec[ir.Stmt]],
+    sp: ptr[ast.Stmt],
+) -> void:
     unsafe:
         match read(sp):
             ast.Stmt.stmt_gather as gth:
@@ -1138,7 +1173,7 @@ function lower_if_stmt(ctx: ref[lowering.LoweringContext], output: ref[vec.Vec[i
                             condition = cond_hoisted,
                             body = br0.body,
                             line = br0.line,
-                            column = br0.column
+                            column = br0.column,
                         ))
                         var async_if_stmts = vec.Vec[ir.Stmt].create()
                         control_flow.lower_if_chain(
@@ -1146,7 +1181,7 @@ function lower_if_stmt(ctx: ref[lowering.LoweringContext], output: ref[vec.Vec[i
                             ref_of(async_if_stmts),
                             new_branches.as_span(),
                             0,
-                            iff.else_body
+                            iff.else_body,
                         )
                         output.append_span(async_if_stmts.as_span())
                         return
@@ -1198,7 +1233,11 @@ function lower_break_stmt(ctx: ref[lowering.LoweringContext], output: ref[vec.Ve
                 pass
 
 
-function lower_continue_stmt(ctx: ref[lowering.LoweringContext], output: ref[vec.Vec[ir.Stmt]], sp: ptr[ast.Stmt]) -> void:
+function lower_continue_stmt(
+    ctx: ref[lowering.LoweringContext],
+    output: ref[vec.Vec[ir.Stmt]],
+    sp: ptr[ast.Stmt],
+) -> void:
     unsafe:
         match read(sp):
             ast.Stmt.stmt_continue:
@@ -1215,7 +1254,11 @@ function lower_continue_stmt(ctx: ref[lowering.LoweringContext], output: ref[vec
                 pass
 
 
-function lower_static_assert_stmt(ctx: ref[lowering.LoweringContext], output: ref[vec.Vec[ir.Stmt]], sp: ptr[ast.Stmt]) -> void:
+function lower_static_assert_stmt(
+    ctx: ref[lowering.LoweringContext],
+    output: ref[vec.Vec[ir.Stmt]],
+    sp: ptr[ast.Stmt],
+) -> void:
     unsafe:
         match read(sp):
             ast.Stmt.stmt_static_assert as sa:
@@ -1225,7 +1268,11 @@ function lower_static_assert_stmt(ctx: ref[lowering.LoweringContext], output: re
                 pass
 
 
-function lower_unsafe_stmt(ctx: ref[lowering.LoweringContext], output: ref[vec.Vec[ir.Stmt]], sp: ptr[ast.Stmt]) -> void:
+function lower_unsafe_stmt(
+    ctx: ref[lowering.LoweringContext],
+    output: ref[vec.Vec[ir.Stmt]],
+    sp: ptr[ast.Stmt],
+) -> void:
     unsafe:
         match read(sp):
             ast.Stmt.stmt_unsafe as u:
@@ -1330,6 +1377,7 @@ function lower_emit_stmt(ctx: ref[lowering.LoweringContext], output: ref[vec.Vec
             _:
                 pass
 
+
 function lower_local_stmt(ctx: ref[lowering.LoweringContext], output: ref[vec.Vec[ir.Stmt]], sp: ptr[ast.Stmt]) -> void:
     unsafe:
         match read(sp):
@@ -1376,7 +1424,9 @@ function lower_local_stmt(ctx: ref[lowering.LoweringContext], output: ref[vec.Ve
                                     # `prepare_expression_with_cleanups`), so the
                                     # `__mt___N` counter value is the statement's
                                     # own, not one past the propagation temp's.
-                                    lowering.lower_propagate_let(ctx, output, loc.name, un.operand, loc.line, false, c_name)
+                                    lowering.lower_propagate_let(
+                                        ctx, output, loc.name, un.operand, loc.line, false, c_name
+                                    )
                                     return
                             # `let x = <cast>(inner?)` — the `?` is nested inside a
                             # prefix cast.  The host's prepared-temp path wraps the
@@ -1391,21 +1441,25 @@ function lower_local_stmt(ctx: ref[lowering.LoweringContext], output: ref[vec.Ve
                                             let storage_ref = lowering.alloc_expr(ir.Expr.expr_name(
                                                 name = temp.name,
                                                 ty = temp.storage_ty,
-                                                pointer = Option[bool].some(value = false)
+                                                pointer = Option[bool].some(value = false),
                                             ))
-                                            let success_ty = lowering.guard_success_type(ctx, temp.kind, temp.storage_ty)
+                                            let success_ty = lowering.guard_success_type(
+                                                ctx, temp.kind, temp.storage_ty
+                                            )
                                             let success_val = lowering.guard_success_projection(
                                                 ctx,
                                                 temp.kind,
                                                 temp.storage_ty,
                                                 storage_ref,
-                                                success_ty
+                                                success_ty,
                                             )
-                                            let target_ty = lowering.qualify_type(ctx, lowering.resolve_type_ref(ctx, pc.target_type))
+                                            let target_ty = lowering.qualify_type(
+                                                ctx, lowering.resolve_type_ref(ctx, pc.target_type)
+                                            )
                                             let val_ir = lowering.alloc_expr(ir.Expr.expr_cast(
                                                 target_type = target_ty,
                                                 expression = success_val,
-                                                ty = target_ty
+                                                ty = target_ty,
                                             ))
                                             let bc = utils.c_local_name(loc.name)
                                             output.push(ir.Stmt.stmt_local(
@@ -1414,13 +1468,13 @@ function lower_local_stmt(ctx: ref[lowering.LoweringContext], output: ref[vec.Ve
                                                 ty = target_ty,
                                                 value = val_ir,
                                                 line = loc.line,
-                                                source_path = ctx.analysis.source_path
+                                                source_path = ctx.analysis.source_path,
                                             ))
                                             ctx.locals.push(lowering.LocalBinding(
                                                 name = loc.name,
                                                 c_name = bc,
                                                 ty = target_ty,
-                                                pointer = Option[bool].some(value = false)
+                                                pointer = Option[bool].some(value = false),
                                             ))
                                             return
                                     _:
@@ -1436,7 +1490,7 @@ function lower_local_stmt(ctx: ref[lowering.LoweringContext], output: ref[vec.Ve
                                     loc.stmt_type,
                                     me.scrutinee,
                                     me.arms,
-                                    loc.line
+                                    loc.line,
                                 )
                                 return
                             _:
@@ -1446,8 +1500,6 @@ function lower_local_stmt(ctx: ref[lowering.LoweringContext], output: ref[vec.Ve
                 pass
 
 
-
-
 public function lower_guard_local(
     ctx: ref[lowering.LoweringContext],
     output: ref[vec.Vec[ir.Stmt]],
@@ -1455,7 +1507,7 @@ public function lower_guard_local(
     else_binding: Option[str],
     value: ptr[ast.Expr]?,
     else_body: ptr[ast.Stmt]?,
-    line: ptr_uint
+    line: ptr_uint,
 ) -> void:
     let value_ptr = value else:
         fatal(c"lowering: guard local requires an initializer")
@@ -1486,13 +1538,13 @@ public function lower_guard_local(
         storage_ty = async_cps.extract_task_element_type(ctx, task_ty)
         let gfield = if name == "_": strings.join_two(
             "local_discard_",
-            lowering.pw1_str(line)
+            lowering.pw1_str(line),
         ) else: strings.join_two("local_", name)
         async_cps.async_register_unused_field(ctx, gfield, storage_ty)
         let frame_ref = lowering.alloc_expr(ir.Expr.expr_name(
             name = "__mt_frame",
             ty = ctx.async_frame_ptr_ty,
-            pointer = Option[bool].some(value = false)
+            pointer = Option[bool].some(value = false),
         ))
         let target = lowering.alloc_expr(ir.Expr.expr_member(receiver = frame_ref, member = gfield, ty = storage_ty))
         async_cps.async_emit_await(
@@ -1502,7 +1554,7 @@ public function lower_guard_local(
             task_ty,
             storage_ty,
             Option[ptr[ir.Expr]].some(value = target),
-            inner
+            inner,
         )
         storage_ref = lowering.alloc_expr(ir.Expr.expr_member(receiver = frame_ref, member = gfield, ty = storage_ty))
     else:
@@ -1535,22 +1587,26 @@ public function lower_guard_local(
             # binds the success name to that same field (no plain local, no copy).
             let gfield = if name == "_": strings.join_two(
                 "local_discard_",
-                lowering.pw1_str(line)
+                lowering.pw1_str(line),
             ) else: strings.join_two("local_", name)
             async_cps.async_register_unused_field(ctx, gfield, storage_ty)
             let frame_ref = lowering.alloc_expr(ir.Expr.expr_name(
                 name = "__mt_frame",
                 ty = ctx.async_frame_ptr_ty,
-                pointer = Option[bool].some(value = false)
+                pointer = Option[bool].some(value = false),
             ))
             output.push(ir.Stmt.stmt_assignment(
-                target = lowering.alloc_expr(ir.Expr.expr_member(receiver = frame_ref, member = gfield, ty = storage_ty)),
+                target = lowering.alloc_expr(ir.Expr.expr_member(
+                    receiver = frame_ref, member = gfield, ty = storage_ty
+                )),
                 operator = "=",
-                value = value_ir
+                value = value_ir,
             ))
             # The guard condition reads the field as a member expression (the host's
             # `async_frame_field_expression`); later binding reads use the text name.
-            storage_ref = lowering.alloc_expr(ir.Expr.expr_member(receiver = frame_ref, member = gfield, ty = storage_ty))
+            storage_ref = lowering.alloc_expr(ir.Expr.expr_member(
+                receiver = frame_ref, member = gfield, ty = storage_ty
+            ))
         else:
             # The host's no-await async body declares its plain locals without a
             # source line/path (`lower_async_non_await_statements`); its sync path
@@ -1563,12 +1619,12 @@ public function lower_guard_local(
                 ty = storage_ty,
                 value = value_ir,
                 line = guard_line,
-                source_path = guard_path
+                source_path = guard_path,
             ))
             storage_ref = lowering.alloc_expr(ir.Expr.expr_name(
                 name = storage_c,
                 ty = storage_ty,
-                pointer = Option[bool].some(value = false)
+                pointer = Option[bool].some(value = false),
             ))
         let guard_cleanups = if format.format_owning_target_type(ctx, storage_ty, 0):
             format.drop_format_release_cleanups(hoist_collected)
@@ -1608,7 +1664,7 @@ public function lower_guard_local(
             c_name = gcname,
             ty = success_ty,
             pointer = Option[bool].some(value = false),
-            projection = lowering.guard_binding_projection(kind, storage_ty)
+            projection = lowering.guard_binding_projection(kind, storage_ty),
         ))
         return
     # No second local: reads project the success value out of the storage local.
@@ -1617,7 +1673,7 @@ public function lower_guard_local(
         c_name = storage_c,
         ty = success_ty,
         pointer = Option[bool].some(value = false),
-        projection = lowering.guard_binding_projection(kind, storage_ty)
+        projection = lowering.guard_binding_projection(kind, storage_ty),
     ))
 
 
@@ -1626,7 +1682,7 @@ public function lower_destructure(
     output: ref[vec.Vec[ir.Stmt]],
     bindings: span[str],
     type_name: Option[str],
-    value: ptr[ast.Expr]?
+    value: ptr[ast.Expr]?,
 ) -> void:
     let val = value else:
         fatal(c"lowering: destructuring requires an initializer")
@@ -1639,7 +1695,7 @@ public function lower_destructure(
         ty = val_ty,
         value = lowered_val,
         line = 0,
-        source_path = ""
+        source_path = "",
     ))
 
     var i: ptr_uint = 0
@@ -1676,7 +1732,7 @@ public function lower_destructure(
         let receiver = lowering.alloc_expr(ir.Expr.expr_name(
             name = temp,
             ty = val_ty,
-            pointer = Option[bool].some(value = false)
+            pointer = Option[bool].some(value = false),
         ))
         let member = lowering.alloc_expr(ir.Expr.expr_member(receiver = receiver, member = member_name, ty = member_ty))
         if binding == "_":
@@ -1689,12 +1745,12 @@ public function lower_destructure(
             ty = member_ty,
             value = member,
             line = 0,
-            source_path = ""
+            source_path = "",
         ))
         ctx.locals.push(lowering.LocalBinding(
             name = binding,
             c_name = binding_c,
             ty = member_ty,
-            pointer = Option[bool].some(value = false)
+            pointer = Option[bool].some(value = false),
         ))
         i += 1

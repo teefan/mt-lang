@@ -9,7 +9,7 @@ function draw_chars_wrapped(
     font_size: float,
     spacing: float,
     tint: rl.Color,
-    start_y: float
+    start_y: float,
 ) -> float:
     var current_line = zero[str_buffer[1024]]
     let line_height = font_size + font_size / 2.0
@@ -21,7 +21,7 @@ function draw_chars_wrapped(
         var codepoint_byte_count = 0
         let codepoint = rl.get_codepoint_next(
             line_text.slice(ptr_uint<-index, ptr_uint<-(length - index)),
-            codepoint_byte_count
+            codepoint_byte_count,
         )
         var advance = codepoint_byte_count
         if codepoint == 0x3f:
@@ -44,7 +44,7 @@ function draw_chars_wrapped(
                 rl.Vector2(x = rec.x, y = rec.y + offset_y),
                 font_size,
                 spacing,
-                tint
+                tint,
             )
             offset_y += line_height
             current_line.assign(glyph_text)
@@ -58,7 +58,7 @@ function draw_chars_wrapped(
             rl.Vector2(x = rec.x, y = rec.y + offset_y),
             font_size,
             spacing,
-            tint
+            tint,
         )
         offset_y += line_height
 
@@ -72,7 +72,7 @@ function draw_words_wrapped(
     font_size: float,
     spacing: float,
     tint: rl.Color,
-    start_y: float
+    start_y: float,
 ) -> float:
     var word_count = 0
     let words = rl.text_split_ptr(line_text, char<-32, word_count)
@@ -101,7 +101,7 @@ function draw_words_wrapped(
                 rl.Vector2(x = rec.x, y = rec.y + offset_y),
                 font_size,
                 spacing,
-                tint
+                tint,
             )
             offset_y += line_height
             current_line.assign(word)
@@ -115,7 +115,7 @@ function draw_words_wrapped(
             rl.Vector2(x = rec.x, y = rec.y + offset_y),
             font_size,
             spacing,
-            tint
+            tint,
         )
         offset_y += line_height
 
@@ -129,7 +129,7 @@ public function draw_text_boxed(
     font_size: float,
     spacing: float,
     word_wrap: bool,
-    tint: rl.Color
+    tint: rl.Color,
 ) -> void:
     var line_count = 0
     let raw_lines = rl.load_text_lines(body_text, ptr_of(line_count))

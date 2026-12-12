@@ -3,6 +3,7 @@
 
 import std.math as math
 
+
 @[test]
 function test_roots_and_exponentials() -> void:
     let eps: double = 0.000001

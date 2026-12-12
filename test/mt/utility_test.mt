@@ -3,8 +3,8 @@
 
 import std.utility as util
 
-
 # ── test context ──
+
 
 struct TestCtx:
     health: float
@@ -73,8 +73,8 @@ function build_selector() -> util.Selector[TestCtx]:
 function idle_score(_ctx: ptr[TestCtx]) -> float:
     return 0.1
 
-
 # ── tests ──
+
 
 @[test]
 function test_utility_select_attack() -> void:
@@ -85,7 +85,6 @@ function test_utility_select_attack() -> void:
     let chosen = selector.select(ptr_of(ctx))
     expect(chosen.selected, "an action was selected")
     expect(chosen.name == "attack", "selects attack when in range with ammo")
-
 
 
 @[test]
@@ -99,7 +98,6 @@ function test_utility_select_flee() -> void:
     expect(chosen.name == "flee", "selects flee when health is low")
 
 
-
 @[test]
 function test_utility_select_idle() -> void:
     var ctx = TestCtx(health = 1.0, ammo = 0.0, enemies = 0, distance = 100.0)
@@ -111,7 +109,6 @@ function test_utility_select_idle() -> void:
     expect(chosen.name == "idle", "selects idle when nothing to do")
 
 
-
 @[test]
 function test_utility_empty_selector() -> void:
     var ctx = TestCtx(health = 1.0, ammo = 0.5, enemies = 1, distance = 20.0)
@@ -120,7 +117,6 @@ function test_utility_empty_selector() -> void:
 
     let chosen = selector.select(ptr_of(ctx))
     expect(not chosen.selected)
-
 
 
 @[test]
@@ -137,7 +133,6 @@ function test_utility_combine_average() -> void:
     let chosen = selector.select(ptr_of(ctx))
     expect(chosen.selected, "an action was selected")
     expect(chosen.score >= 0.4 and chosen.score <= 0.6, "average of 0.5 + 0.5")
-
 
 
 function half_score(_ctx: ptr[TestCtx]) -> float:
@@ -157,7 +152,6 @@ function test_utility_combine_minimum() -> void:
 
     let chosen = selector.select(ptr_of(ctx))
     expect(chosen.score <= 0.3, "minimum picks the lower value")
-
 
 
 function score_high(_ctx: ptr[TestCtx]) -> float:
@@ -183,7 +177,6 @@ function test_utility_combine_maximum() -> void:
     expect(chosen.score >= 0.8, "maximum picks the higher value")
 
 
-
 @[test]
 function test_utility_weight() -> void:
     var ctx = TestCtx(health = 1.0, ammo = 0.0, enemies = 0, distance = 0.0)
@@ -204,7 +197,6 @@ function test_utility_weight() -> void:
     expect(chosen.name == "boosted", "weighted action wins over equal-scoring action")
 
 
-
 @[test]
 function test_utility_veto_by_zero() -> void:
     var ctx = TestCtx(health = 1.0, ammo = 0.0, enemies = 0, distance = 0.0)
@@ -218,7 +210,6 @@ function test_utility_veto_by_zero() -> void:
 
     let chosen = selector.select(ptr_of(ctx))
     expect(not chosen.selected)
-
 
 
 function score_zero(_ctx: ptr[TestCtx]) -> float:

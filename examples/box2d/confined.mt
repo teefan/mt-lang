@@ -11,8 +11,10 @@ import examples.box2d.common as common
 const GRID_COUNT: int = 25
 const MAX_COUNT: int = GRID_COUNT * GRID_COUNT
 
+
 struct Confined implements common.Sample:
     world: b2.WorldId
+
 
 function confined_create(world_id: b2.WorldId) -> Confined:
     let body_def = b2.default_body_def()
@@ -22,25 +24,25 @@ function confined_create(world_id: b2.WorldId) -> Confined:
     var capsule = b2.Capsule(
         center1 = b2.Vec2(x = -10.5, y = 0.0),
         center2 = b2.Vec2(x = 10.5, y = 0.0),
-        radius = 0.5
+        radius = 0.5,
     )
     b2.create_capsule_shape(ground, shape_def, capsule)
     capsule = b2.Capsule(
         center1 = b2.Vec2(x = -10.5, y = 0.0),
         center2 = b2.Vec2(x = -10.5, y = 20.5),
-        radius = 0.5
+        radius = 0.5,
     )
     b2.create_capsule_shape(ground, shape_def, capsule)
     capsule = b2.Capsule(
         center1 = b2.Vec2(x = 10.5, y = 0.0),
         center2 = b2.Vec2(x = 10.5, y = 20.5),
-        radius = 0.5
+        radius = 0.5,
     )
     b2.create_capsule_shape(ground, shape_def, capsule)
     capsule = b2.Capsule(
         center1 = b2.Vec2(x = -10.5, y = 20.5),
         center2 = b2.Vec2(x = 10.5, y = 20.5),
-        radius = 0.5
+        radius = 0.5,
     )
     b2.create_capsule_shape(ground, shape_def, capsule)
 
@@ -70,12 +72,14 @@ function confined_create(world_id: b2.WorldId) -> Confined:
 
     return Confined(world = world_id)
 
+
 extending Confined:
     editable function on_step() -> void:
         pass
 
     function draw_overlay() -> void:
         common.draw_text_line("625 zero-gravity circles confined in a capsule box")
+
 
 function main() -> int:
     let world_id = common.create_world()
@@ -85,5 +89,5 @@ function main() -> int:
         "Box2D - Confined",
         b2.Vec2(x = 0.0, y = 10.0),
         12.5,
-        world_id
+        world_id,
     )

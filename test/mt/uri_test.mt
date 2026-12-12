@@ -4,6 +4,7 @@
 import std.uri as uri
 import std.str as str
 
+
 @[test]
 function test_uri_file_uri_from_path() -> void:
     var posix_uri = uri.file_uri_from_path("/tmp/milk tea/main.mt")
@@ -42,7 +43,6 @@ function test_uri_path_from_file_uri_valid() -> void:
             expect(decoded.as_str().equal("C:/milk tea/main.mt"))
 
 
-
 @[test]
 function test_uri_path_from_file_uri_invalid() -> void:
     match uri.path_from_file_uri("https://example.invalid/tmp/main.mt"):
@@ -68,4 +68,3 @@ function test_uri_path_from_file_uri_invalid() -> void:
             var decoded = payload.value
             decoded.release()
             expect(false, "invalid utf-8 should be none")
-

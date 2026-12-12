@@ -103,7 +103,7 @@ public function handle_document_symbols(ws: ref[workspace.Workspace], uri: str, 
             ref_of(analysis),
             source,
             decl,
-            ref_of(first)
+            ref_of(first),
         )
         di += 1
     append_missing_token_anchors(ref_of(symbols_text), source, ast_file, ref_of(first))
@@ -137,14 +137,14 @@ function outline_module_name(path: str) -> Option[string.String]:
             if path_starts_with_dir(path, root):
                 relative = Option[string.String].some(value = string.String.from_str(path.slice(
                     root.len + 1,
-                    path.len - root.len - 1
+                    path.len - root.len - 1,
                 )))
             else:
                 let package_dir = path_ops.dirname(root)
                 if path_starts_with_dir(path, package_dir):
                     relative = Option[string.String].some(value = string.String.from_str(path.slice(
                         package_dir.len + 1,
-                        path.len - package_dir.len - 1
+                        path.len - package_dir.len - 1,
                     )))
         Option.none:
             pass
@@ -303,7 +303,7 @@ function append_missing_token_anchors(
                     no_detail.as_str(),
                     ref_of(no_children),
                     false,
-                    first
+                    first,
                 )
                 no_detail.release()
         ti += 1
@@ -425,7 +425,7 @@ function append_emit_declaration_symbols(
                     analysis,
                     source,
                     blk.statements,
-                    first
+                    first,
                 )
             _:
                 append_emit_declaration_stmt(json_out, deferred_out, deferred_first, analysis, source, b, first)
@@ -450,7 +450,7 @@ function append_emit_declaration_stmts(
                 analysis,
                 source,
                 stmts.data + i,
-                first
+                first,
             )
         i += 1
 
@@ -479,7 +479,7 @@ function append_emit_declaration_stmt(
                         analysis,
                         source,
                         f.body,
-                        first
+                        first,
                     )
             _:
                 pass
@@ -509,7 +509,7 @@ function emit_declaration_symbol(
                 detail.as_str(),
                 ref_of(body_locals.symbols),
                 body_locals.has_declarations,
-                first
+                first,
             )
             detail.release()
             append_emit_declaration_symbols(json_out, deferred_out, deferred_first, analysis, source, fun.body, first)
@@ -528,7 +528,7 @@ function emit_declaration_symbol(
                 detail.as_str(),
                 ref_of(body_locals.symbols),
                 body_locals.has_declarations,
-                first
+                first,
             )
             detail.release()
         ast.Decl.decl_var as v:
@@ -544,7 +544,7 @@ function emit_declaration_symbol(
                 detail.as_str(),
                 ref_of(no_children),
                 false,
-                first
+                first,
             )
             detail.release()
         ast.Decl.decl_struct as s:
@@ -553,7 +553,7 @@ function emit_declaration_symbol(
                 s.name,
                 s.struct_fields,
                 s.struct_events,
-                s.nested_types
+                s.nested_types,
             )
             var detail = string.String.create()
             # A struct whose methods are declared inline carries them as
@@ -575,7 +575,7 @@ function emit_declaration_symbol(
                 detail.as_str(),
                 ref_of(children),
                 false,
-                first
+                first,
             )
             detail.release()
         ast.Decl.decl_union as u:
@@ -594,7 +594,7 @@ function emit_declaration_symbol(
                 detail.as_str(),
                 ref_of(children),
                 false,
-                first
+                first,
             )
             detail.release()
         ast.Decl.decl_enum as e:
@@ -605,7 +605,7 @@ function emit_declaration_symbol(
                 span[ast.QualifiedName](),
                 e.backing_type,
                 span[str](),
-                span[ast.TypeParam]()
+                span[ast.TypeParam](),
             )
             emit_symbol(
                 json_out,
@@ -616,7 +616,7 @@ function emit_declaration_symbol(
                 detail.as_str(),
                 ref_of(children),
                 false,
-                first
+                first,
             )
             detail.release()
         ast.Decl.decl_flags as fl:
@@ -627,7 +627,7 @@ function emit_declaration_symbol(
                 span[ast.QualifiedName](),
                 fl.backing_type,
                 span[str](),
-                span[ast.TypeParam]()
+                span[ast.TypeParam](),
             )
             emit_symbol(
                 json_out,
@@ -638,7 +638,7 @@ function emit_declaration_symbol(
                 detail.as_str(),
                 ref_of(children),
                 false,
-                first
+                first,
             )
             detail.release()
         ast.Decl.decl_variant as vr:
@@ -654,7 +654,7 @@ function emit_declaration_symbol(
                 detail.as_str(),
                 ref_of(children),
                 false,
-                first
+                first,
             )
             detail.release()
         ast.Decl.decl_interface as iface:
@@ -680,7 +680,7 @@ function emit_declaration_symbol(
                 detail.as_str(),
                 ref_of(children),
                 false,
-                first
+                first,
             )
             detail.release()
         ast.Decl.decl_when as w:
@@ -699,7 +699,7 @@ function emit_declaration_symbol(
                         analysis,
                         source,
                         unsafe: read(branch.body.data + bdi),
-                        first
+                        first,
                     )
                     bdi += 1
                 bi += 1
@@ -710,7 +710,7 @@ function emit_declaration_symbol(
                 var children = collect_extending_children(
                     analysis,
                     ext.methods,
-                    unsafe: read(ext.type_name).arguments.len > 0
+                    unsafe: read(ext.type_name).arguments.len > 0,
                 )
                 emit_symbol(
                     json_out,
@@ -721,7 +721,7 @@ function emit_declaration_symbol(
                     "implementation",
                     ref_of(children),
                     false,
-                    first
+                    first,
                 )
                 return
             # A qualified receiver: the host's flat token symbol names its first
@@ -737,12 +737,12 @@ function emit_declaration_symbol(
                 "",
                 ref_of(no_children),
                 false,
-                first
+                first,
             )
             var children = collect_extending_children(
                 analysis,
                 ext.methods,
-                unsafe: read(ext.type_name).arguments.len > 0
+                unsafe: read(ext.type_name).arguments.len > 0,
             )
             emit_synthesized_extending_symbol(deferred_out, as_written, ext.line, ref_of(children), deferred_first)
         ast.Decl.decl_type_alias as ta:
@@ -759,7 +759,7 @@ function emit_declaration_symbol(
                 detail.as_str(),
                 ref_of(no_children),
                 false,
-                first
+                first,
             )
             detail.release()
         ast.Decl.decl_opaque as op:
@@ -782,7 +782,7 @@ function emit_declaration_symbol(
                 detail.as_str(),
                 ref_of(no_children),
                 false,
-                first
+                first,
             )
             detail.release()
         ast.Decl.decl_extern_function as ef:
@@ -799,7 +799,7 @@ function emit_declaration_symbol(
                 detail.as_str(),
                 ref_of(no_children),
                 false,
-                first
+                first,
             )
             detail.release()
         ast.Decl.decl_foreign_function as ff:
@@ -817,7 +817,7 @@ function emit_declaration_symbol(
                 detail.as_str(),
                 ref_of(no_children),
                 false,
-                first
+                first,
             )
             detail.release()
         _:
@@ -1150,7 +1150,7 @@ function emit_synthesized_extending_symbol(
     name: str,
     line: ptr_uint,
     children: ref[vec.Vec[string.String]],
-    first: ref[bool]
+    first: ref[bool],
 ) -> void:
     if not unsafe: read(first):
         json_out.append(",")
@@ -1289,7 +1289,7 @@ function append_method_children(
     children: ref[vec.Vec[string.String]],
     analysis: ref[analyzer.Analysis],
     methods: span[ast.Method],
-    generic_block: bool
+    generic_block: bool,
 ) -> void:
     var method_children = collect_extending_children(analysis, methods, generic_block)
     var mi: ptr_uint = 0
@@ -1409,7 +1409,7 @@ function collect_type_member_children(
                     s.column,
                     s.struct_fields,
                     s.struct_events,
-                    s.nested_types
+                    s.nested_types,
                 ))
             _:
                 pass
@@ -1516,7 +1516,7 @@ function collect_interface_children(methods: span[ast.InterfaceMethod]) -> vec.V
 function collect_extending_children(
     analysis: ref[analyzer.Analysis],
     methods: span[ast.Method],
-    generic_block: bool
+    generic_block: bool,
 ) -> vec.Vec[string.String]:
     var children = vec.Vec[string.String].create()
     var mi: ptr_uint = 0
@@ -1592,7 +1592,7 @@ struct BodyLocals:
 function collect_body_locals(
     analysis: ref[analyzer.Analysis],
     body: ptr[ast.Stmt]?,
-    generic_context: bool
+    generic_context: bool,
 ) -> BodyLocals:
     var children = vec.Vec[string.String].create()
     var declared = false
@@ -1607,7 +1607,7 @@ function collect_stmt_locals(
     stmt: ast.Stmt,
     children: ref[vec.Vec[string.String]],
     declared: ref[bool],
-    generic_context: bool
+    generic_context: bool,
 ) -> void:
     match stmt:
         ast.Stmt.stmt_block as blk:
@@ -1618,7 +1618,7 @@ function collect_stmt_locals(
                     unsafe: read(blk.statements.data + si),
                     children,
                     declared,
-                    generic_context
+                    generic_context,
                 )
                 si += 1
         ast.Stmt.stmt_local as loc:
@@ -1631,7 +1631,7 @@ function collect_stmt_locals(
                     loc.stmt_type,
                     loc.value,
                     loc.else_body != null or loc.else_binding.is_some(),
-                    generic_context
+                    generic_context,
                 )
                 children.push(render_local_symbol(loc.name, loc.line, loc.column, detail.as_str()))
                 detail.release()
@@ -1647,7 +1647,7 @@ function collect_stmt_locals(
                     unsafe: read(ptr[ast.Stmt]<-iff.else_body),
                     children,
                     declared,
-                    generic_context
+                    generic_context,
                 )
         ast.Stmt.stmt_while as w:
             if w.body != null:
@@ -1665,7 +1665,7 @@ function collect_stmt_locals(
                         unsafe: read(ptr[ast.Stmt]<-arm.body),
                         children,
                         declared,
-                        generic_context
+                        generic_context,
                     )
                 ai += 1
         ast.Stmt.stmt_unsafe as uns:
@@ -1675,7 +1675,7 @@ function collect_stmt_locals(
                     unsafe: read(ptr[ast.Stmt]<-uns.body),
                     children,
                     declared,
-                    generic_context
+                    generic_context,
                 )
         ast.Stmt.stmt_defer as dfr:
             if dfr.body != null:
@@ -1684,7 +1684,7 @@ function collect_stmt_locals(
                     unsafe: read(ptr[ast.Stmt]<-dfr.body),
                     children,
                     declared,
-                    generic_context
+                    generic_context,
                 )
         ast.Stmt.stmt_when as whn:
             var wi: ptr_uint = 0
@@ -1694,7 +1694,7 @@ function collect_stmt_locals(
                     unsafe: read(whn.branches.data + wi).body,
                     children,
                     declared,
-                    generic_context
+                    generic_context,
                 )
                 wi += 1
             if whn.else_body != null:
@@ -1703,7 +1703,7 @@ function collect_stmt_locals(
                     unsafe: read(ptr[ast.Stmt]<-whn.else_body),
                     children,
                     declared,
-                    generic_context
+                    generic_context,
                 )
         ast.Stmt.stmt_parallel_block as pb:
             collect_stmt_span_locals(analysis, pb.bodies, children, declared, generic_context)
@@ -1718,7 +1718,7 @@ function collect_stmt_span_locals(
     stmts: span[ast.Stmt],
     children: ref[vec.Vec[string.String]],
     declared: ref[bool],
-    generic_context: bool
+    generic_context: bool,
 ) -> void:
     var si: ptr_uint = 0
     while si < stmts.len:

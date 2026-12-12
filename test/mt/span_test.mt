@@ -30,6 +30,6 @@ function test_zero_span_is_empty() -> void:
 
 @[test]
 function test_null_view_is_empty() -> void:
-    let missing: ptr[int]? = null
+    let missing: ptr[int]?= null
     let null_view = unsafe: span[int](data = ptr[int]<-missing, len = 0)
     expect(null_view.len == 0, "null view len should be 0")

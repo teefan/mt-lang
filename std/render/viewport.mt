@@ -85,9 +85,22 @@ public struct Viewport:
 public function create(virtual_w: int, virtual_h: int, mode: ScaleMode) -> Viewport:
     if virtual_w <= 0 or virtual_h <= 0:
         fatal(c"viewport.create: virtual size must be positive")
-    var vp = Viewport(virtual_w = virtual_w, virtual_h = virtual_h, mode = mode, background = rl.Color(r = 0, g = 0, b = 0, a = 255), target = rl.load_render_texture(virtual_w, virtual_h), dst_x = 0.0, dst_y = 0.0, dst_w = float<-virtual_w, dst_h = float<-virtual_h, scale = 1.0, scale_y = 1.0)
+    var vp = Viewport(
+        virtual_w = virtual_w,
+        virtual_h = virtual_h,
+        mode = mode,
+        background = rl.Color(r = 0, g = 0, b = 0, a = 255),
+        target = rl.load_render_texture(virtual_w, virtual_h),
+        dst_x = 0.0,
+        dst_y = 0.0,
+        dst_w = float<-virtual_w,
+        dst_h = float<-virtual_h,
+        scale = 1.0,
+        scale_y = 1.0,
+    )
     vp.resize(rl.get_screen_width(), rl.get_screen_height())
     return vp
+
 
 extending Viewport:
     public editable function release() -> void:
@@ -131,7 +144,14 @@ extending Viewport:
         # ends up wrong.
         let src = surface.source_rect(this.virtual_w, this.virtual_h)
         let dst = rl.Rectangle(x = this.dst_x, y = this.dst_y, width = this.dst_w, height = this.dst_h)
-        rl.draw_texture_pro(this.target.texture, src, dst, rl.Vector2(x = 0.0, y = 0.0), 0.0, rl.Color(r = 255, g = 255, b = 255, a = 255))
+        rl.draw_texture_pro(
+            this.target.texture,
+            src,
+            dst,
+            rl.Vector2(x = 0.0, y = 0.0),
+            0.0,
+            rl.Color(r = 255, g = 255, b = 255, a = 255),
+        )
 
     public function mouse_virtual() -> rl.Vector2:
         ## The mouse position in virtual coordinates, clamped into the view.

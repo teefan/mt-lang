@@ -20,7 +20,7 @@ function main() -> int:
         rl.load_texture("parrots.png"),
         rl.load_texture("cat.png"),
         rl.load_texture("mandrill.png"),
-        rl.load_texture("fudesumi.png")
+        rl.load_texture("fudesumi.png"),
     )
     defer:
         var index = 0
@@ -70,7 +70,7 @@ function main() -> int:
             textures[image_index],
             290 - textures[image_index].width / 2,
             rl.get_screen_height() / 2 - textures[image_index].height / 2,
-            rl.WHITE
+            rl.WHITE,
         )
         rl.end_shader_mode()
 
@@ -80,7 +80,7 @@ function main() -> int:
             0,
             rl.get_screen_width(),
             rl.get_screen_height(),
-            rl.Color(r = 232, g = 232, b = 232, a = 255)
+            rl.Color(r = 232, g = 232, b = 232, a = 255),
         )
 
         rl.draw_text("Color Correction", 585, 40, 20, rl.GRAY)
@@ -95,7 +95,7 @@ function main() -> int:
             text.cstr_as_str(rl.text_format("%.0f", contrast)),
             contrast,
             -100.0,
-            100.0
+            100.0,
         )
         gui.slider_bar(
             rl.Rectangle(x = 645.0, y = 130.0, width = 120.0, height = 20.0),
@@ -103,7 +103,7 @@ function main() -> int:
             text.cstr_as_str(rl.text_format("%.0f", saturation)),
             saturation,
             -100.0,
-            100.0
+            100.0,
         )
         gui.slider_bar(
             rl.Rectangle(x = 645.0, y = 160.0, width = 120.0, height = 20.0),
@@ -111,7 +111,7 @@ function main() -> int:
             text.cstr_as_str(rl.text_format("%.0f", brightness)),
             brightness,
             -100.0,
-            100.0
+            100.0,
         )
         reset_button_clicked = gui.button(rl.Rectangle(x = 645.0, y = 190.0, width = 40.0, height = 20.0), "Reset") != 0
 

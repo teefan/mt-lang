@@ -269,7 +269,7 @@ function pfor_assignment_base_name(expr: ir.Expr) -> str:
 function collect_pfor_written_names(
     stmts: span[ir.Stmt],
     capture_names: ref[map_mod.Map[str, bool]],
-    written: ref[map_mod.Map[str, bool]]
+    written: ref[map_mod.Map[str, bool]],
 ) -> void:
     var si: ptr_uint = 0
     while si < stmts.len:
@@ -280,7 +280,7 @@ function collect_pfor_written_names(
 function collect_pfor_written_stmt(
     stmt: ir.Stmt,
     capture_names: ref[map_mod.Map[str, bool]],
-    written: ref[map_mod.Map[str, bool]]
+    written: ref[map_mod.Map[str, bool]],
 ) -> void:
     match stmt:
         ir.Stmt.stmt_assignment as asg:
@@ -376,7 +376,7 @@ function rewrite_pfor_stmt(stmt: ir.Stmt, array_names: ref[map_mod.Map[str, bool
                 cases.push(ir.SwitchCase(
                     is_default = c.is_default,
                     value = c.value,
-                    body = rewrite_pfor_array_captures(c.body, array_names)
+                    body = rewrite_pfor_array_captures(c.body, array_names),
                 ))
                 ci += 1
             return ir.Stmt.stmt_switch(
@@ -410,7 +410,7 @@ function rewrite_pfor_expr(expr: ir.Expr, array_names: ref[map_mod.Map[str, bool
                                     receiver = lowering.alloc_expr(ir.Expr.expr_name(
                                         name = nm.name,
                                         ty = ptr_ty,
-                                        pointer = Option[bool].some(value = false)
+                                        pointer = Option[bool].some(value = false),
                                     )),
                                     index = lowering.alloc_expr(rewrite_pfor_expr(unsafe: read(ci.index), array_names)),
                                     ty = ci.ty,
@@ -426,7 +426,7 @@ function rewrite_pfor_expr(expr: ir.Expr, array_names: ref[map_mod.Map[str, bool
                             receiver = lowering.alloc_expr(ir.Expr.expr_name(
                                 name = nm.name,
                                 ty = ptr_ty,
-                                pointer = Option[bool].some(value = false)
+                                pointer = Option[bool].some(value = false),
                             )),
                             index = lowering.alloc_expr(rewrite_pfor_expr(unsafe: read(ci.index), array_names)),
                             ty = ci.ty,
@@ -480,11 +480,11 @@ function rewrite_pfor_expr(expr: ir.Expr, array_names: ref[map_mod.Map[str, bool
                 condition = lowering.alloc_expr(rewrite_pfor_expr(unsafe: read(cond.condition), array_names)),
                 then_expression = lowering.alloc_expr(rewrite_pfor_expr(
                     unsafe: read(cond.then_expression),
-                    array_names
+                    array_names,
                 )),
                 else_expression = lowering.alloc_expr(rewrite_pfor_expr(
                     unsafe: read(cond.else_expression),
-                    array_names
+                    array_names,
                 )),
                 ty = cond.ty,
             )
@@ -506,7 +506,7 @@ function rewrite_pfor_expr(expr: ir.Expr, array_names: ref[map_mod.Map[str, bool
                 let f = unsafe: read(al.fields.data + fi)
                 fields.push(ir.AggregateField(
                     name = f.name,
-                    value = lowering.alloc_expr(rewrite_pfor_expr(unsafe: read(f.value), array_names))
+                    value = lowering.alloc_expr(rewrite_pfor_expr(unsafe: read(f.value), array_names)),
                 ))
                 fi += 1
             return ir.Expr.expr_aggregate_literal(ty = al.ty, fields = fields.as_span())
@@ -523,7 +523,7 @@ function validate_pfor_no_ref_captures(ctx: ref[lowering.LoweringContext], captu
                     lowering.fail_lowering(ctx, strings.join_three(
                         "cannot capture '",
                         nm.name,
-                        "' of type ref across thread boundary — ref values are not safe to share across threads"
+                        "' of type ref across thread boundary — ref values are not safe to share across threads",
                     ))
                     return
             _:
@@ -539,7 +539,7 @@ public function lower_parallel_for(
     output: ref[vec.Vec[ir.Stmt]],
     bindings: span[ast.ForBinding],
     iterables: span[ast.Expr],
-    body: ptr[ast.Stmt]?
+    body: ptr[ast.Stmt]?,
 ) -> void:
     if bindings.len == 0 or iterables.len == 0:
         return
@@ -586,7 +586,7 @@ public function lower_parallel_for(
         name = index_name,
         c_name = index_c,
         ty = loop_type,
-        pointer = Option[bool].some(value = false)
+        pointer = Option[bool].some(value = false),
     ))
     let body_span = lowering.lower_block(ctx, bd)
     while ctx.locals.len() > saved_locals_len:
@@ -641,7 +641,7 @@ public function lower_parallel_for(
         fields = cap_fields.as_span(),
         packed = false,
         alignment = 0,
-        source_module = Option[str].none
+        source_module = Option[str].none,
     ))
 
     let cap_ty = types.named_type(name = cap_name, module_name = "", linkage_name = Option[str].none)
@@ -655,7 +655,7 @@ public function lower_parallel_for(
             expression = lowering.alloc_expr(ir.Expr.expr_name(
                 name = "mt_pfor_data",
                 ty = void_ptr,
-                pointer = Option[bool].some(value = false)
+                pointer = Option[bool].some(value = false),
             )),
             ty = cap_ptr_ty,
         )),
@@ -664,7 +664,7 @@ public function lower_parallel_for(
     let cap_ref = lowering.alloc_expr(ir.Expr.expr_name(
         name = "mt_cap",
         ty = cap_ptr_ty,
-        pointer = Option[bool].some(value = true)
+        pointer = Option[bool].some(value = true),
     ))
     ci = 0
     while ci < captures.len():
@@ -680,7 +680,7 @@ public function lower_parallel_for(
                     value = lowering.alloc_expr(ir.Expr.expr_member(
                         receiver = cap_ref,
                         member = nm.name,
-                        ty = alias_ty
+                        ty = alias_ty,
                     )),
                     line = 0, source_path = "",
                 ))
@@ -693,29 +693,29 @@ public function lower_parallel_for(
     let index_ref = lowering.alloc_expr(ir.Expr.expr_name(
         name = index_c,
         ty = loop_type,
-        pointer = Option[bool].some(value = false)
+        pointer = Option[bool].some(value = false),
     ))
     let start_ref = lowering.alloc_expr(ir.Expr.expr_name(
         name = "mt_pfor_start",
         ty = long_ty,
-        pointer = Option[bool].some(value = false)
+        pointer = Option[bool].some(value = false),
     ))
     let end_ref = lowering.alloc_expr(ir.Expr.expr_name(
         name = "mt_pfor_end",
         ty = long_ty,
-        pointer = Option[bool].some(value = false)
+        pointer = Option[bool].some(value = false),
     ))
     let condition = lowering.alloc_expr(ir.Expr.expr_binary(
         operator = "<",
         left = index_ref,
         right = end_ref,
-        ty = ctx.bool_ty
+        ty = ctx.bool_ty,
     ))
     let post = lowering.alloc_stmt(ir.Stmt.stmt_assignment(
         target = lowering.alloc_expr(ir.Expr.expr_name(
             name = index_c,
             ty = loop_type,
-            pointer = Option[bool].some(value = false)
+            pointer = Option[bool].some(value = false),
         )),
         operator = "+=",
         value = lowering.alloc_expr(ir.Expr.expr_integer_literal(value = 1, ty = loop_type)),
@@ -726,7 +726,7 @@ public function lower_parallel_for(
         ty = loop_type,
         value = start_ref,
         line = 0,
-        source_path = ""
+        source_path = "",
     ))
     worker_body.push(ir.Stmt.stmt_for(init = init, condition = condition, post = post, body = rewritten_body))
 
@@ -735,19 +735,19 @@ public function lower_parallel_for(
         name = "mt_pfor_data",
         linkage_name = "mt_pfor_data",
         ty = void_ptr,
-        pointer = Option[bool].some(value = false)
+        pointer = Option[bool].some(value = false),
     ))
     worker_params.push(ir.Param(
         name = "mt_pfor_start",
         linkage_name = "mt_pfor_start",
         ty = long_ty,
-        pointer = Option[bool].some(value = false)
+        pointer = Option[bool].some(value = false),
     ))
     worker_params.push(ir.Param(
         name = "mt_pfor_end",
         linkage_name = "mt_pfor_end",
         ty = long_ty,
-        pointer = Option[bool].some(value = false)
+        pointer = Option[bool].some(value = false),
     ))
     let worker = ir.Function(
         source_module = Option[str].none,
@@ -773,7 +773,7 @@ public function lower_parallel_for(
                         value = lowering.alloc_expr(ir.Expr.expr_name(
                             name = nm.name,
                             ty = pfor_ptr_type(pfor_element_type(nm.ty)),
-                            pointer = Option[bool].some(value = false)
+                            pointer = Option[bool].some(value = false),
                         )),
                     ))
                 else:
@@ -788,7 +788,7 @@ public function lower_parallel_for(
         ty = cap_ty,
         value = cap_init,
         line = 0,
-        source_path = ""
+        source_path = "",
     ))
     let fn_ty = types.function_type(
         name = "",
@@ -796,19 +796,19 @@ public function lower_parallel_for(
         return_type = types.alloc_type(ctx.void_ty),
         variadic = false,
         is_proc = false,
-        param_names = span[str]()
+        param_names = span[str](),
     )
     var call_args = vec.Vec[ir.Expr].create()
     unsafe: call_args.push(read(lowering.alloc_expr(ir.Expr.expr_name(
         name = worker_name,
         ty = fn_ty,
-        pointer = Option[bool].some(value = false)
+        pointer = Option[bool].some(value = false),
     ))))
     unsafe: call_args.push(read(lowering.alloc_expr(ir.Expr.expr_address_of(
         expression = lowering.alloc_expr(ir.Expr.expr_name(
             name = "mt_pfor_cap",
             ty = cap_ty,
-            pointer = Option[bool].some(value = false)
+            pointer = Option[bool].some(value = false),
         )),
         ty = void_ptr,
     ))))
@@ -817,11 +817,12 @@ public function lower_parallel_for(
         expression = lowering.alloc_expr(ir.Expr.expr_call(
             callee = "mt_parallel_for",
             arguments = call_args.as_span(),
-            ty = ctx.void_ty
+            ty = ctx.void_ty,
         )),
         line = 0, source_path = "",
     ))
     output.push(ir.Stmt.stmt_block(body = call_site.as_span()))
+
 
 struct SpawnBlockInfo:
     worker_name: str
@@ -840,7 +841,7 @@ struct SpawnBlockInfo:
 public function lower_parallel_block(
     ctx: ref[lowering.LoweringContext],
     output: ref[vec.Vec[ir.Stmt]],
-    bodies: span[ast.Stmt]
+    bodies: span[ast.Stmt],
 ) -> void:
     if bodies.len < 2:
         fatal(c"internal: parallel block with fewer than two statements reached lowering")
@@ -897,7 +898,7 @@ public function lower_parallel_block(
         return_type = types.alloc_type(void_ty),
         variadic = false,
         is_proc = false,
-        param_names = span[str]()
+        param_names = span[str](),
     )
     let spawn_item_ty = types.named_type(name = "mt_spawn_item", module_name = "", linkage_name = Option[str].none)
     var call_site = vec.Vec[ir.Stmt].create()
@@ -913,12 +914,12 @@ public function lower_parallel_block(
                 ty = info.cap_ty,
                 value = info.cap_init,
                 line = 0,
-                source_path = ""
+                source_path = "",
             ))
         idx += 1
     let tasks_arr_ty = types.generic_type(
         name = "array",
-        args = lowering.sp_type2(spawn_item_ty, types.literal_int(long<-bodies.len))
+        args = lowering.sp_type2(spawn_item_ty, types.literal_int(long<-bodies.len)),
     )
     var elements = vec.Vec[ir.Expr].create()
     idx = 0
@@ -932,7 +933,7 @@ public function lower_parallel_block(
                 expression = lowering.alloc_expr(ir.Expr.expr_name(
                     name = info.cap_local_name,
                     ty = info.cap_ty,
-                    pointer = Option[bool].some(value = false)
+                    pointer = Option[bool].some(value = false),
                 )),
                 ty = void_ptr,
             ))
@@ -942,13 +943,13 @@ public function lower_parallel_block(
             value = lowering.alloc_expr(ir.Expr.expr_name(
                 name = info.worker_name,
                 ty = fn_ty,
-                pointer = Option[bool].some(value = false)
-            ))
+                pointer = Option[bool].some(value = false),
+            )),
         ))
         fields.push(ir.AggregateField(name = "data", value = data_expr))
         unsafe: elements.push(read(lowering.alloc_expr(ir.Expr.expr_aggregate_literal(
             ty = spawn_item_ty,
-            fields = fields.as_span()
+            fields = fields.as_span(),
         ))))
         idx += 1
     call_site.push(ir.Stmt.stmt_local(
@@ -960,17 +961,17 @@ public function lower_parallel_block(
     unsafe: spawn_args.push(read(lowering.alloc_expr(ir.Expr.expr_name(
         name = "mt_spawn_tasks",
         ty = tasks_arr_ty,
-        pointer = Option[bool].some(value = false)
+        pointer = Option[bool].some(value = false),
     ))))
     unsafe: spawn_args.push(read(lowering.alloc_expr(ir.Expr.expr_integer_literal(
         value = long<-bodies.len,
-        ty = types.primitive("int")
+        ty = types.primitive("int"),
     ))))
     call_site.push(ir.Stmt.stmt_expression(
         expression = lowering.alloc_expr(ir.Expr.expr_call(
             callee = "mt_spawn_all",
             arguments = spawn_args.as_span(),
-            ty = void_ty
+            ty = void_ty,
         )),
         line = 0, source_path = "",
     ))
@@ -990,14 +991,14 @@ public function lower_parallel_block(
                         target = lowering.alloc_expr(ir.Expr.expr_name(
                             name = nm.name,
                             ty = nm.ty,
-                            pointer = Option[bool].some(value = false)
+                            pointer = Option[bool].some(value = false),
                         )),
                         operator = "=",
                         value = lowering.alloc_expr(ir.Expr.expr_member(
                             receiver = lowering.alloc_expr(ir.Expr.expr_name(
                                 name = info.cap_local_name,
                                 ty = info.cap_ty,
-                                pointer = Option[bool].some(value = false)
+                                pointer = Option[bool].some(value = false),
                             )),
                             member = nm.name, ty = nm.ty,
                         )),
@@ -1015,7 +1016,7 @@ function build_parallel_workers(
     infos: ref[vec.Vec[SpawnBlockInfo]],
     uid_base: str,
     void_ty: types.Type,
-    void_ptr: types.Type
+    void_ptr: types.Type,
 ) -> void:
     var bi: ptr_uint = 0
     while bi < bodies.len:
@@ -1096,7 +1097,7 @@ function build_parallel_workers(
                 fields = cap_fields.as_span(),
                 packed = false,
                 alignment = 0,
-                source_module = Option[str].none
+                source_module = Option[str].none,
             ))
             cap_ty = types.named_type(name = cap_name, module_name = "", linkage_name = Option[str].none)
             let cap_ptr_ty = pfor_ptr_type(cap_ty)
@@ -1107,7 +1108,7 @@ function build_parallel_workers(
                     expression = lowering.alloc_expr(ir.Expr.expr_name(
                         name = "mt_pfor_data",
                         ty = void_ptr,
-                        pointer = Option[bool].some(value = false)
+                        pointer = Option[bool].some(value = false),
                     )),
                     ty = cap_ptr_ty,
                 )),
@@ -1116,7 +1117,7 @@ function build_parallel_workers(
             let cap_ref = lowering.alloc_expr(ir.Expr.expr_name(
                 name = "mt_cap",
                 ty = cap_ptr_ty,
-                pointer = Option[bool].some(value = true)
+                pointer = Option[bool].some(value = true),
             ))
             ci = 0
             while ci < captures.len():
@@ -1132,7 +1133,7 @@ function build_parallel_workers(
                             value = lowering.alloc_expr(ir.Expr.expr_member(
                                 receiver = cap_ref,
                                 member = nm.name,
-                                ty = alias_ty
+                                ty = alias_ty,
                             )),
                             line = 0, source_path = "",
                         ))
@@ -1142,7 +1143,7 @@ function build_parallel_workers(
             if array_capture_names.len() > 0:
                 lowering.append_span_stmts(
                     ref_of(worker_body),
-                    rewrite_pfor_array_captures(body_ir, ref_of(array_capture_names))
+                    rewrite_pfor_array_captures(body_ir, ref_of(array_capture_names)),
                 )
             else:
                 lowering.append_span_stmts(ref_of(worker_body), body_ir)
@@ -1157,13 +1158,13 @@ function build_parallel_workers(
                             target = lowering.alloc_expr(ir.Expr.expr_member(
                                 receiver = cap_ref,
                                 member = nm.name,
-                                ty = nm.ty
+                                ty = nm.ty,
                             )),
                             operator = "=",
                             value = lowering.alloc_expr(ir.Expr.expr_name(
                                 name = nm.name,
                                 ty = nm.ty,
-                                pointer = Option[bool].some(value = false)
+                                pointer = Option[bool].some(value = false),
                             )),
                         ))
                     _:
@@ -1182,7 +1183,7 @@ function build_parallel_workers(
                                 value = lowering.alloc_expr(ir.Expr.expr_name(
                                     name = nm.name,
                                     ty = pfor_ptr_type(pfor_element_type(nm.ty)),
-                                    pointer = Option[bool].some(value = false)
+                                    pointer = Option[bool].some(value = false),
                                 )),
                             ))
                         else:
@@ -1192,14 +1193,14 @@ function build_parallel_workers(
                 ci += 1
             cap_init = lowering.alloc_expr(ir.Expr.expr_aggregate_literal(
                 ty = cap_ty,
-                fields = cap_fields_out.as_span()
+                fields = cap_fields_out.as_span(),
             ))
         var worker_params = vec.Vec[ir.Param].create()
         worker_params.push(ir.Param(
             name = "mt_pfor_data",
             linkage_name = "mt_pfor_data",
             ty = void_ptr,
-            pointer = Option[bool].some(value = false)
+            pointer = Option[bool].some(value = false),
         ))
         let worker = ir.Function(
             source_module = Option[str].none,
@@ -1230,7 +1231,7 @@ function void_ptr_ty() -> types.Type:
 public function lower_gather_stmt(
     ctx: ref[lowering.LoweringContext],
     output: ref[vec.Vec[ir.Stmt]],
-    handles: span[ast.Expr]
+    handles: span[ast.Expr],
 ) -> void:
     let void_ty = ctx.void_ty
     var joins = vec.Vec[ir.Stmt].create()
@@ -1244,7 +1245,7 @@ public function lower_gather_stmt(
             expression = lowering.alloc_expr(ir.Expr.expr_call(
                 callee = "mt_detach_join",
                 arguments = join_args.as_span(),
-                ty = void_ty
+                ty = void_ty,
             )),
             line = 0, source_path = "",
         ))
@@ -1257,7 +1258,7 @@ public function lower_gather_stmt(
 public function lower_detach_expr(
     ctx: ref[lowering.LoweringContext],
     expression: ptr[ast.Expr],
-    ep: ptr[ast.Expr]
+    ep: ptr[ast.Expr],
 ) -> ptr[ir.Expr]:
     # The call runs in a worker, so its setup must not hoist into the enclosing
     # statement's window.
@@ -1289,7 +1290,7 @@ public function lower_detach_expr(
     if captures.len() > 0:
         lowering.fail_lowering_cstr(
             ctx,
-            c"detach with captured variables is not yet supported; use a global function call or module-level variables"
+            c"detach with captured variables is not yet supported; use a global function call or module-level variables",
         )
         return lowering.poison_expr()
     var worker_params = vec.Vec[ir.Param].create()
@@ -1297,7 +1298,7 @@ public function lower_detach_expr(
         name = "mt_pfor_data",
         linkage_name = "mt_pfor_data",
         ty = void_ptr,
-        pointer = Option[bool].some(value = false)
+        pointer = Option[bool].some(value = false),
     ))
     let worker = ir.Function(
         source_module = Option[str].none,
@@ -1313,13 +1314,13 @@ public function lower_detach_expr(
         return_type = types.alloc_type(void_ty),
         variadic = false,
         is_proc = false,
-        param_names = span[str]()
+        param_names = span[str](),
     )
     var da = vec.Vec[ir.Expr].create()
     unsafe: da.push(read(lowering.alloc_expr(ir.Expr.expr_name(
         name = worker_name,
         ty = fn_ty,
-        pointer = Option[bool].some(value = false)
+        pointer = Option[bool].some(value = false),
     ))))
     unsafe: da.push(read(lowering.alloc_expr(ir.Expr.expr_integer_literal(value = 0, ty = void_ptr))))
     return lowering.alloc_expr(ir.Expr.expr_call(callee = "mt_detach_run", arguments = da.as_span(), ty = void_ptr))

@@ -5,6 +5,7 @@ const SCREEN_HEIGHT: int = 450
 const RESOLUTION_COUNT: int = 4
 const VIEWPORT_TYPE_COUNT: int = 6
 
+
 struct ViewportLayout:
     source: rl.Rectangle
     destination: rl.Rectangle
@@ -29,7 +30,7 @@ function keep_aspect_centered_integer(
     screen_width: int,
     screen_height: int,
     game_width: int,
-    game_height: int
+    game_height: int,
 ) -> ViewportLayout:
     let ratio_x = screen_width / game_width
     let ratio_y = screen_height / game_height
@@ -40,14 +41,14 @@ function keep_aspect_centered_integer(
             x = 0.0,
             y = float<-game_height,
             width = float<-game_width,
-            height = -(float<-game_height)
+            height = -(float<-game_height),
         ),
         destination = rl.Rectangle(
             x = float<-((screen_width - int<-((game_width) * resize_ratio)) / 2),
             y = float<-((screen_height - int<-((game_height) * resize_ratio)) / 2),
             width = float<-(int<-((game_width) * resize_ratio)),
-            height = float<-(int<-((game_height) * resize_ratio))
-        )
+            height = float<-(int<-((game_height) * resize_ratio)),
+        ),
     )
 
 
@@ -55,7 +56,7 @@ function keep_height_centered_integer(
     screen_width: int,
     screen_height: int,
     game_width: int,
-    game_height: int
+    game_height: int,
 ) -> ViewportLayout:
     let resize_ratio = (float<-screen_height) / (float<-game_height)
     let source_width = float<-(int<-((screen_width) / resize_ratio))
@@ -66,8 +67,8 @@ function keep_height_centered_integer(
             x = float<-((screen_width - int<-(source_width * resize_ratio)) / 2),
             y = float<-((screen_height - int<-((game_height) * resize_ratio)) / 2),
             width = float<-(int<-(source_width * resize_ratio)),
-            height = float<-(int<-((game_height) * resize_ratio))
-        )
+            height = float<-(int<-((game_height) * resize_ratio)),
+        ),
     )
 
 
@@ -75,7 +76,7 @@ function keep_width_centered_integer(
     screen_width: int,
     screen_height: int,
     game_width: int,
-    game_height: int
+    game_height: int,
 ) -> ViewportLayout:
     let resize_ratio = (float<-screen_width) / (float<-game_width)
     let source_height = float<-(int<-((screen_height) / resize_ratio))
@@ -86,8 +87,8 @@ function keep_width_centered_integer(
             x = float<-((screen_width - int<-((game_width) * resize_ratio)) / 2),
             y = float<-((screen_height - int<-(source_height * resize_ratio)) / 2),
             width = float<-(int<-((game_width) * resize_ratio)),
-            height = float<-(int<-(source_height * resize_ratio))
-        )
+            height = float<-(int<-(source_height * resize_ratio)),
+        ),
     )
 
 
@@ -95,7 +96,7 @@ function keep_aspect_centered(
     screen_width: int,
     screen_height: int,
     game_width: int,
-    game_height: int
+    game_height: int,
 ) -> ViewportLayout:
     let ratio_x = (float<-screen_width) / (float<-game_width)
     let ratio_y = (float<-screen_height) / (float<-game_height)
@@ -108,14 +109,14 @@ function keep_aspect_centered(
             x = 0.0,
             y = float<-game_height,
             width = float<-game_width,
-            height = -(float<-game_height)
+            height = -(float<-game_height),
         ),
         destination = rl.Rectangle(
             x = float<-((screen_width - int<-((game_width) * resize_ratio)) / 2),
             y = float<-((screen_height - int<-((game_height) * resize_ratio)) / 2),
             width = float<-(int<-((game_width) * resize_ratio)),
-            height = float<-(int<-((game_height) * resize_ratio))
-        )
+            height = float<-(int<-((game_height) * resize_ratio)),
+        ),
     )
 
 
@@ -123,7 +124,7 @@ function keep_height_centered(
     screen_width: int,
     screen_height: int,
     game_width: int,
-    game_height: int
+    game_height: int,
 ) -> ViewportLayout:
     let resize_ratio = (float<-screen_height) / (float<-game_height)
     let source_width = float<-(int<-((screen_width) / resize_ratio))
@@ -134,8 +135,8 @@ function keep_height_centered(
             x = float<-((screen_width - int<-(source_width * resize_ratio)) / 2),
             y = float<-((screen_height - int<-((game_height) * resize_ratio)) / 2),
             width = float<-(int<-(source_width * resize_ratio)),
-            height = float<-(int<-((game_height) * resize_ratio))
-        )
+            height = float<-(int<-((game_height) * resize_ratio)),
+        ),
     )
 
 
@@ -143,7 +144,7 @@ function keep_width_centered(
     screen_width: int,
     screen_height: int,
     game_width: int,
-    game_height: int
+    game_height: int,
 ) -> ViewportLayout:
     let resize_ratio = (float<-screen_width) / (float<-game_width)
     let source_height = float<-(int<-((screen_height) / resize_ratio))
@@ -154,8 +155,8 @@ function keep_width_centered(
             x = float<-((screen_width - int<-((game_width) * resize_ratio)) / 2),
             y = float<-((screen_height - int<-(source_height * resize_ratio)) / 2),
             width = float<-(int<-((game_width) * resize_ratio)),
-            height = float<-(int<-(source_height * resize_ratio))
-        )
+            height = float<-(int<-(source_height * resize_ratio)),
+        ),
     )
 
 
@@ -163,7 +164,7 @@ function resize_render_size(
     viewport_type: int,
     game_width: int,
     game_height: int,
-    target: ref[rl.RenderTexture2D]
+    target: ref[rl.RenderTexture2D],
 ) -> ViewportLayout:
     let screen_width = rl.get_screen_width()
     let screen_height = rl.get_screen_height()
@@ -194,7 +195,7 @@ function screen_to_render_texture_position(point: rl.Vector2, layout: ViewportLa
     let relative_position = rl.Vector2(x = point.x - layout.destination.x, y = point.y - layout.destination.y)
     let ratio = rl.Vector2(
         x = layout.source.width / layout.destination.width,
-        y = -(layout.source.height) / layout.destination.height
+        y = -(layout.source.height) / layout.destination.height,
     )
     return rl.Vector2(x = relative_position.x * ratio.x, y = relative_position.y * ratio.x)
 
@@ -214,7 +215,7 @@ function main() -> int:
         rl.Vector2(x = 64.0, y = 64.0),
         rl.Vector2(x = 256.0, y = 240.0),
         rl.Vector2(x = 320.0, y = 180.0),
-        rl.Vector2(x = 3840.0, y = 2160.0)
+        rl.Vector2(x = 3840.0, y = 2160.0),
     )
 
     var resolution_index = 0
@@ -275,7 +276,7 @@ function main() -> int:
             layout.destination,
             rl.Vector2(x = 0.0, y = 0.0),
             0.0,
-            rl.WHITE
+            rl.WHITE,
         )
 
         let info_rect = rl.Rectangle(x = 5.0, y = 5.0, width = 330.0, height = 105.0)
@@ -288,7 +289,7 @@ function main() -> int:
 
         let scale_ratio = rl.Vector2(
             x = layout.destination.width / layout.source.width,
-            y = -layout.destination.height / layout.source.height
+            y = -layout.destination.height / layout.source.height,
         )
         if scale_ratio.x < 0.001 or scale_ratio.y < 0.001:
             rl.draw_text("Scale ratio: INVALID", 15, 60, 10, rl.BLACK)
@@ -301,7 +302,7 @@ function main() -> int:
             15,
             90,
             10,
-            rl.BLACK
+            rl.BLACK,
         )
 
         rl.draw_rectangle_rec(decrease_type_button, rl.SKYBLUE)

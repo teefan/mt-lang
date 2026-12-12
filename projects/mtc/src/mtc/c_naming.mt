@@ -93,7 +93,7 @@ public function event_linkage_name(
     owner: str,
     name: str,
     payload: Option[str],
-    capacity: long
+    capacity: long,
 ) -> str:
     var buf = string.String.create()
     buf.append("mt_event")
@@ -178,7 +178,7 @@ public function dyn_iface_declared_name(use_name: str) -> str:
     var has_dot = false
     var i: ptr_uint = 0
     while i < use_name.len:
-        if use_name.byte_at(i) == 46: # '.'
+        if use_name.byte_at(i) == 46:  # '.'
             last_dot = i
             has_dot = true
         i += 1

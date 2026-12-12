@@ -65,7 +65,7 @@ public function parse_match_expr(s: ref[pstate.ParserState]) -> ptr[ast.Expr]:
         line = m_ln,
         column = m_cn,
         length = 5,
-        desugared_from_is = false
+        desugared_from_is = false,
     )
     return node
 
@@ -129,7 +129,7 @@ public function parse_match_expr_arm_into(s: ref[pstate.ParserState], arms: ref[
                 binding_name = binding_name,
                 binding_line = binding_line,
                 binding_column = binding_column,
-                value = value
+                value = value,
             ))
         i += 1
 
@@ -139,7 +139,7 @@ public function parse_match_expr_arm_into(s: ref[pstate.ParserState], arms: ref[
 
 public function parse_proc_expr_after_proc(s: ref[pstate.ParserState]) -> ptr[ast.Expr]:
     var params = declarations.parse_params(s)
-    var return_type: ptr[ast.TypeRef]? = null
+    var return_type: ptr[ast.TypeRef]?= null
     if pstate.match_kind(s, tk.TokenKind.arrow):
         return_type = declarations.parse_type_ref(s)
     var body = parse_proc_body(s)
@@ -197,7 +197,7 @@ public function is_desugar(
     pattern: ptr[ast.Expr],
     is_ln: ptr_uint,
     is_cn: ptr_uint,
-    pattern_len: ptr_uint
+    pattern_len: ptr_uint,
 ) -> ptr[ast.Expr]:
     # expr is Pattern → match expr: Pattern: true; _: false
     var true_expr = parser.alloc_expr(s)
@@ -212,7 +212,7 @@ public function is_desugar(
         binding_name = Option[str].none,
         binding_line = 0,
         binding_column = 0,
-        value = true_expr
+        value = true_expr,
     )
     var false_arm: ast.MatchExprArm = ast.MatchExprArm(
         pattern = null,
@@ -221,7 +221,7 @@ public function is_desugar(
         binding_column = 0,
         value = false_expr,
         wildcard_line = is_ln,
-        wildcard_column = is_cn
+        wildcard_column = is_cn,
     )
     # Build a heap-backed span of two arms (a stack array's span would dangle).
     var arms_vec = vec.Vec[ast.MatchExprArm].create()
@@ -235,7 +235,7 @@ public function is_desugar(
         line = is_ln,
         column = is_cn,
         length = pattern_len,
-        desugared_from_is = true
+        desugared_from_is = true,
     )
     return node
 
@@ -282,6 +282,6 @@ public function try_parse_prefix_cast_expr(s: ref[pstate.ParserState]) -> Option
         target_type = target_type,
         expression = expr_val,
         line = cast_line,
-        column = cast_column
+        column = cast_column,
     )
     return Option[ptr[ast.Expr]].some(value = node)

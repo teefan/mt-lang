@@ -34,13 +34,16 @@ public struct VoiceParams:
     pitch: float
     pan: float
 
+
 ## The neutral setting: unshifted, centred.
 public function neutral() -> VoiceParams:
     return VoiceParams(pitch = NEUTRAL_PITCH, pan = CENTERED_PAN)
 
+
 ## A pitch and pan pair.
 public function params(pitch: float, pan: float) -> VoiceParams:
     return VoiceParams(pitch = pitch, pan = pan)
+
 
 ## `neutral()`, nudged by a symmetric random offset.
 ##
@@ -79,13 +82,19 @@ public struct SoundBank:
     ## the alias still reporting `is_sound_playing` after the call.
     voice_alias: array[int, 32]
 
+
 ## The owning sounds, as handed to `add`.
 ## `ALIASES_PER_SOUND` aliases per sound, flattened: sound i owns
 ## `i * ALIASES_PER_SOUND .. i * ALIASES_PER_SOUND + ALIASES_PER_SOUND`.
 ## The alias slot each voice plays through, or -1 for the owning sound.
 extending SoundBank:
     public static function create() -> SoundBank:
-        var bank = SoundBank(sounds = vec.Vec[rl.Sound].create(), aliases = vec.Vec[rl.Sound].create(), mixer = audio.Mixer.create(), voice_alias = zero[array[int, 32]])
+        var bank = SoundBank(
+            sounds = vec.Vec[rl.Sound].create(),
+            aliases = vec.Vec[rl.Sound].create(),
+            mixer = audio.Mixer.create(),
+            voice_alias = zero[array[int, 32]],
+        )
         var i: ptr_uint = 0
         while i < audio.VOICE_CAPACITY:
             # -1 means "not the alias pool": a free voice and an owner-played voice

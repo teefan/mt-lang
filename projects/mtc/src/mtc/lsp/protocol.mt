@@ -211,7 +211,7 @@ public function read_message_status(status: ref[ptr_uint]) -> Option[Message]:
             error_msg = error_val,
             is_response = true,
             raw_body = raw_body_owned,
-            parsed_root = parsed
+            parsed_root = parsed,
         ))
 
     # Accept requests/notifications (must have method).
@@ -231,7 +231,7 @@ public function read_message_status(status: ref[ptr_uint]) -> Option[Message]:
         error_msg = error_val,
         is_response = false,
         raw_body = raw_body_owned,
-        parsed_root = parsed
+        parsed_root = parsed,
     ))
 
 

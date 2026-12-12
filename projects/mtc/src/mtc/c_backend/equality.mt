@@ -107,7 +107,6 @@ function expr_has_str_equality(ep: ptr[ir.Expr]) -> bool:
 #  Type mapping (mirrors c_backend/type_system.rb)
 # =============================================================================
 
-
 public function is_str_equality(operator: str, left: ptr[ir.Expr], right: ptr[ir.Expr]) -> bool:
     if not (operator == "==" or operator == "!="):
         return false
@@ -116,7 +115,12 @@ public function is_str_equality(operator: str, left: ptr[ir.Expr], right: ptr[ir
 
 ## True when the binary expression is `==` / `!=` comparing two variant values.
 ## The type must be pre-registered in `e.variant_eq_set` by `scan_variant_equality`.
-public function is_variant_equality(operator: str, left: ptr[ir.Expr], right: ptr[ir.Expr], e: ref[c_backend.Emitter]) -> bool:
+public function is_variant_equality(
+    operator: str,
+    left: ptr[ir.Expr],
+    right: ptr[ir.Expr],
+    e: ref[c_backend.Emitter],
+) -> bool:
     if not (operator == "==" or operator == "!="):
         return false
     # Compare by C type name, not the IR type: the two operands may carry the
@@ -310,8 +314,12 @@ function emit_variant_eq_helper(e: ref[c_backend.Emitter], vd: ir.VariantDecl) -
                 var field: ir.Field
                 unsafe:
                     field = read(arm.fields.data + fi)
-                let left_expr = strings.join_five("left.data.", arm.name, ".", c_backend.c_safe_field_name(field.name), "")
-                let right_expr = strings.join_five("right.data.", arm.name, ".", c_backend.c_safe_field_name(field.name), "")
+                let left_expr = strings.join_five(
+                    "left.data.", arm.name, ".", c_backend.c_safe_field_name(field.name), ""
+                )
+                let right_expr = strings.join_five(
+                    "right.data.", arm.name, ".", c_backend.c_safe_field_name(field.name), ""
+                )
                 c_backend.emit_variant_field_compare(e, left_expr, right_expr, field.ty)
                 fi += 1
             c_backend.emit_append(e, "      }")
@@ -473,8 +481,8 @@ public function emit_equality_forward_decls(e: ref[c_backend.Emitter], program: 
                 "(",
                 struct_ty,
                 " left, ",
-                strings.join_three(struct_ty, " right);", "")
-            )
+                strings.join_three(struct_ty, " right);", ""),
+            ),
         )
     keys = e.struct_eq_set.keys()
     while true:
@@ -490,8 +498,8 @@ public function emit_equality_forward_decls(e: ref[c_backend.Emitter], program: 
                 "(",
                 struct_ty,
                 " left, ",
-                strings.join_three(struct_ty, " right);", "")
-            )
+                strings.join_three(struct_ty, " right);", ""),
+            ),
         )
     c_backend.emit_line(e, "")
 
@@ -533,7 +541,7 @@ function emit_struct_eq_helper(e: ref[c_backend.Emitter], outer_c: str, fields: 
                 strings.join_three("left.", c_backend.c_safe_field_name(field.name), ""),
                 strings.join_three("right.", c_backend.c_safe_field_name(field.name), ""),
                 field.ty,
-                1
+                1,
             )
         fi += 1
     c_backend.emit_append(e, "  return true;")
@@ -548,7 +556,7 @@ function emit_eq_component(
     left_expr: str,
     right_expr: str,
     component: str,
-    indent: ptr_uint
+    indent: ptr_uint,
 ) -> void:
     let pad = c_backend.indent_c(indent)
     c_backend.emit_append(e, strings.join_six(
@@ -557,7 +565,7 @@ function emit_eq_component(
         strings.join_three(left_expr, ".", component),
         " != ",
         strings.join_three(right_expr, ".", component),
-        ") return false;"
+        ") return false;",
     ))
     c_backend.emit_newline(e)
 
@@ -568,7 +576,7 @@ function emit_eq_vec_components(
     left_expr: str,
     right_expr: str,
     count: int,
-    indent: ptr_uint
+    indent: ptr_uint,
 ) -> void:
     emit_eq_component(e, left_expr, right_expr, "x", indent)
     if count >= 2:
@@ -588,7 +596,7 @@ function emit_builtin_aggregate_eq_guard(
     left_expr: str,
     right_expr: str,
     field_ty: types.Type,
-    indent: ptr_uint
+    indent: ptr_uint,
 ) -> void:
     match field_ty:
         types.Type.ty_primitive as p:
@@ -600,14 +608,28 @@ function emit_builtin_aggregate_eq_guard(
             else if name == "vec4" or name == "ivec4" or name == "quat":
                 emit_eq_vec_components(e, left_expr, right_expr, 4, indent)
             else if name == "mat3":
-                emit_eq_vec_components(e, strings.join_two(left_expr, ".col0"), strings.join_two(right_expr, ".col0"), 3, indent)
-                emit_eq_vec_components(e, strings.join_two(left_expr, ".col1"), strings.join_two(right_expr, ".col1"), 3, indent)
-                emit_eq_vec_components(e, strings.join_two(left_expr, ".col2"), strings.join_two(right_expr, ".col2"), 3, indent)
+                emit_eq_vec_components(
+                    e, strings.join_two(left_expr, ".col0"), strings.join_two(right_expr, ".col0"), 3, indent
+                )
+                emit_eq_vec_components(
+                    e, strings.join_two(left_expr, ".col1"), strings.join_two(right_expr, ".col1"), 3, indent
+                )
+                emit_eq_vec_components(
+                    e, strings.join_two(left_expr, ".col2"), strings.join_two(right_expr, ".col2"), 3, indent
+                )
             else if name == "mat4":
-                emit_eq_vec_components(e, strings.join_two(left_expr, ".col0"), strings.join_two(right_expr, ".col0"), 4, indent)
-                emit_eq_vec_components(e, strings.join_two(left_expr, ".col1"), strings.join_two(right_expr, ".col1"), 4, indent)
-                emit_eq_vec_components(e, strings.join_two(left_expr, ".col2"), strings.join_two(right_expr, ".col2"), 4, indent)
-                emit_eq_vec_components(e, strings.join_two(left_expr, ".col3"), strings.join_two(right_expr, ".col3"), 4, indent)
+                emit_eq_vec_components(
+                    e, strings.join_two(left_expr, ".col0"), strings.join_two(right_expr, ".col0"), 4, indent
+                )
+                emit_eq_vec_components(
+                    e, strings.join_two(left_expr, ".col1"), strings.join_two(right_expr, ".col1"), 4, indent
+                )
+                emit_eq_vec_components(
+                    e, strings.join_two(left_expr, ".col2"), strings.join_two(right_expr, ".col2"), 4, indent
+                )
+                emit_eq_vec_components(
+                    e, strings.join_two(left_expr, ".col3"), strings.join_two(right_expr, ".col3"), 4, indent
+                )
         _:
             pass
 
@@ -624,7 +646,7 @@ public function emit_eq_field_guard(
     left_expr: str,
     right_expr: str,
     field_ty: types.Type,
-    indent: ptr_uint
+    indent: ptr_uint,
 ) -> void:
     let pad = c_backend.indent_c(indent)
     if c_backend.is_str_type(field_ty):
@@ -633,9 +655,12 @@ public function emit_eq_field_guard(
             "if (!mt_str_equal(",
             left_expr,
             ", ",
-            strings.join_five(right_expr, ")) return false;", "", "", "")
+            strings.join_five(right_expr, ")) return false;", "", "", ""),
         ))
-    else if types.is_nullable_type(field_ty) and not c_backend.is_pointer_like_for_nullable(types.unwrap_nullable(field_ty)):
+    else if (
+        types.is_nullable_type(field_ty)
+        and not c_backend.is_pointer_like_for_nullable(types.unwrap_nullable(field_ty))
+    ):
         let base = types.unwrap_nullable(field_ty)
         c_backend.emit_append(e, strings.join_six(
             pad,
@@ -643,7 +668,7 @@ public function emit_eq_field_guard(
             left_expr,
             ".has_value != ",
             right_expr,
-            strings.join_three(".has_value) return false;", "", "")
+            strings.join_three(".has_value) return false;", "", ""),
         ))
         c_backend.emit_newline(e)
         c_backend.emit_append(e, strings.join_four(pad, "if (", left_expr, ".has_value) {"))
@@ -653,7 +678,7 @@ public function emit_eq_field_guard(
             strings.join_three(left_expr, ".value", ""),
             strings.join_three(right_expr, ".value", ""),
             base,
-            indent + 1
+            indent + 1,
         )
         c_backend.emit_append(e, strings.join_two(pad, "}"))
         c_backend.emit_newline(e)
@@ -664,7 +689,7 @@ public function emit_eq_field_guard(
             pad,
             "for (uintptr_t index = 0; index < ",
             c_backend.long_to_str(count),
-            "; index++) {"
+            "; index++) {",
         ))
         c_backend.emit_newline(e)
         emit_eq_field_guard(
@@ -672,7 +697,7 @@ public function emit_eq_field_guard(
             strings.join_five(left_expr, "[index]", "", "", ""),
             strings.join_five(right_expr, "[index]", "", "", ""),
             elem_ty,
-            indent + 1
+            indent + 1,
         )
         c_backend.emit_append(e, strings.join_two(pad, "}"))
         c_backend.emit_newline(e)
@@ -687,7 +712,7 @@ public function emit_eq_field_guard(
                 variant_equality_helper_name(cname),
                 "(",
                 left_expr,
-                strings.join_five(", ", right_expr, ")) return false;", "", "")
+                strings.join_five(", ", right_expr, ")) return false;", "", ""),
             ))
         else if e.struct_eq_set.contains(cname):
             c_backend.emit_append(e, strings.join_six(
@@ -696,7 +721,7 @@ public function emit_eq_field_guard(
                 struct_equality_helper_name(cname),
                 "(",
                 left_expr,
-                strings.join_five(", ", right_expr, ")) return false;", "", "")
+                strings.join_five(", ", right_expr, ")) return false;", "", ""),
             ))
         else:
             c_backend.emit_append(e, strings.join_six(
@@ -705,14 +730,19 @@ public function emit_eq_field_guard(
                 left_expr,
                 " != ",
                 right_expr,
-                strings.join_three(") return false;", "", "")
+                strings.join_three(") return false;", "", ""),
             ))
         c_backend.emit_newline(e)
 
 
 ## True when the binary expression is a struct `==` / `!=` comparison whose
 ## struct type has a registered equality helper.
-public function is_struct_equality(operator: str, left: ptr[ir.Expr], right: ptr[ir.Expr], e: ref[c_backend.Emitter]) -> bool:
+public function is_struct_equality(
+    operator: str,
+    left: ptr[ir.Expr],
+    right: ptr[ir.Expr],
+    e: ref[c_backend.Emitter],
+) -> bool:
     if not (operator == "==" or operator == "!="):
         return false
     # Compare by C type name; one operand may be the generic form and the other

@@ -30,11 +30,11 @@ function main() -> int:
         let current_angle = t * 360.0 * DEG_TO_RAD
         sine_points[index] = rl.Vector2(
             x = (graph_bounds.x + t * graph_bounds.width),
-            y = (graph_bounds.y + half_graph_height - float<-math.sin(double<-current_angle) * half_graph_height)
+            y = (graph_bounds.y + half_graph_height - float<-math.sin(double<-current_angle) * half_graph_height),
         )
         cos_points[index] = rl.Vector2(
             x = (graph_bounds.x + t * graph_bounds.width),
-            y = (graph_bounds.y + half_graph_height - float<-math.cos(double<-current_angle) * half_graph_height)
+            y = (graph_bounds.y + half_graph_height - float<-math.cos(double<-current_angle) * half_graph_height),
         )
         index += 1
 
@@ -67,7 +67,7 @@ function main() -> int:
             rl.Vector2(x = center.x, y = limit_min.y),
             rl.Vector2(x = cotangent_point.x, y = limit_min.y),
             2.0,
-            rl.ORANGE
+            rl.ORANGE,
         )
         rl.draw_line_dashed(center, cotangent_point, 10, 4, rl.ORANGE)
 
@@ -76,14 +76,14 @@ function main() -> int:
             0,
             580,
             rl.get_screen_height(),
-            rl.Color(r = 218ub, g = 218ub, b = 218ub, a = 255ub)
+            rl.Color(r = 218ub, g = 218ub, b = 218ub, a = 255ub),
         )
         rl.draw_rectangle(
             580,
             0,
             rl.get_screen_width(),
             rl.get_screen_height(),
-            rl.Color(r = 232ub, g = 232ub, b = 232ub, a = 255ub)
+            rl.Color(r = 232ub, g = 232ub, b = 232ub, a = 255ub),
         )
 
         rl.draw_circle_lines_v(center, radius, rl.GRAY)
@@ -91,38 +91,38 @@ function main() -> int:
             rl.Vector2(x = center.x, y = limit_min.y),
             rl.Vector2(x = center.x, y = limit_max.y),
             1.0,
-            rl.GRAY
+            rl.GRAY,
         )
         rl.draw_line_ex(
             rl.Vector2(x = limit_min.x, y = center.y),
             rl.Vector2(x = limit_max.x, y = center.y),
             1.0,
-            rl.GRAY
+            rl.GRAY,
         )
 
         rl.draw_line_ex(
             rl.Vector2(x = graph_bounds.x, y = graph_bounds.y),
             rl.Vector2(x = graph_bounds.x, y = (graph_bounds.y + graph_bounds.height)),
             2.0,
-            rl.GRAY
+            rl.GRAY,
         )
         rl.draw_line_ex(
             rl.Vector2(x = (graph_bounds.x + graph_bounds.width), y = graph_bounds.y),
             rl.Vector2(
                 x = (graph_bounds.x + graph_bounds.width),
-                y = (graph_bounds.y + graph_bounds.height)
+                y = (graph_bounds.y + graph_bounds.height),
             ),
             2.0,
-            rl.GRAY
+            rl.GRAY,
         )
         rl.draw_line_ex(
             rl.Vector2(x = graph_bounds.x, y = (graph_bounds.y + half_graph_height)),
             rl.Vector2(
                 x = (graph_bounds.x + graph_bounds.width),
-                y = (graph_bounds.y + half_graph_height)
+                y = (graph_bounds.y + half_graph_height),
             ),
             2.0,
-            rl.GRAY
+            rl.GRAY,
         )
 
         rl.draw_text("1", int<-graph_bounds.x - 8, int<-graph_bounds.y, 6, rl.GRAY)
@@ -134,30 +134,30 @@ function main() -> int:
             int<-(graph_bounds.x + graph_bounds.width) - 8,
             int<-(graph_bounds.y + graph_bounds.height) + 4,
             6,
-            rl.GRAY
+            rl.GRAY,
         )
 
         rl.draw_line_ex(
             rl.Vector2(x = center.x, y = center.y),
             rl.Vector2(x = center.x, y = point.y),
             2.0,
-            rl.RED
+            rl.RED,
         )
         rl.draw_line_dashed(
             rl.Vector2(x = point.x, y = center.y),
             rl.Vector2(x = point.x, y = point.y),
             10,
             4,
-            rl.RED
+            rl.RED,
         )
         rl.draw_text(text.cstr_as_str(rl.text_format("Sine %.2f", sin_rad)), 640, 190, 6, rl.RED)
         rl.draw_circle_v(
             rl.Vector2(
                 x = (graph_bounds.x + (angle / 360.0) * graph_bounds.width),
-                y = (graph_bounds.y + ((-sin_rad + 1.0) * half_graph_height))
+                y = (graph_bounds.y + ((-sin_rad + 1.0) * half_graph_height)),
             ),
             4.0,
-            rl.RED
+            rl.RED,
         )
         rl.draw_spline_linear_ptr(ptr_of(sine_points[0]), WAVE_POINTS, 1.0, rl.RED)
 
@@ -165,23 +165,23 @@ function main() -> int:
             rl.Vector2(x = center.x, y = center.y),
             rl.Vector2(x = point.x, y = center.y),
             2.0,
-            rl.BLUE
+            rl.BLUE,
         )
         rl.draw_line_dashed(
             rl.Vector2(x = center.x, y = point.y),
             rl.Vector2(x = point.x, y = point.y),
             10,
             4,
-            rl.BLUE
+            rl.BLUE,
         )
         rl.draw_text(text.cstr_as_str(rl.text_format("Cosine %.2f", cos_rad)), 640, 210, 6, rl.BLUE)
         rl.draw_circle_v(
             rl.Vector2(
                 x = (graph_bounds.x + (angle / 360.0) * graph_bounds.width),
-                y = (graph_bounds.y + ((-cos_rad + 1.0) * half_graph_height))
+                y = (graph_bounds.y + ((-cos_rad + 1.0) * half_graph_height)),
             ),
             4.0,
-            rl.BLUE
+            rl.BLUE,
         )
         rl.draw_spline_linear_ptr(ptr_of(cos_points[0]), WAVE_POINTS, 1.0, rl.BLUE)
 
@@ -189,7 +189,7 @@ function main() -> int:
             rl.Vector2(x = limit_max.x, y = center.y),
             rl.Vector2(x = limit_max.x, y = tangent_point.y),
             2.0,
-            rl.PURPLE
+            rl.PURPLE,
         )
         rl.draw_line_dashed(center, tangent_point, 10, 4, rl.PURPLE)
         rl.draw_text(text.cstr_as_str(rl.text_format("Tangent %.2f", tangent)), 640, 230, 6, rl.PURPLE)
@@ -204,7 +204,7 @@ function main() -> int:
             640,
             130,
             6,
-            rl.DARKBLUE
+            rl.DARKBLUE,
         )
 
         rl.draw_circle_sector_lines(center, radius * 0.4, -angle, -360.0, 36, rl.PINK)
@@ -221,7 +221,7 @@ function main() -> int:
             text.cstr_as_str(rl.text_format("%.0f deg", angle)),
             angle,
             0.0,
-            360.0
+            360.0,
         )
         gui.group_box(rl.Rectangle(x = 620.0, y = 110.0, width = 140.0, height = 170.0), "Angle Values")
 

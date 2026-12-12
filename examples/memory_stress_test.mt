@@ -28,11 +28,13 @@ function nullable_guard_clause(handle: ptr[int]?) -> int:
     unsafe:
         return read(handle)
 
+
 function nullable_not_equal_guard(handle: ptr[int]?) -> int:
     if handle != null:
         unsafe:
             return read(handle)
     return 0
+
 
 function short_circuit_and_nullable(handle: ptr[int]?) -> int:
     unsafe:
@@ -50,6 +52,7 @@ function let_else_nullable(maybe: ptr[int]?) -> int:
     unsafe:
         return read(handle)
 
+
 function let_else_result_void(ok: Result[void, int]) -> int:
     let _ = ok else:
         return -1
@@ -60,8 +63,8 @@ function let_else_result_void(ok: Result[void, int]) -> int:
 # ---------------------------------------------------------------------------
 
 function zero_vs_null() -> void:
-    let p: ptr[int]? = null[ptr[int]]
-    let q: ptr[int]? = null
+    let p: ptr[int]?= null [ptr[int]]
+    let q: ptr[int]?= null
     let _ = p
     let _ = q
     # zero[...] is deliberately excluded here — the compiler rejects it
@@ -73,6 +76,7 @@ function zero_vs_null() -> void:
 function unsafe_statement_form(p: ptr[int], value: int) -> void:
     unsafe:
         p[0] = value
+
 
 function unsafe_expression_form(p: ptr[int]) -> int:
     return unsafe: read(p)
@@ -97,6 +101,7 @@ function pointer_arithmetic_stress(base: ptr[int]) -> ptr[int]:
         let advance = base + 1
         return advance
 
+
 function pointer_indexing(base: ptr[int], idx: ptr_uint) -> int:
     unsafe:
         return base[idx]
@@ -118,9 +123,11 @@ function reinterpret_int_as_uint(value: int) -> uint:
     unsafe:
         return reinterpret[uint](value)
 
+
 function reinterpret_float_as_uint(value: float) -> uint:
     unsafe:
         return reinterpret[uint](value)
+
 
 function reinterpret_pointer_as_uint(p: ptr[int]) -> ptr_uint:
     unsafe:
@@ -135,6 +142,7 @@ function ref_creation_and_deref() -> int:
     let r = ref_of(counter)
     read(r) = 41
     return read(r)
+
 
 function ref_auto_deref_member_access() -> float:
     var p = vec3(x = 1.0, y = 2.0, z = 3.0)
@@ -169,6 +177,7 @@ function recoverable_indexing(arr: array[int, 4], idx: int) -> int:
     unsafe:
         return read(item)
 
+
 function recoverable_indexing_span(s: span[int], idx: int) -> int:
     let item = get(s, idx) else:
         return -1
@@ -190,6 +199,7 @@ function postfix_result_propagation(input: Result[int, bool]) -> Result[int, boo
     let value = (try input)
     return Result[int, bool].success(value = value)
 
+
 function postfix_void_success_expression(input: Result[void, bool]) -> Result[int, bool]:
     let _ = input else as error:
         return Result[int, bool].failure(error = error)
@@ -200,7 +210,7 @@ function postfix_void_success_expression(input: Result[void, bool]) -> Result[in
 # ---------------------------------------------------------------------------
 
 function nullable_assignment_flow() -> int:
-    var handle: ptr[int]? = null[ptr[int]]
+    var handle: ptr[int]?= null [ptr[int]]
     if handle == null:
         handle = open_handle()
     if handle != null:
@@ -208,16 +218,19 @@ function nullable_assignment_flow() -> int:
             return read(handle)
     return -1
 
+
 function open_handle() -> ptr[int]?:
-    return null[ptr[int]]
+    return null [ptr[int]]
 
 # ---------------------------------------------------------------------------
 # 16  Non-owning struct with ref fields
 # ---------------------------------------------------------------------------
 
+
 struct Cursor:
     data: ref[ubyte]
     len: ptr_uint
+
 
 function non_owning_local() -> ubyte:
     var buf: array[ubyte, 16]
@@ -237,10 +250,11 @@ function raw_pointer_field_access(p: ptr[int]) -> void:
 # ---------------------------------------------------------------------------
 
 function typed_null_literal() -> cstr?:
-    return null[cstr]
+    return null [cstr]
+
 
 function bare_null_for_typed_context() -> ptr[int]?:
-    let p: ptr[int]? = null
+    let p: ptr[int]?= null
     return p
 
 # ---------------------------------------------------------------------------
@@ -248,10 +262,11 @@ function bare_null_for_typed_context() -> ptr[int]?:
 # ---------------------------------------------------------------------------
 
 function size_of_for_ptr() -> ptr_uint:
-    return size_of(ptr[int])
+    return size_of (ptr[int])
+
 
 function align_of_for_ptr() -> ptr_uint:
-    return align_of(ptr[int])
+    return align_of (ptr[int])
 
 # ---------------------------------------------------------------------------
 # 21  own[T] — owning heap pointer (auto-deref, nullable, storable)
@@ -261,8 +276,9 @@ function own_basic_alloc() -> own[int]:
     let p = heap.must_alloc[int](1)
     return p
 
+
 function own_nullable_flow() -> int:
-    let p: own[int]? = heap.alloc[int](1)
+    let p: own[int]?= heap.alloc[int](1)
     defer: heap.release(unsafe: ptr[int]<-p)
     if p != null:
         return 0
@@ -275,6 +291,7 @@ function own_nullable_flow() -> int:
 function own_to_span_coercion() -> span[ubyte]:
     let raw = heap.must_alloc[ubyte](64)
     return span[ubyte](data = unsafe: ptr[ubyte]<-raw, len = 64)
+
 
 function own_to_ptr_param(dest: ptr[int]) -> void:
     let owned = heap.must_alloc[int](1)
@@ -311,10 +328,12 @@ function endian_demo() -> void:
 # 31  heap.bytes_of — safe byte-view of any value
 # ---------------------------------------------------------------------------
 
+
 struct TestPoint:
     x: float
     y: float
     flag: bool
+
 
 function bytes_of_demo() -> ubyte:
     var point = TestPoint(x = 10.0, y = 20.0, flag = true)
@@ -327,7 +346,7 @@ function bytes_of_demo() -> ubyte:
 # ---------------------------------------------------------------------------
 
 function safe_double_release_prevention() -> int:
-    var owned: ptr[int]? = heap.must_alloc[int](1)
+    var owned: ptr[int]?= heap.must_alloc[int](1)
     unsafe:
         read(ptr[int]<-owned) = 42
     heap.release_and_null(ref_of(owned))
@@ -344,6 +363,7 @@ function zero_length_span() -> span[int]:
     let backing = heap.must_alloc[int](1)
     return span[int](data = unsafe: ptr[int]<-backing, len = 0)
 
+
 function heap_backed_span() -> span[int]:
     let owned = heap.must_alloc[int](3)
     unsafe:
@@ -356,9 +376,11 @@ function heap_backed_span() -> span[int]:
 # 34  Stack addressability — ptr_of on locals (used locally, no escape)
 # ---------------------------------------------------------------------------
 
+
 struct AddrTarget:
     x: int
     y: int
+
 
 function ptr_of_local_demo() -> int:
     var value: int = 7
@@ -366,11 +388,13 @@ function ptr_of_local_demo() -> int:
     unsafe:
         return read(p)
 
+
 function ptr_of_array_demo(index: ptr_uint) -> int:
     var data: array[int, 5] = array[int, 5](1, 2, 3, 4, 5)
     let p = ptr_of(data[index])
     unsafe:
         return read(p)
+
 
 function ptr_of_struct_field_demo() -> int:
     var target = AddrTarget(x = 10, y = 20)
@@ -383,15 +407,16 @@ function ptr_of_struct_field_demo() -> int:
 # ---------------------------------------------------------------------------
 
 function nullable_own_guard() -> int:
-    let owned: own[int]? = heap.alloc[int](1)
+    let owned: own[int]?= heap.alloc[int](1)
     let handle = owned else:
         return -1
     unsafe:
         return read(handle)
 
+
 function nullable_own_flow_control() -> int:
-    let a: own[int]? = null
-    let b: own[int]? = heap.alloc[int](1)
+    let a: own[int]?= null
+    let b: own[int]?= heap.alloc[int](1)
     if a == null and b != null:
         unsafe:
             return read(b)
@@ -413,6 +438,7 @@ function reinterpret_struct_as_bytes() -> uint:
 function get_on_empty_span() -> ptr[int]?:
     let empty = zero_length_span()
     return get(empty, 0)
+
 
 function get_on_in_bounds() -> int:
     let arr: array[int, 2] = array[int, 2](42, 99)

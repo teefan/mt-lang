@@ -59,7 +59,7 @@ function check_stmt(
     assigned: ref[map_mod.Map[ptr_uint, bool]],
     binding_map: ref[map_mod.Map[str, ptr_uint]],
     diags: ref[vec.Vec[Diag]],
-    scopes: ref[vec.Vec[str]]
+    scopes: ref[vec.Vec[str]],
 ) -> void:
     if stmt_ptr == null:
         return
@@ -157,7 +157,7 @@ function check_expr(
     assigned: ref[map_mod.Map[ptr_uint, bool]],
     binding_map: ref[map_mod.Map[str, ptr_uint]],
     diags: ref[vec.Vec[Diag]],
-    scopes: ref[vec.Vec[str]]
+    scopes: ref[vec.Vec[str]],
 ) -> void:
     if ep == null:
         return
@@ -240,7 +240,7 @@ function scope_has(scopes: ref[vec.Vec[str]], name: str) -> bool:
 function mark_assigned(
     binding_map: ref[map_mod.Map[str, ptr_uint]],
     assigned: ref[map_mod.Map[ptr_uint, bool]],
-    name: str
+    name: str,
 ) -> void:
     let bid = binding_map.get(name)
     if bid != null:
@@ -251,7 +251,7 @@ function mark_assigned(
 function mark_assigned_target(
     target: ptr[ast.Expr],
     assigned: ref[map_mod.Map[ptr_uint, bool]],
-    binding_map: ref[map_mod.Map[str, ptr_uint]]
+    binding_map: ref[map_mod.Map[str, ptr_uint]],
 ) -> void:
     unsafe:
         match read(target):
@@ -277,7 +277,7 @@ function copy_assigned(src: ref[map_mod.Map[ptr_uint, bool]]) -> map_mod.Map[ptr
 function intersect_assigned(
     result: ref[map_mod.Map[ptr_uint, bool]],
     branch: ref[map_mod.Map[ptr_uint, bool]],
-    init: ref[bool]
+    init: ref[bool],
 ) -> void:
     if read(init):
         var entries = branch.entries()

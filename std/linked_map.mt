@@ -1,5 +1,6 @@
 import std.mem.heap as heap
 
+
 struct Node[K, V]:
     hash: uint
     key: K
@@ -38,17 +39,14 @@ extending LinkedMap[K, V]:
     public static function create() -> LinkedMap[K, V]:
         return LinkedMap[K, V](buckets = null, len = 0, capacity = 0, head = null, tail = null)
 
-
     public static function with_capacity(capacity: ptr_uint) -> LinkedMap[K, V]:
         var result = LinkedMap[K, V].create()
         result.reserve(capacity)
         return result
 
-
     static function bucket_index(entry_hash: uint, capacity: ptr_uint) -> ptr_uint:
         let bucket_count = uint<-capacity
         return ptr_uint<-(entry_hash % bucket_count)
-
 
     static function find_node(current: LinkedMap[K, V], key: K, key_hash: uint) -> ptr[Node[K, V]]?:
         if current.len == 0:
@@ -70,7 +68,6 @@ extending LinkedMap[K, V]:
 
         return null
 
-
     static function unlink_order_node(current: ref[LinkedMap[K, V]], node: ptr[Node[K, V]]) -> void:
         let previous = unsafe: read(node).order_prev
         let next = unsafe: read(node).order_next
@@ -87,18 +84,14 @@ extending LinkedMap[K, V]:
             unsafe:
                 read(ptr[Node[K, V]]<-next).order_prev = previous
 
-
     public function len() -> ptr_uint:
         return this.len
-
 
     public function capacity() -> ptr_uint:
         return this.capacity
 
-
     public function is_empty() -> bool:
         return this.len == 0
-
 
     public function get(key: K) -> ptr[V]?:
         let key_hash = hash[K](key)
@@ -108,14 +101,12 @@ extending LinkedMap[K, V]:
         unsafe:
             return ptr_of(read(ptr[Node[K, V]]<-node).value)
 
-
     public function at(key: K) -> Option[V]:
         let p = this.get(key) else:
             return Option[V].none
 
         unsafe:
             return Option[V].some(value = read(p))
-
 
     public function get_key(key: K) -> const_ptr[K]?:
         let key_hash = hash[K](key)
@@ -125,26 +116,20 @@ extending LinkedMap[K, V]:
         unsafe:
             return const_ptr_of(read(ptr[Node[K, V]]<-node).key)
 
-
     public function iter() -> Entries[K, V]:
         return this.entries()
-
 
     public function keys() -> Keys[K, V]:
         return Keys[K, V](node = this.head)
 
-
     public function values() -> Values[K, V]:
         return Values[K, V](node = this.head)
-
 
     public function entries() -> Entries[K, V]:
         return Entries[K, V](node = this.head, started = false)
 
-
     public function contains(key: K) -> bool:
         return this.get(key) != null
-
 
     public editable function clear() -> void:
         if this.len == 0:
@@ -171,13 +156,11 @@ extending LinkedMap[K, V]:
         this.head = null
         this.tail = null
 
-
     public editable function release() -> void:
         this.clear()
         heap.release(this.buckets)
         this.buckets = null
         this.capacity = 0
-
 
     public editable function reserve(min_capacity: ptr_uint) -> void:
         if min_capacity <= this.capacity:
@@ -210,7 +193,6 @@ extending LinkedMap[K, V]:
         this.buckets = new_buckets
         this.capacity = new_capacity
 
-
     public editable function set(key: K, value: V) -> Option[V]:
         let key_hash = hash[K](key)
         let existing = LinkedMap[K, V].find_node(this, key, key_hash)
@@ -238,7 +220,7 @@ extending LinkedMap[K, V]:
                 value = value,
                 bucket_next = read(bucket_ptr + index),
                 order_prev = tail,
-                order_next = null
+                order_next = null,
             )
             read(bucket_ptr + index) = node
 
@@ -247,7 +229,6 @@ extending LinkedMap[K, V]:
 
         this.len += 1
         return Option[V].none
-
 
     public editable function get_or_insert(key: K, value: V) -> ptr[V]:
         let key_hash = hash[K](key)
@@ -266,7 +247,6 @@ extending LinkedMap[K, V]:
             Option.some:
                 fatal(c"linked_map.LinkedMap.get_or_insert replaced unexpectedly")
 
-
     public editable function remove_entry(key: K) -> Option[RemovedEntry[K, V]]:
         if this.len == 0:
             return Option[RemovedEntry[K, V]].none
@@ -279,7 +259,7 @@ extending LinkedMap[K, V]:
         unsafe:
             let bucket_ptr = ptr[ptr[Node[K, V]]?]<-buckets
             let index = LinkedMap[K, V].bucket_index(key_hash, this.capacity)
-            var previous: ptr[Node[K, V]]? = null
+            var previous: ptr[Node[K, V]]?= null
             var node = read(bucket_ptr + index)
             while node != null:
                 let node_ptr = ptr[Node[K, V]]<-node
@@ -302,7 +282,6 @@ extending LinkedMap[K, V]:
 
         return Option[RemovedEntry[K, V]].none
 
-
     public editable function remove(key: K) -> Option[V]:
         let removed = this.remove_entry(key)
         if removed.is_none():
@@ -313,7 +292,6 @@ extending LinkedMap[K, V]:
 extending Keys[K, V]:
     public function iter() -> Keys[K, V]:
         return this
-
 
     public editable function next() -> const_ptr[K]?:
         let current = this.node else:
@@ -329,7 +307,6 @@ extending Values[K, V]:
     public function iter() -> Values[K, V]:
         return this
 
-
     public editable function next() -> ptr[V]?:
         let current = this.node else:
             return null
@@ -344,7 +321,6 @@ extending Entries[K, V]:
     public function iter() -> Entries[K, V]:
         return this
 
-
     public editable function next() -> bool:
         let current = this.node else:
             return false
@@ -356,7 +332,6 @@ extending Entries[K, V]:
         let next = unsafe: read(ptr[Node[K, V]]<-current).order_next
         this.node = next
         return next != null
-
 
     public function current() -> Entry[K, V]:
         let current = this.node

@@ -68,13 +68,13 @@ function encode_impl(input: span[ubyte], alphabet: str, use_padding: bool) -> st
 
         let combined = (ulong<-triple[0] << 16) | (ulong<-triple[1] << 8) | ulong<-triple[2]
 
-        let char0 = alphabet.byte_at(ptr_uint<-( (combined >> 18) & 0x3F) )
-        let char1 = alphabet.byte_at(ptr_uint<-( (combined >> 12) & 0x3F) )
+        let char0 = alphabet.byte_at(ptr_uint<-((combined >> 18) & 0x3F))
+        let char1 = alphabet.byte_at(ptr_uint<-((combined >> 12) & 0x3F))
         output.push_byte(char0)
         output.push_byte(char1)
 
         if group_len >= 2:
-            let char2 = alphabet.byte_at(ptr_uint<-( (combined >> 6) & 0x3F) )
+            let char2 = alphabet.byte_at(ptr_uint<-((combined >> 6) & 0x3F))
             output.push_byte(char2)
         else if use_padding:
             output.push_byte(BASE64_PAD)
@@ -159,11 +159,11 @@ public function decode(text_value: str) -> Result[bytes.Bytes, Error]:
 
         let combined = (ulong<-raw0 << 18) | (ulong<-raw1 << 12) | (ulong<-raw2 << 6) | ulong<-raw3
 
-        read(output + out_index) = ubyte<-( (combined >> 16) & 0xFF)
+        read(output + out_index) = ubyte<-((combined >> 16) & 0xFF)
         out_index += 1
 
         if out_index < output_len:
-            read(output + out_index) = ubyte<-( (combined >> 8) & 0xFF)
+            read(output + out_index) = ubyte<-((combined >> 8) & 0xFF)
             out_index += 1
 
         if out_index < output_len:

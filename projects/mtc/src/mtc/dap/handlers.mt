@@ -359,7 +359,7 @@ function handle_scopes(seq: ptr_uint, req_seq: ptr_uint) -> void:
     wire.write_response(
         seq,
         req_seq,
-        "{\"scopes\":[{\"name\":\"Locals\",\"variablesReference\":1,\"expensive\":false}]}"
+        "{\"scopes\":[{\"name\":\"Locals\",\"variablesReference\":1,\"expensive\":false}]}",
     )
 
 
@@ -375,7 +375,7 @@ function handle_continue(
     child: ref[process.ChildProcess],
     has_child: ref[bool],
     seq: ptr_uint,
-    req_seq: ptr_uint
+    req_seq: ptr_uint,
 ) -> void:
     start_runtime(ses, child, has_child)
     continue_runtime_if_paused(ses, child, has_child)
@@ -390,7 +390,7 @@ function handle_pause(
     child: ref[process.ChildProcess],
     has_child: ref[bool],
     seq: ptr_uint,
-    req_seq: ptr_uint
+    req_seq: ptr_uint,
 ) -> void:
     if not pause_runtime_if_running(ses, child, has_child):
         wire.write_error(seq, req_seq, "pause failed: process is not running")

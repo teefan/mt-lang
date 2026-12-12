@@ -196,7 +196,7 @@ public function lint_source(
     file: ast.SourceFile,
     source: str,
     path: str,
-    owning_type_names: span[str]
+    owning_type_names: span[str],
 ) -> vec.Vec[Warning]:
     var options = default_lint_options()
     options.owning_type_names = owning_type_names
@@ -261,7 +261,7 @@ public function lint_source_with(
         ref_of(scope),
         options.editable_sites,
         options.mutating_sites,
-        options.mutable_lvalue_sites
+        options.mutable_lvalue_sites,
     )
     lint_directional_sites = options.directional_ffi_sites
     lint_scope_ctx = ptr_of(scope)
@@ -290,7 +290,7 @@ public function lint_source_with(
         options.unresolved_import_paths,
         options.method_providers,
         options.analysis,
-        ref_of(unused_imports)
+        ref_of(unused_imports),
     )
     lint_profile_done("rule.unused_import", unused_started)
     drain_scope_warnings(ref_of(unused_imports), ref_of(warnings))
@@ -371,7 +371,7 @@ public function lint_source_with(
 function filter_rules(
     warnings: ref[vec.Vec[Warning]],
     options: LintOptions,
-    config: ref[lint_config.LintConfig]
+    config: ref[lint_config.LintConfig],
 ) -> void:
     var lint_cfg = unsafe: read(config)
     var select = vec.Vec[str].create()
@@ -447,10 +447,12 @@ function code_list_contains(code: str, codes: ref[vec.Vec[str]]) -> bool:
         i += 1
     return false
 
+
 struct Suppression:
     line: ptr_uint
     all: bool
     codes: vec.Vec[string.String]
+
 
 struct SuppressionBody:
     all: bool
@@ -527,7 +529,7 @@ function parse_suppression(text: str) -> Option[SuppressionBody]:
     if rest.len == 0:
         return Option[SuppressionBody].some(value = SuppressionBody(
             all = true,
-            codes = vec.Vec[string.String].create()
+            codes = vec.Vec[string.String].create(),
         ))
     if rest.len >= 3 and rest.byte_at(0) == '(' and rest.byte_at(rest.len - 1) == ')':
         let inner = rest.slice(1, rest.len - 2)
@@ -606,17 +608,17 @@ var lint_generic_depth: ptr_uint = 0
 
 ## The analysis the visitor consults for facts-dependent rules (the host's
 ## `@sema_facts`) — currently `redundant-unsafe`'s required-unsafe lines.
-var lint_analysis: ptr[analyzer.Analysis]? = null
+var lint_analysis: ptr[analyzer.Analysis]?= null
 
 ## The scope state the declaration walk drives (the host's `@scopes` and
 ## `@module_bindings`): `null` outside a lint pass, and `null` for callers
 ## that only run a sub-rule.
-var lint_scope_ctx: ptr[scope_tracking.ScopeContext]? = null
+var lint_scope_ctx: ptr[scope_tracking.ScopeContext]?= null
 
 ## prefer-own-ptr's walk state (the host's `@ptr_candidates` and
 ## `@binding_ptr_unsafe_uses`): candidates by name, uses counted at every
 ## identifier; the warning fires at a scope pop.
-var lint_ptr_state: ptr[own_ptr.PtrState]? = null
+var lint_ptr_state: ptr[own_ptr.PtrState]?= null
 
 ## Enclosing `unsafe:` depth for the visitor (the host's `@unsafe_depth`):
 ## prefer-own-ptr counts identifier uses above it.
@@ -624,7 +626,7 @@ var lint_unsafe_depth: ptr_uint = 0
 
 ## redundant-cast's check context for the walk (the host checks each site
 ## inline, so the module's whole-file walk is gone).
-var lint_cast_ctx: ptr[redundant_cast.Context]? = null
+var lint_cast_ctx: ptr[redundant_cast.Context]?= null
 
 ## How many of `lint_cast_ctx.diags` have already been emitted.
 var lint_cast_drained: ptr_uint = 0
@@ -635,11 +637,11 @@ var lint_owning_type_names: span[str] = span[str]()
 
 ## The file's source lines (the host's `@source_lines`), for the source-line
 ## spans the rules anchor on.  `null` outside a lint pass.
-var lint_source_lines: ptr[vec.Vec[str]]? = null
+var lint_source_lines: ptr[vec.Vec[str]]?= null
 
 ## The `--timings` profile a lint pass records into (the caller's
 ## `LintOptions.profile`); null outside a profiled pass.
-var lint_profile: ptr[profile_mod.Profile]? = null
+var lint_profile: ptr[profile_mod.Profile]?= null
 
 ## The active lint tier (the host's `full_tier?`): set by `lint_source_with`
 ## from the options; the walk's gated rules read it.
@@ -687,7 +689,7 @@ function check_redundant_unsafe(line: ptr_uint, column: ptr_uint, path: str, war
         6,
         "redundant-unsafe",
         "unsafe block contains no unsafe operations and can be removed",
-        "hint"
+        "hint",
     )
 
 const EVENT_CAPACITY_THRESHOLD: int = 128
@@ -718,7 +720,7 @@ function warn_event_capacity(
     capacity: int,
     line: ptr_uint,
     path: str,
-    warnings: ref[vec.Vec[Warning]]
+    warnings: ref[vec.Vec[Warning]],
 ) -> void:
     var label = string.String.create()
     defer: label.release()
@@ -779,7 +781,7 @@ public function push_warning(
     line: ptr_uint,
     code: str,
     message: str,
-    severity: str
+    severity: str,
 ) -> void:
     push_warning_at(warnings, path, line, 0, 0, code, message, severity)
 
@@ -791,7 +793,7 @@ function push_warning_expr(
     expr: ptr[ast.Expr]?,
     code: str,
     message: str,
-    severity: str
+    severity: str,
 ) -> void:
     let line = expression_line(expr)
     push_warning_at(warnings, path, line, expression_column(expr), 0, code, message, severity)
@@ -805,7 +807,7 @@ function push_warning_stmt(
     col: ptr_uint,
     code: str,
     message: str,
-    severity: str
+    severity: str,
 ) -> void:
     push_warning_at(warnings, path, line, col, 0, code, message, severity)
 
@@ -827,7 +829,7 @@ public function push_warning_at(
         length = length,
         code = code,
         message = message,
-        severity = severity
+        severity = severity,
     ))
 
 # =============================================================================
@@ -1133,7 +1135,7 @@ function check_self_assignment(
     operator: str,
     value: ptr[ast.Expr],
     path: str,
-    warnings: ref[vec.Vec[Warning]]
+    warnings: ref[vec.Vec[Warning]],
 ) -> void:
     if operator != "=":
         return
@@ -1156,7 +1158,7 @@ function check_self_comparison(
     left: ptr[ast.Expr],
     right: ptr[ast.Expr],
     path: str,
-    warnings: ref[vec.Vec[Warning]]
+    warnings: ref[vec.Vec[Warning]],
 ) -> void:
     if operator != "==" and operator != "!=":
         return
@@ -1182,7 +1184,7 @@ function check_self_comparison(
         binary_expression_length(left, right),
         "self-comparison",
         buf.as_str(),
-        "warning"
+        "warning",
     )
 
 
@@ -1192,7 +1194,7 @@ function check_redundant_bool_compare(
     left: ptr[ast.Expr],
     right: ptr[ast.Expr],
     path: str,
-    warnings: ref[vec.Vec[Warning]]
+    warnings: ref[vec.Vec[Warning]],
 ) -> void:
     if operator != "==" and operator != "!=":
         return
@@ -1282,7 +1284,7 @@ function check_useless_expr(
     expr: ptr[ast.Expr],
     stmt_line: ptr_uint,
     path: str,
-    warnings: ref[vec.Vec[Warning]]
+    warnings: ref[vec.Vec[Warning]],
 ) -> void:
     if not is_pure_expr(expr):
         return
@@ -1304,7 +1306,7 @@ function check_useless_expr(
         line,
         "useless-expression",
         "expression result is unused and has no side effects",
-        "warning"
+        "warning",
     )
 
 
@@ -1323,7 +1325,7 @@ function check_noop_compound_assignment(
     operator: str,
     value: ptr[ast.Expr],
     path: str,
-    warnings: ref[vec.Vec[Warning]]
+    warnings: ref[vec.Vec[Warning]],
 ) -> void:
     var is_identity = false
     if (
@@ -1348,7 +1350,7 @@ function check_noop_compound_assignment(
             expression_length(target),
             "noop-compound-assignment",
             "compound assignment with identity value has no effect",
-            "hint"
+            "hint",
         )
 
 
@@ -1392,7 +1394,7 @@ function numeric_literal_one(value: ptr[ast.Expr]) -> bool:
 function check_duplicate_if_conditions(
     branches: span[ast.IfBranch],
     path: str,
-    warnings: ref[vec.Vec[Warning]]
+    warnings: ref[vec.Vec[Warning]],
 ) -> void:
     var seen = vec.Vec[str].create()
     defer: seen.release()
@@ -1505,7 +1507,7 @@ function warn_redundant_ignored_match_binding(
     binding_line: ptr_uint,
     fallback_line: ptr_uint,
     path: str,
-    warnings: ref[vec.Vec[Warning]]
+    warnings: ref[vec.Vec[Warning]],
 ) -> void:
     match binding_name:
         Option.some as bn:
@@ -1517,7 +1519,7 @@ function warn_redundant_ignored_match_binding(
                     line,
                     "redundant-ignored-match-binding",
                     "ignored match binding is redundant; remove 'as _'",
-                    "hint"
+                    "hint",
                 )
         Option.none:
             pass
@@ -1528,7 +1530,7 @@ function check_redundant_return(
     return_type: ptr[ast.TypeRef]?,
     body: ptr[ast.Stmt]?,
     path: str,
-    warnings: ref[vec.Vec[Warning]]
+    warnings: ref[vec.Vec[Warning]],
 ) -> void:
     if not is_void_type(return_type):
         return
@@ -1548,7 +1550,7 @@ function check_redundant_return(
                         6,
                         "redundant-return",
                         "final bare return in void function is redundant",
-                        "hint"
+                        "hint",
                     )
             _:
                 pass
@@ -1646,7 +1648,7 @@ function drain_scope_warnings(sink: ref[vec.Vec[scope_tracking.ScopeWarning]], w
             length = sw.length,
             code = sw.code,
             message = sw.message,
-            severity = sw.severity
+            severity = sw.severity,
         ))
         i += 1
 
@@ -1681,7 +1683,7 @@ function scope_pop(path: str, warnings: ref[vec.Vec[Warning]]) -> void:
                 bd.name.len,
                 if is_param: "unused-param" else: "unused-local",
                 buf.as_str(),
-                "warning"
+                "warning",
             )
         else:
             if bd.allow_prefer_let and not bd.mutated:
@@ -1719,7 +1721,7 @@ function scope_declare_local(
     column: ptr_uint,
     is_var: bool,
     path: str,
-    warnings: ref[vec.Vec[Warning]]
+    warnings: ref[vec.Vec[Warning]],
 ) -> void:
     let c = lint_scope_ctx else:
         return
@@ -1747,7 +1749,7 @@ function scope_declare_param(
     line: ptr_uint,
     column: ptr_uint,
     path: str,
-    warnings: ref[vec.Vec[Warning]]
+    warnings: ref[vec.Vec[Warning]],
 ) -> void:
     let c = lint_scope_ctx else:
         return
@@ -1878,7 +1880,7 @@ function lint_body_rules(
     body: ptr[ast.Stmt]?,
     path: str,
     warnings: ref[vec.Vec[Warning]],
-    proc_context: bool
+    proc_context: bool,
 ) -> void:
     let b = body else:
         return
@@ -1967,7 +1969,7 @@ function lint_null_check_body(body: ptr[ast.Stmt]?, path: str, warnings: ref[vec
                 span.length,
                 "redundant-null-check",
                 buf.as_str(),
-                "hint"
+                "hint",
             )
         di += 1
 
@@ -1995,7 +1997,7 @@ function lint_redundant_cast_local(
     stmt_type: ptr[ast.TypeRef]?,
     value: ptr[ast.Expr]?,
     path: str,
-    warnings: ref[vec.Vec[Warning]]
+    warnings: ref[vec.Vec[Warning]],
 ) -> void:
     let cp = lint_cast_ctx else:
         return
@@ -2033,7 +2035,7 @@ function lint_redundant_cast_binary(
     left: ptr[ast.Expr],
     right: ptr[ast.Expr],
     path: str,
-    warnings: ref[vec.Vec[Warning]]
+    warnings: ref[vec.Vec[Warning]],
 ) -> void:
     let cp = lint_cast_ctx else:
         return
@@ -2071,7 +2073,7 @@ function lint_directional_ffi(callee: ptr[ast.Expr], path: str, warnings: ref[ve
                     expression_length(arg_expr),
                     "directional-ffi-arg",
                     buf.as_str(),
-                    "hint"
+                    "hint",
                 )
         i += 1
 
@@ -2127,7 +2129,7 @@ function visit_decl(decl: ptr[ast.Decl], path: str, warnings: ref[vec.Vec[Warnin
                     fun.line,
                     false,
                     path,
-                    warnings
+                    warnings,
                 )
             ast.Decl.decl_extending_block as ex:
                 # The host's `extending_block_generic?`: a receiver with type
@@ -2147,7 +2149,7 @@ function visit_decl(decl: ptr[ast.Decl], path: str, warnings: ref[vec.Vec[Warnin
                         m.line,
                         generic_block,
                         path,
-                        warnings
+                        warnings,
                     )
                     j += 1
             ast.Decl.decl_const as c:
@@ -2195,7 +2197,7 @@ function visit_stmt(stmt: ptr[ast.Stmt], path: str, warnings: ref[vec.Vec[Warnin
                                 loc.else_binding_column,
                                 false,
                                 path,
-                                warnings
+                                warnings,
                             )
                         Option.none:
                             pass
@@ -2209,7 +2211,7 @@ function visit_stmt(stmt: ptr[ast.Stmt], path: str, warnings: ref[vec.Vec[Warnin
                     loc.line,
                     loc.column,
                     path,
-                    warnings
+                    warnings,
                 )
                 if loc.stmt_type != null and loc.value != null:
                     lint_redundant_cast_local(loc.stmt_type, loc.value, path, warnings)
@@ -2249,7 +2251,7 @@ function visit_stmt(stmt: ptr[ast.Stmt], path: str, warnings: ref[vec.Vec[Warnin
                     iff.else_line,
                     iff.else_column,
                     path,
-                    warnings
+                    warnings,
                 )
                 check_duplicate_if_conditions(iff.branches, path, warnings)
                 # The If-preference rules are full-tier only.
@@ -2260,7 +2262,7 @@ function visit_stmt(stmt: ptr[ast.Stmt], path: str, warnings: ref[vec.Vec[Warnin
                         iff.line,
                         iff.else_line,
                         path,
-                        warnings
+                        warnings,
                     )
                     check_prefer_conditional_expression_if(
                         iff.branches,
@@ -2268,7 +2270,7 @@ function visit_stmt(stmt: ptr[ast.Stmt], path: str, warnings: ref[vec.Vec[Warnin
                         iff.line,
                         first_branch_column(iff.branches),
                         path,
-                        warnings
+                        warnings,
                     )
             ast.Stmt.stmt_while as wh:
                 lint_loop_depth += 1
@@ -2320,7 +2322,7 @@ function visit_stmt(stmt: ptr[ast.Stmt], path: str, warnings: ref[vec.Vec[Warnin
                         expression_declared_line(mt.scrutinee),
                         expression_column(mt.scrutinee),
                         path,
-                        warnings
+                        warnings,
                     )
             ast.Stmt.stmt_ret as r:
                 visit_expr_opt(r.value, path, warnings)
@@ -2496,7 +2498,7 @@ function visit_expr(expr: ptr[ast.Expr], path: str, warnings: ref[vec.Vec[Warnin
                         mm.length,
                         mm.desugared_from_is,
                         path,
-                        warnings
+                        warnings,
                     )
                     check_prefer_or_pattern_expr(mm.arms, path, warnings)
             _:
@@ -2597,7 +2599,7 @@ function check_missing_return(
     return_type: ptr[ast.TypeRef]?,
     body: ptr[ast.Stmt]?,
     path: str,
-    warnings: ref[vec.Vec[Warning]]
+    warnings: ref[vec.Vec[Warning]],
 ) -> void:
     if return_type == null:
         return
@@ -2628,7 +2630,7 @@ function check_prefer_inline_if(
     line: ptr_uint,
     else_line: ptr_uint,
     path: str,
-    warnings: ref[vec.Vec[Warning]]
+    warnings: ref[vec.Vec[Warning]],
 ) -> void:
     if not rules_redundant_else.block_is_nonempty(else_body):
         return
@@ -2658,7 +2660,7 @@ function check_prefer_inline_if(
         0,
         "prefer-inline-if",
         "if/else with single-statement branches can be written inline",
-        "hint"
+        "hint",
     )
 
 
@@ -2852,7 +2854,7 @@ function check_prefer_or_pattern_stmt(arms: span[ast.MatchArm], path: str, warni
                     curr.pattern,
                     "prefer-or-pattern",
                     "adjacent match arms have identical bodies; merge them with `|`",
-                    "hint"
+                    "hint",
                 )
         i += 1
 
@@ -2886,7 +2888,7 @@ function check_prefer_or_pattern_expr(arms: span[ast.MatchExprArm], path: str, w
                         curr.pattern,
                         "prefer-or-pattern",
                         "adjacent match arms have identical bodies; merge them with `|`",
-                        "hint"
+                        "hint",
                     )
         i += 1
 
@@ -2901,7 +2903,7 @@ function check_prefer_conditional_expression_if(
     line: ptr_uint,
     column: ptr_uint,
     path: str,
-    warnings: ref[vec.Vec[Warning]]
+    warnings: ref[vec.Vec[Warning]],
 ) -> void:
     if lint_loop_depth > 0:
         return
@@ -2933,7 +2935,7 @@ function check_prefer_conditional_expression_match(
     line: ptr_uint,
     column: ptr_uint,
     path: str,
-    warnings: ref[vec.Vec[Warning]]
+    warnings: ref[vec.Vec[Warning]],
 ) -> void:
     if lint_loop_depth > 0:
         return
@@ -2975,7 +2977,7 @@ function report_conditional_expr(
     column: ptr_uint,
     kind: str,
     path: str,
-    warnings: ref[vec.Vec[Warning]]
+    warnings: ref[vec.Vec[Warning]],
 ) -> void:
     if stmts.len() == 0:
         return
@@ -3062,7 +3064,7 @@ function prefer_else_walk_body(
     body: ptr[ast.Stmt]?,
     want_let: bool,
     path: str,
-    warnings: ref[vec.Vec[Warning]]
+    warnings: ref[vec.Vec[Warning]],
 ) -> void:
     let bp = body else:
         return
@@ -3088,7 +3090,7 @@ function prefer_else_walk_stmts(
     stmts: span[ast.Stmt],
     want_let: bool,
     path: str,
-    warnings: ref[vec.Vec[Warning]]
+    warnings: ref[vec.Vec[Warning]],
 ) -> void:
     # The host's `walk_statement_lists` yields the current list first and then
     # recurses into each statement's bodies, so outer candidates precede inner.
@@ -3149,7 +3151,7 @@ function prefer_else_walk_stmts(
                                 span.length,
                                 if want_let: "prefer-let-else" else: "prefer-var-else",
                                 buf.as_str(),
-                                "hint"
+                                "hint",
                             )
                         _:
                             pass
@@ -3221,7 +3223,7 @@ function prefer_else_recurse_into(
     stmt: ptr[ast.Stmt],
     want_let: bool,
     path: str,
-    warnings: ref[vec.Vec[Warning]]
+    warnings: ref[vec.Vec[Warning]],
 ) -> void:
     unsafe:
         match read(stmt):
@@ -3253,6 +3255,7 @@ function prefer_else_recurse_into(
 #  prefer-try — match over Option/Result that only propagates failure.
 # =============================================================================
 
+
 struct TryArmPair:
     early_is_first: bool
     base: str
@@ -3263,7 +3266,7 @@ function check_prefer_try_stmt(
     anchor_line: ptr_uint,
     anchor_column: ptr_uint,
     path: str,
-    warnings: ref[vec.Vec[Warning]]
+    warnings: ref[vec.Vec[Warning]],
 ) -> void:
     # The host needs the scrutinee's resolved variant type, and the analyzer
     # records no expression types inside a generic body (see `resolve_expr_type`
@@ -3425,6 +3428,7 @@ function is_result_failure_propagation(value: ptr[ast.Expr], binding_name: Optio
 #  prefer-is-variant — `match expr: Arm: true; _: false` → `expr is Arm`.
 # =============================================================================
 
+
 struct IsVariantPair:
     pat_is_first: bool
     want_true: bool
@@ -3437,7 +3441,7 @@ function check_prefer_is_variant_expr(
     match_length: ptr_uint,
     desugared_from_is: bool,
     path: str,
-    warnings: ref[vec.Vec[Warning]]
+    warnings: ref[vec.Vec[Warning]],
 ) -> void:
     # The host skips a match the parser desugared from `is` (warning would be
     # circular) and anchors on the match expression itself.
@@ -3472,7 +3476,7 @@ function check_prefer_is_variant_expr(
             match_length,
             "prefer-is-variant",
             buf.as_str(),
-            "hint"
+            "hint",
         )
 
 
@@ -3563,7 +3567,7 @@ function redundancy_match(
     line: ptr_uint,
     column: ptr_uint,
     path: str,
-    warnings: ref[vec.Vec[Warning]]
+    warnings: ref[vec.Vec[Warning]],
 ) -> void:
     let inferred = expression_literal_type_name(val) else:
         return
@@ -3646,7 +3650,7 @@ function check_prefer_struct_with(
     callee: ptr[ast.Expr],
     args: span[ast.Argument],
     path: str,
-    warnings: ref[vec.Vec[Warning]]
+    warnings: ref[vec.Vec[Warning]],
 ) -> void:
     let ap = lint_analysis else:
         return
@@ -3664,7 +3668,7 @@ function check_prefer_struct_with(
     var changed_count: ptr_uint = 0
     var copied_count: ptr_uint = 0
     var source_sig: Option[str] = Option[str].none
-    var source_receiver: ptr[ast.Expr]? = null
+    var source_receiver: ptr[ast.Expr]?= null
     var changed_fields = vec.Vec[str].create()
     defer: changed_fields.release()
     var copied_fields = vec.Vec[str].create()
@@ -3743,7 +3747,7 @@ function check_prefer_struct_with(
         0,
         "prefer-struct-with",
         buf.as_str(),
-        "hint"
+        "hint",
     )
 
 
@@ -3761,7 +3765,7 @@ function prefer_struct_with_expr_type(analysis: ref[analyzer.Analysis], expr: pt
 ## `Struct`).
 function prefer_struct_with_fields(
     analysis: ref[analyzer.Analysis],
-    ty: types.Type
+    ty: types.Type,
 ) -> Option[span[analyzer.FieldEntry]]:
     match ty:
         types.Type.ty_named as n:
@@ -3816,7 +3820,7 @@ function prefer_struct_with_binding_fields(module_name: str, type_name: str) -> 
 function prefer_struct_with_alias_fields(
     bindings: ptr[map_mod.Map[str, analyzer.ModuleBinding]],
     target: types.Type,
-    alias_module: str
+    alias_module: str,
 ) -> Option[span[analyzer.FieldEntry]]:
     match target:
         types.Type.ty_imported as tim:
@@ -3889,7 +3893,7 @@ function named_modules_match(name_a: str, module_a: str, name_b: str, module_b: 
 function prefer_struct_with_partition_ok(
     fields: span[analyzer.FieldEntry],
     copied: ref[vec.Vec[str]],
-    changed: ref[vec.Vec[str]]
+    changed: ref[vec.Vec[str]],
 ) -> bool:
     var ci: ptr_uint = 0
     while ci < copied.len():
@@ -3949,7 +3953,7 @@ function lint_line_too_long(
     tokens: vec.Vec[token_mod.Token],
     path: str,
     max_line_length: ptr_uint,
-    warnings: ref[vec.Vec[Warning]]
+    warnings: ref[vec.Vec[Warning]],
 ) -> void:
     var start: ptr_uint = 0
     var line_index: ptr_uint = 0
@@ -3973,7 +3977,7 @@ function lint_one_long_line(
     line_index: ptr_uint,
     line: str,
     max_line_length: ptr_uint,
-    warnings: ref[vec.Vec[Warning]]
+    warnings: ref[vec.Vec[Warning]],
 ) -> void:
     if line.len == 0:
         return
@@ -4178,6 +4182,7 @@ function own_callee_type_name(callee: ptr[ast.Expr]) -> str:
 #  double-release check (`release_rules.rb`).
 # =============================================================================
 
+
 struct OwnBinding:
     name: str
     line: ptr_uint
@@ -4222,7 +4227,7 @@ function ownership_own_leaks(body: ptr[ast.Stmt]?, path: str, warnings: ref[vec.
                     lb.name.len,
                     "owning-release-leak",
                     buf.as_str(),
-                    "warning"
+                    "warning",
                 )
         i += 1
 
@@ -4251,7 +4256,7 @@ function ownership_collect_own_locals_stmt(stmt: ptr[ast.Stmt], sink: ref[vec.Ve
                                 name = loc.name,
                                 line = loc.line,
                                 column = loc.column,
-                                type_name = type_name.value
+                                type_name = type_name.value,
                             ))
                         Option.none:
                             pass
@@ -4645,7 +4650,7 @@ function ownership_double_warnings(body: ptr[ast.Stmt]?, path: str, warnings: re
 function ownership_double_scope(
     body: ptr[ast.Stmt]?,
     result_names: ref[vec.Vec[str]],
-    result_lines: ref[map_mod.Map[str, ptr_uint]]
+    result_lines: ref[map_mod.Map[str, ptr_uint]],
 ) -> void:
     let b = body else:
         return
@@ -4660,7 +4665,7 @@ function ownership_double_scope(
 function ownership_double_in_stmts(
     stmts: span[ast.Stmt],
     result_names: ref[vec.Vec[str]],
-    result_lines: ref[map_mod.Map[str, ptr_uint]]
+    result_lines: ref[map_mod.Map[str, ptr_uint]],
 ) -> void:
     var names = vec.Vec[str].create()
     defer: names.release()
@@ -4704,7 +4709,7 @@ function ownership_double_note_stmt(
     stmt: ptr[ast.Stmt],
     names: ref[vec.Vec[str]],
     counts: ref[map_mod.Map[str, ptr_uint]],
-    lines: ref[map_mod.Map[str, ptr_uint]]
+    lines: ref[map_mod.Map[str, ptr_uint]],
 ) -> void:
     var name: str = ""
     match ownership_extract_expr(stmt):
@@ -4829,7 +4834,7 @@ function ownership_walk_body(
     path: str,
     warnings: ref[vec.Vec[Warning]],
     owning_type_names: span[str],
-    graph: ref[flow_graph.CfgGraph]
+    graph: ref[flow_graph.CfgGraph],
 ) -> void:
     let bp = body else:
         return
@@ -4862,7 +4867,7 @@ function ownership_cfg_warnings(
     path: str,
     warnings: ref[vec.Vec[Warning]],
     owning_type_names: span[str],
-    graph: ref[flow_graph.CfgGraph]
+    graph: ref[flow_graph.CfgGraph],
 ) -> void:
     var locals = vec.Vec[OwnBinding].create()
     defer: locals.release()
@@ -4893,7 +4898,7 @@ function ownership_cfg_warn_one(
     decl_id: ptr_uint,
     lb: OwnBinding,
     path: str,
-    warnings: ref[vec.Vec[Warning]]
+    warnings: ref[vec.Vec[Warning]],
 ) -> void:
     var releases = vec.Vec[ptr_uint].create()
     defer: releases.release()
@@ -4935,7 +4940,7 @@ function ownership_collect_owning_locals(
     body: ptr[ast.Stmt]?,
     sink: ref[vec.Vec[OwnBinding]],
     index: ref[map_mod.Map[str, ptr_uint]],
-    owning_type_names: span[str]
+    owning_type_names: span[str],
 ) -> void:
     let bp = body else:
         return
@@ -4954,7 +4959,7 @@ function ownership_collect_owning_locals_stmt(
     stmt: ptr[ast.Stmt],
     sink: ref[vec.Vec[OwnBinding]],
     index: ref[map_mod.Map[str, ptr_uint]],
-    owning_type_names: span[str]
+    owning_type_names: span[str],
 ) -> void:
     unsafe:
         match read(stmt):
@@ -4994,7 +4999,7 @@ function ownership_note_owning_local(
     name: str,
     line: ptr_uint,
     column: ptr_uint,
-    type_name: str
+    type_name: str,
 ) -> void:
     let existing = index.get(name)
     if existing != null:
@@ -5015,7 +5020,7 @@ function ownership_note_owning_local(
 function ownership_resolve_owning_type(
     stmt_type: ptr[ast.TypeRef]?,
     value: ptr[ast.Expr]?,
-    owning_type_names: span[str]
+    owning_type_names: span[str],
 ) -> Option[str]:
     let tp = stmt_type else:
         return ownership_initializer_owning_type(value, owning_type_names)
@@ -5046,7 +5051,7 @@ function ownership_initializer_type(value: ptr[ast.Expr]) -> Option[str]:
                 if call.args.len > 0:
                     return Option[str].none
                 var method_name = ""
-                var receiver: ptr[ast.Expr]? = null
+                var receiver: ptr[ast.Expr]?= null
                 match read(call.callee):
                     ast.Expr.expr_member_access as ma:
                         method_name = ma.member_name
@@ -5175,7 +5180,7 @@ function ownership_classify_nodes(
     name: str,
     releases: ref[vec.Vec[ptr_uint]],
     consumers: ref[vec.Vec[ptr_uint]],
-    reassigns: ref[vec.Vec[ptr_uint]]
+    reassigns: ref[vec.Vec[ptr_uint]],
 ) -> void:
     var i: ptr_uint = 0
     let count = unsafe: read(graph).nodes.len()
@@ -5389,7 +5394,7 @@ function ownership_every_path_has_consumer(
     graph: ref[flow_graph.CfgGraph],
     decl_id: ptr_uint,
     consumers: ref[vec.Vec[ptr_uint]],
-    reachable: ref[vec.Vec[ptr_uint]]
+    reachable: ref[vec.Vec[ptr_uint]],
 ) -> bool:
     var visited = vec.Vec[ptr_uint].create()
     defer: visited.release()
@@ -5439,7 +5444,7 @@ function ownership_find_reachable_release(
     start_id: ptr_uint,
     releases: ref[vec.Vec[ptr_uint]],
     reassigns: ref[vec.Vec[ptr_uint]],
-    reachable: ref[vec.Vec[ptr_uint]]
+    reachable: ref[vec.Vec[ptr_uint]],
 ) -> ptr_uint:
     var visited = vec.Vec[ptr_uint].create()
     defer: visited.release()
@@ -5496,7 +5501,7 @@ function ownership_walk_stmts(
     stmts: span[ast.Stmt],
     path: str,
     warnings: ref[vec.Vec[Warning]],
-    owning_type_names: span[str]
+    owning_type_names: span[str],
 ) -> void:
     var created = vec.Vec[str].create()
     defer: created.release()
@@ -5519,7 +5524,7 @@ function ownership_walk_stmts(
                 ref_of(transferred),
                 path,
                 warnings,
-                owning_type_names
+                owning_type_names,
             )
         si += 1
 
@@ -5576,7 +5581,7 @@ function ownership_collect_stmt(
     transferred: ref[vec.Vec[str]],
     path: str,
     warnings: ref[vec.Vec[Warning]],
-    owning_type_names: span[str]
+    owning_type_names: span[str],
 ) -> void:
     unsafe:
         match read(stmt):
@@ -5596,7 +5601,7 @@ function ownership_collect_stmt(
                         created.push(loc.name)
                         created_info.set(
                             loc.name,
-                            OwningBinding(line = loc.line, type_name = own_created_type_name(null, loc.stmt_type))
+                            OwningBinding(line = loc.line, type_name = own_created_type_name(null, loc.stmt_type)),
                         )
                 ownership_collect_expr_opt(loc.value, released, transferred, path, warnings)
                 ownership_collect_body_opt(loc.else_body, path, warnings)
@@ -5649,7 +5654,7 @@ function ownership_collect_body(body: ptr[ast.Stmt]?, path: str, warnings: ref[v
                     ref_of(transferred),
                     path,
                     warnings,
-                    span[str]()
+                    span[str](),
                 )
 
 
@@ -5664,7 +5669,7 @@ function ownership_collect_expr(
     released: ref[vec.Vec[str]],
     transferred: ref[vec.Vec[str]],
     path: str,
-    warnings: ref[vec.Vec[Warning]]
+    warnings: ref[vec.Vec[Warning]],
 ) -> void:
     unsafe:
         match read(expr):
@@ -5729,7 +5734,7 @@ function ownership_collect_expr_opt(
     released: ref[vec.Vec[str]],
     transferred: ref[vec.Vec[str]],
     path: str,
-    warnings: ref[vec.Vec[Warning]]
+    warnings: ref[vec.Vec[Warning]],
 ) -> void:
     let ep = expr else:
         return
@@ -5848,7 +5853,7 @@ function is_alloc_method_name(name: str) -> bool:
 function ownership_collect_transfer_in_args(
     value: ptr[ast.Expr],
     target: ptr[ast.Expr],
-    transferred: ref[vec.Vec[str]]
+    transferred: ref[vec.Vec[str]],
 ) -> void:
     unsafe:
         match read(value):
@@ -5898,7 +5903,7 @@ const RESERVED_VALUE_NAMES: array[str, 28] = array[str, 28](
     "vec2", "vec3", "vec4",
     "ivec2", "ivec3", "ivec4",
     "mat3", "mat4", "quat",
-    "Option", "Result"
+    "Option", "Result",
 )
 
 
@@ -5946,7 +5951,7 @@ function lint_reserved_module_names(file: ast.SourceFile, path: str, warnings: r
                                 local_name,
                                 "import alias",
                                 ref_of(import_names),
-                                warnings
+                                warnings,
                             )
                 _:
                     pass
@@ -5969,7 +5974,7 @@ function lint_reserved_module_names(file: ast.SourceFile, path: str, warnings: r
                             fun.name,
                             "function",
                             ref_of(declared_names),
-                            warnings
+                            warnings,
                         )
                 ast.Decl.decl_const as c:
                     if is_reserved_type_name(c.name):
@@ -5983,7 +5988,7 @@ function lint_reserved_module_names(file: ast.SourceFile, path: str, warnings: r
                             v.name,
                             "module variable",
                             ref_of(declared_names),
-                            warnings
+                            warnings,
                         )
                 ast.Decl.decl_event as ev:
                     if is_reserved_type_name(ev.name):
@@ -5997,7 +6002,7 @@ function lint_reserved_module_names(file: ast.SourceFile, path: str, warnings: r
                             ef.name,
                             "function",
                             ref_of(declared_names),
-                            warnings
+                            warnings,
                         )
                 ast.Decl.decl_foreign_function as ff:
                     if is_reserved_type_name(ff.name):
@@ -6008,7 +6013,7 @@ function lint_reserved_module_names(file: ast.SourceFile, path: str, warnings: r
                             ff.name,
                             "function",
                             ref_of(declared_names),
-                            warnings
+                            warnings,
                         )
                 _:
                     pass
@@ -6033,9 +6038,9 @@ public struct ReservedNameFix:
 ## `@reserved_primitive_name_fixes`), the module-level name → fix index
 ## (1-based; 0 = none), and the out-vector `collect_reserved_primitive_name_fixes`
 ## hands the fixes to.
-var lint_reserved_fixes: ptr[vec.Vec[ReservedNameFix]]? = null
-var lint_reserved_module_fix: ptr[map_mod.Map[str, ptr_uint]]? = null
-var lint_reserved_out: ptr[vec.Vec[ReservedNameFix]]? = null
+var lint_reserved_fixes: ptr[vec.Vec[ReservedNameFix]]?= null
+var lint_reserved_module_fix: ptr[map_mod.Map[str, ptr_uint]]?= null
+var lint_reserved_out: ptr[vec.Vec[ReservedNameFix]]?= null
 
 
 ## Release the fixes and their site vectors.
@@ -6284,7 +6289,7 @@ function reserved_record_use(index: ptr_uint, line: ptr_uint, column: ptr_uint) 
 public function collect_reserved_primitive_name_fixes(
     source: str,
     path: str,
-    options: LintOptions
+    options: LintOptions,
 ) -> vec.Vec[ReservedNameFix]:
     var parse_diags = vec.Vec[pstate.ParseDiagnostic].create()
     var parse_region = heap.create_region()
@@ -6302,7 +6307,7 @@ public function collect_reserved_primitive_name_fixes(
 function reserved_type_params_warn(
     type_params: span[ast.TypeParam],
     path: str,
-    warnings: ref[vec.Vec[Warning]]
+    warnings: ref[vec.Vec[Warning]],
 ) -> void:
     var i: ptr_uint = 0
     while i < type_params.len:
@@ -6319,7 +6324,7 @@ function reserved_name_warn(
     column: ptr_uint,
     name: str,
     kind_label: str,
-    warnings: ref[vec.Vec[Warning]]
+    warnings: ref[vec.Vec[Warning]],
 ) -> void:
     var buf = string.String.create()
     buf.append(kind_label)
@@ -6364,7 +6369,7 @@ function borrow_check_body(body: ptr[ast.Stmt]?, path: str, warnings: ref[vec.Ve
             buf.append("' is borrowed via ref_of/ptr_of and also mutated in the same scope — potential aliasing hazard")
             push_warning_at(
                 warnings, path, site.line, site.column, site.length,
-                "borrow-and-mutate", buf.as_str(), "warning"
+                "borrow-and-mutate", buf.as_str(), "warning",
             )
         i += 1
 
@@ -6381,7 +6386,7 @@ function borrow_collect_body(body: ptr[ast.Stmt], borrows: ref[vec.Vec[BorrowSit
 function borrow_collect_stmts(
     stmts: span[ast.Stmt],
     borrows: ref[vec.Vec[BorrowSite]],
-    writes: ref[vec.Vec[str]]
+    writes: ref[vec.Vec[str]],
 ) -> void:
     var i: ptr_uint = 0
     while i < stmts.len:
@@ -6470,7 +6475,7 @@ function borrow_collect_expr(
 function borrow_collect_expr_opt(
     expr: ptr[ast.Expr]?,
     borrows: ref[vec.Vec[BorrowSite]],
-    writes: ref[vec.Vec[str]]
+    writes: ref[vec.Vec[str]],
 ) -> void:
     let ep = expr else:
         return
@@ -6517,7 +6522,7 @@ function borrow_recurse_stmt(stmt: ptr[ast.Stmt], borrows: ref[vec.Vec[BorrowSit
 function borrow_collect_body_opt2(
     body: ptr[ast.Stmt]?,
     borrows: ref[vec.Vec[BorrowSite]],
-    writes: ref[vec.Vec[str]]
+    writes: ref[vec.Vec[str]],
 ) -> void:
     let bp = body else:
         return
@@ -6709,6 +6714,7 @@ function rstrip_line(text: str) -> str:
             break
     return text.slice(0, end)
 
+
 struct ConditionSpan:
     line: ptr_uint
     column: ptr_uint
@@ -6789,7 +6795,7 @@ function lint_const_cond_in_body(
     flow_cfg: ref[flow_builder.Cfg],
     graph: ref[flow_graph.CfgGraph],
     path: str,
-    warnings: ref[vec.Vec[Warning]]
+    warnings: ref[vec.Vec[Warning]],
 ) -> void:
     var states = constprop.states_empty()
     defer: constprop.states_release(ref_of(states))
@@ -6846,7 +6852,7 @@ function lint_const_cond_node(
                 span.length,
                 "constant-condition",
                 buf.as_str(),
-                "warning"
+                "warning",
             )
         Option.none:
             pass
@@ -6896,7 +6902,7 @@ function lint_loop_single_stmt(sp: ptr[ast.Stmt], path: str, warnings: ref[vec.V
                         if wh.length > 0: wh.length else: 5,
                         "loop-single-iteration",
                         "loop body always exits on the first iteration - consider replacing with an 'if' block",
-                        "warning"
+                        "warning",
                     )
                 lint_loop_single_in_body(wh.body, path, warnings)
             ast.Stmt.stmt_for as fr:
@@ -6905,7 +6911,7 @@ function lint_loop_single_stmt(sp: ptr[ast.Stmt], path: str, warnings: ref[vec.V
                         warnings, path, fr.line, fr.column, 3,
                         "loop-single-iteration",
                         "loop body always exits on the first iteration - consider iterating directly without a loop",
-                        "warning"
+                        "warning",
                     )
                 lint_loop_single_in_body(fr.body, path, warnings)
             ast.Stmt.stmt_if as iff:

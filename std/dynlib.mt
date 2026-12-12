@@ -7,7 +7,6 @@ import std.libuv as uv
 import std.str as text
 import std.string as string
 
-
 public struct Library:
     handle: uv.uv_lib_t
     opened: bool
@@ -24,20 +23,19 @@ extending Library:
                 message.append(text.cstr_as_str(raw))
             else:
                 message.append("dynamic library open failed")
-            return Result[Library, string.String].failure(error= message)
+            return Result[Library, string.String].failure(error = message)
 
-        return Result[Library, string.String].success(value= Library(
+        return Result[Library, string.String].success(value = Library(
             handle = handle,
-            opened = true
+            opened = true,
         ))
-
 
     public editable function symbol(name: str) -> Result[ptr[void], string.String]:
         if not this.opened:
             return Result[ptr[void], string.String].failure(
                 error = string.String.from_str("dynamic library is closed")
             )
-        var value: ptr[void]? = null
+        var value: ptr[void]?= null
         let status = uv.dlsym(ptr_of(this.handle), name, value)
         if status != 0:
             var message = string.String.create()
@@ -46,14 +44,13 @@ extending Library:
                 message.append(text.cstr_as_str(raw))
             else:
                 message.append("dynamic symbol lookup failed")
-            return Result[ptr[void], string.String].failure(error= message)
+            return Result[ptr[void], string.String].failure(error = message)
 
         let resolved = value else:
             return Result[ptr[void], string.String].failure(
                 error = string.String.from_str("dynamic symbol is null")
             )
-        return Result[ptr[void], string.String].success(value= resolved)
-
+        return Result[ptr[void], string.String].success(value = resolved)
 
     public editable function release() -> void:
         if this.opened:

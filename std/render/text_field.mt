@@ -42,13 +42,15 @@ public struct Field:
     ## Whether this field currently receives typed input.  A chain sets it.
     active: bool
 
+
 ## A field with an empty buffer and a `capacity`-byte limit.
 public function create(capacity: ptr_uint) -> Field:
     return Field(
         buffer = string.String.create(),
         capacity = capacity,
-        active = false
+        active = false,
     )
+
 
 extending Field:
     public editable function release() -> void:
@@ -97,18 +99,40 @@ extending Field:
         ##
         ## The caret is a static block rather than a blink: a blink needs a clock,
         ## and a field that is focused is already told apart by its border.
-        let border = if this.active: rl.Color(r = 160, g = 210, b = 255, a = 255) else: rl.Color(r = 90, g = 100, b = 120, a = 255)
-        let fill = if this.active: rl.Color(r = 30, g = 40, b = 58, a = 255) else: rl.Color(r = 24, g = 28, b = 38, a = 255)
+        let border = if this.active: rl.Color(
+            r = 160, g = 210, b = 255, a = 255
+        ) else: rl.Color(r = 90, g = 100, b = 120, a = 255)
+        let fill = if this.active: rl.Color(
+            r = 30, g = 40, b = 58, a = 255
+        ) else: rl.Color(r = 24, g = 28, b = 38, a = 255)
         ui.draw_panel(box, fill, border)
         let row_y = box.y + (box.height - float<-font_size) / 2.0
-        text.draw_aligned(label, box.x + 10.0, row_y, box.width * 0.4, font_size, text.Align.start, rl.Color(r = 190, g = 198, b = 212, a = 255))
+        text.draw_aligned(
+            label,
+            box.x + 10.0,
+            row_y,
+            box.width * 0.4,
+            font_size,
+            text.Align.start,
+            rl.Color(r = 190, g = 198, b = 212, a = 255),
+        )
         let value_x = box.x + box.width * 0.4
         let value_width = box.width * 0.6 - 10.0
         let value_text = this.buffer.as_str()
-        text.draw_aligned(value_text, value_x, row_y, value_width, font_size, text.Align.start, rl.Color(r = 235, g = 238, b = 245, a = 255))
+        text.draw_aligned(
+            value_text,
+            value_x,
+            row_y,
+            value_width,
+            font_size,
+            text.Align.start,
+            rl.Color(r = 235, g = 238, b = 245, a = 255),
+        )
         if this.active:
             # The caret is drawn beside the value rather than appended to a copy of
             # it: `draw` runs every frame, and a copy would be an allocation per
             # frame for one underscore.
             let caret_x = value_x + text.measure(value_text, font_size)
-            text.draw_aligned("_", caret_x, row_y, 20.0, font_size, text.Align.start, rl.Color(r = 235, g = 238, b = 245, a = 255))
+            text.draw_aligned(
+                "_", caret_x, row_y, 20.0, font_size, text.Align.start, rl.Color(r = 235, g = 238, b = 245, a = 255)
+            )

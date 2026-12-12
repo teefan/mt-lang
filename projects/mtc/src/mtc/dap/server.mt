@@ -66,7 +66,7 @@ public function run(args: span[str]) -> int:
 
     var child = zero[process.ChildProcess]
     var has_child = false
-    var adapter_watch: ptr[libuv.uv_poll_t]? = null
+    var adapter_watch: ptr[libuv.uv_poll_t]?= null
 
     var running = true
     while running:
@@ -161,7 +161,7 @@ function watch_fd(
     loop: ptr[libuv.uv_loop_t],
     fd: int,
     kind: int,
-    state: ptr[LoopState]
+    state: ptr[LoopState],
 ) -> Option[ptr[libuv.uv_poll_t]]:
     let handle_size = libuv.handle_size(libuv.uv_handle_type.UV_POLL)
     let handle = unsafe: ptr[libuv.uv_poll_t]<-heap.must_alloc_zeroed_bytes(1, handle_size)
@@ -238,7 +238,7 @@ function drain_client_messages(
                         child,
                         has_child,
                         payload.value.command.as_str(),
-                        payload.value
+                        payload.value,
                     )
                 proto.release_message(ref_of(payload.value))
             Option.none:

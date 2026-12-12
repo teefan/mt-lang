@@ -7,8 +7,10 @@ import std.render.draw_list as dl
 const RED: rl.Color = rl.Color(r = 255, g = 0, b = 0, a = 255)
 const BLUE: rl.Color = rl.Color(r = 0, g = 0, b = 255, a = 255)
 
+
 function make() -> dl.DrawList:
     return dl.DrawList.create(16)
+
 
 @[test]
 function test_key_orders_layer_before_position() -> void:
@@ -19,12 +21,14 @@ function test_key_orders_layer_before_position() -> void:
     expect(list.key(0, 1000.0) < list.key(1, 0.0), "layer dominates position")
     expect(list.key(1, 0.0) < list.key(2, 0.0), "higher layer sorts later")
 
+
 @[test]
 function test_key_orders_y_within_a_layer() -> void:
     var list = make()
     defer:
         list.release()
     expect(list.key(1, 10.0) < list.key(1, 20.0), "larger y draws later")
+
 
 @[test]
 function test_key_negative_y_saturates() -> void:
@@ -35,6 +39,7 @@ function test_key_negative_y_saturates() -> void:
     expect(list.key(1, -50.0) >= list.key(1, 0.0), "negative clamps to zero")
     expect(list.key(1, -50.0) < list.key(2, 0.0), "still beneath layer 2")
 
+
 @[test]
 function test_key_huge_y_does_not_carry_into_layer() -> void:
     var list = make()
@@ -42,6 +47,7 @@ function test_key_huge_y_does_not_carry_into_layer() -> void:
         list.release()
     # The saturating clamp is what stops a wild coordinate reordering layers.
     expect(list.key(1, 1.0e30) < list.key(2, 0.0), "huge y stays in its layer")
+
 
 @[test]
 function test_sorted_output_is_ascending() -> void:
@@ -68,6 +74,7 @@ function test_sorted_output_is_ascending() -> void:
     expect(list.next())
     expect_eq(int<-list.current().y, 0)  # layer 2
 
+
 @[test]
 function test_equal_y_items_keep_a_total_order() -> void:
     # This is why the key is packed: `Vec.sort_by` is not stable, so a
@@ -85,6 +92,7 @@ function test_equal_y_items_keep_a_total_order() -> void:
     expect(list.is_ordered(), "ties still ordered")
     expect_eq(int<-list.len(), 8)
 
+
 @[test]
 function test_cursor_walks_every_item_once() -> void:
     var list = make()
@@ -100,6 +108,7 @@ function test_cursor_walks_every_item_once() -> void:
     expect_eq(seen, 3)
     expect(not list.next(), "cursor is exhausted")
 
+
 @[test]
 function test_clear_resets_the_cursor() -> void:
     var list = make()
@@ -113,6 +122,7 @@ function test_clear_resets_the_cursor() -> void:
     list.push(list.key(0, 2.0), 0.0, 2.0, 1.0, RED)
     list.sort()
     expect(list.next(), "cursor restarts after clear")
+
 
 @[test]
 function test_rotated_rect_pivots_about_its_centre() -> void:
@@ -132,6 +142,7 @@ function test_rotated_rect_pivots_about_its_centre() -> void:
     expect_eq(item.origin.x, 16.0, "pivot x is the centre, not the corner")
     expect_eq(item.origin.y, 6.0, "pivot y is the centre, not the corner")
     expect_eq(item.rotation, 0.5, "the angle reaches the item")
+
 
 @[test]
 function test_ordering_survives_many_items() -> void:

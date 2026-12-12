@@ -17,7 +17,7 @@ function main() -> int:
         WINDOW_HEIGHT,
         sdl.WINDOW_RESIZABLE,
         window,
-        renderer
+        renderer,
     ):
         fatal(f"could not create window/renderer: #{sdl.get_error()}")
     defer: sdl.destroy_renderer(renderer)
@@ -27,7 +27,7 @@ function main() -> int:
         renderer,
         WINDOW_WIDTH,
         WINDOW_HEIGHT,
-        sdl.RendererLogicalPresentation.SDL_LOGICAL_PRESENTATION_LETTERBOX
+        sdl.RendererLogicalPresentation.SDL_LOGICAL_PRESENTATION_LETTERBOX,
     ):
         pass
 

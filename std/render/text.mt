@@ -18,6 +18,7 @@ public enum Align: ubyte
     center = 1
     end = 2
 
+
 ## Break `text` into lines no wider than `max_width` at `font_size`.
 ##
 ## Greedy on spaces, which is what a HUD and a paragraph both want; a single word
@@ -60,6 +61,7 @@ public function wrap_into(text: str, font_size: int, max_width: float, lines: re
         current = string.String.create()
     current.release()
 
+
 ## The total height of `line_count` lines at `font_size`.
 public function block_height(line_count: ptr_uint, font_size: int) -> float:
     if line_count == 0:
@@ -70,9 +72,19 @@ public function block_height(line_count: ptr_uint, font_size: int) -> float:
 ## tight, so 1.35 gives a paragraph room to breathe without looking spaced out.
 public const LINE_SPACING: float = 1.35
 
+
 ## Draw `text` wrapped inside `bounds`, aligned horizontally by `horizontal` and
 ## vertically as a block by `vertical`.
-public function draw_wrapped(text: str, x: float, y: float, max_width: float, font_size: int, horizontal: Align, vertical: Align, tint: rl.Color) -> void:
+public function draw_wrapped(
+    text: str,
+    x: float,
+    y: float,
+    max_width: float,
+    font_size: int,
+    horizontal: Align,
+    vertical: Align,
+    tint: rl.Color,
+) -> void:
     var lines = vec.Vec[string.String].create()
     defer:
         release_lines(ref_of(lines))
@@ -99,8 +111,17 @@ public function draw_wrapped(text: str, x: float, y: float, max_width: float, fo
         rl.draw_text(line, int<-line_x, int<-(start_y + float<-i * line_height), font_size, tint)
         i += 1
 
+
 ## Draw one line aligned within `[x, x + width)`.
-public function draw_aligned(text: str, x: float, y: float, width: float, font_size: int, horizontal: Align, tint: rl.Color) -> void:
+public function draw_aligned(
+    text: str,
+    x: float,
+    y: float,
+    width: float,
+    font_size: int,
+    horizontal: Align,
+    tint: rl.Color,
+) -> void:
     if text.len == 0:
         return
     let measured = float<-rl.measure_text(text, font_size)
@@ -111,11 +132,13 @@ public function draw_aligned(text: str, x: float, y: float, width: float, font_s
         draw_x = x + (width - measured)
     rl.draw_text(text, int<-draw_x, int<-y, font_size, tint)
 
+
 ## Draw `text` with a one-pixel-offset drop shadow.  Cheap legibility over a busy
 ## background, which is most of what a HUD needs.
 public function draw_shadowed(text: str, x: int, y: int, font_size: int, tint: rl.Color, shadow: rl.Color) -> void:
     rl.draw_text(text, x + 1, y + 1, font_size, shadow)
     rl.draw_text(text, x, y, font_size, tint)
+
 
 ## `M:SS`, or `H:MM:SS` past an hour.
 ##
@@ -134,6 +157,7 @@ public function format_time(seconds: float) -> string.String:
         return string.String.from_str(f"#{hours}:#{pad2(minutes)}:#{pad2(secs)}")
     return string.String.from_str(f"#{minutes}:#{pad2(secs)}")
 
+
 public function release_lines(lines: ref[vec.Vec[string.String]]) -> void:
     var i: ptr_uint = 0
     while i < lines.len():
@@ -143,9 +167,16 @@ public function release_lines(lines: ref[vec.Vec[string.String]]) -> void:
         i += 1
     lines.release()
 
+
 ## Append `word` to the current line, starting a new line first when it would
 ## overflow.  A word wider than the box gets its own line.
-function append_word(lines: ref[vec.Vec[string.String]], current: ref[string.String], word: str, font_size: int, max_width: float) -> void:
+function append_word(
+    lines: ref[vec.Vec[string.String]],
+    current: ref[string.String],
+    word: str,
+    font_size: int,
+    max_width: float,
+) -> void:
     if word.len == 0:
         return
     # `candidate` is an owned scratch buffer; the `str` view handed to
@@ -171,6 +202,7 @@ function append_word(lines: ref[vec.Vec[string.String]], current: ref[string.Str
     unsafe: read(ptr_of(current)) = string.String.from_str(word)
     candidate.release()
 
+
 function pad2(value: int) -> str:
     if value < 10:
         return f"0#{value}"
@@ -191,11 +223,13 @@ public function wrap(text: str, font_size: int, max_width: float) -> vec.Vec[str
     wrap_into(text, font_size, max_width, ref_of(lines))
     return lines
 
+
 ## The width of `text` in pixels, as a float.  `rl.measure_text` returns an int;
 ## layout arithmetic wants the float, and a caller that mixes the two ends up
 ## truncating at every step.
 public function measure(text: str, font_size: int) -> float:
     return float<-rl.measure_text(text, font_size)
+
 
 ## The total height of a wrapped block, without wrapping it twice.
 public function measure_block(text: str, font_size: int, max_width: float) -> float:
@@ -204,17 +238,26 @@ public function measure_block(text: str, font_size: int, max_width: float) -> fl
         release_lines(ref_of(lines))
     return block_height(lines.len(), font_size)
 
+
 ## Draw `text` with a one-pixel outline on every side.
 ##
 ## `draw_shadowed` offsets down-right, which reads as depth; an outline reads as
 ## contrast, which is what text over varying terrain needs.  The four offsets are
 ## drawn first and the face last, so the face is never clipped by its own outline.
-public function draw_outlined(text_value: str, x: int, y: int, font_size: int, tint: rl.Color, outline: rl.Color) -> void:
+public function draw_outlined(
+    text_value: str,
+    x: int,
+    y: int,
+    font_size: int,
+    tint: rl.Color,
+    outline: rl.Color,
+) -> void:
     rl.draw_text(text_value, x - 1, y, font_size, outline)
     rl.draw_text(text_value, x + 1, y, font_size, outline)
     rl.draw_text(text_value, x, y - 1, font_size, outline)
     rl.draw_text(text_value, x, y + 1, font_size, outline)
     rl.draw_text(text_value, x, y, font_size, tint)
+
 
 ## Draw `text_value` with inline `#rrggbb` colour runs.
 ##
@@ -256,6 +299,7 @@ public function draw_markup(text_value: str, x: int, y: int, font_size: int, bas
         cursor_x += rl.measure_text(tail, font_size)
     return float<-cursor_x - float<-x
 
+
 ## Parse exactly six hex digits into an RGB colour (alpha is left at 255).
 ##
 ## Public and pure so the markup's one parsing rule is unit-testable: a draw call
@@ -278,4 +322,9 @@ public function parse_hex_color(hex: str) -> Option[rl.Color]:
             return Option[rl.Color].none
         parsed = parsed * 16u + uint<-nibble
         i += 1
-    return Option[rl.Color].some(value = rl.Color(r = ubyte<-int<-(parsed >> 16u), g = ubyte<-int<-((parsed >> 8u) & 255u), b = ubyte<-int<-(parsed & 255u), a = 255))
+    return Option[rl.Color].some(value = rl.Color(
+        r = ubyte<-int<-(parsed >> 16u),
+        g = ubyte<-int<-((parsed >> 8u) & 255u),
+        b = ubyte<-int<-(parsed & 255u),
+        a = 255,
+    ))

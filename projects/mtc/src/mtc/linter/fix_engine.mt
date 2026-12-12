@@ -257,7 +257,7 @@ function analyze_with_imports(file: ast.SourceFile, path: str, options: linter_m
 ## `introduces_new_errors?`).
 function introduces_new_errors(
     original_analysis: ref[analyzer.Analysis],
-    fixed_analysis: ref[analyzer.Analysis]
+    fixed_analysis: ref[analyzer.Analysis],
 ) -> bool:
     var i: ptr_uint = 0
     while i < unsafe: read(fixed_analysis).diagnostics.len():
@@ -278,7 +278,7 @@ function count_error_signature(
     analysis: ref[analyzer.Analysis],
     line: ptr_uint,
     column: ptr_uint,
-    message: str
+    message: str,
 ) -> ptr_uint:
     var count: ptr_uint = 0
     var i: ptr_uint = 0
@@ -392,7 +392,7 @@ function redundant_unsafe_edit(lines: ref[vec.Vec[string.String]], line_index: p
             start_char = unsafe_pos,
             end_line = line_index,
             end_char = remainder_start,
-            new_text = string.String.create()
+            new_text = string.String.create(),
         ))
 
     # Block form: `unsafe:` alone, body indented deeper.
@@ -460,7 +460,7 @@ function redundant_unsafe_edit(lines: ref[vec.Vec[string.String]], line_index: p
         start_char = 0,
         end_line = last_body + 1,
         end_char = 0,
-        new_text = replacement
+        new_text = replacement,
     ))
 
 
@@ -541,7 +541,7 @@ function prefer_let_edit(lines: ref[vec.Vec[string.String]], line_index: ptr_uin
                 start_char = 0,
                 end_line = line_index + 1,
                 end_char = 0,
-                new_text = new_line
+                new_text = new_line,
             ))
         Option.none:
             return Option[FixEdit].none
@@ -559,7 +559,7 @@ function unused_import_edit(lines: ref[vec.Vec[string.String]], line_index: ptr_
         start_char = 0,
         end_line = line_index + 1,
         end_char = 0,
-        new_text = string.String.create()
+        new_text = string.String.create(),
     ))
 
 
@@ -572,7 +572,7 @@ function redundant_return_edit(lines: ref[vec.Vec[string.String]], line_index: p
         start_char = 0,
         end_line = line_index + 1,
         end_char = 0,
-        new_text = string.String.create()
+        new_text = string.String.create(),
     ))
 
 
@@ -632,7 +632,7 @@ function redundant_else_edit(lines: ref[vec.Vec[string.String]], line_index: ptr
         start_char = 0,
         end_line = body_end + 1,
         end_char = 0,
-        new_text = replacement
+        new_text = replacement,
     ))
 
 
@@ -665,7 +665,7 @@ function trailing_comma_edit(
         start_char = char_index,
         end_line = line_index,
         end_char = char_index + 1,
-        new_text = string.String.create()
+        new_text = string.String.create(),
     ))
 
 
@@ -706,7 +706,7 @@ function redundant_cast_edit(
             start_char = arrow_end,
             end_line = line_index,
             end_char = close + 1,
-            new_text = string.String.from_str(inner_text)
+            new_text = string.String.from_str(inner_text),
         ))
 
     # Extend backwards over a directly preceding `unsafe:` wrapper.
@@ -736,7 +736,7 @@ function redundant_cast_edit(
                         start_char = new_start,
                         end_line = line_index,
                         end_char = close.value + 1,
-                        new_text = string.String.from_str(inner_text)
+                        new_text = string.String.from_str(inner_text),
                     ))
             Option.none:
                 pass
@@ -746,7 +746,7 @@ function redundant_cast_edit(
         start_char = new_start,
         end_line = line_index,
         end_char = arrow + 2,
-        new_text = string.String.create()
+        new_text = string.String.create(),
     ))
 
 
@@ -820,7 +820,7 @@ function redundant_bool_compare_edit(lines: ref[vec.Vec[string.String]], line_in
                             lit.value.stop,
                             ident.value.start,
                             ident.value.stop,
-                            keep
+                            keep,
                         )
                     Option.none:
                         pass
@@ -866,7 +866,7 @@ function redundant_type_annotation_edit(lines: ref[vec.Vec[string.String]], line
         start_char = name_end,
         end_line = line_index,
         end_char = type_end,
-        new_text = string.String.create()
+        new_text = string.String.create(),
     ))
 
 ## An LSP-space edit for one diagnostic, computed against `source`.  The edit
@@ -886,7 +886,7 @@ public function lsp_edit_for_warning(
     code: str,
     line: ptr_uint,
     column: ptr_uint,
-    message: str
+    message: str,
 ) -> Option[LspFixEdit]:
     var lines = split_lines(source)
     defer: release_lines(ref_of(lines))
@@ -897,16 +897,18 @@ public function lsp_edit_for_warning(
                 start_char = edit.value.start_char,
                 end_line = edit.value.end_line,
                 end_char = edit.value.end_char,
-                new_text = edit.value.new_text
+                new_text = edit.value.new_text,
             ))
         Option.none:
             return Option[LspFixEdit].none
 
 # ── bool-compare text scanning ──────────────────────────────────────────────
 
+
 struct TextSpan:
     start: ptr_uint
     stop: ptr_uint
+
 
 struct LiteralSpan:
     start: ptr_uint
@@ -932,7 +934,7 @@ function bool_compare_edit(
         start_char = span_start,
         end_line = line_index,
         end_char = span_stop,
-        new_text = replacement
+        new_text = replacement,
     ))
 
 
@@ -1157,7 +1159,7 @@ function release_lines(lines: ref[vec.Vec[string.String]]) -> void:
 ## and the next line for the literal substring.
 function redundant_ignored_match_binding_edit(
     lines: ref[vec.Vec[string.String]],
-    line_index: ptr_uint
+    line_index: ptr_uint,
 ) -> Option[FixEdit]:
     var ci: ptr_uint = 0
     while ci <= 1:
@@ -1171,7 +1173,7 @@ function redundant_ignored_match_binding_edit(
                     start_char = pos.value,
                     end_line = line_index + ci,
                     end_char = pos.value + 5,
-                    new_text = string.String.create()
+                    new_text = string.String.create(),
                 ))
             Option.none:
                 pass
@@ -1243,7 +1245,7 @@ function prefer_let_else_edit(
         start_char = 0,
         end_line = line_index + 2,
         end_char = 0,
-        new_text = replacement
+        new_text = replacement,
     ))
 
 
@@ -1329,7 +1331,7 @@ function apply_reserved_name_fixes(source: str, fixes: ref[vec.Vec[linter_mod.Re
                 start_char = column - 1,
                 end_line = line - 1,
                 end_char = column - 1 + length,
-                new_text = string.String.from_str(text)
+                new_text = string.String.from_str(text),
             ))
         k += 1
 
@@ -1341,7 +1343,7 @@ function reserved_site_seen(
     site_lines: ref[vec.Vec[ptr_uint]],
     site_columns: ref[vec.Vec[ptr_uint]],
     line: ptr_uint,
-    column: ptr_uint
+    column: ptr_uint,
 ) -> bool:
     var i: ptr_uint = 0
     while i < site_lines.len():

@@ -45,6 +45,7 @@ struct CommentEntry:
     text: str
     consumed: bool
 
+
 struct Formatter:
     buffer: string.String
     indent: ptr_uint
@@ -90,7 +91,7 @@ public function format_source_file(file: ast.SourceFile) -> string.String:
 public function format_source_file_with_trivia(
     file: ast.SourceFile,
     source: str,
-    trivia: span[triv.TriviaEntry]
+    trivia: span[triv.TriviaEntry],
 ) -> string.String:
     var f = create_formatter(file)
     build_comment_state(ref_of(f), source, trivia)
@@ -849,7 +850,7 @@ function emit_decl(f: ref[Formatter], d: ast.Decl) -> void:
                 async_prefix,
                 "function ",
                 fun.name,
-                render_type_params(fun.type_params)
+                render_type_params(fun.type_params),
             )
             sig = strings.join_four(sig, "(", render_param_list(fun.method_params), ")")
             let frt = fun.return_type
@@ -904,15 +905,15 @@ function emit_decl(f: ref[Formatter], d: ast.Decl) -> void:
                     "type ",
                     ta.name,
                     " = ",
-                    render_type_ptr(ta.target)
-                )
+                    render_type_ptr(ta.target),
+                ),
             )
         ast.Decl.decl_interface as it:
             var header = strings.join_four(
                 visibility_prefix(f, it.visibility),
                 "interface ",
                 it.name,
-                render_type_params(it.type_params)
+                render_type_params(it.type_params),
             )
             emit_line(f, strings.join_two(header, ":"))
             f.indent += 1
@@ -955,7 +956,7 @@ function emit_decl(f: ref[Formatter], d: ast.Decl) -> void:
                 visibility_prefix(f, ff.visibility),
                 "foreign function ",
                 ff.name,
-                render_type_params(ff.type_params)
+                render_type_params(ff.type_params),
             )
             text = strings.join_four(text, "(", render_foreign_param_list(ff.foreign_params, ff.variadic), ")")
             text = strings.join_three(text, " -> ", render_type_ptr(ff.return_type))
@@ -969,7 +970,7 @@ function emit_decl(f: ref[Formatter], d: ast.Decl) -> void:
                 ev.name,
                 "[",
                 int_to_str(ev.capacity),
-                "]"
+                "]",
             )
             let pt = ev.payload_type
             if pt != null:
@@ -983,7 +984,7 @@ function emit_decl(f: ref[Formatter], d: ast.Decl) -> void:
                 "attribute[",
                 join_strs(at.targets, ", "),
                 "] ",
-                at.name
+                at.name,
             )
             if at.attr_params.len > 0:
                 text = strings.join_four(text, "(", render_param_list(at.attr_params), ")")
@@ -1011,7 +1012,7 @@ function emit_decl_struct(f: ref[Formatter], d: ast.Decl) -> ptr_uint:
                 visibility_prefix(f, st.visibility),
                 "struct ",
                 st.name,
-                render_struct_params(st.lifetime_params, st.type_params)
+                render_struct_params(st.lifetime_params, st.type_params),
             )
             header = strings.join_two(header, render_implements_clause(st.impl_list))
             match st.c_name:
@@ -1054,7 +1055,7 @@ function emit_decl_variant(f: ref[Formatter], d: ast.Decl) -> void:
                 visibility_prefix(f, vr.visibility),
                 "variant ",
                 vr.name,
-                render_type_params(vr.type_params)
+                render_type_params(vr.type_params),
             )
             emit_line(f, strings.join_two(header, ":"))
             f.indent += 1
@@ -1119,7 +1120,7 @@ function emit_enum_like(
     name: str,
     backing: ptr[ast.TypeRef]?,
     members: span[ast.EnumMember],
-    visibility: bool
+    visibility: bool,
 ) -> void:
     var header = strings.join_four(visibility_prefix(f, visibility), kind, " ", name)
     if backing != null:
@@ -1295,7 +1296,7 @@ function emit_statement(f: ref[Formatter], st: ast.Stmt) -> void:
                 join_strs(names.as_span(), ", "),
                 " in ",
                 render_expr_span(f, fr.iterables, ", "),
-                ":"
+                ":",
             )
             emit_line(f, fheader)
             f.indent += 1
@@ -1418,7 +1419,7 @@ function render_inline_stmt(f: ref[Formatter], st: ast.Stmt) -> Option[str]:
                 " ",
                 a.operator,
                 " ",
-                rx(f, a.value, 0)
+                rx(f, a.value, 0),
             ))
         ast.Stmt.stmt_expression as e:
             return Option[str].some(value = rx(f, e.expression, 0))
@@ -1439,7 +1440,7 @@ function render_inline_stmt(f: ref[Formatter], st: ast.Stmt) -> Option[str]:
                 rx(f, sa.condition, 0),
                 ", ",
                 rx_opt(f, sa.message),
-                ")"
+                ")",
             ))
         ast.Stmt.stmt_defer as d:
             let de = d.expression
@@ -1489,7 +1490,7 @@ function emit_when_stmt(
     f: ref[Formatter],
     discriminant: ptr[ast.Expr],
     branches: span[ast.WhenBranch],
-    else_body: ptr[ast.Stmt]?
+    else_body: ptr[ast.Stmt]?,
 ) -> void:
     emit_line(f, strings.join_three("when ", rx(f, discriminant, 0), ":"))
     f.indent += 1
@@ -1592,31 +1593,31 @@ function render_expr(f: ref[Formatter], e: ast.Expr, parent: int) -> str:
             return wrap(
                 strings.join_three(render_postfix(f, x.receiver), ".", x.member_name),
                 parent,
-                POSTFIX_PRECEDENCE
+                POSTFIX_PRECEDENCE,
             )
         ast.Expr.expr_index_access as x:
             return wrap(
                 strings.join_four(render_postfix(f, x.receiver), "[", rx(f, x.index, 0), "]"),
                 parent,
-                POSTFIX_PRECEDENCE
+                POSTFIX_PRECEDENCE,
             )
         ast.Expr.expr_specialization as x:
             return wrap(
                 strings.join_four(render_postfix(f, x.callee), "[", render_type_argument_list(x.arguments), "]"),
                 parent,
-                POSTFIX_PRECEDENCE
+                POSTFIX_PRECEDENCE,
             )
         ast.Expr.expr_call as x:
             return wrap(
                 strings.join_four(render_postfix(f, x.callee), "(", render_argument_list(f, x.args), ")"),
                 parent,
-                POSTFIX_PRECEDENCE
+                POSTFIX_PRECEDENCE,
             )
         ast.Expr.expr_prefix_cast as x:
             return wrap(
                 strings.join_three(render_type_ptr(x.target_type), "<-", rx(f, x.expression, UNARY_PRECEDENCE)),
                 parent,
-                UNARY_PRECEDENCE
+                UNARY_PRECEDENCE,
             )
         ast.Expr.expr_range as x:
             return strings.join_three(rx(f, x.start_expr, 0), "..", rx(f, x.end_expr, 0))
@@ -1635,7 +1636,7 @@ function render_expr(f: ref[Formatter], e: ast.Expr, parent: int) -> str:
             return wrap(
                 strings.join_two("unsafe: ", rx(f, x.expression, IF_EXPRESSION_PRECEDENCE)),
                 parent,
-                IF_EXPRESSION_PRECEDENCE
+                IF_EXPRESSION_PRECEDENCE,
             )
         ast.Expr.expr_proc as x:
             let params = render_param_list(x.method_params)
@@ -1645,7 +1646,7 @@ function render_expr(f: ref[Formatter], e: ast.Expr, parent: int) -> str:
                 return wrap(
                     strings.join_six("proc(", params, ") -> ", ret, ": ", rx(f, single, IF_EXPRESSION_PRECEDENCE)),
                     parent,
-                    IF_EXPRESSION_PRECEDENCE
+                    IF_EXPRESSION_PRECEDENCE,
                 )
             let body_lines = render_block_lines(f, x.body, f.indent + 1)
             return strings.join_six("proc(", params, ") -> ", ret, ":\n", body_lines)
@@ -1762,7 +1763,7 @@ function render_match_expr(
     f: ref[Formatter],
     scrutinee: ptr[ast.Expr],
     arms: span[ast.MatchExprArm],
-    parent: int
+    parent: int,
 ) -> str:
     let sugared = render_is_expr(f, scrutinee, arms, parent)
     if sugared.len > 0:

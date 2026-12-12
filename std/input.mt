@@ -15,23 +15,19 @@
 import std.serialize as serialize
 import std.vec as vec
 
-
 public enum InputKind: ubyte
     key = 0
     mouse_button = 1
     gamepad_button = 2
-
 
 public struct InputBinding:
     kind: InputKind
     code: int
     device_id: int
 
-
 public struct InputAction:
     name: str
     bindings: vec.Vec[InputBinding]
-
 
 public const KEY_CAPACITY: ptr_uint = 512
 ## Bytes of typed text one snapshot can carry.  A frame that types more than this
@@ -41,7 +37,6 @@ public const MOUSE_CAPACITY: ptr_uint = 8
 public const GAMEPAD_CAPACITY: ptr_uint = 4
 public const GAMEPAD_BUTTON_CAPACITY: ptr_uint = 32
 public const GAMEPAD_AXIS_CAPACITY: ptr_uint = 8
-
 
 ## Fixed-capacity input state for tests, replays, and deterministic game loops.
 ## Backends fill this snapshot; gameplay code never needs platform callbacks.
@@ -86,17 +81,14 @@ public struct InputSnapshot:
     ## with the other edges rather than being inferred from a held key.
     backspace_pressed: bool
 
-
 public struct InputMap:
     actions: vec.Vec[InputAction]
-
 
 # ── public API ──
 
 extending InputSnapshot:
     public static function create() -> InputSnapshot:
         return zero[InputSnapshot]
-
 
     public editable function push_text(value: ubyte) -> void:
         ## Append one typed byte, dropping it once the buffer is full.
@@ -109,34 +101,27 @@ extending InputSnapshot:
         this.text[this.text_len] = value
         this.text_len += 1
 
-
     public function text_bytes() -> span[ubyte]:
         ## The bytes typed this frame.
         return span[ubyte](data = ptr_of(this.text[0]), len = this.text_len)
 
-
     public editable function set_backspace(pressed: bool) -> void:
         this.backspace_pressed = pressed
-
 
     public editable function set_pointer(x: float, y: float) -> void:
         this.pointer = vec2(x = x, y = y)
 
-
     public function pointer_position() -> vec2:
         return this.pointer
-
 
     public editable function set_wheel(x: float, y: float) -> void:
         ## Record this frame's wheel delta.  The backend calls this once per
         ## frame; zero means no scroll.
         this.wheel = vec2(x = x, y = y)
 
-
     public function wheel_delta() -> vec2:
         ## The wheel delta recorded for this frame.
         return this.wheel
-
 
     public editable function set_axis(device: int, axis: int, value: float) -> void:
         if (
@@ -146,7 +131,6 @@ extending InputSnapshot:
             return
         this.axes[device][axis] = value
 
-
     public function axis_value(device: int, axis: int) -> float:
         if (
             device < 0 or ptr_uint<-device >= GAMEPAD_CAPACITY
@@ -155,30 +139,25 @@ extending InputSnapshot:
             return 0.0
         return this.axes[device][axis]
 
-
     public editable function set_key(code: int, down: bool) -> void:
         if code < 0 or ptr_uint<-code >= KEY_CAPACITY:
             return
         this.keys[code] = down
-
 
     public function key_down(code: int) -> bool:
         if code < 0 or ptr_uint<-code >= KEY_CAPACITY:
             return false
         return this.keys[code]
 
-
     public editable function set_mouse_button(button: int, down: bool) -> void:
         if button < 0 or ptr_uint<-button >= MOUSE_CAPACITY:
             return
         this.mouse_buttons[button] = down
 
-
     public function mouse_button_down(button: int) -> bool:
         if button < 0 or ptr_uint<-button >= MOUSE_CAPACITY:
             return false
         return this.mouse_buttons[button]
-
 
     public editable function set_gamepad_button(device: int, button: int, down: bool) -> void:
         if (
@@ -188,7 +167,6 @@ extending InputSnapshot:
             return
         this.gamepads[device][button] = down
 
-
     public function gamepad_button_down(device: int, button: int) -> bool:
         if (
             device < 0 or ptr_uint<-device >= GAMEPAD_CAPACITY
@@ -196,7 +174,6 @@ extending InputSnapshot:
         ):
             return false
         return this.gamepads[device][button]
-
 
     public editable function begin_frame() -> void:
         ## Rotate the held state into `previous_*`.  Call once per displayed
@@ -224,7 +201,6 @@ extending InputSnapshot:
         this.backspace_pressed = false
         this.wheel = vec2(x = 0.0, y = 0.0)
 
-
     public function just_pressed(code: int) -> bool:
         ## True only on the frame a key went from up to down.  A held key reports
         ## this once, which is what a menu, a jump and a pause toggle need.
@@ -232,24 +208,20 @@ extending InputSnapshot:
             return false
         return this.keys[code] and not this.previous_keys[code]
 
-
     public function just_released(code: int) -> bool:
         if code < 0 or ptr_uint<-code >= KEY_CAPACITY:
             return false
         return this.previous_keys[code] and not this.keys[code]
-
 
     public function mouse_just_pressed(button: int) -> bool:
         if button < 0 or ptr_uint<-button >= MOUSE_CAPACITY:
             return false
         return this.mouse_buttons[button] and not this.previous_mouse[button]
 
-
     public function mouse_just_released(button: int) -> bool:
         if button < 0 or ptr_uint<-button >= MOUSE_CAPACITY:
             return false
         return this.previous_mouse[button] and not this.mouse_buttons[button]
-
 
     public function gamepad_just_pressed(device: int, button: int) -> bool:
         if (
@@ -264,13 +236,11 @@ extending InputMap:
     public static function create() -> InputMap:
         return InputMap(actions = vec.Vec[InputAction].create())
 
-
     public editable function add_action(name: str) -> ptr_uint:
         let id = this.actions.len()
         let action = InputAction(name = name, bindings = vec.Vec[InputBinding].create())
         this.actions.push(action)
         return id
-
 
     public editable function bind_key(action_id: ptr_uint, keycode: int) -> void:
         let action_ptr = this.actions.get(action_id) else:
@@ -280,7 +250,6 @@ extending InputMap:
                 InputBinding(kind = InputKind.key, code = keycode, device_id = 0)
             )
 
-
     public editable function bind_mouse(action_id: ptr_uint, button: int) -> void:
         let action_ptr = this.actions.get(action_id) else:
             return
@@ -288,7 +257,6 @@ extending InputMap:
             read(action_ptr).bindings.push(
                 InputBinding(kind = InputKind.mouse_button, code = button, device_id = 0)
             )
-
 
     public editable function bind_gamepad(action_id: ptr_uint, gamepad_id: int, button: int) -> void:
         let action_ptr = this.actions.get(action_id) else:
@@ -298,10 +266,8 @@ extending InputMap:
                 InputBinding(kind = InputKind.gamepad_button, code = button, device_id = gamepad_id)
             )
 
-
     public function action_count() -> ptr_uint:
         return this.actions.len()
-
 
     public function action_name(action_id: ptr_uint) -> str:
         let action_ptr = this.actions.get(action_id) else:
@@ -309,12 +275,11 @@ extending InputMap:
         unsafe:
             return read(action_ptr).name
 
-
     public function check_digital(
         action_id: ptr_uint,
         key_down: fn(code: int) -> bool,
         mouse_down: fn(button: int) -> bool,
-        gamepad_down: fn(device: int, button: int) -> bool
+        gamepad_down: fn(device: int, button: int) -> bool,
     ) -> bool:
         let action_ptr = this.actions.get(action_id) else:
             return false
@@ -330,7 +295,6 @@ extending InputMap:
                     return true
         return false
 
-
     public function check_digital_snapshot(
         action_id: ptr_uint,
         state: ref[InputSnapshot],
@@ -345,17 +309,18 @@ extending InputMap:
                     return true
                 if binding.kind == InputKind.mouse_button and state.mouse_button_down(binding.code):
                     return true
-                if binding.kind == InputKind.gamepad_button and state.gamepad_button_down(binding.device_id, binding.code):
+                if (
+                    binding.kind == InputKind.gamepad_button
+                    and state.gamepad_button_down(binding.device_id, binding.code)
+                ):
                     return true
         return false
-
 
     public function binding_count(action_id: ptr_uint) -> ptr_uint:
         let action_ptr = this.actions.get(action_id) else:
             return 0
         unsafe:
             return read(action_ptr).bindings.len()
-
 
     public function binding_at(action_id: ptr_uint, index: ptr_uint) -> Option[InputBinding]:
         let action_ptr = this.actions.get(action_id) else:
@@ -364,7 +329,6 @@ extending InputMap:
             let b_ptr = read(action_ptr).bindings.get(index) else:
                 return Option[InputBinding].none
             return Option[InputBinding].some(value = read(b_ptr))
-
 
     public editable function release() -> void:
         for entry in this.actions:

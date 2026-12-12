@@ -3,12 +3,14 @@ external
 
 include "rres.h"
 
+
 struct rresFileHeader:
     id: array[ubyte, 4]
     version: ushort
     chunkCount: ushort
     cdOffset: uint
     reserved: uint
+
 
 struct rresResourceChunkInfo:
     type: array[ubyte, 4]
@@ -22,18 +24,22 @@ struct rresResourceChunkInfo:
     reserved: uint
     crc32: uint
 
+
 struct rresResourceChunkData:
     propCount: uint
     props: ptr[uint]
     raw: ptr[void]
 
+
 struct rresResourceChunk:
     info: rresResourceChunkInfo
     data: rresResourceChunkData
 
+
 struct rresResourceMulti:
     count: uint
     chunks: ptr[rresResourceChunk]
+
 
 struct rresDirEntry:
     id: uint
@@ -42,9 +48,11 @@ struct rresDirEntry:
     fileNameSize: uint
     fileName: array[char, 1024]
 
+
 struct rresCentralDir:
     count: uint
     entries: ptr[rresDirEntry]
+
 
 struct rresFontGlyphInfo:
     x: int
@@ -55,6 +63,7 @@ struct rresFontGlyphInfo:
     offsetX: int
     offsetY: int
     advanceX: int
+
 
 enum rresResourceDataType: int
     RRES_DATA_NULL = 0
@@ -67,6 +76,7 @@ enum rresResourceDataType: int
     RRES_DATA_LINK = 99
     RRES_DATA_DIRECTORY = 100
 
+
 enum rresCompressionType: int
     RRES_COMP_NONE = 0
     RRES_COMP_RLE = 1
@@ -74,6 +84,7 @@ enum rresCompressionType: int
     RRES_COMP_LZ4 = 20
     RRES_COMP_LZMA2 = 30
     RRES_COMP_QOI = 40
+
 
 enum rresEncryptionType: int
     RRES_CIPHER_NONE = 0
@@ -91,11 +102,13 @@ enum rresEncryptionType: int
     RRES_CIPHER_XCHACHA20 = 72
     RRES_CIPHER_XCHACHA20_POLY1305 = 73
 
+
 enum rresErrorType: int
     RRES_SUCCESS = 0
     RRES_ERROR_FILE_NOT_FOUND = 1
     RRES_ERROR_FILE_FORMAT = 2
     RRES_ERROR_MEMORY_ALLOC = 3
+
 
 enum rresTextEncoding: int
     RRES_TEXT_ENCODING_UNDEFINED = 0
@@ -103,6 +116,7 @@ enum rresTextEncoding: int
     RRES_TEXT_ENCODING_UTF8_BOM = 2
     RRES_TEXT_ENCODING_UTF16_LE = 10
     RRES_TEXT_ENCODING_UTF16_BE = 11
+
 
 enum rresCodeLang: int
     RRES_CODE_LANG_UNDEFINED = 0
@@ -118,6 +132,7 @@ enum rresCodeLang: int
     RRES_CODE_LANG_JAI = 10
     RRES_CODE_LANG_GDSCRIPT = 11
     RRES_CODE_LANG_GLSL = 12
+
 
 enum rresPixelFormat: int
     RRES_PIXELFORMAT_UNDEFINED = 0
@@ -143,6 +158,7 @@ enum rresPixelFormat: int
     RRES_PIXELFORMAT_COMP_ASTC_4x4_RGBA = 20
     RRES_PIXELFORMAT_COMP_ASTC_8x8_RGBA = 21
 
+
 enum rresVertexAttribute: int
     RRES_VERTEX_ATTRIBUTE_POSITION = 0
     RRES_VERTEX_ATTRIBUTE_TEXCOORD1 = 10
@@ -154,6 +170,7 @@ enum rresVertexAttribute: int
     RRES_VERTEX_ATTRIBUTE_COLOR = 40
     RRES_VERTEX_ATTRIBUTE_INDEX = 100
 
+
 enum rresVertexFormat: int
     RRES_VERTEX_FORMAT_UBYTE = 0
     RRES_VERTEX_FORMAT_BYTE = 1
@@ -164,11 +181,13 @@ enum rresVertexFormat: int
     RRES_VERTEX_FORMAT_HFLOAT = 6
     RRES_VERTEX_FORMAT_FLOAT = 7
 
+
 enum rresFontStyle: int
     RRES_FONT_STYLE_UNDEFINED = 0
     RRES_FONT_STYLE_REGULAR = 1
     RRES_FONT_STYLE_BOLD = 2
     RRES_FONT_STYLE_ITALIC = 3
+
 
 external function rresLoadResourceChunk(fileName: cstr, rresId: int) -> rresResourceChunk
 external function rresUnloadResourceChunk(chunk: rresResourceChunk) -> void

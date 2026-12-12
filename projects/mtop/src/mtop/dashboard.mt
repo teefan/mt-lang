@@ -9,12 +9,14 @@ public struct Config:
     interval_ms: int
     mouse_enabled: bool
 
+
 struct Snapshot:
     collected_at: string.String
     kernel: string.String
     uptime: string.String
     process_table: string.String
     refresh_count: int
+
 
 struct EchoSession:
     active: bool
@@ -23,10 +25,12 @@ struct EchoSession:
     input: vec.Vec[ubyte]
     status: string.String
 
+
 enum DashboardTab: int
     overview = 0
     processes = 1
     echo = 2
+
 
 struct Rect:
     left: int
@@ -337,7 +341,7 @@ function line_at(value: str, line_index: int) -> Option[str]:
             stop += 1
 
         if current_line == line_index:
-            return Option[str].some(value= value.slice(start, stop - start))
+            return Option[str].some(value = value.slice(start, stop - start))
 
         if stop == value.len:
             return Option[str].none
@@ -411,15 +415,15 @@ function tab_hit_test(column: int, row: int) -> Option[DashboardTab]:
 
     var start = 1
     if column >= start and column < start + 10:
-        return Option[DashboardTab].some(value= DashboardTab.overview)
+        return Option[DashboardTab].some(value = DashboardTab.overview)
 
     start += 11
     if column >= start and column < start + 11:
-        return Option[DashboardTab].some(value= DashboardTab.processes)
+        return Option[DashboardTab].some(value = DashboardTab.processes)
 
     start += 12
     if column >= start and column < start + 6:
-        return Option[DashboardTab].some(value= DashboardTab.echo)
+        return Option[DashboardTab].some(value = DashboardTab.echo)
 
     return Option[DashboardTab].none
 
@@ -433,7 +437,7 @@ function process_selection_from_mouse(panel: Rect, process_table: str, column: i
     if selected_index < 0 or selected_index >= process_entry_count(process_table):
         return Option[int].none
 
-    return Option[int].some(value= selected_index)
+    return Option[int].some(value = selected_index)
 
 
 function visible_width(width: int) -> ptr_uint:
@@ -1107,7 +1111,6 @@ extending EchoSession:
         session.restart()
         return session
 
-
     editable function restart() -> void:
         this.shutdown()
 
@@ -1126,7 +1129,6 @@ extending EchoSession:
                 this.active = true
                 this.status.assign("connected to /bin/cat")
                 append_transcript(ref_of(this.transcript), "[child connected]\n")
-
 
     editable function shutdown() -> void:
         if this.child.stdin_fd >= 0:
@@ -1164,7 +1166,6 @@ extending EchoSession:
         this.child = invalid_child_process()
         this.active = false
 
-
     editable function pump() -> void:
         if not this.active:
             return
@@ -1199,10 +1200,8 @@ extending EchoSession:
 
             attempts += 1
 
-
     editable function push_input_byte(value: ubyte) -> void:
         this.input.push(value)
-
 
     editable function pop_input_byte() -> void:
         match this.input.pop():
@@ -1210,7 +1209,6 @@ extending EchoSession:
                 pass
             Option.none:
                 pass
-
 
     editable function submit() -> void:
         if not this.active:
@@ -1235,7 +1233,6 @@ extending EchoSession:
                 this.status.assign("sent line to child")
 
         this.input.clear()
-
 
     editable function release() -> void:
         this.shutdown()

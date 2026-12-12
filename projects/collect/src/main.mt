@@ -43,16 +43,19 @@ const LAYER_FLOOR: int = 0
 const LAYER_GEM: int = 1
 const LAYER_PLAYER: int = 2
 const LAYER_HUD: int = 3
+
 # Action ids, assigned in registration order.
 const ACTION_LEFT: ptr_uint = 0
 const ACTION_RIGHT: ptr_uint = 1
 const ACTION_UP: ptr_uint = 2
 const ACTION_DOWN: ptr_uint = 3
 
+
 # ── components ──
 struct Position:
     x: float
     y: float
+
 
 ## The previous tick's position, for interpolation.  Keeping it beside the
 ## current one is what makes `alpha` usable at all: interpolation needs two
@@ -61,10 +64,12 @@ struct PreviousPosition:
     x: float
     y: float
 
+
 struct Sprite:
     texture: int
     half: float
     tint: rl.Color
+
 
 ## Index into `World.textures`, not a texture: a component that owned an
 ## `rl.Texture2D` would need a destructor, and Milk Tea has none.
@@ -73,11 +78,13 @@ struct Sprite:
 struct Gem:
     collected: bool
 
+
 struct GameState:
     collected: int
     remaining: float
     over_requested: bool
     won: bool
+
 
 # ── world ──
 struct World:
@@ -93,10 +100,23 @@ struct World:
     demo: bool
     frame: int
 
+
 ## Owned by the world and released with it; components index into it.
 extending World:
     public static function create(attract: bool) -> World:
-        var w = World(entities = ent.EntityAllocator.create(), positions = ct.ComponentTable[Position].create(), previous = ct.ComponentTable[PreviousPosition].create(), sprites = ct.ComponentTable[Sprite].create(), gems = ct.ComponentTable[Gem].create(), state = GameState(collected = 0, remaining = ROUND_SECONDS, over_requested = false, won = false), player = ent.Entity(index = 0u, generation = 0u), draw = dl.DrawList.create(64), textures = zero[array[rl.Texture2D, 2]], demo = attract, frame = 0)
+        var w = World(
+            entities = ent.EntityAllocator.create(),
+            positions = ct.ComponentTable[Position].create(),
+            previous = ct.ComponentTable[PreviousPosition].create(),
+            sprites = ct.ComponentTable[Sprite].create(),
+            gems = ct.ComponentTable[Gem].create(),
+            state = GameState(collected = 0, remaining = ROUND_SECONDS, over_requested = false, won = false),
+            player = ent.Entity(index = 0u, generation = 0u),
+            draw = dl.DrawList.create(64),
+            textures = zero[array[rl.Texture2D, 2]],
+            demo = attract,
+            frame = 0,
+        )
         w.positions.reserve(64)
         w.previous.reserve(64)
         w.sprites.reserve(64)
@@ -107,7 +127,13 @@ extending World:
         ## Spawn the player and lay out the gems on a ring around the arena centre.
         ## Called once after `create`; the smoke's long run needs both to exist or
         ## `step_game` finds no player and returns before doing any simulation.
-        this.player = this.spawn_sprite(float<-WINDOW_WIDTH / 2.0, float<-WINDOW_HEIGHT / 2.0, 0, PLAYER_SIZE / 2.0, rl.Color(r = 255, g = 255, b = 255, a = 255))
+        this.player = this.spawn_sprite(
+            float<-WINDOW_WIDTH / 2.0,
+            float<-WINDOW_HEIGHT / 2.0,
+            0,
+            PLAYER_SIZE / 2.0,
+            rl.Color(r = 255, g = 255, b = 255, a = 255),
+        )
         let radius = 150.0
         var i: int = 0
         while i < GEM_COUNT:
@@ -137,20 +163,27 @@ extending World:
 
 public const GEM_COUNT_AS_PTR: ptr_uint = 8
 
+
 # ── textures ──
 ## Two generated sprites: a filled square for the player, a diamond for the gem.
 ## Generated rather than loaded so the smoke needs no asset files, which keeps
 ## the gate self-contained — `packed_assets_smoke` already covers file loading.
 function load_textures(w: ref[World]) -> void:
-    let player_img = rl.gen_image_gradient_radial(32, 32, 1.0, rl.Color(r = 120, g = 210, b = 255, a = 255), rl.Color(r = 40, g = 80, b = 140, a = 255))
+    let player_img = rl.gen_image_gradient_radial(
+        32, 32, 1.0, rl.Color(r = 120, g = 210, b = 255, a = 255), rl.Color(r = 40, g = 80, b = 140, a = 255)
+    )
     unsafe: read(ptr_of(w.textures[0])) = rl.load_texture_from_image(player_img)
     rl.unload_image(player_img)
-    let gem_img = rl.gen_image_checked(24, 24, 3, 3, rl.Color(r = 255, g = 226, b = 140, a = 255), rl.Color(r = 200, g = 150, b = 40, a = 255))
+    let gem_img = rl.gen_image_checked(
+        24, 24, 3, 3, rl.Color(r = 255, g = 226, b = 140, a = 255), rl.Color(r = 200, g = 150, b = 40, a = 255)
+    )
     unsafe: read(ptr_of(w.textures[1])) = rl.load_texture_from_image(gem_img)
     rl.unload_image(gem_img)
 
+
 function texture_width(w: ref[World], index: int) -> int:
     return unsafe: read(ptr_of(w.textures[index])).width
+
 
 # ── input ──
 ## Build the action map once.  Both WASD and the arrow keys bind to each action,
@@ -171,6 +204,7 @@ function build_input() -> inp.InputMap:
     map.bind_key(down, rl.KeyboardKey.KEY_DOWN)
     return map
 
+
 ## Fill a snapshot from the platform.  This is the ONLY place the game reads the
 ## OS input; `step_game` sees the snapshot, which is what makes a replay
 ## possible and is the §4.1 contract.
@@ -186,6 +220,7 @@ function latch_input(snapshot: ref[inp.InputSnapshot], map: ref[inp.InputMap]) -
         read(snapshot).set_key(rl.KeyboardKey.KEY_DOWN, rl.is_key_down(rl.KeyboardKey.KEY_DOWN))
         let mouse = rl.get_mouse_position()
         read(snapshot).set_pointer(mouse.x, mouse.y)
+
 
 ## Attract mode drives the player toward the nearest gem, so a headless run
 ## moves and collects without a keyboard.  Explicit, never inferred from
@@ -218,6 +253,7 @@ function demo_axis(w: ref[World]) -> (float, float):
         if len > 0.001:
             return (float<-double<-best_dx / float<-len, float<-double<-best_dy / float<-len)
         return (0.0, 0.0)
+
 
 # ── simulation ──
 function step_game(w: ref[World], snapshot: ref[inp.InputSnapshot], map: ref[inp.InputMap], dt: double) -> void:
@@ -293,6 +329,7 @@ function step_game(w: ref[World], snapshot: ref[inp.InputSnapshot], map: ref[inp
             w.state.over_requested = true
     w.frame += 1
 
+
 # ── draw ──
 ## `alpha` in [0, 1): how far the render is between the last two ticks.  The
 ## player is drawn interpolated so motion is smooth on a display faster than
@@ -313,7 +350,14 @@ function draw_world(w: ref[World], clock: ref[app.FrameClock]) -> void:
             continue
         unsafe:
             let p = read(row.b)
-            w.draw.push_sprite(w.draw.key(LAYER_GEM, p.y), p.x, p.y, GEM_SIZE / 2.0, rl.Color(r = 255, g = 255, b = 255, a = 255), read(ptr_of(w.textures[1])))
+            w.draw.push_sprite(
+                w.draw.key(LAYER_GEM, p.y),
+                p.x,
+                p.y,
+                GEM_SIZE / 2.0,
+                rl.Color(r = 255, g = 255, b = 255, a = 255),
+                read(ptr_of(w.textures[1])),
+            )
     # Player, interpolated between the previous and current tick positions.
     let pos = w.positions.get(w.player.index) else:
         return
@@ -325,7 +369,14 @@ function draw_world(w: ref[World], clock: ref[app.FrameClock]) -> void:
         let old = read(prev)
         let ix = old.x + (cur.x - old.x) * alpha
         let iy = old.y + (cur.y - old.y) * alpha
-        w.draw.push_sprite(w.draw.key(LAYER_PLAYER, iy), ix, iy, PLAYER_SIZE / 2.0, rl.Color(r = 255, g = 255, b = 255, a = 255), read(ptr_of(w.textures[0])))
+        w.draw.push_sprite(
+            w.draw.key(LAYER_PLAYER, iy),
+            ix,
+            iy,
+            PLAYER_SIZE / 2.0,
+            rl.Color(r = 255, g = 255, b = 255, a = 255),
+            read(ptr_of(w.textures[0])),
+        )
     # HUD marker: a zero-size item on the top layer, so the layer half of the
     # packed key is exercised the same way `arena` does it.
     w.draw.push(w.draw.key(LAYER_HUD, 0.0), 0.0, 0.0, 0.0, rl.Color(r = 0, g = 0, b = 0, a = 0))
@@ -338,12 +389,15 @@ function draw_world(w: ref[World], clock: ref[app.FrameClock]) -> void:
             rl.draw_text(hud, 12, 10, 20, rl.Color(r = 220, g = 224, b = 232, a = 255))
             if w.state.over_requested:
                 let msg = if w.state.won: "CLEARED" else: "TIME UP"
-                let color = if w.state.won: rl.Color(r = 140, g = 230, b = 160, a = 255) else: rl.Color(r = 240, g = 130, b = 130, a = 255)
+                let color = if w.state.won: rl.Color(
+                    r = 140, g = 230, b = 160, a = 255
+                ) else: rl.Color(r = 240, g = 130, b = 130, a = 255)
                 rl.draw_text(msg, 300, 210, 32, color)
         else:
             # `draw_list.submit` owns the payload shapes and the half-extent pair,
             # so the art size and the entity size stay independent here too.
             dl.submit(item)
+
 
 function main() -> int:
     var smoke_frames: int = 0

@@ -3,6 +3,7 @@
 
 import std.deque as deque
 
+
 struct Pair:
     left: int
     right: int
@@ -152,7 +153,6 @@ function test_deque_shrink_to_fit() -> void:
 
     values.push_back(1)
     expect(values.capacity() == 4z, "auto-grow to base 4 after zeroed shrink")
-
 
 
 @[test]

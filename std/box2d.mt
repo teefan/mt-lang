@@ -148,6 +148,7 @@ public const B2_TIME_TO_SLEEP: float = c.B2_TIME_TO_SLEEP
 public const B2_MAX_RESTITUTION_ITERATIONS: int = c.B2_MAX_RESTITUTION_ITERATIONS
 public const B2_DEFAULT_CATEGORY_BITS: int = c.B2_DEFAULT_CATEGORY_BITS
 
+
 public foreign function set_allocator(alloc_fcn: AllocCallbackFcn, free_fcn: FreeCallbackFcn) -> void = c.b2SetAllocator
 public foreign function get_byte_count() -> ptr_uint = c.b2GetByteCount
 public foreign function set_assert_callback(assert_fcn: AssertCallbackFcn) -> void = c.b2SetAssertCallback

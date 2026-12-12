@@ -23,7 +23,7 @@ function construction_demo() -> int:
     let s8 = simd[short, 8](1, 2, 3, 4, 5, 6, 7, 8)
     let b16 = simd[ubyte, 16](
         1, 2, 3, 4, 5, 6, 7, 8,
-        9, 10, 11, 12, 13, 14, 15, 16
+        9, 10, 11, 12, 13, 14, 15, 16,
     )
 
     let _d2 = d2
@@ -44,12 +44,12 @@ function arithmetic_demo() -> int:
     let a = simd[float, 4](1.0, 2.0, 3.0, 4.0)
     let b = simd[float, 4](5.0, 6.0, 7.0, 8.0)
 
-    let sum  = a + b
+    let sum = a + b
     let diff = a - b
     let prod = a * b
     let quot = a / b
 
-    let neg   = -a
+    let neg = -a
 
     let scaled = a * 2.0
     let left_scaled = 3.0 * a
@@ -79,16 +79,16 @@ function integer_simd_demo() -> int:
     let a = simd[int, 4](10, 20, 30, 40)
     let b = simd[int, 4](3, 4, 5, 6)
 
-    let sum  = a + b
+    let sum = a + b
     let diff = a - b
     let prod = a * b
     let quot = a / b
-    let rem  = a % b
+    let rem = a % b
 
     let neg = -a
 
     let and_val = a & b
-    let or_val  = a | b
+    let or_val = a | b
     let xor_val = a ^ b
     let not_val = ~a
 
@@ -114,9 +114,9 @@ function integer_simd_demo() -> int:
 function lane_access_demo() -> float:
     let v = simd[float, 4](10.0, 20.0, 30.0, 40.0)
 
-    let first  = v[0]
+    let first = v[0]
     let second = v[1]
-    let third  = v[2]
+    let third = v[2]
     let fourth = v[3]
 
     return first + second + third + fourth
@@ -160,7 +160,7 @@ function array_interaction_demo() -> float:
     let data: array[float, 12] = array[float, 12](
         1.0, 2.0, 3.0, 4.0,
         5.0, 6.0, 7.0, 8.0,
-        9.0, 10.0, 11.0, 12.0
+        9.0, 10.0, 11.0, 12.0,
     )
     var acc = simd[float, 4](0.0, 0.0, 0.0, 0.0)
     var i: int = 0

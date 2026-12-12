@@ -10,9 +10,11 @@ import examples.box2d.common as common
 
 const BASE_COUNT: int = 30
 
+
 struct TinyPyramid implements common.Sample:
     world: b2.WorldId
     extent: float
+
 
 function tiny_pyramid_create(world_id: b2.WorldId) -> TinyPyramid:
     let body_def = b2.default_body_def()
@@ -42,12 +44,14 @@ function tiny_pyramid_create(world_id: b2.WorldId) -> TinyPyramid:
 
     return sample
 
+
 extending TinyPyramid:
     editable function on_step() -> void:
         pass
 
     function draw_overlay() -> void:
         common.draw_text_line("5.0cm squares")
+
 
 function main() -> int:
     let world_id = common.create_world()
@@ -57,5 +61,5 @@ function main() -> int:
         "Box2D - Tiny Pyramid",
         b2.Vec2(x = 0.0, y = 0.8),
         1.0,
-        world_id
+        world_id,
     )

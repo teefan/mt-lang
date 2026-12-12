@@ -18,7 +18,7 @@ function main() -> int:
         target = rl.Vector3(x = 0.0, y = 0.5, z = 0.0),
         up = rl.Vector3(x = 0.0, y = 1.0, z = 0.0),
         fovy = 45.0,
-        projection = int<-rl.CameraProjection.CAMERA_PERSPECTIVE
+        projection = int<-rl.CameraProjection.CAMERA_PERSPECTIVE,
     )
 
     let cube = rl.gen_mesh_cube(1.0, 1.0, 1.0)
@@ -37,7 +37,7 @@ function main() -> int:
         shader,
         rl.get_shader_location(shader, "tiling"),
         tiling,
-        int<-rl.ShaderUniformDataType.SHADER_UNIFORM_VEC2
+        int<-rl.ShaderUniformDataType.SHADER_UNIFORM_VEC2,
     )
     unsafe: model.materials[0].shader = shader
 

@@ -3,7 +3,6 @@
 
 import std.signal as sig
 
-
 var last_value: int = -1
 var call_count: int = 0
 
@@ -31,7 +30,6 @@ function test_signal_connect_fire() -> void:
     expect(call_count == 1, "callback called once")
 
 
-
 @[test]
 function test_signal_multiple() -> void:
     var s = sig.Signal[int].create()
@@ -46,7 +44,6 @@ function test_signal_multiple() -> void:
     expect(call_count == 3, "two different callbacks: 1+2=3")
 
 
-
 @[test]
 function test_signal_disconnect() -> void:
     var s = sig.Signal[int].create()
@@ -57,7 +54,6 @@ function test_signal_disconnect() -> void:
     s.fire(1)
 
     expect(call_count == 0, "disconnected callback not called")
-
 
 
 @[test]
@@ -73,7 +69,6 @@ function test_signal_count() -> void:
     expect(s.count() == 1, "one after disconnect")
 
 
-
 @[test]
 function test_signal_empty_fire() -> void:
     var s = sig.Signal[int].create()
@@ -83,7 +78,6 @@ function test_signal_empty_fire() -> void:
     expect(call_count == 0, "fire with no subscribers does nothing")
 
 
-
 @[test]
 function test_signal_disconnect_nonexistent() -> void:
     var s = sig.Signal[int].create()
@@ -91,4 +85,3 @@ function test_signal_disconnect_nonexistent() -> void:
     s.connect(on_value)
     s.disconnect(on_double)  # not connected
     expect(s.count() == 1, "disconnecting unregistered callback no-ops")
-

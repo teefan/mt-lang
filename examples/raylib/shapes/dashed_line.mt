@@ -22,7 +22,7 @@ function main() -> int:
         rl.BLUE,
         rl.VIOLET,
         rl.PINK,
-        rl.BLACK
+        rl.BLACK,
     )
     var color_index = 0
 
@@ -52,7 +52,7 @@ function main() -> int:
             line_end_position,
             int<-dash_length,
             int<-blank_length,
-            line_colors[color_index]
+            line_colors[color_index],
         )
 
         rl.draw_rectangle(5, 5, 265, 95, rl.fade(rl.SKYBLUE, 0.5))

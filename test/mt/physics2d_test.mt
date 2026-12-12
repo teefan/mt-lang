@@ -8,16 +8,19 @@
 import std.math as math
 import std.physics2d as physics
 
+
 function near(a: float, b: float, eps: float) -> bool:
     let d = a - b
     let ad = if d < 0.0: -d else: d
     return ad <= eps
+
 
 function step_many(world: ref[physics.Physics], count: int) -> void:
     var i = 0
     while i < count:
         world.step(1.0 / 60.0)
         i += 1
+
 
 # ── creation ──
 @[test]
@@ -32,6 +35,7 @@ function test_world_is_valid_and_counts_its_bodies() -> void:
     expect_eq(int<-world.body_count(), 2, "two bodies")
     expect_eq(int<-world.body_at(physics.BodyHandle(index = 1u)).half_w, 200, "row keeps its half-width")
 
+
 @[test]
 function test_release_is_idempotent() -> void:
     var world = physics.Physics.create(vec2(x = 0.0, y = 1400.0))
@@ -41,6 +45,7 @@ function test_release_is_idempotent() -> void:
     # A second call must not double-free the world.
     world.release()
     expect(not world.is_valid(), "still released")
+
 
 # ── motion ──
 @[test]
@@ -63,6 +68,7 @@ function test_dynamic_box_falls_and_lands() -> void:
     # above y = 360.
     expect(near(landed, 344.0, 3.0), "came to rest on the shelf, not through it")
 
+
 @[test]
 function test_static_box_never_moves() -> void:
     var world = physics.Physics.create(vec2(x = 0.0, y = 1400.0))
@@ -74,6 +80,7 @@ function test_static_box_never_moves() -> void:
     expect(near(pose.x, 120.0, 0.001), "static x is unchanged")
     expect(near(pose.y, 80.0, 0.001), "static y is unchanged")
     expect(near(pose.angle, 0.0, 0.001), "static angle is unchanged")
+
 
 @[test]
 function test_stack_settles() -> void:
@@ -104,6 +111,7 @@ function test_stack_settles() -> void:
         below = above
         k += 1
 
+
 # ── joints ──
 @[test]
 function test_jointed_pair_stays_connected() -> void:
@@ -124,6 +132,7 @@ function test_jointed_pair_stays_connected() -> void:
     let distance = float<-math.sqrt(double<-pose.x * pose.x + double<-pose.y * pose.y)
     expect(near(distance, 60.0, 1.0), "the plank's centre stays 60 px from the pivot")
     expect(math.abs(double<-pose.angle) > 0.01, "the plank rotated about the hinge")
+
 
 # ── determinism ──
 @[test]

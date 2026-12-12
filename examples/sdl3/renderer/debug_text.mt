@@ -17,7 +17,7 @@ function main() -> int:
         WINDOW_HEIGHT,
         sdl.WINDOW_RESIZABLE,
         window,
-        renderer
+        renderer,
     ):
         fatal(f"could not create window/renderer: #{sdl.get_error()}")
     defer: sdl.destroy_renderer(renderer)
@@ -27,7 +27,7 @@ function main() -> int:
         renderer,
         WINDOW_WIDTH,
         WINDOW_HEIGHT,
-        sdl.RendererLogicalPresentation.SDL_LOGICAL_PRESENTATION_LETTERBOX
+        sdl.RendererLogicalPresentation.SDL_LOGICAL_PRESENTATION_LETTERBOX,
     ):
         pass
 
@@ -58,7 +58,7 @@ function main() -> int:
             renderer,
             64,
             350,
-            "This only does ASCII chars. So this laughing emoji won't draw: 🤣"
+            "This only does ASCII chars. So this laughing emoji won't draw: 🤣",
         )
 
         let running_text_x = (WINDOW_WIDTH - charsize * 46) / 2.0
@@ -66,7 +66,7 @@ function main() -> int:
             renderer,
             running_text_x,
             400,
-            f"(This program has been running for #{sdl.get_ticks() / 1000} seconds.)"
+            f"(This program has been running for #{sdl.get_ticks() / 1000} seconds.)",
         )
 
         sdl.render_present(renderer)

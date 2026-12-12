@@ -29,7 +29,7 @@ public function lower_extending_block(
     ctx: ref[lowering.LoweringContext],
     functions: ref[vec.Vec[ir.Function]],
     type_ref_ptr: ptr[ast.TypeRef],
-    methods: span[ast.Method]
+    methods: span[ast.Method],
 ) -> void:
     var type_name: str
     var bare_name: str
@@ -107,7 +107,7 @@ public function lower_extending_block(
                 m.return_type,
                 m.body,
                 functions,
-                false
+                false,
             )
             ctx.current_function_key = saved_async_key
             mi += 1
@@ -115,11 +115,15 @@ public function lower_extending_block(
         functions.push(lower_method(ctx, c_name, receiver_ty, m))
         mi += 1
 
-
 ## Lower a single method to an IR function.  The receiver (`this`) is bound as a
 ## local parameter (pointer for editable methods, value for plain).
 
-function lower_method(ctx: ref[lowering.LoweringContext], c_name: str, receiver_ty: types.Type, m: ast.Method) -> ir.Function:
+function lower_method(
+    ctx: ref[lowering.LoweringContext],
+    c_name: str,
+    receiver_ty: types.Type,
+    m: ast.Method,
+) -> ir.Function:
     ctx.locals.clear()
     let saved_param_cleanups = ctx.pending_param_cleanups
     ctx.pending_param_cleanups = vec.Vec[span[ir.Stmt]].create()
@@ -146,13 +150,13 @@ function lower_method(ctx: ref[lowering.LoweringContext], c_name: str, receiver_
             name = "this",
             linkage_name = utils.c_local_name("this"),
             ty = receiver_ty,
-            pointer = Option[bool].some(value = recv_is_ptr)
+            pointer = Option[bool].some(value = recv_is_ptr),
         ))
         ctx.locals.push(lowering.LocalBinding(
             name = "this",
             c_name = utils.c_local_name("this"),
             ty = receiver_ty,
-            pointer = Option[bool].some(value = recv_is_ptr)
+            pointer = Option[bool].some(value = recv_is_ptr),
         ))
     var pi: ptr_uint = 0
     while pi < m.method_params.len:
@@ -169,13 +173,13 @@ function lower_method(ctx: ref[lowering.LoweringContext], c_name: str, receiver_
             name = p.name,
             linkage_name = link_name,
             ty = param_ty,
-            pointer = Option[bool].some(value = is_ptr)
+            pointer = Option[bool].some(value = is_ptr),
         ))
         ctx.locals.push(lowering.LocalBinding(
             name = p.name,
             c_name = c_pname,
             ty = param_ty,
-            pointer = Option[bool].some(value = is_ptr)
+            pointer = Option[bool].some(value = is_ptr),
         ))
         pi += 1
 
@@ -199,7 +203,6 @@ function lower_method(ctx: ref[lowering.LoweringContext], c_name: str, receiver_
         method_receiver_param = m.method_kind != ast.MethodKind.mk_static,
     )
 
-
 ## A single-element `span[types.Type]` convenience helper.
 
 public function lower_function(
@@ -209,7 +212,7 @@ public function lower_function(
     return_type: ptr[ast.TypeRef]?,
     body: ptr[ast.Stmt]?,
     is_async: bool,
-    public_export: bool
+    public_export: bool,
 ) -> ir.Function:
     ctx.locals.clear()
     ctx.pending_param_cleanups.clear()
@@ -239,13 +242,13 @@ public function lower_function(
             name = p.name,
             linkage_name = link_name,
             ty = param_ty,
-            pointer = Option[bool].some(value = f_ptr)
+            pointer = Option[bool].some(value = f_ptr),
         ))
         ctx.locals.push(lowering.LocalBinding(
             name = p.name,
             c_name = c_name,
             ty = param_ty,
-            pointer = Option[bool].some(value = f_ptr)
+            pointer = Option[bool].some(value = f_ptr),
         ))
         pi += 1
 
@@ -273,7 +276,6 @@ public function lower_function(
         method_receiver_param = false,
     )
 
-
 ## Synthesize the C entry point `int main(...)` that calls the user's root
 ## `main`.  Supports a no-parameter `main` (`int main(void)`) and a single
 ## `span[str]` parameter (`int main(int argc, char** argv)` with the argv →
@@ -286,7 +288,7 @@ public function lower_specialized_method(
     info: lowering.GenericReceiver,
     gm: lowering.GenericMethodMatch,
     sub: ref[map_mod.Map[str, types.Type]],
-    body_validated: bool
+    body_validated: bool,
 ) -> ir.Function:
     let m = gm.method
     ctx.locals.clear()
@@ -328,11 +330,11 @@ public function lower_specialized_method(
             types.imported_type(
                 module_name = if info.owner_module.len > 0: info.owner_module else: lowering.struct_defining_module_for_type(
                     ctx,
-                    info.owner_name
+                    info.owner_name,
                 ),
                 name = info.owner_name,
-                args = struct_args.as_span()
-            )
+                args = struct_args.as_span(),
+            ),
         )
 
     var ir_params = vec.Vec[ir.Param].create()
@@ -343,13 +345,13 @@ public function lower_specialized_method(
             name = "this",
             linkage_name = utils.c_local_name("this"),
             ty = recv_struct_ty,
-            pointer = Option[bool].some(value = recv_is_ptr)
+            pointer = Option[bool].some(value = recv_is_ptr),
         ))
         ctx.locals.push(lowering.LocalBinding(
             name = "this",
             c_name = utils.c_local_name("this"),
             ty = recv_struct_ty,
-            pointer = Option[bool].some(value = recv_is_ptr)
+            pointer = Option[bool].some(value = recv_is_ptr),
         ))
 
     var pi: ptr_uint = 0
@@ -359,7 +361,7 @@ public function lower_specialized_method(
             p = read(m.method_params.data + pi)
         let p_ty = lowering.qualify_type(
             ctx,
-            monomorphized.substitute_type_params(ctx, lowering.resolve_field_type_ref(ctx, p.param_type), sub)
+            monomorphized.substitute_type_params(ctx, lowering.resolve_field_type_ref(ctx, p.param_type), sub),
         )
         let c_pname = utils.c_local_name(p.name)
         let is_ptr = false
@@ -368,13 +370,13 @@ public function lower_specialized_method(
             name = p.name,
             linkage_name = link_name,
             ty = p_ty,
-            pointer = Option[bool].some(value = is_ptr)
+            pointer = Option[bool].some(value = is_ptr),
         ))
         ctx.locals.push(lowering.LocalBinding(
             name = p.name,
             c_name = c_pname,
             ty = p_ty,
-            pointer = Option[bool].some(value = is_ptr)
+            pointer = Option[bool].some(value = is_ptr),
         ))
         pi += 1
 
@@ -413,7 +415,6 @@ public function lower_specialized_method(
         method_receiver_param = m.method_kind != ast.MethodKind.mk_static,
     )
 
-
 ## Wrap a function reference in a proc struct with a synthetic invoke function
 ## that calls the original function, plus no-op release/retain.
 
@@ -423,7 +424,7 @@ public function lower_monomorphized_method(
     gm: lowering.GenericMethodMatch,
     method_name: str,
     receiver: ptr[ast.Expr],
-    args: span[ast.Argument]
+    args: span[ast.Argument],
 ) -> ptr[ir.Expr]:
     # For the struct prefix in the C name, use the struct's defining module
     # (which may differ from the extending-block module, e.g. `Writer` is
@@ -499,7 +500,6 @@ public function lower_monomorphized_method(
             ir_args.push(read(lowered))
         i += 1
     return lowering.alloc_expr(ir.Expr.expr_call(callee = method_c, arguments = ir_args.as_span(), ty = ret_ty))
-
 
 ## Re-type a bare literal argument against the specialized function's parameter
 ## type — the monomorphized path's `coerce_literal_to_param_type` (the params

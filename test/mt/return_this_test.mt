@@ -8,11 +8,13 @@
 ## value/reference distinction at a return site.
 import std.raylib as rl
 
+
 ## A builder-style type: each method returns an updated copy, which is what
 ## makes `.with(...)`-adjacent chaining expressible.
 struct Counter:
     n: int
     label: int
+
 
 extending Counter:
     public editable function bump() -> Counter:
@@ -22,6 +24,7 @@ extending Counter:
     public editable function bump_by(amount: int) -> Counter:
         this.n += amount
         return this
+
 
 @[test]
 function test_return_this_from_an_editable_method() -> void:
@@ -36,6 +39,7 @@ function test_return_this_from_an_editable_method() -> void:
     # was the return being emitted as a pointer, not the aliasing.
     expect_eq(c.n, 1, "editable mutated the receiver in place")
 
+
 @[test]
 function test_return_this_chains() -> void:
     var c = Counter(n = 0, label = 0)
@@ -45,11 +49,13 @@ function test_return_this_chains() -> void:
     expect_eq(d.n, 12, "1 + 1 + 10")
     expect_eq(c.n, 1, "each receiver kept its own step")
 
+
 @[test]
 function test_return_a_pointer_valued_binding_still_works() -> void:
     # The fix must not deref a return whose declared type IS a pointer.
     let r = rl.Rectangle(x = 1.0, y = 2.0, width = 3.0, height = 4.0)
     expect(r.width == 3.0, "plain aggregate return unaffected")
+
 
 @[test]
 function test_a_plain_method_returning_a_field_is_unaffected() -> void:

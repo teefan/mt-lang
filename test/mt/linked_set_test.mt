@@ -3,8 +3,10 @@
 
 import std.linked_set as linked_set
 
+
 struct Key:
     value: int
+
 
 extending Key:
     static function hash(value: const_ptr[Key]) -> uint:

@@ -47,6 +47,7 @@ public const ERROR_PARTIAL: int = c.PCRE2_ERROR_PARTIAL
 public const ERROR_BADMAGIC: int = c.PCRE2_ERROR_BADMAGIC
 public const ERROR_BADOPTION: int = c.PCRE2_ERROR_BADOPTION
 
+
 public foreign function config_8(arg0: uint, arg1: ptr[void]) -> int = c.pcre2_config_8
 public foreign function general_context_copy_8(arg0: ptr[GeneralContext]) -> ptr[GeneralContext] = c.pcre2_general_context_copy_8
 public foreign function general_context_create_8(arg0: fn(arg0: ptr_uint, arg1: ptr[void]) -> ptr[void], arg1: fn(arg0: ptr[void], arg1: ptr[void]) -> void, arg2: ptr[void]) -> ptr[GeneralContext] = c.pcre2_general_context_create_8
@@ -60,7 +61,7 @@ public foreign function match_context_free_8(arg0: ptr[MatchContext]) -> void = 
 public foreign function set_depth_limit_8(arg0: ptr[MatchContext], arg1: uint) -> int = c.pcre2_set_depth_limit_8
 public foreign function set_heap_limit_8(arg0: ptr[MatchContext], arg1: uint) -> int = c.pcre2_set_heap_limit_8
 public foreign function set_match_limit_8(arg0: ptr[MatchContext], arg1: uint) -> int = c.pcre2_set_match_limit_8
-public foreign function compile_bytes(pattern: span[ubyte], options: uint, out error_code: int, out error_offset: ptr_uint, compile_context: ptr[CompileContext]) -> ptr[Code]? = c.pcre2_compile_8(pattern.data, ptr_uint<-pattern.len, options, error_code, error_offset, compile_context)
+public foreign function compile_bytes(pattern: span[ubyte], options: uint, out error_code: int, out error_offset: ptr_uint, compile_context: ptr[CompileContext]) -> ptr[Code]?= c.pcre2_compile_8(pattern.data, ptr_uint<-pattern.len, options, error_code, error_offset, compile_context)
 public foreign function code_free_8(arg0: ptr[Code]) -> void = c.pcre2_code_free_8
 public foreign function code_copy_8(arg0: const_ptr[Code]) -> ptr[Code] = c.pcre2_code_copy_8
 public foreign function match_data_create_8(arg0: uint, arg1: ptr[GeneralContext]) -> ptr[MatchData] = c.pcre2_match_data_create_8

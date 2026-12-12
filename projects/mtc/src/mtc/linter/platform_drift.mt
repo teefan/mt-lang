@@ -203,7 +203,7 @@ function surface_sites(file: ast.SourceFile, lines: ref[vec.Vec[str]]) -> map_mo
                     if raw or d.visibility:
                         sites.set(
                             render_value_surface("const", d.name, d.const_type),
-                            anchor_of(d.line, d.column, d.name, lines)
+                            anchor_of(d.line, d.column, d.name, lines),
                         )
                 ast.Decl.decl_var as d:
                     if raw or d.visibility:
@@ -212,7 +212,7 @@ function surface_sites(file: ast.SourceFile, lines: ref[vec.Vec[str]]) -> map_mo
                                 continue
                             sites.set(
                                 render_value_surface("var", d.name, tr_ptr),
-                                anchor_of(d.line, d.column, d.name, lines)
+                                anchor_of(d.line, d.column, d.name, lines),
                             )
                         else:
                             sites.set(render_var_surface(d.name), anchor_of(d.line, d.column, d.name, lines))
@@ -220,13 +220,13 @@ function surface_sites(file: ast.SourceFile, lines: ref[vec.Vec[str]]) -> map_mo
                     if raw or d.visibility:
                         sites.set(
                             render_event_surface(d.name, d.capacity, d.payload_type),
-                            anchor_of(d.line, d.column, d.name, lines)
+                            anchor_of(d.line, d.column, d.name, lines),
                         )
                 ast.Decl.decl_type_alias as d:
                     if raw or d.visibility:
                         sites.set(
                             render_type_alias_surface(d.name, d.target),
-                            anchor_of(d.line, d.column, d.name, lines)
+                            anchor_of(d.line, d.column, d.name, lines),
                         )
                 ast.Decl.decl_struct as d:
                     if raw or d.visibility:
@@ -237,63 +237,63 @@ function surface_sites(file: ast.SourceFile, lines: ref[vec.Vec[str]]) -> map_mo
                                 d.type_params,
                                 d.impl_list,
                                 d.struct_fields,
-                                d.struct_events
+                                d.struct_events,
                             ),
-                            anchor_of(d.line, d.column, d.name, lines)
+                            anchor_of(d.line, d.column, d.name, lines),
                         )
                 ast.Decl.decl_union as d:
                     if raw or d.visibility:
                         sites.set(
                             render_union_surface(d.name, d.union_fields),
-                            anchor_of(d.line, d.column, d.name, lines)
+                            anchor_of(d.line, d.column, d.name, lines),
                         )
                 ast.Decl.decl_enum as d:
                     if raw or d.visibility:
                         sites.set(
                             render_enum_body("enum", d.name, d.backing_type, d.enum_members),
-                            anchor_of(d.line, d.column, d.name, lines)
+                            anchor_of(d.line, d.column, d.name, lines),
                         )
                 ast.Decl.decl_flags as d:
                     if raw or d.visibility:
                         sites.set(
                             render_enum_body("flags", d.name, d.backing_type, d.flags_members),
-                            anchor_of(d.line, d.column, d.name, lines)
+                            anchor_of(d.line, d.column, d.name, lines),
                         )
                 ast.Decl.decl_opaque as d:
                     if raw or d.visibility:
                         sites.set(
                             render_opaque_surface(d.name, d.opaque_implements),
-                            anchor_of(d.line, d.column, d.name, lines)
+                            anchor_of(d.line, d.column, d.name, lines),
                         )
                 ast.Decl.decl_interface as d:
                     if raw or d.visibility:
                         sites.set(
                             render_interface_surface(d.name, d.interface_methods),
-                            anchor_of(d.line, d.column, d.name, lines)
+                            anchor_of(d.line, d.column, d.name, lines),
                         )
                 ast.Decl.decl_variant as d:
                     if raw or d.visibility:
                         sites.set(
                             render_variant_surface(d.name, d.type_params, d.variant_arms),
-                            anchor_of(d.line, d.column, d.name, lines)
+                            anchor_of(d.line, d.column, d.name, lines),
                         )
                 ast.Decl.decl_function as d:
                     if raw or d.visibility:
                         sites.set(
                             render_function_surface(d.name, d.type_params, d.method_params, d.return_type, d.is_async),
-                            anchor_of(d.line, d.column, d.name, lines)
+                            anchor_of(d.line, d.column, d.name, lines),
                         )
                 ast.Decl.decl_extern_function as d:
                     if raw:
                         sites.set(
                             render_external_surface(d.name, d.type_params, d.extern_params, d.return_type, d.variadic),
-                            anchor_of(d.line, 0, d.name, lines)
+                            anchor_of(d.line, 0, d.name, lines),
                         )
                 ast.Decl.decl_foreign_function as d:
                     if raw or d.visibility:
                         sites.set(
                             render_foreign_surface(d.name, d.type_params, d.foreign_params, d.return_type, d.variadic),
-                            anchor_of(d.line, 0, d.name, lines)
+                            anchor_of(d.line, 0, d.name, lines),
                         )
                 ast.Decl.decl_extending_block as d:
                     let receiver = render_type_ref(d.type_name)
@@ -305,7 +305,7 @@ function surface_sites(file: ast.SourceFile, lines: ref[vec.Vec[str]]) -> map_mo
                             if method.visibility:
                                 sites.set(
                                     render_method_surface(receiver, method),
-                                    anchor_of(method.line, method.column, method.name, lines)
+                                    anchor_of(method.line, method.column, method.name, lines),
                                 )
                 _:
                     pass
@@ -538,7 +538,7 @@ function render_function_surface(
     type_params: span[ast.TypeParam],
     params: span[ast.Param],
     return_type: ptr[ast.TypeRef]?,
-    is_async: bool
+    is_async: bool,
 ) -> str:
     var prefix = string.String.create()
     prefix.append("function ")
@@ -551,7 +551,7 @@ function render_external_surface(
     type_params: span[ast.TypeParam],
     params: span[ast.ForeignParam],
     return_type: ptr[ast.TypeRef]?,
-    variadic: bool
+    variadic: bool,
 ) -> str:
     var prefix = string.String.create()
     prefix.append("external function ")
@@ -561,7 +561,7 @@ function render_external_surface(
         type_params,
         render_foreign_params(params, variadic),
         return_type,
-        false
+        false,
     )
 
 
@@ -570,7 +570,7 @@ function render_foreign_surface(
     type_params: span[ast.TypeParam],
     params: span[ast.ForeignParam],
     return_type: ptr[ast.TypeRef]?,
-    variadic: bool
+    variadic: bool,
 ) -> str:
     var prefix = string.String.create()
     prefix.append("foreign function ")
@@ -580,7 +580,7 @@ function render_foreign_surface(
         type_params,
         render_foreign_params(params, variadic),
         return_type,
-        false
+        false,
     )
 
 
@@ -598,7 +598,7 @@ function render_method_surface(receiver_name: str, method: ast.Method) -> str:
         method.type_params,
         render_params(method.method_params),
         method.return_type,
-        method.is_async
+        method.is_async,
     )
 
 
@@ -613,7 +613,7 @@ function render_interface_method_surface(interface_name: str, method: ast.Interf
         span[ast.TypeParam](),
         render_params(method.method_params),
         method.return_type,
-        method.is_async
+        method.is_async,
     )
 
 
@@ -622,7 +622,7 @@ function render_callable_surface(
     type_params: span[ast.TypeParam],
     params: str,
     return_type: ptr[ast.TypeRef]?,
-    is_async: bool
+    is_async: bool,
 ) -> str:
     var buf = string.String.create()
     if is_async:
@@ -897,7 +897,7 @@ function find_from(text: str, needle: str, from: ptr_uint) -> Option[ptr_uint]:
 function platform_drift_anchor(
     file: ast.SourceFile,
     sites: ref[map_mod.Map[str, Anchor]],
-    extra: ref[vec.Vec[str]]
+    extra: ref[vec.Vec[str]],
 ) -> Anchor:
     var i: ptr_uint = 0
     while i < extra.len():
@@ -951,7 +951,7 @@ function first_declaration_anchor(file: ast.SourceFile) -> Option[Anchor]:
                             line = d.line,
                             column = if d.column > 0: d.column else: 1,
                             length = d.name.len,
-                            symbol_name = d.name
+                            symbol_name = d.name,
                         ))
                 ast.Decl.decl_var as d:
                     if d.line > 0:
@@ -959,7 +959,7 @@ function first_declaration_anchor(file: ast.SourceFile) -> Option[Anchor]:
                             line = d.line,
                             column = if d.column > 0: d.column else: 1,
                             length = d.name.len,
-                            symbol_name = d.name
+                            symbol_name = d.name,
                         ))
                 ast.Decl.decl_function as d:
                     if d.line > 0:
@@ -967,7 +967,7 @@ function first_declaration_anchor(file: ast.SourceFile) -> Option[Anchor]:
                             line = d.line,
                             column = if d.column > 0: d.column else: 1,
                             length = d.name.len,
-                            symbol_name = d.name
+                            symbol_name = d.name,
                         ))
                 ast.Decl.decl_struct as d:
                     if d.line > 0:
@@ -975,7 +975,7 @@ function first_declaration_anchor(file: ast.SourceFile) -> Option[Anchor]:
                             line = d.line,
                             column = if d.column > 0: d.column else: 1,
                             length = d.name.len,
-                            symbol_name = d.name
+                            symbol_name = d.name,
                         ))
                 ast.Decl.decl_union as d:
                     if d.line > 0:
@@ -983,7 +983,7 @@ function first_declaration_anchor(file: ast.SourceFile) -> Option[Anchor]:
                             line = d.line,
                             column = if d.column > 0: d.column else: 1,
                             length = d.name.len,
-                            symbol_name = d.name
+                            symbol_name = d.name,
                         ))
                 ast.Decl.decl_enum as d:
                     if d.line > 0:
@@ -991,7 +991,7 @@ function first_declaration_anchor(file: ast.SourceFile) -> Option[Anchor]:
                             line = d.line,
                             column = if d.column > 0: d.column else: 1,
                             length = d.name.len,
-                            symbol_name = d.name
+                            symbol_name = d.name,
                         ))
                 ast.Decl.decl_flags as d:
                     if d.line > 0:
@@ -999,7 +999,7 @@ function first_declaration_anchor(file: ast.SourceFile) -> Option[Anchor]:
                             line = d.line,
                             column = if d.column > 0: d.column else: 1,
                             length = d.name.len,
-                            symbol_name = d.name
+                            symbol_name = d.name,
                         ))
                 ast.Decl.decl_opaque as d:
                     if d.line > 0:
@@ -1007,7 +1007,7 @@ function first_declaration_anchor(file: ast.SourceFile) -> Option[Anchor]:
                             line = d.line,
                             column = if d.column > 0: d.column else: 1,
                             length = d.name.len,
-                            symbol_name = d.name
+                            symbol_name = d.name,
                         ))
                 ast.Decl.decl_interface as d:
                     if d.line > 0:
@@ -1015,7 +1015,7 @@ function first_declaration_anchor(file: ast.SourceFile) -> Option[Anchor]:
                             line = d.line,
                             column = if d.column > 0: d.column else: 1,
                             length = d.name.len,
-                            symbol_name = d.name
+                            symbol_name = d.name,
                         ))
                 ast.Decl.decl_variant as d:
                     if d.line > 0:
@@ -1023,7 +1023,7 @@ function first_declaration_anchor(file: ast.SourceFile) -> Option[Anchor]:
                             line = d.line,
                             column = if d.column > 0: d.column else: 1,
                             length = d.name.len,
-                            symbol_name = d.name
+                            symbol_name = d.name,
                         ))
                 ast.Decl.decl_type_alias as d:
                     if d.line > 0:
@@ -1031,7 +1031,7 @@ function first_declaration_anchor(file: ast.SourceFile) -> Option[Anchor]:
                             line = d.line,
                             column = if d.column > 0: d.column else: 1,
                             length = d.name.len,
-                            symbol_name = d.name
+                            symbol_name = d.name,
                         ))
                 ast.Decl.decl_event as d:
                     if d.line > 0:
@@ -1039,7 +1039,7 @@ function first_declaration_anchor(file: ast.SourceFile) -> Option[Anchor]:
                             line = d.line,
                             column = if d.column > 0: d.column else: 1,
                             length = d.name.len,
-                            symbol_name = d.name
+                            symbol_name = d.name,
                         ))
                 _:
                     pass

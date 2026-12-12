@@ -18,7 +18,6 @@ function test_blackboard_set_get() -> void:
             expect(payload.value >= 99.9 and payload.value <= 100.1, "health is 100")
 
 
-
 @[test]
 function test_blackboard_get_missing() -> void:
     var board = bb.Blackboard[float].create()
@@ -32,7 +31,6 @@ function test_blackboard_get_missing() -> void:
             expect(false, "expected none for missing key")
 
 
-
 @[test]
 function test_blackboard_has() -> void:
     var board = bb.Blackboard[float].create()
@@ -41,7 +39,6 @@ function test_blackboard_has() -> void:
     expect(not board.has("health"))
     board.set("health", 50.0)
     expect(board.has("health"))
-
 
 
 @[test]
@@ -59,7 +56,6 @@ function test_blackboard_overwrite() -> void:
             expect(payload.value >= 49.9 and payload.value <= 50.1, "updated to 50")
 
 
-
 @[test]
 function test_blackboard_remove() -> void:
     var board = bb.Blackboard[float].create()
@@ -69,7 +65,6 @@ function test_blackboard_remove() -> void:
     expect(board.has("health"))
     board.remove("health")
     expect(not board.has("health"))
-
 
 
 @[test]
@@ -86,7 +81,6 @@ function test_blackboard_count() -> void:
     expect(board.count() == 2, "count after remove")
 
 
-
 @[test]
 function test_blackboard_clear() -> void:
     var board = bb.Blackboard[float].create()
@@ -97,7 +91,6 @@ function test_blackboard_clear() -> void:
     board.clear()
     expect(board.count() == 0, "clear empties board")
     expect(not board.has("a"))
-
 
 
 @[test]
@@ -114,7 +107,6 @@ function test_blackboard_int_type() -> void:
             expect(payload.value == 42, "int score is 42")
 
 
-
 @[test]
 function test_blackboard_bool_type() -> void:
     var board = bb.Blackboard[bool].create()
@@ -124,4 +116,3 @@ function test_blackboard_bool_type() -> void:
     board.set("done", false)
     expect(board.has("ready"))
     expect(board.has("done"))
-

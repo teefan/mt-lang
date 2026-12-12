@@ -14,44 +14,35 @@ extending String:
     public static function create() -> String:
         return String(data = null, len = 0, capacity = 0, owns_storage = true)
 
-
     public static function with_capacity(capacity: ptr_uint) -> String:
         var result = String.create()
         result.reserve(capacity)
         return result
-
 
     public static function from_str(text: str) -> String:
         var result = String.with_capacity(text.len)
         result.append(text)
         return result
 
-
     public function len() -> ptr_uint:
         return this.len
-
 
     public function capacity() -> ptr_uint:
         return this.capacity
 
-
     public function is_empty() -> bool:
         return this.len == 0
-
 
     public function equal(other: String) -> bool:
         return this.as_str().equal(other.as_str())
 
-
     public editable function clear() -> void:
         this.len = 0
-
 
     public editable function truncate(new_len: ptr_uint) -> void:
         if new_len > this.len:
             fatal(c"string.truncate new length exceeds current length")
         this.len = new_len
-
 
     public editable function release() -> void:
         if this.owns_storage:
@@ -61,7 +52,6 @@ extending String:
         this.len = 0
         this.capacity = 0
         this.owns_storage = true
-
 
     public static function hash(value: const_ptr[String]) -> uint:
         let fnv_offset: uint = 0x811C9DC5
@@ -78,13 +68,11 @@ extending String:
                 index += 1
             return result
 
-
     public static function equal(left: const_ptr[String], right: const_ptr[String]) -> bool:
         unsafe:
             let left_view = read(left)
             let right_view = read(right)
             return left_view.as_str().equal(right_view.as_str())
-
 
     public static function order(left: const_ptr[String], right: const_ptr[String]) -> int:
         unsafe:
@@ -92,22 +80,17 @@ extending String:
             let right_view = read(right)
             return left_view.as_str().compare(right_view.as_str())
 
-
     public function starts_with(prefix: str) -> bool:
         return this.as_str().starts_with(prefix)
-
 
     public function ends_with(suffix: str) -> bool:
         return this.as_str().ends_with(suffix)
 
-
     public function find_substring(needle: str) -> Option[ptr_uint]:
         return this.as_str().find_substring(needle)
 
-
     public function contains_substring(needle: str) -> bool:
         return this.as_str().contains_substring(needle)
-
 
     public editable function reserve(min_capacity: ptr_uint) -> void:
         if min_capacity <= this.capacity:
@@ -129,7 +112,6 @@ extending String:
         this.data = resized
         this.capacity = new_capacity
 
-
     public editable function shrink_to_fit() -> void:
         if not this.owns_storage:
             return
@@ -149,7 +131,6 @@ extending String:
         this.data = resized
         this.capacity = this.len
 
-
     public editable function push_byte(value: ubyte) -> void:
         if this.len == this.capacity:
             this.reserve(this.len + 1)
@@ -162,7 +143,6 @@ extending String:
             read(data_ptr + this.len) = value
         this.len += 1
 
-
     public editable function append(suffix: str) -> void:
         if suffix.len == 0:
             return
@@ -174,7 +154,7 @@ extending String:
         let new_len = current_len + suffix.len
         let needs_growth = new_len > this.capacity
 
-        var copied: ptr[ubyte]? = null
+        var copied: ptr[ubyte]?= null
         if needs_growth:
             copied = heap.must_alloc[ubyte](suffix.len)
             unsafe: heap.copy_bytes(copied, ptr[ubyte]<-suffix.data, suffix.len)
@@ -194,19 +174,15 @@ extending String:
         heap.release(copied)
         this.len = new_len
 
-
     public editable function append_format(text: str) -> void:
         this.append(text)
-
 
     public editable function assign(value_text: str) -> void:
         this.clear()
         this.append(value_text)
 
-
     public editable function assign_format(text: str) -> void:
         this.assign(text)
-
 
     public function as_str() -> str:
         let data = this.data
@@ -219,10 +195,8 @@ extending String:
 
         return borrowed
 
-
     public function to_cstr(space: ref[arena.Arena]) -> cstr:
         return space.to_cstr(this.as_str())
-
 
     public function split(separator: str) -> vec.Vec[String]:
         var result = vec.Vec[String].create()
@@ -235,7 +209,6 @@ extending String:
             remaining = remaining.slice(idx + separator.len, remaining.len - idx - separator.len)
         result.push(String.from_str(remaining))
         return result
-
 
     public function replace(old_substr: str, new_substr: str) -> String:
         var result = String.create()

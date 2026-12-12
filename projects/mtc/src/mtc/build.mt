@@ -158,7 +158,7 @@ public function build(
             ref_of(link_flags),
             ref_of(vendored_flags),
             keep_c_path,
-            object_cache
+            object_cache,
         )
 
     var owned_args = vec.Vec[string.String].create()
@@ -171,7 +171,7 @@ public function build(
     push_compile_arguments(
         ref_of(command), compiler, is_wasm, is_debug, sanitize, is_static, kind, include_flag.as_str(),
         ref_of(binding_flags), ref_of(link_flags), ref_of(vendored_flags), ref_of(owned_args), assets,
-        c_path.as_str(), output_path, shell_path.as_str(), ref_of(object_path)
+        c_path.as_str(), output_path, shell_path.as_str(), ref_of(object_path),
     )
 
     match process.capture(command.as_span()):
@@ -291,7 +291,7 @@ function build_split(
         is_debug,
         guards,
         kind != BuildKind.executable,
-        ref_of(output)
+        ref_of(output),
     )
 
     var split_dir = string.String.create()
@@ -343,7 +343,7 @@ function build_split(
         kind,
         include_flag,
         binding_flags,
-        output.header.as_str()
+        output.header.as_str(),
     )
     defer: key_base.release()
 
@@ -397,7 +397,7 @@ function build_split(
                 kind,
                 include_flag,
                 binding_flags,
-                split_dir.as_str()
+                split_dir.as_str(),
             ):
                 Result.success:
                     compiled += 1
@@ -462,7 +462,7 @@ function build_split(
     stdio.print_format(
         c"split: %zu object(s) reused, %zu compiled\n",
         reused,
-        compiled
+        compiled,
     )
     if kind == BuildKind.executable:
         write_debug_map(ir_program, output_path)
@@ -1018,7 +1018,7 @@ function is_emscripten_compiler(compiler: str) -> bool:
 function push_link_line(
     command: ref[vec.Vec[str]],
     vendored_flags: ref[vec.Vec[string.String]],
-    link_flags: ref[vec.Vec[string.String]]
+    link_flags: ref[vec.Vec[string.String]],
 ) -> void:
     push_owned_flags_where(command, vendored_flags, "-L", true)
     push_owned_flags(command, link_flags)
@@ -1033,7 +1033,7 @@ function push_owned_flags_where(
     command: ref[vec.Vec[str]],
     values: ref[vec.Vec[string.String]],
     prefix: str,
-    want_search_path: bool
+    want_search_path: bool,
 ) -> void:
     var index: ptr_uint = 0
     while index < values.len():
@@ -1793,7 +1793,7 @@ function prepare_vendored_raylib(roots: span[str]) -> Result[bool, string.String
         let source_file = strings.join_two(src_dir.as_str(), strings.join_two("/", source_name))
         let object_file = strings.join_two(
             build_dir.as_str(),
-            strings.join_two("/", strings.join_two(source_name, ".o"))
+            strings.join_two("/", strings.join_two(source_name, ".o")),
         )
 
         var compile = vec.Vec[str].create()

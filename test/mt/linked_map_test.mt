@@ -3,8 +3,10 @@
 
 import std.linked_map as linked_map
 
+
 struct Key:
     value: int
+
 
 extending Key:
     static function hash(value: const_ptr[Key]) -> uint:

@@ -8,6 +8,7 @@
 import std.input as inp
 import std.raylib as rl
 
+
 ## The callback-argument shape: `check_digital` takes three `fn` pointers, and a
 ## foreign function passed directly must arrive as `IsKeyDown`, not
 ## `rl.is_key_down`.
@@ -21,10 +22,13 @@ function test_foreign_fn_as_callback_argument() -> void:
     var snapshot = inp.InputSnapshot.create()
     # No key held: the map must answer false, and the call must type-check and
     # link — which is the whole point of this test.
-    expect(not map.check_digital(action, rl.is_key_down, rl.is_mouse_button_down, rl.is_gamepad_button_down), "no key held")
+    expect(
+        not map.check_digital(action, rl.is_key_down, rl.is_mouse_button_down, rl.is_gamepad_button_down), "no key held"
+    )
     expect(not map.check_digital_snapshot(action, ref_of(snapshot)), "snapshot agrees")
     snapshot.set_key(rl.KeyboardKey.KEY_A, true)
     expect(map.check_digital_snapshot(action, ref_of(snapshot)), "snapshot reports the bound key")
+
 
 ## The binding shape: a foreign function assigned to an explicitly typed `fn`
 ## local.  This is what makes a callback table possible.
@@ -36,6 +40,7 @@ function test_foreign_fn_bound_to_a_local() -> void:
     # false.  Reaching here at all means the pointer was taken and typed.
     expect(not key_query(rl.KeyboardKey.KEY_A), "no key held")
     expect(not mouse_query(rl.MouseButton.MOUSE_BUTTON_LEFT), "no button held")
+
 
 ## A foreign function used inside a non-foreign callback position — the shape
 ## `collect` uses for its `InputMap`.

@@ -25,13 +25,13 @@ function main() -> int:
         x = 25.0,
         y = 25.0,
         width = SCREEN_WIDTH - 50.0,
-        height = SCREEN_HEIGHT - 250.0
+        height = SCREEN_HEIGHT - 250.0,
     )
     var resizer = rl.Rectangle(
         x = container.x + container.width - 17.0,
         y = container.y + container.height - 17.0,
         width = 14.0,
-        height = 14.0
+        height = 14.0,
     )
 
     let min_width = 60.0
@@ -64,7 +64,7 @@ function main() -> int:
             container.height = clamp_float(container.height + (mouse.y - last_mouse.y), min_height, max_height)
         else if rl.is_mouse_button_down(rl.MouseButton.MOUSE_BUTTON_LEFT) and rl.check_collision_point_rec(
             mouse,
-            resizer
+            resizer,
         ):
             resizing = true
 
@@ -83,19 +83,19 @@ function main() -> int:
                 x = container.x + 4.0,
                 y = container.y + 4.0,
                 width = container.width - 4.0,
-                height = container.height - 4.0
+                height = container.height - 4.0,
             ),
             20.0,
             2.0,
             word_wrap,
-            rl.GRAY
+            rl.GRAY,
         )
         rl.draw_rectangle_rec(resizer, border_color)
 
         rl.draw_rectangle(0, SCREEN_HEIGHT - 54, SCREEN_WIDTH, 54, rl.GRAY)
         rl.draw_rectangle_rec(
             rl.Rectangle(x = 382.0, y = SCREEN_HEIGHT - 34.0, width = 12.0, height = 12.0),
-            rl.MAROON
+            rl.MAROON,
         )
         rl.draw_text("Word Wrap: ", 313, SCREEN_HEIGHT - 115, 20, rl.BLACK)
         if word_wrap:

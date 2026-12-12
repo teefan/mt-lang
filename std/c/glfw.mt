@@ -4,36 +4,90 @@ external
 link "glfw3"
 include "GLFW/glfw3.h"
 
+
 type GLFWglproc = fn() -> void
+
+
 type GLFWvkproc = fn() -> void
 
+
 opaque GLFWmonitor = c"GLFWmonitor"
+
+
 opaque GLFWwindow = c"GLFWwindow"
+
+
 opaque GLFWcursor = c"GLFWcursor"
 
+
 type GLFWallocatefun = fn(arg0: ptr_uint, arg1: ptr[void]) -> ptr[void]
+
+
 type GLFWreallocatefun = fn(arg0: ptr[void], arg1: ptr_uint, arg2: ptr[void]) -> ptr[void]
+
+
 type GLFWdeallocatefun = fn(arg0: ptr[void], arg1: ptr[void]) -> void
+
+
 type GLFWerrorfun = fn(arg0: int, arg1: cstr) -> void
+
+
 type GLFWwindowposfun = fn(arg0: ptr[GLFWwindow], arg1: int, arg2: int) -> void
+
+
 type GLFWwindowsizefun = fn(arg0: ptr[GLFWwindow], arg1: int, arg2: int) -> void
+
+
 type GLFWwindowclosefun = fn(arg0: ptr[GLFWwindow]) -> void
+
+
 type GLFWwindowrefreshfun = fn(arg0: ptr[GLFWwindow]) -> void
+
+
 type GLFWwindowfocusfun = fn(arg0: ptr[GLFWwindow], arg1: int) -> void
+
+
 type GLFWwindowiconifyfun = fn(arg0: ptr[GLFWwindow], arg1: int) -> void
+
+
 type GLFWwindowmaximizefun = fn(arg0: ptr[GLFWwindow], arg1: int) -> void
+
+
 type GLFWframebuffersizefun = fn(arg0: ptr[GLFWwindow], arg1: int, arg2: int) -> void
+
+
 type GLFWwindowcontentscalefun = fn(arg0: ptr[GLFWwindow], arg1: float, arg2: float) -> void
+
+
 type GLFWmousebuttonfun = fn(arg0: ptr[GLFWwindow], arg1: int, arg2: int, arg3: int) -> void
+
+
 type GLFWcursorposfun = fn(arg0: ptr[GLFWwindow], arg1: double, arg2: double) -> void
+
+
 type GLFWcursorenterfun = fn(arg0: ptr[GLFWwindow], arg1: int) -> void
+
+
 type GLFWscrollfun = fn(arg0: ptr[GLFWwindow], arg1: double, arg2: double) -> void
+
+
 type GLFWkeyfun = fn(arg0: ptr[GLFWwindow], arg1: int, arg2: int, arg3: int, arg4: int) -> void
+
+
 type GLFWcharfun = fn(arg0: ptr[GLFWwindow], arg1: uint) -> void
+
+
 type GLFWcharmodsfun = fn(arg0: ptr[GLFWwindow], arg1: uint, arg2: int) -> void
+
+
 type GLFWdropfun = fn(arg0: ptr[GLFWwindow], arg1: int, arg2: ptr[cstr]) -> void
+
+
 type GLFWmonitorfun = fn(arg0: ptr[GLFWmonitor], arg1: int) -> void
+
+
 type GLFWjoystickfun = fn(arg0: int, arg1: int) -> void
+
 
 struct GLFWvidmode:
     width: int
@@ -43,26 +97,31 @@ struct GLFWvidmode:
     blueBits: int
     refreshRate: int
 
+
 struct GLFWgammaramp:
     red: ptr[ushort]
     green: ptr[ushort]
     blue: ptr[ushort]
     size: uint
 
+
 struct GLFWimage:
     width: int
     height: int
     pixels: ptr[ubyte]
 
+
 struct GLFWgamepadstate:
     buttons: array[ubyte, 15]
     axes: array[float, 6]
+
 
 struct GLFWallocator:
     allocate: fn(arg0: ptr_uint, arg1: ptr[void]) -> ptr[void]
     reallocate: fn(arg0: ptr[void], arg1: ptr_uint, arg2: ptr[void]) -> ptr[void]
     deallocate: fn(arg0: ptr[void], arg1: ptr[void]) -> void
     user: ptr[void]
+
 
 external function glfwInit() -> int
 external function glfwTerminate() -> void

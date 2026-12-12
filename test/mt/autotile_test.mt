@@ -13,9 +13,11 @@ import std.vec as vec
 const WALL: int = 2
 const FLOOR: int = 1
 
+
 function wall_terrain() -> autotile.Terrain:
     let kinds: array[int, 1] = array[int, 1](WALL)
     return autotile.create(kinds.as_span(), "wall_")
+
 
 # ── bits ──
 @[test]
@@ -28,6 +30,7 @@ function test_bit_assignment_is_the_documented_one() -> void:
     expect_eq(int<-autotile.MASK_WEST, 8)
     expect_eq(autotile.MASK_COUNT, 16)
 
+
 @[test]
 function test_mask_from_each_direction() -> void:
     var t = wall_terrain()
@@ -38,6 +41,7 @@ function test_mask_from_each_direction() -> void:
     expect_eq(int<-autotile.mask_from(ref_of(t), FLOOR, FLOOR, WALL, FLOOR), 4)
     expect_eq(int<-autotile.mask_from(ref_of(t), FLOOR, FLOOR, FLOOR, WALL), 8)
 
+
 @[test]
 function test_surrounded_and_isolated() -> void:
     var t = wall_terrain()
@@ -45,6 +49,7 @@ function test_surrounded_and_isolated() -> void:
     expect_eq(int<-autotile.mask_from(ref_of(t), WALL, WALL, WALL, WALL), 15, "surrounded")
     expect_eq(int<-autotile.mask_from(ref_of(t), FLOOR, FLOOR, FLOOR, FLOOR), 0, "isolated")
     expect_eq(int<-autotile.mask_from(ref_of(t), WALL, FLOOR, WALL, FLOOR), 5, "north + south")
+
 
 @[test]
 function test_a_disjoint_kind_does_not_join() -> void:
@@ -56,6 +61,7 @@ function test_a_disjoint_kind_does_not_join() -> void:
     expect(t.is_kind(WALL), "wall is")
     expect_eq(int<-autotile.mask_from(ref_of(t), FLOOR, FLOOR, FLOOR, FLOOR), 0)
 
+
 @[test]
 function test_an_out_of_grid_neighbour_is_not_the_same_terrain() -> void:
     ## The tilemap returns `empty` outside the grid, so a border tile must draw its
@@ -64,12 +70,14 @@ function test_an_out_of_grid_neighbour_is_not_the_same_terrain() -> void:
     defer: t.release()
     expect_eq(int<-autotile.mask_from(ref_of(t), 0, WALL, WALL, 0), 2 + 4, "east and south only")
 
+
 @[test]
 function test_several_kinds_join_one_terrain() -> void:
     let kinds: array[int, 2] = array[int, 2](WALL, FLOOR)
     var ground = autotile.create(kinds.as_span(), "ground_")
     defer: ground.release()
     expect_eq(int<-autotile.mask_from(ref_of(ground), FLOOR, WALL, FLOOR, WALL), 15, "both kinds join")
+
 
 # ── names ──
 @[test]
@@ -80,6 +88,7 @@ function test_name_is_prefix_plus_mask_by_default() -> void:
     expect_eq(t.name_for(15ub), "wall_15", "mask 15")
     expect_eq(t.name_for(5ub), "wall_5", "mask 5")
 
+
 @[test]
 function test_an_explicit_name_overrides_the_default() -> void:
     ## The escape hatch for a sheet that does not use the canonical order.
@@ -89,6 +98,7 @@ function test_an_explicit_name_overrides_the_default() -> void:
     expect_eq(t.name_for(15ub), "wall_solid", "override wins")
     expect_eq(t.name_for(14ub), "wall_14", "others keep the pattern")
 
+
 @[test]
 function test_has_reports_the_bits() -> void:
     let mask: ubyte = 3ub
@@ -96,6 +106,7 @@ function test_has_reports_the_bits() -> void:
     expect(autotile.has(mask, autotile.MASK_EAST), "east set")
     expect(not autotile.has(mask, autotile.MASK_SOUTH), "south clear")
     expect(not autotile.has(mask, autotile.MASK_WEST), "west clear")
+
 
 # ── name ownership ──
 @[test]
@@ -129,6 +140,7 @@ function test_generated_names_outlive_the_format_temporary() -> void:
         j += 1
     expect_eq(found, 8, "every generated name still resolves to its own entry")
 
+
 # ── frame-table loading ──
 @[test]
 function test_frame_table_expands_into_named_rects() -> void:
@@ -150,6 +162,7 @@ function test_frame_table_expands_into_named_rects() -> void:
     expect_eq(r.width, 16.0)
     expect_eq(r.height, 16.0)
 
+
 @[test]
 function test_frame_table_inset_shrinks_every_frame() -> void:
     ## The inset branch is plumbed through the manifest and the loader; without
@@ -167,10 +180,15 @@ function test_frame_table_inset_shrinks_every_frame() -> void:
     expect_eq(r.width, 28.0, "inset removes two pixels per side")
     expect_eq(r.height, 28.0)
 
+
 @[test]
 function test_frame_table_rejects_a_bad_table() -> void:
     var atlas = atlas_mod.Atlas.create()
     defer: atlas.release()
     let slot = atlas.add_texture(zero[rl.Texture])
     expect_eq(atlas.load_frame_table("not json", slot), 0, "garbage registers nothing")
-    expect_eq(atlas.load_frame_table("{\"columns\":0,\"rows\":2,\"cell_w\":8,\"cell_h\":8,\"prefix\":\"x_\"}", slot), 0, "a zero column count is rejected")
+    expect_eq(
+        atlas.load_frame_table("{\"columns\":0,\"rows\":2,\"cell_w\":8,\"cell_h\":8,\"prefix\":\"x_\"}", slot),
+        0,
+        "a zero column count is rejected",
+    )

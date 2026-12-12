@@ -59,7 +59,7 @@ function async_param_field_type(
     receiver_ty_opt: Option[types.Type],
     receiver_editable: bool,
     pname: str,
-    pty: types.Type
+    pty: types.Type,
 ) -> types.Type:
     match async_param_pointer(receiver_ty_opt, receiver_editable, pname):
         Option.some as ptr_flag:
@@ -79,7 +79,7 @@ function async_wake_fn_type(ctx: ref[lowering.LoweringContext]) -> types.Type:
         return_type = types.alloc_type(ctx.void_ty),
         variadic = false,
         is_proc = false,
-        param_names = lowering.sp_str("frame")
+        param_names = lowering.sp_str("frame"),
     )
 
 
@@ -95,7 +95,7 @@ function task_field_type(ctx: ref[lowering.LoweringContext], result_ty: types.Ty
             return_type = types.alloc_type(ctx.bool_ty),
             variadic = false,
             is_proc = false,
-            param_names = lowering.sp_str("frame")
+            param_names = lowering.sp_str("frame"),
         )
     if field == "take_result":
         return types.function_type(
@@ -104,7 +104,7 @@ function task_field_type(ctx: ref[lowering.LoweringContext], result_ty: types.Ty
             return_type = types.alloc_type(result_ty),
             variadic = false,
             is_proc = false,
-            param_names = lowering.sp_str("frame")
+            param_names = lowering.sp_str("frame"),
         )
     if field == "set_waiter":
         var ptypes = vec.Vec[types.Type].create()
@@ -121,7 +121,7 @@ function task_field_type(ctx: ref[lowering.LoweringContext], result_ty: types.Ty
             return_type = types.alloc_type(ctx.void_ty),
             variadic = false,
             is_proc = false,
-            param_names = pnames.as_span()
+            param_names = pnames.as_span(),
         )
     if field == "release" or field == "cancel":
         return types.function_type(
@@ -130,7 +130,7 @@ function task_field_type(ctx: ref[lowering.LoweringContext], result_ty: types.Ty
             return_type = types.alloc_type(ctx.void_ty),
             variadic = false,
             is_proc = false,
-            param_names = lowering.sp_str("frame")
+            param_names = lowering.sp_str("frame"),
         )
     return void_ptr
 
@@ -141,7 +141,7 @@ public function async_result_target(ctx: ref[lowering.LoweringContext], res_ty: 
     let frame_exp = lowering.alloc_expr(ir.Expr.expr_name(
         name = "__mt_frame",
         ty = ctx.async_frame_ptr_ty,
-        pointer = Option[bool].some(value = false)
+        pointer = Option[bool].some(value = false),
     ))
     return lowering.alloc_expr(ir.Expr.expr_member(receiver = frame_exp, member = "result", ty = res_ty))
 
@@ -154,14 +154,14 @@ public function async_complete_statements(
     ctx: ref[lowering.LoweringContext],
     output: ref[vec.Vec[ir.Stmt]],
     res_ty: types.Type,
-    result_value: Option[ptr[ir.Expr]]
+    result_value: Option[ptr[ir.Expr]],
 ) -> void:
     let bool_ty = ctx.bool_ty
     let void_ptr = ctx.ptr_void_ty
     let frame_exp = lowering.alloc_expr(ir.Expr.expr_name(
         name = "__mt_frame",
         ty = ctx.async_frame_ptr_ty,
-        pointer = Option[bool].some(value = false)
+        pointer = Option[bool].some(value = false),
     ))
     match result_value:
         Option.some as rv:
@@ -170,7 +170,7 @@ public function async_complete_statements(
                     target = lowering.alloc_expr(ir.Expr.expr_member(
                         receiver = frame_exp,
                         member = "result",
-                        ty = res_ty
+                        ty = res_ty,
                     )),
                     operator = "=",
                     value = rv.value,
@@ -185,7 +185,7 @@ public function async_complete_statements(
     let waiter_frame_field = lowering.alloc_expr(ir.Expr.expr_member(
         receiver = frame_exp,
         member = "waiter_frame",
-        ty = void_ptr
+        ty = void_ptr,
     ))
     var wake_body = vec.Vec[ir.Stmt].create()
     wake_body.push(ir.Stmt.stmt_local(
@@ -194,23 +194,23 @@ public function async_complete_statements(
         ty = void_ptr,
         value = waiter_frame_field,
         line = 0,
-        source_path = ""
+        source_path = "",
     ))
     wake_body.push(ir.Stmt.stmt_assignment(
         target = waiter_frame_field,
         operator = "=",
-        value = lowering.alloc_expr(ir.Expr.expr_null_literal(ty = void_ptr))
+        value = lowering.alloc_expr(ir.Expr.expr_null_literal(ty = void_ptr)),
     ))
     wake_body.push(ir.Stmt.stmt_expression(expression = lowering.alloc_expr(ir.Expr.expr_call_indirect(
         callee = lowering.alloc_expr(ir.Expr.expr_member(
             receiver = frame_exp,
             member = "waiter",
-            ty = async_wake_fn_type(ctx)
+            ty = async_wake_fn_type(ctx),
         )),
         arguments = lowering.single_expr_span(lowering.alloc_expr(ir.Expr.expr_name(
             name = "__mt_waiter_frame",
             ty = void_ptr,
-            pointer = Option[bool].some(value = false)
+            pointer = Option[bool].some(value = false),
         ))),
         ty = ctx.void_ty,
     )), line = 0, source_path = ""))
@@ -224,7 +224,7 @@ public function async_complete_statements(
     output.push(ir.Stmt.stmt_if(
         condition = has_waiter,
         then_body = wake_body.as_span(),
-        else_body = Option[span[ir.Stmt]].none
+        else_body = Option[span[ir.Stmt]].none,
     ))
     output.push(ir.Stmt.stmt_return(value = null, line = 0, source_path = ""))
 
@@ -276,7 +276,7 @@ public function lower_async_fn(
     return_type: ptr[ast.TypeRef]?,
     body: ptr[ast.Stmt]?,
     functions: ref[vec.Vec[ir.Function]],
-    synthetic_ctor: bool
+    synthetic_ctor: bool,
 ) -> void:
     # Function-level state starts fresh (the host's per-function env): the
     # fresh-temp counter, format destination and cstr metadata.
@@ -334,20 +334,20 @@ public function lower_async_fn(
         return_type = types.alloc_type(ctx.void_ty),
         variadic = false,
         is_proc = false,
-        param_names = lowering.sp_str("frame")
+        param_names = lowering.sp_str("frame"),
     )
     var vparams = vec.Vec[ir.Param].create()
     vparams.push(ir.Param(
         name = "frame",
         linkage_name = "__mt_frame_raw",
         ty = ctx.ptr_void_ty,
-        pointer = Option[bool].some(value = false)
+        pointer = Option[bool].some(value = false),
     ))
     let vparam_s = vparams.as_span()
     let raw_expr = lowering.alloc_expr(ir.Expr.expr_name(
         name = "__mt_frame_raw",
         ty = ctx.ptr_void_ty,
-        pointer = Option[bool].some(value = false)
+        pointer = Option[bool].some(value = false),
     ))
 
     # Param frame-field info.  Fields are named `param_<name>` so they cannot
@@ -379,12 +379,12 @@ public function lower_async_fn(
     # --- resume function body ---
     let resume_body = build_async_resume_body(
         ctx, body, frame_ptr_ty, raw_expr, ctor_param_names, ctor_param_tys, receiver_ty_opt, receiver_editable,
-        res_ty, is_void_ret, has_await, resume_c
+        res_ty, is_void_ret, has_await, resume_c,
     )
     let frame_exp = lowering.alloc_expr(ir.Expr.expr_name(
         name = "__mt_frame",
         ty = frame_ptr_ty,
-        pointer = Option[bool].some(value = false)
+        pointer = Option[bool].some(value = false),
     ))
     # The host's `lower_async_function_decl` appends the resume and the vtable
     # helpers to the program-wide `@artifacts.synthetic_functions` tail (after
@@ -399,7 +399,7 @@ public function lower_async_fn(
         body = resume_body.as_span(),
         entry_point = false,
         public_export = false,
-        method_receiver_param = false
+        method_receiver_param = false,
     ))
 
     # -- frame struct (base + state + result + params + spilled locals + awaits) --
@@ -452,8 +452,8 @@ public function lower_async_fn(
             fields = ff.as_span(),
             packed = false,
             alignment = 0,
-            source_module = Option[str].none
-        )
+            source_module = Option[str].none,
+        ),
     )
 
     # Shared bool exprs for vtable/constructor
@@ -469,7 +469,7 @@ public function lower_async_fn(
         ctor_param_names,
         ctor_field_tys,
         receiver_ty_opt,
-        receiver_editable
+        receiver_editable,
     )
 
     emit_async_constructor(
@@ -484,7 +484,7 @@ public function lower_async_fn(
         receiver_ty_opt,
         receiver_editable,
         synthetic_ctor,
-        functions
+        functions,
     )
     ctx.current_function_linkage = saved_current_fn
     ctx.current_function_key = saved_function_key
@@ -516,16 +516,16 @@ function build_async_resume_body(
         value = lowering.alloc_expr(ir.Expr.expr_cast(
             target_type = frame_ptr_ty,
             expression = raw_expr,
-            ty = frame_ptr_ty
+            ty = frame_ptr_ty,
         )),
         line = 0,
-        source_path = ""
+        source_path = "",
     ))
     # The pointer lives in the type, not the `Name` (the host's `frame_expr`).
     let frame_exp = lowering.alloc_expr(ir.Expr.expr_name(
         name = "__mt_frame",
         ty = frame_ptr_ty,
-        pointer = Option[bool].some(value = false)
+        pointer = Option[bool].some(value = false),
     ))
     # Register each param as a frame-field binding so references resolve to
     # `__mt_frame->param_<name>` (surviving suspend/resume); no C-local copy.
@@ -544,7 +544,7 @@ function build_async_resume_body(
             name = pname,
             c_name = strings.join_two("__mt_frame->param_", pname),
             ty = pty,
-            pointer = binding_ptr
+            pointer = binding_ptr,
         ))
         pib += 1
 
@@ -610,13 +610,13 @@ function build_async_resume_body(
             dcases.push(ir.SwitchCase(
                 is_default = false,
                 value = lowering.alloc_expr(ir.Expr.expr_integer_literal(value = long<-ds, ty = int_ty)),
-                body = gbody.as_span()
+                body = gbody.as_span(),
             ))
             ds += 1
         resume_body.push(ir.Stmt.stmt_switch(
             expression = lowering.alloc_expr(ir.Expr.expr_member(receiver = frame_exp, member = "state", ty = int_ty)),
             cases = dcases.as_span(),
-            exhaustive = false
+            exhaustive = false,
         ))
         resume_body.push(ir.Stmt.stmt_return(value = null, line = 0, source_path = ""))
         resume_body.push(ir.Stmt.stmt_label(name = async_state_label(resume_c, 0)))
@@ -674,7 +674,7 @@ function emit_async_vtable(
     ctor_param_names: vec.Vec[str],
     ctor_field_tys: vec.Vec[types.Type],
     receiver_ty_opt: Option[types.Type],
-    receiver_editable: bool
+    receiver_editable: bool,
 ) -> void:
     let bool_ty = ctx.bool_ty
     let void_t = ctx.void_ty
@@ -697,15 +697,15 @@ function emit_async_vtable(
         value = lowering.alloc_expr(ir.Expr.expr_cast(
             target_type = frame_ptr_ty,
             expression = raw_expr,
-            ty = frame_ptr_ty
+            ty = frame_ptr_ty,
         )),
         line = 0,
-        source_path = ""
+        source_path = "",
     ))
     vrdy.push(ir.Stmt.stmt_return(
         value = lowering.alloc_expr(ir.Expr.expr_member(receiver = frame_exp, member = "ready", ty = bool_ty)),
         line = 0,
-        source_path = ""
+        source_path = "",
     ))
     ctx.pending_synthetic_functions.push(ir.Function(
         source_module = Option[str].none,
@@ -716,7 +716,7 @@ function emit_async_vtable(
         body = vrdy.as_span(),
         entry_point = false,
         public_export = false,
-        method_receiver_param = false
+        method_receiver_param = false,
     ))
 
     # -- vtable: set_waiter (fresh vec) --
@@ -729,52 +729,52 @@ function emit_async_vtable(
         value = lowering.alloc_expr(ir.Expr.expr_cast(
             target_type = frame_ptr_ty,
             expression = raw_expr,
-            ty = frame_ptr_ty
+            ty = frame_ptr_ty,
         )),
         line = 0,
-        source_path = ""
+        source_path = "",
     ))
     # If already ready, call the waiter immediately (synchronous completion).
     var sw_rdy = vec.Vec[ir.Stmt].create()
     let sw_waiter_fn = lowering.alloc_expr(ir.Expr.expr_name(
         name = "waiter",
         ty = wake_fn_ty,
-        pointer = Option[bool].some(value = false)
+        pointer = Option[bool].some(value = false),
     ))
     let sw_waiter_frame = lowering.alloc_expr(ir.Expr.expr_name(
         name = "waiter_frame",
         ty = ctx.ptr_void_ty,
-        pointer = Option[bool].some(value = false)
+        pointer = Option[bool].some(value = false),
     ))
     sw_rdy.push(ir.Stmt.stmt_expression(
         expression = lowering.alloc_expr(ir.Expr.expr_call_indirect(
             callee = sw_waiter_fn,
             arguments = lowering.single_expr_span(sw_waiter_frame),
-            ty = void_t
+            ty = void_t,
         )),
         line = 0,
-        source_path = ""
+        source_path = "",
     ))
     sw_rdy.push(ir.Stmt.stmt_return(value = null, line = 0, source_path = ""))
     let sw_ready_cond = lowering.alloc_expr(ir.Expr.expr_member(receiver = frame_exp, member = "ready", ty = bool_ty))
     vsw.push(ir.Stmt.stmt_if(
         condition = sw_ready_cond,
         then_body = sw_rdy.as_span(),
-        else_body = Option[span[ir.Stmt]].none
+        else_body = Option[span[ir.Stmt]].none,
     ))
     vsw.push(ir.Stmt.stmt_assignment(
         target = lowering.alloc_expr(ir.Expr.expr_member(
             receiver = frame_exp,
             member = "waiter_frame",
-            ty = ctx.ptr_void_ty
+            ty = ctx.ptr_void_ty,
         )),
         operator = "=",
-        value = sw_waiter_frame
+        value = sw_waiter_frame,
     ))
     vsw.push(ir.Stmt.stmt_assignment(
         target = lowering.alloc_expr(ir.Expr.expr_member(receiver = frame_exp, member = "waiter", ty = wake_fn_ty)),
         operator = "=",
-        value = sw_waiter_fn
+        value = sw_waiter_fn,
     ))
     vsw.push(ir.Stmt.stmt_return(value = null, line = 0, source_path = ""))
     var sw_params = vec.Vec[ir.Param].create()
@@ -782,19 +782,19 @@ function emit_async_vtable(
         name = "frame",
         linkage_name = "__mt_frame_raw",
         ty = ctx.ptr_void_ty,
-        pointer = Option[bool].some(value = false)
+        pointer = Option[bool].some(value = false),
     ))
     sw_params.push(ir.Param(
         name = "waiter_frame",
         linkage_name = "waiter_frame",
         ty = ctx.ptr_void_ty,
-        pointer = Option[bool].some(value = false)
+        pointer = Option[bool].some(value = false),
     ))
     sw_params.push(ir.Param(
         name = "waiter",
         linkage_name = "waiter",
         ty = wake_fn_ty,
-        pointer = Option[bool].some(value = false)
+        pointer = Option[bool].some(value = false),
     ))
     ctx.pending_synthetic_functions.push(ir.Function(
         source_module = Option[str].none,
@@ -805,7 +805,7 @@ function emit_async_vtable(
         body = vsw.as_span(),
         entry_point = false,
         public_export = false,
-        method_receiver_param = false
+        method_receiver_param = false,
     ))
 
     # -- vtable: release (fresh vec) --
@@ -817,10 +817,10 @@ function emit_async_vtable(
         value = lowering.alloc_expr(ir.Expr.expr_cast(
             target_type = frame_ptr_ty,
             expression = raw_expr,
-            ty = frame_ptr_ty
+            ty = frame_ptr_ty,
         )),
         line = 0,
-        source_path = ""
+        source_path = "",
     ))
     # Reentrancy guard: releasing an await field can resume this task and
     # re-enter release before the frame is freed.  The first caller owns the
@@ -828,21 +828,21 @@ function emit_async_vtable(
     let released_cond = lowering.alloc_expr(ir.Expr.expr_member(
         receiver = frame_exp,
         member = "released",
-        ty = bool_ty
+        ty = bool_ty,
     ))
     vrel.push(ir.Stmt.stmt_if(
         condition = released_cond,
         then_body = lowering.single_stmt_span(ir.Stmt.stmt_return(value = null, line = 0, source_path = "")),
-        else_body = Option[span[ir.Stmt]].none
+        else_body = Option[span[ir.Stmt]].none,
     ))
     vrel.push(ir.Stmt.stmt_assignment(
         target = lowering.alloc_expr(ir.Expr.expr_member(
             receiver = frame_exp,
             member = "released",
-            ty = bool_ty
+            ty = bool_ty,
         )),
         operator = "=",
-        value = lowering.alloc_expr(ir.Expr.expr_boolean_literal(value = true, ty = bool_ty))
+        value = lowering.alloc_expr(ir.Expr.expr_boolean_literal(value = true, ty = bool_ty)),
     ))
     # If not yet ready, release the pending await tasks and return without
     # freeing (the host's `build_async_release_function`).
@@ -857,48 +857,48 @@ function emit_async_vtable(
             let af_frame = lowering.alloc_expr(ir.Expr.expr_member(
                 receiver = af_task,
                 member = "frame",
-                ty = task_field_type(ctx, res_ty, "frame")
+                ty = task_field_type(ctx, res_ty, "frame"),
             ))
             var af_release_body = vec.Vec[ir.Stmt].create()
             let af_release_fn = lowering.alloc_expr(ir.Expr.expr_member(
                 receiver = af_task,
                 member = "release",
-                ty = task_field_type(ctx, res_ty, "release")
+                ty = task_field_type(ctx, res_ty, "release"),
             ))
             af_release_body.push(ir.Stmt.stmt_expression(
                 expression = lowering.alloc_expr(ir.Expr.expr_call_indirect(
                     callee = af_release_fn,
                     arguments = lowering.single_expr_span(af_frame),
-                    ty = void_t
+                    ty = void_t,
                 )),
                 line = 0,
-                source_path = ""
+                source_path = "",
             ))
             rel_if_body.push(ir.Stmt.stmt_if(
                 condition = af_frame,
                 then_body = af_release_body.as_span(),
-                else_body = Option[span[ir.Stmt]].none
+                else_body = Option[span[ir.Stmt]].none,
             ))
             afi += 1
     rel_if_body.push(ir.Stmt.stmt_expression(
         expression = lowering.alloc_expr(ir.Expr.expr_call(
             callee = "mt_async_free",
             arguments = lowering.single_expr_span(raw_expr),
-            ty = void_t
+            ty = void_t,
         )),
         line = 0,
-        source_path = ""
+        source_path = "",
     ))
     rel_if_body.push(ir.Stmt.stmt_return(value = null, line = 0, source_path = ""))
     let not_ready = lowering.alloc_expr(ir.Expr.expr_unary(
         operator = "not",
         operand = lowering.alloc_expr(ir.Expr.expr_member(receiver = frame_exp, member = "ready", ty = bool_ty)),
-        ty = bool_ty
+        ty = bool_ty,
     ))
     vrel.push(ir.Stmt.stmt_if(
         condition = not_ready,
         then_body = rel_if_body.as_span(),
-        else_body = Option[span[ir.Stmt]].none
+        else_body = Option[span[ir.Stmt]].none,
     ))
     # Proc-storing frame fields release their references before the frame is
     # freed (the host's `frame_builder.rb:455-470`: non-pointer params first,
@@ -920,7 +920,7 @@ function emit_async_vtable(
             let rp_field = lowering.alloc_expr(ir.Expr.expr_member(
                 receiver = frame_exp,
                 member = strings.join_two("param_", rpname),
-                ty = rpty
+                ty = rpty,
             ))
             proc_mod.proc_nullable_release_stmts(ctx, rp_field, rpty, ref_of(vrel))
         rpi += 1
@@ -933,7 +933,7 @@ function emit_async_vtable(
             let rl_field = lowering.alloc_expr(ir.Expr.expr_member(
                 receiver = frame_exp,
                 member = rlf.name,
-                ty = rlf.ty
+                ty = rlf.ty,
             ))
             proc_mod.proc_nullable_release_stmts(ctx, rl_field, rlf.ty, ref_of(vrel))
         rli += 1
@@ -946,16 +946,16 @@ function emit_async_vtable(
         let rf_field = lowering.alloc_expr(ir.Expr.expr_member(
             receiver = frame_exp,
             member = unsafe: read(rfsp),
-            ty = types.Type.ty_str
+            ty = types.Type.ty_str,
         ))
         vrel.push(ir.Stmt.stmt_expression(
             expression = lowering.alloc_expr(ir.Expr.expr_call(
                 callee = "mt_format_str_release",
                 arguments = lowering.single_expr_span(rf_field),
-                ty = void_t
+                ty = void_t,
             )),
             line = 0,
-            source_path = ""
+            source_path = "",
         ))
         rfsi += 1
     # Pointer-lowered params (an editable receiver's `this`) are stored in the
@@ -965,10 +965,10 @@ function emit_async_vtable(
         expression = lowering.alloc_expr(ir.Expr.expr_call(
             callee = "mt_async_free",
             arguments = lowering.single_expr_span(raw_expr),
-            ty = void_t
+            ty = void_t,
         )),
         line = 0,
-        source_path = ""
+        source_path = "",
     ))
     vrel.push(ir.Stmt.stmt_return(value = null, line = 0, source_path = ""))
     ctx.pending_synthetic_functions.push(ir.Function(
@@ -980,7 +980,7 @@ function emit_async_vtable(
         body = vrel.as_span(),
         entry_point = false,
         public_export = false,
-        method_receiver_param = false
+        method_receiver_param = false,
     ))
 
     # -- vtable: take_result (fresh vec) --
@@ -998,15 +998,15 @@ function emit_async_vtable(
             value = lowering.alloc_expr(ir.Expr.expr_cast(
                 target_type = frame_ptr_ty,
                 expression = raw_expr,
-                ty = frame_ptr_ty
+                ty = frame_ptr_ty,
             )),
             line = 0,
-            source_path = ""
+            source_path = "",
         ))
         vtr.push(ir.Stmt.stmt_return(
             value = lowering.alloc_expr(ir.Expr.expr_member(receiver = frame_exp, member = "result", ty = res_ty)),
             line = 0,
-            source_path = ""
+            source_path = "",
         ))
     ctx.pending_synthetic_functions.push(ir.Function(
         source_module = Option[str].none,
@@ -1017,7 +1017,7 @@ function emit_async_vtable(
         body = vtr.as_span(),
         entry_point = false,
         public_export = false,
-        method_receiver_param = false
+        method_receiver_param = false,
     ))
 
     emit_async_cancel_fn(
@@ -1032,7 +1032,7 @@ function emit_async_vtable(
         ctor_param_names,
         ctor_field_tys,
         receiver_ty_opt,
-        receiver_editable
+        receiver_editable,
     )
 
 
@@ -1048,7 +1048,7 @@ function emit_async_cancel_fn(
     ctor_param_names: vec.Vec[str],
     ctor_field_tys: vec.Vec[types.Type],
     receiver_ty_opt: Option[types.Type],
-    receiver_editable: bool
+    receiver_editable: bool,
 ) -> void:
     let bool_ty = ctx.bool_ty
     let void_t = ctx.void_ty
@@ -1064,10 +1064,10 @@ function emit_async_cancel_fn(
         value = lowering.alloc_expr(ir.Expr.expr_cast(
             target_type = frame_ptr_ty,
             expression = raw_expr,
-            ty = frame_ptr_ty
+            ty = frame_ptr_ty,
         )),
         line = 0,
-        source_path = ""
+        source_path = "",
     ))
     # An already-ready frame returns without cancelling anything.
     var cn_ready_body = vec.Vec[ir.Stmt].create()
@@ -1075,16 +1075,16 @@ function emit_async_cancel_fn(
     vcn.push(ir.Stmt.stmt_if(
         condition = lowering.alloc_expr(ir.Expr.expr_member(receiver = frame_exp, member = "ready", ty = bool_ty)),
         then_body = cn_ready_body.as_span(),
-        else_body = Option[span[ir.Stmt]].none
+        else_body = Option[span[ir.Stmt]].none,
     ))
     vcn.push(ir.Stmt.stmt_expression(
         expression = lowering.alloc_expr(ir.Expr.expr_assignment(
             target = lowering.alloc_expr(ir.Expr.expr_member(receiver = frame_exp, member = "cancelled", ty = bool_ty)),
             operator = "=",
-            value = bool_true
+            value = bool_true,
         )),
         line = 0,
-        source_path = ""
+        source_path = "",
     ))
     if has_await:
         var cfi: ptr_uint = 0
@@ -1096,52 +1096,52 @@ function emit_async_cancel_fn(
             let cf_frame = lowering.alloc_expr(ir.Expr.expr_member(
                 receiver = cf_task,
                 member = "frame",
-                ty = task_field_type(ctx, res_ty, "frame")
+                ty = task_field_type(ctx, res_ty, "frame"),
             ))
             var cf_then = vec.Vec[ir.Stmt].create()
             var cf_cancel_body = vec.Vec[ir.Stmt].create()
             let cf_cancel_fn = lowering.alloc_expr(ir.Expr.expr_member(
                 receiver = cf_task,
                 member = "cancel",
-                ty = task_field_type(ctx, res_ty, "cancel")
+                ty = task_field_type(ctx, res_ty, "cancel"),
             ))
             cf_cancel_body.push(ir.Stmt.stmt_expression(
                 expression = lowering.alloc_expr(ir.Expr.expr_call_indirect(
                     callee = cf_cancel_fn,
                     arguments = lowering.single_expr_span(cf_frame),
-                    ty = void_t
+                    ty = void_t,
                 )),
                 line = 0,
-                source_path = ""
+                source_path = "",
             ))
             let cf_has_cancel = lowering.alloc_expr(ir.Expr.expr_member(
                 receiver = cf_task,
                 member = "cancel",
-                ty = task_field_type(ctx, res_ty, "cancel")
+                ty = task_field_type(ctx, res_ty, "cancel"),
             ))
             cf_then.push(ir.Stmt.stmt_if(
                 condition = cf_has_cancel,
                 then_body = cf_cancel_body.as_span(),
-                else_body = Option[span[ir.Stmt]].none
+                else_body = Option[span[ir.Stmt]].none,
             ))
             let cf_release_fn = lowering.alloc_expr(ir.Expr.expr_member(
                 receiver = cf_task,
                 member = "release",
-                ty = task_field_type(ctx, res_ty, "release")
+                ty = task_field_type(ctx, res_ty, "release"),
             ))
             cf_then.push(ir.Stmt.stmt_expression(
                 expression = lowering.alloc_expr(ir.Expr.expr_call_indirect(
                     callee = cf_release_fn,
                     arguments = lowering.single_expr_span(cf_frame),
-                    ty = void_t
+                    ty = void_t,
                 )),
                 line = 0,
-                source_path = ""
+                source_path = "",
             ))
             vcn.push(ir.Stmt.stmt_if(
                 condition = cf_frame,
                 then_body = cf_then.as_span(),
-                else_body = Option[span[ir.Stmt]].none
+                else_body = Option[span[ir.Stmt]].none,
             ))
             cfi += 1
     # Proc-storing frame fields release their references on cancel too (the
@@ -1163,7 +1163,7 @@ function emit_async_cancel_fn(
             let cp_field = lowering.alloc_expr(ir.Expr.expr_member(
                 receiver = frame_exp,
                 member = strings.join_two("param_", cpname),
-                ty = cpty
+                ty = cpty,
             ))
             proc_mod.proc_nullable_release_stmts(ctx, cp_field, cpty, ref_of(vcn))
         cpi += 1
@@ -1176,7 +1176,7 @@ function emit_async_cancel_fn(
             let cl_field = lowering.alloc_expr(ir.Expr.expr_member(
                 receiver = frame_exp,
                 member = clf.name,
-                ty = clf.ty
+                ty = clf.ty,
             ))
             proc_mod.proc_nullable_release_stmts(ctx, cl_field, clf.ty, ref_of(vcn))
         cli += 1
@@ -1189,16 +1189,16 @@ function emit_async_cancel_fn(
         let cf_field = lowering.alloc_expr(ir.Expr.expr_member(
             receiver = frame_exp,
             member = unsafe: read(cfsp),
-            ty = types.Type.ty_str
+            ty = types.Type.ty_str,
         ))
         vcn.push(ir.Stmt.stmt_expression(
             expression = lowering.alloc_expr(ir.Expr.expr_call(
                 callee = "mt_format_str_release",
                 arguments = lowering.single_expr_span(cf_field),
-                ty = void_t
+                ty = void_t,
             )),
             line = 0,
-            source_path = ""
+            source_path = "",
         ))
         cfsi += 1
     # Pointer-lowered params (an editable receiver's `this`) are caller-owned
@@ -1207,15 +1207,15 @@ function emit_async_cancel_fn(
         expression = lowering.alloc_expr(ir.Expr.expr_assignment(
             target = lowering.alloc_expr(ir.Expr.expr_member(receiver = frame_exp, member = "ready", ty = bool_ty)),
             operator = "=",
-            value = bool_true
+            value = bool_true,
         )),
         line = 0,
-        source_path = ""
+        source_path = "",
     ))
     let cn_waiter_frame = lowering.alloc_expr(ir.Expr.expr_member(
         receiver = frame_exp,
         member = "waiter_frame",
-        ty = ctx.ptr_void_ty
+        ty = ctx.ptr_void_ty,
     ))
     var cn_wake_body = vec.Vec[ir.Stmt].create()
     cn_wake_body.push(ir.Stmt.stmt_local(
@@ -1224,34 +1224,34 @@ function emit_async_cancel_fn(
         ty = ctx.ptr_void_ty,
         value = cn_waiter_frame,
         line = 0,
-        source_path = ""
+        source_path = "",
     ))
     cn_wake_body.push(ir.Stmt.stmt_expression(
         expression = lowering.alloc_expr(ir.Expr.expr_assignment(
             target = cn_waiter_frame,
             operator = "=",
-            value = lowering.alloc_expr(ir.Expr.expr_null_literal(ty = ctx.ptr_void_ty))
+            value = lowering.alloc_expr(ir.Expr.expr_null_literal(ty = ctx.ptr_void_ty)),
         )),
         line = 0,
-        source_path = ""
+        source_path = "",
     ))
     cn_wake_body.push(ir.Stmt.stmt_expression(expression = lowering.alloc_expr(ir.Expr.expr_call_indirect(
         callee = lowering.alloc_expr(ir.Expr.expr_name(
             name = "__mt_frame->waiter",
             ty = wake_fn_ty,
-            pointer = Option[bool].some(value = false)
+            pointer = Option[bool].some(value = false),
         )),
         arguments = lowering.single_expr_span(lowering.alloc_expr(ir.Expr.expr_name(
             name = "__mt_waiter_frame",
             ty = ctx.ptr_void_ty,
-            pointer = Option[bool].some(value = false)
+            pointer = Option[bool].some(value = false),
         ))),
         ty = void_t,
     )), line = 0, source_path = ""))
     vcn.push(ir.Stmt.stmt_if(
         condition = cn_waiter_frame,
         then_body = cn_wake_body.as_span(),
-        else_body = Option[span[ir.Stmt]].none
+        else_body = Option[span[ir.Stmt]].none,
     ))
     vcn.push(ir.Stmt.stmt_return(value = null, line = 0, source_path = ""))
     ctx.pending_synthetic_functions.push(ir.Function(
@@ -1263,7 +1263,7 @@ function emit_async_cancel_fn(
         body = vcn.as_span(),
         entry_point = false,
         public_export = false,
-        method_receiver_param = false
+        method_receiver_param = false,
     ))
 
 
@@ -1279,7 +1279,7 @@ function emit_async_constructor(
     receiver_ty_opt: Option[types.Type],
     receiver_editable: bool,
     synthetic_ctor: bool,
-    functions: ref[vec.Vec[ir.Function]]
+    functions: ref[vec.Vec[ir.Function]],
 ) -> void:
     let frame_c = strings.join_two(link_base, "__frame")
     let frame_ty = types.named_type(name = frame_c, module_name = "", linkage_name = Option[str].none)
@@ -1299,7 +1299,7 @@ function emit_async_constructor(
     let alloc_call = lowering.alloc_expr(ir.Expr.expr_call(
         callee = "mt_async_alloc",
         arguments = lowering.pack_single(size_expr),
-        ty = ctx.ptr_void_ty
+        ty = ctx.ptr_void_ty,
     ))
     var ctor_body = vec.Vec[ir.Stmt].create()
     ctor_body.push(ir.Stmt.stmt_local(
@@ -1309,10 +1309,10 @@ function emit_async_constructor(
         value = lowering.alloc_expr(ir.Expr.expr_cast(
             target_type = frame_ptr_ty,
             expression = alloc_call,
-            ty = frame_ptr_ty
+            ty = frame_ptr_ty,
         )),
         line = 0,
-        source_path = ""
+        source_path = "",
     ))
     # The frame `Name` is not marked as a pointer — the pointer lives in the
     # type (the host's `frame_expr`, `frame_builder.rb:267`) — and the resume
@@ -1320,12 +1320,12 @@ function emit_async_constructor(
     let cframe = lowering.alloc_expr(ir.Expr.expr_name(
         name = "__mt_frame",
         ty = frame_ptr_ty,
-        pointer = Option[bool].some(value = false)
+        pointer = Option[bool].some(value = false),
     ))
     let raw_cframe = lowering.alloc_expr(ir.Expr.expr_cast(
         target_type = ctx.ptr_void_ty,
         expression = cframe,
-        ty = ctx.ptr_void_ty
+        ty = ctx.ptr_void_ty,
     ))
     # `ready`/`cancelled`/`state` start zeroed by `mt_async_alloc`'s calloc — the
     # host's ctor stores none of them.
@@ -1354,7 +1354,7 @@ function emit_async_constructor(
         let field_expr = lowering.alloc_expr(ir.Expr.expr_member(
             receiver = cframe,
             member = strings.join_two("param_", pname),
-            ty = fty
+            ty = fty,
         ))
         let arg_pointer = async_param_pointer(receiver_ty_opt, receiver_editable, pname)
         let arg_expr = lowering.alloc_expr(ir.Expr.expr_name(name = pname, ty = pty, pointer = arg_pointer))
@@ -1374,10 +1374,10 @@ function emit_async_constructor(
         expression = lowering.alloc_expr(ir.Expr.expr_call(
             callee = resume_c,
             arguments = lowering.single_expr_span(raw_cframe),
-            ty = void_t
+            ty = void_t,
         )),
         line = 0,
-        source_path = ""
+        source_path = "",
     ))
     # The host's task-struct field types (`async_info[:task_type].field(...)`)
     # for the aggregate entries below — the vtable signatures with their
@@ -1396,45 +1396,45 @@ function emit_async_constructor(
         value = lowering.alloc_expr(ir.Expr.expr_name(
             name = ready_lk,
             ty = ready_field_ty,
-            pointer = Option[bool].some(value = false)
-        ))
+            pointer = Option[bool].some(value = false),
+        )),
     ))
     tf.push(ir.AggregateField(
         name = "set_waiter",
         value = lowering.alloc_expr(ir.Expr.expr_name(
             name = waiter_lk,
             ty = set_waiter_field_ty,
-            pointer = Option[bool].some(value = false)
-        ))
+            pointer = Option[bool].some(value = false),
+        )),
     ))
     tf.push(ir.AggregateField(
         name = "release",
         value = lowering.alloc_expr(ir.Expr.expr_name(
             name = release_lk,
             ty = release_field_ty,
-            pointer = Option[bool].some(value = false)
-        ))
+            pointer = Option[bool].some(value = false),
+        )),
     ))
     tf.push(ir.AggregateField(
         name = "take_result",
         value = lowering.alloc_expr(ir.Expr.expr_name(
             name = take_lk,
             ty = take_field_ty,
-            pointer = Option[bool].some(value = false)
-        ))
+            pointer = Option[bool].some(value = false),
+        )),
     ))
     tf.push(ir.AggregateField(
         name = "cancel",
         value = lowering.alloc_expr(ir.Expr.expr_name(
             name = cancel_lk,
             ty = cancel_field_ty,
-            pointer = Option[bool].some(value = false)
-        ))
+            pointer = Option[bool].some(value = false),
+        )),
     ))
     ctor_body.push(ir.Stmt.stmt_return(
         value = lowering.alloc_expr(ir.Expr.expr_aggregate_literal(ty = task_ty, fields = tf.as_span())),
         line = 0,
-        source_path = ""
+        source_path = "",
     ))
     # Build constructor params from the original async function params, with the
     # host's `pointer` value (`async_param_pointer`; the types already render as
@@ -1457,7 +1457,7 @@ function emit_async_constructor(
             name = pname,
             linkage_name = pname,
             ty = pty,
-            pointer = async_param_pointer(receiver_ty_opt, receiver_editable, pname)
+            pointer = async_param_pointer(receiver_ty_opt, receiver_editable, pname),
         ))
         pi4 += 1
     # The host returns the constructor into the declaring module's list, except
@@ -1475,7 +1475,7 @@ function emit_async_constructor(
         body = ctor_body.as_span(),
         entry_point = false,
         public_export = false,
-        method_receiver_param = receiver_ty_opt.is_some()
+        method_receiver_param = receiver_ty_opt.is_some(),
     )
     if synthetic_ctor:
         ctx.pending_synthetic_functions.push(ctor_fn)
@@ -1515,14 +1515,14 @@ public function async_register_local_field(
     loc_name: str,
     field_name: str,
     frame_cname: str,
-    ty: types.Type
+    ty: types.Type,
 ) -> void:
     async_register_unused_field(ctx, field_name, ty)
     ctx.locals.push(lowering.LocalBinding(
         name = loc_name,
         c_name = frame_cname,
         ty = ty,
-        pointer = Option[bool].some(value = false)
+        pointer = Option[bool].some(value = false),
     ))
 
 
@@ -1532,7 +1532,7 @@ public function async_register_local_field(
 public function async_register_unused_field(
     ctx: ref[lowering.LoweringContext],
     field_name: str,
-    ty: types.Type
+    ty: types.Type,
 ) -> void:
     if ctx.async_local_seen.contains(field_name):
         return
@@ -1571,7 +1571,7 @@ public function alloc_ast_stmt(s: ast.Stmt) -> ptr[ast.Stmt]:
 public function async_hoist_awaits(
     ctx: ref[lowering.LoweringContext],
     output: ref[vec.Vec[ir.Stmt]],
-    ep: ptr[ast.Expr]
+    ep: ptr[ast.Expr],
 ) -> ptr[ast.Expr]:
     unsafe:
         match read(ep):
@@ -1592,10 +1592,10 @@ public function async_hoist_awaits(
                     receiver = lowering.alloc_expr(ir.Expr.expr_name(
                         name = "__mt_frame",
                         ty = ctx.async_frame_ptr_ty,
-                        pointer = Option[bool].some(value = false)
+                        pointer = Option[bool].some(value = false),
                     )),
                     member = field_name,
-                    ty = result_ty
+                    ty = result_ty,
                 ))
                 async_emit_await(
                     ctx,
@@ -1604,7 +1604,7 @@ public function async_hoist_awaits(
                     task_ty,
                     result_ty,
                     Option[ptr[ir.Expr]].some(value = target),
-                    inner
+                    inner,
                 )
                 return alloc_ast_expr(ast.Expr.expr_identifier(name = tmp, line = 0, column = 0))
             ast.Expr.expr_binary_op as b:
@@ -1648,7 +1648,7 @@ public function async_hoist_awaits(
                     let arg = read(c.args.data + i)
                     new_args.push(ast.Argument(
                         arg_name = arg.arg_name,
-                        arg_value = async_hoist_awaits(ctx, output, arg.arg_value)
+                        arg_value = async_hoist_awaits(ctx, output, arg.arg_value),
                     ))
                     i += 1
                 return alloc_ast_expr(ast.Expr.expr_call(callee = callee, args = new_args.as_span()))
@@ -1657,25 +1657,25 @@ public function async_hoist_awaits(
                     receiver = async_hoist_awaits(ctx, output, ma.receiver),
                     member_name = ma.member_name,
                     line = ma.line,
-                    column = ma.column
+                    column = ma.column,
                 ))
             ast.Expr.expr_index_access as ix:
                 return alloc_ast_expr(ast.Expr.expr_index_access(
                     receiver = async_hoist_awaits(ctx, output, ix.receiver),
-                    index = async_hoist_awaits(ctx, output, ix.index)
+                    index = async_hoist_awaits(ctx, output, ix.index),
                 ))
             ast.Expr.expr_prefix_cast as pc:
                 return alloc_ast_expr(ast.Expr.expr_prefix_cast(
                     target_type = pc.target_type,
                     expression = async_hoist_awaits(ctx, output, pc.expression),
                     line = pc.line,
-                    column = pc.column
+                    column = pc.column,
                 ))
             ast.Expr.expr_unsafe as us:
                 return alloc_ast_expr(ast.Expr.expr_unsafe(
                     expression = async_hoist_awaits(ctx, output, us.expression),
                     line = us.line,
-                    column = us.column
+                    column = us.column,
                 ))
             ast.Expr.expr_if as ie:
                 # The host's `normalize_async_expression` IfExpr arm: the
@@ -1706,7 +1706,7 @@ public function async_hoist_awaits(
                     ctx,
                     field_name,
                     result_ty,
-                    lowering.alloc_expr(ir.Expr.expr_zero_init(ty = result_ty))
+                    lowering.alloc_expr(ir.Expr.expr_zero_init(ty = result_ty)),
                 ))
                 let cond_ir = lowering.lower_expr(ctx, cond_h)
                 # The host's normalized branch bodies assign an Identifier bound
@@ -1715,27 +1715,27 @@ public function async_hoist_awaits(
                 let then_target = lowering.alloc_expr(ir.Expr.expr_name(
                     name = frame_cname,
                     ty = result_ty,
-                    pointer = Option[bool].some(value = false)
+                    pointer = Option[bool].some(value = false),
                 ))
                 let else_target = lowering.alloc_expr(ir.Expr.expr_name(
                     name = frame_cname,
                     ty = result_ty,
-                    pointer = Option[bool].some(value = false)
+                    pointer = Option[bool].some(value = false),
                 ))
                 then_setup.push(ir.Stmt.stmt_assignment(
                     target = then_target,
                     operator = "=",
-                    value = lowering.lower_expr(ctx, then_h)
+                    value = lowering.lower_expr(ctx, then_h),
                 ))
                 else_setup.push(ir.Stmt.stmt_assignment(
                     target = else_target,
                     operator = "=",
-                    value = lowering.lower_expr(ctx, else_h)
+                    value = lowering.lower_expr(ctx, else_h),
                 ))
                 output.push(ir.Stmt.stmt_if(
                     condition = cond_ir,
                     then_body = then_setup.as_span(),
-                    else_body = Option[span[ir.Stmt]].some(value = else_setup.as_span())
+                    else_body = Option[span[ir.Stmt]].some(value = else_setup.as_span()),
                 ))
                 return alloc_ast_expr(ast.Expr.expr_identifier(name = tmp, line = 0, column = 0))
             _:
@@ -1778,12 +1778,12 @@ public function async_frame_field_assignment(
     ctx: ref[lowering.LoweringContext],
     field_name: str,
     field_ty: types.Type,
-    value: ptr[ir.Expr]
+    value: ptr[ir.Expr],
 ) -> ir.Stmt:
     let frame = lowering.alloc_expr(ir.Expr.expr_name(
         name = "__mt_frame",
         ty = ctx.async_frame_ptr_ty,
-        pointer = Option[bool].some(value = false)
+        pointer = Option[bool].some(value = false),
     ))
     let target = lowering.alloc_expr(ir.Expr.expr_member(receiver = frame, member = field_name, ty = field_ty))
     return ir.Stmt.stmt_assignment(target = target, operator = "=", value = value)
@@ -1828,7 +1828,7 @@ function async_collect_stmt_fields(
     ctx: ref[lowering.LoweringContext],
     stmt: ast.Stmt,
     sink: ref[vec.Vec[AsyncFieldEntry]],
-    counter: ref[ptr_uint]
+    counter: ref[ptr_uint],
 ) -> void:
     match stmt:
         ast.Stmt.stmt_block as blk:
@@ -1910,7 +1910,7 @@ function async_collect_body_fields(
     ctx: ref[lowering.LoweringContext],
     body: ptr[ast.Stmt]?,
     sink: ref[vec.Vec[AsyncFieldEntry]],
-    counter: ref[ptr_uint]
+    counter: ref[ptr_uint],
 ) -> void:
     let b = body else:
         return
@@ -1926,7 +1926,7 @@ function async_collect_expr_fields(
     ctx: ref[lowering.LoweringContext],
     ep: ptr[ast.Expr],
     sink: ref[vec.Vec[AsyncFieldEntry]],
-    counter: ref[ptr_uint]
+    counter: ref[ptr_uint],
 ) -> void:
     unsafe:
         match read(ep):
@@ -2025,7 +2025,7 @@ function async_local_value_type(ctx: ref[lowering.LoweringContext], val: ptr[ast
 function materialize_array_call_value(
     ctx: ref[lowering.LoweringContext],
     output: ref[vec.Vec[ir.Stmt]],
-    value: ptr[ir.Expr]
+    value: ptr[ir.Expr],
 ) -> ptr[ir.Expr]:
     let ty = lowering.ir_expr_type(value)
     if not lowering.is_array_type(ty):
@@ -2044,7 +2044,7 @@ function materialize_array_call_value(
         ty = ty,
         value = value,
         line = 0,
-        source_path = ""
+        source_path = "",
     ))
     return lowering.alloc_expr(ir.Expr.expr_name(name = name, ty = ty, pointer = Option[bool].some(value = false)))
 
@@ -2082,7 +2082,7 @@ public function lower_async_local(
     loc_name: str,
     loc_value: ptr[ast.Expr]?,
     loc_stmt_type: ptr[ast.TypeRef]?,
-    line: ptr_uint
+    line: ptr_uint,
 ) -> void:
     # `let _ = ...`: the host's analysis registers `local_discard_<line>` for the
     # discard and its lowering stores the (awaited) value there — a dead field,
@@ -2101,10 +2101,10 @@ public function lower_async_local(
                 receiver = lowering.alloc_expr(ir.Expr.expr_name(
                     name = "__mt_frame",
                     ty = ctx.async_frame_ptr_ty,
-                    pointer = Option[bool].some(value = false)
+                    pointer = Option[bool].some(value = false),
                 )),
                 member = field_name,
-                ty = result_ty
+                ty = result_ty,
             ))
             async_emit_await(
                 ctx,
@@ -2113,7 +2113,7 @@ public function lower_async_local(
                 task_ty,
                 result_ty,
                 Option[ptr[ir.Expr]].some(value = target),
-                direct_await_inner(dv)
+                direct_await_inner(dv),
             )
         else:
             let value_ir = lowering.lower_expr(ctx, dv)
@@ -2124,13 +2124,13 @@ public function lower_async_local(
                     receiver = lowering.alloc_expr(ir.Expr.expr_name(
                         name = "__mt_frame",
                         ty = ctx.async_frame_ptr_ty,
-                        pointer = Option[bool].some(value = false)
+                        pointer = Option[bool].some(value = false),
                     )),
                     member = field_name,
-                    ty = value_ty
+                    ty = value_ty,
                 )),
                 operator = "=",
-                value = value_ir
+                value = value_ir,
             ))
         return
 
@@ -2161,10 +2161,10 @@ public function lower_async_local(
             receiver = lowering.alloc_expr(ir.Expr.expr_name(
                 name = "__mt_frame",
                 ty = ctx.async_frame_ptr_ty,
-                pointer = Option[bool].some(value = false)
+                pointer = Option[bool].some(value = false),
             )),
             member = field_name,
-            ty = result_ty
+            ty = result_ty,
         ))
         async_emit_await(ctx, output, task_ir, task_ty, result_ty, Option[ptr[ir.Expr]].some(value = target), inner)
         return
@@ -2229,10 +2229,10 @@ public function lower_async_local(
         receiver = lowering.alloc_expr(ir.Expr.expr_name(
             name = "__mt_frame",
             ty = ctx.async_frame_ptr_ty,
-            pointer = Option[bool].some(value = false)
+            pointer = Option[bool].some(value = false),
         )),
         member = field_name,
-        ty = ty
+        ty = ty,
     ))
     output.push(ir.Stmt.stmt_assignment(target = target, operator = "=", value = val_ir))
     # A dynamic format string's result is owned by the frame field: drop the
@@ -2259,7 +2259,7 @@ public function lower_async_await_into(
     ctx: ref[lowering.LoweringContext],
     output: ref[vec.Vec[ir.Stmt]],
     task_ep: ptr[ast.Expr],
-    target: Option[ptr[ir.Expr]]
+    target: Option[ptr[ir.Expr]],
 ) -> void:
     let task_ir = lowering.lower_expr(ctx, task_ep)
     let task_ty = normalize_awaited_task_type(lowering.ir_expr_type(task_ir))
@@ -2319,7 +2319,7 @@ public function async_emit_await(
     task_ty: types.Type,
     result_ty: types.Type,
     target: Option[ptr[ir.Expr]],
-    task_ep: ptr[ast.Expr]?
+    task_ep: ptr[ast.Expr]?,
 ) -> void:
     let ptr_void = async_mod.ptr_void_type()
     let bool_ty = ctx.bool_ty
@@ -2348,7 +2348,7 @@ public function async_emit_await(
     let frame_exp = lowering.alloc_expr(ir.Expr.expr_name(
         name = "__mt_frame",
         ty = ctx.async_frame_ptr_ty,
-        pointer = Option[bool].some(value = false)
+        pointer = Option[bool].some(value = false),
     ))
     let await_ref = lowering.alloc_expr(ir.Expr.expr_member(receiver = frame_exp, member = await_field, ty = task_ty))
 
@@ -2364,60 +2364,60 @@ public function async_emit_await(
     let ready_fn = lowering.alloc_expr(ir.Expr.expr_member(
         receiver = await_ref,
         member = "ready",
-        ty = task_field_type(ctx, result_ty, "ready")
+        ty = task_field_type(ctx, result_ty, "ready"),
     ))
     let ready_call = lowering.alloc_expr(ir.Expr.expr_call_indirect(
         callee = ready_fn,
         arguments = lowering.single_expr_span(lowering.alloc_expr(ir.Expr.expr_member(
             receiver = await_ref,
             member = "frame",
-            ty = task_frame_ty
+            ty = task_frame_ty,
         ))),
-        ty = bool_ty
+        ty = bool_ty,
     ))
     let not_ready = lowering.alloc_expr(ir.Expr.expr_unary(operator = "not", operand = ready_call, ty = bool_ty))
     var suspend = vec.Vec[ir.Stmt].create()
     suspend.push(ir.Stmt.stmt_assignment(
         target = lowering.alloc_expr(ir.Expr.expr_member(receiver = frame_exp, member = "state", ty = int_ty)),
         operator = "=",
-        value = lowering.alloc_expr(ir.Expr.expr_integer_literal(value = long<-next_state, ty = int_ty))
+        value = lowering.alloc_expr(ir.Expr.expr_integer_literal(value = long<-next_state, ty = int_ty)),
     ))
     var sw_args = vec.Vec[ir.Expr].create()
     unsafe:
         sw_args.push(read(lowering.alloc_expr(ir.Expr.expr_member(
             receiver = await_ref,
             member = "frame",
-            ty = task_frame_ty
+            ty = task_frame_ty,
         ))))
         sw_args.push(read(lowering.alloc_expr(ir.Expr.expr_name(
             name = "__mt_frame_raw",
             ty = ptr_void,
-            pointer = Option[bool].some(value = false)
+            pointer = Option[bool].some(value = false),
         ))))
         sw_args.push(read(lowering.alloc_expr(ir.Expr.expr_name(
             name = ctx.async_resume_c,
             ty = async_wake_fn_type(ctx),
-            pointer = Option[bool].some(value = false)
+            pointer = Option[bool].some(value = false),
         ))))
     let set_waiter_fn = lowering.alloc_expr(ir.Expr.expr_member(
         receiver = await_ref,
         member = "set_waiter",
-        ty = task_field_type(ctx, result_ty, "set_waiter")
+        ty = task_field_type(ctx, result_ty, "set_waiter"),
     ))
     suspend.push(ir.Stmt.stmt_expression(
         expression = lowering.alloc_expr(ir.Expr.expr_call_indirect(
             callee = set_waiter_fn,
             arguments = sw_args.as_span(),
-            ty = void_ty
+            ty = void_ty,
         )),
         line = 0,
-        source_path = ""
+        source_path = "",
     ))
     suspend.push(ir.Stmt.stmt_return(value = null, line = 0, source_path = ""))
     output.push(ir.Stmt.stmt_if(
         condition = not_ready,
         then_body = suspend.as_span(),
-        else_body = Option[span[ir.Stmt]].none
+        else_body = Option[span[ir.Stmt]].none,
     ))
 
     # resume point
@@ -2426,16 +2426,16 @@ public function async_emit_await(
     let take_fn = lowering.alloc_expr(ir.Expr.expr_member(
         receiver = await_ref,
         member = "take_result",
-        ty = task_field_type(ctx, result_ty, "take_result")
+        ty = task_field_type(ctx, result_ty, "take_result"),
     ))
     let take_call = lowering.alloc_expr(ir.Expr.expr_call_indirect(
         callee = take_fn,
         arguments = lowering.single_expr_span(lowering.alloc_expr(ir.Expr.expr_member(
             receiver = await_ref,
             member = "frame",
-            ty = task_frame_ty
+            ty = task_frame_ty,
         ))),
-        ty = result_ty
+        ty = result_ty,
     ))
     match target:
         Option.some as t:
@@ -2448,7 +2448,7 @@ public function async_emit_await(
     let release_fn = lowering.alloc_expr(ir.Expr.expr_member(
         receiver = await_ref,
         member = "release",
-        ty = task_field_type(ctx, result_ty, "release")
+        ty = task_field_type(ctx, result_ty, "release"),
     ))
     output.push(ir.Stmt.stmt_expression(
         expression = lowering.alloc_expr(ir.Expr.expr_call_indirect(
@@ -2456,12 +2456,12 @@ public function async_emit_await(
             arguments = lowering.single_expr_span(lowering.alloc_expr(ir.Expr.expr_member(
                 receiver = await_ref,
                 member = "frame",
-                ty = task_frame_ty
+                ty = task_frame_ty,
             ))),
-            ty = void_ty
+            ty = void_ty,
         )),
         line = 0,
-        source_path = ""
+        source_path = "",
     ))
 
 
@@ -2504,23 +2504,23 @@ public function build_async_main_entrypoint(ctx: ref[lowering.LoweringContext], 
             name = "argc",
             linkage_name = "argc",
             ty = int_ty,
-            pointer = Option[bool].some(value = false)
+            pointer = Option[bool].some(value = false),
         ))
         c_params.push(ir.Param(
             name = "argv",
             linkage_name = "argv",
             ty = raw_argv_ty,
-            pointer = Option[bool].some(value = false)
+            pointer = Option[bool].some(value = false),
         ))
         let argc_expr = lowering.alloc_expr(ir.Expr.expr_name(
             name = "argc",
             ty = int_ty,
-            pointer = Option[bool].some(value = false)
+            pointer = Option[bool].some(value = false),
         ))
         let argv_expr = lowering.alloc_expr(ir.Expr.expr_name(
             name = "argv",
             ty = raw_argv_ty,
-            pointer = Option[bool].some(value = false)
+            pointer = Option[bool].some(value = false),
         ))
         if params.len == 1:
             let p0 = unsafe: read(params.data + 0).ty
@@ -2530,7 +2530,7 @@ public function build_async_main_entrypoint(ctx: ref[lowering.LoweringContext], 
             let items_ref = lowering.alloc_expr(ir.Expr.expr_name(
                 name = "__mt_args_items",
                 ty = items_ty,
-                pointer = Option[bool].some(value = false)
+                pointer = Option[bool].some(value = false),
             ))
             setup.push(ir.Stmt.stmt_local(
                 name = "__mt_args_items",
@@ -2538,7 +2538,7 @@ public function build_async_main_entrypoint(ctx: ref[lowering.LoweringContext], 
                 ty = items_ty,
                 value = lowering.alloc_expr(ir.Expr.expr_null_literal(ty = items_ty)),
                 line = 0,
-                source_path = ""
+                source_path = "",
             ))
             var bridge_args = vec.Vec[ir.Expr].create()
             unsafe:
@@ -2546,13 +2546,13 @@ public function build_async_main_entrypoint(ctx: ref[lowering.LoweringContext], 
                 bridge_args.push(read(argv_expr))
                 bridge_args.push(read(lowering.alloc_expr(ir.Expr.expr_address_of(
                     expression = items_ref,
-                    ty = types.generic_type(name = "ptr", args = lowering.sp_type(items_ty))
+                    ty = types.generic_type(name = "ptr", args = lowering.sp_type(items_ty)),
                 ))))
             let args_ty = p0
             let args_ref = lowering.alloc_expr(ir.Expr.expr_name(
                 name = "__mt_args",
                 ty = args_ty,
-                pointer = Option[bool].some(value = false)
+                pointer = Option[bool].some(value = false),
             ))
             setup.push(ir.Stmt.stmt_local(
                 name = "__mt_args",
@@ -2561,20 +2561,20 @@ public function build_async_main_entrypoint(ctx: ref[lowering.LoweringContext], 
                 value = lowering.alloc_expr(ir.Expr.expr_call(
                     callee = "mt_entry_argv_to_span_str",
                     arguments = bridge_args.as_span(),
-                    ty = args_ty
+                    ty = args_ty,
                 )),
                 line = 0,
-                source_path = ""
+                source_path = "",
             ))
             call_args.push(args_ref)
             cleanup.push(ir.Stmt.stmt_expression(
                 expression = lowering.alloc_expr(ir.Expr.expr_call(
                     callee = "mt_free_entry_argv_strs",
                     arguments = lowering.single_expr_span(items_ref),
-                    ty = void_ty
+                    ty = void_ty,
                 )),
                 line = 0,
-                source_path = ""
+                source_path = "",
             ))
         else if params.len == 2:
             let p1 = unsafe: read(params.data + 1).ty
@@ -2584,7 +2584,7 @@ public function build_async_main_entrypoint(ctx: ref[lowering.LoweringContext], 
                 call_args.push(lowering.alloc_expr(ir.Expr.expr_cast(
                     target_type = cstr_ptr_ty,
                     expression = argv_expr,
-                    ty = cstr_ptr_ty
+                    ty = cstr_ptr_ty,
                 )))
             else if types.is_raw_pointer(p1) and types.type_equals(types.pointer_element(p1), ptr_char_ty):
                 call_args.push(argv_expr)
@@ -2613,13 +2613,13 @@ public function build_async_main_entrypoint(ctx: ref[lowering.LoweringContext], 
             ty = pty,
             value = unsafe: read(cval),
             line = 0,
-            source_path = ""
+            source_path = "",
         ))
         ctx.locals.push(lowering.LocalBinding(
             name = an,
             c_name = an,
             ty = pty,
-            pointer = Option[bool].some(value = false)
+            pointer = Option[bool].some(value = false),
         ))
         arg_names.push(an)
         ai += 1
@@ -2633,12 +2633,12 @@ public function build_async_main_entrypoint(ctx: ref[lowering.LoweringContext], 
             break
         ast_args.push(ast.Argument(
             arg_name = Option[str].none,
-            arg_value = alloc_ast_expr(ast.Expr.expr_identifier(name = unsafe: read(an_ptr), line = 0, column = 0))
+            arg_value = alloc_ast_expr(ast.Expr.expr_identifier(name = unsafe: read(an_ptr), line = 0, column = 0)),
         ))
         ai += 1
     let call_ast = alloc_ast_expr(ast.Expr.expr_call(
         callee = alloc_ast_expr(ast.Expr.expr_identifier(name = name, line = 0, column = 0)),
-        args = ast_args.as_span()
+        args = ast_args.as_span(),
     ))
     let ret_ast = alloc_ast_stmt(ast.Stmt.stmt_ret(value = call_ast, line = 0, column = 0, length = 0))
     let proc_fn_ty = types.function_type(
@@ -2647,7 +2647,7 @@ public function build_async_main_entrypoint(ctx: ref[lowering.LoweringContext], 
         return_type = types.alloc_type(task_ret),
         variadic = false,
         is_proc = true,
-        param_names = span[str]()
+        param_names = span[str](),
     )
     # The env setup is a prepared expression: hoist it into the C main body
     # (no `__proc_N__setup_env` fallback).
@@ -2663,7 +2663,7 @@ public function build_async_main_entrypoint(ctx: ref[lowering.LoweringContext], 
         task_ret,
         ret_ast,
         proc_fn_ty,
-        "__mt_async_main_root"
+        "__mt_async_main_root",
     )
     ctx.counters.temp = saved_proc_counter
     let proc_collected = lowering.collect_stmt_setup(ctx, proc_saved)
@@ -2677,12 +2677,12 @@ public function build_async_main_entrypoint(ctx: ref[lowering.LoweringContext], 
         ty = proc_named_ty,
         value = proc_expr,
         line = 0,
-        source_path = ""
+        source_path = "",
     ))
     let root_ref = lowering.alloc_expr(ir.Expr.expr_name(
         name = root_name,
         ty = proc_named_ty,
-        pointer = Option[bool].some(value = false)
+        pointer = Option[bool].some(value = false),
     ))
 
     let result_name = "__mt_result"
@@ -2692,7 +2692,7 @@ public function build_async_main_entrypoint(ctx: ref[lowering.LoweringContext], 
         let run_call = lowering.alloc_expr(ir.Expr.expr_call(
             callee = run_cname,
             arguments = lowering.single_expr_span(root_ref),
-            ty = void_ty
+            ty = void_ty,
         ))
         body.push(ir.Stmt.stmt_expression(expression = run_call, line = 0, source_path = ""))
     else:
@@ -2703,7 +2703,7 @@ public function build_async_main_entrypoint(ctx: ref[lowering.LoweringContext], 
         let wait_call = lowering.alloc_expr(ir.Expr.expr_call(
             callee = wait_cname,
             arguments = lowering.single_expr_span(root_ref),
-            ty = inner_ty
+            ty = inner_ty,
         ))
         body.push(ir.Stmt.stmt_local(
             name = result_name,
@@ -2711,7 +2711,7 @@ public function build_async_main_entrypoint(ctx: ref[lowering.LoweringContext], 
             ty = inner_ty,
             value = wait_call,
             line = 0,
-            source_path = ""
+            source_path = "",
         ))
 
     # Release the root proc: `root.release(root.env)`.
@@ -2719,17 +2719,17 @@ public function build_async_main_entrypoint(ctx: ref[lowering.LoweringContext], 
     let release_member = lowering.alloc_expr(ir.Expr.expr_member(
         receiver = root_ref,
         member = "release",
-        ty = lifecycle_ty
+        ty = lifecycle_ty,
     ))
     let env_member = lowering.alloc_expr(ir.Expr.expr_member(receiver = root_ref, member = "env", ty = void_ptr))
     body.push(ir.Stmt.stmt_expression(
         expression = lowering.alloc_expr(ir.Expr.expr_call_indirect(
             callee = release_member,
             arguments = lowering.single_expr_span(env_member),
-            ty = void_ty
+            ty = void_ty,
         )),
         line = 0,
-        source_path = ""
+        source_path = "",
     ))
     var ci: ptr_uint = 0
     while ci < cleanup.len():
@@ -2742,17 +2742,17 @@ public function build_async_main_entrypoint(ctx: ref[lowering.LoweringContext], 
         body.push(ir.Stmt.stmt_return(
             value = lowering.alloc_expr(ir.Expr.expr_integer_literal(value = 0, ty = int_ty)),
             line = 0,
-            source_path = ""
+            source_path = "",
         ))
     else:
         body.push(ir.Stmt.stmt_return(
             value = lowering.alloc_expr(ir.Expr.expr_name(
                 name = result_name,
                 ty = int_ty,
-                pointer = Option[bool].some(value = false)
+                pointer = Option[bool].some(value = false),
             )),
             line = 0,
-            source_path = ""
+            source_path = "",
         ))
 
     return Option[ir.Function].some(value = ir.Function(
@@ -2811,7 +2811,7 @@ function int_to_str(v: int) -> str:
         n = 0 - n
         is_neg = true
     if n == 0:
-        buf.push_byte(48) # '0'
+        buf.push_byte(48)  # '0'
     while n > 0:
         let digit_int = n % 10
         buf.push_byte(ubyte<-(48 + digit_int))
@@ -2820,7 +2820,7 @@ function int_to_str(v: int) -> str:
     # first so multi-digit values are not reversed.
     var rendered = string.String.with_capacity(buf.len() + 1)
     if is_neg:
-        rendered.push_byte(45) # '-'
+        rendered.push_byte(45)  # '-'
     let digits = buf.as_str()
     var i = digits.len
     while i > 0:

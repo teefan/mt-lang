@@ -4,11 +4,13 @@ external
 link "flecs"
 include "flecs.h"
 
+
 union ecs_iter_private_t_iter:
     query: ecs_query_iter_t
     page: ecs_page_iter_t
     worker: ecs_worker_iter_t
     each: ecs_each_iter_t
+
 
 struct ecs_world_info_t_cmd:
     add_count: ptr_int
@@ -24,9 +26,11 @@ struct ecs_world_info_t_cmd:
     batched_entity_count: ptr_int
     batched_command_count: ptr_int
 
+
 struct ecs_world_stats_t_entities:
     count: ecs_metric_t
     not_alive_count: ecs_metric_t
+
 
 struct ecs_world_stats_t_components:
     tag_count: ecs_metric_t
@@ -36,16 +40,19 @@ struct ecs_world_stats_t_components:
     create_count: ecs_metric_t
     delete_count: ecs_metric_t
 
+
 struct ecs_world_stats_t_tables:
     count: ecs_metric_t
     empty_count: ecs_metric_t
     create_count: ecs_metric_t
     delete_count: ecs_metric_t
 
+
 struct ecs_world_stats_t_queries:
     query_count: ecs_metric_t
     observer_count: ecs_metric_t
     system_count: ecs_metric_t
+
 
 struct ecs_world_stats_t_commands:
     add_count: ecs_metric_t
@@ -60,6 +67,7 @@ struct ecs_world_stats_t_commands:
     batched_entity_count: ecs_metric_t
     batched_count: ecs_metric_t
 
+
 struct ecs_world_stats_t_frame:
     frame_count: ecs_metric_t
     merge_count: ecs_metric_t
@@ -68,6 +76,7 @@ struct ecs_world_stats_t_frame:
     systems_ran: ecs_metric_t
     observers_ran: ecs_metric_t
     event_emit_count: ecs_metric_t
+
 
 struct ecs_world_stats_t_performance:
     world_time_raw: ecs_metric_t
@@ -79,6 +88,7 @@ struct ecs_world_stats_t_performance:
     rematch_time: ecs_metric_t
     fps: ecs_metric_t
     delta_time: ecs_metric_t
+
 
 struct ecs_world_stats_t_memory:
     alloc_count: ecs_metric_t
@@ -92,6 +102,7 @@ struct ecs_world_stats_t_memory:
     stack_free_count: ecs_metric_t
     stack_outstanding_alloc_count: ecs_metric_t
 
+
 struct ecs_world_stats_t_http:
     request_received_count: ecs_metric_t
     request_invalid_count: ecs_metric_t
@@ -103,47 +114,83 @@ struct ecs_world_stats_t_http:
     send_error_count: ecs_metric_t
     busy_count: ecs_metric_t
 
+
 union ecs_meta_op_t_is:
     members: ptr[ecs_hashmap_t]
     constants: ptr[ecs_map_t]
     opaque: fn(arg0: const_ptr[ecs_serializer_t], arg1: const_ptr[void]) -> int
 
+
 opaque ecs_event_id_record_t = c"struct ecs_event_id_record_t"
+
+
 opaque ecs_query_var_t = c"struct ecs_query_var_t"
+
+
 opaque ecs_query_op_t = c"struct ecs_query_op_t"
+
+
 opaque ecs_query_op_ctx_t = c"struct ecs_query_op_ctx_t"
+
+
 opaque va_list = c"va_list"
 
+
 type ecs_flags8_t = ubyte
+
+
 type ecs_flags16_t = ushort
+
+
 type ecs_flags32_t = uint
+
+
 type ecs_flags64_t = ptr_uint
+
+
 type ecs_size_t = int
+
+
 type ecs_id_t = ptr_uint
+
+
 type ecs_entity_t = ptr_uint
+
 
 struct ecs_type_t:
     array: ptr[ecs_id_t]
     count: int
 
+
 opaque ecs_world_t = c"ecs_world_t"
+
+
 opaque ecs_stage_t = c"ecs_stage_t"
+
+
 opaque ecs_table_t = c"ecs_table_t"
+
+
 opaque ecs_component_record_t = c"ecs_component_record_t"
+
 
 type ecs_poly_t = void
 
+
 opaque ecs_mixins_t = c"ecs_mixins_t"
+
 
 struct ecs_header_t:
     type: int
     refcount: int
     mixins: ptr[ecs_mixins_t]
 
+
 struct ecs_vec_t:
     array: ptr[void]
     count: int
     size: int
+
 
 external function ecs_vec_init(allocator: ptr[ecs_allocator_t], vec: ptr[ecs_vec_t], size: int, elem_count: int) -> void
 external function ecs_vec_init_w_dbg_info(allocator: ptr[ecs_allocator_t], vec: ptr[ecs_vec_t], size: int, elem_count: int, type_name: cstr) -> void
@@ -171,9 +218,11 @@ external function ecs_vec_get(vec: const_ptr[ecs_vec_t], size: int, index: int) 
 external function ecs_vec_first(vec: const_ptr[ecs_vec_t]) -> ptr[void]
 external function ecs_vec_last(vec: const_ptr[ecs_vec_t], size: int) -> ptr[void]
 
+
 struct ecs_sparse_page_t:
     sparse: ptr[int]
     data: ptr[void]
+
 
 struct ecs_sparse_t:
     dense: ecs_vec_t
@@ -184,12 +233,15 @@ struct ecs_sparse_t:
     allocator: ptr[ecs_allocator_t]
     page_allocator: ptr[ecs_block_allocator_t]
 
+
 struct ecs_block_allocator_block_t:
     memory: ptr[void]
     next: ptr[ecs_block_allocator_block_t]
 
+
 struct ecs_block_allocator_chunk_header_t:
     next: ptr[ecs_block_allocator_chunk_header_t]
+
 
 struct ecs_block_allocator_t:
     data_size: int
@@ -199,11 +251,13 @@ struct ecs_block_allocator_t:
     head: ptr[ecs_block_allocator_chunk_header_t]
     block_head: ptr[ecs_block_allocator_block_t]
 
+
 struct ecs_stack_page_t:
     data: ptr[void]
     next: ptr[ecs_stack_page_t]
     sp: short
     id: uint
+
 
 struct ecs_stack_cursor_t:
     prev: ptr[ecs_stack_cursor_t]
@@ -212,6 +266,7 @@ struct ecs_stack_cursor_t:
     is_free: bool
     owner: ptr[ecs_stack_t]
 
+
 struct ecs_stack_t:
     first: ptr[ecs_stack_page_t]
     tail_page: ptr[ecs_stack_page_t]
@@ -219,17 +274,25 @@ struct ecs_stack_t:
     cursor_count: int
     oversized_count: int
 
+
 type ecs_map_data_t = ptr_uint
+
+
 type ecs_map_key_t = ptr_uint
+
+
 type ecs_map_val_t = ptr_uint
+
 
 struct ecs_bucket_entry_t:
     key: ptr_uint
     value: ptr_uint
     next: ptr[ecs_bucket_entry_t]
 
+
 struct ecs_bucket_t:
     first: ptr[ecs_bucket_entry_t]
+
 
 struct ecs_map_t:
     buckets: ptr[ecs_bucket_t]
@@ -240,12 +303,14 @@ struct ecs_map_t:
     change_count: int
     last_iterated: ptr_uint
 
+
 struct ecs_map_iter_t:
     map: const_ptr[ecs_map_t]
     bucket: ptr[ecs_bucket_t]
     entry: ptr[ecs_bucket_entry_t]
     res: ptr[ecs_map_data_t]
     change_count: int
+
 
 external function ecs_map_init(map: ptr[ecs_map_t], allocator: ptr[ecs_allocator_t]) -> void
 external function ecs_map_init_if(map: ptr[ecs_map_t], allocator: ptr[ecs_allocator_t]) -> void
@@ -265,13 +330,16 @@ external function ecs_map_iter_valid(iter: ptr[ecs_map_iter_t]) -> bool
 external function ecs_map_next(iter: ptr[ecs_map_iter_t]) -> bool
 external function ecs_map_copy(dst: ptr[ecs_map_t], src: const_ptr[ecs_map_t]) -> void
 
+
 struct ecs_allocator_t:
     chunks: ecs_block_allocator_t
     sizes: ecs_sparse_t
 
+
 struct ecs_strbuf_list_elem:
     count: int
     separator: cstr
+
 
 struct ecs_strbuf_t:
     content: ptr[char]
@@ -280,6 +348,7 @@ struct ecs_strbuf_t:
     list_stack: array[ecs_strbuf_list_elem, 32]
     list_sp: int
     small_string: array[char, 512]
+
 
 external function ecs_strbuf_append(buffer: ptr[ecs_strbuf_t], fmt: cstr, ...) -> void
 external function ecs_strbuf_vappend(buffer: ptr[ecs_strbuf_t], fmt: cstr, args: va_list) -> void
@@ -302,58 +371,155 @@ external function ecs_strbuf_list_appendstr(buffer: ptr[ecs_strbuf_t], str_: cst
 external function ecs_strbuf_list_appendstrn(buffer: ptr[ecs_strbuf_t], str_: cstr, n: int) -> void
 external function ecs_strbuf_written(buffer: const_ptr[ecs_strbuf_t]) -> int
 
+
 struct ecs_time_t:
     sec: uint
     nanosec: uint
 
+
 type ecs_os_thread_t = ptr_uint
+
+
 type ecs_os_cond_t = ptr_uint
+
+
 type ecs_os_mutex_t = ptr_uint
+
+
 type ecs_os_dl_t = ptr_uint
+
+
 type ecs_os_sock_t = ptr_uint
+
+
 type ecs_os_thread_id_t = ptr_uint
+
+
 type ecs_os_proc_t = fn() -> void
+
+
 type ecs_os_api_init_t = fn() -> void
+
+
 type ecs_os_api_fini_t = fn() -> void
+
+
 type ecs_os_api_malloc_t = fn(arg0: ecs_size_t) -> ptr[void]
+
+
 type ecs_os_api_free_t = fn(arg0: ptr[void]) -> void
+
+
 type ecs_os_api_realloc_t = fn(arg0: ptr[void], arg1: ecs_size_t) -> ptr[void]
+
+
 type ecs_os_api_calloc_t = fn(arg0: ecs_size_t) -> ptr[void]
+
+
 type ecs_os_api_strdup_t = fn(arg0: cstr) -> ptr[char]
+
+
 type ecs_os_thread_callback_t = fn(arg0: ptr[void]) -> ptr[void]
+
+
 type ecs_os_api_thread_new_t = fn(arg0: ecs_os_thread_callback_t, arg1: ptr[void]) -> ecs_os_thread_t
+
+
 type ecs_os_api_thread_join_t = fn(arg0: ecs_os_thread_t) -> ptr[void]
+
+
 type ecs_os_api_thread_self_t = fn() -> ecs_os_thread_id_t
+
+
 type ecs_os_api_task_new_t = fn(arg0: ecs_os_thread_callback_t, arg1: ptr[void]) -> ecs_os_thread_t
+
+
 type ecs_os_api_task_join_t = fn(arg0: ecs_os_thread_t) -> ptr[void]
+
+
 type ecs_os_api_ainc_t = fn(arg0: ptr[int]) -> int
+
+
 type ecs_os_api_lainc_t = fn(arg0: ptr[long]) -> long
+
+
 type ecs_os_api_mutex_new_t = fn() -> ecs_os_mutex_t
+
+
 type ecs_os_api_mutex_lock_t = fn(arg0: ecs_os_mutex_t) -> void
+
+
 type ecs_os_api_mutex_unlock_t = fn(arg0: ecs_os_mutex_t) -> void
+
+
 type ecs_os_api_mutex_free_t = fn(arg0: ecs_os_mutex_t) -> void
+
+
 type ecs_os_api_cond_new_t = fn() -> ecs_os_cond_t
+
+
 type ecs_os_api_cond_free_t = fn(arg0: ecs_os_cond_t) -> void
+
+
 type ecs_os_api_cond_signal_t = fn(arg0: ecs_os_cond_t) -> void
+
+
 type ecs_os_api_cond_broadcast_t = fn(arg0: ecs_os_cond_t) -> void
+
+
 type ecs_os_api_cond_wait_t = fn(arg0: ecs_os_cond_t, arg1: ecs_os_mutex_t) -> void
+
+
 type ecs_os_api_sleep_t = fn(arg0: int, arg1: int) -> void
+
+
 type ecs_os_api_enable_high_timer_resolution_t = fn(arg0: bool) -> void
+
+
 type ecs_os_api_get_time_t = fn(arg0: ptr[ecs_time_t]) -> void
+
+
 type ecs_os_api_now_t = fn() -> ulong
+
+
 type ecs_os_api_log_t = fn(arg0: int, arg1: cstr, arg2: int, arg3: cstr) -> void
+
+
 type ecs_os_api_abort_t = fn() -> void
+
+
 type ecs_os_api_dlopen_t = fn(arg0: cstr) -> ecs_os_dl_t
+
+
 type ecs_os_api_dlproc_t = fn(arg0: ecs_os_dl_t, arg1: cstr) -> ecs_os_proc_t
+
+
 type ecs_os_api_dlclose_t = fn(arg0: ecs_os_dl_t) -> void
+
+
 type ecs_os_api_module_to_path_t = fn(arg0: cstr) -> ptr[char]
+
+
 type ecs_os_api_fopen_t = fn(arg0: cstr, arg1: cstr) -> ptr[void]
+
+
 type ecs_os_api_fclose_t = fn(arg0: ptr[void]) -> void
+
+
 type ecs_os_api_fread_t = fn(arg0: ptr[void], arg1: ptr_uint, arg2: ptr_uint, arg3: ptr[void]) -> ptr_uint
+
+
 type ecs_os_api_fwrite_t = fn(arg0: const_ptr[void], arg1: ptr_uint, arg2: ptr_uint, arg3: ptr[void]) -> ptr_uint
+
+
 type ecs_os_api_mkdir_t = fn(arg0: cstr) -> int
+
+
 type ecs_os_api_remove_t = fn(arg0: cstr) -> int
+
+
 type ecs_os_api_perf_trace_t = fn(arg0: cstr, arg1: ptr_uint, arg2: cstr) -> void
+
 
 struct ecs_os_api_t:
     init_: fn() -> void
@@ -407,6 +573,7 @@ struct ecs_os_api_t:
     flags_: uint
     log_out_: ptr[void]
 
+
 external function ecs_os_init() -> void
 external function ecs_os_fini() -> void
 external function ecs_os_set_api(os_api: ptr[ecs_os_api_t]) -> void
@@ -436,26 +603,66 @@ external function ecs_os_has_dl() -> bool
 external function ecs_os_has_modules() -> bool
 external function ecs_os_has_dirs() -> bool
 
+
 type ecs_run_action_t = fn(arg0: ptr[ecs_iter_t]) -> void
+
+
 type ecs_iter_action_t = fn(arg0: ptr[ecs_iter_t]) -> void
+
+
 type ecs_iter_next_action_t = fn(arg0: ptr[ecs_iter_t]) -> bool
+
+
 type ecs_iter_fini_action_t = fn(arg0: ptr[ecs_iter_t]) -> void
+
+
 type ecs_order_by_action_t = fn(arg0: ecs_entity_t, arg1: const_ptr[void], arg2: ecs_entity_t, arg3: const_ptr[void]) -> int
+
+
 type ecs_sort_table_action_t = fn(arg0: ptr[ecs_world_t], arg1: ptr[ecs_table_t], arg2: ptr[ecs_entity_t], arg3: ptr[void], arg4: int, arg5: int, arg6: int, arg7: ecs_order_by_action_t) -> void
+
+
 type ecs_group_by_action_t = fn(arg0: ptr[ecs_world_t], arg1: ptr[ecs_table_t], arg2: ecs_id_t, arg3: ptr[void]) -> ulong
+
+
 type ecs_group_create_action_t = fn(arg0: ptr[ecs_world_t], arg1: ulong, arg2: ptr[void]) -> ptr[void]
+
+
 type ecs_group_delete_action_t = fn(arg0: ptr[ecs_world_t], arg1: ulong, arg2: ptr[void], arg3: ptr[void]) -> void
+
+
 type ecs_module_action_t = fn(arg0: ptr[ecs_world_t]) -> void
+
+
 type ecs_fini_action_t = fn(arg0: ptr[ecs_world_t], arg1: ptr[void]) -> void
+
+
 type ecs_ctx_free_t = fn(arg0: ptr[void]) -> void
+
+
 type ecs_compare_action_t = fn(arg0: const_ptr[void], arg1: const_ptr[void]) -> int
+
+
 type ecs_hash_value_action_t = fn(arg0: const_ptr[void]) -> ulong
+
+
 type ecs_xtor_t = fn(arg0: ptr[void], arg1: int, arg2: const_ptr[ecs_type_info_t]) -> void
+
+
 type ecs_copy_t = fn(arg0: ptr[void], arg1: const_ptr[void], arg2: int, arg3: const_ptr[ecs_type_info_t]) -> void
+
+
 type ecs_move_t = fn(arg0: ptr[void], arg1: ptr[void], arg2: int, arg3: const_ptr[ecs_type_info_t]) -> void
+
+
 type ecs_cmp_t = fn(arg0: const_ptr[void], arg1: const_ptr[void], arg2: const_ptr[ecs_type_info_t]) -> int
+
+
 type ecs_equals_t = fn(arg0: const_ptr[void], arg1: const_ptr[void], arg2: const_ptr[ecs_type_info_t]) -> bool
+
+
 type ecs_on_validate_t = fn(arg0: ptr[ecs_world_t], arg1: ecs_entity_t, arg2: ptr[void]) -> bool
+
 
 enum ecs_inout_kind_t: int
     EcsInOutDefault = 0
@@ -464,6 +671,7 @@ enum ecs_inout_kind_t: int
     EcsInOut = 3
     EcsIn = 4
     EcsOut = 5
+
 
 enum ecs_oper_kind_t: int
     EcsAnd = 0
@@ -474,15 +682,18 @@ enum ecs_oper_kind_t: int
     EcsOrFrom = 5
     EcsNotFrom = 6
 
+
 enum ecs_query_cache_kind_t: int
     EcsQueryCacheDefault = 0
     EcsQueryCacheAuto = 1
     EcsQueryCacheAll = 2
     EcsQueryCacheNone = 3
 
+
 struct ecs_term_ref_t:
     id: ptr_uint
     name: cstr
+
 
 struct ecs_term_t:
     id: ptr_uint
@@ -494,6 +705,7 @@ struct ecs_term_t:
     oper: short
     field_index: byte
     flags_: ushort
+
 
 struct ecs_query_t:
     hdr: ecs_header_t
@@ -523,6 +735,7 @@ struct ecs_query_t:
     world: ptr[ecs_world_t]
     eval_count: int
 
+
 struct ecs_observer_t:
     hdr: ecs_header_t
     query: ptr[ecs_query_t]
@@ -539,6 +752,7 @@ struct ecs_observer_t:
     observable: ptr[ecs_observable_t]
     world: ptr[ecs_world_t]
     entity: ptr_uint
+
 
 struct ecs_type_hooks_t:
     ctor: fn(arg0: ptr[void], arg1: int, arg2: const_ptr[ecs_type_info_t]) -> void
@@ -564,6 +778,7 @@ struct ecs_type_hooks_t:
     binding_ctx_free: fn(arg0: ptr[void]) -> void
     lifecycle_ctx_free: fn(arg0: ptr[void]) -> void
 
+
 struct ecs_type_info_t:
     size: int
     alignment: int
@@ -572,9 +787,15 @@ struct ecs_type_info_t:
     name: cstr
     refcount: int
 
+
 opaque ecs_data_t = c"ecs_data_t"
+
+
 opaque ecs_query_cache_match_t = c"ecs_query_cache_match_t"
+
+
 opaque ecs_query_cache_group_t = c"ecs_query_cache_group_t"
+
 
 struct ecs_event_record_t:
     any: ptr[ecs_event_id_record_t]
@@ -583,6 +804,7 @@ struct ecs_event_record_t:
     event_ids: ecs_map_t
     event_ids_filter: ptr_uint
     event: ptr_uint
+
 
 struct ecs_observable_t:
     on_add: ecs_event_record_t
@@ -595,14 +817,17 @@ struct ecs_observable_t:
     global_observers: ecs_vec_t
     last_observer_id: ptr_uint
 
+
 struct ecs_table_range_t:
     table: ptr[ecs_table_t]
     offset: int
     count: int
 
+
 struct ecs_var_t:
     range: ecs_table_range_t
     entity: ptr_uint
+
 
 struct ecs_ref_t:
     entity: ptr_uint
@@ -612,14 +837,17 @@ struct ecs_ref_t:
     ptr: ptr[void]
     id: ptr_uint
 
+
 struct ecs_page_iter_t:
     offset: int
     limit: int
     remaining: int
 
+
 struct ecs_worker_iter_t:
     index: int
     count: int
+
 
 struct ecs_table_cache_elem_t:
     table: ptr[ecs_table_t]
@@ -628,11 +856,13 @@ struct ecs_table_cache_elem_t:
     index: short
     count: short
 
+
 struct ecs_table_cache_iter_t:
     elems: const_ptr[ecs_table_cache_elem_t]
     remaining: int
     cur: const_ptr[ecs_table_cache_elem_t]
     flags: uint
+
 
 struct ecs_each_iter_t:
     it: ecs_table_cache_iter_t
@@ -643,14 +873,17 @@ struct ecs_each_iter_t:
     trs: const_ptr[ecs_table_record_t]
     cr: ptr[ecs_component_record_t]
 
+
 struct ecs_query_op_profile_t:
     count: array[int, 2]
+
 
 struct ecs_query_trivial_ctx_t:
     it: ecs_table_cache_iter_t
     tr: const_ptr[ecs_table_record_t]
     start_from: int
     first_to_eval: int
+
 
 struct ecs_query_iter_t:
     vars: ptr[ecs_var_t]
@@ -669,15 +902,18 @@ struct ecs_query_iter_t:
     iter_single_group: bool
     trivial: ecs_query_trivial_ctx_t
 
+
 struct ecs_iter_private_t:
     iter: ecs_iter_private_t_iter
     entity_iter: ptr[void]
     stack_cursor: ptr[ecs_stack_cursor_t]
 
+
 struct ecs_cmd_entry_t:
     first: int
     last: int
     removed: ptr_uint
+
 
 struct ecs_commands_t:
     prev: ptr[ecs_commands_t]
@@ -694,12 +930,15 @@ struct ecs_commands_t:
     last_entity: ptr_uint
     last_entry: ptr[ecs_cmd_entry_t]
 
+
 struct ecs_suspend_readonly_state_t:
     is_readonly: bool
     scope: ptr_uint
 
+
 struct ecs_hm_bucket_t:
     next: ptr[ecs_hm_bucket_t]
+
 
 struct ecs_hashmap_t:
     hash: fn(arg0: const_ptr[void]) -> ulong
@@ -710,14 +949,17 @@ struct ecs_hashmap_t:
     bucket_size: int
     impl: ecs_map_t
 
+
 struct ecs_record_t:
     table: ptr[ecs_table_t]
     row: uint
     dense: int
 
+
 struct ecs_table_cache_hdr_t:
     cr: ptr[ecs_component_record_t]
     table: ptr[ecs_table_t]
+
 
 struct ecs_table_record_t:
     hdr: ecs_table_cache_hdr_t
@@ -725,19 +967,23 @@ struct ecs_table_record_t:
     count: short
     column: short
 
+
 struct ecs_table_diff_t:
     added: ecs_type_t
     removed: ecs_type_t
     added_flags: uint
     removed_flags: uint
 
+
 struct ecs_table_records_t:
     array: const_ptr[ecs_table_record_t]
     count: int
 
+
 struct ecs_value_t:
     type: ptr_uint
     ptr: ptr[void]
+
 
 struct ecs_entity_desc_t:
     _canary: int
@@ -749,6 +995,7 @@ struct ecs_entity_desc_t:
     symbol: cstr
     use_low_id: bool
 
+
 struct ecs_bulk_desc_t:
     _canary: int
     entities: ptr[ecs_entity_t]
@@ -757,10 +1004,12 @@ struct ecs_bulk_desc_t:
     data: ptr[ptr[void]]
     table: ptr[ecs_table_t]
 
+
 struct ecs_component_desc_t:
     _canary: int
     entity: ptr_uint
     type: ecs_type_info_t
+
 
 struct ecs_iter_t:
     stage: ptr[ecs_world_t]
@@ -804,6 +1053,7 @@ struct ecs_iter_t:
     fini: fn(arg0: ptr[ecs_iter_t]) -> void
     chain_it: ptr[ecs_iter_t]
 
+
 struct ecs_query_desc_t:
     _canary: int
     terms: array[ecs_term_t, 32]
@@ -825,6 +1075,7 @@ struct ecs_query_desc_t:
     binding_ctx_free: fn(arg0: ptr[void]) -> void
     entity: ptr_uint
 
+
 struct ecs_observer_desc_t:
     _canary: int
     entity: ptr_uint
@@ -844,6 +1095,7 @@ struct ecs_observer_desc_t:
     term_index_: byte
     flags_: uint
 
+
 struct ecs_event_desc_t:
     event: ptr_uint
     ids: const_ptr[ecs_type_t]
@@ -858,6 +1110,7 @@ struct ecs_event_desc_t:
     observable: ptr[ecs_poly_t]
     flags: uint
 
+
 struct ecs_build_info_t:
     compiler: cstr
     addons: ptr[cstr]
@@ -869,6 +1122,7 @@ struct ecs_build_info_t:
     debug: bool
     sanitize: bool
     perf_trace: bool
+
 
 struct ecs_world_info_t:
     last_component_id: ptr_uint
@@ -903,11 +1157,13 @@ struct ecs_world_info_t:
     cmd: ecs_world_info_t_cmd
     name_prefix: cstr
 
+
 struct ecs_query_group_info_t:
     id: ptr_uint
     match_count: int
     table_count: int
     ctx: ptr[void]
+
 
 struct EcsIdentifier:
     value: ptr[char]
@@ -916,15 +1172,19 @@ struct EcsIdentifier:
     index_hash: ptr_uint
     index: ptr[ecs_hashmap_t]
 
+
 struct EcsComponent:
     size: int
     alignment: int
 
+
 struct EcsPoly:
     poly: ptr[ecs_poly_t]
 
+
 struct EcsParent:
     value: ptr_uint
+
 
 struct ecs_tree_spawner_child_t:
     child_name: cstr
@@ -932,11 +1192,14 @@ struct ecs_tree_spawner_child_t:
     child: uint
     parent_index: int
 
+
 struct ecs_tree_spawner_t:
     children: ecs_vec_t
 
+
 struct EcsTreeSpawner:
     data: array[ecs_tree_spawner_t, 6]
+
 
 external function ecs_init() -> ptr[ecs_world_t]
 external function ecs_mini() -> ptr[ecs_world_t]
@@ -945,10 +1208,12 @@ external function ecs_fini(world: ptr[ecs_world_t]) -> int
 external function ecs_is_fini(world: const_ptr[ecs_world_t]) -> bool
 external function ecs_atfini(world: ptr[ecs_world_t], action: fn(arg0: ptr[ecs_world_t], arg1: ptr[void]) -> void, ctx: ptr[void]) -> void
 
+
 struct ecs_entities_t:
     ids: const_ptr[ecs_entity_t]
     count: int
     alive_count: int
+
 
 external function ecs_get_entities(world: const_ptr[ecs_world_t]) -> ecs_entities_t
 external function ecs_world_get_flags(world: const_ptr[ecs_world_t]) -> ecs_flags32_t
@@ -974,11 +1239,13 @@ external function ecs_shrink(world: ptr[ecs_world_t]) -> void
 external function ecs_get_max_id(world: const_ptr[ecs_world_t]) -> ecs_entity_t
 external function ecs_run_aperiodic(world: ptr[ecs_world_t], flags_: uint) -> void
 
+
 struct ecs_delete_empty_tables_desc_t:
     clear_generation: ushort
     delete_generation: ushort
     time_budget_seconds: double
     offset: int
+
 
 external function ecs_delete_empty_tables(world: ptr[ecs_world_t], desc: const_ptr[ecs_delete_empty_tables_desc_t]) -> int
 external function ecs_get_world(poly: const_ptr[ecs_poly_t]) -> const_ptr[ecs_world_t]
@@ -1099,9 +1366,11 @@ external function ecs_query_has_table(query: const_ptr[ecs_query_t], table: ptr[
 external function ecs_query_has_range(query: const_ptr[ecs_query_t], range: ptr[ecs_table_range_t], it: ptr[ecs_iter_t]) -> bool
 external function ecs_query_match_count(query: const_ptr[ecs_query_t]) -> int
 
+
 struct ecs_query_cache_revalidate_t:
     query: ptr_uint
     table_id: ptr_uint
+
 
 external function ecs_query_plan(query: const_ptr[ecs_query_t]) -> ptr[char]
 external function ecs_query_plan_w_profile(query: const_ptr[ecs_query_t], it: const_ptr[ecs_iter_t]) -> ptr[char]
@@ -1115,10 +1384,12 @@ external function ecs_query_get_groups(query: const_ptr[ecs_query_t]) -> const_p
 external function ecs_query_get_group_ctx(query: const_ptr[ecs_query_t], group_id: ptr_uint) -> ptr[void]
 external function ecs_query_get_group_info(query: const_ptr[ecs_query_t], group_id: ptr_uint) -> const_ptr[ecs_query_group_info_t]
 
+
 struct ecs_query_count_t:
     results: int
     entities: int
     tables: int
+
 
 external function ecs_query_count(query: const_ptr[ecs_query_t]) -> ecs_query_count_t
 external function ecs_query_is_true(query: const_ptr[ecs_query_t]) -> bool
@@ -1215,11 +1486,13 @@ external function ecs_log_stop_capture() -> ptr[char]
 external function ecs_log_start_collect_errors(errors: ptr[ecs_vec_t]) -> void
 external function ecs_log_stop_collect_errors() -> void
 
+
 struct ecs_entity_range_t:
     min: uint
     max: uint
     cur: uint
     recycled: ecs_vec_t
+
 
 external function ecs_entity_range_new(world: ptr[ecs_world_t], min: uint, max: uint) -> const_ptr[ecs_entity_range_t]
 external function ecs_entity_range_set(world: ptr[ecs_world_t], range: const_ptr[ecs_entity_range_t]) -> void
@@ -1236,7 +1509,9 @@ external function ecs_set_target_fps(world: ptr[ecs_world_t], fps: float) -> voi
 external function ecs_set_time_scale(world: ptr[ecs_world_t], scale: float) -> void
 external function ecs_reset_clock(world: ptr[ecs_world_t]) -> void
 
+
 type ecs_app_init_action_t = fn(arg0: ptr[ecs_world_t]) -> int
+
 
 struct ecs_app_desc_t:
     target_fps: float
@@ -1249,15 +1524,21 @@ struct ecs_app_desc_t:
     init: fn(arg0: ptr[ecs_world_t]) -> int
     ctx: ptr[void]
 
+
 type ecs_app_run_action_t = fn(arg0: ptr[ecs_world_t], arg1: ptr[ecs_app_desc_t]) -> int
+
+
 type ecs_app_frame_action_t = fn(arg0: ptr[ecs_world_t], arg1: const_ptr[ecs_app_desc_t]) -> int
+
 
 external function ecs_app_run(world: ptr[ecs_world_t], desc: ptr[ecs_app_desc_t]) -> int
 external function ecs_app_run_frame(world: ptr[ecs_world_t], desc: const_ptr[ecs_app_desc_t]) -> int
 external function ecs_app_set_run_action(callback: fn(arg0: ptr[ecs_world_t], arg1: ptr[ecs_app_desc_t]) -> int) -> int
 external function ecs_app_set_frame_action(callback: fn(arg0: ptr[ecs_world_t], arg1: const_ptr[ecs_app_desc_t]) -> int) -> int
 
+
 opaque ecs_http_server_t = c"ecs_http_server_t"
+
 
 struct ecs_http_connection_t:
     id: ptr_uint
@@ -1265,9 +1546,11 @@ struct ecs_http_connection_t:
     host: array[char, 128]
     port: array[char, 16]
 
+
 struct ecs_http_key_value_t:
     key: cstr
     value: cstr
+
 
 enum ecs_http_method_t: int
     EcsHttpGet = 0
@@ -1276,6 +1559,7 @@ enum ecs_http_method_t: int
     EcsHttpDelete = 3
     EcsHttpOptions = 4
     EcsHttpMethodUnsupported = 5
+
 
 struct ecs_http_request_t:
     id: ptr_uint
@@ -1288,6 +1572,7 @@ struct ecs_http_request_t:
     param_count: int
     conn: ptr[ecs_http_connection_t]
 
+
 struct ecs_http_reply_t:
     code: int
     body: ecs_strbuf_t
@@ -1295,7 +1580,9 @@ struct ecs_http_reply_t:
     content_type: cstr
     headers: ecs_strbuf_t
 
+
 type ecs_http_reply_action_t = fn(arg0: const_ptr[ecs_http_request_t], arg1: ptr[ecs_http_reply_t], arg2: ptr[void]) -> bool
+
 
 struct ecs_http_server_desc_t:
     callback: fn(arg0: const_ptr[ecs_http_request_t], arg1: ptr[ecs_http_reply_t], arg2: ptr[void]) -> bool
@@ -1305,6 +1592,7 @@ struct ecs_http_server_desc_t:
     send_queue_wait_ms: int
     cache_timeout: double
     cache_purge_timeout: double
+
 
 external function ecs_http_server_init(desc: const_ptr[ecs_http_server_desc_t]) -> ptr[ecs_http_server_t]
 external function ecs_http_server_fini(server: ptr[ecs_http_server_t]) -> void
@@ -1317,6 +1605,7 @@ external function ecs_http_server_ctx(srv: ptr[ecs_http_server_t]) -> ptr[void]
 external function ecs_http_get_header(req: const_ptr[ecs_http_request_t], name: cstr) -> cstr
 external function ecs_http_get_param(req: const_ptr[ecs_http_request_t], name: cstr) -> cstr
 
+
 struct ecs_rest_ctx_t:
     world: ptr[ecs_world_t]
     srv: ptr[ecs_http_server_t]
@@ -1325,14 +1614,17 @@ struct ecs_rest_ctx_t:
     last_time: double
     readonly: bool
 
+
 struct EcsRest:
     port: ushort
     ipaddr: ptr[char]
     impl: ptr[ecs_rest_ctx_t]
     readonly: bool
 
+
 external function ecs_rest_server_init(world: ptr[ecs_world_t], desc: const_ptr[ecs_http_server_desc_t]) -> ptr[ecs_http_server_t]
 external function ecs_rest_server_fini(srv: ptr[ecs_http_server_t]) -> void
+
 
 struct EcsTimer:
     timeout: float
@@ -1342,11 +1634,13 @@ struct EcsTimer:
     active: bool
     single_shot: bool
 
+
 struct EcsRateFilter:
     src: ptr_uint
     rate: int
     tick_count: int
     time_elapsed: float
+
 
 external function ecs_set_timeout(world: ptr[ecs_world_t], tick_source: ptr_uint, timeout: float) -> ecs_entity_t
 external function ecs_get_timeout(world: const_ptr[ecs_world_t], tick_source: ptr_uint) -> float
@@ -1359,9 +1653,11 @@ external function ecs_randomize_timers(world: ptr[ecs_world_t]) -> void
 external function ecs_set_rate(world: ptr[ecs_world_t], tick_source: ptr_uint, rate: int, source: ptr_uint) -> ecs_entity_t
 external function ecs_set_tick_source(world: ptr[ecs_world_t], system: ptr_uint, tick_source: ptr_uint) -> void
 
+
 struct ecs_pipeline_desc_t:
     entity: ptr_uint
     query: ecs_query_desc_t
+
 
 external function ecs_pipeline_init(world: ptr[ecs_world_t], desc: const_ptr[ecs_pipeline_desc_t]) -> ecs_entity_t
 external function ecs_pipeline_update(world: ptr[ecs_world_t], pipeline: ptr_uint, desc: const_ptr[ecs_pipeline_desc_t]) -> ecs_entity_t
@@ -1373,9 +1669,11 @@ external function ecs_set_threads(world: ptr[ecs_world_t], threads: int) -> void
 external function ecs_set_task_threads(world: ptr[ecs_world_t], task_threads: int) -> void
 external function ecs_using_task_threads(world: ptr[ecs_world_t]) -> bool
 
+
 struct EcsTickSource:
     tick: bool
     time_elapsed: float
+
 
 struct ecs_system_desc_t:
     _canary: int
@@ -1396,8 +1694,10 @@ struct ecs_system_desc_t:
     multi_threaded: bool
     immediate: bool
 
+
 external function ecs_system_init(world: ptr[ecs_world_t], desc: const_ptr[ecs_system_desc_t]) -> ecs_entity_t
 external function ecs_system_update(world: ptr[ecs_world_t], system: ptr_uint, desc: const_ptr[ecs_system_desc_t]) -> ecs_entity_t
+
 
 struct ecs_system_t:
     hdr: ecs_header_t
@@ -1421,23 +1721,28 @@ struct ecs_system_t:
     last_frame: ptr_int
     dtor: fn(arg0: ptr[ecs_poly_t]) -> void
 
+
 external function ecs_system_get(world: const_ptr[ecs_world_t], system: ptr_uint) -> const_ptr[ecs_system_t]
 external function ecs_system_set_group(world: ptr[ecs_world_t], system: ptr_uint, group_id: ptr_uint) -> void
 external function ecs_run(world: ptr[ecs_world_t], system: ptr_uint, delta_time: float, param: ptr[void]) -> ecs_entity_t
 external function ecs_run_worker(world: ptr[ecs_world_t], system: ptr_uint, stage_current: int, stage_count: int, delta_time: float, param: ptr[void]) -> ecs_entity_t
+
 
 struct ecs_gauge_t:
     avg: array[float, 60]
     min: array[float, 60]
     max: array[float, 60]
 
+
 struct ecs_counter_t:
     rate: ecs_gauge_t
     value: array[double, 60]
 
+
 union ecs_metric_t:
     gauge: ecs_gauge_t
     counter: ecs_counter_t
+
 
 struct ecs_world_stats_t:
     first_: ptr_int
@@ -1453,6 +1758,7 @@ struct ecs_world_stats_t:
     last_: ptr_int
     t: int
 
+
 struct ecs_query_stats_t:
     first_: ptr_int
     result_count: ecs_metric_t
@@ -1461,12 +1767,14 @@ struct ecs_query_stats_t:
     last_: ptr_int
     t: int
 
+
 struct ecs_system_stats_t:
     first_: ptr_int
     time_spent: ecs_metric_t
     last_: ptr_int
     task: bool
     query: ecs_query_stats_t
+
 
 struct ecs_sync_stats_t:
     first_: ptr_int
@@ -1477,6 +1785,7 @@ struct ecs_sync_stats_t:
     multi_threaded: bool
     immediate: bool
 
+
 struct ecs_pipeline_stats_t:
     canary_: byte
     systems: ecs_vec_t
@@ -1485,6 +1794,7 @@ struct ecs_pipeline_stats_t:
     system_count: int
     active_system_count: int
     rebuild_count: int
+
 
 external function ecs_world_stats_get(world: const_ptr[ecs_world_t], stats: ptr[ecs_world_stats_t]) -> void
 external function ecs_world_stats_reduce(dst: ptr[ecs_world_stats_t], src: const_ptr[ecs_world_stats_t]) -> void
@@ -1512,21 +1822,26 @@ external function ecs_metric_reduce(dst: ptr[ecs_metric_t], src: const_ptr[ecs_m
 external function ecs_metric_reduce_last(m: ptr[ecs_metric_t], t: int, count: int) -> void
 external function ecs_metric_copy(m: ptr[ecs_metric_t], dst: int, src: int) -> void
 
+
 struct EcsStatsHeader:
     elapsed: float
     reduce_count: int
+
 
 struct EcsWorldStats:
     hdr: EcsStatsHeader
     stats: ptr[ecs_world_stats_t]
 
+
 struct EcsSystemStats:
     hdr: EcsStatsHeader
     stats: ecs_map_t
 
+
 struct EcsPipelineStats:
     hdr: EcsStatsHeader
     stats: ecs_map_t
+
 
 struct EcsWorldSummary:
     target_fps: double
@@ -1558,12 +1873,14 @@ struct EcsWorldSummary:
     uptime: uint
     build_info: ecs_build_info_t
 
+
 struct ecs_entities_memory_t:
     alive_count: int
     not_alive_count: int
     bytes_entity_index: int
     bytes_names: int
     bytes_doc_strings: int
+
 
 struct ecs_component_memory_t:
     instances: int
@@ -1572,6 +1889,7 @@ struct ecs_component_memory_t:
     bytes_toggle_bitsets: int
     bytes_sparse_components: int
 
+
 struct ecs_component_index_memory_t:
     count: int
     bytes_component_record: int
@@ -1579,6 +1897,7 @@ struct ecs_component_index_memory_t:
     bytes_name_index: int
     bytes_ordered_children: int
     bytes_reachable_cache: int
+
 
 struct ecs_query_memory_t:
     count: int
@@ -1590,6 +1909,7 @@ struct ecs_query_memory_t:
     bytes_plan: int
     bytes_terms: int
     bytes_misc: int
+
 
 struct ecs_table_memory_t:
     count: int
@@ -1604,8 +1924,10 @@ struct ecs_table_memory_t:
     bytes_dirty_state: int
     bytes_edges: int
 
+
 struct ecs_table_histogram_t:
     entity_counts: array[int, 14]
+
 
 struct ecs_misc_memory_t:
     bytes_world: int
@@ -1624,6 +1946,7 @@ struct ecs_misc_memory_t:
     bytes_stats: int
     bytes_rest: int
 
+
 struct ecs_allocator_memory_t:
     bytes_component_record: int
     bytes_pair_record: int
@@ -1635,6 +1958,7 @@ struct ecs_allocator_memory_t:
     bytes_query_cache: int
     bytes_misc: int
 
+
 struct EcsWorldMemory:
     entities: ecs_entities_memory_t
     components: ecs_component_memory_t
@@ -1645,6 +1969,7 @@ struct EcsWorldMemory:
     misc: ecs_misc_memory_t
     allocators: ecs_allocator_memory_t
     collection_time: double
+
 
 external function ecs_entity_memory_get(world: const_ptr[ecs_world_t]) -> ecs_entities_memory_t
 external function ecs_component_record_memory_get(cr: const_ptr[ecs_component_record_t], result: ptr[ecs_component_index_memory_t]) -> void
@@ -1660,11 +1985,14 @@ external function ecs_misc_memory_get(world: const_ptr[ecs_world_t]) -> ecs_misc
 external function ecs_allocator_memory_get(world: const_ptr[ecs_world_t]) -> ecs_allocator_memory_t
 external function ecs_memory_get(world: const_ptr[ecs_world_t]) -> ecs_size_t
 
+
 struct EcsMetricValue:
     value: double
 
+
 struct EcsMetricSource:
     entity: ptr_uint
+
 
 struct ecs_metric_desc_t:
     _canary: int
@@ -1676,10 +2004,13 @@ struct ecs_metric_desc_t:
     kind: ptr_uint
     brief: cstr
 
+
 external function ecs_metric_init(world: ptr[ecs_world_t], desc: const_ptr[ecs_metric_desc_t]) -> ecs_entity_t
+
 
 struct EcsAlertInstance:
     message: ptr[char]
+
 
 struct EcsAlertsActive:
     info_count: int
@@ -1687,11 +2018,13 @@ struct EcsAlertsActive:
     error_count: int
     alerts: ecs_map_t
 
+
 struct ecs_alert_severity_filter_t:
     severity: ptr_uint
     with: ptr_uint
     var: cstr
     _var_index: int
+
 
 struct ecs_alert_desc_t:
     _canary: int
@@ -1707,9 +2040,11 @@ struct ecs_alert_desc_t:
     id: ptr_uint
     var: cstr
 
+
 external function ecs_alert_init(world: ptr[ecs_world_t], desc: const_ptr[ecs_alert_desc_t]) -> ecs_entity_t
 external function ecs_get_alert_count(world: const_ptr[ecs_world_t], entity: ptr_uint, alert: ptr_uint) -> int
 external function ecs_get_alert(world: const_ptr[ecs_world_t], entity: ptr_uint, alert: ptr_uint) -> ecs_entity_t
+
 
 struct ecs_from_json_desc_t:
     name: cstr
@@ -1717,6 +2052,7 @@ struct ecs_from_json_desc_t:
     lookup_action: fn(arg0: ptr[ecs_world_t], arg1: cstr, arg2: ptr[void]) -> ecs_entity_t
     lookup_ctx: ptr[void]
     strict: bool
+
 
 external function ecs_ptr_from_json(world: const_ptr[ecs_world_t], type_: ptr_uint, ptr: ptr[void], json: cstr, desc: const_ptr[ecs_from_json_desc_t]) -> cstr
 external function ecs_entity_from_json(world: ptr[ecs_world_t], entity: ptr_uint, json: cstr, desc: const_ptr[ecs_from_json_desc_t]) -> cstr
@@ -1728,6 +2064,7 @@ external function ecs_ptr_to_json(world: const_ptr[ecs_world_t], type_: ptr_uint
 external function ecs_ptr_to_json_buf(world: const_ptr[ecs_world_t], type_: ptr_uint, data: const_ptr[void], buf_out: ptr[ecs_strbuf_t]) -> int
 external function ecs_type_info_to_json(world: const_ptr[ecs_world_t], type_: ptr_uint) -> ptr[char]
 external function ecs_type_info_to_json_buf(world: const_ptr[ecs_world_t], type_: ptr_uint, buf_out: ptr[ecs_strbuf_t]) -> int
+
 
 struct ecs_entity_to_json_desc_t:
     serialize_entity_id: bool
@@ -1742,8 +2079,10 @@ struct ecs_entity_to_json_desc_t:
     serialize_matches: bool
     component_filter: fn(arg0: const_ptr[ecs_world_t], arg1: ecs_entity_t) -> bool
 
+
 external function ecs_entity_to_json(world: ptr[ecs_world_t], entity: ptr_uint, desc: const_ptr[ecs_entity_to_json_desc_t]) -> ptr[char]
 external function ecs_entity_to_json_buf(world: ptr[ecs_world_t], entity: ptr_uint, buf_out: ptr[ecs_strbuf_t], desc: const_ptr[ecs_entity_to_json_desc_t]) -> int
+
 
 struct ecs_iter_to_json_desc_t:
     serialize_entity_ids: bool
@@ -1767,15 +2106,19 @@ struct ecs_iter_to_json_desc_t:
     component_filter: fn(arg0: const_ptr[ecs_world_t], arg1: ecs_entity_t) -> bool
     query: ptr[ecs_poly_t]
 
+
 external function ecs_iter_to_json(iter: ptr[ecs_iter_t], desc: const_ptr[ecs_iter_to_json_desc_t]) -> ptr[char]
 external function ecs_iter_to_json_buf(iter: ptr[ecs_iter_t], buf_out: ptr[ecs_strbuf_t], desc: const_ptr[ecs_iter_to_json_desc_t]) -> int
+
 
 struct ecs_world_to_json_desc_t:
     serialize_builtin: bool
     serialize_modules: bool
 
+
 external function ecs_world_to_json(world: ptr[ecs_world_t], desc: const_ptr[ecs_world_to_json_desc_t]) -> ptr[char]
 external function ecs_world_to_json_buf(world: ptr[ecs_world_t], buf_out: ptr[ecs_strbuf_t], desc: const_ptr[ecs_world_to_json_desc_t]) -> int
+
 
 struct EcsScriptMouseEvent:
     target: ptr_uint
@@ -1793,6 +2136,7 @@ struct EcsScriptMouseEvent:
     meta: bool
     id: ptr_uint
 
+
 struct EcsScriptKeyboardEvent:
     key: ptr[char]
     down: bool
@@ -1803,10 +2147,12 @@ struct EcsScriptKeyboardEvent:
     meta: bool
     id: ptr_uint
 
+
 struct EcsScriptFocusEvent:
     target: ptr_uint
     related: ptr_uint
     id: ptr_uint
+
 
 struct EcsScriptActivateEvent:
     target: ptr_uint
@@ -1819,14 +2165,21 @@ struct EcsScriptActivateEvent:
     meta: bool
     id: ptr_uint
 
+
 flags ecs_script_focus_source_t: int
     EcsScriptFocusPress = 0
     EcsScriptFocusSet = 1
     EcsScriptFocusScript = 2
 
+
 type ecs_script_to_local_t = fn(arg0: ptr[ecs_world_t], arg1: ecs_entity_t, arg2: float, arg3: float, arg4: ptr[float], arg5: ptr[float], arg6: ptr[void]) -> void
+
+
 type ecs_script_to_screen_t = fn(arg0: ptr[ecs_world_t], arg1: ecs_entity_t, arg2: float, arg3: float, arg4: ptr[float], arg5: ptr[float], arg6: ptr[void]) -> void
+
+
 type ecs_script_to_focus_t = fn(arg0: ptr[ecs_world_t], arg1: ecs_entity_t, arg2: ecs_entity_t, arg3: ecs_script_focus_source_t, arg4: ptr[void]) -> ecs_entity_t
+
 
 struct ecs_script_event_hooks_t:
     to_local: fn(arg0: ptr[ecs_world_t], arg1: ecs_entity_t, arg2: float, arg3: float, arg4: ptr[float], arg5: ptr[float], arg6: ptr[void]) -> void
@@ -1834,9 +2187,11 @@ struct ecs_script_event_hooks_t:
     to_screen: fn(arg0: ptr[ecs_world_t], arg1: ecs_entity_t, arg2: float, arg3: float, arg4: ptr[float], arg5: ptr[float], arg6: ptr[void]) -> void
     ctx: ptr[void]
 
+
 struct ecs_script_event_result_t:
     resolved: int
     stopped: bool
+
 
 external function ecs_script_mouse_event(world: ptr[ecs_world_t], evt: const_ptr[EcsScriptMouseEvent]) -> ecs_script_event_result_t
 external function ecs_script_keyboard_event(world: ptr[ecs_world_t], evt: const_ptr[EcsScriptKeyboardEvent]) -> ecs_script_event_result_t
@@ -1846,13 +2201,16 @@ external function ecs_script_get_focus(world: const_ptr[ecs_world_t]) -> ecs_ent
 external function ecs_script_get_mouse_state(world: const_ptr[ecs_world_t], last_out: ptr[EcsScriptMouseEvent], pressed_out: ptr[ecs_entity_t]) -> bool
 external function ecs_script_event_listeners(world: const_ptr[ecs_world_t], entity: ptr_uint, kinds_out: ptr[cstr], count: int) -> int
 
+
 struct ecs_shell_result_t:
     results: ecs_vec_t
     errors: ecs_vec_t
 
+
 struct ecs_shell_resource_t:
     name: ptr[char]
     content_type: ptr[char]
+
 
 struct EcsCommandSession:
     scope: ptr_uint
@@ -1862,13 +2220,16 @@ struct EcsCommandSession:
     resources: ecs_vec_t
     resource_path: ptr[char]
 
+
 struct EcsScriptShell:
     command_paths: ecs_vec_t
+
 
 struct ecs_shell_session_desc_t:
     entity: ptr_uint
     scope: ptr_uint
     history_size: int
+
 
 struct ecs_shell_param_info_t:
     name: ptr[char]
@@ -1876,25 +2237,30 @@ struct ecs_shell_param_info_t:
     optional: bool
     brief: ptr[char]
 
+
 struct ecs_shell_info_t:
     name: ptr[char]
     brief: ptr[char]
     params: ecs_vec_t
     return_type: ptr_uint
 
+
 struct ecs_shell_tree_node_t:
     entity: ptr_uint
     depth: int
 
+
 struct ecs_shell_component_value_t:
     id: ptr_uint
     value: ecs_value_t
+
 
 struct ecs_shell_entity_info_t:
     entity: ptr_uint
     id: ptr_uint
     components: ecs_vec_t
     ids: ecs_vec_t
+
 
 struct ecs_shell_doc_info_t:
     entity: ptr_uint
@@ -1904,14 +2270,17 @@ struct ecs_shell_doc_info_t:
     link: ptr[char]
     color: ptr[char]
 
+
 struct ecs_shell_query_row_t:
     entity: ptr_uint
     fields: ecs_vec_t
+
 
 struct ecs_shell_grep_match_t:
     entity: ptr_uint
     id: ptr_uint
     text: ptr[char]
+
 
 struct ecs_shell_script_info_t:
     script: ptr_uint
@@ -1920,14 +2289,17 @@ struct ecs_shell_script_info_t:
     unsaved: bool
     error: ptr[char]
 
+
 struct ecs_shell_script_line_t:
     line: int
     text: ptr[char]
+
 
 struct ecs_shell_script_match_t:
     script: ptr_uint
     line: int
     text: ptr[char]
+
 
 struct ecs_shell_script_location_t:
     script: ptr_uint
@@ -1936,13 +2308,16 @@ struct ecs_shell_script_location_t:
     template_: ptr_uint
     statement: ptr[char]
 
+
 struct ecs_shell_script_error_t:
     script: ptr_uint
     error: ptr[char]
 
+
 struct ecs_shell_pointer_state_t:
     event: EcsScriptMouseEvent
     pressed: ptr_uint
+
 
 external function ecs_shell_session_init(world: ptr[ecs_world_t], desc: const_ptr[ecs_shell_session_desc_t]) -> ecs_entity_t
 external function ecs_shell_run(world: ptr[ecs_world_t], session: ptr_uint, cmd: cstr) -> ecs_shell_result_t
@@ -1952,11 +2327,14 @@ external function ecs_shell_resource_create(world: ptr[ecs_world_t], session: pt
 external function ecs_shell_resource_read(world: const_ptr[ecs_world_t], session: ptr_uint, name: cstr, size: ptr[ecs_size_t], content_type: ptr[cstr]) -> ptr[void]
 external function ecs_script_template_update(world: ptr[ecs_world_t], instance: ptr_uint, template_entity: ptr_uint) -> int
 
+
 opaque ecs_script_template_t = c"ecs_script_template_t"
+
 
 struct ecs_script_template_ref_t:
     type: ptr_uint
     value: ptr[void]
+
 
 struct ecs_script_var_t:
     name: cstr
@@ -1965,6 +2343,7 @@ struct ecs_script_var_t:
     sp: int
     is_const: bool
     owned: bool
+
 
 struct ecs_script_vars_t:
     parent: ptr[ecs_script_vars_t]
@@ -1976,12 +2355,15 @@ struct ecs_script_vars_t:
     cursor: ptr[ecs_stack_cursor_t]
     allocator: ptr[ecs_allocator_t]
 
+
 struct ecs_script_t:
     world: ptr[ecs_world_t]
     name: cstr
     code: cstr
 
+
 opaque ecs_script_runtime_t = c"ecs_script_runtime_t"
+
 
 struct EcsScript:
     filename: ptr[char]
@@ -1996,14 +2378,19 @@ struct EcsScript:
     saved_code: ptr[char]
     undo: ecs_vec_t
 
+
 struct ecs_function_ctx_t:
     world: ptr[ecs_world_t]
     function: ptr_uint
     entity: ptr_uint
     ctx: ptr[void]
 
+
 type ecs_function_callback_t = fn(arg0: const_ptr[ecs_function_ctx_t], arg1: int, arg2: const_ptr[ecs_value_t], arg3: ptr[ecs_value_t]) -> void
+
+
 type ecs_vector_function_callback_t = fn(arg0: const_ptr[ecs_function_ctx_t], arg1: int, arg2: const_ptr[ecs_value_t], arg3: ptr[ecs_value_t], arg4: int) -> void
+
 
 struct ecs_script_parameter_t:
     name: cstr
@@ -2011,24 +2398,34 @@ struct ecs_script_parameter_t:
     optional: bool
     brief: cstr
 
+
 struct ecs_script_eval_desc_t:
     runtime: ptr[ecs_script_runtime_t]
     skip_unknown: bool
     ir: bool
+
 
 struct ecs_script_eval_result_t:
     error: ptr[char]
     line: int
     column: int
 
+
 opaque ecs_script_future_t = c"ecs_script_future_t"
+
+
 opaque ecs_script_task_t = c"ecs_script_task_t"
 
+
 type ecs_async_function_callback_t = fn(arg0: const_ptr[ecs_function_ctx_t], arg1: int, arg2: const_ptr[ecs_value_t], arg3: ptr[ecs_script_future_t]) -> void
+
+
 type ecs_async_function_cancel_t = fn(arg0: const_ptr[ecs_function_ctx_t], arg1: ptr[ecs_script_future_t]) -> void
+
 
 struct EcsScriptTask:
     tasks: ecs_vec_t
+
 
 enum ecs_script_task_status_t: int
     EcsScriptTaskPending = 0
@@ -2036,16 +2433,19 @@ enum ecs_script_task_status_t: int
     EcsScriptTaskError = 2
     EcsScriptTaskCancelled = 3
 
+
 enum ecs_script_future_status_t: int
     EcsScriptFuturePending = 0
     EcsScriptFutureResolved = 1
     EcsScriptFutureRejected = 2
     EcsScriptFutureCancelled = 3
 
+
 flags ecs_script_task_loop_t: int
     EcsScriptTaskLoopOnce = 0
     EcsScriptTaskLoopCount = 1
     EcsScriptTaskLoopForever = 2
+
 
 struct ecs_script_task_desc_t:
     entity: ptr_uint
@@ -2053,6 +2453,7 @@ struct ecs_script_task_desc_t:
     ctx_free: fn(arg0: ptr[void]) -> void
     loop: ecs_script_task_loop_t
     iterations: int
+
 
 external function ecs_script_task_new(script: const_ptr[ecs_script_t], desc: const_ptr[ecs_script_task_desc_t]) -> ptr[ecs_script_task_t]
 external function ecs_script_task_resume(task: ptr[ecs_script_task_t], result: ptr[ecs_script_eval_result_t]) -> ecs_script_task_status_t
@@ -2073,6 +2474,7 @@ external function ecs_script_future_release(future: ptr[ecs_script_future_t]) ->
 external function ecs_script_future_set_ctx(future: ptr[ecs_script_future_t], ctx: ptr[void], ctx_free: fn(arg0: ptr[void]) -> void) -> void
 external function ecs_script_future_get_ctx(future: const_ptr[ecs_script_future_t]) -> ptr[void]
 
+
 struct ecs_async_function_desc_t:
     name: cstr
     parent: ptr_uint
@@ -2082,17 +2484,21 @@ struct ecs_async_function_desc_t:
     cancel: fn(arg0: const_ptr[ecs_function_ctx_t], arg1: ptr[ecs_script_future_t]) -> void
     ctx: ptr[void]
 
+
 external function ecs_async_function_init(world: ptr[ecs_world_t], desc: const_ptr[ecs_async_function_desc_t]) -> ecs_entity_t
 external function ecs_async_method_init(world: ptr[ecs_world_t], desc: const_ptr[ecs_async_function_desc_t]) -> ecs_entity_t
 external function ecs_async_function_call(world: ptr[ecs_world_t], function_: ptr_uint, argc: int, argv: const_ptr[ecs_value_t]) -> ptr[ecs_script_future_t]
+
 
 struct EcsScriptConstVar:
     value: ecs_value_t
     type_info: const_ptr[ecs_type_info_t]
 
+
 struct EcsScriptMutVar:
     value: ecs_value_t
     type_info: const_ptr[ecs_type_info_t]
+
 
 struct EcsScriptMethod:
     return_type: ptr_uint
@@ -2105,7 +2511,9 @@ struct EcsScriptMethod:
     binding_ctx: ptr[void]
     binding_ctx_free: fn(arg0: ptr[void]) -> void
 
+
 type EcsScriptFunction = EcsScriptMethod
+
 
 external function ecs_script_parse(world: ptr[ecs_world_t], name: cstr, code: cstr, desc: const_ptr[ecs_script_eval_desc_t], result: ptr[ecs_script_eval_result_t]) -> ptr[ecs_script_t]
 external function ecs_script_eval(script: const_ptr[ecs_script_t], desc: const_ptr[ecs_script_eval_desc_t], result: ptr[ecs_script_eval_result_t]) -> int
@@ -2120,6 +2528,7 @@ external function ecs_script_runtime_free(runtime: ptr[ecs_script_runtime_t]) ->
 external function ecs_script_ast_to_buf(script: ptr[ecs_script_t], buf: ptr[ecs_strbuf_t], colors: bool) -> int
 external function ecs_script_ast_to_str(script: ptr[ecs_script_t], colors: bool) -> ptr[char]
 
+
 struct ecs_script_source_t:
     offset: int
     length: int
@@ -2128,10 +2537,13 @@ struct ecs_script_source_t:
     has_scope: bool
     template_: ptr_uint
 
+
 external function ecs_script_entity_source(script: const_ptr[ecs_script_t], entity: ptr_uint, source: ptr[ecs_script_source_t]) -> bool
 external function ecs_script_entity_owner(world: const_ptr[ecs_world_t], entity: ptr_uint) -> ecs_entity_t
 
+
 opaque ecs_script_edits_t = c"ecs_script_edits_t"
+
 
 external function ecs_script_edits_new(script: ptr[ecs_script_t]) -> ptr[ecs_script_edits_t]
 external function ecs_script_edits_free(edits: ptr[ecs_script_edits_t]) -> void
@@ -2143,12 +2555,14 @@ external function ecs_script_edits_clear(edits: ptr[ecs_script_edits_t], entity:
 external function ecs_script_edits_count(edits: const_ptr[ecs_script_edits_t]) -> int
 external function ecs_script_edits_apply(edits: const_ptr[ecs_script_edits_t]) -> ptr[char]
 
+
 struct ecs_script_desc_t:
     entity: ptr_uint
     filename: cstr
     code: cstr
     skip_unknown: bool
     ir: bool
+
 
 external function ecs_script_init(world: ptr[ecs_world_t], desc: const_ptr[ecs_script_desc_t]) -> ecs_entity_t
 external function ecs_script_update(world: ptr[ecs_world_t], script: ptr_uint, instance: ptr_uint, code: cstr) -> int
@@ -2169,6 +2583,7 @@ external function ecs_script_vars_print(vars: const_ptr[ecs_script_vars_t]) -> v
 external function ecs_script_vars_set_size(vars: ptr[ecs_script_vars_t], count: int) -> void
 external function ecs_script_vars_from_iter(it: const_ptr[ecs_iter_t], vars: ptr[ecs_script_vars_t], offset: int) -> void
 
+
 struct ecs_expr_eval_desc_t:
     name: cstr
     expr: cstr
@@ -2183,10 +2598,12 @@ struct ecs_expr_eval_desc_t:
     runtime: ptr[ecs_script_runtime_t]
     script_visitor: ptr[void]
 
+
 external function ecs_expr_run(world: ptr[ecs_world_t], ptr: cstr, value: ptr[ecs_value_t], desc: const_ptr[ecs_expr_eval_desc_t]) -> cstr
 external function ecs_expr_parse(world: ptr[ecs_world_t], expr: cstr, desc: const_ptr[ecs_expr_eval_desc_t]) -> ptr[ecs_script_t]
 external function ecs_expr_eval(script: const_ptr[ecs_script_t], value: ptr[ecs_value_t], desc: const_ptr[ecs_expr_eval_desc_t]) -> int
 external function ecs_script_string_interpolate(world: ptr[ecs_world_t], str_: cstr, vars: const_ptr[ecs_script_vars_t]) -> ptr[char]
+
 
 struct ecs_const_var_desc_t:
     name: cstr
@@ -2194,9 +2611,11 @@ struct ecs_const_var_desc_t:
     type: ptr_uint
     value: ptr[void]
 
+
 external function ecs_const_var_init(world: ptr[ecs_world_t], desc: ptr[ecs_const_var_desc_t]) -> ecs_entity_t
 external function ecs_const_var_get(world: const_ptr[ecs_world_t], var_: ptr_uint) -> ecs_value_t
 external function ecs_const_var_get_w_type(world: const_ptr[ecs_world_t], name: cstr, type_: ptr_uint, size: int, out_: ptr[void]) -> ptr[void]
+
 
 struct ecs_mut_var_desc_t:
     name: cstr
@@ -2204,15 +2623,18 @@ struct ecs_mut_var_desc_t:
     type: ptr_uint
     value: ptr[void]
 
+
 external function ecs_mut_var_init(world: ptr[ecs_world_t], desc: ptr[ecs_mut_var_desc_t]) -> ecs_entity_t
 external function ecs_mut_var_get(world: const_ptr[ecs_world_t], var_: ptr_uint) -> ecs_value_t
 external function ecs_mut_var_get_w_type(world: const_ptr[ecs_world_t], name: cstr, type_: ptr_uint, size: int, out_: ptr[void]) -> ptr[void]
 external function ecs_mut_var_set_w_type(world: ptr[ecs_world_t], name: cstr, type_: ptr_uint, size: int, value: const_ptr[void]) -> int
 external function ecs_mut_var_modified(world: ptr[ecs_world_t], var_: ptr_uint) -> void
 
+
 struct ecs_vector_fn_callbacks_t:
     i8: fn(arg0: const_ptr[ecs_function_ctx_t], arg1: int, arg2: const_ptr[ecs_value_t], arg3: ptr[ecs_value_t], arg4: int) -> void
     i32: fn(arg0: const_ptr[ecs_function_ctx_t], arg1: int, arg2: const_ptr[ecs_value_t], arg3: ptr[ecs_value_t], arg4: int) -> void
+
 
 struct ecs_function_desc_t:
     name: cstr
@@ -2222,6 +2644,7 @@ struct ecs_function_desc_t:
     callback: fn(arg0: const_ptr[ecs_function_ctx_t], arg1: int, arg2: const_ptr[ecs_value_t], arg3: ptr[ecs_value_t]) -> void
     vector_callbacks: array[ecs_vector_function_callback_t, 18]
     ctx: ptr[void]
+
 
 external function ecs_function_init(world: ptr[ecs_world_t], desc: const_ptr[ecs_function_desc_t]) -> ecs_entity_t
 external function ecs_function_call(world: ptr[ecs_world_t], function_: ptr_uint, argc: int, argv: const_ptr[ecs_value_t], result: ptr[ecs_value_t]) -> int
@@ -2233,10 +2656,13 @@ external function ecs_ptr_to_str(world: const_ptr[ecs_world_t], type_: ptr_uint,
 external function ecs_ptr_to_str_buf(world: const_ptr[ecs_world_t], type_: ptr_uint, data: const_ptr[void], buf: ptr[ecs_strbuf_t]) -> int
 external function ecs_type_to_script(world: const_ptr[ecs_world_t], type_: ptr_uint) -> ptr[char]
 
+
 opaque ecs_expr_node_t = c"ecs_expr_node_t"
+
 
 struct EcsDocDescription:
     value: ptr[char]
+
 
 external function ecs_doc_set_uuid(world: ptr[ecs_world_t], entity: ptr_uint, uuid: cstr) -> void
 external function ecs_doc_set_name(world: ptr[ecs_world_t], entity: ptr_uint, name: cstr) -> void
@@ -2251,22 +2677,54 @@ external function ecs_doc_get_detail(world: const_ptr[ecs_world_t], entity: ptr_
 external function ecs_doc_get_link(world: const_ptr[ecs_world_t], entity: ptr_uint) -> cstr
 external function ecs_doc_get_color(world: const_ptr[ecs_world_t], entity: ptr_uint) -> cstr
 
+
 type ecs_bool_t = bool
+
+
 type ecs_char_t = char
+
+
 type ecs_byte_t = ubyte
+
+
 type ecs_u8_t = ubyte
+
+
 type ecs_u16_t = ushort
+
+
 type ecs_u32_t = uint
+
+
 type ecs_u64_t = ptr_uint
+
+
 type ecs_uptr_t = ptr_uint
+
+
 type ecs_i8_t = byte
+
+
 type ecs_i16_t = short
+
+
 type ecs_i32_t = int
+
+
 type ecs_i64_t = ptr_int
+
+
 type ecs_iptr_t = ptr_int
+
+
 type ecs_f32_t = float
+
+
 type ecs_f64_t = double
+
+
 type ecs_string_t = ptr[char]
+
 
 enum ecs_type_kind_t: int
     EcsPrimitiveType = 0
@@ -2280,10 +2738,12 @@ enum ecs_type_kind_t: int
     EcsValueType = 8
     EcsTypeKindLast = 8
 
+
 struct EcsType:
     kind: ecs_type_kind_t
     existing: bool
     partial: bool
+
 
 enum ecs_primitive_kind_t: int
     EcsBool = 1
@@ -2306,8 +2766,10 @@ enum ecs_primitive_kind_t: int
     EcsId = 18
     EcsPrimitiveKindLast = 18
 
+
 struct EcsPrimitive:
     kind: ecs_primitive_kind_t
+
 
 struct EcsMember:
     type: ptr_uint
@@ -2316,14 +2778,17 @@ struct EcsMember:
     offset: int
     use_offset: bool
 
+
 struct ecs_member_value_range_t:
     min: double
     max: double
+
 
 struct EcsMemberRanges:
     value: ecs_member_value_range_t
     warning: ecs_member_value_range_t
     error: ecs_member_value_range_t
+
 
 struct ecs_member_t:
     name: cstr
@@ -2338,8 +2803,10 @@ struct ecs_member_t:
     size: int
     member: ptr_uint
 
+
 struct EcsStruct:
     members: ecs_vec_t
+
 
 struct ecs_enum_constant_t:
     name: cstr
@@ -2347,8 +2814,10 @@ struct ecs_enum_constant_t:
     value_unsigned: ptr_uint
     constant: ptr_uint
 
+
 struct EcsEnum:
     underlying_type: ptr_uint
+
 
 struct ecs_bitmask_constant_t:
     name: cstr
@@ -2356,23 +2825,29 @@ struct ecs_bitmask_constant_t:
     _unused: ptr_int
     constant: ptr_uint
 
+
 struct EcsBitmask:
     dummy_: int
+
 
 struct EcsConstants:
     constants: ptr[ecs_map_t]
     ordered_constants: ecs_vec_t
 
+
 struct EcsArray:
     type: ptr_uint
     count: int
 
+
 struct EcsVector:
     type: ptr_uint
+
 
 struct EcsMap:
     key_type: ptr_uint
     type: ptr_uint
+
 
 struct ecs_serializer_t:
     value: fn(arg0: const_ptr[ecs_serializer_t], arg1: ecs_entity_t, arg2: const_ptr[void]) -> int
@@ -2380,9 +2855,15 @@ struct ecs_serializer_t:
     world: const_ptr[ecs_world_t]
     ctx: ptr[void]
 
+
 type ecs_meta_serialize_t = fn(arg0: const_ptr[ecs_serializer_t], arg1: const_ptr[void]) -> int
+
+
 type ecs_meta_serialize_member_t = fn(arg0: const_ptr[ecs_serializer_t], arg1: const_ptr[void], arg2: cstr) -> int
+
+
 type ecs_meta_serialize_element_t = fn(arg0: const_ptr[ecs_serializer_t], arg1: const_ptr[void], arg2: ptr_uint) -> int
+
 
 struct EcsOpaque:
     as_type: ptr_uint
@@ -2404,9 +2885,11 @@ struct EcsOpaque:
     count: fn(arg0: const_ptr[void]) -> ptr_uint
     resize: fn(arg0: ptr[void], arg1: ptr_uint) -> void
 
+
 struct ecs_unit_translation_t:
     factor: int
     power: int
+
 
 struct EcsUnit:
     symbol: ptr[char]
@@ -2415,9 +2898,11 @@ struct EcsUnit:
     over: ptr_uint
     translation: ecs_unit_translation_t
 
+
 struct EcsUnitPrefix:
     symbol: ptr[char]
     translation: ecs_unit_translation_t
+
 
 enum ecs_meta_op_kind_t: int
     EcsOpPushStruct = 0
@@ -2455,6 +2940,7 @@ enum ecs_meta_op_kind_t: int
     EcsOpId = 32
     EcsMetaTypeOpKindLast = 32
 
+
 struct ecs_meta_op_t:
     kind: ecs_meta_op_kind_t
     underlying_kind: ecs_meta_op_kind_t
@@ -2467,9 +2953,11 @@ struct ecs_meta_op_t:
     type_info: const_ptr[ecs_type_info_t]
     is: ecs_meta_op_t_is
 
+
 struct EcsTypeSerializer:
     kind: ecs_type_kind_t
     ops: ecs_vec_t
+
 
 struct ecs_meta_scope_t:
     type: ptr_uint
@@ -2488,6 +2976,7 @@ struct ecs_meta_scope_t:
     elem: int
     elem_count: int
 
+
 struct ecs_meta_cursor_t:
     world: const_ptr[ecs_world_t]
     scope: array[ecs_meta_scope_t, 32]
@@ -2496,6 +2985,7 @@ struct ecs_meta_cursor_t:
     is_primitive_scope: bool
     lookup_action: fn(arg0: ptr[ecs_world_t], arg1: cstr, arg2: ptr[void]) -> ecs_entity_t
     lookup_ctx: ptr[void]
+
 
 external function ecs_meta_serializer_to_str(world: ptr[ecs_world_t], type_: ptr_uint) -> ptr[char]
 external function ecs_meta_cursor(world: const_ptr[ecs_world_t], type_: ptr_uint, ptr: ptr[void]) -> ecs_meta_cursor_t
@@ -2564,60 +3054,77 @@ external function ecs_value_equals(world: const_ptr[ecs_world_t], a: const_ptr[e
 external function ecs_set_rtt_compare(world: ptr[ecs_world_t], type_: ptr_uint) -> int
 external function ecs_set_rtt_equals(world: ptr[ecs_world_t], type_: ptr_uint) -> int
 
+
 struct ecs_primitive_desc_t:
     entity: ptr_uint
     kind: ecs_primitive_kind_t
 
+
 external function ecs_primitive_init(world: ptr[ecs_world_t], desc: const_ptr[ecs_primitive_desc_t]) -> ecs_entity_t
+
 
 struct ecs_enum_desc_t:
     entity: ptr_uint
     constants: array[ecs_enum_constant_t, 32]
     underlying_type: ptr_uint
 
+
 external function ecs_enum_init(world: ptr[ecs_world_t], desc: const_ptr[ecs_enum_desc_t]) -> ecs_entity_t
+
 
 struct ecs_bitmask_desc_t:
     entity: ptr_uint
     constants: array[ecs_bitmask_constant_t, 32]
 
+
 external function ecs_bitmask_init(world: ptr[ecs_world_t], desc: const_ptr[ecs_bitmask_desc_t]) -> ecs_entity_t
+
 
 struct ecs_array_desc_t:
     entity: ptr_uint
     type: ptr_uint
     count: int
 
+
 external function ecs_array_init(world: ptr[ecs_world_t], desc: const_ptr[ecs_array_desc_t]) -> ecs_entity_t
+
 
 struct ecs_vector_desc_t:
     entity: ptr_uint
     type: ptr_uint
 
+
 external function ecs_vector_init(world: ptr[ecs_world_t], desc: const_ptr[ecs_vector_desc_t]) -> ecs_entity_t
+
 
 struct ecs_map_desc_t:
     entity: ptr_uint
     key_type: ptr_uint
     type: ptr_uint
 
+
 external function ecs_map_type_init(world: ptr[ecs_world_t], desc: const_ptr[ecs_map_desc_t]) -> ecs_entity_t
+
 
 struct ecs_struct_desc_t:
     entity: ptr_uint
     members: array[ecs_member_t, 32]
     create_member_entities: bool
 
+
 external function ecs_struct_init(world: ptr[ecs_world_t], desc: const_ptr[ecs_struct_desc_t]) -> ecs_entity_t
 external function ecs_struct_add_member(world: ptr[ecs_world_t], type_: ptr_uint, member: const_ptr[ecs_member_t]) -> int
 external function ecs_struct_get_member(world: ptr[ecs_world_t], type_: ptr_uint, name: cstr) -> ptr[ecs_member_t]
 external function ecs_struct_get_nth_member(world: ptr[ecs_world_t], type_: ptr_uint, i: int) -> ptr[ecs_member_t]
 
+
 struct ecs_opaque_desc_t:
     entity: ptr_uint
     type: EcsOpaque
 
+
 external function ecs_opaque_init(world: ptr[ecs_world_t], desc: const_ptr[ecs_opaque_desc_t]) -> ecs_entity_t
+
 
 struct ecs_unit_desc_t:
     entity: ptr_uint
@@ -2628,12 +3135,15 @@ struct ecs_unit_desc_t:
     translation: ecs_unit_translation_t
     prefix: ptr_uint
 
+
 external function ecs_unit_init(world: ptr[ecs_world_t], desc: const_ptr[ecs_unit_desc_t]) -> ecs_entity_t
+
 
 struct ecs_unit_prefix_desc_t:
     entity: ptr_uint
     symbol: cstr
     translation: ecs_unit_translation_t
+
 
 external function ecs_unit_prefix_init(world: ptr[ecs_world_t], desc: const_ptr[ecs_unit_prefix_desc_t]) -> ecs_entity_t
 external function ecs_quantity_init(world: ptr[ecs_world_t], desc: const_ptr[ecs_entity_desc_t]) -> ecs_entity_t
@@ -2648,7 +3158,9 @@ external function ecs_cpp_get_symbol_name(symbol_name: ptr[char], type_name: cst
 external function ecs_cpp_get_constant_name(constant_name: ptr[char], func_name: cstr, len: ptr_uint, back_len: ptr_uint) -> ptr[char]
 external function ecs_cpp_trim_module(world: ptr[ecs_world_t], type_name: cstr) -> cstr
 
+
 type ecs_cpp_type_action_t = fn(arg0: ptr[ecs_world_t], arg1: ecs_entity_t) -> void
+
 
 struct ecs_cpp_component_desc_t:
     id: ptr_uint
@@ -2663,15 +3175,18 @@ struct ecs_cpp_component_desc_t:
     is_component: bool
     explicit_registration: bool
 
+
 external function ecs_cpp_component_register(world: ptr[ecs_world_t], desc: const_ptr[ecs_cpp_component_desc_t]) -> ecs_entity_t
 external function ecs_cpp_enum_init(world: ptr[ecs_world_t], id: ptr_uint, underlying_type: ptr_uint) -> void
 external function ecs_cpp_enum_constant_register(world: ptr[ecs_world_t], parent: ptr_uint, id: ptr_uint, name: cstr, value: ptr[void], value_type: ptr_uint, value_size: ptr_uint) -> ecs_entity_t
+
 
 struct ecs_cpp_get_mut_t:
     world: ptr[ecs_world_t]
     stage: ptr[ecs_stage_t]
     ptr: ptr[void]
     call_modified: bool
+
 
 external function ecs_cpp_set(world: ptr[ecs_world_t], entity: ptr_uint, component: ptr_uint, new_ptr: const_ptr[void], size: ptr_uint) -> ecs_cpp_get_mut_t
 external function ecs_cpp_assign(world: ptr[ecs_world_t], entity: ptr_uint, component: ptr_uint, new_ptr: const_ptr[void], size: ptr_uint) -> ecs_cpp_get_mut_t
@@ -2698,42 +3213,42 @@ const ECS_ROW_MASK: uint = 134217727
 const ECS_ROW_FLAGS_MASK: uint = ~134217727
 const ECS_ENTITY_MASK: ulong = 4294967295
 const ECS_STRBUF_INIT: ecs_strbuf_t = ecs_strbuf_t(
-    content = null[ptr[char]],
+    content = null [ptr[char]],
     length = 0,
     size = 0,
     list_stack = array[ecs_strbuf_list_elem, 32](
-        ecs_strbuf_list_elem(count = 0, separator = null[ptr[char]]),
-        ecs_strbuf_list_elem(count = 0, separator = null[ptr[char]]),
-        ecs_strbuf_list_elem(count = 0, separator = null[ptr[char]]),
-        ecs_strbuf_list_elem(count = 0, separator = null[ptr[char]]),
-        ecs_strbuf_list_elem(count = 0, separator = null[ptr[char]]),
-        ecs_strbuf_list_elem(count = 0, separator = null[ptr[char]]),
-        ecs_strbuf_list_elem(count = 0, separator = null[ptr[char]]),
-        ecs_strbuf_list_elem(count = 0, separator = null[ptr[char]]),
-        ecs_strbuf_list_elem(count = 0, separator = null[ptr[char]]),
-        ecs_strbuf_list_elem(count = 0, separator = null[ptr[char]]),
-        ecs_strbuf_list_elem(count = 0, separator = null[ptr[char]]),
-        ecs_strbuf_list_elem(count = 0, separator = null[ptr[char]]),
-        ecs_strbuf_list_elem(count = 0, separator = null[ptr[char]]),
-        ecs_strbuf_list_elem(count = 0, separator = null[ptr[char]]),
-        ecs_strbuf_list_elem(count = 0, separator = null[ptr[char]]),
-        ecs_strbuf_list_elem(count = 0, separator = null[ptr[char]]),
-        ecs_strbuf_list_elem(count = 0, separator = null[ptr[char]]),
-        ecs_strbuf_list_elem(count = 0, separator = null[ptr[char]]),
-        ecs_strbuf_list_elem(count = 0, separator = null[ptr[char]]),
-        ecs_strbuf_list_elem(count = 0, separator = null[ptr[char]]),
-        ecs_strbuf_list_elem(count = 0, separator = null[ptr[char]]),
-        ecs_strbuf_list_elem(count = 0, separator = null[ptr[char]]),
-        ecs_strbuf_list_elem(count = 0, separator = null[ptr[char]]),
-        ecs_strbuf_list_elem(count = 0, separator = null[ptr[char]]),
-        ecs_strbuf_list_elem(count = 0, separator = null[ptr[char]]),
-        ecs_strbuf_list_elem(count = 0, separator = null[ptr[char]]),
-        ecs_strbuf_list_elem(count = 0, separator = null[ptr[char]]),
-        ecs_strbuf_list_elem(count = 0, separator = null[ptr[char]]),
-        ecs_strbuf_list_elem(count = 0, separator = null[ptr[char]]),
-        ecs_strbuf_list_elem(count = 0, separator = null[ptr[char]]),
-        ecs_strbuf_list_elem(count = 0, separator = null[ptr[char]]),
-        ecs_strbuf_list_elem(count = 0, separator = null[ptr[char]])
+        ecs_strbuf_list_elem(count = 0, separator = null [ptr[char]]),
+        ecs_strbuf_list_elem(count = 0, separator = null [ptr[char]]),
+        ecs_strbuf_list_elem(count = 0, separator = null [ptr[char]]),
+        ecs_strbuf_list_elem(count = 0, separator = null [ptr[char]]),
+        ecs_strbuf_list_elem(count = 0, separator = null [ptr[char]]),
+        ecs_strbuf_list_elem(count = 0, separator = null [ptr[char]]),
+        ecs_strbuf_list_elem(count = 0, separator = null [ptr[char]]),
+        ecs_strbuf_list_elem(count = 0, separator = null [ptr[char]]),
+        ecs_strbuf_list_elem(count = 0, separator = null [ptr[char]]),
+        ecs_strbuf_list_elem(count = 0, separator = null [ptr[char]]),
+        ecs_strbuf_list_elem(count = 0, separator = null [ptr[char]]),
+        ecs_strbuf_list_elem(count = 0, separator = null [ptr[char]]),
+        ecs_strbuf_list_elem(count = 0, separator = null [ptr[char]]),
+        ecs_strbuf_list_elem(count = 0, separator = null [ptr[char]]),
+        ecs_strbuf_list_elem(count = 0, separator = null [ptr[char]]),
+        ecs_strbuf_list_elem(count = 0, separator = null [ptr[char]]),
+        ecs_strbuf_list_elem(count = 0, separator = null [ptr[char]]),
+        ecs_strbuf_list_elem(count = 0, separator = null [ptr[char]]),
+        ecs_strbuf_list_elem(count = 0, separator = null [ptr[char]]),
+        ecs_strbuf_list_elem(count = 0, separator = null [ptr[char]]),
+        ecs_strbuf_list_elem(count = 0, separator = null [ptr[char]]),
+        ecs_strbuf_list_elem(count = 0, separator = null [ptr[char]]),
+        ecs_strbuf_list_elem(count = 0, separator = null [ptr[char]]),
+        ecs_strbuf_list_elem(count = 0, separator = null [ptr[char]]),
+        ecs_strbuf_list_elem(count = 0, separator = null [ptr[char]]),
+        ecs_strbuf_list_elem(count = 0, separator = null [ptr[char]]),
+        ecs_strbuf_list_elem(count = 0, separator = null [ptr[char]]),
+        ecs_strbuf_list_elem(count = 0, separator = null [ptr[char]]),
+        ecs_strbuf_list_elem(count = 0, separator = null [ptr[char]]),
+        ecs_strbuf_list_elem(count = 0, separator = null [ptr[char]]),
+        ecs_strbuf_list_elem(count = 0, separator = null [ptr[char]]),
+        ecs_strbuf_list_elem(count = 0, separator = null [ptr[char]]),
     ),
     list_sp = 0,
     small_string = array[char, 512](
@@ -3248,8 +3763,8 @@ const ECS_STRBUF_INIT: ecs_strbuf_t = ecs_strbuf_t(
         0,
         0,
         0,
-        0
-    )
+        0,
+    ),
 )
 const ECS_STRBUF_SMALL_STRING_SIZE: int = 512
 const ECS_STRBUF_MAX_LIST_DEPTH: int = 32

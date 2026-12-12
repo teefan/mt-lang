@@ -10,10 +10,12 @@ import std.raylib as rl
 import std.render.material as material
 import std.vec as vec
 
+
 ## A null shader: every lookup resolves to -1, which is exactly the shape of a
 ## shader with no matching uniforms.
 function no_shader() -> rl.Shader:
     return zero[rl.Shader]
+
 
 @[test]
 function test_every_uniform_is_missing_on_a_null_shader() -> void:
@@ -23,6 +25,7 @@ function test_every_uniform_is_missing_on_a_null_shader() -> void:
     expect_eq(mat.location_of("tint"), -1)
     expect_eq(mat.location_of("strength"), -1)
     expect_eq(mat.location_of("nope"), -1, "an undeclared name is also -1")
+
 
 @[test]
 function test_an_empty_uniform_list_reports_nothing_missing() -> void:
@@ -36,6 +39,7 @@ function test_an_empty_uniform_list_reports_nothing_missing() -> void:
     expect_eq(mat.missing(), 0)
     expect_eq(mat.names.len(), 0)
 
+
 @[test]
 function test_set_reports_whether_the_uniform_exists() -> void:
     ## The return value is the whole point: a caller that checks it hears about a
@@ -46,6 +50,7 @@ function test_set_reports_whether_the_uniform_exists() -> void:
     expect(not mat.set_float("nope", 1.0), "undeclared name reports false")
     expect(not mat.set_vec4("tint", 1.0, 0.0, 0.0, 1.0), "vec4 path reports false too")
     expect(not mat.set_color("tint", rl.Color(r = 255, g = 0, b = 0, a = 255)), "colour path reports false")
+
 
 @[test]
 function test_names_keep_their_declared_order() -> void:
@@ -63,6 +68,7 @@ function test_names_keep_their_declared_order() -> void:
         return
     expect(unsafe: read(two_ptr).as_str() == "third", "the third name")
     expect_eq(mat.locations.len(), mat.names.len(), "one location per name")
+
 
 @[test]
 function test_a_null_shader_is_not_valid() -> void:

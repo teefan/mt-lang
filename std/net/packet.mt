@@ -35,7 +35,7 @@ function encode_packet_length(length: ptr_uint) -> array[ubyte, 4]:
         ubyte<-((raw >> 24) & 255),
         ubyte<-((raw >> 16) & 255),
         ubyte<-((raw >> 8) & 255),
-        ubyte<-(raw & 255)
+        ubyte<-(raw & 255),
     )
 
 
@@ -83,7 +83,7 @@ async function discard_exactly(stream: net.TcpStream, byte_count: ptr_uint) -> R
 public async function connect_on(
     runtime: aio.Runtime,
     address: net.SocketAddress,
-    max_packet_bytes: ptr_uint
+    max_packet_bytes: ptr_uint,
 ) -> Result[Stream, Error]:
     let connect_result = await net.connect_on(runtime, address)
     match connect_result:
@@ -101,7 +101,7 @@ public function listen_on(
     runtime: aio.Runtime,
     address: net.SocketAddress,
     backlog: int,
-    max_packet_bytes: ptr_uint
+    max_packet_bytes: ptr_uint,
 ) -> Result[Listener, Error]:
     let listen_result = net.listen_on(runtime, address, backlog)
     match listen_result:
@@ -110,7 +110,7 @@ public function listen_on(
         Result.success as payload:
             return Result[Listener, Error].success(value = Listener(
                 listener = payload.value,
-                max_packet_bytes = max_packet_bytes
+                max_packet_bytes = max_packet_bytes,
             ))
 
 
@@ -131,26 +131,20 @@ extending Stream:
     public editable function release() -> void:
         this.stream.release()
 
-
     public function local_address() -> Result[net.SocketAddress, net.Error]:
         return this.stream.local_address()
-
 
     public function peer_address() -> Result[net.SocketAddress, net.Error]:
         return this.stream.peer_address()
 
-
     public function socket_fd() -> Result[int, net.Error]:
         return this.stream.socket_fd()
-
 
     public function max_packet_bytes() -> ptr_uint:
         return this.max_packet_bytes
 
-
     public function shutdown() -> Task[Result[bool, net.Error]]:
         return this.stream.shutdown()
-
 
     public async function write_packet(content: span[ubyte]) -> Result[ptr_uint, Error]:
         if content.len > this.max_packet_bytes:
@@ -170,7 +164,6 @@ extending Stream:
                 write_payload.value
                 return Result[ptr_uint, Error].success(value = content.len)
 
-
     public async function read_packet() -> Result[bytes.Bytes, Error]:
         let header_result = await this.stream.read_exactly(frame_header_bytes)
         match header_result:
@@ -189,7 +182,7 @@ extending Stream:
                             discard_payload.value
                             return Result[bytes.Bytes, Error].failure(error = packet_error(
                                 -2,
-                                "packet exceeds configured maximum"
+                                "packet exceeds configured maximum",
                             ))
 
                 let payload_result = await this.stream.read_exactly(packet_length)
@@ -204,14 +197,11 @@ extending Listener:
     public editable function release() -> void:
         this.listener.release()
 
-
     public function local_address() -> Result[net.SocketAddress, net.Error]:
         return this.listener.local_address()
 
-
     public function max_packet_bytes() -> ptr_uint:
         return this.max_packet_bytes
-
 
     public async function accept() -> Result[Stream, Error]:
         let accept_result = await this.listener.accept()

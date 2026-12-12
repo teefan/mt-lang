@@ -37,6 +37,7 @@ public const RAYGUI_VERSION_PATCH: int = c.RAYGUI_VERSION_PATCH
 public const SCROLLBAR_LEFT_SIDE: int = c.SCROLLBAR_LEFT_SIDE
 public const SCROLLBAR_RIGHT_SIDE: int = c.SCROLLBAR_RIGHT_SIDE
 
+
 public foreign function enable() -> void = c.GuiEnable
 public foreign function disable() -> void = c.GuiDisable
 public foreign function lock() -> void = c.GuiLock

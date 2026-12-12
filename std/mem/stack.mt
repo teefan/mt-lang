@@ -22,26 +22,20 @@ extending Stack:
     public function mark() -> Mark:
         return this.arena.mark()
 
-
     public editable function reset(mark: Mark) -> void:
         this.arena.reset(mark)
-
 
     public function remaining_bytes() -> ptr_uint:
         return this.arena.remaining_bytes()
 
-
     public editable function alloc_bytes(size_bytes: ptr_uint) -> ptr[ubyte]?:
         return this.arena.alloc_bytes(size_bytes)
-
 
     public editable function alloc_bytes_aligned(size_bytes: ptr_uint, alignment: ptr_uint) -> ptr[ubyte]?:
         return this.arena.alloc_bytes_aligned(size_bytes, alignment)
 
-
     public editable function alloc[T](count: ptr_uint) -> ptr[T]?:
         return this.arena.alloc[T](count)
-
 
     public editable function release() -> void:
         this.arena.release()

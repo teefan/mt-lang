@@ -32,7 +32,7 @@ function main() -> int:
         rl.LIGHTGRAY,
         rl.GRAY,
         rl.DARKGRAY,
-        rl.BLACK
+        rl.BLACK,
     )
 
     var color_rects: array[rl.Rectangle, MAX_COLORS_COUNT] = zero[array[rl.Rectangle, MAX_COLORS_COUNT]]
@@ -146,7 +146,7 @@ function main() -> int:
             target.texture,
             rl.Rectangle(x = 0.0, y = 0.0, width = float<-target.texture.width, height = -float<-target.texture.height),
             rl.Vector2(x = 0.0, y = 0.0),
-            rl.WHITE
+            rl.WHITE,
         )
 
         if mouse_pos.y > 50.0:
@@ -172,10 +172,10 @@ function main() -> int:
                 x = color_rects[color_selected].x - 2.0,
                 y = color_rects[color_selected].y - 2.0,
                 width = color_rects[color_selected].width + 4.0,
-                height = color_rects[color_selected].height + 4.0
+                height = color_rects[color_selected].height + 4.0,
             ),
             2.0,
-            rl.BLACK
+            rl.BLACK,
         )
 
         let save_button_color = if save_button_hover: rl.RED else: rl.BLACK

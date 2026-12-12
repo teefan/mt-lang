@@ -24,7 +24,7 @@ public function lint_trailing_commas(
     decls: span[ast.Decl],
     ts: span[token_mod.Token],
     path: str,
-    warnings: ref[vec.Vec[linter_mod.Warning]]
+    warnings: ref[vec.Vec[linter_mod.Warning]],
 ) -> void:
     # Map each token's (line, column) to its index, first-occurrence wins.
     var loc_index = map_mod.Map[ptr_uint, ptr_uint].create()
@@ -70,7 +70,7 @@ function check_trailing_comma(
     loc_index: ref[map_mod.Map[ptr_uint, ptr_uint]],
     warned: ref[map_mod.Map[ptr_uint, bool]],
     path: str,
-    warnings: ref[vec.Vec[linter_mod.Warning]]
+    warnings: ref[vec.Vec[linter_mod.Warning]],
 ) -> void:
     if args.len == 0:
         return
@@ -128,7 +128,7 @@ function check_trailing_comma(
                                 1,
                                 "trailing-list-comma",
                                 "trailing comma in single-line call argument list is redundant",
-                                "hint"
+                                "hint",
                             )
                     return
                 if paren_depth > 0:
@@ -159,7 +159,7 @@ function tc_expr_opt(
     loc_index: ref[map_mod.Map[ptr_uint, ptr_uint]],
     warned: ref[map_mod.Map[ptr_uint, bool]],
     path: str,
-    warnings: ref[vec.Vec[linter_mod.Warning]]
+    warnings: ref[vec.Vec[linter_mod.Warning]],
 ) -> void:
     let ep = expr else:
         return
@@ -172,7 +172,7 @@ function tc_expr(
     loc_index: ref[map_mod.Map[ptr_uint, ptr_uint]],
     warned: ref[map_mod.Map[ptr_uint, bool]],
     path: str,
-    warnings: ref[vec.Vec[linter_mod.Warning]]
+    warnings: ref[vec.Vec[linter_mod.Warning]],
 ) -> void:
     unsafe:
         match read(expr):
@@ -238,7 +238,7 @@ function tc_body(
     loc_index: ref[map_mod.Map[ptr_uint, ptr_uint]],
     warned: ref[map_mod.Map[ptr_uint, bool]],
     path: str,
-    warnings: ref[vec.Vec[linter_mod.Warning]]
+    warnings: ref[vec.Vec[linter_mod.Warning]],
 ) -> void:
     let bp = body else:
         return
@@ -257,7 +257,7 @@ function tc_statement_list(
     loc_index: ref[map_mod.Map[ptr_uint, ptr_uint]],
     warned: ref[map_mod.Map[ptr_uint, bool]],
     path: str,
-    warnings: ref[vec.Vec[linter_mod.Warning]]
+    warnings: ref[vec.Vec[linter_mod.Warning]],
 ) -> void:
     var i: ptr_uint = 0
     while i < stmts.len:
@@ -277,7 +277,7 @@ function tc_recurse_statement(
     loc_index: ref[map_mod.Map[ptr_uint, ptr_uint]],
     warned: ref[map_mod.Map[ptr_uint, bool]],
     path: str,
-    warnings: ref[vec.Vec[linter_mod.Warning]]
+    warnings: ref[vec.Vec[linter_mod.Warning]],
 ) -> void:
     unsafe:
         match read(stmt):
@@ -313,7 +313,7 @@ function tc_each_statement_expr(
     loc_index: ref[map_mod.Map[ptr_uint, ptr_uint]],
     warned: ref[map_mod.Map[ptr_uint, bool]],
     path: str,
-    warnings: ref[vec.Vec[linter_mod.Warning]]
+    warnings: ref[vec.Vec[linter_mod.Warning]],
 ) -> void:
     unsafe:
         match read(stmt):
@@ -369,7 +369,7 @@ function tc_each_stmt_expr_in_body(
     loc_index: ref[map_mod.Map[ptr_uint, ptr_uint]],
     warned: ref[map_mod.Map[ptr_uint, bool]],
     path: str,
-    warnings: ref[vec.Vec[linter_mod.Warning]]
+    warnings: ref[vec.Vec[linter_mod.Warning]],
 ) -> void:
     let bp = body else:
         return

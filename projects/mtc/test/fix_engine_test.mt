@@ -362,7 +362,6 @@ function expect_fixed_select(source: str, expected: str, code: str) -> void:
     defer: fixed.release()
     expect_eq(fixed.as_str(), expected)
 
-
 # =============================================================================
 #  reserved-primitive-name
 # =============================================================================

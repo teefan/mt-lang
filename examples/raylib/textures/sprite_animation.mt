@@ -22,7 +22,7 @@ function main() -> int:
         x = 0.0,
         y = 0.0,
         width = scarfy.width / 6.0,
-        height = float<-scarfy.height
+        height = float<-scarfy.height,
     )
     var current_frame = 0
 
@@ -63,7 +63,7 @@ function main() -> int:
             40 + int<-frame_rect.y,
             int<-frame_rect.width,
             int<-frame_rect.height,
-            rl.RED
+            rl.RED,
         )
 
         let frame_speed_text = rl.text_format("%02i FPS", frames_speed)

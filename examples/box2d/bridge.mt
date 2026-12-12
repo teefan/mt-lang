@@ -17,6 +17,7 @@ import examples.box2d.common as common
 const PLANK_COUNT: int = 160
 const JOINT_COUNT: int = PLANK_COUNT + 1
 
+
 struct Bridge implements common.Sample:
     world: b2.WorldId
     body_ids: array[b2.BodyId, PLANK_COUNT]
@@ -27,6 +28,7 @@ struct Bridge implements common.Sample:
     constraint_hertz: float
     constraint_damping_ratio: float
 
+
 function bridge_create(world_id: b2.WorldId) -> Bridge:
     var sample = Bridge(
         world = world_id,
@@ -36,7 +38,7 @@ function bridge_create(world_id: b2.WorldId) -> Bridge:
         spring_hertz = 2.0,
         spring_damping_ratio = 0.7,
         constraint_hertz = 60.0,
-        constraint_damping_ratio = 0.0
+        constraint_damping_ratio = 0.0,
     )
 
     let ground = b2.create_body(world_id, b2.default_body_def())
@@ -83,7 +85,7 @@ function bridge_create(world_id: b2.WorldId) -> Bridge:
     let triangle_points: array[b2.Vec2, 3] = array[b2.Vec2, 3](
         b2.Vec2(x = -0.5, y = 0.0),
         b2.Vec2(x = 0.5, y = 0.0),
-        b2.Vec2(x = 0.0, y = 1.5)
+        b2.Vec2(x = 0.0, y = 1.5),
     )
     let triangle_hull = b2.compute_hull(const_ptr_of(triangle_points[0]), 3)
     let triangle = b2.make_polygon(const_ptr_of(triangle_hull), 0.0)
@@ -111,6 +113,7 @@ function bridge_create(world_id: b2.WorldId) -> Bridge:
 
     return sample
 
+
 extending Bridge:
     editable function apply_joint_settings() -> void:
         var index = 0
@@ -121,7 +124,7 @@ extending Bridge:
             b2.joint_set_constraint_tuning(
                 this.joint_ids[index],
                 this.constraint_hertz,
-                this.constraint_damping_ratio
+                this.constraint_damping_ratio,
             )
             index += 1
 
@@ -167,6 +170,7 @@ extending Bridge:
         common.draw_text_line("[] friction  ,/. s-hertz  -/= s-damping")
         common.draw_text_line(";/' c-hertz  /| c-damping")
 
+
 function main() -> int:
     let world_id = common.create_world()
     var sample = bridge_create(world_id)
@@ -175,5 +179,5 @@ function main() -> int:
         "Box2D - Bridge",
         b2.Vec2(x = 0.0, y = 20.0),
         25.0 * 2.5,
-        world_id
+        world_id,
     )

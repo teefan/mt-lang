@@ -25,13 +25,13 @@ function main() -> int:
         target = rl.Vector3(x = 0.0, y = 0.0, z = 0.0),
         up = rl.Vector3(x = 0.0, y = 1.0, z = 0.0),
         fovy = 45.0,
-        projection = int<-rl.CameraProjection.CAMERA_PERSPECTIVE
+        projection = int<-rl.CameraProjection.CAMERA_PERSPECTIVE,
     )
 
     var mesh = rl.gen_mesh_plane(float<-MAP_SIZE, float<-MAP_SIZE, 1, 1)
     defer: rl.unload_mesh(mesh)
 
-    let raw_texcoords2 = c.MemAlloc(uint<-(mesh.vertexCount * 2 * int<-size_of(float))) else:
+    let raw_texcoords2 = c.MemAlloc(uint<-(mesh.vertexCount * 2 * int<-size_of (float))) else:
         fatal("could not allocate texcoords2 for lightmap mesh")
     let texcoords2 = unsafe: ptr[float]<-raw_texcoords2
     unsafe: mesh.texcoords2 = texcoords2
@@ -48,8 +48,8 @@ function main() -> int:
     unsafe:
         mesh.vboId[int<-rl.ShaderLocationIndex.SHADER_LOC_VERTEX_TEXCOORD02] = rlgl.load_vertex_buffer(
             texcoords2,
-            mesh.vertexCount * 2 * int<-size_of(float),
-            false
+            mesh.vertexCount * 2 * int<-size_of (float),
+            false,
         )
     rlgl.enable_vertex_array(mesh.vaoId)
     rlgl.set_vertex_attribute(LIGHTMAP_ATTRIBUTE_LOCATION, 2, c_rlgl.RL_FLOAT, false, 0, 0)
@@ -58,7 +58,7 @@ function main() -> int:
 
     let shader = rl.load_shader(
         rl.text_format("shaders/glsl%i/lightmap.vs", GLSL_VERSION),
-        rl.text_format("shaders/glsl%i/lightmap.fs", GLSL_VERSION)
+        rl.text_format("shaders/glsl%i/lightmap.fs", GLSL_VERSION),
     )
     defer: rl.unload_shader(shader)
 
@@ -88,7 +88,7 @@ function main() -> int:
         rl.Rectangle(x = 0.0, y = 0.0, width = 2.0 * MAP_SIZE, height = 2.0 * MAP_SIZE),
         rl.Vector2(x = float<-MAP_SIZE, y = float<-MAP_SIZE),
         0.0,
-        rl.RED
+        rl.RED,
     )
     rl.draw_texture_pro(
         light,
@@ -97,11 +97,11 @@ function main() -> int:
             x = MAP_SIZE * 0.8,
             y = MAP_SIZE / 2.0,
             width = 2.0 * MAP_SIZE,
-            height = 2.0 * MAP_SIZE
+            height = 2.0 * MAP_SIZE,
         ),
         rl.Vector2(x = float<-MAP_SIZE, y = float<-MAP_SIZE),
         0.0,
-        rl.BLUE
+        rl.BLUE,
     )
     rl.draw_texture_pro(
         light,
@@ -110,11 +110,11 @@ function main() -> int:
             x = MAP_SIZE * 0.8,
             y = MAP_SIZE * 0.8,
             width = float<-MAP_SIZE,
-            height = float<-MAP_SIZE
+            height = float<-MAP_SIZE,
         ),
         rl.Vector2(x = MAP_SIZE / 2.0, y = MAP_SIZE / 2.0),
         0.0,
-        rl.GREEN
+        rl.GREEN,
     )
     rl.end_blend_mode()
     rl.end_texture_mode()
@@ -141,18 +141,18 @@ function main() -> int:
                 x = float<-rl.get_render_width() - float<-(MAP_SIZE * 8) - 10.0,
                 y = 10.0,
                 width = float<-(MAP_SIZE * 8),
-                height = float<-(MAP_SIZE * 8)
+                height = float<-(MAP_SIZE * 8),
             ),
             rl.Vector2(x = 0.0, y = 0.0),
             0.0,
-            rl.WHITE
+            rl.WHITE,
         )
         rl.draw_text(
             rl.text_format("LIGHTMAP: %ix%i pixels", MAP_SIZE, MAP_SIZE),
             rl.get_render_width() - 130,
             20 + MAP_SIZE * 8,
             10,
-            rl.GREEN
+            rl.GREEN,
         )
         rl.draw_fps(10, 10)
         rl.end_drawing()

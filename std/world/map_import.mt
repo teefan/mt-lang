@@ -61,6 +61,7 @@ public struct Map:
     ## and blames the renderer.
     unknown: int
 
+
 extending Map:
     public editable function blit_into(layer: ref[tilemap.Layer]) -> int:
         ## Write the imported tiles into `layer`, which must already be `width` x
@@ -88,6 +89,7 @@ extending Map:
     public editable function release() -> void:
         this.tiles.release()
 
+
 ## A tile id, or -1 when the gid is not in the table.
 function translate(gid: int, mappings: span[TileMapping]) -> int:
     var i: ptr_uint = 0
@@ -97,6 +99,7 @@ function translate(gid: int, mappings: span[TileMapping]) -> int:
         i += 1
     return -1
 
+
 ## An integer field on a JSON object, or none when it is absent or not a number.
 function int_field(obj: ptr[json.Object], key: str) -> Option[int]:
     match obj.get_number(key):
@@ -105,6 +108,7 @@ function int_field(obj: ptr[json.Object], key: str) -> Option[int]:
         Option.none:
             return Option[int].none
 
+
 ## Build a `Map` from Tiled JSON text.
 ##
 ## `kind_for_name` maps an object's `name` to a spawn kind, or -1 to skip it —
@@ -112,7 +116,7 @@ function int_field(obj: ptr[json.Object], key: str) -> Option[int]:
 public function parse_map(
     text: str,
     mappings: span[TileMapping],
-    kind_for_name: fn(name: str) -> int
+    kind_for_name: fn(name: str) -> int,
 ) -> Result[Map, ImportError]:
     var root: json.Value
     match json.parse(text):
@@ -146,7 +150,7 @@ public function parse_map(
         tiles = vec.Vec[int].create(),
         spawns = spawn.create(),
         cells = 0,
-        unknown = 0
+        unknown = 0,
     )
     let layers_ptr = obj.get_array("layers") else:
         return Result[Map, ImportError].failure(error = ImportError.not_a_map)
@@ -181,6 +185,7 @@ public function parse_map(
         return Result[Map, ImportError].failure(error = ImportError.not_a_map)
     return Result[Map, ImportError].success(value = map)
 
+
 ## Translate one tile layer's `data` into `map.tiles`.
 function read_tiles(map: ref[Map], layer: ptr[json.Object], mappings: span[TileMapping]) -> void:
     let data_ptr = layer.get_array("data") else:
@@ -205,6 +210,7 @@ function read_tiles(map: ref[Map], layer: ptr[json.Object], mappings: span[TileM
                 map.tiles.push(id)
         map.cells += 1
         i += 1
+
 
 ## Append one object layer's objects as spawn records.
 ## False when the list overflowed; an absent object array is an empty layer, not

@@ -3,8 +3,10 @@
 
 import std.counter as counter
 
+
 struct Key:
     value: int
+
 
 extending Key:
     static function hash(value: const_ptr[Key]) -> uint:

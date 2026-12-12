@@ -148,7 +148,7 @@ function test_from_ir_records_params_locals_and_path() -> void:
         expect(debug_map.variable_for(
             ref_of(map),
             read(add_fn).linkage_name.as_str(),
-            read(local_x).linkage_name.as_str()
+            read(local_x).linkage_name.as_str(),
         ) == local_x)
         expect(debug_map.source_variable_for(ref_of(map), read(add_fn).linkage_name.as_str(), "x") == local_x)
 

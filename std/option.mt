@@ -7,6 +7,7 @@ public variant Option[T]:
     some(value: T)
     none
 
+
 extending Option[T]:
     ## Returns true when the option holds a value.
     public function is_some() -> bool:

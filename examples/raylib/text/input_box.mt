@@ -62,7 +62,7 @@ function main() -> int:
                 int<-text_box.y,
                 int<-text_box.width,
                 int<-text_box.height,
-                rl.DARKGRAY
+                rl.DARKGRAY,
             )
 
         let input_count_text = rl.text_format("INPUT CHARS: %i/%i", letter_count, MAX_INPUT_CHARS)
@@ -77,7 +77,7 @@ function main() -> int:
                         int<-text_box.x + 8 + rl.measure_text(name_text, 40),
                         int<-text_box.y + 12,
                         40,
-                        rl.MAROON
+                        rl.MAROON,
                     )
             else:
                 rl.draw_text("Press BACKSPACE to delete chars...", 230, 300, 20, rl.GRAY)

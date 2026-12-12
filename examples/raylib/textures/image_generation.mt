@@ -112,7 +112,7 @@ function main() -> int:
             texture_label_x(current_texture),
             10,
             20,
-            texture_label_color(current_texture)
+            texture_label_color(current_texture),
         )
 
         rl.end_drawing()

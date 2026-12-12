@@ -58,7 +58,7 @@ public async function call_and_wait(
     call_type_id: ushort,
     response_type_id: ushort,
     request_id: uint,
-    payload: span[ubyte]
+    payload: span[ubyte],
 ) -> Result[bytes.Bytes, Error]:
     var call_packet = build_call(request_id, payload)
     defer: call_packet.release()
@@ -105,7 +105,7 @@ public async function send_reply(
     channel_id: ubyte,
     response_type_id: ushort,
     request_id: uint,
-    payload: span[ubyte]
+    payload: span[ubyte],
 ) -> Result[bool, Error]:
     var reply_packet = build_reply(request_id, payload)
     defer: reply_packet.release()

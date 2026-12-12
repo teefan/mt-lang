@@ -42,11 +42,13 @@ public struct Path:
     lengths: vec.Vec[float]
     kind: PathKind
 
+
 ## The waypoints, in order.
 ## `lengths[i]` is the distance from point 0 to point i along the polyline, so
 ## the last entry is the total length.  Recomputed by `finish`.
 public function create(kind: PathKind) -> Path:
     return Path(points = vec.Vec[vec2].create(), lengths = vec.Vec[float].create(), kind = kind)
+
 
 extending Path:
     public editable function push(x: float, y: float) -> void:
@@ -232,6 +234,7 @@ public struct Follower:
     mode: FollowMode
     direction: float
     done: bool
+
 
 ## Normalised progress.
 ## World units per second.

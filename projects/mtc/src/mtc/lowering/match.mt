@@ -49,7 +49,7 @@ function enum_member_reference_c_name(
     ctx: ref[lowering.LoweringContext],
     enum_module: str,
     enum_name: str,
-    member: str
+    member: str,
 ) -> str:
     if enum_module.len > 0 and module_is_raw(ctx, enum_module):
         return member
@@ -87,7 +87,7 @@ public function lower_match(
     ctx: ref[lowering.LoweringContext],
     output: ref[vec.Vec[ir.Stmt]],
     scrutinee: ptr[ast.Expr],
-    arms: span[ast.MatchArm]
+    arms: span[ast.MatchArm],
 ) -> void:
     # Save/restore locals so match-arm bindings (as name) and arm-body
     # locals don't leak into subsequent code or proc captures.
@@ -212,7 +212,7 @@ function lower_scalar_match(
     ctx: ref[lowering.LoweringContext],
     output: ref[vec.Vec[ir.Stmt]],
     scrutinee_expr: ptr[ir.Expr],
-    arms: span[ast.MatchArm]
+    arms: span[ast.MatchArm],
 ) -> void:
     # A range pattern cannot be a `switch` case, so a match containing one is
     # lowered to an if / else-if chain (mirrors Ruby's lower_range_match_stmt).
@@ -270,7 +270,7 @@ function lower_scalar_range_match(
     ctx: ref[lowering.LoweringContext],
     output: ref[vec.Vec[ir.Stmt]],
     scrutinee_expr: ptr[ir.Expr],
-    arms: span[ast.MatchArm]
+    arms: span[ast.MatchArm],
 ) -> void:
     let scrutinee_ty = lowering.ir_expr_type(scrutinee_expr)
     # The host's match-to-if chains always carry an else body; the innermost
@@ -306,19 +306,19 @@ function lower_scalar_range_match(
                             operator = ">=",
                             left = scrutinee_expr,
                             right = start,
-                            ty = ctx.bool_ty
+                            ty = ctx.bool_ty,
                         ))
                         let le = lowering.alloc_expr(ir.Expr.expr_binary(
                             operator = "<=",
                             left = scrutinee_expr,
                             right = stop,
-                            ty = ctx.bool_ty
+                            ty = ctx.bool_ty,
                         ))
                         cond = lowering.alloc_expr(ir.Expr.expr_binary(
                             operator = "and",
                             left = ge,
                             right = le,
-                            ty = ctx.bool_ty
+                            ty = ctx.bool_ty,
                         ))
                     _:
                         var lit = lowering.lower_expr(ctx, pattern)
@@ -327,7 +327,7 @@ function lower_scalar_range_match(
                             operator = "==",
                             left = scrutinee_expr,
                             right = lit,
-                            ty = ctx.bool_ty
+                            ty = ctx.bool_ty,
                         ))
             var chain = vec.Vec[ir.Stmt].create()
             chain.push(ir.Stmt.stmt_if(condition = cond, then_body = body, else_body = else_body))
@@ -351,7 +351,7 @@ function lower_string_match(
     ctx: ref[lowering.LoweringContext],
     output: ref[vec.Vec[ir.Stmt]],
     scrutinee_expr: ptr[ir.Expr],
-    arms: span[ast.MatchArm]
+    arms: span[ast.MatchArm],
 ) -> void:
     # Collect literal arms and the optional default (wildcard) body.
     var default_body = span[ir.Stmt]()
@@ -428,7 +428,7 @@ public function lower_match_expression_local(
     declared_type: ptr[ast.TypeRef]?,
     scrutinee: ptr[ast.Expr],
     arms: span[ast.MatchExprArm],
-    line: ptr_uint
+    line: ptr_uint,
 ) -> void:
     let c_name = utils.c_local_name(name)
     var ty = types.Type.ty_error
@@ -451,20 +451,20 @@ public function lower_match_expression_local(
         ty = ty,
         value = zero_init,
         line = 0,
-        source_path = ""
+        source_path = "",
     ))
 
     let result_ref = lowering.alloc_expr(ir.Expr.expr_name(
         name = temp,
         ty = ty,
-        pointer = Option[bool].some(value = false)
+        pointer = Option[bool].some(value = false),
     ))
     lower_match_expr_to_ref(ctx, output, scrutinee, arms, result_ref)
 
     let temp_ref = lowering.alloc_expr(ir.Expr.expr_name(
         name = temp,
         ty = ty,
-        pointer = Option[bool].some(value = false)
+        pointer = Option[bool].some(value = false),
     ))
     output.push(ir.Stmt.stmt_local(
         name = name,
@@ -472,14 +472,14 @@ public function lower_match_expression_local(
         ty = ty,
         value = temp_ref,
         line = line,
-        source_path = ctx.analysis.source_path
+        source_path = ctx.analysis.source_path,
     ))
 
     ctx.locals.push(lowering.LocalBinding(
         name = name,
         c_name = c_name,
         ty = ty,
-        pointer = Option[bool].some(value = false)
+        pointer = Option[bool].some(value = false),
     ))
 
 
@@ -493,7 +493,7 @@ public function lower_match_expr_to_ref(
     output: ref[vec.Vec[ir.Stmt]],
     scrutinee: ptr[ast.Expr],
     arms: span[ast.MatchExprArm],
-    result_ref: ptr[ir.Expr]
+    result_ref: ptr[ir.Expr],
 ) -> void:
     var scrutinee_ty = type_helpers.expr_type(ctx, scrutinee)
     var scrutinee_expr = lowering.lower_expr(ctx, scrutinee)
@@ -532,12 +532,12 @@ public function lower_match_expr_to_ref(
                 ty = scrutinee_ty,
                 value = scrutinee_expr,
                 line = 0,
-                source_path = ""
+                source_path = "",
             ))
             scrutinee_expr = lowering.alloc_expr(ir.Expr.expr_name(
                 name = temp,
                 ty = scrutinee_ty,
-                pointer = Option[bool].some(value = false)
+                pointer = Option[bool].some(value = false),
             ))
 
     let type_name = lowering.named_type_name(scrutinee_ty)
@@ -562,10 +562,10 @@ function lower_str_match_expr(
     output: ref[vec.Vec[ir.Stmt]],
     scrutinee_expr: ptr[ir.Expr],
     arms: span[ast.MatchExprArm],
-    result_ref: ptr[ir.Expr]
+    result_ref: ptr[ir.Expr],
 ) -> void:
     var has_default = false
-    var default_val: ptr[ir.Expr]? = null
+    var default_val: ptr[ir.Expr]?= null
     var pattern_lits = vec.Vec[ptr[ir.Expr]].create()
     var result_vals = vec.Vec[ptr[ir.Expr]].create()
     var ai: ptr_uint = 0
@@ -631,7 +631,7 @@ function lower_tuple_match_expr(
     scrutinee_expr: ptr[ir.Expr],
     scrutinee_ty: types.Type,
     arms: span[ast.MatchExprArm],
-    result_ref: ptr[ir.Expr]
+    result_ref: ptr[ir.Expr],
 ) -> void:
     # The wildcard arm (built first, as the host does) is the chain's else body.
     var else_body = vec.Vec[ir.Stmt].create()
@@ -659,14 +659,14 @@ function lower_tuple_match_expr(
             then_body.push(ir.Stmt.stmt_assignment(
                 target = result_ref,
                 operator = "=",
-                value = lowering.lower_expr(ctx, arm.value)
+                value = lowering.lower_expr(ctx, arm.value),
             ))
             let cond = tuple_pattern_condition(ctx, scrutinee_expr, scrutinee_ty, unsafe: read(pattern))
             var chain = vec.Vec[ir.Stmt].create()
             chain.push(ir.Stmt.stmt_if(
                 condition = cond,
                 then_body = then_body.as_span(),
-                else_body = Option[span[ir.Stmt]].some(value = else_body.as_span())
+                else_body = Option[span[ir.Stmt]].some(value = else_body.as_span()),
             ))
             else_body = chain
 
@@ -680,7 +680,7 @@ function lower_tuple_match_stmt(
     output: ref[vec.Vec[ir.Stmt]],
     scrutinee_expr: ptr[ir.Expr],
     scrutinee_ty: types.Type,
-    arms: span[ast.MatchArm]
+    arms: span[ast.MatchArm],
 ) -> void:
     # The host's match-to-if chains always carry an else body; the innermost
     # `if` falls back to an empty one when there is no wildcard arm.
@@ -706,7 +706,7 @@ function lower_tuple_match_stmt(
             chain.push(ir.Stmt.stmt_if(
                 condition = cond,
                 then_body = lowering.lower_block(ctx, arm.body),
-                else_body = else_body
+                else_body = else_body,
             ))
             else_body = Option[span[ir.Stmt]].some(value = chain.as_span())
     match else_body:
@@ -728,9 +728,9 @@ function tuple_pattern_condition(
     ctx: ref[lowering.LoweringContext],
     scrutinee_expr: ptr[ir.Expr],
     scrutinee_ty: types.Type,
-    pattern: ast.Expr
+    pattern: ast.Expr,
 ) -> ptr[ir.Expr]:
-    var cond: ptr[ir.Expr]? = null
+    var cond: ptr[ir.Expr]?= null
     match pattern:
         ast.Expr.expr_expression_list as lst:
             var i: ptr_uint = 0
@@ -755,14 +755,14 @@ function tuple_pattern_condition(
                         let field = lowering.alloc_expr(ir.Expr.expr_member(
                             receiver = scrutinee_expr,
                             member = member_name,
-                            ty = elem_ty
+                            ty = elem_ty,
                         ))
                         let elem_expr = lowering.lower_expr(ctx, unsafe: ptr[ast.Expr]<-(lst.elements.data + i))
                         let cmp = lowering.alloc_expr(ir.Expr.expr_binary(
                             operator = "==",
                             left = field,
                             right = elem_expr,
-                            ty = ctx.bool_ty
+                            ty = ctx.bool_ty,
                         ))
                         let existing = cond
                         if existing == null:
@@ -772,7 +772,7 @@ function tuple_pattern_condition(
                                 operator = "and",
                                 left = existing,
                                 right = cmp,
-                                ty = ctx.bool_ty
+                                ty = ctx.bool_ty,
                             ))
                 i += 1
         _:
@@ -818,7 +818,7 @@ function lower_scalar_range_match_expr(
     output: ref[vec.Vec[ir.Stmt]],
     scrutinee_expr: ptr[ir.Expr],
     arms: span[ast.MatchExprArm],
-    result_ref: ptr[ir.Expr]
+    result_ref: ptr[ir.Expr],
 ) -> void:
     let scrutinee_ty = lowering.ir_expr_type(scrutinee_expr)
     var else_body = Option[span[ir.Stmt]].some(value = span[ir.Stmt]())
@@ -857,19 +857,19 @@ function lower_scalar_range_match_expr(
                             operator = ">=",
                             left = scrutinee_expr,
                             right = start,
-                            ty = ctx.bool_ty
+                            ty = ctx.bool_ty,
                         ))
                         let le = lowering.alloc_expr(ir.Expr.expr_binary(
                             operator = "<=",
                             left = scrutinee_expr,
                             right = stop,
-                            ty = ctx.bool_ty
+                            ty = ctx.bool_ty,
                         ))
                         cond = lowering.alloc_expr(ir.Expr.expr_binary(
                             operator = "and",
                             left = ge,
                             right = le,
-                            ty = ctx.bool_ty
+                            ty = ctx.bool_ty,
                         ))
                     _:
                         var lit = lowering.lower_expr(ctx, pattern)
@@ -878,7 +878,7 @@ function lower_scalar_range_match_expr(
                             operator = "==",
                             left = scrutinee_expr,
                             right = lit,
-                            ty = ctx.bool_ty
+                            ty = ctx.bool_ty,
                         ))
             var chain = vec.Vec[ir.Stmt].create()
             chain.push(ir.Stmt.stmt_if(condition = cond, then_body = body.as_span(), else_body = else_body))
@@ -902,7 +902,7 @@ function lower_enum_match_expr(
     scrutinee_expr: ptr[ir.Expr],
     type_name: Option[str],
     arms: span[ast.MatchExprArm],
-    result_ref: ptr[ir.Expr]
+    result_ref: ptr[ir.Expr],
 ) -> void:
     var cases = vec.Vec[ir.SwitchCase].create()
     var enum_module = enum_source_module(ctx, lowering.ir_expr_type(scrutinee_expr), ctx.module_name)
@@ -927,7 +927,7 @@ function lower_enum_match_expr(
                     ctx,
                     pattern,
                     lowering.ir_expr_type(scrutinee_expr),
-                    lowered_pat
+                    lowered_pat,
                 )
                 cases.push(ir.SwitchCase(is_default = false, value = lowered_pat, body = body.as_span()))
                 i += 1
@@ -957,7 +957,7 @@ function lower_variant_match_expr(
     variant_name: str,
     scrutinee_ty: types.Type,
     arms: span[ast.MatchExprArm],
-    result_ref: ptr[ir.Expr]
+    result_ref: ptr[ir.Expr],
 ) -> void:
     if arms_expr_have_call_pattern(arms):
         lower_variant_match_expr_goto(ctx, output, scrutinee_expr, variant_name, scrutinee_ty, arms, result_ref)
@@ -990,17 +990,17 @@ function lower_variant_match_expr(
                         variant_arm_type_name(outer_c, arm_name),
                         info,
                         arm_name,
-                        scrutinee_ty
+                        scrutinee_ty,
                     )
                     let data_member = lowering.alloc_expr(ir.Expr.expr_member(
                         receiver = scrutinee_expr,
                         member = "data",
-                        ty = types.Type.ty_nil
+                        ty = types.Type.ty_nil,
                     ))
                     let arm_data = lowering.alloc_expr(ir.Expr.expr_member(
                         receiver = data_member,
                         member = arm_name,
-                        ty = binding_ty
+                        ty = binding_ty,
                     ))
                     let bc = utils.c_local_name(bn.value)
                     # The host's plain match-expression lowering (expressions.rb:
@@ -1012,13 +1012,13 @@ function lower_variant_match_expr(
                         ty = binding_ty,
                         value = arm_data,
                         line = 0,
-                        source_path = ""
+                        source_path = "",
                     ))
                     ctx.locals.push(lowering.LocalBinding(
                         name = bn.value,
                         c_name = bc,
                         ty = binding_ty,
-                        pointer = Option[bool].some(value = false)
+                        pointer = Option[bool].some(value = false),
                     ))
                 Option.none:
                     pass
@@ -1072,7 +1072,7 @@ function lower_variant_match_expr_goto(
     variant_name: str,
     scrutinee_ty: types.Type,
     arms: span[ast.MatchExprArm],
-    result_ref: ptr[ir.Expr]
+    result_ref: ptr[ir.Expr],
 ) -> void:
     let info_ptr = ctx.variants.get(variant_registry_key(ctx, variant_name, scrutinee_ty)) else:
         lowering.fail_lowering_cstr(ctx, c"lowering: variant match expr on unknown variant")
@@ -1092,12 +1092,12 @@ function lower_variant_match_expr_goto(
             ty = scrut_ty,
             value = scrut_base,
             line = 0,
-            source_path = ""
+            source_path = "",
         ))
         scrut_base = lowering.alloc_expr(ir.Expr.expr_name(
             name = temp,
             ty = scrut_ty,
-            pointer = Option[bool].some(value = false)
+            pointer = Option[bool].some(value = false),
         ))
 
     ctx.counters.match_label += 1
@@ -1129,25 +1129,25 @@ function lower_variant_match_expr_goto(
             let kind_expr = lowering.alloc_expr(ir.Expr.expr_member(
                 receiver = scrut_base,
                 member = "kind",
-                ty = int_ty
+                ty = int_ty,
             ))
             let tag_value = lowering.alloc_expr(ir.Expr.expr_name(
                 name = variant_kind_const_name(outer_c, arm_name),
                 ty = int_ty,
-                pointer = Option[bool].some(value = false)
+                pointer = Option[bool].some(value = false),
             ))
             let tag_check = lowering.alloc_expr(ir.Expr.expr_binary(
                 operator = "!=",
                 left = kind_expr,
                 right = tag_value,
-                ty = bool_ty
+                ty = bool_ty,
             ))
             var mismatch = vec.Vec[ir.Stmt].create()
             mismatch.push(ir.Stmt.stmt_goto(label = goto_label))
             output.push(ir.Stmt.stmt_if(
                 condition = tag_check,
                 then_body = mismatch.as_span(),
-                else_body = Option[span[ir.Stmt]].some(value = span[ir.Stmt]())
+                else_body = Option[span[ir.Stmt]].some(value = span[ir.Stmt]()),
             ))
 
             var blk = vec.Vec[ir.Stmt].create()
@@ -1162,12 +1162,12 @@ function lower_variant_match_expr_goto(
                         let data_member = lowering.alloc_expr(ir.Expr.expr_member(
                             receiver = scrut_base,
                             member = "data",
-                            ty = types.Type.ty_nil
+                            ty = types.Type.ty_nil,
                         ))
                         let arm_data = lowering.alloc_expr(ir.Expr.expr_member(
                             receiver = data_member,
                             member = arm_name,
-                            ty = payload_ty
+                            ty = payload_ty,
                         ))
                         blk.push(ir.Stmt.stmt_local(
                             name = payload_c,
@@ -1175,13 +1175,13 @@ function lower_variant_match_expr_goto(
                             ty = payload_ty,
                             value = arm_data,
                             line = 0,
-                            source_path = ""
+                            source_path = "",
                         ))
                         ctx.locals.push(lowering.LocalBinding(
                             name = payload_c,
                             c_name = payload_c,
                             ty = payload_ty,
-                            pointer = Option[bool].some(value = false)
+                            pointer = Option[bool].some(value = false),
                         ))
                         lower_variant_field_bindings(
                             ctx,
@@ -1194,7 +1194,7 @@ function lower_variant_match_expr_goto(
                             goto_label,
                             scrut_base,
                             arm_name,
-                            transfer_own
+                            transfer_own,
                         )
                         match arm.binding_name:
                             Option.some as bn:
@@ -1202,7 +1202,7 @@ function lower_variant_match_expr_goto(
                                 let payload_ref = lowering.alloc_expr(ir.Expr.expr_name(
                                     name = payload_c,
                                     ty = payload_ty,
-                                    pointer = Option[bool].some(value = false)
+                                    pointer = Option[bool].some(value = false),
                                 ))
                                 blk.push(ir.Stmt.stmt_local(
                                     name = bn.value,
@@ -1210,13 +1210,13 @@ function lower_variant_match_expr_goto(
                                     ty = payload_ty,
                                     value = payload_ref,
                                     line = 0,
-                                    source_path = ""
+                                    source_path = "",
                                 ))
                                 ctx.locals.push(lowering.LocalBinding(
                                     name = bn.value,
                                     c_name = bc,
                                     ty = payload_ty,
-                                    pointer = Option[bool].some(value = false)
+                                    pointer = Option[bool].some(value = false),
                                 ))
                             Option.none:
                                 pass
@@ -1248,7 +1248,7 @@ function lower_variant_match(
     scrutinee_expr: ptr[ir.Expr],
     variant_name: str,
     scrutinee_ty: types.Type,
-    arms: span[ast.MatchArm]
+    arms: span[ast.MatchArm],
 ) -> void:
     let alias_goto = arms_have_own_alias_binding(ctx, arms, variant_name, scrutinee_ty)
     if arms_have_call_pattern(arms) or alias_goto:
@@ -1263,7 +1263,7 @@ function arms_have_own_alias_binding(
     ctx: ref[lowering.LoweringContext],
     arms: span[ast.MatchArm],
     variant_name: str,
-    scrutinee_ty: types.Type
+    scrutinee_ty: types.Type,
 ) -> bool:
     let info_ptr = ctx.variants.get(variant_registry_key(ctx, variant_name, scrutinee_ty)) else:
         return false
@@ -1283,8 +1283,13 @@ function arms_have_own_alias_binding(
                         while fi < ai.value.field_types.len:
                             let field_ty = unsafe: read(ai.value.field_types.data + fi)
                             if types.is_own_type(field_ty) and not is_recursive_variant_field(
-                                variant_arm_payload_binding(variant_name, info.module_name, lowering.variant_base_c_name(scrutinee_ty, ctx.module_name), arm_name),
-                                field_ty
+                                variant_arm_payload_binding(
+                                    variant_name,
+                                    info.module_name,
+                                    lowering.variant_base_c_name(scrutinee_ty, ctx.module_name),
+                                    arm_name,
+                                ),
+                                field_ty,
                             ):
                                 return true
                             fi += 1
@@ -1320,7 +1325,7 @@ function lower_variant_match_switch(
     scrutinee_expr: ptr[ir.Expr],
     variant_name: str,
     scrutinee_ty: types.Type,
-    arms: span[ast.MatchArm]
+    arms: span[ast.MatchArm],
 ) -> void:
     # If variant_name includes type args (e.g. "Option_span_Field"), strip to
     # the base name (e.g. "Option") to find the variant info.
@@ -1358,12 +1363,12 @@ function lower_variant_match_switch(
                 ty = scrut_ty,
                 value = scrut_base,
                 line = 0,
-                source_path = ""
+                source_path = "",
             ))
             scrut_base = lowering.alloc_expr(ir.Expr.expr_name(
                 name = temp,
                 ty = scrut_ty,
-                pointer = Option[bool].some(value = false)
+                pointer = Option[bool].some(value = false),
             ))
 
     let kind_expr = lowering.alloc_expr(ir.Expr.expr_member(receiver = scrut_base, member = "kind", ty = int_ty))
@@ -1402,17 +1407,17 @@ function lower_variant_match_switch(
                         variant_arm_type_name(outer_c, arm_name),
                         info,
                         arm_name,
-                        scrutinee_ty
+                        scrutinee_ty,
                     )
                     let data_member = lowering.alloc_expr(ir.Expr.expr_member(
                         receiver = scrut_base,
                         member = "data",
-                        ty = types.Type.ty_nil
+                        ty = types.Type.ty_nil,
                     ))
                     let arm_data = lowering.alloc_expr(ir.Expr.expr_member(
                         receiver = data_member,
                         member = arm_name,
-                        ty = binding_ty
+                        ty = binding_ty,
                     ))
                     let bc = utils.c_local_name(bn.value)
                     if ctx.inside_async:
@@ -1434,13 +1439,13 @@ function lower_variant_match_switch(
                         ty = binding_ty,
                         value = arm_data,
                         line = 0,
-                        source_path = ""
+                        source_path = "",
                     ))
                     ctx.locals.push(lowering.LocalBinding(
                         name = bn.value,
                         c_name = bc,
                         ty = binding_ty,
-                        pointer = Option[bool].some(value = false)
+                        pointer = Option[bool].some(value = false),
                     ))
                 Option.none:
                     pass
@@ -1475,7 +1480,7 @@ function lower_variant_match_goto(
     scrutinee_expr: ptr[ir.Expr],
     variant_name: str,
     scrutinee_ty: types.Type,
-    arms: span[ast.MatchArm]
+    arms: span[ast.MatchArm],
 ) -> void:
     let info_ptr = ctx.variants.get(variant_registry_key(ctx, variant_name, scrutinee_ty)) else:
         lowering.fail_lowering_cstr(ctx, c"lowering: variant match on unknown variant")
@@ -1495,12 +1500,12 @@ function lower_variant_match_goto(
             ty = scrut_ty,
             value = scrut_base,
             line = 0,
-            source_path = ""
+            source_path = "",
         ))
         scrut_base = lowering.alloc_expr(ir.Expr.expr_name(
             name = temp,
             ty = scrut_ty,
-            pointer = Option[bool].some(value = false)
+            pointer = Option[bool].some(value = false),
         ))
 
     ctx.counters.match_label += 1
@@ -1533,18 +1538,18 @@ function lower_variant_match_goto(
             let kind_expr = lowering.alloc_expr(ir.Expr.expr_member(
                 receiver = scrut_base,
                 member = "kind",
-                ty = int_ty
+                ty = int_ty,
             ))
             let tag_value = lowering.alloc_expr(ir.Expr.expr_name(
                 name = variant_kind_const_name(outer_c, arm_name),
                 ty = int_ty,
-                pointer = Option[bool].some(value = false)
+                pointer = Option[bool].some(value = false),
             ))
             let tag_check = lowering.alloc_expr(ir.Expr.expr_binary(
                 operator = "!=",
                 left = kind_expr,
                 right = tag_value,
-                ty = bool_ty
+                ty = bool_ty,
             ))
             var then_body = vec.Vec[ir.Stmt].create()
             then_body.push(ir.Stmt.stmt_goto(label = goto_label))
@@ -1552,7 +1557,7 @@ function lower_variant_match_goto(
             output.push(ir.Stmt.stmt_if(
                 condition = tag_check,
                 then_body = then_body.as_span(),
-                else_body = Option[span[ir.Stmt]].some(value = span[ir.Stmt]())
+                else_body = Option[span[ir.Stmt]].some(value = span[ir.Stmt]()),
             ))
 
             var blk = vec.Vec[ir.Stmt].create()
@@ -1568,12 +1573,12 @@ function lower_variant_match_goto(
                         let data_member = lowering.alloc_expr(ir.Expr.expr_member(
                             receiver = scrut_base,
                             member = "data",
-                            ty = types.Type.ty_nil
+                            ty = types.Type.ty_nil,
                         ))
                         let arm_data = lowering.alloc_expr(ir.Expr.expr_member(
                             receiver = data_member,
                             member = arm_name,
-                            ty = payload_ty
+                            ty = payload_ty,
                         ))
                         var field_payload_ref = payload_c
                         if ctx.async_cps_active:
@@ -1588,10 +1593,10 @@ function lower_variant_match_goto(
                                 target = lowering.alloc_expr(ir.Expr.expr_name(
                                     name = mcname,
                                     ty = payload_ty,
-                                    pointer = Option[bool].some(value = false)
+                                    pointer = Option[bool].some(value = false),
                                 )),
                                 operator = "=",
-                                value = arm_data
+                                value = arm_data,
                             ))
                         else:
                             blk.push(ir.Stmt.stmt_local(
@@ -1600,13 +1605,13 @@ function lower_variant_match_goto(
                                 ty = payload_ty,
                                 value = arm_data,
                                 line = 0,
-                                source_path = ""
+                                source_path = "",
                             ))
                             ctx.locals.push(lowering.LocalBinding(
                                 name = payload_c,
                                 c_name = payload_c,
                                 ty = payload_ty,
-                                pointer = Option[bool].some(value = false)
+                                pointer = Option[bool].some(value = false),
                             ))
                         lower_variant_field_bindings(
                             ctx,
@@ -1619,7 +1624,7 @@ function lower_variant_match_goto(
                             goto_label,
                             scrut_base,
                             arm_name,
-                            transfer_own
+                            transfer_own,
                         )
                         match arm.binding_name:
                             Option.some as bn:
@@ -1627,7 +1632,7 @@ function lower_variant_match_goto(
                                 let payload_ref = lowering.alloc_expr(ir.Expr.expr_name(
                                     name = field_payload_ref,
                                     ty = payload_ty,
-                                    pointer = Option[bool].some(value = false)
+                                    pointer = Option[bool].some(value = false),
                                 ))
                                 if ctx.inside_async:
                                     # The host's lowering-pass counter advance for
@@ -1647,10 +1652,10 @@ function lower_variant_match_goto(
                                         target = lowering.alloc_expr(ir.Expr.expr_name(
                                             name = acname,
                                             ty = payload_ty,
-                                            pointer = Option[bool].some(value = false)
+                                            pointer = Option[bool].some(value = false),
                                         )),
                                         operator = "=",
-                                        value = payload_ref
+                                        value = payload_ref,
                                     ))
                                     alias_c = acname
                                 else:
@@ -1660,13 +1665,13 @@ function lower_variant_match_goto(
                                         ty = payload_ty,
                                         value = payload_ref,
                                         line = 0,
-                                        source_path = ""
+                                        source_path = "",
                                     ))
                                     ctx.locals.push(lowering.LocalBinding(
                                         name = bn.value,
                                         c_name = bc,
                                         ty = payload_ty,
-                                        pointer = Option[bool].some(value = false)
+                                        pointer = Option[bool].some(value = false),
                                     ))
                                 if transfer_own and pattern_is_alias_only(pattern):
                                     var afi: ptr_uint = 0
@@ -1680,22 +1685,22 @@ function lower_variant_match_goto(
                                             let source_data = lowering.alloc_expr(ir.Expr.expr_member(
                                                 receiver = scrut_base,
                                                 member = "data",
-                                                ty = types.Type.ty_nil
+                                                ty = types.Type.ty_nil,
                                             ))
                                             let source_arm = lowering.alloc_expr(ir.Expr.expr_member(
                                                 receiver = source_data,
                                                 member = arm_name,
-                                                ty = payload_ty
+                                                ty = payload_ty,
                                             ))
                                             let source_field = lowering.alloc_expr(ir.Expr.expr_member(
                                                 receiver = source_arm,
                                                 member = field_name,
-                                                ty = field_ty
+                                                ty = field_ty,
                                             ))
                                             blk.push(ir.Stmt.stmt_assignment(
                                                 target = source_field,
                                                 operator = "=",
-                                                value = lowering.alloc_expr(ir.Expr.expr_null_literal(ty = field_ty))
+                                                value = lowering.alloc_expr(ir.Expr.expr_null_literal(ty = field_ty)),
                                             ))
                                         afi += 1
                             Option.none:
@@ -1736,7 +1741,7 @@ function emit_equality_guard(
     payload_ty: types.Type,
     arg: ast.Argument,
     arm_info: lowering.VariantArmInfo,
-    next_arm_label: str
+    next_arm_label: str,
 ) -> void:
     let eq_name = arg.arg_name else:
         return
@@ -1744,26 +1749,26 @@ function emit_equality_guard(
     let payload_ref = lowering.alloc_expr(ir.Expr.expr_name(
         name = payload_c,
         ty = payload_ty,
-        pointer = Option[bool].some(value = false)
+        pointer = Option[bool].some(value = false),
     ))
     let left = lowering.alloc_expr(ir.Expr.expr_member(
         receiver = payload_ref,
         member = eq_name,
-        ty = field_ty
+        ty = field_ty,
     ))
     let right = lowering.lower_expr(ctx, arg.arg_value)
     let cond = lowering.alloc_expr(ir.Expr.expr_binary(
         operator = "!=",
         left = left,
         right = right,
-        ty = ctx.bool_ty
+        ty = ctx.bool_ty,
     ))
     var guard_body = vec.Vec[ir.Stmt].create()
     guard_body.push(ir.Stmt.stmt_goto(label = next_arm_label))
     blk.push(ir.Stmt.stmt_if(
         condition = cond,
         then_body = guard_body.as_span(),
-        else_body = Option[span[ir.Stmt]].some(value = span[ir.Stmt]())
+        else_body = Option[span[ir.Stmt]].some(value = span[ir.Stmt]()),
     ))
 
 
@@ -1776,7 +1781,7 @@ function emit_binary_guard(
     operator: str,
     right: ptr[ast.Expr],
     arm_info: lowering.VariantArmInfo,
-    next_arm_label: str
+    next_arm_label: str,
 ) -> void:
     var left_name: str = ""
     unsafe:
@@ -1791,26 +1796,26 @@ function emit_binary_guard(
     let payload_ref = lowering.alloc_expr(ir.Expr.expr_name(
         name = payload_c,
         ty = payload_ty,
-        pointer = Option[bool].some(value = false)
+        pointer = Option[bool].some(value = false),
     ))
     let left_expr = lowering.alloc_expr(ir.Expr.expr_member(
         receiver = payload_ref,
         member = left_name,
-        ty = field_ty
+        ty = field_ty,
     ))
     let right_expr = lowering.lower_expr(ctx, right)
     let cond = lowering.alloc_expr(ir.Expr.expr_binary(
         operator = operator,
         left = left_expr,
         right = right_expr,
-        ty = ctx.bool_ty
+        ty = ctx.bool_ty,
     ))
     var guard_fail = vec.Vec[ir.Stmt].create()
     guard_fail.push(ir.Stmt.stmt_goto(label = next_arm_label))
     blk.push(ir.Stmt.stmt_if(
         condition = cond,
         then_body = span[ir.Stmt](),
-        else_body = Option[span[ir.Stmt]].some(value = guard_fail.as_span())
+        else_body = Option[span[ir.Stmt]].some(value = guard_fail.as_span()),
     ))
 
 
@@ -1829,7 +1834,7 @@ function lower_variant_field_bindings(
     next_arm_label: str,
     scrut_base: ptr[ir.Expr],
     arm_name: str,
-    transfer_own: bool
+    transfer_own: bool,
 ) -> void:
     unsafe:
         match read(pattern):
@@ -1852,7 +1857,7 @@ function lower_variant_field_bindings(
                                 guard_binary.operator,
                                 guard_binary.right,
                                 arm_info,
-                                next_arm_label
+                                next_arm_label,
                             )
                         _:
                             pass
@@ -1886,26 +1891,28 @@ function lower_variant_field_bindings(
                                         let payload_ref = lowering.alloc_expr(ir.Expr.expr_name(
                                             name = payload_ref_name,
                                             ty = payload_ty,
-                                            pointer = Option[bool].some(value = false)
+                                            pointer = Option[bool].some(value = false),
                                         ))
                                         let field_expr = lowering.alloc_expr(ir.Expr.expr_member(
                                             receiver = payload_ref,
                                             member = discard_name,
-                                            ty = field_ty
+                                            ty = field_ty,
                                         ))
                                         var cleanup_name = discard_c
                                         if ctx.async_cps_active:
                                             let vfield = strings.join_two("local_", discard_c)
                                             let vcname = strings.join_two("__mt_frame->", vfield)
-                                            async_cps.async_register_local_field(ctx, discard_c, vfield, vcname, field_ty)
+                                            async_cps.async_register_local_field(
+                                                ctx, discard_c, vfield, vcname, field_ty
+                                            )
                                             blk.push(ir.Stmt.stmt_assignment(
                                                 target = lowering.alloc_expr(ir.Expr.expr_name(
                                                     name = vcname,
                                                     ty = field_ty,
-                                                    pointer = Option[bool].some(value = false)
+                                                    pointer = Option[bool].some(value = false),
                                                 )),
                                                 operator = "=",
-                                                value = field_expr
+                                                value = field_expr,
                                             ))
                                             cleanup_name = vcname
                                         else:
@@ -1915,37 +1922,37 @@ function lower_variant_field_bindings(
                                                 ty = field_ty,
                                                 value = field_expr,
                                                 line = 0,
-                                                source_path = ""
+                                                source_path = "",
                                             ))
                                         let payload_field = lowering.alloc_expr(ir.Expr.expr_member(
                                             receiver = payload_ref,
                                             member = discard_name,
-                                            ty = field_ty
+                                            ty = field_ty,
                                         ))
                                         blk.push(ir.Stmt.stmt_assignment(
                                             target = payload_field,
                                             operator = "=",
-                                            value = lowering.alloc_expr(ir.Expr.expr_null_literal(ty = field_ty))
+                                            value = lowering.alloc_expr(ir.Expr.expr_null_literal(ty = field_ty)),
                                         ))
                                         let source_data = lowering.alloc_expr(ir.Expr.expr_member(
                                             receiver = scrut_base,
                                             member = "data",
-                                            ty = types.Type.ty_nil
+                                            ty = types.Type.ty_nil,
                                         ))
                                         let source_arm = lowering.alloc_expr(ir.Expr.expr_member(
                                             receiver = source_data,
                                             member = arm_name,
-                                            ty = payload_ty
+                                            ty = payload_ty,
                                         ))
                                         let source_field = lowering.alloc_expr(ir.Expr.expr_member(
                                             receiver = source_arm,
                                             member = discard_name,
-                                            ty = field_ty
+                                            ty = field_ty,
                                         ))
                                         blk.push(ir.Stmt.stmt_assignment(
                                             target = source_field,
                                             operator = "=",
-                                            value = lowering.alloc_expr(ir.Expr.expr_null_literal(ty = field_ty))
+                                            value = lowering.alloc_expr(ir.Expr.expr_null_literal(ty = field_ty)),
                                         ))
                                 i += 1
                                 continue
@@ -1955,12 +1962,12 @@ function lower_variant_field_bindings(
                                 let payload_ref = lowering.alloc_expr(ir.Expr.expr_name(
                                     name = payload_ref_name,
                                     ty = payload_ty,
-                                    pointer = Option[bool].some(value = false)
+                                    pointer = Option[bool].some(value = false),
                                 ))
                                 var field_expr = lowering.alloc_expr(ir.Expr.expr_member(
                                     receiver = payload_ref,
                                     member = id.name,
-                                    ty = field_ty
+                                    ty = field_ty,
                                 ))
                                 # Auto-dereference recursive variant fields.
                                 match payload_ty:
@@ -1968,23 +1975,23 @@ function lower_variant_field_bindings(
                                         let pn_np = unsafe: read(pn.payload)
                                         if ctx.arm_payload_fields.contains(pn_np.name) and is_recursive_variant_field(
                                             payload_ty,
-                                            field_ty
+                                            field_ty,
                                         ):
                                             field_expr = lowering.alloc_expr(ir.Expr.expr_unary(
                                                 operator = "*",
                                                 operand = field_expr,
-                                                ty = field_ty
+                                                ty = field_ty,
                                             ))
                                     types.Type.ty_imported as pi:
                                         let pi_bp = unsafe: read(pi.payload)
                                         if ctx.arm_payload_fields.contains(naming.qualified_c_name(
                                             pi_bp.module_name,
-                                            pi_bp.name
+                                            pi_bp.name,
                                         )) and is_recursive_variant_field(payload_ty, field_ty):
                                             field_expr = lowering.alloc_expr(ir.Expr.expr_unary(
                                                 operator = "*",
                                                 operand = field_expr,
-                                                ty = field_ty
+                                                ty = field_ty,
                                             ))
                                     _:
                                         pass
@@ -2001,52 +2008,52 @@ function lower_variant_field_bindings(
                                         target = lowering.alloc_expr(ir.Expr.expr_name(
                                             name = vcname,
                                             ty = field_ty,
-                                            pointer = Option[bool].some(value = false)
+                                            pointer = Option[bool].some(value = false),
                                         )),
                                         operator = "=",
-                                        value = field_expr
+                                        value = field_expr,
                                     ))
                                     ctx.locals.push(lowering.LocalBinding(
                                         name = id.name,
                                         c_name = vcname,
                                         ty = field_ty,
-                                        pointer = Option[bool].some(value = false)
+                                        pointer = Option[bool].some(value = false),
                                     ))
                                     if owned:
                                         let payload_ref_owned = lowering.alloc_expr(ir.Expr.expr_name(
                                             name = payload_ref_name,
                                             ty = payload_ty,
-                                            pointer = Option[bool].some(value = false)
+                                            pointer = Option[bool].some(value = false),
                                         ))
                                         let payload_field = lowering.alloc_expr(ir.Expr.expr_member(
                                             receiver = payload_ref_owned,
                                             member = id.name,
-                                            ty = field_ty
+                                            ty = field_ty,
                                         ))
                                         blk.push(ir.Stmt.stmt_assignment(
                                             target = payload_field,
                                             operator = "=",
-                                            value = lowering.alloc_expr(ir.Expr.expr_null_literal(ty = field_ty))
+                                            value = lowering.alloc_expr(ir.Expr.expr_null_literal(ty = field_ty)),
                                         ))
                                         let source_data = lowering.alloc_expr(ir.Expr.expr_member(
                                             receiver = scrut_base,
                                             member = "data",
-                                            ty = types.Type.ty_nil
+                                            ty = types.Type.ty_nil,
                                         ))
                                         let source_arm = lowering.alloc_expr(ir.Expr.expr_member(
                                             receiver = source_data,
                                             member = arm_name,
-                                            ty = payload_ty
+                                            ty = payload_ty,
                                         ))
                                         let source_field = lowering.alloc_expr(ir.Expr.expr_member(
                                             receiver = source_arm,
                                             member = id.name,
-                                            ty = field_ty
+                                            ty = field_ty,
                                         ))
                                         blk.push(ir.Stmt.stmt_assignment(
                                             target = source_field,
                                             operator = "=",
-                                            value = lowering.alloc_expr(ir.Expr.expr_null_literal(ty = field_ty))
+                                            value = lowering.alloc_expr(ir.Expr.expr_null_literal(ty = field_ty)),
                                         ))
                                 else:
                                     let owned = (
@@ -2060,49 +2067,49 @@ function lower_variant_field_bindings(
                                         ty = field_ty,
                                         value = field_expr,
                                         line = 0,
-                                        source_path = ""
+                                        source_path = "",
                                     ))
                                     ctx.locals.push(lowering.LocalBinding(
                                         name = id.name,
                                         c_name = bc,
                                         ty = field_ty,
-                                        pointer = Option[bool].some(value = false)
+                                        pointer = Option[bool].some(value = false),
                                     ))
                                     if owned:
                                         let payload_ref_owned = lowering.alloc_expr(ir.Expr.expr_name(
                                             name = payload_ref_name,
                                             ty = payload_ty,
-                                            pointer = Option[bool].some(value = false)
+                                            pointer = Option[bool].some(value = false),
                                         ))
                                         let payload_field = lowering.alloc_expr(ir.Expr.expr_member(
                                             receiver = payload_ref_owned,
                                             member = id.name,
-                                            ty = field_ty
+                                            ty = field_ty,
                                         ))
                                         blk.push(ir.Stmt.stmt_assignment(
                                             target = payload_field,
                                             operator = "=",
-                                            value = lowering.alloc_expr(ir.Expr.expr_null_literal(ty = field_ty))
+                                            value = lowering.alloc_expr(ir.Expr.expr_null_literal(ty = field_ty)),
                                         ))
                                         let source_data = lowering.alloc_expr(ir.Expr.expr_member(
                                             receiver = scrut_base,
                                             member = "data",
-                                            ty = types.Type.ty_nil
+                                            ty = types.Type.ty_nil,
                                         ))
                                         let source_arm = lowering.alloc_expr(ir.Expr.expr_member(
                                             receiver = source_data,
                                             member = arm_name,
-                                            ty = payload_ty
+                                            ty = payload_ty,
                                         ))
                                         let source_field = lowering.alloc_expr(ir.Expr.expr_member(
                                             receiver = source_arm,
                                             member = id.name,
-                                            ty = field_ty
+                                            ty = field_ty,
                                         ))
                                         blk.push(ir.Stmt.stmt_assignment(
                                             target = source_field,
                                             operator = "=",
-                                            value = lowering.alloc_expr(ir.Expr.expr_null_literal(ty = field_ty))
+                                            value = lowering.alloc_expr(ir.Expr.expr_null_literal(ty = field_ty)),
                                         ))
                         _:
                             pass
@@ -2184,7 +2191,7 @@ public function variant_arm_payload_binding(
     variant_name: str,
     owner_module: str,
     outer_c: str,
-    arm_name: str
+    arm_name: str,
 ) -> types.Type:
     return types.variant_arm_payload(
         variant_name = variant_name,
@@ -2243,7 +2250,7 @@ public function register_arm_payload_fields(
     payload_c_name: str,
     info: lowering.VariantInfo,
     arm_name: str,
-    scrutinee_ty: types.Type
+    scrutinee_ty: types.Type,
 ) -> void:
     # An entry may already be registered by `install_imported_variants`, keyed by
     # the module-qualified payload C name with field types resolved in the OWNER
@@ -2263,7 +2270,7 @@ public function register_arm_payload_fields(
         if arm_info.name == arm_name:
             ctx.arm_payload_fields.set(
                 payload_c_name,
-                specialize_prelude_arm_info(ctx, arm_info, arm_name, payload_c_name, scrutinee_ty)
+                specialize_prelude_arm_info(ctx, arm_info, arm_name, payload_c_name, scrutinee_ty),
             )
             return
         i += 1
@@ -2283,7 +2290,7 @@ function specialize_prelude_arm_info(
     arm_info: lowering.VariantArmInfo,
     arm_name: str,
     payload_c_name: str,
-    scrutinee_ty: types.Type
+    scrutinee_ty: types.Type,
 ) -> lowering.VariantArmInfo:
     var changed = false
     var new_types = vec.Vec[types.Type].create()
@@ -2309,7 +2316,7 @@ function specialize_prelude_arm_info(
     return lowering.VariantArmInfo(
         name = arm_info.name,
         field_names = arm_info.field_names,
-        field_types = new_types.as_span()
+        field_types = new_types.as_span(),
     )
 
 
@@ -2321,7 +2328,7 @@ public function concrete_prelude_field_type(
     ctx: ref[lowering.LoweringContext],
     payload_c_name: str,
     arm_name: str,
-    scrutinee_ty: types.Type
+    scrutinee_ty: types.Type,
 ) -> Option[types.Type]:
     # Program-wide registry first: the concrete Option/Result decl may have been
     # emitted in a different module's context (e.g. `Result[String, Error]` from
@@ -2353,7 +2360,7 @@ public function concrete_prelude_field_type(
 function prelude_field_type_from_variants(
     ctx: ref[lowering.LoweringContext],
     payload_c_name: str,
-    arm_name: str
+    arm_name: str,
 ) -> Option[types.Type]:
     var vi: ptr_uint = 0
     while vi < ctx.pending_generic_variants.len():
@@ -2475,7 +2482,7 @@ public function variant_field_type_from_arm(
     ctx: ref[lowering.LoweringContext],
     variant_ty: types.Type,
     arm_name: str,
-    field_name: str
+    field_name: str,
 ) -> Option[types.Type]:
     var variant_c: str
     match variant_ty:
@@ -2545,7 +2552,7 @@ public function payload_ty(ctx: ref[lowering.LoweringContext], struct_name: str,
 public function arm_payload_field_type(
     ctx: ref[lowering.LoweringContext],
     recv_ty: types.Type,
-    member: str
+    member: str,
 ) -> Option[types.Type]:
     var name: str
     match recv_ty:

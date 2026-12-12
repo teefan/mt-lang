@@ -131,7 +131,7 @@ public function handle_workspace_diagnostic(
                     params,
                     unsafe: read(path_ptr).as_str(),
                     ref_of(item),
-                    ref_of(item_first)
+                    ref_of(item_first),
                 )
                 if item.len() > 0:
                     var chunk = string.String.create()
@@ -157,7 +157,7 @@ public function handle_workspace_diagnostic(
                     params,
                     unsafe: read(path_ptr).as_str(),
                     ref_of(result_json),
-                    ref_of(first)
+                    ref_of(first),
                 )
             result_json.append("]}")
             proto.write_response_raw(id, result_json.as_str())

@@ -13,6 +13,7 @@ import mtc.imported_bindings.raw_scanner as raw
 #  OpenGL tables (host naming.rb:7-86)
 # =============================================================================
 
+
 struct OglSuffix:
     suffix: str
     first: str

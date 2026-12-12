@@ -136,7 +136,7 @@ function main() -> int:
         let current_angle_radians = (current_angle_degrees + ANGLE_OFFSET) * rl.PI / DEGREE_DIVISOR
         final_vector = rl.Vector2(
             x = angle_length * float<-math.sin(double<-current_angle_radians) + protractor_position.x,
-            y = angle_length * float<-math.cos(double<-current_angle_radians) + protractor_position.y
+            y = angle_length * float<-math.cos(double<-current_angle_radians) + protractor_position.y,
         )
 
         var touch_positions: array[rl.Vector2, MAX_TOUCH_COUNT] = zero[array[rl.Vector2, MAX_TOUCH_COUNT]]
@@ -166,7 +166,7 @@ function main() -> int:
             message_x + 15,
             message_y + 5,
             10,
-            rl.BLACK
+            rl.BLACK,
         )
         rl.draw_text("*", message_x + 5, message_y + 35, 10, rl.BLACK)
         rl.draw_text(
@@ -174,7 +174,7 @@ function main() -> int:
             message_x + 15,
             message_y + 35,
             10,
-            rl.BLACK
+            rl.BLACK,
         )
 
         rl.draw_text("Last gesture", last_x + 33, last_y - 47, 20, rl.BLACK)
@@ -184,34 +184,34 @@ function main() -> int:
             last_y,
             20,
             20,
-            if last_gesture == int<-rl.Gesture.GESTURE_SWIPE_UP: rl.RED else: rl.LIGHTGRAY
+            if last_gesture == int<-rl.Gesture.GESTURE_SWIPE_UP: rl.RED else: rl.LIGHTGRAY,
         )
         rl.draw_rectangle(
             last_x,
             last_y + 20,
             20,
             20,
-            if last_gesture == int<-rl.Gesture.GESTURE_SWIPE_LEFT: rl.RED else: rl.LIGHTGRAY
+            if last_gesture == int<-rl.Gesture.GESTURE_SWIPE_LEFT: rl.RED else: rl.LIGHTGRAY,
         )
         rl.draw_rectangle(
             last_x + 40,
             last_y + 20,
             20,
             20,
-            if last_gesture == int<-rl.Gesture.GESTURE_SWIPE_RIGHT: rl.RED else: rl.LIGHTGRAY
+            if last_gesture == int<-rl.Gesture.GESTURE_SWIPE_RIGHT: rl.RED else: rl.LIGHTGRAY,
         )
         rl.draw_rectangle(
             last_x + 20,
             last_y + 40,
             20,
             20,
-            if last_gesture == int<-rl.Gesture.GESTURE_SWIPE_DOWN: rl.RED else: rl.LIGHTGRAY
+            if last_gesture == int<-rl.Gesture.GESTURE_SWIPE_DOWN: rl.RED else: rl.LIGHTGRAY,
         )
         rl.draw_circle(
             last_x + 80,
             last_y + 16,
             10.0,
-            if last_gesture == int<-rl.Gesture.GESTURE_TAP: rl.BLUE else: rl.LIGHTGRAY
+            if last_gesture == int<-rl.Gesture.GESTURE_TAP: rl.BLUE else: rl.LIGHTGRAY,
         )
         rl.draw_ring(
             point(last_x + 103, last_y + 16),
@@ -220,43 +220,43 @@ function main() -> int:
             0.0,
             360.0,
             0,
-            if last_gesture == int<-rl.Gesture.GESTURE_DRAG: rl.LIME else: rl.LIGHTGRAY
+            if last_gesture == int<-rl.Gesture.GESTURE_DRAG: rl.LIME else: rl.LIGHTGRAY,
         )
         rl.draw_circle(
             last_x + 80,
             last_y + 43,
             10.0,
-            if last_gesture == int<-rl.Gesture.GESTURE_DOUBLETAP: rl.SKYBLUE else: rl.LIGHTGRAY
+            if last_gesture == int<-rl.Gesture.GESTURE_DOUBLETAP: rl.SKYBLUE else: rl.LIGHTGRAY,
         )
         rl.draw_circle(
             last_x + 103,
             last_y + 43,
             10.0,
-            if last_gesture == int<-rl.Gesture.GESTURE_DOUBLETAP: rl.SKYBLUE else: rl.LIGHTGRAY
+            if last_gesture == int<-rl.Gesture.GESTURE_DOUBLETAP: rl.SKYBLUE else: rl.LIGHTGRAY,
         )
         rl.draw_triangle(
             point(last_x + 122, last_y + 16),
             point(last_x + 137, last_y + 26),
             point(last_x + 137, last_y + 6),
-            if last_gesture == int<-rl.Gesture.GESTURE_PINCH_OUT: rl.ORANGE else: rl.LIGHTGRAY
+            if last_gesture == int<-rl.Gesture.GESTURE_PINCH_OUT: rl.ORANGE else: rl.LIGHTGRAY,
         )
         rl.draw_triangle(
             point(last_x + 147, last_y + 6),
             point(last_x + 147, last_y + 26),
             point(last_x + 162, last_y + 16),
-            if last_gesture == int<-rl.Gesture.GESTURE_PINCH_OUT: rl.ORANGE else: rl.LIGHTGRAY
+            if last_gesture == int<-rl.Gesture.GESTURE_PINCH_OUT: rl.ORANGE else: rl.LIGHTGRAY,
         )
         rl.draw_triangle(
             point(last_x + 125, last_y + 33),
             point(last_x + 125, last_y + 53),
             point(last_x + 140, last_y + 43),
-            if last_gesture == int<-rl.Gesture.GESTURE_PINCH_IN: rl.VIOLET else: rl.LIGHTGRAY
+            if last_gesture == int<-rl.Gesture.GESTURE_PINCH_IN: rl.VIOLET else: rl.LIGHTGRAY,
         )
         rl.draw_triangle(
             point(last_x + 144, last_y + 43),
             point(last_x + 159, last_y + 53),
             point(last_x + 159, last_y + 33),
-            if last_gesture == int<-rl.Gesture.GESTURE_PINCH_IN: rl.VIOLET else: rl.LIGHTGRAY
+            if last_gesture == int<-rl.Gesture.GESTURE_PINCH_IN: rl.VIOLET else: rl.LIGHTGRAY,
         )
 
         var index = 0
@@ -265,7 +265,7 @@ function main() -> int:
                 last_x + 180,
                 last_y + 7 + index * 15,
                 5.0,
-                if touch_count <= index: rl.LIGHTGRAY else: active_gesture_color
+                if touch_count <= index: rl.LIGHTGRAY else: active_gesture_color,
             )
             index += 1
 
@@ -279,7 +279,7 @@ function main() -> int:
                 int<-gesture_log_position.x,
                 int<-gesture_log_position.y + 410 - index * 20,
                 20,
-                if index == 0: active_gesture_color else: rl.LIGHTGRAY
+                if index == 0: active_gesture_color else: rl.LIGHTGRAY,
             )
             log_scan = (log_scan + 1) % GESTURE_LOG_SIZE
             index += 1
@@ -311,25 +311,25 @@ function main() -> int:
             point(protractor_x - 90, protractor_y),
             point(protractor_x + 90, protractor_y),
             3.0,
-            rl.LIGHTGRAY
+            rl.LIGHTGRAY,
         )
         rl.draw_line_ex(
             point(protractor_x, protractor_y - 90),
             point(protractor_x, protractor_y + 90),
             3.0,
-            rl.LIGHTGRAY
+            rl.LIGHTGRAY,
         )
         rl.draw_line_ex(
             point(protractor_x - 80, protractor_y - 45),
             point(protractor_x + 80, protractor_y + 45),
             3.0,
-            rl.GREEN
+            rl.GREEN,
         )
         rl.draw_line_ex(
             point(protractor_x - 80, protractor_y + 45),
             point(protractor_x + 80, protractor_y - 45),
             3.0,
-            rl.GREEN
+            rl.GREEN,
         )
         rl.draw_text("0", protractor_x + 96, protractor_y - 9, 20, rl.BLACK)
         rl.draw_text("30", protractor_x + 74, protractor_y - 68, 20, rl.BLACK)
@@ -355,7 +355,7 @@ function main() -> int:
                         touch_positions[0],
                         touch_positions[1],
                         if current_gesture == 512: 8.0 else: 12.0,
-                        active_gesture_color
+                        active_gesture_color,
                     )
             else:
                 rl.draw_circle_v(mouse_position, 35.0, rl.fade(active_gesture_color, HALF_ALPHA))

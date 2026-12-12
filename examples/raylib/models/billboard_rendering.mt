@@ -18,7 +18,7 @@ function main() -> int:
         target = rl.Vector3(x = 0.0, y = 2.0, z = 0.0),
         up = rl.Vector3(x = 0.0, y = 1.0, z = 0.0),
         fovy = 45.0,
-        projection = int<-rl.CameraProjection.CAMERA_PERSPECTIVE
+        projection = int<-rl.CameraProjection.CAMERA_PERSPECTIVE,
     )
 
     let bill = rl.load_texture("billboard.png")
@@ -58,7 +58,7 @@ function main() -> int:
                 size,
                 origin,
                 rotation,
-                rl.WHITE
+                rl.WHITE,
             )
         else:
             rl.draw_billboard_pro(
@@ -70,7 +70,7 @@ function main() -> int:
                 size,
                 origin,
                 rotation,
-                rl.WHITE
+                rl.WHITE,
             )
             rl.draw_billboard(camera, bill, static_position, 2.0, rl.WHITE)
 

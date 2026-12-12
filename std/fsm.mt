@@ -34,7 +34,7 @@ function always_allow_transition[State, Event, Context](
     _context: ptr[Context],
     _input: Event,
     _current_state: State,
-    _next_state: State
+    _next_state: State,
 ) -> bool:
     return true
 
@@ -43,7 +43,7 @@ function noop_transition_action[State, Event, Context](
     _context: ptr[Context],
     _input: Event,
     _previous_state: State,
-    _next_state: State
+    _next_state: State,
 ) -> void:
     pass
 
@@ -54,7 +54,7 @@ function noop_state_hook[State, Context](_context: ptr[Context], _state: State) 
 
 function find_state_hooks[State, Event, Context](
     machine: ref[StateMachine[State, Event, Context]],
-    state: State
+    state: State,
 ) -> ptr[StateHooks[State, Context]]?:
     for entry in machine.hooks:
         unsafe:
@@ -76,43 +76,41 @@ extending Transition[State, Event, Context]:
         input: Event,
         to_state: State,
         guard: fn(context: ptr[Context], input: Event, current_state: State, next_state: State) -> bool,
-        action: fn(context: ptr[Context], input: Event, previous_state: State, next_state: State) -> void
+        action: fn(context: ptr[Context], input: Event, previous_state: State, next_state: State) -> void,
     ) -> Transition[State, Event, Context]:
         return Transition[State, Event, Context](
             from_state = from_state,
             input = input,
             to_state = to_state,
             guard = guard,
-            action = action
+            action = action,
         )
-
 
     public static function always(
         from_state: State,
         input: Event,
         to_state: State,
-        action: fn(context: ptr[Context], input: Event, previous_state: State, next_state: State) -> void
+        action: fn(context: ptr[Context], input: Event, previous_state: State, next_state: State) -> void,
     ) -> Transition[State, Event, Context]:
         return Transition[State, Event, Context].create(
             from_state,
             input,
             to_state,
             always_allow_transition[State, Event, Context],
-            action
+            action,
         )
-
 
     public static function simple(
         from_state: State,
         input: Event,
-        to_state: State
+        to_state: State,
     ) -> Transition[State, Event, Context]:
         return Transition[State, Event, Context].create(
             from_state,
             input,
             to_state,
             always_allow_transition[State, Event, Context],
-            noop_transition_action[State, Event, Context]
+            noop_transition_action[State, Event, Context],
         )
 
 
@@ -121,22 +119,21 @@ extending StateHooks[State, Context]:
         state: State,
         on_enter: fn(context: ptr[Context], state: State) -> void,
         on_exit: fn(context: ptr[Context], state: State) -> void,
-        on_update: fn(context: ptr[Context], state: State) -> void
+        on_update: fn(context: ptr[Context], state: State) -> void,
     ) -> StateHooks[State, Context]:
         return StateHooks[State, Context](
             state = state,
             on_enter = on_enter,
             on_exit = on_exit,
-            on_update = on_update
+            on_update = on_update,
         )
-
 
     public static function noop(state: State) -> StateHooks[State, Context]:
         return StateHooks[State, Context].create(
             state,
             noop_state_hook[State, Context],
             noop_state_hook[State, Context],
-            noop_state_hook[State, Context]
+            noop_state_hook[State, Context],
         )
 
 
@@ -144,41 +141,34 @@ extending StateMachine[State, Event, Context]:
     public static function create(
         initial_state: State,
         states_equal: fn(left: State, right: State) -> bool,
-        events_equal: fn(left: Event, right: Event) -> bool
+        events_equal: fn(left: Event, right: Event) -> bool,
     ) -> StateMachine[State, Event, Context]:
         return StateMachine[State, Event, Context](
             current_state = initial_state,
             transitions = vec.Vec[Transition[State, Event, Context]].create(),
             hooks = vec.Vec[StateHooks[State, Context]].create(),
             states_equal = states_equal,
-            events_equal = events_equal
+            events_equal = events_equal,
         )
-
 
     public editable function release() -> void:
         this.transitions.release()
         this.hooks.release()
 
-
     public function state() -> State:
         return this.current_state
-
 
     public function transitions_len() -> ptr_uint:
         return this.transitions.len()
 
-
     public function hooks_len() -> ptr_uint:
         return this.hooks.len()
-
 
     public function is_in_state(state: State) -> bool:
         return this.states_equal(this.current_state, state)
 
-
     public editable function add_transition(transition: Transition[State, Event, Context]) -> void:
         this.transitions.push(transition)
-
 
     public editable function add_state_hooks(hooks: StateHooks[State, Context]) -> void:
         let existing = find_state_hooks(ref_of(this), hooks.state)
@@ -189,7 +179,6 @@ extending StateMachine[State, Event, Context]:
 
         this.hooks.push(hooks)
 
-
     public editable function tick(context: ref[Context]) -> void:
         let maybe_hooks = find_state_hooks(ref_of(this), this.current_state) else:
             return
@@ -198,14 +187,13 @@ extending StateMachine[State, Event, Context]:
             let hooks = read(ptr[StateHooks[State, Context]]<-maybe_hooks)
             hooks.on_update(ptr_of(context), this.current_state)
 
-
     public editable function set_state(context: ref[Context], next_state: State) -> DispatchResult[State]:
         let previous_state = this.current_state
         if this.states_equal(previous_state, next_state):
             return DispatchResult[State](
                 kind = DispatchKind.ignored,
                 previous_state = previous_state,
-                current_state = previous_state
+                current_state = previous_state,
             )
 
         let previous_hooks = find_state_hooks(ref_of(this), previous_state)
@@ -225,9 +213,8 @@ extending StateMachine[State, Event, Context]:
         return DispatchResult[State](
             kind = DispatchKind.transitioned,
             previous_state = previous_state,
-            current_state = next_state
+            current_state = next_state,
         )
-
 
     public editable function dispatch(context: ref[Context], input: Event) -> DispatchResult[State]:
         for entry in this.transitions:
@@ -257,11 +244,11 @@ extending StateMachine[State, Event, Context]:
                 return DispatchResult[State](
                     kind = DispatchKind.transitioned,
                     previous_state = previous_state,
-                    current_state = this.current_state
+                    current_state = this.current_state,
                 )
 
         return DispatchResult[State](
             kind = DispatchKind.ignored,
             previous_state = this.current_state,
-            current_state = this.current_state
+            current_state = this.current_state,
         )

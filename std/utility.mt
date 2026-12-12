@@ -14,7 +14,6 @@
 import std.vec as vec
 import std.math as math
 
-
 public enum CombineMode: ubyte
     geometric = 0
     average = 1
@@ -22,11 +21,9 @@ public enum CombineMode: ubyte
     maximum = 3
     multiplicative = 4
 
-
 public struct Consideration[Context]:
     name: str
     score: fn(context: ptr[Context]) -> float
-
 
 public struct Action[Context]:
     name: str
@@ -34,17 +31,14 @@ public struct Action[Context]:
     combine: CombineMode
     weight: float
 
-
 public struct Selector[Context]:
     actions: vec.Vec[Action[Context]]
-
 
 public struct Selection:
     index: ptr_uint
     name: str
     score: float
     selected: bool
-
 
 # ── internal helpers ──
 
@@ -114,13 +108,12 @@ function combine_scores(mode: CombineMode, scores: ref[vec.Vec[float]]) -> float
         i += 1
     return best
 
-
 # ── public types: extensions ──
 
 extending Consideration[Context]:
     public static function create(
         name: str,
-        score: fn(context: ptr[Context]) -> float
+        score: fn(context: ptr[Context]) -> float,
     ) -> Consideration[Context]:
         return Consideration[Context](name = name, score = score)
 
@@ -128,23 +121,20 @@ extending Consideration[Context]:
 extending Action[Context]:
     public static function create(
         name: str,
-        combine: CombineMode
+        combine: CombineMode,
     ) -> Action[Context]:
         return Action[Context](
             name = name,
             considerations = vec.Vec[Consideration[Context]].create(),
             combine = combine,
-            weight = 1.0
+            weight = 1.0,
         )
-
 
     public editable function set_weight(w: float) -> void:
         this.weight = w
 
-
     public editable function add_consideration(c: Consideration[Context]) -> void:
         this.considerations.push(c)
-
 
     public function evaluate(context: ptr[Context]) -> float:
         let n = this.considerations.len()
@@ -160,7 +150,6 @@ extending Action[Context]:
 
         return combine_scores(this.combine, ref_of(scores)) * this.weight
 
-
     public editable function release() -> void:
         this.considerations.release()
 
@@ -171,14 +160,11 @@ extending Selector[Context]:
             actions = vec.Vec[Action[Context]].create()
         )
 
-
     public editable function add_action(action: Action[Context]) -> void:
         this.actions.push(action)
 
-
     public function action_count() -> ptr_uint:
         return this.actions.len()
-
 
     public function select(context: ptr[Context]) -> Selection:
         var best_index: ptr_uint = 0
@@ -199,7 +185,6 @@ extending Selector[Context]:
             i += 1
 
         return Selection(index = best_index, name = best_name, score = best_score, selected = found)
-
 
     public editable function release() -> void:
         for entry in this.actions:

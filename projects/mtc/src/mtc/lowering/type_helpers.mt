@@ -33,7 +33,7 @@ public function find_fn_sig(ctx: ref[lowering.LoweringContext], name: str) -> Op
 public function find_imported_fn_sig(
     ctx: ref[lowering.LoweringContext],
     module_name: str,
-    name: str
+    name: str,
 ) -> Option[analyzer.FnSig]:
     match lowering.find_imported_analysis(ctx, module_name):
         Option.some as imported:
@@ -72,7 +72,7 @@ public function resolve_param_type(
     ctx: ref[lowering.LoweringContext],
     sig: Option[analyzer.FnSig],
     index: ptr_uint,
-    param_type: ast.TypeRef
+    param_type: ast.TypeRef,
 ) -> types.Type:
     var local_tref = param_type
     let resolved = lowering.resolve_type_ref(ctx, ptr_of(local_tref))
@@ -86,7 +86,7 @@ public function resolve_param_type(
 public function resolve_return_type(
     ctx: ref[lowering.LoweringContext],
     sig: Option[analyzer.FnSig],
-    return_type: ptr[ast.TypeRef]?
+    return_type: ptr[ast.TypeRef]?,
 ) -> types.Type:
     let annotation = return_type else:
         return lowering.qualify_type(ctx, fn_sig_return_type(sig))
@@ -150,7 +150,7 @@ function import_qualified_type(ctx: ref[lowering.LoweringContext], ep: ptr[ast.E
                                     let opt_alias = lowering.resolve_single_imported_type(
                                         ctx,
                                         target_module,
-                                        ma.member_name
+                                        ma.member_name,
                                     )
                                     match opt_alias:
                                         Option.some as resolved:
@@ -159,7 +159,7 @@ function import_qualified_type(ctx: ref[lowering.LoweringContext], ep: ptr[ast.E
                                             return Option[types.Type].some(value = types.imported_type(
                                                 module_name = target_module,
                                                 name = ma.member_name,
-                                                args = span[types.Type]()
+                                                args = span[types.Type](),
                                             ))
                             ai += 1
                     _:
@@ -177,7 +177,7 @@ function import_qualified_type(ctx: ref[lowering.LoweringContext], ep: ptr[ast.E
 function imported_call_return_type(
     ctx: ref[lowering.LoweringContext],
     receiver: ptr[ast.Expr],
-    func_name: str
+    func_name: str,
 ) -> types.Type:
     unsafe:
         match read(receiver):
@@ -252,7 +252,7 @@ public function fallback_type_raw(ctx: ref[lowering.LoweringContext], ep: ptr[as
                             return_type = types.alloc_type(ret),
                             variadic = s.value.is_variadic,
                             is_proc = false,
-                            param_names = param_names.as_span()
+                            param_names = param_names.as_span(),
                         )
                     Option.none:
                         pass
@@ -345,7 +345,7 @@ public function fallback_type_raw(ctx: ref[lowering.LoweringContext], ep: ptr[as
                     return_type = types.alloc_type(ret),
                     variadic = false,
                     is_proc = true,
-                    param_names = proc_param_names.as_span()
+                    param_names = proc_param_names.as_span(),
                 )
             _:
                 return types.Type.ty_error
@@ -419,7 +419,7 @@ public function is_vec_math_name(name: str) -> bool:
 public function lower_vec_unary_neg(
     ctx: ref[lowering.LoweringContext],
     operand: ptr[ir.Expr],
-    name: str
+    name: str,
 ) -> ptr[ir.Expr]:
     var field_names = vec.Vec[str].create()
     var field_types = vec.Vec[types.Type].create()
@@ -491,7 +491,7 @@ public function lower_vec_binary_op(
     left: ptr[ir.Expr],
     right: ptr[ir.Expr],
     result_ty: types.Type,
-    name: str
+    name: str,
 ) -> ptr[ir.Expr]:
     let left_ty = lowering.ir_expr_type(left)
     let right_ty = lowering.ir_expr_type(right)
@@ -533,7 +533,7 @@ public function lower_vec_binary_op(
                 operator = operator,
                 left = left_field,
                 right = right_field,
-                ty = ftype
+                ty = ftype,
             ))
         fields.push(ir.AggregateField(name = fname, value = field_val))
         i += 1
@@ -806,7 +806,7 @@ public function visible_local_type(ctx: ref[lowering.LoweringContext], name: str
 ## host's `merge_refinements`, `utils.rb:593`).
 public function merge_flow_refinements(
     existing: ref[map_mod.Map[str, types.Type]],
-    incoming: ref[map_mod.Map[str, types.Type]]
+    incoming: ref[map_mod.Map[str, types.Type]],
 ) -> void:
     var entries = incoming.entries()
     while true:
@@ -830,7 +830,7 @@ public function merge_flow_refinements(
 ## a copy rather than the caller's.
 public function push_flow_refinements(
     ctx: ref[lowering.LoweringContext],
-    refinements: ref[map_mod.Map[str, types.Type]]
+    refinements: ref[map_mod.Map[str, types.Type]],
 ) -> ptr_uint:
     let saved = ctx.flow_scopes.len()
     if refinements.len() == 0:
@@ -853,7 +853,7 @@ public function restore_flow_refinements(ctx: ref[lowering.LoweringContext], sav
 public function lowering_flow_refinements(
     ctx: ref[lowering.LoweringContext],
     cond: ptr[ast.Expr],
-    truthy: bool
+    truthy: bool,
 ) -> map_mod.Map[str, types.Type]:
     var result = map_mod.Map[str, types.Type].create()
     unsafe:
@@ -898,7 +898,7 @@ public function lowering_flow_refinements(
 function lowering_null_test_refinements(
     ctx: ref[lowering.LoweringContext],
     condp: ptr[ast.Expr],
-    truthy: bool
+    truthy: bool,
 ) -> map_mod.Map[str, types.Type]:
     var result = map_mod.Map[str, types.Type].create()
     unsafe:

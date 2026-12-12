@@ -5,6 +5,7 @@ import std.hash
 import std.str
 import std.vec as vec
 
+
 struct Pair:
     left: int
     right: int
@@ -175,7 +176,6 @@ function test_vec_shrink_to_fit() -> void:
 
     values.push(1)
     expect(values.capacity() == 4z, "auto-grow to base 4 after zeroed shrink")
-
 
 
 @[test]

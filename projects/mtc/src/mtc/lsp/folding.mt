@@ -14,10 +14,12 @@ import mtc.lsp.uri as uri_ops
 import mtc.lsp.utils as utils
 import mtc.lsp.workspace as workspace
 
+
 struct FoldRange:
     start_line: ptr_uint
     end_line: ptr_uint
     kind: str
+
 
 struct BlockStart:
     line: ptr_uint

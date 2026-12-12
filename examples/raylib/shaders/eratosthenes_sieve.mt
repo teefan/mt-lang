@@ -35,10 +35,10 @@ function main() -> int:
                 x = 0.0,
                 y = 0.0,
                 width = float<-target.texture.width,
-                height = -(float<-target.texture.height)
+                height = -(float<-target.texture.height),
             ),
             rl.Vector2(x = 0.0, y = 0.0),
-            rl.WHITE
+            rl.WHITE,
         )
         rl.end_shader_mode()
         rl.end_drawing()

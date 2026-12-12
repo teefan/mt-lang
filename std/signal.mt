@@ -12,17 +12,15 @@ public struct Signal[Payload]:
     slots: array[fn(payload: Payload) -> void, 16]
     count: ptr_uint
 
-
 # ── public API ──
 
 extending Signal[Payload]:
     public static function create() -> Signal[Payload]:
         var s = Signal[Payload](
             slots = zero[array[fn(payload: Payload) -> void, 16]],
-            count = 0
+            count = 0,
         )
         return s
-
 
     public editable function connect(callback: fn(payload: Payload) -> void) -> void:
         if this.count >= 16:
@@ -39,7 +37,6 @@ extending Signal[Payload]:
             this.slots[this.count] = callback
         this.count = this.count + 1
 
-
     public editable function disconnect(callback: fn(payload: Payload) -> void) -> void:
         var i: ptr_uint = 0
         while i < this.count:
@@ -52,7 +49,6 @@ extending Signal[Payload]:
                     return
             i += 1
 
-
     public function fire(payload: Payload) -> void:
         var i: ptr_uint = 0
         while i < this.count:
@@ -60,7 +56,6 @@ extending Signal[Payload]:
                 let cb = this.slots[i]
                 cb(payload)
             i += 1
-
 
     public function count() -> ptr_uint:
         return this.count

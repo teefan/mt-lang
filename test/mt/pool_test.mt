@@ -36,7 +36,6 @@ function test_pool_acquire_all() -> void:
     expect(p.count() == 4, "4 in use")
 
 
-
 @[test]
 function test_pool_exhausted() -> void:
     var p = pool.Pool[TestItem].create(2)
@@ -51,7 +50,6 @@ function test_pool_exhausted() -> void:
             pass
         Option.some:
             expect(false, "expected none on exhausted pool")
-
 
 
 @[test]
@@ -73,7 +71,6 @@ function test_pool_release_and_reacquire() -> void:
     expect(d == b, "re-acquire same index")
 
 
-
 @[test]
 function test_pool_get_set() -> void:
     var p = pool.Pool[TestItem].create(4)
@@ -92,7 +89,6 @@ function test_pool_get_set() -> void:
         expect(read(item_ptr).value == 42, "value set through ptr")
 
 
-
 @[test]
 function test_pool_get_oob() -> void:
     var p = pool.Pool[TestItem].create(2)
@@ -100,7 +96,6 @@ function test_pool_get_oob() -> void:
 
     let item = p.get(99)
     expect(item == null, "out-of-bounds returns null")
-
 
 
 @[test]
@@ -116,7 +111,6 @@ function test_pool_clear() -> void:
     expect(p.available() == 3, "all available after clear")
 
 
-
 @[test]
 function test_pool_count() -> void:
     var p = pool.Pool[TestItem].create(5)
@@ -127,4 +121,3 @@ function test_pool_count() -> void:
     expect(p.count() == 1, "count after acquire")
     let _b = p.acquire()
     expect(p.count() == 2, "count after 2 acquires")
-

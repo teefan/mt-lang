@@ -20,7 +20,7 @@ function main() -> int:
         WINDOW_HEIGHT,
         sdl.WINDOW_RESIZABLE,
         window,
-        renderer
+        renderer,
     ):
         fatal(f"could not create window/renderer: #{sdl.get_error()}")
     defer: sdl.destroy_renderer(renderer)
@@ -30,7 +30,7 @@ function main() -> int:
         renderer,
         WINDOW_WIDTH,
         WINDOW_HEIGHT,
-        sdl.RendererLogicalPresentation.SDL_LOGICAL_PRESENTATION_STRETCH
+        sdl.RendererLogicalPresentation.SDL_LOGICAL_PRESENTATION_STRETCH,
     ):
         fatal(f"could not set render logical presentation: #{sdl.get_error()}")
 
@@ -43,7 +43,7 @@ function main() -> int:
     sdl.destroy_surface(surface)
     defer: sdl.destroy_texture(texture)
 
-    var gamepad: ptr[sdl.Gamepad]? = null
+    var gamepad: ptr[sdl.Gamepad]?= null
 
     var running = true
     while running:
@@ -62,7 +62,7 @@ function main() -> int:
                     sdl.close_gamepad(gamepad)
                     gamepad = null
 
-        var text: cstr? = null
+        var text: cstr?= null
         if gamepad != null:
             text = sdl.get_gamepad_name(gamepad)
 
@@ -90,7 +90,7 @@ function main() -> int:
                 sdl.FRect(x = 207, y = 384, w = 32, h = 32),
                 sdl.FRect(x = 173, y = 351, w = 32, h = 32),
                 sdl.FRect(x = 242, y = 351, w = 32, h = 32),
-                sdl.FRect(x = 310, y = 286, w = 23, h = 27)
+                sdl.FRect(x = 310, y = 286, w = 23, h = 27),
             )
 
             sdl.render_texture(renderer, texture, null, null)
@@ -114,8 +114,8 @@ function main() -> int:
                         x = 107 + (left_axis_x / 32767.0) * 30.0,
                         y = 252 + (left_axis_y / 32767.0) * 30.0,
                         w = 30,
-                        h = 30
-                    )
+                        h = 30,
+                    ),
                 )
 
             let right_axis_x = sdl.get_gamepad_axis(gamepad, sdl.GamepadAxis.SDL_GAMEPAD_AXIS_RIGHTX)
@@ -129,8 +129,8 @@ function main() -> int:
                         x = 397 + (right_axis_x / 32767.0) * 30.0,
                         y = 370 + (right_axis_y / 32767.0) * 30.0,
                         w = 30,
-                        h = 30
-                    )
+                        h = 30,
+                    ),
                 )
 
             let left_trigger = sdl.get_gamepad_axis(gamepad, sdl.GamepadAxis.SDL_GAMEPAD_AXIS_LEFT_TRIGGER)
@@ -138,7 +138,7 @@ function main() -> int:
                 let trigger_height = (left_trigger / 32767.0) * 65.0
                 sdl.render_fill_rect(
                     renderer,
-                    sdl.FRect(x = 127, y = 1.0 + 65.0 - trigger_height, w = 37, h = trigger_height)
+                    sdl.FRect(x = 127, y = 1.0 + 65.0 - trigger_height, w = 37, h = trigger_height),
                 )
 
             let right_trigger = sdl.get_gamepad_axis(gamepad, sdl.GamepadAxis.SDL_GAMEPAD_AXIS_RIGHT_TRIGGER)
@@ -146,7 +146,7 @@ function main() -> int:
                 let trigger_height = (right_trigger / 32767.0) * 65.0
                 sdl.render_fill_rect(
                     renderer,
-                    sdl.FRect(x = 481, y = 1.0 + 65.0 - trigger_height, w = 37, h = trigger_height)
+                    sdl.FRect(x = 481, y = 1.0 + 65.0 - trigger_height, w = 37, h = trigger_height),
                 )
 
         let label = if text != null: text_ops.cstr_as_str(text) else: "Plug in a gamepad, please."

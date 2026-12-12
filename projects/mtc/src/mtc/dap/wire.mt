@@ -12,7 +12,7 @@ public function write_response_command(
     session_seq: ptr_uint,
     request_seq: ptr_uint,
     command: str,
-    body_json: str
+    body_json: str,
 ) -> void:
     var r = string.String.create()
     defer: r.release()
@@ -35,7 +35,7 @@ public function write_error_command(
     session_seq: ptr_uint,
     request_seq: ptr_uint,
     command: str,
-    error_message: str
+    error_message: str,
 ) -> void:
     var r = string.String.create()
     defer: r.release()

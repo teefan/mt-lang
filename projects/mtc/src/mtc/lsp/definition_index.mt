@@ -384,7 +384,7 @@ public function declaration_token(
 function document_tokens(
     index: ref[DefinitionIndex],
     doc: CandidateDocument,
-    name: str
+    name: str,
 ) -> Option[span[DefinitionToken]]:
     warm_document(index, doc)
     let doc_index = stored_document(index, doc.uri) else:
@@ -426,7 +426,7 @@ function warm_document(index: ref[DefinitionIndex], doc: CandidateDocument) -> v
 
     index.documents.set(
         string.String.from_str(doc.uri),
-        DocumentIndex(tokens = tokens, names = names, symbols = symbols)
+        DocumentIndex(tokens = tokens, names = names, symbols = symbols),
     )
 
 

@@ -13,15 +13,18 @@ import std.box2d as b2
 import std.raylib as rl
 import examples.box2d.common as common
 
+
 enum ShapeKind:
     circle
     capsule
     box
 
+
 struct HitEvent:
     point: b2.Vec2
     speed: float
     step_index: int
+
 
 struct BounceHouse implements common.Sample:
     world: b2.WorldId
@@ -31,27 +34,28 @@ struct BounceHouse implements common.Sample:
     hit_events: array[HitEvent, 4]
     step_count: int
 
+
 function bounce_house_create(world_id: b2.WorldId) -> BounceHouse:
     let ground = b2.create_body(world_id, b2.default_body_def())
     let shape_def = b2.default_shape_def()
     var segment = b2.Segment(
         point1 = b2.Vec2(x = -10.0, y = -10.0),
-        point2 = b2.Vec2(x = 10.0, y = -10.0)
+        point2 = b2.Vec2(x = 10.0, y = -10.0),
     )
     b2.create_segment_shape(ground, shape_def, segment)
     segment = b2.Segment(
         point1 = b2.Vec2(x = 10.0, y = -10.0),
-        point2 = b2.Vec2(x = 10.0, y = 10.0)
+        point2 = b2.Vec2(x = 10.0, y = 10.0),
     )
     b2.create_segment_shape(ground, shape_def, segment)
     segment = b2.Segment(
         point1 = b2.Vec2(x = 10.0, y = 10.0),
-        point2 = b2.Vec2(x = -10.0, y = 10.0)
+        point2 = b2.Vec2(x = -10.0, y = 10.0),
     )
     b2.create_segment_shape(ground, shape_def, segment)
     segment = b2.Segment(
         point1 = b2.Vec2(x = -10.0, y = 10.0),
-        point2 = b2.Vec2(x = -10.0, y = -10.0)
+        point2 = b2.Vec2(x = -10.0, y = -10.0),
     )
     b2.create_segment_shape(ground, shape_def, segment)
 
@@ -61,10 +65,11 @@ function bounce_house_create(world_id: b2.WorldId) -> BounceHouse:
         shape_kind = ShapeKind.box,
         enable_hit_events = true,
         hit_events = zero[array[HitEvent, 4]],
-        step_count = 0
+        step_count = 0,
     )
     sample.launch()
     return sample
+
 
 extending BounceHouse:
     editable function launch() -> void:
@@ -93,7 +98,7 @@ extending BounceHouse:
                 let capsule = b2.Capsule(
                     center1 = b2.Vec2(x = -0.5, y = 0.0),
                     center2 = b2.Vec2(x = 0.5, y = 0.0),
-                    radius = 0.25
+                    radius = 0.25,
                 )
                 b2.create_capsule_shape(this.body_id, shape_def, capsule)
             ShapeKind.box:
@@ -150,6 +155,7 @@ extending BounceHouse:
         common.draw_text_line(f"shape = #{this.shape_label()} hit events = #{this.enable_hit_events}")
         common.draw_text_line("1/2/3: shape  H: hit events  Space: launch")
 
+
 function main() -> int:
     let world_id = common.create_world()
     var sample = bounce_house_create(world_id)
@@ -158,5 +164,5 @@ function main() -> int:
         "Box2D - Bounce House",
         b2.Vec2(x = 0.0, y = 0.0),
         25.0 * 0.45,
-        world_id
+        world_id,
     )

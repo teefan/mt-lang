@@ -62,7 +62,7 @@ function main() -> int:
             10,
             10,
             20,
-            rl.DARKGRAY
+            rl.DARKGRAY,
         )
         rl.draw_text("PRESS SPACE to PAUSE MOVEMENT", 10, rl.get_screen_height() - 60, 20, rl.GRAY)
         rl.draw_text("PRESS UP | DOWN to CHANGE TARGET FPS", 10, rl.get_screen_height() - 30, 20, rl.GRAY)

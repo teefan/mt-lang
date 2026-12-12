@@ -11,8 +11,10 @@ const MAX_BOXES: int = 20
 const MAX_SHADOWS: int = MAX_BOXES * 3
 const MAX_LIGHTS: int = 16
 
+
 struct ShadowGeometry:
     vertices: array[rl.Vector2, 4]
+
 
 struct LightInfo:
     active: bool
@@ -67,7 +69,7 @@ function draw_light_mask(slot: int) -> void:
             lights[slot].position,
             lights[slot].outer_radius,
             rl.color_alpha(rl.WHITE, 0.0),
-            rl.WHITE
+            rl.WHITE,
         )
 
     rlgl.draw_render_batch_active()
@@ -136,19 +138,19 @@ function update_light(slot: int) -> bool:
         if lights[slot].shadow_count < MAX_SHADOWS:
             lights[slot].shadows[lights[slot].shadow_count].vertices[0] = rl.Vector2(
                 x = boxes[index].x,
-                y = boxes[index].y
+                y = boxes[index].y,
             )
             lights[slot].shadows[lights[slot].shadow_count].vertices[1] = rl.Vector2(
                 x = boxes[index].x,
-                y = boxes[index].y + boxes[index].height
+                y = boxes[index].y + boxes[index].height,
             )
             lights[slot].shadows[lights[slot].shadow_count].vertices[2] = rl.Vector2(
                 x = boxes[index].x + boxes[index].width,
-                y = boxes[index].y + boxes[index].height
+                y = boxes[index].y + boxes[index].height,
             )
             lights[slot].shadows[lights[slot].shadow_count].vertices[3] = rl.Vector2(
                 x = boxes[index].x + boxes[index].width,
-                y = boxes[index].y
+                y = boxes[index].y,
             )
             lights[slot].shadow_count += 1
 
@@ -172,7 +174,7 @@ function setup_boxes() -> void:
             x = float<-rl.get_random_value(0, rl.get_screen_width()),
             y = float<-rl.get_random_value(0, rl.get_screen_height()),
             width = float<-rl.get_random_value(10, 100),
-            height = float<-rl.get_random_value(10, 100)
+            height = float<-rl.get_random_value(10, 100),
         )
         index += 1
 
@@ -235,10 +237,10 @@ function main() -> int:
                             x = 0.0,
                             y = 0.0,
                             width = float<-rl.get_screen_width(),
-                            height = -float<-rl.get_screen_height()
+                            height = -float<-rl.get_screen_height(),
                         ),
                         rl.Vector2(x = 0.0, y = 0.0),
-                        rl.WHITE
+                        rl.WHITE,
                     )
                 index += 1
 
@@ -255,10 +257,10 @@ function main() -> int:
                 x = 0.0,
                 y = 0.0,
                 width = float<-rl.get_screen_width(),
-                height = float<-rl.get_screen_height()
+                height = float<-rl.get_screen_height(),
             ),
             rl.Vector2(x = 0.0, y = 0.0),
-            rl.WHITE
+            rl.WHITE,
         )
 
         var mask_alpha: float = 1.0
@@ -270,10 +272,10 @@ function main() -> int:
                 x = 0.0,
                 y = 0.0,
                 width = float<-rl.get_screen_width(),
-                height = -float<-rl.get_screen_height()
+                height = -float<-rl.get_screen_height(),
             ),
             rl.Vector2(x = 0.0, y = 0.0),
-            rl.color_alpha(rl.WHITE, mask_alpha)
+            rl.color_alpha(rl.WHITE, mask_alpha),
         )
 
         index = 0
@@ -300,7 +302,7 @@ function main() -> int:
                     int<-boxes[index].y,
                     int<-boxes[index].width,
                     int<-boxes[index].height,
-                    rl.DARKBLUE
+                    rl.DARKBLUE,
                 )
                 index += 1
 

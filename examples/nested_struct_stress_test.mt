@@ -11,6 +11,7 @@
 # 1  Basic nested struct — fields before and after
 # ---------------------------------------------------------------------------
 
+
 struct Rectangle:
     x: float
     y: float
@@ -24,6 +25,7 @@ struct Rectangle:
     width: float
     height: float
 
+
 function basic_nested_demo() -> float:
     var r: Rectangle
     r.x = 1.0
@@ -34,6 +36,7 @@ function basic_nested_demo() -> float:
 # ---------------------------------------------------------------------------
 # 2  Multiple sibling nested structs
 # ---------------------------------------------------------------------------
+
 
 struct ShapeGroup:
     struct CircleData:
@@ -48,6 +51,7 @@ struct ShapeGroup:
     circle: CircleData
     rect: RectData
 
+
 function multi_sibling_demo() -> float:
     var sg: ShapeGroup
     sg.kind = 1
@@ -58,6 +62,7 @@ function multi_sibling_demo() -> float:
 # ---------------------------------------------------------------------------
 # 3  Deeply nested structs (3 levels)
 # ---------------------------------------------------------------------------
+
 
 struct Level1:
     data: int
@@ -71,6 +76,7 @@ struct Level1:
         inner: Level3
 
     mid: Level2
+
 
 function deeply_nested_demo() -> float:
     var l1: Level1
@@ -92,6 +98,7 @@ function qualified_nested_demo() -> float:
 # 5  Nested struct with @[packed] attribute
 # ---------------------------------------------------------------------------
 
+
 struct OuterPacked:
     header: int
 
@@ -102,6 +109,7 @@ struct OuterPacked:
         c: ubyte
 
     body: InnerPacked
+
 
 function packed_nested_demo() -> float:
     var op: OuterPacked
@@ -114,6 +122,7 @@ function packed_nested_demo() -> float:
 # 6  Nested struct with events
 # ---------------------------------------------------------------------------
 
+
 struct EventContainer:
     name: str
 
@@ -122,6 +131,7 @@ struct EventContainer:
         message: str
 
     public event updated[4](EventPayload)
+
 
 function event_nested_demo() -> int:
     var ec: EventContainer
@@ -132,12 +142,14 @@ function event_nested_demo() -> int:
 # 7  Struct with ONLY nested structs (no direct fields)
 # ---------------------------------------------------------------------------
 
+
 struct Group:
     struct A:
         x: int
 
     struct B:
         y: int
+
 
 function only_nested_demo() -> int:
     var g: Group
@@ -146,6 +158,7 @@ function only_nested_demo() -> int:
 # ---------------------------------------------------------------------------
 # 8  Nested struct fields referencing sibling nested types
 # ---------------------------------------------------------------------------
+
 
 struct NodeTree:
     value: int
@@ -160,6 +173,7 @@ struct NodeTree:
 
     root: Node
     connection: Link
+
 
 function sibling_ref_demo() -> int:
     var nt: NodeTree
@@ -178,6 +192,7 @@ function move_edge(e: ref[Rectangle.Edge], dx: float, dy: float) -> void:
     e.start += dx
     e.end += dy
 
+
 function param_nested_demo() -> float:
     var edge: Rectangle.Edge
     edge.start = 0.0
@@ -189,12 +204,14 @@ function param_nested_demo() -> float:
 # 10  Mixed inline with block-bodied const containing nested struct
 # ---------------------------------------------------------------------------
 
+
 struct MixContainer:
     label: str
 
     struct Stats:
         min_val: float
         max_val: float
+
 
 function mixed_inline_demo() -> float:
     var mc: MixContainer
@@ -209,6 +226,7 @@ function mixed_inline_demo() -> float:
 extending Rectangle.Edge:
     function length() -> float:
         return this.end - this.start
+
 
 function extend_nested_demo() -> float:
     var e: Rectangle.Edge

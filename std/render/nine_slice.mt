@@ -40,8 +40,16 @@ public struct NineSlice:
 ## The sub-rectangle of `texture` that holds the framed panel.
 ## Inset from `src`'s left edge to the first fixed column, and so on.
 
-public function create(texture: rl.Texture, src: rl.Rectangle, left: float, right: float, top: float, bottom: float) -> NineSlice:
+public function create(
+    texture: rl.Texture,
+    src: rl.Rectangle,
+    left: float,
+    right: float,
+    top: float,
+    bottom: float,
+) -> NineSlice:
     return NineSlice(texture = texture, src = src, left = left, right = right, top = top, bottom = bottom)
+
 
 extending NineSlice:
     public function fits(dst: rl.Rectangle) -> bool:
@@ -56,7 +64,16 @@ extending NineSlice:
         if not this.fits(dst):
             # One stretched quad. A caller can still see a panel, just not a crisp
             # one -- better than nothing, and better than inverted geometry.
-            list.push_atlas_stretched(sort_key, dst.x + dst.width / 2.0, dst.y + dst.height / 2.0, dst.width / 2.0, dst.height / 2.0, tint, this.texture, this.src)
+            list.push_atlas_stretched(
+                sort_key,
+                dst.x + dst.width / 2.0,
+                dst.y + dst.height / 2.0,
+                dst.width / 2.0,
+                dst.height / 2.0,
+                tint,
+                this.texture,
+                this.src,
+            )
             return 1
         let src_mid_w = this.src.width - this.left - this.right
         let src_mid_h = this.src.height - this.top - this.bottom
@@ -83,18 +100,23 @@ extending NineSlice:
                 # A zero-width or zero-height piece (a margin of 0) has nothing to
                 # draw; skip it rather than push a degenerate quad.
                 if sw > 0.0 and sh > 0.0 and dw > 0.0 and dh > 0.0:
-                    let src_piece = rl.Rectangle(x = unsafe: src_xs[col], y = unsafe: src_ys[row], width = sw, height = sh)
+                    let src_piece = rl.Rectangle(
+                        x = unsafe: src_xs[col], y = unsafe: src_ys[row], width = sw, height = sh
+                    )
                     let centre_x = unsafe: dst_xs[col] + dw / 2.0
                     let centre_y = unsafe: dst_ys[row] + dh / 2.0
                     # Each piece keeps its own target size: corners are drawn at
                     # their authored size, edges stretch along one axis and the
                     # centre along both.  That is the whole reason `DrawItem` grew
                     # separate half-extents.
-                    list.push_atlas_stretched(sort_key, centre_x, centre_y, dw / 2.0, dh / 2.0, tint, this.texture, src_piece)
+                    list.push_atlas_stretched(
+                        sort_key, centre_x, centre_y, dw / 2.0, dh / 2.0, tint, this.texture, src_piece
+                    )
                     count += 1
                 col += 1
             row += 1
         return count
+
 
 ## Append `dst` filled by repeating `src` across it.  A repeating background,
 ## a tiled floor, a patterned bar — the other thing a UI kit needs that a single
@@ -102,7 +124,14 @@ extending NineSlice:
 ##
 ## The partial tiles at the right and bottom edges are drawn with a clipped
 ## source rectangle, so the pattern never overhangs the box.
-public function push_tiled(list: ref[dl.DrawList], sort_key: long, dst: rl.Rectangle, texture: rl.Texture, src: rl.Rectangle, tint: rl.Color) -> int:
+public function push_tiled(
+    list: ref[dl.DrawList],
+    sort_key: long,
+    dst: rl.Rectangle,
+    texture: rl.Texture,
+    src: rl.Rectangle,
+    tint: rl.Color,
+) -> int:
     if src.width <= 0.0 or src.height <= 0.0 or dst.width <= 0.0 or dst.height <= 0.0:
         return 0
     var count = 0
@@ -129,6 +158,7 @@ public function push_tiled(list: ref[dl.DrawList], sort_key: long, dst: rl.Recta
             x += src.width
         y += src.height
     return count
+
 
 ## How many tiles `push_tiled` will emit for a destination, without pushing.
 ## Useful for a caller sizing a draw list's reserve.

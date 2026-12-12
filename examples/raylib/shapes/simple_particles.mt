@@ -10,6 +10,7 @@ const SMOKE: int = 1
 const FIRE: int = 2
 const DEG_TO_RAD: float = rl.PI / 180.0
 
+
 struct Particle:
     particle_type: int
     position: rl.Vector2
@@ -66,7 +67,7 @@ function emit_particle(head: ref[int], tail: int, emitter_position: rl.Vector2, 
     let direction = float<-rl.get_random_value(0, 359)
     particles[particle_index].velocity = rl.Vector2(
         x = speed * float<-math.cos(double<-(direction * DEG_TO_RAD)),
-        y = speed * float<-math.sin(double<-(direction * DEG_TO_RAD))
+        y = speed * float<-math.sin(double<-(direction * DEG_TO_RAD)),
     )
 
 
@@ -187,16 +188,16 @@ function main() -> int:
                 rl.text_format(
                     "Particles every %d frames | Type: %s",
                     -emission_rate,
-                    particle_type_name(current_type)
-                )
+                    particle_type_name(current_type),
+                ),
             )
         else:
             particle_status = text.cstr_as_str(
                 rl.text_format(
                     "%d Particles per frame | Type: %s",
                     emission_rate + 1,
-                    particle_type_name(current_type)
-                )
+                    particle_type_name(current_type),
+                ),
             )
         rl.draw_text(particle_status, 15, 95, 10, rl.DARKGRAY)
 

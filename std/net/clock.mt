@@ -7,7 +7,7 @@ import std.string as string
 
 const clock_magic: array[ubyte, 8] = array[ubyte, 8](
     0x4Dub, 0x54ub, 0x43ub, 0x4Cub,
-    0x4Fub, 0x43ub, 0x4Bub, 0x00ub
+    0x4Fub, 0x43ub, 0x4Bub, 0x00ub,
 )
 
 const sync_request: ubyte = 0x01
@@ -91,7 +91,9 @@ public function parse_request(data: span[ubyte]) -> Result[ulong, Error]:
     if data.len < request_bytes or data[8z] != sync_request:
         return Result[ulong, Error].failure(error = clock_error(err_bad_packet, "not a clock sync request"))
     var r = bin.reader(data)
-    var _bp = (try r.read_bytes(9z).map_error(proc(_: bin.Error) -> Error: clock_error(err_bad_packet, "malformed request")))
+    var _bp = (try r.read_bytes(9z).map_error(proc(_: bin.Error) -> Error: clock_error(
+        err_bad_packet, "malformed request"
+    )))
     _bp.release()
     return r.read_ulong().map_error(proc(_: bin.Error) -> Error: clock_error(err_bad_packet, "malformed timestamp"))
 
@@ -123,8 +125,8 @@ public function parse_response(data: span[ubyte]) -> Result[ClockSync, Error]:
                         return Result[ClockSync, Error].success(
                             value = ClockSync(
                                 offset_us = int<-(offset_ns / 1000ul),
-                                rtt_us = ptr_uint<-(rtt / 1000ul)
-                            )
+                                rtt_us = ptr_uint<-(rtt / 1000ul),
+                            ),
                         )
                     return Result[ClockSync, Error].success(
                         value = ClockSync(offset_us = 0, rtt_us = ptr_uint<-(rtt / 1000ul))
@@ -133,13 +135,13 @@ public function parse_response(data: span[ubyte]) -> Result[ClockSync, Error]:
 
 public async function measure_offset(
     socket: net.UdpSocket,
-    peer: net.SocketAddress
+    peer: net.SocketAddress,
 ) -> Result[ClockSync, Error]:
     let t1 = libuv.hrtime()
     var request = build_request(t1)
     defer: request.release()
     (try (await socket.send_to(request.as_span(), peer)).map_error(proc(_: net.Error) -> Error:
-        clock_error(err_send_failed, "failed to send sync request")
+        clock_error(err_send_failed, "failed to send sync request"),
     ))
 
     var frame: uint = 0
@@ -213,7 +215,6 @@ extending TickClock:
     public editable function advance() -> void:
         this.tick += 1
 
-
     public function elapsed_ticks() -> uint:
         let now = monotonic_ns()
         let elapsed_ns = now - this.epoch
@@ -222,7 +223,6 @@ extending TickClock:
             return 0u
         return uint<-(elapsed_ns / tick_duration_ns)
 
-
     public function time_to_next_tick() -> ptr_uint:
         let now = monotonic_ns()
         let elapsed_ns = now - this.epoch
@@ -230,7 +230,6 @@ extending TickClock:
         let into_current = elapsed_ns % tick_ns
         let remaining = tick_ns - into_current
         return (remaining / 1000ul)
-
 
     public function tick_ready() -> bool:
         let elapsed = this.elapsed_ticks()

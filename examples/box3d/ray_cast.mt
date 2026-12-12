@@ -13,9 +13,11 @@ import examples.box3d.common as common
 
 const PILE_COUNT: int = 10
 
+
 struct RayCast implements common.Sample:
     world: b3.WorldId
     time: float
+
 
 function ray_cast_create(world_id: b3.WorldId) -> RayCast:
     common.add_ground_box(20.0)
@@ -24,7 +26,11 @@ function ray_cast_create(world_id: b3.WorldId) -> RayCast:
     while index < PILE_COUNT:
         var box_body_def = b3.default_body_def()
         box_body_def.type = b3.BodyType.b3_dynamicBody
-        box_body_def.position = b3.Vec3(x = common.random_float_range(-2.0, 2.0), y = 0.5 + 1.1 * (common.random_int() % 4), z = common.random_float_range(-2.0, 2.0))
+        box_body_def.position = b3.Vec3(
+            x = common.random_float_range(-2.0, 2.0),
+            y = 0.5 + 1.1 * (common.random_int() % 4),
+            z = common.random_float_range(-2.0, 2.0),
+        )
         let body = b3.create_body(world_id, box_body_def)
         common.track_body(body)
         let shape_def = b3.default_shape_def()
@@ -32,9 +38,12 @@ function ray_cast_create(world_id: b3.WorldId) -> RayCast:
         index += 1
     return RayCast(world = world_id, time = 0.0)
 
+
 function draw_ray_scene() -> void:
     let origin = b3.Vec3(x = 0.0, y = 3.0, z = 0.0)
-    let direction = b3.Vec3(x = float<-math.cos(double<-common.HERTZ * 0.5), y = 0.0, z = float<-math.sin(double<-common.HERTZ * 0.5)).normalize()
+    let direction = b3.Vec3(
+        x = float<-math.cos(double<-common.HERTZ * 0.5), y = 0.0, z = float<-math.sin(double<-common.HERTZ * 0.5)
+    ).normalize()
     let end = origin.add(direction.scale(10.0))
     # cast ray (uses the shared world from common)
     let filter = b3.default_query_filter()
@@ -46,6 +55,7 @@ function draw_ray_scene() -> void:
     else:
         rl.draw_line_3d(common.to_rl_v3(origin), common.to_rl_v3(end), rl.YELLOW)
 
+
 extending RayCast:
     editable function on_step() -> void:
         this.time += 1.0 / common.HERTZ
@@ -53,8 +63,11 @@ extending RayCast:
     editable function draw_overlay() -> void:
         common.draw_text_line("ray cast: closest hit shown in red")
 
+
 function main() -> int:
     let world_id = common.create_world()
     var sample = ray_cast_create(world_id)
     common.set_scene_draw(draw_ray_scene)
-    return common.run(adapt[common.Sample](ref_of(sample)), "Box3D - Ray Cast", b3.Vec3(x = 0.0, y = 2.0, z = 0.0), 14.0)
+    return common.run(
+        adapt[common.Sample](ref_of(sample)), "Box3D - Ray Cast", b3.Vec3(x = 0.0, y = 2.0, z = 0.0), 14.0
+    )

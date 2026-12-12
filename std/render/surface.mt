@@ -53,6 +53,7 @@ public function create(width: int, height: int) -> Surface:
         fatal(c"surface.create: size must be positive")
     return Surface(target = rl.load_render_texture(width, height), width = width, height = height, presents = 0)
 
+
 extending Surface:
     public editable function release() -> void:
         rl.unload_render_texture(this.target)
@@ -124,6 +125,7 @@ extending Surface:
             result = colors[ptr_uint<-index]
         return result
 
+
 ## The source rectangle that presents a `width` x `height` render texture the
 ## right way up.
 ##
@@ -165,8 +167,9 @@ public function project(world_w: float, world_h: float, surface_w: int, surface_
     return Projection(
         scale = scale,
         offset_x = (surface_w - drawn_w) / 2.0,
-        offset_y = (surface_h - drawn_h) / 2.0
+        offset_y = (surface_h - drawn_h) / 2.0,
     )
+
 
 ## Map a world point into surface coordinates through `p`.
 public function map_point(p: Projection, world_x: float, world_y: float) -> (float, float):

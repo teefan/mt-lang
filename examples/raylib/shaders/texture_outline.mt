@@ -31,7 +31,7 @@ function main() -> int:
         shader,
         outline_color_location,
         outline_color,
-        int<-rl.ShaderUniformDataType.SHADER_UNIFORM_VEC4
+        int<-rl.ShaderUniformDataType.SHADER_UNIFORM_VEC4,
     )
     rl.set_shader_value(shader, texture_size_location, texture_size, int<-rl.ShaderUniformDataType.SHADER_UNIFORM_VEC2)
 
@@ -45,7 +45,7 @@ function main() -> int:
             shader,
             outline_size_location,
             outline_size,
-            int<-rl.ShaderUniformDataType.SHADER_UNIFORM_FLOAT
+            int<-rl.ShaderUniformDataType.SHADER_UNIFORM_FLOAT,
         )
 
         rl.begin_drawing()

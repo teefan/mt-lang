@@ -8,8 +8,10 @@
 import std.box2d as b2
 import examples.box2d.common as common
 
+
 struct RoundedShapes implements common.Sample:
     world: b2.WorldId
+
 
 function rounded_shapes_create(world_id: b2.WorldId) -> RoundedShapes:
     let body_def = b2.default_body_def()
@@ -49,12 +51,14 @@ function rounded_shapes_create(world_id: b2.WorldId) -> RoundedShapes:
 
     return RoundedShapes(world = world_id)
 
+
 extending RoundedShapes:
     editable function on_step() -> void:
         pass
 
     function draw_overlay() -> void:
         common.draw_text_line("100 random convex polygons with skin radii")
+
 
 function main() -> int:
     let world_id = common.create_world()
@@ -64,5 +68,5 @@ function main() -> int:
         "Box2D - Rounded",
         b2.Vec2(x = 2.0, y = 8.0),
         25.0 * 0.55,
-        world_id
+        world_id,
     )

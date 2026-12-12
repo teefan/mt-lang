@@ -93,7 +93,7 @@ function record_loop_guard_diagnostic(s: ref[ParserState], line: ptr_uint, col: 
             column = col,
             message = c"internal parser error: loop guard triggered — this is a compiler bug, please report it",
             lexeme = "",
-            kind = ""
+            kind = "",
         )
         diags.push(diag)
         read(diags_ptr) = diags
@@ -171,7 +171,7 @@ public function parser_error_at(
     line: ptr_uint,
     col: ptr_uint,
     lexeme: str,
-    kind: str
+    kind: str,
 ) -> void:
     if s.panic:
         return

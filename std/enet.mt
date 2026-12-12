@@ -56,6 +56,7 @@ public const HOST_ANY: int = c.ENET_HOST_ANY
 public const HOST_BROADCAST: uint = c.ENET_HOST_BROADCAST
 public const PORT_ANY: int = c.ENET_PORT_ANY
 
+
 public foreign function list_clear(arg0: ptr[List]) -> void = c.enet_list_clear
 public foreign function list_insert(arg0: ptr[ListNode], arg1: ptr[void]) -> ListIterator = c.enet_list_insert
 public foreign function list_remove(arg0: ptr[ListNode]) -> ptr[void] = c.enet_list_remove
@@ -87,13 +88,13 @@ public foreign function address_set_host_ip(address: ptr[Address], host_name: st
 public foreign function address_set_host(address: ptr[Address], host_name: str as cstr) -> int = c.enet_address_set_host
 public foreign function address_get_host_ip(address: const_ptr[Address], host_name: ptr[char], name_length: ptr_uint) -> int = c.enet_address_get_host_ip
 public foreign function address_get_host(address: const_ptr[Address], host_name: ptr[char], name_length: ptr_uint) -> int = c.enet_address_get_host
-public foreign function packet_create(data: const_ptr[void], data_length: ptr_uint, flag_bits: PacketFlag) -> ptr[Packet]? = c.enet_packet_create
+public foreign function packet_create(data: const_ptr[void], data_length: ptr_uint, flag_bits: PacketFlag) -> ptr[Packet]?= c.enet_packet_create
 public foreign function packet_destroy(arg0: ptr[Packet]) -> void = c.enet_packet_destroy
 public foreign function packet_resize(arg0: ptr[Packet], arg1: ptr_uint) -> int = c.enet_packet_resize
 public foreign function crc32(arg0: const_ptr[Buffer], arg1: ptr_uint) -> uint = c.enet_crc32
-public foreign function host_create(address: const_ptr[Address], peer_count: ptr_uint, channel_limit: ptr_uint, incoming_bandwidth: uint, outgoing_bandwidth: uint) -> ptr[Host]? = c.enet_host_create
+public foreign function host_create(address: const_ptr[Address], peer_count: ptr_uint, channel_limit: ptr_uint, incoming_bandwidth: uint, outgoing_bandwidth: uint) -> ptr[Host]?= c.enet_host_create
 public foreign function host_destroy(arg0: ptr[Host]) -> void = c.enet_host_destroy
-public foreign function host_connect(host: ptr[Host], address: const_ptr[Address], channel_count: ptr_uint, data: uint) -> ptr[Peer]? = c.enet_host_connect
+public foreign function host_connect(host: ptr[Host], address: const_ptr[Address], channel_count: ptr_uint, data: uint) -> ptr[Peer]?= c.enet_host_connect
 public foreign function host_check_events(arg0: ptr[Host], arg1: ptr[Event]) -> int = c.enet_host_check_events
 public foreign function host_service(arg0: ptr[Host], arg1: ptr[Event], arg2: uint) -> int = c.enet_host_service
 public foreign function host_flush(arg0: ptr[Host]) -> void = c.enet_host_flush
@@ -106,7 +107,7 @@ public foreign function host_bandwidth_throttle(arg0: ptr[Host]) -> void = c.ene
 public foreign function host_random_seed() -> uint = c.enet_host_random_seed
 public foreign function host_random(arg0: ptr[Host]) -> uint = c.enet_host_random
 public foreign function peer_send(arg0: ptr[Peer], arg1: ubyte, arg2: ptr[Packet]) -> int = c.enet_peer_send
-public foreign function peer_receive(peer: ptr[Peer], channel_id: ptr[ubyte]) -> ptr[Packet]? = c.enet_peer_receive
+public foreign function peer_receive(peer: ptr[Peer], channel_id: ptr[ubyte]) -> ptr[Packet]?= c.enet_peer_receive
 public foreign function peer_ping(arg0: ptr[Peer]) -> void = c.enet_peer_ping
 public foreign function peer_ping_interval(arg0: ptr[Peer], arg1: uint) -> void = c.enet_peer_ping_interval
 public foreign function peer_timeout(arg0: ptr[Peer], arg1: uint, arg2: uint, arg3: uint) -> void = c.enet_peer_timeout

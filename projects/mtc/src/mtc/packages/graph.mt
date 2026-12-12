@@ -28,6 +28,7 @@ public struct PackageGraph:
     nodes: vec.Vec[GraphNode]
     root_index: ptr_uint
 
+
 struct NodeRef:
     path: string.String
     index: ptr_uint
@@ -261,7 +262,7 @@ function collect_node_indices(
     graph: ref[PackageGraph],
     index: ptr_uint,
     output: ref[vec.Vec[ptr_uint]],
-    visited: ref[vec.Vec[string.String]]
+    visited: ref[vec.Vec[string.String]],
 ) -> void:
     let node = graph.nodes.get(index) else:
         return

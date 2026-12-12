@@ -4,22 +4,33 @@ external
 link "box3d"
 include "box3d/box3d.h"
 
+
 union b3MeshNode_data:
     asNode: b3MeshNode_data_asNode
     asLeaf: b3MeshNode_data_asLeaf
+
 
 struct b3MeshNode_data_asNode:
     axis: uint
     childOffset: uint
 
+
 struct b3MeshNode_data_asLeaf:
     type: uint
     triangleCount: uint
 
+
 type b3AllocFcn = fn(arg0: ptr_uint, arg1: int) -> ptr[void]
+
+
 type b3FreeFcn = fn(arg0: ptr[void], arg1: ptr_uint) -> void
+
+
 type b3AssertFcn = fn(arg0: cstr, arg1: cstr, arg2: int) -> int
+
+
 type b3LogFcn = fn(arg0: cstr) -> void
+
 
 external function b3SetAllocator(allocFcn: b3AllocFcn, freeFcn: b3FreeFcn) -> void
 external function b3GetByteCount() -> long
@@ -27,10 +38,12 @@ external function b3SetAssertFcn(assertFcn: b3AssertFcn) -> void
 external function b3InternalAssert(condition: cstr, fileName: cstr, lineNumber: int) -> int
 external function b3SetLogFcn(logFcn: b3LogFcn) -> void
 
+
 struct b3Version:
     major: int
     minor: int
     revision: int
+
 
 external function b3GetVersion() -> b3Version
 external function b3IsDoublePrecision() -> bool
@@ -43,38 +56,49 @@ external function b3Yield() -> void
 external function b3Sleep(milliseconds: int) -> void
 external function b3Hash(hash: uint, data: const_ptr[ubyte], count: int) -> uint
 
+
 struct b3Vec2:
     x: float
     y: float
+
 
 struct b3Vec3:
     x: float
     y: float
     z: float
 
+
 struct b3CosSin:
     cosine: float
     sine: float
+
 
 struct b3Quat:
     v: b3Vec3
     s: float
 
+
 struct b3Transform:
     p: b3Vec3
     q: b3Quat
 
+
 type b3Pos = b3Vec3
+
+
 type b3WorldTransform = b3Transform
+
 
 struct b3Matrix3:
     cx: b3Vec3
     cy: b3Vec3
     cz: b3Vec3
 
+
 struct b3AABB:
     lowerBound: b3Vec3
     upperBound: b3Vec3
+
 
 struct b3Plane:
     normal: b3Vec3
@@ -88,34 +112,37 @@ const b3Vec3_axisZ: b3Vec3 = b3Vec3(x = 0.0, y = 0.0, z = 1.0)
 const b3Quat_identity: b3Quat = b3Quat(v = b3Vec3(x = 0.0, y = 0.0, z = 0.0), s = 1.0)
 const b3Transform_identity: b3Transform = b3Transform(
     p = b3Vec3(x = 0.0, y = 0.0, z = 0.0),
-    q = b3Quat(v = b3Vec3(x = 0.0, y = 0.0, z = 0.0), s = 1.0)
+    q = b3Quat(v = b3Vec3(x = 0.0, y = 0.0, z = 0.0), s = 1.0),
 )
 const b3Mat3_zero: b3Matrix3 = b3Matrix3(
     cx = b3Vec3(x = 0.0, y = 0.0, z = 0.0),
     cy = b3Vec3(x = 0.0, y = 0.0, z = 0.0),
-    cz = b3Vec3(x = 0.0, y = 0.0, z = 0.0)
+    cz = b3Vec3(x = 0.0, y = 0.0, z = 0.0),
 )
 const b3Mat3_identity: b3Matrix3 = b3Matrix3(
     cx = b3Vec3(x = 1.0, y = 0.0, z = 0.0),
     cy = b3Vec3(x = 0.0, y = 1.0, z = 0.0),
-    cz = b3Vec3(x = 0.0, y = 0.0, z = 1.0)
+    cz = b3Vec3(x = 0.0, y = 0.0, z = 1.0),
 )
 const b3Pos_zero: b3Vec3 = b3Vec3(x = 0.0, y = 0.0, z = 0.0)
 const b3WorldTransform_identity: b3Transform = b3Transform(
     p = b3Vec3(x = 0.0, y = 0.0, z = 0.0),
-    q = b3Quat(v = b3Vec3(x = 0.0, y = 0.0, z = 0.0), s = 1.0)
+    q = b3Quat(v = b3Vec3(x = 0.0, y = 0.0, z = 0.0), s = 1.0),
 )
+
 
 external function b3ComputeCosSin(radians: float) -> b3CosSin
 external function b3MakeQuatFromMatrix(m: const_ptr[b3Matrix3]) -> b3Quat
 external function b3ComputeQuatBetweenUnitVectors(v1: b3Vec3, v2: b3Vec3) -> b3Quat
 external function b3Steiner(mass: float, origin: b3Vec3) -> b3Matrix3
 
+
 struct b3SegmentDistanceResult:
     point1: b3Vec3
     fraction1: float
     point2: b3Vec3
     fraction2: float
+
 
 external function b3PointToSegmentDistance(a: b3Vec3, b: b3Vec3, q: b3Vec3) -> b3Vec3
 external function b3LineDistance(p1: b3Vec3, d1: b3Vec3, p2: b3Vec3, d2: b3Vec3) -> b3SegmentDistanceResult
@@ -134,24 +161,29 @@ external function b3IsValidWorldTransform(t: b3Transform) -> bool
 external function b3SetLengthUnitsPerMeter(lengthUnits: float) -> void
 external function b3GetLengthUnitsPerMeter() -> float
 
+
 struct b3WorldId:
     index1: ushort
     generation: ushort
+
 
 struct b3BodyId:
     index1: int
     world0: ushort
     generation: ushort
 
+
 struct b3ShapeId:
     index1: int
     world0: ushort
     generation: ushort
 
+
 struct b3JointId:
     index1: int
     world0: ushort
     generation: ushort
+
 
 struct b3ContactId:
     index1: int
@@ -165,6 +197,7 @@ const b3_nullShapeId: b3ShapeId = b3ShapeId(index1 = 0, world0 = 0, generation =
 const b3_nullJointId: b3JointId = b3JointId(index1 = 0, world0 = 0, generation = 0)
 const b3_nullContactId: b3ContactId = b3ContactId(index1 = 0, world0 = 0, padding = 0, generation = 0)
 
+
 enum b3TaskType: int
     b3_taskPairs = 0
     b3_taskCollide = 1
@@ -176,11 +209,18 @@ enum b3TaskType: int
     b3_taskSensors = 7
     b3_taskTypeCount = 8
 
+
 external function b3GetTaskTypeName(type_: b3TaskType) -> cstr
 
+
 type b3TaskCallback = fn(arg0: ptr[void]) -> void
+
+
 type b3EnqueueTaskCallback = fn(arg0: b3TaskCallback, arg1: ptr[void], arg2: ptr[void], arg3: b3TaskType) -> ptr[void]
+
+
 type b3FinishTaskCallback = fn(arg0: ptr[void], arg1: ptr[void]) -> void
+
 
 struct b3Task:
     fcn: b3TaskCallback
@@ -188,20 +228,37 @@ struct b3Task:
     type: b3TaskType
     deferred: bool
 
+
 struct b3TaskBatch:
     tasks: const_ptr[b3Task]
     count: int
     joinTasks: const_ptr[b3Task]
     joinCount: int
 
+
 type b3CreateDebugShapeCallback = fn(arg0: const_ptr[b3DebugShape], arg1: ptr[void]) -> ptr[void]
+
+
 type b3DestroyDebugShapeCallback = fn(arg0: ptr[void], arg1: ptr[void]) -> void
+
+
 type b3FrictionCallback = fn(arg0: float, arg1: ulong, arg2: float, arg3: ulong) -> float
+
+
 type b3RestitutionCallback = fn(arg0: float, arg1: ulong, arg2: float, arg3: ulong) -> float
+
+
 type b3CustomFilterFcn = fn(arg0: b3ShapeId, arg1: b3ShapeId, arg2: ptr[void]) -> bool
+
+
 type b3PreSolveFcn = fn(arg0: b3ShapeId, arg1: b3ShapeId, arg2: b3Pos, arg3: b3Vec3, arg4: ptr[void]) -> bool
+
+
 type b3OverlapResultFcn = fn(arg0: b3ShapeId, arg1: ptr[void]) -> bool
+
+
 type b3CastResultFcn = fn(arg0: b3ShapeId, arg1: b3Pos, arg2: b3Vec3, arg3: float, arg4: ulong, arg5: int, arg6: int, arg7: ptr[void]) -> float
+
 
 struct b3Capacity:
     staticShapeCount: int
@@ -209,6 +266,7 @@ struct b3Capacity:
     staticBodyCount: int
     dynamicBodyCount: int
     contactCount: int
+
 
 struct b3WorldDef:
     gravity: b3Vec3
@@ -236,13 +294,16 @@ struct b3WorldDef:
     capacity: b3Capacity
     internalValue: int
 
+
 external function b3DefaultWorldDef() -> b3WorldDef
+
 
 enum b3BodyType: int
     b3_staticBody = 0
     b3_kinematicBody = 1
     b3_dynamicBody = 2
     b3_bodyTypeCount = 3
+
 
 struct b3BodyDef:
     type: b3BodyType
@@ -266,14 +327,18 @@ struct b3BodyDef:
     enableContactRecycling: bool
     internalValue: int
 
+
 external function b3DefaultBodyDef() -> b3BodyDef
+
 
 struct b3Filter:
     categoryBits: ptr_uint
     maskBits: ptr_uint
     groupIndex: int
 
+
 external function b3DefaultFilter() -> b3Filter
+
 
 struct b3SurfaceMaterial:
     friction: float
@@ -284,7 +349,9 @@ struct b3SurfaceMaterial:
     customColor: uint
     padding: uint
 
+
 external function b3DefaultSurfaceMaterial() -> b3SurfaceMaterial
+
 
 enum b3ShapeType: int
     b3_capsuleShape = 0
@@ -294,6 +361,7 @@ enum b3ShapeType: int
     b3_meshShape = 4
     b3_sphereShape = 5
     b3_shapeTypeCount = 6
+
 
 struct b3ShapeDef:
     name: cstr
@@ -315,7 +383,9 @@ struct b3ShapeDef:
     enableSpeculativeContact: bool
     internalValue: int
 
+
 external function b3DefaultShapeDef() -> b3ShapeDef
+
 
 struct b3Profile:
     step: float
@@ -342,6 +412,7 @@ struct b3Profile:
     sleepIslands: float
     sensors: float
 
+
 struct b3Counters:
     byteCount: ptr_int
     bodyCount: int
@@ -365,6 +436,7 @@ struct b3Counters:
     pushBackIterations: int
     rootIterations: int
 
+
 enum b3JointType: int
     b3_parallelJoint = 0
     b3_distanceJoint = 1
@@ -379,6 +451,7 @@ enum b3JointType: int
     b3_pogoJoint = 10
     b3_motionLockJoint = 11
 
+
 struct b3JointDef:
     userData: ptr[void]
     bodyIdA: b3BodyId
@@ -392,6 +465,7 @@ struct b3JointDef:
     drawScale: float
     collideConnected: bool
     internalValue: int
+
 
 struct b3DistanceJointDef:
     base: b3JointDef
@@ -408,7 +482,9 @@ struct b3DistanceJointDef:
     maxMotorForce: float
     motorSpeed: float
 
+
 external function b3DefaultDistanceJointDef() -> b3DistanceJointDef
+
 
 struct b3MotorJointDef:
     base: b3JointDef
@@ -423,14 +499,18 @@ struct b3MotorJointDef:
     angularDampingRatio: float
     maxSpringTorque: float
 
+
 external function b3DefaultMotorJointDef() -> b3MotorJointDef
+
 
 struct b3MoverJointDef:
     base: b3JointDef
     linearVelocity: b3Vec3
     maxForce: float
 
+
 external function b3DefaultMoverJointDef() -> b3MoverJointDef
+
 
 struct b3PogoJointDef:
     base: b3JointDef
@@ -443,12 +523,16 @@ struct b3PogoJointDef:
     impulse: float
     velocity: float
 
+
 external function b3DefaultPogoJointDef() -> b3PogoJointDef
+
 
 struct b3FilterJointDef:
     base: b3JointDef
 
+
 external function b3DefaultFilterJointDef() -> b3FilterJointDef
+
 
 struct b3ParallelJointDef:
     base: b3JointDef
@@ -456,7 +540,9 @@ struct b3ParallelJointDef:
     dampingRatio: float
     maxTorque: float
 
+
 external function b3DefaultParallelJointDef() -> b3ParallelJointDef
+
 
 struct b3MotionLockJointDef:
     base: b3JointDef
@@ -465,7 +551,9 @@ struct b3MotionLockJointDef:
     lockLinearZ: bool
     lockAngularXY: bool
 
+
 external function b3DefaultMotionLockJointDef() -> b3MotionLockJointDef
+
 
 struct b3PrismaticJointDef:
     base: b3JointDef
@@ -480,7 +568,9 @@ struct b3PrismaticJointDef:
     maxMotorForce: float
     motorSpeed: float
 
+
 external function b3DefaultPrismaticJointDef() -> b3PrismaticJointDef
+
 
 struct b3RevoluteJointDef:
     base: b3JointDef
@@ -495,7 +585,9 @@ struct b3RevoluteJointDef:
     maxMotorTorque: float
     motorSpeed: float
 
+
 external function b3DefaultRevoluteJointDef() -> b3RevoluteJointDef
+
 
 struct b3SphericalJointDef:
     base: b3JointDef
@@ -512,7 +604,9 @@ struct b3SphericalJointDef:
     maxMotorTorque: float
     motorVelocity: b3Vec3
 
+
 external function b3DefaultSphericalJointDef() -> b3SphericalJointDef
+
 
 struct b3WeldJointDef:
     base: b3JointDef
@@ -521,7 +615,9 @@ struct b3WeldJointDef:
     linearDampingRatio: float
     angularDampingRatio: float
 
+
 external function b3DefaultWeldJointDef() -> b3WeldJointDef
+
 
 struct b3WheelJointDef:
     base: b3JointDef
@@ -543,7 +639,9 @@ struct b3WheelJointDef:
     lowerSteeringLimit: float
     upperSteeringLimit: float
 
+
 external function b3DefaultWheelJointDef() -> b3WheelJointDef
+
 
 struct b3ExplosionDef:
     maskBits: ptr_uint
@@ -552,15 +650,19 @@ struct b3ExplosionDef:
     falloff: float
     impulsePerArea: float
 
+
 external function b3DefaultExplosionDef() -> b3ExplosionDef
+
 
 struct b3SensorBeginTouchEvent:
     sensorShapeId: b3ShapeId
     visitorShapeId: b3ShapeId
 
+
 struct b3SensorEndTouchEvent:
     sensorShapeId: b3ShapeId
     visitorShapeId: b3ShapeId
+
 
 struct b3SensorEvents:
     beginEvents: ptr[b3SensorBeginTouchEvent]
@@ -568,15 +670,18 @@ struct b3SensorEvents:
     beginCount: int
     endCount: int
 
+
 struct b3ContactBeginTouchEvent:
     shapeIdA: b3ShapeId
     shapeIdB: b3ShapeId
     contactId: b3ContactId
 
+
 struct b3ContactEndTouchEvent:
     shapeIdA: b3ShapeId
     shapeIdB: b3ShapeId
     contactId: b3ContactId
+
 
 struct b3ContactHitEvent:
     shapeIdA: b3ShapeId
@@ -588,6 +693,7 @@ struct b3ContactHitEvent:
     userMaterialIdA: ptr_uint
     userMaterialIdB: ptr_uint
 
+
 struct b3ContactEvents:
     beginEvents: ptr[b3ContactBeginTouchEvent]
     endEvents: ptr[b3ContactEndTouchEvent]
@@ -596,23 +702,28 @@ struct b3ContactEvents:
     endCount: int
     hitCount: int
 
+
 struct b3BodyMoveEvent:
     userData: ptr[void]
     transform: b3Transform
     bodyId: b3BodyId
     fellAsleep: bool
 
+
 struct b3BodyEvents:
     moveEvents: ptr[b3BodyMoveEvent]
     moveCount: int
+
 
 struct b3JointEvent:
     jointId: b3JointId
     userData: ptr[void]
 
+
 struct b3JointEvents:
     jointEvents: ptr[b3JointEvent]
     count: int
+
 
 struct b3ContactData:
     contactId: b3ContactId
@@ -621,18 +732,22 @@ struct b3ContactData:
     manifolds: const_ptr[b3Manifold]
     manifoldCount: int
 
+
 struct b3QueryFilter:
     categoryBits: ptr_uint
     maskBits: ptr_uint
     id: ptr_uint
     name: cstr
 
+
 external function b3DefaultQueryFilter() -> b3QueryFilter
+
 
 struct b3RayCastInput:
     origin: b3Vec3
     translation: b3Vec3
     maxFraction: float
+
 
 struct b3RayResult:
     shapeId: b3ShapeId
@@ -646,10 +761,12 @@ struct b3RayResult:
     leafVisits: int
     hit: bool
 
+
 struct b3ShapeProxy:
     points: const_ptr[b3Vec3]
     count: int
     radius: float
+
 
 struct b3ShapeCastInput:
     proxy: b3ShapeProxy
@@ -657,10 +774,12 @@ struct b3ShapeCastInput:
     maxFraction: float
     canEncroach: bool
 
+
 struct b3BoxCastInput:
     box: b3AABB
     translation: b3Vec3
     maxFraction: float
+
 
 struct b3CastOutput:
     normal: b3Vec3
@@ -672,7 +791,9 @@ struct b3CastOutput:
     materialIndex: int
     hit: bool
 
+
 type b3WorldCastOutput = b3CastOutput
+
 
 struct b3BodyCastResult:
     shapeId: b3ShapeId
@@ -684,6 +805,7 @@ struct b3BodyCastResult:
     iterations: int
     hit: bool
 
+
 struct b3SimplexCache:
     metric: float
     count: ushort
@@ -694,8 +816,9 @@ const b3_emptyDistanceCache: b3SimplexCache = b3SimplexCache(
     metric = 0,
     count = 0,
     indexA = array[ubyte, 4](0, 0, 0, 0),
-    indexB = array[ubyte, 4](0, 0, 0, 0)
+    indexB = array[ubyte, 4](0, 0, 0, 0),
 )
+
 
 struct b3ShapeCastPairInput:
     proxyA: b3ShapeProxy
@@ -705,11 +828,13 @@ struct b3ShapeCastPairInput:
     maxFraction: float
     canEncroach: bool
 
+
 struct b3DistanceInput:
     proxyA: b3ShapeProxy
     proxyB: b3ShapeProxy
     transform: b3Transform
     useRadii: bool
+
 
 struct b3DistanceOutput:
     pointA: b3Vec3
@@ -719,6 +844,7 @@ struct b3DistanceOutput:
     iterations: int
     simplexCount: int
 
+
 struct b3SimplexVertex:
     wA: b3Vec3
     wB: b3Vec3
@@ -727,9 +853,11 @@ struct b3SimplexVertex:
     indexA: int
     indexB: int
 
+
 struct b3Simplex:
     vertices: array[b3SimplexVertex, 4]
     count: int
+
 
 struct b3Sweep:
     localCenter: b3Vec3
@@ -738,6 +866,7 @@ struct b3Sweep:
     q1: b3Quat
     q2: b3Quat
 
+
 struct b3TOIInput:
     proxyA: b3ShapeProxy
     proxyB: b3ShapeProxy
@@ -745,12 +874,14 @@ struct b3TOIInput:
     sweepB: b3Sweep
     maxFraction: float
 
+
 enum b3TOIState: int
     b3_toiStateUnknown = 0
     b3_toiStateFailed = 1
     b3_toiStateOverlapped = 2
     b3_toiStateHit = 3
     b3_toiStateSeparated = 4
+
 
 struct b3TOIOutput:
     state: b3TOIState
@@ -763,17 +894,20 @@ struct b3TOIOutput:
     rootIterations: int
     usedFallback: bool
 
+
 struct b3TreeNode:
     aabb: b3AABB
     flagIndex: uint
     height: int
     shapeIndex: int
 
+
 struct b3TreeProxy:
     userData: ptr_uint
     categoryBits: ptr_uint
     node: int
     next: int
+
 
 struct b3DynamicTree:
     version: ptr_uint
@@ -795,14 +929,23 @@ struct b3DynamicTree:
     rebuildCapacity: int
     dfsOrdered: bool
 
+
 struct b3TreeStats:
     nodeVisits: int
     leafVisits: int
 
+
 type b3TreeQueryCallbackFcn = fn(arg0: int, arg1: ulong, arg2: ptr[void]) -> bool
+
+
 type b3TreeQueryClosestCallbackFcn = fn(arg0: float, arg1: int, arg2: ulong, arg3: ptr[void]) -> float
+
+
 type b3TreeBoxCastCallbackFcn = fn(arg0: const_ptr[b3BoxCastInput], arg1: int, arg2: ulong, arg3: ptr[void]) -> float
+
+
 type b3TreeRayCastCallbackFcn = fn(arg0: const_ptr[b3RayCastInput], arg1: int, arg2: ulong, arg3: ptr[void]) -> float
+
 
 struct b3PlaneResult:
     plane: b3Plane
@@ -811,19 +954,23 @@ struct b3PlaneResult:
     childIndex: int
     materialIndex: int
 
+
 struct b3CollisionPlane:
     plane: b3Plane
     pushLimit: float
     push: float
     clipVelocity: bool
 
+
 struct b3PlaneSolverResult:
     delta: b3Vec3
     iterationCount: int
 
+
 struct b3BodyPlaneResult:
     shapeId: b3ShapeId
     result: b3PlaneResult
+
 
 struct b3BodyTOIResult:
     point: b3Vec3
@@ -831,25 +978,33 @@ struct b3BodyTOIResult:
     fraction: float
     shapeId: b3ShapeId
 
+
 type b3PlaneResultFcn = fn(arg0: b3ShapeId, arg1: const_ptr[b3PlaneResult], arg2: int, arg3: ptr[void]) -> bool
+
+
 type b3MoverFilterFcn = fn(arg0: b3ShapeId, arg1: ptr[void]) -> bool
+
 
 struct b3MassData:
     mass: float
     center: b3Vec3
     inertia: b3Matrix3
 
+
 struct b3Sphere:
     center: b3Vec3
     radius: float
+
 
 struct b3Capsule:
     center1: b3Vec3
     center2: b3Vec3
     radius: float
 
+
 struct b3HullVertex:
     edge: ubyte
+
 
 struct b3HullHalfEdge:
     next: ubyte
@@ -857,8 +1012,10 @@ struct b3HullHalfEdge:
     origin: ubyte
     face: ubyte
 
+
 struct b3HullFace:
     edge: ubyte
+
 
 struct b3HullData:
     version: ptr_uint
@@ -883,6 +1040,7 @@ struct b3HullData:
     byteCount: int
     padding: int
 
+
 struct b3BoxHull:
     base: b3HullData
     boxVertices: array[b3HullVertex, 8]
@@ -899,6 +1057,7 @@ struct b3BoxHull:
     nz: array[float, 8]
     edgeCosines: array[float, 12]
 
+
 struct b3MeshDef:
     vertices: ptr[b3Vec3]
     stride: ptr_uint
@@ -911,6 +1070,7 @@ struct b3MeshDef:
     useMedianSplit: bool
     identifyEdges: bool
     clockWiseWinding: bool
+
 
 enum b3MeshEdgeFlags: int
     b3_concaveEdge1 = 1
@@ -925,20 +1085,24 @@ enum b3MeshEdgeFlags: int
     b3_flatEdge3 = 68
     b3_allFlatEdges = 119
 
+
 struct b3MeshTriangle:
     index1: int
     index2: int
     index3: int
 
+
 flags b3MeshVertexFlags: int
     b3_flatVertex = 1
     b3_concaveVertex = 2
+
 
 struct b3MeshNode:
     lowerBound: b3Vec3
     data: b3MeshNode_data
     upperBound: b3Vec3
     triangleOffset: uint
+
 
 struct b3MeshData:
     version: ptr_uint
@@ -961,9 +1125,11 @@ struct b3MeshData:
     vertexFlagOffset: int
     vertexRingOffset: int
 
+
 struct b3Mesh:
     data: const_ptr[b3MeshData]
     scale: b3Vec3
+
 
 struct b3HeightFieldDef:
     heights: ptr[float]
@@ -974,6 +1140,7 @@ struct b3HeightFieldDef:
     globalMinimumHeight: float
     globalMaximumHeight: float
     clockwiseWinding: bool
+
 
 struct b3HeightFieldData:
     version: ptr_uint
@@ -993,14 +1160,17 @@ struct b3HeightFieldData:
     clockwise: ubyte
     padding: array[ubyte, 3]
 
+
 struct b3CompoundCapsuleDef:
     capsule: b3Capsule
     material: b3SurfaceMaterial
+
 
 struct b3CompoundHullDef:
     hull: const_ptr[b3HullData]
     transform: b3Transform
     material: b3SurfaceMaterial
+
 
 struct b3CompoundMeshDef:
     meshData: const_ptr[b3MeshData]
@@ -1009,9 +1179,11 @@ struct b3CompoundMeshDef:
     materials: const_ptr[b3SurfaceMaterial]
     materialCount: int
 
+
 struct b3CompoundSphereDef:
     sphere: b3Sphere
     material: b3SurfaceMaterial
+
 
 struct b3CompoundDef:
     capsules: ptr[b3CompoundCapsuleDef]
@@ -1022,6 +1194,7 @@ struct b3CompoundDef:
     meshCount: int
     spheres: ptr[b3CompoundSphereDef]
     sphereCount: int
+
 
 struct b3CompoundData:
     version: ptr_uint
@@ -1043,16 +1216,19 @@ struct b3CompoundData:
     sphereOffset: int
     sphereCount: int
 
+
 struct b3CompoundCapsule:
     capsule: b3Capsule
     materialIndex: ushort
     padding: ushort
+
 
 struct b3CompoundHull:
     hull: const_ptr[b3HullData]
     transform: b3Transform
     materialIndex: ushort
     padding: ushort
+
 
 struct b3CompoundMesh:
     meshData: const_ptr[b3MeshData]
@@ -1061,10 +1237,12 @@ struct b3CompoundMesh:
     materialIndices: const_ptr[ushort]
     materialCount: int
 
+
 struct b3CompoundSphere:
     sphere: b3Sphere
     materialIndex: ushort
     padding: ushort
+
 
 struct b3ChildShape:
     capsule: b3Capsule
@@ -1076,7 +1254,9 @@ struct b3ChildShape:
     materialCount: int
     type: b3ShapeType
 
+
 type b3CompoundQueryFcn = fn(arg0: const_ptr[b3CompoundData], arg1: int, arg2: ptr[void]) -> bool
+
 
 struct b3ManifoldPoint:
     anchorA: b3Vec3
@@ -1092,6 +1272,7 @@ struct b3ManifoldPoint:
     triangleFeature: ubyte
     meshFlags: ubyte
 
+
 struct b3Manifold:
     points: array[b3ManifoldPoint, 4]
     normal: b3Vec3
@@ -1099,6 +1280,7 @@ struct b3Manifold:
     frictionImpulse: b3Vec3
     rollingImpulse: b3Vec3
     pointCount: int
+
 
 enum b3SeparatingFeature: int
     b3_invalidAxis = 0
@@ -1111,6 +1293,7 @@ enum b3SeparatingFeature: int
     b3_manualFaceAxisB = 7
     b3_manualEdgePairAxis = 8
 
+
 enum b3TriangleFeature: int
     b3_featureNone = 0
     b3_featureTriangleFace = 1
@@ -1122,10 +1305,12 @@ enum b3TriangleFeature: int
     b3_featureVertex2 = 7
     b3_featureVertex3 = 8
 
+
 flags b3MeshContactFlags: int
     b3_meshContactHullFace = 1
     b3_meshContactSnapped = 2
     b3_meshContactDeep = 4
+
 
 struct b3SATCache:
     separation: float
@@ -1134,11 +1319,13 @@ struct b3SATCache:
     indexB: ubyte
     hit: ubyte
 
+
 struct b3FeaturePair:
     owner1: ubyte
     index1: ubyte
     owner2: ubyte
     index2: ubyte
+
 
 struct b3LocalManifoldPoint:
     point: b3Vec3
@@ -1148,6 +1335,7 @@ struct b3LocalManifoldPoint:
     triangleFeature: ubyte
     meshFlags: ubyte
 
+
 struct b3LocalManifold:
     normal: b3Vec3
     triangleNormal: b3Vec3
@@ -1155,6 +1343,7 @@ struct b3LocalManifold:
     pointCount: int
     triangleIndex: int
     feature: b3TriangleFeature
+
 
 enum b3HexColor: int
     b3_colorAliceBlue = 15792383
@@ -1303,6 +1492,7 @@ enum b3HexColor: int
     b3_colorBox2DGreen = 9226532
     b3_colorBox2DYellow = 16772748
 
+
 enum b3DebugMaterial: int
     b3_debugMaterialDefault = 0
     b3_debugMaterialMatte = 1
@@ -1311,7 +1501,9 @@ enum b3DebugMaterial: int
     b3_debugMaterialGlossy = 4
     b3_debugMaterialMetallic = 5
 
+
 external function b3GetGraphColor(index: int) -> b3HexColor
+
 
 struct b3DebugShape:
     shapeId: b3ShapeId
@@ -1322,6 +1514,7 @@ struct b3DebugShape:
     hull: const_ptr[b3HullData]
     mesh: const_ptr[b3Mesh]
     sphere: const_ptr[b3Sphere]
+
 
 struct b3DebugDraw:
     DrawShapeFcn: fn(arg0: ptr[void], arg1: b3WorldTransform, arg2: b3HexColor, arg3: ptr[void]) -> void
@@ -1351,6 +1544,7 @@ struct b3DebugDraw:
     drawContactForces: bool
     drawIslands: bool
     context: ptr[void]
+
 
 external function b3DefaultDebugDraw() -> b3DebugDraw
 external function b3DynamicTree_Create(proxyCapacity: int) -> b3DynamicTree
@@ -1444,7 +1638,9 @@ external function b3ShapeCastHull(shape: const_ptr[b3HullData], input: const_ptr
 external function b3ShapeCastMesh(shape: const_ptr[b3Mesh], input: const_ptr[b3ShapeCastInput]) -> b3CastOutput
 external function b3ShapeCastHeightField(shape: const_ptr[b3HeightFieldData], input: const_ptr[b3ShapeCastInput]) -> b3CastOutput
 
+
 type b3MeshQueryFcn = fn(arg0: b3Vec3, arg1: b3Vec3, arg2: b3Vec3, arg3: int, arg4: ptr[void]) -> bool
+
 
 external function b3QueryMesh(mesh: const_ptr[b3Mesh], bounds: b3AABB, fcn: b3MeshQueryFcn, context: ptr[void]) -> void
 external function b3QueryHeightField(heightField: const_ptr[b3HeightFieldData], bounds: b3AABB, fcn: b3MeshQueryFcn, context: ptr[void]) -> void
@@ -1464,15 +1660,18 @@ external function b3CollideTriangleAndSphere(manifold: ptr[b3LocalManifold], cap
 external function b3CollideMeshAndHull(manifolds: ptr[b3Manifold], capacity: int, mesh: const_ptr[b3Mesh], hull: const_ptr[b3HullData], transformBtoA: b3Transform, enableSpeculative: bool, handleGhosts: bool) -> int
 external function b3CollideMeshAndSphere(manifolds: ptr[b3Manifold], capacity: int, mesh: const_ptr[b3Mesh], sphere: const_ptr[b3Sphere], transformBtoA: b3Transform, enableSpeculative: bool, handleGhosts: bool) -> int
 
+
 struct b3Point2D:
     p: b3Vec2
     separation: float
     originalIndex: int
 
+
 flags b3Hull2DFlags: int
     b3_hull2DKeepCollinear = 1
     b3_hull2DExactMerge = 2
     b3_hull2DIndexOrder = 4
+
 
 external function b3Hull2D(pts: ptr[b3Point2D], count: int, hull: ptr[b3Point2D], flags_: int) -> int
 external function b3SimplifyHull2D(hull: ptr[b3Point2D], count: int, target: int) -> int
@@ -1544,7 +1743,9 @@ external function b3World_DumpMemoryStats(worldId: b3WorldId) -> void
 external function b3World_DumpShapeBounds(worldId: b3WorldId, type_: b3BodyType) -> void
 external function b3World_EnableSpeculative(worldId: b3WorldId, flag: bool) -> void
 
+
 opaque b3Recording = c"b3Recording"
+
 
 external function b3CreateRecording(byteCapacity: int) -> ptr[b3Recording]
 external function b3DestroyRecording(recording: ptr[b3Recording]) -> void
@@ -1556,7 +1757,9 @@ external function b3SaveRecordingToFile(recording: const_ptr[b3Recording], path:
 external function b3LoadRecordingFromFile(path: cstr) -> ptr[b3Recording]
 external function b3ValidateReplay(data: const_ptr[void], size: int, workerCount: int) -> bool
 
+
 opaque b3RecPlayer = c"b3RecPlayer"
+
 
 struct b3RecPlayerInfo:
     frameCount: int
@@ -1565,6 +1768,7 @@ struct b3RecPlayerInfo:
     subStepCount: int
     lengthScale: float
     bounds: b3AABB
+
 
 external function b3CreatePlayer(data: const_ptr[void], size: int, workerCount: int) -> ptr[b3RecPlayer]
 external function b3DestroyPlayer(player: ptr[b3RecPlayer]) -> void
@@ -1591,6 +1795,7 @@ external function b3RecPlayer_GetBodyId(player: const_ptr[b3RecPlayer], index: i
 external function b3RecPlayer_SetDebugShapeCallbacks(player: ptr[b3RecPlayer], createDebugShape: b3CreateDebugShapeCallback, destroyDebugShape: b3DestroyDebugShapeCallback, context: ptr[void]) -> void
 external function b3RecPlayer_DrawFrameQueries(player: ptr[b3RecPlayer], draw: ptr[b3DebugDraw], queryIndex: int, selectedIndex: int) -> void
 
+
 enum b3RecQueryType: int
     b3_recQueryOverlapAABB = 0
     b3_recQueryOverlapShape = 1
@@ -1599,6 +1804,7 @@ enum b3RecQueryType: int
     b3_recQueryCastRayClosest = 4
     b3_recQueryCastMover = 5
     b3_recQueryCollideMover = 6
+
 
 struct b3RecQueryInfo:
     type: b3RecQueryType
@@ -1611,11 +1817,13 @@ struct b3RecQueryInfo:
     id: ptr_uint
     name: cstr
 
+
 struct b3RecQueryHit:
     shape: b3ShapeId
     point: b3Vec3
     normal: b3Vec3
     fraction: float
+
 
 external function b3RecPlayer_GetFrameQueryCount(player: const_ptr[b3RecPlayer]) -> int
 external function b3RecPlayer_GetFrameQuery(player: const_ptr[b3RecPlayer], index: int) -> b3RecQueryInfo

@@ -150,7 +150,7 @@ public function compute_key(
     platform_name: str,
     profile: str,
     sanitize: bool,
-    debug_guards: bool
+    debug_guards: bool,
 ) -> string.String:
     var key = string.String.create()
     key.append("mtc-exe:")
@@ -338,6 +338,7 @@ public function purge() -> Result[string.String, string.String]:
             pass
     return Result[string.String, string.String].success(value = root)
 
+
 struct CacheStatus:
     programs: ptr_uint
     binaries: ptr_uint
@@ -389,7 +390,7 @@ public function status() -> CacheStatus:
         programs = programs,
         binaries = binaries,
         objects = object_stats.objects,
-        total_bytes = total_bytes
+        total_bytes = total_bytes,
     )
 
 
@@ -414,14 +415,11 @@ function add_tree_size(dir: str, total: ref[ptr_uint]) -> void:
                         pass
                 i += 1
 
-
-
 ## Object-cache entries: one `.o` plus a `.key` beside it.  The `.key` stores
 ## the exact material so an FNV collision degrades to a miss, never a wrong
 ## object.
 const OBJECT_CACHE_MAX_OBJECTS: ptr_uint = 512
 const OBJECT_CACHE_MAX_BYTES: ptr_uint = 536870912
-
 
 public struct ObjectCacheStatus:
     objects: ptr_uint
@@ -652,7 +650,7 @@ function evict_objects() -> void:
                             entries.push(ObjectEntry(
                                 path = path,
                                 size = meta.size + key_size,
-                                mtime = meta.modified_seconds
+                                mtime = meta.modified_seconds,
                             ))
                         Result.failure:
                             path.release()

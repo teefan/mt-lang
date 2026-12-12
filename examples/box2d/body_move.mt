@@ -15,6 +15,7 @@ import examples.box2d.common as common
 const MAX_BODIES: int = 50
 const MAX_TRANSFORMS: int = 64
 
+
 struct BodyMove implements common.Sample:
     world: b2.WorldId
     body_ids: array[b2.BodyId, MAX_BODIES]
@@ -27,6 +28,7 @@ struct BodyMove implements common.Sample:
     explosion_position: b2.Vec2
     explosion_radius: float
     explosion_magnitude: float
+
 
 function body_move_create(world_id: b2.WorldId) -> BodyMove:
     let ground = b2.create_body(world_id, b2.default_body_def())
@@ -55,15 +57,16 @@ function body_move_create(world_id: b2.WorldId) -> BodyMove:
         move_transform_count = 0,
         explosion_position = b2.Vec2(x = 0.0, y = -5.0),
         explosion_radius = 10.0,
-        explosion_magnitude = 10.0
+        explosion_magnitude = 10.0,
     )
+
 
 extending BodyMove:
     editable function create_bodies() -> void:
         let capsule = b2.Capsule(
             center1 = b2.Vec2(x = -0.25, y = 0.0),
             center2 = b2.Vec2(x = 0.25, y = 0.0),
-            radius = 0.25
+            radius = 0.25,
         )
         let circle = b2.Circle(center = b2.b2Vec2_zero, radius = 0.35)
         let square = b2.make_square(0.35)
@@ -151,6 +154,7 @@ extending BodyMove:
         common.draw_text_line(f"sleep count = #{this.sleep_count}")
         common.draw_text_line("Space: explode  -/=: magnitude")
 
+
 function main() -> int:
     let world_id = common.create_world()
     var sample = body_move_create(world_id)
@@ -159,5 +163,5 @@ function main() -> int:
         "Box2D - Body Move",
         b2.Vec2(x = 2.0, y = 8.0),
         25.0 * 0.55,
-        world_id
+        world_id,
     )

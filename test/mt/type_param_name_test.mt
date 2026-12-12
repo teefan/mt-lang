@@ -9,17 +9,22 @@ enum E: ubyte
     zero = 0
     one = 1
 
+
 struct T:
     v: int
+
 
 struct U:
     v: int
 
+
 struct K:
     v: int
 
+
 struct V:
     v: int
+
 
 @[test]
 function test_enum_named_e_is_a_real_type() -> void:
@@ -28,9 +33,11 @@ function test_enum_named_e_is_a_real_type() -> void:
     var y = E.zero
     expect_eq(int<-y, 0)
 
+
 @[test]
 function test_enum_named_e_in_a_signature() -> void:
     expect_eq(take_e(E.one), 10)
+
 
 @[test]
 function test_fields_named_with_parameter_letters() -> void:
@@ -40,6 +47,7 @@ function test_fields_named_with_parameter_letters() -> void:
     var v: V = V(v = 4)
     expect_eq(t.v + u.v + k.v + v.v, 10)
 
+
 @[test]
 function test_parameter_letter_types_in_generic_arguments() -> void:
     var box: Option[E] = Option[E].some(value = E.one)
@@ -48,6 +56,7 @@ function test_parameter_letter_types_in_generic_arguments() -> void:
             expect_eq(int<-payload.value, 1)
         Option.none:
             expect(false, "lost the payload")
+
 
 function take_e(value: E) -> int:
     return int<-value * 10

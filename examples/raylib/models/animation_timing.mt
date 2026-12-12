@@ -39,7 +39,7 @@ function main() -> int:
         target = rl.Vector3(x = 0.0, y = 2.0, z = 0.0),
         up = rl.Vector3(x = 0.0, y = 1.0, z = 0.0),
         fovy = 45.0,
-        projection = int<-rl.CameraProjection.CAMERA_PERSPECTIVE
+        projection = int<-rl.CameraProjection.CAMERA_PERSPECTIVE,
     )
 
     let model = rl.load_model("models/gltf/robot.glb")
@@ -85,7 +85,7 @@ function main() -> int:
         let timeline_text = rl.text_format(
             "CURRENT FRAME: %.2f / %i",
             anim_frame_progress,
-            current_animation.keyframeCount
+            current_animation.keyframeCount,
         )
 
         rl.begin_drawing()
@@ -101,7 +101,7 @@ function main() -> int:
             rl.Rectangle(x = 10.0, y = 10.0, width = 140.0, height = 24.0),
             animation_names_text,
             anim_index,
-            dropdown_edit_mode
+            dropdown_edit_mode,
         ) != 0:
             dropdown_edit_mode = not dropdown_edit_mode
 
@@ -111,29 +111,29 @@ function main() -> int:
             frame_speed_text,
             anim_frame_speed,
             0.1,
-            2.0
+            2.0,
         )
         gui.label(
             rl.Rectangle(
                 x = 10.0,
                 y = rl.get_screen_height() - 64.0,
                 width = rl.get_screen_width() - 20.0,
-                height = 24.0
+                height = 24.0,
             ),
-            timeline_text
+            timeline_text,
         )
         gui.progress_bar(
             rl.Rectangle(
                 x = 10.0,
                 y = rl.get_screen_height() - 40.0,
                 width = rl.get_screen_width() - 20.0,
-                height = 24.0
+                height = 24.0,
             ),
             "",
             "",
             anim_frame_progress,
             0.0,
-            float<-current_animation.keyframeCount
+            float<-current_animation.keyframeCount,
         )
 
         var index = 0

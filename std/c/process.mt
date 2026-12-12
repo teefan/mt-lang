@@ -3,6 +3,7 @@ external
 link "uv"
 include "process_support.h"
 
+
 struct mt_process_capture_result = c"mt_process_capture_result":
     stdout_data: ptr[char]?
     stdout_len: ptr_uint
@@ -11,10 +12,12 @@ struct mt_process_capture_result = c"mt_process_capture_result":
     exit_status: long
     term_signal: int
 
+
 struct mt_process_error = c"mt_process_error":
     code: int
     message_data: ptr[char]?
     message_len: ptr_uint
+
 
 struct mt_process_spawn_handle = c"mt_process_spawn_handle":
     pid: int
@@ -22,9 +25,11 @@ struct mt_process_spawn_handle = c"mt_process_spawn_handle":
     stdout_fd: int
     stderr_fd: int
 
+
 struct mt_process_pty_handle = c"mt_process_pty_handle":
     pid: int
     master_fd: int
+
 
 struct mt_process_read_result = c"mt_process_read_result":
     ready: bool
@@ -32,10 +37,12 @@ struct mt_process_read_result = c"mt_process_read_result":
     data: ptr[char]?
     len: ptr_uint
 
+
 struct mt_process_wait_result = c"mt_process_wait_result":
     ready: bool
     exit_status: long
     term_signal: int
+
 
 external function mt_process_capture(file: cstr, args: ptr[ptr[char]], env: ptr[ptr[char]]?, cwd: cstr?, out result: mt_process_capture_result, out error: mt_process_error) -> int
 external function mt_process_spawn_detached(file: cstr, args: ptr[ptr[char]], env: ptr[ptr[char]]?, cwd: cstr?, out pid: int, out error: mt_process_error) -> int
@@ -49,9 +56,11 @@ external function mt_process_try_wait(pid: int, out result: mt_process_wait_resu
 external function mt_process_kill(pid: int, signal: int, out error: mt_process_error) -> int
 external function mt_process_pty_resize(fd: int, columns: int, rows: int, out error: mt_process_error) -> int
 
+
 ## Return a pointer to the POSIX environ array (ptr[ptr[char]]), or null
 ## if the platform does not expose the parent environment.
 external function mt_process_environ_accessor() -> ptr[ptr[ptr[char]]]?
+
 
 ## Return the number of entries in the POSIX environ array, or 0 if
 ## unavailable.

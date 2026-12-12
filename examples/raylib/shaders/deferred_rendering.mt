@@ -9,6 +9,7 @@ const MAX_LIGHTS: int = 4
 const GLSL_VERSION: int = 330
 const DEPTH_BUFFER_BIT: int = 0x00000100
 
+
 struct GBuffer:
     framebuffer_id: uint
     position_texture_id: uint
@@ -16,15 +17,18 @@ struct GBuffer:
     albedo_spec_texture_id: uint
     depth_renderbuffer_id: uint
 
+
 enum DeferredMode: int
     DEFERRED_POSITION = 0
     DEFERRED_NORMAL = 1
     DEFERRED_ALBEDO = 2
     DEFERRED_SHADING = 3
 
+
 enum LightType: int
     LIGHT_DIRECTIONAL = 0
     LIGHT_POINT = 1
+
 
 struct Light:
     kind: int
@@ -45,7 +49,7 @@ function create_light(
     position: rl.Vector3,
     target: rl.Vector3,
     color: rl.Color,
-    shader: rl.Shader
+    shader: rl.Shader,
 ) -> Light:
     let light = Light(
         kind = light_type,
@@ -57,7 +61,7 @@ function create_light(
         type_loc = rl.get_shader_location(shader, rl.text_format("lights[%i].type", slot)),
         position_loc = rl.get_shader_location(shader, rl.text_format("lights[%i].position", slot)),
         target_loc = rl.get_shader_location(shader, rl.text_format("lights[%i].target", slot)),
-        color_loc = rl.get_shader_location(shader, rl.text_format("lights[%i].color", slot))
+        color_loc = rl.get_shader_location(shader, rl.text_format("lights[%i].color", slot)),
     )
     update_light_values(shader, light)
     return light
@@ -71,7 +75,7 @@ function update_light_values(shader: rl.Shader, light: Light) -> void:
         light.color.r / 255.0,
         light.color.g / 255.0,
         light.color.b / 255.0,
-        light.color.a / 255.0
+        light.color.a / 255.0,
     )
     rl.set_shader_value(shader, light.enabled_loc, enabled_value, int<-rl.ShaderUniformDataType.SHADER_UNIFORM_INT)
     rl.set_shader_value(shader, light.type_loc, light.kind, int<-rl.ShaderUniformDataType.SHADER_UNIFORM_INT)
@@ -96,7 +100,7 @@ function main() -> int:
         target = rl.Vector3(x = 0.0, y = 1.0, z = 0.0),
         up = rl.Vector3(x = 0.0, y = 1.0, z = 0.0),
         fovy = 60.0,
-        projection = int<-rl.CameraProjection.CAMERA_PERSPECTIVE
+        projection = int<-rl.CameraProjection.CAMERA_PERSPECTIVE,
     )
 
     var model = rl.load_model_from_mesh(rl.gen_mesh_plane(10.0, 10.0, 3, 3))
@@ -106,18 +110,18 @@ function main() -> int:
 
     let gbuffer_shader = rl.load_shader(
         rl.text_format("shaders/glsl%i/gbuffer.vs", GLSL_VERSION),
-        rl.text_format("shaders/glsl%i/gbuffer.fs", GLSL_VERSION)
+        rl.text_format("shaders/glsl%i/gbuffer.fs", GLSL_VERSION),
     )
     defer: rl.unload_shader(gbuffer_shader)
 
     var deferred_shader = rl.load_shader(
         rl.text_format("shaders/glsl%i/deferred_shading.vs", GLSL_VERSION),
-        rl.text_format("shaders/glsl%i/deferred_shading.fs", GLSL_VERSION)
+        rl.text_format("shaders/glsl%i/deferred_shading.fs", GLSL_VERSION),
     )
     defer: rl.unload_shader(deferred_shader)
     unsafe: deferred_shader.locs[int<-rl.ShaderLocationIndex.SHADER_LOC_VECTOR_VIEW] = rl.get_shader_location(
         deferred_shader,
-        "viewPosition"
+        "viewPosition",
     )
 
     var gbuffer = GBuffer(
@@ -125,7 +129,7 @@ function main() -> int:
         position_texture_id = 0u,
         normal_texture_id = 0u,
         albedo_spec_texture_id = 0u,
-        depth_renderbuffer_id = 0u
+        depth_renderbuffer_id = 0u,
     )
     if gbuffer.framebuffer_id == 0u:
         rl.trace_log(int<-rl.TraceLogLevel.LOG_WARNING, "Failed to create framebufferId")
@@ -136,21 +140,21 @@ function main() -> int:
         SCREEN_WIDTH,
         SCREEN_HEIGHT,
         int<-rlgl.PixelFormat.RL_PIXELFORMAT_UNCOMPRESSED_R16G16B16,
-        1
+        1,
     )
     gbuffer.normal_texture_id = rlgl.load_texture(
         null,
         SCREEN_WIDTH,
         SCREEN_HEIGHT,
         int<-rlgl.PixelFormat.RL_PIXELFORMAT_UNCOMPRESSED_R16G16B16,
-        1
+        1,
     )
     gbuffer.albedo_spec_texture_id = rlgl.load_texture(
         null,
         SCREEN_WIDTH,
         SCREEN_HEIGHT,
         int<-rlgl.PixelFormat.RL_PIXELFORMAT_UNCOMPRESSED_R8G8B8A8,
-        1
+        1,
     )
 
     rlgl.active_draw_buffers(3)
@@ -159,21 +163,21 @@ function main() -> int:
         gbuffer.position_texture_id,
         int<-rlgl.FramebufferAttachType.RL_ATTACHMENT_COLOR_CHANNEL0,
         int<-rlgl.FramebufferAttachTextureType.RL_ATTACHMENT_TEXTURE2D,
-        0
+        0,
     )
     rlgl.framebuffer_attach(
         gbuffer.framebuffer_id,
         gbuffer.normal_texture_id,
         int<-rlgl.FramebufferAttachType.RL_ATTACHMENT_COLOR_CHANNEL1,
         int<-rlgl.FramebufferAttachTextureType.RL_ATTACHMENT_TEXTURE2D,
-        0
+        0,
     )
     rlgl.framebuffer_attach(
         gbuffer.framebuffer_id,
         gbuffer.albedo_spec_texture_id,
         int<-rlgl.FramebufferAttachType.RL_ATTACHMENT_COLOR_CHANNEL2,
         int<-rlgl.FramebufferAttachTextureType.RL_ATTACHMENT_TEXTURE2D,
-        0
+        0,
     )
     gbuffer.depth_renderbuffer_id = rlgl.load_texture_depth(SCREEN_WIDTH, SCREEN_HEIGHT, true)
     rlgl.framebuffer_attach(
@@ -181,7 +185,7 @@ function main() -> int:
         gbuffer.depth_renderbuffer_id,
         int<-rlgl.FramebufferAttachType.RL_ATTACHMENT_DEPTH,
         int<-rlgl.FramebufferAttachTextureType.RL_ATTACHMENT_RENDERBUFFER,
-        0
+        0,
     )
     if not rlgl.framebuffer_complete(gbuffer.framebuffer_id):
         rl.trace_log(int<-rl.TraceLogLevel.LOG_WARNING, "Framebuffer is not complete")
@@ -194,19 +198,19 @@ function main() -> int:
         deferred_shader,
         rlgl.get_location_uniform(deferred_shader.id, "gPosition"),
         tex_unit_position,
-        int<-rl.ShaderUniformDataType.SHADER_UNIFORM_SAMPLER2D
+        int<-rl.ShaderUniformDataType.SHADER_UNIFORM_SAMPLER2D,
     )
     rl.set_shader_value(
         deferred_shader,
         rlgl.get_location_uniform(deferred_shader.id, "gNormal"),
         tex_unit_normal,
-        int<-rl.ShaderUniformDataType.SHADER_UNIFORM_SAMPLER2D
+        int<-rl.ShaderUniformDataType.SHADER_UNIFORM_SAMPLER2D,
     )
     rl.set_shader_value(
         deferred_shader,
         rlgl.get_location_uniform(deferred_shader.id, "gAlbedoSpec"),
         tex_unit_albedo_spec,
-        int<-rl.ShaderUniformDataType.SHADER_UNIFORM_SAMPLER2D
+        int<-rl.ShaderUniformDataType.SHADER_UNIFORM_SAMPLER2D,
     )
     rlgl.disable_shader()
 
@@ -220,7 +224,7 @@ function main() -> int:
         rl.Vector3(x = -2.0, y = 1.0, z = -2.0),
         rl.Vector3(x = 0.0, y = 0.0, z = 0.0),
         rl.YELLOW,
-        deferred_shader
+        deferred_shader,
     )
     lights[1] = create_light(
         1,
@@ -228,7 +232,7 @@ function main() -> int:
         rl.Vector3(x = 2.0, y = 1.0, z = 2.0),
         rl.Vector3(x = 0.0, y = 0.0, z = 0.0),
         rl.RED,
-        deferred_shader
+        deferred_shader,
     )
     lights[2] = create_light(
         2,
@@ -236,7 +240,7 @@ function main() -> int:
         rl.Vector3(x = -2.0, y = 1.0, z = 2.0),
         rl.Vector3(x = 0.0, y = 0.0, z = 0.0),
         rl.GREEN,
-        deferred_shader
+        deferred_shader,
     )
     lights[3] = create_light(
         3,
@@ -244,7 +248,7 @@ function main() -> int:
         rl.Vector3(x = 2.0, y = 1.0, z = -2.0),
         rl.Vector3(x = 0.0, y = 0.0, z = 0.0),
         rl.BLUE,
-        deferred_shader
+        deferred_shader,
     )
 
     let cube_scale = 0.25
@@ -255,7 +259,7 @@ function main() -> int:
         cube_positions[cube_index] = rl.Vector3(
             x = rl.get_random_value(0, 9) - 5.0,
             y = float<-rl.get_random_value(0, 4),
-            z = rl.get_random_value(0, 9) - 5.0
+            z = rl.get_random_value(0, 9) - 5.0,
         )
         cube_rotations[cube_index] = rl.get_random_value(0, 359)
         cube_index += 1
@@ -271,7 +275,7 @@ function main() -> int:
             deferred_shader,
             unsafe: deferred_shader.locs[int<-rl.ShaderLocationIndex.SHADER_LOC_VECTOR_VIEW],
             camera_position,
-            int<-rl.ShaderUniformDataType.SHADER_UNIFORM_VEC3
+            int<-rl.ShaderUniformDataType.SHADER_UNIFORM_VEC3,
         )
 
         if rl.is_key_pressed(rl.KeyboardKey.KEY_Y):
@@ -324,7 +328,7 @@ function main() -> int:
                 rl.Vector3(x = 1.0, y = 1.0, z = 1.0),
                 cube_rotations[cube_index],
                 rl.Vector3(x = cube_scale, y = cube_scale, z = cube_scale),
-                rl.WHITE
+                rl.WHITE,
             )
             cube_index += 1
         rlgl.disable_shader()
@@ -360,7 +364,7 @@ function main() -> int:
                 0,
                 SCREEN_WIDTH,
                 SCREEN_HEIGHT,
-                DEPTH_BUFFER_BIT
+                DEPTH_BUFFER_BIT,
             )
             rlgl.disable_framebuffer()
 
@@ -376,7 +380,7 @@ function main() -> int:
                         0.2,
                         8,
                         8,
-                        rl.color_alpha(lights[light_index].color, 0.3)
+                        rl.color_alpha(lights[light_index].color, 0.3),
                     )
                 light_index += 1
             rlgl.disable_shader()
@@ -388,7 +392,7 @@ function main() -> int:
                 gbuffer_texture(gbuffer.position_texture_id),
                 rl.Rectangle(x = 0.0, y = 0.0, width = float<-SCREEN_WIDTH, height = -(float<-SCREEN_HEIGHT)),
                 rl.Vector2(x = 0.0, y = 0.0),
-                rl.RAYWHITE
+                rl.RAYWHITE,
             )
             rl.draw_text("POSITION TEXTURE", 10, SCREEN_HEIGHT - 30, 20, rl.DARKGREEN)
         else if mode == int<-DeferredMode.DEFERRED_NORMAL:
@@ -396,7 +400,7 @@ function main() -> int:
                 gbuffer_texture(gbuffer.normal_texture_id),
                 rl.Rectangle(x = 0.0, y = 0.0, width = float<-SCREEN_WIDTH, height = -(float<-SCREEN_HEIGHT)),
                 rl.Vector2(x = 0.0, y = 0.0),
-                rl.RAYWHITE
+                rl.RAYWHITE,
             )
             rl.draw_text("NORMAL TEXTURE", 10, SCREEN_HEIGHT - 30, 20, rl.DARKGREEN)
         else if mode == int<-DeferredMode.DEFERRED_ALBEDO:
@@ -404,7 +408,7 @@ function main() -> int:
                 gbuffer_texture(gbuffer.albedo_spec_texture_id),
                 rl.Rectangle(x = 0.0, y = 0.0, width = float<-SCREEN_WIDTH, height = -(float<-SCREEN_HEIGHT)),
                 rl.Vector2(x = 0.0, y = 0.0),
-                rl.RAYWHITE
+                rl.RAYWHITE,
             )
             rl.draw_text("ALBEDO TEXTURE", 10, SCREEN_HEIGHT - 30, 20, rl.DARKGREEN)
 

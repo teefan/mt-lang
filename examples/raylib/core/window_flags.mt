@@ -107,10 +107,10 @@ function main() -> int:
                 x = 0.0,
                 y = 0.0,
                 width = float<-rl.get_screen_width(),
-                height = float<-rl.get_screen_height()
+                height = float<-rl.get_screen_height(),
             ),
             4.0,
-            rl.RAYWHITE
+            rl.RAYWHITE,
         )
         rl.draw_circle_v(rl.get_mouse_position(), 10.0, rl.DARKBLUE)
         rl.draw_fps(10, 10)
@@ -126,14 +126,14 @@ function main() -> int:
             "FLAG_WINDOW_HIDDEN",
             rl.ConfigFlags.FLAG_WINDOW_HIDDEN,
             140,
-            "off (hides for 3 seconds)"
+            "off (hides for 3 seconds)",
         )
         draw_toggle_flag_line(
             "N",
             "FLAG_WINDOW_MINIMIZED",
             rl.ConfigFlags.FLAG_WINDOW_MINIMIZED,
             160,
-            "off (restores after 3 seconds)"
+            "off (restores after 3 seconds)",
         )
         draw_toggle_flag_line("M", "FLAG_WINDOW_MAXIMIZED", rl.ConfigFlags.FLAG_WINDOW_MAXIMIZED, 180, "off")
         draw_toggle_flag_line("U", "FLAG_WINDOW_UNFOCUSED", rl.ConfigFlags.FLAG_WINDOW_UNFOCUSED, 200, "off")
@@ -145,7 +145,7 @@ function main() -> int:
             "FLAG_BORDERLESS_WINDOWED_MODE",
             rl.ConfigFlags.FLAG_BORDERLESS_WINDOWED_MODE,
             280,
-            "off"
+            "off",
         )
 
         rl.draw_text("Following flags can only be set before window creation:", 10, 320, 10, rl.GRAY)

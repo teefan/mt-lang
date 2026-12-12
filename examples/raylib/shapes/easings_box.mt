@@ -68,7 +68,7 @@ function main() -> int:
             rec,
             rl.Vector2(x = rec.width / 2.0, y = rec.height / 2.0),
             rotation,
-            rl.fade(rl.BLACK, alpha)
+            rl.fade(rl.BLACK, alpha),
         )
         rl.draw_text("PRESS [SPACE] TO RESET BOX ANIMATION!", 10, rl.get_screen_height() - 25, 20, rl.LIGHTGRAY)
         rl.end_drawing()

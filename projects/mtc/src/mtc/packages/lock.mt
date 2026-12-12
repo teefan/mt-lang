@@ -34,12 +34,14 @@ public struct LockedPackage:
     dependency_names: vec.Vec[string.String]
     dependency_ids: vec.Vec[string.String]
 
+
 struct LockRecord:
     instance_id: string.String
     package_name: string.String
     identity: pkg_source.SourceIdentity
     manifest_path: string.String
     dependency_ids: vec.Vec[string.String]
+
 
 struct LockContext:
     root_manifest: manifest.PackageManifest
@@ -48,20 +50,26 @@ struct LockContext:
     schema_version: int
     records: vec.Vec[LockRecord]
 
+
 struct LockedNodeRef:
     instance_id: string.String
     index: ptr_uint
+
 
 struct PackageSortEntry:
     package_name: string.String
     instance_id: string.String
     index: ptr_uint
 
+
 struct DependencySortEntry:
     name: string.String
     instance_id: string.String
 
+
 type LockedPackageList = vec.Vec[LockedPackage]
+
+
 type StringList = vec.Vec[string.String]
 
 
@@ -69,10 +77,8 @@ extending LockCheck:
     public function current() -> bool:
         return this.status == LockStatus.current
 
-
     public function missing() -> bool:
         return this.status == LockStatus.missing
-
 
     public editable function release() -> void:
         this.lock_path.release()
@@ -537,7 +543,7 @@ function release_sort_entries(entries: ref[vec.Vec[PackageSortEntry]]) -> void:
 function append_dependency_names(
     loaded: ref[graph.PackageGraph],
     node: ref[graph.GraphNode],
-    content: ref[string.String]
+    content: ref[string.String],
 ) -> void:
     var entries = collect_dependency_entries(loaded, node)
     defer: release_dependency_entries(ref_of(entries))
@@ -556,7 +562,7 @@ function append_dependency_names(
 function append_dependency_ids(
     loaded: ref[graph.PackageGraph],
     node: ref[graph.GraphNode],
-    content: ref[string.String]
+    content: ref[string.String],
 ) -> void:
     var entries = collect_dependency_entries(loaded, node)
     defer: release_dependency_entries(ref_of(entries))
@@ -574,7 +580,7 @@ function append_dependency_ids(
 
 function collect_dependency_entries(
     loaded: ref[graph.PackageGraph],
-    node: ref[graph.GraphNode]
+    node: ref[graph.GraphNode],
 ) -> vec.Vec[DependencySortEntry]:
     var entries = vec.Vec[DependencySortEntry].create()
     var i: ptr_uint = 0
@@ -591,7 +597,7 @@ function collect_dependency_entries(
                     name = string.String.from_str(value.dependency_name.as_str()),
                     instance_id = identity_instance_id(
                         child_node.manifest.package_name.as_str(),
-                        child_node.source.identity
+                        child_node.source.identity,
                     ),
                 ))
             Option.none:
@@ -642,7 +648,7 @@ function append_toml_string(output: ref[string.String], value: str) -> void:
 
 public function locked_packages(
     path: str,
-    resolver: ref[pkg_source.SourceResolver]
+    resolver: ref[pkg_source.SourceResolver],
 ) -> Result[LockedPackageList, string.String]:
     var context: LockContext
     match load_context(path):
@@ -709,7 +715,7 @@ function clone_strings(values: ref[StringList]) -> StringList:
 ## Load the graph described by an existing package.lock (the `--locked` path).
 public function load_graph(
     path: str,
-    resolver: ref[pkg_source.SourceResolver]
+    resolver: ref[pkg_source.SourceResolver],
 ) -> Result[graph.PackageGraph, string.String]:
     var context: LockContext
     match load_context(path):
@@ -731,7 +737,7 @@ public function load_graph(
         context.root_package_id.as_str(),
         ref_of(loaded),
         ref_of(nodes_by_id),
-        ref_of(stack)
+        ref_of(stack),
     ):
         Result.failure as build_failure:
             loaded.release()
@@ -1030,7 +1036,7 @@ function load_context(path: str) -> Result[LockContext, string.String]:
             root_package_id = root_package_id,
             schema_version = schema_version,
             records = records,
-        )
+        ),
     )
 
 
@@ -1214,7 +1220,7 @@ function find_record_index(context: ref[LockContext], instance_id: str) -> Optio
 
 function identity_from_lock(
     package_object: ref[toml.Object],
-    lock_path: str
+    lock_path: str,
 ) -> Result[pkg_source.SourceIdentity, string.String]:
     var source_kind = string.String.create()
     defer: source_kind.release()
@@ -1348,7 +1354,7 @@ function find_entry(package_object: ref[toml.Object], key: str) -> ptr[toml.Entr
 function required_string(
     package_object: ref[toml.Object],
     key: str,
-    lock_path: str
+    lock_path: str,
 ) -> Result[string.String, string.String]:
     match object_string(package_object, key):
         Option.some as payload:

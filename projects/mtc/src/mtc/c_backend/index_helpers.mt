@@ -34,7 +34,9 @@ public function emit_checked_index_helper(e: ref[c_backend.Emitter], receiver_ty
         asig.append(m)
         asig.append("] {")
         c_backend.emit_line(e, asig.as_str())
-        c_backend.emit_line(e, c_backend.index_bounds_body(c_backend.long_to_str(c_backend.array_length(receiver_type)), nullable))
+        c_backend.emit_line(
+            e, c_backend.index_bounds_body(c_backend.long_to_str(c_backend.array_length(receiver_type)), nullable)
+        )
         c_backend.emit_line(e, "  return &array[index];")
         c_backend.emit_line(e, "}")
         return
@@ -97,7 +99,11 @@ public function emit_checked_index_helper(e: ref[c_backend.Emitter], receiver_ty
     c_backend.emit_line(e, "}")
 
 
-public function emit_checked_span_index_helper(e: ref[c_backend.Emitter], receiver_type: types.Type, nullable: bool) -> void:
+public function emit_checked_span_index_helper(
+    e: ref[c_backend.Emitter],
+    receiver_type: types.Type,
+    nullable: bool,
+) -> void:
     let elem = c_backend.array_element_type(receiver_type)
     let elem_c = c_backend.c_type(elem)
     let span_c = c_backend.c_type(receiver_type)
@@ -180,7 +186,7 @@ public function checked_span_index_helper_name(receiver_type: types.Type) -> str
                     types.Type.ty_function:
                         return strings.join_two(
                             "mt_checked_span_index_",
-                            naming.sanitize_c_identifier(c_backend.c_decl(elem, "value"))
+                            naming.sanitize_c_identifier(c_backend.c_decl(elem, "value")),
                         )
                     _:
                         pass
@@ -215,7 +221,7 @@ public function nullable_span_index_helper_name(receiver_type: types.Type) -> st
                     types.Type.ty_function:
                         return strings.join_two(
                             "mt_nullable_span_index_",
-                            naming.sanitize_c_identifier(c_backend.c_decl(elem, "value"))
+                            naming.sanitize_c_identifier(c_backend.c_decl(elem, "value")),
                         )
                     _:
                         pass

@@ -3,6 +3,7 @@
 
 import std.mem.pool as pool
 
+
 struct Pair:
     left: int
     right: int

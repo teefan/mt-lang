@@ -1,7 +1,7 @@
 import std.component_table as component_table
 
-
 var component_total: int = 0
+
 
 function add_component(index: uint, value: ptr[int]) -> void:
     let _ = index

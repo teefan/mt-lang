@@ -49,7 +49,7 @@ public function format_string_static_literal(parts: span[ast.FormatStringPart]) 
     return lowering.alloc_expr(ir.Expr.expr_string_literal(
         value = buf.as_str(),
         ty = types.Type.ty_str,
-        cstring = false
+        cstring = false,
     ))
 
 
@@ -92,7 +92,7 @@ function fmt_plan(ctx: ref[lowering.LoweringContext], val_ty: types.Type, spec_p
                     len_helper = "",
                     arg_ty = double_ty,
                     len_kind = 2,
-                    precision = spec.value
+                    precision = spec.value,
                 )
             ast.FormatSpecKind.hex:
                 if signed:
@@ -101,14 +101,14 @@ function fmt_plan(ctx: ref[lowering.LoweringContext], val_ty: types.Type, spec_p
                         len_helper = "mt_format_long_hex_len",
                         arg_ty = long_ty,
                         len_kind = 0,
-                        precision = 0
+                        precision = 0,
                     )
                 return FormatPlan(
                     append_helper = if spec.uppercase: "mt_format_append_ulong_hex_upper" else: "mt_format_append_ulong_hex",
                     len_helper = "mt_format_ulong_hex_len",
                     arg_ty = ulong_ty,
                     len_kind = 0,
-                    precision = 0
+                    precision = 0,
                 )
             ast.FormatSpecKind.octal:
                 if signed:
@@ -117,14 +117,14 @@ function fmt_plan(ctx: ref[lowering.LoweringContext], val_ty: types.Type, spec_p
                         len_helper = "mt_format_long_oct_len",
                         arg_ty = long_ty,
                         len_kind = 0,
-                        precision = 0
+                        precision = 0,
                     )
                 return FormatPlan(
                     append_helper = "mt_format_append_ulong_oct",
                     len_helper = "mt_format_ulong_oct_len",
                     arg_ty = ulong_ty,
                     len_kind = 0,
-                    precision = 0
+                    precision = 0,
                 )
             ast.FormatSpecKind.binary:
                 if signed:
@@ -133,14 +133,14 @@ function fmt_plan(ctx: ref[lowering.LoweringContext], val_ty: types.Type, spec_p
                         len_helper = "mt_format_long_bin_len",
                         arg_ty = long_ty,
                         len_kind = 0,
-                        precision = 0
+                        precision = 0,
                     )
                 return FormatPlan(
                     append_helper = "mt_format_append_ulong_bin",
                     len_helper = "mt_format_ulong_bin_len",
                     arg_ty = ulong_ty,
                     len_kind = 0,
-                    precision = 0
+                    precision = 0,
                 )
     if is_str:
         return FormatPlan(
@@ -148,7 +148,7 @@ function fmt_plan(ctx: ref[lowering.LoweringContext], val_ty: types.Type, spec_p
             len_helper = "",
             arg_ty = types.Type.ty_str,
             len_kind = 1,
-            precision = 0
+            precision = 0,
         )
     if prim_name == "cstr":
         return FormatPlan(
@@ -156,7 +156,7 @@ function fmt_plan(ctx: ref[lowering.LoweringContext], val_ty: types.Type, spec_p
             len_helper = "mt_format_cstr_len",
             arg_ty = types.primitive("cstr"),
             len_kind = 0,
-            precision = 0
+            precision = 0,
         )
     if prim_name == "bool":
         return FormatPlan(
@@ -164,7 +164,7 @@ function fmt_plan(ctx: ref[lowering.LoweringContext], val_ty: types.Type, spec_p
             len_helper = "mt_format_bool_len",
             arg_ty = ctx.bool_ty,
             len_kind = 0,
-            precision = 0
+            precision = 0,
         )
     if prim_name == "float":
         return FormatPlan(
@@ -172,7 +172,7 @@ function fmt_plan(ctx: ref[lowering.LoweringContext], val_ty: types.Type, spec_p
             len_helper = "mt_format_float_len",
             arg_ty = types.primitive("float"),
             len_kind = 0,
-            precision = 0
+            precision = 0,
         )
     if prim_name == "double":
         return FormatPlan(
@@ -180,7 +180,7 @@ function fmt_plan(ctx: ref[lowering.LoweringContext], val_ty: types.Type, spec_p
             len_helper = "mt_format_double_len",
             arg_ty = double_ty,
             len_kind = 0,
-            precision = 0
+            precision = 0,
         )
     if prim_name == "ubyte" or prim_name == "ushort" or prim_name == "uint":
         return FormatPlan(
@@ -188,7 +188,7 @@ function fmt_plan(ctx: ref[lowering.LoweringContext], val_ty: types.Type, spec_p
             len_helper = "mt_format_uint_len",
             arg_ty = types.primitive("uint"),
             len_kind = 0,
-            precision = 0
+            precision = 0,
         )
     if prim_name == "ptr_uint":
         return FormatPlan(
@@ -196,7 +196,7 @@ function fmt_plan(ctx: ref[lowering.LoweringContext], val_ty: types.Type, spec_p
             len_helper = "mt_format_ptr_uint_len",
             arg_ty = types.primitive("ptr_uint"),
             len_kind = 0,
-            precision = 0
+            precision = 0,
         )
     if prim_name == "long" or prim_name == "ptr_int":
         return FormatPlan(
@@ -204,7 +204,7 @@ function fmt_plan(ctx: ref[lowering.LoweringContext], val_ty: types.Type, spec_p
             len_helper = "mt_format_long_len",
             arg_ty = long_ty,
             len_kind = 0,
-            precision = 0
+            precision = 0,
         )
     if prim_name == "ulong":
         return FormatPlan(
@@ -212,7 +212,7 @@ function fmt_plan(ctx: ref[lowering.LoweringContext], val_ty: types.Type, spec_p
             len_helper = "mt_format_ulong_len",
             arg_ty = ulong_ty,
             len_kind = 0,
-            precision = 0
+            precision = 0,
         )
     # Custom format hooks: a struct implementing `format_len() -> ptr_uint` and
     # `append_format(output: ref[std.string.String]) -> void` renders through
@@ -231,7 +231,7 @@ function fmt_plan(ctx: ref[lowering.LoweringContext], val_ty: types.Type, spec_p
                                 len_helper = lmi.value.c_name,
                                 arg_ty = val_ty,
                                 len_kind = 3,
-                                precision = 0
+                                precision = 0,
                             )
                     Option.none:
                         pass
@@ -244,7 +244,7 @@ function fmt_plan(ctx: ref[lowering.LoweringContext], val_ty: types.Type, spec_p
         len_helper = "mt_format_int_len",
         arg_ty = types.primitive("int"),
         len_kind = 0,
-        precision = 0
+        precision = 0,
     )
 
 
@@ -284,7 +284,7 @@ public function format_str_release_stmt(temp: ptr[ir.Expr]) -> ir.Stmt:
         expression = lowering.alloc_expr(ir.Expr.expr_call(
             callee = "mt_format_str_release",
             arguments = lowering.single_expr_span(temp),
-            ty = types.primitive("void")
+            ty = types.primitive("void"),
         )),
         line = 0, source_path = "",
     )
@@ -357,7 +357,7 @@ public function cstr_backed_binding(
     ctx: ref[lowering.LoweringContext],
     ty: types.Type,
     init: ptr[ast.Expr]?,
-    value_expr: ptr[ir.Expr]
+    value_expr: ptr[ir.Expr],
 ) -> bool:
     match ty:
         types.Type.ty_primitive as p:
@@ -455,7 +455,7 @@ public function update_cstr_metadata_for_assignment_mt(
     target: ptr[ast.Expr],
     value_ast: ptr[ast.Expr],
     value_ir: ptr[ir.Expr],
-    operator: str
+    operator: str,
 ) -> void:
     unsafe:
         match read(target):
@@ -471,7 +471,7 @@ public function update_cstr_metadata_for_assignment_mt(
                                 types.Type.ty_str:
                                     backed = is_cstr_backed_lowered(ctx, value_ir) or ast_expr_cstr_backed(
                                         ctx,
-                                        value_ast
+                                        value_ast,
                                     )
                                 _:
                                     pass
@@ -493,7 +493,7 @@ public function update_cstr_metadata_for_assignment_mt(
 public function build_format_string_dynamic(
     ctx: ref[lowering.LoweringContext],
     parts: span[ast.FormatStringPart],
-    output: ref[vec.Vec[ir.Stmt]]
+    output: ref[vec.Vec[ir.Stmt]],
 ) -> ptr[ir.Expr]:
     let str_ty = types.Type.ty_str
     let ptr_uint_ty = types.primitive("ptr_uint")
@@ -530,7 +530,7 @@ public function build_format_string_dynamic(
                     temp_val = lowering.alloc_expr(ir.Expr.expr_cast(
                         target_type = plan.arg_ty,
                         expression = lowered,
-                        ty = plan.arg_ty
+                        ty = plan.arg_ty,
                     ))
                 output.push(ir.Stmt.stmt_local(
                     name = temp_c,
@@ -538,7 +538,7 @@ public function build_format_string_dynamic(
                     ty = temp_ty,
                     value = temp_val,
                     line = 0,
-                    source_path = ""
+                    source_path = "",
                 ))
                 temps.push(temp_c)
                 plans.push(plan)
@@ -550,7 +550,7 @@ public function build_format_string_dynamic(
                     let temp_ref = lowering.alloc_expr(ir.Expr.expr_name(
                         name = temp_c,
                         ty = temp_ty,
-                        pointer = Option[bool].some(value = false)
+                        pointer = Option[bool].some(value = false),
                     ))
                     var hook_args = vec.Vec[ir.Expr].create()
                     unsafe:
@@ -562,7 +562,7 @@ public function build_format_string_dynamic(
                         value = lowering.alloc_expr(ir.Expr.expr_call(
                             callee = plan.len_helper,
                             arguments = hook_args.as_span(),
-                            ty = ptr_uint_ty
+                            ty = ptr_uint_ty,
                         )),
                         line = 0,
                         source_path = "",
@@ -582,7 +582,7 @@ public function build_format_string_dynamic(
         ty = ptr_uint_ty,
         value = lowering.alloc_expr(ir.Expr.expr_integer_literal(value = long<-static_len, ty = ptr_uint_ty)),
         line = 0,
-        source_path = ""
+        source_path = "",
     ))
     var ai: ptr_uint = 0
     while ai < temps.len():
@@ -596,7 +596,7 @@ public function build_format_string_dynamic(
         let temp_ref = lowering.alloc_expr(ir.Expr.expr_name(
             name = unsafe: read(temp_c),
             ty = temp_ty,
-            pointer = Option[bool].some(value = false)
+            pointer = Option[bool].some(value = false),
         ))
         var len_expr = fmt_len_expr(unsafe: read(plan), temp_ref, ptr_uint_ty)
         if unsafe: read(plan).len_kind == 3:
@@ -605,25 +605,25 @@ public function build_format_string_dynamic(
             len_expr = lowering.alloc_expr(ir.Expr.expr_name(
                 name = unsafe: read(len_name_ptr),
                 ty = ptr_uint_ty,
-                pointer = Option[bool].some(value = false)
+                pointer = Option[bool].some(value = false),
             ))
         let cap_ref = lowering.alloc_expr(ir.Expr.expr_name(
             name = cap_name,
             ty = ptr_uint_ty,
-            pointer = Option[bool].some(value = false)
+            pointer = Option[bool].some(value = false),
         ))
         output.push(ir.Stmt.stmt_assignment(
             target = lowering.alloc_expr(ir.Expr.expr_name(
                 name = cap_name,
                 ty = ptr_uint_ty,
-                pointer = Option[bool].some(value = false)
+                pointer = Option[bool].some(value = false),
             )),
             operator = "=",
             value = lowering.alloc_expr(ir.Expr.expr_binary(
                 operator = "+",
                 left = cap_ref,
                 right = len_expr,
-                ty = ptr_uint_ty
+                ty = ptr_uint_ty,
             )),
         ))
         ai += 1
@@ -634,7 +634,7 @@ public function build_format_string_dynamic(
         make_args.push(read(lowering.alloc_expr(ir.Expr.expr_name(
             name = cap_name,
             ty = ptr_uint_ty,
-            pointer = Option[bool].some(value = false)
+            pointer = Option[bool].some(value = false),
         ))))
     output.push(ir.Stmt.stmt_local(
         name = result_c,
@@ -643,10 +643,10 @@ public function build_format_string_dynamic(
         value = lowering.alloc_expr(ir.Expr.expr_call(
             callee = "mt_format_str_make",
             arguments = make_args.as_span(),
-            ty = str_ty
+            ty = str_ty,
         )),
         line = 0,
-        source_path = ""
+        source_path = "",
     ))
     output.push(ir.Stmt.stmt_local(
         name = off_name,
@@ -654,7 +654,7 @@ public function build_format_string_dynamic(
         ty = ptr_uint_ty,
         value = lowering.alloc_expr(ir.Expr.expr_integer_literal(value = 0, ty = ptr_uint_ty)),
         line = 0,
-        source_path = ""
+        source_path = "",
     ))
 
     # Pass 2: append each part in order.
@@ -668,30 +668,30 @@ public function build_format_string_dynamic(
                     append_args.push(read(lowering.alloc_expr(ir.Expr.expr_name(
                         name = result_c,
                         ty = str_ty,
-                        pointer = Option[bool].some(value = false)
+                        pointer = Option[bool].some(value = false),
                     ))))
                     append_args.push(read(lowering.alloc_expr(ir.Expr.expr_name(
                         name = off_name,
                         ty = ptr_uint_ty,
-                        pointer = Option[bool].some(value = false)
+                        pointer = Option[bool].some(value = false),
                     ))))
                     append_args.push(read(lowering.alloc_expr(ir.Expr.expr_string_literal(
                         value = t.value,
                         ty = str_ty,
-                        cstring = false
+                        cstring = false,
                     ))))
                 output.push(ir.Stmt.stmt_assignment(
                     target = lowering.alloc_expr(ir.Expr.expr_name(
                         name = off_name,
                         ty = ptr_uint_ty,
-                        pointer = Option[bool].some(value = false)
+                        pointer = Option[bool].some(value = false),
                     )),
                     operator = "=",
                     value = lowering.alloc_expr(ir.Expr.expr_call(
                         callee = "mt_format_append_str",
                         arguments = append_args.as_span(),
-                        ty = ptr_uint_ty
-                    ))
+                        ty = ptr_uint_ty,
+                    )),
                 ))
             ast.FormatStringPart.fmt_expr:
                 let temp_ptr = temps.get(expr_index) else:
@@ -715,12 +715,12 @@ public function build_format_string_dynamic(
                         text = "",
                         temp = temp_c,
                         plan = plan,
-                        expected_length = unsafe: read(len_name_ptr)
+                        expected_length = unsafe: read(len_name_ptr),
                     )
                     let result_ref = lowering.alloc_expr(ir.Expr.expr_name(
                         name = result_c,
                         ty = str_ty,
-                        pointer = Option[bool].some(value = false)
+                        pointer = Option[bool].some(value = false),
                     ))
                     format_sink_buffer_part_stmts(ctx, output, part, result_ref, off_name)
                     pi += 1
@@ -730,42 +730,42 @@ public function build_format_string_dynamic(
                     append_args.push(read(lowering.alloc_expr(ir.Expr.expr_name(
                         name = result_c,
                         ty = str_ty,
-                        pointer = Option[bool].some(value = false)
+                        pointer = Option[bool].some(value = false),
                     ))))
                     append_args.push(read(lowering.alloc_expr(ir.Expr.expr_name(
                         name = off_name,
                         ty = ptr_uint_ty,
-                        pointer = Option[bool].some(value = false)
+                        pointer = Option[bool].some(value = false),
                     ))))
                     append_args.push(read(lowering.alloc_expr(ir.Expr.expr_name(
                         name = temp_c,
                         ty = temp_ty,
-                        pointer = Option[bool].some(value = false)
+                        pointer = Option[bool].some(value = false),
                     ))))
                     if plan.len_kind == 2:
                         append_args.push(read(lowering.alloc_expr(ir.Expr.expr_integer_literal(
                             value = long<-(plan.precision),
-                            ty = types.primitive("int")
+                            ty = types.primitive("int"),
                         ))))
                 output.push(ir.Stmt.stmt_assignment(
                     target = lowering.alloc_expr(ir.Expr.expr_name(
                         name = off_name,
                         ty = ptr_uint_ty,
-                        pointer = Option[bool].some(value = false)
+                        pointer = Option[bool].some(value = false),
                     )),
                     operator = "=",
                     value = lowering.alloc_expr(ir.Expr.expr_call(
                         callee = plan.append_helper,
                         arguments = append_args.as_span(),
-                        ty = ptr_uint_ty
-                    ))
+                        ty = ptr_uint_ty,
+                    )),
                 ))
         pi += 1
 
     return lowering.alloc_expr(ir.Expr.expr_name(
         name = result_c,
         ty = str_ty,
-        pointer = Option[bool].some(value = false)
+        pointer = Option[bool].some(value = false),
     ))
 
 
@@ -781,7 +781,7 @@ function fmt_len_expr(plan: FormatPlan, temp_ref: ptr[ir.Expr], ptr_uint_ty: typ
         return lowering.alloc_expr(ir.Expr.expr_call(
             callee = plan.len_helper,
             arguments = hook_args.as_span(),
-            ty = ptr_uint_ty
+            ty = ptr_uint_ty,
         ))
     var args = vec.Vec[ir.Expr].create()
     unsafe:
@@ -790,17 +790,17 @@ function fmt_len_expr(plan: FormatPlan, temp_ref: ptr[ir.Expr], ptr_uint_ty: typ
         unsafe:
             args.push(read(lowering.alloc_expr(ir.Expr.expr_integer_literal(
                 value = long<-(plan.precision),
-                ty = types.primitive("int")
+                ty = types.primitive("int"),
             ))))
         return lowering.alloc_expr(ir.Expr.expr_call(
             callee = "mt_format_double_precision_len",
             arguments = args.as_span(),
-            ty = ptr_uint_ty
+            ty = ptr_uint_ty,
         ))
     return lowering.alloc_expr(ir.Expr.expr_call(
         callee = plan.len_helper,
         arguments = args.as_span(),
-        ty = ptr_uint_ty
+        ty = ptr_uint_ty,
     ))
 
 # =============================================================================
@@ -841,7 +841,7 @@ function is_std_string_type(t: types.Type) -> bool:
 function is_std_string_sink_method(
     ctx: ref[lowering.LoweringContext],
     receiver_ty: types.Type,
-    method_name: str
+    method_name: str,
 ) -> bool:
     if is_std_string_type(receiver_ty):
         return true
@@ -856,8 +856,9 @@ function is_std_string_sink_method(
 public function str_buffer_data_member_type(cap: long) -> types.Type:
     return types.generic_type(
         name = "array",
-        args = lowering.sp_type2(types.primitive("char"), types.literal_int(cap + 1))
+        args = lowering.sp_type2(types.primitive("char"), types.literal_int(cap + 1)),
     )
+
 
 struct FormatSinkInfo:
     is_assign: bool
@@ -867,6 +868,7 @@ struct FormatSinkInfo:
     ## `String.append_format` passes its receiver through the editable-method
     ## borrow; `std.fmt.append_format` uses the declared `ref[String]` parameter.
     method_form: bool
+
 
 variant FormatSinkTarget:
     fst_string(value: ptr[ir.Expr])
@@ -878,8 +880,9 @@ variant FormatSinkTarget:
         capacity: ptr[ir.Expr],
     )
 
+
 struct FormatSinkPart:
-    kind: int # 0 text, 1 expression, 2 precision, 3 custom hook
+    kind: int  # 0 text, 1 expression, 2 precision, 3 custom hook
     text: str
     temp: str
     plan: FormatPlan
@@ -966,7 +969,7 @@ function lower_format_sink_target(ctx: ref[lowering.LoweringContext], info: Form
         let data_member = lowering.alloc_expr(ir.Expr.expr_member(
             receiver = recv,
             member = "data",
-            ty = str_buffer_data_member_type(cap)
+            ty = str_buffer_data_member_type(cap),
         ))
         let data_elem = lowering.alloc_expr(ir.Expr.expr_index(
             receiver = data_member,
@@ -1002,7 +1005,7 @@ function lower_format_sink_target(ctx: ref[lowering.LoweringContext], info: Form
         sink_value = lowering.coerce_arg_to_ref_param(
             type_helpers.find_imported_fn_sig(ctx, "std.fmt", fn_name),
             0,
-            recv
+            recv,
         )
     return FormatSinkTarget.fst_string(value = sink_value)
 
@@ -1033,7 +1036,7 @@ function build_format_sink_parts(
                             len_helper = "",
                             arg_ty = types.Type.ty_error,
                             len_kind = 0,
-                            precision = 0
+                            precision = 0,
                         ),
                         expected_length = "",
                     ))
@@ -1052,7 +1055,7 @@ function build_format_sink_parts(
                     temp_val = lowering.alloc_expr(ir.Expr.expr_cast(
                         target_type = plan.arg_ty,
                         expression = lowered,
-                        ty = plan.arg_ty
+                        ty = plan.arg_ty,
                     ))
                 setup.push(ir.Stmt.stmt_local(
                     name = temp_c,
@@ -1060,7 +1063,7 @@ function build_format_sink_parts(
                     ty = temp_ty,
                     value = temp_val,
                     line = 0,
-                    source_path = ""
+                    source_path = "",
                 ))
                 var kind = 1
                 if plan.len_kind == 2:
@@ -1073,7 +1076,7 @@ function build_format_sink_parts(
                     let temp_ref = lowering.alloc_expr(ir.Expr.expr_name(
                         name = temp_c,
                         ty = temp_ty,
-                        pointer = Option[bool].some(value = false)
+                        pointer = Option[bool].some(value = false),
                     ))
                     var hook_args = vec.Vec[ir.Expr].create()
                     unsafe:
@@ -1085,7 +1088,7 @@ function build_format_sink_parts(
                         value = lowering.alloc_expr(ir.Expr.expr_call(
                             callee = plan.len_helper,
                             arguments = hook_args.as_span(),
-                            ty = ptr_uint_ty
+                            ty = ptr_uint_ty,
                         )),
                         line = 0,
                         source_path = "",
@@ -1096,7 +1099,7 @@ function build_format_sink_parts(
                     text = "",
                     temp = temp_c,
                     plan = plan,
-                    expected_length = expected_length
+                    expected_length = expected_length,
                 ))
         pi += 1
     return result_parts
@@ -1128,13 +1131,13 @@ function copy_format_sink_parts(
             let param = lowering.alloc_expr(ir.Expr.expr_name(
                 name = part.temp,
                 ty = param_ty,
-                pointer = Option[bool].some(value = false)
+                pointer = Option[bool].some(value = false),
             ))
             let copy_c = lowering.fresh_c_temp_name(ctx, "fmt_sink_str")
             let copy_ref = lowering.alloc_expr(ir.Expr.expr_name(
                 name = copy_c,
                 ty = str_ty,
-                pointer = Option[bool].some(value = false)
+                pointer = Option[bool].some(value = false),
             ))
             ctx.format_state.cstr_backed.set(copy_c, true)
             var len_expr = lowering.alloc_expr(ir.Expr.expr_member(receiver = param, member = "len", ty = ptr_uint_ty))
@@ -1145,7 +1148,7 @@ function copy_format_sink_parts(
                 len_expr = lowering.alloc_expr(ir.Expr.expr_call(
                     callee = "mt_format_cstr_len",
                     arguments = len_args.as_span(),
-                    ty = ptr_uint_ty
+                    ty = ptr_uint_ty,
                 ))
             var make_args = vec.Vec[ir.Expr].create()
             unsafe:
@@ -1157,7 +1160,7 @@ function copy_format_sink_parts(
                 value = lowering.alloc_expr(ir.Expr.expr_call(
                     callee = "mt_format_str_make",
                     arguments = make_args.as_span(),
-                    ty = str_ty
+                    ty = str_ty,
                 )),
                 line = 0,
                 source_path = "",
@@ -1169,7 +1172,7 @@ function copy_format_sink_parts(
                     arguments = lowering.sp_expr3(
                         copy_ref,
                         lowering.alloc_expr(ir.Expr.expr_integer_literal(value = 0, ty = ptr_uint_ty)),
-                        param
+                        param,
                     ),
                     ty = ptr_uint_ty,
                 )),
@@ -1183,7 +1186,7 @@ function copy_format_sink_parts(
                 expression = lowering.alloc_expr(ir.Expr.expr_call(
                     callee = "mt_format_str_release",
                     arguments = release_args.as_span(),
-                    ty = void_ty
+                    ty = void_ty,
                 )),
                 line = 0,
                 source_path = "",
@@ -1194,7 +1197,7 @@ function copy_format_sink_parts(
                 len_helper = part.plan.len_helper,
                 arg_ty = str_ty,
                 len_kind = 1,
-                precision = 0
+                precision = 0,
             )
         copied.push(part)
         i += 1
@@ -1224,15 +1227,15 @@ function format_sink_string_append_call(part: FormatSinkPart, sink_value: ptr[ir
                 lowering.alloc_expr(ir.Expr.expr_string_literal(
                     value = part.text,
                     ty = types.Type.ty_str,
-                    cstring = false
-                ))
+                    cstring = false,
+                )),
             ),
             ty = void_ty,
         ))
     let temp_ref = lowering.alloc_expr(ir.Expr.expr_name(
         name = part.temp,
         ty = part.plan.arg_ty,
-        pointer = Option[bool].some(value = false)
+        pointer = Option[bool].some(value = false),
     ))
     if part.kind == 2:
         return lowering.alloc_expr(ir.Expr.expr_call(
@@ -1240,7 +1243,7 @@ function format_sink_string_append_call(part: FormatSinkPart, sink_value: ptr[ir
             arguments = lowering.sp_expr3(
                 sink_value,
                 temp_ref,
-                lowering.alloc_expr(ir.Expr.expr_integer_literal(value = long<-(part.plan.precision), ty = int_ty))
+                lowering.alloc_expr(ir.Expr.expr_integer_literal(value = long<-(part.plan.precision), ty = int_ty)),
             ),
             ty = void_ty,
         ))
@@ -1248,12 +1251,12 @@ function format_sink_string_append_call(part: FormatSinkPart, sink_value: ptr[ir
         return lowering.alloc_expr(ir.Expr.expr_call(
             callee = part.plan.append_helper,
             arguments = lowering.sp_expr2(temp_ref, sink_value),
-            ty = void_ty
+            ty = void_ty,
         ))
     return lowering.alloc_expr(ir.Expr.expr_call(
         callee = format_sink_string_callee(part.plan.append_helper),
         arguments = lowering.sp_expr2(sink_value, temp_ref),
-        ty = void_ty
+        ty = void_ty,
     ))
 
 
@@ -1273,7 +1276,7 @@ function format_sink_buffer_part_stmts(
     let offset_ref = lowering.alloc_expr(ir.Expr.expr_name(
         name = offset_name,
         ty = ptr_uint_ty,
-        pointer = Option[bool].some(value = false)
+        pointer = Option[bool].some(value = false),
     ))
     if part.kind == 0:
         var args = vec.Vec[ir.Expr].create()
@@ -1283,7 +1286,7 @@ function format_sink_buffer_part_stmts(
             args.push(read(lowering.alloc_expr(ir.Expr.expr_string_literal(
                 value = part.text,
                 ty = types.Type.ty_str,
-                cstring = false
+                cstring = false,
             ))))
         stmts.push(ir.Stmt.stmt_assignment(
             target = offset_ref,
@@ -1291,14 +1294,14 @@ function format_sink_buffer_part_stmts(
             value = lowering.alloc_expr(ir.Expr.expr_call(
                 callee = "mt_format_append_str",
                 arguments = args.as_span(),
-                ty = ptr_uint_ty
+                ty = ptr_uint_ty,
             )),
         ))
         return
     let temp_ref = lowering.alloc_expr(ir.Expr.expr_name(
         name = part.temp,
         ty = part.plan.arg_ty,
-        pointer = Option[bool].some(value = false)
+        pointer = Option[bool].some(value = false),
     ))
     if part.kind == 2:
         var prec_args = vec.Vec[ir.Expr].create()
@@ -1308,7 +1311,7 @@ function format_sink_buffer_part_stmts(
             prec_args.push(read(temp_ref))
             prec_args.push(read(lowering.alloc_expr(ir.Expr.expr_integer_literal(
                 value = long<-(part.plan.precision),
-                ty = int_ty
+                ty = int_ty,
             ))))
         stmts.push(ir.Stmt.stmt_assignment(
             target = offset_ref,
@@ -1316,7 +1319,7 @@ function format_sink_buffer_part_stmts(
             value = lowering.alloc_expr(ir.Expr.expr_call(
                 callee = "mt_format_append_double_precision",
                 arguments = prec_args.as_span(),
-                ty = ptr_uint_ty
+                ty = ptr_uint_ty,
             )),
         ))
         return
@@ -1335,34 +1338,34 @@ function format_sink_buffer_part_stmts(
             operator = "+",
             left = view_data,
             right = offset_ref,
-            ty = char_ptr_ty
+            ty = char_ptr_ty,
         ))
         let slice_data = lowering.alloc_expr(ir.Expr.expr_cast(
             target_type = data_field_ty,
             expression = slice_sum,
-            ty = data_field_ty
+            ty = data_field_ty,
         ))
         let output_name = lowering.fresh_c_temp_name(ctx, "fmt_part_output")
         let output_value = lowering.alloc_expr(ir.Expr.expr_name(
             name = output_name,
             ty = string_ty,
-            pointer = Option[bool].some(value = false)
+            pointer = Option[bool].some(value = false),
         ))
         let expected_length = lowering.alloc_expr(ir.Expr.expr_name(
             name = part.expected_length,
             ty = ptr_uint_ty,
-            pointer = Option[bool].some(value = false)
+            pointer = Option[bool].some(value = false),
         ))
         var fields = vec.Vec[ir.AggregateField].create()
         fields.push(ir.AggregateField(name = "data", value = slice_data))
         fields.push(ir.AggregateField(
             name = "len",
-            value = lowering.alloc_expr(ir.Expr.expr_integer_literal(value = 0, ty = ptr_uint_ty))
+            value = lowering.alloc_expr(ir.Expr.expr_integer_literal(value = 0, ty = ptr_uint_ty)),
         ))
         fields.push(ir.AggregateField(name = "capacity", value = expected_length))
         fields.push(ir.AggregateField(
             name = "owns_storage",
-            value = lowering.alloc_expr(ir.Expr.expr_boolean_literal(value = false, ty = ctx.bool_ty))
+            value = lowering.alloc_expr(ir.Expr.expr_boolean_literal(value = false, ty = ctx.bool_ty)),
         ))
         stmts.push(ir.Stmt.stmt_local(
             name = output_name,
@@ -1377,13 +1380,13 @@ function format_sink_buffer_part_stmts(
             hook_args.push(read(temp_ref))
             hook_args.push(read(lowering.alloc_expr(ir.Expr.expr_address_of(
                 expression = output_value,
-                ty = ref_string_ty
+                ty = ref_string_ty,
             ))))
         stmts.push(ir.Stmt.stmt_expression(
             expression = lowering.alloc_expr(ir.Expr.expr_call(
                 callee = part.plan.append_helper,
                 arguments = hook_args.as_span(),
-                ty = void_ty
+                ty = void_ty,
             )),
             line = 0,
             source_path = "",
@@ -1391,21 +1394,21 @@ function format_sink_buffer_part_stmts(
         let output_len = lowering.alloc_expr(ir.Expr.expr_member(
             receiver = output_value,
             member = "len",
-            ty = ptr_uint_ty
+            ty = ptr_uint_ty,
         ))
         var fatal_args = vec.Vec[ir.Expr].create()
         unsafe:
             fatal_args.push(read(lowering.alloc_expr(ir.Expr.expr_string_literal(
                 value = "custom format hook length mismatch",
                 ty = types.primitive("cstr"),
-                cstring = true
+                cstring = true,
             ))))
         var then_body = vec.Vec[ir.Stmt].create()
         then_body.push(ir.Stmt.stmt_expression(
             expression = lowering.alloc_expr(ir.Expr.expr_call(
                 callee = "mt_fatal",
                 arguments = fatal_args.as_span(),
-                ty = void_ty
+                ty = void_ty,
             )),
             line = 0,
             source_path = "",
@@ -1415,7 +1418,7 @@ function format_sink_buffer_part_stmts(
                 operator = "!=",
                 left = output_len,
                 right = expected_length,
-                ty = ctx.bool_ty
+                ty = ctx.bool_ty,
             )),
             then_body = then_body.as_span(),
             else_body = Option[span[ir.Stmt]].none,
@@ -1424,7 +1427,7 @@ function format_sink_buffer_part_stmts(
             operator = "+",
             left = offset_ref,
             right = output_len,
-            ty = ptr_uint_ty
+            ty = ptr_uint_ty,
         ))
         stmts.push(ir.Stmt.stmt_assignment(target = offset_ref, operator = "=", value = offset_next))
         stmts.push(ir.Stmt.stmt_assignment(
@@ -1444,7 +1447,7 @@ function format_sink_buffer_part_stmts(
         value = lowering.alloc_expr(ir.Expr.expr_call(
             callee = part.plan.append_helper,
             arguments = args.as_span(),
-            ty = ptr_uint_ty
+            ty = ptr_uint_ty,
         )),
     ))
 
@@ -1473,7 +1476,7 @@ function explicit_format_sink_runtime_call(
             return lowering.alloc_expr(ir.Expr.expr_call(
                 callee = callee,
                 arguments = lowering.sp_expr2(s.value, text_value),
-                ty = void_ty
+                ty = void_ty,
             ))
 
 
@@ -1497,7 +1500,7 @@ function emit_format_sink_dynamic(
                         expression = lowering.alloc_expr(ir.Expr.expr_call(
                             callee = "std_string_String_clear",
                             arguments = lowering.single_expr_span(s.value),
-                            ty = types.primitive("void")
+                            ty = types.primitive("void"),
                         )),
                         line = line,
                         source_path = path,
@@ -1528,7 +1531,7 @@ function emit_format_sink_dynamic(
                     expression = lowering.alloc_expr(ir.Expr.expr_call(
                         callee = "mt_str_buffer_clear",
                         arguments = clear_args.as_span(),
-                        ty = types.primitive("void")
+                        ty = types.primitive("void"),
                     )),
                     line = line,
                     source_path = path,
@@ -1536,7 +1539,7 @@ function emit_format_sink_dynamic(
             let offset_name = lowering.fresh_c_temp_name(ctx, "fmt_sink_offset")
             var offset_init: ptr[ir.Expr] = lowering.alloc_expr(ir.Expr.expr_integer_literal(
                 value = 0,
-                ty = ptr_uint_ty
+                ty = ptr_uint_ty,
             ))
             if not info.is_assign:
                 var len_args = vec.Vec[ir.Expr].create()
@@ -1548,7 +1551,7 @@ function emit_format_sink_dynamic(
                 offset_init = lowering.alloc_expr(ir.Expr.expr_call(
                     callee = "mt_str_buffer_len",
                     arguments = len_args.as_span(),
-                    ty = ptr_uint_ty
+                    ty = ptr_uint_ty,
                 ))
             stmts.push(ir.Stmt.stmt_local(
                 name = offset_name,
@@ -1556,14 +1559,14 @@ function emit_format_sink_dynamic(
                 ty = ptr_uint_ty,
                 value = offset_init,
                 line = 0,
-                source_path = ""
+                source_path = "",
             ))
             var view_fields = vec.Vec[ir.AggregateField].create()
             view_fields.push(ir.AggregateField(name = "data", value = buf.data_pointer))
             view_fields.push(ir.AggregateField(name = "len", value = buf.capacity))
             let view = lowering.alloc_expr(ir.Expr.expr_aggregate_literal(
                 ty = types.Type.ty_str,
-                fields = view_fields.as_span()
+                fields = view_fields.as_span(),
             ))
             var i: ptr_uint = 0
             while i < parts.len:
@@ -1581,7 +1584,7 @@ function emit_format_sink_dynamic(
                 value = lowering.alloc_expr(ir.Expr.expr_name(
                     name = offset_name,
                     ty = ptr_uint_ty,
-                    pointer = Option[bool].some(value = false)
+                    pointer = Option[bool].some(value = false),
                 )),
             ))
         _:

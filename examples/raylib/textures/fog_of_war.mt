@@ -9,6 +9,7 @@ const MAP_TILES_X: int = 25
 const MAP_TILES_Y: int = 15
 const MAP_TILE_COUNT: int = MAP_TILES_X * MAP_TILES_Y
 
+
 struct Map:
     tile_ids: array[ubyte, 375]
     tile_fog: array[ubyte, 375]
@@ -104,7 +105,7 @@ function main() -> int:
                     y * MAP_TILE_SIZE,
                     MAP_TILE_SIZE,
                     MAP_TILE_SIZE,
-                    rl.fade(rl.DARKBLUE, 0.5)
+                    rl.fade(rl.DARKBLUE, 0.5),
                 )
                 x += 1
             y += 1
@@ -116,17 +117,17 @@ function main() -> int:
                 x = 0.0,
                 y = 0.0,
                 width = float<-fog_of_war.texture.width,
-                height = -float<-fog_of_war.texture.height
+                height = -float<-fog_of_war.texture.height,
             ),
             rl.Rectangle(
                 x = 0.0,
                 y = 0.0,
                 width = float<-(MAP_TILES_X * MAP_TILE_SIZE),
-                height = float<-(MAP_TILES_Y * MAP_TILE_SIZE)
+                height = float<-(MAP_TILES_Y * MAP_TILE_SIZE),
             ),
             rl.Vector2(x = 0.0, y = 0.0),
             0.0,
-            rl.WHITE
+            rl.WHITE,
         )
         rl.draw_text(current_tile_text, 10, 10, 20, rl.RAYWHITE)
         rl.draw_text("ARROW KEYS to move", 10, SCREEN_HEIGHT - 25, 20, rl.RAYWHITE)

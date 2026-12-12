@@ -11,10 +11,12 @@ import std.render.menu as menu
 import std.render.text_field as text_field
 import std.render.ui as ui
 
+
 function near(a: float, b: float, eps: float) -> bool:
     let d = a - b
     let ad = if d < 0.0: -d else: d
     return ad <= eps
+
 
 # ── scrolling ──
 @[test]
@@ -28,6 +30,7 @@ function test_scroll_clamps_at_both_ends() -> void:
     scroll.scroll_by(-100.0)
     expect(near(scroll.offset, 200.0, 0.001), "and back up")
 
+
 @[test]
 function test_content_shorter_than_the_viewport_does_not_scroll() -> void:
     ## A short page in a tall panel is normal, so the maximum is zero rather than
@@ -36,6 +39,7 @@ function test_content_shorter_than_the_viewport_does_not_scroll() -> void:
     expect(near(scroll.max_offset(), 0.0, 0.001), "nothing to scroll")
     scroll.scroll_by(100.0)
     expect(near(scroll.offset, 0.0, 0.001), "stays at the top")
+
 
 @[test]
 function test_ensure_visible_scrolls_the_least_amount() -> void:
@@ -48,6 +52,7 @@ function test_ensure_visible_scrolls_the_least_amount() -> void:
     expect(near(scroll.offset, 230.0, 0.001), "the row's bottom meets the viewport's bottom")
     scroll.ensure_visible(100.0, 30.0)
     expect(near(scroll.offset, 100.0, 0.001), "a row above scrolls up to its top")
+
 
 @[test]
 function test_visible_rows_covers_partial_rows() -> void:
@@ -63,12 +68,14 @@ function test_visible_rows_covers_partial_rows() -> void:
     expect_eq(f2, 2, "offset 100 skips two 40px rows")
     expect_eq(l2, 8, "and reaches index 7 plus the partial")
 
+
 @[test]
 function test_a_zero_row_height_does_not_divide_by_zero() -> void:
     let scroll = ui.create_scroll(100.0, 50.0)
     let (first, last) = ui.visible_rows(scroll, 0.0)
     expect_eq(first, 0)
     expect_eq(last, 0)
+
 
 # ── focus chain ──
 @[test]
@@ -85,6 +92,7 @@ function test_focus_wraps_in_both_directions() -> void:
     focus.focus_previous()
     expect_eq(focus.focused, 2, "previous wraps to the last")
 
+
 @[test]
 function test_focus_without_wrap_stops_at_the_ends() -> void:
     ## The sabotage the gate reproduces: turning wrap off must make the wrap
@@ -99,6 +107,7 @@ function test_focus_without_wrap_stops_at_the_ends() -> void:
     focus.focus_previous()
     expect_eq(focus.focused, 0, "clamped at the start")
 
+
 @[test]
 function test_focus_by_wraps_repeatedly() -> void:
     ## A delta larger than the chain must wrap, not clamp: `focus_by(-1)` from the
@@ -111,12 +120,14 @@ function test_focus_by_wraps_repeatedly() -> void:
     focus.focus_by(-7)
     expect_eq(focus.focused, 2, "and back")
 
+
 @[test]
 function test_an_empty_chain_focuses_nothing() -> void:
     var focus = menu.create_focus(0)
     expect_eq(focus.focused, -1, "no widget to focus")
     focus.focus_next()
     expect_eq(focus.focused, -1, "and none appears")
+
 
 @[test]
 function test_focus_update_reads_snapshot_edges() -> void:
@@ -131,6 +142,7 @@ function test_focus_update_reads_snapshot_edges() -> void:
     focus.update(ref_of(input), rl.KeyboardKey.KEY_TAB, rl.KeyboardKey.KEY_LEFT)
     expect_eq(focus.focused, 1, "holding it does not step again")
 
+
 # ── text entry ──
 @[test]
 function test_a_field_appends_typed_bytes() -> void:
@@ -144,6 +156,7 @@ function test_a_field_appends_typed_bytes() -> void:
     input.push_text('n')
     field.update(ref_of(input))
     expect(field.value() == "Ann", "the typed bytes")
+
 
 @[test]
 function test_a_field_respects_its_capacity() -> void:
@@ -161,6 +174,7 @@ function test_a_field_respects_its_capacity() -> void:
     field.update(ref_of(input))
     expect(field.value() == "abc", "the fourth byte is dropped")
     expect_eq(field.value().len, 3)
+
 
 @[test]
 function test_backspace_removes_one_byte_and_stops_when_empty() -> void:
@@ -185,6 +199,7 @@ function test_backspace_removes_one_byte_and_stops_when_empty() -> void:
     field.update(ref_of(input))
     expect(field.value() == "", "and does not underflow")
 
+
 @[test]
 function test_an_inactive_field_consumes_nothing() -> void:
     ## Only the focused field in a chain takes input; typing must not reach the
@@ -197,12 +212,14 @@ function test_an_inactive_field_consumes_nothing() -> void:
     field.update(ref_of(input))
     expect(field.value() == "", "inactive fields ignore input")
 
+
 @[test]
 function test_set_value_truncates_to_capacity() -> void:
     var field = text_field.create(4)
     defer: field.release()
     field.set_value("abcdefgh")
     expect(field.value() == "abcd", "truncated to the field's capacity")
+
 
 @[test]
 function test_a_frame_clears_the_typed_text() -> void:
@@ -216,6 +233,7 @@ function test_a_frame_clears_the_typed_text() -> void:
     expect_eq(input.text_bytes().len, 0, "and none in the next")
     expect(not input.backspace_pressed, "the backspace edge is cleared too")
 
+
 # ── UTF-8 encoding ──
 @[test]
 function test_ascii_codepoints_encode_to_one_byte() -> void:
@@ -225,24 +243,27 @@ function test_ascii_codepoints_encode_to_one_byte() -> void:
     expect_eq(bytes.len, 1, "ascii is one byte")
     expect_eq(int<-unsafe: bytes.data[0], 65)
 
+
 @[test]
 function test_multibyte_codepoints_encode_to_utf8() -> void:
     ## A text field that pushed the low byte would show `?` for every accented
     ## character -- which in a Vietnamese locale is most of the text.
     var input = inp.InputSnapshot.create()
-    app.push_utf8(ref_of(input), 0x0111)   # đ
+    app.push_utf8(ref_of(input), 0x0111)  # đ
     let bytes = input.text_bytes()
     expect_eq(bytes.len, 2, "two bytes for U+0111")
     expect_eq(int<-unsafe: bytes.data[0], 0xC4)
     expect_eq(int<-unsafe: bytes.data[1], 0x91)
 
+
 @[test]
 function test_astral_codepoints_encode_to_four_bytes() -> void:
     var input = inp.InputSnapshot.create()
-    app.push_utf8(ref_of(input), 0x1F600)   # an emoji
+    app.push_utf8(ref_of(input), 0x1F600)  # an emoji
     let bytes = input.text_bytes()
     expect_eq(bytes.len, 4, "four bytes above the BMP")
     expect_eq(int<-unsafe: bytes.data[0], 0xF0)
+
 
 @[test]
 function test_invalid_codepoints_are_dropped() -> void:

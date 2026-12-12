@@ -7,6 +7,7 @@ import std.replay as replay
 const PATH: str = "tmp/replay_test.bin"
 const GARBAGE_PATH: str = "tmp/replay_test_garbage.bin"
 
+
 function ensure_tmp() -> void:
     if fs.is_directory("tmp"):
         return
@@ -17,6 +18,7 @@ function ensure_tmp() -> void:
             expect(false, "could not create tmp/")
         Result.success:
             pass
+
 
 @[test]
 function test_record_copies_the_snapshot() -> void:
@@ -43,6 +45,7 @@ function test_record_copies_the_snapshot() -> void:
         Option.none:
             expect(false, "digest 0 is missing")
 
+
 @[test]
 function test_capacity_refuses_the_tail() -> void:
     var recorder = replay.create(2)
@@ -60,6 +63,7 @@ function test_capacity_refuses_the_tail() -> void:
             pass
         Option.some:
             expect(false, "frame 2 exists")
+
 
 @[test]
 function test_replay_file_round_trip() -> void:
@@ -110,6 +114,7 @@ function test_replay_file_round_trip() -> void:
         i += 1
     let _ = fs.remove(PATH)
 
+
 @[test]
 function test_replay_rejects_garbage() -> void:
     ensure_tmp()
@@ -127,6 +132,7 @@ function test_replay_rejects_garbage() -> void:
         Result.success:
             expect(false, "garbage loaded as a replay")
     let _ = fs.remove(GARBAGE_PATH)
+
 
 @[test]
 function test_digest_is_stable_and_sensitive() -> void:

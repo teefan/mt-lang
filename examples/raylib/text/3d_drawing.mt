@@ -14,6 +14,7 @@ const TEXT_BUFFER_CAPACITY: int = 64
 var show_letter_boundary: bool = false
 var show_text_boundary: bool = false
 
+
 struct WaveTextConfig:
     wave_range: rl.Vector3
     wave_speed: rl.Vector3
@@ -30,7 +31,7 @@ function draw_text_codepoint_3d(
     position: rl.Vector3,
     font_size: float,
     backface: bool,
-    tint: rl.Color
+    tint: rl.Color,
 ) -> void:
     let glyph_index = rl.get_glyph_index(font, codepoint)
     let scale = font_size / font.baseSize
@@ -52,7 +53,7 @@ function draw_text_codepoint_3d(
         x = rec.x - glyph_padding,
         y = rec.y - glyph_padding,
         width = rec.width + 2.0 * glyph_padding,
-        height = rec.height + 2.0 * glyph_padding
+        height = rec.height + 2.0 * glyph_padding,
     )
 
     let width = (rec.width + 2.0 * glyph_padding) * scale
@@ -69,10 +70,10 @@ function draw_text_codepoint_3d(
                 rl.Vector3(
                     x = glyph_position.x + width / 2.0,
                     y = glyph_position.y,
-                    z = glyph_position.z + height / 2.0
+                    z = glyph_position.z + height / 2.0,
                 ),
                 rl.Vector3(x = width, y = LETTER_BOUNDARY_SIZE, z = height),
-                rl.VIOLET
+                rl.VIOLET,
             )
 
         let vertex_quad_count = if backface: 8 else: 4
@@ -119,7 +120,7 @@ function draw_text_3d(
     font_spacing: float,
     line_spacing: float,
     backface: bool,
-    tint: rl.Color
+    tint: rl.Color,
 ) -> void:
     let length = int<-rl.text_length(body_text)
     let scale = font_size / font.baseSize
@@ -131,7 +132,7 @@ function draw_text_3d(
         var codepoint_byte_count = 0
         let codepoint = rl.get_codepoint(
             body_text.slice(ptr_uint<-index, ptr_uint<-(length - index)),
-            codepoint_byte_count
+            codepoint_byte_count,
         )
         var advance = codepoint_byte_count
         if codepoint == 0x3f:
@@ -155,7 +156,7 @@ function draw_text_3d(
                     rl.Vector3(x = position.x + text_offset_x, y = position.y, z = position.z + text_offset_y),
                     font_size,
                     backface,
-                    tint
+                    tint,
                 )
 
             if glyph_advance_x == 0:
@@ -176,7 +177,7 @@ function draw_text_wave_3d(
     backface: bool,
     config: WaveTextConfig,
     time_value: float,
-    tint: rl.Color
+    tint: rl.Color,
 ) -> void:
     let length = int<-rl.text_length(body_text)
     let scale = font_size / font.baseSize
@@ -190,7 +191,7 @@ function draw_text_wave_3d(
         var codepoint_byte_count = 0
         let codepoint = rl.get_codepoint(
             body_text.slice(ptr_uint<-index, ptr_uint<-(length - index)),
-            codepoint_byte_count
+            codepoint_byte_count,
         )
         var advance = codepoint_byte_count
         if codepoint == 0x3f:
@@ -211,7 +212,7 @@ function draw_text_wave_3d(
             var next_size = 0
             let next_codepoint = rl.get_codepoint(
                 body_text.slice(ptr_uint<-(index + 1), ptr_uint<-(length - index - 1)),
-                next_size
+                next_size,
             )
             if next_codepoint == 126:
                 wave = not wave
@@ -230,11 +231,11 @@ function draw_text_wave_3d(
                     rl.Vector3(
                         x = glyph_position.x + text_offset_x,
                         y = glyph_position.y,
-                        z = glyph_position.z + text_offset_y
+                        z = glyph_position.z + text_offset_y,
                     ),
                     font_size,
                     backface,
-                    tint
+                    tint,
                 )
 
             if glyph_advance_x == 0:
@@ -251,7 +252,7 @@ function measure_text_wave_3d(
     body_text: str,
     font_size: float,
     font_spacing: float,
-    line_spacing: float
+    line_spacing: float,
 ) -> rl.Vector3:
     let length = int<-rl.text_length(body_text)
     let scale = font_size / font.baseSize
@@ -266,7 +267,7 @@ function measure_text_wave_3d(
         var codepoint_byte_count = 0
         let codepoint = rl.get_codepoint(
             body_text.slice(ptr_uint<-index, ptr_uint<-(length - index)),
-            codepoint_byte_count
+            codepoint_byte_count,
         )
         var advance = codepoint_byte_count
         if codepoint == 0x3f:
@@ -286,7 +287,7 @@ function measure_text_wave_3d(
                 var next_size = 0
                 let next_codepoint = rl.get_codepoint(
                     body_text.slice(ptr_uint<-(index + 1), ptr_uint<-(length - index - 1)),
-                    next_size
+                    next_size,
                 )
                 if next_codepoint == 126:
                     index += 2
@@ -360,7 +361,7 @@ function main() -> int:
     let wave_config = WaveTextConfig(
         wave_range = rl.Vector3(x = 0.45, y = 0.45, z = 0.45),
         wave_speed = rl.Vector3(x = 3.0, y = 3.0, z = 0.5),
-        wave_offset = rl.Vector3(x = 0.35, y = 0.35, z = 0.35)
+        wave_offset = rl.Vector3(x = 0.35, y = 0.35, z = 0.35),
     )
     var time_value = 0.0
     var light = rl.MAROON
@@ -421,14 +422,14 @@ function main() -> int:
                     min = rl.Vector3(
                         x = cube_position.x - cube_size.x / 2.0,
                         y = cube_position.y - cube_size.y / 2.0,
-                        z = cube_position.z - cube_size.z / 2.0
+                        z = cube_position.z - cube_size.z / 2.0,
                     ),
                     max = rl.Vector3(
                         x = cube_position.x + cube_size.x / 2.0,
                         y = cube_position.y + cube_size.y / 2.0,
-                        z = cube_position.z + cube_size.z / 2.0
-                    )
-                )
+                        z = cube_position.z + cube_size.z / 2.0,
+                    ),
+                ),
             )
             if collision.hit:
                 light = generate_random_color(0.5, 0.78)
@@ -512,7 +513,7 @@ function main() -> int:
                 true,
                 wave_config,
                 time_value,
-                tint
+                tint,
             )
             layer_index += 1
 
@@ -620,7 +621,7 @@ function main() -> int:
             10,
             35,
             10,
-            rl.BLACK
+            rl.BLACK,
         )
 
         quads += int<-rl.text_length(live_text) * 2 * layers
@@ -630,8 +631,8 @@ function main() -> int:
                 layers,
                 if spin: "ORBITAL" else: "FREE",
                 quads,
-                quads * 4
-            )
+                quads * 4,
+            ),
         )
         var hud_width = rl.measure_text(hud, 10)
         rl.draw_text(hud, SCREEN_WIDTH - 20 - hud_width, 10, 10, rl.DARKGREEN)

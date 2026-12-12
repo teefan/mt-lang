@@ -59,21 +59,31 @@ const TOKEN_NUMBER: uint = 19
 const TOKEN_REGEXP: uint = 20
 const TOKEN_OPERATOR: uint = 21
 const TOKEN_DECORATOR: uint = 22
+
 ## The "no entry" sentinel for a token the host's classifier skips (a character
 ## literal, a malformed format-string part).
 const TOKEN_NONE: uint = 1000
 
+
 ## Handle textDocument/semanticTokens/full.
 public function handle_semantic_tokens(ws: ref[workspace.Workspace], uri: str, id: json.Value) -> void:
     emit_semantic_tokens(ws, uri, id, false, 0, 0)
+
 
 ## Handle textDocument/semanticTokens/range: the full token pass clipped to
 ## whole lines of the requested range.  The host re-filters its entries with a
 ## 1-based start line while the entries carry 0-based lines, so the requested
 ## range's first line is never emitted
 ## (lib/milk_tea/lsp/server/semantic_tokens.rb:105-118).
-public function handle_semantic_tokens_range(ws: ref[workspace.Workspace], uri: str, start_line: ptr_uint, end_line: ptr_uint, id: json.Value) -> void:
+public function handle_semantic_tokens_range(
+    ws: ref[workspace.Workspace],
+    uri: str,
+    start_line: ptr_uint,
+    end_line: ptr_uint,
+    id: json.Value,
+) -> void:
     emit_semantic_tokens(ws, uri, id, true, start_line + 1, end_line)
+
 
 ## Handle textDocument/semanticTokens/full/delta.  Computes the delta
 ## between the cached token set and the current token set and returns
@@ -133,7 +143,14 @@ public function handle_semantic_tokens_delta(ws: ref[workspace.Workspace], uri: 
             break
         cached_copy.push(unsafe: read(cp))
         ci += 1
-    ws.semantic_token_cache_set(file_path.as_str(), current_hash, string.String.from_str(result_id.as_str()), full_data.len() / 5, cached_copy, ws.position_encoding_utf16)
+    ws.semantic_token_cache_set(
+        file_path.as_str(),
+        current_hash,
+        string.String.from_str(result_id.as_str()),
+        full_data.len() / 5,
+        cached_copy,
+        ws.position_encoding_utf16,
+    )
     if have_previous:
         var edits = compute_delta_edits(ref_of(old_data), ref_of(full_data))
         defer:
@@ -195,10 +212,12 @@ public function handle_semantic_tokens_delta(ws: ref[workspace.Workspace], uri: 
     result_id.release()
     proto.write_response_raw(id, result_json.as_str())
 
+
 struct TokenEdit:
     start: ptr_uint
     delete_count: ptr_uint
     data: vec.Vec[uint]
+
 
 ## Compute delta edits between old and new token arrays.  Each token
 ## consumes 5 `uint` values in the packed LSP data array.
@@ -236,6 +255,7 @@ function compute_delta_edits(old_data: ref[vec.Vec[uint]], new_data: ref[vec.Vec
         result.push(edit)
     return result
 
+
 ## True when the 5-tuple at position `a` in `old_data` equals the 5-tuple
 ## at position `b` in `new_data`.
 function token_equals(old_data: ref[vec.Vec[uint]], a: ptr_uint, new_data: ref[vec.Vec[uint]], b: ptr_uint) -> bool:
@@ -252,6 +272,7 @@ function token_equals(old_data: ref[vec.Vec[uint]], a: ptr_uint, new_data: ref[v
                 return false
         i += 1
     return true
+
 
 # =============================================================================
 #  Shared scan classification — one classifier for semanticTokens
@@ -284,6 +305,7 @@ struct ScanFacts:
     type_param_scopes: vec.Vec[scope_mod.TypeParamScope]
     attribute_decls: map_mod.Map[ptr_uint, bool]
     key_storage: vec.Vec[string.String]
+
 
 ## Struct (and other constructible) names: a call to one of these is a type
 ## constructor (`Sample(x = 1)`), which the host reports as a type.
@@ -352,6 +374,7 @@ function release_scan_facts(facts: ref[ScanFacts]) -> void:
         ki += 1
     facts.key_storage.release()
 
+
 function release_type_param_scopes(scopes: ref[vec.Vec[scope_mod.TypeParamScope]]) -> void:
     var si: ptr_uint = 0
     while si < scopes.len():
@@ -363,9 +386,11 @@ function release_type_param_scopes(scopes: ref[vec.Vec[scope_mod.TypeParamScope]
         si += 1
     scopes.release()
 
+
 struct TokenClass:
     token_type: uint
     token_mod: uint
+
 
 ## Builtin type names the host marks `defaultLibrary`
 ## (`DEFAULT_LIBRARY_TYPE_NAMES` = `Types::BUILTIN_TYPE_NAMES`).
@@ -374,19 +399,24 @@ function is_default_library_type_name(name: str) -> bool:
         return true
     return name.equal("Option") or name.equal("Result") or name.equal("simd") or name.equal("struct_handle") or name.equal("field_handle") or name.equal("callable_handle") or name.equal("attribute_handle") or name.equal("member_handle") or name.equal("EventError") or name.equal("Subscription")
 
+
 ## Builtin functions the host marks `defaultLibrary`
 ## (`BUILTIN_FUNCTION_NAMES`, lib/milk_tea/lsp/server.rb:59-61).
 function is_default_library_function_name(name: str) -> bool:
     return name.equal("ref_of") or name.equal("const_ptr_of") or name.equal("ptr_of") or name.equal("read") or name.equal("fatal") or name.equal("reinterpret") or name.equal("array") or name.equal("span") or name.equal("zero") or name.equal("default") or name.equal("adapt") or name.equal("get") or name.equal("field_of") or name.equal("callable_of") or name.equal("has_attribute") or name.equal("attribute_of") or name.equal("attribute_arg") or name.equal("fields_of") or name.equal("members_of") or name.equal("attributes_of")
 
+
 function scan_is_trivia(kind: tk.TokenKind) -> bool:
     return kind == tk.TokenKind.newline or kind == tk.TokenKind.indent or kind == tk.TokenKind.dedent or kind == tk.TokenKind.eof
+
 
 function scan_kind_at(tokens: span[token_mod.Token], index: ptr_uint) -> tk.TokenKind:
     return unsafe: read(tokens.data + index).kind
 
+
 function scan_lexeme_at(tokens: span[token_mod.Token], index: ptr_uint, source: str) -> str:
     return unsafe: token_mod.token_lexeme(read(tokens.data + index), source)
+
 
 function scan_prev_index(tokens: span[token_mod.Token], index: ptr_uint) -> Option[ptr_uint]:
     if index == 0:
@@ -398,6 +428,7 @@ function scan_prev_index(tokens: span[token_mod.Token], index: ptr_uint) -> Opti
             return Option[ptr_uint].some(value = i)
     return Option[ptr_uint].none
 
+
 function scan_next_index(tokens: span[token_mod.Token], index: ptr_uint) -> Option[ptr_uint]:
     var i = index + 1
     while i < tokens.len:
@@ -405,6 +436,7 @@ function scan_next_index(tokens: span[token_mod.Token], index: ptr_uint) -> Opti
             return Option[ptr_uint].some(value = i)
         i += 1
     return Option[ptr_uint].none
+
 
 ## True when no significant token on the same line precedes `index`
 ## (the host's `first_non_trivia_token_on_line?`).
@@ -418,6 +450,7 @@ function scan_first_on_line(tokens: span[token_mod.Token], index: ptr_uint) -> b
         let other = unsafe: read(tokens.data + i)
         return other.line != tok.line
     return true
+
 
 ## The `(` opening the parameter list that contains `index`, if any
 ## (the host's `parameter_list_opener_index`).
@@ -435,6 +468,7 @@ function scan_parameter_list_opener(tokens: span[token_mod.Token], index: ptr_ui
             depth -= 1
     return Option[ptr_uint].none
 
+
 ## `name: T` immediately after `(`/`,` or a foreign mode keyword
 ## (the host's `parameter_declaration_token?`).
 function scan_is_parameter_decl(tokens: span[token_mod.Token], index: ptr_uint) -> bool:
@@ -446,6 +480,7 @@ function scan_is_parameter_decl(tokens: span[token_mod.Token], index: ptr_uint) 
         return false
     let prev_kind = scan_kind_at(tokens, prev_idx)
     return prev_kind == tk.TokenKind.lparen or prev_kind == tk.TokenKind.comma or prev_kind == tk.TokenKind.tk_out or prev_kind == tk.TokenKind.tk_in or prev_kind == tk.TokenKind.tk_inout or prev_kind == tk.TokenKind.tk_consuming
+
 
 ## True when the parameter list containing `index` belongs to a callable
 ## declaration (`function f(...)`, `fn(...)`, `proc(...)`)
@@ -473,6 +508,7 @@ function scan_is_callable_parameter_decl(tokens: span[token_mod.Token], index: p
         return false
     return scan_kind_at(tokens, before) == tk.TokenKind.tk_function
 
+
 ## The `(`/`[` matching the closer at `index`.
 function scan_matching_opener(tokens: span[token_mod.Token], index: ptr_uint) -> Option[ptr_uint]:
     let closer = scan_kind_at(tokens, index)
@@ -483,11 +519,17 @@ function scan_matching_opener(tokens: span[token_mod.Token], index: ptr_uint) ->
         let kind = scan_kind_at(tokens, i)
         if kind == closer:
             depth += 1
-        else if closer == tk.TokenKind.rparen and kind == tk.TokenKind.lparen or closer == tk.TokenKind.rbracket and kind == tk.TokenKind.lbracket:
+        else if (
+            closer == tk.TokenKind.rparen
+            and kind == tk.TokenKind.lparen
+            or closer == tk.TokenKind.rbracket
+            and kind == tk.TokenKind.lbracket
+        ):
             if depth == 0:
                 return Option[ptr_uint].some(value = i)
             depth -= 1
     return Option[ptr_uint].none
+
 
 ## True when the token is a variant arm name: a first-on-line identifier whose
 ## enclosing declaration line carries `variant`/`enum`/`flags`
@@ -505,6 +547,7 @@ function scan_is_variant_enum_member(tokens: span[token_mod.Token], index: ptr_u
         return scan_line_has_enum_header(tokens, other.line)
     return false
 
+
 ## True when any token on `line` is `variant`/`enum`/`flags` — the host searches
 ## the whole header line (`non_trivia_tokens_on_line`), including the tokens
 ## after the one the backward scan stopped at.
@@ -514,10 +557,14 @@ function scan_line_has_enum_header(tokens: span[token_mod.Token], line: ptr_uint
         let t = unsafe: read(tokens.data + i)
         if t.line > line:
             return false
-        if t.line == line and (t.kind == tk.TokenKind.tk_variant or t.kind == tk.TokenKind.tk_enum or t.kind == tk.TokenKind.tk_flags):
+        if (
+            t.line == line
+            and (t.kind == tk.TokenKind.tk_variant or t.kind == tk.TokenKind.tk_enum or t.kind == tk.TokenKind.tk_flags)
+        ):
             return true
         i += 1
     return false
+
 
 ## True when the token is a struct/union field declaration: first on its line,
 ## followed by `:` and not part of a parameter list or match arm
@@ -533,6 +580,7 @@ function scan_is_field_decl(tokens: span[token_mod.Token], index: ptr_uint) -> b
         return false
     return scan_kind_at(tokens, next_idx) == tk.TokenKind.colon
 
+
 ## `as name:` — a match arm binding (the host's `match_arm_binding_token?`).
 function scan_is_match_arm_binding(tokens: span[token_mod.Token], index: ptr_uint) -> bool:
     let prev_idx = scan_prev_index(tokens, index) else:
@@ -542,6 +590,7 @@ function scan_is_match_arm_binding(tokens: span[token_mod.Token], index: ptr_uin
     let next_idx = scan_next_index(tokens, index) else:
         return false
     return scan_kind_at(tokens, next_idx) == tk.TokenKind.colon
+
 
 ## True when the token is a field of a variant arm's payload: a parameter-list
 ## member whose list head is a variant arm name
@@ -554,6 +603,7 @@ function scan_is_variant_payload_field(tokens: span[token_mod.Token], index: ptr
     let head_idx = scan_prev_index(tokens, opener) else:
         return false
     return scan_is_variant_enum_member(tokens, head_idx)
+
 
 ## `let (a, b) =` / `let Vec2(x, y) =` destructuring binding
 ## (the host's `destructure_let_binding?`).
@@ -605,6 +655,7 @@ function scan_is_destructure_let(tokens: span[token_mod.Token], index: ptr_uint)
         return true
     return second_found and second_kind == tk.TokenKind.identifier and third_found and third_kind == tk.TokenKind.lparen
 
+
 ## A named-argument label (`name =` after `(`/`,`): `property` inside a type
 ## constructor call, `parameter` otherwise
 ## (the host's `named_argument_label_token?`).
@@ -618,6 +669,7 @@ function scan_is_named_argument_label(tokens: span[token_mod.Token], index: ptr_
     let prev_kind = scan_kind_at(tokens, prev_idx)
     return prev_kind == tk.TokenKind.lparen or prev_kind == tk.TokenKind.comma
 
+
 ## True when the named-argument label belongs to a *type constructor*: a call
 ## whose callee is a declared type or one of its arms — `Sample(x = 1)`,
 ## `Option[int].some(value = 2)` — where the host renders the label as a
@@ -625,7 +677,12 @@ function scan_is_named_argument_label(tokens: span[token_mod.Token], index: ptr_
 ## (`span[int](data = ...)`) keeps the parameter shape, and the receiver's
 ## type-argument list is seen through (the host's
 ## `named_argument_label_in_type_constructor?`).
-function scan_named_argument_in_type_constructor(facts: ref[ScanFacts], tokens: span[token_mod.Token], index: ptr_uint, source: str) -> bool:
+function scan_named_argument_in_type_constructor(
+    facts: ref[ScanFacts],
+    tokens: span[token_mod.Token],
+    index: ptr_uint,
+    source: str,
+) -> bool:
     let opener = scan_parameter_list_opener(tokens, index) else:
         return false
     var callee_idx = scan_prev_index(tokens, opener) else:
@@ -657,10 +714,12 @@ function scan_named_argument_in_type_constructor(facts: ref[ScanFacts], tokens: 
         return false
     return scan_is_declared_type(facts, scan_lexeme_at(tokens, receiver_idx, source))
 
+
 ## True for a *declared* type or interface name — the file's own types, not the
 ## builtins (`is_known_type_name?` in the host counts only `facts.types`).
 function scan_is_declared_type(facts: ref[ScanFacts], name: str) -> bool:
     unsafe: return read(facts).types.contains(name) or read(facts).interfaces.contains(name)
+
 
 ## True when the name is a constructible type: a struct, or one of the builtin
 ## constructible types (the host's `constructible_semantic_type?`).
@@ -670,6 +729,7 @@ function is_constructible_type_name(facts: ref[ScanFacts], name: str) -> bool:
             return true
     return name.equal("vec2") or name.equal("vec3") or name.equal("vec4") or name.equal("ivec2") or name.equal("ivec3") or name.equal("ivec4") or name.equal("mat3") or name.equal("mat4") or name.equal("quat") or name.equal("Task")
 
+
 ## Known type name: any declared type, struct, enum/variant (static member
 ## types), alias or builtin (the host's `known_type_name?`).
 function is_known_type_name(facts: ref[ScanFacts], name: str) -> bool:
@@ -677,6 +737,7 @@ function is_known_type_name(facts: ref[ScanFacts], name: str) -> bool:
         if read(facts).types.contains(name):
             return true
     return is_default_library_type_name(name)
+
 
 ## True when the token carries an `import` line role; `module path` segments are
 ## plain namespaces, the alias after `as` is a namespace declaration
@@ -710,6 +771,7 @@ function scan_import_module_path(tokens: span[token_mod.Token], index: ptr_uint,
         i += 1
     return is_module_path
 
+
 ## True when the token follows `as` on an import line (the alias).
 function scan_is_import_alias(tokens: span[token_mod.Token], index: ptr_uint) -> bool:
     let tok_line = unsafe: read(tokens.data + index).line
@@ -725,6 +787,7 @@ function scan_is_import_alias(tokens: span[token_mod.Token], index: ptr_uint) ->
         return false
     return scan_kind_at(tokens, prev_idx) == tk.TokenKind.tk_as
 
+
 ## The declared attribute names' positions (`attribute[field] name(...)`).
 function collect_attribute_decl_names(file: ast.SourceFile, names: ref[map_mod.Map[ptr_uint, bool]]) -> void:
     var i: ptr_uint = 0
@@ -737,22 +800,30 @@ function collect_attribute_decl_names(file: ast.SourceFile, names: ref[map_mod.M
                     pass
         i += 1
 
+
 ## A token position as one map key (`line * 10000 + column`), so the override
 ## table needs no string keys that a temporary would invalidate.
 function attribute_position_key(line: ptr_uint, column: ptr_uint) -> ptr_uint:
     return line * 10000 + column
 
+
 ## The token class an attribute-name override gives, or none: the declared
 ## attribute's own name (`decorator` + declaration) and the name passed to a
 ## `has_attribute` / `attribute_of` call (the host's
 ## `build_attribute_name_semantic_overrides`).
-function scan_attribute_override(facts: ref[ScanFacts], tokens: span[token_mod.Token], index: ptr_uint, source: str) -> Option[TokenClass]:
+function scan_attribute_override(
+    facts: ref[ScanFacts],
+    tokens: span[token_mod.Token],
+    index: ptr_uint,
+    source: str,
+) -> Option[TokenClass]:
     let tok = unsafe: read(tokens.data + index)
     if unsafe: read(facts).attribute_decls.contains(attribute_position_key(tok.line, tok.column)):
         return Option[TokenClass].some(value = TokenClass(token_type = TOKEN_DECORATOR, token_mod = 1))
     if scan_is_attribute_reflection_name(tokens, index, source):
         return Option[TokenClass].some(value = TokenClass(token_type = TOKEN_DECORATOR, token_mod = 0))
     return Option[TokenClass].none
+
 
 ## True for the second argument of a `has_attribute(...)` / `attribute_of(...)`
 ## call — the position those builtins read an attribute name from.
@@ -789,6 +860,7 @@ function scan_is_attribute_reflection_name(tokens: span[token_mod.Token], index:
     let name = scan_lexeme_at(tokens, callee, source)
     return name.equal("has_attribute") or name.equal("attribute_of")
 
+
 ## True for a specialized call `name[T](...)` — the host's
 ## `specialized_call_with_type_args?`: a type-argument list whose closer is
 ## followed by the call's `(`.
@@ -802,6 +874,7 @@ function scan_specialized_call(tokens: span[token_mod.Token], index: ptr_uint) -
     let after = scan_next_index(tokens, rbracket) else:
         return false
     return scan_kind_at(tokens, after) == tk.TokenKind.lparen
+
 
 ## True for a *bare* builtin specialization (`zero[int]`, `default[T]`): a
 ## type-argument list the call's `(` does not follow — the host's
@@ -817,8 +890,14 @@ function scan_bare_specialization(tokens: span[token_mod.Token], index: ptr_uint
         return true
     return scan_kind_at(tokens, after) != tk.TokenKind.lparen
 
+
 ## The index of the closer matching the opener at `opener_index`, or none.
-function scan_matching_closer_index(tokens: span[token_mod.Token], opener_index: ptr_uint, open_kind: tk.TokenKind, close_kind: tk.TokenKind) -> Option[ptr_uint]:
+function scan_matching_closer_index(
+    tokens: span[token_mod.Token],
+    opener_index: ptr_uint,
+    open_kind: tk.TokenKind,
+    close_kind: tk.TokenKind,
+) -> Option[ptr_uint]:
     var depth: ptr_uint = 0
     var i = opener_index
     while i < tokens.len:
@@ -832,6 +911,7 @@ function scan_matching_closer_index(tokens: span[token_mod.Token], opener_index:
                 return Option[ptr_uint].some(value = i)
         i += 1
     return Option[ptr_uint].none
+
 
 ## True when the identifier sits inside a type-argument list (`Vec[int]`,
 ## `SoA[Point, 4]`) — the host's `identifier_in_type_argument_position?`: the
@@ -864,6 +944,7 @@ function scan_identifier_in_type_argument_position(tokens: span[token_mod.Token]
     let next_idx = scan_next_index(tokens, index) else:
         return false
     return next_idx <= closer
+
 
 ## True when the token is one of a declaration's type-parameter names: an
 ## identifier at depth 1 of a `<header> <name>[...]` clause on its line
@@ -932,15 +1013,22 @@ function scan_type_parameter_declaration_token(tokens: span[token_mod.Token], in
         k += 1
     return false
 
+
 ## The declaration keywords whose header can carry a type-parameter clause
 ## (the host's `generic_type_parameter_header_token?`).
 function scan_is_type_parameter_header(kind: tk.TokenKind) -> bool:
     return kind == tk.TokenKind.tk_function or kind == tk.TokenKind.tk_struct or kind == tk.TokenKind.tk_union or kind == tk.TokenKind.tk_enum or kind == tk.TokenKind.tk_flags or kind == tk.TokenKind.tk_variant or kind == tk.TokenKind.tk_type or kind == tk.TokenKind.tk_extending
 
+
 ## True when the token references a type parameter of the enclosing declaration
 ## in a type position — inside a type-argument list, or after `:`/`->` (the
 ## host's `type_parameter_reference_token?`).
-function scan_type_parameter_reference(facts: ref[ScanFacts], tokens: span[token_mod.Token], index: ptr_uint, source: str) -> bool:
+function scan_type_parameter_reference(
+    facts: ref[ScanFacts],
+    tokens: span[token_mod.Token],
+    index: ptr_uint,
+    source: str,
+) -> bool:
     let lexeme = scan_lexeme_at(tokens, index, source)
     let line = unsafe: read(tokens.data + index).line
     if not scan_type_param_in_scope(facts, lexeme, line):
@@ -951,6 +1039,7 @@ function scan_type_parameter_reference(facts: ref[ScanFacts], tokens: span[token
         return false
     let kind = scan_kind_at(tokens, prev)
     return kind == tk.TokenKind.colon or kind == tk.TokenKind.arrow
+
 
 ## True when `name` is a type parameter in scope at `line`.
 function scan_type_param_in_scope(facts: ref[ScanFacts], name: str, line: ptr_uint) -> bool:
@@ -974,16 +1063,19 @@ function scan_type_param_in_scope(facts: ref[ScanFacts], name: str, line: ptr_ui
             si += 1
     return found
 
+
 ## True when a keyword token is a module-path segment (`import std.async as aio`)
 ## — the host's `namespace_keyword_token?`, whose name classifier answers
 ## `namespace` for it.
 function scan_keyword_namespace_token(tokens: span[token_mod.Token], index: ptr_uint, source: str) -> bool:
     return scan_import_module_path(tokens, index, source)
 
+
 ## True for a character literal: the host's classifier has no arm for one, so it
 ## emits no entry.
 function scan_is_char_literal(kind: tk.TokenKind) -> bool:
     return kind == tk.TokenKind.char_literal
+
 
 ## True when a keyword is a declaration name followed by a colon and is not a
 ## standalone block keyword — the host's `keyword_field_declaration_token?`
@@ -991,7 +1083,12 @@ function scan_is_char_literal(kind: tk.TokenKind) -> bool:
 ## declaration).
 function scan_is_keyword_field_decl(tokens: span[token_mod.Token], index: ptr_uint) -> bool:
     let kind = scan_kind_at(tokens, index)
-    if kind == tk.TokenKind.tk_unsafe or kind == tk.TokenKind.tk_else or kind == tk.TokenKind.tk_defer or kind == tk.TokenKind.tk_parallel:
+    if (
+        kind == tk.TokenKind.tk_unsafe
+        or kind == tk.TokenKind.tk_else
+        or kind == tk.TokenKind.tk_defer
+        or kind == tk.TokenKind.tk_parallel
+    ):
         return false
     if scan_is_match_arm_binding(tokens, index):
         return false
@@ -1001,14 +1098,22 @@ function scan_is_keyword_field_decl(tokens: span[token_mod.Token], index: ptr_ui
         return false
     return scan_kind_at(tokens, next_idx) == tk.TokenKind.colon
 
+
 ## True when the previous significant token is a dot.
 function scan_prev_is_dot(tokens: span[token_mod.Token], index: ptr_uint) -> bool:
     let prev_idx = scan_prev_index(tokens, index) else:
         return false
     return scan_kind_at(tokens, prev_idx) == tk.TokenKind.dot
 
+
 ## Classify one identifier token (the host's `classify_name_semantic`).
-function classify_scan_identifier(facts: ref[ScanFacts], tokens: span[token_mod.Token], index: ptr_uint, lexeme: str, source: str) -> TokenClass:
+function classify_scan_identifier(
+    facts: ref[ScanFacts],
+    tokens: span[token_mod.Token],
+    index: ptr_uint,
+    lexeme: str,
+    source: str,
+) -> TokenClass:
     # Attribute names: a declared attribute's own name (`attribute[field] rename`)
     # renders `decorator` + declaration, and the name a `has_attribute` /
     # `attribute_of` call reads renders `decorator` (the host's AST-built
@@ -1103,14 +1208,33 @@ function classify_scan_identifier(facts: ref[ScanFacts], tokens: span[token_mod.
             pass
     return classify_name_reference(facts, tokens, index, lexeme, source)
 
+
 ## Declaration names, judged by the preceding keyword.
-function classify_declaration_name(tokens: span[token_mod.Token], index: ptr_uint, lexeme: str, prev_opt: Option[ptr_uint]) -> Option[TokenClass]:
+function classify_declaration_name(
+    tokens: span[token_mod.Token],
+    index: ptr_uint,
+    lexeme: str,
+    prev_opt: Option[ptr_uint],
+) -> Option[TokenClass]:
     if prev_opt.is_some():
         let prev_idx = prev_opt.unwrap()
         let prev_kind = scan_kind_at(tokens, prev_idx)
-        if prev_kind == tk.TokenKind.tk_function or prev_kind == tk.TokenKind.tk_fn or prev_kind == tk.TokenKind.tk_proc:
+        if (
+            prev_kind == tk.TokenKind.tk_function
+            or prev_kind == tk.TokenKind.tk_fn
+            or prev_kind == tk.TokenKind.tk_proc
+        ):
             return Option[TokenClass].some(value = TokenClass(token_type = TOKEN_FUNCTION, token_mod = 1))
-        if prev_kind == tk.TokenKind.tk_struct or prev_kind == tk.TokenKind.tk_union or prev_kind == tk.TokenKind.tk_enum or prev_kind == tk.TokenKind.tk_flags or prev_kind == tk.TokenKind.tk_variant or prev_kind == tk.TokenKind.tk_type or prev_kind == tk.TokenKind.tk_opaque or prev_kind == tk.TokenKind.tk_interface:
+        if (
+            prev_kind == tk.TokenKind.tk_struct
+            or prev_kind == tk.TokenKind.tk_union
+            or prev_kind == tk.TokenKind.tk_enum
+            or prev_kind == tk.TokenKind.tk_flags
+            or prev_kind == tk.TokenKind.tk_variant
+            or prev_kind == tk.TokenKind.tk_type
+            or prev_kind == tk.TokenKind.tk_opaque
+            or prev_kind == tk.TokenKind.tk_interface
+        ):
             return Option[TokenClass].some(value = TokenClass(token_type = TOKEN_TYPE, token_mod = 1))
     if lexeme.equal("_"):
         return Option[TokenClass].some(value = TokenClass(token_type = TOKEN_VARIABLE, token_mod = 0))
@@ -1138,8 +1262,16 @@ function classify_declaration_name(tokens: span[token_mod.Token], index: ptr_uin
             return Option[TokenClass].some(value = TokenClass(token_type = TOKEN_VARIABLE, token_mod = 5))
     return Option[TokenClass].none
 
+
 ## Dotted member access: import aliases, type-name members, and callable fields.
-function classify_dot_member(facts: ref[ScanFacts], tokens: span[token_mod.Token], index: ptr_uint, lexeme: str, source: str, prev_opt: Option[ptr_uint]) -> Option[TokenClass]:
+function classify_dot_member(
+    facts: ref[ScanFacts],
+    tokens: span[token_mod.Token],
+    index: ptr_uint,
+    lexeme: str,
+    source: str,
+    prev_opt: Option[ptr_uint],
+) -> Option[TokenClass]:
     if prev_opt.is_some() and scan_kind_at(tokens, prev_opt.unwrap()) == tk.TokenKind.dot:
         let receiver_idx = scan_prev_index(tokens, prev_opt.unwrap())
         if receiver_idx.is_some():
@@ -1191,9 +1323,16 @@ function classify_dot_member(facts: ref[ScanFacts], tokens: span[token_mod.Token
         return Option[TokenClass].some(value = TokenClass(token_type = TOKEN_PROPERTY, token_mod = 0))
     return Option[TokenClass].none
 
+
 ## Call sites: bindings shadow callees, then builtins, functions, and
 ## constructible type names.
-function classify_call_site(facts: ref[ScanFacts], tokens: span[token_mod.Token], index: ptr_uint, lexeme: str, source: str) -> Option[TokenClass]:
+function classify_call_site(
+    facts: ref[ScanFacts],
+    tokens: span[token_mod.Token],
+    index: ptr_uint,
+    lexeme: str,
+    source: str,
+) -> Option[TokenClass]:
     let next_call = scan_next_index(tokens, index)
     if next_call.is_some():
         let next_kind = scan_kind_at(tokens, next_call.unwrap())
@@ -1218,7 +1357,10 @@ function classify_call_site(facts: ref[ScanFacts], tokens: span[token_mod.Token]
                 return Option[TokenClass].some(value = TokenClass(token_type = TOKEN_TYPE, token_mod = 0))
             # The hash/order/equal hooks are defaultLibrary only in their
             # specialized form (the host's `BUILTIN_ASSOCIATED_HOOK_NAMES`).
-            if scan_specialized_call(tokens, index) and (lexeme.equal("hash") or lexeme.equal("equal") or lexeme.equal("order")):
+            if (
+                scan_specialized_call(tokens, index)
+                and (lexeme.equal("hash") or lexeme.equal("equal") or lexeme.equal("order"))
+            ):
                 return Option[TokenClass].some(value = TokenClass(token_type = TOKEN_FUNCTION, token_mod = 512))
             return Option[TokenClass].some(value = TokenClass(token_type = TOKEN_FUNCTION, token_mod = 0))
     # A bare builtin specialization (`zero[int]`, `default[T]`, no call) is a
@@ -1227,8 +1369,15 @@ function classify_call_site(facts: ref[ScanFacts], tokens: span[token_mod.Token]
         return Option[TokenClass].some(value = TokenClass(token_type = TOKEN_FUNCTION, token_mod = 512))
     return Option[TokenClass].none
 
+
 ## Value / type / namespace references (the host's fallback arms).
-function classify_name_reference(facts: ref[ScanFacts], tokens: span[token_mod.Token], index: ptr_uint, lexeme: str, source: str) -> TokenClass:
+function classify_name_reference(
+    facts: ref[ScanFacts],
+    tokens: span[token_mod.Token],
+    index: ptr_uint,
+    lexeme: str,
+    source: str,
+) -> TokenClass:
     # A name bound in scope resolves to that binding (the host's
     # `local_semantic_value_binding`), so a parameter renders `parameter`, a
     # `let`/`for`/match binding `variable` + `readonly` and a `var` bare
@@ -1291,6 +1440,7 @@ function classify_name_reference(facts: ref[ScanFacts], tokens: span[token_mod.T
         return TokenClass(token_type = TOKEN_TYPE, token_mod = 512)
     return TokenClass(token_type = TOKEN_VARIABLE, token_mod = 0)
 
+
 ## True when the token stands right after a type-position marker: `:`/`->`/`as`,
 ## or `=` on a `type`-headed line (`const A: type = B`) — the host's
 ## `identifier_in_type_reference_position?` without the type-argument case the
@@ -1311,6 +1461,7 @@ function scan_after_type_position(tokens: span[token_mod.Token], index: ptr_uint
             return t.kind == tk.TokenKind.tk_type
         i += 1
     return false
+
 
 ## A keyword in a type-parameter position (`[@a]`, `[T]`, a list entry after a
 ## comma inside a type-parameter clause) renders `typeParameter` — the host's
@@ -1336,9 +1487,18 @@ function scan_is_keyword_type_parameter(tokens: span[token_mod.Token], index: pt
     let before = scan_prev_index(tokens, i) else:
         return false
     let bk = scan_kind_at(tokens, before)
-    if bk == tk.TokenKind.tk_struct or bk == tk.TokenKind.tk_variant or bk == tk.TokenKind.tk_enum or bk == tk.TokenKind.tk_flags or bk == tk.TokenKind.tk_function or bk == tk.TokenKind.tk_fn or bk == tk.TokenKind.tk_proc:
+    if (
+        bk == tk.TokenKind.tk_struct
+        or bk == tk.TokenKind.tk_variant
+        or bk == tk.TokenKind.tk_enum
+        or bk == tk.TokenKind.tk_flags
+        or bk == tk.TokenKind.tk_function
+        or bk == tk.TokenKind.tk_fn
+        or bk == tk.TokenKind.tk_proc
+    ):
         return true
     return bk == tk.TokenKind.rbracket
+
 
 ## A keyword type name in an annotation position: the previous significant token
 ## is `:` or `->` on the same line (`x: proc() -> int`) — the host's
@@ -1351,11 +1511,18 @@ function scan_is_keyword_type_annotation(tokens: span[token_mod.Token], index: p
         return false
     return unsafe: read(tokens.data + prev).line == read(tokens.data + index).line
 
+
 ## The binding in scope at a token (the host's `local_semantic_value_binding`):
 ## the kind of the innermost function-level binding of the token's name.
-function scan_binding_at(facts: ref[ScanFacts], tokens: span[token_mod.Token], index: ptr_uint, source: str) -> Option[ptr_uint]:
+function scan_binding_at(
+    facts: ref[ScanFacts],
+    tokens: span[token_mod.Token],
+    index: ptr_uint,
+    source: str,
+) -> Option[ptr_uint]:
     let tok = unsafe: read(tokens.data + index)
     return scope_mod.binding_kind_at(unsafe: read(facts).bindings, scan_lexeme_at(tokens, index, source), tok.line)
+
 
 ## The token class a value binding renders: `parameter`, `variable` +
 ## `readonly` for an immutable binding, bare `variable` for a mutable one.
@@ -1366,11 +1533,18 @@ function scan_binding_class(kind: ptr_uint) -> TokenClass:
         return TokenClass(token_type = TOKEN_VARIABLE, token_mod = 0)
     return TokenClass(token_type = TOKEN_VARIABLE, token_mod = 4)
 
+
 ## True when the token is a member of a *static* method of the receiver's type
 ## (the host's `static_type_member_access?`): the receiver may carry type
 ## arguments (`Option[int].some`) and a module prefix (`rl.Color.hex_digit`),
 ## and the method may come from the scanned file or a resolved import.
-function is_static_member_of(facts: ref[ScanFacts], tokens: span[token_mod.Token], receiver_index: ptr_uint, member: str, source: str) -> bool:
+function is_static_member_of(
+    facts: ref[ScanFacts],
+    tokens: span[token_mod.Token],
+    receiver_index: ptr_uint,
+    member: str,
+    source: str,
+) -> bool:
     var key = string.String.create()
     defer:
         key.release()
@@ -1382,6 +1556,7 @@ function is_static_member_of(facts: ref[ScanFacts], tokens: span[token_mod.Token
     key.push_byte(46)
     key.append(member)
     unsafe: return read(facts).static_members.contains(key.as_str())
+
 
 ## The identifier before a `module.Type` pair — the import alias qualifying the
 ## receiver — or "" when the receiver stands alone.  Type arguments are seen
@@ -1404,6 +1579,7 @@ function receiver_module_prefix(tokens: span[token_mod.Token], receiver_index: p
         return ""
     return scan_lexeme_at(tokens, module_idx, source)
 
+
 ## The receiver's base identifier, seeing through a type-argument list
 ## (`Option[int].some` -> `Option`).
 function receiver_base_name(tokens: span[token_mod.Token], receiver_index: ptr_uint, source: str) -> str:
@@ -1415,10 +1591,16 @@ function receiver_base_name(tokens: span[token_mod.Token], receiver_index: ptr_u
         return ""
     return scan_lexeme_at(tokens, base, source)
 
+
 ## True when the receiver before the cursor's dot names a type: a declared type
 ## or interface of this file or of a resolved import (`rl.Color`), a builtin, or
 ## any uppercase identifier (the host's `type_name_receiver_token?`).
-function receiver_is_type_name(facts: ref[ScanFacts], tokens: span[token_mod.Token], receiver_index: ptr_uint, source: str) -> bool:
+function receiver_is_type_name(
+    facts: ref[ScanFacts],
+    tokens: span[token_mod.Token],
+    receiver_index: ptr_uint,
+    source: str,
+) -> bool:
     let name = receiver_base_name(tokens, receiver_index, source)
     if name.len == 0:
         return false
@@ -1434,11 +1616,13 @@ function receiver_is_type_name(facts: ref[ScanFacts], tokens: span[token_mod.Tok
         qualified.release()
     unsafe: return read(facts).alias_types.contains(qualified.as_str())
 
+
 function starts_uppercase(name: str) -> bool:
     if name.len == 0:
         return false
     let b = name.byte_at(0)
     return b >= 'A' and b <= 'Z'
+
 
 function qualified_member_key(receiver: str, member: str) -> string.String:
     var key = string.String.create()
@@ -1446,6 +1630,7 @@ function qualified_member_key(receiver: str, member: str) -> string.String:
     key.push_byte(46)
     key.append(member)
     return key
+
 
 ## Merge the keys of a typed map into a bool set.
 function merge_type_keys(source: ref[map_mod.Map[str, types.Type]], target: ref[map_mod.Map[str, bool]]) -> void:
@@ -1455,19 +1640,28 @@ function merge_type_keys(source: ref[map_mod.Map[str, types.Type]], target: ref[
             break
         unsafe: target.set(read(kp), true)
 
-function merge_struct_keys(source: ref[map_mod.Map[str, span[analyzer.FieldEntry]]], target: ref[map_mod.Map[str, bool]]) -> void:
+
+function merge_struct_keys(
+    source: ref[map_mod.Map[str, span[analyzer.FieldEntry]]],
+    target: ref[map_mod.Map[str, bool]],
+) -> void:
     var iter = source.keys()
     while true:
         let kp = iter.next() else:
             break
         unsafe: target.set(read(kp), true)
 
-function merge_interface_keys(source: ref[map_mod.Map[str, span[ast.InterfaceMethod]]], target: ref[map_mod.Map[str, bool]]) -> void:
+
+function merge_interface_keys(
+    source: ref[map_mod.Map[str, span[ast.InterfaceMethod]]],
+    target: ref[map_mod.Map[str, bool]],
+) -> void:
     var iter = source.keys()
     while true:
         let kp = iter.next() else:
             break
         unsafe: target.set(read(kp), true)
+
 
 function merge_fn_keys(source: ref[map_mod.Map[str, analyzer.FnSig]], target: ref[map_mod.Map[str, bool]]) -> void:
     var iter = source.keys()
@@ -1476,6 +1670,7 @@ function merge_fn_keys(source: ref[map_mod.Map[str, analyzer.FnSig]], target: re
             break
         unsafe: target.set(read(kp), true)
 
+
 function merge_bool_keys(source: ref[map_mod.Map[str, bool]], target: ref[map_mod.Map[str, bool]]) -> void:
     var iter = source.keys()
     while true:
@@ -1483,11 +1678,17 @@ function merge_bool_keys(source: ref[map_mod.Map[str, bool]], target: ref[map_mo
             break
         unsafe: target.set(read(kp), true)
 
+
 ## Record a module's *static* method keys (`<Type>.<member>`) under `prefix`
 ## (`""` for the scanned file's own declarations, `"alias."` for an import) —
 ## the host's `static_method_binding_for_receiver`, which is what tells a
 ## static call (`NPC.max_hp()`) apart from a variant arm (`Option.some(...)`).
-function collect_static_members(methods: ref[map_mod.Map[str, analyzer.FnSig]], prefix: str, target: ref[map_mod.Map[str, bool]], storage: ref[vec.Vec[string.String]]) -> void:
+function collect_static_members(
+    methods: ref[map_mod.Map[str, analyzer.FnSig]],
+    prefix: str,
+    target: ref[map_mod.Map[str, bool]],
+    storage: ref[vec.Vec[string.String]],
+) -> void:
     var entries = methods.entries()
     while true:
         if not entries.next():
@@ -1506,8 +1707,14 @@ function collect_static_members(methods: ref[map_mod.Map[str, analyzer.FnSig]], 
                 target.set(buf.as_str(), true)
                 storage.push(buf)
 
+
 ## Record a module's exported surface under `alias.` keys.
-function collect_alias_exports(facts: ref[ScanFacts], alias: str, analysis: ref[analyzer.Analysis], file: ast.SourceFile) -> void:
+function collect_alias_exports(
+    facts: ref[ScanFacts],
+    alias: str,
+    analysis: ref[analyzer.Analysis],
+    file: ast.SourceFile,
+) -> void:
     var functions = vec.Vec[str].create()
     defer:
         functions.release()
@@ -1532,11 +1739,18 @@ function collect_alias_exports(facts: ref[ScanFacts], alias: str, analysis: ref[
         alias_prefix.release()
     alias_prefix.append(alias)
     alias_prefix.push_byte(46)
-    collect_static_members(ref_of(read(analysis).method_sigs), alias_prefix.as_str(), ref_of(facts.static_members), ref_of(facts.key_storage))
+    collect_static_members(
+        ref_of(read(analysis).method_sigs),
+        alias_prefix.as_str(),
+        ref_of(facts.static_members),
+        ref_of(facts.key_storage),
+    )
     # The host's `methods_for_receiver_type` merges every imported module's
     # methods by the bare type name, so `vec.Vec.create` and a bare
     # `Vec.create` resolve alike.
-    collect_static_members(ref_of(read(analysis).method_sigs), "", ref_of(facts.static_members), ref_of(facts.key_storage))
+    collect_static_members(
+        ref_of(read(analysis).method_sigs), "", ref_of(facts.static_members), ref_of(facts.key_storage)
+    )
     unsafe:
         var fkeys = read(analysis).functions.keys()
         while true:
@@ -1609,13 +1823,20 @@ function collect_alias_exports(facts: ref[ScanFacts], alias: str, analysis: ref[
         facts.key_storage.push(key)
         i += 1
 
+
 ## Register one import's exported surface when the module resolves.  Unresolved
 ## imports contribute nothing: the alias stays unknown, matching the host.
 ## The module cache serves the import's analysis — the same loader-backed
 ## analysis every other request sees, which honors open buffers — so an
 ## unchanged import is neither re-read nor re-parsed here; a cold one is loaded
 ## (and cached) through the workspace once.
-function register_resolved_import(ws: ref[workspace.Workspace], facts: ref[ScanFacts], path: ast.QualifiedName, alias_name: Option[str], roots: span[str]) -> void:
+function register_resolved_import(
+    ws: ref[workspace.Workspace],
+    facts: ref[ScanFacts],
+    path: ast.QualifiedName,
+    alias_name: Option[str],
+    roots: span[str],
+) -> void:
     var module_name = dotted_qname(path)
     defer:
         module_name.release()
@@ -1641,14 +1862,21 @@ function register_resolved_import(ws: ref[workspace.Workspace], facts: ref[ScanF
             var rerr = resolve_failure.error
             rerr.release()
 
+
 ## Cold fallback: check the import through the shared document cache when
 ## neither the module cache nor the workspace's loader-backed analysis could
 ## serve it.
-function register_import_from_disk(ws: ref[workspace.Workspace], facts: ref[ScanFacts], alias: str, resolved: str) -> void:
+function register_import_from_disk(
+    ws: ref[workspace.Workspace],
+    facts: ref[ScanFacts],
+    alias: str,
+    resolved: str,
+) -> void:
     var dep_doc = workspace.document_analysis_for(ws, resolved) else:
         return
     facts.imports.set(alias, true)
     collect_alias_exports(facts, alias, ref_of(dep_doc.analysis), dep_doc.ast_file)
+
 
 # The scan keeps only the exported surface; the cached dependency
 # analysis' own diagnostics stay with its cache entry.
@@ -1662,6 +1890,7 @@ function dotted_qname(path: ast.QualifiedName) -> string.String:
         i += 1
     return buf
 
+
 function scan_import_alias_name(path: ast.QualifiedName, alias_name: Option[str]) -> str:
     match alias_name:
         Option.some as given:
@@ -1671,9 +1900,38 @@ function scan_import_alias_name(path: ast.QualifiedName, alias_name: Option[str]
                 return ""
             unsafe: return read(path.parts.data + (path.parts.len - 1))
 
+
 ## Build the classification tables for one scan.
-function build_scan_facts(ws: ref[workspace.Workspace], file: ast.SourceFile, analysis: ref[analyzer.Analysis], roots: span[str], source: str) -> ScanFacts:
-    var facts = ScanFacts(functions = map_mod.Map[str, bool].create(), types = map_mod.Map[str, bool].create(), structs = map_mod.Map[str, bool].create(), interfaces = map_mod.Map[str, bool].create(), values = map_mod.Map[str, bool].create(), imports = map_mod.Map[str, bool].create(), alias_functions = map_mod.Map[str, bool].create(), alias_types = map_mod.Map[str, bool].create(), alias_interfaces = map_mod.Map[str, bool].create(), alias_values = map_mod.Map[str, bool].create(), alias_readonly_values = map_mod.Map[str, bool].create(), bindings = scope_mod.collect_bindings(source, file), readonly_values = map_mod.Map[str, bool].create(), static_members = map_mod.Map[str, bool].create(), callable_value_sites = span[analyzer.CallableValueSite](), nested_type_keys = map_mod.Map[str, bool].create(), callable_fields = map_mod.Map[str, bool].create(), receiver_structs = map_mod.Map[str, bool].create(), type_param_scopes = scope_mod.collect_type_param_scopes(source, file), attribute_decls = map_mod.Map[ptr_uint, bool].create(), key_storage = vec.Vec[string.String].create())
+function build_scan_facts(
+    ws: ref[workspace.Workspace],
+    file: ast.SourceFile,
+    analysis: ref[analyzer.Analysis],
+    roots: span[str],
+    source: str,
+) -> ScanFacts:
+    var facts = ScanFacts(
+        functions = map_mod.Map[str, bool].create(),
+        types = map_mod.Map[str, bool].create(),
+        structs = map_mod.Map[str, bool].create(),
+        interfaces = map_mod.Map[str, bool].create(),
+        values = map_mod.Map[str, bool].create(),
+        imports = map_mod.Map[str, bool].create(),
+        alias_functions = map_mod.Map[str, bool].create(),
+        alias_types = map_mod.Map[str, bool].create(),
+        alias_interfaces = map_mod.Map[str, bool].create(),
+        alias_values = map_mod.Map[str, bool].create(),
+        alias_readonly_values = map_mod.Map[str, bool].create(),
+        bindings = scope_mod.collect_bindings(source, file),
+        readonly_values = map_mod.Map[str, bool].create(),
+        static_members = map_mod.Map[str, bool].create(),
+        callable_value_sites = span[analyzer.CallableValueSite](),
+        nested_type_keys = map_mod.Map[str, bool].create(),
+        callable_fields = map_mod.Map[str, bool].create(),
+        receiver_structs = map_mod.Map[str, bool].create(),
+        type_param_scopes = scope_mod.collect_type_param_scopes(source, file),
+        attribute_decls = map_mod.Map[ptr_uint, bool].create(),
+        key_storage = vec.Vec[string.String].create(),
+    )
     var analysis_value = unsafe: read(analysis)
     facts.callable_value_sites = analysis_value.callable_value_sites.as_span()
     unsafe:
@@ -1686,10 +1944,20 @@ function build_scan_facts(ws: ref[workspace.Workspace], file: ast.SourceFile, an
         merge_type_keys(ref_of(analysis_value.type_alias_types), ref_of(facts.types))
         merge_interface_keys(ref_of(analysis_value.interfaces), ref_of(facts.interfaces))
         merge_type_keys(ref_of(analysis_value.value_types), ref_of(facts.values))
-        collect_static_members(ref_of(analysis_value.method_sigs), "", ref_of(facts.static_members), ref_of(facts.key_storage))
+        collect_static_members(
+            ref_of(analysis_value.method_sigs), "", ref_of(facts.static_members), ref_of(facts.key_storage)
+        )
     collect_const_names(file, ref_of(facts.readonly_values))
     collect_attribute_decl_names(file, ref_of(facts.attribute_decls))
-    collect_nested_type_keys(file.declarations, "", ref_of(facts.nested_type_keys), ref_of(facts.receiver_structs), ref_of(facts.callable_fields), ref_of(analysis_value), ref_of(facts.key_storage))
+    collect_nested_type_keys(
+        file.declarations,
+        "",
+        ref_of(facts.nested_type_keys),
+        ref_of(facts.receiver_structs),
+        ref_of(facts.callable_fields),
+        ref_of(analysis_value),
+        ref_of(facts.key_storage),
+    )
     var i: ptr_uint = 0
     while i < file.imports.len:
         unsafe:
@@ -1701,10 +1969,19 @@ function build_scan_facts(ws: ref[workspace.Workspace], file: ast.SourceFile, an
         i += 1
     return facts
 
+
 ## Compute the full token data array for a source file.  One scanner serves
 ## semanticTokens full, range and delta, so the three endpoints can never
 ## classify the same token differently.
-function compute_token_data(ws: ref[workspace.Workspace], path: str, source: str, clip: bool, clip_start_line: ptr_uint, clip_end_line: ptr_uint, utf16: bool) -> vec.Vec[uint]:
+function compute_token_data(
+    ws: ref[workspace.Workspace],
+    path: str,
+    source: str,
+    clip: bool,
+    clip_start_line: ptr_uint,
+    clip_end_line: ptr_uint,
+    utf16: bool,
+) -> vec.Vec[uint]:
     # The cache holds the tokens of the document's last computed version; when
     # the text is unchanged they are exactly what this call would produce, so
     # repeated full/range requests for one edit cost a copy instead of a scan.
@@ -1833,34 +2110,76 @@ function compute_token_data(ws: ref[workspace.Workspace], path: str, source: str
         if token_type == TOKEN_STRING:
             let lexeme = token_mod.token_lexeme(tok, source)
             if kind == tk.TokenKind.fstring and not scan_is_heredoc(lexeme):
-                emit_fstring_entries(ref_of(data), lexeme, line_num, ptr_uint<-col_num, ref_of(prev_line), ref_of(prev_char), ref_of(facts), source, ref_of(lines), utf16)
+                emit_fstring_entries(
+                    ref_of(data),
+                    lexeme,
+                    line_num,
+                    ptr_uint<-col_num,
+                    ref_of(prev_line),
+                    ref_of(prev_char),
+                    ref_of(facts),
+                    source,
+                    ref_of(lines),
+                    utf16,
+                )
                 ti += 1
                 continue
             if scan_is_heredoc(lexeme):
                 if not scan_heredoc_embedded_tag(lexeme):
-                    emit_heredoc_lines(ref_of(data), lexeme, line_num, col_num, ref_of(prev_line), ref_of(prev_char), ref_of(lines), utf16)
+                    emit_heredoc_lines(
+                        ref_of(data),
+                        lexeme,
+                        line_num,
+                        col_num,
+                        ref_of(prev_line),
+                        ref_of(prev_char),
+                        ref_of(lines),
+                        utf16,
+                    )
                 ti += 1
                 continue
             if scan_lexeme_has_newline(lexeme):
-                emit_heredoc_lines(ref_of(data), lexeme, line_num, col_num, ref_of(prev_line), ref_of(prev_char), ref_of(lines), utf16)
+                emit_heredoc_lines(
+                    ref_of(data), lexeme, line_num, col_num, ref_of(prev_line), ref_of(prev_char), ref_of(lines), utf16
+                )
                 ti += 1
                 continue
-        emit_span(ref_of(data), line_num, col_num, char_num, token_type, modifier, ref_of(prev_line), ref_of(prev_char), ref_of(lines), utf16)
+        emit_span(
+            ref_of(data),
+            line_num,
+            col_num,
+            char_num,
+            token_type,
+            modifier,
+            ref_of(prev_line),
+            ref_of(prev_char),
+            ref_of(lines),
+            utf16,
+        )
         ti += 1
     return data
+
 
 ## The offset of a heredoc's tag inside its lexeme (`<<-TAG` or `f<<-TAG`), or 0
 ## when the lexeme is no heredoc.
 function heredoc_tag_start(lexeme: str) -> ptr_uint:
     if lexeme.starts_with("<<-"):
         return 3
-    if lexeme.len > 4 and (lexeme.byte_at(0) == 'f' or lexeme.byte_at(0) == 'c') and lexeme.byte_at(1) == '<' and lexeme.byte_at(2) == '<' and lexeme.byte_at(3) == '-':
+    if (
+        lexeme.len > 4
+        and (lexeme.byte_at(0) == 'f' or lexeme.byte_at(0) == 'c')
+        and lexeme.byte_at(1) == '<'
+        and lexeme.byte_at(2) == '<'
+        and lexeme.byte_at(3) == '-'
+    ):
         return 4
     return 0
+
 
 ## True when the lexeme is a heredoc string.
 function scan_is_heredoc(lexeme: str) -> bool:
     return heredoc_tag_start(lexeme) > 0
+
 
 ## True for the embedded-language heredoc tags the host leaves to the editor's
 ## grammar (`embedded_heredoc_token?`).
@@ -1874,13 +2193,24 @@ function scan_heredoc_embedded_tag(lexeme: str) -> bool:
     let tag = lexeme.slice(start, end - start)
     return tag.equal("GLSL") or tag.equal("VERT") or tag.equal("FRAG") or tag.equal("COMP") or tag.equal("JSON") or tag.equal("JSONC") or tag.equal("SQL") or tag.equal("HTML") or tag.equal("MT")
 
+
 function scan_is_heredoc_tag_end(b: ubyte) -> bool:
     return b == '\n' or b == ' ' or b == '\t' or b == '\r'
+
 
 ## Emit one entry per non-empty line of a multi-line heredoc token — the host's
 ## `token_semantic_entries`: the first segment starts at the token's column,
 ## every later segment at column 0.
-function emit_heredoc_lines(data: ref[vec.Vec[uint]], lexeme: str, first_line: uint, first_col: uint, prev_line: ref[uint], prev_char: ref[uint], lines: ref[vec.Vec[str]], utf16: bool) -> void:
+function emit_heredoc_lines(
+    data: ref[vec.Vec[uint]],
+    lexeme: str,
+    first_line: uint,
+    first_col: uint,
+    prev_line: ref[uint],
+    prev_char: ref[uint],
+    lines: ref[vec.Vec[str]],
+    utf16: bool,
+) -> void:
     var segment_start: ptr_uint = 0
     var line_index: uint = 0
     var i: ptr_uint = 0
@@ -1895,6 +2225,7 @@ function emit_heredoc_lines(data: ref[vec.Vec[uint]], lexeme: str, first_line: u
             line_index += 1
         i += 1
 
+
 ## True when a lexeme contains a newline: the host emits one entry per line for
 ## such a string token (`token_semantic_entries`), which is how the implicitly
 ## concatenated multi-line literals are split.
@@ -1906,11 +2237,23 @@ function scan_lexeme_has_newline(lexeme: str) -> bool:
         i += 1
     return false
 
+
 ## Emit a format string's semantic entries (the host's
 ## `fstring_interpolation_entries`): the literal runs render `string`, and each
 ## interpolation's expression is re-lexed and classified so its identifiers,
 ## numbers and operators are coloured as if they stood alone.
-function emit_fstring_entries(data: ref[vec.Vec[uint]], lexeme: str, first_line: uint, first_col: ptr_uint, prev_line: ref[uint], prev_char: ref[uint], facts: ref[ScanFacts], source: str, lines: ref[vec.Vec[str]], utf16: bool) -> void:
+function emit_fstring_entries(
+    data: ref[vec.Vec[uint]],
+    lexeme: str,
+    first_line: uint,
+    first_col: ptr_uint,
+    prev_line: ref[uint],
+    prev_char: ref[uint],
+    facts: ref[ScanFacts],
+    source: str,
+    lines: ref[vec.Vec[str]],
+    utf16: bool,
+) -> void:
     var cursor = first_col
     var i: ptr_uint = 2
     while i < lexeme.len:
@@ -1925,7 +2268,9 @@ function emit_fstring_entries(data: ref[vec.Vec[uint]], lexeme: str, first_line:
             let part = fstring.split_part(lexeme, expr_start, expr_end)
             let hash_col = first_col + part.expr_start - 2
             if hash_col > cursor:
-                emit_span(data, first_line, cursor, hash_col - cursor, TOKEN_STRING, 0, prev_line, prev_char, lines, utf16)
+                emit_span(
+                    data, first_line, cursor, hash_col - cursor, TOKEN_STRING, 0, prev_line, prev_char, lines, utf16
+                )
             emit_fstring_expr(data, part, first_line, first_col, facts, prev_line, prev_char, lines, utf16)
             let raw_len = part.source.len + (if part.has_spec: 1 + part.spec.len else: 0)
             cursor = first_col + part.expr_start + raw_len + 1
@@ -1939,20 +2284,44 @@ function emit_fstring_entries(data: ref[vec.Vec[uint]], lexeme: str, first_line:
     if end_col + 1 > cursor:
         emit_span(data, first_line, cursor, end_col + 1 - cursor, TOKEN_STRING, 0, prev_line, prev_char, lines, utf16)
 
+
 ## Emit the entries of one interpolation: its expression re-lexed and
 ## classified, then its format spec's tokens.  The re-lexed tokens are shifted
 ## to the document's coordinates first (the host's
 ## `interpolation_expression_tokens`), so the classifier's scope lookups see the
 ## f-string's own line.
-function emit_fstring_expr(data: ref[vec.Vec[uint]], part: fstring.FstringPart, line: uint, first_col: ptr_uint, facts: ref[ScanFacts], prev_line: ref[uint], prev_char: ref[uint], lines: ref[vec.Vec[str]], utf16: bool) -> void:
+function emit_fstring_expr(
+    data: ref[vec.Vec[uint]],
+    part: fstring.FstringPart,
+    line: uint,
+    first_col: ptr_uint,
+    facts: ref[ScanFacts],
+    prev_line: ref[uint],
+    prev_char: ref[uint],
+    lines: ref[vec.Vec[str]],
+    utf16: bool,
+) -> void:
     if part.source.len == 0:
         return
     let base_col = first_col + part.expr_start
     emit_shifted_sub_tokens(data, part.source, line, base_col, facts, prev_line, prev_char, lines, utf16)
     if part.has_spec and part.spec.len > 0:
-        emit_shifted_sub_tokens(data, part.spec, line, base_col + part.source.len + 1, facts, prev_line, prev_char, lines, utf16)
+        emit_shifted_sub_tokens(
+            data, part.spec, line, base_col + part.source.len + 1, facts, prev_line, prev_char, lines, utf16
+        )
 
-function emit_shifted_sub_tokens(data: ref[vec.Vec[uint]], source: str, line: uint, base_col: ptr_uint, facts: ref[ScanFacts], prev_line: ref[uint], prev_char: ref[uint], lines: ref[vec.Vec[str]], utf16: bool) -> void:
+
+function emit_shifted_sub_tokens(
+    data: ref[vec.Vec[uint]],
+    source: str,
+    line: uint,
+    base_col: ptr_uint,
+    facts: ref[ScanFacts],
+    prev_line: ref[uint],
+    prev_char: ref[uint],
+    lines: ref[vec.Vec[str]],
+    utf16: bool,
+) -> void:
     var diags = vec.Vec[token_mod.LexDiagnostic].create()
     defer:
         diags.release()
@@ -1967,7 +2336,13 @@ function emit_shifted_sub_tokens(data: ref[vec.Vec[uint]], source: str, line: ui
     while ti < raw.len:
         let tok = unsafe: read(raw.data + ti)
         if not scan_is_trivia(tok.kind):
-            shifted.push(token_mod.Token(kind = tok.kind, start_offset = tok.start_offset, end_offset = tok.end_offset, line = ptr_uint<-line + 1, column = base_col + tok.column))
+            shifted.push(token_mod.Token(
+                kind = tok.kind,
+                start_offset = tok.start_offset,
+                end_offset = tok.end_offset,
+                line = ptr_uint<-line + 1,
+                column = base_col + tok.column,
+            ))
         ti += 1
     var st = shifted.as_span()
     ti = 0
@@ -1980,13 +2355,21 @@ function emit_shifted_sub_tokens(data: ref[vec.Vec[uint]], source: str, line: ui
         if cls.token_type != TOKEN_NONE:
             let col: ptr_uint = tok.column - 1
             let length: ptr_uint = tok.end_offset - tok.start_offset
-            emit_span(data, uint<-tok.line - 1, col, length, cls.token_type, cls.token_mod, prev_line, prev_char, lines, utf16)
+            emit_span(
+                data, uint<-tok.line - 1, col, length, cls.token_type, cls.token_mod, prev_line, prev_char, lines, utf16
+            )
         ti += 1
+
 
 ## The class of one token inside a format-string interpolation — the classifier's
 ## arms for the token kinds an expression can contain (the host classifies the
 ## re-lexed sub-tokens with the same `classify_semantic_token`).
-function scan_sub_token_class(facts: ref[ScanFacts], tokens: span[token_mod.Token], index: ptr_uint, source: str) -> TokenClass:
+function scan_sub_token_class(
+    facts: ref[ScanFacts],
+    tokens: span[token_mod.Token],
+    index: ptr_uint,
+    source: str,
+) -> TokenClass:
     let kind = scan_kind_at(tokens, index)
     if kind == tk.TokenKind.identifier:
         return classify_scan_identifier(facts, tokens, index, scan_lexeme_at(tokens, index, source), source)
@@ -2004,8 +2387,20 @@ function scan_sub_token_class(facts: ref[ScanFacts], tokens: span[token_mod.Toke
         return TokenClass(token_type = TOKEN_KEYWORD, token_mod = 0)
     return TokenClass(token_type = token_kind_to_type(kind), token_mod = 0)
 
+
 ## Push one entry with the relative delta encoding the protocol uses.
-function emit_span(data: ref[vec.Vec[uint]], line: uint, col: ptr_uint, length: ptr_uint, token_type: uint, token_mod: uint, prev_line: ref[uint], prev_char: ref[uint], lines: ref[vec.Vec[str]], utf16: bool) -> void:
+function emit_span(
+    data: ref[vec.Vec[uint]],
+    line: uint,
+    col: ptr_uint,
+    length: ptr_uint,
+    token_type: uint,
+    token_mod: uint,
+    prev_line: ref[uint],
+    prev_char: ref[uint],
+    lines: ref[vec.Vec[str]],
+    utf16: bool,
+) -> void:
     if length == 0:
         return
     var start_char = col
@@ -2026,6 +2421,7 @@ function emit_span(data: ref[vec.Vec[uint]], line: uint, col: ptr_uint, length: 
     unsafe:
         read(prev_line) = line
         read(prev_char) = uint<-start_char
+
 
 ## The host's legend names, indexed by our legend constants.
 public function token_type_name(index: uint) -> str:
@@ -2055,6 +2451,7 @@ public function token_type_name(index: uint) -> str:
         22u: "decorator"
         _: ""
 
+
 ## `declaration,readonly,...` for a modifier bitmask.
 public function token_modifier_names(bits: uint) -> string.String:
     var names = string.String.create()
@@ -2068,6 +2465,7 @@ public function token_modifier_names(bits: uint) -> string.String:
         bit = bit << 1
         index += 1
     return names
+
 
 function modifier_name(index: ptr_uint) -> str:
     return match index:
@@ -2088,6 +2486,7 @@ public struct SemanticClass:
     line: ptr_uint
     column: ptr_uint
     text: string.String
+
 
 ## The semantic class of every token the semanticTokens endpoints would colour,
 ## built by the same scanner, so the debug dump and the colours can never
@@ -2164,6 +2563,7 @@ public function semantic_class_entries(ws: ref[workspace.Workspace], path: str, 
         ti += 1
     return entries
 
+
 ## The class text for a position, or empty when the token carries none.
 public function semantic_class_at(entries: ref[vec.Vec[SemanticClass]], line: ptr_uint, column: ptr_uint) -> str:
     var i: ptr_uint = 0
@@ -2176,8 +2576,16 @@ public function semantic_class_at(entries: ref[vec.Vec[SemanticClass]], line: pt
         i += 1
     return ""
 
+
 ## FNV-1a hash of source text for result ID generation.
-function emit_semantic_tokens(ws: ref[workspace.Workspace], uri: str, id: json.Value, clip: bool, clip_start_line: ptr_uint, clip_end_line: ptr_uint) -> void:
+function emit_semantic_tokens(
+    ws: ref[workspace.Workspace],
+    uri: str,
+    id: json.Value,
+    clip: bool,
+    clip_start_line: ptr_uint,
+    clip_end_line: ptr_uint,
+) -> void:
     var file_path = uri_ops.file_uri_to_path(uri) else:
         proto.write_response(id, json.null_value())
         return
@@ -2188,7 +2596,9 @@ function emit_semantic_tokens(ws: ref[workspace.Workspace], uri: str, id: json.V
         return
     defer:
         content.release()
-    var data = compute_token_data(ws, file_path.as_str(), content.as_str(), clip, clip_start_line, clip_end_line, ws.position_encoding_utf16)
+    var data = compute_token_data(
+        ws, file_path.as_str(), content.as_str(), clip, clip_start_line, clip_end_line, ws.position_encoding_utf16
+    )
     defer:
         data.release()
     # Remember the tokens of this version (the response shape stays the host's:
@@ -2203,10 +2613,18 @@ function emit_semantic_tokens(ws: ref[workspace.Workspace], uri: str, id: json.V
             ci += 1
         var result_id = string.String.create()
         result_id.append_format(f"#{strings.fnv1a_hash(content.as_str()):x}")
-        ws.semantic_token_cache_set(file_path.as_str(), strings.fnv1a_hash(content.as_str()), result_id, data.len() / 5, cached_copy, ws.position_encoding_utf16)
+        ws.semantic_token_cache_set(
+            file_path.as_str(),
+            strings.fnv1a_hash(content.as_str()),
+            result_id,
+            data.len() / 5,
+            cached_copy,
+            ws.position_encoding_utf16,
+        )
     var json_text = build_tokens_json(ref_of(data))
     proto.write_response_raw(id, json_text.as_str())
     json_text.release()
+
 
 ## True when the token at `index` is one of the analyzer's recorded
 ## callable-value sites (a bare function name used where a callable type is
@@ -2222,14 +2640,44 @@ function scan_callable_value_site(facts: ref[ScanFacts], tokens: span[token_mod.
         i += 1
     return false
 
+
 ## True for primitive type names and built-in type constructors, which lex
 ## as ordinary identifiers but should highlight as types.
 public function is_builtin_type_name(lexeme: str) -> bool:
-    if lexeme.equal("bool") or lexeme.equal("byte") or lexeme.equal("short") or lexeme.equal("int") or lexeme.equal("long") or lexeme.equal("ubyte") or lexeme.equal("ushort") or lexeme.equal("uint") or lexeme.equal("ulong") or lexeme.equal("char") or lexeme.equal("ptr_int") or lexeme.equal("ptr_uint") or lexeme.equal("float") or lexeme.equal("double") or lexeme.equal("void") or lexeme.equal("str") or lexeme.equal("cstr"):
+    if (
+        lexeme.equal("bool")
+        or lexeme.equal("byte")
+        or lexeme.equal("short")
+        or lexeme.equal("int")
+        or lexeme.equal("long")
+        or lexeme.equal("ubyte")
+        or lexeme.equal("ushort")
+        or lexeme.equal("uint")
+        or lexeme.equal("ulong")
+        or lexeme.equal("char")
+        or lexeme.equal("ptr_int")
+        or lexeme.equal("ptr_uint")
+        or lexeme.equal("float")
+        or lexeme.equal("double")
+        or lexeme.equal("void")
+        or lexeme.equal("str")
+        or lexeme.equal("cstr")
+    ):
         return true
-    if lexeme.equal("vec2") or lexeme.equal("vec3") or lexeme.equal("vec4") or lexeme.equal("ivec2") or lexeme.equal("ivec3") or lexeme.equal("ivec4") or lexeme.equal("mat3") or lexeme.equal("mat4") or lexeme.equal("quat"):
+    if (
+        lexeme.equal("vec2")
+        or lexeme.equal("vec3")
+        or lexeme.equal("vec4")
+        or lexeme.equal("ivec2")
+        or lexeme.equal("ivec3")
+        or lexeme.equal("ivec4")
+        or lexeme.equal("mat3")
+        or lexeme.equal("mat4")
+        or lexeme.equal("quat")
+    ):
         return true
     return lexeme.equal("ptr") or lexeme.equal("const_ptr") or lexeme.equal("own") or lexeme.equal("ref") or lexeme.equal("span") or lexeme.equal("array") or lexeme.equal("str_buffer") or lexeme.equal("Task") or lexeme.equal("atomic") or lexeme.equal("dyn") or lexeme.equal("SoA") or lexeme.equal("fn") or lexeme.equal("proc") or lexeme.equal("type")
+
 
 ## Map a non-identifier TokenKind to an LSP semantic token type index.
 public function token_kind_to_type(kind: tk.TokenKind) -> uint:
@@ -2237,12 +2685,59 @@ public function token_kind_to_type(kind: tk.TokenKind) -> uint:
         return TOKEN_VARIABLE
     if kind == tk.TokenKind.integer or kind == tk.TokenKind.float_literal:
         return TOKEN_NUMBER
-    if kind == tk.TokenKind.string or kind == tk.TokenKind.cstring or kind == tk.TokenKind.fstring or kind == tk.TokenKind.char_literal:
+    if (
+        kind == tk.TokenKind.string
+        or kind == tk.TokenKind.cstring
+        or kind == tk.TokenKind.fstring
+        or kind == tk.TokenKind.char_literal
+    ):
         return TOKEN_STRING
     # Operators and punctuation
-    if kind == tk.TokenKind.dot or kind == tk.TokenKind.plus or kind == tk.TokenKind.minus or kind == tk.TokenKind.star or kind == tk.TokenKind.slash or kind == tk.TokenKind.percent or kind == tk.TokenKind.amp or kind == tk.TokenKind.pipe or kind == tk.TokenKind.caret or kind == tk.TokenKind.less or kind == tk.TokenKind.greater or kind == tk.TokenKind.equal or kind == tk.TokenKind.arrow or kind == tk.TokenKind.dot_dot or kind == tk.TokenKind.equal_equal or kind == tk.TokenKind.bang_equal or kind == tk.TokenKind.less_equal or kind == tk.TokenKind.greater_equal or kind == tk.TokenKind.shift_left or kind == tk.TokenKind.shift_right or kind == tk.TokenKind.plus_equal or kind == tk.TokenKind.minus_equal or kind == tk.TokenKind.star_equal or kind == tk.TokenKind.slash_equal or kind == tk.TokenKind.percent_equal or kind == tk.TokenKind.amp_equal or kind == tk.TokenKind.pipe_equal or kind == tk.TokenKind.caret_equal or kind == tk.TokenKind.shift_left_equal or kind == tk.TokenKind.shift_right_equal or kind == tk.TokenKind.ellipsis or kind == tk.TokenKind.tilde or kind == tk.TokenKind.lparen or kind == tk.TokenKind.rparen or kind == tk.TokenKind.lbracket or kind == tk.TokenKind.rbracket or kind == tk.TokenKind.colon or kind == tk.TokenKind.comma or kind == tk.TokenKind.question or kind == tk.TokenKind.at:
+    if (
+        kind == tk.TokenKind.dot
+        or kind == tk.TokenKind.plus
+        or kind == tk.TokenKind.minus
+        or kind == tk.TokenKind.star
+        or kind == tk.TokenKind.slash
+        or kind == tk.TokenKind.percent
+        or kind == tk.TokenKind.amp
+        or kind == tk.TokenKind.pipe
+        or kind == tk.TokenKind.caret
+        or kind == tk.TokenKind.less
+        or kind == tk.TokenKind.greater
+        or kind == tk.TokenKind.equal
+        or kind == tk.TokenKind.arrow
+        or kind == tk.TokenKind.dot_dot
+        or kind == tk.TokenKind.equal_equal
+        or kind == tk.TokenKind.bang_equal
+        or kind == tk.TokenKind.less_equal
+        or kind == tk.TokenKind.greater_equal
+        or kind == tk.TokenKind.shift_left
+        or kind == tk.TokenKind.shift_right
+        or kind == tk.TokenKind.plus_equal
+        or kind == tk.TokenKind.minus_equal
+        or kind == tk.TokenKind.star_equal
+        or kind == tk.TokenKind.slash_equal
+        or kind == tk.TokenKind.percent_equal
+        or kind == tk.TokenKind.amp_equal
+        or kind == tk.TokenKind.pipe_equal
+        or kind == tk.TokenKind.caret_equal
+        or kind == tk.TokenKind.shift_left_equal
+        or kind == tk.TokenKind.shift_right_equal
+        or kind == tk.TokenKind.ellipsis
+        or kind == tk.TokenKind.tilde
+        or kind == tk.TokenKind.lparen
+        or kind == tk.TokenKind.rparen
+        or kind == tk.TokenKind.lbracket
+        or kind == tk.TokenKind.rbracket
+        or kind == tk.TokenKind.colon
+        or kind == tk.TokenKind.comma
+        or kind == tk.TokenKind.question
+        or kind == tk.TokenKind.at
+    ):
         return TOKEN_OPERATOR
     return TOKEN_KEYWORD
+
 
 ## Build a SemanticTokens data array JSON.  The integer emission goes through
 ## `fmt.append_uint` — `append_format(f"#{v}")` allocates a temporary per value,
@@ -2263,6 +2758,7 @@ function build_tokens_json(data: ref[vec.Vec[uint]]) -> string.String:
         di += 1
     result.append("]}")
     return result
+
 
 ## The snapshot command's semantic overlay: the LSP's own token pass (the host
 ## calls `LSP::Server.semantic_tokens_for_path`), rendered as the entry array
@@ -2332,7 +2828,32 @@ public function snapshot_entries_for(ws: ref[workspace.Workspace], file_path: st
 
 ## Token-type names by legend index, for the HTML snapshot's CSS classes.
 ## Mirrors the host's legend order (see lifecycle.mt).
-const SNAPSHOT_TOKEN_NAMES: array[str, 23] = ("namespace", "type", "class", "enum", "interface", "struct", "typeParameter", "parameter", "variable", "property", "enumMember", "event", "function", "method", "macro", "keyword", "modifier", "comment", "string", "number", "regexp", "operator", "decorator")
+const SNAPSHOT_TOKEN_NAMES: array[str, 23] = (
+    "namespace",
+    "type",
+    "class",
+    "enum",
+    "interface",
+    "struct",
+    "typeParameter",
+    "parameter",
+    "variable",
+    "property",
+    "enumMember",
+    "event",
+    "function",
+    "method",
+    "macro",
+    "keyword",
+    "modifier",
+    "comment",
+    "string",
+    "number",
+    "regexp",
+    "operator",
+    "decorator",
+)
+
 
 ## Collect the module-level `const` names: their value bindings are immutable,
 ## so a reference renders `variable` + `readonly`.  Only the consts — a `let`
@@ -2348,9 +2869,15 @@ function collect_const_names(file: ast.SourceFile, names: ref[map_mod.Map[str, b
                     pass
         i += 1
 
+
 ## True when the token is `<Type>.<Nested>` with `<Nested>` declared inside the
 ## receiver's struct — the host's `dot_nested_type_member?`.
-function scan_nested_type_member(facts: ref[ScanFacts], tokens: span[token_mod.Token], index: ptr_uint, source: str) -> bool:
+function scan_nested_type_member(
+    facts: ref[ScanFacts],
+    tokens: span[token_mod.Token],
+    index: ptr_uint,
+    source: str,
+) -> bool:
     let dot = scan_prev_index(tokens, index) else:
         return false
     if scan_kind_at(tokens, dot) != tk.TokenKind.dot:
@@ -2367,9 +2894,15 @@ function scan_nested_type_member(facts: ref[ScanFacts], tokens: span[token_mod.T
     key.append(scan_lexeme_at(tokens, index, source))
     return unsafe: read(facts).nested_type_keys.contains(key.as_str())
 
+
 ## True when the token is a call through a struct field whose declared type is a
 ## function or proc (`f.check(5)`) — the host's `callable_field_member_access?`.
-function scan_callable_field_call(facts: ref[ScanFacts], tokens: span[token_mod.Token], index: ptr_uint, source: str) -> bool:
+function scan_callable_field_call(
+    facts: ref[ScanFacts],
+    tokens: span[token_mod.Token],
+    index: ptr_uint,
+    source: str,
+) -> bool:
     let dot = scan_prev_index(tokens, index) else:
         return false
     if scan_kind_at(tokens, dot) != tk.TokenKind.dot:
@@ -2402,12 +2935,21 @@ function scan_callable_field_call(facts: ref[ScanFacts], tokens: span[token_mod.
             return true
     return false
 
+
 ## Collect `<Owner>.<Nested>` keys for every nested type declared inside a
 ## struct, recursing into the nested structs themselves, and — as a by-product of
 ## the same walk — the callable fields and the `let x = Struct(...)` receivers
 ## the token scanner needs.  `owner` is the enclosing struct's name ("" at the
 ## top level).
-function collect_nested_type_keys(decls: span[ast.Decl], owner: str, keys: ref[map_mod.Map[str, bool]], receivers: ref[map_mod.Map[str, bool]], callable_fields: ref[map_mod.Map[str, bool]], analysis: ref[analyzer.Analysis], storage: ref[vec.Vec[string.String]]) -> void:
+function collect_nested_type_keys(
+    decls: span[ast.Decl],
+    owner: str,
+    keys: ref[map_mod.Map[str, bool]],
+    receivers: ref[map_mod.Map[str, bool]],
+    callable_fields: ref[map_mod.Map[str, bool]],
+    analysis: ref[analyzer.Analysis],
+    storage: ref[vec.Vec[string.String]],
+) -> void:
     var i: ptr_uint = 0
     while i < decls.len:
         unsafe:
@@ -2421,8 +2963,12 @@ function collect_nested_type_keys(decls: span[ast.Decl], owner: str, keys: ref[m
                         keys.set(key.as_str(), true)
                         storage.push(key)
                     collect_struct_callable_fields(s.name, analysis, callable_fields, storage)
-                    collect_nested_decl_names(s.nested_types, s.name, keys, receivers, callable_fields, analysis, storage)
-                    collect_nested_type_keys(s.nested_types, s.name, keys, receivers, callable_fields, analysis, storage)
+                    collect_nested_decl_names(
+                        s.nested_types, s.name, keys, receivers, callable_fields, analysis, storage
+                    )
+                    collect_nested_type_keys(
+                        s.nested_types, s.name, keys, receivers, callable_fields, analysis, storage
+                    )
                 ast.Decl.decl_function as fun:
                     collect_receiver_struct_names(fun.body, receivers, analysis, storage)
                 ast.Decl.decl_extending_block as ex:
@@ -2434,9 +2980,18 @@ function collect_nested_type_keys(decls: span[ast.Decl], owner: str, keys: ref[m
                     pass
         i += 1
 
+
 ## Register `<Owner>.<Nested>` for the nested *struct* declarations in a
 ## declaration list (the recursion itself happens in `collect_nested_type_keys`).
-function collect_nested_decl_names(decls: span[ast.Decl], owner: str, keys: ref[map_mod.Map[str, bool]], receivers: ref[map_mod.Map[str, bool]], callable_fields: ref[map_mod.Map[str, bool]], analysis: ref[analyzer.Analysis], storage: ref[vec.Vec[string.String]]) -> void:
+function collect_nested_decl_names(
+    decls: span[ast.Decl],
+    owner: str,
+    keys: ref[map_mod.Map[str, bool]],
+    receivers: ref[map_mod.Map[str, bool]],
+    callable_fields: ref[map_mod.Map[str, bool]],
+    analysis: ref[analyzer.Analysis],
+    storage: ref[vec.Vec[string.String]],
+) -> void:
     var i: ptr_uint = 0
     while i < decls.len:
         unsafe:
@@ -2459,8 +3014,14 @@ function collect_nested_decl_names(decls: span[ast.Decl], owner: str, keys: ref[
                     pass
         i += 1
 
+
 ## `<Struct>.<field>` for every field whose declared type is a function/proc.
-function collect_struct_callable_fields(struct_name: str, analysis: ref[analyzer.Analysis], callable_fields: ref[map_mod.Map[str, bool]], storage: ref[vec.Vec[string.String]]) -> void:
+function collect_struct_callable_fields(
+    struct_name: str,
+    analysis: ref[analyzer.Analysis],
+    callable_fields: ref[map_mod.Map[str, bool]],
+    storage: ref[vec.Vec[string.String]],
+) -> void:
     let fields_ptr = unsafe: read(analysis).structs.get(struct_name) else:
         return
     let fields = unsafe: read(fields_ptr)
@@ -2476,9 +3037,15 @@ function collect_struct_callable_fields(struct_name: str, analysis: ref[analyzer
             storage.push(key)
         i += 1
 
+
 ## Local binding name -> struct type name for `let x = Struct(...)` declarations
 ## (the receiver shape a callable-field call reads).
-function collect_receiver_struct_names(body: ptr[ast.Stmt]?, receivers: ref[map_mod.Map[str, bool]], analysis: ref[analyzer.Analysis], storage: ref[vec.Vec[string.String]]) -> void:
+function collect_receiver_struct_names(
+    body: ptr[ast.Stmt]?,
+    receivers: ref[map_mod.Map[str, bool]],
+    analysis: ref[analyzer.Analysis],
+    storage: ref[vec.Vec[string.String]],
+) -> void:
     let b = body else:
         return
     unsafe:
@@ -2512,8 +3079,14 @@ function collect_receiver_struct_names(body: ptr[ast.Stmt]?, receivers: ref[map_
             _:
                 pass
 
+
 ## Recurse `collect_receiver_struct_names` into nested bodies.
-function collect_receiver_struct_names_in_stmts(stmts: span[ast.Stmt], receivers: ref[map_mod.Map[str, bool]], analysis: ref[analyzer.Analysis], storage: ref[vec.Vec[string.String]]) -> void:
+function collect_receiver_struct_names_in_stmts(
+    stmts: span[ast.Stmt],
+    receivers: ref[map_mod.Map[str, bool]],
+    analysis: ref[analyzer.Analysis],
+    storage: ref[vec.Vec[string.String]],
+) -> void:
     var i: ptr_uint = 0
     while i < stmts.len:
         unsafe:

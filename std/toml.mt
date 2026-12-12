@@ -64,16 +64,19 @@ public struct Document:
     tables: vec.Vec[Table]
     array_tables: vec.Vec[ArrayTable]
 
+
 struct Parser:
     text_value: str
     index: ptr_uint
     line: ptr_uint
     column: ptr_uint
 
+
 enum SectionKind: int
     root = 0
     table = 1
     array_table = 2
+
 
 struct Cursor:
     kind: SectionKind
@@ -89,7 +92,7 @@ function string_value(value: string.String) -> Value:
         integer_value = 0,
         boolean_value = false,
         array_value = null,
-        object_value = null
+        object_value = null,
     )
 
 
@@ -100,7 +103,7 @@ function integer_value(value: long) -> Value:
         integer_value = value,
         boolean_value = false,
         array_value = null,
-        object_value = null
+        object_value = null,
     )
 
 
@@ -111,7 +114,7 @@ function boolean_value(value: bool) -> Value:
         integer_value = 0,
         boolean_value = value,
         array_value = null,
-        object_value = null
+        object_value = null,
     )
 
 
@@ -122,7 +125,7 @@ function array_value(value: ptr[Array]?) -> Value:
         integer_value = 0,
         boolean_value = false,
         array_value = value,
-        object_value = null
+        object_value = null,
     )
 
 
@@ -133,7 +136,7 @@ function object_value(value: ptr[Object]?) -> Value:
         integer_value = 0,
         boolean_value = false,
         array_value = null,
-        object_value = value
+        object_value = value,
     )
 
 
@@ -156,21 +159,21 @@ public function release_value(value: Value) -> void:
 
 function value_as_string(value: Value) -> Option[str]:
     if value.kind == ValueKind.string_:
-        return Option[str].some(value= value.string_value.as_str())
+        return Option[str].some(value = value.string_value.as_str())
 
     return Option[str].none
 
 
 function value_as_integer(value: Value) -> Option[long]:
     if value.kind == ValueKind.integer:
-        return Option[long].some(value= value.integer_value)
+        return Option[long].some(value = value.integer_value)
 
     return Option[long].none
 
 
 function value_as_boolean(value: Value) -> Option[bool]:
     if value.kind == ValueKind.boolean:
-        return Option[bool].some(value= value.boolean_value)
+        return Option[bool].some(value = value.boolean_value)
 
     return Option[bool].none
 
@@ -204,7 +207,6 @@ extending Object:
     public static function create() -> Object:
         return Object(entries = vec.Vec[Entry].create())
 
-
     static function find_entry(current: Object, key: str) -> ptr[Entry]?:
         var index: ptr_uint = 0
         while index < current.entries.len():
@@ -216,10 +218,8 @@ extending Object:
             index += 1
         return null
 
-
     public function contains(key: str) -> bool:
         return Object.find_entry(this, key) != null
-
 
     public function get_string(key: str) -> Option[str]:
         let entry = Object.find_entry(this, key) else:
@@ -228,14 +228,12 @@ extending Object:
         unsafe:
             return value_as_string(read(entry).value)
 
-
     public function get_integer(key: str) -> Option[long]:
         let entry = Object.find_entry(this, key) else:
             return Option[long].none
 
         unsafe:
             return value_as_integer(read(entry).value)
-
 
     public function get_boolean(key: str) -> Option[bool]:
         let entry = Object.find_entry(this, key) else:
@@ -244,7 +242,6 @@ extending Object:
         unsafe:
             return value_as_boolean(read(entry).value)
 
-
     public function get_array(key: str) -> ptr[Array]?:
         let entry = Object.find_entry(this, key) else:
             return null
@@ -252,14 +249,12 @@ extending Object:
         unsafe:
             return value_as_array(read(entry).value)
 
-
     public function get_object(key: str) -> ptr[Object]?:
         let entry = Object.find_entry(this, key) else:
             return null
 
         unsafe:
             return value_as_object(read(entry).value)
-
 
     public editable function release() -> void:
         var index: ptr_uint = 0
@@ -279,10 +274,8 @@ extending Array:
     public static function create() -> Array:
         return Array(values = vec.Vec[Value].create())
 
-
     public function len() -> ptr_uint:
         return this.values.len()
-
 
     public function get_string(index: ptr_uint) -> Option[str]:
         let value_ptr = this.values.get(index) else:
@@ -291,14 +284,12 @@ extending Array:
         unsafe:
             return value_as_string(read(value_ptr))
 
-
     public function get_integer(index: ptr_uint) -> Option[long]:
         let value_ptr = this.values.get(index) else:
             return Option[long].none
 
         unsafe:
             return value_as_integer(read(value_ptr))
-
 
     public function get_boolean(index: ptr_uint) -> Option[bool]:
         let value_ptr = this.values.get(index) else:
@@ -307,7 +298,6 @@ extending Array:
         unsafe:
             return value_as_boolean(read(value_ptr))
 
-
     public function get_array(index: ptr_uint) -> ptr[Array]?:
         let value_ptr = this.values.get(index) else:
             return null
@@ -315,14 +305,12 @@ extending Array:
         unsafe:
             return value_as_array(read(value_ptr))
 
-
     public function get_object(index: ptr_uint) -> ptr[Object]?:
         let value_ptr = this.values.get(index) else:
             return null
 
         unsafe:
             return value_as_object(read(value_ptr))
-
 
     public editable function release() -> void:
         var index: ptr_uint = 0
@@ -342,22 +330,17 @@ extending Table:
     public function get_string(key: str) -> Option[str]:
         return this.entries.get_string(key)
 
-
     public function get_integer(key: str) -> Option[long]:
         return this.entries.get_integer(key)
-
 
     public function get_boolean(key: str) -> Option[bool]:
         return this.entries.get_boolean(key)
 
-
     public function get_array(key: str) -> ptr[Array]?:
         return this.entries.get_array(key)
 
-
     public function get_object(key: str) -> ptr[Object]?:
         return this.entries.get_object(key)
-
 
     public editable function release() -> void:
         this.name.release()
@@ -368,14 +351,11 @@ extending ArrayTable:
     public function len() -> ptr_uint:
         return this.tables.len()
 
-
     public function get(index: ptr_uint) -> ptr[Object]?:
         return this.tables.get(index)
 
-
     public function at(index: ptr_uint) -> Option[Object]:
         return this.tables.at(index)
-
 
     public editable function release() -> void:
         this.name.release()
@@ -398,29 +378,23 @@ extending Document:
         return Document(
             root = Object.create(),
             tables = vec.Vec[Table].create(),
-            array_tables = vec.Vec[ArrayTable].create()
+            array_tables = vec.Vec[ArrayTable].create(),
         )
-
 
     public function get_string(key: str) -> Option[str]:
         return this.root.get_string(key)
 
-
     public function get_integer(key: str) -> Option[long]:
         return this.root.get_integer(key)
-
 
     public function get_boolean(key: str) -> Option[bool]:
         return this.root.get_boolean(key)
 
-
     public function get_array(key: str) -> ptr[Array]?:
         return this.root.get_array(key)
 
-
     public function get_object(key: str) -> ptr[Object]?:
         return this.root.get_object(key)
-
 
     public function get_table(name: str) -> ptr[Table]?:
         var index: ptr_uint = 0
@@ -436,7 +410,6 @@ extending Document:
 
         return null
 
-
     public function get_array_table(name: str) -> ptr[ArrayTable]?:
         var index: ptr_uint = 0
         while index < this.array_tables.len():
@@ -450,7 +423,6 @@ extending Document:
             index += 1
 
         return null
-
 
     public editable function release() -> void:
         this.root.release()
@@ -507,7 +479,7 @@ function parser_peek_byte(parser: ref[Parser]) -> Option[ubyte]:
     if parser.index >= parser.text_value.len:
         return Option[ubyte].none
 
-    return Option[ubyte].some(value= parser.text_value.byte_at(parser.index))
+    return Option[ubyte].some(value = parser.text_value.byte_at(parser.index))
 
 
 function parser_peek_offset_byte(parser: ref[Parser], offset: ptr_uint) -> Option[ubyte]:
@@ -518,7 +490,7 @@ function parser_peek_offset_byte(parser: ref[Parser], offset: ptr_uint) -> Optio
     if index >= parser.text_value.len:
         return Option[ubyte].none
 
-    return Option[ubyte].some(value= parser.text_value.byte_at(index))
+    return Option[ubyte].some(value = parser.text_value.byte_at(index))
 
 
 function parser_advance(parser: ref[Parser]) -> Option[ubyte]:
@@ -532,7 +504,7 @@ function parser_advance(parser: ref[Parser]) -> Option[ubyte]:
             parser.index += 1
         parser.line += 1
         parser.column = 1
-        return Option[ubyte].some(value= byte_newline)
+        return Option[ubyte].some(value = byte_newline)
 
     parser.index += 1
     if current == byte_newline:
@@ -541,7 +513,7 @@ function parser_advance(parser: ref[Parser]) -> Option[ubyte]:
     else:
         parser.column += 1
 
-    return Option[ubyte].some(value= current)
+    return Option[ubyte].some(value = current)
 
 
 function parser_consume_byte(parser: ref[Parser], expected: ubyte) -> bool:
@@ -604,13 +576,13 @@ function parser_finish_line(parser: ref[Parser]) -> Result[bool, ParseError]:
 
     match parser_peek_byte(parser):
         Option.none:
-            return Result[bool, ParseError].success(value= true)
+            return Result[bool, ParseError].success(value = true)
         Option.some as payload:
             if payload.value == byte_newline or payload.value == byte_carriage_return:
                 parser_advance(parser)
-                return Result[bool, ParseError].success(value= true)
+                return Result[bool, ParseError].success(value = true)
 
-    return Result[bool, ParseError].failure(error= parse_error(parser, "expected end of line"))
+    return Result[bool, ParseError].failure(error = parse_error(parser, "expected end of line"))
 
 
 function parser_starts_with(parser: ref[Parser], literal: str) -> bool:
@@ -640,7 +612,7 @@ function parser_consume_literal(parser: ref[Parser], literal: str) -> bool:
 
 function parse_string(parser: ref[Parser]) -> Result[string.String, ParseError]:
     if not parser_consume_byte(parser, byte_quote):
-        return Result[string.String, ParseError].failure(error= parse_error(parser, "expected string"))
+        return Result[string.String, ParseError].failure(error = parse_error(parser, "expected string"))
 
     # Moved into the success result on every exit path.
     var result = string.String.create()  # lint: ignore(owning-release-leak)
@@ -648,15 +620,15 @@ function parse_string(parser: ref[Parser]) -> Result[string.String, ParseError]:
         match parser_peek_byte(parser):
             Option.none:
                 result.release()
-                return Result[string.String, ParseError].failure(error= parse_error(parser, "unterminated string"))
+                return Result[string.String, ParseError].failure(error = parse_error(parser, "unterminated string"))
             Option.some as payload:
                 let current = payload.value
                 if current == byte_quote:
                     parser_advance(parser)
-                    return Result[string.String, ParseError].success(value= result)
+                    return Result[string.String, ParseError].success(value = result)
                 if current == byte_newline or current == byte_carriage_return:
                     result.release()
-                    return Result[string.String, ParseError].failure(error= parse_error(parser, "unterminated string"))
+                    return Result[string.String, ParseError].failure(error = parse_error(parser, "unterminated string"))
                 if current != byte_backslash:
                     result.push_byte(current)
                     parser_advance(parser)
@@ -666,7 +638,7 @@ function parse_string(parser: ref[Parser]) -> Result[string.String, ParseError]:
         match parser_advance(parser):
             Option.none:
                 result.release()
-                return Result[string.String, ParseError].failure(error= parse_error(parser, "unterminated escape"))
+                return Result[string.String, ParseError].failure(error = parse_error(parser, "unterminated escape"))
             Option.some as payload:
                 let escaped = payload.value
                 if escaped == 98:
@@ -685,21 +657,21 @@ function parse_string(parser: ref[Parser]) -> Result[string.String, ParseError]:
                     result.push_byte(byte_backslash)
                 else:
                     result.release()
-                    return Result[string.String, ParseError].failure(error= parse_error(
+                    return Result[string.String, ParseError].failure(error = parse_error(
                         parser,
-                        "unsupported string escape"
+                        "unsupported string escape",
                     ))
 
 
 function parse_key(parser: ref[Parser]) -> Result[string.String, ParseError]:
     match parser_peek_byte(parser):
         Option.none:
-            return Result[string.String, ParseError].failure(error= parse_error(parser, "expected key"))
+            return Result[string.String, ParseError].failure(error = parse_error(parser, "expected key"))
         Option.some as payload:
             if payload.value == byte_quote:
                 return parse_string(parser)
             if not bare_key_byte(payload.value):
-                return Result[string.String, ParseError].failure(error= parse_error(parser, "expected key"))
+                return Result[string.String, ParseError].failure(error = parse_error(parser, "expected key"))
 
     let start = parser.index
     while true:
@@ -719,18 +691,18 @@ function parse_key(parser: ref[Parser]) -> Result[string.String, ParseError]:
         parser_advance(parser)
 
     let key_text = parser.text_value.slice(start, parser.index - start)
-    return Result[string.String, ParseError].success(value= string.String.from_str(key_text))
+    return Result[string.String, ParseError].success(value = string.String.from_str(key_text))
 
 
 function parse_header_name(parser: ref[Parser]) -> Result[string.String, ParseError]:
     match parser_peek_byte(parser):
         Option.none:
-            return Result[string.String, ParseError].failure(error= parse_error(parser, "expected header name"))
+            return Result[string.String, ParseError].failure(error = parse_error(parser, "expected header name"))
         Option.some as payload:
             if payload.value == byte_quote:
                 return parse_string(parser)
             if not header_name_byte(payload.value):
-                return Result[string.String, ParseError].failure(error= parse_error(parser, "expected header name"))
+                return Result[string.String, ParseError].failure(error = parse_error(parser, "expected header name"))
 
     let start = parser.index
     while true:
@@ -750,14 +722,14 @@ function parse_header_name(parser: ref[Parser]) -> Result[string.String, ParseEr
         parser_advance(parser)
 
     let name_text = parser.text_value.slice(start, parser.index - start)
-    return Result[string.String, ParseError].success(value= string.String.from_str(name_text))
+    return Result[string.String, ParseError].success(value = string.String.from_str(name_text))
 
 
 function parse_integer(parser: ref[Parser]) -> Result[long, ParseError]:
     var negative = false
     match parser_peek_byte(parser):
         Option.none:
-            return Result[long, ParseError].failure(error= parse_error(parser, "expected integer"))
+            return Result[long, ParseError].failure(error = parse_error(parser, "expected integer"))
         Option.some as payload:
             if payload.value == byte_minus:
                 negative = true
@@ -767,10 +739,10 @@ function parse_integer(parser: ref[Parser]) -> Result[long, ParseError]:
 
     match parser_peek_byte(parser):
         Option.none:
-            return Result[long, ParseError].failure(error= parse_error(parser, "expected integer"))
+            return Result[long, ParseError].failure(error = parse_error(parser, "expected integer"))
         Option.some as payload:
             if not ascii_digit(payload.value):
-                return Result[long, ParseError].failure(error= parse_error(parser, "expected integer"))
+                return Result[long, ParseError].failure(error = parse_error(parser, "expected integer"))
 
     var result: long = 0
     while true:
@@ -793,28 +765,28 @@ function parse_integer(parser: ref[Parser]) -> Result[long, ParseError]:
     if negative:
         result = -result
 
-    return Result[long, ParseError].success(value= result)
+    return Result[long, ParseError].success(value = result)
 
 
 function parse_boolean(parser: ref[Parser]) -> Result[bool, ParseError]:
     if parser_consume_literal(parser, "true"):
-        return Result[bool, ParseError].success(value= true)
+        return Result[bool, ParseError].success(value = true)
     if parser_consume_literal(parser, "false"):
-        return Result[bool, ParseError].success(value= false)
+        return Result[bool, ParseError].success(value = false)
 
-    return Result[bool, ParseError].failure(error= parse_error(parser, "expected boolean"))
+    return Result[bool, ParseError].failure(error = parse_error(parser, "expected boolean"))
 
 
 function parse_array(parser: ref[Parser]) -> Result[ptr[Array]?, ParseError]:
     if not parser_consume_byte(parser, byte_left_bracket):
-        return Result[ptr[Array]?, ParseError].failure(error= parse_error(parser, "expected array"))
+        return Result[ptr[Array]?, ParseError].failure(error = parse_error(parser, "expected array"))
 
     let array_ptr = heap.must_alloc[Array](1)
     read(array_ptr) = Array.create()
 
     parser_skip_inline_space(parser)
     if parser_consume_byte(parser, byte_right_bracket):
-        return Result[ptr[Array]?, ParseError].success(value= array_ptr)
+        return Result[ptr[Array]?, ParseError].success(value = array_ptr)
 
     while true:
         parser_skip_inline_space(parser)
@@ -822,7 +794,7 @@ function parse_array(parser: ref[Parser]) -> Result[ptr[Array]?, ParseError]:
         match value_result:
             Result.failure as payload:
                 read(array_ptr).release()
-                return Result[ptr[Array]?, ParseError].failure(error= payload.error)
+                return Result[ptr[Array]?, ParseError].failure(error = payload.error)
             Result.success as payload:
                 read(array_ptr).values.push(payload.value)
 
@@ -830,22 +802,22 @@ function parse_array(parser: ref[Parser]) -> Result[ptr[Array]?, ParseError]:
         if parser_consume_byte(parser, byte_comma):
             continue
         if parser_consume_byte(parser, byte_right_bracket):
-            return Result[ptr[Array]?, ParseError].success(value= array_ptr)
+            return Result[ptr[Array]?, ParseError].success(value = array_ptr)
 
         read(array_ptr).release()
-        return Result[ptr[Array]?, ParseError].failure(error= parse_error(parser, "expected ',' or ']'"))
+        return Result[ptr[Array]?, ParseError].failure(error = parse_error(parser, "expected ',' or ']'"))
 
 
 function parse_inline_object(parser: ref[Parser]) -> Result[ptr[Object]?, ParseError]:
     if not parser_consume_byte(parser, byte_left_brace):
-        return Result[ptr[Object]?, ParseError].failure(error= parse_error(parser, "expected inline table"))
+        return Result[ptr[Object]?, ParseError].failure(error = parse_error(parser, "expected inline table"))
 
     let object_ptr = heap.must_alloc[Object](1)
     read(object_ptr) = Object.create()
 
     parser_skip_inline_space(parser)
     if parser_consume_byte(parser, byte_right_brace):
-        return Result[ptr[Object]?, ParseError].success(value= object_ptr)
+        return Result[ptr[Object]?, ParseError].success(value = object_ptr)
 
     while true:
         parser_skip_inline_space(parser)
@@ -853,14 +825,14 @@ function parse_inline_object(parser: ref[Parser]) -> Result[ptr[Object]?, ParseE
         match key_result:
             Result.failure as payload:
                 read(object_ptr).release()
-                return Result[ptr[Object]?, ParseError].failure(error= payload.error)
+                return Result[ptr[Object]?, ParseError].failure(error = payload.error)
             Result.success as key_payload:
                 var key = key_payload.value
                 parser_skip_inline_space(parser)
                 if not parser_consume_byte(parser, byte_equal):
                     key.release()
                     read(object_ptr).release()
-                    return Result[ptr[Object]?, ParseError].failure(error= parse_error(parser, "expected '='"))
+                    return Result[ptr[Object]?, ParseError].failure(error = parse_error(parser, "expected '='"))
 
                 parser_skip_inline_space(parser)
                 let value_result = parse_value(parser)
@@ -868,17 +840,19 @@ function parse_inline_object(parser: ref[Parser]) -> Result[ptr[Object]?, ParseE
                     Result.failure as payload:
                         key.release()
                         read(object_ptr).release()
-                        return Result[ptr[Object]?, ParseError].failure(error= payload.error)
+                        return Result[ptr[Object]?, ParseError].failure(error = payload.error)
                     Result.success as value_payload:
                         let key_text = key.as_str()
                         if read(object_ptr).contains(key_text):
                             var message = string.String.from_str("Cannot overwrite value with key ")
                             message.append(key_text)
-                            let duplicate_error = ParseError(line = parser.line, column = parser.column, message = message)
+                            let duplicate_error = ParseError(
+                                line = parser.line, column = parser.column, message = message
+                            )
                             key.release()
                             release_value(value_payload.value)
                             read(object_ptr).release()
-                            return Result[ptr[Object]?, ParseError].failure(error= duplicate_error)
+                            return Result[ptr[Object]?, ParseError].failure(error = duplicate_error)
 
                         read(object_ptr).entries.push(Entry(key = key, value = value_payload.value))
 
@@ -886,59 +860,59 @@ function parse_inline_object(parser: ref[Parser]) -> Result[ptr[Object]?, ParseE
                 if parser_consume_byte(parser, byte_comma):
                     continue
                 if parser_consume_byte(parser, byte_right_brace):
-                    return Result[ptr[Object]?, ParseError].success(value= object_ptr)
+                    return Result[ptr[Object]?, ParseError].success(value = object_ptr)
 
                 read(object_ptr).release()
-                return Result[ptr[Object]?, ParseError].failure(error= parse_error(parser, "expected ',' or '}'"))
+                return Result[ptr[Object]?, ParseError].failure(error = parse_error(parser, "expected ',' or '}'"))
 
 
 function parse_value(parser: ref[Parser]) -> Result[Value, ParseError]:
     match parser_peek_byte(parser):
         Option.none:
-            return Result[Value, ParseError].failure(error= parse_error(parser, "expected value"))
+            return Result[Value, ParseError].failure(error = parse_error(parser, "expected value"))
         Option.some as payload:
             let current = payload.value
             if current == byte_quote:
                 let string_result = parse_string(parser)
                 match string_result:
                     Result.failure as error_payload:
-                        return Result[Value, ParseError].failure(error= error_payload.error)
+                        return Result[Value, ParseError].failure(error = error_payload.error)
                     Result.success as string_payload:
-                        return Result[Value, ParseError].success(value= string_value(string_payload.value))
+                        return Result[Value, ParseError].success(value = string_value(string_payload.value))
 
             if current == byte_left_bracket:
                 let array_result = parse_array(parser)
                 match array_result:
                     Result.failure as error_payload:
-                        return Result[Value, ParseError].failure(error= error_payload.error)
+                        return Result[Value, ParseError].failure(error = error_payload.error)
                     Result.success as array_payload:
-                        return Result[Value, ParseError].success(value= array_value(array_payload.value))
+                        return Result[Value, ParseError].success(value = array_value(array_payload.value))
 
             if current == byte_left_brace:
                 let object_result = parse_inline_object(parser)
                 match object_result:
                     Result.failure as error_payload:
-                        return Result[Value, ParseError].failure(error= error_payload.error)
+                        return Result[Value, ParseError].failure(error = error_payload.error)
                     Result.success as object_payload:
-                        return Result[Value, ParseError].success(value= object_value(object_payload.value))
+                        return Result[Value, ParseError].success(value = object_value(object_payload.value))
 
             if current == 116 or current == 102:
                 let boolean_result = parse_boolean(parser)
                 match boolean_result:
                     Result.failure as error_payload:
-                        return Result[Value, ParseError].failure(error= error_payload.error)
+                        return Result[Value, ParseError].failure(error = error_payload.error)
                     Result.success as boolean_payload:
-                        return Result[Value, ParseError].success(value= boolean_value(boolean_payload.value))
+                        return Result[Value, ParseError].success(value = boolean_value(boolean_payload.value))
 
             if ascii_digit(current) or current == byte_minus or current == byte_plus:
                 let integer_result = parse_integer(parser)
                 match integer_result:
                     Result.failure as error_payload:
-                        return Result[Value, ParseError].failure(error= error_payload.error)
+                        return Result[Value, ParseError].failure(error = error_payload.error)
                     Result.success as integer_payload:
-                        return Result[Value, ParseError].success(value= integer_value(integer_payload.value))
+                        return Result[Value, ParseError].success(value = integer_value(integer_payload.value))
 
-    return Result[Value, ParseError].failure(error= parse_error(parser, "unsupported value"))
+    return Result[Value, ParseError].failure(error = parse_error(parser, "unsupported value"))
 
 
 function document_find_table_index(document: ref[Document], name: str) -> Option[ptr_uint]:
@@ -1014,20 +988,20 @@ function parse_assignment(document: ref[Document], cursor: Cursor, parser: ref[P
     let key_result = parse_key(parser)
     match key_result:
         Result.failure as payload:
-            return Result[bool, ParseError].failure(error= payload.error)
+            return Result[bool, ParseError].failure(error = payload.error)
         Result.success as key_payload:
             var key = key_payload.value
             parser_skip_inline_space(parser)
             if not parser_consume_byte(parser, byte_equal):
                 key.release()
-                return Result[bool, ParseError].failure(error= parse_error(parser, "expected '='"))
+                return Result[bool, ParseError].failure(error = parse_error(parser, "expected '='"))
 
             parser_skip_inline_space(parser)
             let value_result = parse_value(parser)
             match value_result:
                 Result.failure as payload:
                     key.release()
-                    return Result[bool, ParseError].failure(error= payload.error)
+                    return Result[bool, ParseError].failure(error = payload.error)
                 Result.success as value_payload:
                     let key_text = key.as_str()
                     if current_object_contains(document, cursor, key_text):
@@ -1036,15 +1010,15 @@ function parse_assignment(document: ref[Document], cursor: Cursor, parser: ref[P
                         let duplicate_error = ParseError(line = parser.line, column = parser.column, message = message)
                         key.release()
                         release_value(value_payload.value)
-                        return Result[bool, ParseError].failure(error= duplicate_error)
+                        return Result[bool, ParseError].failure(error = duplicate_error)
 
                     current_object_push(document, cursor, Entry(key = key, value = value_payload.value))
-                    return Result[bool, ParseError].success(value= true)
+                    return Result[bool, ParseError].success(value = true)
 
 
 function parse_header(document: ref[Document], cursor: ref[Cursor], parser: ref[Parser]) -> Result[bool, ParseError]:
     if not parser_consume_byte(parser, byte_left_bracket):
-        return Result[bool, ParseError].failure(error= parse_error(parser, "expected table header"))
+        return Result[bool, ParseError].failure(error = parse_error(parser, "expected table header"))
 
     let array_table = parser_consume_byte(parser, byte_left_bracket)
     parser_skip_inline_space(parser)
@@ -1052,7 +1026,7 @@ function parse_header(document: ref[Document], cursor: ref[Cursor], parser: ref[
     let name_result = parse_header_name(parser)
     match name_result:
         Result.failure as payload:
-            return Result[bool, ParseError].failure(error= payload.error)
+            return Result[bool, ParseError].failure(error = payload.error)
         Result.success as name_payload:
             var name = name_payload.value
             parser_skip_inline_space(parser)
@@ -1060,15 +1034,15 @@ function parse_header(document: ref[Document], cursor: ref[Cursor], parser: ref[
             if array_table:
                 if not parser_consume_byte(
                     parser,
-                    byte_right_bracket
+                    byte_right_bracket,
                 ) or not parser_consume_byte(parser, byte_right_bracket):
                     name.release()
-                    return Result[bool, ParseError].failure(error= parse_error(parser, "expected ']]'"))
+                    return Result[bool, ParseError].failure(error = parse_error(parser, "expected ']]'"))
 
                 match document_find_table_index(document, name.as_str()):
                     Option.some:
                         name.release()
-                        return Result[bool, ParseError].failure(error= parse_error(parser, "table name already used"))
+                        return Result[bool, ParseError].failure(error = parse_error(parser, "table name already used"))
                     Option.none:
                         pass
 
@@ -1084,7 +1058,7 @@ function parse_header(document: ref[Document], cursor: ref[Cursor], parser: ref[
                             cursor.kind = SectionKind.array_table
                             cursor.array_table_index = index
                             cursor.array_item_index = read(array_table_ptr).tables.len() - 1
-                        return Result[bool, ParseError].success(value= true)
+                        return Result[bool, ParseError].success(value = true)
                     Option.none:
                         var next = ArrayTable(name = name, tables = vec.Vec[Object].create())
                         next.tables.push(Object.create())
@@ -1092,11 +1066,11 @@ function parse_header(document: ref[Document], cursor: ref[Cursor], parser: ref[
                         cursor.kind = SectionKind.array_table
                         cursor.array_table_index = document.array_tables.len() - 1
                         cursor.array_item_index = 0
-                        return Result[bool, ParseError].success(value= true)
+                        return Result[bool, ParseError].success(value = true)
 
             if not parser_consume_byte(parser, byte_right_bracket):
                 name.release()
-                return Result[bool, ParseError].failure(error= parse_error(parser, "expected ']'"))
+                return Result[bool, ParseError].failure(error = parse_error(parser, "expected ']'"))
 
             match document_find_table_index(document, name.as_str()):
                 Option.some:
@@ -1105,7 +1079,7 @@ function parse_header(document: ref[Document], cursor: ref[Cursor], parser: ref[
                     message.append(" is already used")
                     let duplicate_error = ParseError(line = parser.line, column = parser.column, message = message)
                     name.release()
-                    return Result[bool, ParseError].failure(error= duplicate_error)
+                    return Result[bool, ParseError].failure(error = duplicate_error)
                 Option.none:
                     pass
 
@@ -1116,14 +1090,14 @@ function parse_header(document: ref[Document], cursor: ref[Cursor], parser: ref[
                     message.append(" is already used")
                     let duplicate_error = ParseError(line = parser.line, column = parser.column, message = message)
                     name.release()
-                    return Result[bool, ParseError].failure(error= duplicate_error)
+                    return Result[bool, ParseError].failure(error = duplicate_error)
                 Option.none:
                     pass
 
             document.tables.push(Table(name = name, entries = Object.create()))
             cursor.kind = SectionKind.table
             cursor.table_index = document.tables.len() - 1
-            return Result[bool, ParseError].success(value= true)
+            return Result[bool, ParseError].success(value = true)
 
 
 public function parse(text_value: str) -> Result[Document, ParseError]:
@@ -1136,9 +1110,9 @@ public function parse(text_value: str) -> Result[Document, ParseError]:
         parser_skip_layout(ref_of(parser))
 
         let next_byte = parser_peek_byte(ref_of(parser)) else:
-            return Result[Document, ParseError].success(value= document)
+            return Result[Document, ParseError].success(value = document)
 
-        var statement_result = Result[bool, ParseError].success(value= true)
+        var statement_result = Result[bool, ParseError].success(value = true)
         if next_byte == byte_left_bracket:
             statement_result = parse_header(ref_of(document), ref_of(cursor), ref_of(parser))
         else:
@@ -1147,13 +1121,13 @@ public function parse(text_value: str) -> Result[Document, ParseError]:
         match statement_result:
             Result.failure as payload:
                 document.release()
-                return Result[Document, ParseError].failure(error= payload.error)
+                return Result[Document, ParseError].failure(error = payload.error)
             Result.success:
                 let line_result = parser_finish_line(ref_of(parser))
                 match line_result:
                     Result.failure as payload:
                         document.release()
-                        return Result[Document, ParseError].failure(error= payload.error)
+                        return Result[Document, ParseError].failure(error = payload.error)
                     Result.success:
                         pass
 

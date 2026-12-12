@@ -255,7 +255,7 @@ function std_add_entry(entries: ref[vec.Vec[StdCatalogEntry]], path: str, name: 
                 Option.none:
                     description.append(std_doc_summary(text))
             # Replace an existing entry when this path is preferred.
-            var existing: ptr[StdCatalogEntry]? = null
+            var existing: ptr[StdCatalogEntry]?= null
             var idx: ptr_uint = 0
             while idx < entries.len():
                 let ep = entries.get(idx) else:

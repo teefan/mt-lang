@@ -10,16 +10,20 @@ import std.ecs as ecs
 import std.entity as ent
 import std.world as world
 
+
 struct Pos:
     x: float
     y: float
+
 
 struct Vel:
     dx: float
     dy: float
 
+
 struct Tag:
     alive: bool
+
 
 @[test]
 function test_query1_visits_every_present_row() -> void:
@@ -38,6 +42,7 @@ function test_query1_visits_every_present_row() -> void:
         seen += 1
     expect_eq(seen, 2)
     expect(sum == 4.0, "sum of x is 4")
+
 
 @[test]
 function test_query2_skips_rows_missing_a_component() -> void:
@@ -64,6 +69,7 @@ function test_query2_skips_rows_missing_a_component() -> void:
     expect_eq(seen, 2)
     expect(total == 3.0, "only rows 0 and 2 contributed")
 
+
 @[test]
 function test_query2_supports_early_exit() -> void:
     # The property `ecs.join` cannot express, and the reason every game wrote
@@ -89,6 +95,7 @@ function test_query2_supports_early_exit() -> void:
             break
     expect_eq(seen, 3)
 
+
 @[test]
 function test_query_rewinds() -> void:
     var t = ct.ComponentTable[Pos].create()
@@ -112,6 +119,7 @@ function test_query_rewinds() -> void:
         second += 1
     expect_eq(first, 2)
     expect_eq(second, 2)
+
 
 @[test]
 function test_query3_requires_all_three() -> void:
@@ -139,6 +147,7 @@ function test_query3_requires_all_three() -> void:
             seen += 1
     expect_eq(seen, 1)
 
+
 @[test]
 function test_query_mutates_through_the_row() -> void:
     var ps = ct.ComponentTable[Pos].create()
@@ -163,6 +172,7 @@ function test_query_mutates_through_the_row() -> void:
         expect(read(p).x == 5.0, "x integrated")
         expect(read(p).y == -2.0, "y integrated")
 
+
 @[test]
 function test_world_spawn_destroy_recycles_the_slot() -> void:
     var w = world.World.create(4)
@@ -183,6 +193,7 @@ function test_world_spawn_destroy_recycles_the_slot() -> void:
     # Double destroy of a stale handle is a no-op, not a crash.
     expect(not w.destroy(a), "double destroy reports false")
 
+
 @[test]
 function test_world_tables_are_released_by_the_game() -> void:
     # `World` owns only the allocator: a type-erased `release_all` needs a `Vec`
@@ -202,6 +213,7 @@ function test_world_tables_are_released_by_the_game() -> void:
     expect_eq(int<-ps.count(), 0)
     expect_eq(int<-vs.count(), 0)
     expect_eq(int<-w.live_count(), 0)
+
 
 @[test]
 function test_world_frame_counter_advances() -> void:

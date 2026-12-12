@@ -23,7 +23,7 @@ public function find_decl_c_name_cross(
     analysis: analyzer.Analysis,
     tv: types.Type,
     type_name: str,
-    analyses: span[analyzer.Analysis]
+    analyses: span[analyzer.Analysis],
 ) -> Option[str]:
     # First try the current module's declarations.
     match find_decl_c_name(analysis, type_name):
@@ -61,11 +61,13 @@ public function find_decl_c_name_cross(
             pass
     return Option[str].none
 
-
 ## Look up the backing c_name of a type in a specific module's analysis.
 
-
-public function find_decl_c_name_in_module(module_name: str, type_name: str, analyses: span[analyzer.Analysis]) -> Option[str]:
+public function find_decl_c_name_in_module(
+    module_name: str,
+    type_name: str,
+    analyses: span[analyzer.Analysis],
+) -> Option[str]:
     var ai: ptr_uint = 0
     while ai < analyses.len:
         var a: analyzer.Analysis
@@ -76,11 +78,9 @@ public function find_decl_c_name_in_module(module_name: str, type_name: str, ana
         ai += 1
     return Option[str].none
 
-
 ## Look up the backing C type name (`= c"..."`) for a struct, opaque, or union
 ## declaration by scanning the analysis' source file.  Returns `Option[str].none`
 ## when no backing name was provided.
-
 
 public function find_decl_c_name(analysis: analyzer.Analysis, type_name: str) -> Option[str]:
     var i: ptr_uint = 0
@@ -103,19 +103,17 @@ public function find_decl_c_name(analysis: analyzer.Analysis, type_name: str) ->
         i += 1
     return Option[str].none
 
-
 ## Lower a checked program to IR.  Every non-external module is lowered in
 ## dependency-first order (the root module is the last retained analysis) and the
 ## fragments are concatenated into one program — mirroring Ruby's
 ## `lower_modules` / `assemble_modules`.
-
 
 public function find_declaring_module(ctx: ref[lowering.LoweringContext], name: str) -> Option[str]:
     # A locally-declared type takes precedence: the caller qualifies against
     # ctx.module_name.  (Same precedence as `imported_type_module`.)
     if ctx.analysis.type_names.contains(name) or ctx.analysis.structs.contains(name) or type_res_mod.type_declared_in_source(
         ctx.analysis,
-        name
+        name,
     ):
         return Option[str].none
     # Only a unique owner is usable: with the same simple name in several
@@ -138,19 +136,17 @@ public function find_declaring_module(ctx: ref[lowering.LoweringContext], name: 
         return Option[str].some(value = found)
     return Option[str].none
 
-
 ## The owner module of a bare type `name` when it is defined in an imported
 ## module (struct, variant, or enum) rather than the current one.  Used by
 ## `qualify_type` so an imported bare type name qualifies against its defining
 ## module instead of being mis-attributed to the current module.  Returns none
 ## when the name is defined locally or not found in any import.
 
-
 public function resolve_method_return_from_import(
     ctx: ref[lowering.LoweringContext],
     module_name: str,
     sig: analyzer.FnSig,
-    receiver_ty: types.Type
+    receiver_ty: types.Type,
 ) -> types.Type:
     var ret = sig.return_type
     if not sig.has_return_type:
@@ -167,7 +163,7 @@ public function resolve_method_return_from_import(
                         ret = types.imported_type(
                             module_name = module_name,
                             name = rn_np.name,
-                            args = span[types.Type]()
+                            args = span[types.Type](),
                         )
                 _:
                     ret = types.imported_type(module_name = module_name, name = rn_np.name, args = span[types.Type]())
@@ -181,7 +177,7 @@ public function generic_struct_field_type(
     struct_name: str,
     concrete_args: span[types.Type],
     field_name: str,
-    owner_module: str
+    owner_module: str,
 ) -> Option[types.Type]:
     let unqualified = lowering.generic_struct_c_name(struct_name, concrete_args)
     let decl_ptr = ctx.caches.generic_structs.get(unqualified)
@@ -215,7 +211,7 @@ public function extract_generic_struct_fields(
     ctx: ref[lowering.LoweringContext],
     module_analysis: analyzer.Analysis,
     struct_name: str,
-    concrete_args: span[types.Type]
+    concrete_args: span[types.Type],
 ) -> Option[span[ir.Field]]:
     var found = false
     var ir_fields = vec.Vec[ir.Field].create()
@@ -262,7 +258,6 @@ public function extract_generic_struct_fields(
         return Option[span[ir.Field]].none
     return Option[span[ir.Field]].some(value = ir_fields.as_span())
 
-
 ## Ensure a concrete declaration exists for a user-defined generic variant
 ## instance (`Outcome[int, EngineError]` from `engine.types`).  Mirrors
 ## `extract_generic_struct_fields`: the arms' field types resolve in the
@@ -273,8 +268,11 @@ public function extract_generic_struct_fields(
 ## Returns true when `variant_name` is a generic variant declared in
 ## `module_analysis`; `decl_name` is the instance's C name.
 
-
-public function iface_method_return_type(ctx: ref[lowering.LoweringContext], recv_ty: types.Type, method_name: str) -> types.Type:
+public function iface_method_return_type(
+    ctx: ref[lowering.LoweringContext],
+    recv_ty: types.Type,
+    method_name: str,
+) -> types.Type:
     match recv_ty:
         types.Type.ty_dyn as d:
             let d_bp = unsafe: read(d.payload)
@@ -297,9 +295,7 @@ public function iface_method_return_type(ctx: ref[lowering.LoweringContext], rec
             pass
     return ctx.void_ty
 
-
 ## The C type name for a dyn[I] vtable struct: "mt_vtable_" + iface_name.
-
 
 public function resolve_canonical_hook(ctx: ref[lowering.LoweringContext], t_ty: types.Type, hook: str) -> Option[str]:
     let type_name = lowering.hook_type_name(t_ty) else:
@@ -311,7 +307,7 @@ public function resolve_canonical_hook(ctx: ref[lowering.LoweringContext], t_ty:
             ctx.module_name,
             type_name,
             hook,
-            ast.MethodKind.mk_static
+            ast.MethodKind.mk_static,
         ))
     var ai: ptr_uint = 0
     while ai < ctx.program_analyses.len:
@@ -324,20 +320,18 @@ public function resolve_canonical_hook(ctx: ref[lowering.LoweringContext], t_ty:
                 a.module_name,
                 type_name,
                 hook,
-                ast.MethodKind.mk_static
+                ast.MethodKind.mk_static,
             ))
         ai += 1
     return Option[str].none
 
-
 ## The base type name used to key a canonical hook lookup (`int`, `str`, or a
 ## nominal type's name).
-
 
 public function resolve_primitive_method_info(
     ctx: ref[lowering.LoweringContext],
     type_name: str,
-    method_name: str
+    method_name: str,
 ) -> Option[lowering.MethodInfo]:
     let key = analyzer.method_key(type_name, method_name)
     if ctx.analysis.method_sigs.contains(key):
@@ -348,7 +342,9 @@ public function resolve_primitive_method_info(
         if not sig.has_return_type:
             ret = ctx.void_ty
         return Option[lowering.MethodInfo].some(value = lowering.MethodInfo(
-            c_name = lowering.primitive_method_c_name(type_name, method_name, sig.method_kind == ast.MethodKind.mk_static),
+            c_name = lowering.primitive_method_c_name(
+                type_name, method_name, sig.method_kind == ast.MethodKind.mk_static
+            ),
             method_kind = sig.method_kind,
             return_type = lowering.qualify_type(ctx, ret),
             params = sig.params,
@@ -372,7 +368,9 @@ public function resolve_primitive_method_info(
             if not sig.has_return_type:
                 ret = ctx.void_ty
             return Option[lowering.MethodInfo].some(value = lowering.MethodInfo(
-                c_name = lowering.primitive_method_c_name(type_name, method_name, sig.method_kind == ast.MethodKind.mk_static),
+                c_name = lowering.primitive_method_c_name(
+                    type_name, method_name, sig.method_kind == ast.MethodKind.mk_static
+                ),
                 method_kind = sig.method_kind,
                 return_type = lowering.qualify_type(ctx, ret),
                 params = sig.params,
@@ -386,7 +384,7 @@ public function resolve_primitive_method_info(
 public function resolve_method_info(
     ctx: ref[lowering.LoweringContext],
     receiver_ty: types.Type,
-    method_name: str
+    method_name: str,
 ) -> Option[lowering.MethodInfo]:
     # Auto-deref pointer / ref receivers so a method call on `this` inside an
     # editable method (where `this` is `ptr[T]`) resolves against `T`, not the
@@ -419,8 +417,10 @@ public function resolve_method_info(
                         method_kind = sig.method_kind,
                         return_type = ret,
                         params = sig.params,
-                        ast_params = lowering.find_method_params_in_source(ctx.analysis.source_file, gv.value, method_name),
-                        is_async = sig.is_async
+                        ast_params = lowering.find_method_params_in_source(
+                            ctx.analysis.source_file, gv.value, method_name
+                        ),
+                        is_async = sig.is_async,
                     ))
             Option.none:
                 pass
@@ -443,12 +443,14 @@ public function resolve_method_info(
         if not sig.has_return_type:
             ret = ctx.void_ty
         return Option[lowering.MethodInfo].some(value = lowering.MethodInfo(
-            c_name = lowering.method_c_name_for_receiver(effective_ty, ctx.module_name, type_name, method_name, sig.method_kind),
+            c_name = lowering.method_c_name_for_receiver(
+                effective_ty, ctx.module_name, type_name, method_name, sig.method_kind
+            ),
             method_kind = sig.method_kind,
             return_type = lowering.qualify_type(ctx, ret),
             params = sig.params,
             ast_params = lowering.find_method_params_in_source(ctx.analysis.source_file, lookup_name, method_name),
-            is_async = sig.is_async
+            is_async = sig.is_async,
         ))
     # Search imported modules' method_sigs when the method is not found locally.
     # When the receiver type carries a specific originating module (ty_imported),
@@ -497,7 +499,7 @@ public function resolve_method_info(
                         ret = types.imported_type(
                             module_name = a.module_name,
                             name = rn_np.name,
-                            args = span[types.Type]()
+                            args = span[types.Type](),
                         )
                 _:
                     pass
@@ -507,7 +509,7 @@ public function resolve_method_info(
                     a.module_name,
                     type_name,
                     method_name,
-                    sig.method_kind
+                    sig.method_kind,
                 ),
                 method_kind = sig.method_kind,
                 return_type = resolve_method_return_from_import(ctx, a.module_name, sig, effective_ty),
@@ -518,16 +520,14 @@ public function resolve_method_info(
         ai += 1
     return Option[lowering.MethodInfo].none
 
-
 ## Like resolve_method_info, but searches ONLY the named imported module
 ## (for module-qualified receiver types like `sess.Config.default(...)`).
-
 
 public function resolve_method_info_imported(
     ctx: ref[lowering.LoweringContext],
     receiver_ty: types.Type,
     method_name: str,
-    import_module: str
+    import_module: str,
 ) -> Option[lowering.MethodInfo]:
     var effective_ty = receiver_ty
     if types.is_raw_pointer(effective_ty) or types.is_ref_type(effective_ty):
@@ -561,7 +561,7 @@ public function resolve_method_info_imported(
                             ret = types.imported_type(
                                 module_name = a.module_name,
                                 name = rn_np.name,
-                                args = span[types.Type]()
+                                args = span[types.Type](),
                             )
                     _:
                         pass
@@ -571,7 +571,7 @@ public function resolve_method_info_imported(
                         a.module_name,
                         type_name,
                         method_name,
-                        sig.method_kind
+                        sig.method_kind,
                     ),
                     method_kind = sig.method_kind,
                     return_type = resolve_method_return_from_import(ctx, a.module_name, sig, effective_ty),
@@ -583,11 +583,9 @@ public function resolve_method_info_imported(
         ai += 1
     return Option[lowering.MethodInfo].none
 
-
 ## Lower a static method / hook call `Type.method(args)` where the receiver is a
 ## bare type name and there is no receiver value to pass: lower only the
 ## arguments and emit a direct call to the static C function.
-
 
 public function collect_function_returns(ctx: ref[lowering.LoweringContext], decls: span[ast.Decl]) -> void:
     var i: ptr_uint = 0
@@ -605,7 +603,7 @@ public function collect_function_returns(ctx: ref[lowering.LoweringContext], dec
                     var ret = type_helpers.resolve_return_type(
                         ctx,
                         type_helpers.find_fn_sig(ctx, fun.name),
-                        fun.return_type
+                        fun.return_type,
                     )
                     if fun.is_async:
                         ret = tasks.make_task_type(ret)
@@ -614,7 +612,6 @@ public function collect_function_returns(ctx: ref[lowering.LoweringContext], dec
             _:
                 pass
         i += 1
-
 
 ## True when a lowered type represents a proc struct (has invoke/release/retain
 ## fields), as opposed to a bare fn pointer or a regular struct.

@@ -19,7 +19,7 @@ function main() -> int:
         target = rl.Vector3(x = 0.0, y = 0.5, z = 0.0),
         up = rl.Vector3(x = 0.0, y = 1.0, z = 0.0),
         fovy = 45.0,
-        projection = int<-rl.CameraProjection.CAMERA_PERSPECTIVE
+        projection = int<-rl.CameraProjection.CAMERA_PERSPECTIVE,
     )
 
     let skillbot = rl.load_texture("skillbot.png")
@@ -42,7 +42,7 @@ function main() -> int:
 
         var dir = float<-math.floor(double<-(((rm.vector2_angle(
             rl.Vector2(x = 2.0, y = 0.0),
-            rl.Vector2(x = camera.position.x, y = camera.position.z)
+            rl.Vector2(x = camera.position.x, y = camera.position.z),
         ) / rl.PI) * 4.0) + 0.25))
         if dir < 0.0:
             dir = 8.0 - float<-math.abs(double<-dir)
@@ -65,7 +65,7 @@ function main() -> int:
             rm.vector2_one(),
             rl.Vector2(x = 0.5, y = 0.0),
             0.0,
-            rl.WHITE
+            rl.WHITE,
         )
         rl.end_mode_3d()
 

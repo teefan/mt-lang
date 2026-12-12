@@ -56,18 +56,20 @@ public struct Terrain:
     ## The prefix a default name is built from: mask `n` becomes `<prefix><n>`.
     base_name: str
 
+
 ## Create a terrain over `kinds`, naming variants `<prefix><mask>`.
 public function create(kinds: span[int], prefix: str) -> Terrain:
     var terrain = Terrain(
         kinds = vec.Vec[int].create(),
         names = zero[array[str, 16]],
-        base_name = prefix
+        base_name = prefix,
     )
     var i: ptr_uint = 0
     while i < kinds.len:
         terrain.kinds.push(kinds[i])
         i += 1
     return terrain
+
 
 extending Terrain:
     public editable function set_name(mask: ubyte, name: str) -> void:
@@ -99,9 +101,11 @@ extending Terrain:
                 return explicit
         return build_name(this.base_name, mask)
 
+
 ## `<prefix><mask>`.
 function build_name(prefix: str, mask: ubyte) -> str:
     return f"#{prefix}#{int<-mask}"
+
 
 ## The 4-bit neighbour mask from four neighbour ids.
 ##
@@ -119,6 +123,7 @@ public function mask_from(terrain: ref[Terrain], north: int, east: int, south: i
     if terrain.is_kind(west):
         mask = mask | MASK_WEST
     return mask
+
 
 ## True when `mask` has the neighbour in `bit` set.
 public function has(mask: ubyte, bit: ubyte) -> bool:

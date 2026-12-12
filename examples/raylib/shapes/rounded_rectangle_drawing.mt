@@ -26,7 +26,7 @@ function main() -> int:
             x = (rl.get_screen_width() - rect_width - 250.0) / 2.0,
             y = (rl.get_screen_height() - rect_height) / 2.0,
             width = rect_width,
-            height = rect_height
+            height = rect_height,
         )
 
         rl.begin_drawing()
@@ -48,7 +48,7 @@ function main() -> int:
             text.cstr_as_str(rl.text_format("%.2f", rect_width)),
             rect_width,
             0.0,
-            rl.get_screen_width() - 300.0
+            rl.get_screen_width() - 300.0,
         )
         gui.slider_bar(
             rl.Rectangle(x = 640.0, y = 70.0, width = 105.0, height = 20.0),
@@ -56,7 +56,7 @@ function main() -> int:
             text.cstr_as_str(rl.text_format("%.2f", rect_height)),
             rect_height,
             0.0,
-            rl.get_screen_height() - 50.0
+            rl.get_screen_height() - 50.0,
         )
         gui.slider_bar(
             rl.Rectangle(x = 640.0, y = 140.0, width = 105.0, height = 20.0),
@@ -64,7 +64,7 @@ function main() -> int:
             text.cstr_as_str(rl.text_format("%.2f", roundness)),
             roundness,
             0.0,
-            1.0
+            1.0,
         )
         gui.slider_bar(
             rl.Rectangle(x = 640.0, y = 170.0, width = 105.0, height = 20.0),
@@ -72,7 +72,7 @@ function main() -> int:
             text.cstr_as_str(rl.text_format("%.2f", line_thick)),
             line_thick,
             0.0,
-            20.0
+            20.0,
         )
         gui.slider_bar(
             rl.Rectangle(x = 640.0, y = 240.0, width = 105.0, height = 20.0),
@@ -80,18 +80,18 @@ function main() -> int:
             text.cstr_as_str(rl.text_format("%.2f", segments)),
             segments,
             0.0,
-            60.0
+            60.0,
         )
 
         gui.check_box(
             rl.Rectangle(x = 640.0, y = 320.0, width = 20.0, height = 20.0),
             "DrawRoundedRect",
-            draw_rounded_rect
+            draw_rounded_rect,
         )
         gui.check_box(
             rl.Rectangle(x = 640.0, y = 350.0, width = 20.0, height = 20.0),
             "DrawRoundedLines",
-            draw_rounded_lines
+            draw_rounded_lines,
         )
         gui.check_box(rl.Rectangle(x = 640.0, y = 380.0, width = 20.0, height = 20.0), "DrawRect", draw_rect)
 

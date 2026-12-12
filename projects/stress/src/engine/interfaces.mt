@@ -32,6 +32,7 @@ public interface Component[T]:
 public function describe_entity(e: dyn[Identifiable]) -> str:
     return "entity_desc"
 
+
 public function kill_if_alive(e: dyn[Damageable]) -> void:
     if e.is_alive():
         e.take_damage(999)
@@ -45,6 +46,7 @@ public function move_both[T implements Updatable and Damageable](
 ) -> void:
     if target.is_alive():
         target.move(dx, dy)
+
 
 public function heal_to_max[T implements Damageable](target: ref[T], max_hp: int) -> void:
     target.take_damage(-max_hp)

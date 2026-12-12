@@ -64,45 +64,52 @@ public function print_help(to_err: bool) -> void:
     emit_line(to_err, "       mtc parse PATH|DIR [PATH|DIR ...] [--locked] [--frozen] [-I PATH]")
     emit_line(
         to_err,
-        "       mtc format PATH|DIR [PATH|DIR ...] [--check|--write] [--safe|--canonical|--preserve|--tidy] [--max-line-length N] [--timings]"
+        "       mtc format PATH|DIR [PATH|DIR ...] [--check|--write] [--safe|--canonical|--preserve|--tidy] [--max-line-length N] [--timings]",
     )
     emit_line(
         to_err,
-        "       mtc lint PATH|DIR [--select RULES] [--ignore RULES] [--fix] [--ignore-generated] [--timings] [--locked] [--frozen] [-I PATH]"
+        "       mtc lint PATH|DIR [--select RULES] [--ignore RULES] [--fix] [--ignore-generated] [--timings] [--locked] [--frozen] [-I PATH]",
     )
     emit_line(to_err, "       mtc lint --init")
-    emit_line(to_err, "       mtc check PATH|DIR [PATH|DIR ...] [--locked] [--frozen] [-Werror] [--lower] [--strict-types|--permissive-types] [-I PATH]")
-    emit_line(to_err, "       mtc debug PATH [--locked] [--frozen] [-I PATH]")
-    emit_line(to_err, "       mtc lower PATH|DIR [PATH|DIR ...] [--sexpr] [--verify-ir] [--locked] [--frozen] [-I PATH]")
-    emit_line(to_err, "       mtc emit-c PATH|DIR [PATH|DIR ...] [--locked] [--frozen] [--verify-ir] [--split DIR] [-I PATH]")
     emit_line(
         to_err,
-        "       mtc build [PATH_OR_PACKAGE] [-o OUTPUT] [--cc COMPILER] [--keep-c C_PATH] [--profile debug|release] [--platform linux|windows|wasm] [--bundle] [--archive] [--locked] [--frozen] [--no-cache] [--debug-guards|--no-debug-guards] [--strict-types|--permissive-types] [--split] [--verify-ir] [--clean] [-I PATH]"
+        "       mtc check PATH|DIR [PATH|DIR ...] [--locked] [--frozen] [-Werror] [--lower] [--strict-types|--permissive-types] [-I PATH]",
+    )
+    emit_line(to_err, "       mtc debug PATH [--locked] [--frozen] [-I PATH]")
+    emit_line(
+        to_err, "       mtc lower PATH|DIR [PATH|DIR ...] [--sexpr] [--verify-ir] [--locked] [--frozen] [-I PATH]"
+    )
+    emit_line(
+        to_err, "       mtc emit-c PATH|DIR [PATH|DIR ...] [--locked] [--frozen] [--verify-ir] [--split DIR] [-I PATH]"
+    )
+    emit_line(
+        to_err,
+        "       mtc build [PATH_OR_PACKAGE] [-o OUTPUT] [--cc COMPILER] [--keep-c C_PATH] [--profile debug|release] [--platform linux|windows|wasm] [--bundle] [--archive] [--locked] [--frozen] [--no-cache] [--debug-guards|--no-debug-guards] [--strict-types|--permissive-types] [--split] [--verify-ir] [--clean] [-I PATH]",
     )
     emit_line(to_err, "       mtc new NAME")
     emit_line(
         to_err,
-        "       mtc run [PATH_OR_PACKAGE] [-o OUTPUT] [--cc COMPILER] [--keep-c C_PATH] [--profile debug|release] [--platform linux|windows|wasm] [--locked] [--frozen] [--strict-types|--permissive-types] [--split] [--verify-ir] [-I PATH] [--debug-guards|--no-debug-guards]"
+        "       mtc run [PATH_OR_PACKAGE] [-o OUTPUT] [--cc COMPILER] [--keep-c C_PATH] [--profile debug|release] [--platform linux|windows|wasm] [--locked] [--frozen] [--strict-types|--permissive-types] [--split] [--verify-ir] [-I PATH] [--debug-guards|--no-debug-guards]",
     )
     emit_line(
         to_err,
-        "       mtc watch PATH [--run] [--interval MS] [--split] [-o OUTPUT] [--cc COMPILER] [--profile debug|release] [--platform linux|windows|wasm] [-I PATH]"
+        "       mtc watch PATH [--run] [--interval MS] [--split] [-o OUTPUT] [--cc COMPILER] [--profile debug|release] [--platform linux|windows|wasm] [-I PATH]",
     )
     emit_line(to_err, "       mtc assets PATH_OR_PACKAGE [-o OUTPUT]")
     emit_line(
         to_err,
-        "       mtc test PATH|DIR [--cc COMPILER] [--profile debug|release] [--platform linux|windows|wasm] [--timeout SECONDS] [--mem MB] [--jobs N] [--sanitize] [-n SUBSTRING] [--format human|tap|junit] [--locked] [--frozen] [-I PATH]"
+        "       mtc test PATH|DIR [--cc COMPILER] [--profile debug|release] [--platform linux|windows|wasm] [--timeout SECONDS] [--mem MB] [--jobs N] [--sanitize] [-n SUBSTRING] [--format human|tap|junit] [--locked] [--frozen] [-I PATH]",
     )
     emit_line(
         to_err,
-        "       mtc run-module MODULE [--cc COMPILER] [--profile debug|release] [--platform linux|windows|wasm] [--locked] [--frozen] [-I PATH] [-- ARGS...]"
+        "       mtc run-module MODULE [--cc COMPILER] [--profile debug|release] [--platform linux|windows|wasm] [--locked] [--frozen] [-I PATH] [-- ARGS...]",
     )
     emit_line(to_err, "       mtc toolchain bootstrap")
     emit_line(to_err, "       mtc toolchain doctor")
     emit_line(to_err, "       mtc toolchain tools")
     emit_line(
         to_err,
-        "       mtc deps add [PATH_OR_PACKAGE] NAME[@VERSION_REQ] [--path PATH] [--git URL --rev REV [--subdir DIR]] [--version VERSION_REQ]"
+        "       mtc deps add [PATH_OR_PACKAGE] NAME[@VERSION_REQ] [--path PATH] [--git URL --rev REV [--subdir DIR]] [--version VERSION_REQ]",
     )
     emit_line(to_err, "       mtc deps remove [PATH_OR_PACKAGE] NAME")
     emit_line(to_err, "       mtc deps update [PATH_OR_PACKAGE] [NAME ...]")
@@ -112,7 +119,7 @@ public function print_help(to_err: bool) -> void:
     emit_line(to_err, "       mtc deps fetch [PATH_OR_PACKAGE]")
     emit_line(
         to_err,
-        "       mtc bindgen MODULE HEADER [-o OUTPUT] [--nullable-policy PATH] [--nullable-report PATH] [--link LIB] [--include HEADER] [--clang PATH] [--clang-arg ARG]"
+        "       mtc bindgen MODULE HEADER [-o OUTPUT] [--nullable-policy PATH] [--nullable-report PATH] [--link LIB] [--include HEADER] [--clang PATH] [--clang-arg ARG]",
     )
     emit_line(to_err, "       mtc cache purge|status")
     emit_line(to_err, "       mtc docs [--open] [--port PORT]")
@@ -132,45 +139,52 @@ public function print_usage(to_err: bool) -> void:
     emit_line(to_err, "       mtc parse PATH|DIR [PATH|DIR ...] [--locked] [--frozen] [-I PATH]")
     emit_line(
         to_err,
-        "       mtc format PATH|DIR [PATH|DIR ...] [--check|--write] [--safe|--canonical|--preserve|--tidy] [--max-line-length N] [--timings]"
+        "       mtc format PATH|DIR [PATH|DIR ...] [--check|--write] [--safe|--canonical|--preserve|--tidy] [--max-line-length N] [--timings]",
     )
     emit_line(
         to_err,
-        "       mtc lint PATH|DIR [--select RULES] [--ignore RULES] [--fix] [--ignore-generated] [--timings] [--locked] [--frozen] [-I PATH]"
+        "       mtc lint PATH|DIR [--select RULES] [--ignore RULES] [--fix] [--ignore-generated] [--timings] [--locked] [--frozen] [-I PATH]",
     )
     emit_line(to_err, "       mtc lint --init")
-    emit_line(to_err, "       mtc check PATH|DIR [PATH|DIR ...] [--locked] [--frozen] [-Werror] [--lower] [--strict-types|--permissive-types] [-I PATH]")
-    emit_line(to_err, "       mtc debug PATH [--locked] [--frozen] [-I PATH]")
-    emit_line(to_err, "       mtc lower PATH|DIR [PATH|DIR ...] [--sexpr] [--verify-ir] [--locked] [--frozen] [-I PATH]")
-    emit_line(to_err, "       mtc emit-c PATH|DIR [PATH|DIR ...] [--locked] [--frozen] [--verify-ir] [--split DIR] [-I PATH]")
     emit_line(
         to_err,
-        "       mtc build [PATH_OR_PACKAGE] [-o OUTPUT] [--cc COMPILER] [--keep-c C_PATH] [--profile debug|release] [--platform linux|windows|wasm] [--bundle] [--archive] [--locked] [--frozen] [--no-cache] [--debug-guards|--no-debug-guards] [--strict-types|--permissive-types] [--split] [--verify-ir] [--clean] [-I PATH]"
+        "       mtc check PATH|DIR [PATH|DIR ...] [--locked] [--frozen] [-Werror] [--lower] [--strict-types|--permissive-types] [-I PATH]",
+    )
+    emit_line(to_err, "       mtc debug PATH [--locked] [--frozen] [-I PATH]")
+    emit_line(
+        to_err, "       mtc lower PATH|DIR [PATH|DIR ...] [--sexpr] [--verify-ir] [--locked] [--frozen] [-I PATH]"
+    )
+    emit_line(
+        to_err, "       mtc emit-c PATH|DIR [PATH|DIR ...] [--locked] [--frozen] [--verify-ir] [--split DIR] [-I PATH]"
+    )
+    emit_line(
+        to_err,
+        "       mtc build [PATH_OR_PACKAGE] [-o OUTPUT] [--cc COMPILER] [--keep-c C_PATH] [--profile debug|release] [--platform linux|windows|wasm] [--bundle] [--archive] [--locked] [--frozen] [--no-cache] [--debug-guards|--no-debug-guards] [--strict-types|--permissive-types] [--split] [--verify-ir] [--clean] [-I PATH]",
     )
     emit_line(to_err, "       mtc new NAME")
     emit_line(
         to_err,
-        "       mtc run [PATH_OR_PACKAGE] [-o OUTPUT] [--cc COMPILER] [--keep-c C_PATH] [--profile debug|release] [--platform linux|windows|wasm] [--locked] [--frozen] [--strict-types|--permissive-types] [--split] [--verify-ir] [-I PATH] [--debug-guards|--no-debug-guards]"
+        "       mtc run [PATH_OR_PACKAGE] [-o OUTPUT] [--cc COMPILER] [--keep-c C_PATH] [--profile debug|release] [--platform linux|windows|wasm] [--locked] [--frozen] [--strict-types|--permissive-types] [--split] [--verify-ir] [-I PATH] [--debug-guards|--no-debug-guards]",
     )
     emit_line(
         to_err,
-        "       mtc watch PATH [--run] [--interval MS] [--split] [-o OUTPUT] [--cc COMPILER] [--profile debug|release] [--platform linux|windows|wasm] [-I PATH]"
+        "       mtc watch PATH [--run] [--interval MS] [--split] [-o OUTPUT] [--cc COMPILER] [--profile debug|release] [--platform linux|windows|wasm] [-I PATH]",
     )
     emit_line(to_err, "       mtc assets PATH_OR_PACKAGE [-o OUTPUT]")
     emit_line(
         to_err,
-        "       mtc test PATH|DIR [--cc COMPILER] [--profile debug|release] [--platform linux|windows|wasm] [--timeout SECONDS] [--mem MB] [--jobs N] [--sanitize] [-n SUBSTRING] [--format human|tap|junit] [--locked] [--frozen] [-I PATH]"
+        "       mtc test PATH|DIR [--cc COMPILER] [--profile debug|release] [--platform linux|windows|wasm] [--timeout SECONDS] [--mem MB] [--jobs N] [--sanitize] [-n SUBSTRING] [--format human|tap|junit] [--locked] [--frozen] [-I PATH]",
     )
     emit_line(
         to_err,
-        "       mtc run-module MODULE [--cc COMPILER] [--profile debug|release] [--platform linux|windows|wasm] [--locked] [--frozen] [-I PATH] [-- ARGS...]"
+        "       mtc run-module MODULE [--cc COMPILER] [--profile debug|release] [--platform linux|windows|wasm] [--locked] [--frozen] [-I PATH] [-- ARGS...]",
     )
     emit_line(to_err, "       mtc toolchain bootstrap")
     emit_line(to_err, "       mtc toolchain doctor")
     emit_line(to_err, "       mtc toolchain tools")
     emit_line(
         to_err,
-        "       mtc deps add [PATH_OR_PACKAGE] NAME[@VERSION_REQ] [--path PATH] [--git URL --rev REV [--subdir DIR]] [--version VERSION_REQ]"
+        "       mtc deps add [PATH_OR_PACKAGE] NAME[@VERSION_REQ] [--path PATH] [--git URL --rev REV [--subdir DIR]] [--version VERSION_REQ]",
     )
     emit_line(to_err, "       mtc deps remove [PATH_OR_PACKAGE] NAME")
     emit_line(to_err, "       mtc deps update [PATH_OR_PACKAGE] [NAME ...]")
@@ -180,7 +194,7 @@ public function print_usage(to_err: bool) -> void:
     emit_line(to_err, "       mtc deps fetch [PATH_OR_PACKAGE]")
     emit_line(
         to_err,
-        "       mtc bindgen MODULE HEADER [-o OUTPUT] [--nullable-policy PATH] [--nullable-report PATH] [--link LIB] [--include HEADER] [--clang PATH] [--clang-arg ARG]"
+        "       mtc bindgen MODULE HEADER [-o OUTPUT] [--nullable-policy PATH] [--nullable-report PATH] [--link LIB] [--include HEADER] [--clang PATH] [--clang-arg ARG]",
     )
     emit_line(to_err, "       mtc cache purge|status")
     emit_line(to_err, "       mtc docs [--open] [--port PORT]")
@@ -208,14 +222,19 @@ function print_cli_command_help(command: str, to_err: bool) -> bool:
             let _ = terminal.flush_stderr()
         return true
     if command == "check":
-        emit_line(to_err, "Usage: mtc check PATH|DIR [PATH|DIR ...] [--locked] [--frozen] [-Werror] [--lower] [--strict-types|--permissive-types] [-I PATH]")
+        emit_line(
+            to_err,
+            "Usage: mtc check PATH|DIR [PATH|DIR ...] [--locked] [--frozen] [-Werror] [--lower] [--strict-types|--permissive-types] [-I PATH]",
+        )
         emit_line(to_err, "")
         emit_line(to_err, "  Run semantic analysis on one or more source files and report errors.")
         emit_line(to_err, "")
         emit_line(to_err, "  Options:")
         emit_line(to_err, "    -Werror                     Treat warnings as errors.")
         emit_line(to_err, "    --lower                     Lower the checked program and report lowering errors.")
-        emit_line(to_err, "    --strict-types              Warn when assignability uses the permissive fallback (default).")
+        emit_line(
+            to_err, "    --strict-types              Warn when assignability uses the permissive fallback (default)."
+        )
         emit_line(to_err, "    --permissive-types          Disable strict assignability warnings.")
         emit_line(to_err, "    --locked / --frozen         Dependency resolution mode.")
         emit_line(to_err, "    -I, --include-path PATH     Add an extra module root.")
@@ -231,28 +250,36 @@ function print_cli_command_help(command: str, to_err: bool) -> bool:
         emit_line(to_err, "  Options:")
         emit_line(to_err, "    -o, --output OUTPUT          Output path for the compiled artifact.")
         emit_line(to_err, "    --cc COMPILER                C compiler to use (default: $CC or cc).")
-        emit_line(to_err, "    --keep-c C_PATH              Write the generated C source (or split tree with --split) to this path.")
+        emit_line(
+            to_err,
+            "    --keep-c C_PATH              Write the generated C source (or split tree with --split) to this path.",
+        )
         emit_line(to_err, "    --profile PROFILE            debug (default) | release.")
         emit_line(to_err, "    --platform PLATFORM          linux (default) | windows | wasm.")
         emit_line(
             to_err,
-            "    --bundle                     Package a native package build into a distributable directory."
+            "    --bundle                     Package a native package build into a distributable directory.",
         )
         emit_line(
             to_err,
-            "    --archive                    Also write a .tar.gz archive for the native bundle (implies --bundle)."
+            "    --archive                    Also write a .tar.gz archive for the native bundle (implies --bundle).",
         )
         emit_line(to_err, "     --locked                     Resolve dependencies from package.lock.")
         emit_line(to_err, "     --frozen                     Require a current package.lock and use locked resolution.")
         emit_line(to_err, "     --no-cache                   Skip build cache, force rebuild from source.")
         emit_line(
             to_err,
-            "     --debug-guards               Enable loop iteration and recursion guards (default: on in debug, off in release)."
+            "     --debug-guards               Enable loop iteration and recursion guards (default: on in debug, off in release).",
         )
         emit_line(to_err, "     --no-debug-guards            Disable loop iteration and recursion guards.")
-        emit_line(to_err, "     --strict-types               Warn when assignability uses the permissive fallback (default).")
+        emit_line(
+            to_err, "     --strict-types               Warn when assignability uses the permissive fallback (default)."
+        )
         emit_line(to_err, "     --permissive-types           Disable strict assignability warnings.")
-        emit_line(to_err, "     --split                      Emit one C unit per module and compile them as separate translation units.")
+        emit_line(
+            to_err,
+            "     --split                      Emit one C unit per module and compile them as separate translation units.",
+        )
         emit_line(to_err, "     --verify-ir                  Verify the lowered IR before C generation.")
         emit_line(to_err, "     --clean                      Remove existing build outputs and exit.")
         emit_line(to_err, "     -I, --include-path PATH      Add an extra module root.")
@@ -270,7 +297,10 @@ function print_cli_command_help(command: str, to_err: bool) -> bool:
         emit_line(to_err, "  Options:")
         emit_line(to_err, "    -o, --output OUTPUT          Output path for the compiled binary.")
         emit_line(to_err, "    --cc COMPILER                C compiler to use (default: $CC or cc).")
-        emit_line(to_err, "    --keep-c C_PATH              Write the generated C source (or split tree with --split) to this path.")
+        emit_line(
+            to_err,
+            "    --keep-c C_PATH              Write the generated C source (or split tree with --split) to this path.",
+        )
         emit_line(to_err, "    --profile PROFILE            debug (default) | release.")
         emit_line(to_err, "    --platform PLATFORM          linux (default) | windows | wasm.")
         emit_line(to_err, "     --locked                     Resolve dependencies from package.lock.")
@@ -278,12 +308,17 @@ function print_cli_command_help(command: str, to_err: bool) -> bool:
         emit_line(to_err, "     --no-cache                   Skip build cache, force rebuild from source.")
         emit_line(
             to_err,
-            "     --debug-guards               Enable loop iteration and recursion guards (default: on in debug, off in release)."
+            "     --debug-guards               Enable loop iteration and recursion guards (default: on in debug, off in release).",
         )
         emit_line(to_err, "     --no-debug-guards            Disable loop iteration and recursion guards.")
-        emit_line(to_err, "     --strict-types               Warn when assignability uses the permissive fallback (default).")
+        emit_line(
+            to_err, "     --strict-types               Warn when assignability uses the permissive fallback (default)."
+        )
         emit_line(to_err, "     --permissive-types           Disable strict assignability warnings.")
-        emit_line(to_err, "     --split                      Emit one C unit per module and compile them as separate translation units.")
+        emit_line(
+            to_err,
+            "     --split                      Emit one C unit per module and compile them as separate translation units.",
+        )
         emit_line(to_err, "     --verify-ir                  Verify the lowered IR before C generation.")
         emit_line(to_err, "     -I, --include-path PATH      Add an extra module root.")
         if to_err:
@@ -336,7 +371,7 @@ function print_project_command_help(command: str, to_err: bool) -> bool:
     if command == "test":
         emit_line(
             to_err,
-            "Usage: mtc test PATH|DIR [--cc COMPILER] [--profile debug|release] [--platform linux|windows|wasm] [--timeout SECONDS] [--mem MB] [--jobs N] [--sanitize] [-n SUBSTRING] [--format human|tap|junit] [--locked] [--frozen] [-I PATH]"
+            "Usage: mtc test PATH|DIR [--cc COMPILER] [--profile debug|release] [--platform linux|windows|wasm] [--timeout SECONDS] [--mem MB] [--jobs N] [--sanitize] [-n SUBSTRING] [--format human|tap|junit] [--locked] [--frozen] [-I PATH]",
         )
         emit_line(to_err, "")
         emit_line(to_err, "  Discover and run @[test] functions in a Milk Tea source file or directory.")
@@ -420,7 +455,7 @@ function print_source_command_help(command: str, to_err: bool) -> bool:
         emit_line(to_err, "    --locked                Use package.lock for semantic dependency resolution.")
         emit_line(
             to_err,
-            "    --frozen                Require a current package.lock before semantic dependency resolution."
+            "    --frozen                Require a current package.lock before semantic dependency resolution.",
         )
         emit_line(to_err, "    -I, --include-path PATH Add an extra module root for semantic resolution.")
         if to_err:
@@ -446,14 +481,19 @@ function print_source_command_help(command: str, to_err: bool) -> bool:
             let _ = terminal.flush_stderr()
         return true
     if command == "lower":
-        emit_line(to_err, "Usage: mtc lower PATH|DIR [PATH|DIR ...] [--sexpr] [--verify-ir] [--locked] [--frozen] [-I PATH]")
+        emit_line(
+            to_err, "Usage: mtc lower PATH|DIR [PATH|DIR ...] [--sexpr] [--verify-ir] [--locked] [--frozen] [-I PATH]"
+        )
         emit_line(to_err, "")
         emit_line(to_err, "  Lower one or more source files to IR and print it.")
         if to_err:
             let _ = terminal.flush_stderr()
         return true
     if command == "emit-c":
-        emit_line(to_err, "Usage: mtc emit-c PATH|DIR [PATH|DIR ...] [--locked] [--frozen] [--verify-ir] [--split DIR] [-I PATH]")
+        emit_line(
+            to_err,
+            "Usage: mtc emit-c PATH|DIR [PATH|DIR ...] [--locked] [--frozen] [--verify-ir] [--split DIR] [-I PATH]",
+        )
         emit_line(to_err, "")
         emit_line(to_err, "  Compile one or more source files to C and print the output.")
         if to_err:
@@ -485,7 +525,7 @@ function print_tooling_command_help(command: str, to_err: bool) -> bool:
         emit_line(to_err, "    lock         Write or verify a deterministic package.lock for a local package.")
         emit_line(
             to_err,
-            "    publish      Publish an exact-version package into the local or configured upstream registry store."
+            "    publish      Publish an exact-version package into the local or configured upstream registry store.",
         )
         emit_line(to_err, "    fetch        Materialize cache-backed sources from package.lock explicitly.")
         if to_err:
@@ -512,7 +552,7 @@ function print_tooling_command_help(command: str, to_err: bool) -> bool:
         emit_line(to_err, "    -o, --output OUTPUT    Write the generated module to this file.")
         emit_line(
             to_err,
-            "    --nullable-policy PATH Apply a JSON nullable policy of symbols documented as returning NULL."
+            "    --nullable-policy PATH Apply a JSON nullable policy of symbols documented as returning NULL.",
         )
         emit_line(to_err, "    --nullable-report PATH Write the remaining manual nullable policy report to this file.")
         emit_line(to_err, "    --link LIB             Link against this library (repeatable).")

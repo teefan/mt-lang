@@ -47,7 +47,9 @@ public function emit_statement(e: ref[c_backend.Emitter], sp: ptr[ir.Stmt], leve
                 # memcpy'ing the array value) then `return;`.
                 if c_backend.is_array_type(e.current_fn_return_type):
                     if c_backend.expr_is_array_call(e, value):
-                        c_backend.emit_line(e, strings.join_three(indent, c_backend.emit_array_call(e, value, "__mt_out"), ";"))
+                        c_backend.emit_line(
+                            e, strings.join_three(indent, c_backend.emit_array_call(e, value, "__mt_out"), ";")
+                        )
                         c_backend.emit_indented(e, indent, "return;")
                     else if c_backend.array_direct_initializer(value):
                         # `return {a, b, ...}`: an array literal can't be memcpy'd
@@ -62,8 +64,8 @@ public function emit_statement(e: ref[c_backend.Emitter], sp: ptr[ir.Stmt], leve
                                 c_backend.c_decl(e.current_fn_return_type, "__mt_ret"),
                                 " = ",
                                 c_backend.render_initializer(e, value),
-                                ";"
-                            )
+                                ";",
+                            ),
                         )
                         c_backend.emit_indented(e, inner, "memcpy(*__mt_out, __mt_ret, sizeof(*__mt_out));")
                         c_backend.emit_indented(e, inner, "return;")
@@ -77,8 +79,8 @@ public function emit_statement(e: ref[c_backend.Emitter], sp: ptr[ir.Stmt], leve
                                 c_backend.render_expr(e, value),
                                 ", sizeof(*__mt_out)",
                                 ");",
-                                ""
-                            )
+                                "",
+                            ),
                         )
                         c_backend.emit_indented(e, indent, "return;")
                     return
@@ -93,8 +95,8 @@ public function emit_statement(e: ref[c_backend.Emitter], sp: ptr[ir.Stmt], leve
                         strings.join_three(
                             indent,
                             c_backend.emit_array_call(e, loc.value, strings.join_two("&", loc.linkage_name)),
-                            ";"
-                        )
+                            ";",
+                        ),
                     )
                 else if c_backend.aggregate_has_array_fill_field(loc.value):
                     # `let s = S(arr = other.arr, ...)` or an array-returning
@@ -108,7 +110,7 @@ public function emit_statement(e: ref[c_backend.Emitter], sp: ptr[ir.Stmt], leve
                                     indent,
                                     c_backend.c_decl(loc.ty, loc.linkage_name),
                                     loc.linkage_name,
-                                    agg.fields
+                                    agg.fields,
                                 )
                             _:
                                 pass
@@ -122,8 +124,8 @@ public function emit_statement(e: ref[c_backend.Emitter], sp: ptr[ir.Stmt], leve
                             loc.linkage_name,
                             ", ",
                             c_backend.render_expr(e, loc.value),
-                            strings.join_three(", sizeof(", loc.linkage_name, "));")
-                        )
+                            strings.join_three(", sizeof(", loc.linkage_name, "));"),
+                        ),
                     )
                 else:
                     c_backend.emit_line(
@@ -133,14 +135,14 @@ public function emit_statement(e: ref[c_backend.Emitter], sp: ptr[ir.Stmt], leve
                             c_backend.c_decl(loc.ty, loc.linkage_name),
                             " = ",
                             c_backend.render_initializer(e, loc.value),
-                            ";"
-                        )
+                            ";",
+                        ),
                     )
             ir.Stmt.stmt_assignment as asg:
                 # `arr = <array-returning call>` — call the callee with `&arr`.
                 if asg.operator == "=" and c_backend.is_array_type(c_backend.expr_result_type(asg.target)) and c_backend.expr_is_array_call(
                     e,
-                    asg.value
+                    asg.value,
                 ):
                     let target_c = c_backend.render_expr(e, asg.target)
                     c_backend.emit_line(
@@ -148,8 +150,8 @@ public function emit_statement(e: ref[c_backend.Emitter], sp: ptr[ir.Stmt], leve
                         strings.join_three(
                             indent,
                             c_backend.emit_array_call(e, asg.value, strings.join_three("&(", target_c, ")")),
-                            ";"
-                        )
+                            ";",
+                        ),
                     )
                     return
                 # `arr = {a, b, ...}` — C forbids assigning an initializer list to
@@ -170,12 +172,12 @@ public function emit_statement(e: ref[c_backend.Emitter], sp: ptr[ir.Stmt], leve
                             c_backend.c_decl(arr_ty, "__mt_arr_tmp"),
                             " = ",
                             c_backend.render_initializer(e, asg.value),
-                            ";"
-                        )
+                            ";",
+                        ),
                     )
                     c_backend.emit_line(
                         e,
-                        strings.join_six(inner, "memcpy(", target_c, ", __mt_arr_tmp, sizeof(__mt_arr_tmp)", ");", "")
+                        strings.join_six(inner, "memcpy(", target_c, ", __mt_arr_tmp, sizeof(__mt_arr_tmp)", ");", ""),
                     )
                     c_backend.emit_indented(e, indent, "}")
                     return
@@ -191,8 +193,8 @@ public function emit_statement(e: ref[c_backend.Emitter], sp: ptr[ir.Stmt], leve
                             target_c,
                             ", ",
                             c_backend.render_expr(e, asg.value),
-                            strings.join_three(", sizeof(", target_c, "));")
-                        )
+                            strings.join_three(", sizeof(", target_c, "));"),
+                        ),
                     )
                     return
                 c_backend.emit_line(
@@ -203,8 +205,8 @@ public function emit_statement(e: ref[c_backend.Emitter], sp: ptr[ir.Stmt], leve
                         " ",
                         asg.operator,
                         " ",
-                        strings.join_two(c_backend.render_expr(e, asg.value), ";")
-                    )
+                        strings.join_two(c_backend.render_expr(e, asg.value), ";"),
+                    ),
                 )
             ir.Stmt.stmt_expression as ex:
                 c_backend.emit_line(e, strings.join_three(indent, c_backend.render_expr(e, ex.expression), ";"))
@@ -218,7 +220,9 @@ public function emit_statement(e: ref[c_backend.Emitter], sp: ptr[ir.Stmt], leve
             ir.Stmt.stmt_if as iff:
                 emit_if(e, iff.condition, iff.then_body, c_backend.else_stmts_or_empty(iff.else_body), level)
             ir.Stmt.stmt_while as w:
-                c_backend.emit_line(e, strings.join_four(indent, "while (", c_backend.render_expr(e, w.condition), ") {"))
+                c_backend.emit_line(
+                    e, strings.join_four(indent, "while (", c_backend.render_expr(e, w.condition), ") {")
+                )
                 if e.debug_guards:
                     c_backend.emit_loop_guard(e, c_backend.loop_guard_name(e, sp), level + 1)
                 emit_stmts(e, w.body, level + 1)
@@ -252,6 +256,7 @@ public function emit_statement(e: ref[c_backend.Emitter], sp: ptr[ir.Stmt], leve
             _:
                 fatal(c"c_backend: unsupported statement")
 
+
 public function emit_stmts(e: ref[c_backend.Emitter], body: span[ir.Stmt], level: ptr_uint) -> void:
     var i: ptr_uint = 0
     while i < body.len:
@@ -267,7 +272,7 @@ function emit_if(
     condition: ptr[ir.Expr],
     then_body: span[ir.Stmt],
     else_body: span[ir.Stmt],
-    level: ptr_uint
+    level: ptr_uint,
 ) -> void:
     let indent = c_backend.indent_c(level)
     c_backend.emit_line(e, strings.join_four(indent, "if (", c_backend.render_expr(e, condition), ") {"))
@@ -284,7 +289,7 @@ function emit_switch(
     expression: ptr[ir.Expr],
     cases: span[ir.SwitchCase],
     exhaustive: bool,
-    level: ptr_uint
+    level: ptr_uint,
 ) -> void:
     let indent = c_backend.indent_c(level)
     let case_indent = c_backend.indent_c(level + 1)
@@ -317,7 +322,9 @@ function emit_else(e: ref[c_backend.Emitter], else_body: span[ir.Stmt], level: p
         unsafe:
             match read(else_body.data + 0):
                 ir.Stmt.stmt_if as nested:
-                    c_backend.emit_line(e, strings.join_four(indent, "} else if (", c_backend.render_expr(e, nested.condition), ") {"))
+                    c_backend.emit_line(
+                        e, strings.join_four(indent, "} else if (", c_backend.render_expr(e, nested.condition), ") {")
+                    )
                     emit_stmts(e, nested.then_body, level + 1)
                     emit_else(e, c_backend.else_stmts_or_empty(nested.else_body), level)
                     return

@@ -50,6 +50,7 @@ public struct LobbyHost:
     slots: vec.Vec[PlayerSlot]
     event_queue: deque.Deque[LobbyEvent]
 
+
 struct PlayerSlot:
     player_id: uint
     player_name: string.String
@@ -92,10 +93,8 @@ extending LobbyHost:
         this.info.release()
         this.mux.release()
 
-
     public function local_address() -> Result[net.SocketAddress, net.Error]:
         return this.mux.session.local_address()
-
 
     public async editable function tick(frame: uint) -> Result[bool, net.Error]:
         let mux_result = await this.mux.tick(frame)
@@ -106,14 +105,11 @@ extending LobbyHost:
             Result.success as p:
                 return Result[bool, net.Error].success(value = p.value)
 
-
     public editable function try_recv() -> Option[LobbyEvent]:
         return this.event_queue.pop_front()
 
-
     public function info() -> LobbyInfo:
         return this.info
-
 
     public async editable function kick_player(player_id: uint, reason: ubyte) -> Result[bool, net.Error]:
         match await this.mux.kick(player_id, reason):
@@ -131,22 +127,17 @@ extending LobbyClient:
         this.pending_name.release()
         this.mux.release()
 
-
     public function state() -> sess.ConnectionState:
         return this.mux.state()
-
 
     public function assigned_slot() -> ubyte:
         return this.assigned_slot
 
-
     public function assigned_id() -> uint:
         return this.assigned_id
 
-
     public function lobby_info() -> LobbyInfo:
         return this.lobby_info
-
 
     public async editable function tick(frame: uint) -> Result[bool, net.Error]:
         let mux_result = await this.mux.tick(frame)
@@ -157,10 +148,8 @@ extending LobbyClient:
             Result.success as p:
                 return Result[bool, net.Error].success(value = p.value)
 
-
     public editable function try_recv() -> Option[LobbyEvent]:
         return this.event_queue.pop_front()
-
 
     public async editable function leave() -> Result[bool, net.Error]:
         match await this.mux.disconnect():
@@ -174,7 +163,7 @@ public function create_lobby_on(
     runtime: aio.Runtime,
     local_address: net.SocketAddress,
     info: LobbyInfo,
-    config: mux.MuxedConfig
+    config: mux.MuxedConfig,
 ) -> Result[LobbyHost, net.Error]:
     match mux.mux_listen_on(runtime, local_address, config):
         Result.failure as p:
@@ -189,7 +178,7 @@ public function create_lobby_on(
                 mux = p.value,
                 info = info,
                 slots = slots,
-                event_queue = deque.Deque[LobbyEvent].create()
+                event_queue = deque.Deque[LobbyEvent].create(),
             )
             return Result[LobbyHost, net.Error].success(value = host)
 
@@ -197,7 +186,7 @@ public function create_lobby_on(
 public function create_lobby(
     local_address: net.SocketAddress,
     info: LobbyInfo,
-    config: mux.MuxedConfig
+    config: mux.MuxedConfig,
 ) -> Result[LobbyHost, net.Error]:
     return create_lobby_on(aio.current_runtime(), local_address, info, config)
 
@@ -207,7 +196,7 @@ public async function join_lobby_on(
     local_address: net.SocketAddress,
     remote_address: net.SocketAddress,
     player_name: str,
-    config: mux.MuxedConfig
+    config: mux.MuxedConfig,
 ) -> Result[LobbyClient, net.Error]:
     match mux.mux_connect_on(runtime, local_address, remote_address, config):
         Result.failure as p:
@@ -222,11 +211,11 @@ public async function join_lobby_on(
                     player_count = 0,
                     max_players = 0,
                     player_names = vec.Vec[string.String].create(),
-                    game_data = bytes.Bytes.empty()
+                    game_data = bytes.Bytes.empty(),
                 ),
                 event_queue = deque.Deque[LobbyEvent].create(),
                 pending_join = true,
-                pending_name = string.String.from_str(player_name)
+                pending_name = string.String.from_str(player_name),
             )
             match await client.mux.connect_to_peer():
                 Result.failure as pe:
@@ -240,7 +229,7 @@ public async function join_lobby(
     local_address: net.SocketAddress,
     remote_address: net.SocketAddress,
     player_name: str,
-    config: mux.MuxedConfig
+    config: mux.MuxedConfig,
 ) -> Result[LobbyClient, net.Error]:
     return await join_lobby_on(aio.current_runtime(), local_address, remote_address, player_name, config)
 
@@ -249,7 +238,7 @@ public async function discover_lobbies_on(
     runtime: aio.Runtime,
     local_address: net.SocketAddress,
     remote_address: net.SocketAddress,
-    config: mux.MuxedConfig
+    config: mux.MuxedConfig,
 ) -> Result[vec.Vec[LobbyInfo], net.Error]:
     match mux.mux_connect_on(runtime, local_address, remote_address, config):
         Result.failure as p:
@@ -301,7 +290,7 @@ public async function discover_lobbies_on(
 public async function discover_lobbies(
     local_address: net.SocketAddress,
     remote_address: net.SocketAddress,
-    config: mux.MuxedConfig
+    config: mux.MuxedConfig,
 ) -> Result[vec.Vec[LobbyInfo], net.Error]:
     return await discover_lobbies_on(aio.current_runtime(), local_address, remote_address, config)
 
@@ -316,7 +305,7 @@ function decode_lobby_info_payload(data: span[ubyte]) -> Result[LobbyInfo, net.E
     if data.len < 2:
         return Result[LobbyInfo, net.Error].failure(error = net.Error(
             code = -1,
-            message = string.String.from_str("lobby info payload truncated")
+            message = string.String.from_str("lobby info payload truncated"),
         ))
     var r = bin.reader(data)
     var player_count: ubyte = 0
@@ -324,7 +313,7 @@ function decode_lobby_info_payload(data: span[ubyte]) -> Result[LobbyInfo, net.E
         Result.failure:
             return Result[LobbyInfo, net.Error].failure(error = net.Error(
                 code = -1,
-                message = string.String.from_str("lobby info malformed")
+                message = string.String.from_str("lobby info malformed"),
             ))
         Result.success as pc:
             player_count = pc.value
@@ -333,7 +322,7 @@ function decode_lobby_info_payload(data: span[ubyte]) -> Result[LobbyInfo, net.E
         Result.failure:
             return Result[LobbyInfo, net.Error].failure(error = net.Error(
                 code = -1,
-                message = string.String.from_str("lobby info malformed")
+                message = string.String.from_str("lobby info malformed"),
             ))
         Result.success as mp:
             max_players = mp.value
@@ -341,7 +330,7 @@ function decode_lobby_info_payload(data: span[ubyte]) -> Result[LobbyInfo, net.E
         Result.failure:
             return Result[LobbyInfo, net.Error].failure(error = net.Error(
                 code = -1,
-                message = string.String.from_str("lobby info malformed")
+                message = string.String.from_str("lobby info malformed"),
             ))
         Result.success as sp:
             return Result[LobbyInfo, net.Error].success(value = LobbyInfo(
@@ -349,7 +338,7 @@ function decode_lobby_info_payload(data: span[ubyte]) -> Result[LobbyInfo, net.E
                 player_count = player_count,
                 max_players = max_players,
                 player_names = vec.Vec[string.String].create(),
-                game_data = bytes.Bytes.empty()
+                game_data = bytes.Bytes.empty(),
             ))
 
 
@@ -365,7 +354,7 @@ function decode_string(data: span[ubyte]) -> Result[string.String, net.Error]:
         Result.failure:
             return Result[string.String, net.Error].failure(error = net.Error(
                 code = -1,
-                message = string.String.from_str("lobby malformed string")
+                message = string.String.from_str("lobby malformed string"),
             ))
         Result.success as p:
             return Result[string.String, net.Error].success(value = p.value)
@@ -474,7 +463,7 @@ async function handle_join_request(host: ref[LobbyHost], msg: ref[mux.MuxedMessa
                     lobby_channel,
                     type_join_reject,
                     reject_data.as_span(),
-                    mux.flag_reliable
+                    mux.flag_reliable,
                 )
                 msg.release()
                 return
@@ -494,7 +483,7 @@ async function handle_join_request(host: ref[LobbyHost], msg: ref[mux.MuxedMessa
                 lobby_channel,
                 type_join_accept,
                 accept_data.as_span(),
-                mux.flag_reliable
+                mux.flag_reliable,
             )
 
             let other_id = msg.peer_id
@@ -507,7 +496,7 @@ async function handle_join_request(host: ref[LobbyHost], msg: ref[mux.MuxedMessa
                 player_id = other_id,
                 player_name = string.String.from_str(player_name.as_str()),
                 slot = slot,
-                reason = 0ub
+                reason = 0ub,
             ))
 
 
@@ -521,7 +510,7 @@ async function handle_discover_request(host: ref[LobbyHost], msg: ref[mux.MuxedM
         lobby_channel,
         type_discover_response,
         payload.as_span(),
-        mux.flag_reliable
+        mux.flag_reliable,
     )
     msg.release()
 
@@ -550,7 +539,7 @@ function handle_join_accept(client: ref[LobbyClient], msg: ref[mux.MuxedMessage]
                         player_id = id_payload.value,
                         player_name = string.String.create(),
                         slot = slot_payload.value,
-                        reason = 0ub
+                        reason = 0ub,
                     ))
 
 
@@ -565,7 +554,7 @@ function handle_join_reject_client(client: ref[LobbyClient], msg: ref[mux.MuxedM
         player_id = 0u,
         player_name = string.String.create(),
         slot = 0ub,
-        reason = reason
+        reason = reason,
     ))
 
 
@@ -598,7 +587,7 @@ function handle_player_joined_client(client: ref[LobbyClient], msg: ref[mux.Muxe
                                 player_id = id_payload.value,
                                 player_name = name,
                                 slot = slot_payload.value,
-                                reason = 0ub
+                                reason = 0ub,
                             ))
 
 
@@ -622,7 +611,7 @@ function handle_player_left_client(client: ref[LobbyClient], msg: ref[mux.MuxedM
                 player_id = id_payload.value,
                 player_name = string.String.create(),
                 slot = 0ub,
-                reason = reason
+                reason = reason,
             ))
 
 
@@ -633,7 +622,7 @@ function handle_lobby_info_client(client: ref[LobbyClient], msg: ref[mux.MuxedMe
         player_id = 0u,
         player_name = string.String.create(),
         slot = 0ub,
-        reason = 0ub
+        reason = 0ub,
     ))
 
 
@@ -641,7 +630,7 @@ async function broadcast_player_joined(
     host: ref[LobbyHost],
     new_player_id: uint,
     new_player_name: str,
-    slot: ubyte
+    slot: ubyte,
 ) -> void:
     var w = bin.Writer.with_capacity(5 + new_player_name.len)
     w.write_uint(new_player_id)
@@ -661,7 +650,7 @@ async function broadcast_player_joined(
                 lobby_channel,
                 type_player_joined,
                 payload.as_span(),
-                mux.flag_reliable
+                mux.flag_reliable,
             )
         peer_index += 1
 
@@ -744,14 +733,14 @@ function decode_lobby_info_payload_offset(data: span[ubyte], offset: ptr_uint) -
     if data.len < offset + 2z:
         return Result[LobbyInfo, net.Error].failure(error = net.Error(
             code = -1,
-            message = string.String.from_str("lobby info payload truncated")
+            message = string.String.from_str("lobby info payload truncated"),
         ))
     var r = bin.reader(data)
     match r.read_bytes(offset):
         Result.failure:
             return Result[LobbyInfo, net.Error].failure(error = net.Error(
                 code = -1,
-                message = string.String.from_str("lobby info malformed")
+                message = string.String.from_str("lobby info malformed"),
             ))
         Result.success:
             pass
@@ -760,7 +749,7 @@ function decode_lobby_info_payload_offset(data: span[ubyte], offset: ptr_uint) -
         Result.failure:
             return Result[LobbyInfo, net.Error].failure(error = net.Error(
                 code = -1,
-                message = string.String.from_str("lobby info malformed")
+                message = string.String.from_str("lobby info malformed"),
             ))
         Result.success as pc:
             player_count = pc.value
@@ -769,7 +758,7 @@ function decode_lobby_info_payload_offset(data: span[ubyte], offset: ptr_uint) -
         Result.failure:
             return Result[LobbyInfo, net.Error].failure(error = net.Error(
                 code = -1,
-                message = string.String.from_str("lobby info malformed")
+                message = string.String.from_str("lobby info malformed"),
             ))
         Result.success as mp:
             max_players = mp.value
@@ -777,7 +766,7 @@ function decode_lobby_info_payload_offset(data: span[ubyte], offset: ptr_uint) -
         Result.failure:
             return Result[LobbyInfo, net.Error].failure(error = net.Error(
                 code = -1,
-                message = string.String.from_str("lobby info malformed")
+                message = string.String.from_str("lobby info malformed"),
             ))
         Result.success as sp:
             return Result[LobbyInfo, net.Error].success(value = LobbyInfo(
@@ -785,13 +774,13 @@ function decode_lobby_info_payload_offset(data: span[ubyte], offset: ptr_uint) -
                 player_count = player_count,
                 max_players = max_players,
                 player_names = vec.Vec[string.String].create(),
-                game_data = bytes.Bytes.empty()
+                game_data = bytes.Bytes.empty(),
             ))
 
 
 public async function respond_to_beacon(
     socket: net.UdpSocket,
-    info: ref[LobbyInfo]
+    info: ref[LobbyInfo],
 ) -> void:
     let recv_task = socket.recv_from(1500)
     var frame: uint = 0

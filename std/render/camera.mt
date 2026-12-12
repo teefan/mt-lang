@@ -35,6 +35,7 @@ public struct Camera2DEx:
     shake_offset: rl.Vector2
     pixel_snap: bool
 
+
 ## The raylib camera this drives.  `update` rewrites its target/offset.
 ## Viewport size in pixels; the camera keeps this much world visible.
 ## How far the followed target may move from the centre before the camera
@@ -49,7 +50,24 @@ public struct Camera2DEx:
 ## Snap the final target to whole pixels, for crisp pixel art.
 extending Camera2DEx:
     public static function create(viewport_width: float, viewport_height: float) -> Camera2DEx:
-        return Camera2DEx(camera = rl.Camera2D(offset = rl.Vector2(x = viewport_width / 2.0, y = viewport_height / 2.0), target = rl.Vector2(x = 0.0, y = 0.0), rotation = 0.0, zoom = 1.0), viewport_width = viewport_width, viewport_height = viewport_height, deadzone = rl.Rectangle(x = 0.0, y = 0.0, width = 0.0, height = 0.0), smoothing = 0.0, bounds_width = -1.0, bounds_height = -1.0, shake_amount = 0.0, shake_decay = 4.0, shake_offset = rl.Vector2(x = 0.0, y = 0.0), pixel_snap = false)
+        return Camera2DEx(
+            camera = rl.Camera2D(
+                offset = rl.Vector2(x = viewport_width / 2.0, y = viewport_height / 2.0),
+                target = rl.Vector2(x = 0.0, y = 0.0),
+                rotation = 0.0,
+                zoom = 1.0,
+            ),
+            viewport_width = viewport_width,
+            viewport_height = viewport_height,
+            deadzone = rl.Rectangle(x = 0.0, y = 0.0, width = 0.0, height = 0.0),
+            smoothing = 0.0,
+            bounds_width = -1.0,
+            bounds_height = -1.0,
+            shake_amount = 0.0,
+            shake_decay = 4.0,
+            shake_offset = rl.Vector2(x = 0.0, y = 0.0),
+            pixel_snap = false,
+        )
 
     public editable function set_bounds(width: float, height: float) -> void:
         ## Constrain the camera to a world of this pixel size, so its view never
@@ -151,12 +169,17 @@ extending Camera2DEx:
             return
         # Two different frequencies so the motion does not look like a sine.
         let phase = this.shake_amount * 37.0
-        this.shake_offset = rl.Vector2(x = float<-math.sin(double<-phase) * this.shake_amount, y = float<-math.cos(double<-phase * 1.7) * this.shake_amount)
+        this.shake_offset = rl.Vector2(
+            x = float<-math.sin(double<-phase) * this.shake_amount,
+            y = float<-math.cos(double<-phase * 1.7) * this.shake_amount,
+        )
 
     public function render_camera() -> rl.Camera2D:
         ## The camera to hand to raylib: the base camera plus the shake offset, so a
         ## shake never corrupts the stored target.
-        return this.camera.with(offset = rl.Vector2(x = this.camera.offset.x + this.shake_offset.x, y = this.camera.offset.y + this.shake_offset.y))
+        return this.camera.with(offset = rl.Vector2(
+            x = this.camera.offset.x + this.shake_offset.x, y = this.camera.offset.y + this.shake_offset.y
+        ))
 
     public function begin() -> void:
         rl.begin_mode_2d(this.render_camera())
@@ -168,7 +191,12 @@ extending Camera2DEx:
         ## The world-space rectangle currently visible, for tile culling.
         let half_w = this.viewport_width / (2.0 * this.camera.zoom)
         let half_h = this.viewport_height / (2.0 * this.camera.zoom)
-        return rl.Rectangle(x = this.camera.target.x - half_w, y = this.camera.target.y - half_h, width = half_w * 2.0, height = half_h * 2.0)
+        return rl.Rectangle(
+            x = this.camera.target.x - half_w,
+            y = this.camera.target.y - half_h,
+            width = half_w * 2.0,
+            height = half_h * 2.0,
+        )
 
     public function target_position() -> rl.Vector2:
         return this.camera.target

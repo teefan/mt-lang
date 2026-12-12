@@ -2,6 +2,7 @@
 
 import std.string as string
 
+
 @[test]
 function test_string_from_str_round_trips() -> void:
     var s = string.String.from_str("milk")

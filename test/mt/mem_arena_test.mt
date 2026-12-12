@@ -4,6 +4,7 @@
 import std.mem.arena as arena
 import std.str as str
 
+
 struct Pair:
     left: int
     right: int

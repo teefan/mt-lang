@@ -26,7 +26,7 @@ function main() -> int:
         750.0,
         0.0,
         0.0,
-        0.0
+        0.0,
     )
     var labels: array[str_buffer[32], MAX_PIE_SLICES] = zero[array[str_buffer[32], MAX_PIE_SLICES]]
     var editing_label: array[bool, MAX_PIE_SLICES] = zero[array[bool, MAX_PIE_SLICES]]
@@ -48,13 +48,13 @@ function main() -> int:
     let panel_margin = 5
     let panel_pos = rl.Vector2(
         x = float<-SCREEN_WIDTH - float<-panel_margin - panel_width,
-        y = float<-panel_margin
+        y = float<-panel_margin,
     )
     let panel_rect = rl.Rectangle(
         x = panel_pos.x,
         y = panel_pos.y,
         width = float<-panel_width,
-        height = SCREEN_HEIGHT - (2.0 * panel_margin)
+        height = SCREEN_HEIGHT - (2.0 * panel_margin),
     )
     let canvas = rl.Rectangle(x = 0.0, y = 0.0, width = panel_pos.x, height = float<-SCREEN_HEIGHT)
     let center = rl.Vector2(x = canvas.width / 2.0, y = canvas.height / 2.0)
@@ -121,7 +121,7 @@ function main() -> int:
                     let label_radius = radius * 0.7
                     let label_position = rl.Vector2(
                         x = (center.x + float<-math.cos(double<-(mid_angle * DEG_TO_RAD)) * label_radius - text_size.x / 2.0),
-                        y = (center.y + float<-math.sin(double<-(mid_angle * DEG_TO_RAD)) * label_radius - text_size.y / 2.0)
+                        y = (center.y + float<-math.sin(double<-(mid_angle * DEG_TO_RAD)) * label_radius - text_size.y / 2.0),
                     )
                     rl.draw_text(label_text, int<-label_position.x, int<-label_position.y, 20, rl.WHITE)
 
@@ -139,22 +139,22 @@ function main() -> int:
             slice_count,
             1,
             MAX_PIE_SLICES,
-            false
+            false,
         )
         gui.check_box(
             rl.Rectangle(x = panel_pos.x + 20.0, y = panel_pos.y + 52.0, width = 20.0, height = 20.0),
             "Show Values",
-            show_values
+            show_values,
         )
         gui.check_box(
             rl.Rectangle(x = panel_pos.x + 20.0, y = panel_pos.y + 82.0, width = 20.0, height = 20.0),
             "Show Percentages",
-            show_percentages
+            show_percentages,
         )
         gui.check_box(
             rl.Rectangle(x = panel_pos.x + 20.0, y = panel_pos.y + 112.0, width = 20.0, height = 20.0),
             "Make Donut",
-            show_donut
+            show_donut,
         )
 
         if not show_donut:
@@ -164,13 +164,13 @@ function main() -> int:
                 x = panel_pos.x + 80.0,
                 y = panel_pos.y + 142.0,
                 width = panel_rect.width - 100.0,
-                height = 30.0
+                height = 30.0,
             ),
             "Inner Radius",
             "",
             donut_inner_radius,
             5.0,
-            radius - 10.0
+            radius - 10.0,
         )
         gui.enable()
 
@@ -179,16 +179,16 @@ function main() -> int:
                 x = panel_pos.x + 10.0,
                 y = panel_pos.y + 182.0,
                 width = panel_rect.width - 20.0,
-                height = 1.0
+                height = 1.0,
             ),
-            ""
+            "",
         )
 
         scroll_panel_bounds = rl.Rectangle(
             x = panel_pos.x + panel_margin,
             y = panel_pos.y + 202.0,
             width = panel_rect.width - (2.0 * panel_margin),
-            height = panel_rect.height - 202.0 - panel_margin
+            height = panel_rect.height - 202.0 - panel_margin,
         )
         let content_height = slice_count * 35
         gui.scroll_panel(
@@ -196,7 +196,7 @@ function main() -> int:
             "",
             rl.Rectangle(x = 0.0, y = 0.0, width = panel_rect.width - 25.0, height = float<-content_height),
             scroll_content_offset,
-            view
+            view,
         )
 
         let content_x = view.x + scroll_content_offset.x
@@ -213,7 +213,7 @@ function main() -> int:
             if gui.text_box(
                 rl.Rectangle(x = content_x + 45.0, y = float<-row_y, width = 75.0, height = 30.0),
                 labels[index],
-                editing_label[index]
+                editing_label[index],
             ) != 0:
                 editing_label[index] = not editing_label[index]
 
@@ -223,7 +223,7 @@ function main() -> int:
                 "",
                 values[index],
                 0.0,
-                1000.0
+                1000.0,
             )
             index += 1
 

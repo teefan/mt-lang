@@ -113,7 +113,7 @@ function test_when_not() -> int:
 # ---------------------------------------------------------------------------
 
 function test_sizeof_literal() -> int:
-    let s = size_of(uint)
+    let s = size_of (uint)
     if s != 4z:
         return 200
     return 0
@@ -121,25 +121,25 @@ function test_sizeof_literal() -> int:
 
 function test_sizeof_field_type[T]() -> int:
     var total: ptr_uint = 0
-    inline for field in fields_of(T):
-        total = total + size_of(field.type)
+    inline for field in fields_of (T):
+        total = total + size_of (field.type)
     return int<-total
 
 
 function test_sizeof_ptr_void() -> int:
-    let s = size_of(ptr[void])
+    let s = size_of (ptr[void])
     if s != 8z:
         return 201
     return 0
 
 
 function test_sizeof_generic[T]() -> int:
-    let s = size_of(T)
+    let s = size_of (T)
     return int<-s
 
 
 function test_sizeof_nullable() -> int:
-    let s = size_of(ptr[void]?)
+    let s = size_of (ptr[void]?)
     return 0
 
 # ---------------------------------------------------------------------------
@@ -147,15 +147,15 @@ function test_sizeof_nullable() -> int:
 # ---------------------------------------------------------------------------
 
 function test_offsetof_literal() -> int:
-    let o = offset_of(Vec3, x)
+    let o = offset_of (Vec3, x)
     if o != 0z:
         return 300
     return 0
 
 
 function test_offsetof_packed() -> int:
-    let o0 = offset_of(CompactHeader, tag)
-    let o2 = offset_of(CompactHeader, extra)
+    let o0 = offset_of (CompactHeader, tag)
+    let o2 = offset_of (CompactHeader, extra)
     if o0 != 0z:
         return 301
     return 0
@@ -163,15 +163,15 @@ function test_offsetof_packed() -> int:
 
 function test_offsetof_inline_for[T]() -> int:
     var acc: ptr_uint = 0
-    inline for field in fields_of(T):
-        acc = acc + offset_of(T, field)
+    inline for field in fields_of (T):
+        acc = acc + offset_of (T, field)
     return int<-acc
 
 
 function test_offsetof_generic[T]() -> int:
     var count: int = 0
-    inline for field in fields_of(T):
-        let o = offset_of(T, field)
+    inline for field in fields_of (T):
+        let o = offset_of (T, field)
         count = count + 1
     return count
 
@@ -181,13 +181,13 @@ function test_offsetof_generic[T]() -> int:
 
 function count_fields[T]() -> int:
     var n: int = 0
-    inline for field in fields_of(T):
+    inline for field in fields_of (T):
         n = n + 1
     return n
 
 
 function first_field_name[T]() -> str:
-    inline for field in fields_of(T):
+    inline for field in fields_of (T):
         return field.name
     return ""
 
@@ -198,9 +198,9 @@ function first_field_name[T]() -> str:
 function hash_vec3(value: const_ptr[Vec3]) -> uint:
     var h: uint = 0x811C9DC5
     var prime: uint = 0x01000193
-    inline for field in fields_of(Vec3):
-        let offset = offset_of(Vec3, field)
-        let field_size = size_of(field.type)
+    inline for field in fields_of (Vec3):
+        let offset = offset_of (Vec3, field)
+        let field_size = size_of (field.type)
         var data_ptr = unsafe: ptr[ubyte]<-value + offset
         var b: ptr_uint = 0
         while b < field_size:
@@ -210,9 +210,9 @@ function hash_vec3(value: const_ptr[Vec3]) -> uint:
 
 
 function equal_vec3(a: const_ptr[Vec3], b: const_ptr[Vec3]) -> bool:
-    inline for field in fields_of(Vec3):
-        let offset = offset_of(Vec3, field)
-        let field_size = size_of(field.type)
+    inline for field in fields_of (Vec3):
+        let offset = offset_of (Vec3, field)
+        let field_size = size_of (field.type)
         var pa = unsafe: ptr[ubyte]<-a + offset
         var pb = unsafe: ptr[ubyte]<-b + offset
         var i: ptr_uint = 0
@@ -263,7 +263,7 @@ function test_serialize_nested() -> int:
     var original = NestedContainer(
         entity = Entity(pos = Vec3(x = 1.0, y = 2.0, z = 3.0), health = 100u, speed = 5.0, alive = 1b),
         id = 42u,
-        priority = 7us
+        priority = 7us,
     )
     var packet = ser.pack[NestedContainer](ref_of(original))
     defer: packet.release()
@@ -305,17 +305,17 @@ function test_serialize_too_short() -> int:
 
 function test_inline_for_if[T]() -> int:
     var acc: ptr_uint = 0
-    inline for field in fields_of(T):
-        let o = offset_of(T, field)
-        let s = size_of(field.type)
+    inline for field in fields_of (T):
+        let o = offset_of (T, field)
+        let s = size_of (field.type)
         acc = acc + o + s
     return 0
 
 
 function test_double_inline_for() -> int:
     var n: int = 0
-    inline for a in fields_of(Vec3):
-        inline for b in fields_of(CompactHeader):
+    inline for a in fields_of (Vec3):
+        inline for b in fields_of (CompactHeader):
             n = n + 1
     if n != 9:
         return 601
@@ -326,7 +326,7 @@ function test_double_inline_for() -> int:
 # ---------------------------------------------------------------------------
 
 function test_alignof_literal() -> int:
-    let a = align_of(uint)
+    let a = align_of (uint)
     if a != 4z:
         return 700
     return 0
@@ -335,9 +335,9 @@ function test_alignof_literal() -> int:
 function test_alignof_field[T]() -> int:
     var first: ptr_uint = 0
     var seen: bool = false
-    inline for field in fields_of(T):
+    inline for field in fields_of (T):
         if not seen:
-            first = align_of(field.type)
+            first = align_of (field.type)
             seen = true
     return 0
 
@@ -347,6 +347,7 @@ function test_alignof_field[T]() -> int:
 
 interface Measurable:
     function tag() -> str
+
 
 struct TaggedStruct implements Measurable:
     data: uint
@@ -359,8 +360,8 @@ extending TaggedStruct:
 
 function reflect_constrained[T implements Measurable](value: ref[T]) -> int:
     var count: int = 0
-    inline for field in fields_of(T):
-        let s = size_of(field.type)
+    inline for field in fields_of (T):
+        let s = size_of (field.type)
         count = count + 1
     return count
 
@@ -380,22 +381,22 @@ function pick_int[N: int]() -> type:
 
 function test_nullable_ptr() -> int:
     var e = Entity(pos = Vec3(x = 0.0, y = 0.0, z = 0.0), health = 0u, speed = 0.0, alive = 0b)
-    var ptr: const_ptr[Entity]? = const_ptr_of(e)
+    var ptr: const_ptr[Entity]?= const_ptr_of(e)
     return 0
 
 
 function test_zero_and_reflect[T]() -> int:
     var v = unsafe: zero[T]
     var count: int = 0
-    inline for field in fields_of(T):
-        let o = offset_of(T, field)
+    inline for field in fields_of (T):
+        let o = offset_of (T, field)
         count = count + 1
     return count
 
 
 function first_field_offset[T]() -> ptr_uint:
-    inline for field in fields_of(T):
-        return offset_of(T, field)
+    inline for field in fields_of (T):
+        return offset_of (T, field)
     return 0z
 
 # ---------------------------------------------------------------------------
@@ -427,7 +428,7 @@ function test_const_function() -> int:
 
 function typed_sizes[T]() -> ptr_uint:
     var total: ptr_uint = 0
-    inline for field in fields_of(T):
+    inline for field in fields_of (T):
         when field.type == float:
             true:
                 total = total + 4z
@@ -462,8 +463,8 @@ function test_type_dispatch() -> int:
 # section 7. `import std.hash` supplies the primitive hooks. This is the same
 # upgrade std.hash.equal_struct / hash_struct / order_struct now use.
 function reflective_equal[T](a: const_ptr[T], b: const_ptr[T]) -> bool:
-    inline for field in fields_of(T):
-        let offset = offset_of(T, field)
+    inline for field in fields_of (T):
+        let offset = offset_of (T, field)
         unsafe:
             let pa = const_ptr[field.type]<-(ptr[ubyte]<-a + offset)
             let pb = const_ptr[field.type]<-(ptr[ubyte]<-b + offset)

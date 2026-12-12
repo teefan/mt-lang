@@ -11,11 +11,11 @@ function main() -> int:
 
     let sclera_left_position = rl.Vector2(
         x = rl.get_screen_width() / 2.0 - 100.0,
-        y = rl.get_screen_height() / 2.0
+        y = rl.get_screen_height() / 2.0,
     )
     let sclera_right_position = rl.Vector2(
         x = rl.get_screen_width() / 2.0 + 100.0,
-        y = rl.get_screen_height() / 2.0
+        y = rl.get_screen_height() / 2.0,
     )
     let sclera_radius = 80.0
     var iris_left_position = sclera_left_position

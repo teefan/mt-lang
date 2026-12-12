@@ -20,7 +20,7 @@ function main() -> int:
         WINDOW_HEIGHT,
         sdl.WINDOW_RESIZABLE,
         window,
-        renderer
+        renderer,
     ):
         fatal(f"could not create window/renderer: #{sdl.get_error()}")
     defer: sdl.destroy_renderer(renderer)
@@ -32,10 +32,10 @@ function main() -> int:
             r = ubyte<-sdl.rand(255),
             g = ubyte<-sdl.rand(255),
             b = ubyte<-sdl.rand(255),
-            a = 255
+            a = 255,
         )
 
-    var joystick: ptr[sdl.Joystick]? = null
+    var joystick: ptr[sdl.Joystick]?= null
 
     var running = true
     while running:
@@ -54,7 +54,7 @@ function main() -> int:
                     sdl.close_joystick(joystick)
                     joystick = null
 
-        var text: cstr? = null
+        var text: cstr?= null
         if joystick != null:
             text = sdl.get_joystick_name(joystick)
 
@@ -99,7 +99,7 @@ function main() -> int:
                 let thirdsize = size / 3.0
                 var cross = array[sdl.FRect, 2](
                     sdl.FRect(x = hat_x, y = hat_y + thirdsize, w = size, h = thirdsize),
-                    sdl.FRect(x = hat_x + thirdsize, y = hat_y, w = thirdsize, h = size)
+                    sdl.FRect(x = hat_x + thirdsize, y = hat_y, w = thirdsize, h = size),
                 )
                 let hat = sdl.get_joystick_hat(joystick, i)
                 let up_rect = sdl.FRect(x = hat_x + thirdsize, y = hat_y, w = thirdsize, h = thirdsize)
@@ -107,13 +107,13 @@ function main() -> int:
                     x = hat_x + thirdsize * 2.0,
                     y = hat_y + thirdsize,
                     w = thirdsize,
-                    h = thirdsize
+                    h = thirdsize,
                 )
                 let down_rect = sdl.FRect(
                     x = hat_x + thirdsize,
                     y = hat_y + thirdsize * 2.0,
                     w = thirdsize,
-                    h = thirdsize
+                    h = thirdsize,
                 )
                 let left_rect = sdl.FRect(x = hat_x, y = hat_y + thirdsize, w = thirdsize, h = thirdsize)
                 sdl.set_render_draw_color(renderer, 90, 90, 90, 255)

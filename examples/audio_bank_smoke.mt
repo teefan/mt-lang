@@ -4,6 +4,7 @@ import std.raylib.audio as rl_audio
 
 const SOUND_PATH: str = "projects/tetris/assets/line_clear.wav"
 
+
 function main() -> int:
     rl.init_window(160, 120, "audio bank smoke")
     defer:

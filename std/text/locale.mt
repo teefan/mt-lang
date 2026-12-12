@@ -115,8 +115,9 @@ public function create(base_code: str) -> Catalog:
         active = -1,
         base = -1,
         fallbacks = 0,
-        misses = 0
+        misses = 0,
     )
+
 
 extending Catalog:
     public editable function add_locale(code: str, table_json: str) -> int:
@@ -129,7 +130,7 @@ extending Catalog:
         var entry = Locale(
             code = string.String.from_str(code),
             keys = vec.Vec[string.String].create(),
-            values = vec.Vec[string.String].create()
+            values = vec.Vec[string.String].create(),
         )
         if table_json.len > 0:
             var root: json.Value
@@ -270,6 +271,7 @@ extending Catalog:
             unsafe: read(entry).release()
             i += 1
         this.locales.release()
+
 
 ## A count with a locale's separator style.
 ##

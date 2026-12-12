@@ -59,6 +59,7 @@ public struct Tween:
     yoyo: bool
     reversed: bool
 
+
 ## Seconds to wait before the first playback step.  A delay does not count
 ## against `duration`, so `total_duration()` is delay plus repeats.
 ## How many times the tween plays.  1 is the default; 0 means forever.
@@ -69,14 +70,18 @@ public struct Tween:
 function pow_f(base: float, exp: float) -> float:
     return float<-math.pow(double<-base, double<-exp)
 
+
 function sin_f(x: float) -> float:
     return float<-math.sin(double<-x)
+
 
 function cos_f(x: float) -> float:
     return float<-math.cos(double<-x)
 
+
 function sqrt_f(x: float) -> float:
     return float<-math.sqrt(double<-x)
+
 
 function ease_out_bounce_f(t: float) -> float:
     let n1 = 7.5625
@@ -91,6 +96,7 @@ function ease_out_bounce_f(t: float) -> float:
         return n1 * t1 * t1 + 0.9375
     let t1 = t - 2.625 / d1
     return n1 * t1 * t1 + 0.984375
+
 
 # ── tween ──
 extending Tween:
@@ -210,7 +216,19 @@ extending Tween:
         return t
 
     public static function create(from: float, to: float, duration: float, easing: Easing) -> Tween:
-        return Tween(duration = duration, elapsed = 0.0, from = from, to = to, easing = easing, active = true, delay = 0.0, repeat = 1, completed = 0, yoyo = false, reversed = false)
+        return Tween(
+            duration = duration,
+            elapsed = 0.0,
+            from = from,
+            to = to,
+            easing = easing,
+            active = true,
+            delay = 0.0,
+            repeat = 1,
+            completed = 0,
+            yoyo = false,
+            reversed = false,
+        )
 
     public function total_duration() -> float:
         ## Total wall-clock length including the delay, one play.
@@ -302,9 +320,12 @@ public struct Tween4:
     z: Tween
     w: Tween
 
+
 extending Tween2:
     public static function create(from: vec2, to: vec2, duration: float, easing: Easing) -> Tween2:
-        return Tween2(x = Tween.create(from.x, to.x, duration, easing), y = Tween.create(from.y, to.y, duration, easing))
+        return Tween2(
+            x = Tween.create(from.x, to.x, duration, easing), y = Tween.create(from.y, to.y, duration, easing)
+        )
 
     public function value() -> vec2:
         return vec2(x = this.x.value(), y = this.y.value())
@@ -322,9 +343,14 @@ extending Tween2:
         this.x.stop()
         this.y.stop()
 
+
 extending Tween3:
     public static function create(from: vec3, to: vec3, duration: float, easing: Easing) -> Tween3:
-        return Tween3(x = Tween.create(from.x, to.x, duration, easing), y = Tween.create(from.y, to.y, duration, easing), z = Tween.create(from.z, to.z, duration, easing))
+        return Tween3(
+            x = Tween.create(from.x, to.x, duration, easing),
+            y = Tween.create(from.y, to.y, duration, easing),
+            z = Tween.create(from.z, to.z, duration, easing),
+        )
 
     public function value() -> vec3:
         return vec3(x = this.x.value(), y = this.y.value(), z = this.z.value())
@@ -345,9 +371,15 @@ extending Tween3:
         this.y.stop()
         this.z.stop()
 
+
 extending Tween4:
     public static function create(from: vec4, to: vec4, duration: float, easing: Easing) -> Tween4:
-        return Tween4(x = Tween.create(from.x, to.x, duration, easing), y = Tween.create(from.y, to.y, duration, easing), z = Tween.create(from.z, to.z, duration, easing), w = Tween.create(from.w, to.w, duration, easing))
+        return Tween4(
+            x = Tween.create(from.x, to.x, duration, easing),
+            y = Tween.create(from.y, to.y, duration, easing),
+            z = Tween.create(from.z, to.z, duration, easing),
+            w = Tween.create(from.w, to.w, duration, easing),
+        )
 
     public function value() -> vec4:
         return vec4(x = this.x.value(), y = this.y.value(), z = this.z.value(), w = this.w.value())

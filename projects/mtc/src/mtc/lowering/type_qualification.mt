@@ -42,7 +42,10 @@ public function qualify_type(ctx: ref[lowering.LoweringContext], t: types.Type) 
             # Already-monomorphized concrete names (e.g. std_map_Node_str_bool)
             # are fully qualified: pass them through so re-qualifying in a
             # different module context does not double-prefix them.
-            if monomorphized.generic_instance_contains(ctx, n_np.name) or ctx.caches.generic_structs.contains(n_np.name):
+            if (
+                monomorphized.generic_instance_contains(ctx, n_np.name)
+                or ctx.caches.generic_structs.contains(n_np.name)
+            ):
                 return t
             # Concrete C names produced by generic_struct_c_name always contain
             # at least one underscore (module_prefix_Name_Arg).  Bare names
@@ -134,18 +137,20 @@ public function qualify_type(ctx: ref[lowering.LoweringContext], t: types.Type) 
                     return t
                 let concrete_name = naming.qualified_c_name(
                     im_bp.module_name,
-                    lowering.generic_struct_c_name(im_bp.name, resolved_args)
+                    lowering.generic_struct_c_name(im_bp.name, resolved_args),
                 )
                 # A generic VARIANT instance has no struct fields to extract, so
                 # register its concrete declaration and stop: it is emitted as a
                 # variant, not a struct.
                 match lowering.find_imported_analysis(ctx, im_bp.module_name):
                     Option.some as owner:
-                        if lowering.ensure_generic_variant_decl(ctx, owner.value, im_bp.name, resolved_args, concrete_name):
+                        if lowering.ensure_generic_variant_decl(
+                            ctx, owner.value, im_bp.name, resolved_args, concrete_name
+                        ):
                             return types.imported_type(
                                 module_name = im_bp.module_name,
                                 name = im_bp.name,
-                                args = resolved_args
+                                args = resolved_args,
                             )
                     Option.none:
                         pass
@@ -154,7 +159,7 @@ public function qualify_type(ctx: ref[lowering.LoweringContext], t: types.Type) 
                     im_bp.name,
                     span[ast.TypeArgument](),
                     resolved_args,
-                    concrete_name
+                    concrete_name,
                 )
                 monomorphized.generic_instance_set(
                     ctx,
@@ -162,8 +167,8 @@ public function qualify_type(ctx: ref[lowering.LoweringContext], t: types.Type) 
                     lowering.GenericReceiver(
                         owner_name = im_bp.name,
                         concrete_args = resolved_args,
-                        owner_module = im_bp.module_name
-                    )
+                        owner_module = im_bp.module_name,
+                    ),
                 )
                 return types.imported_type(module_name = im_bp.module_name, name = im_bp.name, args = resolved_args)
             return t
@@ -208,7 +213,6 @@ public function qualify_type(ctx: ref[lowering.LoweringContext], t: types.Type) 
             return t
         _:
             return t
-
 
 ## When `name` is a generic struct (local or imported) with concrete args,
 ## monomorphize it and return the concrete `ty_named`.  Returns `ty_error` for

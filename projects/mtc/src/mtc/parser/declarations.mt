@@ -18,7 +18,7 @@ import mtc.parser.expressions as expressions
 public function parse_const_decl(
     s: ref[pstate.ParserState],
     attrs: span[ast.AttributeApplication],
-    visibility: bool
+    visibility: bool,
 ) -> ptr[ast.Decl]:
     let tok = pstate.peek(s)
     var ln: ptr_uint = 0
@@ -60,10 +60,10 @@ public function parse_var_decl(s: ref[pstate.ParserState], visibility: bool) -> 
             cn = read(tok).column
     parser.consume_name(s, c"expected variable name")
     let name = parser.previous_lexeme(s)
-    var var_type: ptr[ast.TypeRef]? = null
+    var var_type: ptr[ast.TypeRef]?= null
     if pstate.match_kind(s, tk.TokenKind.colon):
         var_type = parse_type_ref(s)
-    var value: ptr[ast.Expr]? = null
+    var value: ptr[ast.Expr]?= null
     if pstate.match_kind(s, tk.TokenKind.equal):
         value = expressions.parse_expr(s)
     parser.consume_end_of_statement(s)
@@ -103,7 +103,7 @@ public function parse_function_def(s: ref[pstate.ParserState], attrs: span[ast.A
         type_params = tps.as_span()
         lifetime_params = lts.as_span()
     let params = parse_params(s)
-    var return_type: ptr[ast.TypeRef]? = null
+    var return_type: ptr[ast.TypeRef]?= null
     if pstate.match_kind(s, tk.TokenKind.arrow):
         return_type = parse_type_ref(s)
     let body = parse_block(s)
@@ -160,7 +160,7 @@ public function parse_declaration_type_params(s: ref[pstate.ParserState]) -> spa
             let tp_name = parser.previous_lexeme(s)
             s.current_type_param_names.push(tp_name)
             var is_value = false
-            var value_type: ptr[ast.TypeRef]? = null
+            var value_type: ptr[ast.TypeRef]?= null
             var constraints = vec.Vec[ast.TypeParamConstraint].create()
             if pstate.match_kind(s, tk.TokenKind.colon):
                 is_value = true
@@ -179,7 +179,7 @@ public function parse_declaration_type_params(s: ref[pstate.ParserState]) -> spa
 
 function parse_type_param_constraints(
     s: ref[pstate.ParserState],
-    constraints: ref[vec.Vec[ast.TypeParamConstraint]]
+    constraints: ref[vec.Vec[ast.TypeParamConstraint]],
 ) -> void:
     while true:
         let iface = decl_forms.parse_qualified_name_with_type_args(s)
@@ -197,7 +197,7 @@ function str_prepend_at(name: str) -> str:
 
 function with_type_param_scope(
     s: ref[pstate.ParserState],
-    body: proc(session: ref[pstate.ParserState]) -> void
+    body: proc(session: ref[pstate.ParserState]) -> void,
 ) -> void:
     var saved_count = s.current_type_param_names.len()
     body(s)
@@ -229,7 +229,7 @@ public function parse_params(s: ref[pstate.ParserState]) -> span[ast.Param]:
         var ptype = parse_type_ref(s)
         if pstate.match_kind(s, tk.TokenKind.tk_as):
             let _boundary = parse_type_ref(s)
-        var default_value: ptr[ast.Expr]? = null
+        var default_value: ptr[ast.Expr]?= null
         if pstate.match_kind(s, tk.TokenKind.equal):
             default_value = expressions.parse_expr(s)
             seen_default = true
@@ -241,7 +241,7 @@ public function parse_params(s: ref[pstate.ParserState]) -> span[ast.Param]:
                 param_type = read(ptype),
                 line = ln,
                 column = cn,
-                default_value = default_value
+                default_value = default_value,
             )
             params.push(pm)
         if not pstate.match_kind(s, tk.TokenKind.comma):
@@ -278,7 +278,7 @@ public function parse_type_ref(s: ref[pstate.ParserState]) -> ptr[ast.TypeRef]:
                     parts = span[str](),
                     type_arguments = span[ast.TypeRef](),
                     line = lt_ln,
-                    column = lt_cn
+                    column = lt_cn,
                 ),
                 arguments = span[ast.TypeRef](), nullable = false,
                 lifetime = Option[str].some(value = lt_name), line = lt_ln, column = lt_cn,
@@ -287,7 +287,7 @@ public function parse_type_ref(s: ref[pstate.ParserState]) -> ptr[ast.TypeRef]:
                 fn_params = span[ast.Param](), fn_return = null,
                 is_proc = false, is_fn = false,
                 dyn_interface = ast.QualifiedName(parts = span[str](), type_arguments = span[ast.TypeRef]()),
-                is_dyn = false, is_tuple = false
+                is_dyn = false, is_tuple = false,
             )
         return node
     # (T, U) tuple type or (T) parenthesized type
@@ -328,7 +328,7 @@ function parse_callable_type_ref(s: ref[pstate.ParserState], is_proc_val: bool) 
                     param_type = read(ptype),
                     line = pln,
                     column = pcn,
-                    default_value = null
+                    default_value = null,
                 ))
             if not pstate.match_kind(s, tk.TokenKind.comma):
                 break
@@ -347,7 +347,7 @@ function parse_callable_type_ref(s: ref[pstate.ParserState], is_proc_val: bool) 
             fn_params = params_span, fn_return = ret_type,
             is_proc = is_proc_val, is_fn = not is_proc_val,
             dyn_interface = ast.QualifiedName(parts = span[str](), type_arguments = span[ast.TypeRef]()),
-            is_dyn = false, is_tuple = false
+            is_dyn = false, is_tuple = false,
         )
     return node
 
@@ -392,7 +392,7 @@ function parse_dyn_type_ref(s: ref[pstate.ParserState]) -> ptr[ast.TypeRef]:
         parts = parts_vec.as_span(),
         type_arguments = iface_args,
         line = iface_ln,
-        column = iface_cn
+        column = iface_cn,
     )
     pstate.consume(s, tk.TokenKind.rbracket, c"expected ']' after dyn interface")
     var nullable = pstate.match_kind(s, tk.TokenKind.question)
@@ -405,7 +405,7 @@ function parse_dyn_type_ref(s: ref[pstate.ParserState]) -> ptr[ast.TypeRef]:
             fn_params = span[ast.Param](), fn_return = null,
             is_proc = false, is_fn = false,
             dyn_interface = iface_qname,
-            is_dyn = true, is_tuple = false
+            is_dyn = true, is_tuple = false,
         )
     return node
 
@@ -444,14 +444,14 @@ function parse_tuple_or_parenthesized_type(s: ref[pstate.ParserState]) -> ptr[as
                     parts = span[str](),
                     type_arguments = span[ast.TypeRef](),
                     line = ln,
-                    column = cn
+                    column = cn,
                 ),
                 arguments = types_span, nullable = nullable,
                 lifetime = Option[str].none, line = ln, column = cn,
                 fn_params = span[ast.Param](), fn_return = null,
                 is_proc = false, is_fn = false,
                 dyn_interface = ast.QualifiedName(parts = span[str](), type_arguments = span[ast.TypeRef]()),
-                is_dyn = false, is_tuple = true
+                is_dyn = false, is_tuple = true,
             )
         return node
     pstate.consume(s, tk.TokenKind.rparen, c"expected ')' after type")
@@ -527,7 +527,7 @@ public function parse_named_type_ref(s: ref[pstate.ParserState], allow_nullable:
             fn_params = span[ast.Param](), fn_return = null,
             is_proc = false, is_fn = false,
             dyn_interface = ast.QualifiedName(parts = span[str](), type_arguments = span[ast.TypeRef]()),
-            is_dyn = false, is_tuple = false
+            is_dyn = false, is_tuple = false,
         )
     return node
 
@@ -545,14 +545,14 @@ public function parse_type_argument(s: ref[pstate.ParserState]) -> ptr[ast.TypeR
                     parts = span_parts,
                     type_arguments = span[ast.TypeRef](),
                     line = 0,
-                    column = 0
+                    column = 0,
                 ),
                 arguments = span[ast.TypeRef](), nullable = false,
                 lifetime = Option[str].none, line = 0, column = 0,
                 fn_params = span[ast.Param](), fn_return = null,
                 is_proc = false, is_fn = false,
                 dyn_interface = ast.QualifiedName(parts = span[str](), type_arguments = span[ast.TypeRef]()),
-                is_dyn = false, is_tuple = false
+                is_dyn = false, is_tuple = false,
             )
         return node
     if pstate.match_kind(s, tk.TokenKind.float_literal):
@@ -567,14 +567,14 @@ public function parse_type_argument(s: ref[pstate.ParserState]) -> ptr[ast.TypeR
                     parts = span_parts,
                     type_arguments = span[ast.TypeRef](),
                     line = 0,
-                    column = 0
+                    column = 0,
                 ),
                 arguments = span[ast.TypeRef](), nullable = false,
                 lifetime = Option[str].none, line = 0, column = 0,
                 fn_params = span[ast.Param](), fn_return = null,
                 is_proc = false, is_fn = false,
                 dyn_interface = ast.QualifiedName(parts = span[str](), type_arguments = span[ast.TypeRef]()),
-                is_dyn = false, is_tuple = false
+                is_dyn = false, is_tuple = false,
             )
         return node
     # Fall back to a full type ref so callable (`fn(...)->T`), proc, dyn,

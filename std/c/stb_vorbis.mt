@@ -4,12 +4,17 @@ external
 link "m"
 include "stb_vorbis.c"
 
+
 type stb_vorbis_uint64 = ptr_uint
+
+
 type stb_vorbis_int64 = ptr_int
+
 
 struct stb_vorbis_alloc:
     alloc_buffer: ptr[char]
     alloc_buffer_length_in_bytes: int
+
 
 struct stb_vorbis_info:
     sample_rate: uint
@@ -19,10 +24,12 @@ struct stb_vorbis_info:
     temp_memory_required: uint
     max_frame_size: int
 
+
 struct stb_vorbis_comment:
     vendor: ptr[char]
     comment_list_length: int
     comment_list: ptr[ptr[char]]
+
 
 external function stb_vorbis_decode_filename(filename: cstr, channels: ptr[int], sample_rate: ptr[int], output: ptr[ptr[short]]) -> int
 external function stb_vorbis_decode_memory(mem: const_ptr[ubyte], len: int, channels: ptr[int], sample_rate: ptr[int], output: ptr[ptr[short]]) -> int

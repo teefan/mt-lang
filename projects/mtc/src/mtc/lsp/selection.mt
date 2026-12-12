@@ -15,6 +15,7 @@ import mtc.lsp.protocol as proto
 import mtc.lsp.uri as uri_ops
 import mtc.lsp.workspace as workspace
 
+
 struct LineRange:
     start_line: ptr_uint
     end_line: ptr_uint
@@ -99,7 +100,7 @@ function append_selection_range(
                         block.value.start_line,
                         0,
                         block.value.end_line,
-                        output_column(lines, block.value.end_line, block.value.end_character, utf16)
+                        output_column(lines, block.value.end_line, block.value.end_character, utf16),
                     )
                     depth += 1
                 Option.none:
@@ -141,6 +142,7 @@ function append_range_open(
     json_text.append(",\"character\":")
     json_text.append_format(f"#{end_char}")
     json_text.append("}}")
+
 
 struct WordBounds:
     start_char: ptr_uint
@@ -191,7 +193,7 @@ function statement_range(lines: ref[vec.Vec[str]], line: ptr_uint) -> Option[Lin
     return Option[LineRange].some(value = LineRange(
         start_line = start_line,
         end_line = end_line,
-        end_character = utils.line_at(lines, end_line).len
+        end_character = utils.line_at(lines, end_line).len,
     ))
 
 
@@ -221,5 +223,5 @@ function enclosing_block_range(lines: ref[vec.Vec[str]], line: ptr_uint) -> Opti
     return Option[LineRange].some(value = LineRange(
         start_line = start_line,
         end_line = end_line,
-        end_character = utils.line_at(lines, end_line).len
+        end_character = utils.line_at(lines, end_line).len,
     ))

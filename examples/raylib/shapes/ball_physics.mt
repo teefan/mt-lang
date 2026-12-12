@@ -6,6 +6,7 @@ const SCREEN_WIDTH: int = 800
 const SCREEN_HEIGHT: int = 450
 const MAX_BALLS: int = 5000
 
+
 struct Ball:
     position: rl.Vector2
     speed: rl.Vector2
@@ -31,7 +32,7 @@ function main() -> int:
         friction = 0.99,
         elasticity = 0.9,
         color = rl.BLUE,
-        grabbed = false
+        grabbed = false,
     )
 
     var ball_count = 1
@@ -73,7 +74,7 @@ function main() -> int:
                     position = mouse_pos,
                     speed = rl.Vector2(
                         x = float<-rl.get_random_value(-300, 300),
-                        y = float<-rl.get_random_value(-300, 300)
+                        y = float<-rl.get_random_value(-300, 300),
                     ),
                     prev_position = zero[rl.Vector2],
                     radius = 20.0 + rl.get_random_value(0, 30),
@@ -83,9 +84,9 @@ function main() -> int:
                         r = ubyte<-rl.get_random_value(0, 255),
                         g = ubyte<-rl.get_random_value(0, 255),
                         b = ubyte<-rl.get_random_value(0, 255),
-                        a = 255ub
+                        a = 255ub,
                     ),
-                    grabbed = false
+                    grabbed = false,
                 )
                 ball_count += 1
 
@@ -95,7 +96,7 @@ function main() -> int:
                 if not balls[index].grabbed:
                     balls[index].speed = rl.Vector2(
                         x = float<-rl.get_random_value(-2000, 2000),
-                        y = float<-rl.get_random_value(-2000, 2000)
+                        y = float<-rl.get_random_value(-2000, 2000),
                     )
                 index += 1
 
@@ -147,7 +148,7 @@ function main() -> int:
             10,
             30,
             10,
-            rl.DARKGRAY
+            rl.DARKGRAY,
         )
         rl.draw_text("use mouse wheel to change gravity", 10, 50, 10, rl.DARKGRAY)
         rl.draw_text("middle click to shake", 10, 70, 10, rl.DARKGRAY)
@@ -156,14 +157,14 @@ function main() -> int:
             10,
             rl.get_screen_height() - 70,
             20,
-            rl.BLACK
+            rl.BLACK,
         )
         rl.draw_text(
             text.cstr_as_str(rl.text_format("GRAVITY: %.2f", gravity)),
             10,
             rl.get_screen_height() - 40,
             20,
-            rl.BLACK
+            rl.BLACK,
         )
 
         rl.end_drawing()

@@ -3,8 +3,10 @@
 # (`mtc test test/mt`), so they catch the source-order lowering bug that the
 # analyzer-only tests cannot see.
 
+
 struct Calc:
     base: int
+
 
 extending Calc:
     function sub(x: int, y: int) -> int:

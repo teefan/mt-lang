@@ -3,6 +3,7 @@
 
 import std.stack as stack
 
+
 @[test]
 function test_stack_with_capacity() -> void:
     var values = stack.Stack[int].with_capacity(2)

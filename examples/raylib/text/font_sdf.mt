@@ -30,7 +30,7 @@ function main() -> int:
         null,
         95,
         rl.FontType.FONT_DEFAULT,
-        font_default.glyphCount
+        font_default.glyphCount,
     )
     var atlas = rl.gen_image_font_atlas(font_default.glyphs, font_default.recs, 95, 16, 4, 0)
     font_default.texture = rl.load_texture_from_image(atlas)

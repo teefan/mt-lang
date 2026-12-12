@@ -16,6 +16,7 @@ struct LayoutInfo:
     size: long
     alignment: long
 
+
 struct StructMeta:
     packed: bool
     alignment: long
@@ -141,7 +142,7 @@ function layout_info(ctx: ref[lowering.LoweringContext], ty: types.Type) -> Opti
 function layout_struct_fields(
     ctx: ref[lowering.LoweringContext],
     module_name: str,
-    name: str
+    name: str,
 ) -> Option[span[analyzer.FieldEntry]]:
     if module_name.len == 0 or module_name == ctx.module_name:
         let local = ctx.analysis.structs.get(name)
@@ -190,7 +191,7 @@ function layout_aggregate_info(
     ctx: ref[lowering.LoweringContext],
     fields: span[analyzer.FieldEntry],
     packed: bool,
-    explicit_alignment: long
+    explicit_alignment: long,
 ) -> Option[LayoutInfo]:
     var offset: long = 0
     var natural_alignment: long = 1
@@ -285,7 +286,7 @@ function layout_struct_field_offset(
     ctx: ref[lowering.LoweringContext],
     fields: span[analyzer.FieldEntry],
     packed: bool,
-    field: str
+    field: str,
 ) -> Option[long]:
     var offset: long = 0
     var i: ptr_uint = 0

@@ -12,6 +12,7 @@ import std.box2d as b2
 import std.raylib as rl
 import examples.box2d.common as common
 
+
 struct CompoundShapes implements common.Sample:
     world: b2.WorldId
     table1_id: b2.BodyId
@@ -20,6 +21,7 @@ struct CompoundShapes implements common.Sample:
     ship2_id: b2.BodyId
     draw_body_aabbs: bool
 
+
 function compound_shapes_create(world_id: b2.WorldId) -> CompoundShapes:
     let body_def = b2.default_body_def()
     let ground = b2.create_body(world_id, body_def)
@@ -27,7 +29,7 @@ function compound_shapes_create(world_id: b2.WorldId) -> CompoundShapes:
     let shape_def = b2.default_shape_def()
     let segment = b2.Segment(
         point1 = b2.Vec2(x = 50.0, y = 0.0),
-        point2 = b2.Vec2(x = -50.0, y = 0.0)
+        point2 = b2.Vec2(x = -50.0, y = 0.0),
     )
     b2.create_segment_shape(ground, shape_def, segment)
 
@@ -37,7 +39,7 @@ function compound_shapes_create(world_id: b2.WorldId) -> CompoundShapes:
         table2_id = b2.b2_nullBodyId,
         ship1_id = b2.b2_nullBodyId,
         ship2_id = b2.b2_nullBodyId,
-        draw_body_aabbs = false
+        draw_body_aabbs = false,
     )
 
     # Table 1
@@ -103,6 +105,7 @@ function compound_shapes_create(world_id: b2.WorldId) -> CompoundShapes:
 
     return sample
 
+
 extending CompoundShapes:
     editable function spawn() -> void:
         var table_def = b2.default_body_def()
@@ -150,6 +153,7 @@ extending CompoundShapes:
             common.draw_world_aabb(b2.body_compute_bounds(this.ship2_id), b2.HexColor.b2_colorYellow)
         common.draw_text_line("I: intrude  A: toggle body AABBs")
 
+
 function main() -> int:
     let world_id = common.create_world()
     var sample = compound_shapes_create(world_id)
@@ -158,5 +162,5 @@ function main() -> int:
         "Box2D - Compound Shapes",
         b2.Vec2(x = 0.0, y = 6.0),
         25.0 * 0.5,
-        world_id
+        world_id,
     )

@@ -14,21 +14,19 @@ public struct Color:
     b: ubyte
     a: ubyte
 
-
-public const WHITE:  Color = Color(r = 255, g = 255, b = 255, a = 255)
-public const BLACK:  Color = Color(r = 0,   g = 0,   b = 0,   a = 255)
-public const RED:    Color = Color(r = 255, g = 0,   b = 0,   a = 255)
-public const GREEN:  Color = Color(r = 0,   g = 255, b = 0,   a = 255)
-public const BLUE:   Color = Color(r = 0,   g = 0,   b = 255, a = 255)
-public const YELLOW: Color = Color(r = 255, g = 255, b = 0,   a = 255)
-public const CYAN:   Color = Color(r = 0,   g = 255, b = 255, a = 255)
-public const MAGENTA:Color = Color(r = 255, g = 0,   b = 255, a = 255)
-public const GRAY:   Color = Color(r = 128, g = 128, b = 128, a = 255)
-public const ORANGE: Color = Color(r = 255, g = 165, b = 0,   a = 255)
-public const PINK:   Color = Color(r = 255, g = 192, b = 203, a = 255)
-public const PURPLE: Color = Color(r = 128, g = 0,   b = 128, a = 255)
+public const WHITE: Color = Color(r = 255, g = 255, b = 255, a = 255)
+public const BLACK: Color = Color(r = 0, g = 0, b = 0, a = 255)
+public const RED: Color = Color(r = 255, g = 0, b = 0, a = 255)
+public const GREEN: Color = Color(r = 0, g = 255, b = 0, a = 255)
+public const BLUE: Color = Color(r = 0, g = 0, b = 255, a = 255)
+public const YELLOW: Color = Color(r = 255, g = 255, b = 0, a = 255)
+public const CYAN: Color = Color(r = 0, g = 255, b = 255, a = 255)
+public const MAGENTA: Color = Color(r = 255, g = 0, b = 255, a = 255)
+public const GRAY: Color = Color(r = 128, g = 128, b = 128, a = 255)
+public const ORANGE: Color = Color(r = 255, g = 165, b = 0, a = 255)
+public const PINK: Color = Color(r = 255, g = 192, b = 203, a = 255)
+public const PURPLE: Color = Color(r = 128, g = 0, b = 128, a = 255)
 public const TRANSPARENT: Color = Color(r = 0, g = 0, b = 0, a = 0)
-
 
 # ── math helpers ──
 
@@ -55,13 +53,11 @@ function fmod(x: float, m: float) -> float:
         return x - (fl - 1.0) * m
     return x - fl * m
 
-
 # ── public API ──
 
 extending Color:
     public static function from_rgba(r: ubyte, g: ubyte, b: ubyte, a: ubyte) -> Color:
         return Color(r = r, g = g, b = b, a = a)
-
 
     public static function from_hsl(h: float, s: float, l: float) -> Color:
         # h: 0..360, s: 0..1, l: 0..1
@@ -99,9 +95,8 @@ extending Color:
             r = ubyte<-((r1 + m) * 255.0),
             g = ubyte<-((g1 + m) * 255.0),
             b = ubyte<-((b1 + m) * 255.0),
-            a = 255
+            a = 255,
         )
-
 
     public static function from_hsv(h: float, s: float, v: float) -> Color:
         var hh = fmod(h, 360.0)
@@ -138,9 +133,8 @@ extending Color:
             r = ubyte<-((r1 + m) * 255.0),
             g = ubyte<-((g1 + m) * 255.0),
             b = ubyte<-((b1 + m) * 255.0),
-            a = 255
+            a = 255,
         )
-
 
     public function to_hsl() -> (float, float, float):
         let rf = this.r / 255.0
@@ -169,7 +163,6 @@ extending Color:
 
         return (h, s, l)
 
-
     public function to_hsv() -> (float, float, float):
         let rf = this.r / 255.0
         let gf = this.g / 255.0
@@ -196,14 +189,12 @@ extending Color:
 
         return (h, s, v)
 
-
     public function lerp(target: Color, t: float) -> Color:
         let r = this.r + (float<-target.r - float<-this.r) * t
         let g = this.g + (float<-target.g - float<-this.g) * t
         let b = this.b + (float<-target.b - float<-this.b) * t
         let a = this.a + (float<-target.a - float<-this.a) * t
         return Color(r = ubyte<-r, g = ubyte<-g, b = ubyte<-b, a = ubyte<-a)
-
 
     public function alpha_blend(background: Color) -> Color:
         if this.a == 0:
@@ -223,9 +214,8 @@ extending Color:
             r = ubyte<-r_out,
             g = ubyte<-g_out,
             b = ubyte<-b_out,
-            a = ubyte<-(a_out * 255.0)
+            a = ubyte<-(a_out * 255.0),
         )
-
 
     public function scale(factor: float) -> Color:
         let r = fmin(fmax(this.r * factor, 0.0), 255.0)
@@ -233,13 +223,11 @@ extending Color:
         let b = fmin(fmax(this.b * factor, 0.0), 255.0)
         return Color(r = ubyte<-r, g = ubyte<-g, b = ubyte<-b, a = this.a)
 
-
     public function multiply(other: Color) -> Color:
         let r = ubyte<-((int<-this.r * int<-other.r) / 255)
         let g = ubyte<-((int<-this.g * int<-other.g) / 255)
         let b = ubyte<-((int<-this.b * int<-other.b) / 255)
         return Color(r = r, g = g, b = b, a = this.a)
-
 
     public function with_alpha(a: ubyte) -> Color:
         return this.with(a = a)

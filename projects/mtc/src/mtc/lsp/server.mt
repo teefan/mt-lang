@@ -196,7 +196,7 @@ function dispatch_known_method(
     ws: ref[workspace.Workspace],
     method: str,
     msg: proto.Message,
-    req_id: ptr_uint
+    req_id: ptr_uint,
 ) -> Option[bool]:
     if method == "initialize":
         lifecycle.handle_initialize(msg.id, msg.params, ws)
@@ -384,6 +384,7 @@ function dispatch_known_method(
 ## Extract the textDocument.uri from a generic params object.
 function extract_text_doc_uri(params: json.Value) -> str:
     return proto.extract_text_doc_uri(params)
+
 
 struct PositionParams:
     uri: str
@@ -608,7 +609,7 @@ function extract_request_id(id: json.Value) -> ptr_uint:
 function schedule_config_request(ws: ref[workspace.Workspace]) -> void:
     let id = proto.send_request(
         "workspace/configuration",
-        "[{\"section\":\"milkTea.format.mode\"},{\"section\":\"milkTea.lsp.dependencyResolution\"},{\"section\":\"milkTea.lsp.platform\"},{\"section\":\"milkTea.lsp.strictCurrentRootDiagnostics\"}]"
+        "[{\"section\":\"milkTea.format.mode\"},{\"section\":\"milkTea.lsp.dependencyResolution\"},{\"section\":\"milkTea.lsp.platform\"},{\"section\":\"milkTea.lsp.strictCurrentRootDiagnostics\"}]",
     )
     ws.set_pending_config_request(id)
 
@@ -622,7 +623,7 @@ function schedule_watched_files_registration(ws: ref[workspace.Workspace]) -> vo
     ws.watched_files_registered = true
     proto.send_request(
         "client/registerCapability",
-        "{\"registrations\":[{\"id\":\"mtc-watched-files\",\"method\":\"workspace/didChangeWatchedFiles\",\"registerOptions\":{\"watchers\":[{\"globPattern\":\"**/*.mt\"}]}}]}"
+        "{\"registrations\":[{\"id\":\"mtc-watched-files\",\"method\":\"workspace/didChangeWatchedFiles\",\"registerOptions\":{\"watchers\":[{\"globPattern\":\"**/*.mt\"}]}}]}",
     )
 
 

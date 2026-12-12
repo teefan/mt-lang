@@ -16,6 +16,7 @@ import std.box2d as b2
 import std.raylib as rl
 import examples.box2d.common as common
 
+
 struct PrismaticJoint implements common.Sample:
     world: b2.WorldId
     joint_id: b2.JointId
@@ -27,6 +28,7 @@ struct PrismaticJoint implements common.Sample:
     enable_spring: bool
     enable_motor: bool
     enable_limit: bool
+
 
 function prismatic_joint_create(world_id: b2.WorldId) -> PrismaticJoint:
     let ground = b2.create_body(world_id, b2.default_body_def())
@@ -41,7 +43,7 @@ function prismatic_joint_create(world_id: b2.WorldId) -> PrismaticJoint:
         translation = 0.0,
         enable_spring = false,
         enable_motor = false,
-        enable_limit = true
+        enable_limit = true,
     )
 
     var body_def = b2.default_body_def()
@@ -71,6 +73,7 @@ function prismatic_joint_create(world_id: b2.WorldId) -> PrismaticJoint:
     sample.joint_id = b2.create_prismatic_joint(world_id, joint_def)
 
     return sample
+
 
 extending PrismaticJoint:
     editable function on_step() -> void:
@@ -127,6 +130,7 @@ extending PrismaticJoint:
         common.draw_text_line(f"speed = #{speed:.4}  L limit  M motor  S spring")
         common.draw_text_line("Up/Dn speed  [] force  ,/. hertz  -/= target")
 
+
 function main() -> int:
     let world_id = common.create_world()
     var sample = prismatic_joint_create(world_id)
@@ -135,5 +139,5 @@ function main() -> int:
         "Box2D - Prismatic",
         b2.Vec2(x = 0.0, y = 8.0),
         25.0 * 0.5,
-        world_id
+        world_id,
     )

@@ -9,6 +9,7 @@ const ACTION_RIGHT: int = 4
 const ACTION_FIRE: int = 5
 const MAX_ACTION: int = 6
 
+
 struct ActionInput:
     key: int
     button: int
@@ -23,7 +24,7 @@ function is_action_pressed(action: int) -> bool:
 
     return rl.is_key_pressed(rl.KeyboardKey<-action_inputs[action].key) or rl.is_gamepad_button_pressed(
         gamepad_index,
-        rl.GamepadButton<-action_inputs[action].button
+        rl.GamepadButton<-action_inputs[action].button,
     )
 
 
@@ -33,7 +34,7 @@ function is_action_released(action: int) -> bool:
 
     return rl.is_key_released(rl.KeyboardKey<-action_inputs[action].key) or rl.is_gamepad_button_released(
         gamepad_index,
-        rl.GamepadButton<-action_inputs[action].button
+        rl.GamepadButton<-action_inputs[action].button,
     )
 
 
@@ -43,7 +44,7 @@ function is_action_down(action: int) -> bool:
 
     return rl.is_key_down(rl.KeyboardKey<-action_inputs[action].key) or rl.is_gamepad_button_down(
         gamepad_index,
-        rl.GamepadButton<-action_inputs[action].button
+        rl.GamepadButton<-action_inputs[action].button,
     )
 
 

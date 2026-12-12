@@ -13,6 +13,7 @@ import examples.box2d.common as common
 
 const MAX_POINTS: int = 8
 
+
 struct ConvexHull implements common.Sample:
     world: b2.WorldId
     points: array[b2.Vec2, MAX_POINTS]
@@ -23,6 +24,7 @@ struct ConvexHull implements common.Sample:
     auto: bool
     bulk: bool
 
+
 function convex_hull_create(world_id: b2.WorldId) -> ConvexHull:
     var sample = ConvexHull(
         world = world_id,
@@ -32,11 +34,12 @@ function convex_hull_create(world_id: b2.WorldId) -> ConvexHull:
         valid = false,
         generation = 0,
         auto = false,
-        bulk = false
+        bulk = false,
     )
     sample.generate()
     sample.compute_hull()
     return sample
+
 
 extending ConvexHull:
     editable function generate() -> void:
@@ -48,7 +51,7 @@ extending ConvexHull:
             let y = 10.0 * common.random_float()
             let v = b2.Vec2(
                 x = common.clamp_float(x, -4.0, 4.0),
-                y = common.clamp_float(y, -4.0, 4.0)
+                y = common.clamp_float(y, -4.0, 4.0),
             )
             this.points[index] = r.mul_vector(v)
             index += 1
@@ -86,7 +89,7 @@ extending ConvexHull:
             b2.b2Transform_identity,
             const_ptr_of(this.hull.points[0]),
             this.hull.count,
-            b2.HexColor.b2_colorGray
+            b2.HexColor.b2_colorGray,
         )
         var index = 0
         while index < this.count:
@@ -102,6 +105,7 @@ extending ConvexHull:
             common.draw_text_line(f"generation = #{this.generation}, count = #{this.hull.count}")
         common.draw_text_line("G: generate  A: auto  B: bulk")
 
+
 function main() -> int:
     let world_id = common.create_world()
     var sample = convex_hull_create(world_id)
@@ -110,5 +114,5 @@ function main() -> int:
         "Box2D - Convex Hull",
         b2.Vec2(x = 0.0, y = 0.0),
         5.0,
-        world_id
+        world_id,
     )

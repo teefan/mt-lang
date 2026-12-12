@@ -31,7 +31,7 @@ public function append_ast_section(
     target: ref[string.String],
     file: ast.SourceFile,
     module_name: str,
-    root_line: bool
+    root_line: bool,
 ) -> void:
     target.append("\n\n── AST  1 SourceFile, ")
     target.append_format(f"#{file.imports.len} imports, ")
@@ -85,7 +85,7 @@ function ast_header_always_column(
     is_last: bool,
     kind: str,
     line: ptr_uint,
-    column: ptr_uint
+    column: ptr_uint,
 ) -> void:
     var text = string.String.create()
     defer: text.release()
@@ -167,7 +167,7 @@ public function ast_header(
     has_name: bool,
     name: str,
     line: ptr_uint,
-    column: ptr_uint
+    column: ptr_uint,
 ) -> void:
     var text = ast_header_text(kind, has_name, name, line, column)
     defer: text.release()
@@ -180,7 +180,7 @@ public function ast_header_text(
     has_name: bool,
     name: str,
     line: ptr_uint,
-    column: ptr_uint
+    column: ptr_uint,
 ) -> string.String:
     var text = string.String.create()
     text.append(kind)
@@ -204,7 +204,7 @@ function ast_container_line(
     is_last: bool,
     member: str,
     count: ptr_uint,
-    colon: bool
+    colon: bool,
 ) -> void:
     var text = string.String.create()
     defer: text.release()
@@ -222,7 +222,7 @@ function ast_string_array_line(
     prefix: str,
     is_last: bool,
     member: str,
-    values: span[str]
+    values: span[str],
 ) -> void:
     var text = string.String.create()
     defer: text.release()
@@ -246,7 +246,7 @@ function render_count_leaf(
     prefix: str,
     is_last: bool,
     member: str,
-    count: ptr_uint
+    count: ptr_uint,
 ) -> void:
     var text = string.String.create()
     defer: text.release()
@@ -278,7 +278,7 @@ function render_option_int_leaf(
     prefix: str,
     is_last: bool,
     member: str,
-    value: ptr_uint
+    value: ptr_uint,
 ) -> void:
     render_int_leaf(target, prefix, is_last, member, value)
 
@@ -376,7 +376,7 @@ function render_type_member(
     t: ast.TypeRef,
     prefix: str,
     is_last: bool,
-    member: str
+    member: str,
 ) -> void:
     if type_is_compact(t):
         var repr = compact_type_ref(t)
@@ -440,7 +440,7 @@ function render_function_type(
     t: ast.TypeRef,
     prefix: str,
     is_last: bool,
-    kind: str
+    kind: str,
 ) -> void:
     ast_header(target, prefix, is_last, kind, false, "", 0z, 0z)
     let cp = if is_last: "   " else: "│  "
@@ -609,7 +609,7 @@ function render_symbol_array_line(
     prefix: str,
     is_last: bool,
     member: str,
-    values: span[str]
+    values: span[str],
 ) -> void:
     var text = string.String.create()
     defer: text.release()
@@ -692,7 +692,7 @@ function render_argument_array(
     args: span[ast.Argument],
     prefix: str,
     is_last: bool,
-    member: str
+    member: str,
 ) -> void:
     ast_container_line(target, prefix, is_last, member, args.len, true)
     let cp = if is_last: "   " else: "│  "
@@ -776,7 +776,7 @@ function render_local_decl(target: ref[string.String], d: ast.Stmt, prefix: str,
                     prefix + cp,
                     last == 6,
                     "destructure_type_name",
-                    s.destructure_type_name.unwrap()
+                    s.destructure_type_name.unwrap(),
                 )
         else:
             return
@@ -788,7 +788,7 @@ function render_block_array(
     block: ast.Stmt,
     prefix: str,
     is_last: bool,
-    member: str
+    member: str,
 ) -> void:
     match block:
         ast.Stmt.stmt_block as b:
@@ -810,7 +810,7 @@ function render_decl_array(
     items: span[ast.Decl],
     prefix: str,
     is_last: bool,
-    member: str
+    member: str,
 ) -> void:
     if items.len == 0:
         return
@@ -1002,7 +1002,7 @@ function render_field_array(
     prefix: str,
     is_last: bool,
     member: str,
-    with_location: bool
+    with_location: bool,
 ) -> void:
     ast_container_line(target, prefix, is_last, member, fields.len, true)
     let cp = if is_last: "   " else: "│  "
@@ -1027,7 +1027,7 @@ function render_param_array(
     params: span[ast.Param],
     prefix: str,
     is_last: bool,
-    member: str
+    member: str,
 ) -> void:
     ast_container_line(target, prefix, is_last, member, params.len, true)
     let cp = if is_last: "   " else: "│  "
@@ -1051,7 +1051,7 @@ function render_type_param_array(
     params: span[ast.TypeParam],
     prefix: str,
     is_last: bool,
-    member: str
+    member: str,
 ) -> void:
     ast_container_line(target, prefix, is_last, member, params.len, true)
     let cp = if is_last: "   " else: "│  "
@@ -1083,7 +1083,7 @@ function render_type_param_array(
                     false,
                     "",
                     0z,
-                    0z
+                    0z,
                 )
                 let member_cp = constraint_prefix + (if j == p.constraints.len - 1: "   " else: "│  ")
                 ast_leaf(target, member_cp, false, "kind", ":interface")
@@ -1099,7 +1099,7 @@ function render_variant_arm_array(
     arms: span[ast.VariantArm],
     prefix: str,
     is_last: bool,
-    member: str
+    member: str,
 ) -> void:
     ast_container_line(target, prefix, is_last, member, arms.len, true)
     let cp = if is_last: "   " else: "│  "
@@ -1118,7 +1118,7 @@ function render_method_array(
     methods: span[ast.Method],
     prefix: str,
     is_last: bool,
-    member: str
+    member: str,
 ) -> void:
     ast_container_line(target, prefix, is_last, member, methods.len, true)
     let cp = if is_last: "   " else: "│  "
@@ -1182,7 +1182,7 @@ function render_method_kind_leaf(
     prefix: str,
     is_last: bool,
     member: str,
-    kind: ast.MethodKind
+    kind: ast.MethodKind,
 ) -> void:
     var text = ":plain"
     if kind == ast.MethodKind.mk_editable:
@@ -1197,7 +1197,7 @@ function render_interface_method_array(
     methods: span[ast.InterfaceMethod],
     prefix: str,
     is_last: bool,
-    member: str
+    member: str,
 ) -> void:
     ast_container_line(target, prefix, is_last, member, methods.len, true)
     let cp = if is_last: "   " else: "│  "
@@ -1235,7 +1235,7 @@ function render_qname_array(
     names: span[ast.QualifiedName],
     prefix: str,
     is_last: bool,
-    member: str
+    member: str,
 ) -> void:
     ast_container_line(target, prefix, is_last, member, names.len, true)
     let cp = if is_last: "   " else: "│  "
@@ -1252,7 +1252,7 @@ function render_attr_array(
     attrs: span[ast.AttributeApplication],
     prefix: str,
     is_last: bool,
-    member: str
+    member: str,
 ) -> void:
     ast_container_line(target, prefix, is_last, member, attrs.len, true)
     let cp = if is_last: "   " else: "│  "
@@ -1269,7 +1269,7 @@ function render_attr_array(
             true,
             name_text.as_str(),
             a.line,
-            a.column
+            a.column,
         )
         let acp = if i == attrs.len - 1: "   " else: "│  "
         if a.arguments.len > 0:
@@ -1464,7 +1464,7 @@ function render_directive(
     line: ptr_uint,
     column: ptr_uint,
     prefix: str,
-    is_last: bool
+    is_last: bool,
 ) -> void:
     ast_header(target, prefix, is_last, kind, false, "", line, column)
     let cp = if is_last: "   " else: "│  "
@@ -1476,7 +1476,7 @@ function render_foreign_param_array(
     params: span[ast.ForeignParam],
     prefix: str,
     is_last: bool,
-    member: str
+    member: str,
 ) -> void:
     ast_container_line(target, prefix, is_last, member, params.len, true)
     let cp = if is_last: "   " else: "│  "
@@ -1502,7 +1502,7 @@ function render_foreign_mode_leaf(
     prefix: str,
     is_last: bool,
     member: str,
-    mode: ast.ForeignParamMode
+    mode: ast.ForeignParamMode,
 ) -> void:
     var text = ":plain"
     if mode == ast.ForeignParamMode.fmode_out:
@@ -1698,7 +1698,7 @@ function render_if_branch_array(
     branches: span[ast.IfBranch],
     prefix: str,
     is_last: bool,
-    member: str
+    member: str,
 ) -> void:
     ast_container_line(target, prefix, is_last, member, branches.len, true)
     let cp = if is_last: "   " else: "│  "
@@ -1724,7 +1724,7 @@ function render_for_binding_array(
     bindings: span[ast.ForBinding],
     prefix: str,
     is_last: bool,
-    member: str
+    member: str,
 ) -> void:
     ast_container_line(target, prefix, is_last, member, bindings.len, true)
     let cp = if is_last: "   " else: "│  "
@@ -1740,7 +1740,7 @@ function render_match_arm_array(
     arms: span[ast.MatchArm],
     prefix: str,
     is_last: bool,
-    member: str
+    member: str,
 ) -> void:
     ast_container_line(target, prefix, is_last, member, arms.len, true)
     let cp = if is_last: "   " else: "│  "
@@ -1801,7 +1801,7 @@ function render_when_stmt(
     prefix: str,
     is_last: bool,
     line: ptr_uint,
-    column: ptr_uint
+    column: ptr_uint,
 ) -> void:
     ast_header(target, prefix, is_last, "WhenStmt", false, "", line, column)
     let cp = if is_last: "   " else: "│  "
@@ -1835,7 +1835,7 @@ function render_when_decl_stmt(
     prefix: str,
     is_last: bool,
     line: ptr_uint,
-    column: ptr_uint
+    column: ptr_uint,
 ) -> void:
     ast_header(target, prefix, is_last, "WhenStmt", false, "", line, column)
     let cp = if is_last: "   " else: "│  "
@@ -1862,7 +1862,7 @@ function render_when_decl_stmt(
                 false,
                 "",
                 expr_line(br_pat),
-                expr_column(br_pat)
+                expr_column(br_pat),
             )
             let wcp = if item_last: "   " else: "│  "
             var br_last: int = 1
@@ -1890,7 +1890,7 @@ function render_when_decl_stmt(
                         target,
                         unsafe: read(br.body.data + j),
                         prefix + cp + bcp + wcp + body_cp,
-                        j == br.body.len - 1
+                        j == br.body.len - 1,
                     )
                     j += 1
             i += 1
@@ -1909,7 +1909,7 @@ function render_when_match_arm_array(
     branches: span[ast.WhenBranch],
     prefix: str,
     is_last: bool,
-    member: str
+    member: str,
 ) -> void:
     ast_container_line(target, prefix, is_last, member, branches.len, true)
     let cp = if is_last: "   " else: "│  "
@@ -1952,7 +1952,7 @@ function render_expr_array(
     items: span[ast.Expr],
     prefix: str,
     is_last: bool,
-    member: str
+    member: str,
 ) -> void:
     ast_container_line(target, prefix, is_last, member, items.len, true)
     let cp = if is_last: "   " else: "│  "
@@ -1967,7 +1967,7 @@ function render_type_argument_array(
     args: span[ast.TypeArgument],
     prefix: str,
     is_last: bool,
-    member: str
+    member: str,
 ) -> void:
     ast_container_line(target, prefix, is_last, member, args.len, true)
     let cp = if is_last: "   " else: "│  "
@@ -2109,7 +2109,7 @@ function render_match_expr_arm_array(
     arms: span[ast.MatchExprArm],
     prefix: str,
     is_last: bool,
-    member: str
+    member: str,
 ) -> void:
     ast_container_line(target, prefix, is_last, member, arms.len, true)
     let cp = if is_last: "   " else: "│  "

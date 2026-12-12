@@ -69,7 +69,7 @@ function parse_range(s: ref[pstate.ParserState]) -> ptr[ast.Expr]:
             start_expr = left,
             end_expr = right,
             line = dd_ln,
-            column = expr_column_of(left)
+            column = expr_column_of(left),
         )
         return node
     return left
@@ -216,7 +216,7 @@ function parse_multiplicative(s: ref[pstate.ParserState]) -> ptr[ast.Expr]:
     var left = parse_unary(s)
     while pstate.check(s, tk.TokenKind.star) or pstate.check(s, tk.TokenKind.slash) or pstate.check(
         s,
-        tk.TokenKind.percent
+        tk.TokenKind.percent,
     ):
         pstate.advance(s)
         let op = parser.previous_lexeme(s)
@@ -262,7 +262,7 @@ public function parse_unary(s: ref[pstate.ParserState]) -> ptr[ast.Expr]:
         return node
     if pstate.check(s, tk.TokenKind.tk_out) or pstate.check(s, tk.TokenKind.tk_in) or pstate.check(
         s,
-        tk.TokenKind.tk_inout
+        tk.TokenKind.tk_inout,
     ):
         pstate.advance(s)
         let op = parser.previous_lexeme(s)

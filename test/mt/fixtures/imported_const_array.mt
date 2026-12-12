@@ -15,6 +15,7 @@ public const DIRS: array[Cell, 2] = (
 
 public const NUMS: array[int, 3] = (10, 20, 30)
 
+
 public function identity[T](value: T) -> T:
     return value
 
@@ -25,6 +26,7 @@ public enum Mode: ubyte
 public struct Holder:
     mode: Mode
     level: int
+
 
 public function make_holder() -> Holder:
     return Holder(mode = Mode.active, level = 3)

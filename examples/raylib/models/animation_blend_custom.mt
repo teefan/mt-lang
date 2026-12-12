@@ -25,7 +25,7 @@ function update_model_animation_bones(
     anim1: rl.ModelAnimation,
     frame1: int,
     blend: float,
-    upper_body_blend: bool
+    upper_body_blend: bool,
 ) -> void:
     if anim0.boneCount == 0:
         return
@@ -74,31 +74,31 @@ function update_model_animation_bones(
         let blended = rl.Transform(
             translation = rm.vector3_lerp(anim_transform0.translation, anim_transform1.translation, bone_blend_factor),
             rotation = rm.quaternion_slerp(anim_transform0.rotation, anim_transform1.rotation, bone_blend_factor),
-            scale = rm.vector3_lerp(anim_transform0.scale, anim_transform1.scale, bone_blend_factor)
+            scale = rm.vector3_lerp(anim_transform0.scale, anim_transform1.scale, bone_blend_factor),
         )
 
         let bind_matrix = rm.matrix_multiply(
             rm.matrix_multiply(
                 rm.matrix_scale(bind_transform.scale.x, bind_transform.scale.y, bind_transform.scale.z),
-                rm.quaternion_to_matrix(bind_transform.rotation)
+                rm.quaternion_to_matrix(bind_transform.rotation),
             ),
             rm.matrix_translate(
                 bind_transform.translation.x,
                 bind_transform.translation.y,
-                bind_transform.translation.z
-            )
+                bind_transform.translation.z,
+            ),
         )
         let blended_matrix = rm.matrix_multiply(
             rm.matrix_multiply(
                 rm.matrix_scale(blended.scale.x, blended.scale.y, blended.scale.z),
-                rm.quaternion_to_matrix(blended.rotation)
+                rm.quaternion_to_matrix(blended.rotation),
             ),
-            rm.matrix_translate(blended.translation.x, blended.translation.y, blended.translation.z)
+            rm.matrix_translate(blended.translation.x, blended.translation.y, blended.translation.z),
         )
 
         unsafe: read(model.boneMatrices + ptr_uint<-bone_index) = rm.matrix_multiply(
             rm.matrix_invert(bind_matrix),
-            blended_matrix
+            blended_matrix,
         )
         bone_index += 1
 
@@ -136,9 +136,9 @@ function update_model_animation_bones(
                     rl.Vector3(
                         x = unsafe: read(mesh.vertices + ptr_uint<-vertex_counter),
                         y = unsafe: read(mesh.vertices + ptr_uint<-(vertex_counter + 1)),
-                        z = unsafe: read(mesh.vertices + ptr_uint<-(vertex_counter + 2))
+                        z = unsafe: read(mesh.vertices + ptr_uint<-(vertex_counter + 2)),
                     ),
-                    unsafe: read(model.boneMatrices + ptr_uint<-current_bone_index)
+                    unsafe: read(model.boneMatrices + ptr_uint<-current_bone_index),
                 )
                 unsafe:
                     read(mesh.animVertices + ptr_uint<-vertex_counter) += anim_vertex.x * bone_weight
@@ -151,9 +151,9 @@ function update_model_animation_bones(
                     rl.Vector3(
                         x = unsafe: read(mesh.normals + ptr_uint<-vertex_counter),
                         y = unsafe: read(mesh.normals + ptr_uint<-(vertex_counter + 1)),
-                        z = unsafe: read(mesh.normals + ptr_uint<-(vertex_counter + 2))
+                        z = unsafe: read(mesh.normals + ptr_uint<-(vertex_counter + 2)),
                     ),
-                    normal_matrix
+                    normal_matrix,
                 )
                 unsafe:
                     read(mesh.animNormals + ptr_uint<-vertex_counter) += anim_normal.x * bone_weight
@@ -168,14 +168,14 @@ function update_model_animation_bones(
             rlgl.update_vertex_buffer(
                 unsafe: mesh.vboId[int<-rl.ShaderLocationIndex.SHADER_LOC_VERTEX_POSITION],
                 mesh.animVertices,
-                mesh.vertexCount * 3 * int<-size_of(float),
-                0
+                mesh.vertexCount * 3 * int<-size_of (float),
+                0,
             )
             rlgl.update_vertex_buffer(
                 unsafe: mesh.vboId[int<-rl.ShaderLocationIndex.SHADER_LOC_VERTEX_NORMAL],
                 mesh.animNormals,
-                mesh.vertexCount * 3 * int<-size_of(float),
-                0
+                mesh.vertexCount * 3 * int<-size_of (float),
+                0,
             )
 
         mesh_index += 1
@@ -193,7 +193,7 @@ function main() -> int:
         target = rl.Vector3(x = 0.0, y = 1.0, z = 0.0),
         up = rl.Vector3(x = 0.0, y = 1.0, z = 0.0),
         fovy = 45.0,
-        projection = int<-rl.CameraProjection.CAMERA_PERSPECTIVE
+        projection = int<-rl.CameraProjection.CAMERA_PERSPECTIVE,
     )
 
     var model = rl.load_model("models/gltf/greenman.glb")
@@ -249,7 +249,7 @@ function main() -> int:
             anim1,
             anim_current_frame1,
             blend_factor,
-            upper_body_blend
+            upper_body_blend,
         )
 
         let anim0_text = rl.text_format("ANIM 0: %s", animation_name(animations, anim_index0))

@@ -372,7 +372,7 @@ async function test_await_in_expression_contexts() -> int:
     # await inside call argument
     let sum = await await_in_call_args_test(
         await leaf_value(),
-        await leaf_value()
+        await leaf_value(),
     )
     check("await in call arguments", sum == 84)
 

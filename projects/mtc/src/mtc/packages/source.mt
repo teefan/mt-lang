@@ -82,7 +82,6 @@ extending SourceIdentity:
                 return "git"
         return "path"
 
-
     public function cache_key() -> Option[string.String]:
         match this.kind:
             SourceKind.registry_:
@@ -114,10 +113,8 @@ extending SourceIdentity:
                 return Option[string.String].none
         return Option[string.String].none
 
-
     public function cacheable() -> bool:
         return not this.cache_key().is_none()
-
 
     public editable function release() -> void:
         this.path.release()
@@ -137,7 +134,6 @@ extending Source:
     public function kind_name() -> str:
         return this.identity.kind_name()
 
-
     public editable function release() -> void:
         this.identity.release()
         this.local_root.release()
@@ -153,7 +149,6 @@ extending ResolvedVersion:
 extending SourceResolver:
     public function supports_dependency_solving() -> bool:
         return this.mode != ResolutionMode.reject
-
 
     public editable function release() -> void:
         this.cache_root.release()
@@ -194,7 +189,7 @@ public function identity_path(path: str) -> Result[SourceIdentity, string.String
             git_url = string.String.create(),
             git_rev = string.String.create(),
             git_subdir = Option[string.String].none,
-        )
+        ),
     )
 
 
@@ -220,7 +215,7 @@ public function identity_registry(package_name: str, package_version: str) -> Re
                             git_url = string.String.create(),
                             git_rev = string.String.create(),
                             git_subdir = Option[string.String].none,
-                        )
+                        ),
                     )
     return identity_error(source_error("invalid registry identity"))
 
@@ -257,7 +252,7 @@ public function identity_git(url: str, revision: str, subdir_raw: Option[str]) -
                             git_url = string.String.from_str(owned_url.as_str()),
                             git_rev = string.String.from_str(owned_revision.as_str()),
                             git_subdir = subdir,
-                        )
+                        ),
                     )
     return identity_error(source_error("invalid git identity"))
 
@@ -497,7 +492,7 @@ public function cache_path_for(cache_root: str, identity: SourceIdentity) -> Res
 
 public function cache_materialized_root(
     cache_root: str,
-    identity: SourceIdentity
+    identity: SourceIdentity,
 ) -> Result[string.String, string.String]:
     var base: string.String
     match cache_path_for(cache_root, identity):
@@ -529,7 +524,7 @@ public function cache_materialized_root(
             materialized.release()
             if not expanded.as_str().equal(base.as_str()) and not paths.path_within_root(
                 expanded.as_str(),
-                base.as_str()
+                base.as_str(),
             ):
                 var message = string.String.from_str("git source subdir escapes the materialized package root: \"")
                 message.append(subdir.value.as_str())
@@ -602,7 +597,7 @@ public function clone_resolved_versions(versions: ref[vec.Vec[ResolvedVersion]])
 
 public function with_resolved_versions(
     resolver: ref[SourceResolver],
-    versions: ref[vec.Vec[ResolvedVersion]]
+    versions: ref[vec.Vec[ResolvedVersion]],
 ) -> SourceResolver:
     return SourceResolver(
         cache_root = string.String.from_str(resolver.cache_root.as_str()),
@@ -651,7 +646,7 @@ public function resolve(
             value = ResolvedPackage(
                 manifest = loaded,
                 source = source_for_manifest(resolver, loaded),
-            )
+            ),
         )
 
     if dependency.registry():
@@ -675,7 +670,7 @@ public function resolve(
                                     resolver,
                                     identity_payload.value,
                                     dependency,
-                                    parent_manifest
+                                    parent_manifest,
                                 )
                     Option.none:
                         pass
@@ -933,7 +928,7 @@ public function source_from_identity(
             value = Source(
                 identity = clone_identity(identity_value),
                 local_root = string.String.from_str(identity_value.path.as_str()),
-            )
+            ),
         )
 
     var expected_path: string.String
@@ -1017,7 +1012,7 @@ function fetch_registry_package(
                 identity = clone_identity(identity),
                 present = true,
                 path = materialized_root,
-            )
+            ),
         )
 
     var cache_root_path: string.String
@@ -1092,7 +1087,7 @@ function fetch_registry_package(
             identity = clone_identity(identity),
             present = false,
             path = materialized_root,
-        )
+        ),
     )
 
 
@@ -1130,7 +1125,7 @@ function fetch_git_package(
 
     if git_checkout_current(
         checkout_root.as_str(),
-        identity.git_rev.as_str()
+        identity.git_rev.as_str(),
     ) and fs.is_file(expected_manifest.as_str()):
         expected_manifest.release()
         checkout_root.release()
@@ -1140,7 +1135,7 @@ function fetch_git_package(
                 identity = clone_identity(identity),
                 present = true,
                 path = materialized_root,
-            )
+            ),
         )
 
     if fs.exists(checkout_root.as_str()):
@@ -1211,7 +1206,7 @@ function fetch_git_package(
             identity = clone_identity(identity),
             present = false,
             path = materialized_root,
-        )
+        ),
     )
 
 

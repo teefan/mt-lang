@@ -6,6 +6,7 @@
 
 import std.string as string
 
+
 @[test]
 function test_string_sink_without_explicit_fmt_import() -> void:
     var text = string.String.create()

@@ -45,7 +45,7 @@ function main() -> int:
                     float<-frames_counter,
                     RECS_HEIGHT,
                     -RECS_HEIGHT,
-                    PLAY_TIME_IN_FRAMES
+                    PLAY_TIME_IN_FRAMES,
                 )
                 recs[index].width = ease.circ_out(float<-frames_counter, RECS_WIDTH, -RECS_WIDTH, PLAY_TIME_IN_FRAMES)
 
@@ -79,7 +79,7 @@ function main() -> int:
                     recs[index],
                     rl.Vector2(x = recs[index].width / 2.0, y = recs[index].height / 2.0),
                     rotation,
-                    rl.RED
+                    rl.RED,
                 )
                 index += 1
         else:

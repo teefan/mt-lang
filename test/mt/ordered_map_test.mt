@@ -3,8 +3,10 @@
 
 import std.ordered_map as ordered_map
 
+
 struct Key:
     value: int
+
 
 extending Key:
     static function order(left: const_ptr[Key], right: const_ptr[Key]) -> int:

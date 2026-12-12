@@ -18,7 +18,7 @@ function main() -> int:
         WINDOW_HEIGHT,
         sdl.WINDOW_RESIZABLE,
         window,
-        renderer
+        renderer,
     ):
         fatal(f"could not create window/renderer: #{sdl.get_error()}")
     defer: sdl.destroy_renderer(renderer)
@@ -28,7 +28,7 @@ function main() -> int:
         renderer,
         WINDOW_WIDTH,
         WINDOW_HEIGHT,
-        sdl.RendererLogicalPresentation.SDL_LOGICAL_PRESENTATION_LETTERBOX
+        sdl.RendererLogicalPresentation.SDL_LOGICAL_PRESENTATION_LETTERBOX,
     ):
         pass
 
@@ -37,7 +37,7 @@ function main() -> int:
         sdl.PixelFormat.SDL_PIXELFORMAT_RGBA8888,
         sdl.TextureAccess.SDL_TEXTUREACCESS_STREAMING,
         TEXTURE_SIZE,
-        TEXTURE_SIZE
+        TEXTURE_SIZE,
     ) else:
         fatal(f"could not create streaming texture: #{sdl.get_error()}")
     defer: sdl.destroy_texture(texture)

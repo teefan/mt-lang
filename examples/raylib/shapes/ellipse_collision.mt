@@ -17,7 +17,7 @@ function check_collision_ellipses(
     ry1: float,
     c2: rl.Vector2,
     rx2: float,
-    ry2: float
+    ry2: float,
 ) -> bool:
     let dx = c2.x - c1.x
     let dy = c2.y - c1.y
@@ -65,7 +65,7 @@ function main() -> int:
             ellipse_a_ry,
             ellipse_b_center,
             ellipse_b_rx,
-            ellipse_b_ry
+            ellipse_b_ry,
         )
         let mouse_position = rl.get_mouse_position()
         let mouse_in_a = check_collision_point_ellipse(mouse_position, ellipse_a_center, ellipse_a_rx, ellipse_a_ry)
@@ -79,14 +79,14 @@ function main() -> int:
             int<-ellipse_a_center.y,
             ellipse_a_rx,
             ellipse_a_ry,
-            if ellipses_collide: rl.RED else: rl.BLUE
+            if ellipses_collide: rl.RED else: rl.BLUE,
         )
         rl.draw_ellipse(
             int<-ellipse_b_center.x,
             int<-ellipse_b_center.y,
             ellipse_b_rx,
             ellipse_b_ry,
-            if ellipses_collide: rl.RED else: rl.GREEN
+            if ellipses_collide: rl.RED else: rl.GREEN,
         )
         rl.draw_ellipse_lines(int<-ellipse_a_center.x, int<-ellipse_a_center.y, ellipse_a_rx, ellipse_a_ry, rl.WHITE)
         rl.draw_ellipse_lines(int<-ellipse_b_center.x, int<-ellipse_b_center.y, ellipse_b_rx, ellipse_b_ry, rl.WHITE)

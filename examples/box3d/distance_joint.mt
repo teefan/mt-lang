@@ -11,8 +11,10 @@ import examples.box3d.common as common
 
 const CHAIN_COUNT: int = 4
 
+
 struct DistanceJoint implements common.Sample:
     world: b3.WorldId
+
 
 function distance_joint_create(world_id: b3.WorldId) -> DistanceJoint:
     common.add_ground_box(20.0)
@@ -50,6 +52,7 @@ function distance_joint_create(world_id: b3.WorldId) -> DistanceJoint:
         index += 1
     return DistanceJoint(world = world_id)
 
+
 extending DistanceJoint:
     editable function on_step() -> void:
         pass
@@ -57,7 +60,10 @@ extending DistanceJoint:
     editable function draw_overlay() -> void:
         common.draw_text_line("distance joint chain: 4 spheres")
 
+
 function main() -> int:
     let world_id = common.create_world()
     var sample = distance_joint_create(world_id)
-    return common.run(adapt[common.Sample](ref_of(sample)), "Box3D - Distance Joint", b3.Vec3(x = 0.0, y = 4.0, z = 0.0), 18.0)
+    return common.run(
+        adapt[common.Sample](ref_of(sample)), "Box3D - Distance Joint", b3.Vec3(x = 0.0, y = 4.0, z = 0.0), 18.0
+    )

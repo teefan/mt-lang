@@ -23,7 +23,7 @@ function main() -> int:
         WINDOW_HEIGHT,
         0,
         window,
-        renderer
+        renderer,
     ):
         fatal(f"could not create window/renderer: #{sdl.get_error()}")
     defer: sdl.destroy_renderer(renderer)
@@ -37,7 +37,7 @@ function main() -> int:
         sdl.PixelFormat.SDL_PIXELFORMAT_RGBA8888,
         sdl.TextureAccess.SDL_TEXTUREACCESS_TARGET,
         output_w,
-        output_h
+        output_h,
     ) else:
         fatal(f"could not create render target: #{sdl.get_error()}")
     defer: sdl.destroy_texture(render_target)

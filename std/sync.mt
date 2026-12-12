@@ -46,7 +46,7 @@ function semaphore_handle(handle: ptr[c.mt_semaphore]?) -> ptr[c.mt_semaphore]:
 
 
 public function create_mutex() -> Result[Mutex, Error]:
-    var handle: ptr[c.mt_mutex]? = null
+    var handle: ptr[c.mt_mutex]?= null
     let status_code = c.mt_mutex_create(handle)
     if status_code != 0:
         return Result[Mutex, Error].failure(error = libuv_error(status_code))
@@ -55,7 +55,7 @@ public function create_mutex() -> Result[Mutex, Error]:
 
 
 public function create_recursive_mutex() -> Result[Mutex, Error]:
-    var handle: ptr[c.mt_mutex]? = null
+    var handle: ptr[c.mt_mutex]?= null
     let status_code = c.mt_mutex_create_recursive(handle)
     if status_code != 0:
         return Result[Mutex, Error].failure(error = libuv_error(status_code))
@@ -64,7 +64,7 @@ public function create_recursive_mutex() -> Result[Mutex, Error]:
 
 
 public function create_condition() -> Result[Condition, Error]:
-    var handle: ptr[c.mt_condition]? = null
+    var handle: ptr[c.mt_condition]?= null
     let status_code = c.mt_condition_create(handle)
     if status_code != 0:
         return Result[Condition, Error].failure(error = libuv_error(status_code))
@@ -73,7 +73,7 @@ public function create_condition() -> Result[Condition, Error]:
 
 
 public function create_semaphore(initial_value: uint) -> Result[Semaphore, Error]:
-    var handle: ptr[c.mt_semaphore]? = null
+    var handle: ptr[c.mt_semaphore]?= null
     let status_code = c.mt_semaphore_create(initial_value, handle)
     if status_code != 0:
         return Result[Semaphore, Error].failure(error = libuv_error(status_code))
@@ -94,14 +94,11 @@ extending Mutex:
         c.mt_mutex_destroy(handle)
         this.handle = null
 
-
     public function lock() -> void:
         c.mt_mutex_lock(mutex_handle(this.handle))
 
-
     public function try_lock() -> bool:
         return c.mt_mutex_try_lock(mutex_handle(this.handle)) == 0
-
 
     public function unlock() -> void:
         c.mt_mutex_unlock(mutex_handle(this.handle))
@@ -115,14 +112,11 @@ extending Condition:
         c.mt_condition_destroy(handle)
         this.handle = null
 
-
     public function signal() -> void:
         c.mt_condition_signal(condition_handle(this.handle))
 
-
     public function broadcast() -> void:
         c.mt_condition_broadcast(condition_handle(this.handle))
-
 
     public function wait(mutex: Mutex) -> void:
         c.mt_condition_wait(condition_handle(this.handle), mutex_handle(mutex.handle))
@@ -136,21 +130,18 @@ extending Semaphore:
         c.mt_semaphore_destroy(handle)
         this.handle = null
 
-
     public function post() -> void:
         c.mt_semaphore_post(semaphore_handle(this.handle))
 
-
     public function wait() -> void:
         c.mt_semaphore_wait(semaphore_handle(this.handle))
-
 
     public function try_wait() -> bool:
         return c.mt_semaphore_try_wait(semaphore_handle(this.handle)) == 0
 
 
 public function create_atomic_uint(initial_value: uint) -> AtomicUint:
-    var handle: ptr[c.mt_atomic_uint]? = null
+    var handle: ptr[c.mt_atomic_uint]?= null
     let status_code = c.mt_atomic_uint_create(handle, initial_value)
     if status_code != 0:
         fatal(c"sync.create_atomic_uint failed")
@@ -173,22 +164,17 @@ extending AtomicUint:
         c.mt_atomic_uint_destroy(handle)
         this.handle = null
 
-
     public function load() -> uint:
         return c.mt_atomic_uint_load(atomic_handle(this.handle))
-
 
     public editable function store(new_value: uint) -> void:
         c.mt_atomic_uint_store(atomic_handle(this.handle), new_value)
 
-
     public editable function fetch_add(delta: uint) -> uint:
         return c.mt_atomic_uint_fetch_add(atomic_handle(this.handle), delta)
 
-
     public editable function fetch_sub(delta: uint) -> uint:
         return c.mt_atomic_uint_fetch_sub(atomic_handle(this.handle), delta)
-
 
     public editable function compare_exchange(expected: ref[uint], desired: uint) -> bool:
         return c.mt_atomic_uint_compare_exchange(atomic_handle(this.handle), ptr_of(expected), desired)

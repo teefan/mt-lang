@@ -21,7 +21,6 @@
 
 import std.vec as vec
 
-
 public struct ComponentTable[T]:
     values: vec.Vec[T]
     present: vec.Vec[bool]
@@ -33,9 +32,8 @@ extending ComponentTable[T]:
         return ComponentTable[T](
             values = vec.Vec[T].create(),
             present = vec.Vec[bool].create(),
-            live_count = 0
+            live_count = 0,
         )
-
 
     public editable function set(index: uint, value: T) -> void:
         let slot = ptr_uint<-index
@@ -51,7 +49,6 @@ extending ComponentTable[T]:
             return
         unsafe: read(value_ptr) = value
 
-
     public function get(index: uint) -> ptr[T]?:
         let slot = ptr_uint<-index
         if slot >= this.values.len():
@@ -62,10 +59,8 @@ extending ComponentTable[T]:
             return null
         return this.values.get(slot)
 
-
     public function has(index: uint) -> bool:
         return this.get(index) != null
-
 
     public editable function remove(index: uint) -> bool:
         let slot = ptr_uint<-index
@@ -79,10 +74,8 @@ extending ComponentTable[T]:
         this.live_count -= 1
         return true
 
-
     public function count() -> ptr_uint:
         return this.live_count
-
 
     public function for_each(visit: fn(index: uint, value: ptr[T]) -> void) -> void:
         var i: ptr_uint = 0
@@ -95,7 +88,6 @@ extending ComponentTable[T]:
                 visit(uint<-i, value_ptr)
             i += 1
 
-
     public function next_present(start: ptr_uint) -> Option[ptr_uint]:
         var i = start
         while i < this.values.len():
@@ -106,14 +98,12 @@ extending ComponentTable[T]:
             i += 1
         return Option[ptr_uint].none
 
-
     ## Reserve room for `capacity` rows so a pass that spawns into this table
     ## does not grow the backing storage mid-iteration.  Holes are marked
     ## absent, so a reserved row still reads as not present.
     public editable function reserve(capacity: ptr_uint) -> void:
         this.values.reserve(capacity)
         this.present.reserve(capacity)
-
 
     public editable function release() -> void:
         this.values.release()

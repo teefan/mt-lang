@@ -93,14 +93,14 @@ function main() -> int:
             20,
             FONT_SIZE,
             FONT_SIZE,
-            rl.LIGHTGRAY
+            rl.LIGHTGRAY,
         )
         rl.draw_text(
             text.cstr_as_str(rl.text_format("Easing y: %s", ease.kind_name(easing_y))),
             20,
             FONT_SIZE * 2,
             FONT_SIZE,
-            rl.LIGHTGRAY
+            rl.LIGHTGRAY,
         )
         let time_mode = if bounded_t: "b" else: "u"
         rl.draw_text(
@@ -108,7 +108,7 @@ function main() -> int:
             20,
             FONT_SIZE * 3,
             FONT_SIZE,
-            rl.LIGHTGRAY
+            rl.LIGHTGRAY,
         )
 
         rl.draw_text(
@@ -116,28 +116,28 @@ function main() -> int:
             20,
             rl.get_screen_height() - FONT_SIZE * 2,
             FONT_SIZE,
-            rl.LIGHTGRAY
+            rl.LIGHTGRAY,
         )
         rl.draw_text(
             "Use Q and W or A and S keys to change duration",
             20,
             rl.get_screen_height() - FONT_SIZE * 3,
             FONT_SIZE,
-            rl.LIGHTGRAY
+            rl.LIGHTGRAY,
         )
         rl.draw_text(
             "Use LEFT or RIGHT keys to choose easing for the x axis",
             20,
             rl.get_screen_height() - FONT_SIZE * 4,
             FONT_SIZE,
-            rl.LIGHTGRAY
+            rl.LIGHTGRAY,
         )
         rl.draw_text(
             "Use UP or DOWN keys to choose easing for the y axis",
             20,
             rl.get_screen_height() - FONT_SIZE * 5,
             FONT_SIZE,
-            rl.LIGHTGRAY
+            rl.LIGHTGRAY,
         )
         rl.draw_circle_v(ball_position, 16.0, rl.MAROON)
         rl.end_drawing()

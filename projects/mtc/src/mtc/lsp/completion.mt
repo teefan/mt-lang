@@ -680,7 +680,7 @@ function import_completions(
                                         uri,
                                         ref_of(seen),
                                         ref_of(count),
-                                        ref_of(first)
+                                        ref_of(first),
                                     )
                             else if entry_name.ends_with(".mt"):
                                 let mod_name = entry_name.slice(0, entry_name.len - 3)
@@ -691,7 +691,7 @@ function import_completions(
                                         uri,
                                         ref_of(seen),
                                         ref_of(count),
-                                        ref_of(first)
+                                        ref_of(first),
                                     )
                         Option.none:
                             pass
@@ -810,7 +810,7 @@ function module_member_completions(
                 target,
                 current_module,
                 ref_of(first),
-                ref_of(count)
+                ref_of(count),
             )
             emit_module_members(
                 ref_of(items_json),
@@ -823,7 +823,7 @@ function module_member_completions(
                 target,
                 current_module,
                 ref_of(first),
-                ref_of(count)
+                ref_of(count),
             )
             emit_module_members(
                 ref_of(items_json),
@@ -836,7 +836,7 @@ function module_member_completions(
                 target,
                 current_module,
                 ref_of(first),
-                ref_of(count)
+                ref_of(count),
             )
 
             items_json.append("]")
@@ -1182,7 +1182,7 @@ function emit_module_type(
         0,
         "",
         "",
-        first
+        first,
     )
     unsafe:
         read(count) = read(count) + 1
@@ -1487,7 +1487,7 @@ function type_receiver_completions(
                 uri,
                 ref_of(items_json),
                 ref_of(first),
-                ref_of(count)
+                ref_of(count),
             )
         mi2 += 1
 
@@ -1553,7 +1553,7 @@ function value_receiver_completions(
                     prefix,
                     uri,
                     ref_of(first),
-                    ref_of(count)
+                    ref_of(count),
                 )
             # A tuple's positional or named fields.
             types.Type.ty_tuple as tup:
@@ -1565,7 +1565,7 @@ function value_receiver_completions(
                     prefix,
                     uri,
                     ref_of(first),
-                    ref_of(count)
+                    ref_of(count),
                 )
             _:
                 if type_name.len > 0:
@@ -1576,7 +1576,7 @@ function value_receiver_completions(
                         prefix,
                         uri,
                         ref_of(first),
-                        ref_of(count)
+                        ref_of(count),
                     )
 
     let method_ty = navigation.project_value_receiver_type(receiver_ty)
@@ -1600,7 +1600,7 @@ function value_receiver_completions(
                     uri,
                     ref_of(items_json),
                     ref_of(first),
-                    ref_of(count)
+                    ref_of(count),
                 )
             mi += 1
 
@@ -1894,7 +1894,7 @@ function imported_value_receiver_completions(
                 uri,
                 ref_of(items_json),
                 ref_of(first),
-                ref_of(count)
+                ref_of(count),
             )
         mi += 1
 
@@ -2077,7 +2077,7 @@ function receiver_value_type(
 
     # Locals and parameters of the enclosing function.
     var best_line: ptr_uint = 0
-    var body: ptr[ast.Stmt]? = null
+    var body: ptr[ast.Stmt]?= null
     var params: span[ast.Param] = span[ast.Param]()
     var enclosing_name: str = ""
     var di: ptr_uint = 0
@@ -2965,7 +2965,7 @@ function emit_local_binding_items(
                 "3_",
                 uri,
                 first,
-                count
+                count,
             )
         pi += 1
 
@@ -3701,7 +3701,7 @@ function module_name_for(ws: ref[workspace.Workspace], file_path: str) -> string
 function append_semantic_params(
     target: ref[string.String],
     params: span[analyzer.ParamEntry],
-    current_module: str
+    current_module: str,
 ) -> void:
     var pi: ptr_uint = 0
     while pi < params.len:

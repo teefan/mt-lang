@@ -13,6 +13,7 @@ const COLUMN_COUNT: int = 4
 const ROW_COUNT: int = 30
 const BODY_COUNT: int = COLUMN_COUNT * ROW_COUNT
 
+
 struct FallingHinges implements common.Sample:
     world: b2.WorldId
     body_ids: array[b2.BodyId, BODY_COUNT]
@@ -20,6 +21,7 @@ struct FallingHinges implements common.Sample:
     sleep_step: int
     hash: uint
     done: bool
+
 
 function falling_hinges_create(world_id: b2.WorldId) -> FallingHinges:
     var body_def = b2.default_body_def()
@@ -34,7 +36,7 @@ function falling_hinges_create(world_id: b2.WorldId) -> FallingHinges:
         step_count = 0,
         sleep_step = -1,
         hash = 0u,
-        done = false
+        done = false,
     )
 
     let h = 0.25
@@ -85,6 +87,7 @@ function falling_hinges_create(world_id: b2.WorldId) -> FallingHinges:
 
     return sample
 
+
 extending FallingHinges:
     editable function on_step() -> void:
         if this.done:
@@ -111,6 +114,7 @@ extending FallingHinges:
         else:
             common.draw_text_line("waiting for all bodies to sleep...")
 
+
 function main() -> int:
     let world_id = common.create_world()
     var sample = falling_hinges_create(world_id)
@@ -119,5 +123,5 @@ function main() -> int:
         "Box2D - Falling Hinges",
         b2.Vec2(x = 0.0, y = 7.5),
         10.0,
-        world_id
+        world_id,
     )

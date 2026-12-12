@@ -3,16 +3,19 @@
 
 import std.fsm as fsm
 
+
 enum ActorState: ubyte
     idle = 0
     walking = 1
     jumping = 2
+
 
 enum ActorEvent: ubyte
     run = 0
     jump = 1
     land = 2
     stop = 3
+
 
 struct Context:
     energy: int
@@ -25,7 +28,12 @@ function can_jump(context: ptr[Context], input: ActorEvent, current_state: Actor
         return read(context).energy >= 2
 
 
-function on_transition(context: ptr[Context], input: ActorEvent, previous_state: ActorState, next_state: ActorState) -> void:
+function on_transition(
+    context: ptr[Context],
+    input: ActorEvent,
+    previous_state: ActorState,
+    next_state: ActorState,
+) -> void:
     unsafe:
         read(context).score += 10
 
@@ -81,7 +89,7 @@ function test_table_driven_fsm() -> void:
             enter_walking,
             exit_walking,
             update_walking,
-        )
+        ),
     )
     machine.add_state_hooks(
         fsm.StateHooks[ActorState, Context].create(
@@ -89,7 +97,7 @@ function test_table_driven_fsm() -> void:
             enter_jumping,
             exit_jumping,
             update_jumping,
-        )
+        ),
     )
 
     machine.add_transition(
@@ -98,7 +106,7 @@ function test_table_driven_fsm() -> void:
             ActorEvent.run,
             ActorState.walking,
             on_transition,
-        )
+        ),
     )
     machine.add_transition(
         fsm.Transition[ActorState, ActorEvent, Context].create(
@@ -107,21 +115,21 @@ function test_table_driven_fsm() -> void:
             ActorState.jumping,
             can_jump,
             on_transition,
-        )
+        ),
     )
     machine.add_transition(
         fsm.Transition[ActorState, ActorEvent, Context].simple(
             ActorState.jumping,
             ActorEvent.land,
             ActorState.walking,
-        )
+        ),
     )
     machine.add_transition(
         fsm.Transition[ActorState, ActorEvent, Context].simple(
             ActorState.walking,
             ActorEvent.stop,
             ActorState.idle,
-        )
+        ),
     )
 
     expect(machine.transitions_len() == 4, "4 transitions")

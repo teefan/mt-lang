@@ -84,7 +84,7 @@ public function find_type_override(overrides: span[bindgen.TypeOverride], functi
 public function find_param_override(
     overrides: span[bindgen.ParamOverride],
     function_name: str,
-    parameter: str
+    parameter: str,
 ) -> Option[str]:
     var i: ptr_uint = 0
     while i < overrides.len:
@@ -97,7 +97,7 @@ public function find_param_override(
 
 public function find_function_decl(
     decls: ref[vec.Vec[bindgen.CDecl]],
-    function_name: str
+    function_name: str,
 ) -> Option[ptr[bindgen.CDecl]]:
     var i: ptr_uint = 0
     while i < decls.len():
@@ -125,7 +125,7 @@ public function param_index_of(names: vec.Vec[string.String], parameter: str) ->
 ## and `validate_function_return_type_overrides!`), with its exact messages.
 public function validate_override_targets(
     decls: ref[vec.Vec[bindgen.CDecl]],
-    opts: ref[bindgen.BindgenOptions]
+    opts: ref[bindgen.BindgenOptions],
 ) -> Option[string.String]:
     let header = opts.header_path.as_str()
     var pi: ptr_uint = 0

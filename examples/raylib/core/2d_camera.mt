@@ -28,7 +28,7 @@ function main() -> int:
             r = ubyte<-rl.get_random_value(200, 240),
             g = ubyte<-rl.get_random_value(200, 240),
             b = ubyte<-rl.get_random_value(200, 250),
-            a = 255ub
+            a = 255ub,
         )
         building_index += 1
 
@@ -36,7 +36,7 @@ function main() -> int:
         target = rl.Vector2(x = player.x + 20.0, y = player.y + 20.0),
         offset = rl.Vector2(x = (SCREEN_WIDTH) / 2.0, y = (SCREEN_HEIGHT) / 2.0),
         rotation = 0.0,
-        zoom = 1.0
+        zoom = 1.0,
     )
 
     rl.set_target_fps(60)

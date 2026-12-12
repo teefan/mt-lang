@@ -96,7 +96,7 @@ public function collect_diagnostics(ws: ref[workspace.Workspace], uri: str, root
             options.analysis = last_analysis_ptr
             var providers = scope_tracking.build_import_method_providers(
                 read(last_analysis_ptr).source_file,
-                program.analyses.as_span()
+                program.analyses.as_span(),
             )
             defer: providers.release()
             options.method_providers = providers.as_span()
@@ -186,7 +186,7 @@ function diagnostic_from_load_diagnostic(
     ws: ref[workspace.Workspace],
     d: loader.LoadDiagnostic,
     source: str,
-    uri: str
+    uri: str,
 ) -> json.Value:
     var diag = json.create_object_value()
     let diag_obj = diag.as_object() else:

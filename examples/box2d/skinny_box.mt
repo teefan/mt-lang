@@ -12,6 +12,7 @@ import std.box2d as b2
 import std.raylib as rl
 import examples.box2d.common as common
 
+
 struct SkinnyBox implements common.Sample:
     world: b2.WorldId
     body_id: b2.BodyId
@@ -19,13 +20,14 @@ struct SkinnyBox implements common.Sample:
     auto_test: bool
     step_count: int
 
+
 function skinny_box_create(world_id: b2.WorldId) -> SkinnyBox:
     let ground = b2.create_body(world_id, b2.default_body_def())
     var ground_shape = b2.default_shape_def()
     ground_shape.material.friction = 0.9
     let segment = b2.Segment(
         point1 = b2.Vec2(x = -10.0, y = 0.0),
-        point2 = b2.Vec2(x = 10.0, y = 0.0)
+        point2 = b2.Vec2(x = 10.0, y = 0.0),
     )
     b2.create_segment_shape(ground, ground_shape, segment)
     let post = b2.make_offset_box(0.1, 1.0, b2.Vec2(x = 0.0, y = 1.0), b2.b2Rot_identity)
@@ -36,10 +38,11 @@ function skinny_box_create(world_id: b2.WorldId) -> SkinnyBox:
         body_id = b2.b2_nullBodyId,
         capsule = false,
         auto_test = false,
-        step_count = 0
+        step_count = 0,
     )
     sample.launch()
     return sample
+
 
 extending SkinnyBox:
     editable function launch() -> void:
@@ -63,7 +66,7 @@ extending SkinnyBox:
             let capsule = b2.Capsule(
                 center1 = b2.Vec2(x = 0.0, y = -1.0),
                 center2 = b2.Vec2(x = 0.0, y = 1.0),
-                radius = 0.1
+                radius = 0.1,
             )
             b2.create_capsule_shape(this.body_id, shape_def, capsule)
         else:
@@ -86,6 +89,7 @@ extending SkinnyBox:
         common.draw_text_line(f"capsule = #{this.capsule} auto test = #{this.auto_test}")
         common.draw_text_line("C: capsule  Space: launch  A: auto test")
 
+
 function main() -> int:
     let world_id = common.create_world()
     var sample = skinny_box_create(world_id)
@@ -94,5 +98,5 @@ function main() -> int:
         "Box2D - Skinny Box",
         b2.Vec2(x = 1.0, y = 5.0),
         25.0 * 0.25,
-        world_id
+        world_id,
     )

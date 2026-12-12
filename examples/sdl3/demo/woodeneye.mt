@@ -9,7 +9,7 @@ const BIN_RAD: double = sdl.PI_D / 2147483648.0d
 const EDGE_MAP: array[int, 24] = array[int, 24](
     0, 1, 1, 3, 3, 2, 2, 0,
     7, 6, 6, 4, 4, 5, 5, 7,
-    6, 2, 3, 7, 0, 4, 5, 1
+    6, 2, 3, 7, 0, 4, 5, 1,
 )
 
 const WASD_FORWARD: ubyte = 1
@@ -17,6 +17,7 @@ const WASD_LEFT: ubyte = 2
 const WASD_BACK: ubyte = 4
 const WASD_RIGHT: ubyte = 8
 const WASD_JUMP: ubyte = 16
+
 
 struct Player:
     mouse: sdl.MouseID
@@ -29,6 +30,7 @@ struct Player:
     height: float
     color: array[ubyte, 3]
     wasd: ubyte
+
 
 struct AppState:
     player_count: int
@@ -184,7 +186,7 @@ function draw_clipped_segment(
     renderer: sdl.Renderer,
     ax: float, ay: float, az: float,
     bx: float, by: float, bz: float,
-    x: float, y: float, z: float, w: float
+    x: float, y: float, z: float, w: float,
 ) -> void:
     if az >= -w and bz >= -w:
         return
@@ -287,7 +289,7 @@ function draw(state: ref[AppState], renderer: sdl.Renderer) -> void:
                     state.players[j].color[0],
                     state.players[j].color[1],
                     state.players[j].color[2],
-                    sdl.ALPHA_OPAQUE
+                    sdl.ALPHA_OPAQUE,
                 )
                 for k in 0..2:
                     let rx = state.players[j].pos[0] - state.players[i].pos[0]
@@ -374,7 +376,7 @@ function main() -> int:
         480,
         sdl.WINDOW_RESIZABLE,
         window,
-        renderer
+        renderer,
     ):
         fatal(f"could not create window/renderer: #{sdl.get_error()}")
     defer: sdl.destroy_renderer(renderer)
@@ -413,7 +415,7 @@ function main() -> int:
                     state.players[index].yaw = state.players[index].yaw - uint<-(int<-ev.motion.xrel * 0x00080000)
                     state.players[index].pitch = imax(
                         -0x40000000,
-                        imin(0x40000000, state.players[index].pitch - int<-ev.motion.yrel * 0x00080000)
+                        imin(0x40000000, state.players[index].pitch - int<-ev.motion.yrel * 0x00080000),
                     )
                 else if ev.motion.which != 0:
                     for i in 0..MAX_PLAYER_COUNT:

@@ -76,11 +76,11 @@ function main(args: span[str]) -> int:
     var options = array[cli.OptionSpec, 2](
         cli.value_option(
             "interval-ms",
-            Option[str].some(value= "i"),
+            Option[str].some(value = "i"),
             "MS",
             "Dashboard refresh interval in milliseconds",
             false,
-            Option[str].some(value= "900"),
+            Option[str].some(value = "900"),
         ),
         cli.flag_option("no-mouse", Option[str].none, "Disable mouse reporting in dashboard mode"),
     )

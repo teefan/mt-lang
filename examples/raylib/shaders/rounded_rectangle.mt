@@ -5,6 +5,7 @@ const SCREEN_WIDTH: int = 800
 const SCREEN_HEIGHT: int = 450
 const GLSL_VERSION: int = 330
 
+
 struct RoundedRectangle:
     rectangle_loc: int
     radius_loc: int
@@ -27,7 +28,7 @@ function create_rounded_rectangle(shader: rl.Shader) -> RoundedRectangle:
         shadow_scale_loc = rl.get_shader_location(shader, "shadowScale"),
         shadow_color_loc = rl.get_shader_location(shader, "shadowColor"),
         border_thickness_loc = rl.get_shader_location(shader, "borderThickness"),
-        border_color_loc = rl.get_shader_location(shader, "borderColor")
+        border_color_loc = rl.get_shader_location(shader, "borderColor"),
     )
 
 
@@ -36,7 +37,7 @@ function color_vector(color: rl.Color) -> array[float, 4]:
         color.r / 255.0,
         color.g / 255.0,
         color.b / 255.0,
-        color.a / 255.0
+        color.a / 255.0,
     )
 
 
@@ -49,7 +50,7 @@ function main() -> int:
 
     let shader = rl.load_shader(
         rl.text_format("shaders/glsl%i/base.vs", GLSL_VERSION),
-        rl.text_format("shaders/glsl%i/rounded_rectangle.fs", GLSL_VERSION)
+        rl.text_format("shaders/glsl%i/rounded_rectangle.fs", GLSL_VERSION),
     )
     defer: rl.unload_shader(shader)
 
@@ -65,31 +66,31 @@ function main() -> int:
         shader,
         rounded_rectangle.radius_loc,
         corner_radius,
-        int<-rl.ShaderUniformDataType.SHADER_UNIFORM_VEC4
+        int<-rl.ShaderUniformDataType.SHADER_UNIFORM_VEC4,
     )
     rl.set_shader_value(
         shader,
         rounded_rectangle.shadow_radius_loc,
         shadow_radius,
-        int<-rl.ShaderUniformDataType.SHADER_UNIFORM_FLOAT
+        int<-rl.ShaderUniformDataType.SHADER_UNIFORM_FLOAT,
     )
     rl.set_shader_value(
         shader,
         rounded_rectangle.shadow_offset_loc,
         shadow_offset,
-        int<-rl.ShaderUniformDataType.SHADER_UNIFORM_VEC2
+        int<-rl.ShaderUniformDataType.SHADER_UNIFORM_VEC2,
     )
     rl.set_shader_value(
         shader,
         rounded_rectangle.shadow_scale_loc,
         shadow_scale,
-        int<-rl.ShaderUniformDataType.SHADER_UNIFORM_FLOAT
+        int<-rl.ShaderUniformDataType.SHADER_UNIFORM_FLOAT,
     )
     rl.set_shader_value(
         shader,
         rounded_rectangle.border_thickness_loc,
         border_thickness,
-        int<-rl.ShaderUniformDataType.SHADER_UNIFORM_FLOAT
+        int<-rl.ShaderUniformDataType.SHADER_UNIFORM_FLOAT,
     )
 
     let rectangle_color = color_vector(rl.BLUE)
@@ -109,7 +110,7 @@ function main() -> int:
             int<-rec.y - 20,
             int<-rec.width + 40,
             int<-rec.height + 40,
-            rl.DARKGRAY
+            rl.DARKGRAY,
         )
         rl.draw_text("Rounded rectangle", int<-rec.x - 20, int<-rec.y - 35, 10, rl.DARKGRAY)
 
@@ -119,25 +120,25 @@ function main() -> int:
             shader,
             rounded_rectangle.rectangle_loc,
             rec0,
-            int<-rl.ShaderUniformDataType.SHADER_UNIFORM_VEC4
+            int<-rl.ShaderUniformDataType.SHADER_UNIFORM_VEC4,
         )
         rl.set_shader_value(
             shader,
             rounded_rectangle.color_loc,
             rectangle_color,
-            int<-rl.ShaderUniformDataType.SHADER_UNIFORM_VEC4
+            int<-rl.ShaderUniformDataType.SHADER_UNIFORM_VEC4,
         )
         rl.set_shader_value(
             shader,
             rounded_rectangle.shadow_color_loc,
             transparent,
-            int<-rl.ShaderUniformDataType.SHADER_UNIFORM_VEC4
+            int<-rl.ShaderUniformDataType.SHADER_UNIFORM_VEC4,
         )
         rl.set_shader_value(
             shader,
             rounded_rectangle.border_color_loc,
             transparent,
-            int<-rl.ShaderUniformDataType.SHADER_UNIFORM_VEC4
+            int<-rl.ShaderUniformDataType.SHADER_UNIFORM_VEC4,
         )
         rl.begin_shader_mode(shader)
         rl.draw_rectangle(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT, rl.WHITE)
@@ -149,7 +150,7 @@ function main() -> int:
             int<-rec.y - 20,
             int<-rec.width + 40,
             int<-rec.height + 40,
-            rl.DARKGRAY
+            rl.DARKGRAY,
         )
         rl.draw_text("Rounded rectangle shadow", int<-rec.x - 20, int<-rec.y - 35, 10, rl.DARKGRAY)
         rec.y = SCREEN_HEIGHT - rec.y - rec.height
@@ -158,25 +159,25 @@ function main() -> int:
             shader,
             rounded_rectangle.rectangle_loc,
             rec1,
-            int<-rl.ShaderUniformDataType.SHADER_UNIFORM_VEC4
+            int<-rl.ShaderUniformDataType.SHADER_UNIFORM_VEC4,
         )
         rl.set_shader_value(
             shader,
             rounded_rectangle.color_loc,
             transparent,
-            int<-rl.ShaderUniformDataType.SHADER_UNIFORM_VEC4
+            int<-rl.ShaderUniformDataType.SHADER_UNIFORM_VEC4,
         )
         rl.set_shader_value(
             shader,
             rounded_rectangle.shadow_color_loc,
             shadow_color,
-            int<-rl.ShaderUniformDataType.SHADER_UNIFORM_VEC4
+            int<-rl.ShaderUniformDataType.SHADER_UNIFORM_VEC4,
         )
         rl.set_shader_value(
             shader,
             rounded_rectangle.border_color_loc,
             transparent,
-            int<-rl.ShaderUniformDataType.SHADER_UNIFORM_VEC4
+            int<-rl.ShaderUniformDataType.SHADER_UNIFORM_VEC4,
         )
         rl.begin_shader_mode(shader)
         rl.draw_rectangle(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT, rl.WHITE)
@@ -188,7 +189,7 @@ function main() -> int:
             int<-rec.y - 20,
             int<-rec.width + 40,
             int<-rec.height + 40,
-            rl.DARKGRAY
+            rl.DARKGRAY,
         )
         rl.draw_text("Rounded rectangle border", int<-rec.x - 20, int<-rec.y - 35, 10, rl.DARKGRAY)
         rec.y = SCREEN_HEIGHT - rec.y - rec.height
@@ -197,25 +198,25 @@ function main() -> int:
             shader,
             rounded_rectangle.rectangle_loc,
             rec2,
-            int<-rl.ShaderUniformDataType.SHADER_UNIFORM_VEC4
+            int<-rl.ShaderUniformDataType.SHADER_UNIFORM_VEC4,
         )
         rl.set_shader_value(
             shader,
             rounded_rectangle.color_loc,
             transparent,
-            int<-rl.ShaderUniformDataType.SHADER_UNIFORM_VEC4
+            int<-rl.ShaderUniformDataType.SHADER_UNIFORM_VEC4,
         )
         rl.set_shader_value(
             shader,
             rounded_rectangle.shadow_color_loc,
             transparent,
-            int<-rl.ShaderUniformDataType.SHADER_UNIFORM_VEC4
+            int<-rl.ShaderUniformDataType.SHADER_UNIFORM_VEC4,
         )
         rl.set_shader_value(
             shader,
             rounded_rectangle.border_color_loc,
             border_color,
-            int<-rl.ShaderUniformDataType.SHADER_UNIFORM_VEC4
+            int<-rl.ShaderUniformDataType.SHADER_UNIFORM_VEC4,
         )
         rl.begin_shader_mode(shader)
         rl.draw_rectangle(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT, rl.WHITE)
@@ -227,7 +228,7 @@ function main() -> int:
             int<-rec.y - 30,
             int<-rec.width + 60,
             int<-rec.height + 60,
-            rl.DARKGRAY
+            rl.DARKGRAY,
         )
         rl.draw_text("Rectangle with all three combined", int<-rec.x - 30, int<-rec.y - 45, 10, rl.DARKGRAY)
         rec.y = SCREEN_HEIGHT - rec.y - rec.height
@@ -236,25 +237,25 @@ function main() -> int:
             shader,
             rounded_rectangle.rectangle_loc,
             rec3,
-            int<-rl.ShaderUniformDataType.SHADER_UNIFORM_VEC4
+            int<-rl.ShaderUniformDataType.SHADER_UNIFORM_VEC4,
         )
         rl.set_shader_value(
             shader,
             rounded_rectangle.color_loc,
             rectangle_color,
-            int<-rl.ShaderUniformDataType.SHADER_UNIFORM_VEC4
+            int<-rl.ShaderUniformDataType.SHADER_UNIFORM_VEC4,
         )
         rl.set_shader_value(
             shader,
             rounded_rectangle.shadow_color_loc,
             shadow_color,
-            int<-rl.ShaderUniformDataType.SHADER_UNIFORM_VEC4
+            int<-rl.ShaderUniformDataType.SHADER_UNIFORM_VEC4,
         )
         rl.set_shader_value(
             shader,
             rounded_rectangle.border_color_loc,
             border_color,
-            int<-rl.ShaderUniformDataType.SHADER_UNIFORM_VEC4
+            int<-rl.ShaderUniformDataType.SHADER_UNIFORM_VEC4,
         )
         rl.begin_shader_mode(shader)
         rl.draw_rectangle(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT, rl.WHITE)
@@ -265,7 +266,7 @@ function main() -> int:
             SCREEN_WIDTH - 300,
             SCREEN_HEIGHT - 20,
             10,
-            rl.BLACK
+            rl.BLACK,
         )
         rl.end_drawing()
 

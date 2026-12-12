@@ -24,7 +24,7 @@ function main() -> int:
         target = rl.Vector3(x = 0.0, y = 2.0, z = 0.0),
         up = rl.Vector3(x = 0.0, y = 1.0, z = 0.0),
         fovy = 45.0,
-        projection = int<-rl.CameraProjection.CAMERA_PERSPECTIVE
+        projection = int<-rl.CameraProjection.CAMERA_PERSPECTIVE,
     )
 
     var character_model = rl.load_model("models/gltf/greenman.glb")
@@ -96,11 +96,11 @@ function main() -> int:
 
         let character_rotate = rm.quaternion_from_axis_angle(
             rl.Vector3(x = 0.0, y = 1.0, z = 0.0),
-            angle * DEG_TO_RAD
+            angle * DEG_TO_RAD,
         )
         character_model.transform = rm.matrix_multiply(
             rm.quaternion_to_matrix(character_rotate),
-            rm.matrix_translate(position.x, position.y, position.z)
+            rm.matrix_translate(position.x, position.y, position.z),
         )
         rl.update_model_animation(character_model, animation, float<-anim_current_frame)
 
@@ -126,15 +126,15 @@ function main() -> int:
                     rm.matrix_translate(
                         socket_transform.translation.x,
                         socket_transform.translation.y,
-                        socket_transform.translation.z
-                    )
+                        socket_transform.translation.z,
+                    ),
                 )
                 matrix_transform = rm.matrix_multiply(matrix_transform, character_model.transform)
 
                 rl.draw_mesh(
                     unsafe: equip_models[socket_index].meshes[0],
                     unsafe: equip_models[socket_index].materials[1],
-                    matrix_transform
+                    matrix_transform,
                 )
             socket_index += 1
 

@@ -7,10 +7,12 @@
 ## itself is exercised by the showcase's minimap under Xvfb.
 import std.render.surface as surface
 
+
 function near(a: float, b: float, eps: float) -> bool:
     let d = a - b
     let ad = if d < 0.0: -d else: d
     return ad <= eps
+
 
 # ── the flip ──
 @[test]
@@ -23,6 +25,7 @@ function test_source_rect_is_vertically_flipped() -> void:
     expect_eq(src.width, 320.0, "full width")
     expect_eq(src.height, -180.0, "negative height flips the rows back")
 
+
 @[test]
 function test_source_rect_follows_the_size() -> void:
     let small = surface.source_rect(16, 9)
@@ -31,6 +34,7 @@ function test_source_rect_follows_the_size() -> void:
     expect_eq(small.height, -9.0)
     expect_eq(large.width, 1600.0)
     expect_eq(large.height, -900.0)
+
 
 # ── the projection ──
 @[test]
@@ -46,12 +50,14 @@ function test_projection_is_uniform_and_centred() -> void:
     expect(near(x, 150.0, 0.0001), "the world's right edge lands mid-bar right")
     expect(near(y, 100.0, 0.0001), "the world's bottom edge is the surface bottom")
 
+
 @[test]
 function test_projection_maps_the_origin_to_the_offset() -> void:
     let p = surface.project(800.0, 600.0, 160, 120)
     let (x, y) = surface.map_point(p, 0.0, 0.0)
     expect(near(x, p.offset_x, 0.0001), "origin x maps to the offset")
     expect(near(y, p.offset_y, 0.0001), "origin y maps to the offset")
+
 
 @[test]
 function test_projection_keeps_a_square_world_square() -> void:
@@ -60,6 +66,7 @@ function test_projection_keeps_a_square_world_square() -> void:
     let (x0, y0) = surface.map_point(p, 0.0, 0.0)
     let (x1, y1) = surface.map_point(p, 1000.0, 1000.0)
     expect(near(x1 - x0, y1 - y0, 0.0001), "equal spans on both axes")
+
 
 @[test]
 function test_projection_handles_a_degenerate_size() -> void:

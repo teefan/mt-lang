@@ -137,7 +137,7 @@ public function build_allocate_request(tid: array[ubyte, 12]) -> bytes.Bytes:
 
 public function parse_allocate_response(
     packet: bytes.Bytes,
-    expected_tid: array[ubyte, 12]
+    expected_tid: array[ubyte, 12],
 ) -> Result[TurnAllocation, Error]:
     let data = packet.as_span()
     if data.len < turn_header_len:
@@ -208,7 +208,7 @@ public function parse_allocate_response(
 
 public async function allocate(
     socket: net.UdpSocket,
-    turn_server: net.SocketAddress
+    turn_server: net.SocketAddress,
 ) -> Result[TurnAllocation, Error]:
     let rand_result = crypto.random_bytes(12)
     match rand_result:
@@ -268,7 +268,7 @@ function addr_to_raw_ipv4(addr: net.SocketAddress) -> uint:
 public function build_send_indication(
     tid: array[ubyte, 12],
     peer: net.SocketAddress,
-    data: span[ubyte]
+    data: span[ubyte],
 ) -> Result[bytes.Bytes, Error]:
     let port_result = peer.port()
     match port_result:
@@ -404,7 +404,7 @@ public async function send_data(
     socket: net.UdpSocket,
     turn_server: net.SocketAddress,
     peer: net.SocketAddress,
-    payload: span[ubyte]
+    payload: span[ubyte],
 ) -> Result[ptr_uint, Error]:
     let rand_result = crypto.random_bytes(12)
     match rand_result:

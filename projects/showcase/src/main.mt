@@ -70,11 +70,13 @@ import std.steering
 const WINDOW_WIDTH: int = 960
 const WINDOW_HEIGHT: int = 640
 const FIXED_DT: double = 1.0 / 60.0
+
 # The letterbox colour is deliberately distinct from every in-game background:
 # the gate samples the bar to prove `present` actually painted the window.
 const VIEWPORT_BAR_R: ubyte = 26ub
 const VIEWPORT_BAR_G: ubyte = 15ub
 const VIEWPORT_BAR_B: ubyte = 46ub
+
 # The headless resize: 1000x700 still fits one whole 960x640 virtual screen, so
 # an integer viewport letterboxes it at (20, 30) instead of leaving it at (0, 0).
 const DEMO_VIEWPORT_RESIZE_FROM: int = 240
@@ -82,6 +84,7 @@ const DEMO_VIEWPORT_W: int = 1000
 const DEMO_VIEWPORT_H: int = 700
 const PANEL_TEXTURE_SIZE: int = 16
 const PANEL_MARGIN: float = 4.0
+
 # ── the tile grid ──
 #
 # A tilemap module is Phase 4; until then the grid lives here, because the
@@ -92,11 +95,14 @@ const MAP_H: int = 30
 const TILE_EMPTY: int = 0
 const TILE_FLOOR: int = 1
 const TILE_WALL: int = 2
+
 ## A ramp rising to the right.  Tile-derived collision cannot express a slope, so
 ## the controller reads this id and gives it a surface instead of a face.
 const TILE_RAMP_UP: int = 3
+
 ## A one-way platform: solid from above, pass-through from below and sideways.
 const TILE_PLATFORM: int = 4
+
 ## The nav caller: a seeker on the floor left of the central wall block, pathing
 ## to the right of it.  The block forces a detour; the gate asserts the path
 ## length, and closing the corridor changes it.
@@ -106,6 +112,7 @@ const NAV_GOAL_X: int = 25
 const NAV_GOAL_Y: int = 25
 const NAV_PATH_CELLS: int = 25
 const NAV_SPEED: float = 90.0
+
 # ── the AI guard: fsm + blackboard + steering ──
 #
 # A flying sentry above the floor.  It patrols a short beat, notices the player
@@ -120,6 +127,7 @@ const GUARD_LOST_RADIUS: float = 280.0
 const GUARD_ARRIVE_RADIUS: float = 6.0
 const GUARD_SPEED: float = 110.0
 const GUARD_SLOWING: float = 32.0
+
 ## Spawn-record kinds.  An integer the game interprets; `std.world.spawn` does not
 ## know what a gem is, which is what lets the level data live in a file.
 const KIND_GEM: int = 1
@@ -128,9 +136,11 @@ const PLAYER_SPEED: float = 190.0
 const PLAYER_SIZE: float = 22.0
 const GEM_SIZE: float = 16.0
 const MUSIC_FADE_SECONDS: float = 1.5
+
 ## Half-range of the coin cue's pitch/pan jitter.  0.08 is about a semitone and a
 ## half: audible as variation, not as a wrong note.
 const COIN_JITTER: float = 0.08
+
 ## The cooked level, relative to the game's working directory (the gate runs from
 ## `projects/showcase`).
 const LEVEL_PATH: str = "assets/level.json"
@@ -138,16 +148,20 @@ const COIN_SOUND_PATH: str = "examples/raylib/resources/coin.wav"
 const TITLE_MUSIC_PATH: str = "examples/raylib/resources/country.mp3"
 const PLAY_MUSIC_PATH: str = "examples/raylib/resources/target.ogg"
 const ROUND_SECONDS: float = 45.0
+
 ## Gravity in screen coordinates: +y is down, so the falling crates are pulled
 ## the same way the camera sees them.
 const GRAVITY_Y: float = 1400.0
+
 ## Half-extents of the crate stack and the shelf it lands on, in world pixels.
 const CRATE_HALF: float = 14.0
 const CRATE_COUNT: int = 5
+
 ## The minimap's offscreen target, in pixels.  Small on purpose: the projection
 ## is uniform, so this is the whole world at a fraction of its size.
 const MINIMAP_W: int = 160
 const MINIMAP_H: int = 120
+
 # Layers, highest last.
 const LAYER_FLOOR: int = 0
 const LAYER_CRATE: int = 1
@@ -155,12 +169,14 @@ const LAYER_GEM: int = 2
 const LAYER_PLAYER: int = 3
 const LAYER_PARTICLE: int = 4
 const LAYER_OVERLAY: int = 9
+
 # Action ids.
 const ACTION_LEFT: ptr_uint = 0
 const ACTION_RIGHT: ptr_uint = 1
 const ACTION_UP: ptr_uint = 2
 const ACTION_DOWN: ptr_uint = 3
 const ACTION_PAUSE: ptr_uint = 4
+
 # Screen slots in the local array.
 const SLOT_TITLE: int = 0
 const SLOT_PLAY: int = 1
@@ -173,6 +189,7 @@ const SETTINGS_ROWS: int = 8
 const SETTINGS_ROW_H: float = 30.0
 const SETTINGS_VIEW_ROWS: int = 4
 const SETTINGS_VIEW_H: float = SETTINGS_ROW_H * float<-SETTINGS_VIEW_ROWS
+
 # Row identities.  Each toggle reads and writes a field of the persisted record.
 const ROW_MUSIC: int = 0
 const ROW_SHAKE: int = 1
@@ -182,35 +199,43 @@ const ROW_LANGUAGE: int = 4
 const ROW_VOLUME: int = 5
 const ROW_RESET: int = 6
 const ROW_BACK: int = 7
+
 ## Headless runs enter the pause screen between these frame numbers and leave,
 ## so the gate covers the menu and the raygui caller.  Explicit frame counts, not
 ## an inferred "no input" condition: a test path must be selected by a switch.
 const DEMO_PAUSE_FROM: int = 900
 const DEMO_PAUSE_TO: int = 960
+
 ## Headless runs open the settings page between these frames, so the gate covers
 ## scrolling, the focus chain and the text field.  Frame counts, not input.
 const DEMO_SETTINGS_FROM: int = 1000
 const DEMO_SETTINGS_TO: int = 1140
+
 ## Settings live beside the save proofs under `tmp/`, not in a save slot: a
 ## player's volume must survive resetting a run.
 const SETTINGS_PATH: str = "tmp/showcase-settings.save"
+
 ## The two levels the volume row cycles between.  The settings record stores the
 ## number, so a later UI can offer a real range without changing the format.
 const VOLUME_LOUD: int = 70
 const VOLUME_QUIET: int = 30
+
 ## The replay pair is opt-in: a normal run never records or plays, and the two
 ## paths are files under `tmp/` so the gate owns their lifetime.
 const REPLAY_RECORD_ENV: str = "MT_SHOWCASE_REPLAY_RECORD"
 const REPLAY_PLAY_ENV: str = "MT_SHOWCASE_REPLAY_PLAY"
 const REPLAY_CAPACITY: int = 4096
+
 ## raygui calls made since startup. A module global because `draw` may not mutate
 ## the game, and this is the proof the widget layer is on the path.
 var gui_calls: int = 0
+
 
 # ── components ──
 struct Position:
     x: float
     y: float
+
 
 ## The previous tick's position, for interpolation.  Every drawn actor keeps one,
 ## so nothing judders when the render outruns the tick.
@@ -218,13 +243,16 @@ struct PreviousPosition:
     x: float
     y: float
 
+
 struct Velocity:
     dx: float
     dy: float
 
+
 struct Actor:
     half: float
     layer: int
+
 
 ## Half-extent for collision.
 ## Layer for the draw list.
@@ -242,8 +270,10 @@ struct SaveData:
     rounds_played: int
     cleared: bool
 
+
 struct Gem:
     collected: bool
+
 
 ## A row backed by a Box2D body.  The row keeps the handle; the pose lives in
 ## `std/physics2d`'s table and is copied into `Position` (and `angle` here) each
@@ -255,9 +285,11 @@ struct PhysicsBody:
     spawn_x: float
     spawn_y: float
 
+
 struct Player:
     facing_left: bool
     walk_time: float
+
 
 # ── the AI guard: fsm + blackboard + steering ──
 #
@@ -270,10 +302,12 @@ enum GuardState: ubyte
     chase = 1
     returning = 2
 
+
 enum GuardEvent: ubyte
     player_near = 0
     player_lost = 1
     home = 2
+
 
 ## The FSM context is the board plus the counters the gate reads.  The board is
 ## seeded with every key in `reset_guard`; the per-tick writes overwrite entries,
@@ -283,6 +317,7 @@ struct GuardContext:
     chases: int
     transitions: int
 
+
 function guard_board_get(board: ptr[bb.Blackboard[float]], key: str) -> float:
     unsafe:
         match read(board).get(key):
@@ -291,64 +326,93 @@ function guard_board_get(board: ptr[bb.Blackboard[float]], key: str) -> float:
             Option.none:
                 return 0.0
 
+
 function guard_board_set(board: ptr[bb.Blackboard[float]], key: str, value: float) -> void:
     unsafe:
         read(board).set(key, value)
 
+
 function guard_states_equal(left: GuardState, right: GuardState) -> bool:
     return left == right
 
+
 function guard_events_equal(left: GuardEvent, right: GuardEvent) -> bool:
     return left == right
+
 
 function guard_sees(context: ptr[GuardContext], _input: GuardEvent, _current: GuardState, _next: GuardState) -> bool:
     let board = unsafe: read(context).board
     return guard_board_get(board, "sees") > 0.5
 
+
 function guard_lost(context: ptr[GuardContext], _input: GuardEvent, _current: GuardState, _next: GuardState) -> bool:
     let board = unsafe: read(context).board
     return guard_board_get(board, "lost") > 0.5
+
 
 function guard_at_home(context: ptr[GuardContext], _input: GuardEvent, _current: GuardState, _next: GuardState) -> bool:
     let board = unsafe: read(context).board
     return guard_board_get(board, "at_home") > 0.5
 
-function guard_enter_chase(context: ptr[GuardContext], _input: GuardEvent, _previous: GuardState, _next: GuardState) -> void:
+
+function guard_enter_chase(
+    context: ptr[GuardContext],
+    _input: GuardEvent,
+    _previous: GuardState,
+    _next: GuardState,
+) -> void:
     unsafe:
         read(context).chases += 1
         read(context).transitions += 1
     let board = unsafe: read(context).board
     guard_board_set(board, "alert", 1.0)
 
-function guard_leave_chase(context: ptr[GuardContext], _input: GuardEvent, _previous: GuardState, _next: GuardState) -> void:
+
+function guard_leave_chase(
+    context: ptr[GuardContext],
+    _input: GuardEvent,
+    _previous: GuardState,
+    _next: GuardState,
+) -> void:
     unsafe:
         read(context).transitions += 1
     let board = unsafe: read(context).board
     guard_board_set(board, "alert", 0.0)
 
-function guard_enter_patrol(context: ptr[GuardContext], _input: GuardEvent, _previous: GuardState, _next: GuardState) -> void:
+
+function guard_enter_patrol(
+    context: ptr[GuardContext],
+    _input: GuardEvent,
+    _previous: GuardState,
+    _next: GuardState,
+) -> void:
     unsafe:
         read(context).transitions += 1
     let board = unsafe: read(context).board
     guard_board_set(board, "alert", 0.0)
+
 
 function guard_noop_state(_context: ptr[GuardContext], _state: GuardState) -> void:
     pass
+
 
 function guard_update_patrol(context: ptr[GuardContext], _state: GuardState) -> void:
     let board = unsafe: read(context).board
     guard_board_set(board, "target_x", guard_board_get(board, "patrol_x"))
     guard_board_set(board, "target_y", guard_board_get(board, "patrol_y"))
 
+
 function guard_update_chase(context: ptr[GuardContext], _state: GuardState) -> void:
     let board = unsafe: read(context).board
     guard_board_set(board, "target_x", guard_board_get(board, "player_x"))
     guard_board_set(board, "target_y", guard_board_get(board, "player_y"))
 
+
 function guard_update_return(context: ptr[GuardContext], _state: GuardState) -> void:
     let board = unsafe: read(context).board
     guard_board_set(board, "target_x", guard_board_get(board, "home_x"))
     guard_board_set(board, "target_y", guard_board_get(board, "home_y"))
+
 
 # ── state ──
 struct GameState:
@@ -357,6 +421,7 @@ struct GameState:
     won: bool
     over: bool
     paused: bool
+
 
 ## Set when the overlay screen is showing; the play screen checks it so it
 ## does not step twice.
@@ -530,6 +595,7 @@ struct Game:
     guard_transitions: int
     guard_patrol_side: int
 
+
 ## Wire the guard's state graph once.  The transitions read the blackboard,
 ## which is the same state the perception pass writes each tick.
 function guard_machine_setup(g: ref[Game]) -> void:
@@ -538,40 +604,41 @@ function guard_machine_setup(g: ref[Game]) -> void:
         GuardEvent.player_near,
         GuardState.chase,
         guard_sees,
-        guard_enter_chase
+        guard_enter_chase,
     ))
     g.guard_machine.add_transition(fsm.Transition[GuardState, GuardEvent, GuardContext].create(
         GuardState.chase,
         GuardEvent.player_lost,
         GuardState.returning,
         guard_lost,
-        guard_leave_chase
+        guard_leave_chase,
     ))
     g.guard_machine.add_transition(fsm.Transition[GuardState, GuardEvent, GuardContext].create(
         GuardState.returning,
         GuardEvent.home,
         GuardState.patrol,
         guard_at_home,
-        guard_enter_patrol
+        guard_enter_patrol,
     ))
     g.guard_machine.add_state_hooks(fsm.StateHooks[GuardState, GuardContext].create(
         GuardState.patrol,
         guard_noop_state,
         guard_noop_state,
-        guard_update_patrol
+        guard_update_patrol,
     ))
     g.guard_machine.add_state_hooks(fsm.StateHooks[GuardState, GuardContext].create(
         GuardState.chase,
         guard_noop_state,
         guard_noop_state,
-        guard_update_chase
+        guard_update_chase,
     ))
     g.guard_machine.add_state_hooks(fsm.StateHooks[GuardState, GuardContext].create(
         GuardState.returning,
         guard_noop_state,
         guard_noop_state,
-        guard_update_return
+        guard_update_return,
     ))
+
 
 ## Title and play music.  The pair exists so the screen change can crossfade
 ## rather than cut -- the one place a game's music transition is audible.
@@ -582,7 +649,112 @@ function guard_machine_setup(g: ref[Game]) -> void:
 ## two gems in the same tick are heard as two.
 extending Game:
     public static function create(headless: bool) -> Game:
-        var g = Game(world = world.World.create(512), positions = ct.ComponentTable[Position].create(), previous = ct.ComponentTable[PreviousPosition].create(), velocities = ct.ComponentTable[Velocity].create(), actors = ct.ComponentTable[Actor].create(), bodies = ct.ComponentTable[Body].create(), gems = ct.ComponentTable[Gem].create(), players = ct.ComponentTable[Player].create(), physics_bodies = ct.ComponentTable[PhysicsBody].create(), physics = physics.Physics.create(vec2(x = 0.0, y = GRAVITY_Y)), player_body = motion_ctrl.create(float<-TILE * 2.0 + PLAYER_SIZE, float<-TILE * 2.0 + PLAYER_SIZE, PLAYER_SIZE / 2.0, PLAYER_SIZE / 2.0), controller_config = motion_ctrl.default_config(), solids = vec.Vec[motion_ctrl.Solid].create(), minimap = surface.create(MINIMAP_W, MINIMAP_H), lighting = light2d.Lighting.create(WINDOW_WIDTH, WINDOW_HEIGHT), scene = surface.create(WINDOW_WIDTH, WINDOW_HEIGHT), palette = zero[material.Material], palette_shader = zero[rl.Shader], palette_strength = 0.0, palette_ready = false, settings_scroll = ui.create_scroll(float<-SETTINGS_ROWS * SETTINGS_ROW_H, SETTINGS_VIEW_H), settings_focus = menu.create_focus(SETTINGS_ROWS), player_name = text_field.create(ptr_uint<-settings.NAME_CAPACITY), prefs = settings.defaults(), settings_loaded = false, settings_applied_bus = 0.0, shake_events = 0, fullscreen_on = false, headless = headless, focus_wraps = 0, scroll_max_seen = 0.0, typed_bytes = 0, catalog = locale.create("en"), locales_ready = false, hud_score_text = "", settings_name_label = "", palette_dark = zero[rl.Color], palette_light = zero[rl.Color], torch_energy = 1.0, walls = zero[autotile.Terrain], wall_sheet = zero[rl.Texture], level_spawns = spawn.create(), map_imported = false, art_packed = false, map_cells = 0, wall_variants = bitset.create(), autotiled = 0, rng = random.from_seed(0xC0FFEEu), coin_pitches = zero[array[float, 8]], coin_cues = 0, tick = 0, ramp_steps = 0, platform_steps = 0, state = GameState(score = 0, remaining = ROUND_SECONDS, won = false, over = false, paused = false), player = ent.Entity(index = 0u, generation = 0u), draw = dl.DrawList.create(1024), cam = camera.Camera2DEx.create(float<-WINDOW_WIDTH, float<-WINDOW_HEIGHT), pool = particles.Pool.create(256), atlas = atlas_mod.Atlas.create(), textures = zero[array[rl.Texture, 2]], tiles = tilemap.Layer.create(MAP_W, MAP_H), score_tween = tween.Tween.create(0.0, 0.0, 0.35, tween.Easing.ease_out_cubic), shake_done = false, frame = 0, demo = headless, sounds = rl_audio.SoundBank.create(), coin_sound = 0, save = zero[SaveData], tracks = music.create(), fades = 0, pause_menu = menu.create(4), patrol = motion.create(motion.PathKind.closed), follower = motion.Follower(path = zero[ptr[motion.Path]], t = 0.0, speed = 0.0, mode = motion.FollowMode.ping_pong, direction = 1.0, done = false), sentinel = ent.Entity(index = 0u, generation = 0u), nav_grid = nav.create(MAP_W, MAP_H), nav_path = nav.create_path(), nav_index = 0, seeker = ent.Entity(index = 0u, generation = 0u), guard = ent.Entity(index = 0u, generation = 0u), guard_machine = fsm.StateMachine[GuardState, GuardEvent, GuardContext].create(GuardState.patrol, guard_states_equal, guard_events_equal), guard_board = bb.Blackboard[float].create(), guard_chases = 0, guard_transitions = 0, guard_patrol_side = 0, viewport = render_viewport.create(WINDOW_WIDTH, WINDOW_HEIGHT, render_viewport.ScaleMode.integer), ui_draw = dl.DrawList.create(16), panel_texture = make_panel_texture(), panel_items = 0, viewport_resizes = 0, help_lines = 0, help_height = 0.0, outline_calls = 0, markup_width = 0.0)
+        var g = Game(
+            world = world.World.create(512),
+            positions = ct.ComponentTable[Position].create(),
+            previous = ct.ComponentTable[PreviousPosition].create(),
+            velocities = ct.ComponentTable[Velocity].create(),
+            actors = ct.ComponentTable[Actor].create(),
+            bodies = ct.ComponentTable[Body].create(),
+            gems = ct.ComponentTable[Gem].create(),
+            players = ct.ComponentTable[Player].create(),
+            physics_bodies = ct.ComponentTable[PhysicsBody].create(),
+            physics = physics.Physics.create(vec2(x = 0.0, y = GRAVITY_Y)),
+            player_body = motion_ctrl.create(
+                float<-TILE * 2.0 + PLAYER_SIZE, float<-TILE * 2.0 + PLAYER_SIZE, PLAYER_SIZE / 2.0, PLAYER_SIZE / 2.0
+            ),
+            controller_config = motion_ctrl.default_config(),
+            solids = vec.Vec[motion_ctrl.Solid].create(),
+            minimap = surface.create(MINIMAP_W, MINIMAP_H),
+            lighting = light2d.Lighting.create(WINDOW_WIDTH, WINDOW_HEIGHT),
+            scene = surface.create(WINDOW_WIDTH, WINDOW_HEIGHT),
+            palette = zero[material.Material],
+            palette_shader = zero[rl.Shader],
+            palette_strength = 0.0,
+            palette_ready = false,
+            settings_scroll = ui.create_scroll(float<-SETTINGS_ROWS * SETTINGS_ROW_H, SETTINGS_VIEW_H),
+            settings_focus = menu.create_focus(SETTINGS_ROWS),
+            player_name = text_field.create(ptr_uint<-settings.NAME_CAPACITY),
+            prefs = settings.defaults(),
+            settings_loaded = false,
+            settings_applied_bus = 0.0,
+            shake_events = 0,
+            fullscreen_on = false,
+            headless = headless,
+            focus_wraps = 0,
+            scroll_max_seen = 0.0,
+            typed_bytes = 0,
+            catalog = locale.create("en"),
+            locales_ready = false,
+            hud_score_text = "",
+            settings_name_label = "",
+            palette_dark = zero[rl.Color],
+            palette_light = zero[rl.Color],
+            torch_energy = 1.0,
+            walls = zero[autotile.Terrain],
+            wall_sheet = zero[rl.Texture],
+            level_spawns = spawn.create(),
+            map_imported = false,
+            art_packed = false,
+            map_cells = 0,
+            wall_variants = bitset.create(),
+            autotiled = 0,
+            rng = random.from_seed(0xC0FFEEu),
+            coin_pitches = zero[array[float, 8]],
+            coin_cues = 0,
+            tick = 0,
+            ramp_steps = 0,
+            platform_steps = 0,
+            state = GameState(score = 0, remaining = ROUND_SECONDS, won = false, over = false, paused = false),
+            player = ent.Entity(index = 0u, generation = 0u),
+            draw = dl.DrawList.create(1024),
+            cam = camera.Camera2DEx.create(float<-WINDOW_WIDTH, float<-WINDOW_HEIGHT),
+            pool = particles.Pool.create(256),
+            atlas = atlas_mod.Atlas.create(),
+            textures = zero[array[rl.Texture, 2]],
+            tiles = tilemap.Layer.create(MAP_W, MAP_H),
+            score_tween = tween.Tween.create(0.0, 0.0, 0.35, tween.Easing.ease_out_cubic),
+            shake_done = false,
+            frame = 0,
+            demo = headless,
+            sounds = rl_audio.SoundBank.create(),
+            coin_sound = 0,
+            save = zero[SaveData],
+            tracks = music.create(),
+            fades = 0,
+            pause_menu = menu.create(4),
+            patrol = motion.create(motion.PathKind.closed),
+            follower = motion.Follower(
+                path = zero[ptr[motion.Path]],
+                t = 0.0,
+                speed = 0.0,
+                mode = motion.FollowMode.ping_pong,
+                direction = 1.0,
+                done = false,
+            ),
+            sentinel = ent.Entity(index = 0u, generation = 0u),
+            nav_grid = nav.create(MAP_W, MAP_H),
+            nav_path = nav.create_path(),
+            nav_index = 0,
+            seeker = ent.Entity(index = 0u, generation = 0u),
+            guard = ent.Entity(index = 0u, generation = 0u),
+            guard_machine = fsm.StateMachine[GuardState, GuardEvent, GuardContext].create(
+                GuardState.patrol, guard_states_equal, guard_events_equal
+            ),
+            guard_board = bb.Blackboard[float].create(),
+            guard_chases = 0,
+            guard_transitions = 0,
+            guard_patrol_side = 0,
+            viewport = render_viewport.create(WINDOW_WIDTH, WINDOW_HEIGHT, render_viewport.ScaleMode.integer),
+            ui_draw = dl.DrawList.create(16),
+            panel_texture = make_panel_texture(),
+            panel_items = 0,
+            viewport_resizes = 0,
+            help_lines = 0,
+            help_height = 0.0,
+            outline_calls = 0,
+            markup_width = 0.0,
+        )
         g.viewport.set_background(rl.Color(r = VIEWPORT_BAR_R, g = VIEWPORT_BAR_G, b = VIEWPORT_BAR_B, a = 255))
         guard_machine_setup(ref_of(g))
         g.cam.set_bounds(float<-MAP_W * float<-TILE, float<-MAP_H * float<-TILE)
@@ -733,7 +905,7 @@ extending Game:
                 if id != TILE_EMPTY:
                     this.solids.push(motion_ctrl.Solid(
                         rect = collide_rect_for(x, y),
-                        surface = surface_for(id)
+                        surface = surface_for(id),
                     ))
                 x += 1
             y += 1
@@ -772,7 +944,13 @@ extending Game:
         this.bodies.set(e.index, Body(anim = sprite.Animator.create(sprite.Clip.still(row)), atlas_row = row))
         return e
 
-    public editable function spawn_crate(x: float, y: float, half_w: float, half_h: float, kind: physics.BodyKind) -> ent.Entity:
+    public editable function spawn_crate(
+        x: float,
+        y: float,
+        half_w: float,
+        half_h: float,
+        kind: physics.BodyKind,
+    ) -> ent.Entity:
         ## A row driven by the solver rather than by the player.  It gets a
         ## physics body and the same `Position`/`PreviousPosition` pair every
         ## other drawn actor keeps, so interpolation and the draw list do not
@@ -864,10 +1042,21 @@ extending Game:
 
     public editable function populate() -> void:
         # Spawned on the ground below the ramp so gravity settles it immediately.
-        this.player = this.spawn_actor(float<-TILE * 3.0 + TILE / 2.0, float<-TILE * 26.0 - PLAYER_SIZE / 2.0 - 2.0, PLAYER_SIZE / 2.0, LAYER_PLAYER, "hero_idle_")
+        this.player = this.spawn_actor(
+            float<-TILE * 3.0 + TILE / 2.0,
+            float<-TILE * 26.0 - PLAYER_SIZE / 2.0 - 2.0,
+            PLAYER_SIZE / 2.0,
+            LAYER_PLAYER,
+            "hero_idle_",
+        )
         this.players.set(this.player.index, Player(facing_left = false, walk_time = 0.0))
         this.velocities.set(this.player.index, Velocity(dx = 0.0, dy = 0.0))
-        this.player_body = motion_ctrl.create(float<-TILE * 3.0 + TILE / 2.0, float<-TILE * 26.0 - PLAYER_SIZE / 2.0 - 2.0, PLAYER_SIZE / 2.0, PLAYER_SIZE / 2.0)
+        this.player_body = motion_ctrl.create(
+            float<-TILE * 3.0 + TILE / 2.0,
+            float<-TILE * 26.0 - PLAYER_SIZE / 2.0 - 2.0,
+            PLAYER_SIZE / 2.0,
+            PLAYER_SIZE / 2.0,
+        )
         # Gems sit on the course rather than floating: three on the ground, four
         # up the ramp and across the ledge, and five on the one-way plank, so
         # collecting the set means using both new surfaces.
@@ -895,7 +1084,9 @@ extending Game:
         # The nav caller: a seeker that walks the route `motion/nav` found from
         # the floor left of the wall block to the right of it.  The start is the
         # route's first cell.
-        this.seeker = this.spawn_actor((float<-NAV_START_X + 0.5) * TILE, (float<-NAV_START_Y + 0.5) * TILE, 8.0, LAYER_GEM, "gem_")
+        this.seeker = this.spawn_actor(
+            (float<-NAV_START_X + 0.5) * TILE, (float<-NAV_START_Y + 0.5) * TILE, 8.0, LAYER_GEM, "gem_"
+        )
         # The AI guard: a flying sentry above the floor.  It is the caller for
         # fsm, blackboard and steering; the board is seeded in `reset_guard`.
         this.guard = this.spawn_actor(GUARD_HOME_X, GUARD_HOME_Y, 9.0, LAYER_GEM, "gem_")
@@ -944,6 +1135,7 @@ extending Game:
             unsafe: read(row.a).collected = false
         this.reset_guard()
 
+
 # ── textures and atlas ──
 ## Where gem `index` sits on the course: the ground run, the ramp and ledge, then
 ## the one-way plank.  A function rather than a loop over two strides because the
@@ -965,8 +1157,9 @@ function wall_mappings() -> array[map_import.TileMapping, 5]:
         map_import.TileMapping(gid = 1, id = TILE_FLOOR),
         map_import.TileMapping(gid = 2, id = TILE_WALL),
         map_import.TileMapping(gid = 3, id = TILE_RAMP_UP),
-        map_import.TileMapping(gid = 4, id = TILE_PLATFORM)
+        map_import.TileMapping(gid = 4, id = TILE_PLATFORM),
     )
+
 
 ## A Tiled object's `name` to a spawn kind, or -1 to skip it.
 ##
@@ -977,6 +1170,7 @@ function level_kind_for(name: str) -> int:
     if name.len == 3 and name.byte_at(0) == 103 and name.byte_at(1) == 101 and name.byte_at(2) == 109:
         return KIND_GEM
     return -1
+
 
 ## The level's spawn records, as authored data.
 ##
@@ -999,7 +1193,7 @@ function build_level_spawns() -> spawn.List:
             kind = KIND_GEM,
             x = float<-tx * float<-TILE + float<-TILE / 2.0,
             y = float<-ground_row * float<-TILE - GEM_SIZE / 2.0,
-            tag = i
+            tag = i,
         ))
         i += 1
     # Four along the ledge.
@@ -1010,7 +1204,7 @@ function build_level_spawns() -> spawn.List:
             kind = KIND_GEM,
             x = float<-tx * float<-TILE + float<-TILE / 2.0,
             y = float<-(ground_row - 2) * float<-TILE - GEM_SIZE / 2.0,
-            tag = 3 + i
+            tag = 3 + i,
         ))
         i += 1
     # Five on the one-way plank, reachable only by jumping up through it.
@@ -1021,10 +1215,11 @@ function build_level_spawns() -> spawn.List:
             kind = KIND_GEM,
             x = float<-tx * float<-TILE + float<-TILE / 2.0,
             y = float<-(ground_row - 5) * float<-TILE - GEM_SIZE / 2.0,
-            tag = 7 + i
+            tag = 7 + i,
         ))
         i += 1
     return list
+
 
 ## The collision rect for a tile cell, in the centre-plus-extents form the
 ## controller uses.
@@ -1033,8 +1228,9 @@ function collide_rect_for(tx: int, ty: int) -> collide.Rect:
         cx = float<-tx * float<-TILE + float<-TILE / 2.0,
         cy = float<-ty * float<-TILE + float<-TILE / 2.0,
         half_w = float<-TILE / 2.0,
-        half_h = float<-TILE / 2.0
+        half_h = float<-TILE / 2.0,
     )
+
 
 ## The controller surface a tile id provides.
 function surface_for(id: int) -> motion_ctrl.Surface:
@@ -1043,6 +1239,7 @@ function surface_for(id: int) -> motion_ctrl.Surface:
     if id == TILE_RAMP_UP:
         return motion_ctrl.Surface.ramp_up
     return motion_ctrl.Surface.box
+
 
 ## Which way the demo walks this tick.
 ##
@@ -1057,6 +1254,7 @@ function demo_axis(g: ref[Game]) -> float:
         return 1.0
     return 1.0
 
+
 ## Art is generated rather than loaded so the gate needs no asset files;
 ## `packed_assets_smoke` already covers loading from a pack.
 ## Write the record, read it back, write it again, and compare the two files
@@ -1070,7 +1268,9 @@ function showcase_save_roundtrip(g: ref[Game]) -> bool:
     # Slots, not a single fixed path: this is the shape a player-facing save has,
     # and it is the only way to prove two slots stay independent.
     let prefix = "tmp/showcase-"
-    var record = SaveData(best_score = g.state.score, best_gems = int<-g.gems.count(), rounds_played = 1, cleared = g.state.won)
+    var record = SaveData(
+        best_score = g.state.score, best_gems = int<-g.gems.count(), rounds_played = 1, cleared = g.state.won
+    )
     match level.save_slot(prefix, 1, ref_of(record)):
         Result.failure:
             return false
@@ -1157,6 +1357,7 @@ function showcase_save_roundtrip(g: ref[Game]) -> bool:
     let _ = level.delete_slot(prefix, 2)
     return showcase_level_roundtrip(g, prefix)
 
+
 ## The level's spawn records must survive `world/level`'s pack/unpack, because
 ## that is what makes them data rather than a loop in `populate`.  A `List` is POD
 ## (a count plus a fixed array), so it goes through the same atomic, checksummed
@@ -1190,6 +1391,7 @@ function showcase_level_roundtrip(g: ref[Game], prefix: str) -> bool:
                 i += 1
     return true
 
+
 ## Fold one position row into a digest.  A missing row contributes nothing: a
 ## replay compares the state that exists, and a missing player row is a broken
 ## invariant elsewhere rather than a reason to abort the comparison.
@@ -1201,6 +1403,7 @@ function digest_position(hash: uint, table: ref[ct.ComponentTable[Position]], in
         h = replay.digest_float(h, read(p).x)
         h = replay.digest_float(h, read(p).y)
     return h
+
 
 ## The state a replay compares.  These are the fields a dropped input must move:
 ## the controller and the player row, the sentinel/follower, the rigid-body
@@ -1282,6 +1485,7 @@ function showcase_digest(g: ref[Game]) -> uint:
             h = replay.digest_float(h, read(row.a).walk_time)
     return h
 
+
 ## Load the sound bank.  A machine with no audio device still plays the game --
 ## the cues are dropped, which is the right trade for a game and the only way the
 ## headless gate can run at all.
@@ -1300,6 +1504,7 @@ function load_audio(g: ref[Game]) -> void:
     if rl.is_music_valid(title_music):
         music.play(ref_of(g.tracks), music.Track.a)
 
+
 ## The nine-slice source: a 16x16 frame with a 2 px bevel and a flat centre.
 ## Generated rather than shipped because the panel is UI chrome, not content;
 ## the nine-slice module is what keeps the corners crisp at any panel size.
@@ -1311,11 +1516,16 @@ function make_panel_texture() -> rl.Texture:
     rl.unload_image(image)
     return texture
 
+
 function load_art(g: ref[Game]) -> void:
-    let sheet = rl.gen_image_checked(128, 64, 8, 4, rl.Color(r = 90, g = 160, b = 220, a = 255), rl.Color(r = 60, g = 110, b = 170, a = 255))
+    let sheet = rl.gen_image_checked(
+        128, 64, 8, 4, rl.Color(r = 90, g = 160, b = 220, a = 255), rl.Color(r = 60, g = 110, b = 170, a = 255)
+    )
     unsafe: read(ptr_of(g.textures[0])) = rl.load_texture_from_image(sheet)
     rl.unload_image(sheet)
-    let gem_img = rl.gen_image_gradient_radial(32, 32, 0.9, rl.Color(r = 255, g = 236, b = 150, a = 255), rl.Color(r = 190, g = 130, b = 30, a = 255))
+    let gem_img = rl.gen_image_gradient_radial(
+        32, 32, 0.9, rl.Color(r = 255, g = 236, b = 150, a = 255), rl.Color(r = 190, g = 130, b = 30, a = 255)
+    )
     unsafe: read(ptr_of(g.textures[1])) = rl.load_texture_from_image(gem_img)
     rl.unload_image(gem_img)
     let sheet_slot = g.atlas.add_texture(unsafe: read(ptr_of(g.textures[0])))
@@ -1330,6 +1540,7 @@ function load_art(g: ref[Game]) -> void:
         i += 1
     g.atlas.add_named("gem_0", rl.Rectangle(x = 0.0, y = 0.0, width = 32.0, height = 32.0), gem_slot)
     build_wall_sheet(ref_of(g))
+
 
 ## Generate the 16 wall variants into one 4x4 sheet and record them in the atlas.
 ##
@@ -1351,6 +1562,7 @@ function build_wall_sheet(g: ref[Game]) -> void:
         g.art_packed = true
         return
     build_wall_sheet_procedural(g)
+
 
 function load_packed_art(g: ref[Game]) -> bool:
     let pack_opt = packed.open_assets_pack_if_present() else:
@@ -1376,6 +1588,7 @@ function load_packed_art(g: ref[Game]) -> bool:
     load_palette_material(g)
     load_locales(g)
     return true
+
 
 ## Load both locale tables from the pack and select Vietnamese, so the translated
 ## path is the one the game runs and the gate can require it.
@@ -1405,6 +1618,7 @@ function load_locales(g: ref[Game]) -> void:
     if not g.catalog.set_locale("vi"):
         return
     g.locales_ready = true
+
 
 ## Compile the palette shader from the pack and resolve its uniforms.
 ##
@@ -1439,6 +1653,7 @@ function load_palette_material(g: ref[Game]) -> void:
     g.palette_strength = 1.0
     let _ = g.palette.set_float("strength", g.palette_strength)
     g.palette_ready = true
+
 
 function build_wall_sheet_procedural(g: ref[Game]) -> void:
     let sheet = rl.gen_image_color(TILE * 4, TILE * 4, rl.Color(r = 44, g = 54, b = 74, a = 255))
@@ -1492,6 +1707,7 @@ function build_input() -> inp.InputMap:
     map.bind_key(pause, rl.KeyboardKey.KEY_ESCAPE)
     return map
 
+
 ## True when the player's feet are resting on a one-way cell rather than on solid
 ## ground.  The controller reports "on a floor", not "on which surface", so the
 ## distinction is a tile lookup at the feet: sampling the row the feet land in
@@ -1503,6 +1719,7 @@ function standing_on_platform(g: ref[Game]) -> bool:
     let row_at = int<-(feet / float<-TILE)
     let row_below = int<-((feet + 1.0) / float<-TILE)
     return g.tile_at(cell_x, row_at) == TILE_PLATFORM or g.tile_at(cell_x, row_below) == TILE_PLATFORM
+
 
 ## Advance the nav seeker toward the next path cell.  The route is cardinal, so
 ## one axis changes at a time; no distance estimate is needed and the movement is
@@ -1546,6 +1763,7 @@ function step_seeker(g: ref[Game], step: float) -> void:
     let ady = if rdy < 0.0: -rdy else: rdy
     if adx < 0.01 and ady < 0.01:
         g.nav_index += 1
+
 
 ## Advance the AI guard.  Perception writes the blackboard, the FSM decides the
 ## mode, the state hooks write the steering target, and `vec2.arrive` supplies
@@ -1605,10 +1823,13 @@ function step_guard(g: ref[Game], step: float) -> void:
 
     let target_x = guard_board_get(board, "target_x")
     let target_y = guard_board_get(board, "target_y")
-    let force = vec2.arrive(vec2(x = gx, y = gy), zero[vec2], vec2(x = target_x, y = target_y), GUARD_SPEED, GUARD_SLOWING)
+    let force = vec2.arrive(
+        vec2(x = gx, y = gy), zero[vec2], vec2(x = target_x, y = target_y), GUARD_SPEED, GUARD_SLOWING
+    )
     unsafe:
         read(gp).x = gx + force.x * step
         read(gp).y = gy + force.y * step
+
 
 # ── simulation ──
 function step_play(g: ref[Game], input: ref[inp.InputSnapshot], map: ref[inp.InputMap], dt: double) -> void:
@@ -1744,6 +1965,7 @@ function step_play(g: ref[Game], input: ref[inp.InputSnapshot], map: ref[inp.Inp
     g.sync_physics()
     let _ = g.world.begin_frame()
 
+
 # ── draw ──
 function draw_play(g: ref[Game], clock: ref[app.FrameClock]) -> void:
     let alpha = clock.alpha()
@@ -1769,7 +1991,7 @@ function draw_play(g: ref[Game], clock: ref[app.FrameClock]) -> void:
         float<-TILE,
         wall_view,
         LAYER_FLOOR,
-        ptr_of(g.wall_variants)
+        ptr_of(g.wall_variants),
     )
     g.autotiled += drawn_walls
     var ty = first_ty
@@ -1788,7 +2010,7 @@ function draw_play(g: ref[Game], clock: ref[app.FrameClock]) -> void:
                     float<-TILE / 2.0,
                     float<-TILE / 8.0,
                     -45.0,
-                    rl.Color(r = 74, g = 92, b = 120, a = 255)
+                    rl.Color(r = 74, g = 92, b = 120, a = 255),
                 )
             else if id == TILE_PLATFORM:
                 # A one-way plank: a thin bar, so "stand on it, jump through it"
@@ -1799,7 +2021,7 @@ function draw_play(g: ref[Game], clock: ref[app.FrameClock]) -> void:
                     float<-ty * float<-TILE + float<-TILE / 4.0,
                     float<-TILE / 2.0,
                     float<-TILE / 8.0,
-                    rl.Color(r = 150, g = 120, b = 80, a = 255)
+                    rl.Color(r = 150, g = 120, b = 80, a = 255),
                 )
             tx += 1
         ty += 1
@@ -1829,7 +2051,15 @@ function draw_play(g: ref[Game], clock: ref[app.FrameClock]) -> void:
             let iy = prev.y + (cur.y - prev.y) * alpha
             let body = read(row.a)
             let angle = body.angle * physics.RADIANS_TO_DEGREES
-            g.draw.push_rect_rotated(g.draw.key(LAYER_CRATE, iy), ix, iy, CRATE_HALF, CRATE_HALF, angle, rl.Color(r = 184, g = 138, b = 88, a = 255))
+            g.draw.push_rect_rotated(
+                g.draw.key(LAYER_CRATE, iy),
+                ix,
+                iy,
+                CRATE_HALF,
+                CRATE_HALF,
+                angle,
+                rl.Color(r = 184, g = 138, b = 88, a = 255),
+            )
     # The player.
     let pp = g.positions.get(g.player.index) else:
         return
@@ -1909,6 +2139,7 @@ function draw_play(g: ref[Game], clock: ref[app.FrameClock]) -> void:
     draw_lighting(g)
     draw_hud(g)
 
+
 ## Build the light map for this frame and multiply it over the scene.
 ##
 ## The map is drawn through the camera so a light's world position and the map
@@ -1928,13 +2159,16 @@ function draw_lighting(g: ref[Game]) -> void:
     # light at the player's *world* position in a screen-sized map, which is off
     # the target for most of the level.
     let view = g.cam.visible_rect()
-    var torch = light2d.create_light(g.player_body.x - view.x, g.player_body.y - view.y, 190.0, rl.Color(r = 255, g = 214, b = 150, a = 255))
+    var torch = light2d.create_light(
+        g.player_body.x - view.x, g.player_body.y - view.y, 190.0, rl.Color(r = 255, g = 214, b = 150, a = 255)
+    )
     torch.energy = g.torch_energy
     g.lighting.add(torch)
     g.lighting.end()
     let screen = g.viewport.world_rect()
     let dst = rl.Rectangle(x = 0.0, y = 0.0, width = screen.width, height = screen.height)
     g.lighting.present(dst, rl.Color(r = 255, g = 255, b = 255, a = 255))
+
 
 ## The minimap: the whole level in a corner, drawn into an offscreen target and
 ## then blitted into the HUD.
@@ -1963,7 +2197,7 @@ function draw_minimap(g: ref[Game]) -> void:
                 let cell = float<-TILE * p.scale
                 rl.draw_rectangle_rec(
                     rl.Rectangle(x = mx, y = my, width = cell + 0.5, height = cell + 0.5),
-                    rl.Color(r = 58, g = 70, b = 96, a = 255)
+                    rl.Color(r = 58, g = 70, b = 96, a = 255),
                 )
             tx += 1
         ty += 1
@@ -1987,10 +2221,14 @@ function draw_minimap(g: ref[Game]) -> void:
         x = screen.width - float<-MINIMAP_W - 12.0,
         y = screen.height - float<-MINIMAP_H - 12.0,
         width = float<-MINIMAP_W,
-        height = float<-MINIMAP_H
+        height = float<-MINIMAP_H,
     )
-    rl.draw_rectangle_rec(rl.Rectangle(x = dst.x - 1.0, y = dst.y - 1.0, width = dst.width + 2.0, height = dst.height + 2.0), rl.Color(r = 90, g = 100, b = 120, a = 255))
+    rl.draw_rectangle_rec(
+        rl.Rectangle(x = dst.x - 1.0, y = dst.y - 1.0, width = dst.width + 2.0, height = dst.height + 2.0),
+        rl.Color(r = 90, g = 100, b = 120, a = 255),
+    )
     g.minimap.blit(dst, rl.Color(r = 255, g = 255, b = 255, a = 255))
+
 
 ## True when the minimap's target holds the player's dot at the pixel the
 ## projection maps it to.
@@ -2017,6 +2255,7 @@ function minimap_shows_player(g: ref[Game]) -> bool:
         dy += 1
     return false
 
+
 ## True when `present` painted the window's letterbox bar.  This reads the real
 ## framebuffer, not the virtual target: a target-only check cannot see a missing
 ## presentation, and the bar is the one pixel the game never draws itself.
@@ -2027,12 +2266,16 @@ function viewport_letterbox_is_painted() -> bool:
     let color = rl.get_image_color(image, 2, 2)
     return color.r == VIEWPORT_BAR_R and color.g == VIEWPORT_BAR_G and color.b == VIEWPORT_BAR_B
 
+
 ## The production `resize` path must have run and landed on the pure fit for the
 ## resized window.  A stale (0, 0) fit means the window event was ignored, even
 ## though the virtual target and the present call still exist.
 function viewport_fit_is_exact(g: ref[Game]) -> bool:
-    let expected = render_viewport.compute_fit(WINDOW_WIDTH, WINDOW_HEIGHT, DEMO_VIEWPORT_W, DEMO_VIEWPORT_H, render_viewport.ScaleMode.integer)
+    let expected = render_viewport.compute_fit(
+        WINDOW_WIDTH, WINDOW_HEIGHT, DEMO_VIEWPORT_W, DEMO_VIEWPORT_H, render_viewport.ScaleMode.integer
+    )
     return g.viewport_resizes > 0 and g.viewport.dst_x == expected.x and g.viewport.dst_y == expected.y and g.viewport.dst_w == expected.w and g.viewport.dst_h == expected.h
+
 
 ## How many distinct wall variants the mask selected over the run.
 ##
@@ -2047,6 +2290,7 @@ function wall_variant_count(g: ref[Game]) -> int:
             count += 1
         mask += 1
     return count
+
 
 ## True when at least two recorded coin cues were played at different pitches.
 ##
@@ -2069,6 +2313,7 @@ function coin_pitches_vary(g: ref[Game]) -> bool:
             j += 1
         i += 1
     return false
+
 
 ## True when the light map contains a gradient: some pixel is measurably brighter
 ## than some other pixel.
@@ -2098,6 +2343,7 @@ function torch_lights_the_scene(g: ref[Game]) -> bool:
     # The threshold is a *contrast* floor: an unlit map is uniform, so any real
     # falloff clears it and the exact ambient does not have to be retuned.
     return brightest - darkest >= 12
+
 
 ## True when the material's uniforms reached the shader and changed the picture.
 ##
@@ -2135,6 +2381,7 @@ function palette_grades_the_frame(g: ref[Game]) -> bool:
     let _ = total
     return graded >= 8
 
+
 ## True when `color` lies within a small distance of the segment between the
 ## palette's dark and light uniforms.
 function near_palette(g: ref[Game], color: rl.Color) -> bool:
@@ -2164,6 +2411,7 @@ function near_palette(g: ref[Game], color: rl.Color) -> bool:
     # and the check would pass with the shader doing nothing.
     return residual <= 12.0 * 12.0
 
+
 ## True when the HUD label came from the active locale rather than the key.
 ##
 ## The catalog's `misses` counter would also catch this, but a gate that only
@@ -2179,8 +2427,10 @@ function localized_hud_is_translated(g: ref[Game]) -> bool:
     # would be caught here even if the miss counter were not checked.
     return g.hud_score_text.equal("điểm")
 
+
 function luma(color: rl.Color) -> int:
     return (int<-color.r * 30 + int<-color.g * 59 + int<-color.b * 11) / 100
+
 
 function draw_hud(g: ref[Game]) -> void:
     draw_minimap(g)
@@ -2208,12 +2458,27 @@ function draw_hud(g: ref[Game]) -> void:
     score_line.append(g.hud_score_text)
     score_line.push_byte(' ')
     score_line.append(score_value.as_str())
-    text.draw_shadowed(score_line.as_str(), int<-hud.x, int<-hud.y, size, rl.Color(r = 225, g = 230, b = 240, a = 255), rl.Color(r = 10, g = 12, b = 18, a = 255))
+    text.draw_shadowed(
+        score_line.as_str(),
+        int<-hud.x,
+        int<-hud.y,
+        size,
+        rl.Color(r = 225, g = 230, b = 240, a = 255),
+        rl.Color(r = 10, g = 12, b = 18, a = 255),
+    )
     var clock = text.format_time(g.state.remaining)
     defer:
         clock.release()
     let clock_box = ui.anchor(ui.Edge.top_right, screen.width, screen.height, margin_x, margin_y, 200.0, 28.0)
-    text.draw_aligned(clock.as_str(), clock_box.x, clock_box.y, clock_box.width, 20, text.Align.end, rl.Color(r = 200, g = 206, b = 218, a = 255))
+    text.draw_aligned(
+        clock.as_str(),
+        clock_box.x,
+        clock_box.y,
+        clock_box.width,
+        20,
+        text.Align.end,
+        rl.Color(r = 200, g = 206, b = 218, a = 255),
+    )
     if g.state.over:
         let message = if g.state.won: g.catalog.text("game.cleared") else: g.catalog.text("game.time_up")
         # A dimmed full-screen layer plus a centred block, instead of a literal
@@ -2221,7 +2486,16 @@ function draw_hud(g: ref[Game]) -> void:
         ui.draw_dim(screen.width, screen.height, 0.45)
         let panel = ui.centered(screen.width, screen.height, 360.0, 120.0)
         ui.draw_panel(panel, rl.Color(r = 24, g = 28, b = 38, a = 235), rl.Color(r = 90, g = 100, b = 120, a = 255))
-        text.draw_aligned(message, panel.x, panel.y + 30.0, panel.width, 40, text.Align.center, rl.Color(r = 240, g = 220, b = 120, a = 255))
+        text.draw_aligned(
+            message,
+            panel.x,
+            panel.y + 30.0,
+            panel.width,
+            40,
+            text.Align.center,
+            rl.Color(r = 240, g = 220, b = 120, a = 255),
+        )
+
 
 ## Push a named atlas frame, falling back to a filled square when the name is
 ## missing — which is what makes an art-free build still drawable.
@@ -2232,11 +2506,15 @@ function push_atlas_named(g: ref[Game], name: str, x: float, y: float, size: flo
     let tex = g.atlas.texture_for(name) else:
         g.draw.push(g.draw.key(layer, y), x, y, size / 2.0, rl.Color(r = 200, g = 200, b = 200, a = 255))
         return
-    g.draw.push_atlas(g.draw.key(layer, y), x, y, size / 2.0, rl.Color(r = 255, g = 255, b = 255, a = 255), tex, src, 0.0, flip)
+    g.draw.push_atlas(
+        g.draw.key(layer, y), x, y, size / 2.0, rl.Color(r = 255, g = 255, b = 255, a = 255), tex, src, 0.0, flip
+    )
+
 
 function push_atlas_item(g: ref[Game], prefix: str, x: float, y: float, size: float, layer: int, flip: bool) -> void:
     # `prefix` names a row; index 0 is the only frame of a still clip.
     push_atlas_named(g, f"#{prefix}0", x, y, size, layer, flip)
+
 
 # ── screens ──
 ## The play screen: steps the simulation, draws it, and asks to leave on game
@@ -2249,9 +2527,22 @@ struct PlayScreen implements screen.ScreenState:
     leaving: bool
     target: int
 
+
 extending PlayScreen:
-    public static function make(g: ref[Game], input: ref[inp.InputSnapshot], map: ref[inp.InputMap], clock: ref[app.FrameClock]) -> PlayScreen:
-        return PlayScreen(game = ptr_of(g), input = ptr_of(input), map = ptr_of(map), clock = ptr_of(clock), leaving = false, target = SLOT_OVER)
+    public static function make(
+        g: ref[Game],
+        input: ref[inp.InputSnapshot],
+        map: ref[inp.InputMap],
+        clock: ref[app.FrameClock],
+    ) -> PlayScreen:
+        return PlayScreen(
+            game = ptr_of(g),
+            input = ptr_of(input),
+            map = ptr_of(map),
+            clock = ptr_of(clock),
+            leaving = false,
+            target = SLOT_OVER,
+        )
 
     public editable function update(dt: double) -> screen.ScreenRequest:
         unsafe:
@@ -2260,7 +2551,10 @@ extending PlayScreen:
             # does not also advance the simulation.  `just_pressed` comes from the
             # snapshot, which is what makes this replayable -- the previous
             # version bound the action and never read it.
-            if read(this.input).just_pressed(rl.KeyboardKey.KEY_ESCAPE) or read(this.input).just_pressed(rl.KeyboardKey.KEY_P):
+            if (
+                read(this.input).just_pressed(rl.KeyboardKey.KEY_ESCAPE)
+                or read(this.input).just_pressed(rl.KeyboardKey.KEY_P)
+            ):
                 this.target = SLOT_PAUSE
                 return screen.ScreenRequest.push
             step_play(this.game, this.input, this.map, dt)
@@ -2280,10 +2574,12 @@ extending PlayScreen:
     public function name() -> str:
         return "play"
 
+
 ## The game-over overlay: shows the result, and restarts on a key press.
 struct OverScreen implements screen.ScreenState:
     game: ptr[Game]
     clock: ptr[app.FrameClock]
+
 
 extending OverScreen:
     public static function make(g: ref[Game], clock: ref[app.FrameClock]) -> OverScreen:
@@ -2320,6 +2616,7 @@ const PAUSE_SETTINGS: int = 1
 const PAUSE_RESTART: int = 2
 const PAUSE_QUIT: int = 3
 
+
 ## One frame of the pause menu, applied to the real game.
 ##
 ## Free functions taking `ref[Game]` rather than methods on the screen: the screen
@@ -2347,6 +2644,7 @@ function pause_update(g: ref[Game], input: ref[inp.InputSnapshot], dt: float) ->
             pass
     return screen.ScreenRequest.stay
 
+
 struct PauseScreen implements screen.ScreenState:
     game: ptr[Game]
     input: ptr[inp.InputSnapshot]
@@ -2357,15 +2655,21 @@ struct PauseScreen implements screen.ScreenState:
     ## — returning a constant would push the pause screen onto itself.
     next_target: int
 
+
 extending PauseScreen:
     public static function make(g: ref[Game], input: ref[inp.InputSnapshot], clock: ref[app.FrameClock]) -> PauseScreen:
-        return PauseScreen(game = ptr_of(g), input = ptr_of(input), clock = ptr_of(clock), chosen = false, next_target = SLOT_PAUSE)
+        return PauseScreen(
+            game = ptr_of(g), input = ptr_of(input), clock = ptr_of(clock), chosen = false, next_target = SLOT_PAUSE
+        )
 
     public editable function update(dt: double) -> screen.ScreenRequest:
         unsafe:
             # Escape or P closes the menu again, so pause is a toggle rather than
             # a one-way trip.
-            if read(this.input).just_pressed(rl.KeyboardKey.KEY_ESCAPE) or read(this.input).just_pressed(rl.KeyboardKey.KEY_P):
+            if (
+                read(this.input).just_pressed(rl.KeyboardKey.KEY_ESCAPE)
+                or read(this.input).just_pressed(rl.KeyboardKey.KEY_P)
+            ):
                 return screen.ScreenRequest.pop
             # The menu lives in the game, so it is mutated through a `ref`: a
             # `read` of the pointer would copy the whole struct and the selection
@@ -2384,14 +2688,24 @@ extending PauseScreen:
             ui.draw_dim(screen.width, screen.height, 0.55)
             let panel = ui.centered(screen.width, screen.height, 360.0, 220.0)
             ui.draw_panel(panel, rl.Color(r = 22, g = 26, b = 36, a = 240), rl.Color(r = 90, g = 104, b = 130, a = 255))
-            text.draw_aligned("PAUSED", panel.x, panel.y + 12.0, panel.width, 26, text.Align.center, rl.Color(r = 230, g = 235, b = 245, a = 255))
+            text.draw_aligned(
+                "PAUSED",
+                panel.x,
+                panel.y + 12.0,
+                panel.width,
+                26,
+                text.Align.center,
+                rl.Color(r = 230, g = 235, b = 245, a = 255),
+            )
             let rows = ui.inset(panel, 24.0)
             let menu_box = rl.Rectangle(x = rows.x, y = rows.y + 44.0, width = rows.width, height = rows.height - 60.0)
             var items = array[str, 4]("Resume", "Settings", "Restart", "Quit")
             g.pause_menu.draw(menu_box, items.as_span(), 20)
             # The raygui caller: a themed button under the menu, drawn so the
             # widget layer is exercised.  It is not the interactive path.
-            let gui_box = rl.Rectangle(x = menu_box.x, y = menu_box.y + menu_box.height - 34.0, width = menu_box.width, height = 30.0)
+            let gui_box = rl.Rectangle(
+                x = menu_box.x, y = menu_box.y + menu_box.height - 34.0, width = menu_box.width, height = 30.0
+            )
             let _ = menu.raygui_button(gui_box, "Close (raygui)")
             gui_calls += 1
 
@@ -2400,6 +2714,7 @@ extending PauseScreen:
 
     public function name() -> str:
         return "pause"
+
 
 ## The settings page: a scrolling list with a focus chain and one text field.
 ##
@@ -2418,8 +2733,13 @@ struct SettingsScreen implements screen.ScreenState:
     clock: ptr[app.FrameClock]
     elapsed: float
 
+
 extending SettingsScreen:
-    public static function make(g: ref[Game], input: ref[inp.InputSnapshot], clock: ref[app.FrameClock]) -> SettingsScreen:
+    public static function make(
+        g: ref[Game],
+        input: ref[inp.InputSnapshot],
+        clock: ref[app.FrameClock],
+    ) -> SettingsScreen:
         return SettingsScreen(game = ptr_of(g), input = ptr_of(input), clock = ptr_of(clock), elapsed = 0.0)
 
     public editable function update(dt: double) -> screen.ScreenRequest:
@@ -2439,7 +2759,9 @@ extending SettingsScreen:
             draw_settings_panel(this.game, panel)
             let heading = g.catalog.peek("settings.title")
             draw_settings_heading(this.game, panel, heading)
-            let view = rl.Rectangle(x = panel.x + 20.0, y = panel.y + 48.0, width = panel.width - 40.0, height = SETTINGS_VIEW_H)
+            let view = rl.Rectangle(
+                x = panel.x + 20.0, y = panel.y + 48.0, width = panel.width - 40.0, height = SETTINGS_VIEW_H
+            )
             draw_settings_rows(this.game, view)
             # A scrollbar, so an eight-row list in a four-row box is visibly scrollable
             # rather than looking like the whole page.
@@ -2452,6 +2774,7 @@ extending SettingsScreen:
     public function name() -> str:
         return "settings"
 
+
 ## Draw the settings panel from the generated nine-slice frame.  The push
 ## returns nine for a 460x300 panel; the gate reads `panel_items`, so replacing
 ## the panel with a flat rect (or collapsing its margins) is observable.
@@ -2459,10 +2782,13 @@ function draw_settings_panel(g: ref[Game], panel: rl.Rectangle) -> void:
     let src = rl.Rectangle(x = 0.0, y = 0.0, width = float<-PANEL_TEXTURE_SIZE, height = float<-PANEL_TEXTURE_SIZE)
     var frame = nine_slice.create(g.panel_texture, src, PANEL_MARGIN, PANEL_MARGIN, PANEL_MARGIN, PANEL_MARGIN)
     g.ui_draw.clear()
-    g.panel_items = frame.push(ref_of(g.ui_draw), g.ui_draw.key(0, 0.0), panel, rl.Color(r = 255, g = 255, b = 255, a = 255))
+    g.panel_items = frame.push(
+        ref_of(g.ui_draw), g.ui_draw.key(0, 0.0), panel, rl.Color(r = 255, g = 255, b = 255, a = 255)
+    )
     g.ui_draw.sort()
     while g.ui_draw.next():
         dl.submit(g.ui_draw.current())
+
 
 ## The page title uses the outlined text wrapper; the outline keeps the heading
 ## readable over the panel's bevel, and `outline_calls` makes the adoption
@@ -2470,8 +2796,16 @@ function draw_settings_panel(g: ref[Game], panel: rl.Rectangle) -> void:
 function draw_settings_heading(g: ref[Game], panel: rl.Rectangle, heading: str) -> void:
     let width = text.measure(heading, 24)
     let x = int<-(panel.x + (panel.width - width) / 2.0)
-    text.draw_outlined(heading, x, int<-(panel.y + 12.0), 24, rl.Color(r = 230, g = 235, b = 245, a = 255), rl.Color(r = 10, g = 12, b = 18, a = 255))
+    text.draw_outlined(
+        heading,
+        x,
+        int<-(panel.y + 12.0),
+        24,
+        rl.Color(r = 230, g = 235, b = 245, a = 255),
+        rl.Color(r = 10, g = 12, b = 18, a = 255),
+    )
     g.outline_calls += 1
+
 
 ## The footer adopts the one-off wrappers: `wrap`/`measure_block` for the
 ## evidence, `draw_wrapped` for the paragraph, and `draw_markup` for the key
@@ -2483,8 +2817,24 @@ function draw_settings_footer(g: ref[Game], panel: rl.Rectangle) -> void:
     g.help_lines = int<-lines.len()
     text.release_lines(ref_of(lines))
     g.help_height = text.measure_block(help, 14, help_width)
-    text.draw_wrapped(help, panel.x + 20.0, panel.y + 48.0 + SETTINGS_VIEW_H + 8.0, help_width, 14, text.Align.center, text.Align.start, rl.Color(r = 170, g = 180, b = 200, a = 255))
-    g.markup_width = text.draw_markup("#ffd866Enter#e6eaf2 change   #ffd866Esc#e6eaf2 back", int<-(panel.x + 20.0), int<-(panel.y + 252.0), 14, rl.Color(r = 170, g = 180, b = 200, a = 255))
+    text.draw_wrapped(
+        help,
+        panel.x + 20.0,
+        panel.y + 48.0 + SETTINGS_VIEW_H + 8.0,
+        help_width,
+        14,
+        text.Align.center,
+        text.Align.start,
+        rl.Color(r = 170, g = 180, b = 200, a = 255),
+    )
+    g.markup_width = text.draw_markup(
+        "#ffd866Enter#e6eaf2 change   #ffd866Esc#e6eaf2 back",
+        int<-(panel.x + 20.0),
+        int<-(panel.y + 252.0),
+        14,
+        rl.Color(r = 170, g = 180, b = 200, a = 255),
+    )
+
 
 ## Draw the visible rows, offset by the scroll.
 ##
@@ -2512,10 +2862,27 @@ function draw_settings_rows(g: ref[Game], view: rl.Rectangle) -> void:
             g.player_name.draw(box, g.settings_name_label, 18)
         else:
             let label = settings_label(g, row)
-            text.draw_aligned(label, box.x + 10.0, box.y + 6.0, box.width * 0.5, 18, text.Align.start, rl.Color(r = 225, g = 230, b = 240, a = 255))
+            text.draw_aligned(
+                label,
+                box.x + 10.0,
+                box.y + 6.0,
+                box.width * 0.5,
+                18,
+                text.Align.start,
+                rl.Color(r = 225, g = 230, b = 240, a = 255),
+            )
             let value = settings_value(g, row)
-            text.draw_aligned(value, box.x + box.width * 0.5, box.y + 6.0, box.width * 0.5 - 10.0, 18, text.Align.end, rl.Color(r = 170, g = 180, b = 200, a = 255))
+            text.draw_aligned(
+                value,
+                box.x + box.width * 0.5,
+                box.y + 6.0,
+                box.width * 0.5 - 10.0,
+                18,
+                text.Align.end,
+                rl.Color(r = 170, g = 180, b = 200, a = 255),
+            )
         row += 1
+
 
 ## A thin bar on the right edge showing how much of the page is visible.
 function draw_scrollbar(view: rl.Rectangle, scroll: ui.Scroll) -> void:
@@ -2528,7 +2895,11 @@ function draw_scrollbar(view: rl.Rectangle, scroll: ui.Scroll) -> void:
     let thumb_h = view.height * fraction
     let travel = view.height - thumb_h
     let thumb_y = view.y + travel * (scroll.offset / max_offset)
-    rl.draw_rectangle_rec(rl.Rectangle(x = bar.x, y = thumb_y, width = bar.width, height = thumb_h), rl.Color(r = 110, g = 140, b = 190, a = 255))
+    rl.draw_rectangle_rec(
+        rl.Rectangle(x = bar.x, y = thumb_y, width = bar.width, height = thumb_h),
+        rl.Color(r = 110, g = 140, b = 190, a = 255),
+    )
+
 
 ## The label for a settings row, translated.
 function settings_label(g: ref[Game], row: int) -> str:
@@ -2550,6 +2921,7 @@ function settings_label(g: ref[Game], row: int) -> str:
         return g.catalog.peek("settings.reset")
     return g.catalog.peek("settings.back")
 
+
 ## The current value of a settings row, drawn on the right.
 function settings_value(g: ref[Game], row: int) -> str:
     if row == ROW_LANGUAGE:
@@ -2563,6 +2935,7 @@ function settings_value(g: ref[Game], row: int) -> str:
     if row == ROW_FULLSCREEN:
         return if g.prefs.fullscreen: "on" else: "off"
     return ""
+
 
 ## Synthesize one frame of settings-page input for the headless gate.
 ##
@@ -2622,12 +2995,14 @@ function drive_settings_demo(input: ref[inp.InputSnapshot], frame: int, write_ch
     if write_changes and elapsed == 40:
         input.set_key(rl.KeyboardKey.KEY_ENTER, true)
 
+
 ## Synthesize one gameplay input edge for the replay pair.  The ordinary smoke
 ## tiers pass `active` false, so their autonomous demo is unchanged; the recorder
 ## captures this press and the replayer must reproduce the jump.
 function drive_replay_demo(input: ref[inp.InputSnapshot], frame: int, active: bool) -> void:
     if active and frame == 120:
         input.set_key(rl.KeyboardKey.KEY_SPACE, true)
+
 
 ## One frame of the settings page.
 ##
@@ -2661,6 +3036,7 @@ function settings_step(g: ref[Game], input: ref[inp.InputSnapshot], dt: float) -
     if input.just_pressed(rl.KeyboardKey.KEY_ENTER):
         return settings_activate(g)
     return screen.ScreenRequest.stay
+
 
 ## Apply the focused row's action.  `Back` pops, `Reset` restarts the round, and
 ## every other row edits the persisted record.
@@ -2697,6 +3073,7 @@ function settings_activate(g: ref[Game]) -> screen.ScreenRequest:
     save_prefs(g)
     return screen.ScreenRequest.stay
 
+
 ## Push the live settings into the systems that read them.  This is separate from
 ## loading because a toggle must take effect immediately, while the name field is
 ## seeded once at startup; re-applying the record here would wipe typing.
@@ -2712,6 +3089,7 @@ function apply_runtime_prefs(g: ref[Game]) -> void:
         rl.toggle_fullscreen()
         g.fullscreen_on = g.prefs.fullscreen
 
+
 ## Load the settings file and seed the live state.  A missing or unreadable file
 ## is first-run, not an error: defaults are applied and `settings_loaded` stays
 ## false so the gate can tell the two apart.
@@ -2726,6 +3104,7 @@ function load_prefs(g: ref[Game]) -> void:
     g.player_name.set_value(g.prefs.name_view())
     apply_runtime_prefs(g)
 
+
 ## Persist the page's live values.  The name is copied from the field here
 ## rather than kept in two places; every other row already edits `prefs`.
 function save_prefs(g: ref[Game]) -> void:
@@ -2734,6 +3113,7 @@ function save_prefs(g: ref[Game]) -> void:
     if not ensure_tmp_dir():
         return
     let _ = settings.save(SETTINGS_PATH, g.prefs)
+
 
 ## `tmp/` is not in a fresh checkout.  The save smoke and settings both write
 ## there, so one helper owns the rule.
@@ -2749,10 +3129,12 @@ function ensure_tmp_dir() -> bool:
         Result.success:
             return true
 
+
 ## The title screen: a tweened prompt, then play.
 struct TitleScreen implements screen.ScreenState:
     clock: ptr[app.FrameClock]
     elapsed: float
+
 
 extending TitleScreen:
     public static function make(clock: ref[app.FrameClock]) -> TitleScreen:
@@ -2775,6 +3157,7 @@ extending TitleScreen:
 
     public function name() -> str:
         return "title"
+
 
 # ── entry point ──
 function main() -> int:
@@ -2994,7 +3377,11 @@ function main() -> int:
             rl.end_drawing()
         # The overlay draws last, outside the camera transform, with the caller's
         # own lines -- which is what the old three-value panel could not do.
-        var debug_lines = array[str, 3](f"score #{g.state.score}", f"gems #{g.gems.count()}/#{spawn.count_kind(ref_of(g.level_spawns), KIND_GEM)}", f"particles #{g.pool.live_count()}")
+        var debug_lines = array[str, 3](
+            f"score #{g.state.score}",
+            f"gems #{g.gems.count()}/#{spawn.count_kind(ref_of(g.level_spawns), KIND_GEM)}",
+            f"particles #{g.pool.live_count()}",
+        )
         debug.debug_set_lines(ref_of(g.debug), debug_lines.as_span())
         debug.debug_draw(ref_of(g.debug), 16)
         # Record/compare after draw: the settings page sets field state while

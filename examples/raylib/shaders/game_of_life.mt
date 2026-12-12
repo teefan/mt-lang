@@ -23,13 +23,15 @@ const PRESET_IMAGE_NAMES: array[str, IMAGE_PRESET_COUNT] = array[str, IMAGE_PRES
     "game_of_life/oscillators.png",
     "game_of_life/puffer_train.png",
     "game_of_life/glider_gun.png",
-    "game_of_life/breeder.png"
+    "game_of_life/breeder.png",
 )
+
 
 enum InteractionMode: int
     MODE_RUN = 0
     MODE_PAUSE = 1
     MODE_DRAW = 2
+
 
 struct PresetPattern:
     name: str
@@ -56,7 +58,7 @@ function main() -> int:
         PresetPattern(name = "Puffer train", position = rl.Vector2(x = 0.1, y = 0.5)),
         PresetPattern(name = "Glider Gun", position = rl.Vector2(x = 0.2, y = 0.2)),
         PresetPattern(name = "Breeder", position = rl.Vector2(x = 0.1, y = 0.5)),
-        PresetPattern(name = "Random", position = rl.Vector2(x = 0.5, y = 0.5))
+        PresetPattern(name = "Random", position = rl.Vector2(x = 0.5, y = 0.5)),
     )
 
     var zoom = 1
@@ -93,9 +95,9 @@ function main() -> int:
             x = WORLD_WIDTH / 2.0,
             y = WORLD_HEIGHT / 2.0,
             width = float<-start_pattern.width,
-            height = float<-start_pattern.height
+            height = float<-start_pattern.height,
         ),
-        start_pattern.data
+        start_pattern.data,
     )
     rl.unload_image(start_pattern)
 
@@ -160,12 +162,12 @@ function main() -> int:
                         x = float<-(int<-offset_x),
                         y = float<-(int<-offset_y),
                         width = float<-size_in_world_x,
-                        height = -(float<-size_in_world_y)
+                        height = -(float<-size_in_world_y),
                     ),
                     rl.Rectangle(x = 0.0, y = 0.0, width = float<-size_in_world_x, height = float<-size_in_world_y),
                     rl.Vector2(x = 0.0, y = 0.0),
                     0.0,
-                    rl.WHITE
+                    rl.WHITE,
                 )
                 rl.end_texture_mode()
                 image_to_draw = rl.load_image_from_texture(world_on_screen.texture)
@@ -192,9 +194,9 @@ function main() -> int:
                             x = float<-(int<-offset_x),
                             y = float<-(int<-offset_y),
                             width = float<-size_in_world_x,
-                            height = float<-size_in_world_y
+                            height = float<-size_in_world_y,
                         ),
-                        image_to_draw.data
+                        image_to_draw.data,
                     )
             else:
                 first_color = -1
@@ -211,9 +213,9 @@ function main() -> int:
                         x = WORLD_WIDTH * preset_patterns[preset].position.x - pattern.width / 2.0,
                         y = WORLD_HEIGHT * preset_patterns[preset].position.y - pattern.height / 2.0,
                         width = float<-pattern.width,
-                        height = float<-pattern.height
+                        height = float<-pattern.height,
                     ),
-                    pattern.data
+                    pattern.data,
                 )
                 rl.unload_image(pattern)
             else:
@@ -237,9 +239,9 @@ function main() -> int:
                                 x = float<-(pattern.width * i),
                                 y = float<-(pattern.height * j),
                                 width = float<-pattern.width,
-                                height = float<-pattern.height
+                                height = float<-pattern.height,
                             ),
-                            pattern.data
+                            pattern.data,
                         )
                         j += 1
                     i += 1
@@ -262,7 +264,7 @@ function main() -> int:
             x = offset_x,
             y = offset_y,
             width = float<-WINDOW_WIDTH / float<-zoom,
-            height = float<-WINDOW_HEIGHT / float<-zoom
+            height = float<-WINDOW_HEIGHT / float<-zoom,
         )
 
         if mode == int<-InteractionMode.MODE_RUN and frame % frames_per_step == 0:
@@ -278,7 +280,7 @@ function main() -> int:
                 world_rect_dest,
                 rl.Vector2(x = 0.0, y = 0.0),
                 0.0,
-                rl.RAYWHITE
+                rl.RAYWHITE,
             )
             rl.end_shader_mode()
             rl.end_texture_mode()
@@ -290,7 +292,7 @@ function main() -> int:
             texture_on_screen,
             rl.Vector2(x = 0.0, y = 0.0),
             0.0,
-            rl.WHITE
+            rl.WHITE,
         )
         rl.draw_line(WINDOW_WIDTH, 0, WINDOW_WIDTH, SCREEN_HEIGHT, rl.Color(r = 218, g = 218, b = 218, a = 255))
         rl.draw_rectangle(
@@ -298,7 +300,7 @@ function main() -> int:
             0,
             SCREEN_WIDTH - WINDOW_WIDTH,
             SCREEN_HEIGHT,
-            rl.Color(r = 232, g = 232, b = 232, a = 255)
+            rl.Color(r = 232, g = 232, b = 232, a = 255),
         )
 
         rl.draw_text("Conway's", 704, 4, 20, rl.DARKBLUE)
@@ -312,7 +314,7 @@ function main() -> int:
         while preset_index < PRESET_COUNT:
             if gui.button(
                 rl.Rectangle(x = 710.0, y = 70.0 + 18.0 * preset_index, width = 80.0, height = 16.0),
-                preset_patterns[preset_index].name
+                preset_patterns[preset_index].name,
             ) != 0:
                 preset = preset_index
             preset_index += 1

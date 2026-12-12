@@ -16,9 +16,9 @@ function wheel_handle_position(center: rl.Vector2, point_scale: float, angle: fl
     return rm.vector2_add(
         rl.Vector2(
             x = float<-math.sin(double<-(angle * TWO_PI)) * point_scale,
-            y = float<-(-math.cos(double<-(angle * TWO_PI)) * point_scale)
+            y = float<-(-math.cos(double<-(angle * TWO_PI)) * point_scale),
         ),
-        center
+        center,
     )
 
 
@@ -44,7 +44,7 @@ function main() -> int:
         triangle_count = int<-rm.clamp(
             triangle_count + rl.get_mouse_wheel_move(),
             float<-POINTS_MIN,
-            float<-POINTS_MAX
+            float<-POINTS_MAX,
         )
 
         let slider_rectangle = rl.Rectangle(x = 42.0, y = 16.0 + 64.0 + 45.0, width = 64.0, height = 16.0)
@@ -62,7 +62,7 @@ function main() -> int:
             else:
                 circle_position = rm.vector2_add(
                     rm.vector2_multiply(rm.vector2_subtract(circle_position, center), rl.Vector2(x = 1.025, y = 1.025)),
-                    center
+                    center,
                 )
 
         if rl.is_key_down(rl.KeyboardKey.KEY_DOWN):
@@ -72,20 +72,20 @@ function main() -> int:
             else:
                 circle_position = rm.vector2_add(
                     rm.vector2_multiply(rm.vector2_subtract(circle_position, center), rl.Vector2(x = 0.975, y = 0.975)),
-                    center
+                    center,
                 )
 
             let distance = rm.vector2_distance(center, circle_position) / point_scale
             let angle = ((rm.vector2_angle(
                 rl.Vector2(x = 0.0, y = -point_scale),
-                rm.vector2_subtract(center, circle_position)
+                rm.vector2_subtract(center, circle_position),
             ) / rl.PI) + 1.0) / 2.0
             if distance > 1.0:
                 circle_position = wheel_handle_position(center, point_scale, angle)
 
         if rl.is_mouse_button_pressed(rl.MouseButton.MOUSE_BUTTON_LEFT) and rm.vector2_distance(
             rl.get_mouse_position(),
-            center
+            center,
         ) <= point_scale + 10.0:
             setting_color = true
         if rl.is_mouse_button_released(rl.MouseButton.MOUSE_BUTTON_LEFT):
@@ -108,7 +108,7 @@ function main() -> int:
             let distance = rm.vector2_distance(center, circle_position) / point_scale
             let angle = ((rm.vector2_angle(
                 rl.Vector2(x = 0.0, y = -point_scale),
-                rm.vector2_subtract(center, circle_position)
+                rm.vector2_subtract(center, circle_position),
             ) / rl.PI) + 1.0) / 2.0
             if setting_color and distance > 1.0:
                 circle_position = wheel_handle_position(center, point_scale, angle)
@@ -119,7 +119,7 @@ function main() -> int:
             color = rl.color_lerp(
                 rl.Color(r = channel, g = channel, b = channel, a = 255),
                 rl.color_from_hsv(angle360, rm.clamp(distance, 0.0, 1.0), 1.0),
-                value_actual
+                value_actual,
             )
 
         rl.begin_drawing()
@@ -135,14 +135,14 @@ function main() -> int:
 
             let offset = rm.vector2_multiply(
                 rl.Vector2(x = float<-math.sin(double<-angle), y = float<-(-math.cos(double<-angle))),
-                scale
+                scale,
             )
             let offset2 = rm.vector2_multiply(
                 rl.Vector2(
                     x = float<-math.sin(double<-angle_offset_calculated),
-                    y = float<-(-math.cos(double<-angle_offset_calculated))
+                    y = float<-(-math.cos(double<-angle_offset_calculated)),
                 ),
-                scale
+                scale,
             )
             let position = rm.vector2_add(center, offset)
             let position2 = rm.vector2_add(center, offset2)
@@ -184,7 +184,7 @@ function main() -> int:
         rl.draw_rectangle_lines_ex(
             rl.Rectangle(x = 8.0, y = 8.0, width = 64.0, height = 64.0),
             2.0,
-            rl.color_lerp(color, rl.BLACK, 0.5)
+            rl.color_lerp(color, rl.BLACK, 0.5),
         )
         rl.draw_text(
             text.cstr_as_str(rl.text_format(
@@ -194,12 +194,12 @@ function main() -> int:
                 color.b,
                 color.r,
                 color.g,
-                color.b
+                color.b,
             )),
             8,
             80,
             20,
-            rl.DARKGRAY
+            rl.DARKGRAY,
         )
 
         var copy_color = rl.DARKGRAY

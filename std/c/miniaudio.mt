@@ -6,11 +6,13 @@ link "pthread"
 link "m"
 include "miniaudio.h"
 
+
 struct ma_device_resampling:
     algorithm: ma_resample_algorithm
     pBackendVTable: ptr[ma_resampling_backend_vtable]
     pBackendUserData: ptr[void]
     linear: ma_device_resampling_linear
+
 
 struct ma_device_playback:
     pID: ptr[ma_device_id]
@@ -37,6 +39,7 @@ struct ma_device_playback:
     inputCacheConsumed: ulong
     inputCacheRemaining: ulong
 
+
 struct ma_device_capture:
     pID: ptr[ma_device_id]
     id: ma_device_id
@@ -58,32 +61,40 @@ struct ma_device_capture:
     intermediaryBufferCap: uint
     intermediaryBufferLen: uint
 
+
 union ma_linear_resampler_x0:
     f32: ptr[float]
     s16: ptr[ma_int16]
+
 
 union ma_linear_resampler_x1:
     f32: ptr[float]
     s16: ptr[ma_int16]
 
+
 struct ma_resampler_config_linear:
     lpfOrder: uint
 
+
 union ma_resampler_state:
     linear: ma_linear_resampler
+
 
 union ma_channel_converter_weights:
     f32: ptr[ptr[float]]
     s16: ptr[ptr[ma_int32]]
 
+
 union ma_job_toc:
     breakup: ma_job_toc_breakup
     allocation: ulong
+
 
 union ma_job_data:
     custom: ma_job_data_custom
     resourceManager: ma_job_data_resourceManager
     device: ma_job_data_device
+
 
 union ma_device_notification_data:
     started: ma_device_notification_data_started
@@ -91,21 +102,26 @@ union ma_device_notification_data:
     rerouted: ma_device_notification_data_rerouted
     interruption: ma_device_notification_data_interruption
 
+
 union ma_device_id_custom:
     i: int
     s: array[char, 256]
     p: ptr[void]
 
+
 struct ma_context_config_dsound:
     hWnd: ptr[void]
 
+
 struct ma_context_config_alsa:
     useVerboseDeviceEnumeration: uint
+
 
 struct ma_context_config_pulse:
     pApplicationName: cstr
     pServerName: cstr
     tryAutoSpawn: uint
+
 
 struct ma_context_config_coreaudio:
     sessionCategory: ma_ios_session_category
@@ -113,9 +129,11 @@ struct ma_context_config_coreaudio:
     noAudioSessionActivate: uint
     noAudioSessionDeactivate: uint
 
+
 struct ma_context_config_jack:
     pClientName: cstr
     tryStartServer: uint
+
 
 struct ma_device_config_playback:
     pDeviceID: const_ptr[ma_device_id]
@@ -126,6 +144,7 @@ struct ma_device_config_playback:
     calculateLFEFromSpatialChannels: uint
     shareMode: ma_share_mode
 
+
 struct ma_device_config_capture:
     pDeviceID: const_ptr[ma_device_id]
     format: ma_format
@@ -134,6 +153,7 @@ struct ma_device_config_capture:
     channelMixMode: ma_channel_mix_mode
     calculateLFEFromSpatialChannels: uint
     shareMode: ma_share_mode
+
 
 struct ma_device_config_wasapi:
     usage: ma_wasapi_usage
@@ -144,24 +164,29 @@ struct ma_device_config_wasapi:
     loopbackProcessID: uint
     loopbackProcessExclude: ubyte
 
+
 struct ma_device_config_alsa:
     noMMap: uint
     noAutoFormat: uint
     noAutoChannels: uint
     noAutoResample: uint
 
+
 struct ma_device_config_pulse:
     pStreamNamePlayback: cstr
     pStreamNameCapture: cstr
     channelMap: int
 
+
 struct ma_device_config_coreaudio:
     allowNominalSampleRateChange: uint
+
 
 struct ma_device_config_opensl:
     streamType: ma_opensl_stream_type
     recordingPreset: ma_opensl_recording_preset
     enableCompatibilityWorkarounds: uint
+
 
 struct ma_device_config_aaudio:
     usage: ma_aaudio_usage
@@ -172,47 +197,57 @@ struct ma_device_config_aaudio:
     enableCompatibilityWorkarounds: uint
     allowSetBufferCapacity: uint
 
+
 struct ma_device_info_nativeDataFormats:
     format: ma_format
     channels: uint
     sampleRate: uint
     flags: uint
 
+
 union ma_context_command__wasapi_data:
     quit: ma_context_command__wasapi_data_quit
     createAudioClient: ma_context_command__wasapi_data_createAudioClient
     releaseAudioClient: ma_context_command__wasapi_data_releaseAudioClient
 
+
 union ma_decoder_data:
     vfs: ma_decoder_data_vfs
     memory: ma_decoder_data_memory
 
+
 union ma_encoder_data:
     vfs: ma_encoder_data_vfs
+
 
 union ma_noise_state:
     pink: ma_noise_state_pink
     brownian: ma_noise_state_brownian
+
 
 union ma_resource_manager_data_buffer_connector:
     decoder: ma_decoder
     buffer: ma_audio_buffer
     pagedBuffer: ma_paged_audio_buffer
 
+
 union ma_resource_manager_data_source_backend:
     buffer: ma_resource_manager_data_buffer
     stream: ma_resource_manager_data_stream
+
 
 union ma_resource_manager_data_supply_backend:
     encoded: ma_resource_manager_data_supply_backend_encoded
     decoded: ma_resource_manager_data_supply_backend_decoded
     decodedPaged: ma_resource_manager_data_supply_backend_decodedPaged
 
+
 struct ma_engine_node_fadeSettings:
     volumeBeg: ma_atomic_float
     volumeEnd: ma_atomic_float
     fadeLengthInFrames: ma_atomic_uint64
     absoluteGlobalTimeInFrames: ma_atomic_uint64
+
 
 struct ma_context_alsa:
     asoundSO: ptr[void]
@@ -286,6 +321,7 @@ struct ma_context_alsa:
     internalDeviceEnumLock: pthread_mutex_t
     useVerboseDeviceEnumeration: uint
 
+
 struct ma_context_pulse:
     pulseSO: ptr[void]
     pa_mainloop_new: fn() -> void
@@ -354,6 +390,7 @@ struct ma_context_pulse:
     pApplicationName: ptr[char]
     pServerName: ptr[char]
 
+
 struct ma_context_jack:
     jackSO: ptr[void]
     jack_client_open: fn() -> void
@@ -375,14 +412,18 @@ struct ma_context_jack:
     pClientName: ptr[char]
     tryStartServer: uint
 
+
 struct ma_context_null_backend:
     _unused: int
+
 
 struct ma_context_posix:
     _unused: int
 
+
 struct ma_device_resampling_linear:
     lpfOrder: uint
+
 
 struct ma_device_alsa:
     pPCMPlayback: ptr[void]
@@ -396,11 +437,13 @@ struct ma_device_alsa:
     isUsingMMapPlayback: ubyte
     isUsingMMapCapture: ubyte
 
+
 struct ma_device_pulse:
     pMainLoop: ptr[void]
     pPulseContext: ptr[void]
     pStreamPlayback: ptr[void]
     pStreamCapture: ptr[void]
+
 
 struct ma_device_jack:
     pClient: ptr[void]
@@ -408,6 +451,7 @@ struct ma_device_jack:
     ppPortsCapture: ptr[ma_ptr]
     pIntermediaryBufferPlayback: ptr[float]
     pIntermediaryBufferCapture: ptr[float]
+
 
 struct ma_device_null_device:
     deviceThread: ptr_uint
@@ -424,15 +468,18 @@ struct ma_device_null_device:
     lastProcessedFrameCapture: ulong
     isStarted: ma_atomic_bool32
 
+
 struct ma_job_toc_breakup:
     code: ushort
     slot: ushort
     refcount: uint
 
+
 struct ma_job_data_custom:
     proc: fn(arg0: ptr[ma_job]) -> ma_result
     data0: ulong
     data1: ulong
+
 
 union ma_job_data_resourceManager:
     loadDataBufferNode: ma_job_data_resourceManager_loadDataBufferNode
@@ -445,23 +492,30 @@ union ma_job_data_resourceManager:
     pageDataStream: ma_job_data_resourceManager_pageDataStream
     seekDataStream: ma_job_data_resourceManager_seekDataStream
 
+
 union ma_job_data_device:
     aaudio: ma_job_data_device_aaudio
+
 
 struct ma_device_notification_data_started:
     _unused: int
 
+
 struct ma_device_notification_data_stopped:
     _unused: int
+
 
 struct ma_device_notification_data_rerouted:
     _unused: int
 
+
 struct ma_device_notification_data_interruption:
     _unused: int
 
+
 struct ma_context_command__wasapi_data_quit:
     _unused: int
+
 
 struct ma_context_command__wasapi_data_createAudioClient:
     deviceType: ma_device_type
@@ -469,34 +523,42 @@ struct ma_context_command__wasapi_data_createAudioClient:
     ppAudioClientService: ptr[ptr[void]]
     pResult: ptr[ma_result]
 
+
 struct ma_context_command__wasapi_data_releaseAudioClient:
     pDevice: ptr[ma_device]
     deviceType: ma_device_type
 
+
 struct ma_decoder_data_vfs:
     pVFS: ptr[ma_vfs]
     file: ptr[void]
+
 
 struct ma_decoder_data_memory:
     pData: const_ptr[ma_uint8]
     dataSize: ptr_uint
     currentReadPos: ptr_uint
 
+
 struct ma_encoder_data_vfs:
     pVFS: ptr[ma_vfs]
     file: ptr[void]
+
 
 struct ma_noise_state_pink:
     bin: ptr[ptr[double]]
     accumulation: ptr[double]
     counter: ptr[ma_uint32]
 
+
 struct ma_noise_state_brownian:
     accumulation: ptr[double]
+
 
 struct ma_resource_manager_data_supply_backend_encoded:
     pData: const_ptr[void]
     sizeInBytes: ptr_uint
+
 
 struct ma_resource_manager_data_supply_backend_decoded:
     pData: const_ptr[void]
@@ -506,10 +568,12 @@ struct ma_resource_manager_data_supply_backend_decoded:
     channels: uint
     sampleRate: uint
 
+
 struct ma_resource_manager_data_supply_backend_decodedPaged:
     data: ma_paged_audio_buffer_data
     decodedFrameCount: ulong
     sampleRate: uint
+
 
 struct ma_job_data_resourceManager_loadDataBufferNode:
     pResourceManager: ptr[void]
@@ -522,11 +586,13 @@ struct ma_job_data_resourceManager_loadDataBufferNode:
     pInitFence: ptr[ma_fence]
     pDoneFence: ptr[ma_fence]
 
+
 struct ma_job_data_resourceManager_freeDataBufferNode:
     pResourceManager: ptr[void]
     pDataBufferNode: ptr[void]
     pDoneNotification: ptr[ma_async_notification]
     pDoneFence: ptr[ma_fence]
+
 
 struct ma_job_data_resourceManager_pageDataBufferNode:
     pResourceManager: ptr[void]
@@ -534,6 +600,7 @@ struct ma_job_data_resourceManager_pageDataBufferNode:
     pDecoder: ptr[void]
     pDoneNotification: ptr[ma_async_notification]
     pDoneFence: ptr[ma_fence]
+
 
 struct ma_job_data_resourceManager_loadDataBuffer:
     pDataBuffer: ptr[void]
@@ -547,10 +614,12 @@ struct ma_job_data_resourceManager_loadDataBuffer:
     loopPointEndInPCMFrames: ulong
     isLooping: uint
 
+
 struct ma_job_data_resourceManager_freeDataBuffer:
     pDataBuffer: ptr[void]
     pDoneNotification: ptr[ma_async_notification]
     pDoneFence: ptr[ma_fence]
+
 
 struct ma_job_data_resourceManager_loadDataStream:
     pDataStream: ptr[void]
@@ -560,50 +629,100 @@ struct ma_job_data_resourceManager_loadDataStream:
     pInitNotification: ptr[ma_async_notification]
     pInitFence: ptr[ma_fence]
 
+
 struct ma_job_data_resourceManager_freeDataStream:
     pDataStream: ptr[void]
     pDoneNotification: ptr[ma_async_notification]
     pDoneFence: ptr[ma_fence]
 
+
 struct ma_job_data_resourceManager_pageDataStream:
     pDataStream: ptr[void]
     pageIndex: uint
+
 
 struct ma_job_data_resourceManager_seekDataStream:
     pDataStream: ptr[void]
     frameIndex: ulong
 
+
 union ma_job_data_device_aaudio:
     reroute: ma_job_data_device_aaudio_reroute
+
 
 struct ma_job_data_device_aaudio_reroute:
     pDevice: ptr[void]
     deviceType: uint
 
+
 opaque pthread_mutex_t = c"union pthread_mutex_t"
+
+
 opaque pthread_cond_t = c"union pthread_cond_t"
+
+
 opaque va_list = c"va_list"
 
+
 type ma_int8 = byte
+
+
 type ma_uint8 = ubyte
+
+
 type ma_int16 = short
+
+
 type ma_uint16 = ushort
+
+
 type ma_int32 = int
+
+
 type ma_uint32 = uint
+
+
 type ma_int64 = long
+
+
 type ma_uint64 = ulong
+
+
 type ma_uintptr = ulong
+
+
 type ma_bool8 = ubyte
+
+
 type ma_bool32 = uint
+
+
 type ma_float = float
+
+
 type ma_double = double
+
+
 type ma_handle = ptr[void]
+
+
 type ma_ptr = ptr[void]
+
+
 type ma_proc = fn() -> void
+
+
 type ma_pthread_t = ptr_uint
+
+
 type ma_pthread_mutex_t = pthread_mutex_t
+
+
 type ma_pthread_cond_t = pthread_cond_t
+
+
 type ma_wchar_win32 = ushort
+
 
 enum ma_log_level: int
     MA_LOG_LEVEL_DEBUG = 4
@@ -611,7 +730,9 @@ enum ma_log_level: int
     MA_LOG_LEVEL_WARNING = 2
     MA_LOG_LEVEL_ERROR = 1
 
+
 type ma_channel = ubyte
+
 
 enum ma_result: int
     MA_SUCCESS = 0
@@ -686,16 +807,21 @@ enum ma_result: int
     MA_FAILED_TO_START_BACKEND_DEVICE = -402
     MA_FAILED_TO_STOP_BACKEND_DEVICE = -403
 
+
 enum ma_stream_format: int
     ma_stream_format_pcm = 0
+
 
 flags ma_stream_layout: int
     ma_stream_layout_interleaved = 0
     ma_stream_layout_deinterleaved = 1
+
+
 flags ma_dither_mode: int
     ma_dither_mode_none = 0
     ma_dither_mode_rectangle = 1
     ma_dither_mode_triangle = 2
+
 
 enum ma_format: int
     ma_format_unknown = 0
@@ -705,6 +831,7 @@ enum ma_format: int
     ma_format_s32 = 4
     ma_format_f32 = 5
     ma_format_count = 6
+
 
 enum ma_standard_sample_rate: int
     ma_standard_sample_rate_48000 = 48000
@@ -725,11 +852,13 @@ enum ma_standard_sample_rate: int
     ma_standard_sample_rate_max = 384000
     ma_standard_sample_rate_count = 14
 
+
 flags ma_channel_mix_mode: int
     ma_channel_mix_mode_rectangular = 0
     ma_channel_mix_mode_simple = 1
     ma_channel_mix_mode_custom_weights = 2
     ma_channel_mix_mode_default = 0
+
 
 enum ma_standard_channel_map: int
     ma_standard_channel_map_microsoft = 0
@@ -742,9 +871,11 @@ enum ma_standard_channel_map: int
     ma_standard_channel_map_webaudio = 3
     ma_standard_channel_map_default = 0
 
+
 flags ma_performance_profile: int
     ma_performance_profile_low_latency = 0
     ma_performance_profile_conservative = 1
+
 
 struct ma_allocation_callbacks:
     pUserData: ptr[void]
@@ -752,25 +883,33 @@ struct ma_allocation_callbacks:
     onRealloc: fn(arg0: ptr[void], arg1: ptr_uint, arg2: ptr[void]) -> ptr[void]
     onFree: fn(arg0: ptr[void], arg1: ptr[void]) -> void
 
+
 struct ma_lcg:
     state: uint
+
 
 struct ma_atomic_uint32:
     value: uint
 
+
 struct ma_atomic_int32:
     value: int
+
 
 struct ma_atomic_uint64:
     value: ulong
 
+
 struct ma_atomic_float:
     value: float
+
 
 struct ma_atomic_bool32:
     value: uint
 
+
 type ma_spinlock = uint
+
 
 enum ma_thread_priority: int
     ma_thread_priority_idle = -5
@@ -782,35 +921,46 @@ enum ma_thread_priority: int
     ma_thread_priority_realtime = 1
     ma_thread_priority_default = 0
 
+
 type ma_thread = ptr_uint
+
+
 type ma_mutex = pthread_mutex_t
+
 
 struct ma_event:
     value: uint
     lock: pthread_mutex_t
     cond: pthread_cond_t
 
+
 struct ma_semaphore:
     value: int
     lock: pthread_mutex_t
     cond: pthread_cond_t
 
+
 external function ma_version(pMajor: ptr[ma_uint32], pMinor: ptr[ma_uint32], pRevision: ptr[ma_uint32]) -> void
 external function ma_version_string() -> cstr
 
+
 type ma_log_callback_proc = fn(arg0: ptr[void], arg1: ma_uint32, arg2: cstr) -> void
+
 
 struct ma_log_callback:
     onLog: fn(arg0: ptr[void], arg1: ma_uint32, arg2: cstr) -> void
     pUserData: ptr[void]
 
+
 external function ma_log_callback_init(onLog: fn(arg0: ptr[void], arg1: ma_uint32, arg2: cstr) -> void, pUserData: ptr[void]) -> ma_log_callback
+
 
 struct ma_log:
     callbacks: array[ma_log_callback, 4]
     callbackCount: uint
     allocationCallbacks: ma_allocation_callbacks
     lock: pthread_mutex_t
+
 
 external function ma_log_init(pAllocationCallbacks: const_ptr[ma_allocation_callbacks], pLog: ptr[ma_log]) -> ma_result
 external function ma_log_uninit(pLog: ptr[ma_log]) -> void
@@ -820,9 +970,11 @@ external function ma_log_post(pLog: ptr[ma_log], level: uint, pMessage: cstr) ->
 external function ma_log_postv(pLog: ptr[ma_log], level: uint, pFormat: cstr, args: va_list) -> ma_result
 external function ma_log_postf(pLog: ptr[ma_log], level: uint, pFormat: cstr, ...) -> ma_result
 
+
 union ma_biquad_coefficient:
     f32: float
     s32: int
+
 
 struct ma_biquad_config:
     format: ma_format
@@ -834,7 +986,9 @@ struct ma_biquad_config:
     a1: double
     a2: double
 
+
 external function ma_biquad_config_init(format: ma_format, channels: uint, b0: double, b1: double, b2: double, a0: double, a1: double, a2: double) -> ma_biquad_config
+
 
 struct ma_biquad:
     format: ma_format
@@ -849,6 +1003,7 @@ struct ma_biquad:
     _pHeap: ptr[void]
     _ownsHeap: uint
 
+
 external function ma_biquad_get_heap_size(pConfig: const_ptr[ma_biquad_config], pHeapSizeInBytes: ptr[ptr_uint]) -> ma_result
 external function ma_biquad_init_preallocated(pConfig: const_ptr[ma_biquad_config], pHeap: ptr[void], pBQ: ptr[ma_biquad]) -> ma_result
 external function ma_biquad_init(pConfig: const_ptr[ma_biquad_config], pAllocationCallbacks: const_ptr[ma_allocation_callbacks], pBQ: ptr[ma_biquad]) -> ma_result
@@ -858,6 +1013,7 @@ external function ma_biquad_clear_cache(pBQ: ptr[ma_biquad]) -> ma_result
 external function ma_biquad_process_pcm_frames(pBQ: ptr[ma_biquad], pFramesOut: ptr[void], pFramesIn: const_ptr[void], frameCount: ulong) -> ma_result
 external function ma_biquad_get_latency(pBQ: const_ptr[ma_biquad]) -> ma_uint32
 
+
 struct ma_lpf2_config:
     format: ma_format
     channels: uint
@@ -865,10 +1021,13 @@ struct ma_lpf2_config:
     cutoffFrequency: double
     q: double
 
+
 type ma_lpf1_config = ma_lpf2_config
+
 
 external function ma_lpf1_config_init(format: ma_format, channels: uint, sampleRate: uint, cutoffFrequency: double) -> ma_lpf1_config
 external function ma_lpf2_config_init(format: ma_format, channels: uint, sampleRate: uint, cutoffFrequency: double, q: double) -> ma_lpf2_config
+
 
 struct ma_lpf1:
     format: ma_format
@@ -877,6 +1036,7 @@ struct ma_lpf1:
     pR1: ptr[ma_biquad_coefficient]
     _pHeap: ptr[void]
     _ownsHeap: uint
+
 
 external function ma_lpf1_get_heap_size(pConfig: const_ptr[ma_lpf1_config], pHeapSizeInBytes: ptr[ptr_uint]) -> ma_result
 external function ma_lpf1_init_preallocated(pConfig: const_ptr[ma_lpf1_config], pHeap: ptr[void], pLPF: ptr[ma_lpf1]) -> ma_result
@@ -887,8 +1047,10 @@ external function ma_lpf1_clear_cache(pLPF: ptr[ma_lpf1]) -> ma_result
 external function ma_lpf1_process_pcm_frames(pLPF: ptr[ma_lpf1], pFramesOut: ptr[void], pFramesIn: const_ptr[void], frameCount: ulong) -> ma_result
 external function ma_lpf1_get_latency(pLPF: const_ptr[ma_lpf1]) -> ma_uint32
 
+
 struct ma_lpf2:
     bq: ma_biquad
+
 
 external function ma_lpf2_get_heap_size(pConfig: const_ptr[ma_lpf2_config], pHeapSizeInBytes: ptr[ptr_uint]) -> ma_result
 external function ma_lpf2_init_preallocated(pConfig: const_ptr[ma_lpf2_config], pHeap: ptr[void], pHPF: ptr[ma_lpf2]) -> ma_result
@@ -899,6 +1061,7 @@ external function ma_lpf2_clear_cache(pLPF: ptr[ma_lpf2]) -> ma_result
 external function ma_lpf2_process_pcm_frames(pLPF: ptr[ma_lpf2], pFramesOut: ptr[void], pFramesIn: const_ptr[void], frameCount: ulong) -> ma_result
 external function ma_lpf2_get_latency(pLPF: const_ptr[ma_lpf2]) -> ma_uint32
 
+
 struct ma_lpf_config:
     format: ma_format
     channels: uint
@@ -906,7 +1069,9 @@ struct ma_lpf_config:
     cutoffFrequency: double
     order: uint
 
+
 external function ma_lpf_config_init(format: ma_format, channels: uint, sampleRate: uint, cutoffFrequency: double, order: uint) -> ma_lpf_config
+
 
 struct ma_lpf:
     format: ma_format
@@ -919,6 +1084,7 @@ struct ma_lpf:
     _pHeap: ptr[void]
     _ownsHeap: uint
 
+
 external function ma_lpf_get_heap_size(pConfig: const_ptr[ma_lpf_config], pHeapSizeInBytes: ptr[ptr_uint]) -> ma_result
 external function ma_lpf_init_preallocated(pConfig: const_ptr[ma_lpf_config], pHeap: ptr[void], pLPF: ptr[ma_lpf]) -> ma_result
 external function ma_lpf_init(pConfig: const_ptr[ma_lpf_config], pAllocationCallbacks: const_ptr[ma_allocation_callbacks], pLPF: ptr[ma_lpf]) -> ma_result
@@ -928,6 +1094,7 @@ external function ma_lpf_clear_cache(pLPF: ptr[ma_lpf]) -> ma_result
 external function ma_lpf_process_pcm_frames(pLPF: ptr[ma_lpf], pFramesOut: ptr[void], pFramesIn: const_ptr[void], frameCount: ulong) -> ma_result
 external function ma_lpf_get_latency(pLPF: const_ptr[ma_lpf]) -> ma_uint32
 
+
 struct ma_hpf2_config:
     format: ma_format
     channels: uint
@@ -935,10 +1102,13 @@ struct ma_hpf2_config:
     cutoffFrequency: double
     q: double
 
+
 type ma_hpf1_config = ma_hpf2_config
+
 
 external function ma_hpf1_config_init(format: ma_format, channels: uint, sampleRate: uint, cutoffFrequency: double) -> ma_hpf1_config
 external function ma_hpf2_config_init(format: ma_format, channels: uint, sampleRate: uint, cutoffFrequency: double, q: double) -> ma_hpf2_config
+
 
 struct ma_hpf1:
     format: ma_format
@@ -948,6 +1118,7 @@ struct ma_hpf1:
     _pHeap: ptr[void]
     _ownsHeap: uint
 
+
 external function ma_hpf1_get_heap_size(pConfig: const_ptr[ma_hpf1_config], pHeapSizeInBytes: ptr[ptr_uint]) -> ma_result
 external function ma_hpf1_init_preallocated(pConfig: const_ptr[ma_hpf1_config], pHeap: ptr[void], pLPF: ptr[ma_hpf1]) -> ma_result
 external function ma_hpf1_init(pConfig: const_ptr[ma_hpf1_config], pAllocationCallbacks: const_ptr[ma_allocation_callbacks], pHPF: ptr[ma_hpf1]) -> ma_result
@@ -956,8 +1127,10 @@ external function ma_hpf1_reinit(pConfig: const_ptr[ma_hpf1_config], pHPF: ptr[m
 external function ma_hpf1_process_pcm_frames(pHPF: ptr[ma_hpf1], pFramesOut: ptr[void], pFramesIn: const_ptr[void], frameCount: ulong) -> ma_result
 external function ma_hpf1_get_latency(pHPF: const_ptr[ma_hpf1]) -> ma_uint32
 
+
 struct ma_hpf2:
     bq: ma_biquad
+
 
 external function ma_hpf2_get_heap_size(pConfig: const_ptr[ma_hpf2_config], pHeapSizeInBytes: ptr[ptr_uint]) -> ma_result
 external function ma_hpf2_init_preallocated(pConfig: const_ptr[ma_hpf2_config], pHeap: ptr[void], pHPF: ptr[ma_hpf2]) -> ma_result
@@ -967,6 +1140,7 @@ external function ma_hpf2_reinit(pConfig: const_ptr[ma_hpf2_config], pHPF: ptr[m
 external function ma_hpf2_process_pcm_frames(pHPF: ptr[ma_hpf2], pFramesOut: ptr[void], pFramesIn: const_ptr[void], frameCount: ulong) -> ma_result
 external function ma_hpf2_get_latency(pHPF: const_ptr[ma_hpf2]) -> ma_uint32
 
+
 struct ma_hpf_config:
     format: ma_format
     channels: uint
@@ -974,7 +1148,9 @@ struct ma_hpf_config:
     cutoffFrequency: double
     order: uint
 
+
 external function ma_hpf_config_init(format: ma_format, channels: uint, sampleRate: uint, cutoffFrequency: double, order: uint) -> ma_hpf_config
+
 
 struct ma_hpf:
     format: ma_format
@@ -987,6 +1163,7 @@ struct ma_hpf:
     _pHeap: ptr[void]
     _ownsHeap: uint
 
+
 external function ma_hpf_get_heap_size(pConfig: const_ptr[ma_hpf_config], pHeapSizeInBytes: ptr[ptr_uint]) -> ma_result
 external function ma_hpf_init_preallocated(pConfig: const_ptr[ma_hpf_config], pHeap: ptr[void], pLPF: ptr[ma_hpf]) -> ma_result
 external function ma_hpf_init(pConfig: const_ptr[ma_hpf_config], pAllocationCallbacks: const_ptr[ma_allocation_callbacks], pHPF: ptr[ma_hpf]) -> ma_result
@@ -995,6 +1172,7 @@ external function ma_hpf_reinit(pConfig: const_ptr[ma_hpf_config], pHPF: ptr[ma_
 external function ma_hpf_process_pcm_frames(pHPF: ptr[ma_hpf], pFramesOut: ptr[void], pFramesIn: const_ptr[void], frameCount: ulong) -> ma_result
 external function ma_hpf_get_latency(pHPF: const_ptr[ma_hpf]) -> ma_uint32
 
+
 struct ma_bpf2_config:
     format: ma_format
     channels: uint
@@ -1002,10 +1180,13 @@ struct ma_bpf2_config:
     cutoffFrequency: double
     q: double
 
+
 external function ma_bpf2_config_init(format: ma_format, channels: uint, sampleRate: uint, cutoffFrequency: double, q: double) -> ma_bpf2_config
+
 
 struct ma_bpf2:
     bq: ma_biquad
+
 
 external function ma_bpf2_get_heap_size(pConfig: const_ptr[ma_bpf2_config], pHeapSizeInBytes: ptr[ptr_uint]) -> ma_result
 external function ma_bpf2_init_preallocated(pConfig: const_ptr[ma_bpf2_config], pHeap: ptr[void], pBPF: ptr[ma_bpf2]) -> ma_result
@@ -1015,6 +1196,7 @@ external function ma_bpf2_reinit(pConfig: const_ptr[ma_bpf2_config], pBPF: ptr[m
 external function ma_bpf2_process_pcm_frames(pBPF: ptr[ma_bpf2], pFramesOut: ptr[void], pFramesIn: const_ptr[void], frameCount: ulong) -> ma_result
 external function ma_bpf2_get_latency(pBPF: const_ptr[ma_bpf2]) -> ma_uint32
 
+
 struct ma_bpf_config:
     format: ma_format
     channels: uint
@@ -1022,7 +1204,9 @@ struct ma_bpf_config:
     cutoffFrequency: double
     order: uint
 
+
 external function ma_bpf_config_init(format: ma_format, channels: uint, sampleRate: uint, cutoffFrequency: double, order: uint) -> ma_bpf_config
+
 
 struct ma_bpf:
     format: ma_format
@@ -1032,6 +1216,7 @@ struct ma_bpf:
     _pHeap: ptr[void]
     _ownsHeap: uint
 
+
 external function ma_bpf_get_heap_size(pConfig: const_ptr[ma_bpf_config], pHeapSizeInBytes: ptr[ptr_uint]) -> ma_result
 external function ma_bpf_init_preallocated(pConfig: const_ptr[ma_bpf_config], pHeap: ptr[void], pBPF: ptr[ma_bpf]) -> ma_result
 external function ma_bpf_init(pConfig: const_ptr[ma_bpf_config], pAllocationCallbacks: const_ptr[ma_allocation_callbacks], pBPF: ptr[ma_bpf]) -> ma_result
@@ -1040,6 +1225,7 @@ external function ma_bpf_reinit(pConfig: const_ptr[ma_bpf_config], pBPF: ptr[ma_
 external function ma_bpf_process_pcm_frames(pBPF: ptr[ma_bpf], pFramesOut: ptr[void], pFramesIn: const_ptr[void], frameCount: ulong) -> ma_result
 external function ma_bpf_get_latency(pBPF: const_ptr[ma_bpf]) -> ma_uint32
 
+
 struct ma_notch_config:
     format: ma_format
     channels: uint
@@ -1047,12 +1233,16 @@ struct ma_notch_config:
     q: double
     frequency: double
 
+
 type ma_notch2_config = ma_notch_config
+
 
 external function ma_notch2_config_init(format: ma_format, channels: uint, sampleRate: uint, q: double, frequency: double) -> ma_notch2_config
 
+
 struct ma_notch2:
     bq: ma_biquad
+
 
 external function ma_notch2_get_heap_size(pConfig: const_ptr[ma_notch2_config], pHeapSizeInBytes: ptr[ptr_uint]) -> ma_result
 external function ma_notch2_init_preallocated(pConfig: const_ptr[ma_notch2_config], pHeap: ptr[void], pFilter: ptr[ma_notch2]) -> ma_result
@@ -1062,6 +1252,7 @@ external function ma_notch2_reinit(pConfig: const_ptr[ma_notch2_config], pFilter
 external function ma_notch2_process_pcm_frames(pFilter: ptr[ma_notch2], pFramesOut: ptr[void], pFramesIn: const_ptr[void], frameCount: ulong) -> ma_result
 external function ma_notch2_get_latency(pFilter: const_ptr[ma_notch2]) -> ma_uint32
 
+
 struct ma_peak_config:
     format: ma_format
     channels: uint
@@ -1070,12 +1261,16 @@ struct ma_peak_config:
     q: double
     frequency: double
 
+
 type ma_peak2_config = ma_peak_config
+
 
 external function ma_peak2_config_init(format: ma_format, channels: uint, sampleRate: uint, gainDB: double, q: double, frequency: double) -> ma_peak2_config
 
+
 struct ma_peak2:
     bq: ma_biquad
+
 
 external function ma_peak2_get_heap_size(pConfig: const_ptr[ma_peak2_config], pHeapSizeInBytes: ptr[ptr_uint]) -> ma_result
 external function ma_peak2_init_preallocated(pConfig: const_ptr[ma_peak2_config], pHeap: ptr[void], pFilter: ptr[ma_peak2]) -> ma_result
@@ -1085,6 +1280,7 @@ external function ma_peak2_reinit(pConfig: const_ptr[ma_peak2_config], pFilter: 
 external function ma_peak2_process_pcm_frames(pFilter: ptr[ma_peak2], pFramesOut: ptr[void], pFramesIn: const_ptr[void], frameCount: ulong) -> ma_result
 external function ma_peak2_get_latency(pFilter: const_ptr[ma_peak2]) -> ma_uint32
 
+
 struct ma_loshelf_config:
     format: ma_format
     channels: uint
@@ -1093,12 +1289,16 @@ struct ma_loshelf_config:
     shelfSlope: double
     frequency: double
 
+
 type ma_loshelf2_config = ma_loshelf_config
+
 
 external function ma_loshelf2_config_init(format: ma_format, channels: uint, sampleRate: uint, gainDB: double, shelfSlope: double, frequency: double) -> ma_loshelf2_config
 
+
 struct ma_loshelf2:
     bq: ma_biquad
+
 
 external function ma_loshelf2_get_heap_size(pConfig: const_ptr[ma_loshelf2_config], pHeapSizeInBytes: ptr[ptr_uint]) -> ma_result
 external function ma_loshelf2_init_preallocated(pConfig: const_ptr[ma_loshelf2_config], pHeap: ptr[void], pFilter: ptr[ma_loshelf2]) -> ma_result
@@ -1108,6 +1308,7 @@ external function ma_loshelf2_reinit(pConfig: const_ptr[ma_loshelf2_config], pFi
 external function ma_loshelf2_process_pcm_frames(pFilter: ptr[ma_loshelf2], pFramesOut: ptr[void], pFramesIn: const_ptr[void], frameCount: ulong) -> ma_result
 external function ma_loshelf2_get_latency(pFilter: const_ptr[ma_loshelf2]) -> ma_uint32
 
+
 struct ma_hishelf_config:
     format: ma_format
     channels: uint
@@ -1116,12 +1317,16 @@ struct ma_hishelf_config:
     shelfSlope: double
     frequency: double
 
+
 type ma_hishelf2_config = ma_hishelf_config
+
 
 external function ma_hishelf2_config_init(format: ma_format, channels: uint, sampleRate: uint, gainDB: double, shelfSlope: double, frequency: double) -> ma_hishelf2_config
 
+
 struct ma_hishelf2:
     bq: ma_biquad
+
 
 external function ma_hishelf2_get_heap_size(pConfig: const_ptr[ma_hishelf2_config], pHeapSizeInBytes: ptr[ptr_uint]) -> ma_result
 external function ma_hishelf2_init_preallocated(pConfig: const_ptr[ma_hishelf2_config], pHeap: ptr[void], pFilter: ptr[ma_hishelf2]) -> ma_result
@@ -1130,6 +1335,7 @@ external function ma_hishelf2_uninit(pFilter: ptr[ma_hishelf2], pAllocationCallb
 external function ma_hishelf2_reinit(pConfig: const_ptr[ma_hishelf2_config], pFilter: ptr[ma_hishelf2]) -> ma_result
 external function ma_hishelf2_process_pcm_frames(pFilter: ptr[ma_hishelf2], pFramesOut: ptr[void], pFramesIn: const_ptr[void], frameCount: ulong) -> ma_result
 external function ma_hishelf2_get_latency(pFilter: const_ptr[ma_hishelf2]) -> ma_uint32
+
 
 struct ma_delay_config:
     channels: uint
@@ -1140,13 +1346,16 @@ struct ma_delay_config:
     dry: float
     decay: float
 
+
 external function ma_delay_config_init(channels: uint, sampleRate: uint, delayInFrames: uint, decay: float) -> ma_delay_config
+
 
 struct ma_delay:
     config: ma_delay_config
     cursor: uint
     bufferSizeInFrames: uint
     pBuffer: ptr[float]
+
 
 external function ma_delay_init(pConfig: const_ptr[ma_delay_config], pAllocationCallbacks: const_ptr[ma_allocation_callbacks], pDelay: ptr[ma_delay]) -> ma_result
 external function ma_delay_uninit(pDelay: ptr[ma_delay], pAllocationCallbacks: const_ptr[ma_allocation_callbacks]) -> void
@@ -1158,11 +1367,14 @@ external function ma_delay_get_dry(pDelay: const_ptr[ma_delay]) -> float
 external function ma_delay_set_decay(pDelay: ptr[ma_delay], value: float) -> void
 external function ma_delay_get_decay(pDelay: const_ptr[ma_delay]) -> float
 
+
 struct ma_gainer_config:
     channels: uint
     smoothTimeInFrames: uint
 
+
 external function ma_gainer_config_init(channels: uint, smoothTimeInFrames: uint) -> ma_gainer_config
+
 
 struct ma_gainer:
     config: ma_gainer_config
@@ -1172,6 +1384,7 @@ struct ma_gainer:
     pNewGains: ptr[float]
     _pHeap: ptr[void]
     _ownsHeap: uint
+
 
 external function ma_gainer_get_heap_size(pConfig: const_ptr[ma_gainer_config], pHeapSizeInBytes: ptr[ptr_uint]) -> ma_result
 external function ma_gainer_init_preallocated(pConfig: const_ptr[ma_gainer_config], pHeap: ptr[void], pGainer: ptr[ma_gainer]) -> ma_result
@@ -1183,9 +1396,11 @@ external function ma_gainer_set_gains(pGainer: ptr[ma_gainer], pNewGains: ptr[fl
 external function ma_gainer_set_master_volume(pGainer: ptr[ma_gainer], volume: float) -> ma_result
 external function ma_gainer_get_master_volume(pGainer: const_ptr[ma_gainer], pVolume: ptr[float]) -> ma_result
 
+
 flags ma_pan_mode: int
     ma_pan_mode_balance = 0
     ma_pan_mode_pan = 1
+
 
 struct ma_panner_config:
     format: ma_format
@@ -1193,13 +1408,16 @@ struct ma_panner_config:
     mode: ma_pan_mode
     pan: float
 
+
 external function ma_panner_config_init(format: ma_format, channels: uint) -> ma_panner_config
+
 
 struct ma_panner:
     format: ma_format
     channels: uint
     mode: ma_pan_mode
     pan: float
+
 
 external function ma_panner_init(pConfig: const_ptr[ma_panner_config], pPanner: ptr[ma_panner]) -> ma_result
 external function ma_panner_process_pcm_frames(pPanner: ptr[ma_panner], pFramesOut: ptr[void], pFramesIn: const_ptr[void], frameCount: ulong) -> ma_result
@@ -1208,12 +1426,15 @@ external function ma_panner_get_mode(pPanner: const_ptr[ma_panner]) -> ma_pan_mo
 external function ma_panner_set_pan(pPanner: ptr[ma_panner], pan: float) -> void
 external function ma_panner_get_pan(pPanner: const_ptr[ma_panner]) -> float
 
+
 struct ma_fader_config:
     format: ma_format
     channels: uint
     sampleRate: uint
 
+
 external function ma_fader_config_init(format: ma_format, channels: uint, sampleRate: uint) -> ma_fader_config
+
 
 struct ma_fader:
     config: ma_fader_config
@@ -1222,6 +1443,7 @@ struct ma_fader:
     lengthInFrames: ulong
     cursorInFrames: long
 
+
 external function ma_fader_init(pConfig: const_ptr[ma_fader_config], pFader: ptr[ma_fader]) -> ma_result
 external function ma_fader_process_pcm_frames(pFader: ptr[ma_fader], pFramesOut: ptr[void], pFramesIn: const_ptr[void], frameCount: ulong) -> ma_result
 external function ma_fader_get_data_format(pFader: const_ptr[ma_fader], pFormat: ptr[ma_format], pChannels: ptr[ma_uint32], pSampleRate: ptr[ma_uint32]) -> void
@@ -1229,14 +1451,17 @@ external function ma_fader_set_fade(pFader: ptr[ma_fader], volumeBeg: float, vol
 external function ma_fader_set_fade_ex(pFader: ptr[ma_fader], volumeBeg: float, volumeEnd: float, lengthInFrames: ulong, startOffsetInFrames: long) -> void
 external function ma_fader_get_current_volume(pFader: const_ptr[ma_fader]) -> float
 
+
 struct ma_vec3f:
     x: float
     y: float
     z: float
 
+
 struct ma_atomic_vec3f:
     v: ma_vec3f
     lock: uint
+
 
 enum ma_attenuation_model: int
     ma_attenuation_model_none = 0
@@ -1244,12 +1469,16 @@ enum ma_attenuation_model: int
     ma_attenuation_model_linear = 2
     ma_attenuation_model_exponential = 3
 
+
 flags ma_positioning: int
     ma_positioning_absolute = 0
     ma_positioning_relative = 1
+
+
 flags ma_handedness: int
     ma_handedness_right = 0
     ma_handedness_left = 1
+
 
 struct ma_spatializer_listener_config:
     channelsOut: uint
@@ -1261,7 +1490,9 @@ struct ma_spatializer_listener_config:
     speedOfSound: float
     worldUp: ma_vec3f
 
+
 external function ma_spatializer_listener_config_init(channelsOut: uint) -> ma_spatializer_listener_config
+
 
 struct ma_spatializer_listener:
     config: ma_spatializer_listener_config
@@ -1271,6 +1502,7 @@ struct ma_spatializer_listener:
     isEnabled: uint
     _ownsHeap: uint
     _pHeap: ptr[void]
+
 
 external function ma_spatializer_listener_get_heap_size(pConfig: const_ptr[ma_spatializer_listener_config], pHeapSizeInBytes: ptr[ptr_uint]) -> ma_result
 external function ma_spatializer_listener_init_preallocated(pConfig: const_ptr[ma_spatializer_listener_config], pHeap: ptr[void], pListener: ptr[ma_spatializer_listener]) -> ma_result
@@ -1292,6 +1524,7 @@ external function ma_spatializer_listener_get_world_up(pListener: const_ptr[ma_s
 external function ma_spatializer_listener_set_enabled(pListener: ptr[ma_spatializer_listener], isEnabled: uint) -> void
 external function ma_spatializer_listener_is_enabled(pListener: const_ptr[ma_spatializer_listener]) -> ma_bool32
 
+
 struct ma_spatializer_config:
     channelsIn: uint
     channelsOut: uint
@@ -1312,7 +1545,9 @@ struct ma_spatializer_config:
     minSpatializationChannelGain: float
     gainSmoothTimeInFrames: uint
 
+
 external function ma_spatializer_config_init(channelsIn: uint, channelsOut: uint) -> ma_spatializer_config
+
 
 struct ma_spatializer:
     channelsIn: uint
@@ -1341,6 +1576,7 @@ struct ma_spatializer:
     pNewChannelGainsOut: ptr[float]
     _pHeap: ptr[void]
     _ownsHeap: uint
+
 
 external function ma_spatializer_get_heap_size(pConfig: const_ptr[ma_spatializer_config], pHeapSizeInBytes: ptr[ptr_uint]) -> ma_result
 external function ma_spatializer_init_preallocated(pConfig: const_ptr[ma_spatializer_config], pHeap: ptr[void], pSpatializer: ptr[ma_spatializer]) -> ma_result
@@ -1379,6 +1615,7 @@ external function ma_spatializer_set_velocity(pSpatializer: ptr[ma_spatializer],
 external function ma_spatializer_get_velocity(pSpatializer: const_ptr[ma_spatializer]) -> ma_vec3f
 external function ma_spatializer_get_relative_position_and_direction(pSpatializer: const_ptr[ma_spatializer], pListener: const_ptr[ma_spatializer_listener], pRelativePos: ptr[ma_vec3f], pRelativeDir: ptr[ma_vec3f]) -> void
 
+
 struct ma_linear_resampler_config:
     format: ma_format
     channels: uint
@@ -1387,7 +1624,9 @@ struct ma_linear_resampler_config:
     lpfOrder: uint
     lpfNyquistFactor: double
 
+
 external function ma_linear_resampler_config_init(format: ma_format, channels: uint, sampleRateIn: uint, sampleRateOut: uint) -> ma_linear_resampler_config
+
 
 struct ma_linear_resampler:
     config: ma_linear_resampler_config
@@ -1400,6 +1639,7 @@ struct ma_linear_resampler:
     lpf: ma_lpf
     _pHeap: ptr[void]
     _ownsHeap: uint
+
 
 external function ma_linear_resampler_get_heap_size(pConfig: const_ptr[ma_linear_resampler_config], pHeapSizeInBytes: ptr[ptr_uint]) -> ma_result
 external function ma_linear_resampler_init_preallocated(pConfig: const_ptr[ma_linear_resampler_config], pHeap: ptr[void], pResampler: ptr[ma_linear_resampler]) -> ma_result
@@ -1414,7 +1654,9 @@ external function ma_linear_resampler_get_required_input_frame_count(pResampler:
 external function ma_linear_resampler_get_expected_output_frame_count(pResampler: const_ptr[ma_linear_resampler], inputFrameCount: ulong, pOutputFrameCount: ptr[ma_uint64]) -> ma_result
 external function ma_linear_resampler_reset(pResampler: ptr[ma_linear_resampler]) -> ma_result
 
+
 type ma_resampling_backend = void
+
 
 struct ma_resampling_backend_vtable:
     onGetHeapSize: fn(arg0: ptr[void], arg1: const_ptr[ma_resampler_config], arg2: ptr[ptr_uint]) -> ma_result
@@ -1428,9 +1670,11 @@ struct ma_resampling_backend_vtable:
     onGetExpectedOutputFrameCount: fn(arg0: ptr[void], arg1: const_ptr[ma_resampling_backend], arg2: ma_uint64, arg3: ptr[ma_uint64]) -> ma_result
     onReset: fn(arg0: ptr[void], arg1: ptr[ma_resampling_backend]) -> ma_result
 
+
 flags ma_resample_algorithm: int
     ma_resample_algorithm_linear = 0
     ma_resample_algorithm_custom = 1
+
 
 struct ma_resampler_config:
     format: ma_format
@@ -1442,7 +1686,9 @@ struct ma_resampler_config:
     pBackendUserData: ptr[void]
     linear: ma_resampler_config_linear
 
+
 external function ma_resampler_config_init(format: ma_format, channels: uint, sampleRateIn: uint, sampleRateOut: uint, algorithm: ma_resample_algorithm) -> ma_resampler_config
+
 
 struct ma_resampler:
     pBackend: ptr[ma_resampling_backend]
@@ -1455,6 +1701,7 @@ struct ma_resampler:
     state: ma_resampler_state
     _pHeap: ptr[void]
     _ownsHeap: uint
+
 
 external function ma_resampler_get_heap_size(pConfig: const_ptr[ma_resampler_config], pHeapSizeInBytes: ptr[ptr_uint]) -> ma_result
 external function ma_resampler_init_preallocated(pConfig: const_ptr[ma_resampler_config], pHeap: ptr[void], pResampler: ptr[ma_resampler]) -> ma_result
@@ -1469,6 +1716,7 @@ external function ma_resampler_get_required_input_frame_count(pResampler: const_
 external function ma_resampler_get_expected_output_frame_count(pResampler: const_ptr[ma_resampler], inputFrameCount: ulong, pOutputFrameCount: ptr[ma_uint64]) -> ma_result
 external function ma_resampler_reset(pResampler: ptr[ma_resampler]) -> ma_result
 
+
 enum ma_channel_conversion_path: int
     ma_channel_conversion_path_unknown = 0
     ma_channel_conversion_path_passthrough = 1
@@ -1477,11 +1725,13 @@ enum ma_channel_conversion_path: int
     ma_channel_conversion_path_shuffle = 4
     ma_channel_conversion_path_weights = 5
 
+
 flags ma_mono_expansion_mode: int
     ma_mono_expansion_mode_duplicate = 0
     ma_mono_expansion_mode_average = 1
     ma_mono_expansion_mode_stereo_only = 2
     ma_mono_expansion_mode_default = 0
+
 
 struct ma_channel_converter_config:
     format: ma_format
@@ -1493,7 +1743,9 @@ struct ma_channel_converter_config:
     calculateLFEFromSpatialChannels: uint
     ppWeights: ptr[ptr[float]]
 
+
 external function ma_channel_converter_config_init(format: ma_format, channelsIn: uint, pChannelMapIn: const_ptr[ma_channel], channelsOut: uint, pChannelMapOut: const_ptr[ma_channel], mixingMode: ma_channel_mix_mode) -> ma_channel_converter_config
+
 
 struct ma_channel_converter:
     format: ma_format
@@ -1508,6 +1760,7 @@ struct ma_channel_converter:
     _pHeap: ptr[void]
     _ownsHeap: uint
 
+
 external function ma_channel_converter_get_heap_size(pConfig: const_ptr[ma_channel_converter_config], pHeapSizeInBytes: ptr[ptr_uint]) -> ma_result
 external function ma_channel_converter_init_preallocated(pConfig: const_ptr[ma_channel_converter_config], pHeap: ptr[void], pConverter: ptr[ma_channel_converter]) -> ma_result
 external function ma_channel_converter_init(pConfig: const_ptr[ma_channel_converter_config], pAllocationCallbacks: const_ptr[ma_allocation_callbacks], pConverter: ptr[ma_channel_converter]) -> ma_result
@@ -1515,6 +1768,7 @@ external function ma_channel_converter_uninit(pConverter: ptr[ma_channel_convert
 external function ma_channel_converter_process_pcm_frames(pConverter: ptr[ma_channel_converter], pFramesOut: ptr[void], pFramesIn: const_ptr[void], frameCount: ulong) -> ma_result
 external function ma_channel_converter_get_input_channel_map(pConverter: const_ptr[ma_channel_converter], pChannelMap: ptr[ma_channel], channelMapCap: ptr_uint) -> ma_result
 external function ma_channel_converter_get_output_channel_map(pConverter: const_ptr[ma_channel_converter], pChannelMap: ptr[ma_channel], channelMapCap: ptr_uint) -> ma_result
+
 
 struct ma_data_converter_config:
     formatIn: ma_format
@@ -1532,8 +1786,10 @@ struct ma_data_converter_config:
     allowDynamicSampleRate: uint
     resampling: ma_resampler_config
 
+
 external function ma_data_converter_config_init_default() -> ma_data_converter_config
 external function ma_data_converter_config_init(formatIn: ma_format, formatOut: ma_format, channelsIn: uint, channelsOut: uint, sampleRateIn: uint, sampleRateOut: uint) -> ma_data_converter_config
+
 
 enum ma_data_converter_execution_path: int
     ma_data_converter_execution_path_passthrough = 0
@@ -1542,6 +1798,7 @@ enum ma_data_converter_execution_path: int
     ma_data_converter_execution_path_resample_only = 3
     ma_data_converter_execution_path_resample_first = 4
     ma_data_converter_execution_path_channels_first = 5
+
 
 struct ma_data_converter:
     formatIn: ma_format
@@ -1561,6 +1818,7 @@ struct ma_data_converter:
     isPassthrough: ubyte
     _ownsHeap: ubyte
     _pHeap: ptr[void]
+
 
 external function ma_data_converter_get_heap_size(pConfig: const_ptr[ma_data_converter_config], pHeapSizeInBytes: ptr[ptr_uint]) -> ma_result
 external function ma_data_converter_init_preallocated(pConfig: const_ptr[ma_data_converter_config], pHeap: ptr[void], pConverter: ptr[ma_data_converter]) -> ma_result
@@ -1615,7 +1873,9 @@ external function ma_channel_position_to_string(channel: ubyte) -> cstr
 external function ma_convert_frames(pOut: ptr[void], frameCountOut: ulong, formatOut: ma_format, channelsOut: uint, sampleRateOut: uint, pIn: const_ptr[void], frameCountIn: ulong, formatIn: ma_format, channelsIn: uint, sampleRateIn: uint) -> ma_uint64
 external function ma_convert_frames_ex(pOut: ptr[void], frameCountOut: ulong, pIn: const_ptr[void], frameCountIn: ulong, pConfig: const_ptr[ma_data_converter_config]) -> ma_uint64
 
+
 type ma_data_source = void
+
 
 struct ma_data_source_vtable:
     onRead: fn(arg0: ptr[ma_data_source], arg1: ptr[void], arg2: ma_uint64, arg3: ptr[ma_uint64]) -> ma_result
@@ -1626,12 +1886,16 @@ struct ma_data_source_vtable:
     onSetLooping: fn(arg0: ptr[ma_data_source], arg1: ma_bool32) -> ma_result
     flags: uint
 
+
 type ma_data_source_get_next_proc = fn(arg0: ptr[ma_data_source]) -> ptr[ma_data_source]
+
 
 struct ma_data_source_config:
     vtable: const_ptr[ma_data_source_vtable]
 
+
 external function ma_data_source_config_init() -> ma_data_source_config
+
 
 struct ma_data_source_base:
     vtable: const_ptr[ma_data_source_vtable]
@@ -1643,6 +1907,7 @@ struct ma_data_source_base:
     pNext: ptr[ma_data_source]
     onGetNext: fn(arg0: ptr[ma_data_source]) -> ptr[ma_data_source]
     isLooping: uint
+
 
 external function ma_data_source_init(pConfig: const_ptr[ma_data_source_config], pDataSource: ptr[ma_data_source]) -> ma_result
 external function ma_data_source_uninit(pDataSource: ptr[ma_data_source]) -> void
@@ -1669,6 +1934,7 @@ external function ma_data_source_get_next(pDataSource: const_ptr[ma_data_source]
 external function ma_data_source_set_next_callback(pDataSource: ptr[ma_data_source], onGetNext: fn(arg0: ptr[ma_data_source]) -> ptr[ma_data_source]) -> ma_result
 external function ma_data_source_get_next_callback(pDataSource: const_ptr[ma_data_source]) -> ma_data_source_get_next_proc
 
+
 struct ma_audio_buffer_ref:
     ds: ma_data_source_base
     format: ma_format
@@ -1677,6 +1943,7 @@ struct ma_audio_buffer_ref:
     cursor: ulong
     sizeInFrames: ulong
     pData: const_ptr[void]
+
 
 external function ma_audio_buffer_ref_init(format: ma_format, channels: uint, pData: const_ptr[void], sizeInFrames: ulong, pAudioBufferRef: ptr[ma_audio_buffer_ref]) -> ma_result
 external function ma_audio_buffer_ref_uninit(pAudioBufferRef: ptr[ma_audio_buffer_ref]) -> void
@@ -1690,6 +1957,7 @@ external function ma_audio_buffer_ref_get_cursor_in_pcm_frames(pAudioBufferRef: 
 external function ma_audio_buffer_ref_get_length_in_pcm_frames(pAudioBufferRef: const_ptr[ma_audio_buffer_ref], pLength: ptr[ma_uint64]) -> ma_result
 external function ma_audio_buffer_ref_get_available_frames(pAudioBufferRef: const_ptr[ma_audio_buffer_ref], pAvailableFrames: ptr[ma_uint64]) -> ma_result
 
+
 struct ma_audio_buffer_config:
     format: ma_format
     channels: uint
@@ -1698,13 +1966,16 @@ struct ma_audio_buffer_config:
     pData: const_ptr[void]
     allocationCallbacks: ma_allocation_callbacks
 
+
 external function ma_audio_buffer_config_init(format: ma_format, channels: uint, sizeInFrames: ulong, pData: const_ptr[void], pAllocationCallbacks: const_ptr[ma_allocation_callbacks]) -> ma_audio_buffer_config
+
 
 struct ma_audio_buffer:
     ref: ma_audio_buffer_ref
     allocationCallbacks: ma_allocation_callbacks
     ownsData: uint
     _pExtraData: array[ma_uint8, 1]
+
 
 external function ma_audio_buffer_init(pConfig: const_ptr[ma_audio_buffer_config], pAudioBuffer: ptr[ma_audio_buffer]) -> ma_result
 external function ma_audio_buffer_init_copy(pConfig: const_ptr[ma_audio_buffer_config], pAudioBuffer: ptr[ma_audio_buffer]) -> ma_result
@@ -1720,16 +1991,19 @@ external function ma_audio_buffer_get_cursor_in_pcm_frames(pAudioBuffer: const_p
 external function ma_audio_buffer_get_length_in_pcm_frames(pAudioBuffer: const_ptr[ma_audio_buffer], pLength: ptr[ma_uint64]) -> ma_result
 external function ma_audio_buffer_get_available_frames(pAudioBuffer: const_ptr[ma_audio_buffer], pAvailableFrames: ptr[ma_uint64]) -> ma_result
 
+
 struct ma_paged_audio_buffer_page:
     pNext: ptr[ma_paged_audio_buffer_page]
     sizeInFrames: ulong
     pAudioData: array[ma_uint8, 1]
+
 
 struct ma_paged_audio_buffer_data:
     format: ma_format
     channels: uint
     head: ma_paged_audio_buffer_page
     pTail: ptr[ma_paged_audio_buffer_page]
+
 
 external function ma_paged_audio_buffer_data_init(format: ma_format, channels: uint, pData: ptr[ma_paged_audio_buffer_data]) -> ma_result
 external function ma_paged_audio_buffer_data_uninit(pData: ptr[ma_paged_audio_buffer_data], pAllocationCallbacks: const_ptr[ma_allocation_callbacks]) -> void
@@ -1741,10 +2015,13 @@ external function ma_paged_audio_buffer_data_free_page(pData: ptr[ma_paged_audio
 external function ma_paged_audio_buffer_data_append_page(pData: ptr[ma_paged_audio_buffer_data], pPage: ptr[ma_paged_audio_buffer_page]) -> ma_result
 external function ma_paged_audio_buffer_data_allocate_and_append_page(pData: ptr[ma_paged_audio_buffer_data], pageSizeInFrames: uint, pInitialData: const_ptr[void], pAllocationCallbacks: const_ptr[ma_allocation_callbacks]) -> ma_result
 
+
 struct ma_paged_audio_buffer_config:
     pData: ptr[ma_paged_audio_buffer_data]
 
+
 external function ma_paged_audio_buffer_config_init(pData: ptr[ma_paged_audio_buffer_data]) -> ma_paged_audio_buffer_config
+
 
 struct ma_paged_audio_buffer:
     ds: ma_data_source_base
@@ -1753,12 +2030,14 @@ struct ma_paged_audio_buffer:
     relativeCursor: ulong
     absoluteCursor: ulong
 
+
 external function ma_paged_audio_buffer_init(pConfig: const_ptr[ma_paged_audio_buffer_config], pPagedAudioBuffer: ptr[ma_paged_audio_buffer]) -> ma_result
 external function ma_paged_audio_buffer_uninit(pPagedAudioBuffer: ptr[ma_paged_audio_buffer]) -> void
 external function ma_paged_audio_buffer_read_pcm_frames(pPagedAudioBuffer: ptr[ma_paged_audio_buffer], pFramesOut: ptr[void], frameCount: ulong, pFramesRead: ptr[ma_uint64]) -> ma_result
 external function ma_paged_audio_buffer_seek_to_pcm_frame(pPagedAudioBuffer: ptr[ma_paged_audio_buffer], frameIndex: ulong) -> ma_result
 external function ma_paged_audio_buffer_get_cursor_in_pcm_frames(pPagedAudioBuffer: ptr[ma_paged_audio_buffer], pCursor: ptr[ma_uint64]) -> ma_result
 external function ma_paged_audio_buffer_get_length_in_pcm_frames(pPagedAudioBuffer: ptr[ma_paged_audio_buffer], pLength: ptr[ma_uint64]) -> ma_result
+
 
 struct ma_rb:
     pBuffer: ptr[void]
@@ -1770,6 +2049,7 @@ struct ma_rb:
     ownsBuffer: ubyte
     clearOnWriteAcquire: ubyte
     allocationCallbacks: ma_allocation_callbacks
+
 
 external function ma_rb_init_ex(subbufferSizeInBytes: ptr_uint, subbufferCount: ptr_uint, subbufferStrideInBytes: ptr_uint, pOptionalPreallocatedBuffer: ptr[void], pAllocationCallbacks: const_ptr[ma_allocation_callbacks], pRB: ptr[ma_rb]) -> ma_result
 external function ma_rb_init(bufferSizeInBytes: ptr_uint, pOptionalPreallocatedBuffer: ptr[void], pAllocationCallbacks: const_ptr[ma_allocation_callbacks], pRB: ptr[ma_rb]) -> ma_result
@@ -1789,12 +2069,14 @@ external function ma_rb_get_subbuffer_stride(pRB: ptr[ma_rb]) -> ptr_uint
 external function ma_rb_get_subbuffer_offset(pRB: ptr[ma_rb], subbufferIndex: ptr_uint) -> ptr_uint
 external function ma_rb_get_subbuffer_ptr(pRB: ptr[ma_rb], subbufferIndex: ptr_uint, pBuffer: ptr[void]) -> ptr[void]
 
+
 struct ma_pcm_rb:
     ds: ma_data_source_base
     rb: ma_rb
     format: ma_format
     channels: uint
     sampleRate: uint
+
 
 external function ma_pcm_rb_init_ex(format: ma_format, channels: uint, subbufferSizeInFrames: uint, subbufferCount: uint, subbufferStrideInFrames: uint, pOptionalPreallocatedBuffer: ptr[void], pAllocationCallbacks: const_ptr[ma_allocation_callbacks], pRB: ptr[ma_pcm_rb]) -> ma_result
 external function ma_pcm_rb_init(format: ma_format, channels: uint, bufferSizeInFrames: uint, pOptionalPreallocatedBuffer: ptr[void], pAllocationCallbacks: const_ptr[ma_allocation_callbacks], pRB: ptr[ma_pcm_rb]) -> ma_result
@@ -1818,8 +2100,10 @@ external function ma_pcm_rb_get_channels(pRB: const_ptr[ma_pcm_rb]) -> ma_uint32
 external function ma_pcm_rb_get_sample_rate(pRB: const_ptr[ma_pcm_rb]) -> ma_uint32
 external function ma_pcm_rb_set_sample_rate(pRB: ptr[ma_pcm_rb], sampleRate: uint) -> void
 
+
 struct ma_duplex_rb:
     rb: ma_pcm_rb
+
 
 external function ma_duplex_rb_init(captureFormat: ma_format, captureChannels: uint, sampleRate: uint, captureInternalSampleRate: uint, captureInternalPeriodSizeInFrames: uint, pAllocationCallbacks: const_ptr[ma_allocation_callbacks], pRB: ptr[ma_duplex_rb]) -> ma_result
 external function ma_duplex_rb_uninit(pRB: ptr[ma_duplex_rb]) -> ma_result
@@ -1850,9 +2134,11 @@ external function ma_semaphore_uninit(pSemaphore: ptr[ma_semaphore]) -> void
 external function ma_semaphore_wait(pSemaphore: ptr[ma_semaphore]) -> ma_result
 external function ma_semaphore_release(pSemaphore: ptr[ma_semaphore]) -> ma_result
 
+
 struct ma_fence:
     e: ma_event
     counter: uint
+
 
 external function ma_fence_init(pFence: ptr[ma_fence]) -> ma_result
 external function ma_fence_uninit(pFence: ptr[ma_fence]) -> void
@@ -1860,36 +2146,47 @@ external function ma_fence_acquire(pFence: ptr[ma_fence]) -> ma_result
 external function ma_fence_release(pFence: ptr[ma_fence]) -> ma_result
 external function ma_fence_wait(pFence: ptr[ma_fence]) -> ma_result
 
+
 type ma_async_notification = void
+
 
 struct ma_async_notification_callbacks:
     onSignal: fn(arg0: ptr[ma_async_notification]) -> void
 
+
 external function ma_async_notification_signal(pNotification: ptr[ma_async_notification]) -> ma_result
+
 
 struct ma_async_notification_poll:
     cb: ma_async_notification_callbacks
     signalled: uint
 
+
 external function ma_async_notification_poll_init(pNotificationPoll: ptr[ma_async_notification_poll]) -> ma_result
 external function ma_async_notification_poll_is_signalled(pNotificationPoll: const_ptr[ma_async_notification_poll]) -> ma_bool32
+
 
 struct ma_async_notification_event:
     cb: ma_async_notification_callbacks
     e: ma_event
+
 
 external function ma_async_notification_event_init(pNotificationEvent: ptr[ma_async_notification_event]) -> ma_result
 external function ma_async_notification_event_uninit(pNotificationEvent: ptr[ma_async_notification_event]) -> ma_result
 external function ma_async_notification_event_wait(pNotificationEvent: ptr[ma_async_notification_event]) -> ma_result
 external function ma_async_notification_event_signal(pNotificationEvent: ptr[ma_async_notification_event]) -> ma_result
 
+
 struct ma_slot_allocator_config:
     capacity: uint
 
+
 external function ma_slot_allocator_config_init(capacity: uint) -> ma_slot_allocator_config
+
 
 struct ma_slot_allocator_group:
     bitfield: uint
+
 
 struct ma_slot_allocator:
     pGroups: ptr[ma_slot_allocator_group]
@@ -1899,6 +2196,7 @@ struct ma_slot_allocator:
     _ownsHeap: uint
     _pHeap: ptr[void]
 
+
 external function ma_slot_allocator_get_heap_size(pConfig: const_ptr[ma_slot_allocator_config], pHeapSizeInBytes: ptr[ptr_uint]) -> ma_result
 external function ma_slot_allocator_init_preallocated(pConfig: const_ptr[ma_slot_allocator_config], pHeap: ptr[void], pAllocator: ptr[ma_slot_allocator]) -> ma_result
 external function ma_slot_allocator_init(pConfig: const_ptr[ma_slot_allocator_config], pAllocationCallbacks: const_ptr[ma_allocation_callbacks], pAllocator: ptr[ma_slot_allocator]) -> ma_result
@@ -1906,7 +2204,9 @@ external function ma_slot_allocator_uninit(pAllocator: ptr[ma_slot_allocator], p
 external function ma_slot_allocator_alloc(pAllocator: ptr[ma_slot_allocator], pSlot: ptr[ma_uint64]) -> ma_result
 external function ma_slot_allocator_free(pAllocator: ptr[ma_slot_allocator], slot: ulong) -> ma_result
 
+
 type ma_job_proc = fn(arg0: ptr[ma_job]) -> ma_result
+
 
 enum ma_job_type: int
     MA_JOB_TYPE_QUIT = 0
@@ -1923,23 +2223,29 @@ enum ma_job_type: int
     MA_JOB_TYPE_DEVICE_AAUDIO_REROUTE = 11
     MA_JOB_TYPE_COUNT = 12
 
+
 struct ma_job:
     toc: ma_job_toc
     next: ulong
     order: uint
     data: ma_job_data
 
+
 external function ma_job_init(code: ushort) -> ma_job
 external function ma_job_process(pJob: ptr[ma_job]) -> ma_result
 
+
 flags ma_job_queue_flags: int
     MA_JOB_QUEUE_FLAG_NON_BLOCKING = 1
+
 
 struct ma_job_queue_config:
     flags: uint
     capacity: uint
 
+
 external function ma_job_queue_config_init(flags_: uint, capacity: uint) -> ma_job_queue_config
+
 
 struct ma_job_queue:
     flags: uint
@@ -1953,12 +2259,14 @@ struct ma_job_queue:
     _pHeap: ptr[void]
     _ownsHeap: uint
 
+
 external function ma_job_queue_get_heap_size(pConfig: const_ptr[ma_job_queue_config], pHeapSizeInBytes: ptr[ptr_uint]) -> ma_result
 external function ma_job_queue_init_preallocated(pConfig: const_ptr[ma_job_queue_config], pHeap: ptr[void], pQueue: ptr[ma_job_queue]) -> ma_result
 external function ma_job_queue_init(pConfig: const_ptr[ma_job_queue_config], pAllocationCallbacks: const_ptr[ma_allocation_callbacks], pQueue: ptr[ma_job_queue]) -> ma_result
 external function ma_job_queue_uninit(pQueue: ptr[ma_job_queue], pAllocationCallbacks: const_ptr[ma_allocation_callbacks]) -> void
 external function ma_job_queue_post(pQueue: ptr[ma_job_queue], pJob: const_ptr[ma_job]) -> ma_result
 external function ma_job_queue_next(pQueue: ptr[ma_job_queue], pJob: ptr[ma_job]) -> ma_result
+
 
 enum ma_device_state: int
     ma_device_state_uninitialized = 0
@@ -1967,8 +2275,10 @@ enum ma_device_state: int
     ma_device_state_starting = 3
     ma_device_state_stopping = 4
 
+
 struct ma_atomic_device_state:
     value: ma_device_state
+
 
 enum ma_backend: int
     ma_backend_wasapi = 0
@@ -1987,22 +2297,27 @@ enum ma_backend: int
     ma_backend_custom = 13
     ma_backend_null = 14
 
+
 struct ma_device_job_thread_config:
     noThread: uint
     jobQueueCapacity: uint
     jobQueueFlags: uint
 
+
 external function ma_device_job_thread_config_init() -> ma_device_job_thread_config
+
 
 struct ma_device_job_thread:
     thread: ptr_uint
     jobQueue: ma_job_queue
     _hasThread: uint
 
+
 external function ma_device_job_thread_init(pConfig: const_ptr[ma_device_job_thread_config], pAllocationCallbacks: const_ptr[ma_allocation_callbacks], pJobThread: ptr[ma_device_job_thread]) -> ma_result
 external function ma_device_job_thread_uninit(pJobThread: ptr[ma_device_job_thread], pAllocationCallbacks: const_ptr[ma_allocation_callbacks]) -> void
 external function ma_device_job_thread_post(pJobThread: ptr[ma_device_job_thread], pJob: const_ptr[ma_job]) -> ma_result
 external function ma_device_job_thread_next(pJobThread: ptr[ma_device_job_thread], pJob: ptr[ma_job]) -> ma_result
+
 
 enum ma_device_notification_type: int
     ma_device_notification_type_started = 0
@@ -2012,14 +2327,21 @@ enum ma_device_notification_type: int
     ma_device_notification_type_interruption_ended = 4
     ma_device_notification_type_unlocked = 5
 
+
 struct ma_device_notification:
     pDevice: ptr[ma_device]
     type: ma_device_notification_type
     data: ma_device_notification_data
 
+
 type ma_device_notification_proc = fn(arg0: const_ptr[ma_device_notification]) -> void
+
+
 type ma_device_data_proc = fn(arg0: ptr[ma_device], arg1: ptr[void], arg2: const_ptr[void], arg3: ma_uint32) -> void
+
+
 type ma_stop_proc = fn(arg0: ptr[ma_device]) -> void
+
 
 enum ma_device_type: int
     ma_device_type_playback = 1
@@ -2027,9 +2349,11 @@ enum ma_device_type: int
     ma_device_type_duplex = 3
     ma_device_type_loopback = 4
 
+
 flags ma_share_mode: int
     ma_share_mode_shared = 0
     ma_share_mode_exclusive = 1
+
 
 enum ma_ios_session_category: int
     ma_ios_session_category_default = 0
@@ -2041,6 +2365,7 @@ enum ma_ios_session_category: int
     ma_ios_session_category_play_and_record = 6
     ma_ios_session_category_multi_route = 7
 
+
 enum ma_ios_session_category_option: int
     ma_ios_session_category_option_mix_with_others = 1
     ma_ios_session_category_option_duck_others = 2
@@ -2049,6 +2374,7 @@ enum ma_ios_session_category_option: int
     ma_ios_session_category_option_interrupt_spoken_audio_and_mix_with_others = 17
     ma_ios_session_category_option_allow_bluetooth_a2dp = 32
     ma_ios_session_category_option_allow_air_play = 64
+
 
 enum ma_opensl_stream_type: int
     ma_opensl_stream_type_default = 0
@@ -2059,6 +2385,7 @@ enum ma_opensl_stream_type: int
     ma_opensl_stream_type_alarm = 5
     ma_opensl_stream_type_notification = 6
 
+
 enum ma_opensl_recording_preset: int
     ma_opensl_recording_preset_default = 0
     ma_opensl_recording_preset_generic = 1
@@ -2067,10 +2394,12 @@ enum ma_opensl_recording_preset: int
     ma_opensl_recording_preset_voice_communication = 4
     ma_opensl_recording_preset_voice_unprocessed = 5
 
+
 flags ma_wasapi_usage: int
     ma_wasapi_usage_default = 0
     ma_wasapi_usage_games = 1
     ma_wasapi_usage_pro_audio = 2
+
 
 enum ma_aaudio_usage: int
     ma_aaudio_usage_default = 0
@@ -2091,12 +2420,14 @@ enum ma_aaudio_usage: int
     ma_aaudio_usage_vehicle_status = 15
     ma_aaudio_usage_announcement = 16
 
+
 enum ma_aaudio_content_type: int
     ma_aaudio_content_type_default = 0
     ma_aaudio_content_type_speech = 1
     ma_aaudio_content_type_music = 2
     ma_aaudio_content_type_movie = 3
     ma_aaudio_content_type_sonification = 4
+
 
 enum ma_aaudio_input_preset: int
     ma_aaudio_input_preset_default = 0
@@ -2107,15 +2438,18 @@ enum ma_aaudio_input_preset: int
     ma_aaudio_input_preset_unprocessed = 5
     ma_aaudio_input_preset_voice_performance = 6
 
+
 enum ma_aaudio_allowed_capture_policy: int
     ma_aaudio_allow_capture_default = 0
     ma_aaudio_allow_capture_by_all = 1
     ma_aaudio_allow_capture_by_system = 2
     ma_aaudio_allow_capture_by_none = 3
 
+
 union ma_timer:
     counter: long
     counterD: double
+
 
 union ma_device_id:
     wasapi: array[ma_wchar_win32, 64]
@@ -2134,7 +2468,9 @@ union ma_device_id:
     custom: ma_device_id_custom
     nullbackend: int
 
+
 external function ma_device_id_equal(pA: const_ptr[ma_device_id], pB: const_ptr[ma_device_id]) -> ma_bool32
+
 
 struct ma_device_info:
     id: ma_device_id
@@ -2142,6 +2478,7 @@ struct ma_device_info:
     isDefault: uint
     nativeDataFormatCount: uint
     nativeDataFormats: ma_device_info_nativeDataFormats
+
 
 struct ma_device_config:
     deviceType: ma_device_type
@@ -2168,7 +2505,9 @@ struct ma_device_config:
     opensl: ma_device_config_opensl
     aaudio: ma_device_config_aaudio
 
+
 type ma_enum_devices_callback_proc = fn(arg0: ptr[ma_context], arg1: ma_device_type, arg2: const_ptr[ma_device_info], arg3: ptr[void]) -> ma_bool32
+
 
 struct ma_device_descriptor:
     pDeviceID: const_ptr[ma_device_id]
@@ -2180,6 +2519,7 @@ struct ma_device_descriptor:
     periodSizeInFrames: uint
     periodSizeInMilliseconds: uint
     periodCount: uint
+
 
 struct ma_backend_callbacks:
     onContextInit: fn(arg0: ptr[ma_context], arg1: const_ptr[ma_context_config], arg2: ptr[ma_backend_callbacks]) -> ma_result
@@ -2196,6 +2536,7 @@ struct ma_backend_callbacks:
     onDeviceDataLoopWakeup: fn(arg0: ptr[ma_device]) -> ma_result
     onDeviceGetInfo: fn(arg0: ptr[ma_device], arg1: ma_device_type, arg2: ptr[ma_device_info]) -> ma_result
 
+
 struct ma_context_config:
     pLog: ptr[ma_log]
     threadPriority: ma_thread_priority
@@ -2209,10 +2550,12 @@ struct ma_context_config:
     jack: ma_context_config_jack
     custom: ma_backend_callbacks
 
+
 struct ma_context_command__wasapi:
     code: int
     pEvent: ptr[ma_event]
     data: ma_context_command__wasapi_data
+
 
 struct ma_context:
     callbacks: ma_backend_callbacks
@@ -2235,6 +2578,7 @@ struct ma_context:
     null_backend: ma_context_null_backend
     posix: ma_context_posix
     _unused: int
+
 
 struct ma_device:
     pContext: ptr[ma_context]
@@ -2265,6 +2609,7 @@ struct ma_device:
     pulse: ma_device_pulse
     jack: ma_device_jack
     null_device: ma_device_null_device
+
 
 external function ma_context_config_init() -> ma_context_config
 external function ma_context_init(backends: const_ptr[ma_backend], backendCount: uint, pConfig: const_ptr[ma_context_config], pContext: ptr[ma_context]) -> ma_result
@@ -2344,19 +2689,27 @@ external function ma_volume_linear_to_db(factor: float) -> float
 external function ma_volume_db_to_linear(gain: float) -> float
 external function ma_mix_pcm_frames_f32(pDst: ptr[float], pSrc: const_ptr[float], frameCount: ulong, channels: uint, volume: float) -> ma_result
 
+
 type ma_vfs = void
+
+
 type ma_vfs_file = ptr[void]
+
 
 flags ma_open_mode_flags: int
     MA_OPEN_MODE_READ = 1
     MA_OPEN_MODE_WRITE = 2
+
+
 flags ma_seek_origin: int
     ma_seek_origin_start = 0
     ma_seek_origin_current = 1
     ma_seek_origin_end = 2
 
+
 struct ma_file_info:
     sizeInBytes: ulong
+
 
 struct ma_vfs_callbacks:
     onOpen: fn(arg0: ptr[ma_vfs], arg1: cstr, arg2: ma_uint32, arg3: ptr[ma_vfs_file]) -> ma_result
@@ -2368,6 +2721,7 @@ struct ma_vfs_callbacks:
     onTell: fn(arg0: ptr[ma_vfs], arg1: ma_vfs_file, arg2: ptr[ma_int64]) -> ma_result
     onInfo: fn(arg0: ptr[ma_vfs], arg1: ma_vfs_file, arg2: ptr[ma_file_info]) -> ma_result
 
+
 external function ma_vfs_open(pVFS: ptr[ma_vfs], pFilePath: cstr, openMode: uint, pFile: ptr[ma_vfs_file]) -> ma_result
 external function ma_vfs_open_w(pVFS: ptr[ma_vfs], pFilePath: const_ptr[int], openMode: uint, pFile: ptr[ma_vfs_file]) -> ma_result
 external function ma_vfs_close(pVFS: ptr[ma_vfs], file: ptr[void]) -> ma_result
@@ -2378,15 +2732,23 @@ external function ma_vfs_tell(pVFS: ptr[ma_vfs], file: ptr[void], pCursor: ptr[m
 external function ma_vfs_info(pVFS: ptr[ma_vfs], file: ptr[void], pInfo: ptr[ma_file_info]) -> ma_result
 external function ma_vfs_open_and_read_file(pVFS: ptr[ma_vfs], pFilePath: cstr, ppData: ptr[ptr[void]], pSize: ptr[ptr_uint], pAllocationCallbacks: const_ptr[ma_allocation_callbacks]) -> ma_result
 
+
 struct ma_default_vfs:
     cb: ma_vfs_callbacks
     allocationCallbacks: ma_allocation_callbacks
 
+
 external function ma_default_vfs_init(pVFS: ptr[ma_default_vfs], pAllocationCallbacks: const_ptr[ma_allocation_callbacks]) -> ma_result
 
+
 type ma_read_proc = fn(arg0: ptr[void], arg1: ptr[void], arg2: ptr_uint, arg3: ptr[ptr_uint]) -> ma_result
+
+
 type ma_seek_proc = fn(arg0: ptr[void], arg1: ma_int64, arg2: ma_seek_origin) -> ma_result
+
+
 type ma_tell_proc = fn(arg0: ptr[void], arg1: ptr[ma_int64]) -> ma_result
+
 
 enum ma_encoding_format: int
     ma_encoding_format_unknown = 0
@@ -2395,11 +2757,14 @@ enum ma_encoding_format: int
     ma_encoding_format_mp3 = 3
     ma_encoding_format_vorbis = 4
 
+
 struct ma_decoding_backend_config:
     preferredFormat: ma_format
     seekPointCount: uint
 
+
 external function ma_decoding_backend_config_init(preferredFormat: ma_format, seekPointCount: uint) -> ma_decoding_backend_config
+
 
 struct ma_decoding_backend_vtable:
     onInit: fn(arg0: ptr[void], arg1: ma_read_proc, arg2: ma_seek_proc, arg3: ma_tell_proc, arg4: ptr[void], arg5: const_ptr[ma_decoding_backend_config], arg6: const_ptr[ma_allocation_callbacks], arg7: ptr[ptr[ma_data_source]]) -> ma_result
@@ -2408,9 +2773,15 @@ struct ma_decoding_backend_vtable:
     onInitMemory: fn(arg0: ptr[void], arg1: const_ptr[void], arg2: ptr_uint, arg3: const_ptr[ma_decoding_backend_config], arg4: const_ptr[ma_allocation_callbacks], arg5: ptr[ptr[ma_data_source]]) -> ma_result
     onUninit: fn(arg0: ptr[void], arg1: ptr[ma_data_source], arg2: const_ptr[ma_allocation_callbacks]) -> void
 
+
 type ma_decoder_read_proc = fn(arg0: ptr[ma_decoder], arg1: ptr[void], arg2: ptr_uint, arg3: ptr[ptr_uint]) -> ma_result
+
+
 type ma_decoder_seek_proc = fn(arg0: ptr[ma_decoder], arg1: ma_int64, arg2: ma_seek_origin) -> ma_result
+
+
 type ma_decoder_tell_proc = fn(arg0: ptr[ma_decoder], arg1: ptr[ma_int64]) -> ma_result
+
 
 struct ma_decoder_config:
     format: ma_format
@@ -2426,6 +2797,7 @@ struct ma_decoder_config:
     ppCustomBackendVTables: ptr[ptr[ma_decoding_backend_vtable]]
     customBackendCount: uint
     pCustomBackendUserData: ptr[void]
+
 
 struct ma_decoder:
     ds: ma_data_source_base
@@ -2448,6 +2820,7 @@ struct ma_decoder:
     allocationCallbacks: ma_allocation_callbacks
     data: ma_decoder_data
 
+
 external function ma_decoder_config_init(outputFormat: ma_format, outputChannels: uint, outputSampleRate: uint) -> ma_decoder_config
 external function ma_decoder_config_init_default() -> ma_decoder_config
 external function ma_decoder_init(onRead: fn(arg0: ptr[ma_decoder], arg1: ptr[void], arg2: ptr_uint, arg3: ptr[ptr_uint]) -> ma_result, onSeek: fn(arg0: ptr[ma_decoder], arg1: ma_int64, arg2: ma_seek_origin) -> ma_result, pUserData: ptr[void], pConfig: const_ptr[ma_decoder_config], pDecoder: ptr[ma_decoder]) -> ma_result
@@ -2467,11 +2840,21 @@ external function ma_decode_from_vfs(pVFS: ptr[ma_vfs], pFilePath: cstr, pConfig
 external function ma_decode_file(pFilePath: cstr, pConfig: ptr[ma_decoder_config], pFrameCountOut: ptr[ma_uint64], ppPCMFramesOut: ptr[ptr[void]]) -> ma_result
 external function ma_decode_memory(pData: const_ptr[void], dataSize: ptr_uint, pConfig: ptr[ma_decoder_config], pFrameCountOut: ptr[ma_uint64], ppPCMFramesOut: ptr[ptr[void]]) -> ma_result
 
+
 type ma_encoder_write_proc = fn(arg0: ptr[ma_encoder], arg1: const_ptr[void], arg2: ptr_uint, arg3: ptr[ptr_uint]) -> ma_result
+
+
 type ma_encoder_seek_proc = fn(arg0: ptr[ma_encoder], arg1: ma_int64, arg2: ma_seek_origin) -> ma_result
+
+
 type ma_encoder_init_proc = fn(arg0: ptr[ma_encoder]) -> ma_result
+
+
 type ma_encoder_uninit_proc = fn(arg0: ptr[ma_encoder]) -> void
+
+
 type ma_encoder_write_pcm_frames_proc = fn(arg0: ptr[ma_encoder], arg1: const_ptr[void], arg2: ma_uint64, arg3: ptr[ma_uint64]) -> ma_result
+
 
 struct ma_encoder_config:
     encodingFormat: ma_encoding_format
@@ -2480,7 +2863,9 @@ struct ma_encoder_config:
     sampleRate: uint
     allocationCallbacks: ma_allocation_callbacks
 
+
 external function ma_encoder_config_init(encodingFormat: ma_encoding_format, format: ma_format, channels: uint, sampleRate: uint) -> ma_encoder_config
+
 
 struct ma_encoder:
     config: ma_encoder_config
@@ -2493,6 +2878,7 @@ struct ma_encoder:
     pInternalEncoder: ptr[void]
     data: ma_encoder_data
 
+
 external function ma_encoder_init(onWrite: fn(arg0: ptr[ma_encoder], arg1: const_ptr[void], arg2: ptr_uint, arg3: ptr[ptr_uint]) -> ma_result, onSeek: fn(arg0: ptr[ma_encoder], arg1: ma_int64, arg2: ma_seek_origin) -> ma_result, pUserData: ptr[void], pConfig: const_ptr[ma_encoder_config], pEncoder: ptr[ma_encoder]) -> ma_result
 external function ma_encoder_init_vfs(pVFS: ptr[ma_vfs], pFilePath: cstr, pConfig: const_ptr[ma_encoder_config], pEncoder: ptr[ma_encoder]) -> ma_result
 external function ma_encoder_init_vfs_w(pVFS: ptr[ma_vfs], pFilePath: const_ptr[int], pConfig: const_ptr[ma_encoder_config], pEncoder: ptr[ma_encoder]) -> ma_result
@@ -2501,11 +2887,13 @@ external function ma_encoder_init_file_w(pFilePath: const_ptr[int], pConfig: con
 external function ma_encoder_uninit(pEncoder: ptr[ma_encoder]) -> void
 external function ma_encoder_write_pcm_frames(pEncoder: ptr[ma_encoder], pFramesIn: const_ptr[void], frameCount: ulong, pFramesWritten: ptr[ma_uint64]) -> ma_result
 
+
 enum ma_waveform_type: int
     ma_waveform_type_sine = 0
     ma_waveform_type_square = 1
     ma_waveform_type_triangle = 2
     ma_waveform_type_sawtooth = 3
+
 
 struct ma_waveform_config:
     format: ma_format
@@ -2515,13 +2903,16 @@ struct ma_waveform_config:
     amplitude: double
     frequency: double
 
+
 external function ma_waveform_config_init(format: ma_format, channels: uint, sampleRate: uint, type_: ma_waveform_type, amplitude: double, frequency: double) -> ma_waveform_config
+
 
 struct ma_waveform:
     ds: ma_data_source_base
     config: ma_waveform_config
     advance: double
     time: double
+
 
 external function ma_waveform_init(pConfig: const_ptr[ma_waveform_config], pWaveform: ptr[ma_waveform]) -> ma_result
 external function ma_waveform_uninit(pWaveform: ptr[ma_waveform]) -> void
@@ -2532,6 +2923,7 @@ external function ma_waveform_set_frequency(pWaveform: ptr[ma_waveform], frequen
 external function ma_waveform_set_type(pWaveform: ptr[ma_waveform], type_: ma_waveform_type) -> ma_result
 external function ma_waveform_set_sample_rate(pWaveform: ptr[ma_waveform], sampleRate: uint) -> ma_result
 
+
 struct ma_pulsewave_config:
     format: ma_format
     channels: uint
@@ -2540,11 +2932,14 @@ struct ma_pulsewave_config:
     amplitude: double
     frequency: double
 
+
 external function ma_pulsewave_config_init(format: ma_format, channels: uint, sampleRate: uint, dutyCycle: double, amplitude: double, frequency: double) -> ma_pulsewave_config
+
 
 struct ma_pulsewave:
     waveform: ma_waveform
     config: ma_pulsewave_config
+
 
 external function ma_pulsewave_init(pConfig: const_ptr[ma_pulsewave_config], pWaveform: ptr[ma_pulsewave]) -> ma_result
 external function ma_pulsewave_uninit(pWaveform: ptr[ma_pulsewave]) -> void
@@ -2555,10 +2950,12 @@ external function ma_pulsewave_set_frequency(pWaveform: ptr[ma_pulsewave], frequ
 external function ma_pulsewave_set_sample_rate(pWaveform: ptr[ma_pulsewave], sampleRate: uint) -> ma_result
 external function ma_pulsewave_set_duty_cycle(pWaveform: ptr[ma_pulsewave], dutyCycle: double) -> ma_result
 
+
 flags ma_noise_type: int
     ma_noise_type_white = 0
     ma_noise_type_pink = 1
     ma_noise_type_brownian = 2
+
 
 struct ma_noise_config:
     format: ma_format
@@ -2568,7 +2965,9 @@ struct ma_noise_config:
     amplitude: double
     duplicateChannels: uint
 
+
 external function ma_noise_config_init(format: ma_format, channels: uint, type_: ma_noise_type, seed: int, amplitude: double) -> ma_noise_config
+
 
 struct ma_noise:
     ds: ma_data_source_base
@@ -2577,6 +2976,7 @@ struct ma_noise:
     state: ma_noise_state
     _pHeap: ptr[void]
     _ownsHeap: uint
+
 
 external function ma_noise_get_heap_size(pConfig: const_ptr[ma_noise_config], pHeapSizeInBytes: ptr[ptr_uint]) -> ma_result
 external function ma_noise_init_preallocated(pConfig: const_ptr[ma_noise_config], pHeap: ptr[void], pNoise: ptr[ma_noise]) -> ma_result
@@ -2587,6 +2987,7 @@ external function ma_noise_set_amplitude(pNoise: ptr[ma_noise], amplitude: doubl
 external function ma_noise_set_seed(pNoise: ptr[ma_noise], seed: int) -> ma_result
 external function ma_noise_set_type(pNoise: ptr[ma_noise], type_: ma_noise_type) -> ma_result
 
+
 flags ma_resource_manager_data_source_flags: int
     MA_RESOURCE_MANAGER_DATA_SOURCE_FLAG_STREAM = 1
     MA_RESOURCE_MANAGER_DATA_SOURCE_FLAG_DECODE = 2
@@ -2595,19 +2996,24 @@ flags ma_resource_manager_data_source_flags: int
     MA_RESOURCE_MANAGER_DATA_SOURCE_FLAG_UNKNOWN_LENGTH = 16
     MA_RESOURCE_MANAGER_DATA_SOURCE_FLAG_LOOPING = 32
 
+
 struct ma_resource_manager_pipeline_stage_notification:
     pNotification: ptr[ma_async_notification]
     pFence: ptr[ma_fence]
+
 
 struct ma_resource_manager_pipeline_notifications:
     init: ma_resource_manager_pipeline_stage_notification
     done: ma_resource_manager_pipeline_stage_notification
 
+
 external function ma_resource_manager_pipeline_notifications_init() -> ma_resource_manager_pipeline_notifications
+
 
 flags ma_resource_manager_flags: int
     MA_RESOURCE_MANAGER_FLAG_NON_BLOCKING = 1
     MA_RESOURCE_MANAGER_FLAG_NO_THREADING = 2
+
 
 struct ma_resource_manager_data_source_config:
     pFilePath: cstr
@@ -2621,7 +3027,9 @@ struct ma_resource_manager_data_source_config:
     flags: uint
     isLooping: uint
 
+
 external function ma_resource_manager_data_source_config_init() -> ma_resource_manager_data_source_config
+
 
 enum ma_resource_manager_data_supply_type: int
     ma_resource_manager_data_supply_type_unknown = 0
@@ -2629,9 +3037,11 @@ enum ma_resource_manager_data_supply_type: int
     ma_resource_manager_data_supply_type_decoded = 2
     ma_resource_manager_data_supply_type_decoded_paged = 3
 
+
 struct ma_resource_manager_data_supply:
     type: ma_resource_manager_data_supply_type
     backend: ma_resource_manager_data_supply_backend
+
 
 struct ma_resource_manager_data_buffer_node:
     hashedName32: uint
@@ -2644,6 +3054,7 @@ struct ma_resource_manager_data_buffer_node:
     pParent: ptr[ma_resource_manager_data_buffer_node]
     pChildLo: ptr[ma_resource_manager_data_buffer_node]
     pChildHi: ptr[ma_resource_manager_data_buffer_node]
+
 
 struct ma_resource_manager_data_buffer:
     ds: ma_data_source_base
@@ -2658,6 +3069,7 @@ struct ma_resource_manager_data_buffer:
     isLooping: uint
     isConnectorInitialized: ma_atomic_bool32
     connector: ma_resource_manager_data_buffer_connector
+
 
 struct ma_resource_manager_data_stream:
     ds: ma_data_source_base
@@ -2679,11 +3091,13 @@ struct ma_resource_manager_data_stream:
     isPageValid: array[ma_bool32, 2]
     seekCounter: uint
 
+
 struct ma_resource_manager_data_source:
     backend: ma_resource_manager_data_source_backend
     flags: uint
     executionCounter: uint
     executionPointer: uint
+
 
 struct ma_resource_manager_config:
     allocationCallbacks: ma_allocation_callbacks
@@ -2701,7 +3115,9 @@ struct ma_resource_manager_config:
     pCustomDecodingBackendUserData: ptr[void]
     resampling: ma_resampler_config
 
+
 external function ma_resource_manager_config_init() -> ma_resource_manager_config
+
 
 struct ma_resource_manager:
     config: ma_resource_manager_config
@@ -2711,6 +3127,7 @@ struct ma_resource_manager:
     jobQueue: ma_job_queue
     defaultVFS: ma_default_vfs
     log: ma_log
+
 
 external function ma_resource_manager_init(pConfig: const_ptr[ma_resource_manager_config], pResourceManager: ptr[ma_resource_manager]) -> ma_result
 external function ma_resource_manager_uninit(pResourceManager: ptr[ma_resource_manager]) -> void
@@ -2772,12 +3189,15 @@ external function ma_resource_manager_next_job(pResourceManager: ptr[ma_resource
 external function ma_resource_manager_process_job(pResourceManager: ptr[ma_resource_manager], pJob: ptr[ma_job]) -> ma_result
 external function ma_resource_manager_process_next_job(pResourceManager: ptr[ma_resource_manager]) -> ma_result
 
+
 struct ma_stack:
     offset: ptr_uint
     sizeInBytes: ptr_uint
     _data: array[ubyte, 1]
 
+
 type ma_node = void
+
 
 flags ma_node_flags: int
     MA_NODE_FLAG_PASSTHROUGH = 1
@@ -2785,9 +3205,12 @@ flags ma_node_flags: int
     MA_NODE_FLAG_ALLOW_NULL_INPUT = 4
     MA_NODE_FLAG_DIFFERENT_PROCESSING_RATES = 8
     MA_NODE_FLAG_SILENT_OUTPUT = 16
+
+
 flags ma_node_state: int
     ma_node_state_started = 0
     ma_node_state_stopped = 1
+
 
 struct ma_node_vtable:
     onProcess: fn(arg0: ptr[ma_node], arg1: ptr[const_ptr[float]], arg2: ptr[ma_uint32], arg3: ptr[ptr[float]], arg4: ptr[ma_uint32]) -> void
@@ -2795,6 +3218,7 @@ struct ma_node_vtable:
     inputBusCount: ubyte
     outputBusCount: ubyte
     flags: uint
+
 
 struct ma_node_config:
     vtable: const_ptr[ma_node_vtable]
@@ -2804,7 +3228,9 @@ struct ma_node_config:
     pInputChannels: const_ptr[ma_uint32]
     pOutputChannels: const_ptr[ma_uint32]
 
+
 external function ma_node_config_init() -> ma_node_config
+
 
 struct ma_node_output_bus:
     pNode: ptr[ma_node]
@@ -2820,11 +3246,13 @@ struct ma_node_output_bus:
     pPrev: ptr[ma_node_output_bus]
     pInputNode: ptr[ma_node]
 
+
 struct ma_node_input_bus:
     head: ma_node_output_bus
     nextCounter: uint
     lock: uint
     channels: ubyte
+
 
 struct ma_node_base:
     pNodeGraph: ptr[ma_node_graph]
@@ -2845,6 +3273,7 @@ struct ma_node_base:
     _outputBuses: array[ma_node_output_bus, 2]
     _pHeap: ptr[void]
     _ownsHeap: uint
+
 
 external function ma_node_get_heap_size(pNodeGraph: ptr[ma_node_graph], pConfig: const_ptr[ma_node_config], pHeapSizeInBytes: ptr[ptr_uint]) -> ma_result
 external function ma_node_init_preallocated(pNodeGraph: ptr[ma_node_graph], pConfig: const_ptr[ma_node_config], pHeap: ptr[void], pNode: ptr[ma_node]) -> ma_result
@@ -2869,12 +3298,15 @@ external function ma_node_get_state_by_time_range(pNode: const_ptr[ma_node], glo
 external function ma_node_get_time(pNode: const_ptr[ma_node]) -> ma_uint64
 external function ma_node_set_time(pNode: ptr[ma_node], localTime: ulong) -> ma_result
 
+
 struct ma_node_graph_config:
     channels: uint
     processingSizeInFrames: uint
     preMixStackSizeInBytes: ptr_uint
 
+
 external function ma_node_graph_config_init(channels: uint) -> ma_node_graph_config
+
 
 struct ma_node_graph:
     base: ma_node_base
@@ -2885,6 +3317,7 @@ struct ma_node_graph:
     isReading: uint
     pPreMixStack: ptr[ma_stack]
 
+
 external function ma_node_graph_init(pConfig: const_ptr[ma_node_graph_config], pAllocationCallbacks: const_ptr[ma_allocation_callbacks], pNodeGraph: ptr[ma_node_graph]) -> ma_result
 external function ma_node_graph_uninit(pNodeGraph: ptr[ma_node_graph], pAllocationCallbacks: const_ptr[ma_allocation_callbacks]) -> void
 external function ma_node_graph_get_endpoint(pNodeGraph: ptr[ma_node_graph]) -> ptr[ma_node]
@@ -2894,155 +3327,199 @@ external function ma_node_graph_get_time(pNodeGraph: const_ptr[ma_node_graph]) -
 external function ma_node_graph_set_time(pNodeGraph: ptr[ma_node_graph], globalTime: ulong) -> ma_result
 external function ma_node_graph_get_processing_size_in_frames(pNodeGraph: const_ptr[ma_node_graph]) -> ma_uint32
 
+
 struct ma_data_source_node_config:
     nodeConfig: ma_node_config
     pDataSource: ptr[ma_data_source]
 
+
 external function ma_data_source_node_config_init(pDataSource: ptr[ma_data_source]) -> ma_data_source_node_config
+
 
 struct ma_data_source_node:
     base: ma_node_base
     pDataSource: ptr[ma_data_source]
+
 
 external function ma_data_source_node_init(pNodeGraph: ptr[ma_node_graph], pConfig: const_ptr[ma_data_source_node_config], pAllocationCallbacks: const_ptr[ma_allocation_callbacks], pDataSourceNode: ptr[ma_data_source_node]) -> ma_result
 external function ma_data_source_node_uninit(pDataSourceNode: ptr[ma_data_source_node], pAllocationCallbacks: const_ptr[ma_allocation_callbacks]) -> void
 external function ma_data_source_node_set_looping(pDataSourceNode: ptr[ma_data_source_node], isLooping: uint) -> ma_result
 external function ma_data_source_node_is_looping(pDataSourceNode: ptr[ma_data_source_node]) -> ma_bool32
 
+
 struct ma_splitter_node_config:
     nodeConfig: ma_node_config
     channels: uint
     outputBusCount: uint
 
+
 external function ma_splitter_node_config_init(channels: uint) -> ma_splitter_node_config
+
 
 struct ma_splitter_node:
     base: ma_node_base
 
+
 external function ma_splitter_node_init(pNodeGraph: ptr[ma_node_graph], pConfig: const_ptr[ma_splitter_node_config], pAllocationCallbacks: const_ptr[ma_allocation_callbacks], pSplitterNode: ptr[ma_splitter_node]) -> ma_result
 external function ma_splitter_node_uninit(pSplitterNode: ptr[ma_splitter_node], pAllocationCallbacks: const_ptr[ma_allocation_callbacks]) -> void
+
 
 struct ma_biquad_node_config:
     nodeConfig: ma_node_config
     biquad: ma_biquad_config
 
+
 external function ma_biquad_node_config_init(channels: uint, b0: float, b1: float, b2: float, a0: float, a1: float, a2: float) -> ma_biquad_node_config
+
 
 struct ma_biquad_node:
     baseNode: ma_node_base
     biquad: ma_biquad
 
+
 external function ma_biquad_node_init(pNodeGraph: ptr[ma_node_graph], pConfig: const_ptr[ma_biquad_node_config], pAllocationCallbacks: const_ptr[ma_allocation_callbacks], pNode: ptr[ma_biquad_node]) -> ma_result
 external function ma_biquad_node_reinit(pConfig: const_ptr[ma_biquad_config], pNode: ptr[ma_biquad_node]) -> ma_result
 external function ma_biquad_node_uninit(pNode: ptr[ma_biquad_node], pAllocationCallbacks: const_ptr[ma_allocation_callbacks]) -> void
+
 
 struct ma_lpf_node_config:
     nodeConfig: ma_node_config
     lpf: ma_lpf_config
 
+
 external function ma_lpf_node_config_init(channels: uint, sampleRate: uint, cutoffFrequency: double, order: uint) -> ma_lpf_node_config
+
 
 struct ma_lpf_node:
     baseNode: ma_node_base
     lpf: ma_lpf
 
+
 external function ma_lpf_node_init(pNodeGraph: ptr[ma_node_graph], pConfig: const_ptr[ma_lpf_node_config], pAllocationCallbacks: const_ptr[ma_allocation_callbacks], pNode: ptr[ma_lpf_node]) -> ma_result
 external function ma_lpf_node_reinit(pConfig: const_ptr[ma_lpf_config], pNode: ptr[ma_lpf_node]) -> ma_result
 external function ma_lpf_node_uninit(pNode: ptr[ma_lpf_node], pAllocationCallbacks: const_ptr[ma_allocation_callbacks]) -> void
+
 
 struct ma_hpf_node_config:
     nodeConfig: ma_node_config
     hpf: ma_hpf_config
 
+
 external function ma_hpf_node_config_init(channels: uint, sampleRate: uint, cutoffFrequency: double, order: uint) -> ma_hpf_node_config
+
 
 struct ma_hpf_node:
     baseNode: ma_node_base
     hpf: ma_hpf
 
+
 external function ma_hpf_node_init(pNodeGraph: ptr[ma_node_graph], pConfig: const_ptr[ma_hpf_node_config], pAllocationCallbacks: const_ptr[ma_allocation_callbacks], pNode: ptr[ma_hpf_node]) -> ma_result
 external function ma_hpf_node_reinit(pConfig: const_ptr[ma_hpf_config], pNode: ptr[ma_hpf_node]) -> ma_result
 external function ma_hpf_node_uninit(pNode: ptr[ma_hpf_node], pAllocationCallbacks: const_ptr[ma_allocation_callbacks]) -> void
+
 
 struct ma_bpf_node_config:
     nodeConfig: ma_node_config
     bpf: ma_bpf_config
 
+
 external function ma_bpf_node_config_init(channels: uint, sampleRate: uint, cutoffFrequency: double, order: uint) -> ma_bpf_node_config
+
 
 struct ma_bpf_node:
     baseNode: ma_node_base
     bpf: ma_bpf
 
+
 external function ma_bpf_node_init(pNodeGraph: ptr[ma_node_graph], pConfig: const_ptr[ma_bpf_node_config], pAllocationCallbacks: const_ptr[ma_allocation_callbacks], pNode: ptr[ma_bpf_node]) -> ma_result
 external function ma_bpf_node_reinit(pConfig: const_ptr[ma_bpf_config], pNode: ptr[ma_bpf_node]) -> ma_result
 external function ma_bpf_node_uninit(pNode: ptr[ma_bpf_node], pAllocationCallbacks: const_ptr[ma_allocation_callbacks]) -> void
+
 
 struct ma_notch_node_config:
     nodeConfig: ma_node_config
     notch: ma_notch2_config
 
+
 external function ma_notch_node_config_init(channels: uint, sampleRate: uint, q: double, frequency: double) -> ma_notch_node_config
+
 
 struct ma_notch_node:
     baseNode: ma_node_base
     notch: ma_notch2
 
+
 external function ma_notch_node_init(pNodeGraph: ptr[ma_node_graph], pConfig: const_ptr[ma_notch_node_config], pAllocationCallbacks: const_ptr[ma_allocation_callbacks], pNode: ptr[ma_notch_node]) -> ma_result
 external function ma_notch_node_reinit(pConfig: const_ptr[ma_notch_config], pNode: ptr[ma_notch_node]) -> ma_result
 external function ma_notch_node_uninit(pNode: ptr[ma_notch_node], pAllocationCallbacks: const_ptr[ma_allocation_callbacks]) -> void
+
 
 struct ma_peak_node_config:
     nodeConfig: ma_node_config
     peak: ma_peak2_config
 
+
 external function ma_peak_node_config_init(channels: uint, sampleRate: uint, gainDB: double, q: double, frequency: double) -> ma_peak_node_config
+
 
 struct ma_peak_node:
     baseNode: ma_node_base
     peak: ma_peak2
 
+
 external function ma_peak_node_init(pNodeGraph: ptr[ma_node_graph], pConfig: const_ptr[ma_peak_node_config], pAllocationCallbacks: const_ptr[ma_allocation_callbacks], pNode: ptr[ma_peak_node]) -> ma_result
 external function ma_peak_node_reinit(pConfig: const_ptr[ma_peak_config], pNode: ptr[ma_peak_node]) -> ma_result
 external function ma_peak_node_uninit(pNode: ptr[ma_peak_node], pAllocationCallbacks: const_ptr[ma_allocation_callbacks]) -> void
+
 
 struct ma_loshelf_node_config:
     nodeConfig: ma_node_config
     loshelf: ma_loshelf2_config
 
+
 external function ma_loshelf_node_config_init(channels: uint, sampleRate: uint, gainDB: double, q: double, frequency: double) -> ma_loshelf_node_config
+
 
 struct ma_loshelf_node:
     baseNode: ma_node_base
     loshelf: ma_loshelf2
 
+
 external function ma_loshelf_node_init(pNodeGraph: ptr[ma_node_graph], pConfig: const_ptr[ma_loshelf_node_config], pAllocationCallbacks: const_ptr[ma_allocation_callbacks], pNode: ptr[ma_loshelf_node]) -> ma_result
 external function ma_loshelf_node_reinit(pConfig: const_ptr[ma_loshelf_config], pNode: ptr[ma_loshelf_node]) -> ma_result
 external function ma_loshelf_node_uninit(pNode: ptr[ma_loshelf_node], pAllocationCallbacks: const_ptr[ma_allocation_callbacks]) -> void
+
 
 struct ma_hishelf_node_config:
     nodeConfig: ma_node_config
     hishelf: ma_hishelf2_config
 
+
 external function ma_hishelf_node_config_init(channels: uint, sampleRate: uint, gainDB: double, q: double, frequency: double) -> ma_hishelf_node_config
+
 
 struct ma_hishelf_node:
     baseNode: ma_node_base
     hishelf: ma_hishelf2
 
+
 external function ma_hishelf_node_init(pNodeGraph: ptr[ma_node_graph], pConfig: const_ptr[ma_hishelf_node_config], pAllocationCallbacks: const_ptr[ma_allocation_callbacks], pNode: ptr[ma_hishelf_node]) -> ma_result
 external function ma_hishelf_node_reinit(pConfig: const_ptr[ma_hishelf_config], pNode: ptr[ma_hishelf_node]) -> ma_result
 external function ma_hishelf_node_uninit(pNode: ptr[ma_hishelf_node], pAllocationCallbacks: const_ptr[ma_allocation_callbacks]) -> void
+
 
 struct ma_delay_node_config:
     nodeConfig: ma_node_config
     delay: ma_delay_config
 
+
 external function ma_delay_node_config_init(channels: uint, sampleRate: uint, delayInFrames: uint, decay: float) -> ma_delay_node_config
+
 
 struct ma_delay_node:
     baseNode: ma_node_base
     delay: ma_delay
+
 
 external function ma_delay_node_init(pNodeGraph: ptr[ma_node_graph], pConfig: const_ptr[ma_delay_node_config], pAllocationCallbacks: const_ptr[ma_allocation_callbacks], pDelayNode: ptr[ma_delay_node]) -> ma_result
 external function ma_delay_node_uninit(pDelayNode: ptr[ma_delay_node], pAllocationCallbacks: const_ptr[ma_allocation_callbacks]) -> void
@@ -3052,6 +3529,7 @@ external function ma_delay_node_set_dry(pDelayNode: ptr[ma_delay_node], value: f
 external function ma_delay_node_get_dry(pDelayNode: const_ptr[ma_delay_node]) -> float
 external function ma_delay_node_set_decay(pDelayNode: ptr[ma_delay_node], value: float) -> void
 external function ma_delay_node_get_decay(pDelayNode: const_ptr[ma_delay_node]) -> float
+
 
 flags ma_sound_flags: int
     MA_SOUND_FLAG_STREAM = 1
@@ -3063,9 +3541,12 @@ flags ma_sound_flags: int
     MA_SOUND_FLAG_NO_DEFAULT_ATTACHMENT = 4096
     MA_SOUND_FLAG_NO_PITCH = 8192
     MA_SOUND_FLAG_NO_SPATIALIZATION = 16384
+
+
 flags ma_engine_node_type: int
     ma_engine_node_type_sound = 0
     ma_engine_node_type_group = 1
+
 
 struct ma_engine_node_config:
     pEngine: ptr[ma_engine]
@@ -3080,7 +3561,9 @@ struct ma_engine_node_config:
     pinnedListenerIndex: ubyte
     resampling: ma_resampler_config
 
+
 external function ma_engine_node_config_init(pEngine: ptr[ma_engine], type_: ma_engine_node_type, flags_: uint) -> ma_engine_node_config
+
 
 struct ma_engine_node:
     baseNode: ma_node_base
@@ -3105,12 +3588,15 @@ struct ma_engine_node:
     _ownsHeap: ubyte
     _pHeap: ptr[void]
 
+
 external function ma_engine_node_get_heap_size(pConfig: const_ptr[ma_engine_node_config], pHeapSizeInBytes: ptr[ptr_uint]) -> ma_result
 external function ma_engine_node_init_preallocated(pConfig: const_ptr[ma_engine_node_config], pHeap: ptr[void], pEngineNode: ptr[ma_engine_node]) -> ma_result
 external function ma_engine_node_init(pConfig: const_ptr[ma_engine_node_config], pAllocationCallbacks: const_ptr[ma_allocation_callbacks], pEngineNode: ptr[ma_engine_node]) -> ma_result
 external function ma_engine_node_uninit(pEngineNode: ptr[ma_engine_node], pAllocationCallbacks: const_ptr[ma_allocation_callbacks]) -> void
 
+
 type ma_sound_end_proc = fn(arg0: ptr[void], arg1: ptr[ma_sound]) -> void
+
 
 struct ma_sound_config:
     pFilePath: cstr
@@ -3135,8 +3621,10 @@ struct ma_sound_config:
     pDoneFence: ptr[ma_fence]
     isLooping: uint
 
+
 external function ma_sound_config_init() -> ma_sound_config
 external function ma_sound_config_init_2(pEngine: ptr[ma_engine]) -> ma_sound_config
+
 
 struct ma_sound:
     engineNode: ma_engine_node
@@ -3151,18 +3639,25 @@ struct ma_sound:
     ownsDataSource: ubyte
     pResourceManagerDataSource: ptr[ma_resource_manager_data_source]
 
+
 struct ma_sound_inlined:
     sound: ma_sound
     pNext: ptr[ma_sound_inlined]
     pPrev: ptr[ma_sound_inlined]
 
+
 type ma_sound_group_config = ma_sound_config
+
+
 type ma_sound_group = ma_sound
+
 
 external function ma_sound_group_config_init() -> ma_sound_group_config
 external function ma_sound_group_config_init_2(pEngine: ptr[ma_engine]) -> ma_sound_group_config
 
+
 type ma_engine_process_proc = fn(arg0: ptr[void], arg1: ptr[float], arg2: ma_uint64) -> void
+
 
 struct ma_engine_config:
     pResourceManager: ptr[ma_resource_manager]
@@ -3191,7 +3686,9 @@ struct ma_engine_config:
     resourceManagerResampling: ma_resampler_config
     pitchResampling: ma_resampler_config
 
+
 external function ma_engine_config_init() -> ma_engine_config
+
 
 struct ma_engine:
     nodeGraph: ma_node_graph
@@ -3213,6 +3710,7 @@ struct ma_engine:
     onProcess: fn(arg0: ptr[void], arg1: ptr[float], arg2: ma_uint64) -> void
     pProcessUserData: ptr[void]
     pitchResamplingConfig: ma_resampler_config
+
 
 external function ma_engine_init(pConfig: const_ptr[ma_engine_config], pEngine: ptr[ma_engine]) -> ma_result
 external function ma_engine_uninit(pEngine: ptr[ma_engine]) -> void

@@ -28,6 +28,7 @@ public const MAGIC: str = "MTRP"
 public const FORMAT_VERSION: uint = 1
 ## The default recorder capacity.  A capacity of zero means unbounded.
 public const DEFAULT_CAPACITY: int = 4096
+
 ## A corrupt header cannot be allowed to request an unbounded allocation.
 const MAX_FRAMES: uint = 1000000
 
@@ -42,6 +43,7 @@ public enum ReplayError: ubyte
     version_mismatch = 2
     corrupt = 3
 
+
 ## One recorded frame: the input the tick saw and the state digest it produced.
 struct Frame:
     input: inp.InputSnapshot
@@ -53,6 +55,7 @@ public struct Recorder:
     frames: vec.Vec[Frame]
     capacity: int
 
+
 ## A recorder with room for `capacity` frames.  Zero (or negative) means
 ## `DEFAULT_CAPACITY`; a caller that knows its run length sizes it exactly.
 public function create(capacity: int) -> Recorder:
@@ -60,6 +63,7 @@ public function create(capacity: int) -> Recorder:
     if result.capacity <= 0:
         result.capacity = DEFAULT_CAPACITY
     return result
+
 
 extending Recorder:
     ## Append one frame.  False when the recorder is full, which a caller must
@@ -96,6 +100,7 @@ extending Recorder:
     public editable function release() -> void:
         this.frames.release()
 
+
 ## Four bytes of `MAGIC` as the little-endian integer the header stores.
 function magic_value() -> uint:
     var value: uint = 0u
@@ -104,6 +109,7 @@ function magic_value() -> uint:
         value = value | uint<-MAGIC.byte_at(i) << uint<-(i * 8)
         i += 1
     return value
+
 
 ## Read one uint, releasing the reader's error on failure.
 function read_u32(reader: ref[bin.Reader]) -> Option[uint]:
@@ -115,6 +121,7 @@ function read_u32(reader: ref[bin.Reader]) -> Option[uint]:
             error.release()
             return Option[uint].none
 
+
 ## Write `recorder` to `path`.
 ##
 ## Layout: a 16-byte header (`magic`, `version`, `count`, `input_size`) followed
@@ -125,7 +132,7 @@ public function save(path: str, recorder: ref[Recorder]) -> Result[bool, ReplayE
     var writer = bin.Writer.create()
     defer:
         writer.release()
-    let input_size = size_of(inp.InputSnapshot)
+    let input_size = size_of (inp.InputSnapshot)
     writer.write_uint(magic_value())
     writer.write_uint(FORMAT_VERSION)
     writer.write_uint(uint<-recorder.len())
@@ -148,6 +155,7 @@ public function save(path: str, recorder: ref[Recorder]) -> Result[bool, ReplayE
             var error = failure_payload.error
             error.release()
             return Result[bool, ReplayError].failure(error = ReplayError.io)
+
 
 ## Read `path` into a fresh recorder.
 ##
@@ -178,7 +186,7 @@ public function load(path: str) -> Result[Recorder, ReplayError]:
                 return Result[Recorder, ReplayError].failure(error = ReplayError.not_a_replay)
             if version != FORMAT_VERSION:
                 return Result[Recorder, ReplayError].failure(error = ReplayError.version_mismatch)
-            if ptr_uint<-input_size != size_of(inp.InputSnapshot):
+            if ptr_uint<-input_size != size_of (inp.InputSnapshot):
                 return Result[Recorder, ReplayError].failure(error = ReplayError.version_mismatch)
             if count > MAX_FRAMES:
                 return Result[Recorder, ReplayError].failure(error = ReplayError.corrupt)
@@ -205,10 +213,12 @@ public function load(path: str) -> Result[Recorder, ReplayError]:
                 i += 1
             return Result[Recorder, ReplayError].success(value = result)
 
+
 ## Rolling FNV-1a mix of one byte.  The game starts at `DIGEST_OFFSET` and calls
 ## the typed helpers below over the state it considers gameplay.
 function mix_byte(hash: uint, value: ubyte) -> uint:
     return (hash ^ uint<-value) * DIGEST_PRIME
+
 
 public function digest_uint(hash: uint, value: uint) -> uint:
     var h = hash
@@ -218,19 +228,24 @@ public function digest_uint(hash: uint, value: uint) -> uint:
         i += 1
     return h
 
+
 public function digest_int(hash: uint, value: int) -> uint:
     return digest_uint(hash, uint<-value)
+
 
 public function digest_ulong(hash: uint, value: ulong) -> uint:
     var h = digest_uint(hash, uint<-value)
     h = digest_uint(h, uint<-(value >> 32ul))
     return h
 
+
 public function digest_float(hash: uint, value: float) -> uint:
     return digest_uint(hash, unsafe: reinterpret[uint](value))
 
+
 public function digest_bool(hash: uint, value: bool) -> uint:
     return digest_uint(hash, if value: 1u else: 0u)
+
 
 public function digest_str(hash: uint, value: str) -> uint:
     var h = digest_uint(hash, uint<-value.len)

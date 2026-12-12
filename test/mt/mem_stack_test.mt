@@ -3,6 +3,7 @@
 
 import std.mem.stack as stack
 
+
 struct Pair:
     left: int
     right: int

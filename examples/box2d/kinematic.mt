@@ -8,18 +8,20 @@
 import std.box2d as b2
 import examples.box2d.common as common
 
+
 struct Kinematic implements common.Sample:
     world: b2.WorldId
     body_id: b2.BodyId
     amplitude: float
     time: float
 
+
 function kinematic_create(world_id: b2.WorldId) -> Kinematic:
     var sample = Kinematic(
         world = world_id,
         body_id = b2.b2_nullBodyId,
         amplitude = 2.0,
-        time = 0.0
+        time = 0.0,
     )
 
     var body_def = b2.default_body_def()
@@ -31,6 +33,7 @@ function kinematic_create(world_id: b2.WorldId) -> Kinematic:
 
     return sample
 
+
 extending Kinematic:
     editable function on_step() -> void:
         if common.stepped():
@@ -38,7 +41,7 @@ extending Kinematic:
             let cs2 = b2.compute_cos_sin(2.0 * this.time)
             let point = b2.Vec2(
                 x = 2.0 * this.amplitude * cs.cosine,
-                y = this.amplitude * cs2.sine
+                y = this.amplitude * cs2.sine,
             )
             let rotation = common.make_rot(2.0 * this.time)
             let axis = rotation.mul_vector(b2.Vec2(x = 0.0, y = 1.0))
@@ -51,6 +54,7 @@ extending Kinematic:
     function draw_overlay() -> void:
         common.draw_text_line("kinematic body driven to a Lissajous target")
 
+
 function main() -> int:
     let world_id = common.create_world()
     var sample = kinematic_create(world_id)
@@ -59,5 +63,5 @@ function main() -> int:
         "Box2D - Kinematic",
         b2.Vec2(x = 0.0, y = 0.0),
         4.0,
-        world_id
+        world_id,
     )

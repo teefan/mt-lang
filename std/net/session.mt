@@ -27,7 +27,10 @@ const connect_request_payload_bytes: ptr_uint = 12
 const connect_accept_payload_bytes: ptr_uint = 4
 const heartbeat_payload_bytes: ptr_uint = 4
 
+
 type ChanMessageTask = Task[Result[Option[chan.Message], net.Error]]
+
+
 type ChanHostMessageTask = Task[Result[Option[chan.HostMessage], net.Error]]
 
 public enum ConnectionState: int
@@ -83,6 +86,7 @@ public struct Session:
     pending_recv: Option[ChanHostMessageTask]
     event_queue: deque.Deque[PeerEvent]
     outgoing: deque.Deque[OutgoingMessage]
+
 
 struct OutgoingMessage:
     address: net.SocketAddress
@@ -159,7 +163,7 @@ function generate_handshake_key() -> Result[ulong, net.Error]:
                     rand.release()
                     return Result[ulong, net.Error].failure(error = net.Error(
                         code = rp.error.code,
-                        message = rp.error.message
+                        message = rp.error.message,
                     ))
                 Result.success as read_payload:
                     let value = read_payload.value
@@ -179,7 +183,7 @@ function channel_config_for(config: Config) -> chan.Config:
     return chan.Config(
         max_payload_bytes = config.max_payload_bytes + 1,
         max_pending_reliable = config.max_pending_reliable,
-        resend_after_frames = config.resend_after_frames
+        resend_after_frames = config.resend_after_frames,
     )
 
 
@@ -191,7 +195,7 @@ extending Config:
             heartbeat_interval = 60,
             heartbeat_timeout = 300,
             resend_after_frames = 5,
-            max_pending_reliable = 32
+            max_pending_reliable = 32,
         )
 
 
@@ -199,7 +203,7 @@ public function connect_on(
     runtime: aio.Runtime,
     local_address: net.SocketAddress,
     remote_address: net.SocketAddress,
-    config: Config
+    config: Config,
 ) -> Result[Connection, net.Error]:
     let channel_config = channel_config_for(config)
     let channel_result = chan.connect_on(runtime, local_address, remote_address, channel_config)
@@ -207,7 +211,7 @@ public function connect_on(
         Result.failure as payload:
             return Result[Connection, net.Error].failure(error = net.Error(
                 code = payload.error.code,
-                message = payload.error.message
+                message = payload.error.message,
             ))
         Result.success as payload:
             let conn = Connection(
@@ -221,7 +225,7 @@ public function connect_on(
                 last_heartbeat_sent = 0,
                 pending_recv = Option[ChanMessageTask].none,
                 event_queue = deque.Deque[PeerEvent].create(),
-                outgoing = deque.Deque[OutgoingMessage].create()
+                outgoing = deque.Deque[OutgoingMessage].create(),
             )
             return Result[Connection, net.Error].success(value = conn)
 
@@ -229,7 +233,7 @@ public function connect_on(
 public async function connect(
     local_address: net.SocketAddress,
     remote_address: net.SocketAddress,
-    config: Config
+    config: Config,
 ) -> Result[Connection, net.Error]:
     match connect_on(aio.current_runtime(), local_address, remote_address, config):
         Result.failure as p:
@@ -247,7 +251,7 @@ public async function connect(
 public function listen_on(
     runtime: aio.Runtime,
     local_address: net.SocketAddress,
-    config: Config
+    config: Config,
 ) -> Result[Session, net.Error]:
     let channel_config = channel_config_for(config)
     let channel_result = chan.listen_on(runtime, local_address, channel_config)
@@ -255,7 +259,7 @@ public function listen_on(
         Result.failure as payload:
             return Result[Session, net.Error].failure(error = net.Error(
                 code = payload.error.code,
-                message = payload.error.message
+                message = payload.error.message,
             ))
         Result.success as payload:
             let session = Session(
@@ -265,7 +269,7 @@ public function listen_on(
                 peers = vec.Vec[PeerConnection].create(),
                 pending_recv = Option[ChanHostMessageTask].none,
                 event_queue = deque.Deque[PeerEvent].create(),
-                outgoing = deque.Deque[OutgoingMessage].create()
+                outgoing = deque.Deque[OutgoingMessage].create(),
             )
             return Result[Session, net.Error].success(value = session)
 
@@ -288,26 +292,20 @@ extending Connection:
         this.event_queue.release()
         this.channel.release()
 
-
     public function state() -> ConnectionState:
         return this.state
-
 
     public function local_address() -> Result[net.SocketAddress, net.Error]:
         return this.channel.local_address()
 
-
     public function peer_address() -> Result[net.SocketAddress, net.Error]:
         return this.channel.peer_address()
-
 
     public function ping_rtt_frames() -> uint:
         return this.ping_rtt_frames
 
-
     public editable function start_recv() -> void:
         start_recv_if_idle(ref_of(this))
-
 
     public async editable function tick(frame: uint) -> Result[bool, net.Error]:
         start_recv_if_idle(ref_of(this))
@@ -338,10 +336,8 @@ extending Connection:
 
         return Result[bool, net.Error].success(value = this.state == ConnectionState.connected)
 
-
     public editable function try_recv() -> Option[PeerEvent]:
         return this.event_queue.pop_front()
-
 
     public async editable function recv() -> Result[Option[PeerEvent], net.Error]:
         while true:
@@ -385,12 +381,11 @@ extending Connection:
                                                 Option.none:
                                                     pass
 
-
     public async editable function send(data: span[ubyte]) -> Result[bool, net.Error]:
         if this.state != ConnectionState.connected:
             return Result[bool, net.Error].failure(error = net.Error(
                 code = -2,
-                message = string.String.from_str("session not connected")
+                message = string.String.from_str("session not connected"),
             ))
 
         var framed = build_user_data(data)
@@ -400,17 +395,16 @@ extending Connection:
             Result.failure as payload:
                 return Result[bool, net.Error].failure(error = net.Error(
                     code = payload.error.code,
-                    message = payload.error.message
+                    message = payload.error.message,
                 ))
             Result.success:
                 return Result[bool, net.Error].success(value = true)
-
 
     public async editable function send_reliable(data: span[ubyte], frame: uint) -> Result[bool, net.Error]:
         if this.state != ConnectionState.connected:
             return Result[bool, net.Error].failure(error = net.Error(
                 code = -2,
-                message = string.String.from_str("session not connected")
+                message = string.String.from_str("session not connected"),
             ))
 
         var framed = build_user_data(data)
@@ -420,17 +414,16 @@ extending Connection:
             Result.failure as payload:
                 return Result[bool, net.Error].failure(error = net.Error(
                     code = payload.error.code,
-                    message = payload.error.message
+                    message = payload.error.message,
                 ))
             Result.success:
                 return Result[bool, net.Error].success(value = true)
-
 
     public async editable function connect_to_peer() -> Result[bool, net.Error]:
         if this.state != ConnectionState.disconnected:
             return Result[bool, net.Error].failure(error = net.Error(
                 code = -3,
-                message = string.String.from_str("session already connected or connecting")
+                message = string.String.from_str("session already connected or connecting"),
             ))
 
         this.state = ConnectionState.connecting
@@ -453,12 +446,11 @@ extending Connection:
                 this.frame_since_last_recv = 0
                 return Result[bool, net.Error].success(value = true)
 
-
     public async editable function disconnect_peer() -> Result[bool, net.Error]:
         if this.state != ConnectionState.connected:
             return Result[bool, net.Error].failure(error = net.Error(
                 code = -4,
-                message = string.String.from_str("session not connected")
+                message = string.String.from_str("session not connected"),
             ))
 
         var d = build_disconnect(disconnect_reason_local)
@@ -524,7 +516,7 @@ function handle_incoming_conn(conn: ref[Connection], msg: ref[chan.Message]) -> 
             peer_id = 0,
             payload = payload,
             reliable = msg.reliable,
-            reason = 0
+            reason = 0,
         ))
         msg.release()
         return
@@ -541,7 +533,7 @@ function handle_incoming_conn(conn: ref[Connection], msg: ref[chan.Message]) -> 
                     conn.outgoing.push_back(OutgoingMessage(
                         address = peer_addr.value,
                         payload = ack,
-                        reliable = false
+                        reliable = false,
                     ))
                 Result.failure:
                     ack.release()
@@ -589,7 +581,7 @@ async function drain_outgoing_conn(conn: ref[Connection]) -> Result[bool, net.Er
                 if outgoing.reliable:
                     let _ = await conn.channel.send_reliable(
                         outgoing.payload.as_span(),
-                        0
+                        0,
                     )
                 else:
                     let _ = await conn.channel.send(
@@ -621,18 +613,14 @@ extending Session:
         this.peers.release()
         this.host.release()
 
-
     public function local_address() -> Result[net.SocketAddress, net.Error]:
         return this.host.local_address()
-
 
     public function peer_count() -> ptr_uint:
         return this.peers.len()
 
-
     public editable function start_recv() -> void:
         start_recv_if_idle_session(ref_of(this))
-
 
     public async editable function tick(frame: uint) -> Result[bool, net.Error]:
         start_recv_if_idle_session(ref_of(this))
@@ -668,7 +656,7 @@ extending Session:
                         peer_id = unsafe: read(peer_ptr).peer_id,
                         payload = bytes.Bytes.empty(),
                         reliable = false,
-                        reason = disconnect_reason_timeout
+                        reason = disconnect_reason_timeout,
                     ))
 
             peer_index += 1
@@ -686,10 +674,8 @@ extending Session:
         let connected_count = connected_peer_count(ref_of(this))
         return Result[bool, net.Error].success(value = connected_count > 0)
 
-
     public editable function try_recv() -> Option[PeerEvent]:
         return this.event_queue.pop_front()
-
 
     public async editable function recv() -> Result[Option[PeerEvent], net.Error]:
         while true:
@@ -733,7 +719,6 @@ extending Session:
                                                 Option.none:
                                                     pass
 
-
     public async editable function send(peer_id: uint, data: span[ubyte]) -> Result[bool, net.Error]:
         let peer_address_result = find_peer_address(ref_of(this), peer_id)
         match peer_address_result:
@@ -749,16 +734,15 @@ extending Session:
                     Result.failure as send_payload:
                         return Result[bool, net.Error].failure(error = net.Error(
                             code = send_payload.error.code,
-                            message = send_payload.error.message
+                            message = send_payload.error.message,
                         ))
                     Result.success:
                         return Result[bool, net.Error].success(value = true)
 
-
     public async editable function send_reliable(
         peer_id: uint,
         data: span[ubyte],
-        frame: uint
+        frame: uint,
     ) -> Result[bool, net.Error]:
         let peer_address_result = find_peer_address(ref_of(this), peer_id)
         match peer_address_result:
@@ -774,11 +758,10 @@ extending Session:
                     Result.failure as send_payload:
                         return Result[bool, net.Error].failure(error = net.Error(
                             code = send_payload.error.code,
-                            message = send_payload.error.message
+                            message = send_payload.error.message,
                         ))
                     Result.success:
                         return Result[bool, net.Error].success(value = true)
-
 
     public async editable function kick(peer_id: uint, reason: ubyte) -> Result[bool, net.Error]:
         let peer_address_result = find_peer_address(ref_of(this), peer_id)
@@ -798,7 +781,7 @@ extending Session:
                 this.event_queue.push_back(PeerEvent(
                     kind = PeerEventKind.peer_left,
                     peer_id = peer_id,
-                    reason = reason
+                    reason = reason,
                 ))
                 return Result[bool, net.Error].success(value = true)
 
@@ -830,7 +813,7 @@ function find_peer_address(session: ref[Session], peer_id: uint) -> Result[net.S
 
     return Result[net.SocketAddress, net.Error].failure(error = net.Error(
         code = -6,
-        message = string.String.from_str("session peer not found")
+        message = string.String.from_str("session peer not found"),
     ))
 
 
@@ -899,7 +882,7 @@ function handle_incoming_session(session: ref[Session], msg: ref[chan.HostMessag
                     peer_id = peer_id,
                     payload = payload,
                     reliable = msg.reliable,
-                    reason = 0
+                    reason = 0,
                 ))
                 msg.release()
                 return
@@ -919,7 +902,7 @@ function handle_incoming_session(session: ref[Session], msg: ref[chan.HostMessag
                             session.outgoing.push_back(OutgoingMessage(
                                 address = addr_payload.value,
                                 payload = ack,
-                                reliable = false
+                                reliable = false,
                             ))
                         Result.failure:
                             ack.release()
@@ -948,7 +931,7 @@ function handle_incoming_session(session: ref[Session], msg: ref[chan.HostMessag
                 session.event_queue.push_back(PeerEvent(
                     kind = PeerEventKind.peer_left,
                     peer_id = peer_id,
-                    reason = disconnect_reason_remote
+                    reason = disconnect_reason_remote,
                 ))
             Result.failure:
                 pass
@@ -973,7 +956,7 @@ function handle_connect_request(session: ref[Session], msg: ref[chan.HostMessage
                 session.outgoing.push_back(OutgoingMessage(
                     address = addr_payload.value,
                     payload = reject,
-                    reliable = true
+                    reliable = true,
                 ))
             Result.failure:
                 reject.release()
@@ -990,7 +973,7 @@ function handle_connect_request(session: ref[Session], msg: ref[chan.HostMessage
             session.outgoing.push_back(OutgoingMessage(
                 address = addr_payload.value,
                 payload = accept,
-                reliable = true
+                reliable = true,
             ))
         Result.failure:
             accept.release()
@@ -1001,12 +984,12 @@ function handle_connect_request(session: ref[Session], msg: ref[chan.HostMessage
         channel_state = ConnectionState.connected,
         frame_since_last_recv = 0,
         last_heartbeat_sent = 0,
-        heartbeat_ack_received = false
+        heartbeat_ack_received = false,
     ))
 
     session.event_queue.push_back(PeerEvent(
         kind = PeerEventKind.peer_joined,
-        peer_id = peer_id
+        peer_id = peer_id,
     ))
 
 
@@ -1022,18 +1005,18 @@ function find_peer_by_address(session: ref[Session], address: net.SocketAddress)
                 let session_peer_ptr = session.peers.get(index) else:
                     return Result[uint, net.Error].failure(error = net.Error(
                         code = -6,
-                        message = string.String.from_str("session peer not found")
+                        message = string.String.from_str("session peer not found"),
                     ))
                 return Result[uint, net.Error].success(value = unsafe: read(session_peer_ptr).peer_id)
             return Result[uint, net.Error].failure(error = net.Error(
                 code = -6,
-                message = string.String.from_str("session peer not found")
+                message = string.String.from_str("session peer not found"),
             ))
         index += 1
 
     return Result[uint, net.Error].failure(error = net.Error(
         code = -6,
-        message = string.String.from_str("session peer not found")
+        message = string.String.from_str("session peer not found"),
     ))
 
 
@@ -1050,7 +1033,7 @@ async function drain_outgoing_session(session: ref[Session]) -> Result[bool, net
                     let send_result = await session.host.send_reliable(
                         outgoing.address,
                         outgoing.payload.as_span(),
-                        0
+                        0,
                     )
                     match send_result:
                         Result.failure | Result.success:
@@ -1058,7 +1041,7 @@ async function drain_outgoing_session(session: ref[Session]) -> Result[bool, net
                 else:
                     let send_result = await session.host.send(
                         outgoing.address,
-                        outgoing.payload.as_span()
+                        outgoing.payload.as_span(),
                     )
                     match send_result:
                         Result.failure | Result.success:

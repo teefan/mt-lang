@@ -12,12 +12,10 @@
 import std.vec as vec
 import std.mem.heap as heap
 
-
 public struct Pool[T]:
     objects: ptr[T]
     free_stack: vec.Vec[ptr_uint]
     capacity: ptr_uint
-
 
 # ── public API ──
 
@@ -26,7 +24,7 @@ extending Pool[T]:
         var p = Pool[T](
             objects = heap.must_alloc[T](capacity),
             free_stack = vec.Vec[ptr_uint].with_capacity(capacity),
-            capacity = capacity
+            capacity = capacity,
         )
 
         # Push all indices onto the free stack in reverse order so
@@ -38,19 +36,16 @@ extending Pool[T]:
 
         return p
 
-
     public editable function acquire() -> Option[ptr_uint]:
         let idx = this.free_stack.pop() else:
             return Option[ptr_uint].none
         return Option[ptr_uint].some(value = idx)
-
 
     public function get(index: ptr_uint) -> ptr[T]?:
         if index >= this.capacity:
             return null
         unsafe:
             return this.objects + index
-
 
     public editable function release_object(index: ptr_uint) -> void:
         if index >= this.capacity:
@@ -60,14 +55,11 @@ extending Pool[T]:
         # Skip this check for simplicity — caller must not double-release.
         this.free_stack.push(index)
 
-
     public function available() -> ptr_uint:
         return this.free_stack.len()
 
-
     public function count() -> ptr_uint:
         return this.capacity - this.free_stack.len()
-
 
     public editable function clear() -> void:
         this.free_stack.clear()
@@ -75,7 +67,6 @@ extending Pool[T]:
         while i > 0:
             i -= 1
             this.free_stack.push(i)
-
 
     public editable function release() -> void:
         this.free_stack.release()

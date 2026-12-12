@@ -4,6 +4,7 @@
 import std.random as rng
 import std.vec as vec
 
+
 @[test]
 function test_random_deterministic_output_from_seed() -> void:
     var a = rng.from_seed(42)

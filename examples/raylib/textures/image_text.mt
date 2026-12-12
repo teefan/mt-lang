@@ -23,7 +23,7 @@ function main() -> int:
         rl.Vector2(x = 20.0, y = 20.0),
         float<-font.baseSize,
         0.0,
-        rl.RED
+        rl.RED,
     )
 
     let texture = rl.load_texture_from_image(parrots)
@@ -32,7 +32,7 @@ function main() -> int:
 
     let position = rl.Vector2(
         x = SCREEN_WIDTH / 2.0 - texture.width / 2.0,
-        y = SCREEN_HEIGHT / 2.0 - texture.height / 2.0 - 20.0
+        y = SCREEN_HEIGHT / 2.0 - texture.height / 2.0 - 20.0,
     )
 
     var show_font = false
@@ -53,7 +53,7 @@ function main() -> int:
                 rl.Vector2(x = position.x + 20.0, y = position.y + 300.0),
                 float<-font.baseSize,
                 0.0,
-                rl.WHITE
+                rl.WHITE,
             )
         else:
             rl.draw_texture(font.texture, SCREEN_WIDTH / 2 - font.texture.width / 2, 50, rl.BLACK)

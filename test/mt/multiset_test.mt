@@ -3,8 +3,10 @@
 
 import std.multiset as multiset
 
+
 struct Key:
     value: int
+
 
 extending Key:
     static function hash(value: const_ptr[Key]) -> uint:

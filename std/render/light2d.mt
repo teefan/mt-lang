@@ -49,6 +49,7 @@ public struct Light:
     color: rl.Color
     energy: float
 
+
 ## A light: a position, a reach, a colour and a brightness.
 public function create_light(x: float, y: float, radius: float, color: rl.Color) -> Light:
     return Light(x = x, y = y, radius = radius, color = color, energy = 1.0)
@@ -61,6 +62,7 @@ public struct Lighting:
     ## and a lit one are otherwise the same bytes, so "lighting ran" needs evidence.
     lights_drawn: int
 
+
 extending Lighting:
     public static function create(width: int, height: int) -> Lighting:
         ## A target to accumulate into, and one soft radial texture that every
@@ -69,13 +71,15 @@ extending Lighting:
         ## One texture rather than one per light: the falloff shape is the same for
         ## all of them, so a light is `draw_texture_pro` with a tint and a size.  A
         ## texture per light would be the same pixels uploaded N times.
-        let glow_image = rl.gen_image_gradient_radial(64, 64, 0.0, rl.Color(r = 255, g = 255, b = 255, a = 255), rl.Color(r = 0, g = 0, b = 0, a = 0))
+        let glow_image = rl.gen_image_gradient_radial(
+            64, 64, 0.0, rl.Color(r = 255, g = 255, b = 255, a = 255), rl.Color(r = 0, g = 0, b = 0, a = 0)
+        )
         defer:
             rl.unload_image(glow_image)
         return Lighting(
             target = surface.create(width, height),
             glow = rl.load_texture_from_image(glow_image),
-            lights_drawn = 0
+            lights_drawn = 0,
         )
 
     public editable function release() -> void:
@@ -102,7 +106,7 @@ extending Lighting:
             r = light.color.r,
             g = light.color.g,
             b = light.color.b,
-            a = scale_alpha(light.color.a, light.energy)
+            a = scale_alpha(light.color.a, light.energy),
         )
         rl.begin_blend_mode(rl.BlendMode.BLEND_ADDITIVE)
         let src = rl.Rectangle(x = 0.0, y = 0.0, width = float<-this.glow.width, height = float<-this.glow.height)
@@ -124,6 +128,7 @@ extending Lighting:
         rl.begin_blend_mode(rl.BlendMode.BLEND_MULTIPLIED)
         rl.draw_texture_pro(this.target.texture(), src, dst, rl.Vector2(x = 0.0, y = 0.0), 0.0, tint)
         rl.end_blend_mode()
+
 
 ## An alpha scaled by `energy`, as a tint alpha: energy scales only the intensity,
 ## never hue, so a 0.5-energy red light is dark red rather than pink.

@@ -3,10 +3,18 @@ external
 
 include "deprecated/stb_image_resize2.h"
 
+
 type stbir_uint8 = ubyte
+
+
 type stbir_uint16 = ushort
+
+
 type stbir_uint32 = uint
+
+
 type stbir_uint64 = ptr_uint
+
 
 enum stbir_pixel_layout: int
     STBIR_1CHANNEL = 1
@@ -33,15 +41,18 @@ enum stbir_pixel_layout: int
     STBIR_RA_NO_AW = 15
     STBIR_AR_NO_AW = 16
 
+
 external function stbir_resize_uint8_srgb(input_pixels: const_ptr[ubyte], input_w: int, input_h: int, input_stride_in_bytes: int, output_pixels: ptr[ubyte], output_w: int, output_h: int, output_stride_in_bytes: int, pixel_type: stbir_pixel_layout) -> ptr[ubyte]
 external function stbir_resize_uint8_linear(input_pixels: const_ptr[ubyte], input_w: int, input_h: int, input_stride_in_bytes: int, output_pixels: ptr[ubyte], output_w: int, output_h: int, output_stride_in_bytes: int, pixel_type: stbir_pixel_layout) -> ptr[ubyte]
 external function stbir_resize_float_linear(input_pixels: const_ptr[float], input_w: int, input_h: int, input_stride_in_bytes: int, output_pixels: ptr[float], output_w: int, output_h: int, output_stride_in_bytes: int, pixel_type: stbir_pixel_layout) -> ptr[float]
+
 
 enum stbir_edge: int
     STBIR_EDGE_CLAMP = 0
     STBIR_EDGE_REFLECT = 1
     STBIR_EDGE_WRAP = 2
     STBIR_EDGE_ZERO = 3
+
 
 enum stbir_filter: int
     STBIR_FILTER_DEFAULT = 0
@@ -53,6 +64,7 @@ enum stbir_filter: int
     STBIR_FILTER_POINT_SAMPLE = 6
     STBIR_FILTER_OTHER = 7
 
+
 enum stbir_datatype: int
     STBIR_TYPE_UINT8 = 0
     STBIR_TYPE_UINT8_SRGB = 1
@@ -61,14 +73,24 @@ enum stbir_datatype: int
     STBIR_TYPE_FLOAT = 4
     STBIR_TYPE_HALF_FLOAT = 5
 
+
 external function stbir_resize(input_pixels: const_ptr[void], input_w: int, input_h: int, input_stride_in_bytes: int, output_pixels: ptr[void], output_w: int, output_h: int, output_stride_in_bytes: int, pixel_layout: stbir_pixel_layout, data_type: stbir_datatype, edge: stbir_edge, filter: stbir_filter) -> ptr[void]
 
+
 type stbir_input_callback = fn(arg0: ptr[void], arg1: const_ptr[void], arg2: int, arg3: int, arg4: int, arg5: ptr[void]) -> const_ptr[void]
+
+
 type stbir_output_callback = fn(arg0: const_ptr[void], arg1: int, arg2: int, arg3: ptr[void]) -> void
+
+
 type stbir__kernel_callback = fn(arg0: float, arg1: float, arg2: ptr[void]) -> float
+
+
 type stbir__support_callback = fn(arg0: float, arg1: ptr[void]) -> float
 
+
 opaque stbir__info = c"stbir__info"
+
 
 struct STBIR_RESIZE:
     user_data: ptr[void]
@@ -107,6 +129,7 @@ struct STBIR_RESIZE:
     vertical_filter_kernel: stbir__kernel_callback
     vertical_filter_support: stbir__support_callback
     samplers: ptr[stbir__info]
+
 
 external function stbir_resize_init(resize: ptr[STBIR_RESIZE], input_pixels: const_ptr[void], input_w: int, input_h: int, input_stride_in_bytes: int, output_pixels: ptr[void], output_w: int, output_h: int, output_stride_in_bytes: int, pixel_layout: stbir_pixel_layout, data_type: stbir_datatype) -> void
 external function stbir_set_datatypes(resize: ptr[STBIR_RESIZE], input_type: stbir_datatype, output_type: stbir_datatype) -> void

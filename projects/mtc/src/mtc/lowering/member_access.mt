@@ -68,7 +68,7 @@ public function lower_identifier_member(
     ctx: ref[lowering.LoweringContext],
     receiver: ptr[ast.Expr],
     member: str,
-    ep: ptr[ast.Expr]
+    ep: ptr[ast.Expr],
 ) -> Option[ptr[ir.Expr]]:
     unsafe:
         match read(receiver):
@@ -79,7 +79,7 @@ public function lower_identifier_member(
                         ty = types.imported_type(
                             module_name = ctx.module_name,
                             name = id.name,
-                            args = span[types.Type]()
+                            args = span[types.Type](),
                         ),
                         arm_name = member,
                         fields = span[ir.AggregateField](),
@@ -101,7 +101,7 @@ public function lower_identifier_member(
                             member_ty = types.named_type(
                                 name = id.name,
                                 module_name = ctx.module_name,
-                                linkage_name = Option[str].none
+                                linkage_name = Option[str].none,
                             )
                         _:
                             pass
@@ -162,7 +162,7 @@ public function lower_identifier_member(
                             # generic one only from the declaring module.
                             if ctx.variants.contains(spec_id.name) or lowering.variant_declaring_module(
                                 ctx,
-                                spec_id.name
+                                spec_id.name,
                             ).is_some():
                                 spec_variant_name = Option[str].some(value = spec_id.name)
                         ast.Expr.expr_member_access as spec_ma:
@@ -191,10 +191,12 @@ public function lower_identifier_member(
                                 # struct arg like RemovedEntry becomes module-qualified.
                                 concrete_args.push(lowering.qualify_type(
                                     ctx,
-                                    lowering.resolve_type_ref(ctx, read(spec.arguments.data + ai).value)
+                                    lowering.resolve_type_ref(ctx, read(spec.arguments.data + ai).value),
                                 ))
                                 ai += 1
-                            let variant_ty = lowering.generic_variant_instance_type(ctx, svn.value, concrete_args.as_span())
+                            let variant_ty = lowering.generic_variant_instance_type(
+                                ctx, svn.value, concrete_args.as_span()
+                            )
                             return Option[ptr[ir.Expr]].some(value = lowering.alloc_expr(ir.Expr.expr_variant_literal(
                                 ty = variant_ty,
                                 arm_name = member,
@@ -219,7 +221,7 @@ public function lower_identifier_member(
                                                 let var_ty = types.imported_type(
                                                     module_name = target_module,
                                                     name = var_name.value,
-                                                    args = span[types.Type]()
+                                                    args = span[types.Type](),
                                                 )
                                                 return Option[ptr[ir.Expr]].some(value = lowering.alloc_expr(ir.Expr.expr_variant_literal(
                                                     ty = var_ty,
@@ -242,7 +244,7 @@ public function lower_identifier_member(
                                                     member_c_name = naming.qualified_member_c_name(
                                                         target_module,
                                                         inner_ma.member_name,
-                                                        member
+                                                        member,
                                                     )
                                                 return Option[ptr[ir.Expr]].some(value = lowering.alloc_expr(ir.Expr.expr_name(
                                                     name = member_c_name,
@@ -262,7 +264,7 @@ public function lower_member_access(
     ctx: ref[lowering.LoweringContext],
     receiver: ptr[ast.Expr],
     member: str,
-    ep: ptr[ast.Expr]
+    ep: ptr[ast.Expr],
 ) -> ptr[ir.Expr]:
     match inline_mod.inline_for_member_subst(ctx, receiver, member):
         Option.some as subst:
@@ -403,14 +405,14 @@ public function lower_member_access(
         Option.some as evi:
             member_name = strings.join_two("__event_", member)
             var ev_info = events_mod.ensure_event_runtime(ctx, evi.value.owner_type_name, member)
-            var ev_payload: ptr[types.Type]? = null
+            var ev_payload: ptr[types.Type]?= null
             if ev_info.has_payload:
                 ev_payload = types.alloc_type(ev_info.payload_type)
             member_type = types.event_type(
                 name = evi.value.name,
                 capacity = ev_info.capacity,
                 payload_type = ev_payload,
-                linkage_name = ev_info.event_c_name
+                linkage_name = ev_info.event_c_name,
             )
         Option.none:
             # A member already typed as an event (an imported event, a
@@ -420,14 +422,14 @@ public function lower_member_access(
                 let ev_name = events_mod.event_name_from_type(member_ty)
                 if ctx.analysis.events.contains(ev_name):
                     var ev_info = events_mod.ensure_event_runtime(ctx, "", ev_name)
-                    var ev_payload: ptr[types.Type]? = null
+                    var ev_payload: ptr[types.Type]?= null
                     if ev_info.has_payload:
                         ev_payload = types.alloc_type(ev_info.payload_type)
                     member_type = types.event_type(
                         name = ev_name,
                         capacity = ev_info.capacity,
                         payload_type = ev_payload,
-                        linkage_name = ev_info.event_c_name
+                        linkage_name = ev_info.event_c_name,
                     )
     var result = lowering.alloc_expr(ir.Expr.expr_member(
         receiver = recv,
@@ -455,11 +457,12 @@ public function lower_member_access(
             pass
     return result
 
+
 public function lower_member_call(
     ctx: ref[lowering.LoweringContext],
     callee: ptr[ast.Expr],
     args: span[ast.Argument],
-    call_ep: ptr[ast.Expr]
+    call_ep: ptr[ast.Expr],
 ) -> ptr[ir.Expr]:
     unsafe:
         match read(callee):
@@ -486,7 +489,7 @@ public function lower_member_call(
                             let static_recv_ty = types.named_type(
                                 name = recv_id.name,
                                 module_name = "",
-                                linkage_name = Option[str].none
+                                linkage_name = Option[str].none,
                             )
                             match lowering.resolve_method_info(ctx, static_recv_ty, ma.member_name):
                                 Option.some as smi:
@@ -502,7 +505,7 @@ public function lower_member_call(
                         # (`std_render_text_as_str` for a local `String`).  The
                         # program then failed in the C compiler, after `check`
                         # accepted it.
-                        var mod_ptr: ptr[str]? = null
+                        var mod_ptr: ptr[str]?= null
                         if not type_helpers.shadows_import_alias(ctx, recv_id.name):
                             mod_ptr = ctx.analysis.imports.get(recv_id.name)
                         if mod_ptr != null:
@@ -516,7 +519,7 @@ public function lower_member_call(
                                             ctx,
                                             ma.member_name,
                                             args,
-                                            target_module
+                                            target_module,
                                         )
                                     # member_name may be a type alias pointing to a
                                     # struct in an external module (e.g.
@@ -539,7 +542,7 @@ public function lower_member_call(
                                                         ctx,
                                                         aim_bp.name,
                                                         args,
-                                                        aim_bp.module_name
+                                                        aim_bp.module_name,
                                                     )
                                                 types.Type.ty_named as nm:
                                                     let nm_np = unsafe: read(nm.payload)
@@ -547,7 +550,7 @@ public function lower_member_call(
                                                         ctx,
                                                         nm_np.name,
                                                         args,
-                                                        nm_np.module_name
+                                                        nm_np.module_name,
                                                     )
                                                 _:
                                                     pass
@@ -558,7 +561,7 @@ public function lower_member_call(
                                             let var_ty = types.imported_type(
                                                 module_name = target_module,
                                                 name = var_name.value,
-                                                args = span[types.Type]()
+                                                args = span[types.Type](),
                                             )
                                             return lowering.alloc_expr(ir.Expr.expr_variant_literal(
                                                 ty = var_ty,
@@ -567,7 +570,7 @@ public function lower_member_call(
                                                     ctx,
                                                     args,
                                                     var_ty,
-                                                    ma.member_name
+                                                    ma.member_name,
                                                 ),
                                             ))
                                         Option.none:
@@ -602,7 +605,7 @@ public function lower_member_call(
                                 Option[str].some(value = target_module),
                                 ma.member_name,
                                 args,
-                                call_ep
+                                call_ep,
                             ):
                                 Option.some as gen_call:
                                     return gen_call.value
@@ -626,7 +629,9 @@ public function lower_member_call(
                                             pass
                                 Option.none:
                                     pass
-                            return lowering.lower_plain_call_sig(ctx, c_name, cross_args, call_ep, ret_type_ptr, cross_sig)
+                            return lowering.lower_plain_call_sig(
+                                ctx, c_name, cross_args, call_ep, ret_type_ptr, cross_sig
+                            )
                     ast.Expr.expr_specialization as spec:
                         # A generic variant arm constructor, e.g. `Option[int].some(value = 42)`.
                         # A GENERIC variant is deliberately absent from `ctx.variants`
@@ -641,7 +646,7 @@ public function lower_member_call(
                                             spec_id.name,
                                             spec.arguments,
                                             ma.member_name,
-                                            args
+                                            args,
                                         )
                                     match lowering.variant_declaring_module(ctx, spec_id.name):
                                         Option.some:
@@ -650,7 +655,7 @@ public function lower_member_call(
                                                 spec_id.name,
                                                 spec.arguments,
                                                 ma.member_name,
-                                                args
+                                                args,
                                             )
                                         Option.none:
                                             pass
@@ -662,13 +667,15 @@ public function lower_member_call(
                                             if spec_mod_ptr != null:
                                                 match lowering.find_imported_analysis(ctx, unsafe: read(spec_mod_ptr)):
                                                     Option.some as spec_imported:
-                                                        if lowering.variant_in_source(spec_imported.value, spec_ma.member_name):
+                                                        if lowering.variant_in_source(
+                                                            spec_imported.value, spec_ma.member_name
+                                                        ):
                                                             return lowering.lower_generic_variant_literal(
                                                                 ctx,
                                                                 spec_ma.member_name,
                                                                 spec.arguments,
                                                                 ma.member_name,
-                                                                args
+                                                                args,
                                                             )
                                                     Option.none:
                                                         pass
@@ -691,7 +698,7 @@ public function lower_member_call(
                                                     let var_ty = types.imported_type(
                                                         module_name = target_module,
                                                         name = var_name.value,
-                                                        args = span[types.Type]()
+                                                        args = span[types.Type](),
                                                     )
                                                     return lowering.alloc_expr(ir.Expr.expr_variant_literal(
                                                         ty = var_ty,
@@ -700,7 +707,7 @@ public function lower_member_call(
                                                             ctx,
                                                             args,
                                                             var_ty,
-                                                            ma.member_name
+                                                            ma.member_name,
                                                         ),
                                                     ))
                                                 Option.none:
@@ -714,13 +721,13 @@ public function lower_member_call(
                                             let inner_recv_ty = types.imported_type(
                                                 module_name = target_module,
                                                 name = inner_ma.member_name,
-                                                args = span[types.Type]()
+                                                args = span[types.Type](),
                                             )
                                             match lowering.resolve_method_info_imported(
                                                 ctx,
                                                 inner_recv_ty,
                                                 method_name = ma.member_name,
-                                                import_module = target_module
+                                                import_module = target_module,
                                             ):
                                                 Option.some as smi:
                                                     if smi.value.method_kind == ast.MethodKind.mk_static:
@@ -742,7 +749,7 @@ public function lower_member_dispatch(
     ctx: ref[lowering.LoweringContext],
     callee: ptr[ast.Expr],
     args: span[ast.Argument],
-    call_ep: ptr[ast.Expr]
+    call_ep: ptr[ast.Expr],
 ) -> ptr[ir.Expr]:
     unsafe:
         match read(callee):
@@ -806,7 +813,7 @@ public function lower_member_field_call(
     callee: ptr[ast.Expr],
     args: span[ast.Argument],
     call_ep: ptr[ast.Expr],
-    recv_ty: types.Type
+    recv_ty: types.Type,
 ) -> ptr[ir.Expr]:
     unsafe:
         match read(callee):
@@ -922,7 +929,7 @@ public function lower_member_field_call(
                             return_type = types.alloc_type(ctx.void_ty),
                             variadic = false,
                             is_proc = false,
-                            param_names = lowering.sp_str("frame")
+                            param_names = lowering.sp_str("frame"),
                         )
                         var params = vec.Vec[types.Type].create()
                         params.push(ctx.ptr_void_ty)
@@ -938,7 +945,7 @@ public function lower_member_field_call(
                             return_type = types.alloc_type(ctx.void_ty),
                             variadic = false,
                             is_proc = false,
-                            param_names = pnames.as_span()
+                            param_names = pnames.as_span(),
                         )
                     else:
                         found_ft = types.function_type(
@@ -947,7 +954,7 @@ public function lower_member_field_call(
                             return_type = types.alloc_type(ret),
                             variadic = false,
                             is_proc = false,
-                            param_names = lowering.sp_str("frame")
+                            param_names = lowering.sp_str("frame"),
                         )
                 # A proc-typed field may be typed either as a `ty_function` with
                 # `is_proc` or as the shared proc struct it resolves to, so test
@@ -958,7 +965,7 @@ public function lower_member_field_call(
                     let field_expr = lowering.alloc_expr(ir.Expr.expr_member(
                         receiver = recv_ir,
                         member = ma.member_name,
-                        ty = found_ft
+                        ty = found_ft,
                     ))
                     return lowering.lower_proc_field_call(ctx, field_expr, args, call_ep)
                 match found_ft:
@@ -967,7 +974,7 @@ public function lower_member_field_call(
                         let field_expr = lowering.alloc_expr(ir.Expr.expr_member(
                             receiver = recv_ir,
                             member = ma.member_name,
-                            ty = found_ft
+                            ty = found_ft,
                         ))
                         return lowering.lower_fn_field_call(ctx, field_expr, args, call_ep)
                     _:
@@ -993,7 +1000,7 @@ public function lower_member_field_call(
                     return lowering.alloc_expr(ir.Expr.expr_call(
                         callee = fn_c_name,
                         arguments = ir_args.as_span(),
-                        ty = type_helpers.expr_type(ctx, call_ep)
+                        ty = type_helpers.expr_type(ctx, call_ep),
                     ))
                 # Method found — try method resolution with the recovered type name.
                 var resolved_ty = types.named_type(name = recv_name, module_name = "", linkage_name = Option[str].none)
@@ -1018,8 +1025,7 @@ public function lower_member_field_call(
                         return lowering.alloc_expr(ir.Expr.expr_call(
                             callee = fn_c_name,
                             arguments = ir_args.as_span(),
-                            ty = type_helpers.expr_type(ctx, call_ep)
+                            ty = type_helpers.expr_type(ctx, call_ep),
                         ))
             _:
                 fatal(c"lowering: lower_member_field_call called with a non-member callee")
-

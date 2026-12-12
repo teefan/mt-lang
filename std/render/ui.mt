@@ -33,9 +33,18 @@ public enum Edge: ubyte
 ## handed to raygui without conversion — a widget function takes a `Rectangle`.
 public type Rect = rl.Rectangle
 
+
 ## A rect of `width` x `height` anchored to `edge` of the `parent_w` x
 ## `parent_h` screen, inset by `margin_x`/`margin_y`.
-public function anchor(edge: Edge, parent_w: float, parent_h: float, margin_x: float, margin_y: float, width: float, height: float) -> Rect:
+public function anchor(
+    edge: Edge,
+    parent_w: float,
+    parent_h: float,
+    margin_x: float,
+    margin_y: float,
+    width: float,
+    height: float,
+) -> Rect:
     var x = margin_x
     var y = margin_y
     match edge:
@@ -68,23 +77,30 @@ public function anchor(edge: Edge, parent_w: float, parent_h: float, margin_x: f
             y = parent_h - height - margin_y
     return rl.Rectangle(x = x, y = y, width = width, height = height)
 
+
 ## A `width` x `height` rect centred on the screen.
 public function centered(parent_w: float, parent_h: float, width: float, height: float) -> Rect:
     return anchor(Edge.center, parent_w, parent_h, 0.0, 0.0, width, height)
 
+
 ## A full-screen rect, for a dimming layer or a full-bleed panel.
 public function screen(parent_w: float, parent_h: float) -> Rect:
     return rl.Rectangle(x = 0.0, y = 0.0, width = parent_w, height = parent_h)
+
 
 ## The rect below `above`, with `gap` pixels between.  Stacks a HUD without
 ## recomputing coordinates at each line.
 public function below(above: Rect, gap: float, height: float) -> Rect:
     return above.with(y = above.y + above.height + gap, height = height)
 
+
 ## `base` inset by `amount` on every side.  The usual way to get a panel's
 ## content box.
 public function inset(base: Rect, amount: float) -> Rect:
-    return rl.Rectangle(x = base.x + amount, y = base.y + amount, width = base.width - amount * 2.0, height = base.height - amount * 2.0)
+    return rl.Rectangle(
+        x = base.x + amount, y = base.y + amount, width = base.width - amount * 2.0, height = base.height - amount * 2.0
+    )
+
 
 ## Split `base` into `count` equal columns, returning column `index`.
 public function column(base: Rect, index: int, count: int) -> Rect:
@@ -93,6 +109,7 @@ public function column(base: Rect, index: int, count: int) -> Rect:
     let w = base.width / count
     return base.with(x = base.x + w * index, width = w)
 
+
 ## Split `base` into `count` equal rows, returning row `index`.
 public function row(base: Rect, index: int, count: int) -> Rect:
     if count <= 0:
@@ -100,10 +117,12 @@ public function row(base: Rect, index: int, count: int) -> Rect:
     let h = base.height / count
     return base.with(y = base.y + h * index, height = h)
 
+
 ## Draw a filled panel with a one-pixel border.  The common HUD background.
 public function draw_panel(box: Rect, fill: rl.Color, border: rl.Color) -> void:
     rl.draw_rectangle_rec(box, fill)
     rl.draw_rectangle_lines_ex(box, 1.0, border)
+
 
 ## Draw a full-screen dim, for a paused or game-over overlay.  `strength` is
 ## 0..1; the result trades the scene back for legibility.
@@ -114,6 +133,7 @@ public function draw_dim(parent_w: float, parent_h: float, strength: float) -> v
     if s > 1.0:
         s = 1.0
     rl.draw_rectangle(0, 0, int<-parent_w, int<-parent_h, rl.Color(r = 0, g = 0, b = 0, a = ubyte<-int<-(s * 255.0)))
+
 
 ## A `Rectangle` is what raygui takes, so a `Rect` needs no conversion.  This
 ## exists so the intent is explicit at a call site.
@@ -139,9 +159,11 @@ public struct Scroll:
     content_height: float
     viewport_height: float
 
+
 ## A scroll over `content_height` in a `viewport_height` box, at the top.
 public function create_scroll(content_height: float, viewport_height: float) -> Scroll:
     return Scroll(offset = 0.0, content_height = content_height, viewport_height = viewport_height)
+
 
 extending Scroll:
     public function max_offset() -> float:
@@ -173,6 +195,7 @@ extending Scroll:
         if row_bottom > view_bottom:
             this.offset = clamp_offset(row_bottom - this.viewport_height, this.max_offset())
 
+
 ## Clamp a scroll offset into `[0, max]`.  Every method above goes through this, so
 ## the two comparisons exist once.
 public function clamp_offset(offset: float, max_offset: float) -> float:
@@ -182,6 +205,7 @@ public function clamp_offset(offset: float, max_offset: float) -> float:
     if value > max_offset:
         value = max_offset
     return value
+
 
 ## The first and last row index visible at this scroll position, for a list of
 ## `row_height` rows.  `last` is exclusive.

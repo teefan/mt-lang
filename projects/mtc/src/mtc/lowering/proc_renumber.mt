@@ -342,7 +342,7 @@ function rename_type(t: types.Type, mapping: ref[map_mod.Map[str, str]]) -> type
             return types.Type.ty_null(target = types.alloc_type(rename_type(unsafe: read(target), mapping)))
         types.Type.ty_event as ev:
             let ev_bp = unsafe: read(ev.payload)
-            var payload: ptr[types.Type]? = null
+            var payload: ptr[types.Type]?= null
             let pp = ev_bp.payload_type
             if pp != null:
                 payload = types.alloc_type(rename_type(unsafe: read(pp), mapping))
@@ -350,14 +350,14 @@ function rename_type(t: types.Type, mapping: ref[map_mod.Map[str, str]]) -> type
                 name = rename_proc_str(ev_bp.name, mapping),
                 capacity = ev_bp.capacity,
                 payload_type = payload,
-                linkage_name = rename_proc_str(ev_bp.linkage_name, mapping)
+                linkage_name = rename_proc_str(ev_bp.linkage_name, mapping),
             )
         types.Type.ty_named as n:
             let n_np = unsafe: read(n.payload)
             return types.named_type(
                 name = rename_proc_str(n_np.name, mapping),
                 module_name = n_np.module_name,
-                linkage_name = rename_opt_str(n_np.linkage_name, mapping)
+                linkage_name = rename_opt_str(n_np.linkage_name, mapping),
             )
         types.Type.ty_variant_arm_payload as ap:
             let payload = unsafe: read(ap.payload)
@@ -374,7 +374,7 @@ function rename_type(t: types.Type, mapping: ref[map_mod.Map[str, str]]) -> type
             return types.imported_type(
                 module_name = im_bp.module_name,
                 name = rename_proc_str(im_bp.name, mapping),
-                args = rename_types(im_bp.args, mapping)
+                args = rename_types(im_bp.args, mapping),
             )
         types.Type.ty_dyn as d:
             let d_bp = unsafe: read(d.payload)
@@ -383,7 +383,7 @@ function rename_type(t: types.Type, mapping: ref[map_mod.Map[str, str]]) -> type
             let dv_bp = unsafe: read(dv.payload)
             return types.dyn_vtable_type(
                 interface_name = dv_bp.interface_name,
-                linkage_name = rename_proc_str(dv_bp.linkage_name, mapping)
+                linkage_name = rename_proc_str(dv_bp.linkage_name, mapping),
             )
         types.Type.ty_opaque as op:
             let op_bp = unsafe: read(op.payload)
@@ -392,7 +392,7 @@ function rename_type(t: types.Type, mapping: ref[map_mod.Map[str, str]]) -> type
             let g_bp = unsafe: read(g.payload)
             return types.generic_type(
                 name = rename_proc_str(g_bp.name, mapping),
-                args = rename_types(g_bp.args, mapping)
+                args = rename_types(g_bp.args, mapping),
             )
         types.Type.ty_function as fnt:
             let fnt_ft = unsafe: read(fnt.payload)
@@ -402,7 +402,7 @@ function rename_type(t: types.Type, mapping: ref[map_mod.Map[str, str]]) -> type
                 return_type = types.alloc_type(rename_type(unsafe: read(fnt_ft.return_type), mapping)),
                 variadic = fnt_ft.variadic,
                 is_proc = fnt_ft.is_proc,
-                param_names = fnt_ft.param_names
+                param_names = fnt_ft.param_names,
             )
         types.Type.ty_tuple as tup:
             let tup_bp = unsafe: read(tup.payload)
@@ -422,7 +422,7 @@ function rename_types(items: span[types.Type], mapping: ref[map_mod.Map[str, str
 
 function rename_payload_fields(
     fields: span[types.PayloadField],
-    mapping: ref[map_mod.Map[str, str]]
+    mapping: ref[map_mod.Map[str, str]],
 ) -> span[types.PayloadField]:
     var renamed = vec.Vec[types.PayloadField].create()
     var i: ptr_uint = 0
@@ -522,28 +522,28 @@ function rename_expr(ep: ptr[ir.Expr], mapping: ref[map_mod.Map[str, str]]) -> p
                     source_type = rename_type(rp.source_type, mapping),
                     expression = rename_expr(rp.expression, mapping),
                     ty = rename_type(rp.ty, mapping),
-                )
+                ),
             ))
         ir.Expr.expr_sizeof as z:
             return utils.alloc_expr(ir.Expr.expr_sizeof(
                 target_type = rename_type(z.target_type, mapping),
-                ty = rename_type(z.ty, mapping)
+                ty = rename_type(z.ty, mapping),
             ))
         ir.Expr.expr_alignof as z:
             return utils.alloc_expr(ir.Expr.expr_alignof(
                 target_type = rename_type(z.target_type, mapping),
-                ty = rename_type(z.ty, mapping)
+                ty = rename_type(z.ty, mapping),
             ))
         ir.Expr.expr_offsetof as z:
             return utils.alloc_expr(ir.Expr.expr_offsetof(
                 target_type = rename_type(z.target_type, mapping),
                 field = z.field,
-                ty = rename_type(z.ty, mapping)
+                ty = rename_type(z.ty, mapping),
             ))
         ir.Expr.expr_address_of as a:
             return utils.alloc_expr(ir.Expr.expr_address_of(
                 expression = rename_expr(a.expression, mapping),
-                ty = rename_type(a.ty, mapping)
+                ty = rename_type(a.ty, mapping),
             ))
         ir.Expr.expr_cast as c:
             return utils.alloc_expr(ir.Expr.expr_cast(
@@ -565,7 +565,7 @@ function rename_expr(ep: ptr[ir.Expr], mapping: ref[map_mod.Map[str, str]]) -> p
         ir.Expr.expr_array_literal as arr:
             return utils.alloc_expr(ir.Expr.expr_array_literal(
                 ty = rename_type(arr.ty, mapping),
-                elements = rename_exprs(arr.elements, mapping)
+                elements = rename_exprs(arr.elements, mapping),
             ))
         ir.Expr.expr_stmt_expr as se:
             return utils.alloc_expr(ir.Expr.expr_stmt_expr(
@@ -603,7 +603,7 @@ function rename_exprs(items: span[ir.Expr], mapping: ref[map_mod.Map[str, str]])
 
 function rename_aggregate_fields(
     fields: span[ir.AggregateField],
-    mapping: ref[map_mod.Map[str, str]]
+    mapping: ref[map_mod.Map[str, str]],
 ) -> span[ir.AggregateField]:
     var renamed = vec.Vec[ir.AggregateField].create()
     var i: ptr_uint = 0
@@ -635,7 +635,7 @@ function rename_stmt(s: ir.Stmt, mapping: ref[map_mod.Map[str, str]]) -> ir.Stmt
             return ir.Stmt.stmt_expression(
                 expression = rename_expr(ex.expression, mapping),
                 line = ex.line,
-                source_path = ex.source_path
+                source_path = ex.source_path,
             )
         ir.Stmt.stmt_return as ret:
             let value = ret.value
@@ -660,7 +660,7 @@ function rename_stmt(s: ir.Stmt, mapping: ref[map_mod.Map[str, str]]) -> ir.Stmt
         ir.Stmt.stmt_while as w:
             return ir.Stmt.stmt_while(
                 condition = rename_expr(w.condition, mapping),
-                body = rename_stmt_span(w.body, mapping)
+                body = rename_stmt_span(w.body, mapping),
             )
         ir.Stmt.stmt_for as f:
             return ir.Stmt.stmt_for(
@@ -676,25 +676,25 @@ function rename_stmt(s: ir.Stmt, mapping: ref[map_mod.Map[str, str]]) -> ir.Stmt
             var ci: ptr_uint = 0
             while ci < sw.cases.len:
                 let c = unsafe: read(sw.cases.data + ci)
-                var case_value: ptr[ir.Expr]? = null
+                var case_value: ptr[ir.Expr]?= null
                 let cv = c.value
                 if cv != null:
                     case_value = rename_expr(unsafe: ptr[ir.Expr]<-cv, mapping)
                 cases.push(ir.SwitchCase(
                     is_default = c.is_default,
                     value = case_value,
-                    body = rename_stmt_span(c.body, mapping)
+                    body = rename_stmt_span(c.body, mapping),
                 ))
                 ci += 1
             return ir.Stmt.stmt_switch(
                 expression = rename_expr(sw.expression, mapping),
                 cases = cases.as_span(),
-                exhaustive = sw.exhaustive
+                exhaustive = sw.exhaustive,
             )
         ir.Stmt.stmt_static_assert as sa:
             return ir.Stmt.stmt_static_assert(
                 condition = rename_expr(sa.condition, mapping),
-                message = rename_expr(sa.message, mapping)
+                message = rename_expr(sa.message, mapping),
             )
         _:
             return s

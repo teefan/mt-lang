@@ -39,22 +39,20 @@ extending SpatialGrid[T]:
             cols = cols,
             rows = rows,
             origin_x = 0.0,
-            origin_y = 0.0
+            origin_y = 0.0,
         )
-
 
     public static function with_origin(
         cell_size: float,
         width: float,
         height: float,
         origin_x: float,
-        origin_y: float
+        origin_y: float,
     ) -> SpatialGrid[T]:
         var grid = SpatialGrid[T].create(cell_size, width, height)
         grid.origin_x = origin_x
         grid.origin_y = origin_y
         return grid
-
 
     public editable function release() -> void:
         var i: ptr_uint = 0
@@ -64,7 +62,6 @@ extending SpatialGrid[T]:
             unsafe: read(cell_ptr).release()
             i += 1
         this.cells.release()
-
 
     public editable function insert(entity: T, x: float, y: float) -> void:
         let idx_opt = cell_index(ref_of(this), x, y)
@@ -76,14 +73,12 @@ extending SpatialGrid[T]:
             Option.none:
                 return
 
-
     public editable function insert_many(items: span[T], xs: span[float], ys: span[float]) -> void:
         var i: ptr_uint = 0
         let count = items.len
         while i < count:
             this.insert(items[i], xs[i], ys[i])
             i += 1
-
 
     public editable function query_radius(x: float, y: float, radius: float) -> vec.Vec[T]:
         var result = vec.Vec[T].create()
@@ -138,7 +133,6 @@ extending SpatialGrid[T]:
 
         return result
 
-
     public editable function clear() -> void:
         var i: ptr_uint = 0
         while i < this.cells.len():
@@ -147,10 +141,8 @@ extending SpatialGrid[T]:
             unsafe: read(cell_ptr).clear()
             i += 1
 
-
     public function cell_count() -> ptr_uint:
         return ptr_uint<-this.cols * ptr_uint<-this.rows
-
 
     public function occupied_cells() -> uint:
         var count: ptr_uint = 0
@@ -162,7 +154,6 @@ extending SpatialGrid[T]:
                 count += 1
             i += 1
         return uint<-count
-
 
     public function entity_count() -> ptr_uint:
         var total: ptr_uint = 0

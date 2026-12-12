@@ -55,7 +55,7 @@ public function render_expr(e: ref[c_backend.Emitter], ep: ptr[ir.Expr]) -> str:
                         render_expr(e, bin.left),
                         ", ",
                         render_expr(e, bin.right),
-                        ")"
+                        ")",
                     )
                     if bin.operator == "!=":
                         return strings.join_two("!", call)
@@ -90,7 +90,7 @@ public function render_expr(e: ref[c_backend.Emitter], ep: ptr[ir.Expr]) -> str:
                 return strings.join_three(
                     c_backend.wrap_member_receiver(e, member.receiver),
                     operator,
-                    c_backend.c_safe_field_name(member.member)
+                    c_backend.c_safe_field_name(member.member),
                 )
             ir.Expr.expr_aggregate_literal as agg:
                 return render_aggregate_literal(e, agg.ty, agg.fields)
@@ -99,7 +99,7 @@ public function render_expr(e: ref[c_backend.Emitter], ep: ptr[ir.Expr]) -> str:
                     "(",
                     c_backend.c_type(vl.ty),
                     ")",
-                    c_backend.render_variant_initializer(e, vl.ty, vl.arm_name, vl.fields, true)
+                    c_backend.render_variant_initializer(e, vl.ty, vl.arm_name, vl.fields, true),
                 )
             ir.Expr.expr_zero_init as z:
                 return render_zero_expr(z.ty)
@@ -124,7 +124,7 @@ public function render_expr(e: ref[c_backend.Emitter], ep: ptr[ir.Expr]) -> str:
                     index_helpers.checked_array_index_helper_name(ci.receiver_type),
                     "(",
                     c_backend.wrap_member_receiver(e, ci.receiver),
-                    strings.join_three(", ", render_expr(e, ci.index), "))")
+                    strings.join_three(", ", render_expr(e, ci.index), "))"),
                 )
             ir.Expr.expr_checked_span_index as cs:
                 return strings.join_five(
@@ -132,7 +132,7 @@ public function render_expr(e: ref[c_backend.Emitter], ep: ptr[ir.Expr]) -> str:
                     index_helpers.checked_span_index_helper_name(cs.receiver_type),
                     "(",
                     render_expr(e, cs.receiver),
-                    strings.join_three(", ", render_expr(e, cs.index), "))")
+                    strings.join_three(", ", render_expr(e, cs.index), "))"),
                 )
             ir.Expr.expr_nullable_index as ni:
                 return strings.join_five(
@@ -140,7 +140,7 @@ public function render_expr(e: ref[c_backend.Emitter], ep: ptr[ir.Expr]) -> str:
                     "(",
                     c_backend.wrap_member_receiver(e, ni.receiver),
                     ", ",
-                    strings.join_two(render_expr(e, ni.index), ")")
+                    strings.join_two(render_expr(e, ni.index), ")"),
                 )
             ir.Expr.expr_nullable_span_index as ns:
                 return strings.join_five(
@@ -148,10 +148,12 @@ public function render_expr(e: ref[c_backend.Emitter], ep: ptr[ir.Expr]) -> str:
                     "(",
                     render_expr(e, ns.receiver),
                     ", ",
-                    strings.join_two(render_expr(e, ns.index), ")")
+                    strings.join_two(render_expr(e, ns.index), ")"),
                 )
             ir.Expr.expr_index as ix:
-                return strings.join_four(c_backend.wrap_member_receiver(e, ix.receiver), "[", render_expr(e, ix.index), "]")
+                return strings.join_four(
+                    c_backend.wrap_member_receiver(e, ix.receiver), "[", render_expr(e, ix.index), "]"
+                )
             ir.Expr.expr_address_of as addr:
                 return render_address_of(e, addr.expression)
             ir.Expr.expr_sizeof as sz:
@@ -190,7 +192,7 @@ public function render_expr(e: ref[c_backend.Emitter], ep: ptr[ir.Expr]) -> str:
                     " ? ",
                     render_expr(e, cond.then_expression),
                     " : ",
-                    render_expr(e, cond.else_expression)
+                    render_expr(e, cond.else_expression),
                 )
             ir.Expr.expr_stmt_expr as se:
                 return render_stmt_expr(e, se.setup, se.result)
@@ -214,6 +216,7 @@ public function render_expr(e: ref[c_backend.Emitter], ep: ptr[ir.Expr]) -> str:
                 return strings.join_five(render_expr(e, asg.target), " ", asg.operator, " ", render_expr(e, asg.value))
             _:
                 fatal(c"c_backend: unsupported expression")
+
 
 public function render_binary(e: ref[c_backend.Emitter], operator: str, left: ptr[ir.Expr], right: ptr[ir.Expr]) -> str:
     let parent = c_backend.binary_precedence(operator)
@@ -259,7 +262,11 @@ public function render_indirect_call(e: ref[c_backend.Emitter], callee: ptr[ir.E
     return buf.as_str()
 
 
-public function render_aggregate_literal(e: ref[c_backend.Emitter], ty: types.Type, fields: span[ir.AggregateField]) -> str:
+public function render_aggregate_literal(
+    e: ref[c_backend.Emitter],
+    ty: types.Type,
+    fields: span[ir.AggregateField],
+) -> str:
     if c_backend.fields_have_array_fill(fields):
         return render_aggregate_with_array_fills(e, ty, fields)
     return strings.join_four("(", c_backend.c_type(ty), ")", c_backend.render_aggregate_initializer(e, fields))
@@ -276,7 +283,7 @@ public function render_aggregate_literal(e: ref[c_backend.Emitter], ty: types.Ty
 public function render_aggregate_with_array_fills(
     e: ref[c_backend.Emitter],
     ty: types.Type,
-    fields: span[ir.AggregateField]
+    fields: span[ir.AggregateField],
 ) -> str:
     var buf = string.String.create()
     buf.append("({ ")
@@ -325,7 +332,7 @@ public function render_string_literal(e: ref[c_backend.Emitter], value: str, cst
         c_backend.c_string_literal(value),
         ", .len = ",
         c_backend.ptr_uint_to_str(value.len),
-        " }"
+        " }",
     )
 
 
@@ -374,7 +381,7 @@ public function render_address_of(e: ref[c_backend.Emitter], ep: ptr[ir.Expr]) -
                     index_helpers.checked_array_index_helper_name(ci.receiver_type),
                     "(",
                     c_backend.wrap_member_receiver(e, ci.receiver),
-                    strings.join_three(", ", c_backend.render_expr(e, ci.index), ")")
+                    strings.join_three(", ", c_backend.render_expr(e, ci.index), ")"),
                 )
             _:
                 return c_backend.render_address_of_operand(e, ep)
@@ -385,7 +392,7 @@ public function render_nullable_null_comparison(
     e: ref[c_backend.Emitter],
     operator: str,
     left: ptr[ir.Expr],
-    right: ptr[ir.Expr]
+    right: ptr[ir.Expr],
 ) -> str:
     unsafe:
         let operand = if c_backend.is_null_literal_expr(left): right else: left
@@ -397,10 +404,17 @@ public function render_nullable_null_comparison(
 
 ## Render a struct equality expression as a call to the generated helper
 ## (`mt_struct_eq_<c_name>(left, right)`); `!=` is negated by the caller.
-public function render_struct_equality(e: ref[c_backend.Emitter], operator: str, left: ptr[ir.Expr], right: ptr[ir.Expr]) -> str:
+public function render_struct_equality(
+    e: ref[c_backend.Emitter],
+    operator: str,
+    left: ptr[ir.Expr],
+    right: ptr[ir.Expr],
+) -> str:
     let cname = c_backend.c_type(c_backend.expr_result_type(left))
     let fn_name = equality.struct_equality_helper_name(cname)
-    let call = strings.join_five(strings.join_two(fn_name, "("), c_backend.render_expr(e, left), ", ", c_backend.render_expr(e, right), ")")
+    let call = strings.join_five(
+        strings.join_two(fn_name, "("), c_backend.render_expr(e, left), ", ", c_backend.render_expr(e, right), ")"
+    )
     if operator == "!=":
         return strings.join_two("!", call)
     return call
@@ -409,10 +423,17 @@ public function render_struct_equality(e: ref[c_backend.Emitter], operator: str,
 ## Render a variant equality expression as a call to the generated helper
 ## (`mt_variant_eq_<variant_c_name>(left, right)`).  The leading `!` for `!=`
 ## is inserted by the caller.
-public function render_variant_equality(e: ref[c_backend.Emitter], operator: str, left: ptr[ir.Expr], right: ptr[ir.Expr]) -> str:
+public function render_variant_equality(
+    e: ref[c_backend.Emitter],
+    operator: str,
+    left: ptr[ir.Expr],
+    right: ptr[ir.Expr],
+) -> str:
     let variant_name = c_backend.variant_c_name_for_type(c_backend.expr_result_type(left))
     let fn_name = equality.variant_equality_helper_name(variant_name)
-    let call = strings.join_five(strings.join_two(fn_name, "("), c_backend.render_expr(e, left), ", ", c_backend.render_expr(e, right), ")")
+    let call = strings.join_five(
+        strings.join_two(fn_name, "("), c_backend.render_expr(e, left), ", ", c_backend.render_expr(e, right), ")"
+    )
     if operator == "!=":
         return strings.join_two("!", call)
     return call

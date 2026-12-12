@@ -66,13 +66,13 @@ function take_error(raw: c.mt_fs_error, fallback: str) -> Error:
 function validate_utf8_string(text_value: string.String, error_message: str) -> Result[string.String, Error]:
     match text.utf8_byte_span_as_str(unsafe: span[ubyte](data = ptr[ubyte]<-text_value.data, len = text_value.len)):
         Option.some:
-            return Result[string.String, Error].success(value= text_value)
+            return Result[string.String, Error].success(value = text_value)
         Option.none:
             var owned = text_value
             owned.release()
-            return Result[string.String, Error].failure(error= Error(
+            return Result[string.String, Error].failure(error = Error(
                 code = -1,
-                message = string.String.from_str(error_message)
+                message = string.String.from_str(error_message),
             ))
 
 
@@ -118,14 +118,12 @@ extending Entries:
     public function len() -> ptr_uint:
         return this.values.len()
 
-
     public function get(index: ptr_uint) -> Option[str]:
         let value_ptr = this.values.get(index) else:
             return Option[str].none
 
         unsafe:
-            return Option[str].some(value= read(value_ptr).as_str())
-
+            return Option[str].some(value = read(value_ptr).as_str())
 
     public function contains(name: str) -> bool:
         var index: ptr_uint = 0
@@ -141,7 +139,6 @@ extending Entries:
 
         return false
 
-
     public editable function release() -> void:
         release_string_values(ref_of(this.values))
 
@@ -150,10 +147,8 @@ extending Metadata:
     public function is_file() -> bool:
         return this.kind == MetadataKind.file
 
-
     public function is_directory() -> bool:
         return this.kind == MetadataKind.directory
-
 
     public function is_other() -> bool:
         return this.kind == MetadataKind.other
@@ -179,7 +174,7 @@ public function read_text(path: str) -> Result[string.String, Error]:
     var raw_error = zero[c.mt_fs_error]
     let status_code = c.mt_fs_read_text(storage.to_cstr(path), raw_text, raw_error)
     if status_code != 0:
-        return Result[string.String, Error].failure(error= take_error(raw_error, "fs read failed"))
+        return Result[string.String, Error].failure(error = take_error(raw_error, "fs read failed"))
 
     return validate_utf8_string(take_owned_string(raw_text.data, raw_text.len), "fs.read_text requires UTF-8 text")
 
@@ -187,7 +182,7 @@ public function read_text(path: str) -> Result[string.String, Error]:
 public function read_lines(path: str) -> Result[Entries, Error]:
     match read_text(path):
         Result.failure as payload:
-            return Result[Entries, Error].failure(error= payload.error)
+            return Result[Entries, Error].failure(error = payload.error)
         Result.success as payload:
             var content = payload.value
             defer: content.release()
@@ -214,7 +209,7 @@ public function read_lines(path: str) -> Result[Entries, Error]:
 
                 values.push(string.String.from_str(content_text.slice(start, stop - start)))
 
-            return Result[Entries, Error].success(value= Entries(values = values, skipped_non_utf8 = 0))
+            return Result[Entries, Error].success(value = Entries(values = values, skipped_non_utf8 = 0))
 
 
 public function read_bytes(path: str) -> Result[bytes.Bytes, Error]:
@@ -225,9 +220,9 @@ public function read_bytes(path: str) -> Result[bytes.Bytes, Error]:
     var raw_error = zero[c.mt_fs_error]
     let status_code = c.mt_fs_read_bytes(storage.to_cstr(path), raw_bytes, raw_error)
     if status_code != 0:
-        return Result[bytes.Bytes, Error].failure(error= take_error(raw_error, "fs read bytes failed"))
+        return Result[bytes.Bytes, Error].failure(error = take_error(raw_error, "fs read bytes failed"))
 
-    return Result[bytes.Bytes, Error].success(value= take_owned_bytes(raw_bytes.data, raw_bytes.len))
+    return Result[bytes.Bytes, Error].success(value = take_owned_bytes(raw_bytes.data, raw_bytes.len))
 
 
 public function metadata(path: str) -> Result[Metadata, Error]:
@@ -238,14 +233,14 @@ public function metadata(path: str) -> Result[Metadata, Error]:
     var raw_error = zero[c.mt_fs_error]
     let status_code = c.mt_fs_get_metadata(storage.to_cstr(path), raw_metadata, raw_error)
     if status_code != 0:
-        return Result[Metadata, Error].failure(error= take_error(raw_error, "fs metadata failed"))
+        return Result[Metadata, Error].failure(error = take_error(raw_error, "fs metadata failed"))
 
-    return Result[Metadata, Error].success(value= Metadata(
+    return Result[Metadata, Error].success(value = Metadata(
         kind = metadata_kind(raw_metadata.kind),
         mode = raw_metadata.mode,
         size = raw_metadata.size,
         modified_seconds = raw_metadata.modified_seconds,
-        modified_nanoseconds = raw_metadata.modified_nanoseconds
+        modified_nanoseconds = raw_metadata.modified_nanoseconds,
     ))
 
 
@@ -256,9 +251,9 @@ public function write_text(path: str, content: str) -> Result[bool, Error]:
     var raw_error = zero[c.mt_fs_error]
     let status_code = c.mt_fs_write_text(storage.to_cstr(path), content.data, content.len, raw_error)
     if status_code != 0:
-        return Result[bool, Error].failure(error= take_error(raw_error, "fs write failed"))
+        return Result[bool, Error].failure(error = take_error(raw_error, "fs write failed"))
 
-    return Result[bool, Error].success(value= true)
+    return Result[bool, Error].success(value = true)
 
 
 public function write_bytes(path: str, content: span[ubyte]) -> Result[bool, Error]:
@@ -268,9 +263,9 @@ public function write_bytes(path: str, content: span[ubyte]) -> Result[bool, Err
     var raw_error = zero[c.mt_fs_error]
     let status_code = c.mt_fs_write_bytes(storage.to_cstr(path), content.data, content.len, raw_error)
     if status_code != 0:
-        return Result[bool, Error].failure(error= take_error(raw_error, "fs write bytes failed"))
+        return Result[bool, Error].failure(error = take_error(raw_error, "fs write bytes failed"))
 
-    return Result[bool, Error].success(value= true)
+    return Result[bool, Error].success(value = true)
 
 
 public function set_permissions(path: str, mode: int) -> Result[bool, Error]:
@@ -280,9 +275,9 @@ public function set_permissions(path: str, mode: int) -> Result[bool, Error]:
     var raw_error = zero[c.mt_fs_error]
     let status_code = c.mt_fs_set_permissions(storage.to_cstr(path), mode, raw_error)
     if status_code != 0:
-        return Result[bool, Error].failure(error= take_error(raw_error, "fs set permissions failed"))
+        return Result[bool, Error].failure(error = take_error(raw_error, "fs set permissions failed"))
 
-    return Result[bool, Error].success(value= true)
+    return Result[bool, Error].success(value = true)
 
 
 public function create_directories(path: str) -> Result[bool, Error]:
@@ -292,22 +287,22 @@ public function create_directories(path: str) -> Result[bool, Error]:
     var raw_error = zero[c.mt_fs_error]
     let status_code = c.mt_fs_create_directories(storage.to_cstr(path), raw_error)
     if status_code != 0:
-        return Result[bool, Error].failure(error= take_error(raw_error, "fs create directories failed"))
+        return Result[bool, Error].failure(error = take_error(raw_error, "fs create directories failed"))
 
-    return Result[bool, Error].success(value= true)
+    return Result[bool, Error].success(value = true)
 
 
 public function copy_entry(source_path: str, target_path: str) -> Result[bool, Error]:
     if is_file(source_path):
         match create_directories(path_ops.dirname(target_path)):
             Result.failure as payload:
-                return Result[bool, Error].failure(error= payload.error)
+                return Result[bool, Error].failure(error = payload.error)
             Result.success:
                 pass
 
         match read_bytes(source_path):
             Result.failure as payload:
-                return Result[bool, Error].failure(error= payload.error)
+                return Result[bool, Error].failure(error = payload.error)
             Result.success as payload:
                 var data = payload.value
                 defer: data.release()
@@ -316,13 +311,13 @@ public function copy_entry(source_path: str, target_path: str) -> Result[bool, E
     if is_directory(source_path):
         match create_directories(target_path):
             Result.failure as payload:
-                return Result[bool, Error].failure(error= payload.error)
+                return Result[bool, Error].failure(error = payload.error)
             Result.success:
                 pass
 
         match list_entries(source_path):
             Result.failure as payload:
-                return Result[bool, Error].failure(error= payload.error)
+                return Result[bool, Error].failure(error = payload.error)
             Result.success as payload:
                 var entries = payload.value
                 defer: entries.release()
@@ -334,7 +329,7 @@ public function copy_entry(source_path: str, target_path: str) -> Result[bool, E
                             return Result[
                                 bool,
                                 Error
-                            ].failure(error= static_error("fs copy entry missing source entry"))
+                            ].failure(error = static_error("fs copy entry missing source entry"))
                         Option.some as entry_payload:
                             var child_source = path_ops.join(source_path, entry_payload.value)
                             defer: child_source.release()
@@ -342,20 +337,20 @@ public function copy_entry(source_path: str, target_path: str) -> Result[bool, E
                             defer: child_target.release()
                             match copy_entry(child_source.as_str(), child_target.as_str()):
                                 Result.failure as child_payload:
-                                    return Result[bool, Error].failure(error= child_payload.error)
+                                    return Result[bool, Error].failure(error = child_payload.error)
                                 Result.success:
                                     pass
                     index += 1
 
-                return Result[bool, Error].success(value= true)
+                return Result[bool, Error].success(value = true)
 
     if exists(source_path):
         return Result[
             bool,
             Error
-        ].failure(error= static_error("fs.copy_entry supports only regular files and directories"))
+        ].failure(error = static_error("fs.copy_entry supports only regular files and directories"))
 
-    return Result[bool, Error].failure(error= static_error("fs.copy_entry source does not exist"))
+    return Result[bool, Error].failure(error = static_error("fs.copy_entry source does not exist"))
 
 
 public function remove(path: str) -> Result[bool, Error]:
@@ -365,16 +360,16 @@ public function remove(path: str) -> Result[bool, Error]:
     var raw_error = zero[c.mt_fs_error]
     let status_code = c.mt_fs_remove(storage.to_cstr(path), raw_error)
     if status_code != 0:
-        return Result[bool, Error].failure(error= take_error(raw_error, "fs remove failed"))
+        return Result[bool, Error].failure(error = take_error(raw_error, "fs remove failed"))
 
-    return Result[bool, Error].success(value= true)
+    return Result[bool, Error].success(value = true)
 
 
 public function remove_tree(path: str) -> Result[bool, Error]:
     if is_directory(path):
         match list_entries(path):
             Result.failure as payload:
-                return Result[bool, Error].failure(error= payload.error)
+                return Result[bool, Error].failure(error = payload.error)
             Result.success as payload:
                 var entries = payload.value
                 defer: entries.release()
@@ -383,13 +378,13 @@ public function remove_tree(path: str) -> Result[bool, Error]:
                 while index < entries.len():
                     match entries.get(index):
                         Option.none:
-                            return Result[bool, Error].failure(error= static_error("fs remove tree missing entry"))
+                            return Result[bool, Error].failure(error = static_error("fs remove tree missing entry"))
                         Option.some as entry_payload:
                             var child_path = path_ops.join(path, entry_payload.value)
                             defer: child_path.release()
                             match remove_tree(child_path.as_str()):
                                 Result.failure as child_payload:
-                                    return Result[bool, Error].failure(error= child_payload.error)
+                                    return Result[bool, Error].failure(error = child_payload.error)
                                 Result.success:
                                     pass
                     index += 1
@@ -399,7 +394,7 @@ public function remove_tree(path: str) -> Result[bool, Error]:
     if exists(path):
         return remove(path)
 
-    return Result[bool, Error].success(value= true)
+    return Result[bool, Error].success(value = true)
 
 
 public function rename(source_path: str, target_path: str) -> Result[bool, Error]:
@@ -412,12 +407,12 @@ public function rename(source_path: str, target_path: str) -> Result[bool, Error
     let status_code = c.mt_fs_rename(
         source_storage.to_cstr(source_path),
         target_storage.to_cstr(target_path),
-        raw_error
+        raw_error,
     )
     if status_code != 0:
-        return Result[bool, Error].failure(error= take_error(raw_error, "fs rename failed"))
+        return Result[bool, Error].failure(error = take_error(raw_error, "fs rename failed"))
 
-    return Result[bool, Error].success(value= true)
+    return Result[bool, Error].success(value = true)
 
 
 public function current_directory() -> Result[string.String, Error]:
@@ -425,11 +420,11 @@ public function current_directory() -> Result[string.String, Error]:
     var raw_error = zero[c.mt_fs_error]
     let status_code = c.mt_fs_current_directory(raw_text, raw_error)
     if status_code != 0:
-        return Result[string.String, Error].failure(error= take_error(raw_error, "fs current directory failed"))
+        return Result[string.String, Error].failure(error = take_error(raw_error, "fs current directory failed"))
 
     return validate_utf8_string(
         take_owned_string(raw_text.data, raw_text.len),
-        "fs.current_directory requires UTF-8 text"
+        "fs.current_directory requires UTF-8 text",
     )
 
 
@@ -444,7 +439,7 @@ public function find_ancestor_containing(path: str, entry_name: str) -> Option[s
         defer: candidate.release()
         let found = exists(candidate.as_str())
         if found:
-            return Option[string.String].some(value= current)
+            return Option[string.String].some(value = current)
 
         let parent_text = path_ops.dirname(current.as_str())
         if parent_text == current.as_str():
@@ -467,7 +462,7 @@ public function temporary_directory() -> string.String:
     if status_code == 0:
         match validate_utf8_string(
             take_owned_string(raw_text.data, raw_text.len),
-            "fs.temporary_directory requires UTF-8 text"
+            "fs.temporary_directory requires UTF-8 text",
         ):
             Result.success as payload:
                 return payload.value
@@ -495,7 +490,7 @@ public function canonicalize(path: str) -> Result[string.String, Error]:
     var raw_error = zero[c.mt_fs_error]
     let status_code = c.mt_fs_canonicalize(storage.to_cstr(path), raw_text, raw_error)
     if status_code != 0:
-        return Result[string.String, Error].failure(error= take_error(raw_error, "fs canonicalize failed"))
+        return Result[string.String, Error].failure(error = take_error(raw_error, "fs canonicalize failed"))
 
     return validate_utf8_string(take_owned_string(raw_text.data, raw_text.len), "fs.canonicalize requires UTF-8 text")
 
@@ -505,7 +500,7 @@ public function create_temporary_directory(parent_dir: str, prefix: str) -> Resu
         return Result[
             string.String,
             Error
-        ].failure(error= static_error("fs.create_temporary_directory requires a non-empty prefix"))
+        ].failure(error = static_error("fs.create_temporary_directory requires a non-empty prefix"))
 
     var storage = arena.create(parent_dir.len + prefix.len + 2)
     defer: storage.release()
@@ -516,17 +511,17 @@ public function create_temporary_directory(parent_dir: str, prefix: str) -> Resu
         storage.to_cstr(parent_dir),
         storage.to_cstr(prefix),
         raw_text,
-        raw_error
+        raw_error,
     )
     if status_code != 0:
-        return Result[string.String, Error].failure(error= take_error(
+        return Result[string.String, Error].failure(error = take_error(
             raw_error,
-            "fs create temporary directory failed"
+            "fs create temporary directory failed",
         ))
 
     return validate_utf8_string(
         take_owned_string(raw_text.data, raw_text.len),
-        "fs.create_temporary_directory requires UTF-8 text"
+        "fs.create_temporary_directory requires UTF-8 text",
     )
 
 
@@ -541,7 +536,7 @@ public function create_temporary_file(parent_dir: str, prefix: str, suffix: str)
         return Result[
             string.String,
             Error
-        ].failure(error= static_error("fs.create_temporary_file requires a non-empty prefix"))
+        ].failure(error = static_error("fs.create_temporary_file requires a non-empty prefix"))
 
     var storage = arena.create(parent_dir.len + prefix.len + suffix.len + 3)
     defer: storage.release()
@@ -553,14 +548,14 @@ public function create_temporary_file(parent_dir: str, prefix: str, suffix: str)
         storage.to_cstr(prefix),
         storage.to_cstr(suffix),
         raw_text,
-        raw_error
+        raw_error,
     )
     if status_code != 0:
-        return Result[string.String, Error].failure(error= take_error(raw_error, "fs create temporary file failed"))
+        return Result[string.String, Error].failure(error = take_error(raw_error, "fs create temporary file failed"))
 
     return validate_utf8_string(
         take_owned_string(raw_text.data, raw_text.len),
-        "fs.create_temporary_file requires UTF-8 text"
+        "fs.create_temporary_file requires UTF-8 text",
     )
 
 
@@ -591,7 +586,7 @@ function list_entries_impl(path: str, lossy: bool) -> Result[Entries, Error]:
     var raw_error = zero[c.mt_fs_error]
     let status_code = c.mt_fs_list_entries(storage.to_cstr(path), raw_entries, raw_error)
     if status_code != 0:
-        return Result[Entries, Error].failure(error= take_error(raw_error, "fs list entries failed"))
+        return Result[Entries, Error].failure(error = take_error(raw_error, "fs list entries failed"))
 
     var values = vec.Vec[string.String].with_capacity(raw_entries.count)
     var skipped: ptr_uint = 0
@@ -618,7 +613,7 @@ function list_entries_impl(path: str, lossy: bool) -> Result[Entries, Error]:
                         heap.release(raw_entries.data)
                         heap.release(raw_entries.lengths)
                         release_string_values(ref_of(values))
-                        return Result[Entries, Error].failure(error= payload.error)
+                        return Result[Entries, Error].failure(error = payload.error)
                 Result.success as validated_payload:
                     values.push(validated_payload.value)
 
@@ -626,7 +621,7 @@ function list_entries_impl(path: str, lossy: bool) -> Result[Entries, Error]:
 
     heap.release(raw_entries.data)
     heap.release(raw_entries.lengths)
-    return Result[Entries, Error].success(value= Entries(
+    return Result[Entries, Error].success(value = Entries(
         values = values,
         skipped_non_utf8 = skipped,
     ))
@@ -636,37 +631,37 @@ public function list_files_recursive(path: str) -> Result[Entries, Error]:
     if is_file(path):
         var values = vec.Vec[string.String].create()
         values.push(string.String.from_str(path))
-        return Result[Entries, Error].success(value= Entries(values = values, skipped_non_utf8 = 0))
+        return Result[Entries, Error].success(value = Entries(values = values, skipped_non_utf8 = 0))
 
     if not is_directory(path):
         if exists(path):
             return Result[
                 Entries,
                 Error
-            ].failure(error= static_error("fs.list_files_recursive supports only regular files and directories"))
+            ].failure(error = static_error("fs.list_files_recursive supports only regular files and directories"))
 
-        return Result[Entries, Error].failure(error= static_error("fs.list_files_recursive path does not exist"))
+        return Result[Entries, Error].failure(error = static_error("fs.list_files_recursive path does not exist"))
 
     var values = vec.Vec[string.String].create()
     match collect_files_recursive(path, ref_of(values)):
         Result.failure as payload:
             release_string_values(ref_of(values))
-            return Result[Entries, Error].failure(error= payload.error)
+            return Result[Entries, Error].failure(error = payload.error)
         Result.success:
-            return Result[Entries, Error].success(value= Entries(values = values, skipped_non_utf8 = 0))
+            return Result[Entries, Error].success(value = Entries(values = values, skipped_non_utf8 = 0))
 
 
 function collect_files_recursive(path: str, output: ref[vec.Vec[string.String]]) -> Result[bool, Error]:
     if is_file(path):
         insert_sorted_string(output, string.String.from_str(path))
-        return Result[bool, Error].success(value= true)
+        return Result[bool, Error].success(value = true)
 
     if not is_directory(path):
-        return Result[bool, Error].success(value= true)
+        return Result[bool, Error].success(value = true)
 
     match list_entries(path):
         Result.failure as payload:
-            return Result[bool, Error].failure(error= payload.error)
+            return Result[bool, Error].failure(error = payload.error)
         Result.success as payload:
             var entries = payload.value
             defer: entries.release()
@@ -675,19 +670,21 @@ function collect_files_recursive(path: str, output: ref[vec.Vec[string.String]])
             while index < entries.len():
                 match entries.get(index):
                     Option.none:
-                        return Result[bool, Error].failure(error= static_error("fs.list_files_recursive missing entry"))
+                        return Result[
+                            bool, Error
+                        ].failure(error = static_error("fs.list_files_recursive missing entry"))
                     Option.some as entry_payload:
                         var child_path = path_ops.join(path, entry_payload.value)
                         match collect_files_recursive(child_path.as_str(), output):
                             Result.failure as child_payload:
                                 child_path.release()
-                                return Result[bool, Error].failure(error= child_payload.error)
+                                return Result[bool, Error].failure(error = child_payload.error)
                             Result.success:
                                 pass
                         child_path.release()
                 index += 1
 
-            return Result[bool, Error].success(value= true)
+            return Result[bool, Error].success(value = true)
 
 
 function insert_sorted_string(values: ref[vec.Vec[string.String]], value: string.String) -> void:

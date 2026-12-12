@@ -28,7 +28,7 @@ function main() -> int:
                 int<-scissor_area.x,
                 int<-scissor_area.y,
                 int<-scissor_area.width,
-                int<-scissor_area.height
+                int<-scissor_area.height,
             )
 
         rl.draw_rectangle(0, 0, rl.get_screen_width(), rl.get_screen_height(), rl.RED)

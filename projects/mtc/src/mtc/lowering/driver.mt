@@ -24,13 +24,13 @@ public function lower_checked(program: loader.Program) -> lowering.LoweringOutco
         return lowering.LoweringOutcome(
             program = ir.empty_program("(anonymous)", ""),
             failed = false,
-            error = zero[lowering.LoweringError]
+            error = zero[lowering.LoweringError],
         )
     let root_ptr = program.analyses.get(program.root_index) else:
         return lowering.LoweringOutcome(
             program = ir.empty_program("(anonymous)", ""),
             failed = false,
-            error = zero[lowering.LoweringError]
+            error = zero[lowering.LoweringError],
         )
     var root = unsafe: read(root_ptr)
     let root_name = root.module_name
@@ -60,7 +60,7 @@ public function lower_checked(program: loader.Program) -> lowering.LoweringOutco
         ref_of(program_returns),
         ref_of(program_async),
         ref_of(prelude_arm_field_types),
-        ref_of(generic_instances)
+        ref_of(generic_instances),
     )
 
     var constants = vec.Vec[ir.Constant].create()
@@ -129,13 +129,13 @@ public function lower_checked(program: loader.Program) -> lowering.LoweringOutco
             ref_of(spec_infos),
             ref_of(expanded_decls),
             ref_of(lowering_error),
-            ref_of(lowering_failed)
+            ref_of(lowering_failed),
         )
         if lowering_failed:
             return lowering.LoweringOutcome(
                 program = ir.empty_program("(lowering failed)", ""),
                 failed = true,
-                error = lowering_error
+                error = lowering_error,
             )
         module_fragments.push(fragment)
         module_analyses.push(analysis)
@@ -178,7 +178,7 @@ public function lower_checked(program: loader.Program) -> lowering.LoweringOutco
     # `str_buffer[N]` structs ride the Program's separate field.
     let str_buffer_synthetic = lowering.append_synthetic_decls(
         ref_of(synthetic_enums), pending_synthetic_structs.as_span(), ref_of(emitted_structs),
-        ref_of(enums), ref_of(structs), ref_of(seen_structs)
+        ref_of(enums), ref_of(structs), ref_of(seen_structs),
     )
 
     # Place every module's functions in the host's order (`lower_functions` and
@@ -204,7 +204,7 @@ public function lower_checked(program: loader.Program) -> lowering.LoweringOutco
         module_fragments.as_span(),
         ref_of(all_by_linkage),
         ref_of(spec_infos),
-        ref_of(expanded_decls)
+        ref_of(expanded_decls),
     )
     var owned_ordered = vec.Vec[ir.Function].create()
     var oi_ordered: ptr_uint = 0
@@ -261,14 +261,14 @@ public function lower_checked(program: loader.Program) -> lowering.LoweringOutco
     return lowering.LoweringOutcome(
         program = proc_renumber.renumber_program_procs(assembled, module_fn_count),
         failed = false,
-        error = zero[lowering.LoweringError]
+        error = zero[lowering.LoweringError],
     )
 
 
 public function build_root_main_entrypoint(
     ctx: ref[lowering.LoweringContext],
     name: str,
-    params: span[ast.Param]
+    params: span[ast.Param],
 ) -> Option[ir.Function]:
     let sig = type_helpers.find_fn_sig(ctx, name)
     let user_return = type_helpers.fn_sig_return_type(sig)
@@ -279,7 +279,9 @@ public function build_root_main_entrypoint(
     let user_linkage = naming.qualified_c_name(ctx.module_name, name)
 
     if params.len == 0:
-        let call = lowering.alloc_expr(ir.Expr.expr_call(callee = user_linkage, arguments = span[ir.Expr](), ty = user_return))
+        let call = lowering.alloc_expr(ir.Expr.expr_call(
+            callee = user_linkage, arguments = span[ir.Expr](), ty = user_return
+        ))
         var body = vec.Vec[ir.Stmt].create()
         lowering.append_entry_call_and_return(ref_of(body), call, user_return, int_ty)
         return Option[ir.Function].some(value = ir.Function(
@@ -295,7 +297,7 @@ public function build_root_main_entrypoint(
         let items_ty = types.generic_type(name = "ptr", args = lowering.sp_type(types.Type.ty_str))
         let char_ptr_ptr = types.generic_type(
             name = "ptr",
-            args = lowering.sp_type(types.generic_type(name = "ptr", args = lowering.sp_type(types.primitive("char"))))
+            args = lowering.sp_type(types.generic_type(name = "ptr", args = lowering.sp_type(types.primitive("char")))),
         )
 
         var body = vec.Vec[ir.Stmt].create()
@@ -308,27 +310,27 @@ public function build_root_main_entrypoint(
             ty = items_ty,
             value = items_null,
             line = 0,
-            source_path = ""
+            source_path = "",
         ))
         let items_ref = lowering.alloc_expr(ir.Expr.expr_name(
             name = "__mt_args_items",
             ty = items_ty,
-            pointer = Option[bool].some(value = false)
+            pointer = Option[bool].some(value = false),
         ))
         # mt_span_str __mt_args = mt_entry_argv_to_span_str(argc, argv, &__mt_args_items);
         let argc_expr = lowering.alloc_expr(ir.Expr.expr_name(
             name = "argc",
             ty = int_ty,
-            pointer = Option[bool].some(value = false)
+            pointer = Option[bool].some(value = false),
         ))
         let argv_expr = lowering.alloc_expr(ir.Expr.expr_name(
             name = "argv",
             ty = char_ptr_ptr,
-            pointer = Option[bool].some(value = false)
+            pointer = Option[bool].some(value = false),
         ))
         let items_addr = lowering.alloc_expr(ir.Expr.expr_address_of(
             expression = items_ref,
-            ty = types.generic_type(name = "ptr", args = lowering.sp_type(items_ty))
+            ty = types.generic_type(name = "ptr", args = lowering.sp_type(items_ty)),
         ))
         var bridge_args = vec.Vec[ir.Expr].create()
         unsafe:
@@ -338,7 +340,7 @@ public function build_root_main_entrypoint(
         let bridge_call = lowering.alloc_expr(ir.Expr.expr_call(
             callee = "mt_entry_argv_to_span_str",
             arguments = bridge_args.as_span(),
-            ty = span_str_ty
+            ty = span_str_ty,
         ))
         body.push(ir.Stmt.stmt_local(
             name = "__mt_args",
@@ -346,12 +348,12 @@ public function build_root_main_entrypoint(
             ty = span_str_ty,
             value = bridge_call,
             line = 0,
-            source_path = ""
+            source_path = "",
         ))
         let args_ref = lowering.alloc_expr(ir.Expr.expr_name(
             name = "__mt_args",
             ty = span_str_ty,
-            pointer = Option[bool].some(value = false)
+            pointer = Option[bool].some(value = false),
         ))
 
         var call_args = vec.Vec[ir.Expr].create()
@@ -360,7 +362,7 @@ public function build_root_main_entrypoint(
         let call = lowering.alloc_expr(ir.Expr.expr_call(
             callee = user_linkage,
             arguments = call_args.as_span(),
-            ty = user_return
+            ty = user_return,
         ))
 
         # Capture the user result, free the argv strings, then return.
@@ -376,13 +378,13 @@ public function build_root_main_entrypoint(
                 ty = int_ty,
                 value = call,
                 line = 0,
-                source_path = ""
+                source_path = "",
             ))
             lowering.append_free_argv_items(ref_of(body), items_ref)
             let exit_ref = lowering.alloc_expr(ir.Expr.expr_name(
                 name = "__mt_result",
                 ty = int_ty,
-                pointer = Option[bool].some(value = false)
+                pointer = Option[bool].some(value = false),
             ))
             body.push(ir.Stmt.stmt_return(value = exit_ref, line = 0, source_path = ""))
 
@@ -391,13 +393,13 @@ public function build_root_main_entrypoint(
             name = "argc",
             linkage_name = "argc",
             ty = int_ty,
-            pointer = Option[bool].some(value = false)
+            pointer = Option[bool].some(value = false),
         ))
         entry_params.push(ir.Param(
             name = "argv",
             linkage_name = "argv",
             ty = char_ptr_ptr,
-            pointer = Option[bool].some(value = false)
+            pointer = Option[bool].some(value = false),
         ))
         return Option[ir.Function].some(value = ir.Function(
             source_module = Option[str].none,

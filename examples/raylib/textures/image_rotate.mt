@@ -10,7 +10,7 @@ function selected_texture(
     current_texture: int,
     texture45: rl.Texture2D,
     texture90: rl.Texture2D,
-    texture_neg90: rl.Texture2D
+    texture_neg90: rl.Texture2D,
 ) -> rl.Texture2D:
     if current_texture == 0:
         return texture45

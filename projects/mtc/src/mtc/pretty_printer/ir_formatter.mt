@@ -28,6 +28,7 @@ const UNARY_PRECEDENCE: int = 80
 ## buffer reaches this many bytes, so the peak stays bounded by one chunk.
 const STREAM_CHUNK_BYTES: ptr_uint = 1 << 16
 
+
 struct Formatter:
     buffer: string.String
     indent: ptr_uint

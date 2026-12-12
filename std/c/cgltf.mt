@@ -3,22 +3,36 @@ external
 
 include "cgltf.h"
 
+
 union cgltf_camera_data:
     perspective: cgltf_camera_perspective
     orthographic: cgltf_camera_orthographic
 
+
 type cgltf_size = ptr_uint
+
+
 type cgltf_ssize = long
+
+
 type cgltf_float = float
+
+
 type cgltf_int = int
+
+
 type cgltf_uint = uint
+
+
 type cgltf_bool = int
+
 
 enum cgltf_file_type: int
     cgltf_file_type_invalid = 0
     cgltf_file_type_gltf = 1
     cgltf_file_type_glb = 2
     cgltf_file_type_max_enum = 3
+
 
 enum cgltf_result: int
     cgltf_result_success = 0
@@ -33,15 +47,18 @@ enum cgltf_result: int
     cgltf_result_legacy_gltf = 9
     cgltf_result_max_enum = 10
 
+
 struct cgltf_memory_options:
     alloc_func: fn(arg0: ptr[void], arg1: cgltf_size) -> ptr[void]
     free_func: fn(arg0: ptr[void], arg1: ptr[void]) -> void
     user_data: ptr[void]
 
+
 struct cgltf_file_options:
     read: fn(arg0: const_ptr[cgltf_memory_options], arg1: const_ptr[cgltf_file_options], arg2: cstr, arg3: ptr[cgltf_size], arg4: ptr[ptr[void]]) -> cgltf_result
     release: fn(arg0: const_ptr[cgltf_memory_options], arg1: const_ptr[cgltf_file_options], arg2: ptr[void]) -> void
     user_data: ptr[void]
+
 
 struct cgltf_options:
     type: cgltf_file_type
@@ -49,11 +66,13 @@ struct cgltf_options:
     memory: cgltf_memory_options
     file: cgltf_file_options
 
+
 enum cgltf_buffer_view_type: int
     cgltf_buffer_view_type_invalid = 0
     cgltf_buffer_view_type_indices = 1
     cgltf_buffer_view_type_vertices = 2
     cgltf_buffer_view_type_max_enum = 3
+
 
 enum cgltf_attribute_type: int
     cgltf_attribute_type_invalid = 0
@@ -67,6 +86,7 @@ enum cgltf_attribute_type: int
     cgltf_attribute_type_custom = 8
     cgltf_attribute_type_max_enum = 9
 
+
 enum cgltf_component_type: int
     cgltf_component_type_invalid = 0
     cgltf_component_type_r_8 = 1
@@ -76,6 +96,7 @@ enum cgltf_component_type: int
     cgltf_component_type_r_32u = 5
     cgltf_component_type_r_32f = 6
     cgltf_component_type_max_enum = 7
+
 
 enum cgltf_type: int
     cgltf_type_invalid = 0
@@ -88,6 +109,7 @@ enum cgltf_type: int
     cgltf_type_mat4 = 7
     cgltf_type_max_enum = 8
 
+
 enum cgltf_primitive_type: int
     cgltf_primitive_type_invalid = 0
     cgltf_primitive_type_points = 1
@@ -99,11 +121,13 @@ enum cgltf_primitive_type: int
     cgltf_primitive_type_triangle_fan = 7
     cgltf_primitive_type_max_enum = 8
 
+
 enum cgltf_alpha_mode: int
     cgltf_alpha_mode_opaque = 0
     cgltf_alpha_mode_mask = 1
     cgltf_alpha_mode_blend = 2
     cgltf_alpha_mode_max_enum = 3
+
 
 enum cgltf_animation_path_type: int
     cgltf_animation_path_type_invalid = 0
@@ -113,17 +137,20 @@ enum cgltf_animation_path_type: int
     cgltf_animation_path_type_weights = 4
     cgltf_animation_path_type_max_enum = 5
 
+
 enum cgltf_interpolation_type: int
     cgltf_interpolation_type_linear = 0
     cgltf_interpolation_type_step = 1
     cgltf_interpolation_type_cubic_spline = 2
     cgltf_interpolation_type_max_enum = 3
 
+
 enum cgltf_camera_type: int
     cgltf_camera_type_invalid = 0
     cgltf_camera_type_perspective = 1
     cgltf_camera_type_orthographic = 2
     cgltf_camera_type_max_enum = 3
+
 
 enum cgltf_light_type: int
     cgltf_light_type_invalid = 0
@@ -132,20 +159,24 @@ enum cgltf_light_type: int
     cgltf_light_type_spot = 3
     cgltf_light_type_max_enum = 4
 
+
 enum cgltf_data_free_method: int
     cgltf_data_free_method_none = 0
     cgltf_data_free_method_file_release = 1
     cgltf_data_free_method_memory_free = 2
     cgltf_data_free_method_max_enum = 3
 
+
 struct cgltf_extras:
     start_offset: ptr_uint
     end_offset: ptr_uint
     data: ptr[char]
 
+
 struct cgltf_extension:
     name: ptr[char]
     data: ptr[char]
+
 
 struct cgltf_buffer:
     name: ptr[char]
@@ -157,6 +188,7 @@ struct cgltf_buffer:
     extensions_count: ptr_uint
     extensions: ptr[cgltf_extension]
 
+
 enum cgltf_meshopt_compression_mode: int
     cgltf_meshopt_compression_mode_invalid = 0
     cgltf_meshopt_compression_mode_attributes = 1
@@ -164,12 +196,14 @@ enum cgltf_meshopt_compression_mode: int
     cgltf_meshopt_compression_mode_indices = 3
     cgltf_meshopt_compression_mode_max_enum = 4
 
+
 enum cgltf_meshopt_compression_filter: int
     cgltf_meshopt_compression_filter_none = 0
     cgltf_meshopt_compression_filter_octahedral = 1
     cgltf_meshopt_compression_filter_quaternion = 2
     cgltf_meshopt_compression_filter_exponential = 3
     cgltf_meshopt_compression_filter_max_enum = 4
+
 
 struct cgltf_meshopt_compression:
     buffer: ptr[cgltf_buffer]
@@ -179,6 +213,7 @@ struct cgltf_meshopt_compression:
     count: ptr_uint
     mode: cgltf_meshopt_compression_mode
     filter: cgltf_meshopt_compression_filter
+
 
 struct cgltf_buffer_view:
     name: ptr[char]
@@ -194,6 +229,7 @@ struct cgltf_buffer_view:
     extensions_count: ptr_uint
     extensions: ptr[cgltf_extension]
 
+
 struct cgltf_accessor_sparse:
     count: ptr_uint
     indices_buffer_view: ptr[cgltf_buffer_view]
@@ -201,6 +237,7 @@ struct cgltf_accessor_sparse:
     indices_component_type: cgltf_component_type
     values_buffer_view: ptr[cgltf_buffer_view]
     values_byte_offset: ptr_uint
+
 
 struct cgltf_accessor:
     name: ptr[char]
@@ -221,11 +258,13 @@ struct cgltf_accessor:
     extensions_count: ptr_uint
     extensions: ptr[cgltf_extension]
 
+
 struct cgltf_attribute:
     name: ptr[char]
     type: cgltf_attribute_type
     index: int
     data: ptr[cgltf_accessor]
+
 
 struct cgltf_image:
     name: ptr[char]
@@ -236,6 +275,7 @@ struct cgltf_image:
     extensions_count: ptr_uint
     extensions: ptr[cgltf_extension]
 
+
 enum cgltf_filter_type: int
     cgltf_filter_type_undefined = 0
     cgltf_filter_type_nearest = 9728
@@ -245,10 +285,12 @@ enum cgltf_filter_type: int
     cgltf_filter_type_nearest_mipmap_linear = 9986
     cgltf_filter_type_linear_mipmap_linear = 9987
 
+
 enum cgltf_wrap_mode: int
     cgltf_wrap_mode_clamp_to_edge = 33071
     cgltf_wrap_mode_mirrored_repeat = 33648
     cgltf_wrap_mode_repeat = 10497
+
 
 struct cgltf_sampler:
     name: ptr[char]
@@ -259,6 +301,7 @@ struct cgltf_sampler:
     extras: cgltf_extras
     extensions_count: ptr_uint
     extensions: ptr[cgltf_extension]
+
 
 struct cgltf_texture:
     name: ptr[char]
@@ -272,12 +315,14 @@ struct cgltf_texture:
     extensions_count: ptr_uint
     extensions: ptr[cgltf_extension]
 
+
 struct cgltf_texture_transform:
     offset: array[cgltf_float, 2]
     rotation: float
     scale: array[cgltf_float, 2]
     has_texcoord: int
     texcoord: int
+
 
 struct cgltf_texture_view:
     texture: ptr[cgltf_texture]
@@ -286,12 +331,14 @@ struct cgltf_texture_view:
     has_transform: int
     transform: cgltf_texture_transform
 
+
 struct cgltf_pbr_metallic_roughness:
     base_color_texture: cgltf_texture_view
     metallic_roughness_texture: cgltf_texture_view
     base_color_factor: array[cgltf_float, 4]
     metallic_factor: float
     roughness_factor: float
+
 
 struct cgltf_pbr_specular_glossiness:
     diffuse_texture: cgltf_texture_view
@@ -300,6 +347,7 @@ struct cgltf_pbr_specular_glossiness:
     specular_factor: array[cgltf_float, 3]
     glossiness_factor: float
 
+
 struct cgltf_clearcoat:
     clearcoat_texture: cgltf_texture_view
     clearcoat_roughness_texture: cgltf_texture_view
@@ -307,12 +355,15 @@ struct cgltf_clearcoat:
     clearcoat_factor: float
     clearcoat_roughness_factor: float
 
+
 struct cgltf_transmission:
     transmission_texture: cgltf_texture_view
     transmission_factor: float
 
+
 struct cgltf_ior:
     ior: float
+
 
 struct cgltf_specular:
     specular_texture: cgltf_texture_view
@@ -320,11 +371,13 @@ struct cgltf_specular:
     specular_color_factor: array[cgltf_float, 3]
     specular_factor: float
 
+
 struct cgltf_volume:
     thickness_texture: cgltf_texture_view
     thickness_factor: float
     attenuation_color: array[cgltf_float, 3]
     attenuation_distance: float
+
 
 struct cgltf_sheen:
     sheen_color_texture: cgltf_texture_view
@@ -332,8 +385,10 @@ struct cgltf_sheen:
     sheen_roughness_texture: cgltf_texture_view
     sheen_roughness_factor: float
 
+
 struct cgltf_emissive_strength:
     emissive_strength: float
+
 
 struct cgltf_iridescence:
     iridescence_factor: float
@@ -343,19 +398,23 @@ struct cgltf_iridescence:
     iridescence_thickness_max: float
     iridescence_thickness_texture: cgltf_texture_view
 
+
 struct cgltf_diffuse_transmission:
     diffuse_transmission_texture: cgltf_texture_view
     diffuse_transmission_factor: float
     diffuse_transmission_color_factor: array[cgltf_float, 3]
     diffuse_transmission_color_texture: cgltf_texture_view
 
+
 struct cgltf_anisotropy:
     anisotropy_strength: float
     anisotropy_rotation: float
     anisotropy_texture: cgltf_texture_view
 
+
 struct cgltf_dispersion:
     dispersion: float
+
 
 struct cgltf_material:
     name: ptr[char]
@@ -397,23 +456,28 @@ struct cgltf_material:
     extensions_count: ptr_uint
     extensions: ptr[cgltf_extension]
 
+
 struct cgltf_material_mapping:
     variant: ptr_uint
     material: ptr[cgltf_material]
     extras: cgltf_extras
 
+
 struct cgltf_morph_target:
     attributes: ptr[cgltf_attribute]
     attributes_count: ptr_uint
+
 
 struct cgltf_draco_mesh_compression:
     buffer_view: ptr[cgltf_buffer_view]
     attributes: ptr[cgltf_attribute]
     attributes_count: ptr_uint
 
+
 struct cgltf_mesh_gpu_instancing:
     attributes: ptr[cgltf_attribute]
     attributes_count: ptr_uint
+
 
 struct cgltf_primitive:
     type: cgltf_primitive_type
@@ -431,6 +495,7 @@ struct cgltf_primitive:
     extensions_count: ptr_uint
     extensions: ptr[cgltf_extension]
 
+
 struct cgltf_mesh:
     name: ptr[char]
     primitives: ptr[cgltf_primitive]
@@ -443,6 +508,7 @@ struct cgltf_mesh:
     extensions_count: ptr_uint
     extensions: ptr[cgltf_extension]
 
+
 struct cgltf_skin:
     name: ptr[char]
     joints: ptr[ptr[cgltf_node]]
@@ -453,6 +519,7 @@ struct cgltf_skin:
     extensions_count: ptr_uint
     extensions: ptr[cgltf_extension]
 
+
 struct cgltf_camera_perspective:
     has_aspect_ratio: int
     aspect_ratio: float
@@ -462,12 +529,14 @@ struct cgltf_camera_perspective:
     znear: float
     extras: cgltf_extras
 
+
 struct cgltf_camera_orthographic:
     xmag: float
     ymag: float
     zfar: float
     znear: float
     extras: cgltf_extras
+
 
 struct cgltf_camera:
     name: ptr[char]
@@ -476,6 +545,7 @@ struct cgltf_camera:
     extras: cgltf_extras
     extensions_count: ptr_uint
     extensions: ptr[cgltf_extension]
+
 
 struct cgltf_light:
     name: ptr[char]
@@ -486,6 +556,7 @@ struct cgltf_light:
     spot_inner_cone_angle: float
     spot_outer_cone_angle: float
     extras: cgltf_extras
+
 
 struct cgltf_node:
     name: ptr[char]
@@ -512,6 +583,7 @@ struct cgltf_node:
     extensions_count: ptr_uint
     extensions: ptr[cgltf_extension]
 
+
 struct cgltf_scene:
     name: ptr[char]
     nodes: ptr[ptr[cgltf_node]]
@@ -519,6 +591,7 @@ struct cgltf_scene:
     extras: cgltf_extras
     extensions_count: ptr_uint
     extensions: ptr[cgltf_extension]
+
 
 struct cgltf_animation_sampler:
     input: ptr[cgltf_accessor]
@@ -528,6 +601,7 @@ struct cgltf_animation_sampler:
     extensions_count: ptr_uint
     extensions: ptr[cgltf_extension]
 
+
 struct cgltf_animation_channel:
     sampler: ptr[cgltf_animation_sampler]
     target_node: ptr[cgltf_node]
@@ -535,6 +609,7 @@ struct cgltf_animation_channel:
     extras: cgltf_extras
     extensions_count: ptr_uint
     extensions: ptr[cgltf_extension]
+
 
 struct cgltf_animation:
     name: ptr[char]
@@ -546,9 +621,11 @@ struct cgltf_animation:
     extensions_count: ptr_uint
     extensions: ptr[cgltf_extension]
 
+
 struct cgltf_material_variant:
     name: ptr[char]
     extras: cgltf_extras
+
 
 struct cgltf_asset:
     copyright: ptr[char]
@@ -558,6 +635,7 @@ struct cgltf_asset:
     extras: cgltf_extras
     extensions_count: ptr_uint
     extensions: ptr[cgltf_extension]
+
 
 struct cgltf_data:
     file_type: cgltf_file_type
@@ -607,6 +685,7 @@ struct cgltf_data:
     bin_size: ptr_uint
     memory: cgltf_memory_options
     file: cgltf_file_options
+
 
 external function cgltf_parse(options: const_ptr[cgltf_options], data: const_ptr[void], size: ptr_uint, out_data: ptr[ptr[cgltf_data]]) -> cgltf_result
 external function cgltf_parse_file(options: const_ptr[cgltf_options], path: cstr, out_data: ptr[ptr[cgltf_data]]) -> cgltf_result

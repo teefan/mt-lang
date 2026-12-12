@@ -25,13 +25,13 @@ function main() -> int:
         if rl.check_collision_point_circle(
             mouse,
             start_point,
-            HANDLE_RADIUS
+            HANDLE_RADIUS,
         ) and rl.is_mouse_button_down(rl.MouseButton.MOUSE_BUTTON_LEFT):
             move_start_point = true
         else if rl.check_collision_point_circle(
             mouse,
             end_point,
-            HANDLE_RADIUS
+            HANDLE_RADIUS,
         ) and rl.is_mouse_button_down(rl.MouseButton.MOUSE_BUTTON_LEFT):
             move_end_point = true
 
@@ -54,7 +54,7 @@ function main() -> int:
         let start_radius = if rl.check_collision_point_circle(
             mouse,
             start_point,
-            HANDLE_RADIUS
+            HANDLE_RADIUS,
         ): ACTIVE_RADIUS else: IDLE_RADIUS
         let start_color = if move_start_point: rl.RED else: rl.BLUE
         rl.draw_circle_v(start_point, start_radius, start_color)
@@ -62,7 +62,7 @@ function main() -> int:
         let end_radius = if rl.check_collision_point_circle(
             mouse,
             end_point,
-            HANDLE_RADIUS
+            HANDLE_RADIUS,
         ): ACTIVE_RADIUS else: IDLE_RADIUS
         let end_color = if move_end_point: rl.RED else: rl.BLUE
         rl.draw_circle_v(end_point, end_radius, end_color)

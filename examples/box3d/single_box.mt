@@ -10,8 +10,10 @@
 import std.box3d as b3
 import examples.box3d.common as common
 
+
 struct SingleBox implements common.Sample:
     body: b3.BodyId
+
 
 function single_box_create(world_id: b3.WorldId) -> SingleBox:
     common.add_ground_box(20.0)
@@ -27,6 +29,7 @@ function single_box_create(world_id: b3.WorldId) -> SingleBox:
     b3.create_hull_shape(body, shape_def, cube.base)
     return SingleBox(body = body)
 
+
 extending SingleBox:
     editable function on_step() -> void:
         pass
@@ -36,7 +39,10 @@ extending SingleBox:
         common.draw_text_line(f"position = (#{position.x:.2}, #{position.y:.2}, #{position.z:.2})")
         common.draw_text_line("Left mouse drags bodies")
 
+
 function main() -> int:
     let world_id = common.create_world()
     var sample = single_box_create(world_id)
-    return common.run(adapt[common.Sample](ref_of(sample)), "Box3D - Single Box", b3.Vec3(x = 0.0, y = 1.0, z = 0.0), 12.0)
+    return common.run(
+        adapt[common.Sample](ref_of(sample)), "Box3D - Single Box", b3.Vec3(x = 0.0, y = 1.0, z = 0.0), 12.0
+    )

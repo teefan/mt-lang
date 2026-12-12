@@ -25,12 +25,14 @@ const PogoPoint: int = 0
 const PogoCircle: int = 1
 const PogoSegment: int = 2
 
+
 struct CastResult:
     point: b2.Vec2
     normal: b2.Vec2
     body_id: b2.BodyId
     fraction: float
     hit: bool
+
 
 struct Mover implements common.Sample:
     world: b2.WorldId
@@ -66,10 +68,11 @@ var s_elevator_shape: b2.ShapeId = b2.b2_nullShapeId
 var s_cast_result: CastResult
 var s_mover_position: b2.Vec2
 
+
 function plane_result_callback(
     shape_id: b2.ShapeId,
     plane_result: const_ptr[b2.PlaneResult],
-    _context: ptr[void]
+    _context: ptr[void],
 ) -> bool:
     unsafe:
         let result = read(plane_result)
@@ -86,17 +89,18 @@ function plane_result_callback(
                     plane = result.plane,
                     pushLimit = max_push,
                     push = 0.0,
-                    clipVelocity = clip_velocity
+                    clipVelocity = clip_velocity,
                 )
                 s_plane_count += 1
     return true
+
 
 function cast_callback(
     _shape_id: b2.ShapeId,
     point: b2.Vec2,
     normal: b2.Vec2,
     fraction: float,
-    _context: ptr[void]
+    _context: ptr[void],
 ) -> float:
     s_cast_result.point = point
     s_cast_result.normal = normal
@@ -105,6 +109,7 @@ function cast_callback(
     s_cast_result.hit = true
     return fraction
 
+
 function kick_callback(shape_id: b2.ShapeId, _context: ptr[void]) -> bool:
     let body_id = b2.shape_get_body(shape_id)
     if b2.body_get_type(body_id) == b2.BodyType.b2_dynamicBody:
@@ -112,6 +117,7 @@ function kick_callback(shape_id: b2.ShapeId, _context: ptr[void]) -> bool:
         let direction = center.sub(s_mover_position).normalize()
         b2.body_apply_linear_impulse_to_center(body_id, b2.Vec2(x = 2.0 * direction.x, y = 2.0), true)
     return true
+
 
 function mover_create(world_id: b2.WorldId) -> Mover:
     common.enable_mouse_grab(false)
@@ -122,17 +128,17 @@ function mover_create(world_id: b2.WorldId) -> Mover:
     let shape_def = b2.default_shape_def()
     var segment = b2.Segment(
         point1 = b2.Vec2(x = -5.0, y = 0.0),
-        point2 = b2.Vec2(x = 15.0, y = 0.0)
+        point2 = b2.Vec2(x = 15.0, y = 0.0),
     )
     b2.create_segment_shape(ground1, shape_def, segment)
     segment = b2.Segment(
         point1 = b2.Vec2(x = 15.0, y = 0.0),
-        point2 = b2.Vec2(x = 35.0, y = 4.0)
+        point2 = b2.Vec2(x = 35.0, y = 4.0),
     )
     b2.create_segment_shape(ground1, shape_def, segment)
     segment = b2.Segment(
         point1 = b2.Vec2(x = 35.0, y = 4.0),
-        point2 = b2.Vec2(x = 60.0, y = 4.0)
+        point2 = b2.Vec2(x = 60.0, y = 4.0),
     )
     b2.create_segment_shape(ground1, shape_def, segment)
 
@@ -142,7 +148,7 @@ function mover_create(world_id: b2.WorldId) -> Mover:
     let ground2 = b2.create_body(world_id, ground2_def)
     let ground2_segment = b2.Segment(
         point1 = b2.Vec2(x = 60.0, y = 0.0),
-        point2 = b2.Vec2(x = 120.0, y = 0.0)
+        point2 = b2.Vec2(x = 120.0, y = 0.0),
     )
     b2.create_segment_shape(ground2, shape_def, ground2_segment)
 
@@ -192,7 +198,7 @@ function mover_create(world_id: b2.WorldId) -> Mover:
     let friendly_capsule = b2.Capsule(
         center1 = b2.Vec2(x = 0.0, y = -0.5),
         center2 = b2.Vec2(x = 0.0, y = 0.5),
-        radius = 0.3
+        radius = 0.3,
     )
     let friendly_shape_id = b2.create_capsule_shape(friendly_body, friendly_shape, friendly_capsule)
 
@@ -228,7 +234,7 @@ function mover_create(world_id: b2.WorldId) -> Mover:
         normal = b2.b2Vec2_zero,
         body_id = b2.b2_nullBodyId,
         fraction = 0.0,
-        hit = false
+        hit = false,
     )
 
     return Mover(
@@ -238,7 +244,7 @@ function mover_create(world_id: b2.WorldId) -> Mover:
         capsule = b2.Capsule(
             center1 = b2.Vec2(x = 0.0, y = -0.5),
             center2 = b2.Vec2(x = 0.0, y = 0.5),
-            radius = 0.3
+            radius = 0.3,
         ),
         elevator_id = elevator,
         friendly_shape_id = friendly_shape_id,
@@ -260,8 +266,9 @@ function mover_create(world_id: b2.WorldId) -> Mover:
         gravity = 30.0,
         pogo_hertz = 5.0,
         pogo_damping_ratio = 0.8,
-        pogo_shape = PogoSegment
+        pogo_shape = PogoSegment,
     )
+
 
 extending Mover:
     editable function solve_move(time_step: float, throttle: float) -> void:
@@ -300,7 +307,7 @@ extending Mover:
         let segment_offset = b2.Vec2(x = 0.75 * this.capsule.radius, y = 0.0)
         let probe_segment = b2.Segment(
             point1 = origin.sub(segment_offset),
-            point2 = origin.add(segment_offset)
+            point2 = origin.add(segment_offset),
         )
         var proxy = b2.ShapeProxy(points = zero[array[b2.Vec2, 8]], count = 0, radius = 0.0)
         var translation: b2.Vec2
@@ -322,7 +329,7 @@ extending Mover:
             translation,
             pogo_filter,
             cast_callback,
-            common.null_context()
+            common.null_context(),
         )
 
         this.on_ground = s_cast_result.hit and (this.on_ground or this.velocity.y <= 0.01)
@@ -337,7 +344,7 @@ extending Mover:
                 this.pogo_damping_ratio,
                 offset,
                 this.pogo_velocity,
-                time_step
+                time_step,
             )
             b2.body_apply_force(s_cast_result.body_id, b2.Vec2(x = 0.0, y = -50.0), s_cast_result.point, true)
 
@@ -357,7 +364,7 @@ extending Mover:
             let mover = b2.Capsule(
                 center1 = this.transform.mul_point(this.capsule.center1),
                 center2 = this.transform.mul_point(this.capsule.center2),
-                radius = this.capsule.radius
+                radius = this.capsule.radius,
             )
             b2.world_collide_mover(
                 this.world,
@@ -365,7 +372,7 @@ extending Mover:
                 const_ptr_of(mover),
                 collide_filter,
                 plane_result_callback,
-                common.null_context()
+                common.null_context(),
             )
             let solve = b2.solve_planes(target.sub(this.transform.p), ptr_of(s_planes[0]), s_plane_count)
             this.total_iterations += solve.iterationCount
@@ -391,7 +398,7 @@ extending Mover:
             const_ptr_of(proxy),
             filter,
             kick_callback,
-            common.null_context()
+            common.null_context(),
         )
 
     editable function on_step() -> void:
@@ -441,6 +448,7 @@ extending Mover:
         common.draw_text_line(f"iterations #{this.total_iterations}")
         common.draw_text_line("A/D move  Space jump  K kick")
 
+
 function main() -> int:
     let world_id = common.create_world()
     var sample = mover_create(world_id)
@@ -449,5 +457,5 @@ function main() -> int:
         "Box2D - Mover",
         b2.Vec2(x = 20.0, y = 9.0),
         10.0,
-        world_id
+        world_id,
     )

@@ -7,6 +7,7 @@ public type SourceLocation = c.TracyCSourceLocation
 public type GpuTime = c.TracyCGpuTime
 public type GpuZoneName = c.TracyCGpuZoneName
 
+
 public foreign function zone_begin(srcloc: const_ptr[SourceLocation]?, active: int) -> Zone = c.tracy_emit_zone_begin
 public foreign function emit_zone_begin_callstack(srcloc: const_ptr[SourceLocation]?, depth: int, active: int) -> Zone = c.tracy_emit_zone_begin_callstack
 public foreign function zone_end(zone: Zone) -> void = c.tracy_emit_zone_end

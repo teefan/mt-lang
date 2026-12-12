@@ -30,7 +30,7 @@ const POSTPRO_SHADER_TEXT: array[str, MAX_POSTPRO_SHADERS] = array[str, MAX_POST
     "FISHEYE",
     "SOBEL",
     "BLOOM",
-    "BLUR"
+    "BLUR",
 )
 
 
@@ -47,7 +47,7 @@ function main() -> int:
         target = rl.Vector3(x = 0.0, y = 1.0, z = 0.0),
         up = rl.Vector3(x = 0.0, y = 1.0, z = 0.0),
         fovy = 45.0,
-        projection = int<-rl.CameraProjection.CAMERA_PERSPECTIVE
+        projection = int<-rl.CameraProjection.CAMERA_PERSPECTIVE,
     )
 
     let model = rl.load_model("models/church.obj")
@@ -64,7 +64,7 @@ function main() -> int:
     shaders[FX_CROSS_HATCHING] = rl.load_shader(null, rl.text_format("shaders/glsl%i/cross_hatching.fs", GLSL_VERSION))
     shaders[FX_CROSS_STITCHING] = rl.load_shader(
         null,
-        rl.text_format("shaders/glsl%i/cross_stitching.fs", GLSL_VERSION)
+        rl.text_format("shaders/glsl%i/cross_stitching.fs", GLSL_VERSION),
     )
     shaders[FX_PREDATOR_VIEW] = rl.load_shader(null, rl.text_format("shaders/glsl%i/predator.fs", GLSL_VERSION))
     shaders[FX_SCANLINES] = rl.load_shader(null, rl.text_format("shaders/glsl%i/scanlines.fs", GLSL_VERSION))
@@ -116,10 +116,10 @@ function main() -> int:
                 x = 0.0,
                 y = 0.0,
                 width = float<-target.texture.width,
-                height = -(float<-target.texture.height)
+                height = -(float<-target.texture.height),
             ),
             rl.Vector2(x = 0.0, y = 0.0),
-            rl.WHITE
+            rl.WHITE,
         )
         rl.end_shader_mode()
 

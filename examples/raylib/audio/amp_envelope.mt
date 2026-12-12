@@ -8,12 +8,14 @@ const SCREEN_HEIGHT: int = 450
 const BUFFER_SIZE: int = 4096
 const SAMPLE_RATE: int = 44100
 
+
 enum ADSRState: int
     IDLE = 0
     ATTACK = 1
     DECAY = 2
     SUSTAIN = 3
     RELEASE = 4
+
 
 struct Envelope:
     attack_time: float
@@ -65,7 +67,7 @@ function draw_adsr_graph(env: ref[Envelope], bounds: rl.Rectangle) -> void:
     let peak = rl.Vector2(x = start.x + read(env).attack_time * scale_x, y = bounds.y)
     let sustain = rl.Vector2(
         x = peak.x + read(env).decay_time * scale_x,
-        y = bounds.y + (1.0 - read(env).sustain_level) * scale_y
+        y = bounds.y + (1.0 - read(env).sustain_level) * scale_y,
     )
     let release = rl.Vector2(x = sustain.x + sustain_width * scale_x, y = sustain.y)
     let end = rl.Vector2(x = release.x + read(env).release_time * scale_x, y = bounds.y + bounds.height)
@@ -96,7 +98,7 @@ function main() -> int:
         sustain_level = 0.5,
         release_time = 1.0,
         current_value = 0.0,
-        state = ADSRState.IDLE
+        state = ADSRState.IDLE,
     )
 
     rl.set_target_fps(60)
@@ -140,7 +142,7 @@ function main() -> int:
             attack_text,
             env.attack_time,
             0.1,
-            3.0
+            3.0,
         )
         gui.slider_bar(
             rl.Rectangle(x = 100.0, y = 100.0, width = 400.0, height = 30.0),
@@ -148,7 +150,7 @@ function main() -> int:
             decay_text,
             env.decay_time,
             0.1,
-            3.0
+            3.0,
         )
         gui.slider_bar(
             rl.Rectangle(x = 100.0, y = 140.0, width = 400.0, height = 30.0),
@@ -156,7 +158,7 @@ function main() -> int:
             sustain_text,
             env.sustain_level,
             0.0,
-            1.0
+            1.0,
         )
         gui.slider_bar(
             rl.Rectangle(x = 100.0, y = 180.0, width = 400.0, height = 30.0),
@@ -164,7 +166,7 @@ function main() -> int:
             release_text,
             env.release_time,
             0.1,
-            3.0
+            3.0,
         )
 
         draw_adsr_graph(ref_of(env), rl.Rectangle(x = 100.0, y = 250.0, width = 400.0, height = 100.0))

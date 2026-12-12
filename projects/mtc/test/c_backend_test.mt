@@ -144,6 +144,7 @@ function test_struct_aggregate_initializer() -> void:
     expect_contains(text, ".y = 2")
     return
 
+
 @[test]
 function test_struct_array_field_copies_use_memcpy() -> void:
     ## C cannot initialize or assign an array member from another array.  A
@@ -185,7 +186,6 @@ function test_struct_array_field_copies_use_memcpy() -> void:
     expect_contains(text, "memcpy(__mt_agg.ys, ")
     expect(not text.contains_substring(".ys = a.xs"))
     expect(not text.contains_substring(".ys = main_make"))
-
 
 # =============================================================================
 #  Enums
@@ -474,6 +474,7 @@ function test_recursive_variant_field_dereferences_on_read() -> void:
 #  Generic extending blocks keep the block's type parameters
 # =============================================================================
 
+
 struct Box[T]:
     value: T
 
@@ -699,7 +700,7 @@ function test_proc_array_element_uses_the_proc_struct_helper() -> void:
     let text = c.as_str()
     expect_contains(
         text,
-        "static inline mt_proc_proc_int *mt_checked_index_array_mt_proc_proc_int_value_2(mt_proc_proc_int *array, uintptr_t index)"
+        "static inline mt_proc_proc_int *mt_checked_index_array_mt_proc_proc_int_value_2(mt_proc_proc_int *array, uintptr_t index)",
     )
     expect_contains(text, "mt_proc_proc_int a = (*mt_checked_index_array_mt_proc_proc_int_value_2(ops, 0));")
 
@@ -840,5 +841,5 @@ function test_format_string_size_guard_is_emitted() -> void:
     defer: c.release()
     expect_contains(
         c.as_str(),
-        "if (len > UINTPTR_MAX - 1) mt_fatal(\"format string size overflow\");"
+        "if (len > UINTPTR_MAX - 1) mt_fatal(\"format string size overflow\");",
     )

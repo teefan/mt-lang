@@ -11,7 +11,7 @@ function feed_the_audio_stream_more(
     _userdata: ptr[void],
     astream: ptr[sdl.AudioStream],
     additional_amount: int,
-    _total_amount: int
+    _total_amount: int,
 ) -> void:
     var additional = additional_amount / 4
     while additional > 0:
@@ -39,7 +39,7 @@ function main() -> int:
         WINDOW_HEIGHT,
         sdl.WINDOW_RESIZABLE,
         window,
-        renderer
+        renderer,
     ):
         fatal(f"could not create window/renderer: #{sdl.get_error()}")
     defer: sdl.destroy_renderer(renderer)

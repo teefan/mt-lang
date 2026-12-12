@@ -5,9 +5,11 @@ import std.fmt as fmt
 import std.mem.arena as arena
 import std.string as string
 
+
 struct Point:
     x: int
     y: int
+
 
 extending Point:
     function format_len() -> ptr_uint:

@@ -12,12 +12,14 @@ const WALL_ID: int = 2
 const RAMP_ID: int = 3
 const GEM_KIND: int = 1
 
+
 ## Tiled's firstgid for our wall tile is 1, for the ramp 9.
 function mappings() -> array[map_import.TileMapping, 2]:
     return array[map_import.TileMapping, 2](
         map_import.TileMapping(gid = 1, id = WALL_ID),
-        map_import.TileMapping(gid = 9, id = RAMP_ID)
+        map_import.TileMapping(gid = 9, id = RAMP_ID),
     )
+
 
 ## Only an object named `gem` spawns; anything else is decoration.
 function kind_for(name: str) -> int:
@@ -28,6 +30,7 @@ function kind_for(name: str) -> int:
 ## A 4x3 map: a wall at (0, 0) and a ramp at (2, 1), the rest empty, plus two
 ## objects — one gem and one decoration.
 const FIXTURE: str = "{\"width\":4,\"height\":3,\"layers\":[{\"type\":\"tilelayer\",\"data\":[1,0,0,0,0,0,9,0,0,0,0,0]},{\"type\":\"objectgroup\",\"objects\":[{\"name\":\"gem\",\"x\":64,\"y\":32,\"width\":16,\"height\":16},{\"name\":\"rock\",\"x\":10,\"y\":10}]}]}"
+
 
 # ── parsing ──
 @[test]
@@ -56,6 +59,7 @@ function test_parses_the_grid_and_translates_gids() -> void:
         return
     expect_eq(unsafe: read(empty), 0, "gid 0 is empty")
 
+
 @[test]
 function test_an_unknown_gid_is_counted_and_blank() -> void:
     ## A tile the mapping does not know must not become a wrong tile: it becomes
@@ -73,6 +77,7 @@ function test_an_unknown_gid_is_counted_and_blank() -> void:
         expect(false, "cell 0")
         return
     expect_eq(unsafe: read(first), 0, "the unknown cell is empty")
+
 
 @[test]
 function test_objects_become_spawn_records_centred() -> void:
@@ -94,6 +99,7 @@ function test_objects_become_spawn_records_centred() -> void:
     expect_eq(record.x, 72.0, "x is the centre")
     expect_eq(record.y, 40.0, "y is the centre")
 
+
 @[test]
 function test_a_point_object_keeps_its_position() -> void:
     ## An object with no width/height is a point; adding half of zero must be a
@@ -112,6 +118,7 @@ function test_a_point_object_keeps_its_position() -> void:
     expect_eq(record.x, 5.0)
     expect_eq(record.y, 7.0)
 
+
 # ── errors ──
 @[test]
 function test_malformed_json_is_reported() -> void:
@@ -122,6 +129,7 @@ function test_malformed_json_is_reported() -> void:
         Result.failure as err:
             expect(err.error == map_import.ImportError.malformed, "reported as malformed")
 
+
 @[test]
 function test_a_json_value_that_is_not_a_map_is_rejected() -> void:
     let maps = mappings()
@@ -131,6 +139,7 @@ function test_a_json_value_that_is_not_a_map_is_rejected() -> void:
         Result.failure as err:
             expect(err.error == map_import.ImportError.not_a_map, "reported as not a map")
 
+
 @[test]
 function test_a_map_with_no_tile_layer_is_rejected() -> void:
     let maps = mappings()
@@ -139,6 +148,7 @@ function test_a_map_with_no_tile_layer_is_rejected() -> void:
             expect(false, "a map needs a tile layer")
         Result.failure as err:
             expect(err.error == map_import.ImportError.not_a_map, "reported as not a map")
+
 
 # ── into a layer ──
 @[test]
@@ -158,6 +168,7 @@ function test_blit_into_writes_the_grid() -> void:
     expect_eq(layer.at(0, 0), WALL_ID, "the wall landed at the origin")
     expect_eq(layer.at(2, 1), RAMP_ID, "the ramp landed at column 2, row 1")
     expect_eq(layer.at(3, 2), 0, "an empty cell stays empty")
+
 
 @[test]
 function test_blit_into_a_smaller_layer_writes_only_what_fits() -> void:

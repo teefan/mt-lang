@@ -23,21 +23,21 @@ import std.mem.ptr
 # 2  Literals
 # =============================================================================
 
-const DECIMAL: int       = 42
-const HEX_LITERAL: uint  = 0xff
-const BIN_LITERAL: int   = 0b1010
-const SEPARATED: ulong   = 1_000_000
+const DECIMAL: int = 42
+const HEX_LITERAL: uint = 0xff
+const BIN_LITERAL: int = 0b1010
+const SEPARATED: ulong = 1_000_000
 const Z_LITERAL: ptr_uint = 100z
 
-const PI: float       = 3.14
-const SMALL: double   = 1.1920929E-7
+const PI: float = 3.14
+const SMALL: double = 1.1920929E-7
 const EXPONENT: float = 1.2e-3
 
 const YES: bool = true
-const NO: bool  = false
+const NO: bool = false
 
 public const GREETING: str = "hello"
-const C_GREETING: cstr     = c"hello from C"
+const C_GREETING: cstr = c"hello from C"
 
 const SHADER: cstr = c<<-GLSL
     #version 330
@@ -51,40 +51,46 @@ const PLAIN_HEREDOC: str = <<-MSG
     Leading whitespace is stripped.
 MSG
 
+
 function heredoc_fmt_demo() -> void:
     let _rendered = f<<-SQL
     SELECT * FROM items
     WHERE count = #{42}
 SQL
 
-const VOID_PTR:    ptr[char]? = null
-const TYPED_NULL:  ptr[int]?  = null[ptr[int]]
+const VOID_PTR: ptr[char]?= null
+const TYPED_NULL: ptr[int]?= null [ptr[int]]
 
 var char_buf: array[char, 4]
 
-var shorts: short   = 0
-var bytes:  byte    = 0
+var shorts: short = 0
+var bytes: byte = 0
 var ptrint: ptr_int = 0
 
-const FIRST_CHAR:   ubyte = 'A'
-const NEWLINE:      ubyte = '\n'
-const TAB_CHAR:     ubyte = '\t'
-const BACKSLASH:    ubyte = '\\'
+const FIRST_CHAR: ubyte = 'A'
+const NEWLINE: ubyte = '\n'
+const TAB_CHAR: ubyte = '\t'
+const BACKSLASH: ubyte = '\\'
 const SINGLE_QUOTE: ubyte = '\''
-const NULL_BYTE:    ubyte = '\0'
-const HEX_BYTE:     ubyte = '\x41'
+const NULL_BYTE: ubyte = '\0'
+const HEX_BYTE: ubyte = '\x41'
 
 # =============================================================================
 # 3  Data declarations
 # =============================================================================
 
+
 type Seconds = float
 public type IntCallback = fn(value: int) -> void
+
+
 type IntGenerator = proc() -> int
+
 
 struct Vec2:
     x: float
     y: float
+
 
 extending Vec2:
     function length_sq() -> float:
@@ -103,27 +109,32 @@ struct OldVec:
     x: float
     y: float
 
+
 struct Rectangle:
     x: float
     y: float
     struct Edge:
         start: float
         end: float
-    top_edge:  Edge
+    top_edge: Edge
     left_edge: Edge
+
 
 union Number:
     i: int
     f: float
 
+
 enum State: ubyte
-    idle    = 0
+    idle = 0
     running = 1
 
+
 flags Mask: uint
-    a    = 1 << 0
-    b    = 1 << 1
+    a = 1 << 0
+    b = 1 << 1
     both = Mask.a | Mask.b
+
 
 # Backing type defaults to int; values auto-increment from 0
 enum Color:
@@ -131,11 +142,13 @@ enum Color:
     green
     blue
 
+
 # Auto-increment continues from the last explicit value
 enum Status:
     idle = 10
     running
     stopped
+
 
 # Explicit type with auto values
 enum Kind: ubyte
@@ -144,15 +157,19 @@ enum Kind: ubyte
     c
     d
 
+
 # Flags with default type and auto-increment
 flags Perm:
     read = 1 << 0
     write
     exec
 
+
 opaque RawHandle
 
+
 opaque CFile implements Closable
+
 
 extending CFile:
     function close() -> void:
@@ -163,13 +180,14 @@ public variant MyOption[T]:
     none
 
 public struct Pair[A, B]:
-    first:  A
+    first: A
     second: B
 
 public variant TokenKind:
     ident(name: str)
     number(value: int)
     eof
+
 
 # Variant with multi-field arms to exercise _ discard
 variant MultiField:
@@ -191,29 +209,38 @@ interface Named:
 interface Closable:
     function close() -> void
 
+
 struct NPC implements Damageable, Named:
     hp: int
+
 
 extending NPC:
     editable function take_damage(amount: int) -> void:
         this.hp = this.hp - amount
+
     function is_alive() -> bool:
         return this.hp > 0
+
     function name() -> str:
         return "npc"
+
     static function default() -> NPC:
         return NPC(hp = 100)
+
     static function max_hp() -> int:
         return 100
+
 
 function damage_one[T implements Damageable](target: ref[T], amount: int) -> void:
     if target.is_alive():
         target.take_damage(amount)
 
+
 function describe[T implements Damageable and Named](target: ref[T]) -> str:
     if target.is_alive():
         return target.name()
     return "dead"
+
 
 function make_default[T]() -> T:
     return default[T]
@@ -221,12 +248,15 @@ function make_default[T]() -> T:
 interface Converter[T, U]:
     function convert(x: T) -> U
 
+
 struct Doubler implements Converter[int, int]:
     value: int
+
 
 extending Doubler:
     function convert(x: int) -> int:
         return x * 2
+
 
 function apply_converter[T implements Converter[int, int]](c: ref[T], v: int) -> int:
     return c.convert(v)
@@ -235,13 +265,15 @@ function apply_converter[T implements Converter[int, int]](c: ref[T], v: int) ->
 # 5  Custom attributes and compile-time reflection
 # =============================================================================
 
-attribute[field] rename(name: str)
-attribute[callable] traced(tag: str)
-attribute[const, event, enum, flags, union, variant] tagged(tag: str)
+attribute [field] rename(name: str)
+attribute [callable] traced(tag: str)
+attribute [const, event, enum, flags, union, variant] tagged(tag: str)
+
 
 struct Labeled:
     @[rename("my_field")]
     value: int
+
 
 @[traced("identity")]
 function identity(x: int) -> int:
@@ -255,13 +287,13 @@ event tagged_event[4]
 
 @[tagged("color_enum")]
 enum ColorSet: ubyte
-    red   = 1
+    red = 1
     green = 2
-    blue  = 3
+    blue = 3
 
 @[tagged("perm_flags")]
 flags PermSet: uint
-    read  = 1 << 0
+    read = 1 << 0
     write = 1 << 1
 
 @[tagged("val_union")]
@@ -274,18 +306,19 @@ variant OpStatus:
     ok
     failed(code: int)
 
-static_assert(has_attribute(field_of(Labeled, value), rename), "rename attribute missing")
-static_assert(has_attribute(identity, traced), "traced attribute missing")
+static_assert (has_attribute (field_of (Labeled, value), rename), "rename attribute missing")
+static_assert (has_attribute (identity, traced), "traced attribute missing")
 
-const HAS_RENAME: bool = has_attribute(field_of(Labeled, value), rename)
-const RENAME_ARG: str  = attribute_arg[str](
-    attribute_of(field_of(Labeled, value), rename),
-    name
+const HAS_RENAME: bool = has_attribute (field_of (Labeled, value), rename)
+const RENAME_ARG: str = attribute_arg [str](
+    attribute_of (field_of (Labeled, value), rename),
+    name,
 )
+
 
 function attributes_demo() -> int:
     var count: int = 0
-    inline for attr in attributes_of(field_of(Labeled, value)):
+    inline for attr in attributes_of (field_of (Labeled, value)):
         count += 1
     return count
 
@@ -293,13 +326,14 @@ function attributes_demo() -> int:
 
 function member_value_demo() -> int:
     var total: int = 0
-    inline for member in members_of(Palette):
+    inline for member in members_of (Palette):
         total += member.value
     return total
 
-const SIZEOF_LABELED: ptr_uint = size_of(Labeled)
-const ALIGNOF_LABELED: ptr_uint = align_of(Labeled)
-const OFFSET_VALUE: ptr_uint = offset_of(Labeled, value)
+const SIZEOF_LABELED: ptr_uint = size_of (Labeled)
+const ALIGNOF_LABELED: ptr_uint = align_of (Labeled)
+const OFFSET_VALUE: ptr_uint = offset_of (Labeled, value)
+
 
 function traced_demo() -> int:
     return TRACED_CONST
@@ -310,6 +344,7 @@ function traced_demo() -> int:
 
 const WIDTH: int = 640
 public var global_counter: int = 0
+
 var scratch_buffer: array[ubyte, 256]
 
 public event ready[4]
@@ -327,19 +362,24 @@ const DOUBLE_WIDTH -> int:
 function void_returning() -> void:
     return
 
+
 function simple_noop():
     pass
 
+
 function add(a: int, b: int) -> int:
     return a + b
+
 
 function greet(name: str, greeting: str = "Hello", count: int = 1) -> int:
     return count
 
 const DEFAULT_COUNT: int = 3
 
+
 function serve(port: int = 8080, kind: State = State.running) -> int:
     return port
+
 
 function defaults_demo() -> int:
     let a = greet("World")
@@ -349,8 +389,10 @@ function defaults_demo() -> int:
     let e = serve()
     return a + b + c + d + e
 
+
 const function square(x: int) -> int:
     return x * x
+
 
 const function make_vec2(x: float, y: float) -> Vec2:
     return Vec2(x = x, y = y)
@@ -358,25 +400,31 @@ const function make_vec2(x: float, y: float) -> Vec2:
 const SQUARE_5: int = square(5)
 const ORIGIN: Vec2 = make_vec2(0.0, 0.0)
 
+
 function const_func_demo() -> int:
     return square(7)
+
 
 function first_pair[T](pair: Pair[T, int]) -> T:
     return pair.first
 
+
 function read_into[T](source: T, target: ref[T]) -> void:
     read(target) = source
 
+
 external function atoi(input: cstr) -> int
+
 
 # out, in, inout param modes via foreign projection
 external function c_write_int_ptr(ptr: ptr[int], value: int) -> void
-
 foreign function wrap_write(out result: int, value: int) -> void = c_write_int_ptr
 foreign function parse_int_foreign(input: str as cstr) -> int = atoi
 
+
 function foreign_demo() -> int:
     return parse_int_foreign("42")
+
 
 function foreign_modes_demo() -> int:
     var buf: int = 0
@@ -389,17 +437,21 @@ function foreign_modes_demo() -> int:
 
 # --- custom iterable with iter() protocol ---
 
+
 struct SimpleRange:
     start: int
-    stop:  int
+    stop: int
+
 
 struct SimpleRangeIter:
-    pos:  int
+    pos: int
     stop: int
+
 
 extending SimpleRange:
     function iter() -> SimpleRangeIter:
         return SimpleRangeIter(pos = this.start, stop = this.stop)
+
 
 extending SimpleRangeIter:
     editable function next() -> bool:
@@ -407,8 +459,10 @@ extending SimpleRangeIter:
             this.pos += 1
             return true
         return false
+
     function current() -> int:
         return this.pos - 1
+
 
 function custom_iter_demo() -> int:
     var result: int = 0
@@ -417,6 +471,7 @@ function custom_iter_demo() -> int:
         result += i
     return result
 
+
 # --- Indexing & range slicing: str byte access, str slice, array/span slice ---
 function indexing_and_range_demo() -> int:
     var result: int = 0
@@ -424,7 +479,7 @@ function indexing_and_range_demo() -> int:
     # str byte read: returns ubyte (here cast to int for accumulation)
     let text: str = "hello world"
     let first_byte: int = int<-text[0]
-    result += first_byte - int<-byte<-104     # 'h' -> 0
+    result += first_byte - int<-byte<-104  # 'h' -> 0
 
     # str range slice returns a borrowed str view (no copy)
     let head = text[0..5]
@@ -461,9 +516,11 @@ function indexing_and_range_demo() -> int:
 
     return result
 
+
 # detached concurrency helpers
 function compute_side() -> void:
     global_counter += 1
+
 
 function statements_demo() -> int:
     let x = 10
@@ -729,13 +786,15 @@ function statements_demo() -> int:
 # 8b  Guards: let / var ... else: / else as error:
 # =============================================================================
 
+
 enum GuardError: ubyte
     missing = 1
     timeout = 2
 
+
 function guard_demo() -> Result[int, GuardError]:
     # --- let ... else: over nullable
-    let known_ptr: ptr[int]? = null[ptr[int]]
+    let known_ptr: ptr[int]?= null [ptr[int]]
     let safe = known_ptr else:
         return Result[int, GuardError].failure(error = GuardError.missing)
 
@@ -783,6 +842,7 @@ function option_methods_demo() -> int:
     total += none_opt.unwrap_or_else(proc() -> int: 7)
 
     return total
+
 
 function result_methods_demo() -> int:
     var total: int = 0
@@ -833,6 +893,7 @@ function result_methods_demo() -> int:
 
     return total
 
+
 function propagate_option(opt: Option[int]) -> Option[int]:
     let value = (try opt)
     return Option[int].some(value = value * 2)
@@ -863,7 +924,7 @@ function expressions_demo(x: int, y: int) -> int:
     let ge = x >= y
 
     let and_val = eq and lt
-    let or_val  = eq or lt
+    let or_val = eq or lt
     let not_val = not eq
 
     var acc: int = x
@@ -891,15 +952,15 @@ function expressions_demo(x: int, y: int) -> int:
     let continued = x + y - acc
 
     let expr_result = wrapped + continued + chosen + vx_val + elem + pair.first
-    let s_idle    = State.idle
+    let s_idle = State.idle
     let s_running = State.running
-    let enum_eq  = s_idle == s_idle
-    let enum_ne  = s_idle != s_running
-    let enum_lt  = s_idle <  s_running
-    let enum_le  = s_idle <= s_running
-    let enum_gt  = s_running >  s_idle
-    let enum_ge  = s_running >= s_idle
-    let enum_op  = (
+    let enum_eq = s_idle == s_idle
+    let enum_ne = s_idle != s_running
+    let enum_lt = s_idle < s_running
+    let enum_le = s_idle <= s_running
+    let enum_gt = s_running > s_idle
+    let enum_ge = s_running >= s_idle
+    let enum_op = (
         int<-s_idle + int<-enum_eq + int<-enum_ne
         + int<-enum_lt + int<-enum_le + int<-enum_gt + int<-enum_ge
     )
@@ -908,7 +969,7 @@ function expressions_demo(x: int, y: int) -> int:
     let mask_b = Mask.b
     let flags_eq = mask_a == mask_a
     let flags_ne = mask_a != mask_b
-    let flags_or  = mask_a | mask_b
+    let flags_or = mask_a | mask_b
     let flags_and = mask_a & mask_b
     let flags_xor = mask_a ^ mask_b
     let flags_not = ~mask_a
@@ -928,21 +989,26 @@ function expressions_demo(x: int, y: int) -> int:
 # pointer identity. Untagged unions and non-comparable fields (proc, span,
 # simd, SoA, Task, dyn) are rejected at compile time.
 
+
 struct NamedVec:
     name: str
     pos: Vec2
+
 
 struct PackedVals:
     values: array[int, 3]
     count: int
 
+
 struct MaybeVec:
     point: Vec2?
     tag: ubyte
 
+
 variant Primitive:
     circle(radius: float)
     box(width: float, height: float)
+
 
 struct LabeledShape:
     shape: Primitive
@@ -955,6 +1021,7 @@ const CONST_B: NamedVec = NamedVec(name = "a", pos = Vec2(x = 1.0, y = 2.0))
 const CONST_C: NamedVec = NamedVec(name = "a", pos = Vec2(x = 1.0, y = 3.0))
 const STRUCT_EQ_FOLDED: bool = CONST_A == CONST_B
 const STRUCT_NE_FOLDED: bool = CONST_A != CONST_C
+
 
 function struct_equality_demo() -> int:
     # --- plain struct: field-wise comparison
@@ -1017,21 +1084,21 @@ function struct_equality_demo() -> int:
 function builtins_demo() -> int:
     var counter: int = 0
 
-    let handle  = ref_of(counter)
+    let handle = ref_of(counter)
     read(handle) = 42
 
     let const_p = const_ptr_of(counter)
     let _const_p = const_p
-    let raw_p   = ptr_of(handle)
+    let raw_p = ptr_of(handle)
 
     let val_ref = read(handle)
     let val_ptr = raw_p.load()
 
     let as_long = long<-counter
-    let as_int  = int<-as_long
+    let as_int = int<-as_long
     let _as_int = as_int
 
-    let zeroed      = zero[int]
+    let zeroed = zero[int]
     let default_npc = default[NPC]
 
     var arr: array[int, 4] = array[int, 4](1, 2, 3, 4)
@@ -1047,8 +1114,8 @@ function builtins_demo() -> int:
     var int_left: int = 10
     var int_right: int = 20
     let int_hash = hash[int](ptr_of(int_left))
-    let int_eq   = equal[int](ptr_of(int_left), ptr_of(int_right))
-    let int_ord  = order[int](ptr_of(int_left), ptr_of(int_right))
+    let int_eq = equal[int](ptr_of(int_left), ptr_of(int_right))
+    let int_ord = order[int](ptr_of(int_left), ptr_of(int_right))
 
     return val_ref + val_ptr + zeroed + default_npc.hp + int<-int_hash + int<-int_eq + int_ord
 
@@ -1080,11 +1147,13 @@ function proc_demo() -> int:
     let triple = proc(x: int) -> int: x * offset
     return triple(5)
 
+
 function proc_array_capture_demo() -> int:
     let offsets = array[int, 3](1, 2, 3)
     let cb = proc() -> int:
         return offsets[0] + offsets[1] + offsets[2]
     return cb()
+
 
 function proc_capture_proc_demo() -> int:
     let inner = proc() -> int: 42
@@ -1092,20 +1161,26 @@ function proc_capture_proc_demo() -> int:
         return inner() + 1
     return outer()
 
+
 function make_multiplier(factor: int) -> proc(x: int) -> int:
     return proc(x: int) -> int: x * factor
+
 
 function proc_factory_demo() -> int:
     return make_multiplier(2)(21)
 
+
 function make_adder(base: int) -> proc(add: int) -> int:
     return proc(add: int) -> int: base + add
+
 
 function proc_higher_order_demo() -> int:
     return make_adder(10)(5)
 
+
 struct Callback:
     invoke: proc() -> int
+
 
 function proc_struct_demo() -> int:
     let offset = 7
@@ -1114,16 +1189,20 @@ function proc_struct_demo() -> int:
 
 var modvar_proc: proc(x: int) -> int = proc(x: int) -> int: x * 2
 
+
 function modvar_proc_demo() -> int:
     return modvar_proc(21)
 
 # --- fn type: struct field, parameter, return ---
 
+
 struct FnFilter:
     check: fn(x: int) -> bool
 
+
 function is_positive_fn(x: int) -> bool:
     return x > 0
+
 
 function fn_struct_demo() -> int:
     let f = FnFilter(check = is_positive_fn)
@@ -1131,12 +1210,14 @@ function fn_struct_demo() -> int:
         return 1
     return 0
 
+
 function count_matching(values: span[int], pred: fn(x: int) -> bool) -> int:
     var count: int = 0
     for v in values:
         if pred(v):
             count += 1
     return count
+
 
 function fn_param_return_demo() -> int:
     let nums = array[int, 3](-5, 10, 15)
@@ -1147,8 +1228,10 @@ function fn_param_return_demo() -> int:
 function double_it_fn(x: int) -> int:
     return x * 2
 
+
 function apply_int_op(p: proc(x: int) -> int, x: int) -> int:
     return p(x)
+
 
 function fn_to_proc_call_demo() -> int:
     return apply_int_op(double_it_fn, 21)
@@ -1158,6 +1241,7 @@ function fn_to_proc_call_demo() -> int:
 function get_seven_fn() -> int:
     return 7
 
+
 function fn_wrap_in_proc_demo() -> int:
     let c = Callback(invoke = proc() -> int: get_seven_fn())
     return c.invoke()
@@ -1165,7 +1249,7 @@ function fn_wrap_in_proc_demo() -> int:
 # --- nullable fn ---
 
 function nullable_fn_demo() -> int:
-    let pred: IntCallback? = null
+    let pred: IntCallback?= null
     if pred == null:
         return 99
     return 0
@@ -1200,6 +1284,7 @@ function proc_tuple_demo() -> int:
 function call_proc[T](p: proc() -> T) -> T:
     return p()
 
+
 function proc_generic_demo() -> int:
     let f = proc() -> int: 33
     return call_proc(f)
@@ -1209,16 +1294,19 @@ function proc_generic_demo() -> int:
 # =============================================================================
 
 function emit_ready() -> void:
-    ready.emit()
+    ready.emit ()
+
 
 function on_ready_callback() -> void:
     global_counter += 1
 
+
 function on_ready_once() -> void:
     global_counter += 1
 
+
 function schedule_ready_callback() -> void:
-    let h_sub  = ready.subscribe(on_ready_callback) else:
+    let h_sub = ready.subscribe(on_ready_callback) else:
         return
     let h_once = ready.subscribe_once(on_ready_once) else:
         return
@@ -1230,13 +1318,15 @@ function on_updated(delta: Seconds) -> void:
     global_counter += 1
     let _d = delta
 
+
 function fire_updated() -> void:
-    updated.emit(1.5)
+    updated.emit (1.5)
+
 
 function event_payload_demo() -> int:
     let h = updated.subscribe(on_updated) else:
         return 0
-    updated.emit(2.0)
+    updated.emit (2.0)
     updated.unsubscribe(h)
     return 1
 
@@ -1314,6 +1404,7 @@ function generics_demo() -> int:
 async function async_child() -> int:
     return 41
 
+
 async function async_demo() -> int:
     let v = await async_child()
 
@@ -1350,8 +1441,8 @@ function interface_demo(target: ref[NPC]) -> int:
 # 18  static_assert
 # =============================================================================
 
-static_assert(size_of(int) == 4, "int must be 4 bytes")
-static_assert(true, "static_assert true check")
+static_assert (size_of (int) == 4, "int must be 4 bytes")
+static_assert (true, "static_assert true check")
 
 # =============================================================================
 # 19  str_buffer[N]
@@ -1366,7 +1457,7 @@ function str_buffer_demo() -> bool:
     let c = buffer.as_cstr()
     let _s = s
     let _c = c
-    let length   = buffer.len()
+    let length = buffer.len()
     let capacity = buffer.capacity()
     buffer.clear()
     return length + capacity > 0
@@ -1376,21 +1467,21 @@ function str_buffer_demo() -> bool:
 # =============================================================================
 
 function nullability_demo() -> int:
-    let ptr: ptr[int]? = null
+    let ptr: ptr[int]?= null
     if ptr == null:
         return 0
-    let cstr_ptr: cstr? = null
+    let cstr_ptr: cstr?= null
     if cstr_ptr != null:
         return 0
 
     # --- value-type nullable: stored inline as tagged optional
-    let maybe_int: int? = 42
+    let maybe_int: int?= 42
     let val = maybe_int else:
         return 0
     if val != 42:
         return 0
 
-    let maybe_bool: bool? = null
+    let maybe_bool: bool?= null
     if maybe_bool != null:
         return 0
 
@@ -1407,7 +1498,7 @@ const NEXT_POW2_ABOVE_1000 -> int:
     return n
 
 const FNV_OFFSET: uint = 0x811c9dc5
-const FNV_PRIME:  uint = 0x01000193
+const FNV_PRIME: uint = 0x01000193
 const HELLO: array[ubyte, 5] = (0x68, 0x65, 0x6c, 0x6c, 0x6f)
 const FNV_HASH -> uint:
     var h = FNV_OFFSET
@@ -1415,11 +1506,14 @@ const FNV_HASH -> uint:
         h = (h ^ b) * FNV_PRIME
     return h
 
+
 enum TargetBackend: ubyte
-    gl     = 1
-    metal  = 2
+    gl = 1
+    metal = 2
     vulkan = 3
+
 const TARGET: TargetBackend = TargetBackend.gl
+
 
 function backend_label() -> str:
     when TARGET:
@@ -1430,28 +1524,34 @@ function backend_label() -> str:
         TargetBackend.vulkan:
             return "Vulkan"
 
+
 enum Platform: ubyte
-    linux   = 1
+    linux = 1
     windows = 2
+
 const CURRENT_PLATFORM: Platform = Platform.linux
 
 when CURRENT_PLATFORM:
     Platform.linux:
         const MODULE_WHEN_TEST: str = "linux-module-when"
+
         function module_when_func() -> int:
             return 1
     Platform.windows:
         const MODULE_WHEN_TEST: str = "windows-module-when"
+
         function module_when_func() -> int:
             return 2
+
 
 struct Particle:
     x: float
     y: float
     z: float
 
+
 function all_fields_floats() -> bool:
-    inline for field in fields_of(Particle):
+    inline for field in fields_of (Particle):
         if field.type != float:
             return false
     return true
@@ -1462,11 +1562,14 @@ const ROUNDED_UP -> int:
         n = n * 2
     return n
 
+
 enum Palette: ubyte
-    red   = 1
+    red = 1
     green = 2
-    blue  = 3
+    blue = 3
+
 const FAVORITE_COLOR: Palette = Palette.red
+
 
 function favorite_label() -> str:
     when FAVORITE_COLOR:
@@ -1478,6 +1581,7 @@ function favorite_label() -> str:
             return "cool"
 
 const DEBUG_RENDER: bool = false
+
 
 function maybe_debug_draw() -> void:
     when DEBUG_RENDER:
@@ -1499,15 +1603,17 @@ function type_label[T]() -> str:
 
 function particle_field_sizes() -> ptr_uint:
     var total: ptr_uint = 0
-    inline for field in fields_of(Particle):
-        total += size_of(field.type)
+    inline for field in fields_of (Particle):
+        total += size_of (field.type)
     return total
+
 
 function color_count() -> int:
     var count: int = 0
-    inline for member in members_of(Palette):
+    inline for member in members_of (Palette):
         count += 1
     return count
+
 
 function int_with_bits[N: int]() -> type:
     if N == 8:
@@ -1518,24 +1624,26 @@ function int_with_bits[N: int]() -> type:
         return int
     else if N == 64:
         return long
-    static_assert(false, "unsupported bit width")
+    static_assert (false, "unsupported bit width")
 
-const WIDE: type     = int_with_bits[64]
+const WIDE: type = int_with_bits[64]
 const WIDE_PTR: type = ptr[WIDE]
 
+
 function comptime_demo() -> int:
-    let pow2      = NEXT_POW2_ABOVE_1000
-    let hash      = FNV_HASH
-    let label     = backend_label()
+    let pow2 = NEXT_POW2_ABOVE_1000
+    let hash = FNV_HASH
+    let label = backend_label()
     let all_float = all_fields_floats()
-    let rounded   = ROUNDED_UP
-    let fav       = favorite_label()
-    let colors    = color_count()
-    let sizes     = particle_field_sizes()
-    let _label    = label
-    let _fav      = fav
-    let _sizes    = sizes
+    let rounded = ROUNDED_UP
+    let fav = favorite_label()
+    let colors = color_count()
+    let sizes = particle_field_sizes()
+    let _label = label
+    let _fav = fav
+    let _sizes = sizes
     return pow2 + int<-hash + int<-all_float + rounded + colors
+
 
 function type_label_demo() -> int:
     if type_label[int]() == "int32":
@@ -1549,6 +1657,7 @@ function type_label_demo() -> int:
 extending vec3:
     function squared_len() -> float:
         return this.x * this.x + this.y * this.y + this.z * this.z
+
 
 function vector_demo() -> float:
     let v2 = zero[vec2]
@@ -1592,13 +1701,13 @@ function matrix_demo() -> float:
     let m4 = zero[mat4]
     let m3 = zero[mat3]
 
-    let msum    = m4 + m4
-    let mdif    = m4 - m4
+    let msum = m4 + m4
+    let mdif = m4 - m4
     let mscaled = m4 * 2.0
-    let mneg    = -m4
-    let m4_id   = mat4.identity()
+    let mneg = -m4
+    let m4_id = mat4.identity()
 
-    let _m3  = m3
+    let _m3 = m3
     let _m4i = m4_id
 
     return msum.col0.x + mdif.col0.x + mscaled.col0.x + mneg.col0.x + m4_id.col0.x
@@ -1610,15 +1719,15 @@ function matrix_demo() -> float:
 function quat_demo() -> float:
     let q = zero[quat]
 
-    let qsum  = q + q
+    let qsum = q + q
     let qdiff = q - q
-    let qmul  = q * q
-    let qneg  = -q
-    let q_id  = quat.identity()
+    let qmul = q * q
+    let qneg = -q
+    let q_id = quat.identity()
 
-    let _qd  = qdiff
-    let _qm  = qmul
-    let _qi  = q_id
+    let _qd = qdiff
+    let _qm = qmul
+    let _qi = q_id
 
     return q.x + q.y + q.z + q.w + qsum.x + qneg.x + q_id.x
 
@@ -1672,10 +1781,12 @@ function vector_compound_demo() -> float:
 # 25  SoA (Structure-of-Arrays)
 # =============================================================================
 
+
 struct Point:
     x: float
     y: float
     z: float
+
 
 function soa_demo() -> float:
     var particles: SoA[Point, 4]
@@ -1698,19 +1809,19 @@ function simd_demo_baseline() -> int:
     let i4 = simd[int, 4](10, 20, 30, 40)
     let u8 = simd[ushort, 8](1, 2, 3, 4, 5, 6, 7, 8)
 
-    let fsum  = f4 + f4
+    let fsum = f4 + f4
     let fdiff = f4 - f4
-    let fmul  = f4 * f4
-    let fdiv  = f4 / f4
-    let fneg  = -f4
+    let fmul = f4 * f4
+    let fdiv = f4 / f4
+    let fneg = -f4
     let fscaled = f4 * 2.0
     let sscaled = 3.0 * f4
 
-    let isum  = i4 + i4
+    let isum = i4 + i4
     let idiff = i4 - i4
-    let imul  = i4 * i4
-    let idiv  = i4 / i4
-    let ineg  = -i4
+    let imul = i4 * i4
+    let idiv = i4 / i4
+    let ineg = -i4
 
     let lane0 = f4[0]
     total += int<-lane0
@@ -1721,7 +1832,7 @@ function simd_demo_baseline() -> int:
     acc *= 2.0
     acc /= 2.0
 
-    let _u8  = u8
+    let _u8 = u8
     let _fsum = fsum
     let _fdiff = fdiff
     let _fmul = fmul
@@ -1748,8 +1859,10 @@ function simd_demo_baseline() -> int:
 const function generate_helpers() -> void:
     emit function zero_meaning() -> int:
         return 0
+
     emit function hex_prefix() -> str:
         return "0x"
+
 
 function emit_demo() -> int:
     let meaning = zero_meaning()
@@ -1759,11 +1872,14 @@ function emit_demo() -> int:
 # 27  Lifetime-annotated refs (non-owning structs)
 # =============================================================================
 
+
 struct Buffer[@a]:
     data: ref[@a, span[ubyte]]
 
+
 function buffer_advance(buf: ref[Buffer]) -> void:
     pass
+
 
 function lifetime_demo() -> void:
     var storage: array[ubyte, 128]
@@ -1781,13 +1897,14 @@ function create_owned() -> own[int]:
     let p = zero[own[int]]
     return p
 
+
 function use_owned(p: own[int]) -> int:
     return unsafe: read(p) + 1
 
 # --- own[int]? — nullable owning pointer
 
 function nullable_owned_demo() -> int:
-    var p: own[int]? = null
+    var p: own[int]?= null
     if p == null:
         return 0
     return 1
@@ -1807,6 +1924,7 @@ function with_demo() -> Vec2:
 function configure(host: str, port: int, debug: bool) -> void:
     pass
 
+
 function named_args_demo() -> int:
     configure("localhost", port = 8080, debug = false)
     configure(host = "other", port = 3000, debug = true)
@@ -1820,14 +1938,18 @@ interface Shape:
     function area() -> float
     function label() -> str
 
+
 struct Circle implements Shape:
     radius: float
+
 
 extending Circle:
     function area() -> float:
         return 3.14159 * this.radius * this.radius
+
     function label() -> str:
         return "circle"
+
 
 function dyn_demo() -> float:
     var c = Circle(radius = 5.0)
@@ -1839,12 +1961,15 @@ function dyn_demo() -> float:
 interface Mapper[T]:
     function map(x: T) -> T
 
+
 struct DoublerMap implements Mapper[int]:
     factor: int
+
 
 extending DoublerMap:
     function map(x: int) -> int:
         return x * this.factor
+
 
 function dyn_generic_demo() -> int:
     var d = DoublerMap(factor = 2)
@@ -1856,7 +1981,7 @@ function dyn_generic_demo() -> int:
 # =============================================================================
 
 function tuple_demo() -> int:
-    let pair  = (42, 7)
+    let pair = (42, 7)
     let sum_pos = pair._0 + pair._1
 
     let point = (x = 10, y = 20)
@@ -1915,7 +2040,7 @@ function tuple_generic_demo() -> int:
     var total: int = 0
 
     # Option[(str, str)]
-    let named_opt = Option[(str, str)].some(value= ("hello", "world"))
+    let named_opt = Option[(str, str)].some(value = ("hello", "world"))
     match named_opt:
         Option.some as p:
             let (a, b) = p.value
@@ -1925,11 +2050,11 @@ function tuple_generic_demo() -> int:
             total += 0
 
     # Option[(int, int)]
-    let pair_opt = Option[(int, int)].some(value= (3, 7))
+    let pair_opt = Option[(int, int)].some(value = (3, 7))
     total += pair_opt.unwrap()._0
 
     # Result[(str, int), str]
-    let res = Result[(str, int), str].success(value= ("ok", 42))
+    let res = Result[(str, int), str].success(value = ("ok", 42))
     match res:
         Result.success as s:
             let (label, code) = s.value
@@ -1939,7 +2064,7 @@ function tuple_generic_demo() -> int:
             total += 0
 
     # Result with tuple error type
-    let err_res = Result[int, (str, int)].failure(error= ("fail", 404))
+    let err_res = Result[int, (str, int)].failure(error = ("fail", 404))
     match err_res:
         Result.success:
             total += 0
@@ -1948,6 +2073,7 @@ function tuple_generic_demo() -> int:
             total += code
 
     return total
+
 
 function get_coords() -> (int, int):
     return (50, 60)
@@ -1994,11 +2120,13 @@ function endian_demo() -> uint:
     let host = endian.ntoh_uint(network)
     return swapped + network + host
 
+
 function move_bytes_demo() -> void:
     var buf: array[ubyte, 16]
     buf[0] = 1
     buf[1] = 2
     heap.move_bytes(ptr_of(buf[2]), ptr_of(buf[0]), 2)
+
 
 function bytes_of_demo() -> span[ubyte]:
     var p = Vec2(x = 1.0, y = 2.0)
@@ -2030,9 +2158,11 @@ function ptr_load_store_demo() -> int:
 # Regression coverage for 0.29.6 array-field copies and 0.29.8 builtin methods
 # through ref/own receivers.
 
+
 struct ArrayFieldHolder:
     values: array[int, 4]
     count: int
+
 
 function array_field_copy_demo() -> int:
     var source: array[int, 4] = (10, 20, 30, 40)
@@ -2040,30 +2170,37 @@ function array_field_copy_demo() -> int:
     source[0] = 99
     return holder.values[0] + holder.count
 
+
 function ref_buffer_demo(buffer: ref[str_buffer[32]]) -> ptr_uint:
     buffer.assign("ref")
     buffer.append_format(f" #{7}")
     return buffer.len()
+
 
 function ref_atomic_demo(value: ref[atomic[int]]) -> int:
     value.store(40)
     let _ = value.add(2)
     return value.load()
 
+
 function ref_span_demo(values: ref[array[int, 3]]) -> ptr_uint:
     return values.as_span().len
+
 
 function ref_simd_demo(values: ref[simd[int, 4]]) -> int:
     let updated = values.with(0, 9)
     return updated[0]
 
+
 struct RefPair:
     a: int
     b: int
 
+
 function ref_with_demo(pair: ref[RefPair]) -> int:
     let updated = pair.with(a = 5)
     return updated.a + updated.b
+
 
 function ref_receiver_demo() -> int:
     var buffer: str_buffer[32]

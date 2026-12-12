@@ -31,7 +31,7 @@ function type_system_stress() -> int:
     var err_val = types.Outcome[int, types.EngineError].err(error = types.EngineError.invalid_entity)
 
     # attribute reflection
-    var header_aligned = size_of(types.Header16)
+    var header_aligned = size_of (types.Header16)
     var _ha = header_aligned
 
     var score: int = 0

@@ -21,7 +21,7 @@ public function parse_call_args(s: ref[pstate.ParserState]) -> span[ast.Argument
             break
         if (parser.check_name(s) or parser.keyword_token_check(pstate.peek(s))) and parser.check_next(
             s,
-            tk.TokenKind.equal
+            tk.TokenKind.equal,
         ):
             let name_tok = pstate.peek(s) else:
                 break

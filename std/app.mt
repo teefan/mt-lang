@@ -64,6 +64,7 @@ public struct FrameClock:
     taken: int
     dropped_backlog: bool
 
+
 ## Seconds per simulation step.  The one real parameter.
 ## Un-consumed time carried into the next frame.
 ## Steps requested by the most recent `begin_frame`, consumed by `next_tick`.
@@ -137,6 +138,7 @@ public struct AppConfig:
     seed: uint
     env_var: str
 
+
 ## Seconds per simulation step.
 ## Display cap.  0 means uncapped, which is how a game exercises `alpha` at
 ## a rate above the tick rate.
@@ -152,7 +154,16 @@ extending AppConfig:
     public static function create(width: int, height: int, title: str) -> AppConfig:
         ## A conventional config: 60 Hz tick, display-capped, interactive unless the
         ## gate's environment variable says otherwise.
-        return AppConfig(width = width, height = height, title = title, fixed_dt = 1.0 / 60.0, target_fps = 60, headless_frames = 0, seed = 0, env_var = SMOKE_FRAMES_ENV)
+        return AppConfig(
+            width = width,
+            height = height,
+            title = title,
+            fixed_dt = 1.0 / 60.0,
+            target_fps = 60,
+            headless_frames = 0,
+            seed = 0,
+            env_var = SMOKE_FRAMES_ENV,
+        )
 
     public function resolve_headless() -> int:
         ## Resolve the smoke mode: an explicit `headless_frames` wins, then the
@@ -201,15 +212,18 @@ public struct Frame:
 ## per process, so there is nothing for it to be re-entrant against.
 var exit_requested: bool = false
 
+
 ## Ask `run`'s loop to finish after the current frame.  This is how a menu's
 ## Quit item works without reaching for `rl.close_window` (which `run`'s own
 ## `defer` already owns).  Safe to call from `step` or `draw`.
 public function request_exit() -> void:
     exit_requested = true
 
+
 ## True when `request_exit` was called since `run` started.
 public function exit_was_requested() -> bool:
     return exit_requested
+
 
 ## Run the game until the window closes or the headless frame budget is spent.
 ##
@@ -230,7 +244,14 @@ public function exit_was_requested() -> bool:
 ## headless gate reads the process exit code, so the verdict has to be computed
 ## after the last frame but by the game that knows what "passed" means.  A game
 ## with nothing to check passes a function returning 0.
-public function run[T](config: AppConfig, state: ref[T], latch: fn(snapshot: ref[inp.InputSnapshot], dt: double) -> void, step: fn(state: ref[T], input: ref[inp.InputSnapshot], dt: double) -> void, draw: fn(state: ref[T], frame: Frame) -> void, finish: fn(state: ref[T], headless_frames: int) -> int) -> int:
+public function run[T](
+    config: AppConfig,
+    state: ref[T],
+    latch: fn(snapshot: ref[inp.InputSnapshot], dt: double) -> void,
+    step: fn(state: ref[T], input: ref[inp.InputSnapshot], dt: double) -> void,
+    draw: fn(state: ref[T], frame: Frame) -> void,
+    finish: fn(state: ref[T], headless_frames: int) -> int,
+) -> int:
     let headless = config.resolve_headless()
     exit_requested = false
     rl.init_window(config.width, config.height, config.title)
@@ -252,7 +273,16 @@ public function run[T](config: AppConfig, state: ref[T], latch: fn(snapshot: ref
         let _ = clock.begin_frame(frame_dt)
         while clock.next_tick():
             step(state, ref_of(snapshot), config.fixed_dt)
-        let frame = Frame(dt = frame_dt, fixed_dt = config.fixed_dt, alpha = clock.alpha(), index = frames, width = rl.get_screen_width(), height = rl.get_screen_height(), headless_frames = headless, input = ptr_of(snapshot))
+        let frame = Frame(
+            dt = frame_dt,
+            fixed_dt = config.fixed_dt,
+            alpha = clock.alpha(),
+            index = frames,
+            width = rl.get_screen_width(),
+            height = rl.get_screen_height(),
+            headless_frames = headless,
+            input = ptr_of(snapshot),
+        )
         draw(state, frame)
         if exit_requested:
             return finish(state, headless)
@@ -261,6 +291,7 @@ public function run[T](config: AppConfig, state: ref[T], latch: fn(snapshot: ref
             if frames >= headless:
                 return finish(state, headless)
     return finish(state, headless)
+
 
 ## Read the OS input into a snapshot.  This is the only function in the module
 ## that touches the platform, and `step` never does — which is the §4.1 contract

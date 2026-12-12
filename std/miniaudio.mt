@@ -363,6 +363,7 @@ public const NODE_BUS_COUNT_UNKNOWN: int = c.MA_NODE_BUS_COUNT_UNKNOWN
 public const ENGINE_MAX_LISTENERS: int = c.MA_ENGINE_MAX_LISTENERS
 public const SOUND_SOURCE_CHANNEL_COUNT: uint = c.MA_SOUND_SOURCE_CHANNEL_COUNT
 
+
 public foreign function version(p_major: ptr[uint32], p_minor: ptr[uint32], p_revision: ptr[uint32]) -> void = c.ma_version
 public foreign function version_string() -> cstr = c.ma_version_string
 public foreign function log_callback_init(on_log: fn(arg0: ptr[void], arg1: uint32, arg2: cstr) -> void, p_user_data: ptr[void]) -> log_callback = c.ma_log_callback_init

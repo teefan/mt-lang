@@ -20,7 +20,7 @@ public function match_str(
     start_offset: ptr_uint,
     options: uint,
     match_data: ptr[re.MatchData],
-    match_context: ptr[re.MatchContext]
+    match_context: ptr[re.MatchContext],
 ) -> int:
     return re.match_bytes(code, text.as_byte_span(subject), start_offset, options, match_data, match_context)
 

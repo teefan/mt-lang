@@ -5,6 +5,7 @@ import std.c.raylib as rl
 
 public const EPSILON: float = c.EPSILON
 
+
 public foreign function clamp(value: float, min: float, max: float) -> float = c.Clamp
 public foreign function lerp(start: float, end: float, amount: float) -> float = c.Lerp
 public foreign function normalize(value: float, start: float, end: float) -> float = c.Normalize

@@ -106,7 +106,7 @@ public function build_graph_into(
     cfg: ref[Cfg],
     graph: ref[flow_graph.CfgGraph],
     params: span[ast.Param],
-    body: ptr[ast.Stmt]
+    body: ptr[ast.Stmt],
 ) -> void:
     assign_param_ids(cfg, params)
     collect_binding_ids(body, cfg)
@@ -126,7 +126,7 @@ public function build_graph_into(
 public function build_graph_loop_body_into(
     cfg: ref[Cfg],
     graph: ref[flow_graph.CfgGraph],
-    body: ptr[ast.Stmt]?
+    body: ptr[ast.Stmt]?,
 ) -> void:
     flow_graph.graph_clear(graph)
     let exit_id = flow_graph.graph_add_node(graph, "exit", 0, 0, 0)
@@ -142,7 +142,7 @@ public function build_graph_loop_body_into(
 public function build_graph_termination_into(
     cfg: ref[Cfg],
     graph: ref[flow_graph.CfgGraph],
-    body: ptr[ast.Stmt]?
+    body: ptr[ast.Stmt]?,
 ) -> void:
     flow_graph.graph_clear(graph)
     let exit_id = flow_graph.graph_add_node(graph, "exit", 0, 0, 0)
@@ -341,7 +341,7 @@ function build_graph_block(
     stmts: span[ast.Stmt],
     next_id: ptr_uint,
     break_target: ptr_uint,
-    continue_target: ptr_uint
+    continue_target: ptr_uint,
 ) -> ptr_uint:
     var current_next = next_id
     var i = stmts.len
@@ -360,7 +360,7 @@ function build_graph_body(
     body: ptr[ast.Stmt]?,
     next_id: ptr_uint,
     break_target: ptr_uint,
-    continue_target: ptr_uint
+    continue_target: ptr_uint,
 ) -> ptr_uint:
     let b = body else:
         return next_id
@@ -378,7 +378,7 @@ function build_graph_statement(
     stmt: ptr[ast.Stmt],
     next_id: ptr_uint,
     break_target: ptr_uint,
-    continue_target: ptr_uint
+    continue_target: ptr_uint,
 ) -> ptr_uint:
     let stmt_key = unsafe: reinterpret[ptr_uint](stmt)
     unsafe:
@@ -425,7 +425,7 @@ function build_graph_statement(
                             else_name.value,
                             l.else_binding_line,
                             l.else_binding_column,
-                            "declaration"
+                            "declaration",
                         )
                     Option.none:
                         pass
@@ -491,7 +491,7 @@ function build_graph_statement(
                                     "match_binding",
                                     arm_key,
                                     bind_line,
-                                    arm.binding_column
+                                    arm.binding_column,
                                 )
                                 let bind_node = flow_graph.graph_node(g, bind_id) else:
                                     return next_id
@@ -501,7 +501,7 @@ function build_graph_statement(
                                     bound.value,
                                     bind_line,
                                     arm.binding_column,
-                                    "match_binding"
+                                    "match_binding",
                                 )
                                 flow_graph.graph_add_edge(g, bind_id, arm_entry)
                                 arm_entry = bind_id
@@ -593,7 +593,7 @@ function add_plain_node(
     stmt_key: ptr_uint,
     line: ptr_uint,
     column: ptr_uint,
-    next_id: ptr_uint
+    next_id: ptr_uint,
 ) -> ptr_uint:
     let node_id = flow_graph.graph_add_node(g, kind, stmt_key, line, column)
     flow_graph.graph_add_edge(g, node_id, next_id)
@@ -609,7 +609,7 @@ function push_read_site(
     name: str,
     line: ptr_uint,
     column: ptr_uint,
-    length: ptr_uint
+    length: ptr_uint,
 ) -> void:
     let key = binding_id_of(cfg, name)
     if key == 0:
@@ -624,7 +624,7 @@ function push_write_site(
     name: str,
     line: ptr_uint,
     column: ptr_uint,
-    origin: str
+    origin: str,
 ) -> void:
     let key = binding_id_of(cfg, name)
     if key == 0:
@@ -635,7 +635,7 @@ function push_write_site(
             name = name,
             line = line,
             column = column,
-            origin = origin
+            origin = origin,
         ))
 
 
@@ -732,7 +732,7 @@ function collect_local_decl_writes(
     node: ptr[flow_graph.CfgNode],
     name: str,
     line: ptr_uint,
-    column: ptr_uint
+    column: ptr_uint,
 ) -> void:
     push_write_site(cfg, node, name, line, column, "declaration")
 
@@ -767,7 +767,7 @@ function collect_write_sites_from_expr(
     cfg: ref[Cfg],
     node: ptr[flow_graph.CfgNode],
     expr: ptr[ast.Expr]?,
-    line: ptr_uint
+    line: ptr_uint,
 ) -> void:
     let e = expr else:
         return
@@ -931,7 +931,7 @@ function add_null_test_refinements(
     cond_id: ptr_uint,
     true_succ: ptr_uint,
     false_succ: ptr_uint,
-    condition: ptr[ast.Expr]
+    condition: ptr[ast.Expr],
 ) -> void:
     var pairs = vec.Vec[NullPair].create()
     defer: pairs.release()
@@ -956,7 +956,7 @@ function null_check_pairs(
     cfg: ref[Cfg],
     expr: ptr[ast.Expr]?,
     positive: bool,
-    pairs_out: ref[vec.Vec[NullPair]]
+    pairs_out: ref[vec.Vec[NullPair]],
 ) -> void:
     let e = expr else:
         return
@@ -983,7 +983,7 @@ function merge_operand_pairs(
     left: ptr[ast.Expr],
     right: ptr[ast.Expr],
     positive: bool,
-    pairs_out: ref[vec.Vec[NullPair]]
+    pairs_out: ref[vec.Vec[NullPair]],
 ) -> void:
     var left_pairs = vec.Vec[NullPair].create()
     defer: left_pairs.release()
@@ -1002,7 +1002,7 @@ function single_null_pair(
     right: ptr[ast.Expr],
     positive: bool,
     null_on_true: bool,
-    pairs_out: ref[vec.Vec[NullPair]]
+    pairs_out: ref[vec.Vec[NullPair]],
 ) -> void:
     var name: str = ""
     var found = false
@@ -1041,7 +1041,7 @@ function single_null_pair(
 function merge_null_pairs(
     left: ref[vec.Vec[NullPair]],
     right: ref[vec.Vec[NullPair]],
-    pairs_out: ref[vec.Vec[NullPair]]
+    pairs_out: ref[vec.Vec[NullPair]],
 ) -> void:
     var i: ptr_uint = 0
     while i < left.len():

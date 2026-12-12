@@ -13,7 +13,7 @@ function main() -> int:
         target = rl.Vector3(x = 0.0, y = 0.0, z = 0.0),
         up = rl.Vector3(x = 0.0, y = 1.0, z = 0.0),
         fovy = 45.0,
-        projection = int<-rl.CameraProjection.CAMERA_PERSPECTIVE
+        projection = int<-rl.CameraProjection.CAMERA_PERSPECTIVE,
     )
 
     rl.set_target_fps(60)
@@ -43,7 +43,7 @@ function main() -> int:
             1.2,
             8,
             8,
-            rl.VIOLET
+            rl.VIOLET,
         )
         rl.draw_capsule_wires(
             rl.Vector3(x = -3.0, y = 1.5, z = -4.0),
@@ -51,7 +51,7 @@ function main() -> int:
             1.2,
             8,
             8,
-            rl.PURPLE
+            rl.PURPLE,
         )
         rl.draw_grid(10, 1.0)
         rl.end_mode_3d()

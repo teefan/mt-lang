@@ -3,9 +3,12 @@ external
 
 include "stb_rect_pack.h"
 
+
 type stbrp_coord = int
 
+
 external function stbrp_pack_rects(context: ptr[stbrp_context], rects: ptr[stbrp_rect], num_rects: int) -> int
+
 
 struct stbrp_rect:
     id: int
@@ -15,14 +18,17 @@ struct stbrp_rect:
     y: int
     was_packed: int
 
+
 external function stbrp_init_target(context: ptr[stbrp_context], width: int, height: int, nodes: ptr[stbrp_node], num_nodes: int) -> void
 external function stbrp_setup_allow_out_of_mem(context: ptr[stbrp_context], allow_out_of_mem: int) -> void
 external function stbrp_setup_heuristic(context: ptr[stbrp_context], heuristic: int) -> void
+
 
 struct stbrp_node:
     x: int
     y: int
     next: ptr[stbrp_node]
+
 
 struct stbrp_context:
     width: int

@@ -83,7 +83,7 @@ function parse_name_value(text_value: str) -> Option[Cookie]:
                 expires = Option[time.Timestamp].none,
                 secure = false,
                 http_only = false,
-                same_site = Option[string.String].none
+                same_site = Option[string.String].none,
             )
 
             return Option[Cookie].some(value = cookie)

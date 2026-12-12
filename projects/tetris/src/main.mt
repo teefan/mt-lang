@@ -26,15 +26,18 @@ interface ScreenState:
     editable function update(sounds: ref[rl_audio.SoundBank]) -> void
     function draw(texture: rl.Texture2D) -> void
 
+
 struct TitleScreen implements ScreenState:
     blink_timer: float
     start_requested: bool
+
 
 struct PausedScreen implements ScreenState:
     blink_timer: float
     resume_requested: bool
     exit_requested: bool
     snapshot: Game
+
 
 struct Game implements ScreenState:
     board: array[int, 200]
@@ -51,9 +54,11 @@ struct Game implements ScreenState:
     cleared_flash: float
     game_over: bool
 
+
 struct RuntimeAssets:
     tiles: rl.Texture2D
     sounds: rl_audio.SoundBank
+
 
 variant RuntimeAssetsError:
     missing_assets_directory
@@ -81,7 +86,11 @@ function make_paused_screen(game: Game) -> PausedScreen:
     )
 
 
-function run_screen_frame[T implements ScreenState](screen: ref[T], texture: rl.Texture2D, sounds: ref[rl_audio.SoundBank]) -> void:
+function run_screen_frame[T implements ScreenState](
+    screen: ref[T],
+    texture: rl.Texture2D,
+    sounds: ref[rl_audio.SoundBank],
+) -> void:
     screen.update(sounds)
 
     rl.begin_drawing()
@@ -108,7 +117,7 @@ function board_index(x: int, y: int) -> int:
 
 function load_runtime_assets() -> Result[RuntimeAssets, RuntimeAssetsError]:
     let assets_pack = rl_assets.open_assets_pack_if_present() else as error:
-        return Result[RuntimeAssets, RuntimeAssetsError].failure(error= packed_assets_error(error))
+        return Result[RuntimeAssets, RuntimeAssetsError].failure(error = packed_assets_error(error))
 
     match assets_pack:
         Option.none:
@@ -121,31 +130,31 @@ function load_runtime_assets() -> Result[RuntimeAssets, RuntimeAssetsError]:
 
 function load_packed_runtime_assets(reader: rl_assets.Reader) -> Result[RuntimeAssets, RuntimeAssetsError]:
     let tiles = rl_assets.load_texture(reader, "assets/tetris_tiles.png") else as error:
-        return Result[RuntimeAssets, RuntimeAssetsError].failure(error= packed_assets_error(error))
+        return Result[RuntimeAssets, RuntimeAssetsError].failure(error = packed_assets_error(error))
 
     let clear_sound = rl_assets.load_sound(reader, "assets/line_clear.wav") else as error:
         rl.unload_texture(tiles)
-        return Result[RuntimeAssets, RuntimeAssetsError].failure(error= packed_assets_error(error))
+        return Result[RuntimeAssets, RuntimeAssetsError].failure(error = packed_assets_error(error))
 
     var sounds = rl_audio.SoundBank.create()
     let sound_id = sounds.add(clear_sound)
     let _ = sound_id
-    return Result[RuntimeAssets, RuntimeAssetsError].success(value= RuntimeAssets(
+    return Result[RuntimeAssets, RuntimeAssetsError].success(value = RuntimeAssets(
         tiles = tiles,
-        sounds = sounds
+        sounds = sounds,
     ))
 
 
 function load_directory_runtime_assets() -> Result[RuntimeAssets, RuntimeAssetsError]:
     if not rl_runtime.enter_assets_directory():
-        return Result[RuntimeAssets, RuntimeAssetsError].failure(error= RuntimeAssetsError.missing_assets_directory)
+        return Result[RuntimeAssets, RuntimeAssetsError].failure(error = RuntimeAssetsError.missing_assets_directory)
 
     let tiles = rl.load_texture("tetris_tiles.png")
     if not rl.is_texture_valid(tiles):
         return Result[
             RuntimeAssets,
             RuntimeAssetsError
-        ].failure(error= packed_assets_error(rl_assets.Error.invalid_texture))
+        ].failure(error = packed_assets_error(rl_assets.Error.invalid_texture))
 
     let clear_sound = rl.load_sound("line_clear.wav")
     if not rl.is_sound_valid(clear_sound):
@@ -153,14 +162,14 @@ function load_directory_runtime_assets() -> Result[RuntimeAssets, RuntimeAssetsE
         return Result[
             RuntimeAssets,
             RuntimeAssetsError
-        ].failure(error= packed_assets_error(rl_assets.Error.invalid_sound))
+        ].failure(error = packed_assets_error(rl_assets.Error.invalid_sound))
 
     var sounds = rl_audio.SoundBank.create()
     let sound_id = sounds.add(clear_sound)
     let _ = sound_id
-    return Result[RuntimeAssets, RuntimeAssetsError].success(value= RuntimeAssets(
+    return Result[RuntimeAssets, RuntimeAssetsError].success(value = RuntimeAssets(
         tiles = tiles,
-        sounds = sounds
+        sounds = sounds,
     ))
 
 
@@ -171,13 +180,11 @@ extending TitleScreen:
             start_requested = false,
         )
 
-
     editable function update(_sounds: ref[rl_audio.SoundBank]):
         this.blink_timer += rl.get_frame_time()
 
         if rl.is_key_pressed(rl.KeyboardKey.KEY_ENTER) or rl.is_key_pressed(rl.KeyboardKey.KEY_SPACE):
             this.start_requested = true
-
 
     function draw(_texture: rl.Texture2D) -> void:
         rl.clear_background(rl.Color(r = 7, g = 10, b = 18, a = 255))
@@ -187,7 +194,7 @@ extending TitleScreen:
             window_width,
             window_height,
             rl.Color(r = 17, g = 28, b = 52, a = 255),
-            rl.Color(r = 6, g = 10, b = 18, a = 255)
+            rl.Color(r = 6, g = 10, b = 18, a = 255),
         )
         rl.draw_text("MILK TEA", 148, 168, 58, rl.RAYWHITE)
         rl.draw_text("TETRIS", 214, 236, 58, rl.GOLD)
@@ -221,7 +228,6 @@ extending PausedScreen:
         if rl.is_key_pressed(rl.KeyboardKey.KEY_ESCAPE):
             this.exit_requested = true
 
-
     function draw(texture: rl.Texture2D) -> void:
         this.snapshot.draw(texture)
         rl.draw_rectangle(0, 0, window_width, window_height, rl.Color(r = 6, g = 10, b = 18, a = 164))
@@ -229,12 +235,12 @@ extending PausedScreen:
             rl.Rectangle(x = 140.0, y = 170.0, width = 360.0, height = 316.0),
             0.12,
             10,
-            rl.Color(r = 18, g = 26, b = 44, a = 244)
+            rl.Color(r = 18, g = 26, b = 44, a = 244),
         )
         rl.draw_rectangle_lines_ex(
             rl.Rectangle(x = 140.0, y = 170.0, width = 360.0, height = 316.0),
             3.0,
-            rl.Color(r = 87, g = 111, b = 166, a = 255)
+            rl.Color(r = 87, g = 111, b = 166, a = 255),
         )
         rl.draw_text("PAUSED", 236, 212, 54, rl.RAYWHITE)
         rl.draw_text("Frozen board. Same stack, same next piece.", 152, 286, 22, rl.SKYBLUE)
@@ -269,7 +275,6 @@ extending Game:
         game.spawn_next_piece()
         return game
 
-
     editable function reset():
         this.board = zero[array[int, 200]]
         this.next_kind = random_kind()
@@ -285,7 +290,6 @@ extending Game:
         this.game_over = false
         this.spawn_next_piece()
 
-
     editable function spawn_next_piece():
         this.active = pieces.Piece(kind = this.next_kind, rotation = 0, x = 3, y = 0)
         this.next_kind = random_kind()
@@ -297,7 +301,6 @@ extending Game:
 
         if this.collides(this.active, 0, 0, this.active.rotation):
             this.game_over = true
-
 
     editable function collides(piece: pieces.Piece, move_x: int, move_y: int, next_rotation: int) -> bool:
         let cells = pieces.shape_cells(piece.kind, next_rotation)
@@ -318,7 +321,6 @@ extending Game:
 
         return false
 
-
     editable function try_move(delta_x: int, delta_y: int) -> bool:
         if this.collides(this.active, delta_x, delta_y, this.active.rotation):
             return false
@@ -326,7 +328,6 @@ extending Game:
         this.active.x += delta_x
         this.active.y += delta_y
         return true
-
 
     editable function try_rotate(delta: int) -> bool:
         let next_rotation = (this.active.rotation + delta + 4) % 4
@@ -345,7 +346,6 @@ extending Game:
             return true
 
         return false
-
 
     editable function lock_piece(sounds: ref[rl_audio.SoundBank]):
         let cells = pieces.shape_cells(this.active.kind, this.active.rotation)
@@ -368,7 +368,6 @@ extending Game:
             this.score += 12
 
         this.spawn_next_piece()
-
 
     editable function clear_full_rows() -> int:
         var cleared = 0
@@ -399,13 +398,11 @@ extending Game:
 
         return cleared
 
-
     editable function hard_drop(sounds: ref[rl_audio.SoundBank]):
         while this.try_move(0, 1):
             this.score += 2
 
         this.lock_piece(sounds)
-
 
     editable function update(sounds: ref[rl_audio.SoundBank]):
         let frame_time = rl.get_frame_time()
@@ -469,7 +466,6 @@ extending Game:
         if not this.try_move(0, 1):
             this.lock_piece(sounds)
 
-
     function draw_block(texture: rl.Texture2D, tile_id: int, x: int, y: int, scale: float) -> void:
         let source = tile_source_rect(tile_id)
         let destination = rl.Rectangle(
@@ -480,14 +476,13 @@ extending Game:
         )
         rl.draw_texture_pro(texture, source, destination, rl.Vector2(x = 0.0, y = 0.0), 0.0, rl.WHITE)
 
-
     function draw_board(texture: rl.Texture2D) -> void:
         rl.draw_rectangle_rounded(
             rl.Rectangle(
                 x = float<-(board_left - 12),
                 y = float<-(board_top - 12),
                 width = float<-(board_width * cell_size + 24),
-                height = float<-(board_height * cell_size + 24)
+                height = float<-(board_height * cell_size + 24),
             ),
             0.08,
             8,
@@ -498,7 +493,7 @@ extending Game:
                 x = float<-(board_left - 12),
                 y = float<-(board_top - 12),
                 width = float<-(board_width * cell_size + 24),
-                height = float<-(board_height * cell_size + 24)
+                height = float<-(board_height * cell_size + 24),
             ),
             3.0,
             rl.Color(r = 72, g = 92, b = 138, a = 255),
@@ -523,7 +518,6 @@ extending Game:
             let py = board_top + (this.active.y + cell.y) * cell_size
             this.draw_block(texture, this.active.kind, px, py, 1.0)
 
-
     function draw_preview(texture: rl.Texture2D) -> void:
         rl.draw_rectangle_rounded(
             rl.Rectangle(x = float<-(preview_left - 18), y = float<-(preview_top - 28), width = 190.0, height = 180.0),
@@ -539,7 +533,6 @@ extending Game:
             let px = preview_left + 28 + cell.x * (cell_size - 4)
             let py = preview_top + 28 + cell.y * (cell_size - 4)
             this.draw_block(texture, this.next_kind, px, py, 0.86)
-
 
     function draw_sidebar() -> void:
         rl.draw_text("MILK TEA", preview_left, 320, 34, rl.RAYWHITE)
@@ -564,7 +557,6 @@ extending Game:
             rl.draw_text("STACK OVER", 208, 292, 36, rl.RED)
             rl.draw_text("Press Enter or Space to restart", 138, 338, 22, rl.RAYWHITE)
 
-
     function draw(texture: rl.Texture2D) -> void:
         rl.clear_background(rl.Color(r = 7, g = 10, b = 18, a = 255))
         rl.draw_rectangle_gradient_v(
@@ -573,7 +565,7 @@ extending Game:
             window_width,
             window_height,
             rl.Color(r = 17, g = 28, b = 52, a = 255),
-            rl.Color(r = 6, g = 10, b = 18, a = 255)
+            rl.Color(r = 6, g = 10, b = 18, a = 255),
         )
         this.draw_board(texture)
         this.draw_preview(texture)

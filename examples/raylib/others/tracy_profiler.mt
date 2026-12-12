@@ -6,6 +6,7 @@ const SCREEN_WIDTH: int = 800
 const SCREEN_HEIGHT: int = 600
 const TARGET_FPS: int = 60
 
+
 struct GameState:
     debug: debug.DebugState
     ball_x: float
@@ -24,7 +25,7 @@ function init_game() -> GameState:
         ball_radius = 15.0,
         ball_speed_x = 200.0,
         ball_speed_y = 180.0,
-        frame_count = 0
+        frame_count = 0,
     )
 
 
@@ -70,7 +71,7 @@ function main() -> int:
         rl.draw_circle_v(
             rl.Vector2(x = game.ball_x, y = game.ball_y),
             game.ball_radius,
-            rl.Color(r = 230, g = 40, b = 40, a = 255)
+            rl.Color(r = 230, g = 40, b = 40, a = 255),
         )
 
         rl.draw_fps(10, 10)

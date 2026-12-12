@@ -26,6 +26,7 @@ struct SaveV2:
     lives: int
     checkpoint: uint
 
+
 ## A unique prefix under the system temp dir.  The slot path appends
 ## `slot-<n>.save`, so the prefix needs to end in something unique per test.
 function temp_prefix(tag: str) -> string.String:
@@ -39,6 +40,7 @@ function temp_prefix(tag: str) -> string.String:
     owned.append("-")
     return owned
 
+
 # ── the path contract ──
 @[test]
 function test_slot_path_is_prefix_number_extension() -> void:
@@ -46,6 +48,7 @@ function test_slot_path_is_prefix_number_extension() -> void:
     defer:
         p.release()
     expect(equal_text(p.as_str(), "saves/slot-3.save"), p.as_str())
+
 
 @[test]
 function test_slot_zero_and_multi_digit() -> void:
@@ -58,6 +61,7 @@ function test_slot_zero_and_multi_digit() -> void:
         b.release()
     expect(equal_text(b.as_str(), "s/slot-12.save"), b.as_str())
 
+
 @[test]
 function test_a_negative_slot_clamps_to_zero() -> void:
     # A load screen that computes an index can go negative; writing
@@ -66,6 +70,7 @@ function test_a_negative_slot_clamps_to_zero() -> void:
     defer:
         p.release()
     expect(equal_text(p.as_str(), "s/slot-0.save"), p.as_str())
+
 
 ## `str` has no `==` that a test can rely on without `std.str`, so compare bytes.
 function equal_text(a: str, b: str) -> bool:
@@ -77,6 +82,7 @@ function equal_text(a: str, b: str) -> bool:
             return false
         i += 1
     return true
+
 
 # ── round-trip per slot ──
 @[test]
@@ -105,6 +111,7 @@ function test_a_slot_round_trips_independently() -> void:
     let _ = level.delete_slot(prefix.as_str(), 1)
     let _ = level.delete_slot(prefix.as_str(), 2)
 
+
 @[test]
 function test_slot_exists_and_delete() -> void:
     var prefix = temp_prefix("ex")
@@ -119,6 +126,7 @@ function test_slot_exists_and_delete() -> void:
     # Deleting an absent slot is a success, not an error to special-case.
     expect(level.delete_slot(prefix.as_str(), 0), "deleting an absent slot is a no-op success")
 
+
 @[test]
 function test_a_missing_slot_is_an_io_error() -> void:
     var prefix = temp_prefix("missing")
@@ -129,6 +137,7 @@ function test_a_missing_slot_is_an_io_error() -> void:
             expect(f.error == level.LoadError.io, "missing file is io")
         Result.success:
             expect(false, "an absent slot must not load")
+
 
 # ── listing ──
 @[test]
@@ -163,6 +172,7 @@ function test_listing_reports_presence_and_header() -> void:
     let _ = level.delete_slot(prefix.as_str(), 0)
     let _ = level.delete_slot(prefix.as_str(), 2)
 
+
 @[test]
 function test_one_corrupt_slot_does_not_fail_the_listing() -> void:
     # A load menu must still render when one slot's file is junk.
@@ -194,6 +204,7 @@ function test_one_corrupt_slot_does_not_fail_the_listing() -> void:
     let _ = level.delete_slot(prefix.as_str(), 0)
     let _ = level.delete_slot(prefix.as_str(), 1)
 
+
 # ── migration ──
 @[test]
 function test_an_exact_version_payload_loads_as_itself() -> void:
@@ -216,6 +227,7 @@ function test_an_exact_version_payload_loads_as_itself() -> void:
             expect_eq(ok.value.score, 4)
     let _ = level.delete_slot(prefix.as_str(), 0)
 
+
 @[test]
 function test_load_payload_rejects_the_wrong_version() -> void:
     var prefix = temp_prefix("wrongver")
@@ -232,6 +244,7 @@ function test_load_payload_rejects_the_wrong_version() -> void:
         Result.success:
             expect(false, "a mismatched version must not load")
     let _ = level.delete_slot(prefix.as_str(), 0)
+
 
 @[test]
 function test_migration_upgrades_an_old_slot() -> void:
@@ -259,7 +272,7 @@ function test_migration_upgrades_an_old_slot() -> void:
         Result.success:
             expect(false, "strict load must not accept v0")
     # Then: the migrating load upgrades it.
-    match level.load_slot_migrated[SaveV1, SaveV2](prefix.as_str(), 0, 0u, upgrade) :
+    match level.load_slot_migrated[SaveV1, SaveV2](prefix.as_str(), 0, 0u, upgrade):
         Result.failure as f:
             expect(false, level.error_text(f.error))
             return
@@ -268,6 +281,7 @@ function test_migration_upgrades_an_old_slot() -> void:
             expect_eq(ok.value.lives, 2, "lives carried over")
             expect_eq(int<-ok.value.checkpoint, 0, "the new field starts at zero")
     let _ = level.delete_slot(prefix.as_str(), 0)
+
 
 @[test]
 function test_migration_accepts_a_current_version_slot_unchanged() -> void:
@@ -287,6 +301,7 @@ function test_migration_accepts_a_current_version_slot_unchanged() -> void:
             expect_eq(int<-ok.value.checkpoint, 5, "the current field is preserved")
     let _ = level.delete_slot(prefix.as_str(), 0)
 
+
 @[test]
 function test_migration_refuses_an_unknown_version() -> void:
     var prefix = temp_prefix("migbad")
@@ -304,9 +319,11 @@ function test_migration_refuses_an_unknown_version() -> void:
             expect(false, "an unknown version must not migrate")
     let _ = level.delete_slot(prefix.as_str(), 0)
 
+
 ## The v0 -> current upgrade a game would write.
 function upgrade(old: ref[SaveV1]) -> SaveV2:
     return SaveV2(score = old.score, lives = old.lives, checkpoint = 0u)
+
 
 ## Write a save at an arbitrary version, the way an older build would have.
 ##
@@ -317,7 +334,9 @@ function write_old_save(path: str, value: SaveV1) -> Result[bool, level.LoadErro
     defer:
         payload.release()
     let span = payload.as_span()
-    var header = level.Header(magic = header_magic(), version = 0u, payload_len = uint<-span.len, payload_hash = fnv(span))
+    var header = level.Header(
+        magic = header_magic(), version = 0u, payload_len = uint<-span.len, payload_hash = fnv(span)
+    )
     var header_bytes = serialize.pack(ref_of(header))
     defer:
         header_bytes.release()
@@ -334,6 +353,7 @@ function write_old_save(path: str, value: SaveV1) -> Result[bool, level.LoadErro
         Result.success:
             return Result[bool, level.LoadError].success(value = true)
 
+
 ## The header's magic as an integer, matching `level`'s private computation.
 function header_magic() -> uint:
     var value: uint = 0u
@@ -342,6 +362,7 @@ function header_magic() -> uint:
         value = value | uint<-level.MAGIC.byte_at(i) << uint<-(i * 8)
         i += 1
     return value
+
 
 ## FNV-1a, matching `level`'s private checksum.
 function fnv(data: span[ubyte]) -> uint:

@@ -73,7 +73,7 @@ public function handle_rename(
             uri,
             new_name,
             ref_of(filtered),
-            ws.position_encoding_utf16
+            ws.position_encoding_utf16,
         )
         proto.write_response_raw(id, local_json.as_str())
         local_json.release()
@@ -89,7 +89,7 @@ public function handle_rename(
                 uri,
                 target.text,
                 new_name,
-                identity.value
+                identity.value,
             )
             if identity_json.len() > 0:
                 proto.write_response_raw(id, identity_json.as_str())
@@ -109,7 +109,7 @@ public function handle_rename(
         uri,
         new_name,
         ref_of(filtered),
-        ws.position_encoding_utf16
+        ws.position_encoding_utf16,
     )
     proto.write_response_raw(id, edits_json.as_str())
     edits_json.release()
@@ -151,7 +151,7 @@ function resolve_rename_identity(
     return Option[RenameIdentity].some(value = RenameIdentity(
         path = path,
         line = payload.line,
-        column = payload.column
+        column = payload.column,
     ))
 
 
@@ -330,7 +330,7 @@ function filter_occurrences(
     source: str,
     name: str,
     target_line: ptr_uint,
-    bindings: ref[vec.Vec[scope_mod.Binding]]
+    bindings: ref[vec.Vec[scope_mod.Binding]],
 ) -> vec.Vec[cursor.CursorToken]:
     var all = cursor.identifier_occurrences(source, name)
     var filtered = vec.Vec[cursor.CursorToken].create()
@@ -345,7 +345,7 @@ function filter_occurrences(
                 text = occ.text,
                 line = occ.line,
                 column = occ.column,
-                length = occ.length
+                length = occ.length,
             ))
         oi += 1
 
@@ -360,7 +360,7 @@ function build_rename_edits_json(
     uri: str,
     new_name: str,
     occurrences: ref[vec.Vec[cursor.CursorToken]],
-    utf16: bool
+    utf16: bool,
 ) -> string.String:
     var result = string.String.create()
     result.append("{\"changes\":{\"")
@@ -391,7 +391,7 @@ function append_edit_span(
     occ: cursor.CursorToken,
     new_name: str,
     lines: ref[vec.Vec[str]],
-    utf16: bool
+    utf16: bool,
 ) -> void:
     let lz = if occ.line > 0: occ.line - 1 else: 0z
     var col = if occ.column > 0: occ.column - 1 else: 0z

@@ -12,9 +12,11 @@ public struct Error:
 public struct Thread:
     handle: ptr[NativeThreadHandle]?
 
+
 struct RawStartState:
     entry: fn(arg: ptr[void]) -> void
     arg: ptr[void]
+
 
 struct VoidStartState:
     run: fn() -> void
@@ -92,16 +94,14 @@ extending Thread:
         heap.release(unsafe: ptr[NativeThreadHandle]<-handle)
         this.handle = null
 
-
     public function joinable() -> bool:
-        return this.handle != null[ptr[NativeThreadHandle]]
-
+        return this.handle != null [ptr[NativeThreadHandle]]
 
     public editable function join() -> Result[bool, Error]:
         let handle = this.handle else:
             return Result[bool, Error].failure(error = Error(
                 code = -1,
-                message = string.String.from_str("thread handle is released")
+                message = string.String.from_str("thread handle is released"),
             ))
 
         let status_code = libuv.thread_join(handle)
@@ -115,5 +115,6 @@ extending Thread:
 
 public function sleep_ms(milliseconds: uint) -> void:
     usleep(milliseconds * 1000u)
+
 
 external function usleep(__useconds: uint) -> int

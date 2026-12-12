@@ -66,6 +66,7 @@ public struct Query3[T, U, V]:
     third: ptr[component_table.ComponentTable[V]]
     offset: ptr_uint
 
+
 extending Query1[T]:
     public static function create(table: ref[component_table.ComponentTable[T]]) -> Query1[T]:
         return Query1[T](table = ptr_of(table), offset = 0)
@@ -85,8 +86,12 @@ extending Query1[T]:
             return Option[Row1[T]].some(value = Row1[T](index = slot, a = a))
         return Option[Row1[T]].none
 
+
 extending Query2[T, U]:
-    public static function create(first: ref[component_table.ComponentTable[T]], second: ref[component_table.ComponentTable[U]]) -> Query2[T, U]:
+    public static function create(
+        first: ref[component_table.ComponentTable[T]],
+        second: ref[component_table.ComponentTable[U]],
+    ) -> Query2[T, U]:
         return Query2[T, U](first = ptr_of(first), second = ptr_of(second), offset = 0)
 
     public editable function start() -> void:
@@ -105,8 +110,13 @@ extending Query2[T, U]:
             return Option[Row2[T, U]].some(value = Row2[T, U](index = slot, a = a, b = b))
         return Option[Row2[T, U]].none
 
+
 extending Query3[T, U, V]:
-    public static function create(first: ref[component_table.ComponentTable[T]], second: ref[component_table.ComponentTable[U]], third: ref[component_table.ComponentTable[V]]) -> Query3[T, U, V]:
+    public static function create(
+        first: ref[component_table.ComponentTable[T]],
+        second: ref[component_table.ComponentTable[U]],
+        third: ref[component_table.ComponentTable[V]],
+    ) -> Query3[T, U, V]:
         return Query3[T, U, V](first = ptr_of(first), second = ptr_of(second), third = ptr_of(third), offset = 0)
 
     public editable function start() -> void:
@@ -127,7 +137,12 @@ extending Query3[T, U, V]:
             return Option[Row3[T, U, V]].some(value = Row3[T, U, V](index = slot, a = a, b = b, c = c))
         return Option[Row3[T, U, V]].none
 
-public function join[T, U](left: ref[component_table.ComponentTable[T]], right: ref[component_table.ComponentTable[U]], visit: fn(index: uint, left_value: ptr[T], right_value: ptr[U]) -> void) -> void:
+
+public function join[T, U](
+    left: ref[component_table.ComponentTable[T]],
+    right: ref[component_table.ComponentTable[U]],
+    visit: fn(index: uint, left_value: ptr[T], right_value: ptr[U]) -> void,
+) -> void:
     var offset: ptr_uint = 0
     while true:
         let index = left.next_present(offset) else:
@@ -141,7 +156,13 @@ public function join[T, U](left: ref[component_table.ComponentTable[T]], right: 
         visit(uint<-index, left_value, right_value)
         offset = index + 1
 
-public function join3[T, U, V](first: ref[component_table.ComponentTable[T]], second: ref[component_table.ComponentTable[U]], third: ref[component_table.ComponentTable[V]], visit: fn(index: uint, first_value: ptr[T], second_value: ptr[U], third_value: ptr[V]) -> void) -> void:
+
+public function join3[T, U, V](
+    first: ref[component_table.ComponentTable[T]],
+    second: ref[component_table.ComponentTable[U]],
+    third: ref[component_table.ComponentTable[V]],
+    visit: fn(index: uint, first_value: ptr[T], second_value: ptr[U], third_value: ptr[V]) -> void,
+) -> void:
     var offset: ptr_uint = 0
     while true:
         let index = first.next_present(offset) else:

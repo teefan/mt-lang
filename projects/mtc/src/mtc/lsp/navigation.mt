@@ -129,7 +129,7 @@ function resolve_local_definition(
                 hover_text = string.String.create(),
                 docs = string.String.create(),
                 target_uri = string.String.create(),
-                from_modules = string.String.create()
+                from_modules = string.String.create(),
             ))
         Option.none:
             pass
@@ -245,7 +245,7 @@ function first_local_in_stmt(sp: ptr[ast.Stmt]?, name: str, before_line: ptr_uin
                     if binding.name.equal(name) and binding.line > 0 and binding.line < before_line:
                         return Option[LocalDeclSite].some(value = LocalDeclSite(
                             line = binding.line,
-                            column = binding.column
+                            column = binding.column,
                         ))
                     bi += 1
                 return first_local_in_stmt(fr.body, name, before_line)
@@ -353,7 +353,7 @@ function import_alias_member_decl(
                     hover_text = string.String.create(),
                     docs = string.String.create(),
                     target_uri = file_uri_for_path(module_path.as_str()),
-                    from_modules = string.String.create()
+                    from_modules = string.String.create(),
                 ))
         ti += 1
     return Option[CursorResult].none
@@ -646,7 +646,7 @@ function hover_range_json(
     file_path: str,
     source: str,
     line: ptr_uint,
-    character: ptr_uint
+    character: ptr_uint,
 ) -> string.String:
     var empty = string.String.create()
     let tokens = ws.document_tokens(file_path, source)
@@ -655,7 +655,7 @@ function hover_range_json(
             var frag = hover_range_fragment(
                 tok.value,
                 utils.source_line(source, tok.value.line),
-                ws.position_encoding_utf16
+                ws.position_encoding_utf16,
             )
             empty.release()
             return frag
@@ -675,7 +675,7 @@ function hover_range_json(
             var frag = hover_range_fragment(
                 inner_token,
                 utils.source_line(source, inner_token.line),
-                ws.position_encoding_utf16
+                ws.position_encoding_utf16,
             )
             empty.release()
             return frag
@@ -687,7 +687,7 @@ function hover_range_json(
             var frag = hover_range_fragment(
                 tok.value,
                 utils.source_line(source, tok.value.line),
-                ws.position_encoding_utf16
+                ws.position_encoding_utf16,
             )
             empty.release()
             return frag
@@ -883,7 +883,7 @@ function local_type_at_line(
     stmt: ast.Stmt,
     name: str,
     want_line: ptr_uint,
-    analysis: ref[analyzer.Analysis]
+    analysis: ref[analyzer.Analysis],
 ) -> Option[types.Type]:
     match find_local_decl_at_line(stmt, name, want_line):
         Option.some as found:
@@ -940,7 +940,7 @@ function arm_binding_hover_result(
     analysis: ref[analyzer.Analysis],
     name: str,
     line: ptr_uint,
-    current_module: str
+    current_module: str,
 ) -> Option[CursorResult]:
     match arm_binding_type_at(analysis, name, line):
         Option.some as ty:
@@ -961,7 +961,7 @@ function arm_binding_hover_result(
                 hover_text = shortened.text,
                 docs = string.String.create(),
                 target_uri = string.String.create(),
-                from_modules = shortened.modules
+                from_modules = shortened.modules,
             ))
         Option.none:
             return Option[CursorResult].none
@@ -973,7 +973,7 @@ function resolved_param_type(
     ast_params: span[ast.Param],
     sig: ptr[analyzer.FnSig]?,
     name: str,
-    want_line: ptr_uint
+    want_line: ptr_uint,
 ) -> Option[types.Type]:
     var pi: ptr_uint = 0
     while pi < ast_params.len:
@@ -1053,7 +1053,7 @@ function respond_token_location(
     ws: ref[workspace.Workspace],
     id: json.Value,
     target_uri: str,
-    token: defidx.DefinitionToken
+    token: defidx.DefinitionToken,
 ) -> void:
     let lz = if token.line > 0: token.line - 1 else: 0z
     var col = if token.column > 0: token.column - 1 else: 0z
@@ -1089,7 +1089,7 @@ function respond_single_location(
     uri: str,
     source: str,
     decl_line: ptr_uint,
-    name: str
+    name: str,
 ) -> void:
     let lz = if decl_line > 0: decl_line - 1 else: 0z
     var column: ptr_uint = 0
@@ -1194,7 +1194,7 @@ public function handle_implementation(
                             source,
                             decl_line,
                             struct_name,
-                            ws.position_encoding_utf16
+                            ws.position_encoding_utf16,
                         )
                     break
                 qi += 1
@@ -1275,7 +1275,7 @@ function append_method_implementation_locations(
                     content.as_str(),
                     decl_line,
                     method_name,
-                    ws.position_encoding_utf16
+                    ws.position_encoding_utf16,
                 )
                 target_uri.release()
         content.release()
@@ -1297,7 +1297,7 @@ function append_location(
     source: str,
     decl_line: ptr_uint,
     name: str,
-    utf16: bool
+    utf16: bool,
 ) -> void:
     let lz = if decl_line > 0: decl_line - 1 else: 0z
     var column: ptr_uint = 0
@@ -1415,7 +1415,7 @@ public function find_definition_global(
         preferred_path.as_str(),
         before_line,
         before_char,
-        candidates.as_span()
+        candidates.as_span(),
     )
 
 
@@ -1463,7 +1463,7 @@ function quick_hover(text: str) -> CursorResult:
         hover_text = string.String.from_str(text),
         docs = string.String.create(),
         target_uri = string.String.create(),
-        from_modules = string.String.create()
+        from_modules = string.String.create(),
     )
 
 
@@ -1478,7 +1478,7 @@ function quick_hover_doc(doc: hover_docs.HoverDoc) -> CursorResult:
         hover_text = string.String.from_str(doc.signature),
         docs = string.String.from_str(doc.docs),
         target_uri = string.String.create(),
-        from_modules = string.String.create()
+        from_modules = string.String.create(),
     )
 
 
@@ -1757,7 +1757,7 @@ public function resolve_cursor(
                 doc.program,
                 arm_recv.value,
                 target.text,
-                file_path.as_str()
+                file_path.as_str(),
             ):
                 Option.some as alias_hit:
                     return Option[CursorResult].some(value = alias_hit.value)
@@ -1769,7 +1769,7 @@ public function resolve_cursor(
                 arm_recv.value,
                 target.text,
                 file_path.as_str(),
-                doc.program
+                doc.program,
             ):
                 Option.some as arm_hit:
                     return Option[CursorResult].some(value = arm_hit.value)
@@ -1846,7 +1846,7 @@ public function resolve_cursor(
         source,
         current_module.as_str(),
         line + 1,
-        character + 1
+        character + 1,
     ):
         Option.some as named:
             return Option[CursorResult].some(value = named.value)
@@ -2036,7 +2036,7 @@ function method_key_names_type(key_prefix: str, type_name: str) -> bool:
 function method_sig_for_type(
     analysis: ref[analyzer.Analysis],
     type_name: str,
-    method_name: str
+    method_name: str,
 ) -> Option[analyzer.FnSig]:
     var entries = unsafe: read(analysis).method_sigs.entries()
     while entries.next():
@@ -2133,12 +2133,12 @@ function find_field_token_in_body(
             tok = read(tokens.data + i)
         if tok.line > header.line and not is_structural_token_kind(tok.kind) and first_non_trivia_on_line(
             tokens,
-            i
+            i,
         ) and tok.column <= header.column:
             break
         if tok.kind == tk.TokenKind.identifier and tok.line > header.line and first_non_trivia_on_line(
             tokens,
-            i
+            i,
         ) and tok.column > header.column:
             let lexeme = unsafe: token_mod.token_lexeme(tok, source)
             if lexeme.equal(field_name):
@@ -2172,7 +2172,7 @@ function find_field_token_in_type_in(
     tokens: span[token_mod.Token],
     source: str,
     type_name: str,
-    field_name: str
+    field_name: str,
 ) -> Option[token_mod.Token]:
     var ti: ptr_uint = 0
     while ti < tokens.len:
@@ -2223,7 +2223,7 @@ function variant_arm_field_hover(
                 hover_text = shortened.text,
                 docs = string.String.create(),
                 target_uri = string.String.create(),
-                from_modules = shortened.modules
+                from_modules = shortened.modules,
             ))
         i += 1
     return Option[CursorResult].none
@@ -2301,7 +2301,7 @@ function field_hover_result(
                     hover_text = builtin_text,
                     docs = string.String.create(),
                     target_uri = string.String.create(),
-                    from_modules = string.String.create()
+                    from_modules = string.String.create(),
                 ))
             Option.none:
                 pass
@@ -2353,7 +2353,7 @@ function field_hover_result(
         hover_text = shortened.text,
         docs = string.String.create(),
         target_uri = target_uri,
-        from_modules = shortened.modules
+        from_modules = shortened.modules,
     ))
 
 
@@ -2585,7 +2585,7 @@ function resolve_module_member(
     ws: ref[workspace.Workspace],
     module_name: str,
     member: str,
-    from_path: str
+    from_path: str,
 ) -> Option[CursorResult]:
     var module_path = resolve_module_source_path_for(ws, module_name, from_path) else:
         return Option[CursorResult].none
@@ -2621,7 +2621,7 @@ function resolve_module_member(
         module_source.as_str(),
         module_name,
         0,
-        0
+        0,
     ):
         Option.some as res:
             var stamped = res.value
@@ -2637,7 +2637,7 @@ function resolve_module_member(
 function resolve_module_reference(
     ws: ref[workspace.Workspace],
     module_name: str,
-    from_path: str
+    from_path: str,
 ) -> Option[CursorResult]:
     var module_path = resolve_module_source_path_for(ws, module_name, from_path) else:
         return Option[CursorResult].none
@@ -2653,7 +2653,7 @@ function resolve_module_reference(
         hover_text = hover,
         docs = string.String.create(),
         target_uri = file_uri_for_path(module_path.as_str()),
-        from_modules = string.String.create()
+        from_modules = string.String.create(),
     ))
 
 
@@ -2669,7 +2669,7 @@ public function resolve_module_source_path(ws: ref[workspace.Workspace], module_
 public function resolve_module_source_path_for(
     ws: ref[workspace.Workspace],
     module_name: str,
-    from_path: str
+    from_path: str,
 ) -> Option[string.String]:
     var roots = ws.effective_module_roots_for("")
     defer: roots.release()
@@ -2708,7 +2708,7 @@ function import_module_name_at(
     tokens: span[token_mod.Token],
     source: str,
     line: ptr_uint,
-    character: ptr_uint
+    character: ptr_uint,
 ) -> Option[string.String]:
     let target_line = line + 1
     let target_col = character + 1
@@ -2764,7 +2764,7 @@ function resolve_import_cursor(
     ws: ref[workspace.Workspace],
     uri: str,
     line: ptr_uint,
-    character: ptr_uint
+    character: ptr_uint,
 ) -> Option[CursorResult]:
     var file_path = uri_ops.file_uri_to_path(uri) else:
         return Option[CursorResult].none
@@ -2872,7 +2872,7 @@ function member_result_in_members(
                 hover_text = hover,
                 docs = string.String.create(),
                 target_uri = string.String.create(),
-                from_modules = string.String.create()
+                from_modules = string.String.create(),
             ))
         mi += 1
     return Option[CursorResult].none
@@ -2967,7 +2967,7 @@ function aliased_enum_target(
 function aliased_target_in_analysis(
     alias_analysis: analyzer.Analysis,
     alias_module: str,
-    name: str
+    name: str,
 ) -> Option[AliasedEnumTarget]:
     let ty_ptr = alias_analysis.types.get(name) else:
         return Option[AliasedEnumTarget].none
@@ -3015,7 +3015,7 @@ function resolve_aliased_enum_member(
         unsafe: read(owner_entry).analysis.source_file,
         target.type_name,
         member_name,
-        target.owner_module
+        target.owner_module,
     )
 
 
@@ -3440,7 +3440,7 @@ function make_result(decl_line: ptr_uint, name: str, source: str, hover: string.
         hover_text = hover,
         docs = doc_lines_above(source, decl_line),
         target_uri = string.String.create(),
-        from_modules = string.String.create()
+        from_modules = string.String.create(),
     )
 
 
@@ -3463,7 +3463,7 @@ function make_shortened_result(decl_line: ptr_uint, name: str, source: str, sign
         hover_text = shortened.text,
         docs = doc_lines_above(source, decl_line),
         target_uri = string.String.create(),
-        from_modules = shortened.modules
+        from_modules = shortened.modules,
     )
 
 
@@ -3616,7 +3616,7 @@ public function imported_type_reference(ty: types.Type) -> Option[ImportedTypeRe
             if im_bp.module_name.len > 0:
                 return Option[ImportedTypeRef].some(value = ImportedTypeRef(
                     module_name = im_bp.module_name,
-                    name = im_bp.name
+                    name = im_bp.name,
                 ))
             return Option[ImportedTypeRef].none
         types.Type.ty_named as n:
@@ -3624,7 +3624,7 @@ public function imported_type_reference(ty: types.Type) -> Option[ImportedTypeRe
             if n_np.module_name.len > 0:
                 return Option[ImportedTypeRef].some(value = ImportedTypeRef(
                     module_name = n_np.module_name,
-                    name = n_np.name
+                    name = n_np.name,
                 ))
             return Option[ImportedTypeRef].none
         _:
@@ -3975,7 +3975,7 @@ function find_token_str(
     tokens: span[token_mod.Token],
     source: str,
     line: ptr_uint,
-    character: ptr_uint
+    character: ptr_uint,
 ) -> Option[string.String]:
     # Inside an f-string interpolation the lexer's token is the whole string;
     # the host's `token_context_at` re-lexes the expression and answers its
@@ -4015,7 +4015,7 @@ function builtin_specialization_hover(
     tokens: vec.Vec[token_mod.Token],
     source: str,
     ti: ptr_uint,
-    lexeme: str
+    lexeme: str,
 ) -> Option[hover_docs.HoverDoc]:
     if lexeme.equal("zero") or lexeme.equal("default") or lexeme.equal("reinterpret"):
         return builtin_value_specialization_hover(tokens, source, ti, lexeme)
@@ -4029,7 +4029,7 @@ function builtin_value_specialization_hover(
     tokens: vec.Vec[token_mod.Token],
     source: str,
     ti: ptr_uint,
-    lexeme: str
+    lexeme: str,
 ) -> Option[hover_docs.HoverDoc]:
     if is_member_access_token(tokens.as_span(), ti):
         return Option[hover_docs.HoverDoc].none
@@ -4057,7 +4057,7 @@ function builtin_value_specialization_hover(
     signature.append(target.as_str())
     return Option[hover_docs.HoverDoc].some(value = hover_docs.HoverDoc(
         signature = string.String.from_str(signature.as_str()).as_str(),
-        docs = specialization_docs(lexeme)
+        docs = specialization_docs(lexeme),
     ))
 
 
@@ -4067,7 +4067,7 @@ function builtin_hook_specialization_hover(
     tokens: vec.Vec[token_mod.Token],
     source: str,
     ti: ptr_uint,
-    lexeme: str
+    lexeme: str,
 ) -> Option[hover_docs.HoverDoc]:
     if is_member_access_token(tokens.as_span(), ti):
         return Option[hover_docs.HoverDoc].none
@@ -4096,7 +4096,7 @@ function builtin_hook_specialization_hover(
         signature.append("(left, right) -> int")
     return Option[hover_docs.HoverDoc].some(value = hover_docs.HoverDoc(
         signature = string.String.from_str(signature.as_str()).as_str(),
-        docs = specialization_docs(lexeme)
+        docs = specialization_docs(lexeme),
     ))
 
 
@@ -4107,7 +4107,7 @@ function builtin_type_constructor_hover(
     tokens: vec.Vec[token_mod.Token],
     source: str,
     ti: ptr_uint,
-    lexeme: str
+    lexeme: str,
 ) -> Option[hover_docs.HoverDoc]:
     if not is_builtin_type_constructor_name(lexeme):
         return Option[hover_docs.HoverDoc].none
@@ -4134,7 +4134,7 @@ function builtin_type_constructor_hover(
         signature.append(whole.as_str())
         return Option[hover_docs.HoverDoc].some(value = hover_docs.HoverDoc(
             signature = string.String.from_str(signature.as_str()).as_str(),
-            docs = specialization_docs(lexeme)
+            docs = specialization_docs(lexeme),
         ))
     if lexeme.equal("Option"):
         signature.append("builtin ")
@@ -4160,7 +4160,7 @@ function builtin_type_constructor_hover(
         signature.append(whole.as_str())
     return Option[hover_docs.HoverDoc].some(value = hover_docs.HoverDoc(
         signature = string.String.from_str(signature.as_str()).as_str(),
-        docs = specialization_docs(lexeme)
+        docs = specialization_docs(lexeme),
     ))
 
 
@@ -4228,7 +4228,7 @@ function render_builtin_specialization(
     tokens: span[token_mod.Token],
     source: str,
     from_index: ptr_uint,
-    to_index: ptr_uint
+    to_index: ptr_uint,
 ) -> string.String:
     var text = string.String.create()
     var i = from_index
@@ -4381,7 +4381,7 @@ function field_declaration_hover(
                             hover_text = shortened.text,
                             docs = string.String.create(),
                             target_uri = string.String.create(),
-                            from_modules = shortened.modules
+                            from_modules = shortened.modules,
                         ))
                     fi += 1
             _:
@@ -4618,7 +4618,7 @@ function member_hover_in_members(
                 hover_text = hover,
                 docs = string.String.create(),
                 target_uri = string.String.create(),
-                from_modules = string.String.create()
+                from_modules = string.String.create(),
             ))
         mi += 1
     return Option[CursorResult].none
@@ -4651,7 +4651,7 @@ function variant_arm_name_result(type_name: str, arm: ast.VariantArm, name: str)
         hover_text = hover,
         docs = string.String.create(),
         target_uri = string.String.create(),
-        from_modules = string.String.create()
+        from_modules = string.String.create(),
     )
 
 
@@ -4693,7 +4693,7 @@ function variant_arm_label_hover(
                 hover_text = hover,
                 docs = string.String.create(),
                 target_uri = string.String.create(),
-                from_modules = string.String.create()
+                from_modules = string.String.create(),
             ))
         Option.none:
             return Option[CursorResult].none
@@ -4705,7 +4705,7 @@ function variant_arm_field_type_text(
     file: ast.SourceFile,
     type_name: str,
     arm_name: str,
-    field_name: str
+    field_name: str,
 ) -> Option[string.String]:
     var di: ptr_uint = 0
     while di < file.declarations.len:
@@ -4904,7 +4904,7 @@ function named_argument_label_hover(
         hover_text = shortened.text,
         docs = string.String.create(),
         target_uri = target_uri,
-        from_modules = shortened.modules
+        from_modules = shortened.modules,
     ))
 
 
@@ -5088,7 +5088,7 @@ function resolve_local_hover(
                                         ref_of(analysis),
                                         name.as_str(),
                                         want.value,
-                                        current_module.as_str()
+                                        current_module.as_str(),
                                     ):
                                         Option.some as arm_none:
                                             return Option[CursorResult].some(value = arm_none.value)
@@ -5153,7 +5153,7 @@ function resolve_local_hover(
                             source,
                             ref_of(analysis),
                             current_module.as_str(),
-                            flow_override
+                            flow_override,
                         )
                         match body_loc:
                             Option.some as loc:
@@ -5268,7 +5268,7 @@ function type_parameter_signature(tokens: span[token_mod.Token], source: str, in
             if token_kind_at(
                 tokens,
                 nxt.value,
-                tk.TokenKind.tk_implements
+                tk.TokenKind.tk_implements,
             ) and preceded_by_bracket_or_comma(tokens, prev_index):
                 # Constrained declaration: `[T implements Damageable]`.
                 var constrained = string.String.create()
@@ -5278,7 +5278,7 @@ function type_parameter_signature(tokens: span[token_mod.Token], source: str, in
             if preceded_by_bracket_or_comma(tokens, prev_index) and (token_kind_at(
                 tokens,
                 nxt.value,
-                tk.TokenKind.rbracket
+                tk.TokenKind.rbracket,
             ) or token_kind_at(tokens, nxt.value, tk.TokenKind.comma)):
                 var plain = string.String.create()
                 plain.append("type parameter ")
@@ -5296,7 +5296,7 @@ function preceded_by_bracket_or_comma(tokens: span[token_mod.Token], prev_index:
             return token_kind_at(
                 tokens,
                 prev.value,
-                tk.TokenKind.lbracket
+                tk.TokenKind.lbracket,
             ) or token_kind_at(tokens, prev.value, tk.TokenKind.comma)
         Option.none:
             return false
@@ -5319,7 +5319,7 @@ function attribute_target_token(tokens: span[token_mod.Token], index: ptr_uint) 
             return token_kind_at(
                 tokens,
                 after.value,
-                tk.TokenKind.rbracket
+                tk.TokenKind.rbracket,
             ) or token_kind_at(tokens, after.value, tk.TokenKind.comma)
         Option.none:
             return false
@@ -5365,7 +5365,7 @@ function declared_attribute_hover(file: ast.SourceFile, name: str) -> Option[Cur
                         hover_text = hover,
                         docs = string.String.create(),
                         target_uri = string.String.create(),
-                        from_modules = string.String.create()
+                        from_modules = string.String.create(),
                     ))
             _:
                 pass
@@ -5403,7 +5403,7 @@ function this_receiver_name(file: ast.SourceFile, target_line: ptr_uint) -> Opti
 function this_receiver_type(
     analysis: ref[analyzer.Analysis],
     file: ast.SourceFile,
-    target_line: ptr_uint
+    target_line: ptr_uint,
 ) -> Option[types.Type]:
     let receiver_name = this_receiver_name(file, target_line) else:
         return Option[types.Type].none
@@ -5445,7 +5445,7 @@ function this_receiver_hover(
         hover_text = shortened.text,
         docs = string.String.create(),
         target_uri = string.String.create(),
-        from_modules = shortened.modules
+        from_modules = shortened.modules,
     ))
 
 
@@ -5480,7 +5480,7 @@ function as_binding_hover(
     source: str,
     line: ptr_uint,
     character: ptr_uint,
-    name: str
+    name: str,
 ) -> Option[CursorResult]:
     let cursor_line_text = cursor.source_line(source, line + 1)
     if cursor_line_text.len == 0:
@@ -5548,7 +5548,7 @@ function enclosing_local_decl_line(
     source: str,
     ast_file: ast.SourceFile,
     name: str,
-    cursor_line: ptr_uint
+    cursor_line: ptr_uint,
 ) -> Option[ptr_uint]:
     var bindings = scope_mod.collect_bindings(source, ast_file)
     defer: bindings.release()
@@ -5726,7 +5726,7 @@ function parameter_hover_result(name: str, param_type: types.Type, current_modul
         hover_text = shortened.text,
         docs = string.String.create(),
         target_uri = string.String.create(),
-        from_modules = shortened.modules
+        from_modules = shortened.modules,
     )
 
 
@@ -5751,7 +5751,7 @@ function parameter_hover_in_decl(
                     return Option[CursorResult].some(value = parameter_hover_result(
                         name,
                         refined.value,
-                        current_module
+                        current_module,
                     ))
                 Option.none:
                     pass
@@ -5772,7 +5772,7 @@ function parameter_hover_in_decl(
 function method_signature_for(
     analysis: ref[analyzer.Analysis],
     name: str,
-    ast_params: span[ast.Param]
+    ast_params: span[ast.Param],
 ) -> ptr[analyzer.FnSig]?:
     var entries = unsafe: read(analysis).method_sigs.entries()
     while entries.next():
@@ -5882,7 +5882,7 @@ function append_nominal_qualifier(
     text: ref[string.String],
     name: str,
     analysis: ref[analyzer.Analysis],
-    current_module: str
+    current_module: str,
 ) -> void:
     unsafe:
         let type_ptr = read(analysis).types.get(name)
@@ -5984,7 +5984,7 @@ function local_hover_result(
         hover_text = shortened.text,
         docs = string.String.create(),
         target_uri = string.String.create(),
-        from_modules = shortened.modules
+        from_modules = shortened.modules,
     )
 
 
@@ -5999,7 +5999,7 @@ function write_hover_result(
     id: json.Value,
     res: CursorResult,
     request_uri: str,
-    token_range_param: string.String
+    token_range_param: string.String,
 ) -> void:
     var payload = res
     var token_range = token_range_param
@@ -6041,7 +6041,7 @@ function append_defined_at(
     ws: ref[workspace.Workspace],
     text: ref[string.String],
     payload: CursorResult,
-    request_uri: str
+    request_uri: str,
 ) -> void:
     if payload.line == 0:
         return

@@ -15,7 +15,7 @@ function main() -> int:
         target = rl.Vector3(x = 0.0, y = 0.0, z = 0.0),
         up = rl.Vector3(x = 0.0, y = 1.0, z = 0.0),
         fovy = 70.0,
-        projection = int<-rl.CameraProjection.CAMERA_PERSPECTIVE
+        projection = int<-rl.CameraProjection.CAMERA_PERSPECTIVE,
     )
 
     rl.set_target_fps(60)
@@ -45,7 +45,7 @@ function main() -> int:
                     let cube_pos = rl.Vector3(
                         x = (x - NUM_BLOCKS / 2.0) * (scale * 3.0) + scatter,
                         y = (y - NUM_BLOCKS / 2.0) * (scale * 2.0) + scatter,
-                        z = (z - NUM_BLOCKS / 2.0) * (scale * 3.0) + scatter
+                        z = (z - NUM_BLOCKS / 2.0) * (scale * 3.0) + scatter,
                     )
                     let cube_color = rl.color_from_hsv(float<-(((x + y + z) * 18) % 360), 0.75, 0.9)
                     let cube_size = (2.4 - scale) * block_scale

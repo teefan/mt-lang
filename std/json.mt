@@ -47,7 +47,7 @@ public function null_value() -> Value:
         number_value = 0.0,
         string_value = string.String.create(),
         array_value = null,
-        object_value = null
+        object_value = null,
     )
 
 
@@ -58,7 +58,7 @@ public function boolean_value(value: bool) -> Value:
         number_value = 0.0,
         string_value = string.String.create(),
         array_value = null,
-        object_value = null
+        object_value = null,
     )
 
 
@@ -69,7 +69,7 @@ public function number_value(value: double) -> Value:
         number_value = value,
         string_value = string.String.create(),
         array_value = null,
-        object_value = null
+        object_value = null,
     )
 
 
@@ -80,7 +80,7 @@ public function string_value(value: string.String) -> Value:
         number_value = 0.0,
         string_value = value,
         array_value = null,
-        object_value = null
+        object_value = null,
     )
 
 
@@ -95,7 +95,7 @@ public function array_value(value: ptr[Array]?) -> Value:
         number_value = 0.0,
         string_value = string.String.create(),
         array_value = value,
-        object_value = null
+        object_value = null,
     )
 
 
@@ -106,7 +106,7 @@ public function object_value(value: ptr[Object]?) -> Value:
         number_value = 0.0,
         string_value = string.String.create(),
         array_value = null,
-        object_value = value
+        object_value = value,
     )
 
 
@@ -219,7 +219,7 @@ function convert_raw_object(item: ptr[cjson.JSON]) -> Result[Value, Error]:
             Result.success as payload:
                 read(object_ptr).entries.push(Entry(
                     key = string.String.from_str(text.chars_as_str(key_ptr)),
-                    value = payload.value
+                    value = payload.value,
                 ))
 
         child = unsafe: ptr[cjson.JSON]?<-read(current).next
@@ -411,22 +411,17 @@ extending Value:
     public function is_null() -> bool:
         return this.kind == ValueKind.null_
 
-
     public function as_boolean() -> Option[bool]:
         return value_as_boolean(this)
-
 
     public function as_number() -> Option[double]:
         return value_as_number(this)
 
-
     public function as_string() -> Option[str]:
         return value_as_string(this)
 
-
     public function as_array() -> ptr[Array]?:
         return value_as_array(this)
-
 
     public function as_object() -> ptr[Object]?:
         return value_as_object(this)
@@ -442,7 +437,6 @@ extending Object:
     public static function create() -> Object:
         return Object(entries = vec.Vec[Entry].create())
 
-
     static function find_entry(current: Object, key: str) -> ptr[Entry]?:
         var index: ptr_uint = 0
         while index < current.entries.len():
@@ -454,14 +448,11 @@ extending Object:
             index += 1
         return null
 
-
     public function len() -> ptr_uint:
         return this.entries.len()
 
-
     public function contains(key: str) -> bool:
         return Object.find_entry(this, key) != null
-
 
     public function get(key: str) -> ptr[Value]?:
         let entry = Object.find_entry(this, key) else:
@@ -470,14 +461,12 @@ extending Object:
         unsafe:
             return ptr_of(read(entry).value)
 
-
     public function at(key: str) -> Option[Value]:
         let p = this.get(key) else:
             return Option[Value].none
 
         unsafe:
             return Option[Value].some(value = read(p))
-
 
     public function get_boolean(key: str) -> Option[bool]:
         let entry = Object.find_entry(this, key) else:
@@ -486,14 +475,12 @@ extending Object:
         unsafe:
             return value_as_boolean(read(entry).value)
 
-
     public function get_number(key: str) -> Option[double]:
         let entry = Object.find_entry(this, key) else:
             return Option[double].none
 
         unsafe:
             return value_as_number(read(entry).value)
-
 
     public function get_string(key: str) -> Option[str]:
         let entry = Object.find_entry(this, key) else:
@@ -502,7 +489,6 @@ extending Object:
         unsafe:
             return value_as_string(read(entry).value)
 
-
     public function get_array(key: str) -> ptr[Array]?:
         let entry = Object.find_entry(this, key) else:
             return null
@@ -510,14 +496,12 @@ extending Object:
         unsafe:
             return value_as_array(read(entry).value)
 
-
     public function get_object(key: str) -> ptr[Object]?:
         let entry = Object.find_entry(this, key) else:
             return null
 
         unsafe:
             return value_as_object(read(entry).value)
-
 
     public editable function set(key: str, value: Value) -> void:
         let entry = Object.find_entry(this, key)
@@ -528,7 +512,6 @@ extending Object:
             return
 
         this.entries.push(Entry(key = string.String.from_str(key), value = value))
-
 
     public editable function release() -> void:
         var index: ptr_uint = 0
@@ -548,18 +531,14 @@ extending Array:
     public static function create() -> Array:
         return Array(values = vec.Vec[Value].create())
 
-
     public function len() -> ptr_uint:
         return this.values.len()
-
 
     public function get(index: ptr_uint) -> ptr[Value]?:
         return this.values.get(index)
 
-
     public function at(index: ptr_uint) -> Option[Value]:
         return this.values.at(index)
-
 
     public function get_boolean(index: ptr_uint) -> Option[bool]:
         let value_ptr = this.get(index) else:
@@ -568,14 +547,12 @@ extending Array:
         unsafe:
             return value_as_boolean(read(value_ptr))
 
-
     public function get_number(index: ptr_uint) -> Option[double]:
         let value_ptr = this.get(index) else:
             return Option[double].none
 
         unsafe:
             return value_as_number(read(value_ptr))
-
 
     public function get_string(index: ptr_uint) -> Option[str]:
         let value_ptr = this.get(index) else:
@@ -584,14 +561,12 @@ extending Array:
         unsafe:
             return value_as_string(read(value_ptr))
 
-
     public function get_array(index: ptr_uint) -> ptr[Array]?:
         let value_ptr = this.get(index) else:
             return null
 
         unsafe:
             return value_as_array(read(value_ptr))
-
 
     public function get_object(index: ptr_uint) -> ptr[Object]?:
         let value_ptr = this.get(index) else:
@@ -600,10 +575,8 @@ extending Array:
         unsafe:
             return value_as_object(read(value_ptr))
 
-
     public editable function push(value: Value) -> void:
         this.values.push(value)
-
 
     public editable function release() -> void:
         var index: ptr_uint = 0

@@ -9,14 +9,18 @@
 import std.box3d as b3
 import examples.box3d.common as common
 
+
 struct Compound implements common.Sample:
     compound: ptr[b3.CompoundData]
+
 
 function compound_create(world_id: b3.WorldId) -> Compound:
     let a = 4.0
     let material = b3.default_surface_material()
     let box = b3.make_box_hull(a, 0.125 * a, a)
-    var hull_transform = b3.Transform(p = b3.Vec3(x = 1.0, y = -0.125 * a, z = 0.0), q = common.quat_from_axis_angle(b3.b3Vec3_axisY, 0.0))
+    var hull_transform = b3.Transform(
+        p = b3.Vec3(x = 1.0, y = -0.125 * a, z = 0.0), q = common.quat_from_axis_angle(b3.b3Vec3_axisY, 0.0)
+    )
     let axis = b3.Vec3(x = 1.0, y = 0.0, z = 1.0).normalize()
     hull_transform.q = common.quat_from_axis_angle(axis, 0.0)
     var hulls: array[b3.CompoundHullDef, 1]
@@ -41,6 +45,7 @@ function compound_create(world_id: b3.WorldId) -> Compound:
     b3.create_sphere_shape(sphere_body, sphere_shape_def, sphere)
     return Compound(compound = compound)
 
+
 extending Compound:
     editable function on_step() -> void:
         pass
@@ -48,7 +53,10 @@ extending Compound:
     editable function draw_overlay() -> void:
         common.draw_text_line("compound: ground baked compound + sphere")
 
+
 function main() -> int:
     let world_id = common.create_world()
     var sample = compound_create(world_id)
-    return common.run(adapt[common.Sample](ref_of(sample)), "Box3D - Compound", b3.Vec3(x = 0.0, y = 0.0, z = 0.0), 25.0)
+    return common.run(
+        adapt[common.Sample](ref_of(sample)), "Box3D - Compound", b3.Vec3(x = 0.0, y = 0.0, z = 0.0), 25.0
+    )

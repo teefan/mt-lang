@@ -40,7 +40,7 @@ function main() -> int:
         WINDOW_HEIGHT,
         sdl.WINDOW_RESIZABLE,
         window,
-        renderer
+        renderer,
     ):
         fatal(f"could not create window/renderer: #{sdl.get_error()}")
     defer: sdl.destroy_renderer(renderer)
@@ -71,7 +71,7 @@ function main() -> int:
                 sdl.put_audio_stream_data(
                     sounds[i].stream,
                     unsafe: const_ptr[void]<-sounds[i].wav_data,
-                    int<-sounds[i].wav_data_len
+                    int<-sounds[i].wav_data_len,
                 )
 
         sdl.set_render_draw_color(renderer, 0, 0, 0, 255)

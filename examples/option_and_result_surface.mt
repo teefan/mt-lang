@@ -13,11 +13,12 @@
 
 function construct_option() -> Option[int]:
     let named = Option[int].some(value = 42)
-    let none  = Option[int].none
+    let none = Option[int].none
     return named
 
+
 function construct_result() -> Result[int, int]:
-    let ok  = Result[int, int].success(value = 42)
+    let ok = Result[int, int].success(value = 42)
     let err = Result[int, int].failure(error = -1)
     return ok
 
@@ -31,6 +32,7 @@ function query_option(opt: Option[int]) -> int:
     if opt.is_none():
         return 0
     return 2
+
 
 function query_result(res: Result[int, int]) -> int:
     if res.is_success():
@@ -50,6 +52,7 @@ function match_option(opt: Option[int]) -> int:
         Option.none:
             return -1
 
+
 function match_result(res: Result[int, int]) -> int:
     match res:
         Result.success as s:
@@ -66,16 +69,19 @@ function let_else_option(opt: Option[int]) -> int:
         return -1
     return value
 
+
 function let_else_result_with_error_binding(res: Result[int, int]) -> int:
     let value = res else as error:
         return error
     return value + 1
+
 
 function var_else_option(maybe: Option[int]) -> int:
     var value = maybe else:
         return 7
     value = value * 2
     return value
+
 
 function let_else_nullable(nv: int?) -> int:
     let val = nv else:
@@ -90,9 +96,11 @@ function propagate_option(opt: Option[int]) -> Option[int]:
     let value = (try opt)
     return Option[int].some(value = value * 2)
 
+
 function propagate_result(res: Result[int, int]) -> Result[int, int]:
     let value = (try res)
     return Result[int, int].success(value = value + 1)
+
 
 function propagate_chained(
     first: Option[int],
@@ -110,20 +118,26 @@ function propagate_chained(
 function unwrap_demo(opt: Option[int]) -> int:
     return opt.unwrap()
 
+
 function expect_demo(opt: Option[int]) -> int:
     return opt.expect("option must be present")
+
 
 function unwrap_or_demo(opt: Option[int]) -> int:
     return opt.unwrap_or(42)
 
+
 function unwrap_or_else_demo(opt: Option[int]) -> int:
     return opt.unwrap_or_else(proc() -> int: 99)
+
 
 function result_unwrap_demo(res: Result[int, int]) -> int:
     return res.unwrap()
 
+
 function result_unwrap_error_demo(res: Result[int, int]) -> int:
     return res.unwrap_error()
+
 
 function result_expect_demo(res: Result[int, int]) -> int:
     return res.expect("result must be success")
@@ -139,12 +153,14 @@ function check_option(opt: Option[int], expected: int, else_val: int) -> int:
         return 0
     return 1
 
+
 function check_result(res: Result[int, int], expected: int) -> int:
     let value = res else as error:
         return 1
     if value == expected:
         return 0
     return 1
+
 
 function main() -> int:
     var failures: int = 0
@@ -182,7 +198,7 @@ function main() -> int:
         failures = failures + 1
 
     # Nullable let-else
-    var nv: int? = null
+    var nv: int?= null
     if let_else_nullable(nv) != 0:
         failures = failures + 1
     nv = 10

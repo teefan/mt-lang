@@ -24,7 +24,7 @@ function main() -> int:
                 float<-frames_counter,
                 -100.0,
                 SCREEN_WIDTH / 2.0 + 100.0,
-                120.0
+                120.0,
             )
 
             if frames_counter >= 120:

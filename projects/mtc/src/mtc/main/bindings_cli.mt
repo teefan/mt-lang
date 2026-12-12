@@ -20,6 +20,7 @@ import mtc.cli_help as cli_help
 import mtc.main as main
 import mtc.main.std_cli as std_cli
 
+
 struct BindgenCliArgs:
     output: Option[str]
     nullable_report: Option[str]
@@ -29,6 +30,7 @@ struct BindgenCliArgs:
     includes: vec.Vec[str]
     clang_args: vec.Vec[str]
     clang_str: str
+
 
 struct BindgenCliError:
     message: string.String
@@ -103,7 +105,7 @@ public function bindgen_command(args: span[str]) -> int:
     )
     defer: opts.module_name.release()
     defer: opts.header_path.release()
-    var options_root: ptr[json_mod.Value]? = null
+    var options_root: ptr[json_mod.Value]?= null
     defer: release_options_root(options_root)
     match parsed.options_json_path:
         Option.some as options_path:
@@ -147,7 +149,7 @@ function parse_bindgen_args(args: span[str]) -> Result[BindgenCliArgs, BindgenCl
                     ref_of(includes),
                     ref_of(clang_args),
                     "missing value for -o",
-                    true
+                    true,
                 )
             output = Option[str].some(value = args[ai])
         else if arg == "--link":
@@ -158,7 +160,7 @@ function parse_bindgen_args(args: span[str]) -> Result[BindgenCliArgs, BindgenCl
                     ref_of(includes),
                     ref_of(clang_args),
                     "missing value for --link",
-                    true
+                    true,
                 )
             link_libs.push(args[ai])
         else if arg == "--include":
@@ -169,7 +171,7 @@ function parse_bindgen_args(args: span[str]) -> Result[BindgenCliArgs, BindgenCl
                     ref_of(includes),
                     ref_of(clang_args),
                     "missing value for --include",
-                    true
+                    true,
                 )
             includes.push(args[ai])
         else if arg == "--clang":
@@ -180,7 +182,7 @@ function parse_bindgen_args(args: span[str]) -> Result[BindgenCliArgs, BindgenCl
                     ref_of(includes),
                     ref_of(clang_args),
                     "missing value for --clang",
-                    true
+                    true,
                 )
             clang_str = args[ai]
         else if arg == "--clang-arg":
@@ -191,7 +193,7 @@ function parse_bindgen_args(args: span[str]) -> Result[BindgenCliArgs, BindgenCl
                     ref_of(includes),
                     ref_of(clang_args),
                     "missing value for --clang-arg",
-                    true
+                    true,
                 )
             clang_args.push(args[ai])
         else if arg == "--nullable-report":
@@ -202,7 +204,7 @@ function parse_bindgen_args(args: span[str]) -> Result[BindgenCliArgs, BindgenCl
                     ref_of(includes),
                     ref_of(clang_args),
                     "missing value for --nullable-report",
-                    true
+                    true,
                 )
             nullable_report = Option[str].some(value = args[ai])
         else if arg == "--nullable-policy":
@@ -213,7 +215,7 @@ function parse_bindgen_args(args: span[str]) -> Result[BindgenCliArgs, BindgenCl
                     ref_of(includes),
                     ref_of(clang_args),
                     "missing value for --nullable-policy",
-                    true
+                    true,
                 )
             nullable_policy_path = Option[str].some(value = args[ai])
         else if arg == "--options-json":
@@ -224,7 +226,7 @@ function parse_bindgen_args(args: span[str]) -> Result[BindgenCliArgs, BindgenCl
                     ref_of(includes),
                     ref_of(clang_args),
                     "bindgen: --options-json requires a path",
-                    false
+                    false,
                 )
             options_json_path = Option[str].some(value = args[ai])
         else:
@@ -237,7 +239,7 @@ function parse_bindgen_args(args: span[str]) -> Result[BindgenCliArgs, BindgenCl
                 ref_of(includes),
                 ref_of(clang_args),
                 unknown_opt.as_str(),
-                true
+                true,
             )
         ai += 1
 
@@ -251,7 +253,7 @@ function parse_bindgen_args(args: span[str]) -> Result[BindgenCliArgs, BindgenCl
             includes = includes,
             clang_args = clang_args,
             clang_str = clang_str,
-        )
+        ),
     )
 
 
@@ -280,7 +282,7 @@ function load_bindgen_policy(policy_path: Option[str]) -> Result[nullable_policy
                 value = nullable_policy.NullablePolicy(
                     return_overrides = vec.Vec[bindgen.TypeOverride].create(),
                     param_overrides = vec.Vec[bindgen.ParamOverride].create(),
-                )
+                ),
             )
 
 
@@ -685,7 +687,7 @@ function regenerate_one(policy_path: str, output_path: str, raw_module_name: str
                     stdio.print_format(
                         c"imported-bindings: could not write %.*s\n",
                         int<-(output_path.len),
-                        output_path.data
+                        output_path.data,
                     )
                     p.value.release()
                     raw_buf.release()

@@ -16,10 +16,12 @@ public function uses_parallel_runtime(program: ir.Program) -> bool:
             let f = read(program.functions.data + i)
             if c_backend.body_calls(
                 f.body,
-                "mt_parallel_for"
-            ) or c_backend.body_calls(f.body, "mt_spawn_all") or c_backend.body_calls(f.body, "mt_detach_run") or c_backend.body_calls(
+                "mt_parallel_for",
+            ) or c_backend.body_calls(f.body, "mt_spawn_all") or c_backend.body_calls(
+                f.body, "mt_detach_run"
+            ) or c_backend.body_calls(
                 f.body,
-                "mt_detach_join"
+                "mt_detach_join",
             ):
                 return true
         i += 1
@@ -29,7 +31,7 @@ public function uses_parallel_runtime(program: ir.Program) -> bool:
 public function collect_task_type_set(
     program: ir.Program,
     seen: ref[map_mod.Map[str, bool]],
-    task_elements: ref[map_mod.Map[str, types.Type]]
+    task_elements: ref[map_mod.Map[str, types.Type]],
 ) -> void:
     var i: ptr_uint = 0
     while i < program.functions.len:
@@ -78,7 +80,7 @@ public function task_scan_stmts(
     program: ir.Program,
     body: span[ir.Stmt],
     seen: ref[map_mod.Map[str, bool]],
-    elements: ref[map_mod.Map[str, types.Type]]
+    elements: ref[map_mod.Map[str, types.Type]],
 ) -> void:
     var i: ptr_uint = 0
     while i < body.len:
@@ -91,7 +93,7 @@ public function task_scan_stmt(
     program: ir.Program,
     sp: ptr[ir.Stmt],
     seen: ref[map_mod.Map[str, bool]],
-    elements: ref[map_mod.Map[str, types.Type]]
+    elements: ref[map_mod.Map[str, types.Type]],
 ) -> void:
     unsafe:
         match read(sp):
@@ -134,7 +136,7 @@ public function task_scan_expr(
     program: ir.Program,
     ep: ptr[ir.Expr],
     seen: ref[map_mod.Map[str, bool]],
-    elements: ref[map_mod.Map[str, types.Type]]
+    elements: ref[map_mod.Map[str, types.Type]],
 ) -> void:
     unsafe:
         match read(ep):
@@ -236,7 +238,7 @@ public function collect_task_type(
     program: ir.Program,
     seen: ref[map_mod.Map[str, bool]],
     elements: ref[map_mod.Map[str, types.Type]],
-    t: types.Type
+    t: types.Type,
 ) -> void:
     match t:
         types.Type.ty_generic as g:
@@ -287,7 +289,9 @@ public function emit_task_struct_type(e: ref[c_backend.Emitter], c_name: str, el
         c_backend.emit_line(e, strings.join_three("  ", type_str, " (*take_result)(void*);"))
     c_backend.emit_line(e, "  void (*cancel)(void*);")
     c_backend.emit_line(e, "};")
-    c_backend.emit_line(e, strings.join_three("typedef struct ", c_name, strings.join_two(" ", strings.join_two(c_name, ";"))))
+    c_backend.emit_line(
+        e, strings.join_three("typedef struct ", c_name, strings.join_two(" ", strings.join_two(c_name, ";")))
+    )
     c_backend.emit_line(e, "")
 
 
@@ -306,7 +310,7 @@ public function emit_parallel_helpers(e: ref[c_backend.Emitter]) -> void:
     c_backend.emit_line(e, "")
     c_backend.emit_line(
         e,
-        "static void mt_parallel_for(void (*work)(void* data, int64_t start, int64_t end), void* data, int64_t count) {"
+        "static void mt_parallel_for(void (*work)(void* data, int64_t start, int64_t end), void* data, int64_t count) {",
     )
     c_backend.emit_line(e, "  if (count <= 0) return;")
     c_backend.emit_line(e, "  if (count > INT64_MAX / 64) mt_fatal(\"parallel for range is too large\");")
@@ -333,7 +337,7 @@ public function emit_parallel_helpers(e: ref[c_backend.Emitter]) -> void:
     c_backend.emit_line(e, "    chunks[nworkers].end = e;")
     c_backend.emit_line(
         e,
-        "    if (uv_thread_create(&threads[nworkers], mt_pfor_runner, &chunks[nworkers]) == 0) {"
+        "    if (uv_thread_create(&threads[nworkers], mt_pfor_runner, &chunks[nworkers]) == 0) {",
     )
     c_backend.emit_line(e, "      nworkers++;")
     c_backend.emit_line(e, "    } else {")

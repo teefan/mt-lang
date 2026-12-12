@@ -32,12 +32,12 @@ public function make_task_literal(inner: ptr[ir.Expr]) -> ptr[ir.Expr]:
     fields.push(ir.AggregateField(name = "ready", value = lowering.alloc_expr(ir.Expr.expr_zero_init(ty = void_ptr))))
     fields.push(ir.AggregateField(
         name = "set_waiter",
-        value = lowering.alloc_expr(ir.Expr.expr_zero_init(ty = void_ptr))
+        value = lowering.alloc_expr(ir.Expr.expr_zero_init(ty = void_ptr)),
     ))
     fields.push(ir.AggregateField(name = "release", value = lowering.alloc_expr(ir.Expr.expr_zero_init(ty = void_ptr))))
     fields.push(ir.AggregateField(
         name = "take_result",
-        value = lowering.alloc_expr(ir.Expr.expr_zero_init(ty = void_ptr))
+        value = lowering.alloc_expr(ir.Expr.expr_zero_init(ty = void_ptr)),
     ))
     fields.push(ir.AggregateField(name = "cancel", value = lowering.alloc_expr(ir.Expr.expr_zero_init(ty = void_ptr))))
     return lowering.alloc_expr(ir.Expr.expr_aggregate_literal(ty = task_ty, fields = fields.as_span()))
@@ -68,7 +68,7 @@ public function lower_task_constructor(
     ctx: ref[lowering.LoweringContext],
     type_args: span[ast.TypeArgument],
     call_args: span[ast.Argument],
-    call_ep: ptr[ast.Expr]
+    call_ep: ptr[ast.Expr],
 ) -> ptr[ir.Expr]:
     var task_inner = ctx.void_ty
     if type_args.len >= 1:
@@ -92,7 +92,7 @@ public function lower_multi_for(
     output: ref[vec.Vec[ir.Stmt]],
     bindings: span[ast.ForBinding],
     iterables: span[ast.Expr],
-    body_ptr: ptr[ast.Stmt]?
+    body_ptr: ptr[ast.Stmt]?,
 ) -> void:
     let len = bindings.len
     if len == 0 or iterables.len == 0:
@@ -136,7 +136,7 @@ public function lower_multi_for(
     let index_ref = lowering.alloc_expr(ir.Expr.expr_name(
         name = index_c,
         ty = ptr_uint_ty,
-        pointer = Option[bool].some(value = false)
+        pointer = Option[bool].some(value = false),
     ))
 
     var loop_body = vec.Vec[ir.Stmt].create()
@@ -158,7 +158,7 @@ public function lower_multi_for(
         let items_ref = lowering.alloc_expr(ir.Expr.expr_name(
             name = items_name,
             ty = iterable_ty,
-            pointer = Option[bool].some(value = false)
+            pointer = Option[bool].some(value = false),
         ))
         var item_val: ptr[ir.Expr]
         if lowering.is_array_type(iterable_ty):
@@ -175,7 +175,7 @@ public function lower_multi_for(
             ty = elem_ty,
             value = item_val,
             line = 0,
-            source_path = ""
+            source_path = "",
         ))
         bi += 1
     var si: ptr_uint = 0
@@ -205,24 +205,24 @@ public function lower_multi_for(
             operator = "!=",
             left = other_stop,
             right = stop_value,
-            ty = ctx.bool_ty
+            ty = ctx.bool_ty,
         ))
         let msg = lowering.alloc_expr(ir.Expr.expr_string_literal(
             value = "parallel for iterables must have matching lengths",
             ty = types.Type.ty_str,
-            cstring = false
+            cstring = false,
         ))
         let fatal_call = lowering.alloc_expr(ir.Expr.expr_call(
             callee = "mt_fatal_str",
             arguments = lowering.single_expr_span(msg),
-            ty = ctx.void_ty
+            ty = ctx.void_ty,
         ))
         var then_body = vec.Vec[ir.Stmt].create()
         then_body.push(ir.Stmt.stmt_expression(expression = fatal_call, line = 0, source_path = ""))
         length_checks.push(ir.Stmt.stmt_if(
             condition = cond,
             then_body = then_body.as_span(),
-            else_body = Option[span[ir.Stmt]].none
+            else_body = Option[span[ir.Stmt]].none,
         ))
         bi += 1
 
@@ -232,23 +232,23 @@ public function lower_multi_for(
         ty = ptr_uint_ty,
         value = lowering.alloc_expr(ir.Expr.expr_integer_literal(value = 0, ty = ptr_uint_ty)),
         line = 0,
-        source_path = ""
+        source_path = "",
     ))
     let condition = lowering.alloc_expr(ir.Expr.expr_binary(
         operator = "<",
         left = index_ref,
         right = stop_value,
-        ty = ctx.bool_ty
+        ty = ctx.bool_ty,
     ))
     let post_target = lowering.alloc_expr(ir.Expr.expr_name(
         name = index_c,
         ty = ptr_uint_ty,
-        pointer = Option[bool].some(value = false)
+        pointer = Option[bool].some(value = false),
     ))
     let post = lowering.alloc_stmt(ir.Stmt.stmt_assignment(
         target = post_target,
         operator = "+=",
-        value = lowering.alloc_expr(ir.Expr.expr_integer_literal(value = 1, ty = ptr_uint_ty))
+        value = lowering.alloc_expr(ir.Expr.expr_integer_literal(value = 1, ty = ptr_uint_ty)),
     ))
     let for_stmt = ir.Stmt.stmt_for(init = init, condition = condition, post = post, body = loop_body.as_span())
 
@@ -267,7 +267,7 @@ public function lower_multi_for(
             ty = unsafe: read(ty_ptr),
             value = unsafe: read(val_ptr),
             line = 0,
-            source_path = ""
+            source_path = "",
         ))
         bi += 1
     var li: ptr_uint = 0
@@ -295,12 +295,12 @@ function multi_for_stop(items_name: str, iterable_type: types.Type) -> ptr[ir.Ex
     if lowering.is_array_type(iterable_type):
         return lowering.alloc_expr(ir.Expr.expr_integer_literal(
             value = control_flow.array_length_of(iterable_type),
-            ty = ptr_uint_ty
+            ty = ptr_uint_ty,
         ))
     let items_ref = lowering.alloc_expr(ir.Expr.expr_name(
         name = items_name,
         ty = iterable_type,
-        pointer = Option[bool].some(value = false)
+        pointer = Option[bool].some(value = false),
     ))
     return lowering.alloc_expr(ir.Expr.expr_member(receiver = items_ref, member = "len", ty = ptr_uint_ty))
 

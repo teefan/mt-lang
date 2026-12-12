@@ -1,5 +1,6 @@
 import std.mem.heap as heap
 
+
 struct Node[K, V]:
     key: K
     value: V
@@ -7,6 +8,7 @@ struct Node[K, V]:
     right: ptr[Node[K, V]]?
     parent: ptr[Node[K, V]]?
     height: int
+
 
 struct SearchResult[K, V]:
     node: ptr[Node[K, V]]?
@@ -41,14 +43,12 @@ extending OrderedMap[K, V]:
     public static function create() -> OrderedMap[K, V]:
         return OrderedMap[K, V](root = null, len = 0)
 
-
     static function height(node: ptr[Node[K, V]]?) -> int:
         if node == null:
             return 0
 
         unsafe:
             return read(ptr[Node[K, V]]<-node).height
-
 
     static function update_height(node: ptr[Node[K, V]]) -> void:
         let left_height = unsafe: OrderedMap[K, V].height(read(node).left)
@@ -60,7 +60,6 @@ extending OrderedMap[K, V]:
         unsafe:
             read(node).height = next_height + 1
 
-
     static function balance_factor(node: ptr[Node[K, V]]?) -> int:
         if node == null:
             return 0
@@ -71,7 +70,6 @@ extending OrderedMap[K, V]:
                 V
             ].height(read(ptr[Node[K, V]]<-node).left) - OrderedMap[K, V].height(read(ptr[Node[K, V]]<-node).right)
 
-
     static function minimum(node: ptr[Node[K, V]]?) -> ptr[Node[K, V]]?:
         var current = node
         while current != null:
@@ -81,7 +79,6 @@ extending OrderedMap[K, V]:
             current = left
 
         return null
-
 
     static function successor(node: ptr[Node[K, V]]?) -> ptr[Node[K, V]]?:
         if node == null:
@@ -104,12 +101,11 @@ extending OrderedMap[K, V]:
 
         return null
 
-
     static function replace_child(
         current: ref[OrderedMap[K, V]],
         parent: ptr[Node[K, V]]?,
         previous: ptr[Node[K, V]],
-        replacement: ptr[Node[K, V]]?
+        replacement: ptr[Node[K, V]]?,
     ) -> void:
         if parent == null:
             current.root = replacement
@@ -126,7 +122,6 @@ extending OrderedMap[K, V]:
         if replacement != null:
             unsafe:
                 read(ptr[Node[K, V]]<-replacement).parent = parent
-
 
     static function rotate_left(current: ref[OrderedMap[K, V]], node: ptr[Node[K, V]]) -> ptr[Node[K, V]]:
         let pivot = unsafe: read(node).right else:
@@ -152,7 +147,6 @@ extending OrderedMap[K, V]:
         OrderedMap[K, V].update_height(pivot_ptr)
         return pivot_ptr
 
-
     static function rotate_right(current: ref[OrderedMap[K, V]], node: ptr[Node[K, V]]) -> ptr[Node[K, V]]:
         let pivot = unsafe: read(node).left else:
             fatal(c"ordered_map.OrderedMap.rotate_right missing pivot")
@@ -176,7 +170,6 @@ extending OrderedMap[K, V]:
         OrderedMap[K, V].update_height(node)
         OrderedMap[K, V].update_height(pivot_ptr)
         return pivot_ptr
-
 
     static function rebalance(current: ref[OrderedMap[K, V]], node: ptr[Node[K, V]]?) -> void:
         var cursor = node
@@ -206,9 +199,8 @@ extending OrderedMap[K, V]:
             else:
                 cursor = unsafe: read(cursor_ptr).parent
 
-
     static function locate(current: OrderedMap[K, V], key: K) -> SearchResult[K, V]:
-        var parent: ptr[Node[K, V]]? = null
+        var parent: ptr[Node[K, V]]?= null
         var node = current.root
         var compare = 0
         while node != null:
@@ -228,7 +220,6 @@ extending OrderedMap[K, V]:
 
         return SearchResult[K, V](node = null, parent = parent, compare = compare, found = false)
 
-
     static function release_subtree(node: ptr[Node[K, V]]?) -> void:
         if node == null:
             return
@@ -239,7 +230,6 @@ extending OrderedMap[K, V]:
         OrderedMap[K, V].release_subtree(left)
         OrderedMap[K, V].release_subtree(right)
         heap.release(node)
-
 
     static function detach_node(current: ref[OrderedMap[K, V]], node: ptr[Node[K, V]]) -> ptr[Node[K, V]]?:
         let left = unsafe: read(node).left
@@ -268,14 +258,11 @@ extending OrderedMap[K, V]:
 
         return child
 
-
     public function len() -> ptr_uint:
         return this.len
 
-
     public function is_empty() -> bool:
         return this.len == 0
-
 
     public function get(key: K) -> ptr[V]?:
         let location = OrderedMap[K, V].locate(this, key)
@@ -288,14 +275,12 @@ extending OrderedMap[K, V]:
         unsafe:
             return ptr_of(read(ptr[Node[K, V]]<-node).value)
 
-
     public function at(key: K) -> Option[V]:
         let p = this.get(key) else:
             return Option[V].none
 
         unsafe:
             return Option[V].some(value = read(p))
-
 
     public function get_key(key: K) -> const_ptr[K]?:
         let location = OrderedMap[K, V].locate(this, key)
@@ -308,36 +293,28 @@ extending OrderedMap[K, V]:
         unsafe:
             return const_ptr_of(read(ptr[Node[K, V]]<-node).key)
 
-
     public function iter() -> Entries[K, V]:
         return this.entries()
-
 
     public function keys() -> Keys[K, V]:
         return Keys[K, V](node = OrderedMap[K, V].minimum(this.root))
 
-
     public function values() -> Values[K, V]:
         return Values[K, V](node = OrderedMap[K, V].minimum(this.root))
-
 
     public function entries() -> Entries[K, V]:
         return Entries[K, V](node = OrderedMap[K, V].minimum(this.root), started = false)
 
-
     public function contains(key: K) -> bool:
         return this.get(key) != null
-
 
     public editable function clear() -> void:
         OrderedMap[K, V].release_subtree(this.root)
         this.root = null
         this.len = 0
 
-
     public editable function release() -> void:
         this.clear()
-
 
     public editable function set(key: K, value: V) -> Option[V]:
         let location = OrderedMap[K, V].locate(this, key)
@@ -359,7 +336,7 @@ extending OrderedMap[K, V]:
                 left = null,
                 right = null,
                 parent = location.parent,
-                height = 1
+                height = 1,
             )
 
         let parent = location.parent
@@ -373,7 +350,6 @@ extending OrderedMap[K, V]:
         this.len += 1
         OrderedMap[K, V].rebalance(this, parent)
         return Option[V].none
-
 
     public editable function get_or_insert(key: K, value: V) -> ptr[V]:
         let location = OrderedMap[K, V].locate(this, key)
@@ -392,7 +368,7 @@ extending OrderedMap[K, V]:
                 left = null,
                 right = null,
                 parent = location.parent,
-                height = 1
+                height = 1,
             )
 
         let parent = location.parent
@@ -409,7 +385,6 @@ extending OrderedMap[K, V]:
         unsafe:
             return ptr_of(read(node).value)
 
-
     public editable function remove_entry(key: K) -> Option[RemovedEntry[K, V]]:
         let location = OrderedMap[K, V].locate(this, key)
         if not location.found:
@@ -425,7 +400,6 @@ extending OrderedMap[K, V]:
         OrderedMap[K, V].rebalance(this, rebalance_from)
         return Option[RemovedEntry[K, V]].some(value = removed)
 
-
     public editable function remove(key: K) -> Option[V]:
         let removed = this.remove_entry(key)
         if removed.is_none():
@@ -436,7 +410,6 @@ extending OrderedMap[K, V]:
 extending Keys[K, V]:
     public function iter() -> Keys[K, V]:
         return this
-
 
     public editable function next() -> const_ptr[K]?:
         let current = this.node else:
@@ -452,7 +425,6 @@ extending Values[K, V]:
     public function iter() -> Values[K, V]:
         return this
 
-
     public editable function next() -> ptr[V]?:
         let current = this.node else:
             return null
@@ -467,7 +439,6 @@ extending Entries[K, V]:
     public function iter() -> Entries[K, V]:
         return this
 
-
     public editable function next() -> bool:
         let current = this.node else:
             return false
@@ -479,7 +450,6 @@ extending Entries[K, V]:
         let next = OrderedMap[K, V].successor(current)
         this.node = next
         return next != null
-
 
     public function current() -> Entry[K, V]:
         let current = this.node

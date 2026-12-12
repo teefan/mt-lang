@@ -68,6 +68,7 @@ public struct Effect:
     layer: int
     spread: float
 
+
 ## Particles emitted per burst.
 ## Speed range in px/s.
 ## Lifetime range in seconds.
@@ -75,15 +76,54 @@ public struct Effect:
 extending Effect:
     public static function dust() -> Effect:
         ## Dust: slow, short-lived, fades out, drifts down slightly.
-        return Effect(count = 8, speed_min = 20.0, speed_max = 60.0, life_min = 0.25, life_max = 0.6, size0 = 3.0, size1 = 1.0, color0 = rl.Color(r = 200, g = 190, b = 170, a = 200), color1 = rl.Color(r = 200, g = 190, b = 170, a = 0), gravity = 40.0, layer = 1, spread = 6.2831853)
+        return Effect(
+            count = 8,
+            speed_min = 20.0,
+            speed_max = 60.0,
+            life_min = 0.25,
+            life_max = 0.6,
+            size0 = 3.0,
+            size1 = 1.0,
+            color0 = rl.Color(r = 200, g = 190, b = 170, a = 200),
+            color1 = rl.Color(r = 200, g = 190, b = 170, a = 0),
+            gravity = 40.0,
+            layer = 1,
+            spread = 6.2831853,
+        )
 
     public static function sparks() -> Effect:
         ## Sparks: fast, short, no gravity, hot to cold.
-        return Effect(count = 14, speed_min = 120.0, speed_max = 320.0, life_min = 0.12, life_max = 0.35, size0 = 2.5, size1 = 0.5, color0 = rl.Color(r = 255, g = 230, b = 120, a = 255), color1 = rl.Color(r = 220, g = 60, b = 40, a = 0), gravity = 0.0, layer = 2, spread = 6.2831853)
+        return Effect(
+            count = 14,
+            speed_min = 120.0,
+            speed_max = 320.0,
+            life_min = 0.12,
+            life_max = 0.35,
+            size0 = 2.5,
+            size1 = 0.5,
+            color0 = rl.Color(r = 255, g = 230, b = 120, a = 255),
+            color1 = rl.Color(r = 220, g = 60, b = 40, a = 0),
+            gravity = 0.0,
+            layer = 2,
+            spread = 6.2831853,
+        )
 
     public static function impact() -> Effect:
         ## Impact: directional, heaviest gravity.
-        return Effect(count = 10, speed_min = 60.0, speed_max = 180.0, life_min = 0.2, life_max = 0.5, size0 = 3.0, size1 = 1.5, color0 = rl.Color(r = 210, g = 70, b = 80, a = 255), color1 = rl.Color(r = 120, g = 30, b = 40, a = 0), gravity = 380.0, layer = 2, spread = 1.2)
+        return Effect(
+            count = 10,
+            speed_min = 60.0,
+            speed_max = 180.0,
+            life_min = 0.2,
+            life_max = 0.5,
+            size0 = 3.0,
+            size1 = 1.5,
+            color0 = rl.Color(r = 210, g = 70, b = 80, a = 255),
+            color1 = rl.Color(r = 120, g = 30, b = 40, a = 0),
+            gravity = 380.0,
+            layer = 2,
+            spread = 1.2,
+        )
 
 ## The pool.  `slots` is reserved at construction and never grown.
 public struct Pool:
@@ -92,6 +132,7 @@ public struct Pool:
     next_slot: ptr_uint
     rng: uint
     bursts: ptr_uint
+
 
 ## Live slot count, for an observability gate.
 ## Round-robin cursor used when the pool is full.
@@ -106,7 +147,21 @@ extending Pool:
         # without checking length.
         var i: ptr_uint = 0
         while i < capacity:
-            pool.slots.push(Particle(x = 0.0, y = 0.0, dx = 0.0, dy = 0.0, life = 0.0, max_life = 1.0, size0 = 0.0, size1 = 0.0, color0 = rl.Color(r = 0, g = 0, b = 0, a = 0), color1 = rl.Color(r = 0, g = 0, b = 0, a = 0), gravity = 0.0, layer = 0, alive = false))
+            pool.slots.push(Particle(
+                x = 0.0,
+                y = 0.0,
+                dx = 0.0,
+                dy = 0.0,
+                life = 0.0,
+                max_life = 1.0,
+                size0 = 0.0,
+                size1 = 0.0,
+                color0 = rl.Color(r = 0, g = 0, b = 0, a = 0),
+                color1 = rl.Color(r = 0, g = 0, b = 0, a = 0),
+                gravity = 0.0,
+                layer = 0,
+                alive = false,
+            ))
             i += 1
         return pool
 
@@ -148,7 +203,21 @@ extending Pool:
         let life = effect.life_min + this.next_random() * (effect.life_max - effect.life_min)
         let slot_ptr = this.slots.get(slot) else:
             return
-        unsafe: read(slot_ptr) = Particle(x = x, y = y, dx = float<-math.cos(double<-angle) * speed, dy = float<-math.sin(double<-angle) * speed, life = life, max_life = life, size0 = effect.size0, size1 = effect.size1, color0 = effect.color0, color1 = effect.color1, gravity = effect.gravity, layer = effect.layer, alive = true)
+        unsafe: read(slot_ptr) = Particle(
+            x = x,
+            y = y,
+            dx = float<-math.cos(double<-angle) * speed,
+            dy = float<-math.sin(double<-angle) * speed,
+            life = life,
+            max_life = life,
+            size0 = effect.size0,
+            size1 = effect.size1,
+            color0 = effect.color0,
+            color1 = effect.color1,
+            gravity = effect.gravity,
+            layer = effect.layer,
+            alive = true,
+        )
 
     public editable function claim_slot() -> ptr_uint:
         ## A free slot, or the round-robin victim when every slot is live.
@@ -210,6 +279,7 @@ extending Pool:
                 list.push(list.key(p.layer, p.y), p.x, p.y, size, tint)
             i += 1
 
+
 ## Component-wise colour interpolation by `t` in [0, 1], including alpha.
 function lerp_color(a: rl.Color, b: rl.Color, t: float) -> rl.Color:
     var u = t
@@ -217,4 +287,9 @@ function lerp_color(a: rl.Color, b: rl.Color, t: float) -> rl.Color:
         u = 0.0
     if u > 1.0:
         u = 1.0
-    return rl.Color(r = ubyte<-int<-(a.r + (b.r - a.r) * u), g = ubyte<-int<-(a.g + (b.g - a.g) * u), b = ubyte<-int<-(a.b + (b.b - a.b) * u), a = ubyte<-int<-(a.a + (b.a - a.a) * u))
+    return rl.Color(
+        r = ubyte<-int<-(a.r + (b.r - a.r) * u),
+        g = ubyte<-int<-(a.g + (b.g - a.g) * u),
+        b = ubyte<-int<-(a.b + (b.b - a.b) * u),
+        a = ubyte<-int<-(a.a + (b.a - a.a) * u),
+    )

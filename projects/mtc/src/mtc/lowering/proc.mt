@@ -20,7 +20,7 @@ public function lower_fn_to_proc(
     ctx: ref[lowering.LoweringContext],
     fn_c_name: str,
     fn_ty: types.Type,
-    source_path: str
+    source_path: str,
 ) -> ptr[ir.Expr]:
     let proc_id = lowering.next_proc_counter()
     var prefix = string.String.create()
@@ -51,7 +51,7 @@ public function lower_fn_to_proc(
                 name = "env",
                 linkage_name = "__mt_proc_env",
                 ty = void_ptr,
-                pointer = Option[bool].some(value = false)
+                pointer = Option[bool].some(value = false),
             ))
             var call_args = vec.Vec[ir.Expr].create()
             var pi: ptr_uint = 0
@@ -70,12 +70,12 @@ public function lower_fn_to_proc(
                     name = pname,
                     linkage_name = pname,
                     ty = p_ty,
-                    pointer = Option[bool].some(value = false)
+                    pointer = Option[bool].some(value = false),
                 ))
                 let arg_expr = lowering.alloc_expr(ir.Expr.expr_name(
                     name = pname,
                     ty = p_ty,
-                    pointer = Option[bool].some(value = false)
+                    pointer = Option[bool].some(value = false),
                 ))
                 unsafe:
                     call_args.push(read(arg_expr))
@@ -88,7 +88,7 @@ public function lower_fn_to_proc(
                 let call = lowering.alloc_expr(ir.Expr.expr_call(
                     callee = fn_c_name,
                     arguments = call_args.as_span(),
-                    ty = ret_ty
+                    ty = ret_ty,
                 ))
                 inv_body.push(ir.Stmt.stmt_expression(expression = call, line = 0, source_path = source_path))
                 inv_body.push(ir.Stmt.stmt_return(value = null, line = 0, source_path = source_path))
@@ -96,7 +96,7 @@ public function lower_fn_to_proc(
                 let call = lowering.alloc_expr(ir.Expr.expr_call(
                     callee = fn_c_name,
                     arguments = call_args.as_span(),
-                    ty = ret_ty
+                    ty = ret_ty,
                 ))
                 inv_body.push(ir.Stmt.stmt_return(value = call, line = 0, source_path = source_path))
 
@@ -109,7 +109,7 @@ public function lower_fn_to_proc(
                 body = inv_body.as_span(),
                 entry_point = false,
                 public_export = false,
-                method_receiver_param = false
+                method_receiver_param = false,
             ))
             ctx.pending_synthetic_functions.push(build_proc_noop_fn(release_str))
             ctx.pending_synthetic_functions.push(build_proc_noop_fn(retain_str))
@@ -120,30 +120,32 @@ public function lower_fn_to_proc(
 
             let lifecycle_ty = proc_lifecycle_fn_type()
             var fields = vec.Vec[ir.AggregateField].create()
-            fields.push(ir.AggregateField(name = "env", value = lowering.alloc_expr(ir.Expr.expr_null_literal(ty = void_ptr))))
+            fields.push(ir.AggregateField(
+                name = "env", value = lowering.alloc_expr(ir.Expr.expr_null_literal(ty = void_ptr))
+            ))
             fields.push(ir.AggregateField(
                 name = "invoke",
                 value = lowering.alloc_expr(ir.Expr.expr_name(
                     name = invoke_str,
                     ty = proc_invoke_field_type(fn_ty),
-                    pointer = Option[bool].some(value = false)
-                ))
+                    pointer = Option[bool].some(value = false),
+                )),
             ))
             fields.push(ir.AggregateField(
                 name = "release",
                 value = lowering.alloc_expr(ir.Expr.expr_name(
                     name = release_str,
                     ty = lifecycle_ty,
-                    pointer = Option[bool].some(value = false)
-                ))
+                    pointer = Option[bool].some(value = false),
+                )),
             ))
             fields.push(ir.AggregateField(
                 name = "retain",
                 value = lowering.alloc_expr(ir.Expr.expr_name(
                     name = retain_str,
                     ty = lifecycle_ty,
-                    pointer = Option[bool].some(value = false)
-                ))
+                    pointer = Option[bool].some(value = false),
+                )),
             ))
             return lowering.alloc_expr(ir.Expr.expr_aggregate_literal(ty = proc_ty, fields = fields.as_span()))
         _:
@@ -154,7 +156,7 @@ public function build_env_setup_fn(
     ctx: ref[lowering.LoweringContext],
     c_name: str,
     env_type_name: str,
-    captures: span[lowering.ProcCapture]
+    captures: span[lowering.ProcCapture],
 ) -> ir.Function:
     let void_ptr = types.generic_type(name = "ptr", args = lowering.sp_type(ctx.void_ty))
     let env_ty_named = types.named_type(name = env_type_name, module_name = "", linkage_name = Option[str].none)
@@ -177,7 +179,7 @@ public function build_env_setup_fn(
             name = cap.name,
             linkage_name = pname,
             ty = cap.ty,
-            pointer = Option[bool].some(value = false)
+            pointer = Option[bool].some(value = false),
         ))
         ci += 1
 
@@ -187,26 +189,32 @@ public function build_env_setup_fn(
     # allocation (`block.rb:122-126`).
     let sizeof_call = lowering.alloc_expr(ir.Expr.expr_call(
         callee = "mt_async_alloc",
-        arguments = lowering.pack_single(lowering.alloc_expr(ir.Expr.expr_sizeof(target_type = env_ty_named, ty = uint_ty))),
-        ty = void_ptr
+        arguments = lowering.pack_single(lowering.alloc_expr(ir.Expr.expr_sizeof(
+            target_type = env_ty_named, ty = uint_ty
+        ))),
+        ty = void_ptr,
     ))
-    let cast_env = lowering.alloc_expr(ir.Expr.expr_cast(target_type = env_ptr_ty, expression = sizeof_call, ty = env_ptr_ty))
+    let cast_env = lowering.alloc_expr(ir.Expr.expr_cast(
+        target_type = env_ptr_ty, expression = sizeof_call, ty = env_ptr_ty
+    ))
     body.push(ir.Stmt.stmt_local(
         name = "env",
         linkage_name = "env",
         ty = env_ptr_ty,
         value = cast_env,
         line = 0,
-        source_path = ""
+        source_path = "",
     ))
 
     # env->__mt_ref_count = 1
     let env_ref = lowering.alloc_expr(ir.Expr.expr_name(
         name = "env",
         ty = env_ptr_ty,
-        pointer = Option[bool].some(value = false)
+        pointer = Option[bool].some(value = false),
     ))
-    let ref_field = lowering.alloc_expr(ir.Expr.expr_member(receiver = env_ref, member = "__mt_ref_count", ty = uint_ty))
+    let ref_field = lowering.alloc_expr(ir.Expr.expr_member(
+        receiver = env_ref, member = "__mt_ref_count", ty = uint_ty
+    ))
     let one = lowering.alloc_expr(ir.Expr.expr_integer_literal(value = 1, ty = uint_ty))
     body.push(ir.Stmt.stmt_assignment(target = ref_field, operator = "=", value = one))
 
@@ -220,12 +228,12 @@ public function build_env_setup_fn(
         let cap_val = lowering.alloc_expr(ir.Expr.expr_name(
             name = unsafe: read(pname_ptr),
             ty = cap.ty,
-            pointer = Option[bool].some(value = false)
+            pointer = Option[bool].some(value = false),
         ))
         if lowering.is_array_type(cap.ty):
             let addr_of_field = lowering.alloc_expr(ir.Expr.expr_address_of(
                 expression = field,
-                ty = types.generic_type(name = "ptr", args = lowering.sp_type(cap.ty))
+                ty = types.generic_type(name = "ptr", args = lowering.sp_type(cap.ty)),
             ))
             # An array argument already decays to a pointer in C; taking its
             # address here would copy pointer bytes into the env array.
@@ -239,10 +247,10 @@ public function build_env_setup_fn(
                 expression = lowering.alloc_expr(ir.Expr.expr_call(
                     callee = "memcpy",
                     arguments = memcpy_args.as_span(),
-                    ty = ctx.void_ty
+                    ty = ctx.void_ty,
                 )),
                 line = 0,
-                source_path = ""
+                source_path = "",
             ))
         else:
             body.push(ir.Stmt.stmt_assignment(target = field, operator = "=", value = cap_val))
@@ -270,7 +278,7 @@ public function build_env_setup_fn(
         body = body.as_span(),
         entry_point = false,
         public_export = false,
-        method_receiver_param = false
+        method_receiver_param = false,
     )
 
 
@@ -281,7 +289,7 @@ public function build_capturing_invoke(
     body: ptr[ast.Stmt],
     invoke_c_name: str,
     env_type_name: str,
-    captures: span[lowering.ProcCapture]
+    captures: span[lowering.ProcCapture],
 ) -> ir.Function:
     let saved_locals = ctx.locals
     let saved_counter = ctx.counters.temp
@@ -305,7 +313,9 @@ public function build_capturing_invoke(
     let void_ptr = types.generic_type(name = "ptr", args = lowering.sp_type(ctx.void_ty))
     let env_ptr_ty = types.generic_type(
         name = "ptr",
-        args = lowering.sp_type(types.named_type(name = env_type_name, module_name = "", linkage_name = Option[str].none))
+        args = lowering.sp_type(types.named_type(
+            name = env_type_name, module_name = "", linkage_name = Option[str].none
+        )),
     )
 
     var params = vec.Vec[ir.Param].create()
@@ -313,7 +323,7 @@ public function build_capturing_invoke(
         name = "env",
         linkage_name = "__mt_proc_env",
         ty = void_ptr,
-        pointer = Option[bool].some(value = false)
+        pointer = Option[bool].some(value = false),
     ))
 
     var pi: ptr_uint = 0
@@ -324,7 +334,9 @@ public function build_capturing_invoke(
         let p_ty = lowering.resolve_field_type_ref(ctx, p.param_type)
         let pc = utils.c_local_name(p.name)
         params.push(ir.Param(name = p.name, linkage_name = pc, ty = p_ty, pointer = Option[bool].some(value = false)))
-        ctx.locals.push(lowering.LocalBinding(name = p.name, c_name = pc, ty = p_ty, pointer = Option[bool].some(value = false)))
+        ctx.locals.push(lowering.LocalBinding(
+            name = p.name, c_name = pc, ty = p_ty, pointer = Option[bool].some(value = false)
+        ))
         pi += 1
 
     # Build body: first cast env to typed pointer, then unpack captures.
@@ -332,9 +344,11 @@ public function build_capturing_invoke(
     let env_expr = lowering.alloc_expr(ir.Expr.expr_name(
         name = "__mt_proc_env",
         ty = void_ptr,
-        pointer = Option[bool].some(value = false)
+        pointer = Option[bool].some(value = false),
     ))
-    let cast_env = lowering.alloc_expr(ir.Expr.expr_cast(target_type = env_ptr_ty, expression = env_expr, ty = env_ptr_ty))
+    let cast_env = lowering.alloc_expr(ir.Expr.expr_cast(
+        target_type = env_ptr_ty, expression = env_expr, ty = env_ptr_ty
+    ))
     # The host names the cast local `__mt_proc_env_ptr` (`proc.rb:19`).
     let env_local_name = "__mt_proc_env_ptr"
     body_stmts.push(ir.Stmt.stmt_local(
@@ -343,7 +357,7 @@ public function build_capturing_invoke(
         ty = env_ptr_ty,
         value = cast_env,
         line = 0,
-        source_path = ""
+        source_path = "",
     ))
 
     # Unpack each capture from env.  The unpacked read is `__mt_capture_<name>`
@@ -354,7 +368,7 @@ public function build_capturing_invoke(
         let env_ref = lowering.alloc_expr(ir.Expr.expr_name(
             name = env_local_name,
             ty = env_ptr_ty,
-            pointer = Option[bool].some(value = false)
+            pointer = Option[bool].some(value = false),
         ))
         let member = lowering.alloc_expr(ir.Expr.expr_member(receiver = env_ref, member = cap.name, ty = cap.ty))
         let bc = strings.join_two("__mt_capture_", cap.name)
@@ -364,13 +378,13 @@ public function build_capturing_invoke(
             ty = cap.ty,
             value = member,
             line = 0,
-            source_path = ""
+            source_path = "",
         ))
         ctx.locals.push(lowering.LocalBinding(
             name = cap.name,
             c_name = bc,
             ty = cap.ty,
-            pointer = Option[bool].some(value = false)
+            pointer = Option[bool].some(value = false),
         ))
         ci += 1
 
@@ -404,7 +418,7 @@ public function proc_capture_visit_stmt(
     sp: ptr[ast.Stmt]?,
     scopes: ref[vec.Vec[map_mod.Map[str, bool]]],
     seen: ref[map_mod.Map[str, bool]],
-    captures: ref[vec.Vec[lowering.ProcCapture]]
+    captures: ref[vec.Vec[lowering.ProcCapture]],
 ) -> void:
     let xp = sp else:
         return
@@ -524,12 +538,14 @@ public function build_capturing_release(
     ctx: ref[lowering.LoweringContext],
     c_name: str,
     env_type_name: str,
-    captures: span[lowering.ProcCapture]
+    captures: span[lowering.ProcCapture],
 ) -> ir.Function:
     let void_ptr = types.generic_type(name = "ptr", args = lowering.sp_type(types.primitive("void")))
     let env_ptr_ty = types.generic_type(
         name = "ptr",
-        args = lowering.sp_type(types.named_type(name = env_type_name, module_name = "", linkage_name = Option[str].none))
+        args = lowering.sp_type(types.named_type(
+            name = env_type_name, module_name = "", linkage_name = Option[str].none
+        )),
     )
     let uint_ty = types.primitive("ptr_uint")
     var params = vec.Vec[ir.Param].create()
@@ -537,30 +553,34 @@ public function build_capturing_release(
         name = "env",
         linkage_name = "__mt_proc_env",
         ty = void_ptr,
-        pointer = Option[bool].some(value = false)
+        pointer = Option[bool].some(value = false),
     ))
     var body = vec.Vec[ir.Stmt].create()
 
     let env_expr = lowering.alloc_expr(ir.Expr.expr_name(
         name = "__mt_proc_env",
         ty = void_ptr,
-        pointer = Option[bool].some(value = false)
+        pointer = Option[bool].some(value = false),
     ))
-    let cast_env = lowering.alloc_expr(ir.Expr.expr_cast(target_type = env_ptr_ty, expression = env_expr, ty = env_ptr_ty))
+    let cast_env = lowering.alloc_expr(ir.Expr.expr_cast(
+        target_type = env_ptr_ty, expression = env_expr, ty = env_ptr_ty
+    ))
     body.push(ir.Stmt.stmt_local(
         name = "__mt_proc_env_ptr",
         linkage_name = "__mt_proc_env_ptr",
         ty = env_ptr_ty,
         value = cast_env,
         line = 0,
-        source_path = ""
+        source_path = "",
     ))
     let env_ref = lowering.alloc_expr(ir.Expr.expr_name(
         name = "__mt_proc_env_ptr",
         ty = env_ptr_ty,
-        pointer = Option[bool].some(value = false)
+        pointer = Option[bool].some(value = false),
     ))
-    let ref_field = lowering.alloc_expr(ir.Expr.expr_member(receiver = env_ref, member = "__mt_ref_count", ty = uint_ty))
+    let ref_field = lowering.alloc_expr(ir.Expr.expr_member(
+        receiver = env_ref, member = "__mt_ref_count", ty = uint_ty
+    ))
     let one = lowering.alloc_expr(ir.Expr.expr_integer_literal(value = 1, ty = uint_ty))
     body.push(ir.Stmt.stmt_assignment(target = ref_field, operator = "-=", value = one))
     let zero = lowering.alloc_expr(ir.Expr.expr_integer_literal(value = 0, ty = uint_ty))
@@ -568,7 +588,7 @@ public function build_capturing_release(
         operator = "==",
         left = ref_field,
         right = zero,
-        ty = types.primitive("bool")
+        ty = types.primitive("bool"),
     ))
     var then_body = vec.Vec[ir.Stmt].create()
     # Captured proc values own a reference; release them before the env is
@@ -582,9 +602,11 @@ public function build_capturing_release(
             let release_env = lowering.alloc_expr(ir.Expr.expr_name(
                 name = "__mt_proc_env_ptr",
                 ty = env_ptr_ty,
-                pointer = Option[bool].some(value = false)
+                pointer = Option[bool].some(value = false),
             ))
-            let capture_ref = lowering.alloc_expr(ir.Expr.expr_member(receiver = release_env, member = cap.name, ty = cap.ty))
+            let capture_ref = lowering.alloc_expr(ir.Expr.expr_member(
+                receiver = release_env, member = cap.name, ty = cap.ty
+            ))
             proc_contained_release_stmts(ctx, capture_ref, cap.ty, ref_of(then_body))
         ci += 1
     let free_call = lowering.alloc_expr(ir.Expr.expr_call(
@@ -592,15 +614,15 @@ public function build_capturing_release(
         arguments = lowering.pack_single(lowering.alloc_expr(ir.Expr.expr_name(
             name = "__mt_proc_env",
             ty = void_ptr,
-            pointer = Option[bool].some(value = false)
+            pointer = Option[bool].some(value = false),
         ))),
-        ty = types.primitive("void")
+        ty = types.primitive("void"),
     ))
     then_body.push(ir.Stmt.stmt_expression(expression = free_call, line = 0, source_path = ""))
     body.push(ir.Stmt.stmt_if(
         condition = cond,
         then_body = then_body.as_span(),
-        else_body = Option[span[ir.Stmt]].none
+        else_body = Option[span[ir.Stmt]].none,
     ))
     body.push(ir.Stmt.stmt_return(value = null, line = 0, source_path = ""))
     return ir.Function(
@@ -612,7 +634,7 @@ public function build_capturing_release(
         body = body.as_span(),
         entry_point = false,
         public_export = false,
-        method_receiver_param = false
+        method_receiver_param = false,
     )
 
 
@@ -621,7 +643,7 @@ public function proc_capture_visit_expr(
     ep: ptr[ast.Expr]?,
     scopes: ref[vec.Vec[map_mod.Map[str, bool]]],
     seen: ref[map_mod.Map[str, bool]],
-    captures: ref[vec.Vec[lowering.ProcCapture]]
+    captures: ref[vec.Vec[lowering.ProcCapture]],
 ) -> void:
     let xp = ep else:
         return
@@ -637,7 +659,7 @@ public function proc_capture_visit_expr(
                             name = id.name,
                             c_name = lb.value.c_name,
                             ty = lb.value.ty,
-                            read_expr = lowering.lower_binding_read(ctx, lb.value)
+                            read_expr = lowering.lower_binding_read(ctx, lb.value),
                         ))
                     Option.none:
                         pass
@@ -708,10 +730,11 @@ public function proc_capture_visit_expr(
             _:
                 pass
 
+
 public function collect_proc_captures(
     ctx: ref[lowering.LoweringContext],
     method_params: span[ast.Param],
-    body: ptr[ast.Stmt]?
+    body: ptr[ast.Stmt]?,
 ) -> span[lowering.ProcCapture]:
     var captures = vec.Vec[lowering.ProcCapture].create()
     var seen = map_mod.Map[str, bool].create()
@@ -751,7 +774,7 @@ public function proc_capture_visit_scope(
     body: ptr[ast.Stmt]?,
     scopes: ref[vec.Vec[map_mod.Map[str, bool]]],
     seen: ref[map_mod.Map[str, bool]],
-    captures: ref[vec.Vec[lowering.ProcCapture]]
+    captures: ref[vec.Vec[lowering.ProcCapture]],
 ) -> void:
     if body == null:
         return
@@ -765,13 +788,14 @@ public function proc_capture_visit_stmts(
     stmts: span[ast.Stmt],
     scopes: ref[vec.Vec[map_mod.Map[str, bool]]],
     seen: ref[map_mod.Map[str, bool]],
-    captures: ref[vec.Vec[lowering.ProcCapture]]
+    captures: ref[vec.Vec[lowering.ProcCapture]],
 ) -> void:
     var i: ptr_uint = 0
     while i < stmts.len:
         unsafe:
             proc_capture_visit_stmt(ctx, stmts.data + i, scopes, seen, captures)
         i += 1
+
 
 public function proc_alias_struct_type(ctx: ref[lowering.LoweringContext], target: types.Type) -> types.Type:
     match target:
@@ -787,7 +811,7 @@ public function proc_alias_struct_type(ctx: ref[lowering.LoweringContext], targe
 public function materialize_proc_literal(
     ctx: ref[lowering.LoweringContext],
     literal: ptr[ir.Expr],
-    proc_ty: types.Type
+    proc_ty: types.Type,
 ) -> ptr[ir.Expr]:
     if ctx.hoist.mode == lowering.HoistMode.hm_off:
         return literal
@@ -798,7 +822,7 @@ public function materialize_proc_literal(
         ty = proc_ty,
         value = literal,
         line = 0,
-        source_path = ""
+        source_path = "",
     ))
     return lowering.alloc_expr(ir.Expr.expr_name(name = name, ty = proc_ty, pointer = Option[bool].some(value = false)))
 
@@ -808,7 +832,7 @@ public function build_proc_invoke_fn(
     method_params: span[ast.Param],
     ret_ty: types.Type,
     body: ptr[ast.Stmt],
-    invoke_c_name: str
+    invoke_c_name: str,
 ) -> ir.Function:
     let saved_locals = ctx.locals
     let saved_counter = ctx.counters.temp
@@ -834,7 +858,7 @@ public function build_proc_invoke_fn(
         name = "env",
         linkage_name = "__mt_proc_env",
         ty = void_ptr,
-        pointer = Option[bool].some(value = false)
+        pointer = Option[bool].some(value = false),
     ))
 
     var pi: ptr_uint = 0
@@ -845,7 +869,9 @@ public function build_proc_invoke_fn(
         let p_ty = lowering.resolve_field_type_ref(ctx, p.param_type)
         let pc = utils.c_local_name(p.name)
         params.push(ir.Param(name = p.name, linkage_name = pc, ty = p_ty, pointer = Option[bool].some(value = false)))
-        ctx.locals.push(lowering.LocalBinding(name = p.name, c_name = pc, ty = p_ty, pointer = Option[bool].some(value = false)))
+        ctx.locals.push(lowering.LocalBinding(
+            name = p.name, c_name = pc, ty = p_ty, pointer = Option[bool].some(value = false)
+        ))
         pi += 1
 
     let body_stmts = lowering.lower_function_body(ctx, body)
@@ -874,7 +900,7 @@ public function build_proc_noop_fn(c_name: str) -> ir.Function:
         name = "env",
         linkage_name = "__mt_proc_env",
         ty = void_ptr,
-        pointer = Option[bool].some(value = false)
+        pointer = Option[bool].some(value = false),
     ))
     var body = vec.Vec[ir.Stmt].create()
     body.push(ir.Stmt.stmt_return(value = null, line = 0, source_path = ""))
@@ -887,7 +913,7 @@ public function build_proc_noop_fn(c_name: str) -> ir.Function:
         body = body.as_span(),
         entry_point = false,
         public_export = false,
-        method_receiver_param = false
+        method_receiver_param = false,
     )
 
 
@@ -916,7 +942,7 @@ public function proc_invoke_field_type(proc_ty: types.Type) -> types.Type:
                 return_type = fn_ty_ft.return_type,
                 variadic = false,
                 is_proc = false,
-                param_names = all_names.as_span()
+                param_names = all_names.as_span(),
             )
         _:
             return types.Type.ty_error
@@ -931,7 +957,7 @@ public function proc_lifecycle_fn_type() -> types.Type:
         return_type = types.alloc_type(types.primitive("void")),
         variadic = false,
         is_proc = false,
-        param_names = lowering.sp_str("env")
+        param_names = lowering.sp_str("env"),
     )
 
 
@@ -978,31 +1004,35 @@ public function contains_proc_storage_type_depth(ctx: ref[lowering.LoweringConte
 
 public function proc_release_stmt(recv: ptr[ir.Expr]) -> ir.Stmt:
     let void_ptr = types.generic_type(name = "ptr", args = lowering.sp_type(types.primitive("void")))
-    let callee = lowering.alloc_expr(ir.Expr.expr_member(receiver = recv, member = "release", ty = proc_lifecycle_fn_type()))
+    let callee = lowering.alloc_expr(ir.Expr.expr_member(
+        receiver = recv, member = "release", ty = proc_lifecycle_fn_type()
+    ))
     let env = lowering.alloc_expr(ir.Expr.expr_member(receiver = recv, member = "env", ty = void_ptr))
     return ir.Stmt.stmt_expression(
         expression = lowering.alloc_expr(ir.Expr.expr_call_indirect(
             callee = callee,
             arguments = lowering.single_expr_span(env),
-            ty = types.primitive("void")
+            ty = types.primitive("void"),
         )),
         line = 0,
-        source_path = ""
+        source_path = "",
     )
 
 
 public function proc_retain_stmt(recv: ptr[ir.Expr]) -> ir.Stmt:
     let void_ptr = types.generic_type(name = "ptr", args = lowering.sp_type(types.primitive("void")))
-    let callee = lowering.alloc_expr(ir.Expr.expr_member(receiver = recv, member = "retain", ty = proc_lifecycle_fn_type()))
+    let callee = lowering.alloc_expr(ir.Expr.expr_member(
+        receiver = recv, member = "retain", ty = proc_lifecycle_fn_type()
+    ))
     let env = lowering.alloc_expr(ir.Expr.expr_member(receiver = recv, member = "env", ty = void_ptr))
     return ir.Stmt.stmt_expression(
         expression = lowering.alloc_expr(ir.Expr.expr_call_indirect(
             callee = callee,
             arguments = lowering.single_expr_span(env),
-            ty = types.primitive("void")
+            ty = types.primitive("void"),
         )),
         line = 0,
-        source_path = ""
+        source_path = "",
     )
 
 
@@ -1010,7 +1040,7 @@ public function proc_contained_release_stmts(
     ctx: ref[lowering.LoweringContext],
     recv: ptr[ir.Expr],
     t: types.Type,
-    stmts: ref[vec.Vec[ir.Stmt]]
+    stmts: ref[vec.Vec[ir.Stmt]],
 ) -> void:
     match t:
         types.Type.ty_function as fnt:
@@ -1029,7 +1059,7 @@ public function proc_nullable_release_stmts(
     ctx: ref[lowering.LoweringContext],
     recv: ptr[ir.Expr],
     t: types.Type,
-    stmts: ref[vec.Vec[ir.Stmt]]
+    stmts: ref[vec.Vec[ir.Stmt]],
 ) -> void:
     match t:
         types.Type.ty_function as fnt:
@@ -1042,7 +1072,7 @@ public function proc_nullable_release_stmts(
                 stmts.push(ir.Stmt.stmt_if(
                     condition = cond,
                     then_body = body.as_span(),
-                    else_body = Option[span[ir.Stmt]].none
+                    else_body = Option[span[ir.Stmt]].none,
                 ))
         types.Type.ty_imported:
             proc_struct_field_release_stmts(ctx, recv, t, stmts, true)
@@ -1059,7 +1089,7 @@ public function proc_struct_fields(ctx: ref[lowering.LoweringContext], t: types.
             if im_bp.args.len > 0:
                 let lookup_name = naming.qualified_c_name(
                     im_bp.module_name,
-                    lowering.generic_struct_c_name(im_bp.name, im_bp.args)
+                    lowering.generic_struct_c_name(im_bp.name, im_bp.args),
                 )
                 let p = ctx.caches.generic_structs.get(lookup_name)
                 if p != null:
@@ -1100,7 +1130,7 @@ public function proc_struct_field_release_stmts(
     recv: ptr[ir.Expr],
     t: types.Type,
     stmts: ref[vec.Vec[ir.Stmt]],
-    guarded: bool
+    guarded: bool,
 ) -> void:
     match proc_struct_fields(ctx, t):
         Option.some as fields:
@@ -1122,7 +1152,7 @@ public function proc_contained_retain_stmts(
     ctx: ref[lowering.LoweringContext],
     recv: ptr[ir.Expr],
     t: types.Type,
-    stmts: ref[vec.Vec[ir.Stmt]]
+    stmts: ref[vec.Vec[ir.Stmt]],
 ) -> void:
     match t:
         types.Type.ty_function as fnt:
@@ -1142,7 +1172,7 @@ public function proc_selective_retain_stmts(
     recv: ptr[ir.Expr],
     value_ast: ptr[ast.Expr],
     t: types.Type,
-    stmts: ref[vec.Vec[ir.Stmt]]
+    stmts: ref[vec.Vec[ir.Stmt]],
 ) -> void:
     match t:
         types.Type.ty_function as fnt:
@@ -1163,7 +1193,7 @@ public function proc_struct_field_retain_stmts(
     recv: ptr[ir.Expr],
     t: types.Type,
     stmts: ref[vec.Vec[ir.Stmt]],
-    value_ast: Option[ptr[ast.Expr]]
+    value_ast: Option[ptr[ast.Expr]],
 ) -> void:
     match proc_struct_fields(ctx, t):
         Option.some as fields:

@@ -8,6 +8,7 @@ const SCREEN_HEIGHT: int = 450
 const MAX_DRAW_LINES: int = 8192
 const DEG_TO_RAD: float = rl.PI / 180.0
 
+
 struct Line:
     start: rl.Vector2
     end: rl.Vector2
@@ -27,13 +28,13 @@ function main() -> int:
         x = SCREEN_WIDTH - 55.0,
         y = SCREEN_HEIGHT - 30.0,
         width = 25.0,
-        height = 25.0
+        height = 25.0,
     )
     let next_button_rec = rl.Rectangle(
         x = SCREEN_WIDTH - 30.0,
         y = SCREEN_HEIGHT - 30.0,
         width = 25.0,
-        height = 25.0
+        height = 25.0,
     )
     var mouse_pos: rl.Vector2 = zero[rl.Vector2]
     var prev_mouse_pos: rl.Vector2 = zero[rl.Vector2]
@@ -44,7 +45,7 @@ function main() -> int:
         target = zero[rl.Vector2],
         offset = offset,
         rotation = 0.0,
-        zoom = 1.0
+        zoom = 1.0,
     )
 
     var current_line_counter = 0
@@ -64,10 +65,10 @@ function main() -> int:
 
         if rl.is_mouse_button_down(rl.MouseButton.MOUSE_BUTTON_LEFT) and not rl.check_collision_point_rec(
             mouse_pos,
-            reset_button_rec
+            reset_button_rec,
         ) and not rl.check_collision_point_rec(
             mouse_pos,
-            back_button_rec
+            back_button_rec,
         ) and not rl.check_collision_point_rec(mouse_pos, next_button_rec):
             var symmetry_index = 0
             while symmetry_index < symmetry and total_line_counter < (MAX_DRAW_LINES - 1):
@@ -128,7 +129,7 @@ function main() -> int:
             10,
             SCREEN_HEIGHT - 30,
             20,
-            rl.MAROON
+            rl.MAROON,
         )
         rl.draw_fps(10, 10)
         rl.end_drawing()

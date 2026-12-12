@@ -8,6 +8,7 @@ struct Pod:
     x: int
     y: float
 
+
 @[test]
 function test_pod_round_trip() -> void:
     var original = Pod(x = 7, y = 2.5)
@@ -16,6 +17,7 @@ function test_pod_round_trip() -> void:
     let decoded = ser.unpack[Pod](packet.as_span()).unwrap()
     expect_eq(decoded.x, 7)
     expect_eq(decoded.y, 2.5)
+
 
 @[test]
 function test_short_input_fails() -> void:
@@ -28,4 +30,3 @@ function test_short_input_fails() -> void:
             error.release()
         Result.success:
             expect(false, "short input must fail")
-

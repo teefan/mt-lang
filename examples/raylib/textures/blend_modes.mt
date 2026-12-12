@@ -53,7 +53,7 @@ function main() -> int:
             bg_texture,
             SCREEN_WIDTH / 2 - bg_texture.width / 2,
             SCREEN_HEIGHT / 2 - bg_texture.height / 2,
-            rl.WHITE
+            rl.WHITE,
         )
 
         rl.begin_blend_mode(blend_mode)
@@ -61,7 +61,7 @@ function main() -> int:
             fg_texture,
             SCREEN_WIDTH / 2 - fg_texture.width / 2,
             SCREEN_HEIGHT / 2 - fg_texture.height / 2,
-            rl.WHITE
+            rl.WHITE,
         )
         rl.end_blend_mode()
 
@@ -72,7 +72,7 @@ function main() -> int:
             SCREEN_WIDTH - 330,
             SCREEN_HEIGHT - 20,
             10,
-            rl.GRAY
+            rl.GRAY,
         )
         rl.end_drawing()
 

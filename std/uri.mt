@@ -29,9 +29,9 @@ public function path_from_file_uri(uri: str) -> Option[string.String]:
             if leading_slash_drive_path(decoded_path):
                 let normalized = string.String.from_str(decoded_path.slice(1, decoded_path.len - 1))
                 decoded.release()
-                return Option[string.String].some(value= normalized)
+                return Option[string.String].some(value = normalized)
 
-            return Option[string.String].some(value= decoded)
+            return Option[string.String].some(value = decoded)
 
 
 public function percent_decode(text_value: str) -> Option[string.String]:
@@ -58,7 +58,7 @@ public function percent_decode(text_value: str) -> Option[string.String]:
         result.push_byte(ubyte<-(high * 16 + low))
         index += 3
 
-    return Option[string.String].some(value= result)
+    return Option[string.String].some(value = result)
 
 
 function append_percent_encoded_path(output: ref[string.String], path_text: str) -> void:

@@ -77,7 +77,7 @@ function main() -> int:
             SCREEN_WIDTH - 220,
             10,
             20,
-            rl.RED
+            rl.RED,
         )
         rl.draw_text(text.cstr_as_str(rl.text_format("pan: %.2f", pan)), SCREEN_WIDTH - 220, 30, 20, rl.RED)
         rl.draw_text("Up/down to change frequency", 10, 10, 20, rl.DARKGRAY)
@@ -93,11 +93,11 @@ function main() -> int:
             let t1 = window_start + (index + 1) * window_size / SCREEN_WIDTH
             let start_pos = rl.Vector2(
                 x = float<-index,
-                y = float<-(250.0 + 50.0 * math.sin(double<-(TWO_PI * t0 / wavelength)))
+                y = float<-(250.0 + 50.0 * math.sin(double<-(TWO_PI * t0 / wavelength))),
             )
             let end_pos = rl.Vector2(
                 x = float<-(index + 1),
-                y = float<-(250.0 + 50.0 * math.sin(double<-(TWO_PI * t1 / wavelength)))
+                y = float<-(250.0 + 50.0 * math.sin(double<-(TWO_PI * t1 / wavelength))),
             )
             rl.draw_line_v(start_pos, end_pos, rl.RED)
             index += 1

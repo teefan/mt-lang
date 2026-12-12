@@ -137,7 +137,6 @@ extending Program:
     public function owning_type_span() -> span[str]:
         return this.owning_type_names.as_span()
 
-
     public function diagnostic_count() -> ptr_uint:
         return this.diagnostics.len()
 
@@ -164,7 +163,6 @@ extending Program:
         let root = this.analyses.get(this.root_index) else:
             return false
         return unsafe: read(root).functions.contains("main")
-
 
     public function diagnostic_error_count() -> ptr_uint:
         var count: ptr_uint = 0
@@ -193,7 +191,6 @@ extending Program:
             i += 1
         return count
 
-
     public function diagnostic_warning_count() -> ptr_uint:
         var count: ptr_uint = 0
         var i: ptr_uint = 0
@@ -213,7 +210,7 @@ extending Program:
         let module_ptr = this.modules.get(index) else:
             return Option[str].none
         unsafe:
-            return Option[str].some(value= read(module_ptr).module_name.as_str())
+            return Option[str].some(value = read(module_ptr).module_name.as_str())
 
     ## True when any diagnostic message contains `needle`.
     public function has_diagnostic_containing(needle: str) -> bool:
@@ -226,7 +223,6 @@ extending Program:
                     return true
             i += 1
         return false
-
 
     public editable function release() -> void:
         if this.modules_owned:
@@ -643,7 +639,7 @@ function module_needs_rebuild(
     module_index: ptr_uint,
     modules: ref[vec.Vec[LoadedModule]],
     visited: ref[map_mod.Map[str, ptr_uint]],
-    order_positions: ref[vec.Vec[ptr_uint]]
+    order_positions: ref[vec.Vec[ptr_uint]],
 ) -> bool:
     let module_ptr = modules.get(module_index) else:
         return true
@@ -710,7 +706,7 @@ function module_needs_rebuild(
 ## Lowering uses this to reproduce the host's analysis insertion order.
 function collect_cycle_module_names(
     modules: ref[vec.Vec[LoadedModule]],
-    cycle_members: ref[map_mod.Map[ptr_uint, bool]]
+    cycle_members: ref[map_mod.Map[ptr_uint, bool]],
 ) -> vec.Vec[str]:
     var names = vec.Vec[str].create()
     var i: ptr_uint = 0
@@ -730,7 +726,7 @@ function collect_cycle_module_names(
 function detect_cycle_members(
     run: ref[LoadRun],
     visited: ref[map_mod.Map[str, ptr_uint]],
-    module_count: ptr_uint
+    module_count: ptr_uint,
 ) -> map_mod.Map[ptr_uint, bool]:
     var members = map_mod.Map[ptr_uint, bool].create()
     var i: ptr_uint = 0
@@ -770,7 +766,7 @@ function reachable_from(
     target: ptr_uint,
     run: ref[LoadRun],
     visited: ref[map_mod.Map[str, ptr_uint]],
-    seen: ref[map_mod.Map[ptr_uint, bool]]
+    seen: ref[map_mod.Map[ptr_uint, bool]],
 ) -> bool:
     if current == target:
         return true
@@ -803,7 +799,7 @@ function reachable_from(
 function collect_cycle_dependencies(
     cycle_members: ref[map_mod.Map[ptr_uint, bool]],
     run: ref[LoadRun],
-    visited: ref[map_mod.Map[str, ptr_uint]]
+    visited: ref[map_mod.Map[str, ptr_uint]],
 ) -> map_mod.Map[ptr_uint, bool]:
     var needed = map_mod.Map[ptr_uint, bool].create()
     var stack = vec.Vec[ptr_uint].create()
@@ -825,7 +821,7 @@ function push_non_cycle_deps(
     run: ref[LoadRun],
     visited: ref[map_mod.Map[str, ptr_uint]],
     needed: ref[map_mod.Map[ptr_uint, bool]],
-    stack: ref[vec.Vec[ptr_uint]]
+    stack: ref[vec.Vec[ptr_uint]],
 ) -> void:
     let slot = run.dep_paths.get(index) else:
         return
@@ -874,9 +870,9 @@ function analyze_and_bind_in_region(
     module_ptr: ptr[LoadedModule],
     bindings_ptr: ptr[map_mod.Map[str, analyzer.ModuleBinding]],
     require_resolved_imports: bool,
-    region_ptr: ptr[heap.Region]?
+    region_ptr: ptr[heap.Region]?,
 ) -> (analyzer.Analysis, analyzer.ModuleBinding):
-    var previous: ptr[heap.Region]? = null
+    var previous: ptr[heap.Region]?= null
     if region_ptr != null:
         previous = heap.begin_region(region_ptr)
     let loaded = unsafe: read(module_ptr)
@@ -886,14 +882,14 @@ function analyze_and_bind_in_region(
             loaded.source_file,
             bindings_ptr,
             loaded.module_name.as_str(),
-            loaded.path.as_str()
+            loaded.path.as_str(),
         )
     else:
         analysis = analyzer.check_module(
             loaded.source_file,
             bindings_ptr,
             loaded.module_name.as_str(),
-            loaded.path.as_str()
+            loaded.path.as_str(),
         )
     let binding = binder.bind_module(analysis)
     if region_ptr != null:
@@ -987,7 +983,7 @@ function check_cyclic_program(
                         module_ptr,
                         bindings_ptr,
                         require_resolved_imports,
-                        null
+                        null,
                     )
                     unsafe:
                         read(bindings_ptr).set(loaded.module_name.as_str(), binding)
@@ -1012,7 +1008,7 @@ function check_cyclic_program(
                     module_ptr,
                     bindings_ptr,
                     require_resolved_imports,
-                    region_ptr
+                    region_ptr,
                 )
                 unsafe:
                     read(bindings_ptr).set(loaded.module_name.as_str(), binding)
@@ -1039,7 +1035,7 @@ function check_cyclic_program(
                         module_ptr,
                         bindings_ptr,
                         require_resolved_imports,
-                        region_ptr
+                        region_ptr,
                     )
                     let analysis_region = unsafe: read(region_ptr)
                     module_cache_store_analysis(
@@ -1049,7 +1045,7 @@ function check_cyclic_program(
                         run,
                         analysis,
                         binding,
-                        analysis_region
+                        analysis_region,
                     )
                     pass2_bindings.set(loaded.module_name.as_str(), binding)
                     final_analyses.set(index, analysis)
@@ -1058,7 +1054,7 @@ function check_cyclic_program(
                         module_ptr,
                         bindings_ptr,
                         require_resolved_imports,
-                        null
+                        null,
                     )
                     pass2_bindings.set(loaded.module_name.as_str(), binding)
                     final_analyses.set(index, analysis)
@@ -1135,7 +1131,7 @@ function check_cyclic_program(
                     analyses,
                     diagnostics,
                     require_resolved_imports,
-                    run
+                    run,
                 )
             else:
                 reuse_cached_module(module_ptr, cache, bindings_ptr, analyses, diagnostics)
@@ -1149,7 +1145,7 @@ function check_cyclic_program(
 function cycle_pass1_region(
     cache: ptr[ModuleCache]?,
     regions: ref[map_mod.Map[ptr_uint, heap.Region]],
-    index: ptr_uint
+    index: ptr_uint,
 ) -> ptr[heap.Region]?:
     if cache == null:
         return null
@@ -1234,7 +1230,7 @@ public function check_program_with_source(
     root_source: str,
     require_resolved_imports: bool,
     cache: ptr[ModuleCache]?,
-    open_docs: ptr[map_mod.Map[string.String, string.String]]?
+    open_docs: ptr[map_mod.Map[string.String, string.String]]?,
 ) -> Program:
     # Normalize the module roots to absolute paths once so every resolved
     # module path is absolute and consistent with the Ruby loader.
@@ -1307,7 +1303,7 @@ public function check_program_with_source(
         ref_of(order),
         ref_of(diagnostics),
         ref_of(unresolved_import_paths),
-        ref_of(run)
+        ref_of(run),
     )
     seed_prelude_module(
         "std.result",
@@ -1321,7 +1317,7 @@ public function check_program_with_source(
         ref_of(order),
         ref_of(diagnostics),
         ref_of(unresolved_import_paths),
-        ref_of(run)
+        ref_of(run),
     )
 
     # `parse_all` takes ownership of the resolved path, so keep a copy for the
@@ -1364,7 +1360,7 @@ public function check_program_with_source(
             ref_of(order),
             ref_of(diagnostics),
             ref_of(unresolved_import_paths),
-            ref_of(run)
+            ref_of(run),
         )
 
     # When the requested root was already parsed as a prelude dependency
@@ -1443,7 +1439,7 @@ public function check_program_with_source(
             ref_of(analyses),
             ref_of(diagnostics),
             require_resolved_imports,
-            ref_of(order_positions)
+            ref_of(order_positions),
         )
     else:
         var oi: ptr_uint = 0
@@ -1461,7 +1457,7 @@ public function check_program_with_source(
                     index,
                     ref_of(modules),
                     ref_of(visited),
-                    ref_of(order_positions)
+                    ref_of(order_positions),
                 )
             if rebuilt:
                 check_and_bind_module(
@@ -1471,7 +1467,7 @@ public function check_program_with_source(
                     ref_of(analyses),
                     ref_of(diagnostics),
                     require_resolved_imports,
-                    ref_of(run)
+                    ref_of(run),
                 )
             else:
                 reuse_cached_module(module_ptr, cache, bindings_ptr, ref_of(analyses), ref_of(diagnostics))
@@ -1557,7 +1553,7 @@ public function check_program_with_source(
         bindings = bindings_ptr,
         unresolved_import_paths = unresolved_import_paths,
         modules_owned = cache == null,
-        cycle_module_names = cycle_module_names
+        cycle_module_names = cycle_module_names,
     )
 
 
@@ -1592,7 +1588,7 @@ function canonical_analysis_order(analyses: span[analyzer.Analysis]) -> vec.Vec[
             ref_of(visited),
             ref_of(on_stack),
             ref_of(ordered_names),
-            unsafe: read(name_ptr)
+            unsafe: read(name_ptr),
         )
         ni += 1
     var result = vec.Vec[analyzer.Analysis].create()
@@ -1621,7 +1617,7 @@ function visit_analysis_name(
     visited: ref[map_mod.Map[str, bool]],
     on_stack: ref[map_mod.Map[str, bool]],
     ordered: ref[vec.Vec[str]],
-    name: str
+    name: str,
 ) -> void:
     if visited.contains(name) or on_stack.contains(name):
         return
@@ -1785,7 +1781,7 @@ function seed_prelude_module(
                 order,
                 diagnostics,
                 unresolved_import_paths,
-                run
+                run,
             )
         Result.failure as failure:
             var error = failure.error
@@ -1904,7 +1900,7 @@ function parse_all(
                     order,
                     diagnostics,
                     unresolved_import_paths,
-                    run
+                    run,
                 )
                 let _dropped = on_stack.remove(cached_key)
                 visited.set(cached_key, index)
@@ -1920,7 +1916,7 @@ function parse_all(
     # module name, the walk's maps and vectors, the cache store) stays ordinary
     # heap, so it must not run while the region is active.
     var parse_region = heap.create_region()
-    var previous_region: ptr[heap.Region]? = null
+    var previous_region: ptr[heap.Region]?= null
     if run.cache != null:
         previous_region = heap.begin_region(ptr_of(parse_region))
     let source_file = parser.parse_source_reporting(source.as_str(), ref_of(parse_diagnostics), ref_of(lex_diagnostics))
@@ -1957,7 +1953,7 @@ function parse_all(
         order,
         diagnostics,
         unresolved_import_paths,
-        run
+        run,
     )
 
     let _dropped = on_stack.remove(key)
@@ -2061,7 +2057,7 @@ function check_and_bind_module(
     # (or quarantines) when the analysis is replaced.  The emitted diagnostic
     # copies and the `analyses` vector are ordinary heap: they run outside.
     var analysis_region = heap.create_region()
-    var previous_region: ptr[heap.Region]? = null
+    var previous_region: ptr[heap.Region]?= null
     if run.cache != null:
         previous_region = heap.begin_region(ptr_of(analysis_region))
     var analysis: analyzer.Analysis
@@ -2070,14 +2066,14 @@ function check_and_bind_module(
             loaded.source_file,
             bindings_ptr,
             loaded.module_name.as_str(),
-            loaded.path.as_str()
+            loaded.path.as_str(),
         )
     else:
         analysis = analyzer.check_module(
             loaded.source_file,
             bindings_ptr,
             loaded.module_name.as_str(),
-            loaded.path.as_str()
+            loaded.path.as_str(),
         )
     if run.cache != null:
         let binding = binder.bind_module(analysis)
@@ -2092,7 +2088,7 @@ function check_and_bind_module(
             run,
             analysis,
             binding,
-            analysis_region
+            analysis_region,
         )
         unsafe:
             read(bindings_ptr).set(loaded.module_name.as_str(), binding)
@@ -2109,7 +2105,7 @@ function check_and_bind_module(
 function emit_module_diagnostics(
     loaded: LoadedModule,
     sema: span[analyzer.SemanticDiagnostic],
-    diagnostics: ref[vec.Vec[LoadDiagnostic]]
+    diagnostics: ref[vec.Vec[LoadDiagnostic]],
 ) -> void:
     unsafe:
         # Lexer diagnostics come first and are always reported (the host emits

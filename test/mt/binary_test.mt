@@ -4,6 +4,7 @@
 import std.binary as bin
 import std.str as str
 
+
 @[test]
 function test_binary_round_trips_unsigned_integers() -> void:
     var w = bin.Writer.create()

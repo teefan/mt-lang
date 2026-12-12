@@ -96,15 +96,15 @@ public function lower_short_circuit_binary(
                 receiver = lowering.alloc_expr(ir.Expr.expr_name(
                     name = "__mt_frame",
                     ty = ctx.async_frame_ptr_ty,
-                    pointer = Option[bool].some(value = false)
+                    pointer = Option[bool].some(value = false),
                 )),
                 member = field_name,
-                ty = bool_ty
+                ty = bool_ty,
             ))
             ctx.hoist.stmts.push(ir.Stmt.stmt_assignment(
                 target = init_target,
                 operator = "=",
-                value = lowering.alloc_expr(ir.Expr.expr_boolean_literal(value = short_circuit_value, ty = bool_ty))
+                value = lowering.alloc_expr(ir.Expr.expr_boolean_literal(value = short_circuit_value, ty = bool_ty)),
             ))
         else:
             value_name = tmp
@@ -114,7 +114,7 @@ public function lower_short_circuit_binary(
                 ty = bool_ty,
                 value = lowering.alloc_expr(ir.Expr.expr_boolean_literal(value = short_circuit_value, ty = bool_ty)),
                 line = 0,
-                source_path = ""
+                source_path = "",
             ))
         var left_stmts = left_collected.stmts
         lowering.append_span_stmts(ref_of(ctx.hoist.stmts), left_stmts.as_span())
@@ -132,18 +132,18 @@ public function lower_short_circuit_binary(
         let right_target = lowering.alloc_expr(ir.Expr.expr_name(
             name = value_name,
             ty = bool_ty,
-            pointer = Option[bool].some(value = false)
+            pointer = Option[bool].some(value = false),
         ))
         let short_target = lowering.alloc_expr(ir.Expr.expr_name(
             name = value_name,
             ty = bool_ty,
-            pointer = Option[bool].some(value = false)
+            pointer = Option[bool].some(value = false),
         ))
         let right_assign = ir.Stmt.stmt_assignment(target = right_target, operator = "=", value = right)
         let short_assign = ir.Stmt.stmt_assignment(
             target = short_target,
             operator = "=",
-            value = lowering.alloc_expr(ir.Expr.expr_boolean_literal(value = short_circuit_value, ty = bool_ty))
+            value = lowering.alloc_expr(ir.Expr.expr_boolean_literal(value = short_circuit_value, ty = bool_ty)),
         )
         var then_body = vec.Vec[ir.Stmt].create()
         var else_body = vec.Vec[ir.Stmt].create()
@@ -158,12 +158,12 @@ public function lower_short_circuit_binary(
         ctx.hoist.stmts.push(ir.Stmt.stmt_if(
             condition = left,
             then_body = then_body.as_span(),
-            else_body = Option[span[ir.Stmt]].some(value = else_body.as_span())
+            else_body = Option[span[ir.Stmt]].some(value = else_body.as_span()),
         ))
         return lowering.alloc_expr(ir.Expr.expr_name(
             name = value_name,
             ty = bool_ty,
-            pointer = Option[bool].some(value = false)
+            pointer = Option[bool].some(value = false),
         ))
     let setup_base = ctx.hoist.stmts.len
     let left = lower_expr(ctx, left_ep)
@@ -177,13 +177,15 @@ public function lower_short_circuit_binary(
     let right_has_setup = right_collected.stmts.len > 0
     lowering.append_cleanup_stmts(ref_of(ctx.hoist.cleanups), right_collected.cleanups)
     if not left_has_setup and not right_has_setup:
-        return lowering.alloc_expr(ir.Expr.expr_binary(operator = operator, left = left, right = right, ty = ctx.bool_ty))
+        return lowering.alloc_expr(ir.Expr.expr_binary(
+            operator = operator, left = left, right = right, ty = ctx.bool_ty
+        ))
     let result_c = lowering.fresh_c_temp_name(ctx, operator)
     let result_ty = ctx.bool_ty
     let result_ref = lowering.alloc_expr(ir.Expr.expr_name(
         name = result_c,
         ty = result_ty,
-        pointer = Option[bool].some(value = false)
+        pointer = Option[bool].some(value = false),
     ))
     ctx.hoist.stmts.push(ir.Stmt.stmt_local(
         name = result_c,
@@ -208,9 +210,11 @@ public function lower_short_circuit_binary(
     ctx.hoist.stmts.push(ir.Stmt.stmt_if(
         condition = cond,
         then_body = then_body.as_span(),
-        else_body = Option[span[ir.Stmt]].none
+        else_body = Option[span[ir.Stmt]].none,
     ))
-    return lowering.alloc_expr(ir.Expr.expr_name(name = result_c, ty = result_ty, pointer = Option[bool].some(value = false)))
+    return lowering.alloc_expr(ir.Expr.expr_name(
+        name = result_c, ty = result_ty, pointer = Option[bool].some(value = false)
+    ))
 
 
 public function lower_expr(ctx: ref[lowering.LoweringContext], ep: ptr[ast.Expr]) -> ptr[ir.Expr]:
@@ -221,12 +225,16 @@ public function lower_expr(ctx: ref[lowering.LoweringContext], ep: ptr[ast.Expr]
             ast.Expr.expr_integer_literal as lit:
                 return lowering.alloc_expr(ir.Expr.expr_integer_literal(
                     value = long<-lit.value,
-                    ty = type_helpers.expr_type(ctx, ep)
+                    ty = type_helpers.expr_type(ctx, ep),
                 ))
             ast.Expr.expr_float_literal as lit:
-                return lowering.alloc_expr(ir.Expr.expr_float_literal(value = lit.value, ty = type_helpers.expr_type(ctx, ep)))
+                return lowering.alloc_expr(ir.Expr.expr_float_literal(
+                    value = lit.value, ty = type_helpers.expr_type(ctx, ep)
+                ))
             ast.Expr.expr_char_literal as lit:
-                return lowering.alloc_expr(ir.Expr.expr_integer_literal(value = long<-lit.value, ty = types.primitive("ubyte")))
+                return lowering.alloc_expr(ir.Expr.expr_integer_literal(
+                    value = long<-lit.value, ty = types.primitive("ubyte")
+                ))
             ast.Expr.expr_bool_literal as b:
                 return lowering.alloc_expr(ir.Expr.expr_boolean_literal(value = b.value, ty = ctx.bool_ty))
             ast.Expr.expr_if as ie:
@@ -256,13 +264,15 @@ public function lower_expr(ctx: ref[lowering.LoweringContext], ep: ptr[ast.Expr]
                     condition = cond,
                     then_expression = then_e,
                     else_expression = else_e,
-                    ty = ty
+                    ty = ty,
                 ))
             ast.Expr.expr_unsafe as u:
                 return lower_expr(ctx, u.expression)
             ast.Expr.expr_string_literal as lit:
                 let ty = if lit.is_cstring: types.primitive("cstr") else: types.Type.ty_str
-                return lowering.alloc_expr(ir.Expr.expr_string_literal(value = lit.value, ty = ty, cstring = lit.is_cstring))
+                return lowering.alloc_expr(ir.Expr.expr_string_literal(
+                    value = lit.value, ty = ty, cstring = lit.is_cstring
+                ))
             ast.Expr.expr_identifier as id:
                 return lower_identifier_expr(ctx, ep, id.name)
             ast.Expr.expr_binary_op as bin:
@@ -282,9 +292,13 @@ public function lower_expr(ctx: ref[lowering.LoweringContext], ep: ptr[ast.Expr]
             ast.Expr.expr_prefix_cast as pc:
                 let target_ty = lowering.qualify_type(ctx, lowering.resolve_type_ref(ctx, pc.target_type))
                 let lowered_expr = lower_expr(ctx, pc.expression)
-                return lowering.alloc_expr(ir.Expr.expr_cast(target_type = target_ty, expression = lowered_expr, ty = target_ty))
+                return lowering.alloc_expr(ir.Expr.expr_cast(
+                    target_type = target_ty, expression = lowered_expr, ty = target_ty
+                ))
             ast.Expr.expr_call as call:
-                return lowering.maybe_materialize_array_call(ctx, ep, lowering.lower_call(ctx, call.callee, call.args, ep))
+                return lowering.maybe_materialize_array_call(
+                    ctx, ep, lowering.lower_call(ctx, call.callee, call.args, ep)
+                )
             ast.Expr.expr_member_access as ma:
                 return member_mod.lower_member_access(ctx, ma.receiver, ma.member_name, ep)
             ast.Expr.expr_index_access as ix:
@@ -312,7 +326,7 @@ public function lower_expr(ctx: ref[lowering.LoweringContext], ep: ptr[ast.Expr]
                     return lowering.alloc_expr(ir.Expr.expr_stmt_expr(
                         setup = fmt_setup.as_span(),
                         result = fmt_result,
-                        ty = types.Type.ty_str
+                        ty = types.Type.ty_str,
                     ))
                 let fmt_result = format.build_format_string_dynamic(ctx, fs.parts, ref_of(ctx.hoist.stmts))
                 # The result temp owns its buffer and outlives the statement
@@ -350,12 +364,12 @@ public function lower_expr(ctx: ref[lowering.LoweringContext], ep: ptr[ast.Expr]
             ast.Expr.expr_sizeof as sz:
                 return lowering.alloc_expr(ir.Expr.expr_sizeof(
                     target_type = lowering.qualify_type(ctx, lowering.resolve_type_ref(ctx, sz.target_type)),
-                    ty = types.primitive("ptr_uint")
+                    ty = types.primitive("ptr_uint"),
                 ))
             ast.Expr.expr_alignof as al:
                 return lowering.alloc_expr(ir.Expr.expr_alignof(
                     target_type = lowering.qualify_type(ctx, lowering.resolve_type_ref(ctx, al.target_type)),
-                    ty = types.primitive("ptr_uint")
+                    ty = types.primitive("ptr_uint"),
                 ))
             ast.Expr.expr_offsetof as off:
                 var field_name = off.field
@@ -378,6 +392,7 @@ public function lower_expr(ctx: ref[lowering.LoweringContext], ep: ptr[ast.Expr]
             _:
                 fatal(c"lowering: unsupported expression")
 
+
 function lower_identifier_expr(ctx: ref[lowering.LoweringContext], ep: ptr[ast.Expr], name: str) -> ptr[ir.Expr]:
     # A specialized generic's value parameter (`[N: int]`) is a compile-time
     # integer, not a C local.
@@ -385,7 +400,7 @@ function lower_identifier_expr(ctx: ref[lowering.LoweringContext], ep: ptr[ast.E
     if value_sub != null:
         return lowering.alloc_expr(ir.Expr.expr_integer_literal(
             value = unsafe: read(value_sub),
-            ty = types.primitive("int")
+            ty = types.primitive("int"),
         ))
     # An inline foreign-mapping parameter bound to the argument's
     # value (the host's `replacements`) wins over the locals.
@@ -418,14 +433,14 @@ function lower_identifier_expr(ctx: ref[lowering.LoweringContext], ep: ptr[ast.E
                                 return_type = fnt_ft.return_type,
                                 variadic = fnt_ft.variadic,
                                 is_proc = false,
-                                param_names = fnt_ft.param_names
+                                param_names = fnt_ft.param_names,
                             )
                     _:
                         pass
                 return lowering.alloc_expr(ir.Expr.expr_name(
                     name = fn_c_name,
                     ty = fn_ty,
-                    pointer = Option[bool].some(value = false)
+                    pointer = Option[bool].some(value = false),
                 ))
             if ctx.analysis.events.contains(name):
                 # The event's global is emitted under its
@@ -434,19 +449,19 @@ function lower_identifier_expr(ctx: ref[lowering.LoweringContext], ep: ptr[ast.E
                 # binding carries `Types::Event`, not a plain named
                 # type.
                 var ev_info = events_mod.ensure_event_runtime(ctx, "", name)
-                var ev_payload: ptr[types.Type]? = null
+                var ev_payload: ptr[types.Type]?= null
                 if ev_info.has_payload:
                     ev_payload = types.alloc_type(ev_info.payload_type)
                 let ev_ty = types.event_type(
                     name = name,
                     capacity = ev_info.capacity,
                     payload_type = ev_payload,
-                    linkage_name = ev_info.event_c_name
+                    linkage_name = ev_info.event_c_name,
                 )
                 return lowering.alloc_expr(ir.Expr.expr_name(
                     name = naming.qualified_c_name(ctx.module_name, name),
                     ty = ev_ty,
-                    pointer = Option[bool].some(value = false)
+                    pointer = Option[bool].some(value = false),
                 ))
             match type_helpers.find_qualified_constant(ctx, name):
                 Option.some as qc:
@@ -463,7 +478,7 @@ function lower_identifier_expr(ctx: ref[lowering.LoweringContext], ep: ptr[ast.E
                     return lowering.alloc_expr(ir.Expr.expr_name(
                         name = qc.value,
                         ty = value_ty,
-                        pointer = Option[bool].some(value = false)
+                        pointer = Option[bool].some(value = false),
                     ))
                 Option.none:
                     pass
@@ -480,19 +495,19 @@ function lower_identifier_expr(ctx: ref[lowering.LoweringContext], ep: ptr[ast.E
                 return lowering.alloc_expr(ir.Expr.expr_name(
                     name = unsafe: read(foreign_ptr).c_name,
                     ty = type_helpers.expr_type(ctx, ep),
-                    pointer = Option[bool].some(value = false)
+                    pointer = Option[bool].some(value = false),
                 ))
             let extern_ptr = ctx.extern_map.get(name)
             if extern_ptr != null:
                 return lowering.alloc_expr(ir.Expr.expr_name(
                     name = unsafe: read(extern_ptr),
                     ty = type_helpers.expr_type(ctx, ep),
-                    pointer = Option[bool].some(value = false)
+                    pointer = Option[bool].some(value = false),
                 ))
             return lowering.alloc_expr(ir.Expr.expr_name(
                 name = name,
                 ty = type_helpers.expr_type(ctx, ep),
-                pointer = Option[bool].some(value = false)
+                pointer = Option[bool].some(value = false),
             ))
 
 
@@ -501,7 +516,7 @@ public function lower_binary_expr(
     ep: ptr[ast.Expr],
     operator: str,
     left_ast: ptr[ast.Expr],
-    right_ast: ptr[ast.Expr]
+    right_ast: ptr[ast.Expr],
 ) -> ptr[ir.Expr]:
     if (operator == "and" or operator == "or") and ctx.hoist.mode != lowering.HoistMode.hm_off:
         return lower_short_circuit_binary(ctx, operator, left_ast, right_ast, ep)
@@ -529,7 +544,9 @@ public function lower_binary_expr(
     # type's fields.  Raw modules lower no declarations, so register
     # the type's layout for the backend's helper synthesis.
     if (operator == "==" or operator == "!=") and lowering.register_equality_operands(ctx, left, right):
-        return lowering.alloc_expr(ir.Expr.expr_binary(operator = operator, left = left, right = right, ty = ctx.bool_ty))
+        return lowering.alloc_expr(ir.Expr.expr_binary(
+            operator = operator, left = left, right = right, ty = ctx.bool_ty
+        ))
     # `str + str` concatenates into a thread-local scratch buffer.
     if (
         operator == "+"
@@ -543,7 +560,7 @@ public function lower_binary_expr(
         return lowering.alloc_expr(ir.Expr.expr_call(
             callee = "mt_str_concat",
             arguments = concat_args.as_span(),
-            ty = types.Type.ty_str
+            ty = types.Type.ty_str,
         ))
     var result_ty = type_helpers.expr_type(ctx, ep)
     # A comparison is always `bool` (the host's `infer_expression_type`
@@ -665,7 +682,7 @@ function harmonize_binary_operand_types(
     right_ast: ptr[ast.Expr],
     left: ref[ptr[ir.Expr]],
     right: ref[ptr[ir.Expr]],
-    result_ty: ref[types.Type]
+    result_ty: ref[types.Type],
 ) -> void:
     let harm_lt = lowering.ir_expr_type(read(left))
     let harm_rt = lowering.ir_expr_type(read(right))
@@ -701,9 +718,15 @@ function harmonize_binary_operand_types(
     # `val / 4294967296.0` promotes both operands to `double`.  An explicit
     # `f`/`d` suffix keeps its own type.
     if type_helpers.is_pure_arithmetic_operator(operator) and types.is_float_type(read(result_ty)):
-        if lowering.is_bare_float_literal(left_ast) and not types.type_equals(lowering.ir_expr_type(read(left)), read(result_ty)):
+        if (
+            lowering.is_bare_float_literal(left_ast)
+            and not types.type_equals(lowering.ir_expr_type(read(left)), read(result_ty))
+        ):
             read(left) = lowering.float_literal_to_context_type(left_ast, read(result_ty), read(left))
-        if lowering.is_bare_float_literal(right_ast) and not types.type_equals(lowering.ir_expr_type(read(right)), read(result_ty)):
+        if (
+            lowering.is_bare_float_literal(right_ast)
+            and not types.type_equals(lowering.ir_expr_type(read(right)), read(result_ty))
+        ):
             read(right) = lowering.float_literal_to_context_type(right_ast, read(result_ty), read(right))
     # Re-type a *bare* float literal operand against a float peer
     # (`payload.value == 2.718…` with a `double` peer stays a double literal).
@@ -723,7 +746,7 @@ public function lower_specialization_expr(
     ctx: ref[lowering.LoweringContext],
     ep: ptr[ast.Expr],
     callee: ptr[ast.Expr],
-    arguments: span[ast.TypeArgument]
+    arguments: span[ast.TypeArgument],
 ) -> ptr[ir.Expr]:
     unsafe:
         match read(callee):
@@ -732,7 +755,9 @@ public function lower_specialization_expr(
                     let z_ty = lowering.resolve_type_ref(ctx, read(arguments.data + 0).value)
                     return lowering.alloc_expr(ir.Expr.expr_zero_init(ty = z_ty))
                 if id.name == "default" and arguments.len == 1:
-                    let t_ty = lowering.qualify_type(ctx, lowering.resolve_type_ref(ctx, read(arguments.data + 0).value))
+                    let t_ty = lowering.qualify_type(
+                        ctx, lowering.resolve_type_ref(ctx, read(arguments.data + 0).value)
+                    )
                     match lowering.resolve_method_info(ctx, t_ty, "default"):
                         Option.some as smi:
                             if smi.value.method_kind == ast.MethodKind.mk_static:
@@ -749,7 +774,9 @@ public function lower_specialization_expr(
                         match vgm.value.decl:
                             ast.Decl.decl_function as vfun:
                                 if vfun.type_params.len > 0 and vfun.type_params.len == arguments.len:
-                                    let vspec_key = lowering.specialization_key(ctx, vgm.value.module_name, id.name, arguments)
+                                    let vspec_key = lowering.specialization_key(
+                                        ctx, vgm.value.module_name, id.name, arguments
+                                    )
                                     if (
                                         not ctx.caches.specializations.contains(vspec_key)
                                         and not ctx.spec_in_progress.contains(vspec_key)
@@ -766,7 +793,7 @@ public function lower_specialization_expr(
                                             vgm.value,
                                             arguments,
                                             vspec_key,
-                                            ctx.pre_instantiated_context
+                                            ctx.pre_instantiated_context,
                                         )
                                         ctx.next_spec_body_validated = Option[bool].none
                                     else:
@@ -791,12 +818,12 @@ public function lower_specialization_expr(
                                             return_type = types.alloc_type(sf.return_type),
                                             variadic = false,
                                             is_proc = false,
-                                            param_names = pnames.as_span()
+                                            param_names = pnames.as_span(),
                                         )
                                     return lowering.alloc_expr(ir.Expr.expr_name(
                                         name = vspec_key,
                                         ty = fn_ty,
-                                        pointer = Option[bool].some(value = false)
+                                        pointer = Option[bool].some(value = false),
                                     ))
                             _:
                                 pass
@@ -807,7 +834,7 @@ public function lower_specialization_expr(
         return lowering.alloc_expr(ir.Expr.expr_name(
             name = "spec",
             ty = types.Type.ty_error,
-            pointer = Option[bool].some(value = false)
+            pointer = Option[bool].some(value = false),
         ))
 
 
@@ -816,7 +843,7 @@ function lower_proc_expr(
     method_params: span[ast.Param],
     return_type: ptr[ast.TypeRef]?,
     body_ptr: ptr[ast.Stmt],
-    ep: ptr[ast.Expr]
+    ep: ptr[ast.Expr],
 ) -> ptr[ir.Expr]:
     let proc_ty = type_helpers.expr_type(ctx, ep)
     var ret_ty = ctx.void_ty
@@ -824,15 +851,15 @@ function lower_proc_expr(
         ret_ty = lowering.resolve_type_ref(ctx, return_type)
     return lower_proc_expression_typed(ctx, method_params, ret_ty, body_ptr, proc_ty)
 
+
 function lower_proc_expression_typed(
     ctx: ref[lowering.LoweringContext],
     method_params: span[ast.Param],
     ret_ty: types.Type,
     body_ptr: ptr[ast.Stmt],
-    proc_ty: types.Type
+    proc_ty: types.Type,
 ) -> ptr[ir.Expr]:
     return lower_proc_expression_typed_named(ctx, method_params, ret_ty, body_ptr, proc_ty, "")
-
 
 ## Like `lower_proc_expression_typed`, but `name_hint` seeds the env temp name
 ## (`__mt_<hint>_env_<N>`) and the returned literal is not materialized into a
@@ -845,7 +872,7 @@ public function lower_proc_expression_typed_named(
     ret_ty: types.Type,
     body_ptr: ptr[ast.Stmt],
     proc_ty: types.Type,
-    name_hint: str
+    name_hint: str,
 ) -> ptr[ir.Expr]:
     # A proc body runs later, so its window is its own: suspend the enclosing
     # statement's hoisting while the synthetic invoke/release/retain functions
@@ -895,7 +922,7 @@ public function lower_proc_expression_typed_named(
         fields = struct_fields.as_span(),
         packed = false,
         alignment = 0,
-        source_module = Option[str].none
+        source_module = Option[str].none,
     ))
 
     var invoke_c = string.String.create()
@@ -933,7 +960,7 @@ public function lower_proc_expression_typed_named(
             fields = env_fields.as_span(),
             packed = false,
             alignment = 0,
-            source_module = Option[str].none
+            source_module = Option[str].none,
         ))
 
         # Build capturing invoke: unpacks env→locals, then body.
@@ -944,11 +971,13 @@ public function lower_proc_expression_typed_named(
             body_ptr,
             invoke_str,
             env_type_name,
-            captures
+            captures,
         ))
 
         # Build release: decrement ref_count, free if zero.
-        ctx.pending_synthetic_functions.push(proc_mod.build_capturing_release(ctx, release_str, env_type_name, captures))
+        ctx.pending_synthetic_functions.push(proc_mod.build_capturing_release(
+            ctx, release_str, env_type_name, captures
+        ))
 
         # Build retain: increment ref_count.
         ctx.pending_synthetic_functions.push(lowering.build_capturing_retain(retain_str, env_type_name))
@@ -962,8 +991,10 @@ public function lower_proc_expression_typed_named(
         if ctx.hoist.mode != lowering.HoistMode.hm_off:
             let alloc_call = lowering.alloc_expr(ir.Expr.expr_call(
                 callee = "mt_async_alloc",
-                arguments = lowering.pack_single(lowering.alloc_expr(ir.Expr.expr_sizeof(target_type = env_named_ty, ty = uint_ty))),
-                ty = void_ptr
+                arguments = lowering.pack_single(lowering.alloc_expr(ir.Expr.expr_sizeof(
+                    target_type = env_named_ty, ty = uint_ty
+                ))),
+                ty = void_ptr,
             ))
             ctx.hoist.stmts.push(ir.Stmt.stmt_local(
                 name = env_decl_name,
@@ -972,28 +1003,32 @@ public function lower_proc_expression_typed_named(
                 value = lowering.alloc_expr(ir.Expr.expr_cast(
                     target_type = env_ptr_ty,
                     expression = alloc_call,
-                    ty = env_ptr_ty
+                    ty = env_ptr_ty,
                 )),
                 line = 0,
-                source_path = ""
+                source_path = "",
             ))
             let env_ref = lowering.alloc_expr(ir.Expr.expr_name(
                 name = env_decl_name,
                 ty = env_ptr_ty,
-                pointer = Option[bool].some(value = false)
+                pointer = Option[bool].some(value = false),
             ))
             ctx.hoist.stmts.push(ir.Stmt.stmt_assignment(
-                target = lowering.alloc_expr(ir.Expr.expr_member(receiver = env_ref, member = "__mt_ref_count", ty = uint_ty)),
+                target = lowering.alloc_expr(ir.Expr.expr_member(
+                    receiver = env_ref, member = "__mt_ref_count", ty = uint_ty
+                )),
                 operator = "=",
-                value = lowering.alloc_expr(ir.Expr.expr_integer_literal(value = 1, ty = uint_ty))
+                value = lowering.alloc_expr(ir.Expr.expr_integer_literal(value = 1, ty = uint_ty)),
             ))
             var si: ptr_uint = 0
             while si < captures.len:
                 let cap = unsafe: read(captures.data + si)
                 ctx.hoist.stmts.push(ir.Stmt.stmt_assignment(
-                    target = lowering.alloc_expr(ir.Expr.expr_member(receiver = env_ref, member = cap.name, ty = cap.ty)),
+                    target = lowering.alloc_expr(ir.Expr.expr_member(
+                        receiver = env_ref, member = cap.name, ty = cap.ty
+                    )),
                     operator = "=",
-                    value = cap.read_expr
+                    value = cap.read_expr,
                 ))
                 si += 1
             # A proc-storing capture is retained by the env, which outlives the
@@ -1002,7 +1037,9 @@ public function lower_proc_expression_typed_named(
             while cri < captures.len:
                 let cap = unsafe: read(captures.data + cri)
                 if proc_mod.contains_proc_storage_type(ctx, cap.ty):
-                    let member = lowering.alloc_expr(ir.Expr.expr_member(receiver = env_ref, member = cap.name, ty = cap.ty))
+                    let member = lowering.alloc_expr(ir.Expr.expr_member(
+                        receiver = env_ref, member = cap.name, ty = cap.ty
+                    ))
                     proc_mod.proc_contained_retain_stmts(ctx, member, cap.ty, ref_of(ctx.hoist.stmts))
                 cri += 1
             env_value = lowering.alloc_expr(ir.Expr.expr_cast(
@@ -1010,9 +1047,9 @@ public function lower_proc_expression_typed_named(
                 expression = lowering.alloc_expr(ir.Expr.expr_name(
                     name = env_decl_name,
                     ty = env_ptr_ty,
-                    pointer = Option[bool].some(value = false)
+                    pointer = Option[bool].some(value = false),
                 )),
-                ty = void_ptr
+                ty = void_ptr,
             ))
         else:
             # Lazy region: no statement stream to hoist into.  Keep the separate
@@ -1020,7 +1057,9 @@ public function lower_proc_expression_typed_named(
             var setup_c = string.String.create()
             setup_c.append(proc_prefix)
             setup_c.append("__setup_env")
-            ctx.pending_synthetic_functions.push(proc_mod.build_env_setup_fn(ctx, setup_c.as_str(), env_type_name, captures))
+            ctx.pending_synthetic_functions.push(proc_mod.build_env_setup_fn(
+                ctx, setup_c.as_str(), env_type_name, captures
+            ))
             var setup_args = vec.Vec[ir.Expr].create()
             var sai: ptr_uint = 0
             while sai < captures.len:
@@ -1031,13 +1070,17 @@ public function lower_proc_expression_typed_named(
             let setup_call = lowering.alloc_expr(ir.Expr.expr_call(
                 callee = setup_c.as_str(),
                 arguments = setup_args.as_span(),
-                ty = env_ptr_ty
+                ty = env_ptr_ty,
             ))
-            env_value = lowering.alloc_expr(ir.Expr.expr_cast(target_type = void_ptr, expression = setup_call, ty = void_ptr))
+            env_value = lowering.alloc_expr(ir.Expr.expr_cast(
+                target_type = void_ptr, expression = setup_call, ty = void_ptr
+            ))
     else:
         # No-capture path.  The host's synthetic-function order is invoke,
         # release, retain (`block.rb:155-157`).
-        ctx.pending_synthetic_functions.push(proc_mod.build_proc_invoke_fn(ctx, method_params, ret_ty, body_ptr, invoke_str))
+        ctx.pending_synthetic_functions.push(proc_mod.build_proc_invoke_fn(
+            ctx, method_params, ret_ty, body_ptr, invoke_str
+        ))
         ctx.pending_synthetic_functions.push(proc_mod.build_proc_noop_fn(release_str))
         ctx.pending_synthetic_functions.push(proc_mod.build_proc_noop_fn(retain_str))
         lowering.resume_stmt_setup(ctx, hoist_saved)
@@ -1050,29 +1093,28 @@ public function lower_proc_expression_typed_named(
         value = lowering.alloc_expr(ir.Expr.expr_name(
             name = invoke_str,
             ty = proc_mod.proc_invoke_field_type(proc_ty),
-            pointer = Option[bool].some(value = false)
-        ))
+            pointer = Option[bool].some(value = false),
+        )),
     ))
     fields.push(ir.AggregateField(
         name = "release",
         value = lowering.alloc_expr(ir.Expr.expr_name(
             name = release_str,
             ty = lifecycle_ty,
-            pointer = Option[bool].some(value = false)
-        ))
+            pointer = Option[bool].some(value = false),
+        )),
     ))
     fields.push(ir.AggregateField(
         name = "retain",
         value = lowering.alloc_expr(ir.Expr.expr_name(
             name = retain_str,
             ty = lifecycle_ty,
-            pointer = Option[bool].some(value = false)
-        ))
+            pointer = Option[bool].some(value = false),
+        )),
     ))
     let literal = lowering.alloc_expr(ir.Expr.expr_aggregate_literal(ty = proc_ty, fields = fields.as_span()))
     if name_hint.len > 0:
         return literal
     return proc_mod.materialize_proc_literal(ctx, literal, proc_ty)
-
 
 ## Pack a single expression into a span.

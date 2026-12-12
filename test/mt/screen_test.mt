@@ -6,6 +6,7 @@
 ## declared `editable` cannot be satisfied by a plain one).
 import std.screen as screen
 
+
 ## A screen that counts its own updates and asks to leave after N of them.
 struct CounterScreen implements ScreenState:
     label: str
@@ -14,9 +15,12 @@ struct CounterScreen implements ScreenState:
     next: int
     request: screen.ScreenRequest
 
+
 extending CounterScreen:
     public static function make(label: str, limit: int, next: int) -> CounterScreen:
-        return CounterScreen(label = label, updates = 0, limit = limit, next = next, request = screen.ScreenRequest.stay)
+        return CounterScreen(
+            label = label, updates = 0, limit = limit, next = next, request = screen.ScreenRequest.stay
+        )
 
     public editable function update(dt: double) -> screen.ScreenRequest:
         this.updates += 1
@@ -33,6 +37,7 @@ extending CounterScreen:
     public function name() -> str:
         return this.label
 
+
 @[test]
 function test_stack_starts_and_pushes() -> void:
     var s = screen.Stack.create()
@@ -43,6 +48,7 @@ function test_stack_starts_and_pushes() -> void:
     expect_eq(s.top(), 1)
     expect_eq(s.depth_count(), 2)
 
+
 @[test]
 function test_stack_pop_refuses_to_empty() -> void:
     var s = screen.Stack.create()
@@ -51,6 +57,7 @@ function test_stack_pop_refuses_to_empty() -> void:
     # rather than leaving the stack empty.
     expect(not s.pop(), "cannot pop the last screen")
     expect_eq(s.depth_count(), 1)
+
 
 @[test]
 function test_stack_push_respects_capacity() -> void:
@@ -61,6 +68,7 @@ function test_stack_push_respects_capacity() -> void:
         i += 1
     expect(not s.push(99), "push past capacity is refused")
     expect_eq(s.depth_count(), 8)
+
 
 @[test]
 function test_request_push_is_applied() -> void:
@@ -73,6 +81,7 @@ function test_request_push_is_applied() -> void:
     expect_eq(s.top(), 1)
     # The request is consumed, not sticky.
     expect(s.request == screen.ScreenRequest.stay)
+
 
 @[test]
 function test_request_pop_and_replace() -> void:
@@ -87,6 +96,7 @@ function test_request_pop_and_replace() -> void:
     expect(s.apply_request())
     expect_eq(s.top(), 5)
     expect_eq(s.depth_count(), 1)
+
 
 @[test]
 function test_a_running_transition_blocks_stack_changes() -> void:
@@ -104,6 +114,7 @@ function test_a_running_transition_blocks_stack_changes() -> void:
     expect(not s.transition.is_running(), "transition finished")
     expect(s.apply_request(), "change allowed after the transition")
 
+
 @[test]
 function test_transition_coverage_rises_and_falls() -> void:
     var t = screen.Transition.create(screen.TransitionKind.fade_black, 1.0)
@@ -118,6 +129,7 @@ function test_transition_coverage_rises_and_falls() -> void:
     expect(not t.is_running(), "done")
     expect(t.coverage() == 0.0, "transparent when done")
 
+
 @[test]
 function test_transition_none_is_inert() -> void:
     var t = screen.Transition.create(screen.TransitionKind.none, 1.0)
@@ -125,6 +137,7 @@ function test_transition_none_is_inert() -> void:
     t.step(5.0)
     expect(not t.is_running(), "still inert")
     expect(t.coverage() == 0.0)
+
 
 @[test]
 function test_real_screens_drive_the_stack() -> void:

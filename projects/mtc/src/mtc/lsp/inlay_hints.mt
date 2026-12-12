@@ -150,7 +150,7 @@ public function handle_inlay_hint(
                         receiver_name,
                         fn_name,
                         receiver_tok.line,
-                        ref_of(bindings)
+                        ref_of(bindings),
                     ):
                         Option.some as sig:
                             emit_call_hints(
@@ -161,7 +161,7 @@ public function handle_inlay_hint(
                                 ti + 1,
                                 sig.value,
                                 range,
-                                ws.position_encoding_utf16
+                                ws.position_encoding_utf16,
                             )
                         Option.none:
                             pass
@@ -198,7 +198,7 @@ public function handle_inlay_hint(
                                     ti + 1,
                                     sig.value,
                                     range,
-                                    ws.position_encoding_utf16
+                                    ws.position_encoding_utf16,
                                 )
                             Option.none:
                                 pass
@@ -217,7 +217,7 @@ public function handle_inlay_hint(
                     ti + 1,
                     read(sig_ptr),
                     range,
-                    ws.position_encoding_utf16
+                    ws.position_encoding_utf16,
                 )
         ti += 1
 
@@ -230,7 +230,7 @@ public function handle_inlay_hint(
         ref_of(analysis),
         range,
         source,
-        ws.position_encoding_utf16
+        ws.position_encoding_utf16,
     )
 
     # Return-type hints for callables whose return type was not written, last —
@@ -242,7 +242,7 @@ public function handle_inlay_hint(
         ref_of(analysis),
         range,
         source,
-        ws.position_encoding_utf16
+        ws.position_encoding_utf16,
     )
 
     json_text.append("]")
@@ -277,7 +277,7 @@ function emit_type_hints(
                         analysis,
                         range,
                         source,
-                        utf16
+                        utf16,
                     )
             ast.Decl.decl_extending_block as ext:
                 var mi: ptr_uint = 0
@@ -290,7 +290,7 @@ function emit_type_hints(
                         analysis,
                         range,
                         source,
-                        utf16
+                        utf16,
                     )
                     mi += 1
             _:
@@ -326,7 +326,7 @@ function emit_type_hints_in_stmt(
                 analysis,
                 range,
                 source,
-                utf16
+                utf16,
             )
         ast.Stmt.stmt_if as iff:
             var bi: ptr_uint = 0
@@ -342,7 +342,7 @@ function emit_type_hints_in_stmt(
                     analysis,
                     range,
                     source,
-                    utf16
+                    utf16,
                 )
         ast.Stmt.stmt_while as wh:
             if wh.body != null:
@@ -353,7 +353,7 @@ function emit_type_hints_in_stmt(
                     analysis,
                     range,
                     source,
-                    utf16
+                    utf16,
                 )
         ast.Stmt.stmt_for as fo:
             if fo.body != null:
@@ -364,7 +364,7 @@ function emit_type_hints_in_stmt(
                     analysis,
                     range,
                     source,
-                    utf16
+                    utf16,
                 )
         ast.Stmt.stmt_match as ma:
             var ai: ptr_uint = 0
@@ -378,7 +378,7 @@ function emit_type_hints_in_stmt(
                         analysis,
                         range,
                         source,
-                        utf16
+                        utf16,
                     )
                 ai += 1
         ast.Stmt.stmt_unsafe as un:
@@ -390,7 +390,7 @@ function emit_type_hints_in_stmt(
                     analysis,
                     range,
                     source,
-                    utf16
+                    utf16,
                 )
         _:
             pass
@@ -482,7 +482,7 @@ function emit_return_hints(
                         unsafe: read(sig_ptr),
                         range,
                         source,
-                        utf16
+                        utf16,
                     )
             ast.Decl.decl_extending_block as ext:
                 var mi: ptr_uint = 0
@@ -499,7 +499,7 @@ function emit_return_hints(
                                 sig.value,
                                 range,
                                 source,
-                                utf16
+                                utf16,
                             )
                         Option.none:
                             pass

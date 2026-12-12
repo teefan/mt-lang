@@ -37,7 +37,7 @@ function main() -> int:
         SCREEN_WIDTH / 20,
         SCREEN_HEIGHT / 20,
         rl.ORANGE,
-        rl.YELLOW
+        rl.YELLOW,
     )
     defer: rl.unload_image(background_image)
 
@@ -58,37 +58,37 @@ function main() -> int:
         x = 0.0,
         y = 0.0,
         width = float<-fudesumi_image.width,
-        height = float<-fudesumi_image.height
+        height = float<-fudesumi_image.height,
     )
     let fudesumi_pos = rl.Rectangle(
         x = 50.0,
         y = 10.0,
         width = fudesumi_image.width * 0.8,
-        height = fudesumi_image.height * 0.8
+        height = fudesumi_image.height * 0.8,
     )
     let red_pos = rl.Rectangle(
         x = 410.0,
         y = 10.0,
         width = fudesumi_pos.width / 2.0,
-        height = fudesumi_pos.height / 2.0
+        height = fudesumi_pos.height / 2.0,
     )
     let green_pos = rl.Rectangle(
         x = 600.0,
         y = 10.0,
         width = fudesumi_pos.width / 2.0,
-        height = fudesumi_pos.height / 2.0
+        height = fudesumi_pos.height / 2.0,
     )
     let blue_pos = rl.Rectangle(
         x = 410.0,
         y = 230.0,
         width = fudesumi_pos.width / 2.0,
-        height = fudesumi_pos.height / 2.0
+        height = fudesumi_pos.height / 2.0,
     )
     let alpha_pos = rl.Rectangle(
         x = 600.0,
         y = 230.0,
         width = fudesumi_pos.width / 2.0,
-        height = fudesumi_pos.height / 2.0
+        height = fudesumi_pos.height / 2.0,
     )
     let origin = rl.Vector2(x = 0.0, y = 0.0)
 

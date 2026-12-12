@@ -67,7 +67,7 @@ function main() -> int:
                 rl.take_screenshot(rl.text_format(
                     "%sscreenrecording_%04i.png",
                     rl.get_application_directory(),
-                    capture_index
+                    capture_index,
                 ))
                 capture_index += 1
                 capture_frame_counter = 0

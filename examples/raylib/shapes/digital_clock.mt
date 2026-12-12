@@ -31,12 +31,14 @@ function segment_color(segments: int, mask: int, color_on: rl.Color, color_off: 
 
     return color_off
 
+
 struct ClockHand:
     value: int
     angle: float
     length: int
     thickness: int
     color: rl.Color
+
 
 struct Clock:
     second: ClockHand
@@ -90,14 +92,14 @@ function draw_clock_analog(clock: Clock, position: rl.Vector2) -> void:
         rl.draw_line_ex(
             rl.Vector2(
                 x = (position.x + outer_radius * float<-math.cos(double<-(angle * DEG_TO_RAD))),
-                y = (position.y + outer_radius * float<-math.sin(double<-(angle * DEG_TO_RAD)))
+                y = (position.y + outer_radius * float<-math.sin(double<-(angle * DEG_TO_RAD))),
             ),
             rl.Vector2(
                 x = (position.x + inner_radius * float<-math.cos(double<-(angle * DEG_TO_RAD))),
-                y = (position.y + inner_radius * float<-math.sin(double<-(angle * DEG_TO_RAD)))
+                y = (position.y + inner_radius * float<-math.sin(double<-(angle * DEG_TO_RAD))),
             ),
             line_thickness,
-            rl.DARKGRAY
+            rl.DARKGRAY,
         )
         index += 1
 
@@ -106,33 +108,33 @@ function draw_clock_analog(clock: Clock, position: rl.Vector2) -> void:
             x = position.x,
             y = position.y,
             width = float<-clock.second.length,
-            height = float<-clock.second.thickness
+            height = float<-clock.second.thickness,
         ),
         rl.Vector2(x = 0.0, y = clock.second.thickness / 2.0),
         clock.second.angle,
-        clock.second.color
+        clock.second.color,
     )
     rl.draw_rectangle_pro(
         rl.Rectangle(
             x = position.x,
             y = position.y,
             width = float<-clock.minute.length,
-            height = float<-clock.minute.thickness
+            height = float<-clock.minute.thickness,
         ),
         rl.Vector2(x = 0.0, y = clock.minute.thickness / 2.0),
         clock.minute.angle,
-        clock.minute.color
+        clock.minute.color,
     )
     rl.draw_rectangle_pro(
         rl.Rectangle(
             x = position.x,
             y = position.y,
             width = float<-clock.hour.length,
-            height = float<-clock.hour.thickness
+            height = float<-clock.hour.thickness,
         ),
         rl.Vector2(x = 0.0, y = clock.hour.thickness / 2.0),
         clock.hour.angle,
-        clock.hour.color
+        clock.hour.color,
     )
 
 
@@ -183,72 +185,72 @@ function draw_7s_display(position: rl.Vector2, segments: int, color_on: rl.Color
     draw_display_segment(
         rl.Vector2(
             x = position.x + segment_thick + segment_len / 2.0,
-            y = position.y + segment_thick
+            y = position.y + segment_thick,
         ),
         segment_len,
         segment_thick,
         false,
-        segment_color(segments, 0b00000001, color_on, color_off)
+        segment_color(segments, 0b00000001, color_on, color_off),
     )
     draw_display_segment(
         rl.Vector2(
             x = position.x + segment_thick + segment_len + segment_thick / 2.0,
-            y = position.y + 2.0 * segment_thick + segment_len / 2.0 - offset_y_adjust
+            y = position.y + 2.0 * segment_thick + segment_len / 2.0 - offset_y_adjust,
         ),
         segment_len,
         segment_thick,
         true,
-        segment_color(segments, 0b00000010, color_on, color_off)
+        segment_color(segments, 0b00000010, color_on, color_off),
     )
     draw_display_segment(
         rl.Vector2(
             x = position.x + segment_thick + segment_len + segment_thick / 2.0,
-            y = position.y + 4.0 * segment_thick + segment_len + segment_len / 2.0 - 3.0 * offset_y_adjust
+            y = position.y + 4.0 * segment_thick + segment_len + segment_len / 2.0 - 3.0 * offset_y_adjust,
         ),
         segment_len,
         segment_thick,
         true,
-        segment_color(segments, 0b00000100, color_on, color_off)
+        segment_color(segments, 0b00000100, color_on, color_off),
     )
     draw_display_segment(
         rl.Vector2(
             x = position.x + segment_thick + segment_len / 2.0,
-            y = position.y + 5.0 * segment_thick + 2.0 * segment_len - 4.0 * offset_y_adjust
+            y = position.y + 5.0 * segment_thick + 2.0 * segment_len - 4.0 * offset_y_adjust,
         ),
         segment_len,
         segment_thick,
         false,
-        segment_color(segments, 0b00001000, color_on, color_off)
+        segment_color(segments, 0b00001000, color_on, color_off),
     )
     draw_display_segment(
         rl.Vector2(
             x = position.x + segment_thick / 2.0,
-            y = position.y + 4.0 * segment_thick + segment_len + segment_len / 2.0 - 3.0 * offset_y_adjust
+            y = position.y + 4.0 * segment_thick + segment_len + segment_len / 2.0 - 3.0 * offset_y_adjust,
         ),
         segment_len,
         segment_thick,
         true,
-        segment_color(segments, 0b00010000, color_on, color_off)
+        segment_color(segments, 0b00010000, color_on, color_off),
     )
     draw_display_segment(
         rl.Vector2(
             x = position.x + segment_thick / 2.0,
-            y = position.y + 2.0 * segment_thick + segment_len / 2.0 - offset_y_adjust
+            y = position.y + 2.0 * segment_thick + segment_len / 2.0 - offset_y_adjust,
         ),
         segment_len,
         segment_thick,
         true,
-        segment_color(segments, 0b00100000, color_on, color_off)
+        segment_color(segments, 0b00100000, color_on, color_off),
     )
     draw_display_segment(
         rl.Vector2(
             x = position.x + segment_thick + segment_len / 2.0,
-            y = position.y + 3.0 * segment_thick + segment_len - 2.0 * offset_y_adjust
+            y = position.y + 3.0 * segment_thick + segment_len - 2.0 * offset_y_adjust,
         ),
         segment_len,
         segment_thick,
         false,
-        segment_color(segments, 0b01000000, color_on, color_off)
+        segment_color(segments, 0b01000000, color_on, color_off),
     )
 
 
@@ -282,7 +284,7 @@ function main() -> int:
     var clock = Clock(
         second = ClockHand(value = 0, angle = 45.0, length = 140, thickness = 3, color = rl.MAROON),
         minute = ClockHand(value = 0, angle = 10.0, length = 130, thickness = 7, color = rl.DARKGRAY),
-        hour = ClockHand(value = 0, angle = 0.0, length = 100, thickness = 7, color = rl.BLACK)
+        hour = ClockHand(value = 0, angle = 0.0, length = 100, thickness = 7, color = rl.BLACK),
     )
 
     rl.set_target_fps(60)
@@ -307,14 +309,14 @@ function main() -> int:
                 "%02i:%02i:%02i",
                 clock.hour.value,
                 clock.minute.value,
-                clock.second.value
+                clock.second.value,
             ))
             rl.draw_text(
                 clock_time,
                 rl.get_screen_width() / 2 - rl.measure_text(clock_time, 150) / 2,
                 300,
                 150,
-                rl.BLACK
+                rl.BLACK,
             )
 
         var mode_name = "ANALOGUE CLOCK"
@@ -325,7 +327,7 @@ function main() -> int:
             10,
             10,
             20,
-            rl.DARKGRAY
+            rl.DARKGRAY,
         )
         rl.end_drawing()
 

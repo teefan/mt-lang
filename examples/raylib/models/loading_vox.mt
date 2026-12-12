@@ -9,9 +9,11 @@ const MAX_VOX_FILES: int = 4
 const MAX_LIGHTS: int = 4
 const GLSL_VERSION: int = 330
 
+
 enum LightType: int
     LIGHT_DIRECTIONAL = 0
     LIGHT_POINT = 1
+
 
 struct Light:
     kind: int
@@ -32,7 +34,7 @@ function create_light(
     position: rl.Vector3,
     target: rl.Vector3,
     color: rl.Color,
-    shader: rl.Shader
+    shader: rl.Shader,
 ) -> Light:
     let light = Light(
         kind = light_type,
@@ -44,7 +46,7 @@ function create_light(
         type_loc = rl.get_shader_location(shader, rl.text_format("lights[%i].type", slot)),
         position_loc = rl.get_shader_location(shader, rl.text_format("lights[%i].position", slot)),
         target_loc = rl.get_shader_location(shader, rl.text_format("lights[%i].target", slot)),
-        color_loc = rl.get_shader_location(shader, rl.text_format("lights[%i].color", slot))
+        color_loc = rl.get_shader_location(shader, rl.text_format("lights[%i].color", slot)),
     )
     update_light_values(shader, light)
     return light
@@ -65,7 +67,7 @@ function update_light_values(shader: rl.Shader, light: Light) -> void:
         light.color.r / 255.0,
         light.color.g / 255.0,
         light.color.b / 255.0,
-        light.color.a / 255.0
+        light.color.a / 255.0,
     )
     rl.set_shader_value(shader, light.color_loc, color_value, int<-rl.ShaderUniformDataType.SHADER_UNIFORM_VEC4)
 
@@ -81,7 +83,7 @@ function main() -> int:
         "models/vox/chr_knight.vox",
         "models/vox/chr_sword.vox",
         "models/vox/monu9.vox",
-        "models/vox/fez.vox"
+        "models/vox/fez.vox",
     )
 
     var camera = rl.Camera3D(
@@ -89,7 +91,7 @@ function main() -> int:
         target = rl.Vector3(x = 0.0, y = 0.0, z = 0.0),
         up = rl.Vector3(x = 0.0, y = 1.0, z = 0.0),
         fovy = 45.0,
-        projection = int<-rl.CameraProjection.CAMERA_PERSPECTIVE
+        projection = int<-rl.CameraProjection.CAMERA_PERSPECTIVE,
     )
 
     var models: array[rl.Model, MAX_VOX_FILES] = zero[array[rl.Model, MAX_VOX_FILES]]
@@ -102,14 +104,14 @@ function main() -> int:
             int<-rl.TraceLogLevel.LOG_INFO,
             "[%s] Model file loaded in %.3f ms",
             vox_file_names[model_index],
-            end_time - start_time
+            end_time - start_time,
         )
 
         let bounds = rl.get_model_bounding_box(models[model_index])
         let center = rl.Vector3(
             x = bounds.min.x + (bounds.max.x - bounds.min.x) / 2.0,
             y = 0.0,
-            z = bounds.min.z + (bounds.max.z - bounds.min.z) / 2.0
+            z = bounds.min.z + (bounds.max.z - bounds.min.z) / 2.0,
         )
         models[model_index].transform = rm.matrix_translate(-center.x, 0.0, -center.z)
         model_index += 1
@@ -150,7 +152,7 @@ function main() -> int:
         rl.Vector3(x = -20.0, y = 20.0, z = -20.0),
         rl.Vector3(x = 0.0, y = 0.0, z = 0.0),
         rl.GRAY,
-        shader
+        shader,
     )
     lights[1] = create_light(
         1,
@@ -158,7 +160,7 @@ function main() -> int:
         rl.Vector3(x = 20.0, y = -20.0, z = 20.0),
         rl.Vector3(x = 0.0, y = 0.0, z = 0.0),
         rl.GRAY,
-        shader
+        shader,
     )
     lights[2] = create_light(
         2,
@@ -166,7 +168,7 @@ function main() -> int:
         rl.Vector3(x = -20.0, y = 20.0, z = 20.0),
         rl.Vector3(x = 0.0, y = 0.0, z = 0.0),
         rl.GRAY,
-        shader
+        shader,
     )
     lights[3] = create_light(
         3,
@@ -174,7 +176,7 @@ function main() -> int:
         rl.Vector3(x = 20.0, y = -20.0, z = -20.0),
         rl.Vector3(x = 0.0, y = 0.0, z = 0.0),
         rl.GRAY,
-        shader
+        shader,
     )
 
     rl.set_target_fps(60)
@@ -204,7 +206,7 @@ function main() -> int:
             ptr_of(camera),
             rl.Vector3(x = movement_z, y = movement_x, z = 0.0),
             camera_rotation,
-            rl.get_mouse_wheel_move() * -2.0
+            rl.get_mouse_wheel_move() * -2.0,
         )
 
         if rl.is_mouse_button_pressed(rl.MouseButton.MOUSE_BUTTON_LEFT):
@@ -215,7 +217,7 @@ function main() -> int:
             shader,
             unsafe: shader.locs[int<-rl.ShaderLocationIndex.SHADER_LOC_VECTOR_VIEW],
             camera_pos,
-            int<-rl.ShaderUniformDataType.SHADER_UNIFORM_VEC3
+            int<-rl.ShaderUniformDataType.SHADER_UNIFORM_VEC3,
         )
 
         var light_index = 0
@@ -243,7 +245,7 @@ function main() -> int:
                     0.2,
                     8,
                     8,
-                    rl.color_alpha(lights[light_index].color, 0.3)
+                    rl.color_alpha(lights[light_index].color, 0.3),
                 )
             light_index += 1
         rl.end_mode_3d()

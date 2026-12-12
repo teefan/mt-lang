@@ -58,7 +58,7 @@ function main() -> int:
             80,
             rl.get_screen_height() - 40,
             20,
-            rl.RAYWHITE
+            rl.RAYWHITE,
         )
         rl.end_drawing()
 

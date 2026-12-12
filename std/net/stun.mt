@@ -107,20 +107,20 @@ function format_ipv4(addr: uint) -> string.String:
 
 public function parse_binding_response(
     packet: bytes.Bytes,
-    expected_tid: array[ubyte, 12]
+    expected_tid: array[ubyte, 12],
 ) -> Result[StunResult, Error]:
     let data = packet.as_span()
     if data.len < stun_header_len:
         return Result[StunResult, Error].failure(error = stun_error(
             err_packet_too_small,
-            "packet too small for STUN header"
+            "packet too small for STUN header",
         ))
 
     let msg_type = read_ushort_be(data, 0z)
     if msg_type != 0x0101:
         return Result[StunResult, Error].failure(error = stun_error(
             err_not_binding_response,
-            "not a binding success response"
+            "not a binding success response",
         ))
 
     var attr_len: ptr_uint = read_ushort_be(data, 2z)
@@ -156,7 +156,7 @@ public function parse_binding_response(
                 Result.failure:
                     return Result[StunResult, Error].failure(error = stun_error(
                         err_address_failed,
-                        "failed to construct address"
+                        "failed to construct address",
                     ))
                 Result.success as addr_payload:
                     return Result[StunResult, Error].success(value = StunResult(public_address = addr_payload.value))
@@ -166,20 +166,20 @@ public function parse_binding_response(
 
     return Result[StunResult, Error].failure(error = stun_error(
         err_no_xor_address,
-        "no XOR-MAPPED-ADDRESS attribute found"
+        "no XOR-MAPPED-ADDRESS attribute found",
     ))
 
 
 public async function resolve_public_address(
     socket: net.UdpSocket,
-    stun_server: net.SocketAddress
+    stun_server: net.SocketAddress,
 ) -> Result[StunResult, Error]:
     let rand_result = crypto.random_bytes(12)
     match rand_result:
         Result.failure:
             return Result[StunResult, Error].failure(error = stun_error(
                 err_tid_failed,
-                "failed to generate transaction ID"
+                "failed to generate transaction ID",
             ))
         Result.success as rp:
             let tid = transaction_id_from_bytes(rp.value)
@@ -191,7 +191,7 @@ public async function resolve_public_address(
                 Result.failure:
                     return Result[StunResult, Error].failure(error = stun_error(
                         err_send_failed,
-                        "failed to send STUN request"
+                        "failed to send STUN request",
                     ))
                 Result.success:
                     pass
@@ -223,7 +223,7 @@ public async function resolve_public_address(
 public async function resolve_public_address_on(
     runtime: aio.Runtime,
     local_addr: net.SocketAddress,
-    stun_server: net.SocketAddress
+    stun_server: net.SocketAddress,
 ) -> Result[StunResult, Error]:
     let bind_result = net.udp_bind_on(runtime, local_addr)
     match bind_result:

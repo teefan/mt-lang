@@ -109,7 +109,7 @@ public function handle_references(
                 binding_line.value,
                 include_declaration,
                 file_path.as_str(),
-                ref_of(entries)
+                ref_of(entries),
             )
             write_reference_entries(ws, ref_of(entries), target.text, no_skip_location(), id)
             return
@@ -127,7 +127,7 @@ public function handle_references(
             ref_of(bindings),
             target.text,
             include_declaration,
-            ref_of(entries)
+            ref_of(entries),
         )
         write_reference_entries(ws, ref_of(entries), target.text, no_skip_location(), id)
         return
@@ -211,7 +211,7 @@ public function count_declaration_references(
         ref_of(bindings),
         name,
         true,
-        ref_of(entries)
+        ref_of(entries),
     )
     return entries.len()
 
@@ -312,7 +312,7 @@ function append_reference_json(
     ws: ref[workspace.Workspace],
     text: ref[string_mod.String],
     entry: refidx.ReferenceEntry,
-    name: str
+    name: str,
 ) -> void:
     let lz = if entry.line > 0: entry.line - 1 else: 0z
     let col = if entry.column > 0: entry.column - 1 else: 0z
@@ -370,7 +370,7 @@ const REGISTERED_BUILTIN_TYPE_NAMES: array[str, 34] = array[str, 34](
     "ptr_int", "ptr_uint", "float", "double", "void", "str", "cstr",
     "vec2", "vec3", "vec4", "ivec2", "ivec3", "ivec4", "mat3", "mat4", "quat",
     "Subscription", "EventError", "struct_handle", "field_handle", "callable_handle",
-    "attribute_handle", "member_handle", "type"
+    "attribute_handle", "member_handle", "type",
 )
 
 
@@ -478,7 +478,7 @@ function emit_identifier_reference(
     results: ref[vec.Vec[refidx.ReferenceEntry]],
     name: str,
     line: ptr_uint,
-    column: ptr_uint
+    column: ptr_uint,
 ) -> void:
     if not name.equal(w.name):
         return
@@ -504,7 +504,7 @@ function emit_scoped_decl(
     bindings: ref[vec.Vec[scope_mod.Binding]],
     results: ref[vec.Vec[refidx.ReferenceEntry]],
     name: str,
-    line: ptr_uint
+    line: ptr_uint,
 ) -> void:
     if not w.scoped or not w.include_declaration:
         return
@@ -529,7 +529,7 @@ function emit_member_reference(
     results: ref[vec.Vec[refidx.ReferenceEntry]],
     member: str,
     line: ptr_uint,
-    column: ptr_uint
+    column: ptr_uint,
 ) -> void:
     if w.scoped:
         return
@@ -547,7 +547,7 @@ function emit_declaration_reference(
     results: ref[vec.Vec[refidx.ReferenceEntry]],
     name: str,
     line: ptr_uint,
-    column: ptr_uint
+    column: ptr_uint,
 ) -> void:
     if w.scoped or not w.include_declaration:
         return
@@ -563,7 +563,7 @@ function push_reference(
     path: str,
     line: ptr_uint,
     column: ptr_uint,
-    length: ptr_uint
+    length: ptr_uint,
 ) -> void:
     results.push(refidx.ReferenceEntry(path = path, line = line, column = column, length = length))
 
@@ -572,7 +572,7 @@ function walk_reference_declarations(
     w: ref[ReferenceScan],
     bindings: ref[vec.Vec[scope_mod.Binding]],
     results: ref[vec.Vec[refidx.ReferenceEntry]],
-    decls: span[ast.Decl]
+    decls: span[ast.Decl],
 ) -> void:
     var di: ptr_uint = 0
     while di < decls.len:
@@ -585,7 +585,7 @@ function walk_reference_decl(
     w: ref[ReferenceScan],
     bindings: ref[vec.Vec[scope_mod.Binding]],
     results: ref[vec.Vec[refidx.ReferenceEntry]],
-    dp: ptr[ast.Decl]
+    dp: ptr[ast.Decl],
 ) -> void:
     unsafe:
         match read(dp):
@@ -663,7 +663,7 @@ function walk_reference_param_defaults(
     w: ref[ReferenceScan],
     bindings: ref[vec.Vec[scope_mod.Binding]],
     results: ref[vec.Vec[refidx.ReferenceEntry]],
-    params: span[ast.Param]
+    params: span[ast.Param],
 ) -> void:
     var pi: ptr_uint = 0
     while pi < params.len:
@@ -677,7 +677,7 @@ function walk_reference_stmt(
     w: ref[ReferenceScan],
     bindings: ref[vec.Vec[scope_mod.Binding]],
     results: ref[vec.Vec[refidx.ReferenceEntry]],
-    sp: ptr[ast.Stmt]?
+    sp: ptr[ast.Stmt]?,
 ) -> void:
     let node = sp else:
         return
@@ -769,7 +769,7 @@ function walk_reference_stmts(
     w: ref[ReferenceScan],
     bindings: ref[vec.Vec[scope_mod.Binding]],
     results: ref[vec.Vec[refidx.ReferenceEntry]],
-    stmts: span[ast.Stmt]
+    stmts: span[ast.Stmt],
 ) -> void:
     var si: ptr_uint = 0
     while si < stmts.len:
@@ -782,7 +782,7 @@ function walk_reference_expr(
     w: ref[ReferenceScan],
     bindings: ref[vec.Vec[scope_mod.Binding]],
     results: ref[vec.Vec[refidx.ReferenceEntry]],
-    ep: ptr[ast.Expr]
+    ep: ptr[ast.Expr],
 ) -> void:
     unsafe:
         match read(ep):
@@ -876,7 +876,7 @@ function walk_reference_expr_opt(
     w: ref[ReferenceScan],
     bindings: ref[vec.Vec[scope_mod.Binding]],
     results: ref[vec.Vec[refidx.ReferenceEntry]],
-    ep: ptr[ast.Expr]?
+    ep: ptr[ast.Expr]?,
 ) -> void:
     let node = ep else:
         return
@@ -1353,7 +1353,7 @@ function static_reference_matches(
                 file_ast,
                 ref_of(analysis),
                 receiver.value,
-                token.text
+                token.text,
             ):
                 Option.some as candidate:
                     return same_target_location(candidate.value, target)

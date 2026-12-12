@@ -12,7 +12,7 @@ function main() -> int:
             sdl.MESSAGEBOX_ERROR,
             "Couldn't initialize SDL!",
             f"#{sdl.get_error()}",
-            null
+            null,
         )
         return 1
     defer: sdl.quit()
@@ -25,13 +25,13 @@ function main() -> int:
         WINDOW_HEIGHT,
         sdl.WINDOW_RESIZABLE,
         window,
-        renderer
+        renderer,
     ):
         sdl.show_simple_message_box(
             sdl.MESSAGEBOX_ERROR,
             "Couldn't create window/renderer!",
             f"#{sdl.get_error()}",
-            null
+            null,
         )
         return 1
     defer: sdl.destroy_renderer(renderer)
@@ -41,7 +41,7 @@ function main() -> int:
         renderer,
         WINDOW_WIDTH,
         WINDOW_HEIGHT,
-        sdl.RendererLogicalPresentation.SDL_LOGICAL_PRESENTATION_LETTERBOX
+        sdl.RendererLogicalPresentation.SDL_LOGICAL_PRESENTATION_LETTERBOX,
     ):
         pass
 
@@ -50,7 +50,7 @@ function main() -> int:
             sdl.MESSAGEBOX_ERROR,
             "Couldn't create async i/o queue!",
             f"#{sdl.get_error()}",
-            null
+            null,
         )
         return 1
     defer: sdl.destroy_async_io_queue(queue)
@@ -61,7 +61,7 @@ function main() -> int:
         sdl.FRect(x = 116, y = 156, w = 408, h = 167),
         sdl.FRect(x = 20, y = 200, w = 96, h = 60),
         sdl.FRect(x = 525, y = 180, w = 96, h = 96),
-        sdl.FRect(x = 288, y = 375, w = 64, h = 64)
+        sdl.FRect(x = 288, y = 375, w = 64, h = 64),
     )
 
     for i in 0..TOTAL_TEXTURES:
@@ -90,7 +90,7 @@ function main() -> int:
                             sdl.MESSAGEBOX_ERROR,
                             "Couldn't create texture!",
                             f"#{sdl.get_error()}",
-                            null
+                            null,
                         )
                             running = false
                         sdl.destroy_surface(surface)

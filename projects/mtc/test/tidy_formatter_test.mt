@@ -107,6 +107,7 @@ function test_tidy_preserves_blank_separating_doc_comment() -> void:
 
     expect(formatted.as_str().contains_substring("## Not attached.\n\nfunction main"))
 
+
 @[test]
 function test_tidy_methods_get_one_blank_line() -> void:
     var source = string.String.from_str(
@@ -201,7 +202,6 @@ function test_tidy_preserves_cast_range_and_index_spacing() -> void:
         formatted.as_str(),
         "function main() -> void:\n    let a = int<-x\n    let b = 0..n\n    let c = f(1, 2)\n    let d = -x + +y\n    let e = foo[0]\n    let f = float<-(x + 1)\n",
     )
-
 
 # =============================================================================
 #  Long-line wrapping

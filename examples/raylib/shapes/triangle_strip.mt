@@ -32,13 +32,13 @@ function main() -> int:
             let angle1 = index * angle_step
             points[point_index] = rl.Vector2(
                 x = center.x + float<-math.cos(double<-angle1) * inside_radius,
-                y = center.y + float<-math.sin(double<-angle1) * inside_radius
+                y = center.y + float<-math.sin(double<-angle1) * inside_radius,
             )
 
             let angle2 = angle1 + (angle_step / 2.0)
             points[point_index + 1] = rl.Vector2(
                 x = center.x + float<-math.cos(double<-angle2) * outside_radius,
-                y = center.y + float<-math.sin(double<-angle2) * outside_radius
+                y = center.y + float<-math.sin(double<-angle2) * outside_radius,
             )
 
             index += 1
@@ -70,14 +70,14 @@ function main() -> int:
             0,
             580,
             rl.get_screen_height(),
-            rl.Color(r = 218ub, g = 218ub, b = 218ub, a = 255ub)
+            rl.Color(r = 218ub, g = 218ub, b = 218ub, a = 255ub),
         )
         rl.draw_rectangle(
             580,
             0,
             rl.get_screen_width(),
             rl.get_screen_height(),
-            rl.Color(r = 232ub, g = 232ub, b = 232ub, a = 255ub)
+            rl.Color(r = 232ub, g = 232ub, b = 232ub, a = 255ub),
         )
 
         gui.slider_bar(
@@ -86,7 +86,7 @@ function main() -> int:
             text.cstr_as_str(rl.text_format("%.0f", segments)),
             segments,
             6.0,
-            60.0
+            60.0,
         )
         gui.check_box(rl.Rectangle(x = 640.0, y = 70.0, width = 20.0, height = 20.0), "Outline", outline)
         rl.draw_fps(10, 10)

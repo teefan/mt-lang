@@ -5,8 +5,8 @@ import std.entity as entity
 struct Health:
     value: int
 
-
 var health_total: int = 0
+
 
 function add_health(owner: entity.Entity, value: ptr[Health]) -> void:
     let _ = owner

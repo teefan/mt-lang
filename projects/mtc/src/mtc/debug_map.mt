@@ -133,7 +133,7 @@ public function source_variable_for(map: ref[DebugMap], function_c_name: str, so
     if entry_fn == null:
         return null
 
-    var first_match: ptr[DebugEntry]? = null
+    var first_match: ptr[DebugEntry]?= null
     var ambiguous = false
     unsafe:
         var i: ptr_uint = 0

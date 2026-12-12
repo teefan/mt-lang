@@ -78,8 +78,10 @@ public async function async_with_proc() -> int:
 public async function task_pipeline() -> int:
     return await chain_computation()
 
+
 public async function task_with_defer() -> int:
     return await deferred_cleanup()
+
 
 public async function task_with_procs() -> int:
     return await async_with_proc()

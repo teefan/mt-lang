@@ -120,10 +120,10 @@ function main() -> int:
                         x = float<-(preset_x - 2),
                         y = float<-preset_y,
                         width = float<-(PRESETS_SIZE_X + 4),
-                        height = float<-(PRESETS_SIZE_Y + 4)
+                        height = float<-(PRESETS_SIZE_Y + 4),
                     ),
                     3.0,
-                    rl.RED
+                    rl.RED,
                 )
             index += 1
 
@@ -139,7 +139,7 @@ function main() -> int:
                         DRAW_RULE_START_Y + 2,
                         DRAW_RULE_INNER_SIZE,
                         DRAW_RULE_INNER_SIZE,
-                        rl.BLACK
+                        rl.BLACK,
                     )
                 bit += 1
 
@@ -149,7 +149,7 @@ function main() -> int:
                 DRAW_RULE_START_Y + DRAW_RULE_SPACING,
                 DRAW_RULE_SIZE,
                 DRAW_RULE_SIZE,
-                rl.BLUE
+                rl.BLUE,
             )
             if (rule & (1 << index)) != 0:
                 rl.draw_rectangle(
@@ -157,7 +157,7 @@ function main() -> int:
                     DRAW_RULE_START_Y + DRAW_RULE_SPACING + 2,
                     DRAW_RULE_INNER_SIZE,
                     DRAW_RULE_INNER_SIZE,
-                    rl.BLACK
+                    rl.BLACK,
                 )
 
             if mouse_in_cell == index:
@@ -166,10 +166,10 @@ function main() -> int:
                         x = float<-(output_x - 2),
                         y = float<-(DRAW_RULE_START_Y + DRAW_RULE_SPACING - 2),
                         width = float<-(DRAW_RULE_SIZE + 4),
-                        height = float<-(DRAW_RULE_SIZE + 4)
+                        height = float<-(DRAW_RULE_SIZE + 4),
                     ),
                     3.0,
-                    rl.RED
+                    rl.RED,
                 )
             index += 1
 

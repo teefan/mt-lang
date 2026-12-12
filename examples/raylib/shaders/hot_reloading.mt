@@ -56,7 +56,7 @@ function main() -> int:
                         shader,
                         resolution_location,
                         resolution,
-                        int<-rl.ShaderUniformDataType.SHADER_UNIFORM_VEC2
+                        int<-rl.ShaderUniformDataType.SHADER_UNIFORM_VEC2,
                     )
                 frag_shader_file_mod_time = current_frag_shader_mod_time
 
@@ -68,7 +68,7 @@ function main() -> int:
             ptr_of(timestamp_buffer[0]),
             ptr_uint<-TIMESTAMP_BUFFER_SIZE,
             "%Y-%m-%d %H:%M:%S",
-            frag_shader_file_mod_time
+            frag_shader_file_mod_time,
         )
         let timestamp_text = if timestamp_written != 0: text.chars_as_str(ptr_of(timestamp_buffer[0])) else: "unknown"
         let reload_mode_text = if shader_auto_reloading: "AUTO" else: "MANUAL"

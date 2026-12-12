@@ -34,6 +34,7 @@ enum OutputFormat: ubyte
     tap = 1
     junit = 2
 
+
 enum TestStatus: ubyte
     ok = 0
     skip = 1
@@ -79,7 +80,7 @@ function parse_runner_line(line: str) -> Option[TestResult]:
 
     let rest = line.slice(7, line.len - 7)
     if status == TestStatus.ok:
-        return Option[TestResult].some(value= TestResult(
+        return Option[TestResult].some(value = TestResult(
             name = string.String.from_str(rest),
             status = status,
             detail = string.String.create(),
@@ -90,14 +91,14 @@ function parse_runner_line(line: str) -> Option[TestResult]:
         Option.some as idx:
             let name_text = rest.slice(0, idx.value)
             let detail_text = rest.slice(idx.value + 2, rest.len - idx.value - 2)
-            return Option[TestResult].some(value= TestResult(
+            return Option[TestResult].some(value = TestResult(
                 name = string.String.from_str(name_text),
                 status = status,
                 detail = string.String.from_str(detail_text),
                 has_detail = true,
             ))
         Option.none:
-            return Option[TestResult].some(value= TestResult(
+            return Option[TestResult].some(value = TestResult(
                 name = string.String.from_str(rest),
                 status = status,
                 detail = string.String.create(),
@@ -165,7 +166,7 @@ function emit_tap(results: ref[vec.Vec[TestResult]]) -> void:
                             int<-(name.len),
                             name.data,
                             int<-(d.len),
-                            d.data
+                            d.data,
                         )
                     else:
                         stdio.print_format(c"ok %d - %.*s # SKIP\n", number, int<-(name.len), name.data)
@@ -202,13 +203,13 @@ function emit_junit(results: ref[vec.Vec[TestResult]]) -> void:
         c"<testsuites tests=\"%d\" failures=\"%d\" skipped=\"%d\">\n",
         total,
         int<-failures,
-        int<-skipped
+        int<-skipped,
     )
     stdio.print_format(
         c"  <testsuite name=\"mtc test\" tests=\"%d\" failures=\"%d\" skipped=\"%d\">\n",
         total,
         int<-failures,
-        int<-skipped
+        int<-skipped,
     )
     var i: ptr_uint = 0
     while i < results.len():
@@ -225,7 +226,7 @@ function emit_junit(results: ref[vec.Vec[TestResult]]) -> void:
                     stdio.print_format(
                         c"    <testcase name=\"%.*s\"><skipped/></testcase>\n",
                         int<-(name.len),
-                        name.data
+                        name.data,
                     )
                 TestStatus.fail:
                     var detail_escaped = if r.has_detail: xml_escape(r.detail.as_str()) else: string.String.from_str("failed")
@@ -252,7 +253,7 @@ function parse_expect_error_line(line: str) -> Option[str]:
     if not after_hash.starts_with("expect-error:"):
         return Option[str].none
     let marker_len = 13z
-    return Option[str].some(value= after_hash.slice(marker_len, after_hash.len - marker_len).trim_ascii_whitespace())
+    return Option[str].some(value = after_hash.slice(marker_len, after_hash.len - marker_len).trim_ascii_whitespace())
 
 
 ## Collect every `# expect-error:` expectation in `source` into `out` (borrowed
@@ -288,7 +289,7 @@ function run_compile_fail_file(
     file_path: str,
     source_text: str,
     options: TestRunOptions,
-    results: ref[vec.Vec[TestResult]]
+    results: ref[vec.Vec[TestResult]],
 ) -> int:
     var expected = vec.Vec[str].create()
     defer: expected.release()
@@ -331,7 +332,7 @@ function run_compile_fail_file(
             file_path,
             expected.as_span(),
             eff_roots.as_span(),
-            options.platform
+            options.platform,
         )
         heap_mod.end_region(previous_region)
         fixture_region.release_all()
@@ -348,7 +349,7 @@ function report_compile_fail_verdict(
     expected: span[str],
     verdict: CompileFailVerdict,
     options: TestRunOptions,
-    results: ref[vec.Vec[TestResult]]
+    results: ref[vec.Vec[TestResult]],
 ) -> int:
     var passed = verdict.outcome == CompileFailOutcome.passed
     var fail_reason = string.String.create()
@@ -374,14 +375,14 @@ function report_compile_fail_verdict(
                 name = name,
                 status = TestStatus.ok,
                 detail = string.String.create(),
-                has_detail = false
+                has_detail = false,
             ))
         else:
             results.push(TestResult(
                 name = name,
                 status = TestStatus.fail,
                 detail = string.String.from_str(fail_reason.as_str()),
-                has_detail = true
+                has_detail = true,
             ))
     else:
         if passed:
@@ -407,6 +408,7 @@ enum CompileFailOutcome: ubyte
     compiled_cleanly = 1
     unmatched = 2
 
+
 struct CompileFailVerdict:
     outcome: CompileFailOutcome
     unmatched_index: ptr_uint
@@ -419,7 +421,7 @@ function check_compile_fail_expectations(
     file_path: str,
     expected: span[str],
     eff_roots: span[str],
-    platform: resolver.Platform
+    platform: resolver.Platform,
 ) -> CompileFailVerdict:
     var program = loader.check_program(file_path, eff_roots, platform)
     defer: program.release()
@@ -526,7 +528,7 @@ function parse_test_limit_flags(args: span[str], remaining: ref[vec.Vec[str]]) -
             if ai + 1 >= args.len:
                 main.eprint_line("-n requires a name substring")
                 return Option[TestLimitFlags].none
-            parsed.name_filter = Option[str].some(value= args[ai + 1])
+            parsed.name_filter = Option[str].some(value = args[ai + 1])
             ai += 2
             continue
         if arg == "--timeout":
@@ -948,7 +950,7 @@ function run_test_directory(directory: str, options: TestRunOptions) -> int:
                                 source.as_str(),
                                 options,
                                 true,
-                                ref_of(results)
+                                ref_of(results),
                             )
                             file_rc = if outcome == TestFileOutcome.ok: 0 else: 1
                         if file_rc != 0:
@@ -1060,7 +1062,7 @@ function run_tests_from_source(
     source: str,
     options: TestRunOptions,
     directory: bool,
-    results: ref[vec.Vec[TestResult]]
+    results: ref[vec.Vec[TestResult]],
 ) -> TestFileOutcome:
     var parse_diags = vec.Vec[pstate.ParseDiagnostic].create()
     defer: parse_diags.release()
@@ -1240,7 +1242,7 @@ function run_sandboxed(
     timeout_seconds: ptr_uint,
     memory_mb: ptr_uint,
     sanitize: bool,
-    extra_arg: Option[str]
+    extra_arg: Option[str],
 ) -> Result[process.CaptureResult, process.ProcessError]:
     var ulimit_cmd = string.String.create()
     defer: ulimit_cmd.release()
@@ -1335,7 +1337,7 @@ function build_runner_file(source_path: str, options: TestRunOptions, output_pat
     match build_driver.build(
         program, ir_program, output_path, options.cc, runner_roots.as_span(), options.sanitize, options.profile,
         Option[bool].some(value = false), build_driver.BuildKind.executable, options.platform,
-        Option[str].none, span[string.String](), Option[str].none, false, false
+        Option[str].none, span[string.String](), Option[str].none, false, false,
     ):
         Result.success:
             heap_mod.end_region(previous_region)
@@ -1402,7 +1404,7 @@ function report_runner_build_error(
     message: str,
     options: TestRunOptions,
     directory: bool,
-    results: ref[vec.Vec[TestResult]]
+    results: ref[vec.Vec[TestResult]],
 ) -> void:
     let machine = options.format != OutputFormat.human
     if directory and machine:
@@ -1435,7 +1437,7 @@ function run_normal_test_runner(
     test_names: ref[vec.Vec[str]],
     options: TestRunOptions,
     directory: bool,
-    results: ref[vec.Vec[TestResult]]
+    results: ref[vec.Vec[TestResult]],
 ) -> TestFileOutcome:
     var runner_source = string.String.create()
     defer: runner_source.release()
@@ -1492,7 +1494,7 @@ function run_normal_test_runner(
             options.timeout_seconds,
             options.memory_mb,
             options.sanitize,
-            Option[str].some(value = tn)
+            Option[str].some(value = tn),
         ):
             Result.success as run_result:
                 var capture_result = run_result.value
@@ -1503,7 +1505,7 @@ function run_normal_test_runner(
                             name = string.String.from_str(tn),
                             status = TestStatus.ok,
                             detail = string.String.create(),
-                            has_detail = false
+                            has_detail = false,
                         ))
                     else:
                         stdio.print_format(c"ok   - %.*s\n", int<-(tn.len), tn.data)
@@ -1535,7 +1537,7 @@ function run_normal_test_runner(
                             name = string.String.from_str(tn),
                             status = TestStatus.fail,
                             detail = detail,
-                            has_detail = true
+                            has_detail = true,
                         ))
                     else:
                         let detail_text = detail.as_str()
@@ -1544,7 +1546,7 @@ function run_normal_test_runner(
                             int<-(tn.len),
                             tn.data,
                             int<-(detail_text.len),
-                            detail_text.data
+                            detail_text.data,
                         )
                         detail.release()
                 capture_result.release()
@@ -1555,7 +1557,7 @@ function run_normal_test_runner(
                         name = string.String.from_str(tn),
                         status = TestStatus.fail,
                         detail = string.String.from_str("runner crashed"),
-                        has_detail = true
+                        has_detail = true,
                     ))
                 else:
                     stdio.print_format(c"FAIL - %.*s: runner crashed\n", int<-(tn.len), tn.data)
@@ -1577,7 +1579,7 @@ function run_death_test(
     test_name: str,
     options: TestRunOptions,
     directory: bool,
-    results: ref[vec.Vec[TestResult]]
+    results: ref[vec.Vec[TestResult]],
 ) -> TestFileOutcome:
     var runner_source = string.String.create()
     defer: runner_source.release()
@@ -1616,7 +1618,7 @@ function run_death_test(
         options.timeout_seconds,
         options.memory_mb,
         options.sanitize,
-        Option[str].none
+        Option[str].none,
     ):
         Result.success as run_result:
             var capture_result = run_result.value
@@ -1642,14 +1644,14 @@ function run_death_test(
                 name = name,
                 status = TestStatus.ok,
                 detail = string.String.create(),
-                has_detail = false
+                has_detail = false,
             ))
         else:
             results.push(TestResult(
                 name = name,
                 status = TestStatus.fail,
                 detail = string.String.from_str(reason),
-                has_detail = true
+                has_detail = true,
             ))
     else:
         if passed:

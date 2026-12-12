@@ -414,7 +414,7 @@ function resolve_include(
     section_key: str,
     has_prefixes: bool,
     out_kind: ref[IncludeKind],
-    out_list: ref[vec.Vec[string.String]]
+    out_list: ref[vec.Vec[string.String]],
 ) -> void:
     let value_ptr = obj_get(obj, "include") else:
         if has_prefixes:

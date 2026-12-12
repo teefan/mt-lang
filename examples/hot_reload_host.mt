@@ -5,6 +5,7 @@ import std.env as env
 import std.hot_reload as hot_reload
 import std.string as string
 
+
 type PluginUpdate = fn(value: int) -> int
 
 const PLUGIN_SYMBOL: str = "examples_hot_reload_plugin_plugin_update"

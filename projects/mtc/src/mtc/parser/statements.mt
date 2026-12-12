@@ -104,10 +104,10 @@ function parse_local_decl(s: ref[pstate.ParserState], is_let: bool) -> ptr[ast.S
         ln = read(tok).line
         cn = read(tok).column
     var name_str = ""
-    var stmt_type: ptr[ast.TypeRef]? = null
-    var value: ptr[ast.Expr]? = null
+    var stmt_type: ptr[ast.TypeRef]?= null
+    var value: ptr[ast.Expr]?= null
     var else_binding: Option[str] = Option[str].none
-    var else_body: ptr[ast.Stmt]? = null
+    var else_body: ptr[ast.Stmt]?= null
     var destructure_bindings: Option[span[str]] = Option[span[str]].none
     var destructure_type_name: Option[str] = Option[str].none
     var else_binding_line: ptr_uint = 0
@@ -241,7 +241,7 @@ function parse_if_stmt(s: ref[pstate.ParserState]) -> ptr[ast.Stmt]:
     var branches = vec.Vec[ast.IfBranch].create()
     var branch = ast.IfBranch(condition = condition, body = then_body, line = start_ln, column = start_cn, length = 2)
     branches.push(branch)
-    var else_body: ptr[ast.Stmt]? = null
+    var else_body: ptr[ast.Stmt]?= null
     var else_ln: ptr_uint = 0
     var else_col: ptr_uint = 0
     while pstate.check(s, tk.TokenKind.tk_else) and parser.check_next(s, tk.TokenKind.tk_if):
@@ -260,7 +260,7 @@ function parse_if_stmt(s: ref[pstate.ParserState]) -> ptr[ast.Stmt]:
             body = elif_body,
             line = elif_ln,
             column = elif_cn,
-            length = 2
+            length = 2,
         )
         branches.push(elif_branch)
     if pstate.check(s, tk.TokenKind.tk_else):
@@ -343,7 +343,7 @@ function parse_while_stmt(s: ref[pstate.ParserState]) -> ptr[ast.Stmt]:
         body = body,
         line = ln,
         column = cn,
-        length = 5
+        length = 5,
     )
     return node
 
@@ -420,7 +420,7 @@ function parse_match_stmt(s: ref[pstate.ParserState]) -> ptr[ast.Stmt]:
             line = m_ln,
             column = m_cn,
             length = 5,
-            desugared_from_is = false
+            desugared_from_is = false,
         )
         var stmt = parser.alloc_stmt(s)
         unsafe:
@@ -443,7 +443,7 @@ function parse_match_stmt(s: ref[pstate.ParserState]) -> ptr[ast.Stmt]:
         scrutinee = scrutinee,
         arms = arms_span,
         line = m_ln,
-        column = m_cn
+        column = m_cn,
     )
     return node
 
@@ -521,7 +521,7 @@ public function parse_match_arm_into(s: ref[pstate.ParserState], arms: ref[vec.V
                 binding_name = binding_name,
                 binding_line = binding_line,
                 binding_column = binding_column,
-                body = body
+                body = body,
             ))
         i += 1
 
@@ -533,7 +533,7 @@ function parse_return_stmt(s: ref[pstate.ParserState]) -> ptr[ast.Stmt]:
     unsafe:
         ln = read(start_tok).line
         cn = read(start_tok).column
-    var value: ptr[ast.Expr]? = null
+    var value: ptr[ast.Expr]?= null
     if not (pstate.check(s, tk.TokenKind.newline) or pstate.check(s, tk.TokenKind.dedent)):
         value = expressions.parse_expr(s)
     if value != null and not parser.block_expr(value):
@@ -550,8 +550,8 @@ function parse_defer_stmt(s: ref[pstate.ParserState]) -> ptr[ast.Stmt]:
     unsafe:
         ln = read(start_tok).line
         cn = read(start_tok).column
-    var expression: ptr[ast.Expr]? = null
-    var body: ptr[ast.Stmt]? = null
+    var expression: ptr[ast.Expr]?= null
+    var body: ptr[ast.Stmt]?= null
     if pstate.match_kind(s, tk.TokenKind.colon):
         if pstate.match_kind(s, tk.TokenKind.newline):
             pstate.consume(s, tk.TokenKind.indent, c"expected indented defer body")
@@ -644,7 +644,7 @@ function parse_expression_stmt(s: ref[pstate.ParserState]) -> ptr[ast.Stmt]:
             operator = op,
             value = right,
             line = start_ln,
-            column = op_cn
+            column = op_cn,
         )
         return node
     if not parser.block_expr(left):
@@ -772,7 +772,7 @@ function parse_when_stmt(s: ref[pstate.ParserState]) -> ptr[ast.Stmt]:
     pstate.consume(s, tk.TokenKind.indent, c"expected indented when body")
     parser.skip_newlines(s)
     var branches = vec.Vec[ast.WhenBranch].create()
-    var else_body: ptr[ast.Stmt]? = null
+    var else_body: ptr[ast.Stmt]?= null
     while not pstate.check(s, tk.TokenKind.dedent) and not parser.eof(s):
         parser.skip_newlines(s)
         if pstate.check(s, tk.TokenKind.tk_else):
@@ -800,7 +800,7 @@ function parse_when_stmt(s: ref[pstate.ParserState]) -> ptr[ast.Stmt]:
         branches = branches_span,
         else_body = else_body,
         line = ln,
-        column = cn
+        column = cn,
     )
     return node
 

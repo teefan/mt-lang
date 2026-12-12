@@ -4,10 +4,12 @@ import std.app as app
 
 const DT: double = 1.0 / 60.0
 
+
 function near(a: float, b: float, eps: float) -> bool:
     let d = a - b
     let ad = if d < 0.0: -d else: d
     return ad <= eps
+
 
 @[test]
 function test_clock_ticks_whole_steps_only() -> void:
@@ -19,6 +21,7 @@ function test_clock_ticks_whole_steps_only() -> void:
         steps += 1
     expect_eq(steps, 1)
     expect(near(clock.alpha(), 0.2, 0.001), "residual alpha is 0.2")
+
 
 @[test]
 function test_clock_accumulates_partial_frames() -> void:
@@ -37,6 +40,7 @@ function test_clock_accumulates_partial_frames() -> void:
         i += 1
     expect_eq(total, 12)
 
+
 @[test]
 function test_clock_caps_ticks_per_frame() -> void:
     var clock = app.FrameClock.create(DT)
@@ -44,6 +48,7 @@ function test_clock_caps_ticks_per_frame() -> void:
     expect_eq(clock.begin_frame(0.25), app.MAX_TICKS_PER_FRAME)
     expect(clock.dropped_backlog, "backlog dropped at the cap")
     expect(near(clock.accumulator, 0.0, 0.000001), "accumulator cleared")
+
 
 @[test]
 function test_clock_clamps_a_long_hitch() -> void:
@@ -54,6 +59,7 @@ function test_clock_clamps_a_long_hitch() -> void:
     let n = clock.begin_frame(1.0)
     expect_eq(n, app.MAX_TICKS_PER_FRAME)
     expect(near(clock.accumulator, 0.0, 0.000001), "no residual backlog")
+
 
 @[test]
 function test_clock_no_spiral_of_death() -> void:
@@ -68,11 +74,13 @@ function test_clock_no_spiral_of_death() -> void:
         i += 1
     expect_eq(worst, app.MAX_TICKS_PER_FRAME)
 
+
 @[test]
 function test_clock_negative_delta_is_ignored() -> void:
     var clock = app.FrameClock.create(DT)
     expect_eq(clock.begin_frame(-0.5), 0)
     expect(near(clock.accumulator, 0.0, 0.000001), "negative did not rewind")
+
 
 @[test]
 function test_clock_alpha_stays_below_one() -> void:
@@ -83,12 +91,14 @@ function test_clock_alpha_stays_below_one() -> void:
     expect(a >= 0.0, "alpha non-negative")
     expect(a < 1.0, "alpha below one, or the step was not consumed")
 
+
 @[test]
 function test_clock_fixed_dt_is_the_parameter() -> void:
     var clock = app.FrameClock.create(0.1)
     # 0.25 s at a 0.1 s step: two steps, 0.05 left.
     expect_eq(clock.begin_frame(0.25), 2)
     expect(near(clock.alpha(), 0.5, 0.001), "alpha is a fraction of the step")
+
 
 @[test]
 function test_clock_alpha_is_recoverable_only_with_the_fraction() -> void:
@@ -100,12 +110,12 @@ function test_clock_alpha_is_recoverable_only_with_the_fraction() -> void:
     expect_eq(b.begin_frame(0.19), 1)
     expect(not near(a.alpha(), b.alpha(), 0.001), "same ticks, different alpha")
 
-
 # ── AppConfig: the smoke harness moved out of gameplay ──
 #
 # All three shipped games parsed `MT_*_SMOKE_FRAMES` inside `main` and branched
 # on it inside the frame-delta expression.  The config now owns that decision,
 # so a game file has no test scaffolding in it.
+
 
 @[test]
 function test_app_config_defaults() -> void:

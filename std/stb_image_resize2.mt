@@ -17,6 +17,7 @@ public type _support_callback = c.stbir__support_callback
 public type _info = c.stbir__info
 public type STBIR_RESIZE = c.STBIR_RESIZE
 
+
 public foreign function resize_uint8_srgb(input_pixels: const_ptr[ubyte], input_w: int, input_h: int, input_stride_in_bytes: int, output_pixels: ptr[ubyte], output_w: int, output_h: int, output_stride_in_bytes: int, pixel_type: pixel_layout) -> ptr[ubyte] = c.stbir_resize_uint8_srgb
 public foreign function resize_uint8_linear(input_pixels: const_ptr[ubyte], input_w: int, input_h: int, input_stride_in_bytes: int, output_pixels: ptr[ubyte], output_w: int, output_h: int, output_stride_in_bytes: int, pixel_type: pixel_layout) -> ptr[ubyte] = c.stbir_resize_uint8_linear
 public foreign function resize_float_linear(input_pixels: const_ptr[float], input_w: int, input_h: int, input_stride_in_bytes: int, output_pixels: ptr[float], output_w: int, output_h: int, output_stride_in_bytes: int, pixel_type: pixel_layout) -> ptr[float] = c.stbir_resize_float_linear

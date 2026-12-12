@@ -78,7 +78,7 @@ public function is_punch_probe(data: span[ubyte]) -> bool:
 
 function result_from_datagram(
     datagram: net.UdpDatagram,
-    remote_candidates: vec.Vec[Candidate]
+    remote_candidates: vec.Vec[Candidate],
 ) -> Option[PunchResult]:
     if not is_punch_probe(datagram.data.as_span()):
         return Option[PunchResult].none()
@@ -95,7 +95,7 @@ function result_from_datagram(
 
 function poll_recv(
     recv_task: Task[Result[net.UdpDatagram, net.Error]],
-    remote_candidates: vec.Vec[Candidate]
+    remote_candidates: vec.Vec[Candidate],
 ) -> Option[PunchResult]:
     if not aio.completed(recv_task):
         return Option[PunchResult].none()
@@ -112,7 +112,7 @@ function poll_recv(
 
 public async function punch(
     socket: net.UdpSocket,
-    remote_candidates: vec.Vec[Candidate]
+    remote_candidates: vec.Vec[Candidate],
 ) -> Result[PunchResult, Error]:
     var probe = build_punch_probe()
     defer: probe.release()

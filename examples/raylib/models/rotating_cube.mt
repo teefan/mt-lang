@@ -17,7 +17,7 @@ function main() -> int:
         target = rl.Vector3(x = 0.0, y = 0.0, z = 0.0),
         up = rl.Vector3(x = 0.0, y = 1.0, z = 0.0),
         fovy = 45.0,
-        projection = int<-rl.CameraProjection.CAMERA_PERSPECTIVE
+        projection = int<-rl.CameraProjection.CAMERA_PERSPECTIVE,
     )
 
     let model = rl.load_model_from_mesh(rl.gen_mesh_cube(1.0, 1.0, 1.0))
@@ -31,8 +31,8 @@ function main() -> int:
             x = 0.0,
             y = image.height / 2.0,
             width = image.width / 2.0,
-            height = image.height / 2.0
-        )
+            height = image.height / 2.0,
+        ),
     )
     defer: rl.unload_image(crop)
     let texture = rl.load_texture_from_image(crop)
@@ -57,7 +57,7 @@ function main() -> int:
             rl.Vector3(x = 0.5, y = 1.0, z = 0.0),
             rotation,
             rl.Vector3(x = 1.0, y = 1.0, z = 1.0),
-            rl.WHITE
+            rl.WHITE,
         )
         rl.draw_grid(10, 1.0)
         rl.end_mode_3d()

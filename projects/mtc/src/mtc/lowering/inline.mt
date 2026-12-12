@@ -24,7 +24,7 @@ public function lower_when_stmt(
     output: ref[vec.Vec[ir.Stmt]],
     discriminant: ptr[ast.Expr],
     branches: span[ast.WhenBranch],
-    else_body: ptr[ast.Stmt]?
+    else_body: ptr[ast.Stmt]?,
 ) -> void:
     match const_eval.try_evaluate_const_expr(ctx, discriminant):
         Option.some as val:
@@ -56,7 +56,7 @@ public function lower_inline_for_stmt(
     output: ref[vec.Vec[ir.Stmt]],
     bindings: span[ast.ForBinding],
     iterables: span[ast.Expr],
-    body_ptr: ptr[ast.Stmt]?
+    body_ptr: ptr[ast.Stmt]?,
 ) -> void:
     if bindings.len != 1 or iterables.len != 1:
         return
@@ -92,7 +92,7 @@ function lower_inline_for_iteration(
     output: ref[vec.Vec[ir.Stmt]],
     binding_name: str,
     elem: comptime_types.ComptimeElement,
-    body_ptr: ptr[ast.Stmt]
+    body_ptr: ptr[ast.Stmt],
 ) -> void:
     match elem:
         comptime_types.ComptimeElement.ce_struct_field as f:
@@ -107,7 +107,7 @@ function lower_inline_for_iteration(
                 name = binding_name,
                 c_name = binding_c,
                 ty = types.primitive("int"),
-                pointer = Option[bool].some(value = false)
+                pointer = Option[bool].some(value = false),
             ))
             ctx.inline_for_element = Option[comptime_types.ComptimeElement].some(value = elem)
             lowering.lower_block_stmts(ctx, ref_of(iter_stmts), body_ptr)
@@ -124,11 +124,11 @@ function lower_inline_for_field_iter(
     binding_name: str,
     field_name: str,
     field_ty: types.Type,
-    body_ptr: ptr[ast.Stmt]
+    body_ptr: ptr[ast.Stmt],
 ) -> void:
     ctx.inline_for_element = Option[comptime_types.ComptimeElement].some(value = comptime_types.ComptimeElement.ce_struct_field(
         name = field_name,
-        field_type = field_ty
+        field_type = field_ty,
     ))
     var iter_stmts = vec.Vec[ir.Stmt].create()
     let binding_c = utils.c_local_name(binding_name)
@@ -139,7 +139,7 @@ function lower_inline_for_field_iter(
         name = binding_name,
         c_name = binding_c,
         ty = field_ty,
-        pointer = Option[bool].some(value = false)
+        pointer = Option[bool].some(value = false),
     ))
     lower_inline_for_field_body(ctx, ref_of(iter_stmts), body_ptr, field_ty)
     ctx.locals.pop()
@@ -152,7 +152,7 @@ function lower_inline_for_field_body(
     ctx: ref[lowering.LoweringContext],
     output: ref[vec.Vec[ir.Stmt]],
     body: ptr[ast.Stmt],
-    field_ty: types.Type
+    field_ty: types.Type,
 ) -> void:
     var processed = false
     unsafe:
@@ -171,7 +171,7 @@ function lower_inline_for_field_stmts(
     ctx: ref[lowering.LoweringContext],
     output: ref[vec.Vec[ir.Stmt]],
     stmts: span[ast.Stmt],
-    field_ty: types.Type
+    field_ty: types.Type,
 ) -> void:
     var i: ptr_uint = 0
     while i < stmts.len:
@@ -185,7 +185,7 @@ function lower_inline_field_type_guard(
     ctx: ref[lowering.LoweringContext],
     output: ref[vec.Vec[ir.Stmt]],
     sp: ptr[ast.Stmt],
-    field_ty: types.Type
+    field_ty: types.Type,
 ) -> bool:
     var br: ast.IfBranch
     var body: ptr[ast.Stmt]?
@@ -209,7 +209,7 @@ function lower_inline_field_type_guard(
 function extract_field_type_compare(
     ctx: ref[lowering.LoweringContext],
     cond: ptr[ast.Expr],
-    field_ty: types.Type
+    field_ty: types.Type,
 ) -> Option[bool]:
     unsafe:
         match read(cond):
@@ -232,7 +232,7 @@ function extract_field_type_compare(
 public function inline_for_member_subst(
     ctx: ref[lowering.LoweringContext],
     receiver: ptr[ast.Expr],
-    member: str
+    member: str,
 ) -> Option[ptr[ir.Expr]]:
     match ctx.inline_for_element:
         Option.some as elem_val:
@@ -244,13 +244,13 @@ public function inline_for_member_subst(
                                 if member == "value":
                                     return Option[ptr[ir.Expr]].some(value = lowering.alloc_expr(ir.Expr.expr_integer_literal(
                                         value = m.member_value,
-                                        ty = types.primitive("int")
+                                        ty = types.primitive("int"),
                                     )))
                                 if member == "name":
                                     return Option[ptr[ir.Expr]].some(value = lowering.alloc_expr(ir.Expr.expr_string_literal(
                                         value = m.name,
                                         ty = types.Type.ty_str,
-                                        cstring = false
+                                        cstring = false,
                                     )))
                             _:
                                 pass
@@ -262,13 +262,13 @@ public function inline_for_member_subst(
                                     return Option[ptr[ir.Expr]].some(value = lowering.alloc_expr(ir.Expr.expr_name(
                                         name = "sizeof_hint",
                                         ty = f.field_type,
-                                        pointer = Option[bool].some(value = false)
+                                        pointer = Option[bool].some(value = false),
                                     )))
                                 if member == "name":
                                     return Option[ptr[ir.Expr]].some(value = lowering.alloc_expr(ir.Expr.expr_string_literal(
                                         value = f.name,
                                         ty = types.Type.ty_str,
-                                        cstring = false
+                                        cstring = false,
                                     )))
                             _:
                                 pass
@@ -305,7 +305,7 @@ public function inline_for_type_subst(ctx: ref[lowering.LoweringContext], bindin
 ## way through the loop variable's `const_value` substitution.
 function inline_for_eval_const(
     ctx: ref[lowering.LoweringContext],
-    ep: ptr[ast.Expr]
+    ep: ptr[ast.Expr],
 ) -> Option[comptime_types.ConstValue]:
     unsafe:
         match read(ep):
@@ -423,7 +423,7 @@ public function lower_inline_for_if_fold(
     ctx: ref[lowering.LoweringContext],
     output: ref[vec.Vec[ir.Stmt]],
     branches: span[ast.IfBranch],
-    else_body: ptr[ast.Stmt]?
+    else_body: ptr[ast.Stmt]?,
 ) -> void:
     var bi: ptr_uint = 0
     while bi < branches.len:

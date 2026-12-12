@@ -6,6 +6,7 @@ const SCREEN_WIDTH: int = 800
 const SCREEN_HEIGHT: int = 450
 const MAX_CIRCLES: int = 64
 
+
 struct CircleWave:
     position: rl.Vector2
     radius: float
@@ -39,7 +40,7 @@ function main() -> int:
         rl.GREEN,
         rl.SKYBLUE,
         rl.PURPLE,
-        rl.BEIGE
+        rl.BEIGE,
     )
     var circles: array[CircleWave, MAX_CIRCLES] = zero[array[CircleWave, MAX_CIRCLES]]
 
@@ -49,11 +50,11 @@ function main() -> int:
         circles[index].radius = rl.get_random_value(10, 40)
         circles[index].position.x = rl.get_random_value(
             int<-circles[index].radius,
-            int<-(SCREEN_WIDTH - circles[index].radius)
+            int<-(SCREEN_WIDTH - circles[index].radius),
         )
         circles[index].position.y = rl.get_random_value(
             int<-circles[index].radius,
-            int<-(SCREEN_HEIGHT - circles[index].radius)
+            int<-(SCREEN_HEIGHT - circles[index].radius),
         )
         circles[index].speed = rl.get_random_value(1, 100) / 2000.0
         circles[index].color = colors[rl.get_random_value(0, 13)]
@@ -106,11 +107,11 @@ function main() -> int:
                 circles[index].radius = rl.get_random_value(10, 40)
                 circles[index].position.x = rl.get_random_value(
                     int<-circles[index].radius,
-                    int<-(SCREEN_WIDTH - circles[index].radius)
+                    int<-(SCREEN_WIDTH - circles[index].radius),
                 )
                 circles[index].position.y = rl.get_random_value(
                     int<-circles[index].radius,
-                    int<-(SCREEN_HEIGHT - circles[index].radius)
+                    int<-(SCREEN_HEIGHT - circles[index].radius),
                 )
                 circles[index].color = colors[rl.get_random_value(0, 13)]
                 circles[index].speed = rl.get_random_value(1, 100) / 2000.0
@@ -124,7 +125,7 @@ function main() -> int:
             rl.draw_circle_v(
                 circles[index].position,
                 circles[index].radius,
-                rl.fade(circles[index].color, circles[index].alpha)
+                rl.fade(circles[index].color, circles[index].alpha),
             )
             index -= 1
 

@@ -45,9 +45,11 @@ public struct NetworkManager:
     config: NetworkConfig
     stored_peer_id_events: deque.Deque[PlayerJoinEvent]
 
+
 struct PlayerState:
     player_id: uint
     connected: bool
+
 
 struct PlayerJoinEvent:
     player_id: uint
@@ -62,7 +64,7 @@ extending NetworkConfig:
     public static function default(max_payload_bytes: ptr_uint) -> NetworkConfig:
         return NetworkConfig(
             max_payload_bytes = max_payload_bytes,
-            max_players = 8
+            max_players = 8,
         )
 
 
@@ -70,16 +72,14 @@ extending NetworkEvent:
     public editable function release() -> void:
         this.payload.release()
 
-
     public static function connected(player_id: uint) -> NetworkEvent:
         return NetworkEvent(
             kind = NetworkEventKind.connected,
             player_id = player_id,
             channel_id = 0ub,
             type_id = 0us,
-            payload = bytes.Bytes.empty()
+            payload = bytes.Bytes.empty(),
         )
-
 
     public static function disconnected() -> NetworkEvent:
         return NetworkEvent(
@@ -87,9 +87,8 @@ extending NetworkEvent:
             player_id = 0u,
             channel_id = 0ub,
             type_id = 0us,
-            payload = bytes.Bytes.empty()
+            payload = bytes.Bytes.empty(),
         )
-
 
     public static function player_joined(player_id: uint) -> NetworkEvent:
         return NetworkEvent(
@@ -97,9 +96,8 @@ extending NetworkEvent:
             player_id = player_id,
             channel_id = 0ub,
             type_id = 0us,
-            payload = bytes.Bytes.empty()
+            payload = bytes.Bytes.empty(),
         )
-
 
     public static function player_left(player_id: uint) -> NetworkEvent:
         return NetworkEvent(
@@ -107,29 +105,28 @@ extending NetworkEvent:
             player_id = player_id,
             channel_id = 0ub,
             type_id = 0us,
-            payload = bytes.Bytes.empty()
+            payload = bytes.Bytes.empty(),
         )
-
 
     public static function message_event(
         player_id: uint,
         channel_id: ubyte,
         type_id: ushort,
-        payload: bytes.Bytes
+        payload: bytes.Bytes,
     ) -> NetworkEvent:
         return NetworkEvent(
             kind = NetworkEventKind.message,
             player_id = player_id,
             channel_id = channel_id,
             type_id = type_id,
-            payload = payload
+            payload = payload,
         )
 
 
 function mux_config_for(config: NetworkConfig) -> mux.MuxedConfig:
     return mux.MuxedConfig(
         fragment_size = config.max_payload_bytes,
-        fragment_timeout_frames = 120
+        fragment_timeout_frames = 120,
     )
 
 
@@ -149,7 +146,7 @@ function encode_uint(value: uint) -> array[ubyte, 4]:
         ubyte<-((value >> 24) & 255),
         ubyte<-((value >> 16) & 255),
         ubyte<-((value >> 8) & 255),
-        ubyte<-(value & 255)
+        ubyte<-(value & 255),
     )
 
 
@@ -191,22 +188,17 @@ extending NetworkManager:
 
         this.players.release()
 
-
     public function is_server() -> bool:
         return this.is_server
-
 
     public function is_connected() -> bool:
         return this.connected
 
-
     public function local_player_id() -> uint:
         return this.local_player_id
 
-
     public function player_count() -> ptr_uint:
         return this.players.len()
-
 
     public function get_player(player_id: uint) -> Option[PlayerState]:
         var index: ptr_uint = 0
@@ -218,10 +210,8 @@ extending NetworkManager:
             index += 1
         return Option[PlayerState].none
 
-
     public function config() -> NetworkConfig:
         return this.config
-
 
     public async editable function tick(frame: uint) -> Result[bool, net.Error]:
         this.tick_clock.advance()
@@ -230,16 +220,14 @@ extending NetworkManager:
             return await tick_server(ref_of(this), frame)
         return await tick_client(ref_of(this), frame)
 
-
     public editable function try_recv() -> Option[NetworkEvent]:
         return this.events.pop_front()
-
 
     public async editable function send_to_server(
         channel_id: ubyte,
         type_id: ushort,
         payload: span[ubyte],
-        send_flags: ubyte
+        send_flags: ubyte,
     ) -> Result[bool, net.Error]:
         if this.is_server:
             return Result[bool, net.Error].failure(
@@ -252,13 +240,12 @@ extending NetworkManager:
             Result.success:
                 return Result[bool, net.Error].success(value = true)
 
-
     public async editable function send_to(
         player_id: uint,
         channel_id: ubyte,
         type_id: ushort,
         payload: span[ubyte],
-        send_flags: ubyte
+        send_flags: ubyte,
     ) -> Result[bool, net.Error]:
         if not this.is_server:
             return Result[bool, net.Error].failure(
@@ -271,12 +258,11 @@ extending NetworkManager:
             Result.success:
                 return Result[bool, net.Error].success(value = true)
 
-
     public async editable function broadcast(
         channel_id: ubyte,
         type_id: ushort,
         payload: span[ubyte],
-        send_flags: ubyte
+        send_flags: ubyte,
     ) -> Result[bool, net.Error]:
         if not this.is_server:
             return Result[bool, net.Error].failure(
@@ -300,18 +286,15 @@ extending NetworkManager:
 
         return Result[bool, net.Error].success(value = true)
 
-
     public async editable function rpc_server(rpc_id: ushort, data: span[ubyte]) -> Result[bool, net.Error]:
         return await this.send_to_server(channel_system, rpc_id, data, mux.flag_reliable)
-
 
     public async editable function rpc_to(
         player_id: uint,
         rpc_id: ushort,
-        data: span[ubyte]
+        data: span[ubyte],
     ) -> Result[bool, net.Error]:
         return await this.send_to(player_id, channel_system, rpc_id, data, mux.flag_reliable)
-
 
     public async editable function rpc_all(rpc_id: ushort, data: span[ubyte]) -> Result[bool, net.Error]:
         return await this.broadcast(channel_system, rpc_id, data, mux.flag_reliable)
@@ -319,7 +302,7 @@ extending NetworkManager:
 
 public function create_server(
     address: net.SocketAddress,
-    config: NetworkConfig
+    config: NetworkConfig,
 ) -> Result[NetworkManager, net.Error]:
     let mux_config = mux_config_for(config)
     match mux.mux_listen(address, mux_config):
@@ -338,7 +321,7 @@ public function create_server(
                 tick_clock = clock.TickClock(tick = 0u, rate = 60u, epoch = clock.monotonic_ns()),
                 connected = true,
                 config = config,
-                stored_peer_id_events = deque.Deque[PlayerJoinEvent].create()
+                stored_peer_id_events = deque.Deque[PlayerJoinEvent].create(),
             )
             return Result[NetworkManager, net.Error].success(value = mgr)
 
@@ -346,7 +329,7 @@ public function create_server(
 public function create_client(
     local_address: net.SocketAddress,
     server_address: net.SocketAddress,
-    config: NetworkConfig
+    config: NetworkConfig,
 ) -> Result[NetworkManager, net.Error]:
     let mux_config = mux_config_for(config)
     match mux.mux_connect_on(aio.current_runtime(), local_address, server_address, mux_config):
@@ -365,7 +348,7 @@ public function create_client(
                 tick_clock = clock.TickClock(tick = 0u, rate = 60u, epoch = clock.monotonic_ns()),
                 connected = false,
                 config = config,
-                stored_peer_id_events = deque.Deque[PlayerJoinEvent].create()
+                stored_peer_id_events = deque.Deque[PlayerJoinEvent].create(),
             )
             return Result[NetworkManager, net.Error].success(value = client_mgr)
 
@@ -423,7 +406,7 @@ async function process_stored_peer_id_events(manager: ref[NetworkManager]) -> vo
                     channel_system,
                     type_assign_id,
                     assign_data.as_span(),
-                    mux.flag_reliable
+                    mux.flag_reliable,
                 )
 
 
@@ -478,7 +461,7 @@ function handle_mux_message_server(manager: ref[NetworkManager], msg: ref[mux.Mu
         msg.peer_id,
         msg.channel_id,
         msg.type_id,
-        msg.payload
+        msg.payload,
     ))
 
     unsafe:
@@ -506,7 +489,7 @@ function handle_mux_message_client(manager: ref[NetworkManager], msg: ref[mux.Mu
         msg.peer_id,
         msg.channel_id,
         msg.type_id,
-        msg.payload
+        msg.payload,
     ))
 
     unsafe:

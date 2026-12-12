@@ -38,7 +38,7 @@ function main() -> int:
                 start_angle,
                 end_angle,
                 int<-segments,
-                rl.fade(rl.MAROON, 0.3)
+                rl.fade(rl.MAROON, 0.3),
             )
         if draw_ring_lines:
             rl.draw_ring_lines(
@@ -48,7 +48,7 @@ function main() -> int:
                 start_angle,
                 end_angle,
                 int<-segments,
-                rl.fade(rl.BLACK, 0.4)
+                rl.fade(rl.BLACK, 0.4),
             )
         if draw_circle_lines:
             rl.draw_circle_sector_lines(
@@ -57,7 +57,7 @@ function main() -> int:
                 start_angle,
                 end_angle,
                 int<-segments,
-                rl.fade(rl.BLACK, 0.4)
+                rl.fade(rl.BLACK, 0.4),
             )
 
         gui.slider_bar(
@@ -66,7 +66,7 @@ function main() -> int:
             text.cstr_as_str(rl.text_format("%.2f", start_angle)),
             start_angle,
             -450.0,
-            450.0
+            450.0,
         )
         gui.slider_bar(
             rl.Rectangle(x = 600.0, y = 70.0, width = 120.0, height = 20.0),
@@ -74,7 +74,7 @@ function main() -> int:
             text.cstr_as_str(rl.text_format("%.2f", end_angle)),
             end_angle,
             -450.0,
-            450.0
+            450.0,
         )
         gui.slider_bar(
             rl.Rectangle(x = 600.0, y = 140.0, width = 120.0, height = 20.0),
@@ -82,7 +82,7 @@ function main() -> int:
             text.cstr_as_str(rl.text_format("%.2f", inner_radius)),
             inner_radius,
             0.0,
-            100.0
+            100.0,
         )
         gui.slider_bar(
             rl.Rectangle(x = 600.0, y = 170.0, width = 120.0, height = 20.0),
@@ -90,7 +90,7 @@ function main() -> int:
             text.cstr_as_str(rl.text_format("%.2f", outer_radius)),
             outer_radius,
             0.0,
-            200.0
+            200.0,
         )
         gui.slider_bar(
             rl.Rectangle(x = 600.0, y = 240.0, width = 120.0, height = 20.0),
@@ -98,19 +98,19 @@ function main() -> int:
             text.cstr_as_str(rl.text_format("%.2f", segments)),
             segments,
             0.0,
-            100.0
+            100.0,
         )
 
         gui.check_box(rl.Rectangle(x = 600.0, y = 320.0, width = 20.0, height = 20.0), "Draw Ring", draw_ring)
         gui.check_box(
             rl.Rectangle(x = 600.0, y = 350.0, width = 20.0, height = 20.0),
             "Draw RingLines",
-            draw_ring_lines
+            draw_ring_lines,
         )
         gui.check_box(
             rl.Rectangle(x = 600.0, y = 380.0, width = 20.0, height = 20.0),
             "Draw CircleLines",
-            draw_circle_lines
+            draw_circle_lines,
         )
 
         var min_segments: float = float<-math.ceil(double<-((end_angle - start_angle) / 90.0))

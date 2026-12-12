@@ -38,12 +38,12 @@ function add_message(
     messages: ref[vec.Vec[EventMessage]],
     colors: array[sdl.Color, COLOR_COUNT],
     jid: uint,
-    text: str
+    text: str,
 ) -> void:
     messages.push(EventMessage(
         text = string.String.from_str(text),
         color = colors[int<-jid % COLOR_COUNT],
-        start_ticks = sdl.get_ticks()
+        start_ticks = sdl.get_ticks(),
     ))
 
 
@@ -60,7 +60,7 @@ function main() -> int:
         WINDOW_HEIGHT,
         sdl.WINDOW_RESIZABLE,
         window,
-        renderer
+        renderer,
     ):
         fatal(f"could not create window/renderer: #{sdl.get_error()}")
     defer: sdl.destroy_renderer(renderer)
@@ -73,7 +73,7 @@ function main() -> int:
             r = ubyte<-sdl.rand(255),
             g = ubyte<-sdl.rand(255),
             b = ubyte<-sdl.rand(255),
-            a = 255
+            a = 255,
         )
 
     var messages = vec.Vec[EventMessage].create()
@@ -108,7 +108,7 @@ function main() -> int:
                         messages,
                         colors,
                         which,
-                        f"Gamepad #{which} ('#{nullable_cstr_text(sdl.get_gamepad_name(gamepad))}') added"
+                        f"Gamepad #{which} ('#{nullable_cstr_text(sdl.get_gamepad_name(gamepad))}') added",
                     )
                     let mapping = sdl.get_gamepad_mapping(gamepad)
                     if mapping != null:
@@ -116,7 +116,7 @@ function main() -> int:
                             messages,
                             colors,
                             which,
-                            f"Gamepad #{which} mapping: #{text_ops.chars_as_str(mapping)}"
+                            f"Gamepad #{which} mapping: #{text_ops.chars_as_str(mapping)}",
                         )
                         sdl.free(unsafe: ptr[void]<-mapping)
             else if ev_type == int<-sdl.EventType.SDL_EVENT_GAMEPAD_REMOVED:
@@ -150,7 +150,7 @@ function main() -> int:
                         messages,
                         colors,
                         which,
-                        f"Gamepad #{which} battery -> #{battery_name} - #{ev.jbattery.percent}%"
+                        f"Gamepad #{which} battery -> #{battery_name} - #{ev.jbattery.percent}%",
                     )
 
         sdl.set_render_draw_color(renderer, 0, 0, 0, 255)

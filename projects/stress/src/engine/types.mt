@@ -15,9 +15,9 @@ public type Predicate = proc(item: EntityId) -> bool
 # Attribute declarations (for struct, field, callable targets)
 # ---------------------------------------------------------------------------
 
-attribute[struct] component(tag: str)
-attribute[field] hot
-attribute[callable] debug_name(name: str)
+attribute [struct] component(tag: str)
+attribute [field] hot
+attribute [callable] debug_name(name: str)
 
 # ---------------------------------------------------------------------------
 # Enum with explicit backing type
@@ -185,6 +185,7 @@ extending Enemy:
 # Union type for low-level data reinterpreting
 # ---------------------------------------------------------------------------
 
+
 union IdOrPtr:
     id: EntityId
     pointer: ptr[void]
@@ -193,11 +194,13 @@ union IdOrPtr:
 # Opaque handle type
 # ---------------------------------------------------------------------------
 
+
 opaque RenderHandle
 
 # ---------------------------------------------------------------------------
 # Velocity struct for SoA
 # ---------------------------------------------------------------------------
+
 
 struct Velocity:
     dx: double
@@ -214,6 +217,7 @@ public struct Vec2:
 # ---------------------------------------------------------------------------
 # Deprecated function
 # ---------------------------------------------------------------------------
+
 
 @[deprecated("use Transform instead")]
 public function legacy_position(x: double, y: double) -> Transform:

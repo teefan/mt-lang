@@ -7,14 +7,12 @@
 ##   var noise = ns.Noise.create(42)
 ##   let h = noise.fbm2d(x * 0.01, y * 0.01)
 
-
 public struct Noise:
     perm: array[ubyte, 512]
     octaves: int
     lacunarity: float
     gain: float
     frequency: float
-
 
 # ── fade / interpolation ──
 
@@ -24,7 +22,6 @@ function fade(t: float) -> float:
 
 function lerp(a: float, b: float, t: float) -> float:
     return a + t * (b - a)
-
 
 # ── gradient functions ──
 
@@ -42,7 +39,6 @@ function grad3d(hash: int, x: float, y: float, z: float) -> float:
     let mu = if (h & 1) == 0: u else: -u
     let mv = if (h & 2) == 0: v else: -v
     return mu + mv
-
 
 # ── internal noise functions ──
 
@@ -100,12 +96,11 @@ function perlin3d_impl(perm: array[ubyte, 512], x: float, y: float, z: float) ->
     let x4 = lerp(
         grad3d(int<-perm[AB + 1], xf, yf - 1.0, zf - 1.0),
         grad3d(int<-perm[BB + 1], xf - 1.0, yf - 1.0, zf - 1.0),
-        u
+        u,
     )
     let y2 = lerp(x3, x4, v)
 
     return lerp(y1, y2, w)
-
 
 # ── float floor for negative numbers ──
 
@@ -114,7 +109,6 @@ function floor_f(x: float) -> int:
     if x < 0.0 and i != x:
         return i - 1
     return i
-
 
 # ── public API ──
 
@@ -125,7 +119,7 @@ extending Noise:
             octaves = 6,
             lacunarity = 2.0,
             gain = 0.5,
-            frequency = 1.0
+            frequency = 1.0,
         )
 
         var i: int = 0
@@ -150,14 +144,11 @@ extending Noise:
 
         return n
 
-
     public function perlin2d(x: float, y: float) -> float:
         return perlin2d_impl(this.perm, x, y)
 
-
     public function perlin3d(x: float, y: float, z: float) -> float:
         return perlin3d_impl(this.perm, x, y, z)
-
 
     public function fbm2d(x: float, y: float) -> float:
         var value: float = 0.0
@@ -173,7 +164,6 @@ extending Noise:
             i += 1
         return value / max_val
 
-
     public function fbm3d(x: float, y: float, z: float) -> float:
         var value: float = 0.0
         var freq: float = this.frequency
@@ -188,18 +178,14 @@ extending Noise:
             i += 1
         return value / max_val
 
-
     public editable function set_octaves(n: int) -> void:
         this.octaves = n
-
 
     public editable function set_lacunarity(v: float) -> void:
         this.lacunarity = v
 
-
     public editable function set_gain(v: float) -> void:
         this.gain = v
-
 
     public editable function set_frequency(v: float) -> void:
         this.frequency = v

@@ -21,6 +21,7 @@ public struct EntityStore:
     player_count: int
     enemy_count: int
 
+
 extending EntityStore:
     public static function default() -> EntityStore:
         return EntityStore(next_id = 0, player_count = 0, enemy_count = 0)
@@ -34,7 +35,7 @@ extending EntityStore:
             transform = types.Transform(x = 0.0, y = 0.0, rotation = 0.0),
             health = types.Health(current = 100, max = 100),
         )
-        entity_spawned.emit(id)
+        entity_spawned.emit (id)
         return p
 
     public editable function spawn_enemy() -> types.Enemy:
@@ -48,7 +49,7 @@ extending EntityStore:
             speed = 1.0,
             ai_state = 0,
         )
-        entity_spawned.emit(id)
+        entity_spawned.emit (id)
         return e
 
 # ---------------------------------------------------------------------------
@@ -68,9 +69,9 @@ public function damage_system[T implements ifaces.Damageable](
     if not entity.is_alive():
         return
     entity.take_damage(amount)
-    damage_applied.emit(types.Damage(amount = amount, kind = source))
+    damage_applied.emit (types.Damage(amount = amount, kind = source))
     if not entity.is_alive():
-        entity_killed.emit(entity.id_value())
+        entity_killed.emit (entity.id_value())
 
 # ---------------------------------------------------------------------------
 # Entity lookup by predicate proc
@@ -104,8 +105,10 @@ public function process_entities[T](
 # Custom iterable protocol
 # ---------------------------------------------------------------------------
 
+
 struct Counter:
     limit: int
+
 
 extending Counter:
     public function iter() -> Counter:
@@ -116,6 +119,7 @@ extending Counter:
             this.limit -= 1
             return ptr_of(this.limit)
         return null
+
 
 public function structural_iterable_demo() -> int:
     var c = Counter(limit = 5)
@@ -133,14 +137,18 @@ public function setup_event_listeners(store: ref[EntityStore]) -> void:
     let _oh = entity_spawned.subscribe_once(on_spawn_once)
     let _dh = damage_applied.subscribe(on_damage)
 
+
 public function on_spawn(id: types.EntityId) -> void:
     pass
+
 
 public function on_spawn_once(id: types.EntityId) -> void:
     pass
 
+
 public function on_damage(d: types.Damage) -> void:
     pass
+
 
 public function unsubscribe_listener(sub: ptr[void]) -> void:
     pass
@@ -152,6 +160,7 @@ public function unsubscribe_listener(sub: ptr[void]) -> void:
 public struct PipelineStep[T]:
     name: str
     handler: proc(input: T) -> types.Outcome[T, types.EngineError]
+
 
 public function run_pipeline[T](
     input: T, steps: span[PipelineStep[T]],

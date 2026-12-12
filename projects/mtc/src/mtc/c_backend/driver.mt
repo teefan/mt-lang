@@ -63,7 +63,7 @@ function create_emitter(
     program: ir.Program,
     split: ptr[c_backend.SplitOutput]?,
     emit_line_directives: bool,
-    debug_guards: bool
+    debug_guards: bool,
 ) -> c_backend.Emitter:
     var e = c_backend.Emitter(
         buffer = string.String.create(),
@@ -111,7 +111,7 @@ public function generate_c_impl(
     emit_line_directives: bool,
     debug_guards: bool,
     export_public: bool,
-    split: ptr[c_backend.SplitOutput]?
+    split: ptr[c_backend.SplitOutput]?,
 ) -> string.String:
     var program = merge_program_structs(input_program)
     var e = create_emitter(program, split, emit_line_directives, debug_guards)
@@ -172,7 +172,7 @@ public function generate_c_impl(
         ref_of(slice_has_str),
         ref_of(slice_has_str_index),
         ref_of(slice_has_str_concat),
-        ref_of(slice_span_types)
+        ref_of(slice_span_types),
     )
     var str_lits = c_backend.collect_str_literals(funcs)
     var li: ptr_uint = 0
@@ -185,19 +185,21 @@ public function generate_c_impl(
     let has_str_literals = str_lits.len() > 0
     var checked_index_types = c_backend.collect_checked_index_types(funcs)
     var checked_span_index_types = c_backend.collect_checked_span_index_types(funcs)
-    var tuple_types = c_backend.filter_declared_tuple_types(c_backend.collect_tuple_types(funcs, program, ref_of(gen_variants)), program)
+    var tuple_types = c_backend.filter_declared_tuple_types(
+        c_backend.collect_tuple_types(funcs, program, ref_of(gen_variants)), program
+    )
     var opt_structs = c_backend.collect_opt_struct_decls(program, ref_of(opaques))
     # Bounds-checked accessors call mt_fatal, so their presence pulls in the
     # fatal helper (and, via uses_string_view, the mt_str type + <stdlib.h>).
     let use_fatal = e.debug_guards or c_backend.uses_fatal_helper(
         funcs,
-        program
+        program,
     ) or checked_index_types.len() > 0 or checked_span_index_types.len() > 0 or c_backend.uses_format_helpers(program) or c_backend.uses_foreign_cstr_helper(funcs) or slice_has_str or slice_has_str_index or slice_has_str_concat or slice_span_types.len() > 0
     let use_fatal_str = c_backend.uses_fatal_str_helper(funcs)
     let use_entry_argv = c_backend.uses_entry_argv(program)
     let use_string_view = c_backend.uses_string_view(
         funcs,
-        has_str_literals
+        has_str_literals,
     ) or use_fatal or use_fatal_str or c_backend.aggregates_use_str(program) or c_backend.gen_variants_have_str(ref_of(gen_variants)) or use_entry_argv or slice_has_str or slice_has_str_index or slice_has_str_concat
     let use_str_equality = equality.uses_str_equality(funcs) or equality.equality_helpers_need_str(ref_of(e), program)
     var simd_types = c_backend.collect_simd_types(funcs, program)
@@ -208,7 +210,7 @@ public function generate_c_impl(
     # types/emitters that precede the program's own declarations.
     c_backend.emit_preamble(
         ref_of(e), program, funcs, use_fatal, use_fatal_str, use_entry_argv, use_string_view,
-        use_str_equality, slice_has_str_concat, simd_types
+        use_str_equality, slice_has_str_concat, simd_types,
     )
 
     # Span types are collected over *all* lowered functions, matching the
@@ -237,7 +239,7 @@ public function generate_c_impl(
         slice_has_str_index,
         slice_has_str_concat,
         slice_span_types,
-        use_entry_argv
+        use_entry_argv,
     )
 
     var result = string.String.create()
@@ -272,7 +274,7 @@ public function generate_c_impl(
                 break
             var unit = c_backend.SplitUnit(
                 module_name = string.String.from_str(unsafe: read(name_ptr).as_str()),
-                source = string.String.create()
+                source = string.String.create(),
             )
             unit.source.append("#include \"mtc.h\"\n")
             var unit_text = c_backend.trim_string(unsafe: read(source_ptr))

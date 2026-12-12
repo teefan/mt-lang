@@ -17,7 +17,7 @@ function main() -> int:
         target = rl.Vector3(x = 0.0, y = 0.0, z = 0.0),
         up = rl.Vector3(x = 0.0, y = 1.0, z = 0.0),
         fovy = 45.0,
-        projection = int<-rl.CameraProjection.CAMERA_PERSPECTIVE
+        projection = int<-rl.CameraProjection.CAMERA_PERSPECTIVE,
     )
 
     let image = rl.load_image("cubicmap.png")
@@ -55,14 +55,14 @@ function main() -> int:
             rl.Vector2(x = float<-(SCREEN_WIDTH - cubicmap.width * 4 - 20), y = 20.0),
             0.0,
             4.0,
-            rl.WHITE
+            rl.WHITE,
         )
         rl.draw_rectangle_lines(
             SCREEN_WIDTH - cubicmap.width * 4 - 20,
             20,
             cubicmap.width * 4,
             cubicmap.height * 4,
-            rl.GREEN
+            rl.GREEN,
         )
         rl.draw_text("cubicmap image used to", 658, 90, 10, rl.GRAY)
         rl.draw_text("generate map 3d model", 658, 104, 10, rl.GRAY)

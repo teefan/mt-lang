@@ -14,36 +14,42 @@ var g_overlaps: int = 0
 var g_casts: int = 0
 var g_planes: int = 0
 
+
 function null_context() -> ptr[void]:
     return unsafe: reinterpret[ptr[void]](ptr_of(g_dummy_context))
+
 
 function fail(message: str) -> int:
     stdio.print_format("box2d smoke: FAIL %s\n", message)
     return 1
 
+
 function overlap_callback(shape_id: b2.ShapeId, _context: ptr[void]) -> bool:
     g_overlaps += 1
     return true
+
 
 function cast_callback(
     shape_id: b2.ShapeId,
     point: b2.Pos,
     normal: b2.Vec2,
     fraction: float,
-    _context: ptr[void]
+    _context: ptr[void],
 ) -> float:
     g_casts += 1
     return fraction
 
+
 function plane_callback(
     shape_id: b2.ShapeId,
     plane: const_ptr[b2.PlaneResult],
-    _context: ptr[void]
+    _context: ptr[void],
 ) -> bool:
     unsafe:
         if read(plane).hit:
             g_planes += 1
     return true
+
 
 function main() -> int:
     let version = b2.get_version()
@@ -52,7 +58,7 @@ function main() -> int:
             "box2d smoke: FAIL version %d.%d.%d\n",
             version.major,
             version.minor,
-            version.revision
+            version.revision,
         )
         return 1
 
@@ -68,7 +74,7 @@ function main() -> int:
     let ground_shape = b2.create_segment_shape(
         ground,
         ground_shape_def,
-        b2.Segment(point1 = b2.Vec2(x = -10.0, y = 0.0), point2 = b2.Vec2(x = 10.0, y = 0.0))
+        b2.Segment(point1 = b2.Vec2(x = -10.0, y = 0.0), point2 = b2.Vec2(x = 10.0, y = 0.0)),
     )
 
     var body_def = b2.default_body_def()
@@ -105,7 +111,7 @@ function main() -> int:
     let center_a = b2.body_get_world_center(body_a)
     let _contact_point = b2.Vec2(
         x = center_a.x + anchor.anchorA.x,
-        y = center_a.y + anchor.anchorA.y
+        y = center_a.y + anchor.anchorA.y,
     )
     if b2.contact_is_valid(contact.contactId):
         let by_id = b2.contact_get_data(contact.contactId)
@@ -119,7 +125,7 @@ function main() -> int:
     let sensor_shape = b2.create_circle_shape(
         ground,
         sensor_def,
-        b2.Circle(center = b2.Vec2(x = 0.0, y = 0.5), radius = 1.0)
+        b2.Circle(center = b2.Vec2(x = 0.0, y = 0.5), radius = 1.0),
     )
     b2.world_step(world, 1.0 / 60.0, 4)
     let sensor_events = b2.world_get_sensor_events(world)
@@ -133,7 +139,7 @@ function main() -> int:
         b2.Vec2(x = -2.0, y = 0.0),
         b2.Vec2(x = 2.0, y = 0.0),
         b2.Vec2(x = 2.0, y = 2.0),
-        b2.Vec2(x = -2.0, y = 2.0)
+        b2.Vec2(x = -2.0, y = 2.0),
     )
     var chain_def = b2.default_chain_def()
     chain_def.points = const_ptr_of(chain_points[0])
@@ -161,11 +167,11 @@ function main() -> int:
     revolute.base.bodyIdB = link_body
     revolute.base.localFrameA = b2.Transform(
         p = b2.Vec2(x = 5.0, y = 3.0),
-        q = b2.b2Rot_identity
+        q = b2.b2Rot_identity,
     )
     revolute.base.localFrameB = b2.Transform(
         p = b2.Vec2(x = 0.0, y = 0.0),
-        q = b2.b2Rot_identity
+        q = b2.b2Rot_identity,
     )
     revolute.enableLimit = true
     revolute.lowerAngle = -0.5 * b2.B2_PI
@@ -201,11 +207,11 @@ function main() -> int:
     wheel.base.bodyIdB = wheel_body
     wheel.base.localFrameA = b2.Transform(
         p = b2.Vec2(x = 8.0, y = 4.0),
-        q = b2.Rot(c = cs.cosine, s = cs.sine)
+        q = b2.Rot(c = cs.cosine, s = cs.sine),
     )
     wheel.base.localFrameB = b2.Transform(
         p = b2.Vec2(x = 0.0, y = 1.0),
-        q = b2.b2Rot_identity
+        q = b2.b2Rot_identity,
     )
     wheel.enableMotor = true
     wheel.maxMotorTorque = 5.0
@@ -238,7 +244,7 @@ function main() -> int:
         grab_body,
         b2.Transform(p = b2.Vec2(x = 0.0, y = 5.0), q = b2.b2Rot_identity),
         1.0 / 60.0,
-        true
+        true,
     )
     b2.world_step(world, 1.0 / 60.0, 4)
     if not b2.joint_is_valid(grab_joint):
@@ -250,7 +256,7 @@ function main() -> int:
     let filter = b2.default_query_filter()
     let bounds = b2.AABB(
         lowerBound = b2.Vec2(x = -10.0, y = -10.0),
-        upperBound = b2.Vec2(x = 10.0, y = 10.0)
+        upperBound = b2.Vec2(x = 10.0, y = 10.0),
     )
     let _overlap_stats = b2.world_overlap_aabb(
         world,
@@ -258,7 +264,7 @@ function main() -> int:
         bounds,
         filter,
         overlap_callback,
-        null_context()
+        null_context(),
     )
     if g_overlaps == 0:
         return fail("overlap query found nothing")
@@ -271,7 +277,7 @@ function main() -> int:
         ray_translation,
         filter,
         cast_callback,
-        null_context()
+        null_context(),
     )
     if g_casts == 0:
         return fail("ray cast found nothing")
@@ -286,19 +292,19 @@ function main() -> int:
         ray_translation,
         filter,
         cast_callback,
-        null_context()
+        null_context(),
     )
     let mover = b2.Capsule(
         center1 = b2.Vec2(x = 0.0, y = 4.0),
         center2 = b2.Vec2(x = 0.0, y = 4.5),
-        radius = 0.4
+        radius = 0.4,
     )
     let _mover_fraction = b2.world_cast_mover(
         world,
         b2.b2Vec2_zero,
         const_ptr_of(mover),
         ray_translation,
-        filter
+        filter,
     )
     b2.world_collide_mover(
         world,
@@ -306,7 +312,7 @@ function main() -> int:
         const_ptr_of(mover),
         filter,
         plane_callback,
-        null_context()
+        null_context(),
     )
     var planes: array[b2.CollisionPlane, 8] = zero[array[b2.CollisionPlane, 8]]
     let solved = b2.solve_planes(b2.Vec2(x = 0.0, y = -1.0), ptr_of(planes[0]), 0)
@@ -317,7 +323,7 @@ function main() -> int:
     let ray_input = b2.RayCastInput(
         origin = b2.Vec2(x = 0.0, y = 2.0),
         translation = b2.Vec2(x = 0.0, y = -4.0),
-        maxFraction = 1.0
+        maxFraction = 1.0,
     )
     let local_circle = b2.Circle(center = b2.Vec2(x = 0.0, y = 0.0), radius = 0.5)
     let circle_cast = b2.cast_ray_circle(const_ptr_of(local_circle), const_ptr_of(ray_input))
@@ -325,12 +331,12 @@ function main() -> int:
         return fail("cast_ray_circle missed")
     let local_segment = b2.Segment(
         point1 = b2.Vec2(x = -2.0, y = 0.0),
-        point2 = b2.Vec2(x = 2.0, y = 0.0)
+        point2 = b2.Vec2(x = 2.0, y = 0.0),
     )
     let _segment_cast = b2.cast_ray_segment(
         const_ptr_of(local_segment),
         const_ptr_of(ray_input),
-        false
+        false,
     )
 
     let proxy_a = b2.make_proxy(const_ptr_of(local_circle.center), 1, local_circle.radius)
@@ -341,14 +347,14 @@ function main() -> int:
         transform = b2.b2Transform_identity,
         translationB = b2.Vec2(x = 0.0, y = -1.0),
         maxFraction = 1.0,
-        canEncroach = false
+        canEncroach = false,
     )
     let _pair_cast = b2.cast_shape(const_ptr_of(pair))
     let distance_input = b2.DistanceInput(
         proxyA = proxy_a,
         proxyB = proxy_b,
         transform = b2.b2Transform_identity,
-        useRadii = true
+        useRadii = true,
     )
     var simplex_cache = b2.b2_emptySimplexCache
     var simplexes: array[b2.Simplex, 1] = zero[array[b2.Simplex, 1]]
@@ -356,7 +362,7 @@ function main() -> int:
         const_ptr_of(distance_input),
         ptr_of(simplex_cache),
         ptr_of(simplexes[0]),
-        1
+        1,
     )
     let _distance = distance.distance
 

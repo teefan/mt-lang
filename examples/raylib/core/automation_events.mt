@@ -17,10 +17,12 @@ const ZERO_FLOAT: float = 0.0
 const PLAYER_HALF_WIDTH: float = 20.0
 const PLAYER_HEIGHT: float = 40.0
 
+
 struct Player:
     position: rl.Vector2
     speed: float
     can_jump: bool
+
 
 struct EnvElement:
     rect: rl.Rectangle
@@ -43,7 +45,7 @@ function reset_scene(player: ref[Player], camera: ref[rl.Camera2D]) -> void:
 function update_player(
     player: ref[Player],
     env_elements: array[EnvElement, MAX_ENVIRONMENT_ELEMENTS],
-    delta_time: float
+    delta_time: float,
 ) -> void:
     if rl.is_key_down(rl.KeyboardKey.KEY_LEFT):
         unsafe: read(player).position.x -= PLAYER_HOR_SPD * delta_time
@@ -87,7 +89,7 @@ function update_player(
 function update_camera(
     camera: ref[rl.Camera2D],
     player: Player,
-    env_elements: array[EnvElement, MAX_ENVIRONMENT_ELEMENTS]
+    env_elements: array[EnvElement, MAX_ENVIRONMENT_ELEMENTS],
 ) -> void:
     unsafe:
         read(camera).target = player.position
@@ -140,34 +142,34 @@ function main() -> int:
         EnvElement(
             rect = rl.Rectangle(x = 0.0, y = 0.0, width = 1000.0, height = 400.0),
             blocking = false,
-            color = rl.LIGHTGRAY
+            color = rl.LIGHTGRAY,
         ),
         EnvElement(
             rect = rl.Rectangle(x = 0.0, y = 400.0, width = 1000.0, height = 200.0),
             blocking = true,
-            color = rl.GRAY
+            color = rl.GRAY,
         ),
         EnvElement(
             rect = rl.Rectangle(x = 300.0, y = 200.0, width = 400.0, height = 10.0),
             blocking = true,
-            color = rl.GRAY
+            color = rl.GRAY,
         ),
         EnvElement(
             rect = rl.Rectangle(x = 250.0, y = 300.0, width = 100.0, height = 10.0),
             blocking = true,
-            color = rl.GRAY
+            color = rl.GRAY,
         ),
         EnvElement(
             rect = rl.Rectangle(x = 650.0, y = 300.0, width = 100.0, height = 10.0),
             blocking = true,
-            color = rl.GRAY
-        )
+            color = rl.GRAY,
+        ),
     )
     var camera = rl.Camera2D(
         target = player.position,
         offset = rl.Vector2(x = HALF_SCREEN_WIDTH, y = HALF_SCREEN_HEIGHT),
         rotation = 0.0,
-        zoom = 1.0
+        zoom = 1.0,
     )
 
     var aelist = rl.load_automation_event_list(null)
@@ -259,9 +261,9 @@ function main() -> int:
                 x = player.position.x - PLAYER_HALF_WIDTH,
                 y = player.position.y - PLAYER_HEIGHT,
                 width = PLAYER_HEIGHT,
-                height = PLAYER_HEIGHT
+                height = PLAYER_HEIGHT,
             ),
-            rl.RED
+            rl.RED,
         )
         rl.end_mode_2d()
 
@@ -288,7 +290,7 @@ function main() -> int:
                 rl.Vector2(x = 20.0, y = 165.0),
                 rl.Vector2(x = 20.0, y = 185.0),
                 rl.Vector2(x = 40.0, y = 175.0),
-                rl.DARKGREEN
+                rl.DARKGREEN,
             )
             if ((frame_counter / 15) % 2) == 1:
                 let playback_text = rl.text_format("PLAYING RECORDED EVENTS... [%i]", int<-current_play_frame)

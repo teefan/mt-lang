@@ -14,6 +14,7 @@ const MAGIC_P: ubyte = 80
 const VERSION: uint = 1
 const HEADER_FLAGS: uint = 0
 const ENTRY_FLAGS_RAW: uint = 0
+
 ## The host's `AssetPack::HEADER_FORMAT` ("a4vvVQ<Q<"): magic, version u16,
 ## flags u16, entry count u32, index size u64, data offset u64.
 const HEADER_SIZE_BYTES: ptr_uint = 28
@@ -43,12 +44,14 @@ public struct Reader:
     ## in-memory list, never the file.
     index: vec.Vec[IndexEntry]
 
+
 struct IndexEntry:
     path: string.String
     entry_flags: uint
     data_offset: ptr_uint
     stored_size: ptr_uint
     unpacked_size: ptr_uint
+
 
 struct EntryMetadata:
     path_length: ptr_uint
@@ -60,7 +63,7 @@ struct EntryMetadata:
 
 public function open(path: str) -> Result[Reader, Error]:
     let file = stdio.file_open(path, "rb") else:
-        return Result[Reader, Error].failure(error= Error.open_failed)
+        return Result[Reader, Error].failure(error = Error.open_failed)
 
     var file_size: ptr_uint = 0
     match fs.metadata(path):
@@ -68,33 +71,33 @@ public function open(path: str) -> Result[Reader, Error]:
             var metadata_error = metadata_failure.error
             metadata_error.release()
             stdio.file_close(file)
-            return Result[Reader, Error].failure(error= Error.open_failed)
+            return Result[Reader, Error].failure(error = Error.open_failed)
         Result.success as metadata_payload:
             file_size = metadata_payload.value.size
 
     if file_size < HEADER_SIZE_BYTES:
         stdio.file_close(file)
-        return Result[Reader, Error].failure(error= Error.malformed_header)
+        return Result[Reader, Error].failure(error = Error.malformed_header)
 
     var header = zero[array[ubyte, 28]]
     let header_ptr = ptr_of(header[0])
     if not read_exact(file, header_ptr, HEADER_SIZE_BYTES):
         stdio.file_close(file)
-        return Result[Reader, Error].failure(error= Error.malformed_header)
+        return Result[Reader, Error].failure(error = Error.malformed_header)
 
     if not valid_magic(header_ptr):
         stdio.file_close(file)
-        return Result[Reader, Error].failure(error= Error.invalid_magic)
+        return Result[Reader, Error].failure(error = Error.invalid_magic)
 
     let version = decode_ushort_le(unsafe: header_ptr + 4)
     if version != VERSION:
         stdio.file_close(file)
-        return Result[Reader, Error].failure(error= Error.unsupported_version)
+        return Result[Reader, Error].failure(error = Error.unsupported_version)
 
     let header_bits = decode_ushort_le(unsafe: header_ptr + 6)
     if header_bits != HEADER_FLAGS:
         stdio.file_close(file)
-        return Result[Reader, Error].failure(error= Error.unsupported_flags)
+        return Result[Reader, Error].failure(error = Error.unsupported_flags)
 
     let entry_count = decode_uint_le(unsafe: header_ptr + 8)
     let index_size_result = decode_ulong_le(unsafe: header_ptr + 12)
@@ -102,7 +105,7 @@ public function open(path: str) -> Result[Reader, Error]:
     match index_size_result:
         Result.failure as payload:
             stdio.file_close(file)
-            return Result[Reader, Error].failure(error= payload.error)
+            return Result[Reader, Error].failure(error = payload.error)
         Result.success as index_payload:
             index_size = index_payload.value
 
@@ -111,35 +114,35 @@ public function open(path: str) -> Result[Reader, Error]:
     match data_offset_result:
         Result.failure as payload:
             stdio.file_close(file)
-            return Result[Reader, Error].failure(error= payload.error)
+            return Result[Reader, Error].failure(error = payload.error)
         Result.success as data_payload:
             data_offset = data_payload.value
 
     if index_size > file_size - HEADER_SIZE_BYTES:
         stdio.file_close(file)
-        return Result[Reader, Error].failure(error= Error.malformed_header)
+        return Result[Reader, Error].failure(error = Error.malformed_header)
 
     if data_offset != HEADER_SIZE_BYTES + index_size:
         stdio.file_close(file)
-        return Result[Reader, Error].failure(error= Error.malformed_header)
+        return Result[Reader, Error].failure(error = Error.malformed_header)
 
     # Every entry has a 32-byte prefix and at least a one-byte path.
     if ptr_uint<-entry_count > index_size / (ENTRY_PREFIX_SIZE_BYTES + 1):
         stdio.file_close(file)
-        return Result[Reader, Error].failure(error= Error.malformed_header)
+        return Result[Reader, Error].failure(error = Error.malformed_header)
 
     match load_index(file, entry_count, index_size, data_offset, file_size):
         Result.failure as index_failure:
             stdio.file_close(file)
-            return Result[Reader, Error].failure(error= index_failure.error)
+            return Result[Reader, Error].failure(error = index_failure.error)
         Result.success as index_payload:
-            return Result[Reader, Error].success(value= Reader(
+            return Result[Reader, Error].success(value = Reader(
                 file = file,
                 entry_count = entry_count,
                 closed = false,
                 index_size = index_size,
                 file_size = file_size,
-                index = index_payload.value
+                index = index_payload.value,
             ))
 
 
@@ -156,10 +159,9 @@ extending Reader:
         this.closed = true
         this.entry_count = 0
 
-
     public function read_bytes(logical_path: str) -> Result[bytes.Bytes, Error]:
         if this.closed or this.file == null:
-            return Result[bytes.Bytes, Error].failure(error= Error.closed)
+            return Result[bytes.Bytes, Error].failure(error = Error.closed)
 
         var entry_index: ptr_uint = 0
         while entry_index < this.index.len():
@@ -168,11 +170,11 @@ extending Reader:
             let entry = unsafe: read(entry_ptr)
             if entry.path.as_str().equal(logical_path):
                 if stdio.file_seek(this.file, ptr_int<-entry.data_offset, stdio.SEEK_SET) != 0:
-                    return Result[bytes.Bytes, Error].failure(error= Error.io)
+                    return Result[bytes.Bytes, Error].failure(error = Error.io)
                 return read_payload(this.file, entry.stored_size)
             entry_index += 1
 
-        return Result[bytes.Bytes, Error].failure(error= Error.entry_not_found)
+        return Result[bytes.Bytes, Error].failure(error = Error.entry_not_found)
 
 
 function valid_magic(header: ptr[ubyte]) -> bool:
@@ -189,18 +191,18 @@ function read_entry_metadata(file: stdio.File?) -> Result[EntryMetadata, Error]:
     var prefix = zero[array[ubyte, 32]]
     let prefix_ptr = ptr_of(prefix[0])
     if not read_exact(file, prefix_ptr, ENTRY_PREFIX_SIZE_BYTES):
-        return Result[EntryMetadata, Error].failure(error= Error.malformed_index)
+        return Result[EntryMetadata, Error].failure(error = Error.malformed_index)
 
     let path_length = ptr_uint<-decode_uint_le(prefix_ptr)
     if path_length == 0:
-        return Result[EntryMetadata, Error].failure(error= Error.malformed_index)
+        return Result[EntryMetadata, Error].failure(error = Error.malformed_index)
 
     let entry_bits = decode_uint_le(unsafe: prefix_ptr + 4)
     let data_offset_result = decode_ulong_le(unsafe: prefix_ptr + 8)
     var data_offset: ptr_uint
     match data_offset_result:
         Result.failure as payload:
-            return Result[EntryMetadata, Error].failure(error= payload.error)
+            return Result[EntryMetadata, Error].failure(error = payload.error)
         Result.success as data_offset_payload:
             data_offset = data_offset_payload.value
 
@@ -208,7 +210,7 @@ function read_entry_metadata(file: stdio.File?) -> Result[EntryMetadata, Error]:
     var stored_size: ptr_uint
     match stored_size_result:
         Result.failure as payload:
-            return Result[EntryMetadata, Error].failure(error= payload.error)
+            return Result[EntryMetadata, Error].failure(error = payload.error)
         Result.success as stored_size_payload:
             stored_size = stored_size_payload.value
 
@@ -216,16 +218,16 @@ function read_entry_metadata(file: stdio.File?) -> Result[EntryMetadata, Error]:
     var unpacked_size: ptr_uint
     match unpacked_size_result:
         Result.failure as payload:
-            return Result[EntryMetadata, Error].failure(error= payload.error)
+            return Result[EntryMetadata, Error].failure(error = payload.error)
         Result.success as unpacked_size_payload:
             unpacked_size = unpacked_size_payload.value
 
-    return Result[EntryMetadata, Error].success(value= EntryMetadata(
+    return Result[EntryMetadata, Error].success(value = EntryMetadata(
         path_length = path_length,
         entry_flags = entry_bits,
         data_offset = data_offset,
         stored_size = stored_size,
-        unpacked_size = unpacked_size
+        unpacked_size = unpacked_size,
     ))
 
 
@@ -238,59 +240,59 @@ function load_index(
     entry_count: uint,
     index_size: ptr_uint,
     data_base: ptr_uint,
-    file_size: ptr_uint
+    file_size: ptr_uint,
 ) -> Result[vec.Vec[IndexEntry], Error]:
     var entries = vec.Vec[IndexEntry].create()
     if stdio.file_seek(file, HEADER_SIZE_BYTES, stdio.SEEK_SET) != 0:
-        return Result[vec.Vec[IndexEntry], Error].failure(error= Error.io)
+        return Result[vec.Vec[IndexEntry], Error].failure(error = Error.io)
 
     var consumed: ptr_uint = 0
     var entry_index: uint = 0
     while entry_index < entry_count:
         if consumed > index_size or ENTRY_PREFIX_SIZE_BYTES > index_size - consumed:
             release_index_entries(ref_of(entries))
-            return Result[vec.Vec[IndexEntry], Error].failure(error= Error.malformed_index)
+            return Result[vec.Vec[IndexEntry], Error].failure(error = Error.malformed_index)
 
         let metadata_result = read_entry_metadata(file)
         match metadata_result:
             Result.failure as payload:
                 release_index_entries(ref_of(entries))
-                return Result[vec.Vec[IndexEntry], Error].failure(error= payload.error)
+                return Result[vec.Vec[IndexEntry], Error].failure(error = payload.error)
             Result.success as metadata_payload:
                 let metadata = metadata_payload.value
                 if metadata.path_length > index_size - consumed - ENTRY_PREFIX_SIZE_BYTES:
                     release_index_entries(ref_of(entries))
-                    return Result[vec.Vec[IndexEntry], Error].failure(error= Error.malformed_index)
+                    return Result[vec.Vec[IndexEntry], Error].failure(error = Error.malformed_index)
 
                 if metadata.entry_flags != ENTRY_FLAGS_RAW:
                     release_index_entries(ref_of(entries))
-                    return Result[vec.Vec[IndexEntry], Error].failure(error= Error.unsupported_flags)
+                    return Result[vec.Vec[IndexEntry], Error].failure(error = Error.unsupported_flags)
 
                 if metadata.stored_size != metadata.unpacked_size:
                     release_index_entries(ref_of(entries))
-                    return Result[vec.Vec[IndexEntry], Error].failure(error= Error.malformed_index)
+                    return Result[vec.Vec[IndexEntry], Error].failure(error = Error.malformed_index)
 
                 if metadata.data_offset < data_base or metadata.data_offset > file_size:
                     release_index_entries(ref_of(entries))
-                    return Result[vec.Vec[IndexEntry], Error].failure(error= Error.range)
+                    return Result[vec.Vec[IndexEntry], Error].failure(error = Error.range)
 
                 if metadata.stored_size > file_size - metadata.data_offset:
                     release_index_entries(ref_of(entries))
-                    return Result[vec.Vec[IndexEntry], Error].failure(error= Error.range)
+                    return Result[vec.Vec[IndexEntry], Error].failure(error = Error.range)
 
                 let path_buffer = heap.must_alloc_bytes(metadata.path_length)
                 let path_ptr = unsafe: ptr[ubyte]<-path_buffer
                 if not read_exact(file, path_ptr, metadata.path_length):
                     heap.release_bytes(path_buffer)
                     release_index_entries(ref_of(entries))
-                    return Result[vec.Vec[IndexEntry], Error].failure(error= Error.malformed_index)
+                    return Result[vec.Vec[IndexEntry], Error].failure(error = Error.malformed_index)
 
                 let path_view = span[ubyte](data = path_ptr, len = metadata.path_length)
                 let path_text_opt = str.utf8_byte_span_as_str(path_view)
                 let path_text = path_text_opt else:
                     heap.release_bytes(path_buffer)
                     release_index_entries(ref_of(entries))
-                    return Result[vec.Vec[IndexEntry], Error].failure(error= Error.malformed_index)
+                    return Result[vec.Vec[IndexEntry], Error].failure(error = Error.malformed_index)
 
                 var path_copy = string.String.from_str(path_text)
                 heap.release_bytes(path_buffer)
@@ -299,16 +301,16 @@ function load_index(
                     entry_flags = metadata.entry_flags,
                     data_offset = metadata.data_offset,
                     stored_size = metadata.stored_size,
-                    unpacked_size = metadata.unpacked_size
+                    unpacked_size = metadata.unpacked_size,
                 ))
                 consumed += ENTRY_PREFIX_SIZE_BYTES + metadata.path_length
         entry_index += 1
 
     if consumed != index_size:
         release_index_entries(ref_of(entries))
-        return Result[vec.Vec[IndexEntry], Error].failure(error= Error.malformed_index)
+        return Result[vec.Vec[IndexEntry], Error].failure(error = Error.malformed_index)
 
-    return Result[vec.Vec[IndexEntry], Error].success(value= entries)
+    return Result[vec.Vec[IndexEntry], Error].success(value = entries)
 
 
 function release_index_entries(entries: ref[vec.Vec[IndexEntry]]) -> void:
@@ -324,13 +326,13 @@ function release_index_entries(entries: ref[vec.Vec[IndexEntry]]) -> void:
 
 function read_payload(file: stdio.File?, size_bytes: ptr_uint) -> Result[bytes.Bytes, Error]:
     if size_bytes == 0:
-        return Result[bytes.Bytes, Error].success(value= bytes.Bytes.empty())
+        return Result[bytes.Bytes, Error].success(value = bytes.Bytes.empty())
 
     let data = heap.must_alloc[ubyte](size_bytes)
     if not read_exact(file, data, size_bytes):
-        return Result[bytes.Bytes, Error].failure(error= Error.io)
+        return Result[bytes.Bytes, Error].failure(error = Error.io)
 
-    return Result[bytes.Bytes, Error].success(value= bytes.Bytes(data = data, len = size_bytes))
+    return Result[bytes.Bytes, Error].success(value = bytes.Bytes(data = data, len = size_bytes))
 
 
 function read_exact(file: stdio.File?, buffer: ptr[ubyte], size_bytes: ptr_uint) -> bool:
@@ -356,15 +358,15 @@ function decode_uint_le(bytes: ptr[ubyte]) -> uint:
 
 
 function decode_ulong_le(bytes: ptr[ubyte]) -> Result[ptr_uint, Error]:
-    if size_of(ptr[void]) < 8:
+    if size_of (ptr[void]) < 8:
         var upper_index: ptr_uint = 4
         while upper_index < 8:
             unsafe:
                 if read(bytes + upper_index) != 0:
-                    return Result[ptr_uint, Error].failure(error= Error.range)
+                    return Result[ptr_uint, Error].failure(error = Error.range)
             upper_index += 1
 
-    let word_bytes = size_of(ptr[void])
+    let word_bytes = size_of (ptr[void])
     var count = word_bytes
     if count > 8:
         count = 8
@@ -376,8 +378,7 @@ function decode_ulong_le(bytes: ptr[ubyte]) -> Result[ptr_uint, Error]:
             value = value | (ptr_uint<-read(bytes + index) << (index * 8))
         index += 1
 
-    return Result[ptr_uint, Error].success(value= value)
-
+    return Result[ptr_uint, Error].success(value = value)
 
 # =============================================================================
 #  Writer — the host's `AssetPack.write` (lib/milk_tea/tooling/asset_pack.rb)
@@ -523,7 +524,9 @@ public function write(output_path: str, source_paths: span[string.String]) -> Re
     if fs.exists(output_path):
         match fs.remove(output_path):
             Result.failure:
-                return Result[bool, string.String].failure(error = string.String.from_str("asset pack output could not be replaced"))
+                return Result[
+                    bool, string.String
+                ].failure(error = string.String.from_str("asset pack output could not be replaced"))
             Result.success:
                 pass
     match fs.rename(temp_owner.as_str(), output_path):

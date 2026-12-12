@@ -4,6 +4,7 @@
 import std.spatial as sp
 import std.vec as vec
 
+
 @[test]
 function test_spatial_grid_dimensions() -> void:
     var grid = sp.SpatialGrid[uint].create(10.0, 100.0, 50.0)

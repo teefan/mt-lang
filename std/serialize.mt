@@ -7,20 +7,19 @@ import std.binary as bin
 import std.bytes as bytes
 import std.string as string
 
-
 ## Opt-in marker for raw struct serialization.  The marker promises that the
 ## struct (and every nested field) is POD/trivially-copyable and contains no
 ## pointers, spans, strings, or owned containers.
-public attribute[struct] serializable()
+public attribute [struct] serializable()
 
 
 ## Reject a raw pack/unpack target that has not opted in.  `has_attribute` is
 ## resolved at compile time; the false branch emits a C `_Static_assert` in the
 ## specialized function, so `mtc build`/`run` fails before any bytes move.
 function require_serializable[T]() -> void:
-    when not has_attribute(T, serializable):
+    when not has_attribute (T, serializable):
         true:
-            static_assert(false, "serialize.pack requires @[serializable] on T")
+            static_assert (false, "serialize.pack requires @[serializable] on T")
 
 
 function raw_unpack_error(message: str) -> bin.Error:
@@ -29,7 +28,7 @@ function raw_unpack_error(message: str) -> bin.Error:
 
 public function pack[T](v: ref[T]) -> bytes.Bytes:
     require_serializable[T]()
-    let total = size_of(T)
+    let total = size_of (T)
     var w = bin.Writer.with_capacity(total)
     var src = unsafe: ptr[ubyte]<-ptr_of(v)
     var i: ptr_uint = 0
@@ -41,7 +40,7 @@ public function pack[T](v: ref[T]) -> bytes.Bytes:
 
 public function unpack[T](source: span[ubyte]) -> Result[T, bin.Error]:
     require_serializable[T]()
-    let total = size_of(T)
+    let total = size_of (T)
     if source.len < total:
         return Result[T, bin.Error].failure(
             error = raw_unpack_error("source too short for target type")
@@ -59,7 +58,7 @@ public function unpack[T](source: span[ubyte]) -> Result[T, bin.Error]:
 extending bin.Writer:
     public editable function pack[T](v: ref[T]) -> void:
         require_serializable[T]()
-        let total = size_of(T)
+        let total = size_of (T)
         var src = unsafe: ptr[ubyte]<-ptr_of(v)
         var i: ptr_uint = 0
         while i < total:
@@ -70,7 +69,7 @@ extending bin.Writer:
 extending bin.Reader:
     public editable function unpack[T]() -> Result[T, bin.Error]:
         require_serializable[T]()
-        let total = size_of(T)
+        let total = size_of (T)
         match this.read_bytes(total):
             Result.failure as p:
                 return Result[T, bin.Error].failure(error = p.error)

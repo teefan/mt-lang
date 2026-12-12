@@ -8,28 +8,22 @@ extending LinkedSet[T]:
     public static function create() -> LinkedSet[T]:
         return LinkedSet[T](values = linked_map.LinkedMap[T, bool].create())
 
-
     public static function with_capacity(capacity: ptr_uint) -> LinkedSet[T]:
         var result = LinkedSet[T].create()
         result.reserve(capacity)
         return result
 
-
     public function len() -> ptr_uint:
         return this.values.len()
-
 
     public function capacity() -> ptr_uint:
         return this.values.capacity()
 
-
     public function is_empty() -> bool:
         return this.values.is_empty()
 
-
     public function get(value: T) -> const_ptr[T]?:
         return this.values.get_key(value)
-
 
     public function at(value: T) -> Option[T]:
         let p = this.get(value) else:
@@ -38,14 +32,11 @@ extending LinkedSet[T]:
         unsafe:
             return Option[T].some(value = read(ptr[T]<-p))
 
-
     public function contains(value: T) -> bool:
         return this.values.contains(value)
 
-
     public function iter() -> linked_map.Keys[T, bool]:
         return this.values.keys()
-
 
     public function is_subset(other: LinkedSet[T]) -> bool:
         if this.len() > other.len():
@@ -57,7 +48,6 @@ extending LinkedSet[T]:
                     return false
 
         return true
-
 
     public function union_with(other: LinkedSet[T]) -> LinkedSet[T]:
         var result = LinkedSet[T].with_capacity(this.len() + other.len())
@@ -72,7 +62,6 @@ extending LinkedSet[T]:
 
         return result
 
-
     public function intersection(other: LinkedSet[T]) -> LinkedSet[T]:
         var result = LinkedSet[T].with_capacity(this.len())
 
@@ -83,7 +72,6 @@ extending LinkedSet[T]:
                     result.insert(current)
 
         return result
-
 
     public function difference(other: LinkedSet[T]) -> LinkedSet[T]:
         var result = LinkedSet[T].with_capacity(this.len())
@@ -96,22 +84,17 @@ extending LinkedSet[T]:
 
         return result
 
-
     public editable function clear() -> void:
         this.values.clear()
-
 
     public editable function release() -> void:
         this.values.release()
 
-
     public editable function reserve(min_capacity: ptr_uint) -> void:
         this.values.reserve(min_capacity)
 
-
     public editable function insert(value: T) -> bool:
         return this.values.set(value, true).is_none()
-
 
     public editable function remove(value: T) -> bool:
         return this.values.remove(value).is_some()

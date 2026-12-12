@@ -170,7 +170,7 @@ public function bind_module(analysis: analyzer.Analysis) -> analyzer.ModuleBindi
                     ex.type_name,
                     ex.methods,
                     exports_all,
-                    analysis.extending_canonical_names
+                    analysis.extending_canonical_names,
                 )
             ast.Decl.decl_interface as iface:
                 if exports_all or iface.visibility:
@@ -332,7 +332,7 @@ function empty_field_span() -> span[analyzer.FieldEntry]:
 function export_member_keys(
     member_keys: ref[map_mod.Map[str, bool]],
     type_name: str,
-    members: span[ast.EnumMember]
+    members: span[ast.EnumMember],
 ) -> void:
     var i: ptr_uint = 0
     while i < members.len:
@@ -344,7 +344,7 @@ function export_member_keys(
 function export_case_names(
     match_case_names: ref[map_mod.Map[str, span[str]]],
     type_name: str,
-    members: span[ast.EnumMember]
+    members: span[ast.EnumMember],
 ) -> void:
     var names = vec.Vec[str].create()
     var i: ptr_uint = 0
@@ -358,7 +358,7 @@ function export_case_names(
 function export_arm_case_names(
     match_case_names: ref[map_mod.Map[str, span[str]]],
     type_name: str,
-    arms: span[ast.VariantArm]
+    arms: span[ast.VariantArm],
 ) -> void:
     var names = vec.Vec[str].create()
     var i: ptr_uint = 0
@@ -394,7 +394,7 @@ function export_methods(
     type_ref: ptr[ast.TypeRef],
     methods: span[ast.Method],
     exports_all: bool,
-    canonical_names: map_mod.Map[str, str]
+    canonical_names: map_mod.Map[str, str],
 ) -> void:
     let type_name = unsafe: analyzer.qname_to_str(read(type_ref).name)
     # An alias-qualified target (`extending b3.Vec3:`) also exports its methods

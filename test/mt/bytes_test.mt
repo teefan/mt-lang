@@ -3,6 +3,7 @@
 
 import std.bytes as bytes
 
+
 @[test]
 function test_empty_has_zero_len() -> void:
     let empty = bytes.Bytes.empty()

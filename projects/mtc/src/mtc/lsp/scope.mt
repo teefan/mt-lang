@@ -115,7 +115,7 @@ function collect_decl_bindings(
     bindings: ref[vec.Vec[Binding]],
     dp: ptr[ast.Decl],
     source_text: str,
-    region_end: ptr_uint
+    region_end: ptr_uint,
 ) -> void:
     # An `extending` block declares one method per entry: each method's
     # parameters and body get their own scopes, as a plain function's do, and a
@@ -182,9 +182,10 @@ function collect_toplevel_names(bindings: ref[vec.Vec[Binding]], decls: span[ast
                     scope_end = file_last_line,
                     is_toplevel = true,
                     kind = BINDING_TOPLEVEL,
-                    function_level = true
+                    function_level = true,
                 ))
         di += 1
+
 
 struct NameLine:
     name: str
@@ -232,7 +233,7 @@ function collect_params(bindings: ref[vec.Vec[Binding]], params: span[ast.Param]
             scope_end = scope_end,
             is_toplevel = false,
             kind = BINDING_PARAM,
-            function_level = true
+            function_level = true,
         ))
         pi += 1
 
@@ -252,7 +253,7 @@ function walk_body(
     bindings: ref[vec.Vec[Binding]],
     body_node: ptr[ast.Stmt]?,
     scope_end: ptr_uint,
-    source_text: str
+    source_text: str,
 ) -> void:
     let b = body_node else:
         return
@@ -269,7 +270,7 @@ function walk_stmts(
     stmts: span[ast.Stmt],
     parent_end: ptr_uint,
     source_text: str,
-    function_level: bool
+    function_level: bool,
 ) -> void:
     var si: ptr_uint = 0
     while si < stmts.len:
@@ -284,7 +285,7 @@ function walk_stmts(
                             scope_end = parent_end,
                             is_toplevel = false,
                             kind = local_kind,
-                            function_level = function_level
+                            function_level = function_level,
                         ))
                     if loc.destructure_bindings.is_some():
                         let binds = loc.destructure_bindings.unwrap()
@@ -298,7 +299,7 @@ function walk_stmts(
                                     scope_end = parent_end,
                                     is_toplevel = false,
                                     kind = local_kind,
-                                    function_level = function_level
+                                    function_level = function_level,
                                 ))
                             bi += 1
                 ast.Stmt.stmt_if as iff:
@@ -331,7 +332,7 @@ function walk_stmts(
                                     scope_end = mend,
                                     is_toplevel = false,
                                     kind = BINDING_IMMUTABLE,
-                                    function_level = false
+                                    function_level = false,
                                 ))
                             Option.none:
                                 pass
@@ -375,7 +376,7 @@ function walk_stmt(bindings: ref[vec.Vec[Binding]], sp: ptr[ast.Stmt]?, parent_e
                         scope_end = parent_end,
                         is_toplevel = false,
                         kind = local_kind,
-                        function_level = false
+                        function_level = false,
                     ))
             ast.Stmt.stmt_if as iff:
                 var ib: ptr_uint = 0
@@ -404,7 +405,7 @@ function collect_for_bindings(
     bindings: ref[vec.Vec[Binding]],
     for_bindings: span[ast.ForBinding],
     scope_end: ptr_uint,
-    line: ptr_uint
+    line: ptr_uint,
 ) -> void:
     var i: ptr_uint = 0
     while i < for_bindings.len:
@@ -418,7 +419,7 @@ function collect_for_bindings(
                 scope_end = scope_end,
                 is_toplevel = false,
                 kind = BINDING_MUTABLE,
-                function_level = false
+                function_level = false,
             ))
         i += 1
 
@@ -546,7 +547,7 @@ public function is_in_same_scope(
     bindings: ref[vec.Vec[Binding]],
     name: str,
     target_line: ptr_uint,
-    occ_line: ptr_uint
+    occ_line: ptr_uint,
 ) -> bool:
     var target_end: ptr_uint = 0
     var found: bool = false
@@ -589,7 +590,7 @@ public function is_in_same_scope(
 public function local_binding_line(
     bindings: ref[vec.Vec[Binding]],
     name: str,
-    cursor_line: ptr_uint
+    cursor_line: ptr_uint,
 ) -> Option[ptr_uint]:
     var best_line: ptr_uint = 0
     var found = false
@@ -670,7 +671,7 @@ public function collect_type_param_scopes(source_text: str, ast_file: ast.Source
 function collect_decl_type_params(
     scopes: ref[vec.Vec[TypeParamScope]],
     dp: ptr[ast.Decl],
-    region_end: ptr_uint
+    region_end: ptr_uint,
 ) -> void:
     var decl: ast.Decl
     unsafe:

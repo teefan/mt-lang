@@ -5,11 +5,9 @@
 
 import std.vec as vec
 
-
 public struct Entity:
     index: uint
     generation: uint
-
 
 public struct EntityAllocator:
     generations: vec.Vec[uint]
@@ -24,9 +22,8 @@ extending EntityAllocator:
             generations = vec.Vec[uint].create(),
             alive = vec.Vec[bool].create(),
             free = vec.Vec[uint].create(),
-            live_count = 0
+            live_count = 0,
         )
-
 
     public editable function spawn() -> Entity:
         var index: uint = 0
@@ -46,7 +43,6 @@ extending EntityAllocator:
         this.live_count += 1
         return Entity(index = index, generation = generation)
 
-
     public function is_alive(entity: Entity) -> bool:
         if ptr_uint<-entity.index >= this.alive.len():
             return false
@@ -55,7 +51,6 @@ extending EntityAllocator:
         let generation_ptr = this.generations.get(ptr_uint<-entity.index) else:
             return false
         return unsafe: read(alive_ptr) and read(generation_ptr) == entity.generation
-
 
     public editable function destroy(entity: Entity) -> bool:
         if not this.is_alive(entity):
@@ -72,10 +67,8 @@ extending EntityAllocator:
         this.live_count -= 1
         return true
 
-
     public function count() -> ptr_uint:
         return this.live_count
-
 
     public editable function release() -> void:
         this.generations.release()

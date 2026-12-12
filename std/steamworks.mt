@@ -456,6 +456,7 @@ public type APIWarningMessageHook_t = c.SteamAPIWarningMessageHook_t
 
 public const k_flMaxTimelineEventDuration: float = c.k_flMaxTimelineEventDuration
 
+
 public foreign function init_flat(p_out_err_msg: ptr[ErrMsg]) -> EAPIInitResult = c.SteamAPI_InitFlat
 public foreign function shutdown() -> void = c.SteamAPI_Shutdown
 public foreign function restart_app_if_necessary(un_own_app_id: uint) -> bool = c.SteamAPI_RestartAppIfNecessary

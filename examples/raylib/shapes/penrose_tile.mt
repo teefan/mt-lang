@@ -18,9 +18,11 @@ const ASCII_RBRACKET: ubyte = 93ub
 const ASCII_ZERO: ubyte = 48ub
 const ASCII_NINE: ubyte = 57ub
 
+
 struct TurtleState:
     origin: rl.Vector2
     angle: float
+
 
 struct PenroseLSystem:
     steps: int
@@ -63,7 +65,7 @@ function create_penrose_lsystem(draw_length: float) -> PenroseLSystem:
         rule_y = "-WF++XF[+++YF++ZF]-",
         rule_z = "--YF++++WF[+ZF++++XF]--XF",
         draw_length = draw_length,
-        theta = 36.0
+        theta = 36.0,
     )
     result.production.assign("[X]++[X]++[X]++[X]++[X]")
     return result
@@ -115,11 +117,11 @@ function draw_penrose_lsystem(ls: ref[PenroseLSystem]) -> void:
 
                 let start_pos_screen = rl.Vector2(
                     x = start_pos_world.x + screen_center.x,
-                    y = start_pos_world.y + screen_center.y
+                    y = start_pos_world.y + screen_center.y,
                 )
                 let end_pos_screen = rl.Vector2(
                     x = turtle.origin.x + screen_center.x,
-                    y = turtle.origin.y + screen_center.y
+                    y = turtle.origin.y + screen_center.y,
                 )
                 rl.draw_line_ex(start_pos_screen, end_pos_screen, 2.0, rl.fade(rl.BLACK, 0.2))
                 repeat_index += 1

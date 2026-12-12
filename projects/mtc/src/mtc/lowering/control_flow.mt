@@ -36,7 +36,7 @@ public function lower_if_chain(
     output: ref[vec.Vec[ir.Stmt]],
     branches: span[ast.IfBranch],
     index: ptr_uint,
-    else_body: ptr[ast.Stmt]?
+    else_body: ptr[ast.Stmt]?,
 ) -> void:
     var prior_false = map_mod.Map[str, types.Type].create()
     lower_if_chain_at(ctx, output, branches, index, else_body, ref_of(prior_false), true)
@@ -49,7 +49,7 @@ public function lower_if_chain_at(
     index: ptr_uint,
     else_body: ptr[ast.Stmt]?,
     prior_false: ref[map_mod.Map[str, types.Type]],
-    top: bool
+    top: bool,
 ) -> void:
     var branch: ast.IfBranch
     unsafe:
@@ -117,7 +117,7 @@ public function lower_if_chain_at(
             var cond_false_i = type_helpers.lowering_flow_refinements(
                 ctx,
                 unsafe: read(branches.data + bi).condition,
-                false
+                false,
             )
             type_helpers.merge_flow_refinements(ref_of(final_false), ref_of(cond_false_i))
             bi += 1
@@ -147,7 +147,7 @@ public function lower_for_range(
     output: ref[vec.Vec[ir.Stmt]],
     bindings: span[ast.ForBinding],
     iterables: span[ast.Expr],
-    body_ptr: ptr[ast.Stmt]?
+    body_ptr: ptr[ast.Stmt]?,
 ) -> void:
     if bindings.len != 1 or iterables.len != 1:
         tasks.lower_multi_for(ctx, output, bindings, iterables, body_ptr)
@@ -220,7 +220,7 @@ public function lower_for_range(
             name = index_name,
             c_name = index_c,
             ty = loop_type,
-            pointer = Option[bool].some(value = false)
+            pointer = Option[bool].some(value = false),
         ))
 
     let saved_loop_depth = ctx.loop_defer_depth
@@ -234,7 +234,7 @@ public function lower_for_range(
     let index_ref = lowering.alloc_expr(ir.Expr.expr_name(
         name = index_linkage,
         ty = loop_type,
-        pointer = Option[bool].some(value = false)
+        pointer = Option[bool].some(value = false),
     ))
     # The host lowers both bounds with the loop type as the expected type
     # (`lower_expression(..., expected_type: loop_type)`).
@@ -255,18 +255,18 @@ public function lower_for_range(
     let stop_value = if inline_stop: stop_lowered else: lowering.alloc_expr(ir.Expr.expr_name(
         name = stop_linkage,
         ty = loop_type,
-        pointer = Option[bool].some(value = false)
+        pointer = Option[bool].some(value = false),
     ))
     let condition = lowering.alloc_expr(ir.Expr.expr_binary(
         operator = "<",
         left = index_ref,
         right = stop_value,
-        ty = ctx.bool_ty
+        ty = ctx.bool_ty,
     ))
     let post_target = lowering.alloc_expr(ir.Expr.expr_name(
         name = index_linkage,
         ty = loop_type,
-        pointer = Option[bool].some(value = false)
+        pointer = Option[bool].some(value = false),
     ))
     let one = lowering.alloc_expr(ir.Expr.expr_integer_literal(value = 1, ty = loop_type))
     let post = lowering.alloc_stmt(ir.Stmt.stmt_assignment(target = post_target, operator = "+=", value = one))
@@ -279,10 +279,10 @@ public function lower_for_range(
                 target = lowering.alloc_expr(ir.Expr.expr_name(
                     name = stop_linkage,
                     ty = loop_type,
-                    pointer = Option[bool].some(value = false)
+                    pointer = Option[bool].some(value = false),
                 )),
                 operator = "=",
-                value = stop_lowered
+                value = stop_lowered,
             ))
         else:
             block_stmts.push(ir.Stmt.stmt_local(
@@ -340,7 +340,7 @@ function lower_collection_for(
     output: ref[vec.Vec[ir.Stmt]],
     binding_name: str,
     iterable: ptr[ast.Expr],
-    body_ptr: ptr[ast.Stmt]?
+    body_ptr: ptr[ast.Stmt]?,
 ) -> void:
     let iterable_type = lowering.index_receiver_type(ctx, iterable)
     let element_type = lowering.generic_first_arg(iterable_type)
@@ -388,7 +388,7 @@ function lower_collection_for(
         name = binding_name,
         c_name = binding_c,
         ty = element_type,
-        pointer = Option[bool].some(value = false)
+        pointer = Option[bool].some(value = false),
     ))
     let saved_loop_depth = ctx.loop_defer_depth
     ctx.loop_defer_depth = ctx.defer_stack.len()
@@ -399,24 +399,24 @@ function lower_collection_for(
     let index_ref_item = lowering.alloc_expr(ir.Expr.expr_name(
         name = idx_linkage,
         ty = ptr_uint_ty,
-        pointer = Option[bool].some(value = false)
+        pointer = Option[bool].some(value = false),
     ))
     if is_arr:
         let items_ref = lowering.alloc_expr(ir.Expr.expr_name(
             name = items_linkage,
             ty = iterable_type,
-            pointer = Option[bool].some(value = false)
+            pointer = Option[bool].some(value = false),
         ))
         item_value = lowering.alloc_expr(ir.Expr.expr_index(
             receiver = items_ref,
             index = index_ref_item,
-            ty = element_type
+            ty = element_type,
         ))
     else:
         let items_ref = lowering.alloc_expr(ir.Expr.expr_name(
             name = items_linkage,
             ty = iterable_type,
-            pointer = Option[bool].some(value = false)
+            pointer = Option[bool].some(value = false),
         ))
         var ptr_args = vec.Vec[types.Type].create()
         ptr_args.push(element_type)
@@ -425,7 +425,7 @@ function lower_collection_for(
         item_value = lowering.alloc_expr(ir.Expr.expr_index(
             receiver = data_ref,
             index = index_ref_item,
-            ty = element_type
+            ty = element_type,
         ))
 
     # stop value: array -> N; span -> items.len
@@ -433,18 +433,18 @@ function lower_collection_for(
     if is_arr:
         stop_value = lowering.alloc_expr(ir.Expr.expr_integer_literal(
             value = array_length_of(iterable_type),
-            ty = ptr_uint_ty
+            ty = ptr_uint_ty,
         ))
     else:
         let items_ref_stop = lowering.alloc_expr(ir.Expr.expr_name(
             name = items_linkage,
             ty = iterable_type,
-            pointer = Option[bool].some(value = false)
+            pointer = Option[bool].some(value = false),
         ))
         stop_value = lowering.alloc_expr(ir.Expr.expr_member(
             receiver = items_ref_stop,
             member = "len",
-            ty = ptr_uint_ty
+            ty = ptr_uint_ty,
         ))
 
     var loop_body = vec.Vec[ir.Stmt].create()
@@ -456,10 +456,10 @@ function lower_collection_for(
             target = lowering.alloc_expr(ir.Expr.expr_name(
                 name = elt_cname,
                 ty = element_type,
-                pointer = Option[bool].some(value = false)
+                pointer = Option[bool].some(value = false),
             )),
             operator = "=",
-            value = item_value
+            value = item_value,
         ))
     else:
         loop_body.push(ir.Stmt.stmt_local(
@@ -468,7 +468,7 @@ function lower_collection_for(
             ty = element_type,
             value = item_value,
             line = 0,
-            source_path = ""
+            source_path = "",
         ))
     var bi: ptr_uint = 0
     while bi < body_span.len:
@@ -484,10 +484,10 @@ function lower_collection_for(
             target = lowering.alloc_expr(ir.Expr.expr_name(
                 name = idx_linkage,
                 ty = ptr_uint_ty,
-                pointer = Option[bool].some(value = false)
+                pointer = Option[bool].some(value = false),
             )),
             operator = "=",
-            value = lowering.alloc_expr(ir.Expr.expr_integer_literal(value = 0, ty = ptr_uint_ty))
+            value = lowering.alloc_expr(ir.Expr.expr_integer_literal(value = 0, ty = ptr_uint_ty)),
         ))
     else:
         init = lowering.alloc_stmt(ir.Stmt.stmt_local(
@@ -496,28 +496,28 @@ function lower_collection_for(
             ty = ptr_uint_ty,
             value = lowering.alloc_expr(ir.Expr.expr_integer_literal(value = 0, ty = ptr_uint_ty)),
             line = 0,
-            source_path = ""
+            source_path = "",
         ))
     let index_ref_cond = lowering.alloc_expr(ir.Expr.expr_name(
         name = idx_linkage,
         ty = ptr_uint_ty,
-        pointer = Option[bool].some(value = false)
+        pointer = Option[bool].some(value = false),
     ))
     let condition = lowering.alloc_expr(ir.Expr.expr_binary(
         operator = "<",
         left = index_ref_cond,
         right = stop_value,
-        ty = ctx.bool_ty
+        ty = ctx.bool_ty,
     ))
     let post_target = lowering.alloc_expr(ir.Expr.expr_name(
         name = idx_linkage,
         ty = ptr_uint_ty,
-        pointer = Option[bool].some(value = false)
+        pointer = Option[bool].some(value = false),
     ))
     let post = lowering.alloc_stmt(ir.Stmt.stmt_assignment(
         target = post_target,
         operator = "+=",
-        value = lowering.alloc_expr(ir.Expr.expr_integer_literal(value = 1, ty = ptr_uint_ty))
+        value = lowering.alloc_expr(ir.Expr.expr_integer_literal(value = 1, ty = ptr_uint_ty)),
     ))
     let for_stmt = ir.Stmt.stmt_for(init = init, condition = condition, post = post, body = loop_body.as_span())
 
@@ -527,10 +527,10 @@ function lower_collection_for(
             target = lowering.alloc_expr(ir.Expr.expr_name(
                 name = items_linkage,
                 ty = iterable_type,
-                pointer = Option[bool].some(value = false)
+                pointer = Option[bool].some(value = false),
             )),
             operator = "=",
-            value = lowering.lower_expr(ctx, iterable)
+            value = lowering.lower_expr(ctx, iterable),
         ))
     else:
         block_stmts.push(ir.Stmt.stmt_local(
@@ -539,7 +539,7 @@ function lower_collection_for(
             ty = iterable_type,
             value = lowering.lower_expr(ctx, iterable),
             line = 0,
-            source_path = ""
+            source_path = "",
         ))
     block_stmts.push(for_stmt)
     if lowering.contains_label_target(loop_body.as_span(), bl):
@@ -567,7 +567,7 @@ function lower_custom_iter_for(
     output: ref[vec.Vec[ir.Stmt]],
     binding_name: str,
     iterable: ptr[ast.Expr],
-    body_ptr: ptr[ast.Stmt]?
+    body_ptr: ptr[ast.Stmt]?,
 ) -> void:
     # The analyzer records `iter`/`next`/`current` as specialization requests at
     # the for-loop site (`iterator_loop_element_type`), so their bodies are
@@ -577,7 +577,7 @@ function lower_custom_iter_for(
         receiver = iterable,
         member_name = "iter",
         line = 0,
-        column = 0
+        column = 0,
     ))
     ctx.next_spec_body_validated = Option[bool].some(value = true)
     let iter_call = lowering.lower_call(ctx, iter_callee, span[ast.Argument](), iter_callee)
@@ -591,7 +591,7 @@ function lower_custom_iter_for(
         name = it_c,
         c_name = it_c,
         ty = iter_ty,
-        pointer = Option[bool].some(value = false)
+        pointer = Option[bool].some(value = false),
     ))
 
     let it_id = async_cps.alloc_ast_expr(ast.Expr.expr_identifier(name = it_c, line = 0, column = 0))
@@ -599,7 +599,7 @@ function lower_custom_iter_for(
         receiver = it_id,
         member_name = "next",
         line = 0,
-        column = 0
+        column = 0,
     ))
     ctx.next_spec_body_validated = Option[bool].some(value = true)
     let next_call = lowering.lower_call(ctx, next_callee, span[ast.Argument](), next_callee)
@@ -617,7 +617,7 @@ function lower_custom_iter_for(
             receiver = it_id2,
             member_name = "current",
             line = 0,
-            column = 0
+            column = 0,
         ))
         ctx.next_spec_body_validated = Option[bool].some(value = true)
         cur_call = lowering.lower_call(ctx, cur_callee, span[ast.Argument](), cur_callee)
@@ -654,7 +654,7 @@ function lower_custom_iter_for(
         c_name = binding_c,
         ty = binding_ty,
         pointer = Option[bool].some(value = false),
-        projection = binding_projection
+        projection = binding_projection,
     ))
     let saved_loop_depth = ctx.loop_defer_depth
     ctx.loop_defer_depth = ctx.defer_stack.len()
@@ -668,7 +668,7 @@ function lower_custom_iter_for(
         let item_ref = lowering.alloc_expr(ir.Expr.expr_name(
             name = binding_c,
             ty = next_ty,
-            pointer = Option[bool].some(value = false)
+            pointer = Option[bool].some(value = false),
         ))
         loop_body.push(ir.Stmt.stmt_local(
             name = binding_name,
@@ -676,26 +676,26 @@ function lower_custom_iter_for(
             ty = next_ty,
             value = next_call,
             line = 0,
-            source_path = ""
+            source_path = "",
         ))
         let null_lit = lowering.alloc_expr(ir.Expr.expr_null_literal(ty = next_ty))
         let is_null = lowering.alloc_expr(ir.Expr.expr_binary(
             operator = "==",
             left = item_ref,
             right = null_lit,
-            ty = ctx.bool_ty
+            ty = ctx.bool_ty,
         ))
         loop_body.push(ir.Stmt.stmt_if(
             condition = is_null,
             then_body = break_body.as_span(),
-            else_body = Option[span[ir.Stmt]].none
+            else_body = Option[span[ir.Stmt]].none,
         ))
     else:
         let ready_c = lowering.fresh_c_temp_name(ctx, "for_ready")
         let ready_ref = lowering.alloc_expr(ir.Expr.expr_name(
             name = ready_c,
             ty = ctx.bool_ty,
-            pointer = Option[bool].some(value = false)
+            pointer = Option[bool].some(value = false),
         ))
         loop_body.push(ir.Stmt.stmt_local(
             name = ready_c,
@@ -703,13 +703,13 @@ function lower_custom_iter_for(
             ty = ctx.bool_ty,
             value = next_call,
             line = 0,
-            source_path = ""
+            source_path = "",
         ))
         let not_ready = lowering.alloc_expr(ir.Expr.expr_unary(operator = "not", operand = ready_ref, ty = ctx.bool_ty))
         loop_body.push(ir.Stmt.stmt_if(
             condition = not_ready,
             then_body = break_body.as_span(),
-            else_body = Option[span[ir.Stmt]].none
+            else_body = Option[span[ir.Stmt]].none,
         ))
         loop_body.push(ir.Stmt.stmt_local(
             name = binding_name,
@@ -717,7 +717,7 @@ function lower_custom_iter_for(
             ty = cur_ty,
             value = cur_call,
             line = 0,
-            source_path = ""
+            source_path = "",
         ))
 
     var bi: ptr_uint = 0
@@ -735,7 +735,7 @@ function lower_custom_iter_for(
         ty = iter_ty,
         value = iter_call,
         line = 0,
-        source_path = ""
+        source_path = "",
     ))
     let true_lit = lowering.alloc_expr(ir.Expr.expr_boolean_literal(value = true, ty = ctx.bool_ty))
     block_stmts.push(ir.Stmt.stmt_while(condition = true_lit, body = loop_body.as_span()))
@@ -771,7 +771,7 @@ public function array_length_of(t: types.Type) -> long:
 public function lower_array_as_span(
     ctx: ref[lowering.LoweringContext],
     receiver: ptr[ast.Expr],
-    array_ty: types.Type
+    array_ty: types.Type,
 ) -> ptr[ir.Expr]:
     var effective_ty = array_ty
     var recv = lowering.lower_expr(ctx, receiver)
@@ -782,7 +782,7 @@ public function lower_array_as_span(
         recv = lowering.alloc_expr(ir.Expr.expr_unary(
             operator = "*",
             operand = recv,
-            ty = referent
+            ty = referent,
         ))
         effective_ty = referent
     let elem_ty = lowering.generic_first_arg(effective_ty)

@@ -42,7 +42,6 @@ var tooling_facts_enabled: bool = true
 public function set_tooling_facts(enabled: bool) -> void:
     tooling_facts_enabled = enabled
 
-
 ## True when `--strict-types` asks the analyzer to report assignments that are
 ## accepted only by the permissive assignability fallback.  Off by default so
 ## normal builds, diagnostics, and goldens are unchanged.
@@ -51,7 +50,6 @@ var strict_assignability_enabled: bool = false
 
 public function set_strict_assignability(enabled: bool) -> void:
     strict_assignability_enabled = enabled
-
 
 ## True when `--strict-inference` asks unannotated if/match expressions to
 ## reject branch types that unify only through the permissive assignability
@@ -62,7 +60,6 @@ var strict_inference_enabled: bool = false
 
 public function set_strict_inference(enabled: bool) -> void:
     strict_inference_enabled = enabled
-
 
 public struct SemanticDiagnostic:
     line: ptr_uint
@@ -272,7 +269,6 @@ struct FlowName:
     name: str
     ty: types.Type
 
-
 ## One call-site instantiation of a generic function or method, recorded while
 ## the module is checked and re-checked program-wide once every module's
 ## declarations are known.  `type_args` is in the callee declaration's type
@@ -291,7 +287,6 @@ public struct SpecializationRequest:
     requested_in: str
     ## Nesting depth from the requesting body (0 at a top-level call site).
     depth: ptr_uint
-
 
 public struct Context:
     value_names: map_mod.Map[str, bool]
@@ -680,7 +675,7 @@ public function check_module(
     file: ast.SourceFile,
     imported_modules: ptr[map_mod.Map[str, ModuleBinding]]?,
     module_name: str,
-    source_path: str
+    source_path: str,
 ) -> Analysis:
     return check_module_opts(file, imported_modules, module_name, source_path, false)
 
@@ -692,7 +687,7 @@ public function check_module_requiring_resolved_imports(
     file: ast.SourceFile,
     imported_modules: ptr[map_mod.Map[str, ModuleBinding]]?,
     module_name: str,
-    source_path: str
+    source_path: str,
 ) -> Analysis:
     return check_module_opts(file, imported_modules, module_name, source_path, true)
 
@@ -734,7 +729,7 @@ function prepare_module_declarations(ctx: ref[Context], file: ast.SourceFile) ->
 function bind_specialization_type_params(
     ctx: ref[Context],
     type_params: span[ast.TypeParam],
-    args: span[types.Type]
+    args: span[types.Type],
 ) -> void:
     var ti: ptr_uint = 0
     var ai: ptr_uint = 0
@@ -824,7 +819,7 @@ function try_check_function_in(ctx: ref[Context], declarations: span[ast.Decl], 
                         fun.method_params,
                         fun.return_type,
                         fun.body,
-                        fun.is_async
+                        fun.is_async,
                     )
                     return true
             _:
@@ -859,7 +854,7 @@ function try_check_method_in(ctx: ref[Context], declarations: span[ast.Decl], re
                                 this_type,
                                 m,
                                 ex.type_name,
-                                unsafe: reinterpret[ptr_uint](ex.methods.data + j)
+                                unsafe: reinterpret[ptr_uint](ex.methods.data + j),
                             )
                             return true
                         j += 1
@@ -896,7 +891,7 @@ function check_one_specialization(
     ctx: ref[Context],
     source: ast.SourceFile,
     when_extra: span[ast.Decl],
-    req: SpecializationRequest
+    req: SpecializationRequest,
 ) -> void:
     ctx.specialization_depth = req.depth
     ctx.type_param_values.release()
@@ -979,7 +974,7 @@ function create_specialization_context(analysis: Analysis) -> Context:
 ## requests are returned for the program-level driver's worklist.
 public function check_specialized_bodies(
     analysis: Analysis,
-    requests: span[SpecializationRequest]
+    requests: span[SpecializationRequest],
 ) -> (vec.Vec[SemanticDiagnostic], vec.Vec[SpecializationRequest]):
     var ctx = create_specialization_context(analysis)
     let source = analysis.source_file
@@ -997,7 +992,7 @@ public function check_module_opts(
     imported_modules: ptr[map_mod.Map[str, ModuleBinding]]?,
     module_name: str,
     source_path: str,
-    require_resolved_imports: bool
+    require_resolved_imports: bool,
 ) -> Analysis:
     # The caller owns the import table and must keep it address-stable for as
     # long as the analysis lives (the loader heap-allocates it and the fix
@@ -1101,7 +1096,7 @@ public function check_module_opts(
 function create_context(
     module_name: str,
     imported_modules: ptr[map_mod.Map[str, ModuleBinding]]?,
-    require_resolved_imports: bool
+    require_resolved_imports: bool,
 ) -> Context:
     return Context(
         value_names = map_mod.Map[str, bool].create(),
@@ -1288,7 +1283,7 @@ public function preassigned_binding_id_for(ctx: ref[Context], key: ptr_uint) -> 
 function allocate_declaration_binding_ids(
     ctx: ref[Context],
     declarations: span[ast.Decl],
-    when_extra: span[ast.Decl]
+    when_extra: span[ast.Decl],
 ) -> void:
     allocate_value_binding_ids(ctx, declarations)
     allocate_value_binding_ids(ctx, when_extra)
@@ -1338,7 +1333,7 @@ function allocate_callable_binding_ids(ctx: ref[Context], declarations: span[ast
                     node,
                     fun.method_params.data,
                     fun.method_params.len,
-                    ctx.functions.get(fun.name)
+                    ctx.functions.get(fun.name),
                 )
             ast.Decl.decl_extern_function as fun:
                 allocate_foreign_param_binding_ids(
@@ -1346,7 +1341,7 @@ function allocate_callable_binding_ids(ctx: ref[Context], declarations: span[ast
                     node,
                     fun.extern_params.data,
                     fun.extern_params.len,
-                    ctx.functions.get(fun.name)
+                    ctx.functions.get(fun.name),
                 )
             ast.Decl.decl_foreign_function as fun:
                 allocate_foreign_param_binding_ids(
@@ -1354,7 +1349,7 @@ function allocate_callable_binding_ids(ctx: ref[Context], declarations: span[ast
                     node,
                     fun.foreign_params.data,
                     fun.foreign_params.len,
-                    ctx.functions.get(fun.name)
+                    ctx.functions.get(fun.name),
                 )
             ast.Decl.decl_extending_block as ex:
                 var base: str = ""
@@ -1382,7 +1377,7 @@ function allocate_param_binding_ids(
     node: ptr_uint,
     params: ptr[ast.Param],
     count: ptr_uint,
-    sig: ptr[FnSig]?
+    sig: ptr[FnSig]?,
 ) -> void:
     if count == 0:
         return
@@ -1405,7 +1400,7 @@ function allocate_foreign_param_binding_ids(
     node: ptr_uint,
     params: ptr[ast.ForeignParam],
     count: ptr_uint,
-    sig: ptr[FnSig]?
+    sig: ptr[FnSig]?,
 ) -> void:
     if count == 0:
         return
@@ -1468,7 +1463,6 @@ public function type_instance_arguments(t: types.Type) -> span[types.Type]:
         _:
             return span[types.Type]()
 
-
 ## The maximum specialization nesting a re-check will follow.  A generic body
 ## that instantiates itself with a growing type (`f[T] -> f[array[T]]`) would
 ## otherwise never terminate; lowering has the same shape, so the cap converts
@@ -1484,7 +1478,7 @@ public function specialization_request_key(
     name: str,
     is_method: bool,
     receiver: types.Type,
-    type_args: span[types.Type]
+    type_args: span[types.Type],
 ) -> str:
     var buf = string.String.create()
     buf.append(owner_module)
@@ -1517,7 +1511,7 @@ public function record_specialization(
     receiver: types.Type,
     type_args: span[types.Type],
     line: ptr_uint,
-    column: ptr_uint
+    column: ptr_uint,
 ) -> void:
     if owner_module.len == 0 or name.len == 0:
         return
@@ -1564,7 +1558,7 @@ public function record_specialization(
 public function ordered_inferred_type_args(
     type_params: span[ast.TypeParam],
     subs: ref[map_mod.Map[str, types.Type]],
-    dest: ref[vec.Vec[types.Type]]
+    dest: ref[vec.Vec[types.Type]],
 ) -> bool:
     var i: ptr_uint = 0
     while i < type_params.len:
@@ -1587,7 +1581,7 @@ public function ordered_explicit_type_args(
     ctx: ref[Context],
     type_params: span[ast.TypeParam],
     type_args: span[ast.TypeArgument],
-    dest: ref[vec.Vec[types.Type]]
+    dest: ref[vec.Vec[types.Type]],
 ) -> bool:
     if type_params.len != type_args.len:
         return false
@@ -1614,7 +1608,7 @@ public function record_specialization_args(
     receiver: types.Type,
     args: ref[vec.Vec[types.Type]],
     line: ptr_uint,
-    column: ptr_uint
+    column: ptr_uint,
 ) -> void:
     record_specialization(ctx, owner_module, name, is_method, receiver, args.as_span(), line, column)
 
@@ -1627,7 +1621,7 @@ public function record_inferred_function_call(
     type_params: span[ast.TypeParam],
     subs: ref[map_mod.Map[str, types.Type]],
     line: ptr_uint,
-    column: ptr_uint
+    column: ptr_uint,
 ) -> void:
     var ordered = vec.Vec[types.Type].create()
     defer: ordered.release()
@@ -1640,7 +1634,7 @@ public function record_inferred_function_call(
             types.Type.ty_error,
             ref_of(ordered),
             line,
-            column
+            column,
         )
 
 
@@ -1652,7 +1646,7 @@ public function record_explicit_function_call(
     type_params: span[ast.TypeParam],
     type_args: span[ast.TypeArgument],
     line: ptr_uint,
-    column: ptr_uint
+    column: ptr_uint,
 ) -> void:
     var ordered = vec.Vec[types.Type].create()
     defer: ordered.release()
@@ -1665,7 +1659,7 @@ public function record_explicit_function_call(
             types.Type.ty_error,
             ref_of(ordered),
             line,
-            column
+            column,
         )
 
 
@@ -1677,7 +1671,7 @@ public function record_method_specialization(
     method_name: str,
     args: ref[vec.Vec[types.Type]],
     line: ptr_uint,
-    column: ptr_uint
+    column: ptr_uint,
 ) -> void:
     record_specialization_args(
         ctx,
@@ -1687,7 +1681,7 @@ public function record_method_specialization(
         receiver,
         args,
         line,
-        column
+        column,
     )
 
 
@@ -1762,7 +1756,7 @@ function declare_named_types(ctx: ref[Context], file: ast.SourceFile) -> void:
                 declare_type(ctx, s.name, s.line, s.column)
                 ctx.types.set(
                     s.name,
-                    types.named_type(name = s.name, module_name = ctx.module_name, linkage_name = Option[str].none)
+                    types.named_type(name = s.name, module_name = ctx.module_name, linkage_name = Option[str].none),
                 )
                 register_module_type_name(ctx, s.name)
                 ctx.type_param_names.set(s.name, s.type_params)
@@ -1773,28 +1767,28 @@ function declare_named_types(ctx: ref[Context], file: ast.SourceFile) -> void:
                 declare_type(ctx, u.name, u.line, u.column)
                 ctx.types.set(
                     u.name,
-                    types.named_type(name = u.name, module_name = ctx.module_name, linkage_name = Option[str].none)
+                    types.named_type(name = u.name, module_name = ctx.module_name, linkage_name = Option[str].none),
                 )
                 register_module_type_name(ctx, u.name)
             ast.Decl.decl_enum as e:
                 declare_type(ctx, e.name, e.line, e.column)
                 ctx.types.set(
                     e.name,
-                    types.named_type(name = e.name, module_name = ctx.module_name, linkage_name = Option[str].none)
+                    types.named_type(name = e.name, module_name = ctx.module_name, linkage_name = Option[str].none),
                 )
                 register_module_type_name(ctx, e.name)
             ast.Decl.decl_flags as fl:
                 declare_type(ctx, fl.name, fl.line, fl.column)
                 ctx.types.set(
                     fl.name,
-                    types.named_type(name = fl.name, module_name = ctx.module_name, linkage_name = Option[str].none)
+                    types.named_type(name = fl.name, module_name = ctx.module_name, linkage_name = Option[str].none),
                 )
                 register_module_type_name(ctx, fl.name)
             ast.Decl.decl_variant as vr:
                 declare_type(ctx, vr.name, vr.line, vr.column)
                 ctx.types.set(
                     vr.name,
-                    types.named_type(name = vr.name, module_name = ctx.module_name, linkage_name = Option[str].none)
+                    types.named_type(name = vr.name, module_name = ctx.module_name, linkage_name = Option[str].none),
                 )
                 register_module_type_name(ctx, vr.name)
                 ctx.type_param_names.set(vr.name, vr.type_params)
@@ -1802,7 +1796,7 @@ function declare_named_types(ctx: ref[Context], file: ast.SourceFile) -> void:
                 declare_type(ctx, op.name, op.line, op.column)
                 ctx.types.set(
                     op.name,
-                    types.named_type(name = op.name, module_name = ctx.module_name, linkage_name = Option[str].none)
+                    types.named_type(name = op.name, module_name = ctx.module_name, linkage_name = Option[str].none),
                 )
                 register_module_type_name(ctx, op.name)
                 ctx.implemented.set(op.name, op.opaque_implements)
@@ -1821,8 +1815,8 @@ function declare_named_types(ctx: ref[Context], file: ast.SourceFile) -> void:
                         name = ev.name,
                         capacity = ev.capacity,
                         payload_type = ev.payload_type,
-                        owner_type_name = ""
-                    )
+                        owner_type_name = "",
+                    ),
                 )
             _:
                 pass
@@ -1871,7 +1865,7 @@ function record_import_symbol_count(ctx: ref[Context], module_name: str) -> void
     let binding = unsafe: read(binding_ptr)
     ctx.import_symbol_counts.set(
         module_name,
-        binding.structs.len() + binding.types.len() + binding.static_member_types.len() + binding.type_alias_types.len() + binding.functions.len() + binding.value_types.len()
+        binding.structs.len() + binding.types.len() + binding.static_member_types.len() + binding.type_alias_types.len() + binding.functions.len() + binding.value_types.len(),
     )
 
 
@@ -1913,7 +1907,7 @@ function register_nested_struct_types(ctx: ref[Context], nested: span[ast.Decl],
                 let nested_ty = types.named_type(
                     name = s.name,
                     module_name = ctx.module_name,
-                    linkage_name = Option[str].some(value = nested_struct_linkage(ctx.module_name, qname))
+                    linkage_name = Option[str].some(value = nested_struct_linkage(ctx.module_name, qname)),
                 )
                 ctx.types.set(qname, nested_ty)
                 if not ctx.type_names.contains(s.name):
@@ -1956,8 +1950,8 @@ function register_struct_events(ctx: ref[Context], events: span[ast.Decl], owner
                             name = ev.name,
                             capacity = ev.capacity,
                             payload_type = ev.payload_type,
-                            owner_type_name = owner_key
-                        )
+                            owner_type_name = owner_key,
+                        ),
                     )
                 _:
                     pass
@@ -2006,7 +2000,7 @@ function expand_module_when(ctx: ref[Context], file: ast.SourceFile) -> span[ast
 function evaluate_when_discriminant(
     ctx: ref[Context],
     discriminant: ptr[ast.Expr],
-    decls: span[ast.Decl]
+    decls: span[ast.Decl],
 ) -> Option[str]:
     unsafe:
         match read(discriminant):
@@ -2066,7 +2060,7 @@ function resolve_when_enum_member(receiver: ptr[ast.Expr], member: str) -> Optio
 function collect_when_branch_decls(
     branches: span[ast.WhenDeclBranch],
     chosen: str,
-    output: ref[vec.Vec[ast.Decl]]
+    output: ref[vec.Vec[ast.Decl]],
 ) -> void:
     var i: ptr_uint = 0
     while i < branches.len:
@@ -2140,7 +2134,7 @@ function collect_variant_arm_fields(ctx: ref[Context], decls: span[ast.Decl]) ->
                     let arm = unsafe: read(vr.variant_arms.data + ai)
                     ctx.arm_payload_field_types.set(
                         payload_struct_key(vr.name, arm.name),
-                        resolve_arm_payload_fields(ctx, arm.arm_fields)
+                        resolve_arm_payload_fields(ctx, arm.arm_fields),
                     )
                     ai += 1
                 ctx.type_params.clear()
@@ -2210,8 +2204,8 @@ function declare_values_and_functions_extra(ctx: ref[Context], extra: span[ast.D
                             fun.method_params,
                             fun.return_type,
                             ast.MethodKind.mk_plain,
-                            fun.is_async
-                        )
+                            fun.is_async,
+                        ),
                     )
             _:
                 pass
@@ -2309,7 +2303,7 @@ function register_prelude_arm_field(
     variant_name: str,
     arm: str,
     field_name: str,
-    field_param: str
+    field_param: str,
 ) -> void:
     let key = payload_struct_key(variant_name, arm)
     if field_name.len == 0:
@@ -2410,7 +2404,7 @@ function register_builtin_event_types(ctx: ref[Context]) -> void:
     if not ctx.type_names.contains("EventError"):
         ctx.types.set(
             "EventError",
-            types.named_type(name = "EventError", module_name = "", linkage_name = Option[str].none)
+            types.named_type(name = "EventError", module_name = "", linkage_name = Option[str].none),
         )
         ctx.static_member_types.set("EventError", true)
         ctx.match_case_types.set("EventError", true)
@@ -2422,7 +2416,7 @@ function register_builtin_event_types(ctx: ref[Context]) -> void:
     if not ctx.type_names.contains("Subscription"):
         ctx.types.set(
             "Subscription",
-            types.named_type(name = "Subscription", module_name = "", linkage_name = Option[str].none)
+            types.named_type(name = "Subscription", module_name = "", linkage_name = Option[str].none),
         )
 
 
@@ -2502,7 +2496,7 @@ function fn_sig_no_params(type_name: str, method_name: str, return_type: types.T
         is_async = false,
         is_variadic = false,
         is_extern = false,
-        required_count = 0
+        required_count = 0,
     )
 
 
@@ -2558,7 +2552,7 @@ function check_attr_span(
     attrs: span[ast.AttributeApplication],
     target: str,
     line: ptr_uint,
-    column: ptr_uint
+    column: ptr_uint,
 ) -> void:
     var i: ptr_uint = 0
     while i < attrs.len:
@@ -2755,7 +2749,7 @@ function resolve_field_entries(ctx: ref[Context], fields: span[ast.Field]) -> sp
 function resolve_field_entries_with_events(
     ctx: ref[Context],
     fields: span[ast.Field],
-    struct_events: span[ast.Decl]
+    struct_events: span[ast.Decl],
 ) -> span[FieldEntry]:
     var entries = resolve_field_entries(ctx, fields)
     var result = vec.Vec[FieldEntry].create()
@@ -2771,7 +2765,7 @@ function resolve_field_entries_with_events(
                 ast.Decl.decl_event as ev:
                     result.push(FieldEntry(
                         name = ev.name,
-                        ty = types.named_type(name = ev.name, module_name = "", linkage_name = Option[str].none)
+                        ty = types.named_type(name = ev.name, module_name = "", linkage_name = Option[str].none),
                     ))
                 _:
                     pass
@@ -3049,8 +3043,8 @@ function declare_values_and_functions(ctx: ref[Context], file: ast.SourceFile) -
                             fun.method_params,
                             fun.return_type,
                             ast.MethodKind.mk_plain,
-                            fun.is_async
-                        )
+                            fun.is_async,
+                        ),
                     )
                     ctx.type_params.clear()
                     ctx.suppressed_type_names.clear()
@@ -3083,7 +3077,7 @@ function declare_values_and_functions(ctx: ref[Context], file: ast.SourceFile) -
                     ff.name,
                     ff.foreign_params,
                     resolve_type(ctx, ff.return_type),
-                    ff.variadic
+                    ff.variadic,
                 )
                 ctx.suppressed_type_names.clear()
                 ctx.type_params.clear()
@@ -3097,7 +3091,7 @@ function declare_values_and_functions(ctx: ref[Context], file: ast.SourceFile) -
                 if declare_value(ctx, ev.name, ev.line, ev.column):
                     ctx.value_types.set(
                         ev.name,
-                        types.named_type(name = ev.name, module_name = "", linkage_name = Option[str].none)
+                        types.named_type(name = ev.name, module_name = "", linkage_name = Option[str].none),
                     )
             ast.Decl.decl_struct as s:
                 # Register struct events as values so they can be referenced
@@ -3114,7 +3108,7 @@ function declare_values_and_functions(ctx: ref[Context], file: ast.SourceFile) -
 function declare_struct_event_values(
     ctx: ref[Context],
     struct_events: span[ast.Decl],
-    nested_types: span[ast.Decl]
+    nested_types: span[ast.Decl],
 ) -> void:
     var evi: ptr_uint = 0
     while evi < struct_events.len:
@@ -3142,7 +3136,7 @@ function check_reserved_value_name(
     kind_label: str,
     name: str,
     line: ptr_uint,
-    column: ptr_uint
+    column: ptr_uint,
 ) -> void:
     if is_reserved_value_name(name):
         report(ctx, line, column, diag.reserved_value_message(kind_label, name))
@@ -3175,7 +3169,7 @@ function build_foreign_fn_sig(
     name: str,
     params: span[ast.ForeignParam],
     ret: types.Type,
-    variadic: bool
+    variadic: bool,
 ) -> FnSig:
     var param_entries = vec.Vec[ParamEntry].create()
     var i: ptr_uint = 0
@@ -3197,7 +3191,7 @@ function build_fn_sig(
     params: span[ast.Param],
     return_type: ptr[ast.TypeRef]?,
     method_kind: ast.MethodKind,
-    is_async: bool
+    is_async: bool,
 ) -> FnSig:
     var param_entries = vec.Vec[ParamEntry].create()
     var required_count: ptr_uint = 0
@@ -3267,14 +3261,14 @@ function resolve_type_at(ctx: ref[Context], t: ast.TypeRef, depth: int) -> types
             return_type = types.alloc_type(ret),
             variadic = false,
             is_proc = t.is_proc,
-            param_names = param_names.as_span()
+            param_names = param_names.as_span(),
         )
         return wrap_nullable(base, t.nullable)
 
     if t.is_dyn:
         return wrap_nullable(
             types.named_type(name = "dyn", module_name = "", linkage_name = Option[str].none),
-            t.nullable
+            t.nullable,
         )
 
     if t.is_tuple:
@@ -3330,7 +3324,7 @@ function resolve_imported_type(ctx: ref[Context], name: ast.QualifiedName) -> Op
             return Option[types.Type].some(value = types.imported_type(
                 module_name = read(module_name_ptr),
                 name = type_name,
-                args = span[types.Type]()
+                args = span[types.Type](),
             ))
     return Option[types.Type].none
 
@@ -3341,7 +3335,7 @@ function imported_type_with_args(
     ctx: ref[Context],
     imported: types.Type,
     arguments: span[ast.TypeRef],
-    depth: int
+    depth: int,
 ) -> types.Type:
     if arguments.len == 0:
         return imported
@@ -3359,7 +3353,7 @@ function imported_type_with_args(
             return types.imported_type(
                 module_name = im_bp.module_name,
                 name = im_bp.name,
-                args = resolved_args.as_span()
+                args = resolved_args.as_span(),
             )
         _:
             return imported
@@ -3378,7 +3372,7 @@ function resolve_named(
     lifetime: Option[str],
     depth: int,
     line: ptr_uint,
-    column: ptr_uint
+    column: ptr_uint,
 ) -> types.Type:
     # A specialization re-check binds each in-scope type parameter to the
     # instantiation's concrete type; the declaration pass leaves the map empty
@@ -3499,7 +3493,7 @@ function resolve_generic_type(
     name: str,
     arguments: span[ast.TypeRef],
     lifetime: Option[str],
-    depth: int
+    depth: int,
 ) -> types.Type:
     var args = vec.Vec[types.Type].create()
     # The host keeps an explicit lifetime as the first `ref` argument
@@ -3672,7 +3666,7 @@ function check_functions(ctx: ref[Context], file: ast.SourceFile) -> void:
                     fun.method_params,
                     fun.return_type,
                     fun.body,
-                    fun.is_async
+                    fun.is_async,
                 )
             _:
                 pass
@@ -3720,7 +3714,7 @@ function check_extending_methods(ctx: ref[Context], file: ast.SourceFile) -> voi
                         this_type,
                         m,
                         ex.type_name,
-                        unsafe: reinterpret[ptr_uint](ex.methods.data + j)
+                        unsafe: reinterpret[ptr_uint](ex.methods.data + j),
                     )
                     ctx.type_params.clear()
                     j += 1
@@ -3775,7 +3769,7 @@ function check_conformance(
     type_name: str,
     impl_list: span[ast.QualifiedName],
     line: ptr_uint,
-    column: ptr_uint
+    column: ptr_uint,
 ) -> void:
     var i: ptr_uint = 0
     while i < impl_list.len:
@@ -3821,7 +3815,7 @@ function check_conformance_methods(
     iface_name: str,
     methods: span[ast.InterfaceMethod],
     line: ptr_uint,
-    column: ptr_uint
+    column: ptr_uint,
 ) -> void:
     var i: ptr_uint = 0
     while i < methods.len:
@@ -3880,7 +3874,7 @@ function check_foreign_params(
     ctx: ref[Context],
     name: str,
     params: span[ast.ForeignParam],
-    type_params: span[ast.TypeParam]
+    type_params: span[ast.TypeParam],
 ) -> void:
     # A foreign/extern signature may carry value params (`create_temp_file[N]`
     # with `str_buffer[N]`); suppress unknown-type reports for them.
@@ -3993,7 +3987,7 @@ function check_method_body(
     this_type: types.Type,
     m: ast.Method,
     target_type_name: ptr[ast.TypeRef],
-    node: ptr_uint
+    node: ptr_uint,
 ) -> void:
     let saved_function_key = ctx.current_function_key
     ctx.current_function_key = m.name
@@ -4091,7 +4085,7 @@ function check_function_body(
     params: span[ast.Param],
     return_type: ptr[ast.TypeRef]?,
     body: ptr[ast.Stmt]?,
-    is_async: bool
+    is_async: bool,
 ) -> void:
     let b = body else:
         return
@@ -4469,6 +4463,7 @@ function incompatible_value(
         report_strict_assignability(ctx, target, source_ty, source_expr)
     return not status.compatible
 
+
 struct CheckFlags:
     ret: types.Type
     inside_loop: bool
@@ -4481,7 +4476,7 @@ function check_flags(ret: types.Type, inside_loop: bool, inside_defer: bool, ins
         ret = ret,
         inside_loop = inside_loop,
         inside_defer = inside_defer,
-        inside_parallel = inside_parallel
+        inside_parallel = inside_parallel,
     )
 
 
@@ -4504,7 +4499,7 @@ function apply_narrow_by_name(
     narrowed_name: Option[str],
     narrowed_ty: types.Type,
     chk: CheckFlags,
-    body: ptr[ast.Stmt]?
+    body: ptr[ast.Stmt]?,
 ) -> void:
     match narrowed_name:
         Option.some as nnm:
@@ -4526,7 +4521,7 @@ function check_stmt(
     scope: ref[sscope.Scope],
     chk: CheckFlags,
     sp: ptr[ast.Stmt],
-    next_stmt: ptr[ast.Stmt]?
+    next_stmt: ptr[ast.Stmt]?,
 ) -> void:
     let start_pos = statement_position(sp)
     let saved_statement_line = ctx.statement_line
@@ -4578,7 +4573,7 @@ function check_stmt_inner(ctx: ref[Context], scope: ref[sscope.Scope], chk: Chec
                     l.line,
                     l.column,
                     l.else_binding_line,
-                    l.else_binding_column
+                    l.else_binding_column,
                 )
             ast.Stmt.stmt_if as i:
                 check_if_stmt(ctx, scope, chk, i.branches, i.else_body)
@@ -4614,7 +4609,7 @@ function check_stmt_inner(ctx: ref[Context], scope: ref[sscope.Scope], chk: Chec
                         ctx,
                         pb.line,
                         pb.column,
-                        "parallel block supports at most 64 statements; use std.jobs for larger fan-out"
+                        "parallel block supports at most 64 statements; use std.jobs for larger fan-out",
                     )
                 check_stmt_span(ctx, scope, check_flags(chk.ret, chk.inside_loop, chk.inside_defer, true), pb.bodies)
             ast.Stmt.stmt_gather:
@@ -4647,7 +4642,7 @@ function check_return_stmt(
     chk: CheckFlags,
     line: ptr_uint,
     column: ptr_uint,
-    value: ptr[ast.Expr]?
+    value: ptr[ast.Expr]?,
 ) -> void:
     if chk.inside_defer:
         report(ctx, line, column, "return is not allowed inside a defer block")
@@ -4682,7 +4677,7 @@ function check_if_stmt(
     scope: ref[sscope.Scope],
     chk: CheckFlags,
     branches: span[ast.IfBranch],
-    else_body: ptr[ast.Stmt]?
+    else_body: ptr[ast.Stmt]?,
 ) -> void:
     unsafe:
         # The host's IfStmt arm: each branch is checked with the previous
@@ -4729,7 +4724,7 @@ function check_while_stmt(
     condition: ptr[ast.Expr],
     body: ptr[ast.Stmt]?,
     line: ptr_uint,
-    column: ptr_uint
+    column: ptr_uint,
 ) -> void:
     check_condition(ctx, scope, condition, "while", line, column)
     # The body runs only while the condition holds, so its truthy
@@ -4750,7 +4745,7 @@ function check_match_stmt(
     scrutinee: ptr[ast.Expr],
     arms: span[ast.MatchArm],
     line: ptr_uint,
-    column: ptr_uint
+    column: ptr_uint,
 ) -> void:
     unsafe:
         # The scrutinee's type is computed once, before the arms: an
@@ -4778,7 +4773,7 @@ function check_match_stmt(
                 arm.binding_name,
                 arm.pattern,
                 arm.binding_line,
-                arm.binding_column
+                arm.binding_column,
             )
             check_body(ctx, scope, chk, arm.body)
             scope_leave(scope)
@@ -4793,7 +4788,7 @@ function check_assignment_stmt(
     value: ptr[ast.Expr],
     operator: str,
     line: ptr_uint,
-    column: ptr_uint
+    column: ptr_uint,
 ) -> void:
     unsafe:
         match read(target):
@@ -4872,7 +4867,7 @@ function check_condition(
     cond: ptr[ast.Expr],
     keyword: str,
     line: ptr_uint,
-    column: ptr_uint
+    column: ptr_uint,
 ) -> void:
     let ct = infer_expr(ctx, scope, cond)
     if types.contains_error(ct):
@@ -4899,7 +4894,7 @@ function flow_refinements(
     ctx: ref[Context],
     cond: ptr[ast.Expr],
     truthy: bool,
-    scope: ref[sscope.Scope]
+    scope: ref[sscope.Scope],
 ) -> map_mod.Map[str, types.Type]:
     var result = map_mod.Map[str, types.Type].create()
     unsafe:
@@ -4942,7 +4937,7 @@ function null_test_refinements(
     ctx: ref[Context],
     condp: ptr[ast.Expr],
     truthy: bool,
-    scope: ref[sscope.Scope]
+    scope: ref[sscope.Scope],
 ) -> map_mod.Map[str, types.Type]:
     var result = map_mod.Map[str, types.Type].create()
 
@@ -5065,7 +5060,7 @@ function record_flow_snapshot_at(
     scope: ref[sscope.Scope],
     position: ptr_uint,
     skip_clears: bool,
-    replay: bool
+    replay: bool,
 ) -> void:
     if not ctx.flow_active:
         return
@@ -5114,7 +5109,7 @@ function record_flow_snapshot_at(
                             at = position,
                             name = name,
                             ty = types.Type.ty_error,
-                            cleared = true
+                            cleared = true,
                         ))
     var ci: ptr_uint = 0
     while ci < to_clear.len():
@@ -5312,7 +5307,7 @@ function record_flow_barrier(ctx: ref[Context], line: ptr_uint) -> void:
             at = (line - 1) * 1000000 + 999999,
             name = "",
             ty = types.Type.ty_error,
-            cleared = true
+            cleared = true,
         ))
 
 
@@ -5336,7 +5331,7 @@ public function flow_type_at(
     analysis: ref[Analysis],
     name: str,
     line: ptr_uint,
-    character: ptr_uint
+    character: ptr_uint,
 ) -> Option[types.Type]:
     let at = line * 1000000 + character
     var body_start: ptr_uint = 0
@@ -5466,7 +5461,7 @@ function flow_scratch_contains(scratch: ref[vec.Vec[FlowName]], name: str) -> bo
 ## present in both and has a different type, it is removed (ambiguous state).
 function merge_refinements_into(
     existing: ref[map_mod.Map[str, types.Type]],
-    incoming: ref[map_mod.Map[str, types.Type]]
+    incoming: ref[map_mod.Map[str, types.Type]],
 ) -> void:
     var entries = incoming.entries()
     while true:
@@ -5489,7 +5484,7 @@ function merge_refinements_into(
 function apply_refinements_to_frame(
     ctx: ref[Context],
     scope: ref[sscope.Scope],
-    refinements: ref[map_mod.Map[str, types.Type]]
+    refinements: ref[map_mod.Map[str, types.Type]],
 ) -> void:
     var entries = refinements.entries()
     while true:
@@ -5506,7 +5501,7 @@ function apply_refinements_to_frame(
 function apply_refinements_to_scope_frame(
     ctx: ref[Context],
     scope: ref[sscope.Scope],
-    refinements: ref[map_mod.Map[str, types.Type]]
+    refinements: ref[map_mod.Map[str, types.Type]],
 ) -> void:
     var entries = refinements.entries()
     while true:
@@ -5547,7 +5542,7 @@ function check_when_statement(
     chk: CheckFlags,
     discriminant: ptr[ast.Expr],
     branches: span[ast.WhenBranch],
-    else_body: ptr[ast.Stmt]?
+    else_body: ptr[ast.Stmt]?,
 ) -> void:
     match evaluate_when_discriminant(ctx, discriminant, span[ast.Decl]()):
         Option.some as chosen:
@@ -5576,7 +5571,7 @@ function check_stmt_span(ctx: ref[Context], scope: ref[sscope.Scope], chk: Check
             # The dataflow's non-null set narrows the scope before the *next*
             # statement (the host's `apply_nullability_continuation_refinements!`),
             # so each statement's check sees what every incoming path proves.
-            var next: ptr[ast.Stmt]? = null
+            var next: ptr[ast.Stmt]?= null
             if i + 1 < stmts.len:
                 next = stmts.data + i + 1
             check_stmt(ctx, scope, chk, stmts.data + i, next)
@@ -5595,7 +5590,7 @@ function check_match(
     scrutinee_ty: types.Type,
     arms: span[ast.MatchArm],
     line: ptr_uint,
-    column: ptr_uint
+    column: ptr_uint,
 ) -> void:
     var patterns = vec.Vec[ptr[ast.Expr]?].create()
     defer: patterns.release()
@@ -5615,7 +5610,7 @@ function check_match_patterns(
     scrutinee_ty: types.Type,
     patterns: span[ptr[ast.Expr]?],
     line: ptr_uint,
-    column: ptr_uint
+    column: ptr_uint,
 ) -> void:
     # The scrutinee's type arrives precomputed (and unrecorded — this is a
     # diagnostic-only pass that must not mutate the `resolved_expr_types` map
@@ -5656,7 +5651,7 @@ function check_match_expression_arms(
     scrutinee_ty: types.Type,
     arms: span[ast.MatchExprArm],
     line: ptr_uint,
-    column: ptr_uint
+    column: ptr_uint,
 ) -> void:
     var patterns = vec.Vec[ptr[ast.Expr]?].create()
     defer: patterns.release()
@@ -5789,7 +5784,7 @@ function check_case_match(
     type_name: str,
     patterns: span[ptr[ast.Expr]?],
     line: ptr_uint,
-    column: ptr_uint
+    column: ptr_uint,
 ) -> void:
     let namesp = match_case_names_for(ctx, module_name, type_name) else:
         return
@@ -5856,7 +5851,7 @@ function check_scalar_match(
     line: ptr_uint,
     column: ptr_uint,
     wildcard_message: str,
-    check_duplicate_int: bool
+    check_duplicate_int: bool,
 ) -> void:
     var has_wild = false
     var seen = vec.Vec[int].create()
@@ -5976,7 +5971,7 @@ function bind_for_binding_types(
     scope: ref[sscope.Scope],
     bindings: span[ast.ForBinding],
     iterables: span[ast.Expr],
-    threaded: bool
+    threaded: bool,
 ) -> void:
     var i: ptr_uint = 0
     while i < bindings.len:
@@ -6002,7 +5997,7 @@ function for_binding_type(
     ctx: ref[Context],
     scope: ref[sscope.Scope],
     iterable: ptr[ast.Expr],
-    threaded: bool
+    threaded: bool,
 ) -> types.Type:
     match range_loop_element_type(ctx, scope, iterable):
         Option.some as range_ty:
@@ -6027,7 +6022,7 @@ function for_binding_type(
 function range_loop_element_type(
     ctx: ref[Context],
     scope: ref[sscope.Scope],
-    iterable: ptr[ast.Expr]
+    iterable: ptr[ast.Expr],
 ) -> Option[types.Type]:
     unsafe:
         match read(iterable):
@@ -6101,7 +6096,7 @@ function iterator_loop_element_type(ctx: ref[Context], iterable_ty: types.Type) 
         base,
         span[types.Type](),
         0,
-        0
+        0,
     )
     let next_ret = method_return_type(ctx, iter_ret, "next") else:
         return types.Type.ty_error
@@ -6113,7 +6108,7 @@ function iterator_loop_element_type(ctx: ref[Context], iterable_ty: types.Type) 
         iter_ret,
         span[types.Type](),
         0,
-        0
+        0,
     )
     match next_ret:
         types.Type.ty_nullable as nl:
@@ -6133,7 +6128,7 @@ function iterator_loop_element_type(ctx: ref[Context], iterable_ty: types.Type) 
                     iter_ret,
                     span[types.Type](),
                     0,
-                    0
+                    0,
                 )
                 return current_ret
         _:
@@ -6168,7 +6163,7 @@ function method_return_type(ctx: ref[Context], recv: types.Type, method_name: st
                                     unsafe:
                                         subs.set(
                                             read(names.value.data + i),
-                                            read(actual_args.data + i)
+                                            read(actual_args.data + i),
                                         )
                                     i += 1
                             Option.none:
@@ -6323,7 +6318,7 @@ function check_lvalue_receiver_immutable(
     scope: ref[sscope.Scope],
     receiver: ptr[ast.Expr],
     line: ptr_uint,
-    column: ptr_uint
+    column: ptr_uint,
 ) -> void:
     unsafe:
         match read(receiver):
@@ -6363,7 +6358,7 @@ function check_assign_target_immutable(
     scope: ref[sscope.Scope],
     target: ptr[ast.Expr],
     line: ptr_uint,
-    column: ptr_uint
+    column: ptr_uint,
 ) -> void:
     unsafe:
         match read(target):
@@ -6392,7 +6387,7 @@ function check_local(
     line: ptr_uint,
     column: ptr_uint,
     else_line: ptr_uint,
-    else_column: ptr_uint
+    else_column: ptr_uint,
 ) -> void:
     # The declaration's binding id, consumed even when the binding is discarded
     # (`let _ = …` burns an id): the host's preassigned allocation happens for
@@ -6526,7 +6521,7 @@ function check_local_else_body(
     else_body: ptr[ast.Stmt]?,
     value_type: types.Type,
     else_line: ptr_uint,
-    else_column: ptr_uint
+    else_column: ptr_uint,
 ) -> void:
     let body = else_body else:
         return
@@ -6818,7 +6813,9 @@ function infer_expr_inner(ctx: ref[Context], scope: ref[sscope.Scope], ep: ptr[a
                 check_cast_call(ctx, c.expression, source, target, c.line, c.column)
                 return target
             ast.Expr.expr_member_access as ma:
-                return member_calls.resolve_member_access(ctx, scope, ma.receiver, ma.member_name, false, ma.line, ma.column)
+                return member_calls.resolve_member_access(
+                    ctx, scope, ma.receiver, ma.member_name, false, ma.line, ma.column
+                )
             ast.Expr.expr_index_access as ix:
                 return infer_index_access_type(ctx, scope, ix.receiver, ix.index)
             ast.Expr.expr_unsafe as u:
@@ -6835,7 +6832,7 @@ function infer_expr_inner(ctx: ref[Context], scope: ref[sscope.Scope], ep: ptr[a
                     spec.arguments,
                     span[types.Type](),
                     span[ast.Argument](),
-                    false
+                    false,
                 )
                 record_call_kind(ctx, ep, specialization_kind(ctx, spec.callee, spec.arguments))
                 return ty
@@ -6893,7 +6890,7 @@ function infer_integer_literal_type(ctx: ref[Context], lexeme: str, value: long)
             # assignability.
             if hp.name != "char" and types.is_fixed_width_integer_name(hp.name) and types.integer_constant_fits(
                 hp.name,
-                long<-value
+                long<-value,
             ):
                 return hint
         _:
@@ -6915,7 +6912,7 @@ function infer_index_access_type(
     ctx: ref[Context],
     scope: ref[sscope.Scope],
     receiver: ptr[ast.Expr],
-    index: ptr[ast.Expr]
+    index: ptr[ast.Expr],
 ) -> types.Type:
     let rt = infer_expr(ctx, scope, receiver)
     # An index is an integer position: the host's `infer_index_access`
@@ -6968,7 +6965,7 @@ function infer_unsafe_type(
     ctx: ref[Context],
     scope: ref[sscope.Scope],
     expression: ptr[ast.Expr],
-    line: ptr_uint
+    line: ptr_uint,
 ) -> types.Type:
     ctx.unsafe_depth += 1
     ctx.unsafe_statement_lines.push(line)
@@ -7003,7 +7000,7 @@ function infer_await_type(ctx: ref[Context], scope: ref[sscope.Scope], expressio
                     types.Type.ty_error,
                     ref_of(wait_args),
                     expr_source_line(expression),
-                    expr_source_column(expression)
+                    expr_source_column(expression),
                 )
                 return inner_ty
         _:
@@ -7028,7 +7025,7 @@ function infer_proc_type(
     scope: ref[sscope.Scope],
     method_params: span[ast.Param],
     return_type: ptr[ast.TypeRef]?,
-    body: ptr[ast.Stmt]
+    body: ptr[ast.Stmt],
 ) -> types.Type:
     unsafe:
         var param_types = vec.Vec[types.Type].create()
@@ -7050,7 +7047,7 @@ function infer_proc_type(
             return_type = types.alloc_type(ret),
             variadic = false,
             is_proc = true,
-            param_names = param_names.as_span()
+            param_names = param_names.as_span(),
         )
 
 
@@ -7059,7 +7056,7 @@ function infer_if_expr_type(
     scope: ref[sscope.Scope],
     condition: ptr[ast.Expr],
     then_expr: ptr[ast.Expr],
-    else_expr: ptr[ast.Expr]
+    else_expr: ptr[ast.Expr],
 ) -> types.Type:
     # Each branch is checked with the condition's refinements in
     # scope (`let x = if p != null: read(p) else: …`), the host's
@@ -7096,11 +7093,16 @@ function infer_if_expr_type(
             hint_ty,
             then_ty,
             then_expr,
-            ptr_of(ctx.const_values)
+            ptr_of(ctx.const_values),
         ) and compat.types_compatible_with_consts(hint_ty, else_ty, else_expr, ptr_of(ctx.const_values)):
             return hint_ty
     let common = sem_exprs.conditional_common_type(then_ty, else_ty, then_expr, else_expr, ctx.strict_inference)
-    if ctx.strict_inference and types.is_error(common) and not types.contains_error(then_ty) and not types.contains_error(else_ty):
+    if (
+        ctx.strict_inference
+        and types.is_error(common)
+        and not types.contains_error(then_ty)
+        and not types.contains_error(else_ty)
+    ):
         report(ctx, ctx.statement_line, ctx.statement_column, "if expression branches have no common type")
     return common
 
@@ -7111,7 +7113,7 @@ function infer_match_expr_type(
     scrutinee: ptr[ast.Expr],
     arms: span[ast.MatchExprArm],
     line: ptr_uint,
-    column: ptr_uint
+    column: ptr_uint,
 ) -> types.Type:
     unsafe:
         # An `as name` arm binds the arm's payload type from the
@@ -7138,14 +7140,14 @@ function infer_match_expr_type(
                 arm.binding_name,
                 arm.pattern,
                 arm.binding_line,
-                arm.binding_column
+                arm.binding_column,
             )
             let arm_ty = infer_expr(ctx, scope, arm.value)
             if all_fit_hint and not compat.types_compatible_with_consts(
                 match_hint,
                 arm_ty,
                 arm.value,
-                ptr_of(ctx.const_values)
+                ptr_of(ctx.const_values),
             ):
                 all_fit_hint = false
             arm_types.push(arm_ty)
@@ -7156,7 +7158,9 @@ function infer_match_expr_type(
         # it (the host's `match_expression_common_type` short-circuit).
         if all_fit_hint:
             return match_hint
-        let common = sem_exprs.match_expression_common_type(arm_types.as_span(), arm_exprs.as_span(), ctx.strict_inference)
+        let common = sem_exprs.match_expression_common_type(
+            arm_types.as_span(), arm_exprs.as_span(), ctx.strict_inference
+        )
         if ctx.strict_inference and types.is_error(common):
             var concrete = true
             var ci: ptr_uint = 0
@@ -7173,7 +7177,7 @@ function infer_detach_type(
     ctx: ref[Context],
     expression: ptr[ast.Expr],
     line: ptr_uint,
-    column: ptr_uint
+    column: ptr_uint,
 ) -> types.Type:
     ctx.uses_parallel_for = true
     unsafe:
@@ -7234,7 +7238,7 @@ function infer_identifier(
     node_key: ptr_uint,
     name: str,
     line: ptr_uint,
-    column: ptr_uint
+    column: ptr_uint,
 ) -> types.Type:
     let local = scope_get(scope, name)
     if local != null:
@@ -7322,7 +7326,7 @@ function bind_match_arm_names(
     binding_name: Option[str],
     pattern: ptr[ast.Expr]?,
     line: ptr_uint,
-    column: ptr_uint
+    column: ptr_uint,
 ) -> void:
     match binding_name:
         Option.some as bn:
@@ -7365,7 +7369,7 @@ function bind_match_arm_names(
                             if not id.name == "_":
                                 let arg_id = if arg_named: 0 else: preassigned_binding_id_for(
                                     ctx,
-                                    binding_key(id.line, id.column)
+                                    binding_key(id.line, id.column),
                                 )
                                 var field_ty: types.Type = types.Type.ty_error
                                 match match_arm_payload_type(ctx, scrutinee_ty, pattern):
@@ -7432,7 +7436,7 @@ function prelude_variant_module(variant_name: str) -> str:
 function match_arm_payload_type(
     ctx: ref[Context],
     scrutinee_ty: types.Type,
-    pattern: ptr[ast.Expr]?
+    pattern: ptr[ast.Expr]?,
 ) -> Option[types.Type]:
     let arm_name = pattern_arm_name(pattern)
     if arm_name.len == 0:
@@ -7536,7 +7540,7 @@ function match_arm_payload_type(
 function check_format_string_parts(
     ctx: ref[Context],
     scope: ref[sscope.Scope],
-    parts: span[ast.FormatStringPart]
+    parts: span[ast.FormatStringPart],
 ) -> void:
     var i: ptr_uint = 0
     while i < parts.len:
@@ -7561,7 +7565,7 @@ function check_proc_body(
     param_types: span[types.Type],
     param_names: span[str],
     ret: types.Type,
-    body: ptr[ast.Stmt]?
+    body: ptr[ast.Stmt]?,
 ) -> void:
     let b = body else:
         return
@@ -7589,7 +7593,7 @@ function infer_binary(
     scope: ref[sscope.Scope],
     op: str,
     left: ptr[ast.Expr],
-    right: ptr[ast.Expr]
+    right: ptr[ast.Expr],
 ) -> types.Type:
     # The host's `propagating_expected_type`: an arithmetic binary's numeric
     # expected type reaches both operands, so a literal operand takes it when
@@ -7658,7 +7662,7 @@ function infer_binary_operands(
     left: ptr[ast.Expr],
     right: ptr[ast.Expr],
     lt: types.Type,
-    rt: types.Type
+    rt: types.Type,
 ) -> types.Type:
     harmonize_float_binary_operands(ctx, op, left, right, lt, rt)
     if is_comparison_op(op):
@@ -7713,7 +7717,7 @@ function infer_numeric_binary_type(
     left: ptr[ast.Expr],
     right: ptr[ast.Expr],
     lt: types.Type,
-    rt: types.Type
+    rt: types.Type,
 ) -> types.Type:
     # Rejected before the literal-adaptation below: `7.0 % 2` must not harmonize
     # `2` to float and then take the common type, which is how a float modulo
@@ -7800,7 +7804,7 @@ function harmonize_float_binary_operands(
     left: ptr[ast.Expr],
     right: ptr[ast.Expr],
     lt: types.Type,
-    rt: types.Type
+    rt: types.Type,
 ) -> void:
     # The host's `harmonize_binary_float_literal_types` (and the expected-type
     # propagation into both operands): an unsuffixed float-literal operand is
@@ -7995,10 +7999,14 @@ public function mark_own_transfer(ctx: ref[Context], scope: ref[sscope.Scope], s
                 pass
 
 
-
 ## Mark ownership escapes for the heap/tracking APIs that consume the old
 ## allocation before returning a new one or recording a manual free.
-function check_own_consuming_call(ctx: ref[Context], scope: ref[sscope.Scope], callee: ptr[ast.Expr], args: span[ast.Argument]) -> void:
+function check_own_consuming_call(
+    ctx: ref[Context],
+    scope: ref[sscope.Scope],
+    callee: ptr[ast.Expr],
+    args: span[ast.Argument],
+) -> void:
     unsafe:
         match read(callee):
             ast.Expr.expr_member_access as ma:
@@ -8014,7 +8022,10 @@ function check_own_consuming_call(ctx: ref[Context], scope: ref[sscope.Scope], c
                                 arg_index = 0
                             else if ma.member_name == "release_bytes":
                                 arg_index = 0
-                        else if module_name.equal("std.mem.tracking") and (ma.member_name == "release_bytes" or ma.member_name == "release"):
+                        else if (
+                            module_name.equal("std.mem.tracking")
+                            and (ma.member_name == "release_bytes" or ma.member_name == "release")
+                        ):
                             arg_index = 1
                         if arg_index < args.len:
                             mark_own_transfer(ctx, scope, read(args.data + arg_index).arg_value)
@@ -8027,7 +8038,12 @@ function check_own_consuming_call(ctx: ref[Context], scope: ref[sscope.Scope], c
 ## Record an ownership transfer when an own binding is initialized, returned,
 ## assigned, or passed to an own parameter.  Own-to-raw-pointer coercions are
 ## borrows and do not move.
-public function mark_own_move(ctx: ref[Context], scope: ref[sscope.Scope], source: ptr[ast.Expr], expected: types.Type) -> void:
+public function mark_own_move(
+    ctx: ref[Context],
+    scope: ref[sscope.Scope],
+    source: ptr[ast.Expr],
+    expected: types.Type,
+) -> void:
     if not types.is_own_type(expected):
         return
     unsafe:
@@ -8044,7 +8060,12 @@ public function mark_own_move(ctx: ref[Context], scope: ref[sscope.Scope], sourc
                         if recv_ty_ptr != null:
                             match read(recv_ty_ptr):
                                 types.Type.ty_variant_arm_payload:
-                                    report(ctx, ma.line, ma.column, "own field of an aliased payload is borrowed; bind it in the pattern to move")
+                                    report(
+                                        ctx,
+                                        ma.line,
+                                        ma.column,
+                                        "own field of an aliased payload is borrowed; bind it in the pattern to move",
+                                    )
                                 _:
                                     pass
                     _:
@@ -8069,7 +8090,7 @@ function infer_unary(ctx: ref[Context], scope: ref[sscope.Scope], op: str, opera
                 ctx,
                 ctx.statement_line,
                 ctx.statement_column,
-                diag.propagation_defer_message()
+                diag.propagation_defer_message(),
             )
             return types.Type.ty_error
         if not types.contains_error(ot) and not is_option_or_result(ot):
@@ -8085,15 +8106,15 @@ function infer_unary(ctx: ref[Context], scope: ref[sscope.Scope], op: str, opera
                     ctx.statement_column,
                     diag.propagation_error_type_message(
                         propagation_wrapper_arg(ctx.current_return_type, 1),
-                        propagation_wrapper_arg(ot, 1)
-                    )
+                        propagation_wrapper_arg(ot, 1),
+                    ),
                 )
             else:
                 report(
                     ctx,
                     ctx.statement_line,
                     ctx.statement_column,
-                    diag.propagation_return_message(ctx.current_return_type)
+                    diag.propagation_return_message(ctx.current_return_type),
                 )
             return types.Type.ty_error
         return unwrap_nullable_type(ot)
@@ -8159,7 +8180,7 @@ function propagation_return_matches(expected: types.Type, source: types.Type) ->
             return false
         return propagation_error_types_match(
             propagation_wrapper_arg(expected, 1),
-            propagation_wrapper_arg(source, 1)
+            propagation_wrapper_arg(source, 1),
         )
     return false
 
@@ -8172,7 +8193,7 @@ function call_parameter_info(
     scope: ref[sscope.Scope],
     callee: ptr[ast.Expr],
     name_out: ref[str],
-    sig_out: ref[FnSig]
+    sig_out: ref[FnSig],
 ) -> bool:
     unsafe:
         match read(callee):
@@ -8191,7 +8212,7 @@ function identifier_parameter_info(
     scope: ref[sscope.Scope],
     name: str,
     name_out: ref[str],
-    sig_out: ref[FnSig]
+    sig_out: ref[FnSig],
 ) -> bool:
     if is_builtin_call_name(name) or is_callable_builtin_name(name) or scope_get(scope, name) != null:
         return false
@@ -8213,7 +8234,7 @@ function specialization_parameter_info(
     scope: ref[sscope.Scope],
     callee: ptr[ast.Expr],
     name_out: ref[str],
-    sig_out: ref[FnSig]
+    sig_out: ref[FnSig],
 ) -> bool:
     unsafe:
         match read(callee):
@@ -8327,7 +8348,7 @@ public function try_quiet_type_substitutions(
     ctx: ref[Context],
     type_params: span[ast.TypeParam],
     type_args: span[ast.TypeArgument],
-    subs: ref[map_mod.Map[str, types.Type]]
+    subs: ref[map_mod.Map[str, types.Type]],
 ) -> bool:
     if type_args.len != type_params.len or not all_plain_type_params(type_params):
         return false
@@ -8374,7 +8395,7 @@ function infer_and_check_call(
     ctx: ref[Context],
     scope: ref[sscope.Scope],
     callee: ptr[ast.Expr],
-    args: span[ast.Argument]
+    args: span[ast.Argument],
 ) -> types.Type:
     var any_named = false
     let call_pos = callee_position(callee)
@@ -8387,7 +8408,7 @@ function infer_and_check_call(
         args,
         call_pos / 1000000,
         call_pos % 1000000,
-        ref_of(canonical_args)
+        ref_of(canonical_args),
     )
     var effective_args = args
     if has_canonical:
@@ -8462,7 +8483,7 @@ function infer_and_check_call(
                             arg_span,
                             any_named,
                             ma.line,
-                            ma.column
+                            ma.column,
                         )
                     ast.Expr.expr_specialization as spec:
                         return check_specialization_call(
@@ -8472,7 +8493,7 @@ function infer_and_check_call(
                             spec.arguments,
                             arg_span,
                             effective_args,
-                            true
+                            true,
                         )
                     ast.Expr.expr_identifier:
                         return check_call(ctx, scope, callee, effective_args, arg_span, any_named)
@@ -8502,7 +8523,7 @@ function check_substituted_arguments(
     arg_types: span[types.Type],
     subs: ref[map_mod.Map[str, types.Type]],
     line: ptr_uint,
-    column: ptr_uint
+    column: ptr_uint,
 ) -> void:
     var any_named = false
     var i: ptr_uint = 0
@@ -8530,20 +8551,20 @@ function check_substituted_arguments(
             let pe = read(sig.params.data + i)
             let pty = substitute_type(pe.ty, subs)
             if not types.contains_type_var(pty) and not types.contains_error(pty):
-                var arg_expr: ptr[ast.Expr]? = null
+                var arg_expr: ptr[ast.Expr]?= null
                 if i < args.len:
                     arg_expr = read(args.data + i).arg_value
                 var incompatible = false
                 if sig.is_extern:
                     if not (member_calls.is_imported_constant_member(
                         ctx,
-                        arg_expr
+                        arg_expr,
                     ) and types.is_numeric(pty) and types.is_numeric(atype)):
                         incompatible = incompatible_external_value_with_consts(ctx,
                             pty,
                             atype,
                             arg_expr,
-                            ref_of(ctx.const_values)
+                            ref_of(ctx.const_values),
                         )
                 else:
                     incompatible = incompatible_value_with_consts(ctx, pty, atype, arg_expr, ref_of(ctx.const_values))
@@ -8564,7 +8585,7 @@ function check_specialization_call(
     type_args: span[ast.TypeArgument],
     arg_types: span[types.Type],
     arg_exprs: span[ast.Argument],
-    check_call: bool
+    check_call: bool,
 ) -> types.Type:
     unsafe:
         match read(spec_callee):
@@ -8573,7 +8594,7 @@ function check_specialization_call(
                     return check_zero_call(ctx, type_args, id.line, id.column)
                 if id.name == "reinterpret" and not ctx.functions.contains(id.name) and scope_get(
                     scope,
-                    id.name
+                    id.name,
                 ) == null:
                     return check_reinterpret_call(ctx, type_args, arg_types, id.line, id.column)
                 if is_hook_name(id.name) and not ctx.functions.contains(id.name) and scope_get(scope, id.name) == null:
@@ -8593,7 +8614,7 @@ function check_specialization_call(
                         read(tps_ptr),
                         type_args,
                         id.line,
-                        id.column
+                        id.column,
                     )
                     let sigp = ctx.functions.get(id.name)
                     if sigp != null:
@@ -8606,7 +8627,7 @@ function check_specialization_call(
                                 arg_types,
                                 ref_of(subs),
                                 id.line,
-                                id.column
+                                id.column,
                             )
                             return substitute_type(read(sigp).return_type, ref_of(subs))
                         return specialized_function_value_type(id.name, read(sigp), ref_of(subs))
@@ -8620,7 +8641,7 @@ function check_specialization_call(
                         return types.imported_type(
                             module_name = type_owner_module(ctx, id.name),
                             name = id.name,
-                            args = resolve_type_arguments(ctx, type_args)
+                            args = resolve_type_arguments(ctx, type_args),
                         )
                 # A builtin construction with explicit type arguments
                 # (`array[int, 3](1, 2, 3)`, `span[int](data = …, len = 3)`): the
@@ -8635,7 +8656,12 @@ function check_specialization_call(
                 # function that did not exist, so `check` passed and the C compiler
                 # failed with "variable or field declared void".  `Task` is a
                 # constructible builtin (named fields), so it is not in this set.
-                if check_call and is_non_callable_builtin_type_name(id.name) and not ctx.functions.contains(id.name) and scope_get(scope, id.name) == null:
+                if (
+                    check_call
+                    and is_non_callable_builtin_type_name(id.name)
+                    and not ctx.functions.contains(id.name)
+                    and scope_get(scope, id.name) == null
+                ):
                     report(ctx, id.line, id.column, diag.builtin_type_call_message(id.name))
                     return types.Type.ty_error
                 # Explicit type arguments on a function that declares none.  The
@@ -8664,7 +8690,7 @@ function check_specialization_call(
                                 spec_callee,
                                 type_args,
                                 arg_types,
-                                arg_exprs
+                                arg_exprs,
                             )
                     _:
                         pass
@@ -8677,7 +8703,7 @@ function check_specialization_call(
                     arg_types,
                     arg_exprs,
                     ma.line,
-                    ma.column
+                    ma.column,
                 )
             _:
                 return types.Type.ty_error
@@ -8707,7 +8733,7 @@ function specialized_function_value_type(
         return_type = types.alloc_type(ret),
         variadic = sig.is_variadic,
         is_proc = false,
-        param_names = names.as_span()
+        param_names = names.as_span(),
     )
 
 
@@ -8725,7 +8751,7 @@ function check_specialized_method_call(
     arg_types: span[types.Type],
     arg_exprs: span[ast.Argument],
     line: ptr_uint,
-    column: ptr_uint
+    column: ptr_uint,
 ) -> types.Type:
     let recv_ty = unwrap_ref(infer_expr(ctx, scope, receiver))
     let tps = method_type_params_of(ctx, recv_ty, method_name) else:
@@ -8782,7 +8808,11 @@ public function method_owner_module(ctx: ref[Context], receiver: types.Type, met
 ## The declared type parameters of a method on a receiver type: the analyzer's
 ## own table for a local declaration, the binding's export for an imported one
 ## (`Arena.alloc` -> `[T]`).
-public function method_type_params_of(ctx: ref[Context], recv: types.Type, method_name: str) -> Option[span[ast.TypeParam]]:
+public function method_type_params_of(
+    ctx: ref[Context],
+    recv: types.Type,
+    method_name: str,
+) -> Option[span[ast.TypeParam]]:
     let type_name = method_receiver_type_name(recv)
     if type_name.len == 0:
         return Option[span[ast.TypeParam]].none
@@ -8835,7 +8865,7 @@ function check_imported_specialization_call(
     callee: ptr[ast.Expr],
     type_args: span[ast.TypeArgument],
     arg_types: span[types.Type],
-    arg_exprs: span[ast.Argument]
+    arg_exprs: span[ast.Argument],
 ) -> types.Type:
     unsafe:
         match read(callee):
@@ -8874,7 +8904,7 @@ function check_imported_specialization_call(
                             read(tps_ptr),
                             type_args,
                             ma.line,
-                            ma.column
+                            ma.column,
                         )
                         check_substituted_arguments(
                             ctx,
@@ -8884,7 +8914,7 @@ function check_imported_specialization_call(
                             arg_types,
                             ref_of(subs),
                             ma.line,
-                            ma.column
+                            ma.column,
                         )
                         return substitute_type(read(sigp).return_type, ref_of(subs))
                     _:
@@ -9000,7 +9030,7 @@ function collect_binding_alias_members(
         key.append(alias_name)
         members_by_type.set(
             key.as_str(),
-            ImportedTypeMembers(fields = fields, methods = methods, method_order = method_order, declared = true)
+            ImportedTypeMembers(fields = fields, methods = methods, method_order = method_order, declared = true),
         )
 
 
@@ -9031,8 +9061,8 @@ function collect_binding_members(
                 fields = unsafe: read(entry.value),
                 methods = methods,
                 method_order = method_order,
-                declared = true
-            )
+                declared = true,
+            ),
         )
 
 
@@ -9044,7 +9074,7 @@ function collect_type_methods(
     type_name: str,
     binding_ptr: ptr[ModuleBinding],
     methods: ref[map_mod.Map[str, FnSig]],
-    order: ref[vec.Vec[str]]
+    order: ref[vec.Vec[str]],
 ) -> void:
     var prefix = string.String.create()
     prefix.append(type_name)
@@ -9104,7 +9134,7 @@ function check_cast_call(
     source: types.Type,
     target: types.Type,
     line: ptr_uint,
-    column: ptr_uint
+    column: ptr_uint,
 ) -> void:
     if types.type_equals(source, target):
         return
@@ -9114,7 +9144,7 @@ function check_cast_call(
                 ctx,
                 expr_source_line(operand),
                 expr_source_column(operand),
-                "pointer cast requires unsafe"
+                "pointer cast requires unsafe",
             )
         return
     if types.is_ref_type(source) and types.is_pointer_cast_type(target):
@@ -9123,7 +9153,7 @@ function check_cast_call(
                 ctx,
                 expr_source_line(operand),
                 expr_source_column(operand),
-                "ref to pointer cast requires unsafe"
+                "ref to pointer cast requires unsafe",
             )
         return
     if not cast_side_incompatible(ctx, source) and not cast_side_incompatible(ctx, target):
@@ -9375,7 +9405,7 @@ function check_reinterpret_call(
     type_args: span[ast.TypeArgument],
     arg_types: span[types.Type],
     line: ptr_uint,
-    column: ptr_uint
+    column: ptr_uint,
 ) -> types.Type:
     if type_args.len != 1:
         return types.Type.ty_error
@@ -9456,7 +9486,7 @@ function check_zero_call(
     ctx: ref[Context],
     type_args: span[ast.TypeArgument],
     line: ptr_uint,
-    column: ptr_uint
+    column: ptr_uint,
 ) -> types.Type:
     if type_args.len != 1:
         return types.Type.ty_error
@@ -9625,7 +9655,7 @@ function check_simd_call(
     arg_types: span[types.Type],
     arg_exprs: span[ast.Argument],
     line: ptr_uint,
-    column: ptr_uint
+    column: ptr_uint,
 ) -> types.Type:
     if type_args.len != 2:
         report(ctx, line, column, "simd requires exactly two type arguments")
@@ -9653,7 +9683,7 @@ function check_simd_call(
     var i: ptr_uint = 0
     while i < arg_types.len:
         var at: types.Type
-        var arg_expr: ptr[ast.Expr]? = null
+        var arg_expr: ptr[ast.Expr]?= null
         unsafe:
             at = read(arg_types.data + i)
             if i < arg_exprs.len:
@@ -9677,7 +9707,7 @@ public function check_simd_with_call(
     arg_types: span[types.Type],
     any_named: bool,
     line: ptr_uint,
-    column: ptr_uint
+    column: ptr_uint,
 ) -> void:
     if any_named:
         report(ctx, line, column, "simd.with does not accept named arguments")
@@ -9693,7 +9723,7 @@ public function check_simd_with_call(
     if not types.is_integer_type(index_ty):
         report(ctx, line, column, "simd.with lane index must be an integer")
     let elem_ty = types.simd_element_type(simd_ty)
-    var value_expr: ptr[ast.Expr]? = null
+    var value_expr: ptr[ast.Expr]?= null
     unsafe:
         if args.len >= 2:
             value_expr = read(args.data + 1).arg_value
@@ -9711,7 +9741,7 @@ function validate_explicit_type_args(
     type_args: span[ast.TypeArgument],
     subs: ref[map_mod.Map[str, types.Type]],
     line: ptr_uint,
-    column: ptr_uint
+    column: ptr_uint,
 ) -> void:
     if type_args.len != type_params.len or not all_plain_type_params(type_params):
         return
@@ -9764,14 +9794,14 @@ public function substitute_type(t: types.Type, subs: ref[map_mod.Map[str, types.
                 return_type = types.alloc_type(new_ret),
                 variadic = f_ft.variadic,
                 is_proc = f_ft.is_proc,
-                param_names = f_ft.param_names
+                param_names = f_ft.param_names,
             )
         types.Type.ty_imported as imported:
             let imported_bp = unsafe: read(imported.payload)
             return types.imported_type(
                 module_name = imported_bp.module_name,
                 name = imported_bp.name,
-                args = substitute_type_span(imported_bp.args, subs)
+                args = substitute_type_span(imported_bp.args, subs),
             )
         _:
             return t
@@ -9795,7 +9825,7 @@ function validate_inferred_type_args(
     type_params: span[ast.TypeParam],
     subs: ref[map_mod.Map[str, types.Type]],
     line: ptr_uint,
-    column: ptr_uint
+    column: ptr_uint,
 ) -> void:
     var i: ptr_uint = 0
     while i < type_params.len:
@@ -9814,7 +9844,7 @@ function check_type_arg_constraints(
     actual: types.Type,
     constraints: span[ast.TypeParamConstraint],
     line: ptr_uint,
-    column: ptr_uint
+    column: ptr_uint,
 ) -> void:
     var i: ptr_uint = 0
     while i < constraints.len:
@@ -9836,7 +9866,7 @@ function check_constraint_satisfied(
     actual: types.Type,
     constraint: ast.TypeParamConstraint,
     line: ptr_uint,
-    column: ptr_uint
+    column: ptr_uint,
 ) -> void:
     match resolve_interface_methods(ctx, constraint.interface_ref):
         Option.none:
@@ -9872,7 +9902,7 @@ function check_imported_constraint(
     constraint: ast.TypeParamConstraint,
     constraint_id: str,
     line: ptr_uint,
-    column: ptr_uint
+    column: ptr_uint,
 ) -> void:
     if constraint.interface_ref.parts.len != 2:
         return
@@ -9940,7 +9970,7 @@ function all_plain_type_params(type_params: span[ast.TypeParam]) -> bool:
 function unify_call_args(
     params: span[ParamEntry],
     arg_types: span[types.Type],
-    subs: ref[map_mod.Map[str, types.Type]]
+    subs: ref[map_mod.Map[str, types.Type]],
 ) -> void:
     var i: ptr_uint = 0
     while i < params.len and i < arg_types.len:
@@ -9979,7 +10009,7 @@ function argument_inference_type(
     ctx: ref[Context],
     scope: ref[sscope.Scope],
     arg: ptr[ast.Expr],
-    inferred: types.Type
+    inferred: types.Type,
 ) -> types.Type:
     match inferred:
         types.Type.ty_error:
@@ -10003,7 +10033,7 @@ function argument_inference_type(
                             return_type = types.alloc_type(sig.return_type),
                             variadic = sig.is_variadic,
                             is_proc = false,
-                            param_names = span[str]()
+                            param_names = span[str](),
                         )
                     _:
                         return inferred
@@ -10022,7 +10052,7 @@ function check_hook_call(
     hook_name: str,
     type_args: span[ast.TypeArgument],
     line: ptr_uint,
-    column: ptr_uint
+    column: ptr_uint,
 ) -> types.Type:
     if type_args.len != 1:
         return types.Type.ty_error
@@ -10063,7 +10093,7 @@ function try_imported_call(
     callee: ptr[ast.Expr],
     args: span[ast.Argument],
     arg_types: span[types.Type],
-    any_named: bool
+    any_named: bool,
 ) -> Option[types.Type]:
     unsafe:
         match read(callee):
@@ -10089,7 +10119,7 @@ function try_imported_call(
                                 arg_types,
                                 any_named,
                                 ma.line,
-                                ma.column
+                                ma.column,
                             )
                             let mpi_ptr = read(binding_ptr).mutating_param_indices.get(ma.member_name)
                             if mpi_ptr != null:
@@ -10101,7 +10131,7 @@ function try_imported_call(
                                     callee,
                                     sig.name,
                                     ptr[map_mod.Map[ptr_uint, DirectionalParamInfo]]<-dpm_ptr,
-                                    args
+                                    args,
                                 )
                             # A generic exported function infers its type arguments
                             # from the call's arguments (`iter.iter_filter(it, pred)`
@@ -10119,7 +10149,7 @@ function try_imported_call(
                                     read(tps_ptr),
                                     ref_of(subs),
                                     ma.line,
-                                    ma.column
+                                    ma.column,
                                 )
                                 return Option[types.Type].some(value = substitute_type(sig.return_type, ref_of(subs)))
                             return Option[types.Type].some(value = sig.return_type)
@@ -10130,7 +10160,7 @@ function try_imported_call(
                             return Option[types.Type].some(value = types.imported_type(
                                 module_name = read(module_name_ptr),
                                 name = ma.member_name,
-                                args = span[types.Type]()
+                                args = span[types.Type](),
                             ))
 
                         # A re-exported type alias constructs its resolved target
@@ -10192,7 +10222,7 @@ function report_module_member(
     module_name: str,
     member: str,
     line: ptr_uint,
-    column: ptr_uint
+    column: ptr_uint,
 ) -> void:
     let binding_ptr = find_binding(ctx, module_name) else:
         return
@@ -10220,7 +10250,7 @@ public function try_imported_member(
     ctx: ref[Context],
     scope: ref[sscope.Scope],
     receiver: ptr[ast.Expr],
-    member: str
+    member: str,
 ) -> Option[types.Type]:
     unsafe:
         match read(receiver):
@@ -10257,14 +10287,14 @@ public function try_imported_member(
                         return_type = types.alloc_type(fn_sig.return_type),
                         variadic = fn_sig.is_variadic,
                         is_proc = false,
-                        param_names = fn_param_names.as_span()
+                        param_names = fn_param_names.as_span(),
                     ))
                 # An imported name that is a type/enum/variant, a static method
                 # on a same-named type (`str.order`), or another modelled export
                 # belongs to another path; anything else is a genuine miss.
                 if not module_exports_type(
                     read(binding_ptr),
-                    member
+                    member,
                 ) and not read(binding_ptr).member_keys.contains(method_key(id.name, member)):
                     report_module_member(ctx, id.name, read(module_name_ptr), member, id.line, id.column)
                 return Option[types.Type].some(value = types.Type.ty_error)
@@ -10350,7 +10380,7 @@ public function function_field_signature(name: str, ft: types.FunctionType) -> F
         is_async = false,
         is_variadic = ft.variadic,
         is_extern = false,
-        required_count = params.len()
+        required_count = params.len(),
     )
 
 
@@ -10374,7 +10404,7 @@ public function receiver_type_param_names(ctx: ref[Context], type_name: str) -> 
 ## module binding; the local tables win when both know the name.
 public function receiver_type_param_names_for(
     ctx: ref[Context],
-    receiver: types.Type
+    receiver: types.Type,
 ) -> Option[span[str]]:
     let name = receiver_decl_name(receiver)
     if name.len == 0:
@@ -10443,7 +10473,7 @@ public function check_editable_receiver_immutable(
     receiver_type: types.Type,
     method_name: str,
     line: ptr_uint,
-    column: ptr_uint
+    column: ptr_uint,
 ) -> void:
     match resolve_method_sig(ctx, receiver_type, method_name):
         Option.some as sig:
@@ -10458,7 +10488,7 @@ public function check_editable_receiver_immutable(
                             ctx.editable_receiver_sites.push(EditableSite(
                                 name = root.value.name,
                                 line = root.value.line,
-                                column = root.value.column
+                                column = root.value.column,
                             ))
                             if not editable_receiver_assignable(scope, root.value.name):
                                 report(ctx, line, column, editable_on_immutable_message(root.value.name, method_name))
@@ -10468,6 +10498,7 @@ public function check_editable_receiver_immutable(
                     pass
         Option.none:
             pass
+
 
 struct ReceiverRoot:
     name: str
@@ -10486,7 +10517,7 @@ function editable_receiver_root(receiver_expr: ptr[ast.Expr]) -> Option[Receiver
                 return Option[ReceiverRoot].some(value = ReceiverRoot(
                     name = id.name,
                     line = id.line,
-                    column = id.column
+                    column = id.column,
                 ))
             ast.Expr.expr_member_access as ma:
                 return editable_receiver_root(ma.receiver)
@@ -10612,7 +10643,7 @@ function str_buffer_method_sig(args: span[types.Type], method_name: str) -> Opti
         is_async = false,
         is_variadic = false,
         is_extern = false,
-        required_count = params.len()
+        required_count = params.len(),
     ))
 
 
@@ -10636,7 +10667,7 @@ function atomic_method_sig(args: span[types.Type], method_name: str) -> Option[F
     else if method_name == "compare_exchange":
         params.push(ParamEntry(
             name = "expected",
-            ty = types.generic_type(name = "ref", args = alloc_one_type_arg(elem_ty))
+            ty = types.generic_type(name = "ref", args = alloc_one_type_arg(elem_ty)),
         ))
         params.push(ParamEntry(name = "desired", ty = elem_ty))
         return_type = types.primitive("bool")
@@ -10652,7 +10683,7 @@ function atomic_method_sig(args: span[types.Type], method_name: str) -> Option[F
         is_async = false,
         is_variadic = false,
         is_extern = false,
-        required_count = params.len()
+        required_count = params.len(),
     ))
 
 
@@ -10687,7 +10718,7 @@ function ptr_method_sig(args: span[types.Type], method_name: str) -> Option[FnSi
         is_async = false,
         is_variadic = false,
         is_extern = false,
-        required_count = params.len()
+        required_count = params.len(),
     ))
 
 
@@ -10750,7 +10781,7 @@ function resolve_constraint_method(ctx: ref[Context], var_name: str, method_name
                                 m.value.method_params,
                                 m.value.return_type,
                                 m.value.method_kind,
-                                false
+                                false,
                             )
                             ctx.suppressed_type_names.clear()
                             return Option[FnSig].some(value = result)
@@ -10767,7 +10798,7 @@ function resolve_constraint_method(ctx: ref[Context], var_name: str, method_name
 function interface_method_in_map(
     ctx: ref[Context],
     ifaces: map_mod.Map[str, span[ast.InterfaceMethod]],
-    method_name: str
+    method_name: str,
 ) -> Option[FnSig]:
     var keys = ifaces.keys()
     while true:
@@ -10784,7 +10815,7 @@ function interface_method_in_map(
                     m.value.method_params,
                     m.value.return_type,
                     m.value.method_kind,
-                    false
+                    false,
                 )
                 ctx.suppressed_type_names.clear()
                 return Option[FnSig].some(value = result)
@@ -10840,7 +10871,7 @@ public function try_imported_type(
     ctx: ref[Context],
     scope: ref[sscope.Scope],
     receiver: ptr[ast.Expr],
-    member: str
+    member: str,
 ) -> Option[types.Type]:
     unsafe:
         match read(receiver):
@@ -10865,7 +10896,7 @@ public function try_imported_type(
                     return Option[types.Type].some(value = types.imported_type(
                         module_name = read(module_name_ptr),
                         name = member,
-                        args = span[types.Type]()
+                        args = span[types.Type](),
                     ))
                 return Option[types.Type].none
             _:
@@ -10877,7 +10908,7 @@ public function try_imported_type(
 public function specialization_imported_receiver(
     ctx: ref[Context],
     scope: ref[sscope.Scope],
-    receiver: ptr[ast.Expr]
+    receiver: ptr[ast.Expr],
 ) -> Option[types.Type]:
     unsafe:
         match read(receiver):
@@ -10900,7 +10931,7 @@ public function specialization_imported_receiver(
                                 return Option[types.Type].some(value = types.imported_type(
                                     module_name = read(module_name_ptr),
                                     name = ma.member_name,
-                                    args = resolve_type_arguments(ctx, spec.arguments)
+                                    args = resolve_type_arguments(ctx, spec.arguments),
                                 ))
                             _:
                                 return Option[types.Type].none
@@ -10929,7 +10960,7 @@ function type_owner_module(ctx: ref[Context], name: str) -> str:
 public function type_instance_receiver(
     ctx: ref[Context],
     scope: ref[sscope.Scope],
-    receiver: ptr[ast.Expr]
+    receiver: ptr[ast.Expr],
 ) -> Option[types.Type]:
     unsafe:
         match read(receiver):
@@ -10943,7 +10974,7 @@ public function type_instance_receiver(
                         return Option[types.Type].some(value = types.imported_type(
                             module_name = type_owner_module(ctx, id.name),
                             name = id.name,
-                            args = resolve_type_arguments(ctx, spec.arguments)
+                            args = resolve_type_arguments(ctx, spec.arguments),
                         ))
                     _:
                         return Option[types.Type].none
@@ -10953,7 +10984,11 @@ public function type_instance_receiver(
 
 ## A receiver identifier naming an event declared in this module
 ## (`ready.subscribe(...)`).
-public function event_value_receiver(ctx: ref[Context], scope: ref[sscope.Scope], receiver: ptr[ast.Expr]) -> Option[str]:
+public function event_value_receiver(
+    ctx: ref[Context],
+    scope: ref[sscope.Scope],
+    receiver: ptr[ast.Expr],
+) -> Option[str]:
     unsafe:
         match read(receiver):
             ast.Expr.expr_identifier as id:
@@ -11017,7 +11052,7 @@ function resolve_type_arguments(ctx: ref[Context], type_args: span[ast.TypeArgum
 function local_type_substitution(
     ctx: ref[Context],
     type_name: str,
-    args: span[types.Type]
+    args: span[types.Type],
 ) -> map_mod.Map[str, types.Type]:
     var subs = map_mod.Map[str, types.Type].create()
     let params_ptr = ctx.type_param_names.get(type_name) else:
@@ -11037,7 +11072,7 @@ function imported_type_substitution(
     ctx: ref[Context],
     binding_ptr: ptr[ModuleBinding]?,
     type_name: str,
-    args: span[types.Type]
+    args: span[types.Type],
 ) -> map_mod.Map[str, types.Type]:
     var subs = map_mod.Map[str, types.Type].create()
     if binding_ptr == null:
@@ -11064,7 +11099,7 @@ function binding_declaring_type(ctx: ref[Context], own: ptr[ModuleBinding]?, typ
     # Deterministic pick (smallest module name), like `find_method_anywhere`:
     # the choice must not depend on map iteration order.
     var chosen_name: str = ""
-    var chosen: ptr[ModuleBinding]? = null
+    var chosen: ptr[ModuleBinding]?= null
     unsafe:
         var entries = read(bindings).entries()
         while entries.next():
@@ -11083,7 +11118,7 @@ function imported_method_signature(
     ctx: ref[Context],
     own: ptr[ModuleBinding]?,
     type_name: str,
-    member: str
+    member: str,
 ) -> ptr[FnSig]?:
     let key = method_key(type_name, member)
     if own != null:
@@ -11095,7 +11130,7 @@ function imported_method_signature(
     # Deterministic pick (smallest module name) for the same reason as
     # `find_method_anywhere`.
     var chosen_name: str = ""
-    var chosen: ptr[FnSig]? = null
+    var chosen: ptr[FnSig]?= null
     unsafe:
         var entries = read(bindings).entries()
         while entries.next():
@@ -11206,7 +11241,7 @@ public function check_static_member(
     member: str,
     is_call: bool,
     line: ptr_uint,
-    column: ptr_uint
+    column: ptr_uint,
 ) -> void:
     if has_method(ctx, type_name, member):
         # `method_keys` also holds enum members and variant arms, which ARE
@@ -11233,7 +11268,7 @@ function try_construction(
     ctx: ref[Context],
     scope: ref[sscope.Scope],
     callee: ptr[ast.Expr],
-    args: span[ast.Argument]
+    args: span[ast.Argument],
 ) -> Option[types.Type]:
     unsafe:
         match read(callee):
@@ -11255,7 +11290,7 @@ function try_construction(
                 return Option[types.Type].some(value = types.named_type(
                     name = id.name,
                     module_name = "",
-                    linkage_name = Option[str].none
+                    linkage_name = Option[str].none,
                 ))
             _:
                 return Option[types.Type].none
@@ -11268,7 +11303,7 @@ function check_construction(
     fields: span[FieldEntry],
     args: span[ast.Argument],
     line: ptr_uint,
-    column: ptr_uint
+    column: ptr_uint,
 ) -> void:
     var unnamed = false
     var i: ptr_uint = 0
@@ -11360,7 +11395,7 @@ public function check_named_member(
     member: str,
     is_method_call: bool,
     line: ptr_uint,
-    column: ptr_uint
+    column: ptr_uint,
 ) -> types.Type:
     # A struct declared in another module reaches the analyzer as a
     # `ty_named` with that module's name (an exported field's type);
@@ -11371,7 +11406,7 @@ public function check_named_member(
     if module_name.len > 0 and not module_name.equal(ctx.module_name) and binding_has_struct_type(
         ctx,
         module_name,
-        name
+        name,
     ):
         return check_imported_member(ctx, module_name, name, member, is_method_call, line, column)
     let fieldsp = ctx.structs.get(name)
@@ -11444,7 +11479,7 @@ public function check_imported_receiver_member(
     member: str,
     is_method_call: bool,
     line: ptr_uint,
-    column: ptr_uint
+    column: ptr_uint,
 ) -> types.Type:
     # An instantiated *local* generic struct (`Pair[int, float](…)`)
     # carries the current module's name; its fields read from the local
@@ -11466,7 +11501,13 @@ public function check_imported_receiver_member(
     return check_imported_member_args(ctx, module_name, name, member, args, is_method_call, line, column)
 
 
-public function check_primitive_member(ctx: ref[Context], name: str, member: str, line: ptr_uint, column: ptr_uint) -> types.Type:
+public function check_primitive_member(
+    ctx: ref[Context],
+    name: str,
+    member: str,
+    line: ptr_uint,
+    column: ptr_uint,
+) -> types.Type:
     # The host's `Types::Vector`/`Matrix`/`Quaternion` field maps:
     # vectors and quaternions expose `x`/`y`/`z`/`w` (the vector's
     # width is its name suffix), and a matrix exposes `col0..colN-1` as
@@ -11513,7 +11554,7 @@ public function check_generic_member(
     member: str,
     is_method_call: bool,
     line: ptr_uint,
-    column: ptr_uint
+    column: ptr_uint,
 ) -> types.Type:
     if name == "Task" and args.len >= 1:
         # The host's `Types::Task#fields` (`types.rb:590-632`): `frame`
@@ -11606,7 +11647,7 @@ public function check_type_var_member(
     member: str,
     is_method_call: bool,
     line: ptr_uint,
-    column: ptr_uint
+    column: ptr_uint,
 ) -> types.Type:
     let constraints_ptr = ctx.type_params.get(var_name)
     if constraints_ptr == null:
@@ -11650,7 +11691,7 @@ function check_imported_member(
     member: str,
     is_method_call: bool,
     line: ptr_uint,
-    column: ptr_uint
+    column: ptr_uint,
 ) -> types.Type:
     return check_imported_member_args(
         ctx,
@@ -11660,7 +11701,7 @@ function check_imported_member(
         span[types.Type](),
         is_method_call,
         line,
-        column
+        column,
     )
 
 
@@ -11672,9 +11713,11 @@ function check_imported_member_args(
     args: span[types.Type],
     is_method_call: bool,
     line: ptr_uint,
-    column: ptr_uint
+    column: ptr_uint,
 ) -> types.Type:
-    return member_calls.check_imported_member_depth(ctx, module_name, type_name, member, args, is_method_call, line, column, 0)
+    return member_calls.check_imported_member_depth(
+        ctx, module_name, type_name, member, args, is_method_call, line, column, 0
+    )
 
 
 ## True when the module binding declares `type_name` as a struct or union,
@@ -11698,7 +11741,7 @@ public function substituted_field_type(
     binding: ModuleBinding,
     type_name: str,
     args: span[types.Type],
-    field_ty: types.Type
+    field_ty: types.Type,
 ) -> types.Type:
     if args.len == 0:
         return field_ty
@@ -11723,7 +11766,11 @@ struct AliasSource:
     type_name: str
 
 
-public function follow_type_alias(ctx: ref[Context], binding_ptr: ptr[ModuleBinding], type_name: str) -> Option[AliasSource]:
+public function follow_type_alias(
+    ctx: ref[Context],
+    binding_ptr: ptr[ModuleBinding],
+    type_name: str,
+) -> Option[AliasSource]:
     unsafe:
         let resolved_ptr = read(binding_ptr).type_alias_types.get(type_name) else:
             return Option[AliasSource].none
@@ -11734,7 +11781,7 @@ public function follow_type_alias(ctx: ref[Context], binding_ptr: ptr[ModuleBind
                     return Option[AliasSource].none
                 return Option[AliasSource].some(value = AliasSource(
                     module_name = im_bp.module_name,
-                    type_name = im_bp.name
+                    type_name = im_bp.name,
                 ))
             _:
                 return Option[AliasSource].none
@@ -11750,7 +11797,7 @@ function try_builtin_call(
     callee_name: str,
     args: span[ast.Argument],
     line: ptr_uint,
-    column: ptr_uint
+    column: ptr_uint,
 ) -> Option[types.Type]:
     if callee_name == "read":
         if args.len != 1:
@@ -11804,7 +11851,7 @@ function try_builtin_call(
         let kind = if callee_name == "ptr_of": "ptr" else: if callee_name == "ref_of": "ref" else: "const_ptr"
         return Option[types.Type].some(value = types.generic_type(
             name = string.String.from_str(kind).as_str(),
-            args = alloc_one_type_arg(at)
+            args = alloc_one_type_arg(at),
         ))
     if callee_name == "size_of" or callee_name == "align_of":
         if args.len != 1:
@@ -11845,12 +11892,12 @@ function try_builtin_call(
             left_ty,
             right_ty,
             unsafe: read(args.data + 1).arg_value,
-            ref_of(ctx.const_values)
+            ref_of(ctx.const_values),
         ) and incompatible_value_with_consts(ctx,
             right_ty,
             left_ty,
             unsafe: read(args.data + 0).arg_value,
-            ref_of(ctx.const_values)
+            ref_of(ctx.const_values),
         ):
             var cmp_msg = string.String.from_str(callee_name)
             cmp_msg.append(" operands are not comparable")
@@ -11883,7 +11930,7 @@ function task_ready_field_type() -> types.Type:
         return_type = types.alloc_type(types.primitive("bool")),
         variadic = false,
         is_proc = false,
-        param_names = names.as_span()
+        param_names = names.as_span(),
     )
 
 
@@ -11898,7 +11945,7 @@ function task_void_field_type() -> types.Type:
         return_type = types.alloc_type(types.primitive("void")),
         variadic = false,
         is_proc = false,
-        param_names = names.as_span()
+        param_names = names.as_span(),
     )
 
 
@@ -11913,7 +11960,7 @@ function task_take_result_field_type(result_ty: types.Type) -> types.Type:
         return_type = types.alloc_type(result_ty),
         variadic = false,
         is_proc = false,
-        param_names = names.as_span()
+        param_names = names.as_span(),
     )
 
 
@@ -11932,7 +11979,7 @@ function task_set_waiter_field_type() -> types.Type:
         return_type = types.alloc_type(types.primitive("void")),
         variadic = false,
         is_proc = false,
-        param_names = names.as_span()
+        param_names = names.as_span(),
     )
 
 
@@ -11945,7 +11992,7 @@ function check_call(
     callee: ptr[ast.Expr],
     args: span[ast.Argument],
     arg_types: span[types.Type],
-    any_named: bool
+    any_named: bool,
 ) -> types.Type:
     unsafe:
         match read(callee):
@@ -11992,7 +12039,7 @@ function check_call(
                         callee,
                         id.name,
                         ptr[map_mod.Map[ptr_uint, DirectionalParamInfo]]<-dpm_ptr,
-                        args
+                        args,
                     )
                 let tps_ptr = ctx.function_type_params.get(id.name)
                 if tps_ptr != null:
@@ -12006,7 +12053,7 @@ function check_call(
                         read(tps_ptr),
                         ref_of(subs),
                         id.line,
-                        id.column
+                        id.column,
                     )
                     return substitute_type(sig.return_type, ref_of(subs))
                 return sig.return_type
@@ -12028,7 +12075,7 @@ public function check_signature_call(
     arg_types: span[types.Type],
     any_named: bool,
     line: ptr_uint,
-    column: ptr_uint
+    column: ptr_uint,
 ) -> void:
     if not any_named:
         record_mutable_lvalue_argument_sites(ctx, sig, args, arg_types)
@@ -12046,20 +12093,20 @@ public function check_signature_call(
         unsafe:
             let atype = read(arg_types.data + i)
             let pe = read(sig.params.data + i)
-            var arg_expr: ptr[ast.Expr]? = null
+            var arg_expr: ptr[ast.Expr]?= null
             if i < args.len:
                 arg_expr = read(args.data + i).arg_value
             var incompatible = false
             if sig.is_extern:
                 if not (member_calls.is_imported_constant_member(
                     ctx,
-                    arg_expr
+                    arg_expr,
                 ) and types.is_numeric(pe.ty) and types.is_numeric(atype)):
                     incompatible = incompatible_external_value_with_consts(ctx,
                         pe.ty,
                         atype,
                         arg_expr,
-                        ref_of(ctx.const_values)
+                        ref_of(ctx.const_values),
                     )
             else:
                 incompatible = incompatible_value_with_consts(ctx, pe.ty, atype, arg_expr, ref_of(ctx.const_values))
@@ -12076,7 +12123,7 @@ function record_mutable_lvalue_argument_sites(
     ctx: ref[Context],
     sig: FnSig,
     args: span[ast.Argument],
-    arg_types: span[types.Type]
+    arg_types: span[types.Type],
 ) -> void:
     var i: ptr_uint = 0
     while i < arg_types.len and i < sig.params.len and i < args.len:
@@ -12090,7 +12137,7 @@ function record_mutable_lvalue_argument_sites(
                         ctx.mutable_lvalue_sites.push(EditableSite(
                             name = aid.name,
                             line = aid.line,
-                            column = aid.column
+                            column = aid.column,
                         ))
                 _:
                     pass
@@ -12176,7 +12223,7 @@ function record_directional_ffi_sites(
     callee: ptr[ast.Expr],
     function_name: str,
     modes: ptr[map_mod.Map[ptr_uint, DirectionalParamInfo]],
-    args: span[ast.Argument]
+    args: span[ast.Argument],
 ) -> void:
     var i: ptr_uint = 0
     unsafe:
@@ -12246,7 +12293,7 @@ function lvalue_expr(expr: ptr[ast.Expr]) -> bool:
 function record_mutating_args_for_indices(
     ctx: ref[Context],
     indices: ptr[map_mod.Map[ptr_uint, bool]],
-    args: span[ast.Argument]
+    args: span[ast.Argument],
 ) -> void:
     var i: ptr_uint = 0
     while i < args.len:
@@ -12257,7 +12304,7 @@ function record_mutating_args_for_indices(
                         ctx.mutating_argument_sites.push(EditableSite(
                             name = arg_id.name,
                             line = arg_id.line,
-                            column = arg_id.column
+                            column = arg_id.column,
                         ))
                     _:
                         pass

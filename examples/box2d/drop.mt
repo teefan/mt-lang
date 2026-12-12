@@ -18,6 +18,7 @@ import examples.box2d.human as human
 const MAX_GROUND_BODIES: int = 4
 const MAX_BODIES: int = 16
 
+
 struct Drop implements common.Sample:
     world: b2.WorldId
     ground_ids: array[b2.BodyId, MAX_GROUND_BODIES]
@@ -26,6 +27,7 @@ struct Drop implements common.Sample:
     body_count: int
     person: human.Human
     continuous: bool
+
 
 function drop_create(world_id: b2.WorldId) -> Drop:
     var sample = Drop(
@@ -38,14 +40,15 @@ function drop_create(world_id: b2.WorldId) -> Drop:
             bones = zero[array[human.Bone, human.BONE_COUNT]],
             friction_torque = 0.0,
             scale = 0.0,
-            spawned = false
+            spawned = false,
         ),
-        continuous = true
+        continuous = true,
     )
     b2.world_enable_sleeping(world_id, false)
     b2.world_enable_continuous(world_id, true)
     sample.scene1()
     return sample
+
 
 extending Drop:
     editable function clear() -> void:
@@ -75,7 +78,7 @@ extending Drop:
         let ground = b2.create_body(this.world, b2.default_body_def())
         let segment = b2.Segment(
             point1 = b2.Vec2(x = -5.0, y = 0.0),
-            point2 = b2.Vec2(x = 5.0, y = 0.0)
+            point2 = b2.Vec2(x = 5.0, y = 0.0),
         )
         b2.create_segment_shape(ground, b2.default_shape_def(), segment)
         this.add_ground(ground)
@@ -100,12 +103,12 @@ extending Drop:
         let ground = b2.create_body(this.world, b2.default_body_def())
         var segment = b2.Segment(
             point1 = b2.Vec2(x = -5.0, y = 0.0),
-            point2 = b2.Vec2(x = 5.0, y = 0.0)
+            point2 = b2.Vec2(x = 5.0, y = 0.0),
         )
         b2.create_segment_shape(ground, b2.default_shape_def(), segment)
         segment = b2.Segment(
             point1 = b2.Vec2(x = 3.0, y = 0.0),
-            point2 = b2.Vec2(x = 3.0, y = 8.0)
+            point2 = b2.Vec2(x = 3.0, y = 8.0),
         )
         b2.create_segment_shape(ground, b2.default_shape_def(), segment)
         this.add_ground(ground)
@@ -190,6 +193,7 @@ extending Drop:
         common.draw_text_line(f"continuous = #{this.continuous}")
         common.draw_text_line("1/2/3/4: scene  C: continuous")
 
+
 function main() -> int:
     let world_id = common.create_world()
     var sample = drop_create(world_id)
@@ -198,5 +202,5 @@ function main() -> int:
         "Box2D - Drop",
         b2.Vec2(x = 0.0, y = 1.5),
         3.0,
-        world_id
+        world_id,
     )

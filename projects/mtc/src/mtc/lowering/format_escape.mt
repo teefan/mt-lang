@@ -16,6 +16,7 @@ import std.vec as vec
 
 import mtc.parser.ast as ast
 
+
 struct AliasEdge:
     dest: str
     source: str
@@ -402,13 +403,13 @@ function scan_stmt(scan: ref[Scan], sp: ptr[ast.Stmt]) -> void:
 ## for the whole body (async suspend/resume cannot prove lexical lifetime).
 public function collect_format_escapes(
     body: ptr[ast.Stmt]?,
-    conservative: bool
+    conservative: bool,
 ) -> map_mod.Map[str, bool]:
     var scan = Scan(
         escaped = map_mod.Map[str, bool].create(),
         locals = map_mod.Map[str, bool].create(),
         aliases = vec.Vec[AliasEdge].create(),
-        has_proc = false
+        has_proc = false,
     )
     let body_ptr = body else:
         scan.locals.release()

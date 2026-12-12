@@ -423,7 +423,7 @@ public function scan_raw_module(source: str) -> RawModuleInfo:
                 ref_of(functions),
                 ref_of(func_order),
                 ref_of(imports),
-                ref_of(is_external)
+                ref_of(is_external),
             )
             line_start = pos + 1
         pos += 1
@@ -440,7 +440,7 @@ public function scan_raw_module(source: str) -> RawModuleInfo:
             ref_of(functions),
             ref_of(func_order),
             ref_of(imports),
-            ref_of(is_external)
+            ref_of(is_external),
         )
 
     return RawModuleInfo(
@@ -508,7 +508,7 @@ function scan_line(
     if starts_with_keyword(line, "public type ") or starts_with_keyword(line, "type "):
         var name = extract_identifier_after(
             line,
-            if starts_with_keyword(line, "public type "): "public type " else: "type "
+            if starts_with_keyword(line, "public type "): "public type " else: "type ",
         )
         if name.len() > 0:
             let name_str = name.as_str()
@@ -526,7 +526,7 @@ function scan_line(
     if starts_with_keyword(line, "public opaque ") or starts_with_keyword(line, "opaque "):
         var name = extract_identifier_after(
             line,
-            if starts_with_keyword(line, "public opaque "): "public opaque " else: "opaque "
+            if starts_with_keyword(line, "public opaque "): "public opaque " else: "opaque ",
         )
         if name.len() > 0:
             let c_name = extract_c_name(line)
@@ -605,7 +605,7 @@ function scan_line(
             let ctype = extract_const_type(line, kw, name.as_str())
             consts.push(RawConstInfo(
                 name = string.String.from_str(name.as_str()),
-                const_type = string.String.from_str(ctype)
+                const_type = string.String.from_str(ctype),
             ))
             const_order.push(string.String.from_str(name.as_str()))
         name.release()
@@ -615,7 +615,7 @@ function scan_line(
     if starts_with_keyword(line, "public external function ") or starts_with_keyword(line, "external function "):
         let kw = if starts_with_keyword(
             line,
-            "public external function "
+            "public external function ",
         ): "public external function " else: "external function "
         var name = extract_identifier_after(line, kw)
         if name.len() > 0:

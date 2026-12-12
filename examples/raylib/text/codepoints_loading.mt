@@ -78,7 +78,7 @@ function main() -> int:
         let total_codepoints_text = rl.text_format("Total codepoints contained in provided text: %i", codepoint_count)
         let unique_codepoints_text = rl.text_format(
             "Total codepoints required for font atlas (duplicates excluded): %i",
-            codepoints_no_dups_count
+            codepoints_no_dups_count,
         )
         rl.draw_text(total_codepoints_text, 10, 10, 20, rl.GREEN)
         rl.draw_text(unique_codepoints_text, 10, 40, 20, rl.GREEN)

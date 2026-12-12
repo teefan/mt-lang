@@ -65,7 +65,6 @@ extending Session:
         this.next_seq = s + 1
         return s
 
-
     public editable function reserve_breakpoint_id() -> ptr_uint:
         let id = this.next_breakpoint_id
         this.next_breakpoint_id = id + 1

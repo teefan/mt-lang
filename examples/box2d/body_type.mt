@@ -11,6 +11,7 @@ import std.box2d as b2
 import std.raylib as rl
 import examples.box2d.common as common
 
+
 struct BodyType implements common.Sample:
     world: b2.WorldId
     attachment_id: b2.BodyId
@@ -23,6 +24,7 @@ struct BodyType implements common.Sample:
     speed: float
     is_enabled: bool
 
+
 function body_type_create(world_id: b2.WorldId) -> BodyType:
     var sample = BodyType(
         world = world_id,
@@ -34,13 +36,13 @@ function body_type_create(world_id: b2.WorldId) -> BodyType:
         floating_body_id = b2.b2_nullBodyId,
         body_kind = b2.BodyType.b2_dynamicBody,
         speed = 3.0,
-        is_enabled = true
+        is_enabled = true,
     )
 
     let ground = b2.create_body(world_id, b2.default_body_def())
     let segment = b2.Segment(
         point1 = b2.Vec2(x = -20.0, y = 0.0),
-        point2 = b2.Vec2(x = 20.0, y = 0.0)
+        point2 = b2.Vec2(x = 20.0, y = 0.0),
     )
     b2.create_segment_shape(ground, b2.default_shape_def(), segment)
 
@@ -71,7 +73,7 @@ function body_type_create(world_id: b2.WorldId) -> BodyType:
     let platform_box = b2.make_offset_box(
         0.5, 4.0,
         b2.Vec2(x = 4.0, y = 0.0),
-        common.make_rot(0.5 * b2.B2_PI)
+        common.make_rot(0.5 * b2.B2_PI),
     )
     var platform_shape = b2.default_shape_def()
     platform_shape.density = 2.0
@@ -134,7 +136,7 @@ function body_type_create(world_id: b2.WorldId) -> BodyType:
     let capsule = b2.Capsule(
         center1 = b2.Vec2(x = 0.0, y = 0.0),
         center2 = b2.Vec2(x = 1.0, y = 0.0),
-        radius = 0.25
+        radius = 0.25,
     )
     b2.create_capsule_shape(sample.touching_body_id, payload_shape, capsule)
 
@@ -149,6 +151,7 @@ function body_type_create(world_id: b2.WorldId) -> BodyType:
     b2.create_circle_shape(sample.floating_body_id, payload_shape, circle)
 
     return sample
+
 
 extending BodyType:
     editable function set_body_type(kind: b2.BodyType) -> void:
@@ -209,6 +212,7 @@ extending BodyType:
         common.draw_text_line(f"body type = #{this.kind_label()} enabled = #{this.is_enabled}")
         common.draw_text_line("1/2/3: type  E: toggle enabled")
 
+
 function main() -> int:
     let world_id = common.create_world()
     var sample = body_type_create(world_id)
@@ -217,5 +221,5 @@ function main() -> int:
         "Box2D - Body Type",
         b2.Vec2(x = 0.8, y = 6.4),
         25.0 * 0.4,
-        world_id
+        world_id,
     )

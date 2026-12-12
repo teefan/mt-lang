@@ -18,7 +18,7 @@ import mtc.bindgen as bindgen
 ## `release_options_json`.
 public function load_options_json(
     path: str,
-    opts: ref[bindgen.BindgenOptions]
+    opts: ref[bindgen.BindgenOptions],
 ) -> Result[ptr[json.Value], string.String]:
     var content: string.String
     match fs.read_text(path):

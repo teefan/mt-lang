@@ -13,6 +13,7 @@ const TILE: float = 16.0
 const EMPTY: int = 0
 const SOLID: int = 1
 
+
 # ── tilemap ──
 @[test]
 function test_layer_is_created_empty() -> void:
@@ -25,6 +26,7 @@ function test_layer_is_created_empty() -> void:
     expect_eq(layer.at(0, 0), EMPTY)
     expect_eq(layer.at(3, 2), EMPTY)
 
+
 @[test]
 function test_layer_set_and_read() -> void:
     var layer = tilemap.Layer.create(4, 4)
@@ -33,6 +35,7 @@ function test_layer_set_and_read() -> void:
     layer.set(1, 2, SOLID)
     expect_eq(layer.at(1, 2), SOLID)
     expect_eq(layer.at(0, 0), EMPTY, "neighbours untouched")
+
 
 @[test]
 function test_layer_out_of_range_is_empty() -> void:
@@ -50,6 +53,7 @@ function test_layer_out_of_range_is_empty() -> void:
     layer.set(9, 9, SOLID)
     expect_eq(layer.at(9, 9), EMPTY)
 
+
 @[test]
 function test_can_stand_over_open_tiles() -> void:
     var layer = tilemap.Layer.create(8, 8)
@@ -61,6 +65,7 @@ function test_can_stand_over_open_tiles() -> void:
     layer.set(2, 1, SOLID)
     expect(layer.can_stand(TILE * 1.5, TILE * 1.5, 4.0, TILE), "still clear")
     expect(not layer.can_stand(TILE * 2.5, TILE * 1.5, 8.0, TILE), "overlapping the wall")
+
 
 @[test]
 function test_append_visible_culls_to_the_view() -> void:
@@ -80,6 +85,7 @@ function test_append_visible_culls_to_the_view() -> void:
     # No atlas entries, so nothing is pushed -- but the walk must not be O(map).
     layer.append_visible(list, atlas, "t", TILE, view, 0)
     expect_eq(int<-list.len(), 0, "missing frames are skipped")
+
 
 @[test]
 function test_append_visible_pushes_in_view_tiles() -> void:
@@ -113,6 +119,7 @@ struct SaveData:
     lives: int
     checkpoint: uint
 
+
 function temp_path(name: str) -> string.String:
     var dir = fs.create_temporary_directory_in_system_temp("mtc_level_") else:
         fatal(c"no temp dir")
@@ -122,6 +129,7 @@ function temp_path(name: str) -> string.String:
     var owner = string.String.from_str(dir.as_str())
     owner.release()
     return path
+
 
 @[test]
 function test_save_then_load_round_trips() -> void:
@@ -145,6 +153,7 @@ function test_save_then_load_round_trips() -> void:
             expect_eq(int<-ok.value.checkpoint, 7)
     let _ = fs.remove(path.as_str())
 
+
 @[test]
 function test_load_rejects_a_missing_file() -> void:
     match level.load[SaveData]("/nonexistent/definitely/not/here.save"):
@@ -152,6 +161,7 @@ function test_load_rejects_a_missing_file() -> void:
             expect(f.error == level.LoadError.io, "io error")
         Result.success:
             expect(false, "missing file must not load")
+
 
 @[test]
 function test_load_rejects_a_non_save_file() -> void:
@@ -174,6 +184,7 @@ function test_load_rejects_a_non_save_file() -> void:
             expect(false, "junk must not load")
     let _ = fs.remove(path.as_str())
 
+
 @[test]
 function test_is_compatible_probes_without_unpacking() -> void:
     var path = temp_path("probe.save")
@@ -184,6 +195,7 @@ function test_is_compatible_probes_without_unpacking() -> void:
     expect(level.is_compatible(path.as_str()), "our own save is compatible")
     expect(not level.is_compatible("/nonexistent/x.save"), "missing is incompatible")
     let _ = fs.remove(path.as_str())
+
 
 @[test]
 function test_save_is_atomic() -> void:
@@ -202,6 +214,7 @@ function test_save_is_atomic() -> void:
     expect(not fs.exists(temp.as_str()), "no leftover temp file")
     let _ = fs.remove(path.as_str())
 
+
 @[test]
 function test_overwriting_a_save_replaces_it() -> void:
     var path = temp_path("over.save")
@@ -217,6 +230,7 @@ function test_overwriting_a_save_replaces_it() -> void:
         Result.success as ok:
             expect_eq(ok.value.score, 99, "the later save won")
     let _ = fs.remove(path.as_str())
+
 
 @[test]
 function test_error_text_is_human_readable() -> void:

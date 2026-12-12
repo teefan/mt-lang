@@ -7,11 +7,14 @@ link "m"
 include "raylib.h"
 include "raymath.h"
 
+
 struct Float3Array = c"float3":
     v: array[float, 3]
 
+
 struct Float16Array = c"float16":
     v: array[float, 16]
+
 
 external function Clamp(value: float, min: float, max: float) -> float
 external function Lerp(start: float, end: float, amount: float) -> float

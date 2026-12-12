@@ -19,6 +19,7 @@ import std.vec as v
 
 ## ── Core Iter type ───────────────────────────────────────────────────
 
+
 struct Iter[T]:
     state: ptr[void]
     next_fn: fn(state: ptr[void]) -> ptr[T]?
@@ -40,9 +41,11 @@ extending v.Vec[T]:
     public editable function as_iter() -> Iter[T]:
         return from_vec(ref_of(this))
 
+
 extending array[T, N]:
     public editable function as_iter() -> Iter[T]:
         return from_array[T, N](ref_of(this))
+
 
 extending span[T]:
     public function as_iter() -> Iter[T]:
@@ -50,9 +53,11 @@ extending span[T]:
 
 ## ── Source: span ─────────────────────────────────────────────────────
 
+
 struct SpanIterState[T]:
     sp: span[T]
     index: ptr_uint
+
 
 public function span_advance[T](state: ptr[void]) -> ptr[T]?:
     let s = unsafe: ptr[SpanIterState[T]]<-state
@@ -63,9 +68,11 @@ public function span_advance[T](state: ptr[void]) -> ptr[T]?:
     unsafe: read(s).index += 1
     return item
 
+
 public function span_release[T](state: ptr[void]) -> void:
     let s = unsafe: ptr[SpanIterState[T]]<-state
     heap.release[SpanIterState[T]](s)
+
 
 public function from_span[T](sp: span[T]) -> Iter[T]:
     let state = heap.must_alloc[SpanIterState[T]](1)
@@ -76,9 +83,11 @@ public function from_span[T](sp: span[T]) -> Iter[T]:
 
 ## ── Adaptor: Filter ──────────────────────────────────────────────────
 
+
 struct FilterState[T]:
     inner: Iter[T]
     pred: fn(value: T) -> bool
+
 
 public function filter_advance[T](state: ptr[void]) -> ptr[T]?:
     let s = unsafe: ptr[FilterState[T]]<-state
@@ -90,11 +99,13 @@ public function filter_advance[T](state: ptr[void]) -> ptr[T]?:
         item = _this.inner.next_fn(_this.inner.state)
     return null
 
+
 public function filter_release[T](state: ptr[void]) -> void:
     let s = unsafe: ptr[FilterState[T]]<-state
     let _this = unsafe: read(s)
     _this.inner.release_fn(_this.inner.state)
     heap.release[FilterState[T]](s)
+
 
 public function iter_filter[T](iter: Iter[T], pred: fn(value: T) -> bool) -> Iter[T]:
     let state = heap.must_alloc[FilterState[T]](1)
@@ -105,14 +116,16 @@ public function iter_filter[T](iter: Iter[T], pred: fn(value: T) -> bool) -> Ite
 
 ## ── Adaptor: Map ─────────────────────────────────────────────────────
 
+
 struct MapState[T, U]:
     inner: Iter[T]
     map_fn: fn(value: T) -> U
     current: U
 
+
 public function map_advance[T, U](state: ptr[void]) -> ptr[U]?:
     let s = unsafe: ptr[MapState[T, U]]<-state
-    let current_offset = offset_of(MapState[T, U], current)
+    let current_offset = offset_of (MapState[T, U], current)
     let p = unsafe: read(s)
     let item = p.inner.next_fn(p.inner.state) else:
         return null
@@ -122,11 +135,13 @@ public function map_advance[T, U](state: ptr[void]) -> ptr[U]?:
     target.store(p.map_fn(item.load()))
     return target
 
+
 public function map_release[T, U](state: ptr[void]) -> void:
     let s = unsafe: ptr[MapState[T, U]]<-state
     let _this = unsafe: read(s)
     _this.inner.release_fn(_this.inner.state)
     heap.release[MapState[T, U]](s)
+
 
 public function iter_map[T, U](iter: Iter[T], f: fn(value: T) -> U) -> Iter[U]:
     let state = heap.must_alloc[MapState[T, U]](1)
@@ -137,9 +152,11 @@ public function iter_map[T, U](iter: Iter[T], f: fn(value: T) -> U) -> Iter[U]:
 
 ## ── Adaptor: Take ────────────────────────────────────────────────────
 
+
 struct TakeState[T]:
     inner: Iter[T]
     remaining: int
+
 
 public function take_advance[T](state: ptr[void]) -> ptr[T]?:
     let s = unsafe: ptr[TakeState[T]]<-state
@@ -149,11 +166,13 @@ public function take_advance[T](state: ptr[void]) -> ptr[T]?:
     unsafe: read(s).remaining -= 1
     return _this.inner.next_fn(_this.inner.state)
 
+
 public function take_release[T](state: ptr[void]) -> void:
     let s = unsafe: ptr[TakeState[T]]<-state
     let _this = unsafe: read(s)
     _this.inner.release_fn(_this.inner.state)
     heap.release[TakeState[T]](s)
+
 
 public function iter_take[T](iter: Iter[T], n: int) -> Iter[T]:
     let state = heap.must_alloc[TakeState[T]](1)
@@ -164,9 +183,11 @@ public function iter_take[T](iter: Iter[T], n: int) -> Iter[T]:
 
 ## ── Adaptor: Skip ────────────────────────────────────────────────────
 
+
 struct SkipState[T]:
     inner: Iter[T]
     skip_count: int
+
 
 public function skip_advance[T](state: ptr[void]) -> ptr[T]?:
     let s = unsafe: ptr[SkipState[T]]<-state
@@ -177,11 +198,13 @@ public function skip_advance[T](state: ptr[void]) -> ptr[T]?:
         unsafe: read(s).skip_count -= 1
     return _this.inner.next_fn(_this.inner.state)
 
+
 public function skip_release[T](state: ptr[void]) -> void:
     let s = unsafe: ptr[SkipState[T]]<-state
     let _this = unsafe: read(s)
     _this.inner.release_fn(_this.inner.state)
     heap.release[SkipState[T]](s)
+
 
 public function iter_skip[T](iter: Iter[T], n: int) -> Iter[T]:
     let state = heap.must_alloc[SkipState[T]](1)
@@ -192,18 +215,21 @@ public function iter_skip[T](iter: Iter[T], n: int) -> Iter[T]:
 
 ## ── Adaptor: Enumerate ────────────────────────────────────────────────
 
+
 struct Enumerated[T]:
     index: ptr_uint
     value: T
+
 
 struct EnumerateState[T]:
     inner: Iter[T]
     index: ptr_uint
     current: Enumerated[T]
 
+
 public function enum_advance[T](state: ptr[void]) -> ptr[Enumerated[T]]?:
     let s = unsafe: ptr[EnumerateState[T]]<-state
-    let current_offset = offset_of(EnumerateState[T], current)
+    let current_offset = offset_of (EnumerateState[T], current)
     let p = unsafe: read(s)
     let item = p.inner.next_fn(p.inner.state) else:
         return null
@@ -214,11 +240,13 @@ public function enum_advance[T](state: ptr[void]) -> ptr[Enumerated[T]]?:
     unsafe: read(s).index += 1
     return target
 
+
 public function enum_release[T](state: ptr[void]) -> void:
     let s = unsafe: ptr[EnumerateState[T]]<-state
     let _this = unsafe: read(s)
     _this.inner.release_fn(_this.inner.state)
     heap.release[EnumerateState[T]](s)
+
 
 public function iter_enumerate[T](iter: Iter[T]) -> Iter[Enumerated[T]]:
     let state = heap.must_alloc[EnumerateState[T]](1)

@@ -9,7 +9,7 @@ function test_camera_round_trip() -> void:
         center = b2.Vec2(x = 10.0, y = -4.0),
         zoom = 8.0,
         width = 1280.0,
-        height = 720.0
+        height = 720.0,
     )
     let screen = rl.Vector2(x = 320.0, y = 180.0)
     let world = camera.screen_to_world(screen)

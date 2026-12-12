@@ -137,9 +137,9 @@ function test_redundant_cast_widening_slot() -> void:
     expect(
         message_of(
             ref_of(warns),
-            "redundant-cast"
+            "redundant-cast",
         ).contains_substring("implicit widening makes this cast redundant: long<-"),
-        "widening"
+        "widening",
     )
 
 
@@ -152,9 +152,9 @@ function test_redundant_cast_literal_slot() -> void:
     expect(
         message_of(
             ref_of(warns),
-            "redundant-cast"
+            "redundant-cast",
         ).contains_substring("integer literal coercion makes this cast redundant: ubyte<-"),
-        "literal"
+        "literal",
     )
 
 
@@ -167,9 +167,9 @@ function test_redundant_cast_parens() -> void:
     expect(
         message_of(
             ref_of(warns),
-            "redundant-cast"
+            "redundant-cast",
         ).contains_substring("parentheses around cast expression are redundant: byte<-"),
-        "parens"
+        "parens",
     )
 
 
@@ -182,9 +182,9 @@ function test_redundant_cast_float_operand() -> void:
     expect(
         message_of(
             ref_of(warns),
-            "redundant-cast"
+            "redundant-cast",
         ).contains_substring("implicit float widening makes this cast redundant: float<-"),
-        "float operand"
+        "float operand",
     )
 
 
@@ -729,7 +729,7 @@ function test_dead_assignment_flagged() -> void:
     defer: warns.release()
     expect(
         message_of(ref_of(warns), "dead-assignment").contains_substring("value assigned to 'x' is never read"),
-        "host message"
+        "host message",
     )
 
 
@@ -782,7 +782,7 @@ function test_missing_return_flagged() -> void:
     defer: warns.release()
     expect(
         message_of(ref_of(warns), "missing-return").contains_substring("'compute' does not always return a value"),
-        "host message"
+        "host message",
     )
 
 
@@ -1550,9 +1550,9 @@ function test_owning_release_leak_conditional_release_is_a_leak() -> void:
     expect(
         message_of(
             ref_of(warns),
-            "owning-release-leak"
+            "owning-release-leak",
         ).contains_substring("owning binding 'b' of type 'Box' is never released"),
-        "leak message"
+        "leak message",
     )
 
 
@@ -1658,7 +1658,7 @@ function test_prefer_struct_with_copied_fields_reported() -> void:
     expect_eq(int<-(count_code(ref_of(warns), "prefer-struct-with")), 1)
     expect(message_of(
         ref_of(warns),
-        "prefer-struct-with"
+        "prefer-struct-with",
     ).contains_substring("copies 2 field(s) from `s`; use `s.with(z = …)`"), "with hint")
 
 

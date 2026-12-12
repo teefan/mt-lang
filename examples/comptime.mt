@@ -20,7 +20,7 @@ function exit_code(code: int) -> int:
 const function square(x: int) -> int:
     return x * x
 
-const SQUARE_FOLDED: int = square(5)          # -> 25
+const SQUARE_FOLDED: int = square(5)  # -> 25
 
 # Block-bodied const: compile-time FNV-1a hash over a byte array.
 const FNVA_OFFSET: uint = 0x811c9dc5
@@ -36,9 +36,11 @@ const FNV_HASH_FOLDED -> uint:
 # 2  const methods: static, plain value receiver, and this dispatch
 # =============================================================================
 
+
 struct Rect:
     w: int
     h: int
+
 
 extending Rect:
     const function area() -> int:
@@ -51,12 +53,12 @@ extending Rect:
         return Rect(w = w, h = h)
 
 const RECT: Rect = Rect.make(10, 20)
-const RECT_AREA_FOLDED: int = RECT.area()             # -> 200
-const RECT_DOUBLE_FOLDED: int = RECT.double_area()    # -> 400
+const RECT_AREA_FOLDED: int = RECT.area()  # -> 200
+const RECT_DOUBLE_FOLDED: int = RECT.double_area()  # -> 400
 
 const RECT_LOCAL_METHODS -> int:
     var r = Rect.make(3, 4)
-    return r.area() + r.double_area()                 # -> 36
+    return r.area() + r.double_area()  # -> 36
 
 # =============================================================================
 # 3  compile-time loops with break / continue
@@ -68,7 +70,7 @@ const NEXT_POW2_FOLDED -> int:
         n = n * 2
         if n >= 1024:
             break
-    return n                                           # -> 1024
+    return n  # -> 1024
 
 const SUM_SKIP_FOLDED -> int:
     var total: int = 0
@@ -78,43 +80,44 @@ const SUM_SKIP_FOLDED -> int:
         if i >= 6:
             break
         total += i
-    return total                                       # -> 12 (0+1+2+4+5)
+    return total  # -> 12 (0+1+2+4+5)
 
 # =============================================================================
 # 4  expression folding: concat, chars, matches, indexing, members, casts
 # =============================================================================
 
-const CONCAT_FOLDED: str = "hello" + " " + "world"     # -> "hello world"
+const CONCAT_FOLDED: str = "hello" + " " + "world"  # -> "hello world"
 
-const CHAR_NEWLINE_FOLDED: ubyte = '\n'                # -> 10
+const CHAR_NEWLINE_FOLDED: ubyte = '\n'  # -> 10
 
 const CHAR_MATCH_FOLDED -> int:
     return match 'b':
         'a': 1
         'b': 2
-        _: 0                                           # -> 2
+        _: 0  # -> 2
 
 const INDEX_ARR: array[int, 3] = (10, 20, 30)
-const INDEX_ARR_0_FOLDED: int = INDEX_ARR[0]           # -> 10
+const INDEX_ARR_0_FOLDED: int = INDEX_ARR[0]  # -> 10
 const INDEX_SLICE_FOLDED -> int:
     var total: int = 0
     for v in INDEX_ARR[1..3]:
         total += v
-    return total                                       # -> 50
+    return total  # -> 50
 
 const INDEX_STR: str = "abcde"
-const INDEX_STR_FIRST_FOLDED: ubyte = INDEX_STR[0]     # -> 97 ('a')
-const INDEX_STR_SLICE_FOLDED: str = INDEX_STR[1..3]    # -> "bc"
-const INDEX_STR_LEN_FOLDED: int = INDEX_STR.len        # -> 5
+const INDEX_STR_FIRST_FOLDED: ubyte = INDEX_STR[0]  # -> 97 ('a')
+const INDEX_STR_SLICE_FOLDED: str = INDEX_STR[1..3]  # -> "bc"
+const INDEX_STR_LEN_FOLDED: int = INDEX_STR.len  # -> 5
 
-const TRUNC_CAST_FOLDED: int = int<-3.7                # -> 3
-const WRAP_CAST_FOLDED: byte = byte<-300               # -> 44
-const BREAK_CAST_FOLDED: short = short<-70000          # -> 4464
-const BOOL_CAST_FOLDED: int = int<-true                # -> 1
+const TRUNC_CAST_FOLDED: int = int<-3.7  # -> 3
+const WRAP_CAST_FOLDED: byte = byte<-300  # -> 44
+const BREAK_CAST_FOLDED: short = short<-70000  # -> 4464
+const BOOL_CAST_FOLDED: int = int<-true  # -> 1
 
 # =============================================================================
 # 5  const-block assignment, destructuring, and else guards
 # =============================================================================
+
 
 struct Pt:
     x: int
@@ -123,62 +126,64 @@ struct Pt:
 const ASSIGN_FIELD_FOLDED -> int:
     var p = Pt(x = 1, y = 2)
     p.y = 5
-    return p.y                                         # -> 5
+    return p.y  # -> 5
 
 const ASSIGN_INDEX_FOLDED -> int:
     var a = array[int, 3](1, 2, 3)
     a[1] = 9
     a[2] += 1
-    return a[1] + a[2]                                 # -> 13
+    return a[1] + a[2]  # -> 13
 
 const COW_FOLDED -> int:
     var a = Pt(x = 1, y = 2)
     var b = a
     a.x = 5
-    return b.x                                         # -> 1 (value semantics)
+    return b.x  # -> 1 (value semantics)
 
 const DESTRUCTURE_FOLDED -> int:
     let (a, b) = (10, 20)
     let Pt(cx, cy) = Pt(x = 3, y = 4)
-    return a + b + cx + cy                             # -> 37
+    return a + b + cx + cy  # -> 37
 
 const GUARD_SOME_FOLDED -> int:
     let x = Option[int].some(value = 42) else:
         return 0
-    return x                                           # -> 42
+    return x  # -> 42
 
 const GUARD_NONE_FOLDED -> int:
     let x = Option[int].none else:
         return 9
-    return x                                           # -> 9
+    return x  # -> 9
 
 const GUARD_RESULT_FOLDED -> int:
     let x = Result[int, str].failure(error = "bad") else as error:
         if error == "bad":
             return 44
         return 0
-    return x                                           # -> 44
+    return x  # -> 44
 
 const GUARD_NULLABLE_FOLDED -> int:
-    let maybe: int? = 42
+    let maybe: int?= 42
     let x = maybe else:
         return 9
-    return x                                           # -> 42
+    return x  # -> 42
 
 const DISCARD_FOLDED -> int:
     let _ = Result[int, int].success(value = 1) else:
         return 0
-    return 55                                          # -> 55
+    return 55  # -> 55
 
 # =============================================================================
 # 6  when / inline / reflection / emit / type-returning
 # =============================================================================
 
+
 enum Target: ubyte
     native = 1
-    wasm   = 2
+    wasm = 2
 
 const TARGET: Target = Target.native
+
 
 function backend_label() -> str:
     when TARGET:
@@ -189,26 +194,31 @@ function backend_label() -> str:
 
 const DEBUG_RENDER: bool = false
 
+
 function maybe_debug_gate() -> int:
     when DEBUG_RENDER:
         true:
             return 1
     return 0
 
+
 struct Particle:
     x: float
     y: float
     z: float
 
+
 function all_fields_float() -> bool:
-    inline for field in fields_of(Particle):
+    inline for field in fields_of (Particle):
         if field.type != float:
             return false
     return true
 
+
 const function emit_helpers() -> void:
     emit function emitted_value() -> int:
         return 7
+
 
 function int_with_bits[N: int]() -> type:
     if N == 8:
@@ -219,7 +229,7 @@ function int_with_bits[N: int]() -> type:
         return int
     else if N == 64:
         return long
-    static_assert(false, "unsupported bit width")
+    static_assert (false, "unsupported bit width")
 
 const WIDE: type = int_with_bits[64]
 const WIDE_PTR: type = ptr[WIDE]
@@ -234,8 +244,10 @@ function runtime_fnva(buf: array[ubyte, 5]) -> uint:
         h = (h ^ uint<-b) * FNVA_PRIME
     return h
 
+
 function runtime_area(w: int, h: int) -> int:
     return w * h
+
 
 function main() -> int:
     # const functions / block consts

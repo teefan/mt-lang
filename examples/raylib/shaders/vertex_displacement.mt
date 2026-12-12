@@ -19,12 +19,12 @@ function main() -> int:
         target = rl.Vector3(x = 0.0, y = 0.0, z = 0.0),
         up = rl.Vector3(x = 0.0, y = 1.0, z = 0.0),
         fovy = 60.0,
-        projection = int<-rl.CameraProjection.CAMERA_PERSPECTIVE
+        projection = int<-rl.CameraProjection.CAMERA_PERSPECTIVE,
     )
 
     let shader = rl.load_shader(
         rl.text_format("shaders/glsl%i/vertex_displacement.vs", GLSL_VERSION),
-        rl.text_format("shaders/glsl%i/vertex_displacement.fs", GLSL_VERSION)
+        rl.text_format("shaders/glsl%i/vertex_displacement.fs", GLSL_VERSION),
     )
     defer: rl.unload_shader(shader)
 

@@ -15,7 +15,7 @@ function log_message(level: str, message: str) -> void:
         ptr_of(timestamp_buffer[0]),
         ptr_uint<-TIMESTAMP_BUFFER_SIZE,
         "%Y-%m-%d %H:%M:%S",
-        now
+        now,
     )
     stdio.print_format("[%s] [%s] : %s\n", text.chars_as_str(ptr_of(timestamp_buffer[0])), level, message)
 
@@ -46,7 +46,7 @@ function main() -> int:
             40,
             170,
             20,
-            rl.LIGHTGRAY
+            rl.LIGHTGRAY,
         )
         rl.draw_text("I = info   W = warning   E = error   D = debug", 120, 220, 20, rl.GRAY)
         rl.draw_text(
@@ -54,7 +54,7 @@ function main() -> int:
             30,
             260,
             18,
-            rl.DARKGRAY
+            rl.DARKGRAY,
         )
         rl.end_drawing()
 

@@ -6,7 +6,6 @@ import std.fs as fs
 import std.string as string
 import std.vec as vec
 
-
 public struct WatchFile:
     path: string.String
     mtime_seconds: ptr_int
@@ -56,7 +55,7 @@ function add_watch_file(files: ref[vec.Vec[WatchFile]], path: str) -> void:
                 path = string.String.from_str(path),
                 mtime_seconds = meta.modified_seconds,
                 mtime_nanoseconds = meta.modified_nanoseconds,
-                size = meta.size
+                size = meta.size,
             ))
         Result.failure:
             pass
@@ -115,7 +114,7 @@ public function collect_watch_files(roots: ref[vec.Vec[string.String]], files: r
                                     path = string.String.from_str(path),
                                     mtime_seconds = meta.modified_seconds,
                                     mtime_nanoseconds = meta.modified_nanoseconds,
-                                    size = meta.size
+                                    size = meta.size,
                                 ))
                             Result.failure:
                                 pass

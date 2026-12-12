@@ -9,6 +9,7 @@
 ## the alias-following step.
 import std.raylib as rl
 
+
 @[test]
 function test_with_on_an_aliased_imported_struct() -> void:
     let r = rl.Rectangle(x = 1.0, y = 2.0, width = 3.0, height = 4.0)
@@ -18,6 +19,7 @@ function test_with_on_an_aliased_imported_struct() -> void:
     expect(s.width == 3.0, "width preserved")
     expect(s.height == 4.0, "height preserved")
 
+
 @[test]
 function test_with_replacing_several_fields() -> void:
     let r = rl.Rectangle(x = 1.0, y = 2.0, width = 3.0, height = 4.0)
@@ -25,6 +27,7 @@ function test_with_replacing_several_fields() -> void:
     expect(s.x == 1.0, "x preserved")
     expect(s.width == 30.0, "width replaced")
     expect(s.height == 40.0, "height replaced")
+
 
 @[test]
 function test_with_on_a_ubyte_field_struct() -> void:
@@ -36,6 +39,7 @@ function test_with_on_a_ubyte_field_struct() -> void:
     expect_eq(int<-d.g, 2)
     expect_eq(int<-d.b, 3)
     expect_eq(int<-d.a, 255)
+
 
 @[test]
 function test_with_on_a_local_struct_still_works() -> void:

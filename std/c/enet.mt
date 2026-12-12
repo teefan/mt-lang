@@ -4,18 +4,29 @@ external
 link "enet"
 include "enet/enet.h"
 
+
 opaque fd_set = c"struct fd_set"
 
+
 type ENetSocket = int
+
 
 struct ENetBuffer:
     data: ptr[void]
     dataLength: ptr_uint
 
+
 type ENetSocketSet = fd_set
+
+
 type enet_uint8 = ubyte
+
+
 type enet_uint16 = ushort
+
+
 type enet_uint32 = uint
+
 
 enum ENetProtocolCommand: int
     ENET_PROTOCOL_COMMAND_NONE = 0
@@ -34,6 +45,7 @@ enum ENetProtocolCommand: int
     ENET_PROTOCOL_COMMAND_COUNT = 13
     ENET_PROTOCOL_COMMAND_MASK = 15
 
+
 enum ENetProtocolFlag: int
     ENET_PROTOCOL_COMMAND_FLAG_ACKNOWLEDGE = 128
     ENET_PROTOCOL_COMMAND_FLAG_UNSEQUENCED = 64
@@ -43,19 +55,23 @@ enum ENetProtocolFlag: int
     ENET_PROTOCOL_HEADER_SESSION_MASK = 12288
     ENET_PROTOCOL_HEADER_SESSION_SHIFT = 12
 
+
 struct ENetProtocolHeader:
     peerID: ushort
     sentTime: ushort
+
 
 struct ENetProtocolCommandHeader:
     command: ubyte
     channelID: ubyte
     reliableSequenceNumber: ushort
 
+
 struct ENetProtocolAcknowledge:
     header: ENetProtocolCommandHeader
     receivedReliableSequenceNumber: ushort
     receivedSentTime: ushort
+
 
 struct ENetProtocolConnect:
     header: ENetProtocolCommandHeader
@@ -73,6 +89,7 @@ struct ENetProtocolConnect:
     connectID: uint
     data: uint
 
+
 struct ENetProtocolVerifyConnect:
     header: ENetProtocolCommandHeader
     outgoingPeerID: ushort
@@ -88,10 +105,12 @@ struct ENetProtocolVerifyConnect:
     packetThrottleDeceleration: uint
     connectID: uint
 
+
 struct ENetProtocolBandwidthLimit:
     header: ENetProtocolCommandHeader
     incomingBandwidth: uint
     outgoingBandwidth: uint
+
 
 struct ENetProtocolThrottleConfigure:
     header: ENetProtocolCommandHeader
@@ -99,26 +118,32 @@ struct ENetProtocolThrottleConfigure:
     packetThrottleAcceleration: uint
     packetThrottleDeceleration: uint
 
+
 struct ENetProtocolDisconnect:
     header: ENetProtocolCommandHeader
     data: uint
 
+
 struct ENetProtocolPing:
     header: ENetProtocolCommandHeader
+
 
 struct ENetProtocolSendReliable:
     header: ENetProtocolCommandHeader
     dataLength: ushort
+
 
 struct ENetProtocolSendUnreliable:
     header: ENetProtocolCommandHeader
     unreliableSequenceNumber: ushort
     dataLength: ushort
 
+
 struct ENetProtocolSendUnsequenced:
     header: ENetProtocolCommandHeader
     unsequencedGroup: ushort
     dataLength: ushort
+
 
 struct ENetProtocolSendFragment:
     header: ENetProtocolCommandHeader
@@ -128,6 +153,7 @@ struct ENetProtocolSendFragment:
     fragmentNumber: uint
     totalLength: uint
     fragmentOffset: uint
+
 
 union ENetProtocol:
     header: ENetProtocolCommandHeader
@@ -143,14 +169,18 @@ union ENetProtocol:
     bandwidthLimit: ENetProtocolBandwidthLimit
     throttleConfigure: ENetProtocolThrottleConfigure
 
+
 struct ENetListNode:
     next: ptr[ENetListNode]
     previous: ptr[ENetListNode]
 
+
 type ENetListIterator = ptr[ENetListNode]
+
 
 struct ENetList:
     sentinel: ENetListNode
+
 
 external function enet_list_clear(arg0: ptr[ENetList]) -> void
 external function enet_list_insert(arg0: ptr[ENetListNode], arg1: ptr[void]) -> ENetListIterator
@@ -158,28 +188,40 @@ external function enet_list_remove(arg0: ptr[ENetListNode]) -> ptr[void]
 external function enet_list_move(arg0: ptr[ENetListNode], arg1: ptr[void], arg2: ptr[void]) -> ENetListIterator
 external function enet_list_size(arg0: ptr[ENetList]) -> ptr_uint
 
+
 struct ENetCallbacks:
     malloc: fn(arg0: ptr_uint) -> ptr[void]
     free: fn(arg0: ptr[void]) -> void
     no_memory: fn() -> void
 
+
 external function enet_malloc(arg0: ptr_uint) -> ptr[void]
 external function enet_free(arg0: ptr[void]) -> void
 
+
 type ENetVersion = uint
 
+
 opaque _ENetHost = c"ENetHost"
+
+
 opaque _ENetEvent = c"ENetEvent"
+
+
 opaque _ENetPacket = c"ENetPacket"
+
 
 flags ENetSocketType: int
     ENET_SOCKET_TYPE_STREAM = 1
     ENET_SOCKET_TYPE_DATAGRAM = 2
+
+
 flags ENetSocketWait: int
     ENET_SOCKET_WAIT_NONE = 0
     ENET_SOCKET_WAIT_SEND = 1
     ENET_SOCKET_WAIT_RECEIVE = 2
     ENET_SOCKET_WAIT_INTERRUPT = 4
+
 
 enum ENetSocketOption: int
     ENET_SOCKOPT_NONBLOCK = 1
@@ -193,14 +235,17 @@ enum ENetSocketOption: int
     ENET_SOCKOPT_NODELAY = 9
     ENET_SOCKOPT_TTL = 10
 
+
 flags ENetSocketShutdown: int
     ENET_SOCKET_SHUTDOWN_READ = 0
     ENET_SOCKET_SHUTDOWN_WRITE = 1
     ENET_SOCKET_SHUTDOWN_READ_WRITE = 2
 
+
 struct ENetAddress:
     host: uint
     port: ushort
+
 
 flags ENetPacketFlag: int
     ENET_PACKET_FLAG_RELIABLE = 1
@@ -209,7 +254,9 @@ flags ENetPacketFlag: int
     ENET_PACKET_FLAG_UNRELIABLE_FRAGMENT = 8
     ENET_PACKET_FLAG_SENT = 256
 
+
 type ENetPacketFreeCallback = fn(arg0: ptr[ENetPacket]) -> void
+
 
 struct ENetPacket:
     referenceCount: ptr_uint
@@ -219,10 +266,12 @@ struct ENetPacket:
     freeCallback: fn(arg0: ptr[ENetPacket]) -> void
     userData: ptr[void]
 
+
 struct ENetAcknowledgement:
     acknowledgementList: ENetListNode
     sentTime: uint
     command: ENetProtocol
+
 
 struct ENetOutgoingCommand:
     outgoingCommandList: ENetListNode
@@ -237,6 +286,7 @@ struct ENetOutgoingCommand:
     command: ENetProtocol
     packet: ptr[ENetPacket]
 
+
 struct ENetIncomingCommand:
     incomingCommandList: ENetListNode
     reliableSequenceNumber: ushort
@@ -246,6 +296,7 @@ struct ENetIncomingCommand:
     fragmentsRemaining: uint
     fragments: ptr[enet_uint32]
     packet: ptr[ENetPacket]
+
 
 enum ENetPeerState: int
     ENET_PEER_STATE_DISCONNECTED = 0
@@ -259,6 +310,7 @@ enum ENetPeerState: int
     ENET_PEER_STATE_ACKNOWLEDGING_DISCONNECT = 8
     ENET_PEER_STATE_ZOMBIE = 9
 
+
 struct ENetChannel:
     outgoingReliableSequenceNumber: ushort
     outgoingUnreliableSequenceNumber: ushort
@@ -269,9 +321,11 @@ struct ENetChannel:
     incomingReliableCommands: ENetList
     incomingUnreliableCommands: ENetList
 
+
 flags ENetPeerFlag: int
     ENET_PEER_FLAG_NEEDS_DISPATCH = 1
     ENET_PEER_FLAG_CONTINUE_SENDING = 2
+
 
 struct ENetPeer:
     dispatchList: ENetListNode
@@ -335,14 +389,19 @@ struct ENetPeer:
     eventData: uint
     totalWaitingData: ptr_uint
 
+
 struct ENetCompressor:
     context: ptr[void]
     compress: fn(arg0: ptr[void], arg1: const_ptr[ENetBuffer], arg2: ptr_uint, arg3: ptr_uint, arg4: ptr[enet_uint8], arg5: ptr_uint) -> ptr_uint
     decompress: fn(arg0: ptr[void], arg1: const_ptr[enet_uint8], arg2: ptr_uint, arg3: ptr[enet_uint8], arg4: ptr_uint) -> ptr_uint
     destroy: fn(arg0: ptr[void]) -> void
 
+
 type ENetChecksumCallback = fn(arg0: const_ptr[ENetBuffer], arg1: ptr_uint) -> enet_uint32
+
+
 type ENetInterceptCallback = fn(arg0: ptr[ENetHost], arg1: ptr[ENetEvent]) -> int
+
 
 struct ENetHost:
     socket: int
@@ -382,11 +441,13 @@ struct ENetHost:
     maximumPacketSize: ptr_uint
     maximumWaitingData: ptr_uint
 
+
 enum ENetEventType: int
     ENET_EVENT_TYPE_NONE = 0
     ENET_EVENT_TYPE_CONNECT = 1
     ENET_EVENT_TYPE_DISCONNECT = 2
     ENET_EVENT_TYPE_RECEIVE = 3
+
 
 struct ENetEvent:
     type: ENetEventType
@@ -394,6 +455,7 @@ struct ENetEvent:
     channelID: ubyte
     data: uint
     packet: ptr[ENetPacket]
+
 
 external function enet_initialize() -> int
 external function enet_initialize_with_callbacks(version: uint, inits: const_ptr[ENetCallbacks]) -> int

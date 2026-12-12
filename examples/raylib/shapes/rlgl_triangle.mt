@@ -13,7 +13,7 @@ function main() -> int:
     let starting_positions = array[rl.Vector2, 3](
         rl.Vector2(x = 400.0, y = 150.0),
         rl.Vector2(x = 300.0, y = 300.0),
-        rl.Vector2(x = 500.0, y = 300.0)
+        rl.Vector2(x = 500.0, y = 300.0),
     )
     var triangle_positions = array[rl.Vector2, 3](starting_positions[0], starting_positions[1], starting_positions[2])
 
@@ -32,7 +32,7 @@ function main() -> int:
             if rl.check_collision_point_circle(
                 rl.get_mouse_position(),
                 triangle_positions[index],
-                handle_radius
+                handle_radius,
             ) and rl.is_mouse_button_down(rl.MouseButton.MOUSE_BUTTON_LEFT):
                 triangle_index = index
                 break

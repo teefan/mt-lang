@@ -97,6 +97,7 @@ public const BLANK: Color = c.BLANK
 public const MAGENTA: Color = c.MAGENTA
 public const RAYWHITE: Color = c.RAYWHITE
 
+
 public foreign function init_window(width: int, height: int, title: str as cstr) -> void = c.InitWindow
 public foreign function close_window() -> void = c.CloseWindow
 public foreign function window_should_close() -> bool = c.WindowShouldClose
@@ -200,21 +201,21 @@ public foreign function poll_input_events() -> void = c.PollInputEvents
 public foreign function wait_time(seconds: double) -> void = c.WaitTime
 public foreign function set_random_seed(seed: uint) -> void = c.SetRandomSeed
 public foreign function get_random_value(min: int, max: int) -> int = c.GetRandomValue
-public foreign function load_random_sequence(count: uint, min: int, max: int) -> ptr[int]? = c.LoadRandomSequence
+public foreign function load_random_sequence(count: uint, min: int, max: int) -> ptr[int]?= c.LoadRandomSequence
 public foreign function unload_random_sequence(sequence: ptr[int]) -> void = c.UnloadRandomSequence
 public foreign function take_screenshot(file_name: str as cstr) -> void = c.TakeScreenshot
 public foreign function set_config_flags(flag_bits: ConfigFlags) -> void = c.SetConfigFlags
 public foreign function open_url(url: str as cstr) -> void = c.OpenURL
 public foreign function set_trace_log_level(log_level: int) -> void = c.SetTraceLogLevel
 public foreign function trace_log(log_level: int, text: str as cstr, ...) -> void = c.TraceLog
-public foreign function mem_alloc[T](count: ptr_uint) -> ptr[T]? = c.MemAlloc(count * uint<-size_of(T))
-public foreign function mem_realloc[T](memory: ptr[T], count: ptr_uint) -> ptr[T]? = c.MemRealloc(memory, count * uint<-size_of(T))
+public foreign function mem_alloc[T](count: ptr_uint) -> ptr[T]?= c.MemAlloc(count * uint<-size_of (T))
+public foreign function mem_realloc[T](memory: ptr[T], count: ptr_uint) -> ptr[T]?= c.MemRealloc(memory, count * uint<-size_of (T))
 public foreign function mem_free[T](memory: ptr[T]) -> void = c.MemFree
-public foreign function load_file_data(file_name: str as cstr, out data_size: int) -> ptr[ubyte]? = c.LoadFileData
+public foreign function load_file_data(file_name: str as cstr, out data_size: int) -> ptr[ubyte]?= c.LoadFileData
 public foreign function unload_file_data(consuming data: ptr[ubyte]) -> void = c.UnloadFileData
 public foreign function save_file_data(file_name: str as cstr, data: span[ubyte]) -> bool = c.SaveFileData(file_name, data.data, int<-data.len)
 public foreign function export_data_as_code(data: const_ptr[ubyte], data_size: int, file_name: str as cstr) -> bool = c.ExportDataAsCode
-public foreign function load_file_text(file_name: str as cstr) -> ptr[char]? = c.LoadFileText
+public foreign function load_file_text(file_name: str as cstr) -> ptr[char]?= c.LoadFileText
 public foreign function unload_file_text(text: ptr[char]) -> void = c.UnloadFileText
 public foreign function save_file_text(file_name: str as cstr, text: str as cstr) -> bool = c.SaveFileText
 public foreign function file_rename(file_name: str as cstr, file_rename: str as cstr) -> int = c.FileRename
@@ -250,10 +251,10 @@ public foreign function load_dropped_files() -> FilePathList = c.LoadDroppedFile
 public foreign function unload_dropped_files(files: FilePathList) -> void = c.UnloadDroppedFiles
 public foreign function get_directory_file_count(dir_path: str as cstr) -> uint = c.GetDirectoryFileCount
 public foreign function get_directory_file_count_ex(base_path: str as cstr, filter: str as cstr, scan_subdirs: bool) -> uint = c.GetDirectoryFileCountEx
-public foreign function compress_data(data: const_ptr[ubyte], data_size: int, comp_data_size: ptr[int]) -> ptr[ubyte]? = c.CompressData
-public foreign function decompress_data(comp_data: const_ptr[ubyte], comp_data_size: int, data_size: ptr[int]) -> ptr[ubyte]? = c.DecompressData
-public foreign function encode_data_base64(data: const_ptr[ubyte], data_size: int, output_size: ptr[int]) -> ptr[char]? = c.EncodeDataBase64
-public foreign function decode_data_base64(text: str as cstr, output_size: ptr[int]) -> ptr[ubyte]? = c.DecodeDataBase64
+public foreign function compress_data(data: const_ptr[ubyte], data_size: int, comp_data_size: ptr[int]) -> ptr[ubyte]?= c.CompressData
+public foreign function decompress_data(comp_data: const_ptr[ubyte], comp_data_size: int, data_size: ptr[int]) -> ptr[ubyte]?= c.DecompressData
+public foreign function encode_data_base64(data: const_ptr[ubyte], data_size: int, output_size: ptr[int]) -> ptr[char]?= c.EncodeDataBase64
+public foreign function decode_data_base64(text: str as cstr, output_size: ptr[int]) -> ptr[ubyte]?= c.DecodeDataBase64
 public foreign function compute_crc32(data: const_ptr[ubyte], data_size: int) -> uint = c.ComputeCRC32
 public foreign function compute_md5(data: const_ptr[ubyte], data_size: int) -> ptr[uint] = c.ComputeMD5
 public foreign function compute_sha1(data: const_ptr[ubyte], data_size: int) -> ptr[uint] = c.ComputeSHA1
@@ -400,7 +401,7 @@ public foreign function load_image_from_screen() -> Image = c.LoadImageFromScree
 public foreign function is_image_valid(image: Image) -> bool = c.IsImageValid
 public foreign function unload_image(image: Image) -> void = c.UnloadImage
 public foreign function export_image(image: Image, file_name: str as cstr) -> bool = c.ExportImage
-public foreign function export_image_to_memory(image: Image, file_type: str as cstr, file_size: ptr[int]) -> ptr[ubyte]? = c.ExportImageToMemory
+public foreign function export_image_to_memory(image: Image, file_type: str as cstr, file_size: ptr[int]) -> ptr[ubyte]?= c.ExportImageToMemory
 public foreign function export_image_as_code(image: Image, file_name: str as cstr) -> bool = c.ExportImageAsCode
 public foreign function gen_image_color(width: int, height: int, color: Color) -> Image = c.GenImageColor
 public foreign function gen_image_gradient_linear(width: int, height: int, direction: int, start: Color, end: Color) -> Image = c.GenImageGradientLinear
@@ -441,8 +442,8 @@ public foreign function image_color_grayscale(inout image: Image) -> void = c.Im
 public foreign function image_color_contrast(inout image: Image, contrast: float) -> void = c.ImageColorContrast
 public foreign function image_color_brightness(inout image: Image, brightness: int) -> void = c.ImageColorBrightness
 public foreign function image_color_replace(inout image: Image, color: Color, replace: Color) -> void = c.ImageColorReplace
-public foreign function load_image_colors(image: Image) -> ptr[Color]? = c.LoadImageColors
-public foreign function load_image_palette(image: Image, max_palette_size: int, color_count: ptr[int]) -> ptr[Color]? = c.LoadImagePalette
+public foreign function load_image_colors(image: Image) -> ptr[Color]?= c.LoadImageColors
+public foreign function load_image_palette(image: Image, max_palette_size: int, color_count: ptr[int]) -> ptr[Color]?= c.LoadImagePalette
 public foreign function unload_image_colors(colors: ptr[Color]) -> void = c.UnloadImageColors
 public foreign function unload_image_palette(colors: ptr[Color]) -> void = c.UnloadImagePalette
 public foreign function get_image_alpha_border(image: Image, threshold: float) -> Rectangle = c.GetImageAlphaBorder
@@ -539,9 +540,9 @@ public foreign function measure_text_codepoints(font: Font, codepoints: const_pt
 public foreign function get_glyph_index(font: Font, codepoint: int) -> int = c.GetGlyphIndex
 public foreign function get_glyph_info(font: Font, codepoint: int) -> GlyphInfo = c.GetGlyphInfo
 public foreign function get_glyph_atlas_rec(font: Font, codepoint: int) -> Rectangle = c.GetGlyphAtlasRec
-public foreign function load_utf8(codepoints: const_ptr[int], length: int) -> ptr[char]? = c.LoadUTF8
+public foreign function load_utf8(codepoints: const_ptr[int], length: int) -> ptr[char]?= c.LoadUTF8
 public foreign function unload_utf8(text: ptr[char]) -> void = c.UnloadUTF8
-public foreign function load_codepoints(text: str as cstr, out count: int) -> ptr[int]? = c.LoadCodepoints
+public foreign function load_codepoints(text: str as cstr, out count: int) -> ptr[int]?= c.LoadCodepoints
 public foreign function unload_codepoints(codepoints: ptr[int]) -> void = c.UnloadCodepoints
 public foreign function get_codepoint_count(text: str as cstr) -> int = c.GetCodepointCount
 public foreign function get_codepoint(text: str as cstr, out codepoint_size: int) -> int = c.GetCodepoint
@@ -628,13 +629,13 @@ public foreign function gen_mesh_torus(radius: float, size: float, rad_seg: int,
 public foreign function gen_mesh_knot(radius: float, size: float, rad_seg: int, sides: int) -> Mesh = c.GenMeshKnot
 public foreign function gen_mesh_heightmap(heightmap: Image, size: Vector3) -> Mesh = c.GenMeshHeightmap
 public foreign function gen_mesh_cubicmap(cubicmap: Image, cube_size: Vector3) -> Mesh = c.GenMeshCubicmap
-public foreign function load_materials(file_name: str as cstr, material_count: ptr[int]) -> ptr[Material]? = c.LoadMaterials
+public foreign function load_materials(file_name: str as cstr, material_count: ptr[int]) -> ptr[Material]?= c.LoadMaterials
 public foreign function load_material_default() -> Material = c.LoadMaterialDefault
 public foreign function is_material_valid(material: Material) -> bool = c.IsMaterialValid
 public foreign function unload_material(material: Material) -> void = c.UnloadMaterial
 public foreign function set_material_texture(material: ptr[Material], map_type: int, texture: Texture) -> void = c.SetMaterialTexture
 public foreign function set_model_mesh_material(model: ptr[Model], mesh_id: int, material_id: int) -> void = c.SetModelMeshMaterial
-public foreign function load_model_animations(file_name: str as cstr, anim_count: ptr[int]) -> ptr[ModelAnimation]? = c.LoadModelAnimations
+public foreign function load_model_animations(file_name: str as cstr, anim_count: ptr[int]) -> ptr[ModelAnimation]?= c.LoadModelAnimations
 public foreign function update_model_animation(model: Model, anim: ModelAnimation, frame: float) -> void = c.UpdateModelAnimation
 public foreign function update_model_animation_ex(model: Model, anim_a: ModelAnimation, frame_a: float, anim_b: ModelAnimation, frame_b: float, blend: float) -> void = c.UpdateModelAnimationEx
 public foreign function unload_model_animations(animations: ptr[ModelAnimation], anim_count: int) -> void = c.UnloadModelAnimations
@@ -676,7 +677,7 @@ public foreign function set_sound_pan(sound: Sound, pan: float) -> void = c.SetS
 public foreign function wave_copy(wave: Wave) -> Wave = c.WaveCopy
 public foreign function wave_crop(wave: ptr[Wave], init_frame: int, final_frame: int) -> void = c.WaveCrop
 public foreign function wave_format(wave: ptr[Wave], sample_rate: int, sample_size: int, channels: int) -> void = c.WaveFormat
-public foreign function load_wave_samples(wave: Wave) -> ptr[float]? = c.LoadWaveSamples
+public foreign function load_wave_samples(wave: Wave) -> ptr[float]?= c.LoadWaveSamples
 public foreign function unload_wave_samples(samples: ptr[float]) -> void = c.UnloadWaveSamples
 public foreign function load_music_stream(file_name: str as cstr) -> Music = c.LoadMusicStream
 public foreign function load_music_stream_from_memory(file_type: str as cstr, data: const_ptr[ubyte], data_size: int) -> Music = c.LoadMusicStreamFromMemory
@@ -719,46 +720,35 @@ extending Color:
     public function is_equal(col2: Color) -> bool:
         return color_is_equal(this, col2)
 
-
     public function to_int() -> int:
         return color_to_int(this)
-
 
     public function normalize() -> Vector4:
         return color_normalize(this)
 
-
     public static function from_normalized(normalized: Vector4) -> Color:
         return color_from_normalized(normalized)
-
 
     public function to_hsv() -> Vector3:
         return color_to_hsv(this)
 
-
     public static function from_hsv(hue: float, saturation: float, value: float) -> Color:
         return color_from_hsv(hue, saturation, value)
-
 
     public function tint(tint: Color) -> Color:
         return color_tint(this, tint)
 
-
     public function brightness(factor: float) -> Color:
         return color_brightness(this, factor)
-
 
     public function contrast(contrast: float) -> Color:
         return color_contrast(this, contrast)
 
-
     public function alpha(alpha: float) -> Color:
         return color_alpha(this, alpha)
 
-
     public function alpha_blend(src: Color, tint: Color) -> Color:
         return color_alpha_blend(this, src, tint)
-
 
     public function lerp(color2: Color, factor: float) -> Color:
         return color_lerp(this, color2, factor)
@@ -768,163 +758,127 @@ extending Image:
     public function copy() -> Image:
         return image_copy(this)
 
-
     public static function text(text: str, font_size: int, color: Color) -> Image:
         return image_text(text, font_size, color)
-
 
     public static function text_ex(font: Font, text: str, font_size: float, spacing: float, tint: Color) -> Image:
         return image_text_ex(font, text, font_size, spacing, tint)
 
-
     public editable function format(new_format: int) -> void:
         image_format(this, new_format)
-
 
     public editable function to_pot(fill: Color) -> void:
         image_to_pot(this, fill)
 
-
     public editable function crop(crop: Rectangle) -> void:
         image_crop(this, crop)
-
 
     public editable function alpha_crop(threshold: float) -> void:
         image_alpha_crop(this, threshold)
 
-
     public editable function alpha_clear(color: Color, threshold: float) -> void:
         image_alpha_clear(this, color, threshold)
-
 
     public editable function alpha_mask(alpha_mask: Image) -> void:
         image_alpha_mask(this, alpha_mask)
 
-
     public editable function alpha_premultiply() -> void:
         image_alpha_premultiply(this)
-
 
     public editable function blur_gaussian(blur_size: int) -> void:
         image_blur_gaussian(this, blur_size)
 
-
     public editable function kernel_convolution(kernel: span[float]) -> void:
         image_kernel_convolution(this, kernel)
-
 
     public editable function resize(new_width: int, new_height: int) -> void:
         image_resize(this, new_width, new_height)
 
-
     public editable function resize_nn(new_width: int, new_height: int) -> void:
         image_resize_nn(this, new_width, new_height)
-
 
     public editable function resize_canvas(
         new_width: int,
         new_height: int,
         offset_x: int,
         offset_y: int,
-        fill: Color
+        fill: Color,
     ) -> void:
         image_resize_canvas(this, new_width, new_height, offset_x, offset_y, fill)
-
 
     public editable function mipmaps() -> void:
         image_mipmaps(this)
 
-
     public editable function dither(r_bpp: int, g_bpp: int, b_bpp: int, a_bpp: int) -> void:
         image_dither(this, r_bpp, g_bpp, b_bpp, a_bpp)
-
 
     public editable function flip_vertical() -> void:
         image_flip_vertical(this)
 
-
     public editable function flip_horizontal() -> void:
         image_flip_horizontal(this)
-
 
     public editable function rotate(degrees: int) -> void:
         image_rotate(this, degrees)
 
-
     public editable function rotate_cw() -> void:
         image_rotate_cw(this)
-
 
     public editable function rotate_ccw() -> void:
         image_rotate_ccw(this)
 
-
     public editable function color_tint(color: Color) -> void:
         image_color_tint(this, color)
-
 
     public editable function color_invert() -> void:
         image_color_invert(this)
 
-
     public editable function color_grayscale() -> void:
         image_color_grayscale(this)
-
 
     public editable function color_contrast(contrast: float) -> void:
         image_color_contrast(this, contrast)
 
-
     public editable function color_brightness(brightness: int) -> void:
         image_color_brightness(this, brightness)
-
 
     public editable function color_replace(color: Color, replace: Color) -> void:
         image_color_replace(this, color, replace)
 
-
     public editable function clear_background(color: Color) -> void:
         image_clear_background(this, color)
-
 
     public editable function draw_pixel(pos_x: int, pos_y: int, color: Color) -> void:
         image_draw_pixel(this, pos_x, pos_y, color)
 
-
     public editable function draw_pixel_v(position: Vector2, color: Color) -> void:
         image_draw_pixel_v(this, position, color)
-
 
     public editable function draw_line(
         start_pos_x: int,
         start_pos_y: int,
         end_pos_x: int,
         end_pos_y: int,
-        color: Color
+        color: Color,
     ) -> void:
         image_draw_line(this, start_pos_x, start_pos_y, end_pos_x, end_pos_y, color)
-
 
     public editable function draw_line_v(start: Vector2, end: Vector2, color: Color) -> void:
         image_draw_line_v(this, start, end, color)
 
-
     public editable function draw_line_ex(start: Vector2, end: Vector2, thick: int, color: Color) -> void:
         image_draw_line_ex(this, start, end, thick, color)
-
 
     public static function draw_line_strip(
         dst: ptr[Image],
         points: const_ptr[Vector2],
         point_count: int,
-        color: Color
+        color: Color,
     ) -> void:
         image_draw_line_strip(dst, points, point_count, color)
 
-
     public editable function draw_triangle(v1: Vector2, v2: Vector2, v3: Vector2, color: Color) -> void:
         image_draw_triangle(this, v1, v2, v3, color)
-
 
     public static function draw_triangle_gradient(
         dst: ptr[Image],
@@ -933,52 +887,42 @@ extending Image:
         v3: Vector2,
         c1: Color,
         c2: Color,
-        c3: Color
+        c3: Color,
     ) -> void:
         image_draw_triangle_gradient(dst, v1, v2, v3, c1, c2, c3)
-
 
     public editable function draw_triangle_lines(v1: Vector2, v2: Vector2, v3: Vector2, color: Color) -> void:
         image_draw_triangle_lines(this, v1, v2, v3, color)
 
-
     public editable function draw_triangle_fan(points: const_ptr[Vector2], point_count: int, color: Color) -> void:
         image_draw_triangle_fan(this, points, point_count, color)
-
 
     public editable function draw_triangle_strip(points: const_ptr[Vector2], point_count: int, color: Color) -> void:
         image_draw_triangle_strip(this, points, point_count, color)
 
-
     public editable function draw_rectangle(pos_x: int, pos_y: int, width: int, height: int, color: Color) -> void:
         image_draw_rectangle(this, pos_x, pos_y, width, height, color)
-
 
     public editable function draw_rectangle_v(position: Vector2, size: Vector2, color: Color) -> void:
         image_draw_rectangle_v(this, position, size, color)
 
-
     public editable function draw_rectangle_rec(rec: Rectangle, color: Color) -> void:
         image_draw_rectangle_rec(this, rec, color)
-
 
     public static function draw_rectangle_pro(
         dst: ptr[Image],
         rec: Rectangle,
         origin: Vector2,
         rotation: float,
-        color: Color
+        color: Color,
     ) -> void:
         image_draw_rectangle_pro(dst, rec, origin, rotation, color)
-
 
     public editable function draw_rectangle_lines(rec: Rectangle, thick: int, color: Color) -> void:
         image_draw_rectangle_lines(this, rec, thick, color)
 
-
     public static function draw_rectangle_lines_ex(dst: ptr[Image], rec: Rectangle, thick: int, color: Color) -> void:
         image_draw_rectangle_lines_ex(dst, rec, thick, color)
-
 
     public static function draw_rectangle_gradient_ex(
         dst: ptr[Image],
@@ -986,40 +930,33 @@ extending Image:
         col1: Color,
         col2: Color,
         col3: Color,
-        col4: Color
+        col4: Color,
     ) -> void:
         image_draw_rectangle_gradient_ex(dst, rec, col1, col2, col3, col4)
-
 
     public editable function draw_circle(center_x: int, center_y: int, radius: int, color: Color) -> void:
         image_draw_circle(this, center_x, center_y, radius, color)
 
-
     public editable function draw_circle_v(center: Vector2, radius: int, color: Color) -> void:
         image_draw_circle_v(this, center, radius, color)
-
 
     public editable function draw_circle_lines(center_x: int, center_y: int, radius: int, color: Color) -> void:
         image_draw_circle_lines(this, center_x, center_y, radius, color)
 
-
     public editable function draw_circle_lines_v(center: Vector2, radius: int, color: Color) -> void:
         image_draw_circle_lines_v(this, center, radius, color)
-
 
     public static function draw_circle_gradient(
         dst: ptr[Image],
         center: Vector2,
         radius: float,
         inner: Color,
-        outer: Color
+        outer: Color,
     ) -> void:
         image_draw_circle_gradient(dst, center, radius, inner, outer)
 
-
     public static function draw_image(dst: ptr[Image], src: Image, pos_x: int, pos_y: int, tint: Color) -> void:
         image_draw_image(dst, src, pos_x, pos_y, tint)
-
 
     public static function draw_image_ex(
         dst: ptr[Image],
@@ -1027,20 +964,18 @@ extending Image:
         position: Vector2,
         rotation: float,
         scale: float,
-        tint: Color
+        tint: Color,
     ) -> void:
         image_draw_image_ex(dst, src, position, rotation, scale, tint)
-
 
     public static function draw_image_rec(
         dst: ptr[Image],
         src: Image,
         src_rec: Rectangle,
         position: Vector2,
-        tint: Color
+        tint: Color,
     ) -> void:
         image_draw_image_rec(dst, src, src_rec, position, tint)
-
 
     public static function draw_image_pro(
         dst: ptr[Image],
@@ -1049,14 +984,12 @@ extending Image:
         dst_rec: Rectangle,
         origin: Vector2,
         rotation: float,
-        tint: Color
+        tint: Color,
     ) -> void:
         image_draw_image_pro(dst, src, src_rec, dst_rec, origin, rotation, tint)
 
-
     public editable function draw_text(text: str, pos_x: int, pos_y: int, font_size: int, color: Color) -> void:
         image_draw_text(this, text, pos_x, pos_y, font_size, color)
-
 
     public editable function draw_text_ex(
         font: Font,
@@ -1064,10 +997,9 @@ extending Image:
         position: Vector2,
         font_size: float,
         spacing: float,
-        tint: Color
+        tint: Color,
     ) -> void:
         image_draw_text_ex(this, font, text, position, font_size, spacing, tint)
-
 
     public static function draw_text_pro(
         dst: ptr[Image],
@@ -1078,7 +1010,7 @@ extending Image:
         rotation: float,
         font_size: float,
         spacing: float,
-        tint: Color
+        tint: Color,
     ) -> void:
         image_draw_text_pro(dst, font, text, position, origin, rotation, font_size, spacing, tint)
 
@@ -1092,7 +1024,6 @@ extending ptr[Wave]:
     public function crop(init_frame: int, final_frame: int) -> void:
         wave_crop(this, init_frame, final_frame)
 
-
     public function format(sample_rate: int, sample_size: int, channels: int) -> void:
         wave_format(this, sample_rate, sample_size, channels)
 
@@ -1101,122 +1032,92 @@ extending Vector2:
     public static function zero() -> Vector2:
         return math.vector2_zero()
 
-
     public static function one() -> Vector2:
         return math.vector2_one()
-
 
     public function add(v2: Vector2) -> Vector2:
         return math.vector2_add(this, v2)
 
-
     public function add_value(add: float) -> Vector2:
         return math.vector2_add_value(this, add)
-
 
     public function subtract(v2: Vector2) -> Vector2:
         return math.vector2_subtract(this, v2)
 
-
     public function subtract_value(sub: float) -> Vector2:
         return math.vector2_subtract_value(this, sub)
-
 
     public function length() -> float:
         return math.vector2_length(this)
 
-
     public function length_sqr() -> float:
         return math.vector2_length_sqr(this)
-
 
     public function dot_product(v2: Vector2) -> float:
         return math.vector2_dot_product(this, v2)
 
-
     public function cross_product(v2: Vector2) -> float:
         return math.vector2_cross_product(this, v2)
-
 
     public function distance(v2: Vector2) -> float:
         return math.vector2_distance(this, v2)
 
-
     public function distance_sqr(v2: Vector2) -> float:
         return math.vector2_distance_sqr(this, v2)
-
 
     public function angle(v2: Vector2) -> float:
         return math.vector2_angle(this, v2)
 
-
     public function line_angle(end: Vector2) -> float:
         return math.vector2_line_angle(this, end)
-
 
     public function scale(scale: float) -> Vector2:
         return math.vector2_scale(this, scale)
 
-
     public function multiply(v2: Vector2) -> Vector2:
         return math.vector2_multiply(this, v2)
-
 
     public function negate() -> Vector2:
         return math.vector2_negate(this)
 
-
     public function divide(v2: Vector2) -> Vector2:
         return math.vector2_divide(this, v2)
-
 
     public function normalize() -> Vector2:
         return math.vector2_normalize(this)
 
-
     public function transform(mat: Matrix) -> Vector2:
         return math.vector2_transform(this, mat)
-
 
     public function lerp(v2: Vector2, amount: float) -> Vector2:
         return math.vector2_lerp(this, v2, amount)
 
-
     public function reflect(normal: Vector2) -> Vector2:
         return math.vector2_reflect(this, normal)
-
 
     public function min(v2: Vector2) -> Vector2:
         return math.vector2_min(this, v2)
 
-
     public function max(v2: Vector2) -> Vector2:
         return math.vector2_max(this, v2)
-
 
     public function rotate(angle: float) -> Vector2:
         return math.vector2_rotate(this, angle)
 
-
     public function move_towards(target: Vector2, max_distance: float) -> Vector2:
         return math.vector2_move_towards(this, target, max_distance)
-
 
     public function invert() -> Vector2:
         return math.vector2_invert(this)
 
-
     public function clamp(min: Vector2, max: Vector2) -> Vector2:
         return math.vector2_clamp(this, min, max)
-
 
     public function clamp_value(min: float, max: float) -> Vector2:
         return math.vector2_clamp_value(this, min, max)
 
-
     public function equals(q: Vector2) -> int:
         return math.vector2_equals(this, q)
-
 
     public function refract(n: Vector2, r: float) -> Vector2:
         return math.vector2_refract(this, n, r)
@@ -1226,150 +1127,113 @@ extending Vector3:
     public static function zero() -> Vector3:
         return math.vector3_zero()
 
-
     public static function one() -> Vector3:
         return math.vector3_one()
-
 
     public function add(v2: Vector3) -> Vector3:
         return math.vector3_add(this, v2)
 
-
     public function add_value(add: float) -> Vector3:
         return math.vector3_add_value(this, add)
-
 
     public function subtract(v2: Vector3) -> Vector3:
         return math.vector3_subtract(this, v2)
 
-
     public function subtract_value(sub: float) -> Vector3:
         return math.vector3_subtract_value(this, sub)
-
 
     public function scale(scalar: float) -> Vector3:
         return math.vector3_scale(this, scalar)
 
-
     public function multiply(v2: Vector3) -> Vector3:
         return math.vector3_multiply(this, v2)
-
 
     public function cross_product(v2: Vector3) -> Vector3:
         return math.vector3_cross_product(this, v2)
 
-
     public function perpendicular() -> Vector3:
         return math.vector3_perpendicular(this)
-
 
     public function length() -> float:
         return math.vector3_length(this)
 
-
     public function length_sqr() -> float:
         return math.vector3_length_sqr(this)
-
 
     public function dot_product(v2: Vector3) -> float:
         return math.vector3_dot_product(this, v2)
 
-
     public function distance(v2: Vector3) -> float:
         return math.vector3_distance(this, v2)
-
 
     public function distance_sqr(v2: Vector3) -> float:
         return math.vector3_distance_sqr(this, v2)
 
-
     public function angle(v2: Vector3) -> float:
         return math.vector3_angle(this, v2)
-
 
     public function negate() -> Vector3:
         return math.vector3_negate(this)
 
-
     public function divide(v2: Vector3) -> Vector3:
         return math.vector3_divide(this, v2)
-
 
     public function normalize() -> Vector3:
         return math.vector3_normalize(this)
 
-
     public function project(v2: Vector3) -> Vector3:
         return math.vector3_project(this, v2)
-
 
     public function reject(v2: Vector3) -> Vector3:
         return math.vector3_reject(this, v2)
 
-
     public function transform(mat: Matrix) -> Vector3:
         return math.vector3_transform(this, mat)
-
 
     public function rotate_by_quaternion(q: Vector4) -> Vector3:
         return math.vector3_rotate_by_quaternion(this, q)
 
-
     public function rotate_by_axis_angle(axis: Vector3, angle: float) -> Vector3:
         return math.vector3_rotate_by_axis_angle(this, axis, angle)
-
 
     public function move_towards(target: Vector3, max_distance: float) -> Vector3:
         return math.vector3_move_towards(this, target, max_distance)
 
-
     public function lerp(v2: Vector3, amount: float) -> Vector3:
         return math.vector3_lerp(this, v2, amount)
-
 
     public function cubic_hermite(tangent1: Vector3, v2: Vector3, tangent2: Vector3, amount: float) -> Vector3:
         return math.vector3_cubic_hermite(this, tangent1, v2, tangent2, amount)
 
-
     public function reflect(normal: Vector3) -> Vector3:
         return math.vector3_reflect(this, normal)
-
 
     public function min(v2: Vector3) -> Vector3:
         return math.vector3_min(this, v2)
 
-
     public function max(v2: Vector3) -> Vector3:
         return math.vector3_max(this, v2)
-
 
     public function barycenter(a: Vector3, b: Vector3, c: Vector3) -> Vector3:
         return math.vector3_barycenter(this, a, b, c)
 
-
     public function unproject(projection: Matrix, view: Matrix) -> Vector3:
         return math.vector3_unproject(this, projection, view)
-
 
     public function to_float_v() -> array[float, 3]:
         return math.vector3_to_float_v(this)
 
-
     public function invert() -> Vector3:
         return math.vector3_invert(this)
-
 
     public function clamp(min: Vector3, max: Vector3) -> Vector3:
         return math.vector3_clamp(this, min, max)
 
-
     public function clamp_value(min: float, max: float) -> Vector3:
         return math.vector3_clamp_value(this, min, max)
 
-
     public function equals(q: Vector3) -> int:
         return math.vector3_equals(this, q)
-
 
     public function refract(n: Vector3, r: float) -> Vector3:
         return math.vector3_refract(this, n, r)
@@ -1379,86 +1243,65 @@ extending Vector4:
     public static function zero() -> Vector4:
         return math.vector4_zero()
 
-
     public static function one() -> Vector4:
         return math.vector4_one()
-
 
     public function add(v2: Vector4) -> Vector4:
         return math.vector4_add(this, v2)
 
-
     public function add_value(add: float) -> Vector4:
         return math.vector4_add_value(this, add)
-
 
     public function subtract(v2: Vector4) -> Vector4:
         return math.vector4_subtract(this, v2)
 
-
     public function subtract_value(add: float) -> Vector4:
         return math.vector4_subtract_value(this, add)
-
 
     public function length() -> float:
         return math.vector4_length(this)
 
-
     public function length_sqr() -> float:
         return math.vector4_length_sqr(this)
-
 
     public function dot_product(v2: Vector4) -> float:
         return math.vector4_dot_product(this, v2)
 
-
     public function distance(v2: Vector4) -> float:
         return math.vector4_distance(this, v2)
-
 
     public function distance_sqr(v2: Vector4) -> float:
         return math.vector4_distance_sqr(this, v2)
 
-
     public function scale(scale: float) -> Vector4:
         return math.vector4_scale(this, scale)
-
 
     public function multiply(v2: Vector4) -> Vector4:
         return math.vector4_multiply(this, v2)
 
-
     public function negate() -> Vector4:
         return math.vector4_negate(this)
-
 
     public function divide(v2: Vector4) -> Vector4:
         return math.vector4_divide(this, v2)
 
-
     public function normalize() -> Vector4:
         return math.vector4_normalize(this)
-
 
     public function min(v2: Vector4) -> Vector4:
         return math.vector4_min(this, v2)
 
-
     public function max(v2: Vector4) -> Vector4:
         return math.vector4_max(this, v2)
-
 
     public function lerp(v2: Vector4, amount: float) -> Vector4:
         return math.vector4_lerp(this, v2, amount)
 
-
     public function move_towards(target: Vector4, max_distance: float) -> Vector4:
         return math.vector4_move_towards(this, target, max_distance)
 
-
     public function invert() -> Vector4:
         return math.vector4_invert(this)
-
 
     public function equals(q: Vector4) -> int:
         return math.vector4_equals(this, q)
@@ -1468,70 +1311,53 @@ extending Matrix:
     public function determinant() -> float:
         return math.matrix_determinant(this)
 
-
     public function trace() -> float:
         return math.matrix_trace(this)
-
 
     public function transpose() -> Matrix:
         return math.matrix_transpose(this)
 
-
     public function invert() -> Matrix:
         return math.matrix_invert(this)
-
 
     public static function identity() -> Matrix:
         return math.matrix_identity()
 
-
     public function add(right: Matrix) -> Matrix:
         return math.matrix_add(this, right)
-
 
     public function subtract(right: Matrix) -> Matrix:
         return math.matrix_subtract(this, right)
 
-
     public function multiply(right: Matrix) -> Matrix:
         return math.matrix_multiply(this, right)
-
 
     public function multiply_value(value: float) -> Matrix:
         return math.matrix_multiply_value(this, value)
 
-
     public static function translate(x: float, y: float, z: float) -> Matrix:
         return math.matrix_translate(x, y, z)
-
 
     public static function rotate(axis: Vector3, angle: float) -> Matrix:
         return math.matrix_rotate(axis, angle)
 
-
     public static function rotate_x(angle: float) -> Matrix:
         return math.matrix_rotate_x(angle)
-
 
     public static function rotate_y(angle: float) -> Matrix:
         return math.matrix_rotate_y(angle)
 
-
     public static function rotate_z(angle: float) -> Matrix:
         return math.matrix_rotate_z(angle)
-
 
     public static function rotate_xyz(angle: Vector3) -> Matrix:
         return math.matrix_rotate_xyz(angle)
 
-
     public static function rotate_zyx(angle: Vector3) -> Matrix:
         return math.matrix_rotate_zyx(angle)
 
-
     public static function scale(x: float, y: float, z: float) -> Matrix:
         return math.matrix_scale(x, y, z)
-
 
     public static function frustum(
         left: double,
@@ -1539,14 +1365,12 @@ extending Matrix:
         bottom: double,
         top: double,
         near_plane: double,
-        far_plane: double
+        far_plane: double,
     ) -> Matrix:
         return math.matrix_frustum(left, right, bottom, top, near_plane, far_plane)
 
-
     public static function perspective(fov_y: double, aspect: double, near_plane: double, far_plane: double) -> Matrix:
         return math.matrix_perspective(fov_y, aspect, near_plane, far_plane)
-
 
     public static function ortho(
         left: double,
@@ -1554,18 +1378,15 @@ extending Matrix:
         bottom: double,
         top: double,
         near_plane: double,
-        far_plane: double
+        far_plane: double,
     ) -> Matrix:
         return math.matrix_ortho(left, right, bottom, top, near_plane, far_plane)
-
 
     public static function look_at(eye: Vector3, target: Vector3, up: Vector3) -> Matrix:
         return math.matrix_look_at(eye, target, up)
 
-
     public function to_float_v() -> array[float, 16]:
         return math.matrix_to_float_v(this)
-
 
     public static function compose(translation: Vector3, rotation: Vector4, scale: Vector3) -> Matrix:
         return math.matrix_compose(translation, rotation, scale)
@@ -1575,47 +1396,37 @@ extending Quaternion:
     public static function identity() -> Quaternion:
         return math.quaternion_identity()
 
-
     public function nlerp(q2: Vector4, amount: float) -> Quaternion:
         return math.quaternion_nlerp(this, q2, amount)
 
-
     public function slerp(q2: Vector4, amount: float) -> Quaternion:
         return math.quaternion_slerp(this, q2, amount)
-
 
     public function cubic_hermite_spline(
         out_tangent1: Vector4,
         q2: Vector4,
         in_tangent2: Vector4,
-        t: float
+        t: float,
     ) -> Quaternion:
         return math.quaternion_cubic_hermite_spline(this, out_tangent1, q2, in_tangent2, t)
-
 
     public static function from_vector3_to_vector3(from: Vector3, to: Vector3) -> Quaternion:
         return math.quaternion_from_vector3_to_vector3(from, to)
 
-
     public static function from_matrix(mat: Matrix) -> Quaternion:
         return math.quaternion_from_matrix(mat)
-
 
     public function to_matrix() -> Matrix:
         return math.quaternion_to_matrix(this)
 
-
     public static function from_axis_angle(axis: Vector3, angle: float) -> Quaternion:
         return math.quaternion_from_axis_angle(axis, angle)
-
 
     public static function from_euler(pitch: float, yaw: float, roll: float) -> Quaternion:
         return math.quaternion_from_euler(pitch, yaw, roll)
 
-
     public function to_euler() -> Vector3:
         return math.quaternion_to_euler(this)
-
 
     public function transform(mat: Matrix) -> Quaternion:
         return math.quaternion_transform(this, mat)

@@ -51,13 +51,13 @@ function main() -> int:
                 x = 0.0,
                 y = index * frame_height,
                 width = frame_width,
-                height = frame_height
+                height = frame_height,
             )
             let destination = rl.Rectangle(
                 x = SCREEN_WIDTH / 2.0,
                 y = SCREEN_HEIGHT / 2.0 + index * stack_spacing - stack_spacing * STACK_COUNT / 2.0,
                 width = scaled_width,
-                height = scaled_height
+                height = scaled_height,
             )
             let origin = rl.Vector2(x = scaled_width / 2.0, y = scaled_height / 2.0)
 

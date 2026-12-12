@@ -22,22 +22,29 @@ import mtc.packages.version as version
 public struct Solution:
     registry_versions: vec.Vec[pkg_source.ResolvedVersion]
 
+
 struct SeenManifest:
     path: string.String
     package_name: string.String
+
 
 struct SelectedVersion:
     key: string.String
     package_name: string.String
     version: string.String
 
+
 struct SolverState:
     seen: vec.Vec[SeenManifest]
     selected: vec.Vec[SelectedVersion]
     stack: vec.Vec[string.String]
 
+
 type StateList = vec.Vec[SolverState]
+
+
 type VersionEntryList = vec.Vec[PackageVersionEntry]
+
 
 struct PackageVersionEntry:
     text: string.String
@@ -149,7 +156,7 @@ function stack_contains(state: ref[SolverState], path: str) -> bool:
 
 public function solve(
     package: manifest.PackageManifest,
-    resolver: ref[pkg_source.SourceResolver]
+    resolver: ref[pkg_source.SourceResolver],
 ) -> Result[Solution, string.String]:
     var state = empty_state()
     var parent_source = pkg_source.source_for_manifest(resolver, package)
@@ -349,7 +356,7 @@ function choose_registry_version(
 
     var matching = select_matching_versions(entries, dependency.version_req)
     matching.sort_by(proc(left: ptr[PackageVersionEntry], right: ptr[PackageVersionEntry]) -> int:
-        -unsafe: read(left).parsed.compare_to(unsafe: read(right).parsed)
+        -unsafe: read(left).parsed.compare_to(unsafe: read(right).parsed),
     )
 
     match locked_registry_version(resolver, dependency_key.as_str(), package_name):
@@ -610,7 +617,7 @@ function locked_registry_version(
 
 function manifest_for_registry(
     package_name: str,
-    package_version: str
+    package_version: str,
 ) -> Result[manifest.PackageManifest, string.String]:
     var root: string.String
     match registry.published_root_default(package_name, package_version, true):

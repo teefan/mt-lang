@@ -12,6 +12,7 @@ const SPLINE_BASIS: int = 1
 const SPLINE_CATMULLROM: int = 2
 const SPLINE_BEZIER: int = 3
 
+
 struct ControlPoint:
     start: rl.Vector2
     end: rl.Vector2
@@ -28,7 +29,7 @@ function main() -> int:
         rl.Vector2(x = 340.0, y = 380.0),
         rl.Vector2(x = 520.0, y = 60.0),
         rl.Vector2(x = 710.0, y = 260.0),
-        zero[rl.Vector2], zero[rl.Vector2], zero[rl.Vector2], zero[rl.Vector2], zero[rl.Vector2], zero[rl.Vector2], zero[rl.Vector2], zero[rl.Vector2], zero[rl.Vector2], zero[rl.Vector2], zero[rl.Vector2], zero[rl.Vector2], zero[rl.Vector2], zero[rl.Vector2], zero[rl.Vector2], zero[rl.Vector2], zero[rl.Vector2], zero[rl.Vector2], zero[rl.Vector2], zero[rl.Vector2], zero[rl.Vector2], zero[rl.Vector2], zero[rl.Vector2], zero[rl.Vector2], zero[rl.Vector2], zero[rl.Vector2], zero[rl.Vector2]
+        zero[rl.Vector2], zero[rl.Vector2], zero[rl.Vector2], zero[rl.Vector2], zero[rl.Vector2], zero[rl.Vector2], zero[rl.Vector2], zero[rl.Vector2], zero[rl.Vector2], zero[rl.Vector2], zero[rl.Vector2], zero[rl.Vector2], zero[rl.Vector2], zero[rl.Vector2], zero[rl.Vector2], zero[rl.Vector2], zero[rl.Vector2], zero[rl.Vector2], zero[rl.Vector2], zero[rl.Vector2], zero[rl.Vector2], zero[rl.Vector2], zero[rl.Vector2], zero[rl.Vector2], zero[rl.Vector2], zero[rl.Vector2], zero[rl.Vector2],
     )
     var points_interleaved: array[rl.Vector2, MAX_INTERLEAVED_POINTS] = zero[array[rl.Vector2, MAX_INTERLEAVED_POINTS]]
 
@@ -147,7 +148,7 @@ function main() -> int:
                 ptr_of(points_interleaved[0]),
                 (3 * (point_count - 1)) + 1,
                 spline_thickness,
-                rl.RED
+                rl.RED,
             )
 
             index = 0
@@ -182,7 +183,7 @@ function main() -> int:
                     int<-points[index].x,
                     int<-points[index].y + 10,
                     10,
-                    rl.BLACK
+                    rl.BLACK,
                 )
                 index += 1
 
@@ -191,7 +192,7 @@ function main() -> int:
 
         gui.label(
             rl.Rectangle(x = 12.0, y = 62.0, width = 140.0, height = 24.0),
-            text.cstr_as_str(rl.text_format("Spline thickness: %i", int<-spline_thickness))
+            text.cstr_as_str(rl.text_format("Spline thickness: %i", int<-spline_thickness)),
         )
         gui.slider_bar(
             rl.Rectangle(x = 12.0, y = 84.0, width = 140.0, height = 16.0),
@@ -199,12 +200,12 @@ function main() -> int:
             "",
             spline_thickness,
             1.0,
-            40.0
+            40.0,
         )
         gui.check_box(
             rl.Rectangle(x = 12.0, y = 110.0, width = 20.0, height = 20.0),
             "Show point helpers",
-            spline_helpers_active
+            spline_helpers_active,
         )
 
         if spline_type_edit_mode:
@@ -215,7 +216,7 @@ function main() -> int:
             rl.Rectangle(x = 12.0, y = 32.0, width = 140.0, height = 28.0),
             "LINEAR;BSPLINE;CATMULLROM;BEZIER",
             spline_type_active,
-            spline_type_edit_mode
+            spline_type_edit_mode,
         ) != 0:
             spline_type_edit_mode = not spline_type_edit_mode
 

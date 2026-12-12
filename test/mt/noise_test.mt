@@ -14,7 +14,6 @@ function test_noise_deterministic() -> void:
     expect(v1 == v2, "same seed produces same value")
 
 
-
 @[test]
 function test_noise_range_2d() -> void:
     var n = ns.Noise.create(123)
@@ -29,7 +28,6 @@ function test_noise_range_2d() -> void:
         if v > max_val: max_val = v
         i += 1
     expect(min_val >= -1.1 and max_val <= 1.1, "2d noise in [-1, 1]")
-
 
 
 @[test]
@@ -47,7 +45,6 @@ function test_noise_range_3d() -> void:
         if v > max_val: max_val = v
         i += 1
     expect(min_val >= -1.1 and max_val <= 1.1, "3d noise in [-1, 1]")
-
 
 
 @[test]
@@ -72,7 +69,6 @@ function test_noise_zero_at_integer() -> void:
     expect(v >= -0.001 and v <= 0.001, "noise at origin is near zero")
 
 
-
 @[test]
 function test_noise_field_scales_with_frequency() -> void:
     var a = ns.Noise.create(333)
@@ -84,4 +80,3 @@ function test_noise_field_scales_with_frequency() -> void:
     # Doubling frequency and halving input should give same value
     # (within some tolerance, since other octaves differ)
     expect(v1 >= -1.5 and v1 <= 1.5)
-

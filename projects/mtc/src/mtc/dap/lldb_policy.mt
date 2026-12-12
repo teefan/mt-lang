@@ -381,7 +381,7 @@ function dispatch_response(
                 ses.reserve_seq(),
                 pending.client_seq,
                 pending.command.as_str(),
-                body_text.as_str()
+                body_text.as_str(),
             )
         else:
             var message = backend_error_message(msg)
@@ -428,7 +428,7 @@ function dispatch_response(
                 ses.reserve_seq(),
                 pending.client_seq,
                 pending.command.as_str(),
-                body_text.as_str()
+                body_text.as_str(),
             )
         else:
             var message = backend_error_message(msg)
@@ -608,7 +608,7 @@ function forward_reverse_request(ses: ref[session.Session], backend: ref[lldb.Ba
 public function handle_client_response(
     ses: ref[session.Session],
     backend: ref[lldb.Backend],
-    msg: proto.Message
+    msg: proto.Message,
 ) -> void:
     let pending_opt = lldb.take_pending_client(backend, msg.request_seq)
     match pending_opt:
@@ -656,7 +656,7 @@ function expire_pendings(ses: ref[session.Session], backend: ref[lldb.Backend]) 
                             ses.reserve_seq(),
                             pending.client_seq,
                             pending.command.as_str(),
-                            message.as_str()
+                            message.as_str(),
                         )
                         message.release()
                     if pending.kind == lldb.KIND_START:
@@ -968,7 +968,7 @@ function append_capability(
             unsafe:
                 if key.equal("supportsSetVariable") and (capability_true(
                     caps_obj,
-                    "supportsSetExpression"
+                    "supportsSetExpression",
                 ) or capability_true(caps_obj, "supportsSetVariable")):
                     target.append("true")
                     return
@@ -1197,14 +1197,14 @@ public function request_set_variable(
             args_text.as_str(),
             req_seq,
             lldb.KIND_FORWARD,
-            deadline_after(REQUEST_TIMEOUT_SECONDS)
+            deadline_after(REQUEST_TIMEOUT_SECONDS),
         )
         return
 
     if capability_flag(backend, "supportsSetExpression"):
         let reference = number_field(arguments, "variablesReference")
         var frame_id: ptr_uint = 0
-        var function_ptr: ptr[debug_map.DebugFunction]? = null
+        var function_ptr: ptr[debug_map.DebugFunction]?= null
         match reference:
             Option.some as found:
                 let context = ses.variable_contexts.get(found.value)
@@ -1264,7 +1264,7 @@ public function request_set_variable(
 public function rewrite_request_arguments(
     ses: ref[session.Session],
     command: str,
-    arguments: json.Value
+    arguments: json.Value,
 ) -> string.String:
     if ses.debug_map == null:
         return render_value_text(arguments)
@@ -1566,7 +1566,7 @@ function pause_diagnostic_text(thread_id: ptr_uint, msg: proto.Message) -> strin
         return result
 
     let body = msg.body.as_object()
-    var frames: ptr[json.Array]? = null
+    var frames: ptr[json.Array]?= null
     if body != null:
         unsafe: frames = read(body).get_array("stackFrames")
     if frames == null or unsafe: read(frames).len() == 0:
@@ -1783,7 +1783,7 @@ function load_debug_map_from_modules(ses: ref[session.Session], body: json.Value
 function rewrite_forward_response(
     ses: ref[session.Session],
     pending: lldb.PendingRequest,
-    body: ref[string.String]
+    body: ref[string.String],
 ) -> void:
     if ses.debug_map == null:
         return
@@ -1821,12 +1821,12 @@ function rewrite_stack_trace_body(ses: ref[session.Session], body: ref[string.St
                                             if map_ptr != null:
                                                 let entry_fn = debug_map.function_for_c_name(
                                                     ref_of(read(map_ptr)),
-                                                    name.value
+                                                    name.value,
                                                 )
                                                 if entry_fn != null:
                                                     read(frame_obj).set(
                                                         "name",
-                                                        json.string_from_str(read(entry_fn).name.as_str())
+                                                        json.string_from_str(read(entry_fn).name.as_str()),
                                                     )
                                                     match number_field_from_object(frame_obj, "id"):
                                                         Option.some as frame_id:
@@ -1864,7 +1864,7 @@ function rewrite_scopes_body(ses: ref[session.Session], pending: lldb.PendingReq
     if not has_frame:
         return
 
-    var function_ptr: ptr[debug_map.DebugFunction]? = null
+    var function_ptr: ptr[debug_map.DebugFunction]?= null
     let recorded = ses.frame_functions.get(frame_id)
     if recorded != null:
         function_ptr = unsafe: read(recorded)
@@ -1921,7 +1921,7 @@ function rewrite_scopes_body(ses: ref[session.Session], pending: lldb.PendingReq
 function rewrite_variables_body(
     ses: ref[session.Session],
     pending: lldb.PendingRequest,
-    body: ref[string.String]
+    body: ref[string.String],
 ) -> void:
     var reference: ptr_uint = 0
     var has_reference = false
@@ -1979,7 +1979,7 @@ function rewrite_variables_body(
                                 let entry = debug_map.variable_for(
                                     ref_of(read(map_ptr)),
                                     read(function_ptr).linkage_name.as_str(),
-                                    raw_name
+                                    raw_name,
                                 )
                                 if entry != null:
                                     read(variable_obj).set("name", json.string_from_str(read(entry).name.as_str()))
@@ -2000,7 +2000,7 @@ function rewrite_variables_body(
 function rewrite_expression_arguments(
     ses: ref[session.Session],
     arguments: json.Value,
-    include_value: bool
+    include_value: bool,
 ) -> string.String:
     var frame_id: ptr_uint = 0
     match number_field(arguments, "frameId"):
@@ -2018,7 +2018,7 @@ function rewrite_expression_arguments(
         expression.as_str(),
         include_value,
         "value",
-        value.as_str()
+        value.as_str(),
     )
     expression.release()
     value.release()
@@ -2026,7 +2026,7 @@ function rewrite_expression_arguments(
 
 
 function rewrite_set_variable_arguments(ses: ref[session.Session], arguments: json.Value) -> string.String:
-    var function_ptr: ptr[debug_map.DebugFunction]? = null
+    var function_ptr: ptr[debug_map.DebugFunction]?= null
     match number_field(arguments, "variablesReference"):
         Option.some as found:
             let context = ses.variable_contexts.get(found.value)
@@ -2195,7 +2195,7 @@ function source_path_from_arguments(arguments_text: str) -> string.String:
 function source_variable_entry(
     ses: ref[session.Session],
     function_ptr: ptr[debug_map.DebugFunction],
-    source_name: str
+    source_name: str,
 ) -> ptr[debug_map.DebugEntry]?:
     let map_ptr = ses.debug_map
     if map_ptr == null:
@@ -2203,7 +2203,7 @@ function source_variable_entry(
     return debug_map.source_variable_for(
         unsafe: ref_of(read(map_ptr)),
         unsafe: read(function_ptr).linkage_name.as_str(),
-        source_name
+        source_name,
     )
 
 

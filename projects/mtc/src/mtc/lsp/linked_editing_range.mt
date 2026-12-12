@@ -86,7 +86,7 @@ public function handle_linked_editing_range(
                         occ.column,
                         occ.length,
                         source,
-                        ws.position_encoding_utf16
+                        ws.position_encoding_utf16,
                     )
                 oi += 1
 
@@ -112,7 +112,7 @@ function append_range_json(
     column: ptr_uint,
     length: ptr_uint,
     source: str,
-    utf16: bool
+    utf16: bool,
 ) -> void:
     var start_col = column - 1
     var end_col = start_col + length

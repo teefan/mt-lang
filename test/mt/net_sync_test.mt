@@ -4,6 +4,7 @@
 import std.net.sync as sync
 import std.vec as vec
 
+
 @[test]
 function test_sync_value_dirty_tracking() -> void:
     var hp = sync.SyncValue[float](value = 100.0, dirty = false)
@@ -98,7 +99,7 @@ function test_sync_lerp_interpolates() -> void:
         previous = 0.0,
         target = 100.0,
         elapsed = 0.0,
-        duration = 1.0
+        duration = 1.0,
     )
 
     expect(lerp.current() == 0.0, "current == 0 at t=0")
@@ -154,7 +155,7 @@ function test_sync_compressed_u8_roundtrip() -> void:
 function test_sync_tick_buffer_push_and_get() -> void:
     var buf = sync.TickBuffer[uint](
         entries = vec.Vec[uint].create(),
-        base_tick = 0
+        base_tick = 0,
     )
     defer: buf.entries.release()
 

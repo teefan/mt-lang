@@ -3,13 +3,18 @@ external
 
 include "stb_image.h"
 
+
 type stbi_uc = ubyte
+
+
 type stbi_us = ushort
+
 
 struct stbi_io_callbacks:
     read: fn(arg0: ptr[void], arg1: ptr[char], arg2: int) -> int
     skip: fn(arg0: ptr[void], arg1: int) -> void
     eof: fn(arg0: ptr[void]) -> int
+
 
 external function stbi_load_from_memory(buffer: const_ptr[stbi_uc], len: int, x: ptr[int], y: ptr[int], channels_in_file: ptr[int], desired_channels: int) -> ptr[stbi_uc]?
 external function stbi_load_from_callbacks(clbk: const_ptr[stbi_io_callbacks], user: ptr[void], x: ptr[int], y: ptr[int], channels_in_file: ptr[int], desired_channels: int) -> ptr[stbi_uc]?
@@ -31,6 +36,7 @@ external function stbi_is_hdr(filename: cstr) -> int
 external function stbi_failure_reason() -> cstr?
 external function stbi_image_free(retval_from_stbi_load: ptr[void]) -> void
 
+
 struct stbi_info_res:
     type: int
     x: int
@@ -39,6 +45,7 @@ struct stbi_info_res:
     is_16_bit: int
     is_hdr: int
     is_iphone_png: int
+
 
 external function stbi_info2_from_memory(buffer: const_ptr[stbi_uc], len: int) -> stbi_info_res
 external function stbi_info2_from_callbacks(clbk: const_ptr[stbi_io_callbacks], user: ptr[void]) -> stbi_info_res

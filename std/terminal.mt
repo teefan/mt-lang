@@ -96,6 +96,7 @@ public struct Event:
     mouse: MouseEvent
     size: Size
 
+
 struct ParsedDecimal:
     value: int
     next_index: ptr_uint
@@ -138,7 +139,7 @@ function default_mouse_event() -> MouseEvent:
         row = 0,
         ctrl = false,
         alt = false,
-        shifted = false
+        shifted = false,
     )
 
 
@@ -151,10 +152,10 @@ function key_event(code: KeyCode, input_value: ubyte, has_byte: bool, ctrl: bool
             has_byte = has_byte,
             ctrl = ctrl,
             alt = alt,
-            shifted = shifted
+            shifted = shifted,
         ),
         mouse = default_mouse_event(),
-        size = Size(width = 0, height = 0)
+        size = Size(width = 0, height = 0),
     )
 
 
@@ -165,7 +166,7 @@ function mouse_event(
     row: int,
     ctrl: bool,
     alt: bool,
-    shifted: bool
+    shifted: bool,
 ) -> Event:
     return Event(
         kind = EventKind.mouse,
@@ -177,9 +178,9 @@ function mouse_event(
             row = row,
             ctrl = ctrl,
             alt = alt,
-            shifted = shifted
+            shifted = shifted,
         ),
-        size = Size(width = 0, height = 0)
+        size = Size(width = 0, height = 0),
     )
 
 
@@ -218,9 +219,9 @@ function write_stdout_bytes(data: const_ptr[ubyte]?, len: ptr_uint, fallback: st
     var raw_error = zero[c.mt_terminal_error]
     let status = c.mt_terminal_write_stdout(data, len, written, raw_error)
     if status != 0:
-        return Result[ptr_uint, Error].failure(error= take_error(raw_error, fallback))
+        return Result[ptr_uint, Error].failure(error = take_error(raw_error, fallback))
 
-    return Result[ptr_uint, Error].success(value= written)
+    return Result[ptr_uint, Error].success(value = written)
 
 
 function write_stderr_bytes(data: const_ptr[ubyte]?, len: ptr_uint, fallback: str) -> Result[ptr_uint, Error]:
@@ -228,54 +229,54 @@ function write_stderr_bytes(data: const_ptr[ubyte]?, len: ptr_uint, fallback: st
     var raw_error = zero[c.mt_terminal_error]
     let status = c.mt_terminal_write_stderr(data, len, written, raw_error)
     if status != 0:
-        return Result[ptr_uint, Error].failure(error= take_error(raw_error, fallback))
+        return Result[ptr_uint, Error].failure(error = take_error(raw_error, fallback))
 
-    return Result[ptr_uint, Error].success(value= written)
+    return Result[ptr_uint, Error].success(value = written)
 
 
 function write_stdout_sequence(sequence: string.String, fallback: str) -> Result[bool, Error]:
-    var data: const_ptr[ubyte]? = null
+    var data: const_ptr[ubyte]?= null
     if sequence.len != 0:
         data = unsafe: const_ptr[ubyte]<-sequence.data
 
     (try write_stdout_bytes(data, sequence.len, fallback))
-    return Result[bool, Error].success(value= true)
+    return Result[bool, Error].success(value = true)
 
 
 function flush_stdout_internal() -> Result[bool, Error]:
     var raw_error = zero[c.mt_terminal_error]
     let status = c.mt_terminal_flush_stdout(raw_error)
     if status != 0:
-        return Result[bool, Error].failure(error= take_error(raw_error, "terminal flush failed"))
+        return Result[bool, Error].failure(error = take_error(raw_error, "terminal flush failed"))
 
-    return Result[bool, Error].success(value= true)
+    return Result[bool, Error].success(value = true)
 
 
 function flush_stderr_internal() -> Result[bool, Error]:
     var raw_error = zero[c.mt_terminal_error]
     let status = c.mt_terminal_flush_stderr(raw_error)
     if status != 0:
-        return Result[bool, Error].failure(error= take_error(raw_error, "terminal flush failed"))
+        return Result[bool, Error].failure(error = take_error(raw_error, "terminal flush failed"))
 
-    return Result[bool, Error].success(value= true)
+    return Result[bool, Error].success(value = true)
 
 
 function raw_mode_enter() -> Result[bool, Error]:
     var raw_error = zero[c.mt_terminal_error]
     let status = c.mt_terminal_enter_raw_mode(raw_error)
     if status != 0:
-        return Result[bool, Error].failure(error= take_error(raw_error, "terminal raw mode failed"))
+        return Result[bool, Error].failure(error = take_error(raw_error, "terminal raw mode failed"))
 
-    return Result[bool, Error].success(value= true)
+    return Result[bool, Error].success(value = true)
 
 
 function raw_mode_leave() -> Result[bool, Error]:
     var raw_error = zero[c.mt_terminal_error]
     let status = c.mt_terminal_leave_raw_mode(raw_error)
     if status != 0:
-        return Result[bool, Error].failure(error= take_error(raw_error, "terminal raw mode restore failed"))
+        return Result[bool, Error].failure(error = take_error(raw_error, "terminal raw mode restore failed"))
 
-    return Result[bool, Error].success(value= true)
+    return Result[bool, Error].success(value = true)
 
 
 function read_stdin(timeout_ms: int) -> Result[vec.Vec[ubyte], Error]:
@@ -284,14 +285,14 @@ function read_stdin(timeout_ms: int) -> Result[vec.Vec[ubyte], Error]:
     var raw_error = zero[c.mt_terminal_error]
     let status = c.mt_terminal_read_stdin(ptr_of(buffer[0]), 128, timeout_ms, read_count, raw_error)
     if status != 0:
-        return Result[vec.Vec[ubyte], Error].failure(error= take_error(raw_error, "terminal read failed"))
+        return Result[vec.Vec[ubyte], Error].failure(error = take_error(raw_error, "terminal read failed"))
 
     var result = vec.Vec[ubyte].with_capacity(read_count)
     if read_count != 0:
         let read_span = span[ubyte](data = ptr_of(buffer[0]), len = read_count)
         result.append_span(read_span)
 
-    return Result[vec.Vec[ubyte], Error].success(value= result)
+    return Result[vec.Vec[ubyte], Error].success(value = result)
 
 
 function get_size_internal() -> Result[Size, Error]:
@@ -299,9 +300,9 @@ function get_size_internal() -> Result[Size, Error]:
     var raw_error = zero[c.mt_terminal_error]
     let status = c.mt_terminal_get_size(raw_size, raw_error)
     if status != 0:
-        return Result[Size, Error].failure(error= take_error(raw_error, "terminal size query failed"))
+        return Result[Size, Error].failure(error = take_error(raw_error, "terminal size query failed"))
 
-    return Result[Size, Error].success(value= Size(width = raw_size.width, height = raw_size.height))
+    return Result[Size, Error].success(value = Size(width = raw_size.width, height = raw_size.height))
 
 
 function append_color_code(output: ref[string.String], color: Color, background: bool) -> void:
@@ -474,7 +475,7 @@ function parse_mouse_event(buffer: ref[vec.Vec[ubyte]]) -> Option[Event]:
                         row,
                         ctrl,
                         alt,
-                        shifted
+                        shifted,
                     ))
                 return Option[Event].some(value = mouse_event(
                     MouseAction.scroll_up,
@@ -483,7 +484,7 @@ function parse_mouse_event(buffer: ref[vec.Vec[ubyte]]) -> Option[Event]:
                     row,
                     ctrl,
                     alt,
-                    shifted
+                    shifted,
                 ))
 
             if final_byte == 109:
@@ -494,7 +495,7 @@ function parse_mouse_event(buffer: ref[vec.Vec[ubyte]]) -> Option[Event]:
                     row,
                     ctrl,
                     alt,
-                    shifted
+                    shifted,
                 ))
 
             if (button_code & 32) != 0:
@@ -505,7 +506,7 @@ function parse_mouse_event(buffer: ref[vec.Vec[ubyte]]) -> Option[Event]:
                     row,
                     ctrl,
                     alt,
-                    shifted
+                    shifted,
                 ))
 
             return Option[Event].some(value = mouse_event(
@@ -515,7 +516,7 @@ function parse_mouse_event(buffer: ref[vec.Vec[ubyte]]) -> Option[Event]:
                 row,
                 ctrl,
                 alt,
-                shifted
+                shifted,
             ))
         Option.none:
             return Option[Event].none
@@ -657,7 +658,7 @@ public function size() -> Result[Size, Error]:
 
 
 public function write_stdout(text: str) -> Result[ptr_uint, Error]:
-    var data: const_ptr[ubyte]? = null
+    var data: const_ptr[ubyte]?= null
     if text.len != 0:
         data = unsafe: const_ptr[ubyte]<-text.data
 
@@ -665,7 +666,7 @@ public function write_stdout(text: str) -> Result[ptr_uint, Error]:
 
 
 public function write_stderr(text: str) -> Result[ptr_uint, Error]:
-    var data: const_ptr[ubyte]? = null
+    var data: const_ptr[ubyte]?= null
     if text.len != 0:
         data = unsafe: const_ptr[ubyte]<-text.data
 
@@ -825,126 +826,110 @@ extending Terminal:
                 raw_mode = false,
                 alternate_screen = false,
                 cursor_hidden = false,
-                mouse_enabled = false
+                mouse_enabled = false,
             )
-
 
     public editable function refresh_size() -> Result[Size, Error]:
         let size = (try get_size_internal())
         this.size = size
-        return Result[Size, Error].success(value= this.size)
-
+        return Result[Size, Error].success(value = this.size)
 
     public function current_size() -> Size:
         return this.size
 
-
     public function write(text: str) -> Result[ptr_uint, Error]:
         return write_stdout(text)
-
 
     public function write_error(text: str) -> Result[ptr_uint, Error]:
         return write_stderr(text)
 
-
     public function flush() -> Result[bool, Error]:
         return flush_stdout_internal()
-
 
     public function flush_error() -> Result[bool, Error]:
         return flush_stderr_internal()
 
-
     public editable function enter_raw_mode() -> Result[bool, Error]:
         if this.raw_mode:
-            return Result[bool, Error].success(value= true)
+            return Result[bool, Error].success(value = true)
 
         let value = (try raw_mode_enter())
         this.raw_mode = value
-        return Result[bool, Error].success(value= true)
-
+        return Result[bool, Error].success(value = true)
 
     public editable function leave_raw_mode() -> Result[bool, Error]:
         if not this.raw_mode:
-            return Result[bool, Error].success(value= true)
+            return Result[bool, Error].success(value = true)
 
         let value = (try raw_mode_leave())
         this.raw_mode = false
-        return Result[bool, Error].success(value= value)
-
+        return Result[bool, Error].success(value = value)
 
     public editable function enter_alternate_screen() -> Result[bool, Error]:
         if this.alternate_screen:
-            return Result[bool, Error].success(value= true)
+            return Result[bool, Error].success(value = true)
 
         let value = (try enter_alternate_screen())
         this.alternate_screen = value
-        return Result[bool, Error].success(value= true)
-
+        return Result[bool, Error].success(value = true)
 
     public editable function leave_alternate_screen() -> Result[bool, Error]:
         if not this.alternate_screen:
-            return Result[bool, Error].success(value= true)
+            return Result[bool, Error].success(value = true)
 
         let value = (try leave_alternate_screen())
         this.alternate_screen = false
-        return Result[bool, Error].success(value= value)
-
+        return Result[bool, Error].success(value = value)
 
     public editable function hide_cursor() -> Result[bool, Error]:
         if this.cursor_hidden:
-            return Result[bool, Error].success(value= true)
+            return Result[bool, Error].success(value = true)
 
         let value = (try hide_cursor())
         this.cursor_hidden = value
-        return Result[bool, Error].success(value= true)
-
+        return Result[bool, Error].success(value = true)
 
     public editable function show_cursor() -> Result[bool, Error]:
         if not this.cursor_hidden:
-            return Result[bool, Error].success(value= true)
+            return Result[bool, Error].success(value = true)
 
         let value = (try show_cursor())
         this.cursor_hidden = false
-        return Result[bool, Error].success(value= value)
-
+        return Result[bool, Error].success(value = value)
 
     public editable function enable_mouse() -> Result[bool, Error]:
         if this.mouse_enabled:
-            return Result[bool, Error].success(value= true)
+            return Result[bool, Error].success(value = true)
 
         let value = (try enable_mouse())
         this.mouse_enabled = value
-        return Result[bool, Error].success(value= true)
-
+        return Result[bool, Error].success(value = true)
 
     public editable function disable_mouse() -> Result[bool, Error]:
         if not this.mouse_enabled:
-            return Result[bool, Error].success(value= true)
+            return Result[bool, Error].success(value = true)
 
         let value = (try disable_mouse())
         this.mouse_enabled = false
-        return Result[bool, Error].success(value= value)
-
+        return Result[bool, Error].success(value = value)
 
     public editable function poll_event(timeout_ms: int) -> Result[Option[Event], Error]:
         if stdin_is_tty():
             let current = (try get_size_internal())
             if current.width != this.size.width or current.height != this.size.height:
                 this.size = current
-                return Result[Option[Event], Error].success(value= Option[Event].some(value = resize_event(current)))
+                return Result[Option[Event], Error].success(value = Option[Event].some(value = resize_event(current)))
 
         let ev = parse_event(ref_of(this.input))
         if ev.is_some():
-            return Result[Option[Event], Error].success(value= Option[Event].some(value= ev.unwrap()))
+            return Result[Option[Event], Error].success(value = Option[Event].some(value = ev.unwrap()))
 
         var bytes = (try read_stdin(timeout_ms))
         defer: bytes.release()
         if not bytes.is_empty():
             this.input.append_span(bytes.as_span())
 
-        return Result[Option[Event], Error].success(value= parse_event(ref_of(this.input)))
-
+        return Result[Option[Event], Error].success(value = parse_event(ref_of(this.input)))
 
     public editable function release() -> void:
         if this.mouse_enabled:

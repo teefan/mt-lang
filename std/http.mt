@@ -24,9 +24,11 @@ public struct Response:
     headers: vec.Vec[Header]
     body: bytes.Bytes
 
+
 enum UrlScheme: int
     http = 1
     https = 2
+
 
 struct ParsedUrl:
     scheme: UrlScheme
@@ -34,6 +36,7 @@ struct ParsedUrl:
     authority: string.String
     target: string.String
     port: int
+
 
 struct ResponseHead:
     status_code: int
@@ -169,7 +172,7 @@ function parse_target(rest: str) -> Result[string.String, Error]:
         target.append(target_text)
         return Result[string.String, Error].success(value = target)
 
-    return Result[string.String, Error].failure(error = url_error("path must start with '/' or '?'") )
+    return Result[string.String, Error].failure(error = url_error("path must start with '/' or '?'"))
 
 
 function default_port_for_scheme(scheme: UrlScheme) -> int:
@@ -276,8 +279,8 @@ function parse_url(url: str) -> Result[ParsedUrl, Error]:
                     host = string.String.from_str(host_text),
                     authority = string.String.from_str(authority_text),
                     target = target,
-                    port = port
-                )
+                    port = port,
+                ),
             )
 
 
@@ -321,7 +324,7 @@ function build_request(
     url: ParsedUrl,
     method: str,
     headers: span[RequestHeader],
-    body: Option[span[ubyte]]
+    body: Option[span[ubyte]],
 ) -> Result[vec.Vec[ubyte], Error]:
     if not valid_http_token(method):
         return Result[vec.Vec[ubyte], Error].failure(error = status_error("invalid http method"))
@@ -586,7 +589,7 @@ function parse_response_head(header_text: str) -> Result[ResponseHead, Error]:
         reason = reason,
         headers = vec.Vec[Header].create(),
         content_length = Option[ptr_uint].none,
-        chunked = false
+        chunked = false,
     )
 
     var index = header_index
@@ -713,7 +716,7 @@ function decode_buffered_chunked_body(encoded: span[ubyte]) -> Result[bytes.Byte
 function parse_buffered_body(
     body_bytes: span[ubyte],
     content_length: Option[ptr_uint],
-    chunked: bool
+    chunked: bool,
 ) -> Result[bytes.Bytes, Error]:
     if chunked:
         return decode_buffered_chunked_body(body_bytes)
@@ -748,7 +751,7 @@ function parse_buffered_response(raw_response: span[ubyte]) -> Result[Response, 
             let body_start = header_length + 4
             let body_bytes = unsafe: span[ubyte](
                 data = raw_response.data + body_start,
-                len = raw_response.len - body_start
+                len = raw_response.len - body_start,
             )
 
             let body_result = parse_buffered_body(body_bytes, head.content_length, head.chunked)
@@ -763,8 +766,8 @@ function parse_buffered_response(raw_response: span[ubyte]) -> Result[Response, 
                             status_code = head.status_code,
                             reason = head.reason,
                             headers = head.headers,
-                            body = body
-                        )
+                            body = body,
+                        ),
                     )
 
 
@@ -891,7 +894,7 @@ async function read_body(
     stream: net.TcpStream,
     prefix: span[ubyte],
     content_length: Option[ptr_uint],
-    chunked: bool
+    chunked: bool,
 ) -> Result[bytes.Bytes, Error]:
     if chunked:
         return await read_chunked_body(stream, prefix)
@@ -998,8 +1001,8 @@ async function read_response(stream: net.TcpStream) -> Result[Response, Error]:
                             status_code = head.status_code,
                             reason = head.reason,
                             headers = head.headers,
-                            body = body
-                        )
+                            body = body,
+                        ),
                     )
 
 
@@ -1116,10 +1119,8 @@ extending Response:
         this.headers.release()
         this.body.release()
 
-
     public function body_as_str() -> Option[str]:
         return this.body.as_str()
-
 
     public function header(name: str) -> Option[str]:
         var index: ptr_uint = 0
@@ -1179,7 +1180,7 @@ async function request_with_body(
     url: str,
     method: str,
     body: str,
-    content_type: str
+    content_type: str,
 ) -> Result[Response, Error]:
     var ct = RequestHeader(name = "Content-Type", value = content_type)
     let headers = span[RequestHeader](data = ptr_of(ct), len = 1)
@@ -1203,7 +1204,7 @@ public async function request(
     url: str,
     method: str,
     headers: span[RequestHeader],
-    body: Option[span[ubyte]]
+    body: Option[span[ubyte]],
 ) -> Result[Response, Error]:
     let parsed_result = parse_url(url)
     match parsed_result:

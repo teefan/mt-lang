@@ -12,24 +12,28 @@ import std.motion.controller as ctrl
 
 const DT: float = 1.0 / 60.0
 
+
 function near(a: float, b: float, eps: float) -> bool:
     let d = a - b
     let ad = if d < 0.0: -d else: d
     return ad <= eps
 
+
 ## A flat box solid whose top surface is at `top`, spanning `x0..x1`.
 function platform(x0: float, x1: float, top: float) -> ctrl.Solid:
     return ctrl.Solid(
         rect = collide.Rect(cx = (x0 + x1) / 2.0, cy = top + 50.0, half_w = (x1 - x0) / 2.0, half_h = 50.0),
-        surface = ctrl.Surface.box
+        surface = ctrl.Surface.box,
     )
+
 
 ## A one-way plank whose top surface is at `top`.
 function one_way(x0: float, x1: float, top: float) -> ctrl.Solid:
     return ctrl.Solid(
         rect = collide.Rect(cx = (x0 + x1) / 2.0, cy = top + 4.0, half_w = (x1 - x0) / 2.0, half_h = 4.0),
-        surface = ctrl.Surface.one_way
+        surface = ctrl.Surface.one_way,
     )
+
 
 ## A ramp cell spanning `x0..x1`, `top..bottom`, rising toward `rising_right`.
 function ramp(x0: float, x1: float, top: float, bottom: float, rising_right: bool) -> ctrl.Solid:
@@ -38,16 +42,18 @@ function ramp(x0: float, x1: float, top: float, bottom: float, rising_right: boo
             cx = (x0 + x1) / 2.0,
             cy = (top + bottom) / 2.0,
             half_w = (x1 - x0) / 2.0,
-            half_h = (bottom - top) / 2.0
+            half_h = (bottom - top) / 2.0,
         ),
-        surface = if rising_right: ctrl.Surface.ramp_up else: ctrl.Surface.ramp_down
+        surface = if rising_right: ctrl.Surface.ramp_up else: ctrl.Surface.ramp_down,
     )
+
 
 function step_many(b: ref[ctrl.Body], cfg: ctrl.Config, solids: span[ctrl.Solid], count: int) -> void:
     var i = 0
     while i < count:
         ctrl.update(b, cfg, solids, DT)
         i += 1
+
 
 # ── gravity and landing ──
 @[test]
@@ -62,6 +68,7 @@ function test_body_falls_and_lands_on_a_platform() -> void:
     expect(near(b.y + b.half_h, 300.0, 0.5), "feet rest on the surface")
     expect(near(b.vy, 0.0, 0.001), "vertical velocity is cleared on landing")
 
+
 @[test]
 function test_body_rising_hits_a_ceiling() -> void:
     ## A `box` has an underside: jumping into one must stop the head, not pass
@@ -73,6 +80,7 @@ function test_body_rising_hits_a_ceiling() -> void:
     b.vy = -2000.0
     step_many(ref_of(b), cfg, room.as_span(), 20)
     expect(b.y - b.half_h > 190.0, "the head stopped below the ceiling")
+
 
 # ── jumping ──
 @[test]
@@ -88,6 +96,7 @@ function test_jump_lifts_the_body() -> void:
     step_many(ref_of(b), cfg, ground.as_span(), 12)
     expect(b.y < start_y - 20.0, "the body rose")
     expect(not b.on_floor, "airborne after the jump")
+
 
 @[test]
 function test_coyote_time_allows_a_late_jump() -> void:
@@ -117,6 +126,7 @@ function test_coyote_time_allows_a_late_jump() -> void:
         j += 1
     expect(b.y < fall_y, "the late press still jumped")
 
+
 @[test]
 function test_coyote_window_expires() -> void:
     ## The other half of the rule: after the window, a jump press does nothing.
@@ -133,6 +143,7 @@ function test_coyote_window_expires() -> void:
     ctrl.request_jump(ref_of(b), cfg)
     step_many(ref_of(b), cfg, ground.as_span(), 6)
     expect(b.y > fall_y, "still falling: the window had expired")
+
 
 @[test]
 function test_jump_buffer_fires_on_landing() -> void:
@@ -151,6 +162,7 @@ function test_jump_buffer_fires_on_landing() -> void:
     step_many(ref_of(b), cfg, ground.as_span(), 20)
     expect(b.y < press_y, "the buffered press jumped once it landed")
 
+
 # ── slopes ──
 @[test]
 function test_walks_up_a_ramp_instead_of_being_blocked() -> void:
@@ -161,7 +173,7 @@ function test_walks_up_a_ramp_instead_of_being_blocked() -> void:
     let cfg = ctrl.default_config()
     let course: array[ctrl.Solid, 2] = array[ctrl.Solid, 2](
         platform(0.0, 100.0, 300.0),
-        ramp(100.0, 140.0, 268.0, 300.0, true)
+        ramp(100.0, 140.0, 268.0, 300.0, true),
     )
     var b = ctrl.create(80.0, 290.0, 8.0, 10.0)
     step_many(ref_of(b), cfg, course.as_span(), 5)
@@ -171,6 +183,7 @@ function test_walks_up_a_ramp_instead_of_being_blocked() -> void:
     expect(b.x > 104.0, "the body advanced onto the ramp")
     expect(b.y < start_y - 8.0, "the body climbed")
     expect(b.on_ramp or b.on_floor, "still on a surface")
+
 
 @[test]
 function test_a_ramp_end_is_a_wall_from_below() -> void:
@@ -183,7 +196,7 @@ function test_a_ramp_end_is_a_wall_from_below() -> void:
     let cfg = ctrl.default_config()
     let course: array[ctrl.Solid, 2] = array[ctrl.Solid, 2](
         ramp(100.0, 140.0, 268.0, 300.0, true),
-        platform(140.0, 320.0, 300.0)
+        platform(140.0, 320.0, 300.0),
     )
     var b = ctrl.create(240.0, 290.0, 8.0, 10.0)
     step_many(ref_of(b), cfg, course.as_span(), 5)
@@ -201,6 +214,7 @@ function test_a_ramp_end_is_a_wall_from_below() -> void:
     expect(b.x > 140.0, "stopped at the ramp's high face")
     expect_eq(wall_seen, -1, "the wall was reported on the left while walking into it")
 
+
 @[test]
 function test_a_ramp_can_be_walked_onto_from_its_top() -> void:
     ## The complement of the wall case: a body whose feet are already at the
@@ -209,7 +223,7 @@ function test_a_ramp_can_be_walked_onto_from_its_top() -> void:
     let cfg = ctrl.default_config()
     let course: array[ctrl.Solid, 2] = array[ctrl.Solid, 2](
         ramp(100.0, 140.0, 268.0, 300.0, true),
-        platform(140.0, 320.0, 268.0)
+        platform(140.0, 320.0, 268.0),
     )
     var b = ctrl.create(240.0, 258.0, 8.0, 10.0)
     step_many(ref_of(b), cfg, course.as_span(), 5)
@@ -217,6 +231,7 @@ function test_a_ramp_can_be_walked_onto_from_its_top() -> void:
     step_many(ref_of(b), cfg, course.as_span(), 60)
     expect(b.x < 140.0, "walked onto the ramp from its top")
     expect_eq(b.wall_dir, 0, "nothing blocked the move")
+
 
 @[test]
 function test_a_box_ledge_is_not_climbable_from_below() -> void:
@@ -228,7 +243,7 @@ function test_a_box_ledge_is_not_climbable_from_below() -> void:
     let course: array[ctrl.Solid, 2] = array[ctrl.Solid, 2](
         platform(0.0, 200.0, 300.0),
         # A raised ledge to the right, its top one step_up above the lower floor.
-        platform(200.0, 300.0, 280.0)
+        platform(200.0, 300.0, 280.0),
     )
     var b = ctrl.create(180.0, 290.0, 8.0, 10.0)
     step_many(ref_of(b), cfg, course.as_span(), 5)
@@ -237,6 +252,7 @@ function test_a_box_ledge_is_not_climbable_from_below() -> void:
     step_many(ref_of(b), cfg, course.as_span(), 60)
     expect(near(b.y, resting_y, 0.5), "did not climb onto the ledge")
     expect(b.x < 200.0, "stopped at the ledge's face")
+
 
 @[test]
 function test_buffer_window_comes_from_the_config() -> void:
@@ -254,6 +270,7 @@ function test_buffer_window_comes_from_the_config() -> void:
     ctrl.request_jump(ref_of(c), generous)
     expect(near(c.buffer, 1.0, 0.0001), "a 1 s config queues 1 s")
 
+
 # ── one-way platforms ──
 @[test]
 function test_falls_through_a_one_way_platform_from_below() -> void:
@@ -266,6 +283,7 @@ function test_falls_through_a_one_way_platform_from_below() -> void:
     step_many(ref_of(b), cfg, course.as_span(), 15)
     expect(b.y < 200.0, "passed up through the plank")
 
+
 @[test]
 function test_lands_on_a_one_way_platform_from_above() -> void:
     ## And from above it is solid.  The pair of assertions is the whole rule: a
@@ -277,6 +295,7 @@ function test_lands_on_a_one_way_platform_from_above() -> void:
     expect(b.on_floor, "landed on the plank")
     expect(near(b.y + b.half_h, 200.0, 0.5), "feet rest on the plank")
 
+
 @[test]
 function test_a_one_way_platform_never_blocks_sideways() -> void:
     ## Walking horizontally at plank height must not be stopped by it.
@@ -287,6 +306,7 @@ function test_a_one_way_platform_never_blocks_sideways() -> void:
     # 200 px/s over 40 frames is 133 px, enough to clear the plank's right edge.
     step_many(ref_of(b), cfg, course.as_span(), 40)
     expect(b.x > 200.0, "walked clean through the plank's span")
+
 
 @[test]
 function test_surface_y_at_describes_both_ramp_directions() -> void:

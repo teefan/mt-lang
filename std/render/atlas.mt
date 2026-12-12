@@ -36,12 +36,18 @@ public struct Atlas:
     rects: vec.Vec[rl.Rectangle]
     texture_index: vec.Vec[int]
 
+
 ## Textures this atlas references, by index.  Borrowed, not owned.
 ## Each entry's source rectangle.
 ## Each entry's index into `textures`.
 extending Atlas:
     public static function create() -> Atlas:
-        return Atlas(textures = vec.Vec[rl.Texture].create(), names = vec.Vec[string.String].create(), rects = vec.Vec[rl.Rectangle].create(), texture_index = vec.Vec[int].create())
+        return Atlas(
+            textures = vec.Vec[rl.Texture].create(),
+            names = vec.Vec[string.String].create(),
+            rects = vec.Vec[rl.Rectangle].create(),
+            texture_index = vec.Vec[int].create(),
+        )
 
     public editable function add_texture(texture: rl.Texture) -> int:
         ## Borrow a texture.  Returns its index, which entries then reference.
@@ -108,7 +114,9 @@ extending Atlas:
             var column = 0
             while column < columns:
                 let name = join_index(prefix, index)
-                this.add_named(name, rl.Rectangle(x = column * cell_w, y = row * cell_h, width = cell_w, height = cell_h), texture)
+                this.add_named(
+                    name, rl.Rectangle(x = column * cell_w, y = row * cell_h, width = cell_w, height = cell_h), texture
+                )
                 index += 1
                 column += 1
             row += 1
@@ -241,6 +249,7 @@ extending Atlas:
         this.names.release()
         this.rects.release()
         this.texture_index.release()
+
 
 ## `<prefix><index>`.  The result is a **temporary owned by the format buffer**, so
 ## a caller that keeps it must copy it -- `add_named` does.

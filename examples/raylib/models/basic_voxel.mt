@@ -9,7 +9,7 @@ function voxel_bounds(x: int, y: int, z: int) -> rl.BoundingBox:
     let position = rl.Vector3(x = float<-x, y = float<-y, z = float<-z)
     return rl.BoundingBox(
         min = rl.Vector3(x = position.x - 0.5, y = position.y - 0.5, z = position.z - 0.5),
-        max = rl.Vector3(x = position.x + 0.5, y = position.y + 0.5, z = position.z + 0.5)
+        max = rl.Vector3(x = position.x + 0.5, y = position.y + 0.5, z = position.z + 0.5),
     )
 
 
@@ -24,7 +24,7 @@ function main() -> int:
         target = rl.Vector3(x = 0.0, y = 0.0, z = 0.0),
         up = rl.Vector3(x = 0.0, y = 1.0, z = 0.0),
         fovy = 45.0,
-        projection = int<-rl.CameraProjection.CAMERA_PERSPECTIVE
+        projection = int<-rl.CameraProjection.CAMERA_PERSPECTIVE,
     )
 
     let cube_model = rl.load_model_from_mesh(rl.gen_mesh_cube(1.0, 1.0, 1.0))
@@ -53,7 +53,7 @@ function main() -> int:
         if rl.is_mouse_button_pressed(rl.MouseButton.MOUSE_BUTTON_LEFT):
             let screen_center = rl.Vector2(
                 x = rl.get_screen_width() / 2.0,
-                y = rl.get_screen_height() / 2.0
+                y = rl.get_screen_height() / 2.0,
             )
             let ray = rl.get_screen_to_world_ray(screen_center, camera)
 

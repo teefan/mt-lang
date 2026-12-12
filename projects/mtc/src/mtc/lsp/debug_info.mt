@@ -393,7 +393,7 @@ function histogram_heap_down(
     entries: ref[vec.Vec[HistogramEntry]],
     lo: ptr_uint,
     offset: ptr_uint,
-    len: ptr_uint
+    len: ptr_uint,
 ) -> void:
     let tmp = histogram_entry(entries, lo + offset)
     var pos = offset
@@ -440,7 +440,7 @@ function histogram_quicksort_intro(
     entries: ref[vec.Vec[HistogramEntry]],
     lo: ptr_uint,
     hi: ptr_uint,
-    depth: ptr_uint
+    depth: ptr_uint,
 ) -> void:
     if hi - lo <= 16:
         histogram_insertion_sort(entries, lo, hi)
@@ -722,7 +722,7 @@ function facts_function_decls(
     target: ref[string.String],
     analysis: ref[analyzer.Analysis],
     seen: ref[vec.Vec[str]],
-    decls: span[ast.Decl]
+    decls: span[ast.Decl],
 ) -> void:
     var i: ptr_uint = 0
     while i < decls.len:
@@ -754,7 +754,7 @@ function facts_function_decls(
                             span[ast.TypeRef](),
                             0z,
                             types.Type.ty_error,
-                            false
+                            false,
                         )
                     append_rule_seen(seen, fun.name)
             ast.Decl.decl_extern_function as ef:
@@ -780,7 +780,7 @@ function facts_function_decls(
                             span[ast.TypeRef](),
                             0z,
                             types.Type.ty_error,
-                            false
+                            false,
                         )
                     append_rule_seen(seen, ef.name)
             ast.Decl.decl_foreign_function as ff:
@@ -806,7 +806,7 @@ function facts_function_decls(
                             span[ast.TypeRef](),
                             0z,
                             types.Type.ty_error,
-                            false
+                            false,
                         )
                     append_rule_seen(seen, ff.name)
             _:
@@ -966,7 +966,7 @@ function append_facts_value_binding(
     mutable: bool,
     kind: str,
     name: str,
-    ty: types.Type
+    ty: types.Type,
 ) -> void:
     target.append("ValueBinding[id: ")
     target.append_format(f"#{id}")
@@ -1010,7 +1010,7 @@ function facts_value_decls(
     target: ref[string.String],
     analysis: ref[analyzer.Analysis],
     seen: ref[vec.Vec[str]],
-    decls: span[ast.Decl]
+    decls: span[ast.Decl],
 ) -> void:
     var i: ptr_uint = 0
     while i < decls.len:
@@ -1040,7 +1040,7 @@ function append_facts_value_row(
     analysis: ref[analyzer.Analysis],
     name: str,
     mutable: bool,
-    kind: str
+    kind: str,
 ) -> void:
     let ty = analysis.value_types.get(name) else:
         return
@@ -1086,7 +1086,7 @@ function facts_method_receiver_string(analysis: ref[analyzer.Analysis], base: st
 function facts_collect_receivers(
     analysis: ref[analyzer.Analysis],
     receivers: ref[vec.Vec[str]],
-    decls: span[ast.Decl]
+    decls: span[ast.Decl],
 ) -> void:
     var i: ptr_uint = 0
     while i < decls.len:
@@ -1114,7 +1114,7 @@ function facts_emit_receiver_methods(
     target: ref[string.String],
     analysis: ref[analyzer.Analysis],
     receiver: str,
-    decls: span[ast.Decl]
+    decls: span[ast.Decl],
 ) -> void:
     var i: ptr_uint = 0
     while i < decls.len:
@@ -1136,7 +1136,7 @@ function facts_emit_receiver_methods(
                             ex.type_name,
                             base,
                             m,
-                            unsafe: reinterpret[ptr_uint](ex.methods.data + j)
+                            unsafe: reinterpret[ptr_uint](ex.methods.data + j),
                         )
                     j += 1
             _:
@@ -1150,7 +1150,7 @@ function emit_one_method(
     target_type: ptr[ast.TypeRef],
     base: str,
     m: ast.Method,
-    node: ptr_uint
+    node: ptr_uint,
 ) -> void:
     let key = analyzer.method_key(base, m.name)
     let sig = analysis.method_sigs.get(key) else:
@@ -1188,7 +1188,7 @@ function emit_one_method(
         unsafe: read(target_type).arguments,
         this_id,
         this_ty,
-        m.method_kind == ast.MethodKind.mk_editable
+        m.method_kind == ast.MethodKind.mk_editable,
     )
 
 
@@ -1356,7 +1356,7 @@ function append_bindings_section(target: ref[string.String], analysis: ref[analy
 function append_binding_site_rows(
     target: ref[string.String],
     analysis: ref[analyzer.Analysis],
-    identifiers: bool
+    identifiers: bool,
 ) -> void:
     var i: ptr_uint = 0
     if identifiers:
@@ -1484,7 +1484,7 @@ function append_binding_type_name(
     target: ref[string.String],
     analysis: ref[analyzer.Analysis],
     module_name: str,
-    name: str
+    name: str,
 ) -> void:
     if module_name.len > 0:
         target.append(module_name)
@@ -1515,7 +1515,7 @@ function append_binding_type_name(
 function append_binding_type_args(
     target: ref[string.String],
     analysis: ref[analyzer.Analysis],
-    args: span[types.Type]
+    args: span[types.Type],
 ) -> void:
     if args.len == 0:
         return

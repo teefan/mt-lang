@@ -10,8 +10,10 @@ import examples.box3d.common as common
 
 const SPHERE_COUNT: int = 30
 
+
 struct SphereStack implements common.Sample:
     world: b3.WorldId
+
 
 function sphere_stack_create(world_id: b3.WorldId) -> SphereStack:
     common.add_ground_box(15.0)
@@ -33,6 +35,7 @@ function sphere_stack_create(world_id: b3.WorldId) -> SphereStack:
         index += 1
     return SphereStack(world = world_id)
 
+
 extending SphereStack:
     editable function on_step() -> void:
         pass
@@ -40,7 +43,10 @@ extending SphereStack:
     editable function draw_overlay() -> void:
         common.draw_text_line("sphere stack: 30 spheres")
 
+
 function main() -> int:
     let world_id = common.create_world()
     var sample = sphere_stack_create(world_id)
-    return common.run(adapt[common.Sample](ref_of(sample)), "Box3D - Sphere Stack", b3.Vec3(x = 0.0, y = 10.0, z = 0.0), 40.0)
+    return common.run(
+        adapt[common.Sample](ref_of(sample)), "Box3D - Sphere Stack", b3.Vec3(x = 0.0, y = 10.0, z = 0.0), 40.0
+    )

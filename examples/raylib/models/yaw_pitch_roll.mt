@@ -19,7 +19,7 @@ function main() -> int:
         target = rl.Vector3(x = 0.0, y = 0.0, z = 0.0),
         up = rl.Vector3(x = 0.0, y = 1.0, z = 0.0),
         fovy = 30.0,
-        projection = int<-rl.CameraProjection.CAMERA_PERSPECTIVE
+        projection = int<-rl.CameraProjection.CAMERA_PERSPECTIVE,
     )
 
     var model = rl.load_model("models/obj/plane.obj")
@@ -70,8 +70,8 @@ function main() -> int:
             rl.Vector3(
                 x = DEG_TO_RAD * pitch,
                 y = DEG_TO_RAD * yaw,
-                z = DEG_TO_RAD * roll
-            )
+                z = DEG_TO_RAD * roll,
+            ),
         )
 
         rl.begin_drawing()
@@ -92,7 +92,7 @@ function main() -> int:
             SCREEN_WIDTH - 240,
             SCREEN_HEIGHT - 20,
             10,
-            rl.DARKGRAY
+            rl.DARKGRAY,
         )
         rl.end_drawing()
 

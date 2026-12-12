@@ -40,7 +40,7 @@ public function build_response(
     game_port: int,
     player_count: ubyte,
     max_players: ubyte,
-    game_name: str
+    game_name: str,
 ) -> bytes.Bytes:
     var w = bin.Writer.with_capacity(probe_bytes + 6z + game_name.len)
     w.write_ubyte(discovery_magic[0])
@@ -88,41 +88,41 @@ function parse_response(data: span[ubyte]) -> Result[ServerInfo, net.Error]:
     var r = bin.reader(data)
 
     var _bp = (try r.read_bytes(probe_bytes).map_error(proc(_: bin.Error) -> net.Error:
-        discovery_error("discovery response malformed header")
+        discovery_error("discovery response malformed header"),
     ))
     _bp.release()
 
     var game_port: int = 0
     game_port = (try r.read_ushort().map_error(proc(_: bin.Error) -> net.Error:
-        discovery_error("discovery response malformed port")
+        discovery_error("discovery response malformed port"),
     ))
 
     var player_count: ubyte = 0
     player_count = (try r.read_ubyte().map_error(proc(_: bin.Error) -> net.Error:
-        discovery_error("discovery response malformed player_count")
+        discovery_error("discovery response malformed player_count"),
     ))
 
     var max_players: ubyte = 0
     max_players = (try r.read_ubyte().map_error(proc(_: bin.Error) -> net.Error:
-        discovery_error("discovery response malformed max_players")
+        discovery_error("discovery response malformed max_players"),
     ))
 
     let game_name = (try r.read_str().map_error(proc(_: bin.Error) -> net.Error:
-        discovery_error("discovery response malformed name")
+        discovery_error("discovery response malformed name"),
     ))
     return Result[ServerInfo, net.Error].success(value = ServerInfo(
         address = zero[net.SocketAddress],
         game_port = game_port,
         player_count = player_count,
         max_players = max_players,
-        game_name = game_name
+        game_name = game_name,
     ))
 
 
 public async function announce(
     game_port: int,
     max_players: ubyte,
-    game_name: str
+    game_name: str,
 ) -> void:
     let discovery_port = game_port + default_discovery_port_offset
     match net.ipv4("0.0.0.0", discovery_port):
@@ -154,7 +154,7 @@ public async function announce(
                                         if is_probe(datagram.data.as_span()):
                                             let _ = await socket.send_to(
                                                 response.as_span(),
-                                                datagram.source
+                                                datagram.source,
                                             )
                                         datagram.data.release()
                                         datagram.source.release()
@@ -168,7 +168,7 @@ public async function announce(
 public async function discover_on(
     runtime: aio.Runtime,
     game_port: int,
-    timeout_frames: uint
+    timeout_frames: uint,
 ) -> Result[vec.Vec[ServerInfo], net.Error]:
     match net.ipv4("0.0.0.0", 0):
         Result.failure:
@@ -198,7 +198,7 @@ public async function discover_on(
 
                     let broadcast_addr_result = net.ipv4(
                         "255.255.255.255",
-                        game_port + default_discovery_port_offset
+                        game_port + default_discovery_port_offset,
                     )
                     match broadcast_addr_result:
                         Result.failure:
@@ -238,7 +238,7 @@ public async function discover_on(
                                                     datagram.source = zero[net.SocketAddress]
                                                     if not already_discovered(
                                                         ref_of(results),
-                                                        ref_of(info)
+                                                        ref_of(info),
                                                     ):
                                                         results.push(info)
                                                     else:
@@ -258,14 +258,14 @@ public async function discover_on(
 
 public async function discover(
     game_port: int,
-    timeout_frames: uint
+    timeout_frames: uint,
 ) -> Result[vec.Vec[ServerInfo], net.Error]:
     return await discover_on(aio.current_runtime(), game_port, timeout_frames)
 
 
 function already_discovered(
     results: ref[vec.Vec[ServerInfo]],
-    info: ref[ServerInfo]
+    info: ref[ServerInfo],
 ) -> bool:
     var index: ptr_uint = 0
     while index < results.len():

@@ -13,24 +13,19 @@ extending BinaryHeap[T]:
     public static function create() -> BinaryHeap[T]:
         return BinaryHeap[T](values = vec.Vec[T].create())
 
-
     public static function with_capacity(capacity: ptr_uint) -> BinaryHeap[T]:
         var result = BinaryHeap[T].create()
         result.reserve(capacity)
         return result
 
-
     static function parent_index(index: ptr_uint) -> ptr_uint:
         return (index - 1) / 2
-
 
     static function left_child_index(index: ptr_uint) -> ptr_uint:
         return (index * 2) + 1
 
-
     static function right_child_index(index: ptr_uint) -> ptr_uint:
         return (index * 2) + 2
-
 
     static function slot(current: ref[BinaryHeap[T]], index: ptr_uint) -> ptr[T]:
         let value = current.values.get(index) else:
@@ -38,10 +33,8 @@ extending BinaryHeap[T]:
 
         return unsafe: ptr[T]<-value
 
-
     static function swap(current: ref[BinaryHeap[T]], left_index: ptr_uint, right_index: ptr_uint) -> void:
         current.values.swap(left_index, right_index)
-
 
     static function sift_up(current: ref[BinaryHeap[T]], start_index: ptr_uint) -> void:
         var child = start_index
@@ -54,7 +47,6 @@ extending BinaryHeap[T]:
 
             BinaryHeap[T].swap(current, child, parent)
             child = parent
-
 
     static function sift_down(current: ref[BinaryHeap[T]], start_index: ptr_uint) -> void:
         let length = current.values.len()
@@ -83,23 +75,18 @@ extending BinaryHeap[T]:
             BinaryHeap[T].swap(current, parent, candidate)
             parent = candidate
 
-
     public function len() -> ptr_uint:
         return this.values.len()
-
 
     public function capacity() -> ptr_uint:
         return this.values.capacity()
 
-
     public function is_empty() -> bool:
         return this.values.is_empty()
-
 
     public function iter() -> Iter[T]:
         let view = this.values.as_span()
         return Iter[T](data = view.data, index = 0, len = view.len)
-
 
     public function peek() -> const_ptr[T]?:
         let current = this.values.get(0) else:
@@ -108,23 +95,18 @@ extending BinaryHeap[T]:
         unsafe:
             return const_ptr_of(read(ptr[T]<-current))
 
-
     public editable function clear() -> void:
         this.values.clear()
-
 
     public editable function release() -> void:
         this.values.release()
 
-
     public editable function reserve(min_capacity: ptr_uint) -> void:
         this.values.reserve(min_capacity)
-
 
     public editable function push(value: T) -> void:
         this.values.push(value)
         BinaryHeap[T].sift_up(this, this.values.len() - 1)
-
 
     public editable function pop() -> Option[T]:
         let removed = this.values.swap_remove(0)
@@ -140,7 +122,6 @@ extending BinaryHeap[T]:
 extending Iter[T]:
     public function iter() -> Iter[T]:
         return this
-
 
     public editable function next() -> const_ptr[T]?:
         if this.index >= this.len:

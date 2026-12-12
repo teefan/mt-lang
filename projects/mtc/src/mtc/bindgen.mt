@@ -130,7 +130,7 @@ function strip_trailing_qualifier(text: str) -> Option[TrailingQualifier]:
         if sp.byte_at(at - 1) == ' ':
             return Option[TrailingQualifier].some(value = TrailingQualifier(
                 name = qualifier,
-                rest = sp.slice(0, at - 1)
+                rest = sp.slice(0, at - 1),
             ))
     return Option[TrailingQualifier].none
 
@@ -293,6 +293,7 @@ function last_token(text: str) -> str:
         start -= 1
     return text.slice(start, end - start)
 
+
 struct TrimmedToken:
     token: str
     rest: str
@@ -325,6 +326,7 @@ function strip_trailing_nullability(text: str) -> Option[TrimmedToken]:
             at -= 1
         return Option[TrimmedToken].some(value = TrimmedToken(token = candidate, rest = t.slice(0, at)))
     return Option[TrimmedToken].none
+
 
 struct NullabilitySplit:
     text: str
@@ -439,6 +441,7 @@ function matching_open_paren_index(source: str, close_index: ptr_uint) -> Option
         index -= 1
     return Option[ptr_uint].none
 
+
 struct FunctionPointerSignature:
     return_type_source: str
     declarator_source: str
@@ -544,7 +547,7 @@ function build_function_type(
     return_type_source: str,
     params_source: str,
     nullable: bool,
-    opts: ref[BindgenOptions]
+    opts: ref[BindgenOptions],
 ) -> string.String:
     var return_type = map_type(return_type_source, opts)
     defer: return_type.release()
@@ -649,7 +652,7 @@ function map_function_pointer_type(qual_type: str, opts: ref[BindgenOptions]) ->
         signature.return_type_source,
         signature.params_source,
         returned_nullable,
-        opts
+        opts,
     )
     defer: returned_fn.release()
     var outer_params_text = function_params_from_source(outer_params, opts)
@@ -833,12 +836,12 @@ public function map_type(qual_type: str, opts: ref[BindgenOptions]) -> string.St
                         mapped = string.String.from_str(override)
                     else if str_has_prefix(unqualified, "long") or str_has_prefix(
                         unqualified,
-                        "unsigned long"
+                        "unsigned long",
                     ) or str_has_prefix(unqualified, "signed long"):
                         mapped = map_long_type(unqualified)
                     else if str_has_prefix(
                         unqualified,
-                        "struct "
+                        "struct ",
                     ) or str_has_prefix(unqualified, "union ") or str_has_prefix(unqualified, "enum "):
                         let tag = last_token(unqualified)
                         let tag_override = map_get_str(ref_of(read(opts).type_overrides), tag)
@@ -1080,6 +1083,7 @@ public struct CDecl:
     ## The node's position in the extracted top-level list.
     index: ptr_uint
 
+
 struct CMember:
     ename: str
     evalue: string.String
@@ -1108,7 +1112,7 @@ public struct GenState:
     aggregate_declarations: map_mod.Map[str, ptr[json.Object]]
     synthetics: vec.Vec[SyntheticDecl]
 
-var bindgen_state: ptr[GenState]? = null
+var bindgen_state: ptr[GenState]?= null
 var bindgen_map_failed: bool = false
 
 
@@ -1222,7 +1226,7 @@ public function tracked_macro_file(path: str, header: str, opts: ref[BindgenOpti
         let prefix = unsafe: read(pp)
         if path.equal(prefix) or str_has_prefix(
             path,
-            prefix
+            prefix,
         ) and path.len > prefix.len and path.byte_at(prefix.len) == '/':
             return true
         i += 1
@@ -1246,7 +1250,7 @@ function tracked_file(path: str, header: str, tu_path: str, opts: ref[BindgenOpt
         let prefix = unsafe: read(pp)
         if path.equal(prefix) or str_has_prefix(
             path,
-            prefix
+            prefix,
         ) and path.len > prefix.len and path.byte_at(prefix.len) == '/':
             return true
         i += 1
@@ -1310,7 +1314,7 @@ function scan_range_files(
     tu_path: str,
     opts: ref[BindgenOptions],
     found_base: bool,
-    tracked: ref[bool]
+    tracked: ref[bool],
 ) -> bool:
     unsafe:
         var found = found_base
@@ -1496,7 +1500,7 @@ function synthesize_record_dependency(unqualified: str, opts: ref[BindgenOptions
     if existing != "":
         return
     let record_entry = unsafe: read(state).referenceable.get(tag_name)
-    var record_node: ptr[json.Object]? = null
+    var record_node: ptr[json.Object]?= null
     if record_entry != null:
         record_node = unsafe: read(record_entry)
     var original_name = tag_name
@@ -1594,6 +1598,7 @@ function unresolved_alias_target(alias_name: str, mapped_text: str, opts: ref[Bi
         i += 1
     return not known_generated_type_name(mapped_text)
 
+
 struct TagTarget:
     id: str
     kind: str
@@ -1671,7 +1676,7 @@ function extract_top_level_nodes(
     opts: ref[BindgenOptions],
     tu_path: str,
     nodes: ref[vec.Vec[ptr[json.Object]]],
-    seen_ids: ref[vec.Vec[string.String]]
+    seen_ids: ref[vec.Vec[string.String]],
 ) -> void:
     unsafe:
         let children = jget_inner(root)
@@ -1688,7 +1693,7 @@ function extract_top_level_nodes(
                     co,
                     read(opts).header_path.as_str(),
                     tu_path,
-                    opts
+                    opts,
                 ):
                     append_unique_node(nodes, seen_ids, co)
                 if kind.equal("TypedefDecl"):
@@ -1703,7 +1708,7 @@ function interesting_top_level_kind(kind: str) -> bool:
 function append_unique_node(
     nodes: ref[vec.Vec[ptr[json.Object]]],
     seen_ids: ref[vec.Vec[string.String]],
-    node: ptr[json.Object]
+    node: ptr[json.Object],
 ) -> void:
     unsafe:
         let node_id = jget_str(node, "id")
@@ -1726,7 +1731,7 @@ function collect_owned_tag_nodes(
     opts: ref[BindgenOptions],
     tu_path: str,
     nodes: ref[vec.Vec[ptr[json.Object]]],
-    seen_ids: ref[vec.Vec[string.String]]
+    seen_ids: ref[vec.Vec[string.String]],
 ) -> void:
     unsafe:
         let children = jget_inner(node)
@@ -1927,7 +1932,7 @@ function select_record_declarations(
     nodes: vec.Vec[ptr[json.Object]],
     opts: ref[BindgenOptions],
     state: ref[GenState],
-    decls: ref[vec.Vec[CDecl]]
+    decls: ref[vec.Vec[CDecl]],
 ) -> void:
     var selected = map_mod.Map[str, CDecl].create()
     defer: selected.release()
@@ -1945,7 +1950,7 @@ function select_record_declarations(
         i += 1
         unsafe:
             let kind = jget_str(node, "kind")
-            var record_node: ptr[json.Object]? = null
+            var record_node: ptr[json.Object]?= null
             var original_name = ""
             if kind.equal("RecordDecl"):
                 record_node = node
@@ -1969,7 +1974,7 @@ function select_record_declarations(
                 let primary_alias = map_get_str(ref_of(read(state).record_aliases), target.id)
                 if primary_alias != "" and not primary_alias.equal(node_name) and allowed_declaration_name(
                     node_name,
-                    opts
+                    opts,
                 ):
                     var projection = create_decl("type_alias", node_name, visible_type_name(node_name, opts), index)
                     projection.qual_type = string.String.from_str(visible_type_name(primary_alias, opts))
@@ -2016,7 +2021,7 @@ function select_record_declarations(
             if declaration.kind.as_str().equal("struct") or declaration.kind.as_str().equal("union"):
                 read(state).aggregate_declarations.set(
                     declaration.mt_name.as_str(),
-                    unsafe: ptr[json.Object]<-declaration.node
+                    unsafe: ptr[json.Object]<-declaration.node,
                 )
         decls.push(declaration)
 
@@ -2033,7 +2038,7 @@ function select_enum_declarations(
     nodes: vec.Vec[ptr[json.Object]],
     opts: ref[BindgenOptions],
     state: ref[GenState],
-    decls: ref[vec.Vec[CDecl]]
+    decls: ref[vec.Vec[CDecl]],
 ) -> void:
     var selected = map_mod.Map[str, CDecl].create()
     defer: selected.release()
@@ -2095,7 +2100,7 @@ function select_enum_declarations(
 function select_type_alias_declarations(
     nodes: vec.Vec[ptr[json.Object]],
     opts: ref[BindgenOptions],
-    decls: ref[vec.Vec[CDecl]]
+    decls: ref[vec.Vec[CDecl]],
 ) -> void:
     var i: ptr_uint = 0
     while i < nodes.len():
@@ -2274,7 +2279,7 @@ function macro_string_constant_type(node: ptr[json.Object], initializer: ptr[jso
 function select_constant_declarations(
     nodes: vec.Vec[ptr[json.Object]],
     opts: ref[BindgenOptions],
-    decls: ref[vec.Vec[CDecl]]
+    decls: ref[vec.Vec[CDecl]],
 ) -> void:
     var i: ptr_uint = 0
     while i < nodes.len():
@@ -2327,7 +2332,7 @@ function is_variadic_function(node: ptr[json.Object]) -> bool:
 function select_function_declarations(
     nodes: vec.Vec[ptr[json.Object]],
     opts: ref[BindgenOptions],
-    decls: ref[vec.Vec[CDecl]]
+    decls: ref[vec.Vec[CDecl]],
 ) -> void:
     var selected = map_mod.Map[str, CDecl].create()
     defer: selected.release()
@@ -2461,7 +2466,7 @@ function location_key_matches(left: ptr[json.Object], right: ptr[json.Object]) -
 
 public function anonymous_record_decl_for_field(
     field: ptr[json.Object],
-    aggregate_node: ptr[json.Object]
+    aggregate_node: ptr[json.Object],
 ) -> ptr[json.Object]?:
     unsafe:
         let qual_type = type_qual_text(field, true)
@@ -2528,7 +2533,7 @@ public function aggregate_field_name(field: ptr[json.Object], aggregate_node: pt
 function synthetic_aggregate_name(
     owner_name: str,
     field: ptr[json.Object],
-    aggregate_node: ptr[json.Object]
+    aggregate_node: ptr[json.Object],
 ) -> string.String:
     var rendered = string.String.from_str(owner_name)
     rendered.append("_")
@@ -2540,7 +2545,7 @@ public function aggregate_field_type(
     field: ptr[json.Object],
     owner_name: str,
     aggregate_node: ptr[json.Object],
-    opts: ref[BindgenOptions]
+    opts: ref[BindgenOptions],
 ) -> string.String:
     match field_type_override(opts, owner_name, jget_str(field, "name")):
         Option.some as override_type:
@@ -2553,6 +2558,7 @@ public function aggregate_field_type(
     if jget_str(field, "name") == "":
         return map_fail()
     return map_type_node(field, opts)
+
 
 struct PendingAggregate:
     owner: str
@@ -2575,7 +2581,7 @@ function aggregate_seen(seen: ref[vec.Vec[PendingAggregate]], owner: str, node: 
 function discover_synthetic_aggregate_dependencies(
     declarations: vec.Vec[CDecl],
     opts: ref[BindgenOptions],
-    state: ref[GenState]
+    state: ref[GenState],
 ) -> void:
     var pending = vec.Vec[PendingAggregate].create()
     defer: pending.release()
@@ -2590,7 +2596,7 @@ function discover_synthetic_aggregate_dependencies(
         ):
             pending.push(PendingAggregate(
                 owner = declaration.mt_name.as_str(),
-                node = unsafe: ptr[json.Object]<-declaration.node
+                node = unsafe: ptr[json.Object]<-declaration.node,
             ))
         i += 1
     var seen = vec.Vec[PendingAggregate].create()
@@ -2641,7 +2647,7 @@ function discover_synthetic_aggregate_dependencies(
 function discover_synthetic_field_type_dependencies(
     declarations: vec.Vec[CDecl],
     opts: ref[BindgenOptions],
-    state: ref[GenState]
+    state: ref[GenState],
 ) -> void:
     var pending = vec.Vec[PendingAggregate].create()
     defer: pending.release()
@@ -2656,7 +2662,7 @@ function discover_synthetic_field_type_dependencies(
         ):
             pending.push(PendingAggregate(
                 owner = declaration.mt_name.as_str(),
-                node = unsafe: ptr[json.Object]<-declaration.node
+                node = unsafe: ptr[json.Object]<-declaration.node,
             ))
         i += 1
     i = 0
@@ -2670,7 +2676,7 @@ function discover_synthetic_field_type_dependencies(
         ):
             pending.push(PendingAggregate(
                 owner = synthetic_decl.name.as_str(),
-                node = unsafe: ptr[json.Object]<-synthetic_decl.node
+                node = unsafe: ptr[json.Object]<-synthetic_decl.node,
             ))
         i += 1
     var seen = vec.Vec[PendingAggregate].create()
@@ -2707,7 +2713,7 @@ function discover_synthetic_field_type_dependencies(
                     var synthetic_name = synthetic_aggregate_name(current.owner, field, current.node)
                     pending.push(PendingAggregate(
                         owner = synthetic_name.as_str(),
-                        node = node_non_null(anonymous_record)
+                        node = node_non_null(anonymous_record),
                     ))
                     continue
                 bindgen_map_failed = false
@@ -2869,7 +2875,7 @@ function release_gen_state() -> void:
 function collect_visible_typedef_names(
     nodes: vec.Vec[ptr[json.Object]],
     opts: ref[BindgenOptions],
-    state: ref[GenState]
+    state: ref[GenState],
 ) -> void:
     var i: ptr_uint = 0
     while i < nodes.len():
@@ -3197,7 +3203,7 @@ function generate_from_clang_result(
                 nullable_report.build_nullable_report(ref_of(report), opts, ref_of(decls))
             return Result[BindgenOutput, string.String].success(value = BindgenOutput(
                 source = src,
-                report = report
+                report = report,
             ))
         Result.failure as parse_err:
             if exit_code != 0:

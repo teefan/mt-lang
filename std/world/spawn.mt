@@ -55,9 +55,11 @@ public struct List:
     count: int
     items: array[Spawn, LIST_CAPACITY]
 
+
 ## Build an empty list.
 public function create() -> List:
     return List(count = 0, items = zero[array[Spawn, LIST_CAPACITY]])
+
 
 extending List:
     public editable function push(record: Spawn) -> bool:
@@ -84,6 +86,7 @@ extending List:
     public editable function clear() -> void:
         this.count = 0
 
+
 ## How many records of `kind` the list holds.  The check a spawn pass uses to know
 ## it created what the data asked for.
 public function count_kind(list: ref[List], kind: int) -> int:
@@ -94,6 +97,7 @@ public function count_kind(list: ref[List], kind: int) -> int:
             total += 1
         i += 1
     return total
+
 
 ## True when the list holds no record outside `kind`'s range.  A cook step can use
 ## this to reject data the game would not know how to spawn.

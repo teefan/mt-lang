@@ -238,6 +238,7 @@ function bitset_demo() -> int:
 # 16  SoA[T,N] — Structure of Arrays
 # ---------------------------------------------------------------------------
 
+
 struct Point:
     x: float
     y: float
@@ -276,7 +277,6 @@ function graph_demo() -> int:
     let _ec = ec
     return int<-(nc + ncount)
 
-
 # ---------------------------------------------------------------------------
 # 17b  Graph pathfinding — Dijkstra + A*
 # ---------------------------------------------------------------------------
@@ -308,7 +308,6 @@ function graph_pathfinding_demo() -> int:
     dg.release()
     g.release()
     return dist_3 + has_path + path_len
-
 
 # ---------------------------------------------------------------------------
 # 18  SpatialGrid[T] — uniform spatial hash grid
@@ -378,8 +377,10 @@ function lru_cache_demo() -> int:
 function is_even(x: int) -> bool:
     return x % 2 == 0
 
+
 function triple(x: int) -> int:
     return x * 3
+
 
 function iter_demo() -> int:
     var v = vec.Vec[int].create()

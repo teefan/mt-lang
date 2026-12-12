@@ -16,6 +16,7 @@ import std.box2d as b2
 import std.raylib as rl
 import examples.box2d.common as common
 
+
 struct RevoluteJoint implements common.Sample:
     world: b2.WorldId
     joint_id1: b2.JointId
@@ -28,6 +29,7 @@ struct RevoluteJoint implements common.Sample:
     enable_spring: bool
     enable_motor: bool
     enable_limit: bool
+
 
 function revolute_joint_create(world_id: b2.WorldId) -> RevoluteJoint:
     var body_def = b2.default_body_def()
@@ -47,7 +49,7 @@ function revolute_joint_create(world_id: b2.WorldId) -> RevoluteJoint:
         target_degrees = 45.0,
         enable_spring = false,
         enable_motor = false,
-        enable_limit = true
+        enable_limit = true,
     )
 
     # capsule pendulum
@@ -60,7 +62,7 @@ function revolute_joint_create(world_id: b2.WorldId) -> RevoluteJoint:
     let capsule = b2.Capsule(
         center1 = b2.Vec2(x = 0.0, y = -1.0),
         center2 = b2.Vec2(x = 0.0, y = 6.0),
-        radius = 0.5
+        radius = 0.5,
     )
     b2.create_capsule_shape(body1, shape_def, capsule)
     let pivot1 = b2.Vec2(x = -10.0, y = 20.5)
@@ -111,6 +113,7 @@ function revolute_joint_create(world_id: b2.WorldId) -> RevoluteJoint:
     sample.joint_id2 = b2.create_revolute_joint(world_id, joint2)
 
     return sample
+
 
 extending RevoluteJoint:
     editable function on_step() -> void:
@@ -167,6 +170,7 @@ extending RevoluteJoint:
         common.draw_text_line(f"motor torque 2 = #{torque2:.2}  L limit  M motor  S spring")
         common.draw_text_line("Up/Dn speed  [] torque  -/= target  ,/. hertz")
 
+
 function main() -> int:
     let world_id = common.create_world()
     var sample = revolute_joint_create(world_id)
@@ -175,5 +179,5 @@ function main() -> int:
         "Box2D - Revolute",
         b2.Vec2(x = 0.0, y = 15.5),
         25.0 * 0.7,
-        world_id
+        world_id,
     )

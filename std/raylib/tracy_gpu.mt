@@ -23,7 +23,7 @@ public function submit_gpu_time(gpu_time: long, query_id: ushort, context: ubyte
     let data = tracy.GpuTime(
         gpu_time = gpu_time,
         query_id = query_id,
-        context = context
+        context = context,
     )
     tracy.emit_gpu_time(const_ptr_of(data))
 
@@ -32,6 +32,6 @@ public function submit_gpu_time_sync(gpu_time: long, query_id: ushort, context: 
     let data = tracy.GpuTime(
         gpu_time = gpu_time,
         query_id = query_id,
-        context = context
+        context = context,
     )
     tracy.emit_gpu_time_sync(const_ptr_of(data))

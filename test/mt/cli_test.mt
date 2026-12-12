@@ -16,14 +16,20 @@ function expect_value(match_result: cli.Match, name: str, expected: str) -> void
 @[test]
 function test_cli_parsing_and_help() -> void:
     var global_options = array[cli.OptionSpec, 2](
-        cli.flag_option("verbose", Option[str].some(value= "v"), "Verbose output"),
-        cli.value_option("config", Option[str].some(value= "c"), "FILE", "Config file", false, Option[str].some(value= "mtop.toml")),
+        cli.flag_option("verbose", Option[str].some(value = "v"), "Verbose output"),
+        cli.value_option(
+            "config", Option[str].some(value = "c"), "FILE", "Config file", false, Option[str].some(value = "mtop.toml")
+        ),
     )
     var inspect_options = array[cli.OptionSpec, 1](
-        cli.value_option("interval", Option[str].some(value= "i"), "MS", "Refresh interval", false, Option[str].some(value= "500")),
+        cli.value_option(
+            "interval", Option[str].some(value = "i"), "MS", "Refresh interval", false, Option[str].some(value = "500")
+        ),
     )
     var commands = array[cli.CommandSpec, 1](
-        cli.command_spec("inspect", "Inspect metrics", "Inspect host metrics", inspect_options, Option[str].some(value= "VIEW...")),
+        cli.command_spec(
+            "inspect", "Inspect metrics", "Inspect host metrics", inspect_options, Option[str].some(value = "VIEW...")
+        ),
     )
     let app = cli.app_spec("mtop", "Monitor system state", global_options, commands, Option[str].none)
 
@@ -100,4 +106,3 @@ function test_cli_parsing_and_help() -> void:
             var parsed = payload.value
             parsed.release()
             expect(false, "bad args should fail to parse")
-

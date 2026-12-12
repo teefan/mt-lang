@@ -11,11 +11,13 @@ import std.raygui as gui
 import std.raylib as rl
 import examples.box3d.common as common
 
+
 struct SphericalJoint implements common.Sample:
     world: b3.WorldId
     joint: b3.JointId
     spring: bool
     hertz: float
+
 
 function spherical_joint_create(world_id: b3.WorldId) -> SphericalJoint:
     common.add_ground_box(20.0)
@@ -43,6 +45,7 @@ function spherical_joint_create(world_id: b3.WorldId) -> SphericalJoint:
     let joint = b3.create_spherical_joint(world_id, joint_def)
     return SphericalJoint(world = world_id, joint = joint, spring = true, hertz = 2.0)
 
+
 extending SphericalJoint:
     editable function on_step() -> void:
         pass
@@ -59,7 +62,10 @@ extending SphericalJoint:
         if this.hertz != before:
             b3.spherical_joint_set_spring_hertz(this.joint, this.hertz)
 
+
 function main() -> int:
     let world_id = common.create_world()
     var sample = spherical_joint_create(world_id)
-    return common.run(adapt[common.Sample](ref_of(sample)), "Box3D - Spherical Joint", b3.Vec3(x = 0.0, y = 3.0, z = 0.0), 15.0)
+    return common.run(
+        adapt[common.Sample](ref_of(sample)), "Box3D - Spherical Joint", b3.Vec3(x = 0.0, y = 3.0, z = 0.0), 15.0
+    )

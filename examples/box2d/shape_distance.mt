@@ -21,11 +21,13 @@ import examples.box2d.common as common
 
 const SIMPLEX_CAPACITY: int = 20
 
+
 enum ShapeKind:
     point
     segment
     triangle
     box
+
 
 struct ShapeDistance implements common.Sample:
     world: b2.WorldId
@@ -55,14 +57,17 @@ struct ShapeDistance implements common.Sample:
     use_cache: bool
     draw_simplex: bool
 
+
 function weight2(a1: float, w1: b2.Vec2, a2: float, w2: b2.Vec2) -> b2.Vec2:
     return b2.Vec2(x = a1 * w1.x + a2 * w2.x, y = a1 * w1.y + a2 * w2.y)
+
 
 function weight3(a1: float, w1: b2.Vec2, a2: float, w2: b2.Vec2, a3: float, w3: b2.Vec2) -> b2.Vec2:
     return b2.Vec2(
         x = a1 * w1.x + a2 * w2.x + a3 * w3.x,
-        y = a1 * w1.y + a2 * w2.y + a3 * w3.y
+        y = a1 * w1.y + a2 * w2.y + a3 * w3.y,
     )
+
 
 function compute_witness(s: b2.Simplex) -> (b2.Vec2, b2.Vec2):
     if s.count == 1:
@@ -74,12 +79,13 @@ function compute_witness(s: b2.Simplex) -> (b2.Vec2, b2.Vec2):
     let a = weight3(s.v1.a, s.v1.wA, s.v2.a, s.v2.wA, s.v3.a, s.v3.wA)
     return (a, a)
 
+
 function shape_distance_create(world_id: b2.WorldId) -> ShapeDistance:
     common.enable_mouse_grab(false)
     let triangle_points: array[b2.Vec2, 3] = array[b2.Vec2, 3](
         b2.Vec2(x = -0.5, y = 0.0),
         b2.Vec2(x = 0.5, y = 0.0),
-        b2.Vec2(x = 0.0, y = 1.0)
+        b2.Vec2(x = 0.0, y = 1.0),
     )
     let triangle_hull = b2.compute_hull(const_ptr_of(triangle_points[0]), 3)
 
@@ -88,7 +94,7 @@ function shape_distance_create(world_id: b2.WorldId) -> ShapeDistance:
         point = b2.b2Vec2_zero,
         segment = b2.Segment(
             point1 = b2.Vec2(x = -0.5, y = 0.0),
-            point2 = b2.Vec2(x = 0.5, y = 0.0)
+            point2 = b2.Vec2(x = 0.5, y = 0.0),
         ),
         triangle = b2.make_polygon(const_ptr_of(triangle_hull), 0.0),
         box = b2.make_square(0.5),
@@ -105,7 +111,7 @@ function shape_distance_create(world_id: b2.WorldId) -> ShapeDistance:
             normal = b2.b2Vec2_zero,
             distance = 0.0,
             iterations = 0,
-            simplexCount = 0
+            simplexCount = 0,
         ),
         simplexes = zero[array[b2.Simplex, SIMPLEX_CAPACITY]],
         simplex_count = 0,
@@ -119,10 +125,11 @@ function shape_distance_create(world_id: b2.WorldId) -> ShapeDistance:
         rotating = false,
         show_indices = false,
         use_cache = false,
-        draw_simplex = false
+        draw_simplex = false,
     )
     sample.make_proxies()
     return sample
+
 
 extending ShapeDistance:
     function make_proxy(kind: ShapeKind, radius: float) -> b2.ShapeProxy:
@@ -253,7 +260,7 @@ extending ShapeDistance:
             proxyA = this.proxy_a,
             proxyB = this.proxy_b,
             transform = this.transform,
-            useRadii = true
+            useRadii = true,
         )
         if not this.use_cache:
             this.cache.count = 0
@@ -261,7 +268,7 @@ extending ShapeDistance:
             const_ptr_of(input),
             ptr_of(this.cache),
             ptr_of(this.simplexes[0]),
-            SIMPLEX_CAPACITY
+            SIMPLEX_CAPACITY,
         )
         this.simplex_count = this.distance_output.simplexCount
 
@@ -280,7 +287,7 @@ extending ShapeDistance:
             let colors: array[b2.HexColor, 3] = array[b2.HexColor, 3](
                 b2.HexColor.b2_colorRed,
                 b2.HexColor.b2_colorGreen,
-                b2.HexColor.b2_colorBlue
+                b2.HexColor.b2_colorBlue,
             )
             var index = 0
             while index < simplex.count:
@@ -305,6 +312,7 @@ extending ShapeDistance:
         common.draw_text_line("1-4: shape A  5-8: shape B  []/ - =: radii")
         common.draw_text_line("S: simplex  I: indices  U: cache  drag/shift-drag: move/rotate B")
 
+
 function main() -> int:
     let world_id = common.create_world()
     var sample = shape_distance_create(world_id)
@@ -313,5 +321,5 @@ function main() -> int:
         "Box2D - Shape Distance",
         b2.Vec2(x = 0.0, y = 0.0),
         3.0,
-        world_id
+        world_id,
     )

@@ -10,9 +10,11 @@ const SCREEN_HEIGHT: int = 450
 const MAX_LIGHTS: int = 4
 const GLSL_VERSION: int = 330
 
+
 enum LightType: int
     LIGHT_DIRECTIONAL = 0
     LIGHT_POINT = 1
+
 
 struct Light:
     kind: int
@@ -33,7 +35,7 @@ function create_light(
     position: rl.Vector3,
     target: rl.Vector3,
     color: rl.Color,
-    shader: rl.Shader
+    shader: rl.Shader,
 ) -> Light:
     let light = Light(
         kind = light_type,
@@ -45,7 +47,7 @@ function create_light(
         type_loc = rl.get_shader_location(shader, rl.text_format("lights[%i].type", slot)),
         position_loc = rl.get_shader_location(shader, rl.text_format("lights[%i].position", slot)),
         target_loc = rl.get_shader_location(shader, rl.text_format("lights[%i].target", slot)),
-        color_loc = rl.get_shader_location(shader, rl.text_format("lights[%i].color", slot))
+        color_loc = rl.get_shader_location(shader, rl.text_format("lights[%i].color", slot)),
     )
     update_light_values(shader, light)
     return light
@@ -66,7 +68,7 @@ function update_light_values(shader: rl.Shader, light: Light) -> void:
         light.color.r / 255.0,
         light.color.g / 255.0,
         light.color.b / 255.0,
-        light.color.a / 255.0
+        light.color.a / 255.0,
     )
     rl.set_shader_value(shader, light.color_loc, color_value, int<-rl.ShaderUniformDataType.SHADER_UNIFORM_VEC4)
 
@@ -84,7 +86,7 @@ function main() -> int:
         target = rl.Vector3(x = 0.0, y = 1.0, z = 0.0),
         up = rl.Vector3(x = 0.0, y = 1.0, z = 0.0),
         fovy = 45.0,
-        projection = int<-rl.CameraProjection.CAMERA_PERSPECTIVE
+        projection = int<-rl.CameraProjection.CAMERA_PERSPECTIVE,
     )
 
     var model = rl.load_model("models/old_car_new.glb")
@@ -92,7 +94,7 @@ function main() -> int:
 
     let cel_shader = rl.load_shader(
         rl.text_format("shaders/glsl%i/cel.vs", GLSL_VERSION),
-        rl.text_format("shaders/glsl%i/cel.fs", GLSL_VERSION)
+        rl.text_format("shaders/glsl%i/cel.fs", GLSL_VERSION),
     )
     defer: rl.unload_shader(cel_shader)
     let view_pos_location = rl.get_shader_location(cel_shader, "viewPos")
@@ -106,7 +108,7 @@ function main() -> int:
 
     let outline_shader = rl.load_shader(
         rl.text_format("shaders/glsl%i/outline_hull.vs", GLSL_VERSION),
-        rl.text_format("shaders/glsl%i/outline_hull.fs", GLSL_VERSION)
+        rl.text_format("shaders/glsl%i/outline_hull.fs", GLSL_VERSION),
     )
     defer: rl.unload_shader(outline_shader)
     let outline_thickness_location = rl.get_shader_location(outline_shader, "outlineThickness")
@@ -118,7 +120,7 @@ function main() -> int:
         rl.Vector3(x = 50.0, y = 50.0, z = 50.0),
         rl.Vector3(x = 0.0, y = 0.0, z = 0.0),
         rl.WHITE,
-        cel_shader
+        cel_shader,
     )
 
     var cel_enabled = true
@@ -134,7 +136,7 @@ function main() -> int:
             cel_shader,
             view_pos_location,
             camera_position,
-            int<-rl.ShaderUniformDataType.SHADER_UNIFORM_VEC3
+            int<-rl.ShaderUniformDataType.SHADER_UNIFORM_VEC3,
         )
 
         if rl.is_key_pressed(rl.KeyboardKey.KEY_Z):
@@ -152,7 +154,7 @@ function main() -> int:
             cel_shader,
             num_bands_location,
             num_bands,
-            int<-rl.ShaderUniformDataType.SHADER_UNIFORM_FLOAT
+            int<-rl.ShaderUniformDataType.SHADER_UNIFORM_FLOAT,
         )
 
         var light = lights[0]
@@ -160,7 +162,7 @@ function main() -> int:
         light.position = rl.Vector3(
             x = float<-(math.sin(-time_seconds * 0.3) * 5.0),
             y = 5.0,
-            z = float<-(math.cos(-time_seconds * 0.3) * 5.0)
+            z = float<-(math.cos(-time_seconds * 0.3) * 5.0),
         )
         lights[0] = light
         update_light_values(cel_shader, lights[0])
@@ -175,7 +177,7 @@ function main() -> int:
                 outline_shader,
                 outline_thickness_location,
                 thickness,
-                int<-rl.ShaderUniformDataType.SHADER_UNIFORM_FLOAT
+                int<-rl.ShaderUniformDataType.SHADER_UNIFORM_FLOAT,
             )
             rlgl.set_cull_face(int<-c_rlgl.rlCullMode.RL_CULL_FACE_FRONT)
             unsafe: model.materials[0].shader = outline_shader
@@ -196,14 +198,14 @@ function main() -> int:
             10,
             65,
             20,
-            if cel_enabled: rl.DARKGREEN else: rl.DARKGRAY
+            if cel_enabled: rl.DARKGREEN else: rl.DARKGRAY,
         )
         rl.draw_text(
             rl.text_format("Outline: %s  [C]", outline_text),
             10,
             90,
             20,
-            if outline_enabled: rl.DARKGREEN else: rl.DARKGRAY
+            if outline_enabled: rl.DARKGREEN else: rl.DARKGRAY,
         )
         rl.draw_text(rl.text_format("Bands: %.0f  [Q/E]", num_bands), 10, 115, 20, rl.DARKGRAY)
         rl.end_drawing()

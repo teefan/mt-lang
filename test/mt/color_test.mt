@@ -11,13 +11,11 @@ function test_color_constants() -> void:
     expect(clr.TRANSPARENT.a == 0, "TRANSPARENT has alpha=0")
 
 
-
 @[test]
 function test_color_rgba() -> void:
     let c = clr.Color.from_rgba(10, 20, 30, 200)
     expect(c.r == 10 and c.g == 20 and c.b == 30, "rgba components preserved")
     expect(c.a == 200, "alpha preserved")
-
 
 
 @[test]
@@ -26,12 +24,10 @@ function test_color_hsl_black() -> void:
     expect(c.r == 0 and c.g == 0 and c.b == 0, "hsl(0,0,0) is black")
 
 
-
 @[test]
 function test_color_hsl_white() -> void:
     let c = clr.Color.from_hsl(0.0, 0.0, 1.0)
     expect(c.r == 255 and c.g == 255 and c.b == 255, "hsl(0,0,1) is white")
-
 
 
 @[test]
@@ -40,19 +36,16 @@ function test_color_hsl_red() -> void:
     expect(c.r == 255 and c.g == 0 and c.b == 0, "hsl(0,1,0.5) is red")
 
 
-
 @[test]
 function test_color_hsl_green() -> void:
     let c = clr.Color.from_hsl(120.0, 1.0, 0.5)
     expect(c.g >= 250, "hsl(120,1,0.5) is green")
 
 
-
 @[test]
 function test_color_hsl_blue() -> void:
     let c = clr.Color.from_hsl(240.0, 1.0, 0.5)
     expect(c.b >= 250, "hsl(240,1,0.5) is blue")
-
 
 
 @[test]
@@ -69,14 +62,12 @@ function test_color_hsl_roundtrip() -> void:
     expect(diff <= 6, "HSL roundtrip within 2 per channel")
 
 
-
 @[test]
 function test_color_lerp() -> void:
     let a = clr.Color.from_rgba(0, 0, 0, 255)
     let b = clr.Color.from_rgba(100, 100, 100, 255)
     let c = a.lerp(b, 0.5)
     expect(c.r == 50 and c.g == 50 and c.b == 50, "lerp at 0.5")
-
 
 
 @[test]
@@ -91,13 +82,11 @@ function test_color_alpha_blend() -> void:
     expect(c.b >= 125 and c.b <= 130, "alpha blend blue")
 
 
-
 @[test]
 function test_color_scale() -> void:
     let c = clr.Color.from_rgba(200, 100, 50, 255)
     let s = c.scale(0.5)
     expect(s.r == 100 and s.g == 50 and s.b == 25, "scale 0.5 halves")
-
 
 
 @[test]
@@ -106,7 +95,6 @@ function test_color_with_alpha() -> void:
     let d = c.with_alpha(128)
     expect(d.r == 100 and d.g == 200 and d.b == 50, "rgb unchanged")
     expect(d.a == 128, "alpha updated")
-
 
 
 @[test]
@@ -123,7 +111,6 @@ function test_color_hsv_roundtrip() -> void:
     expect(diff <= 6, "HSV roundtrip within 2 per channel")
 
 
-
 @[test]
 function test_color_multiply() -> void:
     let a = clr.Color.from_rgba(200, 100, 50, 255)
@@ -132,4 +119,3 @@ function test_color_multiply() -> void:
     # 200*128/255 ≈ 100, 100*255/255 = 100, 50*64/255 ≈ 12
     expect(c.r >= 95 and c.r <= 105, "multiply r")
     expect(c.g >= 95 and c.g <= 105, "multiply g")
-

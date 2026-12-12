@@ -19,7 +19,7 @@ function main() -> int:
         target = rl.Vector3(x = 0.0, y = 0.0, z = 0.7),
         up = rl.Vector3(x = 0.0, y = 1.0, z = 0.0),
         fovy = 65.0,
-        projection = int<-rl.CameraProjection.CAMERA_PERSPECTIVE
+        projection = int<-rl.CameraProjection.CAMERA_PERSPECTIVE,
     )
 
     let shader = rl.load_shader(null, rl.text_format("shaders/glsl%i/raymarching.fs", GLSL_VERSION))
@@ -48,13 +48,13 @@ function main() -> int:
             shader,
             view_eye_location,
             camera_position,
-            int<-rl.ShaderUniformDataType.SHADER_UNIFORM_VEC3
+            int<-rl.ShaderUniformDataType.SHADER_UNIFORM_VEC3,
         )
         rl.set_shader_value(
             shader,
             view_center_location,
             camera_target,
-            int<-rl.ShaderUniformDataType.SHADER_UNIFORM_VEC3
+            int<-rl.ShaderUniformDataType.SHADER_UNIFORM_VEC3,
         )
         rl.set_shader_value(shader, run_time_location, run_time, int<-rl.ShaderUniformDataType.SHADER_UNIFORM_FLOAT)
 
@@ -65,7 +65,7 @@ function main() -> int:
                 shader,
                 resolution_location,
                 resolution,
-                int<-rl.ShaderUniformDataType.SHADER_UNIFORM_VEC2
+                int<-rl.ShaderUniformDataType.SHADER_UNIFORM_VEC2,
             )
 
         rl.begin_drawing()
@@ -78,7 +78,7 @@ function main() -> int:
             rl.get_screen_width() - 280,
             rl.get_screen_height() - 20,
             10,
-            rl.BLACK
+            rl.BLACK,
         )
         rl.end_drawing()
 

@@ -27,7 +27,7 @@ public function stmts_structural_equal(a: ptr[ast.Stmt]?, b: ptr[ast.Stmt]?) -> 
                     ast.Stmt.stmt_assignment as ab:
                         return aa.operator.equal(ab.operator) and exprs_structural_equal(
                             aa.target,
-                            ab.target
+                            ab.target,
                         ) and exprs_structural_equal(aa.value, ab.value)
                     _:
                         return false
@@ -74,7 +74,7 @@ public function stmts_structural_equal(a: ptr[ast.Stmt]?, b: ptr[ast.Stmt]?) -> 
                     ast.Stmt.stmt_while as wb:
                         return exprs_structural_equal(
                             wa.condition,
-                            wb.condition
+                            wb.condition,
                         ) and stmts_structural_equal(wa.body, wb.body)
                     _:
                         return false
@@ -106,7 +106,7 @@ public function stmts_structural_equal(a: ptr[ast.Stmt]?, b: ptr[ast.Stmt]?) -> 
                     ast.Stmt.stmt_defer as db:
                         return option_expr_equal(
                             da.expression,
-                            db.expression
+                            db.expression,
                         ) and stmts_structural_equal(da.body, db.body)
                     _:
                         return false
@@ -121,7 +121,7 @@ public function stmts_structural_equal(a: ptr[ast.Stmt]?, b: ptr[ast.Stmt]?) -> 
                     ast.Stmt.stmt_static_assert as sb:
                         return exprs_structural_equal(
                             sa.condition,
-                            sb.condition
+                            sb.condition,
                         ) and option_expr_equal(sa.message, sb.message)
                     _:
                         return false
@@ -440,7 +440,7 @@ public function exprs_structural_equal(a: ptr[ast.Expr], b: ptr[ast.Expr]) -> bo
                     ast.Expr.expr_index_access as xb:
                         return exprs_structural_equal(
                             xa.receiver,
-                            xb.receiver
+                            xb.receiver,
                         ) and exprs_structural_equal(xa.index, xb.index)
                     _:
                         return false
@@ -455,7 +455,7 @@ public function exprs_structural_equal(a: ptr[ast.Expr], b: ptr[ast.Expr]) -> bo
                         while i < spa.arguments.len:
                             if not type_refs_structural_equal(
                                 read(spa.arguments.data + i).value,
-                                read(spb.arguments.data + i).value
+                                read(spb.arguments.data + i).value,
                             ):
                                 return false
                             i += 1
@@ -467,10 +467,10 @@ public function exprs_structural_equal(a: ptr[ast.Expr], b: ptr[ast.Expr]) -> bo
                     ast.Expr.expr_if as ifb:
                         return exprs_structural_equal(
                             ifa.condition,
-                            ifb.condition
+                            ifb.condition,
                         ) and exprs_structural_equal(
                             ifa.then_expr,
-                            ifb.then_expr
+                            ifb.then_expr,
                         ) and exprs_structural_equal(ifa.else_expr, ifb.else_expr)
                     _:
                         return false
@@ -479,7 +479,7 @@ public function exprs_structural_equal(a: ptr[ast.Expr], b: ptr[ast.Expr]) -> bo
                     ast.Expr.expr_match as mmb:
                         return match_exprs_equal(
                             mma.scrutinee, mma.arms, mma.desugared_from_is,
-                            mmb.scrutinee, mmb.arms, mmb.desugared_from_is
+                            mmb.scrutinee, mmb.arms, mmb.desugared_from_is,
                         )
                     _:
                         return false
@@ -492,7 +492,7 @@ public function exprs_structural_equal(a: ptr[ast.Expr], b: ptr[ast.Expr]) -> bo
                             pa.body,
                             pb.method_params,
                             pb.return_type,
-                            pb.body
+                            pb.body,
                         )
                     _:
                         return false
@@ -525,7 +525,7 @@ public function exprs_structural_equal(a: ptr[ast.Expr], b: ptr[ast.Expr]) -> bo
                     ast.Expr.expr_range as rgb:
                         return exprs_structural_equal(
                             rga.start_expr,
-                            rgb.start_expr
+                            rgb.start_expr,
                         ) and exprs_structural_equal(rga.end_expr, rgb.end_expr)
                     _:
                         return false
@@ -534,7 +534,7 @@ public function exprs_structural_equal(a: ptr[ast.Expr], b: ptr[ast.Expr]) -> bo
                     ast.Expr.expr_prefix_cast as pcb:
                         return type_refs_structural_equal(
                             pca.target_type,
-                            pcb.target_type
+                            pcb.target_type,
                         ) and exprs_structural_equal(pca.expression, pcb.expression)
                     _:
                         return false
@@ -561,7 +561,7 @@ public function exprs_structural_equal(a: ptr[ast.Expr], b: ptr[ast.Expr]) -> bo
                     ast.Expr.expr_offsetof as ofb:
                         return ofa.field.equal(ofb.field) and type_refs_structural_equal(
                             ofa.target_type,
-                            ofb.target_type
+                            ofb.target_type,
                         )
                     _:
                         return false
@@ -582,10 +582,10 @@ public function exprs_structural_equal(a: ptr[ast.Expr], b: ptr[ast.Expr]) -> bo
                     ast.Expr.expr_binary_op as bb2:
                         return ba2.operator.equal(bb2.operator) and exprs_structural_equal(
                             ba2.left,
-                            bb2.left
+                            bb2.left,
                         ) and exprs_structural_equal(
                             ba2.right,
-                            bb2.right
+                            bb2.right,
                         )
                     _:
                         return false

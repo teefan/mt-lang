@@ -134,7 +134,7 @@ function null_audio_callback(
     _userdata: ptr[void],
     _stream: ptr[sdl.AudioStream],
     _additional_frames: int,
-    _total_frames: int
+    _total_frames: int,
 ) -> void:
     pass
 
@@ -165,7 +165,7 @@ function main() -> int:
         SCREEN_H * zoom,
         sdl.WINDOW_RESIZABLE,
         window,
-        renderer
+        renderer,
     ):
         fatal(f"could not create window/renderer: #{sdl.get_error()}")
     defer: sdl.destroy_renderer(renderer)
@@ -175,7 +175,7 @@ function main() -> int:
         renderer,
         SCREEN_W,
         SCREEN_H,
-        sdl.RendererLogicalPresentation.SDL_LOGICAL_PRESENTATION_INTEGER_SCALE
+        sdl.RendererLogicalPresentation.SDL_LOGICAL_PRESENTATION_INTEGER_SCALE,
     ):
         pass
 
@@ -193,7 +193,7 @@ function main() -> int:
                         r = ubyte<-(r * 0x33),
                         g = ubyte<-(g * 0x33),
                         b = ubyte<-(b * 0x33),
-                        a = sdl.ALPHA_OPAQUE
+                        a = sdl.ALPHA_OPAQUE,
                     )
                     i += 1
         while i < 256:
@@ -205,7 +205,7 @@ function main() -> int:
         sdl.PixelFormat.SDL_PIXELFORMAT_INDEX8,
         sdl.TextureAccess.SDL_TEXTUREACCESS_STREAMING,
         SCREEN_W,
-        SCREEN_H
+        SCREEN_H,
     ) else:
         fatal(f"could not create texture: #{sdl.get_error()}")
     defer: sdl.destroy_texture(texture)
@@ -215,13 +215,13 @@ function main() -> int:
     let audio_spec = sdl.AudioSpec(
         format = sdl.AudioFormat.SDL_AUDIO_S8,
         channels = 1,
-        freq = SAMPLES_PER_FRAME * FRAMES_PER_SECOND
+        freq = SAMPLES_PER_FRAME * FRAMES_PER_SECOND,
     )
     let audiostream = sdl.open_audio_device_stream(
         0xFFFFFFFF,
         const_ptr_of(audio_spec),
         null_audio_callback,
-        null
+        null,
     ) else:
         fatal(f"could not open audio device: #{sdl.get_error()}")
     defer: sdl.destroy_audio_stream(audiostream)
@@ -287,7 +287,7 @@ function main() -> int:
                 sdl.put_audio_stream_data(
                     audiostream,
                     unsafe: const_ptr[void]<-const_ptr_of(ram[bank << 8]),
-                    SAMPLES_PER_FRAME
+                    SAMPLES_PER_FRAME,
                 )
 
         if updated:
@@ -296,7 +296,7 @@ function main() -> int:
                 texture,
                 null,
                 unsafe: const_ptr[void]<-const_ptr_of(ram[page << 16]),
-                SCREEN_W
+                SCREEN_W,
             )
 
         sdl.render_clear(renderer)

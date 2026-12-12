@@ -22,11 +22,9 @@ extending int:
             h = (h ^ ((as_uint >> uint<-24) & uint<-0xFF)) * prime
             return h
 
-
     public static function equal(a: const_ptr[int], b: const_ptr[int]) -> bool:
         unsafe:
             return read(ptr[int]<-a) == read(ptr[int]<-b)
-
 
     public static function order(a: const_ptr[int], b: const_ptr[int]) -> int:
         unsafe:
@@ -55,11 +53,9 @@ extending uint:
             h = (h ^ (uint<-(ubyte<-((v >> uint<-24) & uint<-0xFF)))) * prime
             return h
 
-
     public static function equal(a: const_ptr[uint], b: const_ptr[uint]) -> bool:
         unsafe:
             return read(ptr[uint]<-a) == read(ptr[uint]<-b)
-
 
     public static function order(a: const_ptr[uint], b: const_ptr[uint]) -> int:
         unsafe:
@@ -82,11 +78,9 @@ extending bool:
                 return 1
             return 0
 
-
     public static function equal(a: const_ptr[bool], b: const_ptr[bool]) -> bool:
         unsafe:
             return read(ptr[bool]<-a) == read(ptr[bool]<-b)
-
 
     public static function order(a: const_ptr[bool], b: const_ptr[bool]) -> int:
         unsafe:
@@ -112,11 +106,9 @@ extending float:
                 return 0
             return reinterpret[uint](v)
 
-
     public static function equal(a: const_ptr[float], b: const_ptr[float]) -> bool:
         unsafe:
             return read(ptr[float]<-a) == read(ptr[float]<-b)
-
 
     public static function order(a: const_ptr[float], b: const_ptr[float]) -> int:
         unsafe:
@@ -143,11 +135,9 @@ extending double:
             let bits: ulong = reinterpret[ulong](v)
             return uint<-((bits >> uint<-32) ^ bits)
 
-
     public static function equal(a: const_ptr[double], b: const_ptr[double]) -> bool:
         unsafe:
             return read(ptr[double]<-a) == read(ptr[double]<-b)
-
 
     public static function order(a: const_ptr[double], b: const_ptr[double]) -> int:
         unsafe:
@@ -168,11 +158,9 @@ extending char:
         unsafe:
             return uint<-read(ptr[char]<-value)
 
-
     public static function equal(a: const_ptr[char], b: const_ptr[char]) -> bool:
         unsafe:
             return read(ptr[char]<-a) == read(ptr[char]<-b)
-
 
     public static function order(a: const_ptr[char], b: const_ptr[char]) -> int:
         unsafe:
@@ -209,11 +197,9 @@ extending byte:
         unsafe:
             return hash_uint(uint<-(int<-read(ptr[byte]<-value)))
 
-
     public static function equal(a: const_ptr[byte], b: const_ptr[byte]) -> bool:
         unsafe:
             return read(ptr[byte]<-a) == read(ptr[byte]<-b)
-
 
     public static function order(a: const_ptr[byte], b: const_ptr[byte]) -> int:
         unsafe:
@@ -231,11 +217,9 @@ extending ubyte:
         unsafe:
             return hash_uint(uint<-read(ptr[ubyte]<-value))
 
-
     public static function equal(a: const_ptr[ubyte], b: const_ptr[ubyte]) -> bool:
         unsafe:
             return read(ptr[ubyte]<-a) == read(ptr[ubyte]<-b)
-
 
     public static function order(a: const_ptr[ubyte], b: const_ptr[ubyte]) -> int:
         unsafe:
@@ -253,11 +237,9 @@ extending short:
         unsafe:
             return hash_uint(uint<-(int<-read(ptr[short]<-value)))
 
-
     public static function equal(a: const_ptr[short], b: const_ptr[short]) -> bool:
         unsafe:
             return read(ptr[short]<-a) == read(ptr[short]<-b)
-
 
     public static function order(a: const_ptr[short], b: const_ptr[short]) -> int:
         unsafe:
@@ -275,11 +257,9 @@ extending ushort:
         unsafe:
             return hash_uint(uint<-read(ptr[ushort]<-value))
 
-
     public static function equal(a: const_ptr[ushort], b: const_ptr[ushort]) -> bool:
         unsafe:
             return read(ptr[ushort]<-a) == read(ptr[ushort]<-b)
-
 
     public static function order(a: const_ptr[ushort], b: const_ptr[ushort]) -> int:
         unsafe:
@@ -297,11 +277,9 @@ extending long:
         unsafe:
             return hash_ulong(ulong<-read(ptr[long]<-value))
 
-
     public static function equal(a: const_ptr[long], b: const_ptr[long]) -> bool:
         unsafe:
             return read(ptr[long]<-a) == read(ptr[long]<-b)
-
 
     public static function order(a: const_ptr[long], b: const_ptr[long]) -> int:
         unsafe:
@@ -319,11 +297,9 @@ extending ulong:
         unsafe:
             return hash_ulong(read(ptr[ulong]<-value))
 
-
     public static function equal(a: const_ptr[ulong], b: const_ptr[ulong]) -> bool:
         unsafe:
             return read(ptr[ulong]<-a) == read(ptr[ulong]<-b)
-
 
     public static function order(a: const_ptr[ulong], b: const_ptr[ulong]) -> int:
         unsafe:
@@ -341,11 +317,9 @@ extending ptr_int:
         unsafe:
             return hash_ulong(ulong<-read(ptr[ptr_int]<-value))
 
-
     public static function equal(a: const_ptr[ptr_int], b: const_ptr[ptr_int]) -> bool:
         unsafe:
             return read(ptr[ptr_int]<-a) == read(ptr[ptr_int]<-b)
-
 
     public static function order(a: const_ptr[ptr_int], b: const_ptr[ptr_int]) -> int:
         unsafe:
@@ -372,8 +346,8 @@ const fnv_prime: uint = 0x01000193
 
 public function hash_struct[T](value: const_ptr[T]) -> uint:
     var h = fnv_offset
-    inline for field in fields_of(T):
-        let offset = offset_of(T, field)
+    inline for field in fields_of (T):
+        let offset = offset_of (T, field)
         unsafe:
             let field_ptr = const_ptr[field.type]<-(ptr[ubyte]<-value + offset)
             h = (h ^ hash[field.type](field_ptr)) * fnv_prime
@@ -381,8 +355,8 @@ public function hash_struct[T](value: const_ptr[T]) -> uint:
 
 
 public function equal_struct[T](a: const_ptr[T], b: const_ptr[T]) -> bool:
-    inline for field in fields_of(T):
-        let offset = offset_of(T, field)
+    inline for field in fields_of (T):
+        let offset = offset_of (T, field)
         unsafe:
             let pa = const_ptr[field.type]<-(ptr[ubyte]<-a + offset)
             let pb = const_ptr[field.type]<-(ptr[ubyte]<-b + offset)
@@ -392,8 +366,8 @@ public function equal_struct[T](a: const_ptr[T], b: const_ptr[T]) -> bool:
 
 
 public function order_struct[T](a: const_ptr[T], b: const_ptr[T]) -> int:
-    inline for field in fields_of(T):
-        let offset = offset_of(T, field)
+    inline for field in fields_of (T):
+        let offset = offset_of (T, field)
         unsafe:
             let pa = const_ptr[field.type]<-(ptr[ubyte]<-a + offset)
             let pb = const_ptr[field.type]<-(ptr[ubyte]<-b + offset)
@@ -401,7 +375,6 @@ public function order_struct[T](a: const_ptr[T], b: const_ptr[T]) -> int:
             if result != 0:
                 return result
     return 0
-
 
 # ---------------------------------------------------------------------------
 #  ptr_uint (for map keys)
@@ -412,11 +385,9 @@ extending ptr_uint:
         unsafe:
             return hash_ulong(ulong<-read(ptr[ptr_uint]<-value))
 
-
     public static function equal(a: const_ptr[ptr_uint], b: const_ptr[ptr_uint]) -> bool:
         unsafe:
             return read(ptr[ptr_uint]<-a) == read(ptr[ptr_uint]<-b)
-
 
     public static function order(a: const_ptr[ptr_uint], b: const_ptr[ptr_uint]) -> int:
         unsafe:

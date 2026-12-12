@@ -21,9 +21,11 @@ interface Describable:
     function describe() -> str
     static function tag() -> str
 
+
 # --- implementor with single generic interface
 struct Doubler implements Mapper[int]:
     factor: int
+
 
 extending Doubler:
     function map(x: int) -> int:
@@ -32,9 +34,11 @@ extending Doubler:
     static function identity() -> Doubler:
         return Doubler(factor = 1)
 
+
 # --- implementor with multiple interfaces (generic + non-generic)
 struct Summarizer implements Reducer[int, str], Describable:
     label: str
+
 
 extending Summarizer:
     function reduce(a: int, b: int) -> str:
@@ -49,13 +53,16 @@ extending Summarizer:
     static function tag() -> str:
         return "summarizer"
 
+
 # --- constrained generic function with generic interface
 function apply_mapper[T implements Mapper[int]](m: ref[T], v: int) -> int:
     return m.map(v)
 
+
 # --- constrained generic with multiple type params
 function merge_results[T implements Reducer[int, str]](r: ref[T], x: int, y: int) -> str:
     return r.reduce(x, y)
+
 
 # --- constrained generic with generic + non-generic interfaces
 function describe_if[T implements Describable](value: ref[T]) -> str:
@@ -65,9 +72,11 @@ function describe_if[T implements Describable](value: ref[T]) -> str:
 # 2  Extending blocks — editable, static, generic method interactions
 # ============================================================================
 
+
 struct Counter:
     value: int
     label: str
+
 
 extending Counter:
     editable function increment() -> void:
@@ -89,6 +98,7 @@ extending Counter:
     editable function set_to[T](source: T) -> void:
         this.value = int<-source
 
+
 # --- generic method usage
 function counter_demo() -> int:
     var c = Counter.create("demo")
@@ -101,30 +111,36 @@ function counter_demo() -> int:
 # 3  Lifetime-annotated refs — non-owning structs, composition, params
 # ============================================================================
 
+
 struct SliceView[@a]:
     data: ref[@a, span[ubyte]]
     offset: ptr_uint
     length: ptr_uint
 
+
 struct AnnotatedSlice[@a]:
     data: ref[@a, span[ubyte]]
     note: str
+
 
 # --- function taking ref to non-owning struct
 function slice_first_byte(view: ref[SliceView]) -> ubyte:
     unsafe:
         return view.data.data[view.offset]
 
+
 # --- function with non-owning struct as ref param
 function advance_slice(view: ref[SliceView], by: ptr_uint) -> void:
     view.offset += by
     view.length -= by
+
 
 # --- composition: outer struct propagating lifetime through type argument
 struct FramedSlice[@a]:
     inner: SliceView[@a]
     frame_start: ubyte
     frame_end: ubyte
+
 
 # --- lifetime struct construction and usage
 function lifetime_compose_demo() -> bool:
@@ -138,16 +154,19 @@ function lifetime_compose_demo() -> bool:
 # 4  Struct Pattern Matching — guards, bindings, equality, mixed as-bindings
 # ============================================================================
 
+
 enum EntityKind: ubyte
     player = 1
     enemy = 2
     item = 3
+
 
 variant Entity:
     player(hp: int, armor: int, active: bool)
     enemy(hp: int, kind: int, boss: bool)
     item(id: int, quantity: int)
     nothing
+
 
 # --- struct pattern with guards and bindings
 function handle_entity(entity: Entity) -> int:
@@ -186,11 +205,13 @@ function count_bosses(entities: array[Entity, 4]) -> int:
                 pass
     return count
 
+
 # --- struct pattern with nested as-bindings + struct pattern in same match
 variant Event:
     click(x: int, y: int)
     key(code: int, pressed: bool)
     idle(ms: int)
+
 
 # handle_event exercised in main via side effects only (format strings can't escape as str)
 function handle_event(ev: Event) -> int:
@@ -205,6 +226,7 @@ function handle_event(ev: Event) -> int:
             return ms
         _:
             return 0
+
 
 # --- integer match with wildcard
 function classify_entity(id: int) -> int:
@@ -227,9 +249,11 @@ interface Identifiable:
     function id() -> str
     static function kind() -> str
 
+
 struct Indexed[T] implements Identifiable:
     value: T
     index: ptr_uint
+
 
 extending Indexed[T]:
     function id() -> str:
@@ -237,6 +261,7 @@ extending Indexed[T]:
 
     static function kind() -> str:
         return "indexed"
+
 
 # --- lifetime struct implementing a generic interface constraint
 function identity_of[T implements Identifiable](item: ref[T]) -> str:
@@ -249,12 +274,15 @@ function identity_of[T implements Identifiable](item: ref[T]) -> str:
 interface Measurable:
     function measure() -> float
 
+
 struct MeasurableCounter implements Measurable:
     value: int
+
 
 extending MeasurableCounter:
     function measure() -> float:
         return float<-this.value
+
 
 function dyn_adapt_demo() -> float:
     var c = MeasurableCounter(value = 42)
@@ -311,4 +339,3 @@ function main() -> int:
 
     let _total = total
     return 0
-

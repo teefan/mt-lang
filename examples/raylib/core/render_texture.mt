@@ -16,7 +16,7 @@ function main() -> int:
 
     var ball_position = rl.Vector2(
         x = (RENDER_TEXTURE_WIDTH) / 2.0,
-        y = (RENDER_TEXTURE_HEIGHT) / 2.0
+        y = (RENDER_TEXTURE_HEIGHT) / 2.0,
     )
     var ball_speed = rl.Vector2(x = 5.0, y = 4.0)
     var rotation: float = 0.0
@@ -47,17 +47,17 @@ function main() -> int:
             x = 0.0,
             y = 0.0,
             width = float<-target.texture.width,
-            height = -(float<-target.texture.height)
+            height = -(float<-target.texture.height),
         )
         let destination = rl.Rectangle(
             x = (SCREEN_WIDTH) / 2.0,
             y = (SCREEN_HEIGHT) / 2.0,
             width = float<-target.texture.width,
-            height = float<-target.texture.height
+            height = float<-target.texture.height,
         )
         let origin = rl.Vector2(
             x = (target.texture.width) / 2.0,
-            y = (target.texture.height) / 2.0
+            y = (target.texture.height) / 2.0,
         )
         rl.draw_texture_pro(target.texture, source, destination, origin, rotation, rl.WHITE)
 

@@ -21,7 +21,7 @@ import mtc.semantic.types as types
 ## or arithmetic over them) is subject to the same range test.
 public function fold_int_constant(
     const_values: ptr[map_mod.Map[str, ptr[ast.Expr]]]?,
-    ep: ptr[ast.Expr]?
+    ep: ptr[ast.Expr]?,
 ) -> Option[long]:
     let p = ep else:
         return Option[long].none
@@ -588,7 +588,7 @@ function tuple_literal_to_array_compatible(
                                 elem_ty,
                                 read(t_bp.elements.data + i),
                                 null,
-                                null
+                                null,
                             ):
                                 return false
                         i += 1
@@ -622,7 +622,7 @@ function tuple_literal_to_span_compatible(
                                 elem_ty,
                                 read(t_bp.elements.data + i),
                                 null,
-                                null
+                                null,
                             ):
                                 return false
                         i += 1
@@ -631,7 +631,6 @@ function tuple_literal_to_span_compatible(
                     return false
         _:
             return false
-
 
 ## Compatibility plus whether the answer came only from the permissive
 ## negative-only fallback.  `--strict-types` reports the latter as warnings; the
@@ -765,7 +764,7 @@ function nullable_base_pointer_compatible(expected_base: types.Type, actual_base
                                     read(eg_bp.args.data + 0),
                                     actual_element,
                                     null,
-                                    null
+                                    null,
                                 )
                         _:
                             pass
@@ -778,7 +777,7 @@ function nullable_base_pointer_compatible(expected_base: types.Type, actual_base
                                     read(eg2_bp.args.data + 0),
                                     actual_element,
                                     null,
-                                    null
+                                    null,
                                 )
                         _:
                             pass

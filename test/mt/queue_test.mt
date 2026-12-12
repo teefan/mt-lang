@@ -3,6 +3,7 @@
 
 import std.queue as queue
 
+
 @[test]
 function test_queue_with_capacity_reserves() -> void:
     var values = queue.Queue[int].with_capacity(2)

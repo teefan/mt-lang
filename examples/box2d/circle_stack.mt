@@ -13,12 +13,14 @@ const CIRCLE_COUNT: int = 10
 const SHAPE_COUNT: int = CIRCLE_COUNT + 1
 const MAX_EVENTS: int = 256
 
+
 struct CircleStack implements common.Sample:
     world: b2.WorldId
     shape_ids: array[b2.ShapeId, SHAPE_COUNT]
     event_index_a: array[int, MAX_EVENTS]
     event_index_b: array[int, MAX_EVENTS]
     event_count: int
+
 
 function circle_stack_create(world_id: b2.WorldId) -> CircleStack:
     b2.world_set_gravity(world_id, b2.Vec2(x = 0.0, y = -20.0))
@@ -30,7 +32,7 @@ function circle_stack_create(world_id: b2.WorldId) -> CircleStack:
     var shape_def = b2.default_shape_def()
     let segment = b2.Segment(
         point1 = b2.Vec2(x = -10.0, y = 0.0),
-        point2 = b2.Vec2(x = 10.0, y = 0.0)
+        point2 = b2.Vec2(x = 10.0, y = 0.0),
     )
     let ground_shape = b2.create_segment_shape(ground, shape_def, segment)
 
@@ -39,7 +41,7 @@ function circle_stack_create(world_id: b2.WorldId) -> CircleStack:
         shape_ids = zero[array[b2.ShapeId, SHAPE_COUNT]],
         event_index_a = zero[array[int, MAX_EVENTS]],
         event_index_b = zero[array[int, MAX_EVENTS]],
-        event_count = 0
+        event_count = 0,
     )
     sample.shape_ids[0] = ground_shape
 
@@ -62,6 +64,7 @@ function circle_stack_create(world_id: b2.WorldId) -> CircleStack:
         index += 1
 
     return sample
+
 
 extending CircleStack:
     function find_shape_index(shape_id: b2.ShapeId) -> int:
@@ -94,6 +97,7 @@ extending CircleStack:
             index += 1
         common.draw_text_line("hit events: shape index pairs")
 
+
 function main() -> int:
     let world_id = common.create_world()
     var sample = circle_stack_create(world_id)
@@ -102,5 +106,5 @@ function main() -> int:
         "Box2D - Circle Stack",
         b2.Vec2(x = 0.0, y = 5.0),
         6.0,
-        world_id
+        world_id,
     )

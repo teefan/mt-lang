@@ -563,7 +563,7 @@ function types_value(ctx: ref[SexprContext], t: types.Type) -> SexprValue:
             if n_np.module_name.len > 0:
                 return node(
                     strings.join_two("Types::", imported_type_class(ctx, n_np.module_name, n_np.name)),
-                    nf.as_span()
+                    nf.as_span(),
                 )
             return node(strings.join_two("Types::", named_type_class(ctx, n_np.name)), nf.as_span())
         types.Type.ty_variant_arm_payload as ap:
@@ -591,7 +591,7 @@ function types_value(ctx: ref[SexprContext], t: types.Type) -> SexprValue:
                 return node(strings.join_two("Types::", cls), imf.as_span())
             return node(
                 strings.join_two("Types::", imported_type_class(ctx, im_bp.module_name, im_bp.name)),
-                imf.as_span()
+                imf.as_span(),
             )
         types.Type.ty_generic as g:
             let g_bp = unsafe: read(g.payload)
@@ -978,7 +978,7 @@ function ir_stmt_value(ctx: ref[SexprContext], sp: ptr[ir.Stmt]) -> SexprValue:
                     if sc.is_default:
                         cases.push(node(
                             "IR::SwitchDefaultCase",
-                            fields1(field_value("body", ir_stmts_value(ctx, sc.body)))
+                            fields1(field_value("body", ir_stmts_value(ctx, sc.body))),
                         ))
                     else:
                         var cf = vec.Vec[SexprField].create()
@@ -1178,7 +1178,7 @@ function ir_includes_value(program: ir.Program) -> SexprValue:
     while ii < program.includes.len:
         includes.push(node(
             "IR::Include",
-            fields1(field_str("header", unsafe: read(program.includes.data + ii).header))
+            fields1(field_str("header", unsafe: read(program.includes.data + ii).header)),
         ))
         ii += 1
     return list_value(includes.as_span())
@@ -1410,7 +1410,7 @@ function fields6(
     c: SexprField,
     d: SexprField,
     e: SexprField,
-    g: SexprField
+    g: SexprField,
 ) -> span[SexprField]:
     var f = vec.Vec[SexprField].create()
     f.push(a)
@@ -1429,7 +1429,7 @@ function fields7(
     d: SexprField,
     e: SexprField,
     g: SexprField,
-    h: SexprField
+    h: SexprField,
 ) -> span[SexprField]:
     var f = vec.Vec[SexprField].create()
     f.push(a)
@@ -1450,7 +1450,7 @@ function fields8(
     e: SexprField,
     g: SexprField,
     h: SexprField,
-    i: SexprField
+    i: SexprField,
 ) -> span[SexprField]:
     var f = vec.Vec[SexprField].create()
     f.push(a)
@@ -1473,7 +1473,7 @@ function fields9(
     g: SexprField,
     h: SexprField,
     i: SexprField,
-    j: SexprField
+    j: SexprField,
 ) -> span[SexprField]:
     var f = vec.Vec[SexprField].create()
     f.push(a)
@@ -1498,7 +1498,7 @@ function fields10(
     h: SexprField,
     i: SexprField,
     j: SexprField,
-    k: SexprField
+    k: SexprField,
 ) -> span[SexprField]:
     var f = vec.Vec[SexprField].create()
     f.push(a)
@@ -1525,7 +1525,7 @@ function fields11(
     i: SexprField,
     j: SexprField,
     k: SexprField,
-    m: SexprField
+    m: SexprField,
 ) -> span[SexprField]:
     var f = vec.Vec[SexprField].create()
     f.push(a)
@@ -1554,7 +1554,7 @@ function fields12(
     j: SexprField,
     k: SexprField,
     m: SexprField,
-    n: SexprField
+    n: SexprField,
 ) -> span[SexprField]:
     var f = vec.Vec[SexprField].create()
     f.push(a)
@@ -1585,7 +1585,7 @@ function fields13(
     k: SexprField,
     m: SexprField,
     n: SexprField,
-    o: SexprField
+    o: SexprField,
 ) -> span[SexprField]:
     var f = vec.Vec[SexprField].create()
     f.push(a)
@@ -1618,7 +1618,7 @@ function fields14(
     m: SexprField,
     n: SexprField,
     o: SexprField,
-    q: SexprField
+    q: SexprField,
 ) -> span[SexprField]:
     var f = vec.Vec[SexprField].create()
     f.push(a)
@@ -2599,7 +2599,7 @@ function expr_value(ctx: ref[SexprContext], ep: ptr[ast.Expr]) -> SexprValue:
                 ))
     return node(
         "AST::ErrorExpr",
-        fields4(field_nil("line"), field_nil("column"), field_nil("length"), field_str("message", ""))
+        fields4(field_nil("line"), field_nil("column"), field_nil("length"), field_str("message", "")),
     )
 
 
@@ -2881,7 +2881,7 @@ function stmt_value(ctx: ref[SexprContext], sp: ptr[ast.Stmt]) -> SexprValue:
                 if x.declaration != null:
                     decl_field = field_value(
                         "declaration",
-                        decl_value(ctx, unsafe: ptr[ast.Decl]<-x.declaration, false)
+                        decl_value(ctx, unsafe: ptr[ast.Decl]<-x.declaration, false),
                     )
                 return node("AST::EmitStmt", fields3(
                     decl_field,
@@ -2942,7 +2942,7 @@ function stmt_value(ctx: ref[SexprContext], sp: ptr[ast.Stmt]) -> SexprValue:
                 return ast_stmts_list(ctx, x.statements)
     return node(
         "AST::ErrorStmt",
-        fields4(field_nil("line"), field_nil("column"), field_nil("length"), field_str("message", ""))
+        fields4(field_nil("line"), field_nil("column"), field_nil("length"), field_str("message", "")),
     )
 
 
@@ -3176,8 +3176,8 @@ function decl_value(ctx: ref[SexprContext], dp: ptr[ast.Decl], raw: bool) -> Sex
             field_nil("value"),
             field_sym("visibility", "private"),
             field_nil("line"),
-            field_nil("column")
-        )
+            field_nil("column"),
+        ),
     )
 
 
@@ -3191,8 +3191,8 @@ function decl_value_fallback() -> SexprValue:
             field_nil("value"),
             field_sym("visibility", "private"),
             field_nil("line"),
-            field_nil("column")
-        )
+            field_nil("column"),
+        ),
     )
 
 

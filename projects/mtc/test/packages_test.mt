@@ -72,7 +72,7 @@ function test_manifest_parses_registry_and_path_dependencies() -> void:
     var toml = path_ops.join(dir.as_str(), "package.toml")
     write_file(
         toml.as_str(),
-        "[package]\nname = \"demo\"\nsource_root = \"src\"\n\n[dependencies]\n\"ui\" = \"1.2.3\"\nlib = { path = \"../lib\", version = \">=1.0.0\" }\n"
+        "[package]\nname = \"demo\"\nsource_root = \"src\"\n\n[dependencies]\n\"ui\" = \"1.2.3\"\nlib = { path = \"../lib\", version = \">=1.0.0\" }\n",
     )
     toml.release()
 
@@ -98,7 +98,7 @@ function test_manifest_rejects_conflicting_git_and_version() -> void:
     var toml = path_ops.join(dir.as_str(), "package.toml")
     write_file(
         toml.as_str(),
-        "[package]\nname = \"demo\"\nsource_root = \".\"\n\n[dependencies]\nlib = { git = \"https://example.com/lib.git\", rev = \"deadbeef\", version = \"1.0.0\" }\n"
+        "[package]\nname = \"demo\"\nsource_root = \".\"\n\n[dependencies]\nlib = { git = \"https://example.com/lib.git\", rev = \"deadbeef\", version = \"1.0.0\" }\n",
     )
     toml.release()
 
@@ -128,7 +128,7 @@ function test_graph_tree_and_source_roots() -> void:
     var lib_toml = path_ops.join(lib.as_str(), "package.toml")
     write_file(
         lib_toml.as_str(),
-        "[package]\nname = \"demo.lib\"\nversion = \"1.0.0\"\nkind = \"library\"\nsource_root = \"src\"\n"
+        "[package]\nname = \"demo.lib\"\nversion = \"1.0.0\"\nkind = \"library\"\nsource_root = \"src\"\n",
     )
     lib_toml.release()
     lib.release()
@@ -143,7 +143,7 @@ function test_graph_tree_and_source_roots() -> void:
     var app_toml = path_ops.join(app.as_str(), "package.toml")
     write_file(
         app_toml.as_str(),
-        "[package]\nname = \"demo.app\"\nversion = \"0.1.0\"\nsource_root = \"src\"\n\n[build]\nentry = \"src/main.mt\"\n\n[dependencies]\n\"demo.lib\" = { path = \"../lib\" }\n"
+        "[package]\nname = \"demo.app\"\nversion = \"0.1.0\"\nsource_root = \"src\"\n\n[build]\nentry = \"src/main.mt\"\n\n[dependencies]\n\"demo.lib\" = { path = \"../lib\" }\n",
     )
     app_toml.release()
 
@@ -176,7 +176,7 @@ function test_lock_round_trip_and_check() -> void:
     var toml = path_ops.join(dir.as_str(), "package.toml")
     write_file(
         toml.as_str(),
-        "[package]\nname = \"demo\"\nversion = \"0.1.0\"\nsource_root = \"src\"\n\n[build]\nentry = \"src/main.mt\"\n"
+        "[package]\nname = \"demo\"\nversion = \"0.1.0\"\nsource_root = \"src\"\n\n[build]\nentry = \"src/main.mt\"\n",
     )
     toml.release()
 

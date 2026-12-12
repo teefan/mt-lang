@@ -62,6 +62,7 @@ public struct AnalysisCacheEntry:
     program: loader.Program
     analysis: analyzer.Analysis
 
+
 struct DiagnosticCacheEntry:
     source_hash: uint
     result_id: string.String
@@ -224,14 +225,11 @@ extending EffectiveModuleRoots:
     public function as_span() -> span[str]:
         return this.views.as_span()
 
-
     public function len() -> ptr_uint:
         return this.views.len()
 
-
     public function get(index: ptr_uint) -> ptr[str]?:
         return this.views.get(index)
-
 
     public editable function release() -> void:
         var i: ptr_uint = 0
@@ -353,7 +351,6 @@ extending Workspace:
             this.index = idx.Index(entries = vec.Vec[idx.Entry].create())
             this.index_built = false
 
-
     public editable function open(uri: str, text: str) -> void:
         let path_result = uri_ops.file_uri_to_path(uri)
         match path_result:
@@ -369,7 +366,6 @@ extending Workspace:
             Option.none:
                 pass
 
-
     public editable function change(uri: str, text: str) -> void:
         let path_result = uri_ops.file_uri_to_path(uri)
         match path_result:
@@ -384,7 +380,6 @@ extending Workspace:
                 this.warm_definition_names(path_payload.value.as_str(), text)
             Option.none:
                 pass
-
 
     public editable function close(uri: str) -> void:
         let path_result = uri_ops.file_uri_to_path(uri)
@@ -551,7 +546,7 @@ extending Workspace:
                         ):
                             return Option[DocumentText].some(value = DocumentText(
                                 text = cached.text,
-                                hash = cached.hash
+                                hash = cached.hash,
                             ))
                     Result.failure as failure_payload:
                         var err = failure_payload.error
@@ -689,7 +684,7 @@ extending Workspace:
     public editable function document_bindings(
         path: str,
         source: str,
-        ast_file: ast.SourceFile
+        ast_file: ast.SourceFile,
     ) -> span[scope_mod.Binding]:
         let current_hash = this.document_hash_for(path, source)
         if this.binding_cache.path.as_str().equal(path) and this.binding_cache.content_hash == current_hash:
@@ -706,7 +701,6 @@ extending Workspace:
             bindings = scope_mod.collect_bindings(stored_source.as_str(), ast_file),
         )
         return this.binding_cache.bindings.as_span()
-
 
     public editable function release_binding_cache() -> void:
         var previous = this.binding_cache
@@ -876,7 +870,7 @@ extending Workspace:
                     path,
                     stamp.size,
                     stamp.modified_seconds,
-                    stamp.modified_nanoseconds
+                    stamp.modified_nanoseconds,
                 ):
                     return
                 match fs_mod.read_text(path):
@@ -889,7 +883,7 @@ extending Workspace:
                             path,
                             stamp.size,
                             stamp.modified_seconds,
-                            stamp.modified_nanoseconds
+                            stamp.modified_nanoseconds,
                         )
                     Result.failure:
                         pass
@@ -957,7 +951,7 @@ extending Workspace:
                         path,
                         ref_of(this.index),
                         ref_of(this.module_roots),
-                        ast_payload.value
+                        ast_payload.value,
                     )
                 Option.none:
                     match this.document_source(path):
@@ -966,7 +960,7 @@ extending Workspace:
                                 path,
                                 ref_of(this.index),
                                 ref_of(this.module_roots),
-                                content.value.as_str()
+                                content.value.as_str(),
                             )
                             content.value.release()
                         Option.none:
@@ -1224,7 +1218,6 @@ extending Workspace:
                 read(region_ptr).release_all()
             i += 1
         this.retired_regions.clear()
-
 
     public editable function release() -> void:
         this.drain_retired_regions()
@@ -1516,7 +1509,7 @@ public function analysis_entry_for(ws: ref[Workspace], path: str) -> Option[ptr[
         text.text,
         true,
         ptr_of(ws.module_cache),
-        ptr_of(ws.open_docs)
+        ptr_of(ws.open_docs),
     )
 
     if program.analyses.len() == 0:

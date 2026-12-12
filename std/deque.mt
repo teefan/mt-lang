@@ -18,12 +18,10 @@ extending Deque[T]:
     public static function create() -> Deque[T]:
         return Deque[T](data = null, head = 0, len = 0, capacity = 0)
 
-
     public static function with_capacity(capacity: ptr_uint) -> Deque[T]:
         var result = Deque[T].create()
         result.reserve(capacity)
         return result
-
 
     static function physical_index(head: ptr_uint, capacity: ptr_uint, index: ptr_uint) -> ptr_uint:
         let raw = head + index
@@ -32,13 +30,11 @@ extending Deque[T]:
 
         return raw
 
-
     static function next_index(index: ptr_uint, capacity: ptr_uint) -> ptr_uint:
         if index + 1 == capacity:
             return 0
 
         return index + 1
-
 
     static function previous_index(index: ptr_uint, capacity: ptr_uint) -> ptr_uint:
         if index == 0:
@@ -46,22 +42,17 @@ extending Deque[T]:
 
         return index - 1
 
-
     public function len() -> ptr_uint:
         return this.len
-
 
     public function capacity() -> ptr_uint:
         return this.capacity
 
-
     public function is_empty() -> bool:
         return this.len == 0
 
-
     public function iter() -> Iter[T]:
         return Iter[T](data = this.data, head = this.head, len = this.len, capacity = this.capacity, index = 0)
-
 
     public function get(index: ptr_uint) -> ptr[T]?:
         if index >= this.len:
@@ -72,7 +63,6 @@ extending Deque[T]:
 
         return unsafe: ptr[T]<-data + Deque[T].physical_index(this.head, this.capacity, index)
 
-
     public function at(index: ptr_uint) -> Option[T]:
         let p = this.get(index) else:
             return Option[T].none
@@ -80,10 +70,8 @@ extending Deque[T]:
         unsafe:
             return Option[T].some(value = read(p))
 
-
     public function first() -> ptr[T]?:
         return this.get(0)
-
 
     public function last() -> ptr[T]?:
         if this.len == 0:
@@ -91,11 +79,9 @@ extending Deque[T]:
 
         return this.get(this.len - 1)
 
-
     public editable function clear() -> void:
         this.head = 0
         this.len = 0
-
 
     public editable function release() -> void:
         heap.release(this.data)
@@ -103,7 +89,6 @@ extending Deque[T]:
         this.head = 0
         this.len = 0
         this.capacity = 0
-
 
     public editable function reserve(min_capacity: ptr_uint) -> void:
         if min_capacity <= this.capacity:
@@ -138,7 +123,6 @@ extending Deque[T]:
         this.head = 0
         this.capacity = new_capacity
 
-
     public editable function shrink_to_fit() -> void:
         if this.len == 0:
             heap.release(this.data)
@@ -167,7 +151,6 @@ extending Deque[T]:
         this.head = 0
         this.capacity = this.len
 
-
     public editable function push_back(value: T) -> void:
         if this.len == this.capacity:
             this.reserve(this.len + 1)
@@ -181,7 +164,6 @@ extending Deque[T]:
             read(data_ptr + tail_index) = move_value(value)
 
         this.len += 1
-
 
     public editable function push_front(value: T) -> void:
         if this.len == this.capacity:
@@ -197,7 +179,6 @@ extending Deque[T]:
             read(data_ptr + this.head) = move_value(value)
 
         this.len += 1
-
 
     public editable function insert(index: ptr_uint, value: T) -> bool:
         if index > this.len:
@@ -243,7 +224,6 @@ extending Deque[T]:
         this.len += 1
         return true
 
-
     public editable function pop_back() -> Option[T]:
         if this.len == 0:
             return Option[T].none
@@ -262,7 +242,6 @@ extending Deque[T]:
                 this.len -= 1
             return Option[T].some(value = value)
 
-
     public editable function pop_front() -> Option[T]:
         if this.len == 0:
             return Option[T].none
@@ -280,7 +259,6 @@ extending Deque[T]:
                 this.len -= 1
                 this.head = Deque[T].next_index(this.head, this.capacity)
             return Option[T].some(value = value)
-
 
     public editable function remove(index: ptr_uint) -> Option[T]:
         if index >= this.len:
@@ -319,7 +297,6 @@ extending Deque[T]:
             this.len -= 1
             return Option[T].some(value = removed)
 
-
     public editable function rotate_left(amount: ptr_uint) -> void:
         if this.len <= 1:
             return
@@ -336,7 +313,6 @@ extending Deque[T]:
         while remaining != 0:
             this.push_back(this.pop_front().expect("deque rotate_left missing front value"))
             remaining -= 1
-
 
     public editable function rotate_right(amount: ptr_uint) -> void:
         if this.len <= 1:
@@ -359,7 +335,6 @@ extending Deque[T]:
 extending Iter[T]:
     public function iter() -> Iter[T]:
         return this
-
 
     public editable function next() -> ptr[T]?:
         if this.index >= this.len:

@@ -15,9 +15,11 @@ import examples.box2d.common as common
 const DEBRIS_COUNT: int = 20
 const MAX_IMPULSE: int = 32
 
+
 struct ImpulseSegment:
     p1: b2.Vec2
     p2: b2.Vec2
+
 
 struct ContactEvent implements common.Sample:
     world: b2.WorldId
@@ -29,13 +31,14 @@ struct ContactEvent implements common.Sample:
     force: float
     wait: float
 
+
 function contact_event_create(world_id: b2.WorldId) -> ContactEvent:
     let ground = b2.create_body(world_id, b2.default_body_def())
     let wall_points: array[b2.Vec2, 4] = array[b2.Vec2, 4](
         b2.Vec2(x = 40.0, y = -40.0),
         b2.Vec2(x = -40.0, y = -40.0),
         b2.Vec2(x = -40.0, y = 40.0),
-        b2.Vec2(x = 40.0, y = 40.0)
+        b2.Vec2(x = 40.0, y = 40.0),
     )
     var chain_def = b2.default_chain_def()
     chain_def.pointCount = 4
@@ -64,9 +67,10 @@ function contact_event_create(world_id: b2.WorldId) -> ContactEvent:
         impulse_segments = zero[array[ImpulseSegment, MAX_IMPULSE]],
         impulse_count = 0,
         force = 200.0,
-        wait = 0.5
+        wait = 0.5,
     )
     return sample
+
 
 extending ContactEvent:
     editable function spawn_debris() -> void:
@@ -82,12 +86,12 @@ extending ContactEvent:
         body_def.type = b2.BodyType.b2_dynamicBody
         body_def.position = b2.Vec2(
             x = common.random_float_range(-38.0, 38.0),
-            y = common.random_float_range(-38.0, 38.0)
+            y = common.random_float_range(-38.0, 38.0),
         )
         body_def.rotation = common.make_rot(common.random_float_range(-b2.B2_PI, b2.B2_PI))
         body_def.linearVelocity = b2.Vec2(
             x = common.random_float_range(-5.0, 5.0),
-            y = common.random_float_range(-5.0, 5.0)
+            y = common.random_float_range(-5.0, 5.0),
         )
         body_def.angularVelocity = common.random_float_range(-1.0, 1.0)
         body_def.gravityScale = 0.0
@@ -102,7 +106,7 @@ extending ContactEvent:
             let debris_capsule = b2.Capsule(
                 center1 = b2.Vec2(x = 0.0, y = -0.25),
                 center2 = b2.Vec2(x = 0.0, y = 0.25),
-                radius = 0.25
+                radius = 0.25,
             )
             b2.create_capsule_shape(body, shape_def, debris_capsule)
         else:
@@ -145,7 +149,7 @@ extending ContactEvent:
             let moved = b2.Capsule(
                 center1 = relative.mul_point(c.center1),
                 center2 = relative.mul_point(c.center2),
-                radius = c.radius
+                radius = c.radius,
             )
             b2.create_capsule_shape(this.player_id, attach_shape, moved)
         else if shape_kind == b2.ShapeType.b2_polygonShape:
@@ -238,7 +242,7 @@ extending ContactEvent:
                 let p1 = b2.Vec2(x = center_a.x + point.anchorA.x, y = center_a.y + point.anchorA.y)
                 this.impulse_segments[this.impulse_count] = ImpulseSegment(
                     p1 = p1,
-                    p2 = p1.add(normal.scale(point.totalNormalImpulse))
+                    p2 = p1.add(normal.scale(point.totalNormalImpulse)),
                 )
                 this.impulse_count += 1
             k += 1
@@ -252,6 +256,7 @@ extending ContactEvent:
             index += 1
         common.draw_text_line("move using WASD")
 
+
 function main() -> int:
     let world_id = common.create_world()
     var sample = contact_event_create(world_id)
@@ -260,5 +265,5 @@ function main() -> int:
         "Box2D - Contact",
         b2.Vec2(x = 0.0, y = 0.0),
         25.0 * 1.75,
-        world_id
+        world_id,
     )

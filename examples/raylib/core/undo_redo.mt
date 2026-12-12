@@ -7,9 +7,11 @@ const GRID_CELL_SIZE: int = 24
 const MAX_GRID_CELLS_X: int = 30
 const MAX_GRID_CELLS_Y: int = 13
 
+
 struct Point:
     x: int
     y: int
+
 
 struct PlayerState:
     cell: Point
@@ -25,7 +27,7 @@ function draw_undo_buffer(
     first_undo_index: int,
     last_undo_index: int,
     current_undo_index: int,
-    slot_size: int
+    slot_size: int,
 ) -> void:
     rl.draw_rectangle(int<-position.x + 8 + slot_size * current_undo_index, int<-position.y - 10, 8, 8, rl.RED)
     rl.draw_rectangle_lines(int<-position.x + 2 + slot_size * first_undo_index, int<-position.y + 27, 8, 8, rl.BLACK)
@@ -79,7 +81,7 @@ function draw_undo_buffer(
         int<-position.y,
         slot_size,
         slot_size,
-        rl.ORANGE
+        rl.ORANGE,
     )
 
 
@@ -172,9 +174,9 @@ function main() -> int:
                         x = grid_position.x + (states[index].cell.x * GRID_CELL_SIZE),
                         y = grid_position.y + (states[index].cell.y * GRID_CELL_SIZE),
                         width = float<-GRID_CELL_SIZE,
-                        height = float<-GRID_CELL_SIZE
+                        height = float<-GRID_CELL_SIZE,
                     ),
-                    rl.LIGHTGRAY
+                    rl.LIGHTGRAY,
                 )
                 index += 1
         else if first_undo_index > last_undo_index:
@@ -186,9 +188,9 @@ function main() -> int:
                             x = grid_position.x + (states[index].cell.x * GRID_CELL_SIZE),
                             y = grid_position.y + (states[index].cell.y * GRID_CELL_SIZE),
                             width = float<-GRID_CELL_SIZE,
-                            height = float<-GRID_CELL_SIZE
+                            height = float<-GRID_CELL_SIZE,
                         ),
-                        rl.LIGHTGRAY
+                        rl.LIGHTGRAY,
                     )
                     index += 1
             else:
@@ -199,7 +201,7 @@ function main() -> int:
                         int<-grid_position.y + states[index].cell.y * GRID_CELL_SIZE,
                         GRID_CELL_SIZE,
                         GRID_CELL_SIZE,
-                        rl.LIGHTGRAY
+                        rl.LIGHTGRAY,
                     )
                     index += 1
                 index = 0
@@ -209,7 +211,7 @@ function main() -> int:
                         int<-grid_position.y + states[index].cell.y * GRID_CELL_SIZE,
                         GRID_CELL_SIZE,
                         GRID_CELL_SIZE,
-                        rl.LIGHTGRAY
+                        rl.LIGHTGRAY,
                     )
                     index += 1
 
@@ -220,7 +222,7 @@ function main() -> int:
                 int<-grid_position.y + y * GRID_CELL_SIZE,
                 int<-grid_position.x + MAX_GRID_CELLS_X * GRID_CELL_SIZE,
                 int<-grid_position.y + y * GRID_CELL_SIZE,
-                rl.GRAY
+                rl.GRAY,
             )
             y += 1
         var x = 0
@@ -230,7 +232,7 @@ function main() -> int:
                 int<-grid_position.y,
                 int<-grid_position.x + x * GRID_CELL_SIZE,
                 int<-grid_position.y + MAX_GRID_CELLS_Y * GRID_CELL_SIZE,
-                rl.GRAY
+                rl.GRAY,
             )
             x += 1
 
@@ -239,7 +241,7 @@ function main() -> int:
             int<-grid_position.y + player.cell.y * GRID_CELL_SIZE,
             GRID_CELL_SIZE + 1,
             GRID_CELL_SIZE + 1,
-            player.color
+            player.color,
         )
         rl.draw_text("UNDO STATES:", int<-undo_info_pos.x - 85, int<-undo_info_pos.y + 9, 10, rl.DARKGRAY)
         draw_undo_buffer(undo_info_pos, first_undo_index, last_undo_index, current_undo_index, 24)

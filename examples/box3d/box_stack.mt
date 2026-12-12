@@ -10,8 +10,10 @@ import examples.box3d.common as common
 
 const BOX_COUNT: int = 40
 
+
 struct BoxStack implements common.Sample:
     world: b3.WorldId
+
 
 function box_stack_create(world_id: b3.WorldId) -> BoxStack:
     common.add_ground_box(40.0)
@@ -30,6 +32,7 @@ function box_stack_create(world_id: b3.WorldId) -> BoxStack:
         index += 1
     return BoxStack(world = world_id)
 
+
 extending BoxStack:
     editable function on_step() -> void:
         pass
@@ -37,7 +40,10 @@ extending BoxStack:
     editable function draw_overlay() -> void:
         common.draw_text_line("box stack: 40 cubes")
 
+
 function main() -> int:
     let world_id = common.create_world()
     var sample = box_stack_create(world_id)
-    return common.run(adapt[common.Sample](ref_of(sample)), "Box3D - Box Stack", b3.Vec3(x = 0.0, y = 20.0, z = 0.0), 45.0)
+    return common.run(
+        adapt[common.Sample](ref_of(sample)), "Box3D - Box Stack", b3.Vec3(x = 0.0, y = 20.0, z = 0.0), 45.0
+    )

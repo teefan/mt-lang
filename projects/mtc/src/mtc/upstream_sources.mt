@@ -44,7 +44,7 @@ public function source_at(index: ptr_uint) -> UpstreamSource:
                 "examples/core/msf_gif.h",
                 "",
                 "",
-                ""
+                "",
             ),
             sentinel_count = 3,
         )
@@ -277,7 +277,7 @@ public function checkout_is_current(
     checkout: str,
     src: UpstreamSource,
     revision: str,
-    overrides: ref[vec.Vec[SourceOverride]]
+    overrides: ref[vec.Vec[SourceOverride]],
 ) -> bool:
     return revision_stamp_matches(checkout, revision) and source_complete(checkout, src, overrides)
 
@@ -328,7 +328,7 @@ public function bootstrap_source(
     revision: str,
     src: UpstreamSource,
     overrides: ref[vec.Vec[SourceOverride]],
-    failure_message: ref[string.String]
+    failure_message: ref[string.String],
 ) -> bool:
     if fs.exists(checkout):
         match fs.remove_tree(checkout):
@@ -466,7 +466,7 @@ function parse_override_line(
     result: ref[vec.Vec[SourceOverride]],
     current_index: ref[ptr_uint],
     has_current: ref[bool],
-    in_sentinels: ref[bool]
+    in_sentinels: ref[bool],
 ) -> void:
     var indent: ptr_uint = 0
     while indent < line.len and line.byte_at(indent) == 32:
@@ -591,7 +591,7 @@ public function ensure_source(name: str, data_root: str, failure_message: ref[st
 public function first_missing_sentinel(
     checkout: str,
     src: UpstreamSource,
-    overrides: ref[vec.Vec[SourceOverride]]
+    overrides: ref[vec.Vec[SourceOverride]],
 ) -> Option[str]:
     let override = find_override(overrides, src.name)
     if override != null:

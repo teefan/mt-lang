@@ -12,7 +12,6 @@
 import std.linear_algebra as la
 import std.math as math
 
-
 # ── internal helpers ──
 
 function set_magnitude(v: vec2, magnitude: float) -> vec2:
@@ -28,7 +27,6 @@ function limit_force(steering: vec2, max_force: float) -> vec2:
         return steering * (max_force / mag)
     return steering
 
-
 # ── public API ──
 
 extending vec2:
@@ -37,19 +35,17 @@ extending vec2:
         let desired_vel = set_magnitude(desired, max_speed)
         return desired_vel - velocity
 
-
     public static function flee(position: vec2, velocity: vec2, threat: vec2, max_speed: float) -> vec2:
         let desired = position - threat
         let desired_vel = set_magnitude(desired, max_speed)
         return desired_vel - velocity
-
 
     public static function arrive(
         position: vec2,
         velocity: vec2,
         target: vec2,
         max_speed: float,
-        slowing_distance: float
+        slowing_distance: float,
     ) -> vec2:
         let offset = target - position
         let distance = offset.length()
@@ -59,13 +55,12 @@ extending vec2:
         let desired_vel = offset * (speed / distance)
         return desired_vel - velocity
 
-
     public static function pursuit(
         position: vec2,
         velocity: vec2,
         target_pos: vec2,
         target_vel: vec2,
-        max_speed: float
+        max_speed: float,
     ) -> vec2:
         let offset = target_pos - position
         let distance = offset.length()
@@ -76,13 +71,12 @@ extending vec2:
         let future = target_pos + target_vel * look_ahead
         return vec2.seek(position, velocity, future, max_speed)
 
-
     public static function evade(
         position: vec2,
         velocity: vec2,
         threat_pos: vec2,
         threat_vel: vec2,
-        max_speed: float
+        max_speed: float,
     ) -> vec2:
         let offset = threat_pos - position
         let distance = offset.length()
@@ -93,12 +87,11 @@ extending vec2:
         let future = threat_pos + threat_vel * look_ahead
         return vec2.flee(position, velocity, future, max_speed)
 
-
     public static function wander(
         velocity: vec2,
         wander_angle: float,
         wander_distance: float,
-        wander_radius: float
+        wander_radius: float,
     ) -> vec2:
         if velocity.length() < 0.001:
             return zero[vec2]
@@ -108,7 +101,6 @@ extending vec2:
         let wy = circle_center.y + wander_radius * float<-math.sin(double<-wander_angle)
         let displacement = vec2(x = wx, y = wy)
         return displacement
-
 
     public static function separation(position: vec2, neighbors: span[vec2], desired_separation: float) -> vec2:
         var steer: vec2 = zero[vec2]
@@ -124,7 +116,6 @@ extending vec2:
             steer = steer / float<-count
         return steer
 
-
     public static function alignment(velocity: vec2, neighbor_velocities: span[vec2]) -> vec2:
         var sum: vec2 = zero[vec2]
         var count: ptr_uint = 0
@@ -135,7 +126,6 @@ extending vec2:
             let avg = sum / float<-count
             return avg - velocity
         return zero[vec2]
-
 
     public static function cohesion(position: vec2, neighbor_positions: span[vec2], radius: float) -> vec2:
         var sum: vec2 = zero[vec2]
@@ -149,7 +139,6 @@ extending vec2:
             let center = sum / float<-count
             return center - position
         return zero[vec2]
-
 
     public static function limit(steering: vec2, max_force: float) -> vec2:
         return limit_force(steering, max_force)

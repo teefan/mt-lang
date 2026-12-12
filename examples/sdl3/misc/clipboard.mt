@@ -12,7 +12,7 @@ var pastebuttonrect: sdl.FRect
 var copy_pressed: bool = false
 var paste_pressed: bool = false
 var current_time: str_buffer[64]
-var pasted_str: ptr[char]? = null
+var pasted_str: ptr[char]?= null
 
 
 function calculate_current_time_string() -> void:
@@ -23,7 +23,7 @@ function calculate_current_time_string() -> void:
     else:
         let months = array[str, 12](
             "January", "February", "March", "April", "May", "June",
-            "July", "August", "September", "October", "November", "December"
+            "July", "August", "September", "October", "November", "December",
         )
         let days = array[str, 7](
             "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"
@@ -92,7 +92,7 @@ function main() -> int:
         WINDOW_HEIGHT,
         sdl.WINDOW_RESIZABLE,
         window,
-        renderer
+        renderer,
     ):
         fatal(f"could not create window/renderer: #{sdl.get_error()}")
     defer: sdl.destroy_renderer(renderer)
@@ -102,7 +102,7 @@ function main() -> int:
         renderer,
         WINDOW_WIDTH,
         WINDOW_HEIGHT,
-        sdl.RendererLogicalPresentation.SDL_LOGICAL_PRESENTATION_LETTERBOX
+        sdl.RendererLogicalPresentation.SDL_LOGICAL_PRESENTATION_LETTERBOX,
     ):
         pass
     defer:

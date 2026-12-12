@@ -17,7 +17,7 @@ function main() -> int:
         WINDOW_HEIGHT,
         sdl.WINDOW_RESIZABLE,
         window,
-        renderer
+        renderer,
     ):
         fatal(f"could not create window/renderer: #{sdl.get_error()}")
     defer: sdl.destroy_renderer(renderer)
@@ -34,7 +34,7 @@ function main() -> int:
         fatal(f"could not open camera: #{sdl.get_error()}")
     defer: sdl.close_camera(camera)
 
-    var texture: ptr[sdl.Texture]? = null
+    var texture: ptr[sdl.Texture]?= null
     defer:
         if texture != null:
             sdl.destroy_texture(texture)
@@ -60,14 +60,14 @@ function main() -> int:
                     renderer,
                     frame_width,
                     frame_height,
-                    sdl.RendererLogicalPresentation.SDL_LOGICAL_PRESENTATION_LETTERBOX
+                    sdl.RendererLogicalPresentation.SDL_LOGICAL_PRESENTATION_LETTERBOX,
                 )
                 texture = sdl.create_texture(
                     renderer,
                     unsafe: frame.format,
                     sdl.TextureAccess.SDL_TEXTUREACCESS_STREAMING,
                     frame_width,
-                    frame_height
+                    frame_height,
                 )
             if texture != null:
                 sdl.update_texture(texture, null, unsafe: frame.pixels, unsafe: frame.pitch)

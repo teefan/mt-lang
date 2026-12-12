@@ -189,7 +189,7 @@ function test_effective_roots_include_enclosing_package_for_file() -> void:
     if not write_file(
         root.as_str(),
         "workspace/pkg/package.toml",
-        "[package]\nname = \"pkg\"\nsource_root = \"src\"\n"
+        "[package]\nname = \"pkg\"\nsource_root = \"src\"\n",
     ):
         expect(false, "could not write package.toml")
     if not write_file(root.as_str(), "workspace/pkg/src/mod.mt", "public function f() -> int:\n    return 1\n"):
@@ -248,7 +248,7 @@ function test_workspace_index_resolves_nested_package_imports() -> void:
     if not write_file(
         root.as_str(),
         "demo/src/demo/main.mt",
-        "import demo.util\n\npublic function run() -> int:\n    return util.helper()\n"
+        "import demo.util\n\npublic function run() -> int:\n    return util.helper()\n",
     ):
         expect(false, "could not write main.mt")
 

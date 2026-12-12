@@ -1,11 +1,13 @@
 import std.mem.heap as heap
 
+
 struct Node[T]:
     value: T
     left: ptr[Node[T]]?
     right: ptr[Node[T]]?
     parent: ptr[Node[T]]?
     height: int
+
 
 struct SearchResult[T]:
     node: ptr[Node[T]]?
@@ -25,14 +27,12 @@ extending OrderedSet[T]:
     public static function create() -> OrderedSet[T]:
         return OrderedSet[T](root = null, len = 0)
 
-
     static function height(node: ptr[Node[T]]?) -> int:
         if node == null:
             return 0
 
         unsafe:
             return read(ptr[Node[T]]<-node).height
-
 
     static function update_height(node: ptr[Node[T]]) -> void:
         let left_height = unsafe: OrderedSet[T].height(read(node).left)
@@ -44,7 +44,6 @@ extending OrderedSet[T]:
         unsafe:
             read(node).height = next_height + 1
 
-
     static function balance_factor(node: ptr[Node[T]]?) -> int:
         if node == null:
             return 0
@@ -52,7 +51,6 @@ extending OrderedSet[T]:
         unsafe:
             return OrderedSet[T].height(read(ptr[Node[T]]<-node).left) -
                 OrderedSet[T].height(read(ptr[Node[T]]<-node).right)
-
 
     static function minimum(node: ptr[Node[T]]?) -> ptr[Node[T]]?:
         var current = node
@@ -63,7 +61,6 @@ extending OrderedSet[T]:
             current = left
 
         return null
-
 
     static function successor(node: ptr[Node[T]]?) -> ptr[Node[T]]?:
         if node == null:
@@ -86,12 +83,11 @@ extending OrderedSet[T]:
 
         return null
 
-
     static function replace_child(
         current: ref[OrderedSet[T]],
         parent: ptr[Node[T]]?,
         previous: ptr[Node[T]],
-        replacement: ptr[Node[T]]?
+        replacement: ptr[Node[T]]?,
     ) -> void:
         if parent == null:
             current.root = replacement
@@ -108,7 +104,6 @@ extending OrderedSet[T]:
         if replacement != null:
             unsafe:
                 read(ptr[Node[T]]<-replacement).parent = parent
-
 
     static function rotate_left(current: ref[OrderedSet[T]], node: ptr[Node[T]]) -> ptr[Node[T]]:
         let pivot = unsafe: read(node).right else:
@@ -134,7 +129,6 @@ extending OrderedSet[T]:
         OrderedSet[T].update_height(pivot_ptr)
         return pivot_ptr
 
-
     static function rotate_right(current: ref[OrderedSet[T]], node: ptr[Node[T]]) -> ptr[Node[T]]:
         let pivot = unsafe: read(node).left else:
             fatal(c"ordered_set.OrderedSet.rotate_right missing pivot")
@@ -158,7 +152,6 @@ extending OrderedSet[T]:
         OrderedSet[T].update_height(node)
         OrderedSet[T].update_height(pivot_ptr)
         return pivot_ptr
-
 
     static function rebalance(current: ref[OrderedSet[T]], node: ptr[Node[T]]?) -> void:
         var cursor = node
@@ -188,9 +181,8 @@ extending OrderedSet[T]:
             else:
                 cursor = unsafe: read(cursor_ptr).parent
 
-
     static function locate(current: OrderedSet[T], value: T) -> SearchResult[T]:
-        var parent: ptr[Node[T]]? = null
+        var parent: ptr[Node[T]]?= null
         var node = current.root
         var compare = 0
         while node != null:
@@ -210,7 +202,6 @@ extending OrderedSet[T]:
 
         return SearchResult[T](node = null, parent = parent, compare = compare, found = false)
 
-
     static function release_subtree(node: ptr[Node[T]]?) -> void:
         if node == null:
             return
@@ -221,7 +212,6 @@ extending OrderedSet[T]:
         OrderedSet[T].release_subtree(left)
         OrderedSet[T].release_subtree(right)
         heap.release(node)
-
 
     static function detach_node(current: ref[OrderedSet[T]], node: ptr[Node[T]]) -> ptr[Node[T]]?:
         let left = unsafe: read(node).left
@@ -248,14 +238,11 @@ extending OrderedSet[T]:
 
         return child
 
-
     public function len() -> ptr_uint:
         return this.len
 
-
     public function is_empty() -> bool:
         return this.len == 0
-
 
     public function get(value: T) -> const_ptr[T]?:
         let location = OrderedSet[T].locate(this, value)
@@ -268,7 +255,6 @@ extending OrderedSet[T]:
         unsafe:
             return const_ptr_of(read(ptr[Node[T]]<-candidate).value)
 
-
     public function at(value: T) -> Option[T]:
         let p = this.get(value) else:
             return Option[T].none
@@ -276,24 +262,19 @@ extending OrderedSet[T]:
         unsafe:
             return Option[T].some(value = read(ptr[T]<-p))
 
-
     public function contains(value: T) -> bool:
         return this.get(value) != null
 
-
     public function iter() -> Iter[T]:
         return Iter[T](node = OrderedSet[T].minimum(this.root))
-
 
     public editable function clear() -> void:
         OrderedSet[T].release_subtree(this.root)
         this.root = null
         this.len = 0
 
-
     public editable function release() -> void:
         this.clear()
-
 
     public editable function insert(value: T) -> bool:
         let location = OrderedSet[T].locate(this, value)
@@ -316,7 +297,6 @@ extending OrderedSet[T]:
         OrderedSet[T].rebalance(this, parent)
         return true
 
-
     public editable function remove(value: T) -> bool:
         let location = OrderedSet[T].locate(this, value)
         if not location.found:
@@ -334,7 +314,6 @@ extending OrderedSet[T]:
 extending Iter[T]:
     public function iter() -> Iter[T]:
         return this
-
 
     public editable function next() -> const_ptr[T]?:
         let current = this.node else:

@@ -21,13 +21,13 @@ function test_expect_not_equal_bool() -> void:
 function test_expect_not_null_pointer() -> void:
     var value = 42
     unsafe:
-        let pointer: const_ptr[int]? = const_ptr[int]<-ref_of(value)
+        let pointer: const_ptr[int]?= const_ptr[int]<-ref_of(value)
         expect(pointer != null)
 
 
 @[test]
 function test_expect_null_pointer() -> void:
-    let pointer: const_ptr[int]? = null
+    let pointer: const_ptr[int]?= null
     expect(pointer == null)
 
 

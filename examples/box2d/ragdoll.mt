@@ -14,6 +14,7 @@ import std.raylib as rl
 import examples.box2d.common as common
 import examples.box2d.human as human
 
+
 struct Ragdoll implements common.Sample:
     world: b2.WorldId
     human: human.Human
@@ -21,12 +22,13 @@ struct Ragdoll implements common.Sample:
     hertz: float
     damping_ratio: float
 
+
 function ragdoll_create(world_id: b2.WorldId) -> Ragdoll:
     let body_def = b2.default_body_def()
     let ground = b2.create_body(world_id, body_def)
     let segment = b2.Segment(
         point1 = b2.Vec2(x = -20.0, y = 0.0),
-        point2 = b2.Vec2(x = 20.0, y = 0.0)
+        point2 = b2.Vec2(x = 20.0, y = 0.0),
     )
     b2.create_segment_shape(ground, b2.default_shape_def(), segment)
 
@@ -35,11 +37,12 @@ function ragdoll_create(world_id: b2.WorldId) -> Ragdoll:
         human = human.create_human(world_id, b2.Vec2(x = 0.0, y = 25.0), 1.0, 0.03, 5.0, 0.5, 1),
         friction_torque = 0.03,
         hertz = 5.0,
-        damping_ratio = 0.5
+        damping_ratio = 0.5,
     )
 
     b2.world_set_contact_tuning(world_id, 240.0, 0.0, 2.0)
     return sample
+
 
 extending Ragdoll:
     editable function respawn() -> void:
@@ -51,7 +54,7 @@ extending Ragdoll:
             this.friction_torque,
             this.hertz,
             this.damping_ratio,
-            1
+            1,
         )
 
     editable function on_step() -> void:
@@ -81,6 +84,7 @@ extending Ragdoll:
         common.draw_text_line(f"damping = #{this.damping_ratio:.1}  R: respawn  []: friction")
         common.draw_text_line("R: respawn  []: friction  -/=: hertz  ,/.: damping")
 
+
 function main() -> int:
     let world_id = common.create_world()
     var sample = ragdoll_create(world_id)
@@ -89,5 +93,5 @@ function main() -> int:
         "Box2D - Ragdoll",
         b2.Vec2(x = 0.0, y = 12.0),
         16.0,
-        world_id
+        world_id,
     )

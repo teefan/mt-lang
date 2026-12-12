@@ -32,6 +32,7 @@ public struct Layer:
     empty: int
     tiles: vec.Vec[int]
 
+
 ## The tile id meaning "nothing here".
 extending Layer:
     public static function create(width: int, height: int) -> Layer:
@@ -130,7 +131,7 @@ extending Layer:
         terrain: ref[autotile.Terrain],
         tile_size: float,
         view: rl.Rectangle,
-        draw_layer: int
+        draw_layer: int,
     ) -> int:
         ## Append every in-view, non-empty tile drawn through its terrain mask.
         ##
@@ -153,7 +154,7 @@ extending Layer:
         tile_size: float,
         view: rl.Rectangle,
         draw_layer: int,
-        seen: ptr[bitset.Bitset]?
+        seen: ptr[bitset.Bitset]?,
     ) -> int:
         ## `append_autotiled`, recording each mask used into `seen` when it is not
         ## null.
@@ -188,7 +189,14 @@ extending Layer:
             ty += 1
         return drawn
 
-    public function append_visible(layer: ref[dl.DrawList], atlas: ref[atlas_mod.Atlas], prefix: str, tile_size: float, view: rl.Rectangle, draw_layer: int) -> void:
+    public function append_visible(
+        layer: ref[dl.DrawList],
+        atlas: ref[atlas_mod.Atlas],
+        prefix: str,
+        tile_size: float,
+        view: rl.Rectangle,
+        draw_layer: int,
+    ) -> void:
         ## Append only the tiles inside `view` to a draw list.
         ##
         ## `atlas_prefix` names the frame for a tile id: tile `3` draws
@@ -216,13 +224,25 @@ extending Layer:
                         continue
                     let cx = tx * tile_size + tile_size / 2.0
                     let cy = ty * tile_size + tile_size / 2.0
-                    layer.push_atlas(layer.key(draw_layer, cy), cx, cy, tile_size / 2.0, rl.Color(r = 255, g = 255, b = 255, a = 255), tex, src, 0.0, false)
+                    layer.push_atlas(
+                        layer.key(draw_layer, cy),
+                        cx,
+                        cy,
+                        tile_size / 2.0,
+                        rl.Color(r = 255, g = 255, b = 255, a = 255),
+                        tex,
+                        src,
+                        0.0,
+                        false,
+                    )
                 tx += 1
             ty += 1
+
 
 ## `<prefix><id>` — the name convention `Atlas.split_grid` produces.
 function tile_frame_name(prefix: str, id: int) -> str:
     return f"#{prefix}#{id}"
+
 
 ## Clamp a cell coordinate into `[lo, hi]`, so a view partially outside the map
 ## still yields a valid iteration range instead of an empty one.

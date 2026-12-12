@@ -80,7 +80,7 @@ public function canonicalize_call_arguments_for(
                             unsafe:
                                 read(ptr[ast.Argument]<-slot_ptr) = ast.Argument(
                                     arg_name = Option[str].none,
-                                    arg_value = arg.arg_value
+                                    arg_value = arg.arg_value,
                                 )
                         let fptr = filled.get(pj)
                         if fptr != null:
@@ -145,6 +145,7 @@ function positional_after_named_message(display_name: str) -> str:
     buf.append(display_name)
     return buf.as_str()
 
+
 ## Per-argument expected types for a call, resolved before any argument is
 ## inferred.  The host infers each positional argument with
 ## `expected_type: parameter.type`; an argument whose parameter is not
@@ -155,7 +156,7 @@ public function call_argument_expected_types(
     ctx: ref[analyzer.Context],
     scope: ref[sscope.Scope],
     callee: ptr[ast.Expr],
-    args: span[ast.Argument]
+    args: span[ast.Argument],
 ) -> vec.Vec[types.Type]:
     # Named arguments are canonicalized to parameter order in the host; the self
     # infers them in source order, so a positional hint could name the wrong
@@ -175,7 +176,7 @@ public function call_argument_expected_types(
             ast.Expr.expr_identifier as id:
                 if analyzer.is_builtin_call_name(id.name) or analyzer.is_callable_builtin_name(id.name) or analyzer.scope_get(
                     scope,
-                    id.name
+                    id.name,
                 ) != null:
                     return vec.Vec[types.Type].create()
                 let sigp = ctx.functions.get(id.name)
@@ -246,7 +247,10 @@ public function call_argument_expected_types(
                     ast.Expr.expr_member_access as ma:
                         match read(ma.receiver):
                             ast.Expr.expr_identifier as rid:
-                                if analyzer.scope_get(scope, rid.name) == null and ctx.import_aliases.contains(rid.name):
+                                if (
+                                    analyzer.scope_get(scope, rid.name) == null
+                                    and ctx.import_aliases.contains(rid.name)
+                                ):
                                     let module_name_ptr = ctx.import_aliases.get(rid.name) else:
                                         return vec.Vec[types.Type].create()
                                     let binding_ptr = analyzer.find_binding(ctx, read(module_name_ptr)) else:
@@ -261,13 +265,13 @@ public function call_argument_expected_types(
                                         ctx,
                                         read(tps_ptr),
                                         spec.arguments,
-                                        ref_of(subs)
+                                        ref_of(subs),
                                     ):
                                         return vec.Vec[types.Type].create()
                                     return expected_from_substituted_params(
                                         read(sig_ptr).params,
                                         args.len,
-                                        ref_of(subs)
+                                        ref_of(subs),
                                     )
                                 let rtp = analyzer.scope_get(scope, rid.name) else:
                                     return vec.Vec[types.Type].create()
@@ -315,7 +319,7 @@ function expected_from_method(
     ctx: ref[analyzer.Context],
     receiver_type: types.Type,
     method_name: str,
-    args: span[ast.Argument]
+    args: span[ast.Argument],
 ) -> vec.Vec[types.Type]:
     match analyzer.resolve_method_sig(ctx, receiver_type, method_name):
         Option.some as sig:
@@ -348,7 +352,7 @@ function expected_from_params(params: span[analyzer.ParamEntry], arg_count: ptr_
 function expected_from_substituted_params(
     params: span[analyzer.ParamEntry],
     arg_count: ptr_uint,
-    subs: ref[map_mod.Map[str, types.Type]]
+    subs: ref[map_mod.Map[str, types.Type]],
 ) -> vec.Vec[types.Type]:
     var hints = vec.Vec[types.Type].create()
     var i: ptr_uint = 0
@@ -371,6 +375,7 @@ function expected_repeated(ty: types.Type, arg_count: ptr_uint) -> vec.Vec[types
         hints.push(ty)
         i += 1
     return hints
+
 
 public function unify(pattern: types.Type, actual: types.Type, subs: ref[map_mod.Map[str, types.Type]]) -> void:
     match pattern:

@@ -22,7 +22,7 @@ function main() -> int:
             x = rec.x + rec.width - MOUSE_SCALE_MARK_SIZE,
             y = rec.y + rec.height - MOUSE_SCALE_MARK_SIZE,
             width = float<-MOUSE_SCALE_MARK_SIZE,
-            height = float<-MOUSE_SCALE_MARK_SIZE
+            height = float<-MOUSE_SCALE_MARK_SIZE,
         )
 
         if rl.check_collision_point_rec(mouse_position, scale_mark):
@@ -61,7 +61,7 @@ function main() -> int:
                 rl.Vector2(x = rec.x + rec.width - MOUSE_SCALE_MARK_SIZE, y = rec.y + rec.height),
                 rl.Vector2(x = rec.x + rec.width, y = rec.y + rec.height),
                 rl.Vector2(x = rec.x + rec.width, y = rec.y + rec.height - MOUSE_SCALE_MARK_SIZE),
-                rl.RED
+                rl.RED,
             )
 
         rl.end_drawing()

@@ -7,7 +7,6 @@
 import std.entity as entity
 import std.vec as vec
 
-
 public struct Archetype[T]:
     entities: vec.Vec[entity.Entity]
     components: vec.Vec[T]
@@ -17,18 +16,15 @@ extending Archetype[T]:
     public static function create() -> Archetype[T]:
         return Archetype[T](
             entities = vec.Vec[entity.Entity].create(),
-            components = vec.Vec[T].create()
+            components = vec.Vec[T].create(),
         )
-
 
     public editable function add(owner: entity.Entity, value: T) -> void:
         this.entities.push(owner)
         this.components.push(value)
 
-
     public function count() -> ptr_uint:
         return this.entities.len()
-
 
     public editable function remove(owner: entity.Entity) -> Option[T]:
         var i: ptr_uint = 0
@@ -44,7 +40,6 @@ extending Archetype[T]:
             i += 1
         return Option[T].none
 
-
     public function get(owner: entity.Entity) -> ptr[T]?:
         var i: ptr_uint = 0
         while i < this.entities.len():
@@ -56,7 +51,6 @@ extending Archetype[T]:
             i += 1
         return null
 
-
     public function for_each(visit: fn(owner: entity.Entity, value: ptr[T]) -> void) -> void:
         var i: ptr_uint = 0
         while i < this.entities.len():
@@ -66,7 +60,6 @@ extending Archetype[T]:
                 break
             visit(unsafe: read(entity_ptr), value_ptr)
             i += 1
-
 
     public editable function release() -> void:
         this.entities.release()

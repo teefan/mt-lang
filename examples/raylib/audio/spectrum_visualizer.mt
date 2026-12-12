@@ -22,6 +22,7 @@ const FFT_ROW: int = 0
 const UNUSED_CHANNEL: float = 0.0
 const FFT_HISTORY_LEN: int = 45
 
+
 struct FFTComplex:
     real: float
     imaginary: float
@@ -58,7 +59,7 @@ function cooley_tukey_fft_slow(n: int) -> void:
         let angle: float = -2.0 * rl.PI / len
         let twiddle_unit = FFTComplex(
             real = float<-math.cos(double<-angle),
-            imaginary = float<-math.sin(double<-angle)
+            imaginary = float<-math.sin(double<-angle),
         )
 
         index = 0
@@ -70,7 +71,7 @@ function cooley_tukey_fft_slow(n: int) -> void:
                 let odd = fft_work_buffer[index + j + len / 2]
                 let twiddled_odd = FFTComplex(
                     real = odd.real * twiddle_current.real - odd.imaginary * twiddle_current.imaginary,
-                    imaginary = odd.real * twiddle_current.imaginary + odd.imaginary * twiddle_current.real
+                    imaginary = odd.real * twiddle_current.imaginary + odd.imaginary * twiddle_current.real,
                 )
 
                 fft_work_buffer[index + j].real = even.real + twiddled_odd.real
@@ -155,8 +156,8 @@ function render_frame(fft_image: ref[rl.Image]) -> void:
                 x = fft_history[history_position][bin],
                 y = UNUSED_CHANNEL,
                 z = UNUSED_CHANNEL,
-                w = UNUSED_CHANNEL
-            ))
+                w = UNUSED_CHANNEL,
+            )),
         )
         bin += 1
 
@@ -243,7 +244,7 @@ function main() -> int:
             buffer_a.texture,
             rl.Rectangle(x = 0.0, y = 0.0, width = float<-SCREEN_WIDTH, height = -float<-SCREEN_HEIGHT),
             rl.Vector2(x = 0.0, y = 0.0),
-            rl.WHITE
+            rl.WHITE,
         )
         rl.end_shader_mode()
         rl.end_drawing()

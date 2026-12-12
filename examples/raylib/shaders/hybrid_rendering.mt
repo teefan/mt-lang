@@ -9,6 +9,7 @@ const SCREEN_HEIGHT: int = 450
 const GLSL_VERSION: int = 330
 const DEPTH_TEXTURE_FORMAT: int = 19
 
+
 struct RayLocations:
     cam_pos: int
     cam_dir: int
@@ -26,14 +27,14 @@ function load_render_texture_depth_tex(width: int, height: int) -> rl.RenderText
             width = width,
             height = height,
             format = int<-rl.PixelFormat.PIXELFORMAT_UNCOMPRESSED_R8G8B8A8,
-            mipmaps = 1
+            mipmaps = 1,
         )
         target.depth = rl.Texture(
             id = rlgl.load_texture_depth(width, height, false),
             width = width,
             height = height,
             format = DEPTH_TEXTURE_FORMAT,
-            mipmaps = 1
+            mipmaps = 1,
         )
 
         rlgl.framebuffer_attach(
@@ -41,21 +42,21 @@ function load_render_texture_depth_tex(width: int, height: int) -> rl.RenderText
             target.texture.id,
             int<-rlgl.FramebufferAttachType.RL_ATTACHMENT_COLOR_CHANNEL0,
             int<-rlgl.FramebufferAttachTextureType.RL_ATTACHMENT_TEXTURE2D,
-            0
+            0,
         )
         rlgl.framebuffer_attach(
             target.id,
             target.depth.id,
             int<-rlgl.FramebufferAttachType.RL_ATTACHMENT_DEPTH,
             int<-rlgl.FramebufferAttachTextureType.RL_ATTACHMENT_TEXTURE2D,
-            0
+            0,
         )
 
         if rlgl.framebuffer_complete(target.id):
             rl.trace_log(
                 int<-rl.TraceLogLevel.LOG_INFO,
                 "FBO: [ID %i] Framebuffer object created successfully",
-                target.id
+                target.id,
             )
         rlgl.disable_framebuffer()
 
@@ -84,14 +85,14 @@ function main() -> int:
     let ray_locations = RayLocations(
         cam_pos = rl.get_shader_location(raymarch_shader, "camPos"),
         cam_dir = rl.get_shader_location(raymarch_shader, "camDir"),
-        screen_center = rl.get_shader_location(raymarch_shader, "screenCenter")
+        screen_center = rl.get_shader_location(raymarch_shader, "screenCenter"),
     )
     let screen_center = array[float, 2](SCREEN_WIDTH / 2.0, SCREEN_HEIGHT / 2.0)
     rl.set_shader_value(
         raymarch_shader,
         ray_locations.screen_center,
         screen_center,
-        int<-rl.ShaderUniformDataType.SHADER_UNIFORM_VEC2
+        int<-rl.ShaderUniformDataType.SHADER_UNIFORM_VEC2,
     )
 
     let target = load_render_texture_depth_tex(SCREEN_WIDTH, SCREEN_HEIGHT)
@@ -102,7 +103,7 @@ function main() -> int:
         target = rl.Vector3(x = 0.0, y = 0.5, z = 0.0),
         up = rl.Vector3(x = 0.0, y = 1.0, z = 0.0),
         fovy = 45.0,
-        projection = int<-rl.CameraProjection.CAMERA_PERSPECTIVE
+        projection = int<-rl.CameraProjection.CAMERA_PERSPECTIVE,
     )
     let cam_dist: float = float<-(1.0 / math.tan(double<-(camera.fovy * 0.5) * math.PI / 180.0))
 
@@ -114,25 +115,25 @@ function main() -> int:
         let camera_position = array[float, 3](camera.position.x, camera.position.y, camera.position.z)
         let camera_direction_vector = rm.vector3_scale(
             rm.vector3_normalize(rm.vector3_subtract(camera.target, camera.position)),
-            cam_dist
+            cam_dist,
         )
         let camera_direction = array[float, 3](
             camera_direction_vector.x,
             camera_direction_vector.y,
-            camera_direction_vector.z
+            camera_direction_vector.z,
         )
 
         rl.set_shader_value(
             raymarch_shader,
             ray_locations.cam_pos,
             camera_position,
-            int<-rl.ShaderUniformDataType.SHADER_UNIFORM_VEC3
+            int<-rl.ShaderUniformDataType.SHADER_UNIFORM_VEC3,
         )
         rl.set_shader_value(
             raymarch_shader,
             ray_locations.cam_dir,
             camera_direction,
-            int<-rl.ShaderUniformDataType.SHADER_UNIFORM_VEC3
+            int<-rl.ShaderUniformDataType.SHADER_UNIFORM_VEC3,
         )
 
         rl.begin_texture_mode(target)
@@ -141,7 +142,7 @@ function main() -> int:
         rl.begin_shader_mode(raymarch_shader)
         rl.draw_rectangle_rec(
             rl.Rectangle(x = 0.0, y = 0.0, width = float<-SCREEN_WIDTH, height = float<-SCREEN_HEIGHT),
-            rl.WHITE
+            rl.WHITE,
         )
         rl.end_shader_mode()
 
@@ -152,7 +153,7 @@ function main() -> int:
         rl.draw_cube_wires_v(
             rl.Vector3(x = 0.0, y = 0.5, z = -1.0),
             rl.Vector3(x = 1.0, y = 1.0, z = 1.0),
-            rl.DARKGREEN
+            rl.DARKGREEN,
         )
         rl.draw_cube_v(rl.Vector3(x = 0.0, y = 0.5, z = -1.0), rl.Vector3(x = 1.0, y = 1.0, z = 1.0), rl.YELLOW)
         rl.draw_grid(10, 1.0)
@@ -166,7 +167,7 @@ function main() -> int:
             target.texture,
             rl.Rectangle(x = 0.0, y = 0.0, width = float<-SCREEN_WIDTH, height = -(float<-SCREEN_HEIGHT)),
             rl.Vector2(x = 0.0, y = 0.0),
-            rl.WHITE
+            rl.WHITE,
         )
         rl.draw_fps(10, 10)
         rl.end_drawing()

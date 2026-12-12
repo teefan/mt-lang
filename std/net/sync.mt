@@ -12,14 +12,11 @@ extending SyncValue[T]:
         this.value = new_value
         this.dirty = true
 
-
     public function get() -> T:
         return this.value
 
-
     public editable function mark_clean() -> void:
         this.dirty = false
-
 
     public function has_changed() -> bool:
         return this.dirty
@@ -34,27 +31,21 @@ extending SyncList[T]:
         this.items.push(item)
         this.dirty = true
 
-
     public editable function clear() -> void:
         this.items.clear()
         this.dirty = true
 
-
     public function len() -> ptr_uint:
         return this.items.len()
-
 
     public function get(index: ptr_uint) -> ptr[T]?:
         return this.items.get(index)
 
-
     public function at(index: ptr_uint) -> Option[T]:
         return this.items.at(index)
 
-
     public editable function mark_clean() -> void:
         this.dirty = false
-
 
     public function has_changed() -> bool:
         return this.dirty
@@ -73,10 +64,8 @@ extending Lerp:
         this.elapsed = 0.0
         this.duration = dur
 
-
     public editable function tick(dt: float) -> void:
         this.elapsed = this.elapsed + dt
-
 
     public function current() -> float:
         if this.duration <= 0.0:
@@ -85,7 +74,6 @@ extending Lerp:
         if t > 1.0:
             t = 1.0
         return this.previous + (this.target - this.previous) * t
-
 
     public function has_arrived() -> bool:
         return this.elapsed >= this.duration
@@ -105,7 +93,6 @@ extending CompressedUshort:
         let ratio = (clamped - this.min) / (this.max - this.min)
         return ushort<-(ratio * 65535.0)
 
-
     public function decode(encoded: ushort) -> float:
         let ratio = encoded / 65535.0
         return this.min + ratio * (this.max - this.min)
@@ -124,7 +111,6 @@ extending CompressedUbyte:
             clamped = this.max
         let ratio = (clamped - this.min) / (this.max - this.min)
         return ubyte<-(ratio * 255.0)
-
 
     public function decode(encoded: ubyte) -> float:
         let ratio = encoded / 255.0
@@ -146,7 +132,6 @@ extending TickBuffer[T]:
         unsafe:
             read(ptr) = value
 
-
     public function get(tick: uint) -> Option[T]:
         if tick < this.base_tick:
             return Option[T].none()
@@ -157,10 +142,8 @@ extending TickBuffer[T]:
             return Option[T].none()
         return Option[T].some(value = unsafe: read(ptr))
 
-
     public function earliest_tick() -> uint:
         return this.base_tick
-
 
     public function latest_tick() -> uint:
         return this.base_tick + uint<-this.entries.len()
@@ -171,7 +154,7 @@ public async function broadcast(
     channel_id: ubyte,
     type_id: ushort,
     payload: span[ubyte],
-    send_flags: ubyte
+    send_flags: ubyte,
 ) -> void:
     var i: ptr_uint = 0
     while i < session.session.peers.len():

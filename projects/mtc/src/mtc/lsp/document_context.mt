@@ -16,7 +16,7 @@ public function handle_document_context(
     ws: ref[workspace.Workspace],
     params: json.Value,
     id: json.Value,
-    request_id: ptr_uint
+    request_id: ptr_uint,
 ) -> void:
     let uri = proto.extract_text_doc_uri(params)
     if uri.len == 0:

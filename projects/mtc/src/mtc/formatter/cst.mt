@@ -118,7 +118,7 @@ function append_source_segment(
     output: ref[string.String],
     source: str,
     start_offset: ptr_uint,
-    end_offset: ptr_uint
+    end_offset: ptr_uint,
 ) -> void:
     if end_offset <= start_offset or end_offset > source.len:
         return

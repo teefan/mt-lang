@@ -2432,7 +2432,7 @@ function test_cstr_backed_strings_pass_data_directly() -> void:
     if not write_source_file(
         root.as_str(),
         "std/c/raw/lib.mt",
-        "external\n\nexternal function takes_cstr(s: cstr) -> void\n"
+        "external\n\nexternal function takes_cstr(s: cstr) -> void\n",
     ):
         return
     var wrap_source = <<-SRC
@@ -2532,7 +2532,7 @@ function test_if_condition_foreign_setup_hoists_before_the_statement() -> void:
     if not write_source_file(
         root.as_str(),
         "std/c/raw/lib.mt",
-        "external\n\nexternal function takes_cstr(s: cstr) -> bool\n"
+        "external\n\nexternal function takes_cstr(s: cstr) -> bool\n",
     ):
         return
     var wrap_source = <<-SRC
@@ -5657,7 +5657,7 @@ function test_extern_out_argument_addresses_the_slot_boundary_type() -> void:
     if not write_source_file(
         root.as_str(),
         "std/c/raw/lib.mt",
-        "external\n\nopaque Mutex = c\"Mutex\"\n\nexternal function take(out h: ptr[Mutex]?) -> int\n"
+        "external\n\nopaque Mutex = c\"Mutex\"\n\nexternal function take(out h: ptr[Mutex]?) -> int\n",
     ):
         return
     var source = <<-SRC

@@ -13,7 +13,7 @@ import mtc.lsp.debug_info as debug_info
 function build_entries(
     entries: ref[vec.Vec[debug_info.HistogramEntry]],
     kinds: span[tk.TokenKind],
-    counts: span[ptr_uint]
+    counts: span[ptr_uint],
 ) -> void:
     var i: ptr_uint = 0
     while i < kinds.len:
@@ -27,7 +27,7 @@ function build_entries(
 function expect_kinds(
     entries: ref[vec.Vec[debug_info.HistogramEntry]],
     expected: span[tk.TokenKind],
-    label: str
+    label: str,
 ) -> void:
     if entries.len() != expected.len:
         expect(false, label)

@@ -20,7 +20,7 @@ function main() -> int:
         WINDOW_HEIGHT,
         sdl.WINDOW_RESIZABLE,
         window,
-        renderer
+        renderer,
     ):
         fatal(f"could not create window/renderer: #{sdl.get_error()}")
     defer: sdl.destroy_renderer(renderer)
@@ -30,7 +30,7 @@ function main() -> int:
         renderer,
         WINDOW_WIDTH,
         WINDOW_HEIGHT,
-        sdl.RendererLogicalPresentation.SDL_LOGICAL_PRESENTATION_LETTERBOX
+        sdl.RendererLogicalPresentation.SDL_LOGICAL_PRESENTATION_LETTERBOX,
     ):
         pass
 
@@ -39,7 +39,7 @@ function main() -> int:
     for i in 0..NUM_POINTS:
         points[i] = sdl.FPoint(
             x = sdl.randf() * WINDOW_WIDTH,
-            y = sdl.randf() * WINDOW_HEIGHT
+            y = sdl.randf() * WINDOW_HEIGHT,
         )
         point_speeds[i] = MIN_PIXELS_PER_SECOND + (sdl.randf() * (MAX_PIXELS_PER_SECOND - MIN_PIXELS_PER_SECOND))
 

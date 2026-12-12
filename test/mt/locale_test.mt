@@ -10,6 +10,7 @@ import std.text.locale as locale
 const BASE_TABLE: str = "{\"menu.title\":\"Showcase\",\"hud.score\":\"Score\",\"hud.gems\":\"Gems\"}"
 const VI_TABLE: str = "{\"menu.title\":\"Trung bay\",\"hud.score\":\"Diem\"}"
 
+
 # ── loading ──
 @[test]
 function test_a_base_locale_answers_its_own_keys() -> void:
@@ -22,12 +23,14 @@ function test_a_base_locale_answers_its_own_keys() -> void:
     expect_eq(catalog.misses, 0, "no miss")
     expect_eq(catalog.fallbacks, 0, "no fallback")
 
+
 @[test]
 function test_malformed_json_adds_nothing() -> void:
     var catalog = locale.create("en")
     defer: catalog.release()
     expect_eq(catalog.add_locale("xx", "{not json"), -1, "garbage is rejected")
     expect_eq(catalog.add_locale("xx", "[1,2,3]"), -1, "an array is not a table")
+
 
 @[test]
 function test_switching_to_an_unknown_locale_fails() -> void:
@@ -37,6 +40,7 @@ function test_switching_to_an_unknown_locale_fails() -> void:
     expect(not catalog.set_locale("de"), "never added")
     expect(catalog.set_locale("en"), "added")
     expect(catalog.active_code() == "en", "the active code")
+
 
 # ── the fallback chain ──
 @[test]
@@ -48,6 +52,7 @@ function test_a_translated_key_uses_the_active_locale() -> void:
     expect(catalog.set_locale("vi"), "switched")
     expect(catalog.text("menu.title") == "Trung bay", "the vietnamese string")
     expect_eq(catalog.fallbacks, 0, "translated, so no fallback")
+
 
 @[test]
 function test_an_untranslated_key_falls_back_to_the_base() -> void:
@@ -61,6 +66,7 @@ function test_an_untranslated_key_falls_back_to_the_base() -> void:
     expect_eq(catalog.fallbacks, 1, "the fallback was counted")
     expect_eq(catalog.misses, 0, "and it was not a miss")
 
+
 @[test]
 function test_a_key_in_no_locale_returns_itself_and_counts() -> void:
     ## A placeholder is visible on screen; an empty string looks like a layout bug.
@@ -71,6 +77,7 @@ function test_a_key_in_no_locale_returns_itself_and_counts() -> void:
     expect(placeholder == "no.such.key", "the key is the placeholder")
     expect_eq(catalog.misses, 1, "the miss was counted")
     expect_eq(catalog.fallbacks, 0, "a miss is not a fallback")
+
 
 @[test]
 function test_has_reports_the_active_locale_only() -> void:
@@ -84,6 +91,7 @@ function test_has_reports_the_active_locale_only() -> void:
     expect(catalog.has("menu.title"), "translated")
     expect(not catalog.has("hud.gems"), "only in the base locale")
 
+
 @[test]
 function test_reset_counts_clears_both() -> void:
     var catalog = locale.create("en")
@@ -95,6 +103,7 @@ function test_reset_counts_clears_both() -> void:
     expect_eq(catalog.misses, 0)
     expect_eq(catalog.fallbacks, 0)
 
+
 @[test]
 function test_a_catalog_with_no_locale_answers_with_keys() -> void:
     ## `create` makes an empty base locale, so a lookup before any table loads is a
@@ -103,6 +112,7 @@ function test_a_catalog_with_no_locale_answers_with_keys() -> void:
     defer: catalog.release()
     expect(catalog.text("anything") == "anything", "the key")
     expect_eq(catalog.misses, 1)
+
 
 # ── number formatting ──
 @[test]
@@ -115,6 +125,7 @@ function test_number_grouping_uses_the_locale_separator() -> void:
     var german = locale.format_number(1234567, '.')
     defer: german.release()
     expect(german.as_str() == "1.234.567", "dots")
+
 
 @[test]
 function test_number_grouping_handles_small_and_negative_values() -> void:

@@ -36,26 +36,21 @@ extending Writer:
     public static function create() -> Writer:
         return Writer(buffer = vec.Vec[ubyte].create())
 
-
     public static function with_capacity(capacity: ptr_uint) -> Writer:
         return Writer(buffer = vec.Vec[ubyte].with_capacity(capacity))
-
 
     public editable function write_ubyte(value: ubyte) -> void:
         writer_append_byte(ref_of(this), value)
 
-
     public editable function write_ushort(value: ushort) -> void:
         writer_append_byte(ref_of(this), ubyte<-(value & 0xFF))
         writer_append_byte(ref_of(this), ubyte<-((value >> 8) & 0xFF))
-
 
     public editable function write_uint(value: uint) -> void:
         writer_append_byte(ref_of(this), ubyte<-(value & 0xFF))
         writer_append_byte(ref_of(this), ubyte<-((value >> 8) & 0xFF))
         writer_append_byte(ref_of(this), ubyte<-((value >> 16) & 0xFF))
         writer_append_byte(ref_of(this), ubyte<-((value >> 24) & 0xFF))
-
 
     public editable function write_ulong(value: ulong) -> void:
         writer_append_byte(ref_of(this), ubyte<-(value & 0xFF))
@@ -67,46 +62,36 @@ extending Writer:
         writer_append_byte(ref_of(this), ubyte<-((value >> 48) & 0xFF))
         writer_append_byte(ref_of(this), ubyte<-((value >> 56) & 0xFF))
 
-
     public editable function write_byte(value: byte) -> void:
         writer_append_byte(ref_of(this), ubyte<-value)
-
 
     public editable function write_short(value: short) -> void:
         this.write_ushort(ushort<-value)
 
-
     public editable function write_int(value: int) -> void:
         this.write_uint(uint<-value)
 
-
     public editable function write_long(value: long) -> void:
         this.write_ulong(ulong<-value)
-
 
     public editable function write_float(value: float) -> void:
         let bits = unsafe: reinterpret[uint](value)
         this.write_uint(bits)
 
-
     public editable function write_double(value: double) -> void:
         let bits = unsafe: reinterpret[ulong](value)
         this.write_ulong(bits)
 
-
     public editable function write_bool(value: bool) -> void:
         if value: writer_append_byte(ref_of(this), 1) else: writer_append_byte(ref_of(this), 0)
 
-
     public editable function write_bytes(data: span[ubyte]) -> void:
         writer_append_span(ref_of(this), data)
-
 
     public editable function write_str(value: str) -> void:
         this.write_uint(uint<-value.len)
         if value.len > 0:
             writer_append_span(ref_of(this), text.as_byte_span(value))
-
 
     public editable function write_uint_at(position: ptr_uint, value: uint) -> void:
         let buffer_span = this.buffer.as_span()
@@ -118,24 +103,19 @@ extending Writer:
             read(buffer_span.data + position + 2) = ubyte<-((value >> 16) & 0xFF)
             read(buffer_span.data + position + 3) = ubyte<-((value >> 24) & 0xFF)
 
-
     public function len() -> ptr_uint:
         return this.buffer.len()
 
-
     public function as_span() -> span[ubyte]:
         return this.buffer.as_span()
-
 
     public editable function finish() -> bytes.Bytes:
         let result = bytes.Bytes.copy(this.buffer.as_span())
         this.buffer.release()
         return result
 
-
     public editable function reset() -> void:
         this.buffer.clear()
-
 
     public editable function release() -> void:
         this.buffer.release()
@@ -168,14 +148,12 @@ extending Reader:
     public editable function read_ubyte() -> Result[ubyte, Error]:
         return reader_read_byte(ref_of(this))
 
-
     public editable function read_ushort() -> Result[ushort, Error]:
         (try reader_check_remaining(ref_of(this), 2))
         let low = ushort<-unsafe: read(this.data.data + this.position)
         let high = ushort<-unsafe: read(this.data.data + this.position + 1)
         this.position += 2
         return Result[ushort, Error].success(value = (high << 8) | low)
-
 
     public editable function read_uint() -> Result[uint, Error]:
         (try reader_check_remaining(ref_of(this), 4))
@@ -188,7 +166,6 @@ extending Reader:
             value = b0 | (b1 << 8) | (b2 << 16) | (b3 << 24)
         this.position += 4
         return Result[uint, Error].success(value = value)
-
 
     public editable function read_ulong() -> Result[ulong, Error]:
         (try reader_check_remaining(ref_of(this), 8))
@@ -209,36 +186,29 @@ extending Reader:
         this.position += 8
         return Result[ulong, Error].success(value = value)
 
-
     public editable function read_byte() -> Result[byte, Error]:
         let value = (try this.read_ubyte())
         return Result[byte, Error].success(value = byte<-value)
-
 
     public editable function read_short() -> Result[short, Error]:
         let value = (try this.read_ushort())
         return Result[short, Error].success(value = short<-value)
 
-
     public editable function read_int() -> Result[int, Error]:
         let value = (try this.read_uint())
         return Result[int, Error].success(value = int<-value)
-
 
     public editable function read_long() -> Result[long, Error]:
         let value = (try this.read_ulong())
         return Result[long, Error].success(value = long<-value)
 
-
     public editable function read_float() -> Result[float, Error]:
         let value = (try this.read_uint())
         return Result[float, Error].success(value = unsafe: reinterpret[float](value))
 
-
     public editable function read_double() -> Result[double, Error]:
         let value = (try this.read_ulong())
         return Result[double, Error].success(value = unsafe: reinterpret[double](value))
-
 
     public editable function read_bool() -> Result[bool, Error]:
         let value = (try this.read_ubyte())
@@ -248,7 +218,6 @@ extending Reader:
             return Result[bool, Error].success(value = true)
         return Result[bool, Error].failure(error = binary_error(-2, "binary reader invalid bool value"))
 
-
     public editable function read_bytes(count: ptr_uint) -> Result[bytes.Bytes, Error]:
         if count == 0:
             return Result[bytes.Bytes, Error].success(value = bytes.Bytes.empty())
@@ -257,11 +226,10 @@ extending Reader:
         unsafe:
             let result = bytes.Bytes.copy(span[ubyte](
                 data = this.data.data + this.position,
-                len = count
+                len = count,
             ))
             this.position += count
             return Result[bytes.Bytes, Error].success(value = result)
-
 
     public editable function read_span(count: ptr_uint) -> Result[span[ubyte], Error]:
         if count == 0:
@@ -273,7 +241,6 @@ extending Reader:
             let result = span[ubyte](data = this.data.data + this.position, len = count)
             this.position += count
             return Result[span[ubyte], Error].success(value = result)
-
 
     public editable function read_str() -> Result[string.String, Error]:
         let length = ptr_uint<-(try this.read_uint())
@@ -287,25 +254,22 @@ extending Reader:
                 data.release()
                 return Result[string.String, Error].failure(error = binary_error(
                     -2,
-                    "binary reader invalid UTF-8 string"
+                    "binary reader invalid UTF-8 string",
                 ))
             Option.some as str_payload:
                 let result = string.String.from_str(str_payload.value)
                 data.release()
                 return Result[string.String, Error].success(value = result)
 
-
     public editable function skip(count: ptr_uint) -> Result[bool, Error]:
         (try reader_check_remaining(ref_of(this), count))
         this.position += count
         return Result[bool, Error].success(value = true)
 
-
     public function remaining() -> ptr_uint:
         if this.position >= this.data.len:
             return 0
         return this.data.len - this.position
-
 
     public function has_more() -> bool:
         return this.position < this.data.len

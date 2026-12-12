@@ -31,6 +31,7 @@ public struct Human:
     scale: float
     spawned: bool
 
+
 function create_joint(
     world_id: b2.WorldId,
     body_a: b2.BodyId,
@@ -41,7 +42,7 @@ function create_joint(
     max_torque: float,
     hertz: float,
     damping_ratio: float,
-    draw_size: float
+    draw_size: float,
 ) -> b2.JointId:
     var joint_def = b2.default_revolute_joint_def()
     joint_def.base.bodyIdA = body_a
@@ -59,6 +60,7 @@ function create_joint(
     joint_def.base.drawScale = draw_size
     return b2.create_revolute_joint(world_id, joint_def)
 
+
 public function create_human(
     world_id: b2.WorldId,
     position: b2.Vec2,
@@ -66,13 +68,13 @@ public function create_human(
     friction_torque: float,
     hertz: float,
     damping_ratio: float,
-    group_index: int
+    group_index: int,
 ) -> Human:
     var human = Human(
         bones = zero[array[Bone, BONE_COUNT]],
         friction_torque = friction_torque,
         scale = scale,
-        spawned = false
+        spawned = false,
     )
     var index = 0
     while index < BONE_COUNT:
@@ -108,7 +110,7 @@ public function create_human(
     let hip_capsule = b2.Capsule(
         center1 = b2.Vec2(x = 0.0, y = -0.02 * s),
         center2 = b2.Vec2(x = 0.0, y = 0.02 * s),
-        radius = 0.095 * s
+        radius = 0.095 * s,
     )
     b2.create_capsule_shape(human.bones[BONE_HIP].body_id, shape_def, hip_capsule)
 
@@ -121,14 +123,14 @@ public function create_human(
     let torso_capsule = b2.Capsule(
         center1 = b2.Vec2(x = 0.0, y = -0.135 * s),
         center2 = b2.Vec2(x = 0.0, y = 0.135 * s),
-        radius = 0.09 * s
+        radius = 0.09 * s,
     )
     b2.create_capsule_shape(human.bones[BONE_TORSO].body_id, shape_def, torso_capsule)
     let torso_pivot = position.add(b2.Vec2(x = 0.0, y = 1.0 * s))
     human.bones[BONE_TORSO].joint_id = create_joint(
         world_id, human.bones[BONE_HIP].body_id, human.bones[BONE_TORSO].body_id,
         torso_pivot, -0.25 * b2.B2_PI, 0.0,
-        human.bones[BONE_TORSO].friction_scale * max_torque, hertz, damping_ratio, draw_size
+        human.bones[BONE_TORSO].friction_scale * max_torque, hertz, damping_ratio, draw_size,
     )
 
     # head
@@ -140,21 +142,21 @@ public function create_human(
     let head_capsule = b2.Capsule(
         center1 = b2.Vec2(x = 0.0, y = -0.038 * s),
         center2 = b2.Vec2(x = 0.0, y = 0.039 * s),
-        radius = 0.075 * s
+        radius = 0.075 * s,
     )
     b2.create_capsule_shape(human.bones[BONE_HEAD].body_id, shape_def, head_capsule)
     let head_pivot = position.add(b2.Vec2(x = 0.0, y = 1.4 * s))
     human.bones[BONE_HEAD].joint_id = create_joint(
         world_id, human.bones[BONE_TORSO].body_id, human.bones[BONE_HEAD].body_id,
         head_pivot, -0.3 * b2.B2_PI, 0.1 * b2.B2_PI,
-        human.bones[BONE_HEAD].friction_scale * max_torque, hertz, damping_ratio, draw_size
+        human.bones[BONE_HEAD].friction_scale * max_torque, hertz, damping_ratio, draw_size,
     )
 
     let foot_points: array[b2.Vec2, 4] = array[b2.Vec2, 4](
         b2.Vec2(x = -0.03 * s, y = -0.185 * s),
         b2.Vec2(x = 0.11 * s, y = -0.185 * s),
         b2.Vec2(x = 0.11 * s, y = -0.16 * s),
-        b2.Vec2(x = -0.03 * s, y = -0.14 * s)
+        b2.Vec2(x = -0.03 * s, y = -0.14 * s),
     )
     let foot_hull = b2.compute_hull(const_ptr_of(foot_points[0]), 4)
     let foot_polygon = b2.make_polygon(const_ptr_of(foot_hull), 0.015 * s)
@@ -168,14 +170,14 @@ public function create_human(
     let upper_leg_capsule = b2.Capsule(
         center1 = b2.Vec2(x = 0.0, y = -0.125 * s),
         center2 = b2.Vec2(x = 0.0, y = 0.125 * s),
-        radius = 0.06 * s
+        radius = 0.06 * s,
     )
     b2.create_capsule_shape(human.bones[BONE_UPPER_LEFT_LEG].body_id, shape_def, upper_leg_capsule)
     let upper_leg_pivot = position.add(b2.Vec2(x = 0.0, y = 0.9 * s))
     human.bones[BONE_UPPER_LEFT_LEG].joint_id = create_joint(
         world_id, human.bones[BONE_HIP].body_id, human.bones[BONE_UPPER_LEFT_LEG].body_id,
         upper_leg_pivot, -0.05 * b2.B2_PI, 0.4 * b2.B2_PI,
-        human.bones[BONE_UPPER_LEFT_LEG].friction_scale * max_torque, hertz, damping_ratio, draw_size
+        human.bones[BONE_UPPER_LEFT_LEG].friction_scale * max_torque, hertz, damping_ratio, draw_size,
     )
 
     # lower left leg
@@ -187,7 +189,7 @@ public function create_human(
     let lower_leg_capsule = b2.Capsule(
         center1 = b2.Vec2(x = 0.0, y = -0.155 * s),
         center2 = b2.Vec2(x = 0.0, y = 0.125 * s),
-        radius = 0.045 * s
+        radius = 0.045 * s,
     )
     b2.create_capsule_shape(human.bones[BONE_LOWER_LEFT_LEG].body_id, shape_def, lower_leg_capsule)
     b2.create_polygon_shape(human.bones[BONE_LOWER_LEFT_LEG].body_id, foot_shape_def, foot_polygon)
@@ -195,7 +197,7 @@ public function create_human(
     human.bones[BONE_LOWER_LEFT_LEG].joint_id = create_joint(
         world_id, human.bones[BONE_UPPER_LEFT_LEG].body_id, human.bones[BONE_LOWER_LEFT_LEG].body_id,
         lower_leg_pivot, -0.5 * b2.B2_PI, -0.02 * b2.B2_PI,
-        human.bones[BONE_LOWER_LEFT_LEG].friction_scale * max_torque, hertz, damping_ratio, draw_size
+        human.bones[BONE_LOWER_LEFT_LEG].friction_scale * max_torque, hertz, damping_ratio, draw_size,
     )
 
     # upper right leg
@@ -209,7 +211,7 @@ public function create_human(
     human.bones[BONE_UPPER_RIGHT_LEG].joint_id = create_joint(
         world_id, human.bones[BONE_HIP].body_id, human.bones[BONE_UPPER_RIGHT_LEG].body_id,
         upper_right_leg_pivot, -0.05 * b2.B2_PI, 0.4 * b2.B2_PI,
-        human.bones[BONE_UPPER_RIGHT_LEG].friction_scale * max_torque, hertz, damping_ratio, draw_size
+        human.bones[BONE_UPPER_RIGHT_LEG].friction_scale * max_torque, hertz, damping_ratio, draw_size,
     )
 
     # lower right leg
@@ -224,7 +226,7 @@ public function create_human(
     human.bones[BONE_LOWER_RIGHT_LEG].joint_id = create_joint(
         world_id, human.bones[BONE_UPPER_RIGHT_LEG].body_id, human.bones[BONE_LOWER_RIGHT_LEG].body_id,
         lower_right_leg_pivot, -0.5 * b2.B2_PI, -0.02 * b2.B2_PI,
-        human.bones[BONE_LOWER_RIGHT_LEG].friction_scale * max_torque, hertz, damping_ratio, draw_size
+        human.bones[BONE_LOWER_RIGHT_LEG].friction_scale * max_torque, hertz, damping_ratio, draw_size,
     )
 
     # upper left arm
@@ -236,14 +238,14 @@ public function create_human(
     let upper_arm_capsule = b2.Capsule(
         center1 = b2.Vec2(x = 0.0, y = -0.125 * s),
         center2 = b2.Vec2(x = 0.0, y = 0.125 * s),
-        radius = 0.035 * s
+        radius = 0.035 * s,
     )
     b2.create_capsule_shape(human.bones[BONE_UPPER_LEFT_ARM].body_id, shape_def, upper_arm_capsule)
     let upper_arm_pivot = position.add(b2.Vec2(x = 0.0, y = 1.35 * s))
     human.bones[BONE_UPPER_LEFT_ARM].joint_id = create_joint(
         world_id, human.bones[BONE_TORSO].body_id, human.bones[BONE_UPPER_LEFT_ARM].body_id,
         upper_arm_pivot, -0.1 * b2.B2_PI, 0.8 * b2.B2_PI,
-        human.bones[BONE_UPPER_LEFT_ARM].friction_scale * max_torque, hertz, damping_ratio, draw_size
+        human.bones[BONE_UPPER_LEFT_ARM].friction_scale * max_torque, hertz, damping_ratio, draw_size,
     )
 
     # lower left arm
@@ -255,14 +257,14 @@ public function create_human(
     let lower_arm_capsule = b2.Capsule(
         center1 = b2.Vec2(x = 0.0, y = -0.125 * s),
         center2 = b2.Vec2(x = 0.0, y = 0.125 * s),
-        radius = 0.03 * s
+        radius = 0.03 * s,
     )
     b2.create_capsule_shape(human.bones[BONE_LOWER_LEFT_ARM].body_id, shape_def, lower_arm_capsule)
     let lower_arm_pivot = position.add(b2.Vec2(x = 0.0, y = 1.1 * s))
     human.bones[BONE_LOWER_LEFT_ARM].joint_id = create_joint(
         world_id, human.bones[BONE_UPPER_LEFT_ARM].body_id, human.bones[BONE_LOWER_LEFT_ARM].body_id,
         lower_arm_pivot, -0.2 * b2.B2_PI, 0.3 * b2.B2_PI,
-        human.bones[BONE_LOWER_LEFT_ARM].friction_scale * max_torque, hertz, damping_ratio, draw_size
+        human.bones[BONE_LOWER_LEFT_ARM].friction_scale * max_torque, hertz, damping_ratio, draw_size,
     )
     # reference angle 0.25*PI applied via the local frame below
     var left_arm_frame = b2.joint_get_local_frame_a(human.bones[BONE_LOWER_LEFT_ARM].joint_id)
@@ -280,7 +282,7 @@ public function create_human(
     human.bones[BONE_UPPER_RIGHT_ARM].joint_id = create_joint(
         world_id, human.bones[BONE_TORSO].body_id, human.bones[BONE_UPPER_RIGHT_ARM].body_id,
         upper_right_arm_pivot, -0.1 * b2.B2_PI, 0.8 * b2.B2_PI,
-        human.bones[BONE_UPPER_RIGHT_ARM].friction_scale * max_torque, hertz, damping_ratio, draw_size
+        human.bones[BONE_UPPER_RIGHT_ARM].friction_scale * max_torque, hertz, damping_ratio, draw_size,
     )
 
     # lower right arm
@@ -294,7 +296,7 @@ public function create_human(
     human.bones[BONE_LOWER_RIGHT_ARM].joint_id = create_joint(
         world_id, human.bones[BONE_UPPER_RIGHT_ARM].body_id, human.bones[BONE_LOWER_RIGHT_ARM].body_id,
         lower_right_arm_pivot, -0.2 * b2.B2_PI, 0.3 * b2.B2_PI,
-        human.bones[BONE_LOWER_RIGHT_ARM].friction_scale * max_torque, hertz, damping_ratio, draw_size
+        human.bones[BONE_LOWER_RIGHT_ARM].friction_scale * max_torque, hertz, damping_ratio, draw_size,
     )
     var right_arm_frame = b2.joint_get_local_frame_a(human.bones[BONE_LOWER_RIGHT_ARM].joint_id)
     right_arm_frame.q = common.make_rot(0.25 * b2.B2_PI)
@@ -302,6 +304,7 @@ public function create_human(
 
     human.spawned = true
     return human
+
 
 public function destroy_human(human: ref[Human]) -> void:
     var index = 0
@@ -318,6 +321,7 @@ public function destroy_human(human: ref[Human]) -> void:
         index += 1
     human.spawned = false
 
+
 public function human_set_joint_friction_torque(human: ref[Human], torque: float) -> void:
     if torque == 0.0:
         var index = 1
@@ -332,6 +336,7 @@ public function human_set_joint_friction_torque(human: ref[Human], torque: float
             b2.revolute_joint_set_max_motor_torque(human.bones[index].joint_id, scale * torque)
             index += 1
 
+
 public function human_set_joint_spring_hertz(human: ref[Human], hertz: float) -> void:
     if hertz == 0.0:
         var index = 1
@@ -345,12 +350,14 @@ public function human_set_joint_spring_hertz(human: ref[Human], hertz: float) ->
             b2.revolute_joint_set_spring_hertz(human.bones[index].joint_id, hertz)
             index += 1
 
+
 public function human_enable_sensor_events(human: ref[Human], enable: bool) -> void:
     let body_id = human.bones[BONE_TORSO].body_id
     var shape_id: b2.ShapeId = b2.b2_nullShapeId
     let count = b2.body_get_shapes(body_id, ptr_of(shape_id), 1)
     if count == 1:
         b2.shape_enable_sensor_events(shape_id, enable)
+
 
 public function human_set_joint_damping_ratio(human: ref[Human], damping_ratio: float) -> void:
     var index = 1

@@ -31,7 +31,6 @@ extending PtrState:
     public static function create() -> PtrState:
         return PtrState(candidates = vec.Vec[str].create(), uses = vec.Vec[PtrUse].create())
 
-
     public editable function release() -> void:
         this.candidates.release()
         this.uses.release()
@@ -95,7 +94,6 @@ extending PtrState:
                 return u.unsafe > 0 and u.safe == 0
             i += 1
         return false
-
 
     public function has_candidate(name: str) -> bool:
         var i: ptr_uint = 0

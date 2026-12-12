@@ -3,7 +3,6 @@
 
 import std.input as inp
 
-
 const ACTION_JUMP: ptr_uint = 0
 const ACTION_FIRE: ptr_uint = 1
 
@@ -47,7 +46,6 @@ function test_input_action_ids() -> void:
     expect(map.action_count() == 2, "two actions registered")
 
 
-
 @[test]
 function test_input_action_names() -> void:
     var map = inp.InputMap.create()
@@ -57,7 +55,6 @@ function test_input_action_names() -> void:
     expect(map.action_name(0) == "jump", "action name lookup")
 
 
-
 @[test]
 function test_input_binding_count() -> void:
     var map = build_map()
@@ -65,7 +62,6 @@ function test_input_binding_count() -> void:
 
     expect(map.binding_count(ACTION_JUMP) == 3, "jump has 3 bindings")
     expect(map.binding_count(ACTION_FIRE) == 1, "fire has 1 binding")
-
 
 
 @[test]
@@ -82,7 +78,6 @@ function test_input_binding_at() -> void:
             expect(payload.value.code == 32, "key code is 32")
 
 
-
 @[test]
 function test_input_check_digital_key() -> void:
     var map = build_map()
@@ -90,7 +85,6 @@ function test_input_check_digital_key() -> void:
 
     let pressed = map.check_digital(ACTION_JUMP, always_true, always_false, gamepad_false)
     expect(pressed)
-
 
 
 @[test]
@@ -102,7 +96,6 @@ function test_input_check_digital_false() -> void:
     expect(not pressed)
 
 
-
 @[test]
 function test_input_check_digital_mouse() -> void:
     var map = build_map()
@@ -110,7 +103,6 @@ function test_input_check_digital_mouse() -> void:
 
     let pressed = map.check_digital(ACTION_JUMP, always_false, always_true, gamepad_false)
     expect(pressed)
-
 
 
 @[test]
@@ -122,7 +114,6 @@ function test_input_check_digital_gamepad() -> void:
     expect(pressed)
 
 
-
 @[test]
 function test_input_check_digital_bad_id() -> void:
     var map = build_map()
@@ -130,7 +121,6 @@ function test_input_check_digital_bad_id() -> void:
 
     let pressed = map.check_digital(999, always_true, always_true, gamepad_true)
     expect(not pressed)
-
 
 
 @[test]
@@ -145,4 +135,3 @@ function test_input_binding_at_out_of_range() -> void:
             pass
         Option.some:
             expect(false, "expected none for out-of-range")
-

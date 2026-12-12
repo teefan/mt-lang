@@ -88,10 +88,12 @@ public function quat_math_demo() -> float:
 # SoA (Structure-of-Arrays)
 # ---------------------------------------------------------------------------
 
+
 struct Point3D:
     x: double
     y: double
     z: double
+
 
 public function soa_math_demo() -> float:
     var points: SoA[Point3D, 4]

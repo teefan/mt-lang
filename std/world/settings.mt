@@ -38,6 +38,7 @@ public struct Settings:
     locale: array[ubyte, LOCALE_CAPACITY]
     locale_len: int
 
+
 ## The first-run values.  Empty strings mean "no preference": the game keeps its
 ## own default locale and empty name rather than being forced into one here.
 public function defaults() -> Settings:
@@ -49,8 +50,9 @@ public function defaults() -> Settings:
         name = zero[array[ubyte, NAME_CAPACITY]],
         name_len = 0,
         locale = zero[array[ubyte, LOCALE_CAPACITY]],
-        locale_len = 0
+        locale_len = 0,
     )
+
 
 extending Settings:
     ## Replace the name, truncating to `NAME_CAPACITY` bytes.
@@ -95,6 +97,7 @@ extending Settings:
         if this.locale_len > LOCALE_CAPACITY:
             this.locale_len = LOCALE_CAPACITY
 
+
 ## Write `value` to `path`, clamped first.
 ##
 ## The record is copied so the caller's live values are not mutated by a save;
@@ -103,6 +106,7 @@ public function save(path: str, value: Settings) -> Result[bool, level.LoadError
     var copy = value
     copy.clamp()
     return level.save(path, ref_of(copy))
+
 
 ## Read `path` and clamp the result.  A missing or incompatible file is the
 ## caller's decision: use `defaults` when it wants first-run behaviour.

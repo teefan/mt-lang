@@ -52,7 +52,7 @@ public function identifier_at_in(
     tokens: span[token_mod.Token],
     source: str,
     line: ptr_uint,
-    character: ptr_uint
+    character: ptr_uint,
 ) -> Option[CursorToken]:
     let target_line = line + 1
     let target_col = character + 1
@@ -85,7 +85,7 @@ public function interpolation_identifier_at_in(
     tokens: span[token_mod.Token],
     source: str,
     line: ptr_uint,
-    character: ptr_uint
+    character: ptr_uint,
 ) -> Option[CursorToken]:
     match interpolation_token_at_in(tokens, source, line, character):
         Option.some as tok:
@@ -109,7 +109,7 @@ public function interpolation_identifier_at_in(
 public function interpolation_token_at(
     source: str,
     line: ptr_uint,
-    character: ptr_uint
+    character: ptr_uint,
 ) -> Option[fstring.FstringToken]:
     var lex_diags = vec.Vec[token_mod.LexDiagnostic].create()
     defer: lex_diags.release()
@@ -123,7 +123,7 @@ public function interpolation_token_at_in(
     tokens: span[token_mod.Token],
     source: str,
     line: ptr_uint,
-    character: ptr_uint
+    character: ptr_uint,
 ) -> Option[fstring.FstringToken]:
     let target_line = line + 1
     let target_col = character + 1
@@ -138,7 +138,7 @@ public function interpolation_token_at_in(
                 tok.line,
                 tok.column,
                 target_line,
-                target_col
+                target_col,
             ):
                 Option.some as hit:
                     return Option[fstring.FstringToken].some(value = hit.value)
@@ -164,7 +164,7 @@ public function token_at_in(
     tokens: span[token_mod.Token],
     source: str,
     line: ptr_uint,
-    character: ptr_uint
+    character: ptr_uint,
 ) -> Option[CursorToken]:
     let target_line = line + 1
     let target_col = character + 1
@@ -268,7 +268,7 @@ function cursor_token(source: str, tok: token_mod.Token) -> CursorToken:
         text = token_text(source, tok),
         line = tok.line,
         column = tok.column,
-        length = tok.end_offset - tok.start_offset
+        length = tok.end_offset - tok.start_offset,
     )
 
 

@@ -5,6 +5,7 @@ const SCREEN_WIDTH: int = 800
 const SCREEN_HEIGHT: int = 450
 const MAX_PARTICLES: int = 200
 
+
 struct Particle:
     position: rl.Vector2
     color: rl.Color
@@ -30,7 +31,7 @@ function main() -> int:
             r = ubyte<-rl.get_random_value(0, 255),
             g = ubyte<-rl.get_random_value(0, 255),
             b = ubyte<-rl.get_random_value(0, 255),
-            a = 255
+            a = 255,
         )
         mouse_tail[index].alpha = 1.0
         mouse_tail[index].size = rl.get_random_value(1, 30) / 20.0
@@ -88,11 +89,11 @@ function main() -> int:
                     x = mouse_tail[index].position.x,
                     y = mouse_tail[index].position.y,
                     width = smoke.width * mouse_tail[index].size,
-                    height = smoke.height * mouse_tail[index].size
+                    height = smoke.height * mouse_tail[index].size,
                 )
                 let origin = rl.Vector2(
                     x = smoke.width * mouse_tail[index].size / 2.0,
-                    y = smoke.height * mouse_tail[index].size / 2.0
+                    y = smoke.height * mouse_tail[index].size / 2.0,
                 )
                 rl.draw_texture_pro(
                     smoke,
@@ -100,7 +101,7 @@ function main() -> int:
                     destination,
                     origin,
                     mouse_tail[index].rotation,
-                    rl.fade(mouse_tail[index].color, mouse_tail[index].alpha)
+                    rl.fade(mouse_tail[index].color, mouse_tail[index].alpha),
                 )
             index += 1
 

@@ -19,7 +19,7 @@ function axis_movement(gamepad: int, axis: rl.GamepadAxis) -> float:
 function contains_any_name(text_value: str, first: str, second: str, third: str) -> bool:
     return rl.text_find_index(text_value, first) > -1 or rl.text_find_index(
         text_value,
-        second
+        second,
     ) > -1 or rl.text_find_index(text_value, third) > -1
 
 
@@ -28,7 +28,7 @@ function is_xbox_name(text_value: str) -> bool:
         text_value,
         "x-box",
         "X-Box",
-        "X-BOX"
+        "X-BOX",
     )
 
 
@@ -37,7 +37,7 @@ function is_playstation_name(text_value: str) -> bool:
         text_value,
         "playstation",
         "PlayStation",
-        "PLAYSTATION"
+        "PLAYSTATION",
     ) or contains_any_name(text_value, "sony", "Sony", "SONY")
 
 
@@ -84,11 +84,11 @@ function main() -> int:
             x = 10.0,
             y = 70.0 + (20 * rl.get_gamepad_axis_count(gamepad) + 20),
             width = 75.0,
-            height = 24.0
+            height = 24.0,
         )
         if rl.is_mouse_button_pressed(rl.MouseButton.MOUSE_BUTTON_LEFT) and rl.check_collision_point_rec(
             mouse_position,
-            vibrate_button
+            vibrate_button,
         ):
             rl.set_gamepad_vibration(gamepad, 1.0, 1.0, 1.0)
 
@@ -101,27 +101,27 @@ function main() -> int:
 
             let left_stick_x = deadzone_axis(
                 axis_movement(gamepad, rl.GamepadAxis.GAMEPAD_AXIS_LEFT_X),
-                LEFT_STICK_DEADZONE_X
+                LEFT_STICK_DEADZONE_X,
             )
             let left_stick_y = deadzone_axis(
                 axis_movement(gamepad, rl.GamepadAxis.GAMEPAD_AXIS_LEFT_Y),
-                LEFT_STICK_DEADZONE_Y
+                LEFT_STICK_DEADZONE_Y,
             )
             let right_stick_x = deadzone_axis(
                 axis_movement(gamepad, rl.GamepadAxis.GAMEPAD_AXIS_RIGHT_X),
-                RIGHT_STICK_DEADZONE_X
+                RIGHT_STICK_DEADZONE_X,
             )
             let right_stick_y = deadzone_axis(
                 axis_movement(gamepad, rl.GamepadAxis.GAMEPAD_AXIS_RIGHT_Y),
-                RIGHT_STICK_DEADZONE_Y
+                RIGHT_STICK_DEADZONE_Y,
             )
             let left_trigger = trigger_value(
                 axis_movement(gamepad, rl.GamepadAxis.GAMEPAD_AXIS_LEFT_TRIGGER),
-                LEFT_TRIGGER_DEADZONE
+                LEFT_TRIGGER_DEADZONE,
             )
             let right_trigger = trigger_value(
                 axis_movement(gamepad, rl.GamepadAxis.GAMEPAD_AXIS_RIGHT_TRIGGER),
-                RIGHT_TRIGGER_DEADZONE
+                RIGHT_TRIGGER_DEADZONE,
             )
 
             if is_xbox_name(gamepad_name):
@@ -168,7 +168,7 @@ function main() -> int:
                     259 + int<-(left_stick_x * 20.0),
                     152 + int<-(left_stick_y * 20.0),
                     25.0,
-                    left_gamepad_color
+                    left_gamepad_color,
                 )
 
                 var right_gamepad_color = rl.BLACK
@@ -180,7 +180,7 @@ function main() -> int:
                     461 + int<-(right_stick_x * 20.0),
                     237 + int<-(right_stick_y * 20.0),
                     25.0,
-                    right_gamepad_color
+                    right_gamepad_color,
                 )
 
                 rl.draw_rectangle(170, 30, 15, 70, rl.GRAY)
@@ -200,7 +200,7 @@ function main() -> int:
                         rl.Vector2(x = 436.0, y = 168.0),
                         rl.Vector2(x = 436.0, y = 185.0),
                         rl.Vector2(x = 464.0, y = 177.0),
-                        rl.RED
+                        rl.RED,
                     )
                 if rl.is_gamepad_button_down(gamepad, rl.GamepadButton.GAMEPAD_BUTTON_RIGHT_FACE_UP):
                     rl.draw_circle(557, 144, 13.0, rl.LIME)
@@ -236,7 +236,7 @@ function main() -> int:
                     319 + int<-(left_stick_x * 20.0),
                     255 + int<-(left_stick_y * 20.0),
                     25.0,
-                    left_gamepad_color
+                    left_gamepad_color,
                 )
 
                 var right_gamepad_color = rl.BLACK
@@ -248,7 +248,7 @@ function main() -> int:
                     475 + int<-(right_stick_x * 20.0),
                     255 + int<-(right_stick_y * 20.0),
                     25.0,
-                    right_gamepad_color
+                    right_gamepad_color,
                 )
 
                 rl.draw_rectangle(169, 48, 15, 70, rl.GRAY)
@@ -260,7 +260,7 @@ function main() -> int:
                     rl.Rectangle(x = 175.0, y = 110.0, width = 460.0, height = 220.0),
                     0.3,
                     16,
-                    rl.DARKGRAY
+                    rl.DARKGRAY,
                 )
 
                 rl.draw_circle(365, 170, 12.0, rl.RAYWHITE)
@@ -302,27 +302,27 @@ function main() -> int:
                     rl.Rectangle(x = 215.0, y = 98.0, width = 100.0, height = 10.0),
                     0.5,
                     16,
-                    rl.DARKGRAY
+                    rl.DARKGRAY,
                 )
                 rl.draw_rectangle_rounded(
                     rl.Rectangle(x = 495.0, y = 98.0, width = 100.0, height = 10.0),
                     0.5,
                     16,
-                    rl.DARKGRAY
+                    rl.DARKGRAY,
                 )
                 if rl.is_gamepad_button_down(gamepad, rl.GamepadButton.GAMEPAD_BUTTON_LEFT_TRIGGER_1):
                     rl.draw_rectangle_rounded(
                         rl.Rectangle(x = 215.0, y = 98.0, width = 100.0, height = 10.0),
                         0.5,
                         16,
-                        rl.RED
+                        rl.RED,
                     )
                 if rl.is_gamepad_button_down(gamepad, rl.GamepadButton.GAMEPAD_BUTTON_RIGHT_TRIGGER_1):
                     rl.draw_rectangle_rounded(
                         rl.Rectangle(x = 495.0, y = 98.0, width = 100.0, height = 10.0),
                         0.5,
                         16,
-                        rl.RED
+                        rl.RED,
                     )
 
                 var left_gamepad_color = rl.BLACK
@@ -334,7 +334,7 @@ function main() -> int:
                     345 + int<-(left_stick_x * 20.0),
                     260 + int<-(left_stick_y * 20.0),
                     25.0,
-                    left_gamepad_color
+                    left_gamepad_color,
                 )
 
                 var right_gamepad_color = rl.BLACK
@@ -346,7 +346,7 @@ function main() -> int:
                     465 + int<-(right_stick_x * 20.0),
                     260 + int<-(right_stick_y * 20.0),
                     25.0,
-                    right_gamepad_color
+                    right_gamepad_color,
                 )
 
                 rl.draw_rectangle(151, 110, 15, 70, rl.GRAY)
@@ -363,7 +363,7 @@ function main() -> int:
                     20,
                     70 + 20 * axis_index,
                     10,
-                    rl.DARKGRAY
+                    rl.DARKGRAY,
                 )
                 axis_index += 1
 

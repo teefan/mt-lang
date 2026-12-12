@@ -12,14 +12,12 @@ function test_timer_one_shot_fires() -> void:
     expect(tm.step(0.3), "fires at 1.1")
 
 
-
 @[test]
 function test_timer_one_shot_stops() -> void:
     var tm = time.Timer.create(1.0, false)
     expect(tm.step(1.5), "fires at 1.5")
     expect(not tm.active, "inactive after fire")
     expect(not tm.step(0.5), "no re-fire when inactive")
-
 
 
 @[test]
@@ -35,7 +33,6 @@ function test_timer_repeating() -> void:
     expect(fires == 3, "repeating fires 3 times in 3s")
 
 
-
 @[test]
 function test_timer_repeating_residual() -> void:
     var tm = time.Timer.create(1.0, true)
@@ -47,14 +44,12 @@ function test_timer_repeating_residual() -> void:
     expect(tm.progress() >= 0.19 and tm.progress() <= 0.21, "residual progress ~0.2")
 
 
-
 @[test]
 function test_timer_progress() -> void:
     var tm = time.Timer.create(2.0, false)
     tm.step(0.5)
     let p = tm.progress()
     expect(p >= 0.24 and p <= 0.26, "progress at 0.25 after 0.5/2.0")
-
 
 
 @[test]
@@ -65,7 +60,6 @@ function test_timer_time_left() -> void:
     expect(tl >= 1.69 and tl <= 1.71, "1.7 left after 0.3")
 
 
-
 @[test]
 function test_timer_reset() -> void:
     var tm = time.Timer.create(1.0, false)
@@ -73,7 +67,6 @@ function test_timer_reset() -> void:
     tm.reset()
     expect(tm.active, "active after reset")
     expect(tm.progress() <= 0.01, "progress reset")
-
 
 
 @[test]
@@ -87,7 +80,6 @@ function test_timer_stop_resume() -> void:
     expect(tm.time_left() >= 1.49, "still 1.5 left after resume")
 
 
-
 @[test]
 function test_timer_restart() -> void:
     var tm = time.Timer.create(1.0, false)
@@ -97,11 +89,9 @@ function test_timer_restart() -> void:
     expect(tm.time_left() >= 1.99, "2.0 remaining after restart")
 
 
-
 @[test]
 function test_timer_pause() -> void:
     var tm = time.Timer.create(1.0, true)
     tm.pause()
     expect(not tm.active, "inactive after pause")
     expect(not tm.step(0.5), "no fire while paused")
-

@@ -76,7 +76,7 @@ public function alloc_reinterpret_expr(
     target_type: types.Type,
     source_type: types.Type,
     expression: ptr[ir.Expr],
-    ty: types.Type
+    ty: types.Type,
 ) -> ptr[ir.ReinterpretExpr]:
     var node = heap_mod.must_alloc[ir.ReinterpretExpr](1)
     read(node) = ir.ReinterpretExpr(
@@ -171,7 +171,7 @@ const RESERVED_WORDS: array[str, 44] = array[str, 44](
     "sizeof", "static", "struct", "switch", "typedef", "union", "unsigned",
     "void", "volatile", "while", "_Alignas", "_Alignof", "_Atomic", "_Bool",
     "_Complex", "_Generic", "_Imaginary", "_Noreturn", "_Static_assert",
-    "_Thread_local"
+    "_Thread_local",
 )
 
 

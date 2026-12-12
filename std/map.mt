@@ -1,6 +1,7 @@
 import std.hash
 import std.mem.heap as heap
 
+
 struct Node[K, V]:
     hash: uint
     key: K
@@ -43,17 +44,14 @@ extending Map[K, V]:
     public static function create() -> Map[K, V]:
         return Map[K, V](buckets = null, len = 0, capacity = 0)
 
-
     public static function with_capacity(capacity: ptr_uint) -> Map[K, V]:
         var result = Map[K, V].create()
         result.reserve(capacity)
         return result
 
-
     static function bucket_index(entry_hash: uint, capacity: ptr_uint) -> ptr_uint:
         let bucket_count = uint<-capacity
         return ptr_uint<-(entry_hash % bucket_count)
-
 
     static function find_node(current: Map[K, V], key: K, key_hash: uint) -> ptr[Node[K, V]]?:
         if current.len == 0:
@@ -75,18 +73,14 @@ extending Map[K, V]:
 
         return null
 
-
     public function len() -> ptr_uint:
         return this.len
-
 
     public function capacity() -> ptr_uint:
         return this.capacity
 
-
     public function is_empty() -> bool:
         return this.len == 0
-
 
     public function get(key: K) -> ptr[V]?:
         let key_hash = hash[K](key)
@@ -96,14 +90,12 @@ extending Map[K, V]:
         unsafe:
             return ptr_of(read(ptr[Node[K, V]]<-node).value)
 
-
     public function at(key: K) -> Option[V]:
         let p = this.get(key) else:
             return Option[V].none
 
         unsafe:
             return Option[V].some(value = read(p))
-
 
     public function get_key(key: K) -> const_ptr[K]?:
         let key_hash = hash[K](key)
@@ -113,7 +105,6 @@ extending Map[K, V]:
         unsafe:
             return const_ptr_of(read(ptr[Node[K, V]]<-node).key)
 
-
     public function get_or_else(key: K, default: V) -> V:
         let value_ptr = this.get(key) else:
             return default
@@ -121,26 +112,20 @@ extending Map[K, V]:
         unsafe:
             return read(value_ptr)
 
-
     public function iter() -> Entries[K, V]:
         return this.entries()
-
 
     public function keys() -> Keys[K, V]:
         return Keys[K, V](buckets = this.buckets, bucket_index = 0, bucket_count = this.capacity, node = null)
 
-
     public function values() -> Values[K, V]:
         return Values[K, V](buckets = this.buckets, bucket_index = 0, bucket_count = this.capacity, node = null)
-
 
     public function entries() -> Entries[K, V]:
         return Entries[K, V](buckets = this.buckets, bucket_index = 0, bucket_count = this.capacity, node = null)
 
-
     public function contains(key: K) -> bool:
         return this.get(key) != null
-
 
     public editable function clear() -> void:
         if this.len == 0:
@@ -164,13 +149,11 @@ extending Map[K, V]:
 
         this.len = 0
 
-
     public editable function release() -> void:
         this.clear()
         heap.release(this.buckets)
         this.buckets = null
         this.capacity = 0
-
 
     public editable function reserve(min_capacity: ptr_uint) -> void:
         if min_capacity <= this.capacity:
@@ -209,7 +192,6 @@ extending Map[K, V]:
         this.buckets = new_buckets
         this.capacity = new_capacity
 
-
     public editable function set(key: K, value: V) -> Option[V]:
         let key_hash = hash[K](key)
         let existing = Map[K, V].find_node(this, key, key_hash)
@@ -235,13 +217,12 @@ extending Map[K, V]:
                 hash = key_hash,
                 key = key,
                 value = value,
-                next = read(bucket_ptr + index)
+                next = read(bucket_ptr + index),
             )
             read(bucket_ptr + index) = node
 
         this.len += 1
         return Option[V].none
-
 
     public editable function get_or_insert(key: K, value: V) -> ptr[V]:
         let key_hash = hash[K](key)
@@ -260,7 +241,6 @@ extending Map[K, V]:
             Option.some:
                 fatal(c"map.Map.get_or_insert replaced unexpectedly")
 
-
     public editable function remove_entry(key: K) -> Option[RemovedEntry[K, V]]:
         if this.len == 0:
             return Option[RemovedEntry[K, V]].none
@@ -273,7 +253,7 @@ extending Map[K, V]:
         unsafe:
             let bucket_ptr = ptr[ptr[Node[K, V]]?]<-buckets
             let index = Map[K, V].bucket_index(key_hash, this.capacity)
-            var previous: ptr[Node[K, V]]? = null
+            var previous: ptr[Node[K, V]]?= null
             var node = read(bucket_ptr + index)
             while node != null:
                 let node_ptr = ptr[Node[K, V]]<-node
@@ -295,7 +275,6 @@ extending Map[K, V]:
 
         return Option[RemovedEntry[K, V]].none
 
-
     public editable function remove(key: K) -> Option[V]:
         let removed = this.remove_entry(key)
         if removed.is_none():
@@ -306,7 +285,6 @@ extending Map[K, V]:
 extending Keys[K, V]:
     public function iter() -> Keys[K, V]:
         return this
-
 
     public editable function next() -> const_ptr[K]?:
         let current_node = this.node
@@ -342,7 +320,6 @@ extending Values[K, V]:
     public function iter() -> Values[K, V]:
         return this
 
-
     public editable function next() -> ptr[V]?:
         let current_node = this.node
         if current_node != null:
@@ -377,7 +354,6 @@ extending Entries[K, V]:
     public function iter() -> Entries[K, V]:
         return this
 
-
     public editable function next() -> bool:
         let current_node = this.node
         if current_node != null:
@@ -406,7 +382,6 @@ extending Entries[K, V]:
         this.bucket_index = this.bucket_count
         this.node = null
         return false
-
 
     public function current() -> Entry[K, V]:
         let current_node = this.node else:

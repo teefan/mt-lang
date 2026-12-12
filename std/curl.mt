@@ -23,7 +23,8 @@ public const CURLINFO_MASK: int = c.CURLINFO_MASK
 public const CURLINFO_TYPEMASK: int = c.CURLINFO_TYPEMASK
 public const CURL_GLOBAL_NOTHING: int = c.CURL_GLOBAL_NOTHING
 
-public foreign function easy_escape(curl: ptr[EasyHandle], string: str as cstr, length: int) -> ptr[char]? = c.curl_easy_escape
+
+public foreign function easy_escape(curl: ptr[EasyHandle], string: str as cstr, length: int) -> ptr[char]?= c.curl_easy_escape
 public foreign function free(p: ptr[void]) -> void = c.curl_free
 public foreign function global_init(flag_bits: ptr_int) -> Code = c.curl_global_init
 public foreign function global_cleanup() -> void = c.curl_global_cleanup
@@ -31,8 +32,8 @@ public foreign function slist_append(list: ptr[SList], data: str as cstr) -> ptr
 public foreign function slist_free_all(list: ptr[SList]) -> void = c.curl_slist_free_all
 public foreign function easy_strerror(error: Code) -> cstr = c.curl_easy_strerror
 public foreign function easy_pause(curl: ptr[EasyHandle], action: int) -> Code = c.curl_easy_pause
-public foreign function easy_init() -> ptr[EasyHandle]? = c.curl_easy_init
+public foreign function easy_init() -> ptr[EasyHandle]?= c.curl_easy_init
 public foreign function easy_perform(curl: ptr[EasyHandle]) -> Code = c.curl_easy_perform
 public foreign function easy_cleanup(curl: ptr[EasyHandle]) -> void = c.curl_easy_cleanup
-public foreign function easy_duphandle(curl: ptr[EasyHandle]) -> ptr[EasyHandle]? = c.curl_easy_duphandle
+public foreign function easy_duphandle(curl: ptr[EasyHandle]) -> ptr[EasyHandle]?= c.curl_easy_duphandle
 public foreign function easy_reset(curl: ptr[EasyHandle]) -> void = c.curl_easy_reset

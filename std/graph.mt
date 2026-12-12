@@ -23,10 +23,10 @@ public struct DenseGraph[T]:
     weights: vec.Vec[float]
     is_directed: bool
 
-
 public struct HeapEntry:
     node: ptr_uint
     dist: float
+
 
 extending HeapEntry:
     public static function order(a: const_ptr[HeapEntry], b: const_ptr[HeapEntry]) -> int:
@@ -38,7 +38,6 @@ extending HeapEntry:
             return -1
         return 0
 
-
 public struct ShortestPaths:
     dist: vec.Vec[float]
     prev: vec.Vec[ptr_uint]
@@ -49,41 +48,34 @@ extending Graph[T]:
         return Graph[T](
             nodes = vec.Vec[T].create(),
             edges = vec.Vec[Edge].create(),
-            is_directed = false
+            is_directed = false,
         )
-
 
     public static function create_directed() -> Graph[T]:
         return Graph[T](
             nodes = vec.Vec[T].create(),
             edges = vec.Vec[Edge].create(),
-            is_directed = true
+            is_directed = true,
         )
-
 
     public function node_count() -> ptr_uint:
         return this.nodes.len()
 
-
     public function edge_count() -> ptr_uint:
         return this.edges.len()
-
 
     public editable function add_node(value: T) -> ptr_uint:
         let index = this.nodes.len()
         this.nodes.push(value)
         return index
 
-
     public function get_node(index: ptr_uint) -> T:
         let node_ptr = this.nodes.get(index) else:
             fatal(c"graph.get_node: index out of bounds")
         return unsafe: read(node_ptr)
 
-
     public editable function add_edge(from: ptr_uint, to: ptr_uint):
         this.add_weighted_edge(from, to, 1.0)
-
 
     public editable function add_weighted_edge(from: ptr_uint, to: ptr_uint, weight: float):
         var e = zero[Edge]
@@ -98,7 +90,6 @@ extending Graph[T]:
             rev.weight = weight
             this.edges.push(rev)
 
-
     public function has_edge(from: ptr_uint, to: ptr_uint) -> bool:
         let edge_span = this.edges.as_span()
         var i: ptr_uint = 0
@@ -108,7 +99,6 @@ extending Graph[T]:
                 return true
             i += 1
         return false
-
 
     public editable function remove_edge(from: ptr_uint, to: ptr_uint) -> bool:
         let count = this.edges.len()
@@ -123,7 +113,6 @@ extending Graph[T]:
             i += 1
         return false
 
-
     public function neighbors(index: ptr_uint) -> vec.Vec[ptr_uint]:
         var result = vec.Vec[ptr_uint].create()
         let edge_span = this.edges.as_span()
@@ -134,7 +123,6 @@ extending Graph[T]:
                 result.push(e.to)
             i += 1
         return result
-
 
     public function bfs(start: ptr_uint) -> vec.Vec[ptr_uint]:
         var order = vec.Vec[ptr_uint].create()
@@ -169,7 +157,6 @@ extending Graph[T]:
         heap.release(visited)
         return order
 
-
     public function dfs(start: ptr_uint) -> vec.Vec[ptr_uint]:
         var order = vec.Vec[ptr_uint].create()
         let n = this.node_count()
@@ -203,7 +190,6 @@ extending Graph[T]:
         stack.release()
         heap.release(visited)
         return order
-
 
     public function toposort() -> vec.Vec[ptr_uint]:
         var order = vec.Vec[ptr_uint].create()
@@ -248,7 +234,6 @@ extending Graph[T]:
         heap.release(in_degree)
         return order
 
-
     public function compile() -> DenseGraph[T]:
         let n = this.node_count()
         let m = this.edge_count()
@@ -263,7 +248,7 @@ extending Graph[T]:
                 offsets = offsets,
                 targets = targets,
                 weights = weights,
-                is_directed = this.is_directed
+                is_directed = this.is_directed,
             )
 
         var counts = heap.must_alloc[ptr_uint](n)
@@ -313,7 +298,6 @@ extending Graph[T]:
                 pos[e.from] += 1
             i += 1
 
-
         # The dense graph owns an independent copy of the node values: Vec
         # copies are shallow (they share the data pointer), so handing
         # `this.nodes` to the DenseGraph directly would double-free when both
@@ -333,14 +317,12 @@ extending Graph[T]:
             offsets = offsets,
             targets = targets,
             weights = weights,
-            is_directed = this.is_directed
+            is_directed = this.is_directed,
         )
-
 
     public editable function clear():
         this.nodes.clear()
         this.edges.clear()
-
 
     public editable function release():
         this.nodes.release()
@@ -351,10 +333,8 @@ extending DenseGraph[T]:
     public function node_count() -> ptr_uint:
         return this.nodes.len()
 
-
     public function edge_count() -> ptr_uint:
         return this.targets.len()
-
 
     public function neighbor_count(node: ptr_uint) -> ptr_uint:
         let n = this.node_count()
@@ -366,7 +346,6 @@ extending DenseGraph[T]:
             return 0
         return unsafe: read(end) - read(start)
 
-
     public function neighbor_target(node: ptr_uint, index: ptr_uint) -> ptr_uint:
         let start = this.offsets.get(node) else:
             fatal(c"dense_graph.neighbor_target: invalid node")
@@ -374,14 +353,12 @@ extending DenseGraph[T]:
             fatal(c"dense_graph.neighbor_target: invalid neighbor index")
         return unsafe: read(target)
 
-
     public function neighbor_weight(node: ptr_uint, index: ptr_uint) -> float:
         let start = this.offsets.get(node) else:
             fatal(c"dense_graph.neighbor_weight: invalid node")
         let weight = this.weights.get(unsafe: read(start) + index) else:
             fatal(c"dense_graph.neighbor_weight: invalid neighbor index")
         return unsafe: read(weight)
-
 
     public function has_edge(from: ptr_uint, to: ptr_uint) -> bool:
         let start = this.offsets.get(from) else:
@@ -399,7 +376,6 @@ extending DenseGraph[T]:
                     return true
             i += 1
         return false
-
 
     public function bfs(start: ptr_uint) -> vec.Vec[ptr_uint]:
         var order = vec.Vec[ptr_uint].create()
@@ -440,7 +416,6 @@ extending DenseGraph[T]:
         heap.release(visited)
         return order
 
-
     public function dfs(start: ptr_uint) -> vec.Vec[ptr_uint]:
         var order = vec.Vec[ptr_uint].create()
         let n = this.node_count()
@@ -479,7 +454,6 @@ extending DenseGraph[T]:
         stack.release()
         heap.release(visited)
         return order
-
 
     public function toposort() -> vec.Vec[ptr_uint]:
         var order = vec.Vec[ptr_uint].create()
@@ -546,7 +520,6 @@ extending DenseGraph[T]:
         heap.release(in_degree)
         return order
 
-
     public function dijkstra(source: ptr_uint) -> ShortestPaths:
         var dist = vec.Vec[float].with_capacity(this.node_count())
         var prev = vec.Vec[ptr_uint].with_capacity(this.node_count())
@@ -611,11 +584,10 @@ extending DenseGraph[T]:
         pq.release()
         return ShortestPaths(dist = dist, prev = prev)
 
-
     public function astar(
         source: ptr_uint,
         target: ptr_uint,
-        heuristic: proc(node: ptr_uint) -> float
+        heuristic: proc(node: ptr_uint) -> float,
     ) -> vec.Vec[ptr_uint]:
         var path = vec.Vec[ptr_uint].create()
         let n = this.node_count()
@@ -695,7 +667,6 @@ extending DenseGraph[T]:
         heap.release(came_from)
         return path
 
-
     public editable function release():
         this.nodes.release()
         this.offsets.release()
@@ -709,12 +680,10 @@ extending ShortestPaths:
             return INF
         return unsafe: read(d_ptr)
 
-
     public function has_path_to(node: ptr_uint) -> bool:
         let d_ptr = this.dist.get(node) else:
             return false
         return unsafe: read(d_ptr) < INF
-
 
     public function path_to(target: ptr_uint) -> vec.Vec[ptr_uint]:
         var path = vec.Vec[ptr_uint].create()
@@ -754,7 +723,6 @@ extending ShortestPaths:
             j -= 1
 
         return path
-
 
     public editable function release():
         this.dist.release()

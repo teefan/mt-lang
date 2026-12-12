@@ -33,6 +33,7 @@ const ANGLE_EPSILON: float = 0.0001
 const CLAMP_EPSILON: float = 0.001
 const HALF_PI: float = rl.PI / float<-2
 
+
 struct Body:
     position: rl.Vector3
     velocity: rl.Vector3
@@ -43,7 +44,7 @@ var player: Body = Body(
     position = rl.Vector3(x = 0.0, y = 0.0, z = 0.0),
     velocity = rl.Vector3(x = 0.0, y = 0.0, z = 0.0),
     dir = rl.Vector3(x = 0.0, y = 0.0, z = 0.0),
-    is_grounded = false
+    is_grounded = false,
 )
 var look_rotation: rl.Vector2 = rl.Vector2(x = 0.0, y = 0.0)
 var head_timer: float = 0.0
@@ -62,7 +63,7 @@ function update_body(
     side: int,
     forward: int,
     jump_pressed: bool,
-    crouch_hold: bool
+    crouch_hold: bool,
 ) -> void:
     let input = rl.Vector2(x = float<-side, y = -float<-forward)
     let delta = rl.get_frame_time()
@@ -81,7 +82,7 @@ function update_body(
     let desired_dir = rl.Vector3(
         x = input.x * right.x + input.y * front.x,
         y = 0.0,
-        z = input.x * right.z + input.y * front.z
+        z = input.x * right.z + input.y * front.z,
     )
     let updated_dir = rm.vector3_lerp(unsafe: read(body).dir, desired_dir, CONTROL * delta)
     unsafe: read(body).dir = updated_dir
@@ -177,7 +178,7 @@ function draw_level() -> void:
     rl.draw_sphere(
         rl.Vector3(x = 300.0, y = 300.0, z = 0.0),
         100.0,
-        rl.Color(r = 255ub, g = 0ub, b = 0ub, a = 255ub)
+        rl.Color(r = 255ub, g = 0ub, b = 0ub, a = 255ub),
     )
 
 
@@ -189,12 +190,12 @@ function main() -> int:
         position = rl.Vector3(
             x = player.position.x,
             y = player.position.y + (BOTTOM_HEIGHT + head_lerp),
-            z = player.position.z
+            z = player.position.z,
         ),
         target = rl.Vector3(x = 0.0, y = 0.0, z = -1.0),
         up = rl.Vector3(x = 0.0, y = 1.0, z = 0.0),
         fovy = IDLE_FOV,
-        projection = int<-rl.CameraProjection.CAMERA_PERSPECTIVE
+        projection = int<-rl.CameraProjection.CAMERA_PERSPECTIVE,
     )
 
     update_camera_fps(ref_of(camera))
@@ -225,7 +226,7 @@ function main() -> int:
             sideway,
             forward,
             rl.is_key_pressed(rl.KeyboardKey.KEY_SPACE),
-            crouching
+            crouching,
         )
 
         let delta = rl.get_frame_time()
@@ -233,7 +234,7 @@ function main() -> int:
         camera.position = rl.Vector3(
             x = player.position.x,
             y = player.position.y + (BOTTOM_HEIGHT + head_lerp),
-            z = player.position.z
+            z = player.position.z,
         )
 
         if player.is_grounded and (forward != 0 or sideway != 0):

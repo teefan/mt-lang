@@ -18,7 +18,7 @@ function main() -> int:
         WINDOW_HEIGHT,
         sdl.WINDOW_RESIZABLE,
         window,
-        renderer
+        renderer,
     ):
         fatal(f"could not create window/renderer: #{sdl.get_error()}")
     defer: sdl.destroy_renderer(renderer)
@@ -28,7 +28,7 @@ function main() -> int:
         renderer,
         WINDOW_WIDTH,
         WINDOW_HEIGHT,
-        sdl.RendererLogicalPresentation.SDL_LOGICAL_PRESENTATION_LETTERBOX
+        sdl.RendererLogicalPresentation.SDL_LOGICAL_PRESENTATION_LETTERBOX,
     ):
         pass
 
@@ -41,7 +41,7 @@ function main() -> int:
         sdl.FPoint(x = 420.0, y = 230.0),
         sdl.FPoint(x = 540.0, y = 354.0),
         sdl.FPoint(x = 400.0, y = 354.0),
-        sdl.FPoint(x = 100.0, y = 354.0)
+        sdl.FPoint(x = 100.0, y = 354.0),
     )
 
     var running = true
@@ -73,7 +73,7 @@ function main() -> int:
                 ubyte<-sdl.rand(256),
                 ubyte<-sdl.rand(256),
                 ubyte<-sdl.rand(256),
-                sdl.ALPHA_OPAQUE
+                sdl.ALPHA_OPAQUE,
             )
             sdl.render_line(renderer, x, y, x + sdl.cosf(r) * size, y + sdl.sinf(r) * size)
 

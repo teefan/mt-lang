@@ -20,7 +20,7 @@ public function conditional_common_type(
     else_ty: types.Type,
     then_expr: ptr[ast.Expr]?,
     else_expr: ptr[ast.Expr]?,
-    strict: bool
+    strict: bool,
 ) -> types.Type:
     # Identical types — the ideal case.
     if types.type_equals(then_ty, else_ty):
@@ -146,7 +146,7 @@ function conditional_null_common_type(null_ty: types.Type, other_ty: types.Type)
 public function match_expression_common_type(
     arm_types: span[types.Type],
     arm_exprs: span[ptr[ast.Expr]],
-    strict: bool
+    strict: bool,
 ) -> types.Type:
     if arm_types.len == 0:
         return types.Type.ty_error
@@ -167,7 +167,9 @@ public function match_expression_common_type(
                     Option.some as then_expr:
                         match arm_expr:
                             Option.some as else_expr:
-                                result = conditional_common_type(result, arm_ty, then_expr.value, else_expr.value, strict)
+                                result = conditional_common_type(
+                                    result, arm_ty, then_expr.value, else_expr.value, strict
+                                )
                             Option.none:
                                 result = conditional_common_type(result, arm_ty, then_expr.value, null, strict)
                     Option.none:

@@ -108,7 +108,7 @@ extending Physics:
         y: float,
         half_w: float,
         half_h: float,
-        kind: BodyKind
+        kind: BodyKind,
     ) -> BodyHandle:
         ## Add a box body centred at `(x, y)` and return its handle.
         ##
@@ -130,7 +130,7 @@ extending Physics:
             pose = BodyPose(x = x, y = y, angle = 0.0),
             half_w = half_w,
             half_h = half_h,
-            kind = kind
+            kind = kind,
         ))
         return handle
 
@@ -138,7 +138,7 @@ extending Physics:
         anchor: BodyHandle,
         attached: BodyHandle,
         pivot_x: float,
-        pivot_y: float
+        pivot_y: float,
     ) -> bool:
         ## Hinge `attached` to `anchor` around a pivot given in **world** space,
         ## and report whether Box2D accepted the joint.
@@ -154,11 +154,11 @@ extending Physics:
         joint_def.base.bodyIdB = b.id
         joint_def.base.localFrameA = b2.Transform(
             p = b2.body_get_local_point(a.id, pivot),
-            q = b2.b2Rot_identity
+            q = b2.b2Rot_identity,
         )
         joint_def.base.localFrameB = b2.Transform(
             p = b2.body_get_local_point(b.id, pivot),
-            q = b2.b2Rot_identity
+            q = b2.b2Rot_identity,
         )
         return b2.joint_is_valid(b2.create_revolute_joint(this.world, joint_def))
 

@@ -3,8 +3,10 @@
 import std.render.draw_list as dl
 import std.render.particles as particles
 
+
 function make_pool() -> particles.Pool:
     return particles.Pool.create(32)
+
 
 @[test]
 function test_burst_fills_live_slots() -> void:
@@ -15,6 +17,7 @@ function test_burst_fills_live_slots() -> void:
     pool.burst_radial(5, 100.0, 100.0, particles.Effect.dust())
     expect_eq(int<-pool.live_count(), 5)
     expect_eq(int<-pool.bursts, 1)
+
 
 @[test]
 function test_pool_never_exceeds_capacity() -> void:
@@ -31,6 +34,7 @@ function test_pool_never_exceeds_capacity() -> void:
     expect_eq(pool.capacity(), cap, "capacity unchanged after over-bursting")
     expect(pool.live_count() <= cap, "live never exceeds capacity")
 
+
 @[test]
 function test_particles_expire() -> void:
     var pool = make_pool()
@@ -41,6 +45,7 @@ function test_particles_expire() -> void:
     # Dust lives at most 0.6 s.
     pool.step(1.0)
     expect_eq(int<-pool.live_count(), 0, "all expired after a second")
+
 
 @[test]
 function test_particles_move_and_fall() -> void:
@@ -67,6 +72,7 @@ function test_particles_move_and_fall() -> void:
         return
     # Moved right, and gained downward velocity from gravity.
     expect(item.x > 0.0, "moved on x")
+
 
 @[test]
 function test_emission_is_deterministic() -> void:
@@ -97,6 +103,7 @@ function test_emission_is_deterministic() -> void:
         expect(ia.x == ib.x, "same x")
         expect(ia.y == ib.y, "same y")
         i += 1
+
 
 @[test]
 function test_particles_ride_the_draw_list_layer() -> void:

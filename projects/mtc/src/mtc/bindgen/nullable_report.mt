@@ -8,12 +8,14 @@ import std.vec as vec
 import mtc.bindgen as bindgen
 import mtc.bindgen.nullable_policy as nullable_policy
 
+
 struct ReportParamEntry:
     function: str
     parameter: str
     override_type: str
     auto_type: string.String
     c_type: str
+
 
 struct ReportReturnEntry:
     function: str
@@ -62,7 +64,7 @@ function release_return_entries(entries: ref[vec.Vec[ReportReturnEntry]]) -> voi
 public function build_nullable_report(
     target: ref[string.String],
     opts: ref[bindgen.BindgenOptions],
-    decls: ref[vec.Vec[bindgen.CDecl]]
+    decls: ref[vec.Vec[bindgen.CDecl]],
 ) -> void:
     var param_entries = vec.Vec[ReportParamEntry].create()
     defer: release_param_entries(ref_of(param_entries))
@@ -87,7 +89,7 @@ public function build_nullable_report(
                             Option.some as sig_payload:
                                 let c_type = nullable_policy.param_type_text_at(
                                     sig_payload.value.params_text,
-                                    index.value
+                                    index.value,
                                 )
                                 var auto_type = bindgen.map_type(c_type, opts)
                                 if auto_type.as_str().equal(override_type):

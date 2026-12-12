@@ -4,6 +4,7 @@ import std.c.stb_image_write as c
 
 public type stbi_write_func = c.stbi_write_func
 
+
 public foreign function write_png(filename: str as cstr, w: int, h: int, comp: int, data: const_ptr[void], stride_in_bytes: ptr_int) -> int = c.stbi_write_png
 public foreign function write_bmp(filename: str as cstr, w: int, h: int, comp: int, data: const_ptr[void]) -> int = c.stbi_write_bmp
 public foreign function write_tga(filename: str as cstr, w: int, h: int, comp: int, data: const_ptr[void]) -> int = c.stbi_write_tga

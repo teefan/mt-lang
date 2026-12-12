@@ -100,7 +100,7 @@ public function handle_prepare_type_hierarchy(
                 token_payload.value.column,
                 token_payload.value.length,
                 source,
-                ws.position_encoding_utf16
+                ws.position_encoding_utf16,
             )
             result.append("]")
             proto.write_response_raw(id, result.as_str())
@@ -162,7 +162,7 @@ public function handle_supertypes(
                         0,
                         iface_name.len,
                         source,
-                        ws.position_encoding_utf16
+                        ws.position_encoding_utf16,
                     )
                 si += 1
 
@@ -239,7 +239,7 @@ public function handle_subtypes(
                                 0,
                                 entry_name.len,
                                 content.as_str(),
-                                ws.position_encoding_utf16
+                                ws.position_encoding_utf16,
                             )
                             target_uri.release()
                     content.release()

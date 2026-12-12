@@ -22,9 +22,11 @@ const MAX_ROWS: int = 15
 const MAX_BULLETS: int = 8
 const MAX_BODIES: int = MAX_COLUMNS * MAX_ROWS
 
+
 enum ShapeKind:
     circle
     box
+
 
 struct VerticalStack implements common.Sample:
     world: b2.WorldId
@@ -36,6 +38,7 @@ struct VerticalStack implements common.Sample:
     bodies: array[b2.BodyId, MAX_BODIES]
     bullets: array[b2.BodyId, MAX_BULLETS]
 
+
 function vertical_stack_create(world_id: b2.WorldId) -> VerticalStack:
     var body_def = b2.default_body_def()
     body_def.position = b2.Vec2(x = 0.0, y = 0.0)
@@ -44,12 +47,12 @@ function vertical_stack_create(world_id: b2.WorldId) -> VerticalStack:
     let shape_def = b2.default_shape_def()
     var segment = b2.Segment(
         point1 = b2.Vec2(x = 10.0, y = 0.0),
-        point2 = b2.Vec2(x = 10.0, y = 20.0)
+        point2 = b2.Vec2(x = 10.0, y = 20.0),
     )
     b2.create_segment_shape(ground, shape_def, segment)
     segment = b2.Segment(
         point1 = b2.Vec2(x = -30.0, y = 0.0),
-        point2 = b2.Vec2(x = 30.0, y = 0.0)
+        point2 = b2.Vec2(x = 30.0, y = 0.0),
     )
     b2.create_segment_shape(ground, shape_def, segment)
 
@@ -61,7 +64,7 @@ function vertical_stack_create(world_id: b2.WorldId) -> VerticalStack:
         column_count = 1,
         bullet_count = 1,
         bodies = zero[array[b2.BodyId, MAX_BODIES]],
-        bullets = zero[array[b2.BodyId, MAX_BULLETS]]
+        bullets = zero[array[b2.BodyId, MAX_BULLETS]],
     )
     var index = 0
     while index < MAX_BODIES:
@@ -73,6 +76,7 @@ function vertical_stack_create(world_id: b2.WorldId) -> VerticalStack:
         index += 1
     sample.create_stacks()
     return sample
+
 
 extending VerticalStack:
     editable function create_stacks() -> void:
@@ -200,6 +204,7 @@ extending VerticalStack:
         common.draw_text_line("B: fire bullets  C: toggle shape  V: toggle bullet shape")
         common.draw_text_line("Arrows: rows/columns  +/-: bullets  R: reset  D: destroy body")
 
+
 function main() -> int:
     let world_id = common.create_world()
     var sample = vertical_stack_create(world_id)
@@ -208,5 +213,5 @@ function main() -> int:
         "Box2D - Vertical Stack",
         b2.Vec2(x = -7.0, y = 9.0),
         14.0,
-        world_id
+        world_id,
     )

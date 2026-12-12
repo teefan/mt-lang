@@ -28,7 +28,7 @@ function main() -> int:
         x = SCREEN_WIDTH / 2.0 - button.width / 2.0,
         y = SCREEN_HEIGHT / 2.0 - float<-button.height / float<-NUM_FRAMES / 2.0,
         width = float<-button.width,
-        height = frame_height
+        height = frame_height,
     )
 
     var button_state = 0

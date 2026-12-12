@@ -45,7 +45,7 @@ function report_format_failure(path: str, source: str) -> int:
             parsed.line,
             parsed.column,
             "parse/error",
-            str.cstr_as_str(parsed.message)
+            str.cstr_as_str(parsed.message),
         )
         return 1
     return 1
@@ -68,7 +68,7 @@ function format_one_path(
 
     var format_profile = profile_mod.create()
     defer: profile_mod.release(ref_of(format_profile))
-    var profile_ptr: ptr[profile_mod.Profile]? = null
+    var profile_ptr: ptr[profile_mod.Profile]?= null
     if timings:
         profile_ptr = ptr_of(format_profile)
 
@@ -84,7 +84,7 @@ function format_one_path(
                 path,
                 mode,
                 explicit_max_line_length,
-                profile_ptr
+                profile_ptr,
             ) else:
                 return report_format_failure(path, source_text)
             defer: formatted.release()
@@ -133,7 +133,7 @@ function format_source_for_batch(
     let started_ms = monotonic_ms()
     var format_profile = profile_mod.create()
     defer: profile_mod.release(ref_of(format_profile))
-    var profile_ptr: ptr[profile_mod.Profile]? = null
+    var profile_ptr: ptr[profile_mod.Profile]?= null
     if timings:
         profile_ptr = ptr_of(format_profile)
     var formatted = tidy.format_source_profiled(
@@ -141,7 +141,7 @@ function format_source_for_batch(
         path,
         mode,
         explicit_max_line_length,
-        profile_ptr
+        profile_ptr,
     ) else:
         return Option[string.String].none
     if timings:
@@ -176,7 +176,7 @@ function format_paths_command(
                         path,
                         mode,
                         explicit_max_line_length,
-                        timings
+                        timings,
                     ) else:
                         return report_format_failure(path, source.as_str())
                     defer: formatted.release()
@@ -209,7 +209,7 @@ function format_paths_command(
                     path,
                     mode,
                     explicit_max_line_length,
-                    timings
+                    timings,
                 ) else:
                     return report_format_failure(path, source.as_str())
                 defer: formatted.release()
@@ -354,7 +354,7 @@ public function format_command(args: span[str]) -> int:
             write_mode,
             mode,
             explicit_max_line_length,
-            timings
+            timings,
         )
 
     let path_ptr = paths.get(0) else:

@@ -14,7 +14,7 @@ const POINTS_OF_INTEREST: array[array[float, 2], 6] = array[array[float, 2], 6](
     array[float, 2](-0.8, 0.156),
     array[float, 2](0.285, 0.0),
     array[float, 2](-0.835, -0.2321),
-    array[float, 2](-0.70176, -0.3842)
+    array[float, 2](-0.70176, -0.3842),
 )
 
 
@@ -95,7 +95,7 @@ function main() -> int:
             let mouse_position = rl.get_mouse_position()
             let offset_velocity = rl.Vector2(
                 x = (mouse_position.x / SCREEN_WIDTH - 0.5) * OFFSET_SPEED_MULTIPLIER / zoom,
-                y = (mouse_position.y / SCREEN_HEIGHT - 0.5) * OFFSET_SPEED_MULTIPLIER / zoom
+                y = (mouse_position.y / SCREEN_HEIGHT - 0.5) * OFFSET_SPEED_MULTIPLIER / zoom,
             )
             offset[0] += rl.get_frame_time() * offset_velocity.x
             offset[1] += rl.get_frame_time() * offset_velocity.y

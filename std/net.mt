@@ -16,19 +16,46 @@ public type NativeSocketStorage = libuv.sockaddr_storage
 public type NativeTcpHandle = libuv.uv_tcp_t
 public type NativeUdpHandle = libuv.uv_udp_t
 
+
 type NativeSockAddr = libuv.sockaddr
+
+
 type NativeSockAddrIn = libuv.sockaddr_in
+
+
 type NativeSockAddrIn6 = libuv.sockaddr_in6
+
+
 type NativeHandle = libuv.uv_handle_t
+
+
 type NativeStreamHandle = libuv.uv_stream_t
+
+
 type NativeRequest = libuv.uv_req_t
+
+
 type NativeGetAddrInfoRequest = libuv.uv_getaddrinfo_t
+
+
 type NativeConnectRequest = libuv.uv_connect_t
+
+
 type NativeWriteRequest = libuv.uv_write_t
+
+
 type NativeShutdownRequest = libuv.uv_shutdown_t
+
+
 type NativeUdpSendRequest = libuv.uv_udp_send_t
+
+
 type NativeBuffer = libuv.uv_buf_t
+
+
 type NativeAddrInfo = libuv.addrinfo
+
+
 type NativeOsFd = libuv.uv_os_fd_t
 
 public struct TcpStream:
@@ -57,6 +84,7 @@ public struct SocketAddress:
     len: ptr_uint
     kind: AddressKind
 
+
 struct ResolveState:
     ready: bool
     status_code: int
@@ -70,6 +98,7 @@ struct ResolveState:
     node: cstr?
     service: cstr?
     released: bool
+
 
 struct ResolveAllState:
     ready: bool
@@ -85,6 +114,7 @@ struct ResolveAllState:
     service: cstr?
     released: bool
 
+
 struct ConnectState:
     ready: bool
     status_code: int
@@ -99,11 +129,13 @@ struct ConnectState:
     destination_owned: bool
     released: bool
 
+
 struct ListenerState:
     handle: ptr[NativeTcpHandle]?
     pending_connections: int
     pending_error_code: int
     accept_state: ptr[AcceptState]?
+
 
 struct AcceptState:
     ready: bool
@@ -115,9 +147,11 @@ struct AcceptState:
     waiter_registered: bool
     listener: ptr[ListenerState]?
 
+
 struct TcpStreamState:
     handle: ptr[NativeTcpHandle]?
     read_state: ptr[ReadState]?
+
 
 struct WriteState:
     ready: bool
@@ -131,6 +165,7 @@ struct WriteState:
     buffers: ptr[NativeBuffer]?
     data: bytes.Bytes
     released: bool
+
 
 struct ReadState:
     ready: bool
@@ -147,6 +182,7 @@ struct ReadState:
     exact: bool
     released: bool
 
+
 struct ShutdownState:
     ready: bool
     status_code: int
@@ -158,11 +194,13 @@ struct ShutdownState:
     req: ptr[NativeShutdownRequest]?
     released: bool
 
+
 struct UdpSocketState:
     handle: ptr[NativeUdpHandle]?
     receive_state: ptr[UdpReceiveState]?
     pending_send_count: ptr_uint
     closing: bool
+
 
 struct UdpSendState:
     ready: bool
@@ -179,6 +217,7 @@ struct UdpSendState:
     destination_owned: bool
     released: bool
     socket: ptr[UdpSocketState]?
+
 
 struct UdpReceiveState:
     ready: bool
@@ -365,7 +404,7 @@ function attach_udp_socket(handle: ptr[NativeUdpHandle]) -> UdpSocket:
 
 function duplicate_socket_address(address: SocketAddress) -> Result[SocketAddress, Error]:
     let storage = address.storage else:
-        return Result[SocketAddress, Error].failure(error= invalid_address_error("socket address is released"))
+        return Result[SocketAddress, Error].failure(error = invalid_address_error("socket address is released"))
 
     return socket_address_from_sockaddr(sockaddr_storage_as_sockaddr(storage), address.len)
 
@@ -390,16 +429,16 @@ function ipv6_socket_family() -> ushort:
 
 function socket_address_from_unknown_sockaddr(address: const_ptr[NativeSockAddr]?) -> Result[SocketAddress, Error]:
     let live_address = address else:
-        return Result[SocketAddress, Error].failure(error= invalid_address_error("socket address is missing"))
+        return Result[SocketAddress, Error].failure(error = invalid_address_error("socket address is missing"))
 
     let family = unsafe: read(live_address).sa_family
     if family == ipv4_socket_family():
-        return socket_address_from_sockaddr(unsafe: ptr[NativeSockAddr]?<-address, size_of(NativeSockAddrIn))
+        return socket_address_from_sockaddr(unsafe: ptr[NativeSockAddr]?<-address, size_of (NativeSockAddrIn))
 
     if family == ipv6_socket_family():
-        return socket_address_from_sockaddr(unsafe: ptr[NativeSockAddr]?<-address, size_of(NativeSockAddrIn6))
+        return socket_address_from_sockaddr(unsafe: ptr[NativeSockAddr]?<-address, size_of (NativeSockAddrIn6))
 
-    return Result[SocketAddress, Error].failure(error= invalid_address_error("unsupported socket address family"))
+    return Result[SocketAddress, Error].failure(error = invalid_address_error("unsupported socket address family"))
 
 
 function take_owned_message(message: str) -> string.String:
@@ -420,10 +459,10 @@ function invalid_address_error(message: str) -> Error:
 
 function socket_address_from_sockaddr(address: ptr[NativeSockAddr]?, length: ptr_uint) -> Result[SocketAddress, Error]:
     let live_address = address else:
-        return Result[SocketAddress, Error].failure(error= invalid_address_error("resolver returned null address"))
+        return Result[SocketAddress, Error].failure(error = invalid_address_error("resolver returned null address"))
 
-    let ipv4_size = size_of(NativeSockAddrIn)
-    let ipv6_size = size_of(NativeSockAddrIn6)
+    let ipv4_size = size_of (NativeSockAddrIn)
+    let ipv6_size = size_of (NativeSockAddrIn6)
     let storage = heap.must_alloc_zeroed[NativeSocketStorage](1)
 
     var result = SocketAddress(storage = storage, len = 0, kind = AddressKind.ipv4)
@@ -434,7 +473,7 @@ function socket_address_from_sockaddr(address: ptr[NativeSockAddr]?, length: ptr
             heap.copy_bytes(target, source, ipv4_size)
         result.len = ipv4_size
         result.kind = AddressKind.ipv4
-        return Result[SocketAddress, Error].success(value= result)
+        return Result[SocketAddress, Error].success(value = result)
 
     if length == ipv6_size:
         unsafe:
@@ -443,137 +482,137 @@ function socket_address_from_sockaddr(address: ptr[NativeSockAddr]?, length: ptr
             heap.copy_bytes(target, source, ipv6_size)
         result.len = ipv6_size
         result.kind = AddressKind.ipv6
-        return Result[SocketAddress, Error].success(value= result)
+        return Result[SocketAddress, Error].success(value = result)
 
-    return Result[SocketAddress, Error].failure(error= invalid_address_error("unsupported socket address family"))
+    return Result[SocketAddress, Error].failure(error = invalid_address_error("unsupported socket address family"))
 
 
 function socket_address_to_string_result(address: SocketAddress) -> Result[string.String, Error]:
     let storage_ptr = address.storage else:
-        return Result[string.String, Error].failure(error= invalid_address_error("socket address is released"))
+        return Result[string.String, Error].failure(error = invalid_address_error("socket address is released"))
 
     var buffer: array[char, address_name_capacity] = zero[array[char, address_name_capacity]]
     if address.kind == AddressKind.ipv4:
         var value = unsafe: read(ptr[NativeSockAddrIn]<-storage_ptr)
         let status_code = libuv.ip4_name(ptr_of(value), ptr_of(buffer[0]), address_name_capacity)
         if status_code != 0:
-            return Result[string.String, Error].failure(error= libuv_error(status_code))
+            return Result[string.String, Error].failure(error = libuv_error(status_code))
     else:
         var value = unsafe: read(ptr[NativeSockAddrIn6]<-storage_ptr)
         let status_code = libuv.ip6_name(ptr_of(value), ptr_of(buffer[0]), address_name_capacity)
         if status_code != 0:
-            return Result[string.String, Error].failure(error= libuv_error(status_code))
+            return Result[string.String, Error].failure(error = libuv_error(status_code))
 
-    return Result[string.String, Error].success(value= string.String.from_str(text.chars_as_str(ptr_of(buffer[0]))))
+    return Result[string.String, Error].success(value = string.String.from_str(text.chars_as_str(ptr_of(buffer[0]))))
 
 
 function tcp_socket_address_from_getsockname(handle: ptr[NativeTcpHandle]?) -> Result[SocketAddress, Error]:
     let live_handle = handle else:
-        return Result[SocketAddress, Error].failure(error= net_error("tcp handle is released"))
+        return Result[SocketAddress, Error].failure(error = net_error("tcp handle is released"))
 
     var raw = zero[NativeSocketStorage]
-    var name_length = int<-size_of(NativeSocketStorage)
+    var name_length = int<-size_of (NativeSocketStorage)
     let status_code = libuv_c.uv_tcp_getsockname(
             live_handle,
             sockaddr_storage_as_sockaddr(ptr_of(raw)),
-            ptr_of(name_length)
+            ptr_of(name_length),
         )
     if status_code != 0:
-        return Result[SocketAddress, Error].failure(error= libuv_error(status_code))
+        return Result[SocketAddress, Error].failure(error = libuv_error(status_code))
 
     return socket_address_from_sockaddr(
         sockaddr_storage_as_sockaddr(ptr_of(raw)),
-        ptr_uint<-name_length
+        ptr_uint<-name_length,
     )
 
 
 function tcp_socket_address_from_getpeername(handle: ptr[NativeTcpHandle]?) -> Result[SocketAddress, Error]:
     let live_handle = handle else:
-        return Result[SocketAddress, Error].failure(error= net_error("tcp handle is released"))
+        return Result[SocketAddress, Error].failure(error = net_error("tcp handle is released"))
 
     var raw = zero[NativeSocketStorage]
-    var name_length = int<-size_of(NativeSocketStorage)
+    var name_length = int<-size_of (NativeSocketStorage)
     let status_code = libuv_c.uv_tcp_getpeername(
             live_handle,
             sockaddr_storage_as_sockaddr(ptr_of(raw)),
-            ptr_of(name_length)
+            ptr_of(name_length),
         )
     if status_code != 0:
-        return Result[SocketAddress, Error].failure(error= libuv_error(status_code))
+        return Result[SocketAddress, Error].failure(error = libuv_error(status_code))
 
     return socket_address_from_sockaddr(
         sockaddr_storage_as_sockaddr(ptr_of(raw)),
-        ptr_uint<-name_length
+        ptr_uint<-name_length,
     )
 
 
 function tcp_socket_fd(handle: ptr[NativeTcpHandle]?) -> Result[int, Error]:
     let live_handle = handle else:
-        return Result[int, Error].failure(error= net_error("tcp handle is released"))
+        return Result[int, Error].failure(error = net_error("tcp handle is released"))
 
     var fd = zero[NativeOsFd]
     let status_code = libuv.fileno(tcp_as_handle(live_handle), fd)
     if status_code != 0:
-        return Result[int, Error].failure(error= libuv_error(status_code))
+        return Result[int, Error].failure(error = libuv_error(status_code))
 
-    return Result[int, Error].success(value= fd)
+    return Result[int, Error].success(value = fd)
 
 
 function udp_socket_address_from_getsockname(handle: ptr[NativeUdpHandle]?) -> Result[SocketAddress, Error]:
     let live_handle = handle else:
-        return Result[SocketAddress, Error].failure(error= net_error("udp handle is released"))
+        return Result[SocketAddress, Error].failure(error = net_error("udp handle is released"))
 
     var raw = zero[NativeSocketStorage]
-    var name_length = int<-size_of(NativeSocketStorage)
+    var name_length = int<-size_of (NativeSocketStorage)
     let status_code = libuv_c.uv_udp_getsockname(
             live_handle,
             sockaddr_storage_as_sockaddr(ptr_of(raw)),
-            ptr_of(name_length)
+            ptr_of(name_length),
         )
     if status_code != 0:
-        return Result[SocketAddress, Error].failure(error= libuv_error(status_code))
+        return Result[SocketAddress, Error].failure(error = libuv_error(status_code))
 
     return socket_address_from_sockaddr(
         sockaddr_storage_as_sockaddr(ptr_of(raw)),
-        ptr_uint<-name_length
+        ptr_uint<-name_length,
     )
 
 
 function udp_socket_address_from_getpeername(handle: ptr[NativeUdpHandle]?) -> Result[SocketAddress, Error]:
     let live_handle = handle else:
-        return Result[SocketAddress, Error].failure(error= net_error("udp handle is released"))
+        return Result[SocketAddress, Error].failure(error = net_error("udp handle is released"))
 
     var raw = zero[NativeSocketStorage]
-    var name_length = int<-size_of(NativeSocketStorage)
+    var name_length = int<-size_of (NativeSocketStorage)
     let status_code = libuv_c.uv_udp_getpeername(
             live_handle,
             sockaddr_storage_as_sockaddr(ptr_of(raw)),
-            ptr_of(name_length)
+            ptr_of(name_length),
         )
     if status_code != 0:
-        return Result[SocketAddress, Error].failure(error= libuv_error(status_code))
+        return Result[SocketAddress, Error].failure(error = libuv_error(status_code))
 
     return socket_address_from_sockaddr(
         sockaddr_storage_as_sockaddr(ptr_of(raw)),
-        ptr_uint<-name_length
+        ptr_uint<-name_length,
     )
 
 
 function udp_connect_impl(handle: ptr[NativeUdpHandle]?, destination: SocketAddress) -> Result[bool, Error]:
     let live_handle = handle else:
-        return Result[bool, Error].failure(error= net_error("udp socket is released"))
+        return Result[bool, Error].failure(error = net_error("udp socket is released"))
 
     if libuv.is_closing(udp_as_handle(live_handle)) != 0:
-        return Result[bool, Error].failure(error= net_error("udp socket is closing"))
+        return Result[bool, Error].failure(error = net_error("udp socket is closing"))
 
     let storage = destination.storage else:
-        return Result[bool, Error].failure(error= invalid_address_error("socket address is released"))
+        return Result[bool, Error].failure(error = invalid_address_error("socket address is released"))
 
     let status_code = libuv.udp_connect(live_handle, sockaddr_storage_as_sockaddr(storage))
     if status_code != 0:
-        return Result[bool, Error].failure(error= libuv_error(status_code))
+        return Result[bool, Error].failure(error = libuv_error(status_code))
 
-    return Result[bool, Error].success(value= true)
+    return Result[bool, Error].success(value = true)
 
 
 function resolve_ready(frame: ptr[void]) -> bool:
@@ -624,7 +663,7 @@ function resolve_task(state: ptr[ResolveState]) -> Task[Result[SocketAddress, Er
             ready = resolve_ready,
             set_waiter = resolve_set_waiter,
             release = resolve_release,
-            take_result = resolve_take_result
+            take_result = resolve_take_result,
         )
 
 
@@ -648,7 +687,7 @@ function resolve_all_ready(frame: ptr[void]) -> bool:
 function resolve_all_set_waiter(
     frame: ptr[void],
     waiter_frame: ptr[void],
-    waiter: fn(frame: ptr[void]) -> void
+    waiter: fn(frame: ptr[void]) -> void,
 ) -> void:
     let state = resolve_all_state(frame)
     unsafe:
@@ -694,7 +733,7 @@ function resolve_all_task(state: ptr[ResolveAllState]) -> Task[Result[vec.Vec[So
             ready = resolve_all_ready,
             set_waiter = resolve_all_set_waiter,
             release = resolve_all_release,
-            take_result = resolve_all_take_result
+            take_result = resolve_all_take_result,
         )
 
 
@@ -716,7 +755,7 @@ function connect_set_waiter(frame: ptr[void], waiter_frame: ptr[void], waiter: f
 
 function connect_cleanup_and_release(state: ptr[ConnectState]) -> void:
     unsafe:
-        if read(state).req != null[ptr[NativeConnectRequest]]:
+        if read(state).req != null [ptr[NativeConnectRequest]]:
             heap.release_bytes(ptr[void]<-read(state).req)
             read(state).req = null
 
@@ -734,7 +773,7 @@ function connect_cleanup_and_release(state: ptr[ConnectState]) -> void:
                     payload.error.release()
             read(state).result_owned = false
 
-        if read(state).handle != null[ptr[NativeTcpHandle]]:
+        if read(state).handle != null [ptr[NativeTcpHandle]]:
             close_tcp_handle(ptr[NativeTcpHandle]<-read(state).handle)
             read(state).handle = null
 
@@ -763,13 +802,13 @@ function connect_task(state: ptr[ConnectState]) -> Task[Result[TcpStream, Error]
             ready = connect_ready,
             set_waiter = connect_set_waiter,
             release = connect_release,
-            take_result = connect_take_result
+            take_result = connect_take_result,
         )
 
 
 function finish_connect(state: ptr[ConnectState], result_value: Result[TcpStream, Error], status_code: int) -> void:
     var waiter: fn(frame: ptr[void]) -> void = noop_waiter
-    var waiter_frame: ptr[void]? = null
+    var waiter_frame: ptr[void]?= null
     var notify = false
 
     unsafe:
@@ -783,7 +822,7 @@ function finish_connect(state: ptr[ConnectState], result_value: Result[TcpStream
             read(state).waiter_registered = false
             notify = true
 
-    if notify and waiter_frame != null[ptr[void]]:
+    if notify and waiter_frame != null [ptr[void]]:
         waiter(waiter_frame)
         return
 
@@ -803,23 +842,23 @@ function connect_callback(req: ptr[NativeConnectRequest], status_code: int) -> v
 
     if status_code != 0:
         let handle = unsafe: read(state).handle
-        if handle != null[ptr[NativeTcpHandle]]:
+        if handle != null [ptr[NativeTcpHandle]]:
             close_tcp_handle(handle)
             unsafe: read(state).handle = null
 
-        finish_connect(state, Result[TcpStream, Error].failure(error= libuv_error(status_code)), status_code)
+        finish_connect(state, Result[TcpStream, Error].failure(error = libuv_error(status_code)), status_code)
         return
 
     let handle = unsafe: read(state).handle else:
         finish_connect(
             state,
-            Result[TcpStream, Error].failure(error= net_error("tcp connect completed without a handle")),
-            -1
+            Result[TcpStream, Error].failure(error = net_error("tcp connect completed without a handle")),
+            -1,
         )
         return
 
     unsafe: read(state).handle = null
-    finish_connect(state, Result[TcpStream, Error].success(value= attach_tcp_stream(handle)), 0)
+    finish_connect(state, Result[TcpStream, Error].success(value = attach_tcp_stream(handle)), 0)
 
 
 function accept_ready(frame: ptr[void]) -> bool:
@@ -859,7 +898,7 @@ function accept_release(frame: ptr[void]) -> void:
         return
 
     let listener = unsafe: read(state).listener
-    if listener != null[ptr[ListenerState]]:
+    if listener != null [ptr[ListenerState]]:
         let live_listener = listener
         if unsafe: read(live_listener).accept_state == state:
             unsafe: read(live_listener).accept_state = null
@@ -881,13 +920,13 @@ function accept_task(state: ptr[AcceptState]) -> Task[Result[TcpStream, Error]]:
             ready = accept_ready,
             set_waiter = accept_set_waiter,
             release = accept_release,
-            take_result = accept_take_result
+            take_result = accept_take_result,
         )
 
 
 function finish_accept(state: ptr[AcceptState], result_value: Result[TcpStream, Error], status_code: int) -> void:
     var waiter: fn(frame: ptr[void]) -> void = noop_waiter
-    var waiter_frame: ptr[void]? = null
+    var waiter_frame: ptr[void]?= null
     var notify = false
 
     unsafe:
@@ -902,7 +941,7 @@ function finish_accept(state: ptr[AcceptState], result_value: Result[TcpStream, 
             read(state).waiter_registered = false
             notify = true
 
-    if notify and waiter_frame != null[ptr[void]]:
+    if notify and waiter_frame != null [ptr[void]]:
         waiter(waiter_frame)
 
 
@@ -913,12 +952,12 @@ function listener_close_callback(handle: ptr[NativeHandle]) -> void:
 
     let listener = unsafe: ptr[ListenerState]<-state_raw
     let pending_accept = unsafe: read(listener).accept_state
-    if pending_accept != null[ptr[AcceptState]]:
+    if pending_accept != null [ptr[AcceptState]]:
         unsafe: read(listener).accept_state = null
         finish_accept(
             pending_accept,
-            Result[TcpStream, Error].failure(error= net_error("listener closed")),
-            -1
+            Result[TcpStream, Error].failure(error = net_error("listener closed")),
+            -1,
         )
 
     unsafe:
@@ -929,23 +968,23 @@ function listener_close_callback(handle: ptr[NativeHandle]) -> void:
 
 function perform_listener_accept(listener: ptr[ListenerState], state: ptr[AcceptState]) -> void:
     let server_handle = unsafe: read(listener).handle else:
-        finish_accept(state, Result[TcpStream, Error].failure(error= net_error("listener is released")), -1)
+        finish_accept(state, Result[TcpStream, Error].failure(error = net_error("listener is released")), -1)
         return
 
     let client_handle = alloc_tcp_handle()
     let init_status = libuv.tcp_init(libuv.handle_get_loop(tcp_as_handle(server_handle)), client_handle)
     if init_status != 0:
         unsafe: heap.release_bytes(ptr[void]<-client_handle)
-        finish_accept(state, Result[TcpStream, Error].failure(error= libuv_error(init_status)), init_status)
+        finish_accept(state, Result[TcpStream, Error].failure(error = libuv_error(init_status)), init_status)
         return
 
     let accept_status = libuv.accept(tcp_as_stream(server_handle), tcp_as_stream(client_handle))
     if accept_status != 0:
         close_tcp_handle(client_handle)
-        finish_accept(state, Result[TcpStream, Error].failure(error= libuv_error(accept_status)), accept_status)
+        finish_accept(state, Result[TcpStream, Error].failure(error = libuv_error(accept_status)), accept_status)
         return
 
-    finish_accept(state, Result[TcpStream, Error].success(value= attach_tcp_stream(client_handle)), 0)
+    finish_accept(state, Result[TcpStream, Error].success(value = attach_tcp_stream(client_handle)), 0)
 
 
 function listener_connection_callback(server: ptr[NativeStreamHandle], status_code: int) -> void:
@@ -955,18 +994,18 @@ function listener_connection_callback(server: ptr[NativeStreamHandle], status_co
     let listener = unsafe: ptr[ListenerState]<-state_raw
     let pending_accept = unsafe: read(listener).accept_state
     if status_code != 0:
-        if pending_accept != null[ptr[AcceptState]]:
+        if pending_accept != null [ptr[AcceptState]]:
             unsafe: read(listener).accept_state = null
             finish_accept(
                 pending_accept,
-                Result[TcpStream, Error].failure(error= libuv_error(status_code)),
-                status_code
+                Result[TcpStream, Error].failure(error = libuv_error(status_code)),
+                status_code,
             )
         else:
             unsafe: read(listener).pending_error_code = status_code
         return
 
-    if pending_accept != null[ptr[AcceptState]]:
+    if pending_accept != null [ptr[AcceptState]]:
         unsafe: read(listener).accept_state = null
         perform_listener_accept(listener, pending_accept)
         return
@@ -978,7 +1017,7 @@ function accept_impl(handle: ptr[NativeTcpHandle]?) -> Task[Result[TcpStream, Er
     let state = heap.must_alloc_zeroed[AcceptState](1)
     read(state).ready = false
     read(state).status_code = 0
-    read(state).result = Result[TcpStream, Error].success(value= zero[TcpStream])
+    read(state).result = Result[TcpStream, Error].success(value = zero[TcpStream])
     read(state).result_owned = false
     read(state).waiter_frame = null
     read(state).waiter = noop_waiter
@@ -986,15 +1025,15 @@ function accept_impl(handle: ptr[NativeTcpHandle]?) -> Task[Result[TcpStream, Er
     read(state).listener = null
 
     let live_handle = handle else:
-        finish_accept(state, Result[TcpStream, Error].failure(error= net_error("listener is released")), -1)
+        finish_accept(state, Result[TcpStream, Error].failure(error = net_error("listener is released")), -1)
         return accept_task(state)
 
     if libuv.is_closing(tcp_as_handle(live_handle)) != 0:
-        finish_accept(state, Result[TcpStream, Error].failure(error= net_error("listener is closing")), -1)
+        finish_accept(state, Result[TcpStream, Error].failure(error = net_error("listener is closing")), -1)
         return accept_task(state)
 
     let state_raw = libuv.handle_get_data(tcp_as_handle(live_handle)) else:
-        finish_accept(state, Result[TcpStream, Error].failure(error= net_error("listener state is unavailable")), -1)
+        finish_accept(state, Result[TcpStream, Error].failure(error = net_error("listener state is unavailable")), -1)
         return accept_task(state)
 
     let listener = unsafe: ptr[ListenerState]<-state_raw
@@ -1007,17 +1046,17 @@ function accept_impl(handle: ptr[NativeTcpHandle]?) -> Task[Result[TcpStream, Er
             read(state).listener = null
         finish_accept(
             state,
-            Result[TcpStream, Error].failure(error= libuv_error(pending_error_code)),
-            pending_error_code
+            Result[TcpStream, Error].failure(error = libuv_error(pending_error_code)),
+            pending_error_code,
         )
         return accept_task(state)
 
-    if unsafe: read(listener).accept_state != null[ptr[AcceptState]]:
+    if unsafe: read(listener).accept_state != null [ptr[AcceptState]]:
         read(state).listener = null
         finish_accept(
             state,
-            Result[TcpStream, Error].failure(error= net_error("listener already has a pending accept")),
-            -1
+            Result[TcpStream, Error].failure(error = net_error("listener already has a pending accept")),
+            -1,
         )
         return accept_task(state)
 
@@ -1037,14 +1076,14 @@ function tcp_stream_close_callback(handle: ptr[NativeHandle]) -> void:
 
     let stream = unsafe: ptr[TcpStreamState]<-state_raw
     let pending_read = unsafe: read(stream).read_state
-    if pending_read != null[ptr[ReadState]]:
+    if pending_read != null [ptr[ReadState]]:
         unsafe:
             read(stream).read_state = null
             read(pending_read).stream = null
         finish_stream_read(
             pending_read,
-            Result[bytes.Bytes, Error].failure(error= net_error("tcp stream closed")),
-            -1
+            Result[bytes.Bytes, Error].failure(error = net_error("tcp stream closed")),
+            -1,
         )
 
     unsafe:
@@ -1082,11 +1121,11 @@ function write_set_waiter(frame: ptr[void], waiter_frame: ptr[void], waiter: fn(
 
 function write_cleanup_and_release(state: ptr[WriteState]) -> void:
     unsafe:
-        if read(state).req != null[ptr[NativeWriteRequest]]:
+        if read(state).req != null [ptr[NativeWriteRequest]]:
             heap.release_bytes(ptr[void]<-read(state).req)
             read(state).req = null
 
-        if read(state).buffers != null[ptr[NativeBuffer]]:
+        if read(state).buffers != null [ptr[NativeBuffer]]:
             heap.release(read(state).buffers)
             read(state).buffers = null
 
@@ -1128,7 +1167,7 @@ function write_task(state: ptr[WriteState]) -> Task[Result[ptr_uint, Error]]:
             ready = write_ready,
             set_waiter = write_set_waiter,
             release = write_release,
-            take_result = write_take_result
+            take_result = write_take_result,
         )
 
 
@@ -1136,10 +1175,10 @@ function finish_write(
     state: ptr[WriteState],
     result_value: Result[ptr_uint, Error],
     status_code: int,
-    owns_error: bool
+    owns_error: bool,
 ) -> void:
     var waiter: fn(frame: ptr[void]) -> void = noop_waiter
-    var waiter_frame: ptr[void]? = null
+    var waiter_frame: ptr[void]?= null
     var notify = false
 
     unsafe:
@@ -1153,7 +1192,7 @@ function finish_write(
             read(state).waiter_registered = false
             notify = true
 
-    if notify and waiter_frame != null[ptr[void]]:
+    if notify and waiter_frame != null [ptr[void]]:
         waiter(waiter_frame)
         return
 
@@ -1172,7 +1211,7 @@ function write_callback(req: ptr[NativeWriteRequest], status_code: int) -> void:
         heap.release_bytes(ptr[void]<-req)
         read(state).req = null
 
-        if read(state).buffers != null[ptr[NativeBuffer]]:
+        if read(state).buffers != null [ptr[NativeBuffer]]:
             heap.release(read(state).buffers)
             read(state).buffers = null
 
@@ -1181,17 +1220,17 @@ function write_callback(req: ptr[NativeWriteRequest], status_code: int) -> void:
         read(state).data = bytes.Bytes.empty()
 
     if status_code != 0:
-        finish_write(state, Result[ptr_uint, Error].failure(error= libuv_error(status_code)), status_code, true)
+        finish_write(state, Result[ptr_uint, Error].failure(error = libuv_error(status_code)), status_code, true)
         return
 
-    finish_write(state, Result[ptr_uint, Error].success(value= written), 0, false)
+    finish_write(state, Result[ptr_uint, Error].success(value = written), 0, false)
 
 
 function write_on_impl(handle: ptr[NativeTcpHandle]?, content: span[ubyte]) -> Task[Result[ptr_uint, Error]]:
     let state = heap.must_alloc_zeroed[WriteState](1)
     read(state).ready = false
     read(state).status_code = 0
-    read(state).result = Result[ptr_uint, Error].success(value= 0)
+    read(state).result = Result[ptr_uint, Error].success(value = 0)
     read(state).result_owned = false
     read(state).waiter_frame = null
     read(state).waiter = noop_waiter
@@ -1202,20 +1241,20 @@ function write_on_impl(handle: ptr[NativeTcpHandle]?, content: span[ubyte]) -> T
     read(state).released = false
 
     let live_handle = handle else:
-        finish_write(state, Result[ptr_uint, Error].failure(error= net_error("tcp stream is released")), -1, true)
+        finish_write(state, Result[ptr_uint, Error].failure(error = net_error("tcp stream is released")), -1, true)
         return write_task(state)
 
     if libuv.is_closing(tcp_as_handle(live_handle)) != 0:
-        finish_write(state, Result[ptr_uint, Error].failure(error= net_error("tcp stream is closing")), -1, true)
+        finish_write(state, Result[ptr_uint, Error].failure(error = net_error("tcp stream is closing")), -1, true)
         return write_task(state)
 
     if content.len == 0:
-        finish_write(state, Result[ptr_uint, Error].success(value= 0), 0, false)
+        finish_write(state, Result[ptr_uint, Error].success(value = 0), 0, false)
         return write_task(state)
 
     let copied = bytes.Bytes.copy(content)
     let copied_data = copied.data else:
-        finish_write(state, Result[ptr_uint, Error].failure(error= net_error("tcp write missing storage")), -1, true)
+        finish_write(state, Result[ptr_uint, Error].failure(error = net_error("tcp write missing storage")), -1, true)
         return write_task(state)
 
     let req = alloc_write_request()
@@ -1237,7 +1276,7 @@ function write_on_impl(handle: ptr[NativeTcpHandle]?, content: span[ubyte]) -> T
             var payload = read(state).data
             payload.release()
             read(state).data = bytes.Bytes.empty()
-        finish_write(state, Result[ptr_uint, Error].failure(error= libuv_error(queue_status)), queue_status, true)
+        finish_write(state, Result[ptr_uint, Error].failure(error = libuv_error(queue_status)), queue_status, true)
         return write_task(state)
 
     return write_task(state)
@@ -1250,7 +1289,7 @@ function stream_read_ready(frame: ptr[void]) -> bool:
 function stream_read_set_waiter(
     frame: ptr[void],
     waiter_frame: ptr[void],
-    waiter: fn(frame: ptr[void]) -> void
+    waiter: fn(frame: ptr[void]) -> void,
 ) -> void:
     let state = stream_read_state(frame)
     unsafe:
@@ -1291,7 +1330,7 @@ function stream_read_take_payload(state: ptr[ReadState]) -> bytes.Bytes:
 function stop_stream_read(
     stream: ptr[TcpStreamState],
     state: ptr[ReadState],
-    stream_handle: ptr[NativeStreamHandle]
+    stream_handle: ptr[NativeStreamHandle],
 ) -> void:
     unsafe:
         if read(stream).read_state == state:
@@ -1329,7 +1368,7 @@ function stream_read_release(frame: ptr[void]) -> void:
     unsafe: read(state).released = true
 
     let stream = unsafe: read(state).stream
-    if stream != null[ptr[TcpStreamState]]:
+    if stream != null [ptr[TcpStreamState]]:
         let live_stream = stream
         let handle = unsafe: read(live_stream).handle
         unsafe:
@@ -1337,10 +1376,10 @@ function stream_read_release(frame: ptr[void]) -> void:
                 read(live_stream).read_state = null
             read(state).stream = null
 
-        if handle != null[ptr[NativeTcpHandle]]:
+        if handle != null [ptr[NativeTcpHandle]]:
             libuv.read_stop(tcp_as_stream(handle))
 
-    finish_stream_read(state, Result[bytes.Bytes, Error].failure(error= net_error("tcp read released")), -1)
+    finish_stream_read(state, Result[bytes.Bytes, Error].failure(error = net_error("tcp read released")), -1)
 
 
 function stream_read_take_result(frame: ptr[void]) -> Result[bytes.Bytes, Error]:
@@ -1356,13 +1395,13 @@ function stream_read_task(state: ptr[ReadState]) -> Task[Result[bytes.Bytes, Err
             ready = stream_read_ready,
             set_waiter = stream_read_set_waiter,
             release = stream_read_release,
-            take_result = stream_read_take_result
+            take_result = stream_read_take_result,
         )
 
 
 function finish_stream_read(state: ptr[ReadState], result_value: Result[bytes.Bytes, Error], status_code: int) -> void:
     var waiter: fn(frame: ptr[void]) -> void = noop_waiter
-    var waiter_frame: ptr[void]? = null
+    var waiter_frame: ptr[void]?= null
     var notify = false
 
     unsafe:
@@ -1376,7 +1415,7 @@ function finish_stream_read(state: ptr[ReadState], result_value: Result[bytes.By
             read(state).waiter_registered = false
             notify = true
 
-    if notify and waiter_frame != null[ptr[void]]:
+    if notify and waiter_frame != null [ptr[void]]:
         waiter(waiter_frame)
         return
 
@@ -1387,7 +1426,7 @@ function finish_stream_read(state: ptr[ReadState], result_value: Result[bytes.By
 function stream_read_alloc_callback(
     handle: ptr[NativeHandle],
     suggested_size: ptr_uint,
-    buf: ptr[NativeBuffer]
+    buf: ptr[NativeBuffer],
 ) -> void:
     let state_raw = libuv.handle_get_data(handle) else:
         let storage = unsafe: ptr[char]<-heap.must_alloc_zeroed_bytes(1, 1)
@@ -1416,7 +1455,7 @@ function stream_read_alloc_callback(
 function stream_read_callback(
     stream_handle: ptr[NativeStreamHandle],
     nread: ptr_int,
-    buf: const_ptr[NativeBuffer]
+    buf: const_ptr[NativeBuffer],
 ) -> void:
     let raw_buffer = unsafe: read(buf)
 
@@ -1448,16 +1487,16 @@ function stream_read_callback(
                     Result[
                         bytes.Bytes,
                         Error
-                    ].failure(error= net_error("tcp stream ended before requested bytes were read")),
-                    int<-nread
+                    ].failure(error = net_error("tcp stream ended before requested bytes were read")),
+                    int<-nread,
                 )
                 return
 
-            finish_stream_read(state, Result[bytes.Bytes, Error].success(value= stream_read_take_payload(state)), 0)
+            finish_stream_read(state, Result[bytes.Bytes, Error].success(value = stream_read_take_payload(state)), 0)
             return
 
         stream_read_reset_buffer(state)
-        finish_stream_read(state, Result[bytes.Bytes, Error].failure(error= libuv_error(int<-nread)), int<-nread)
+        finish_stream_read(state, Result[bytes.Bytes, Error].failure(error = libuv_error(int<-nread)), int<-nread)
         return
 
     let destination = unsafe: read(state).buffer else:
@@ -1465,8 +1504,8 @@ function stream_read_callback(
         stop_stream_read(stream, state, stream_handle)
         finish_stream_read(
             state,
-            Result[bytes.Bytes, Error].failure(error= net_error("tcp read buffer missing storage")),
-            -1
+            Result[bytes.Bytes, Error].failure(error = net_error("tcp read buffer missing storage")),
+            -1,
         )
         return
 
@@ -1483,14 +1522,14 @@ function stream_read_callback(
     let max_bytes = unsafe: read(state).max_bytes
     if (not exact) or total_received == max_bytes:
         stop_stream_read(stream, state, stream_handle)
-        finish_stream_read(state, Result[bytes.Bytes, Error].success(value= stream_read_take_payload(state)), 0)
+        finish_stream_read(state, Result[bytes.Bytes, Error].success(value = stream_read_take_payload(state)), 0)
 
 
 function read_impl(handle: ptr[NativeTcpHandle]?, max_bytes: ptr_uint, exact: bool) -> Task[Result[bytes.Bytes, Error]]:
     let state = heap.must_alloc_zeroed[ReadState](1)
     read(state).ready = false
     read(state).status_code = 0
-    read(state).result = Result[bytes.Bytes, Error].success(value= bytes.Bytes.empty())
+    read(state).result = Result[bytes.Bytes, Error].success(value = bytes.Bytes.empty())
     read(state).result_owned = false
     read(state).waiter_frame = null
     read(state).waiter = noop_waiter
@@ -1505,33 +1544,33 @@ function read_impl(handle: ptr[NativeTcpHandle]?, max_bytes: ptr_uint, exact: bo
     if max_bytes == 0:
         finish_stream_read(
             state,
-            Result[bytes.Bytes, Error].failure(error= net_error("tcp read requires max_bytes > 0")),
-            -1
+            Result[bytes.Bytes, Error].failure(error = net_error("tcp read requires max_bytes > 0")),
+            -1,
         )
         return stream_read_task(state)
 
     let live_handle = handle else:
-        finish_stream_read(state, Result[bytes.Bytes, Error].failure(error= net_error("tcp stream is released")), -1)
+        finish_stream_read(state, Result[bytes.Bytes, Error].failure(error = net_error("tcp stream is released")), -1)
         return stream_read_task(state)
 
     if libuv.is_closing(tcp_as_handle(live_handle)) != 0:
-        finish_stream_read(state, Result[bytes.Bytes, Error].failure(error= net_error("tcp stream is closing")), -1)
+        finish_stream_read(state, Result[bytes.Bytes, Error].failure(error = net_error("tcp stream is closing")), -1)
         return stream_read_task(state)
 
     let stream_raw = libuv.handle_get_data(tcp_as_handle(live_handle)) else:
         finish_stream_read(
             state,
-            Result[bytes.Bytes, Error].failure(error= net_error("tcp stream state is unavailable")),
-            -1
+            Result[bytes.Bytes, Error].failure(error = net_error("tcp stream state is unavailable")),
+            -1,
         )
         return stream_read_task(state)
 
     let stream = unsafe: ptr[TcpStreamState]<-stream_raw
-    if unsafe: read(stream).read_state != null[ptr[ReadState]]:
+    if unsafe: read(stream).read_state != null [ptr[ReadState]]:
         finish_stream_read(
             state,
-            Result[bytes.Bytes, Error].failure(error= net_error("tcp stream already has a pending read")),
-            -1
+            Result[bytes.Bytes, Error].failure(error = net_error("tcp stream already has a pending read")),
+            -1,
         )
         return stream_read_task(state)
 
@@ -1546,7 +1585,7 @@ function read_impl(handle: ptr[NativeTcpHandle]?, max_bytes: ptr_uint, exact: bo
         unsafe:
             read(stream).read_state = null
             read(state).stream = null
-        finish_stream_read(state, Result[bytes.Bytes, Error].failure(error= libuv_error(start_status)), start_status)
+        finish_stream_read(state, Result[bytes.Bytes, Error].failure(error = libuv_error(start_status)), start_status)
         return stream_read_task(state)
 
     return stream_read_task(state)
@@ -1578,7 +1617,7 @@ function shutdown_set_waiter(frame: ptr[void], waiter_frame: ptr[void], waiter: 
 
 function shutdown_cleanup_and_release(state: ptr[ShutdownState]) -> void:
     unsafe:
-        if read(state).req != null[ptr[NativeShutdownRequest]]:
+        if read(state).req != null [ptr[NativeShutdownRequest]]:
             heap.release_bytes(ptr[void]<-read(state).req)
             read(state).req = null
 
@@ -1616,7 +1655,7 @@ function shutdown_task(state: ptr[ShutdownState]) -> Task[Result[bool, Error]]:
             ready = shutdown_ready,
             set_waiter = shutdown_set_waiter,
             release = shutdown_release,
-            take_result = shutdown_take_result
+            take_result = shutdown_take_result,
         )
 
 
@@ -1624,10 +1663,10 @@ function finish_shutdown(
     state: ptr[ShutdownState],
     result_value: Result[bool, Error],
     status_code: int,
-    owns_error: bool
+    owns_error: bool,
 ) -> void:
     var waiter: fn(frame: ptr[void]) -> void = noop_waiter
-    var waiter_frame: ptr[void]? = null
+    var waiter_frame: ptr[void]?= null
     var notify = false
 
     unsafe:
@@ -1641,7 +1680,7 @@ function finish_shutdown(
             read(state).waiter_registered = false
             notify = true
 
-    if notify and waiter_frame != null[ptr[void]]:
+    if notify and waiter_frame != null [ptr[void]]:
         waiter(waiter_frame)
         return
 
@@ -1660,17 +1699,17 @@ function shutdown_callback(req: ptr[NativeShutdownRequest], status_code: int) ->
         read(state).req = null
 
     if status_code != 0:
-        finish_shutdown(state, Result[bool, Error].failure(error= libuv_error(status_code)), status_code, true)
+        finish_shutdown(state, Result[bool, Error].failure(error = libuv_error(status_code)), status_code, true)
         return
 
-    finish_shutdown(state, Result[bool, Error].success(value= true), 0, false)
+    finish_shutdown(state, Result[bool, Error].success(value = true), 0, false)
 
 
 function shutdown_impl(handle: ptr[NativeTcpHandle]?) -> Task[Result[bool, Error]]:
     let state = heap.must_alloc_zeroed[ShutdownState](1)
     read(state).ready = false
     read(state).status_code = 0
-    read(state).result = Result[bool, Error].success(value= false)
+    read(state).result = Result[bool, Error].success(value = false)
     read(state).result_owned = false
     read(state).waiter_frame = null
     read(state).waiter = noop_waiter
@@ -1679,11 +1718,11 @@ function shutdown_impl(handle: ptr[NativeTcpHandle]?) -> Task[Result[bool, Error
     read(state).released = false
 
     let live_handle = handle else:
-        finish_shutdown(state, Result[bool, Error].failure(error= net_error("tcp stream is released")), -1, true)
+        finish_shutdown(state, Result[bool, Error].failure(error = net_error("tcp stream is released")), -1, true)
         return shutdown_task(state)
 
     if libuv.is_closing(tcp_as_handle(live_handle)) != 0:
-        finish_shutdown(state, Result[bool, Error].failure(error= net_error("tcp stream is closing")), -1, true)
+        finish_shutdown(state, Result[bool, Error].failure(error = net_error("tcp stream is closing")), -1, true)
         return shutdown_task(state)
 
     let req = alloc_shutdown_request()
@@ -1696,7 +1735,7 @@ function shutdown_impl(handle: ptr[NativeTcpHandle]?) -> Task[Result[bool, Error
         unsafe:
             heap.release_bytes(ptr[void]<-req)
             read(state).req = null
-        finish_shutdown(state, Result[bool, Error].failure(error= libuv_error(queue_status)), queue_status, true)
+        finish_shutdown(state, Result[bool, Error].failure(error = libuv_error(queue_status)), queue_status, true)
         return shutdown_task(state)
 
     return shutdown_task(state)
@@ -1709,14 +1748,14 @@ function udp_socket_close_callback(handle: ptr[NativeHandle]) -> void:
 
     let socket = unsafe: ptr[UdpSocketState]<-state_raw
     let pending_receive = unsafe: read(socket).receive_state
-    if pending_receive != null[ptr[UdpReceiveState]]:
+    if pending_receive != null [ptr[UdpReceiveState]]:
         unsafe:
             read(socket).receive_state = null
             read(pending_receive).socket = null
         finish_udp_receive(
             pending_receive,
-            Result[UdpDatagram, Error].failure(error= net_error("udp socket closed")),
-            -1
+            Result[UdpDatagram, Error].failure(error = net_error("udp socket closed")),
+            -1,
         )
 
     unsafe:
@@ -1754,11 +1793,11 @@ function udp_send_set_waiter(frame: ptr[void], waiter_frame: ptr[void], waiter: 
 
 function udp_send_cleanup_and_release(state: ptr[UdpSendState]) -> void:
     unsafe:
-        if read(state).req != null[ptr[NativeUdpSendRequest]]:
+        if read(state).req != null [ptr[NativeUdpSendRequest]]:
             heap.release_bytes(ptr[void]<-read(state).req)
             read(state).req = null
 
-        if read(state).buffers != null[ptr[NativeBuffer]]:
+        if read(state).buffers != null [ptr[NativeBuffer]]:
             heap.release(read(state).buffers)
             read(state).buffers = null
 
@@ -1805,7 +1844,7 @@ function udp_send_task(state: ptr[UdpSendState]) -> Task[Result[ptr_uint, Error]
             ready = udp_send_ready,
             set_waiter = udp_send_set_waiter,
             release = udp_send_release,
-            take_result = udp_send_take_result
+            take_result = udp_send_take_result,
         )
 
 
@@ -1813,10 +1852,10 @@ function finish_udp_send(
     state: ptr[UdpSendState],
     result_value: Result[ptr_uint, Error],
     status_code: int,
-    owns_error: bool
+    owns_error: bool,
 ) -> void:
     var waiter: fn(frame: ptr[void]) -> void = noop_waiter
-    var waiter_frame: ptr[void]? = null
+    var waiter_frame: ptr[void]?= null
     var notify = false
 
     unsafe:
@@ -1832,15 +1871,15 @@ function finish_udp_send(
 
     unsafe:
         let socket = read(state).socket
-        if socket != null[ptr[UdpSocketState]]:
+        if socket != null [ptr[UdpSocketState]]:
             read(state).socket = null
             read(socket).pending_send_count -= 1
             if read(socket).closing and read(socket).pending_send_count == 0:
                 let h = read(socket).handle
-                if h != null[ptr[NativeUdpHandle]]:
+                if h != null [ptr[NativeUdpHandle]]:
                     close_udp_socket_handle(h)
 
-    if notify and waiter_frame != null[ptr[void]]:
+    if notify and waiter_frame != null [ptr[void]]:
         waiter(waiter_frame)
         return
 
@@ -1859,7 +1898,7 @@ function udp_send_callback(req: ptr[NativeUdpSendRequest], status_code: int) -> 
         heap.release_bytes(ptr[void]<-req)
         read(state).req = null
 
-        if read(state).buffers != null[ptr[NativeBuffer]]:
+        if read(state).buffers != null [ptr[NativeBuffer]]:
             heap.release(read(state).buffers)
             read(state).buffers = null
 
@@ -1873,22 +1912,22 @@ function udp_send_callback(req: ptr[NativeUdpSendRequest], status_code: int) -> 
             read(state).destination_owned = false
 
     if status_code != 0:
-        finish_udp_send(state, Result[ptr_uint, Error].failure(error= libuv_error(status_code)), status_code, true)
+        finish_udp_send(state, Result[ptr_uint, Error].failure(error = libuv_error(status_code)), status_code, true)
         return
 
-    finish_udp_send(state, Result[ptr_uint, Error].success(value= sent), 0, false)
+    finish_udp_send(state, Result[ptr_uint, Error].success(value = sent), 0, false)
 
 
 function udp_send_impl(
     handle: ptr[NativeUdpHandle]?,
     content: span[ubyte],
     destination: SocketAddress,
-    use_destination: bool
+    use_destination: bool,
 ) -> Task[Result[ptr_uint, Error]]:
     let state = heap.must_alloc_zeroed[UdpSendState](1)
     read(state).ready = false
     read(state).status_code = 0
-    read(state).result = Result[ptr_uint, Error].success(value= 0)
+    read(state).result = Result[ptr_uint, Error].success(value = 0)
     read(state).result_owned = false
     read(state).waiter_frame = null
     read(state).waiter = noop_waiter
@@ -1902,22 +1941,22 @@ function udp_send_impl(
     read(state).socket = null
 
     let live_handle = handle else:
-        finish_udp_send(state, Result[ptr_uint, Error].failure(error= net_error("udp socket is released")), -1, true)
+        finish_udp_send(state, Result[ptr_uint, Error].failure(error = net_error("udp socket is released")), -1, true)
         return udp_send_task(state)
 
     if libuv.is_closing(udp_as_handle(live_handle)) != 0:
-        finish_udp_send(state, Result[ptr_uint, Error].failure(error= net_error("udp socket is closing")), -1, true)
+        finish_udp_send(state, Result[ptr_uint, Error].failure(error = net_error("udp socket is closing")), -1, true)
         return udp_send_task(state)
 
     if content.len == 0:
-        finish_udp_send(state, Result[ptr_uint, Error].success(value= 0), 0, false)
+        finish_udp_send(state, Result[ptr_uint, Error].success(value = 0), 0, false)
         return udp_send_task(state)
 
     if use_destination:
         match duplicate_socket_address(destination):
             Result.failure as payload:
                 let error = payload.error
-                finish_udp_send(state, Result[ptr_uint, Error].failure(error= error), error.code, true)
+                finish_udp_send(state, Result[ptr_uint, Error].failure(error = error), error.code, true)
                 return udp_send_task(state)
             Result.success as payload:
                 read(state).destination = payload.value
@@ -1925,19 +1964,19 @@ function udp_send_impl(
 
     let copied = bytes.Bytes.copy(content)
     let copied_data = copied.data else:
-        finish_udp_send(state, Result[ptr_uint, Error].failure(error= net_error("udp send missing storage")), -1, true)
+        finish_udp_send(state, Result[ptr_uint, Error].failure(error = net_error("udp send missing storage")), -1, true)
         return udp_send_task(state)
 
-    var remote_address: const_ptr[NativeSockAddr]? = null[const_ptr[NativeSockAddr]]
+    var remote_address: const_ptr[NativeSockAddr]?= null [const_ptr[NativeSockAddr]]
     if use_destination:
         let destination_storage = read(state).destination.storage else:
             var payload = copied
             payload.release()
             finish_udp_send(
                 state,
-                Result[ptr_uint, Error].failure(error= invalid_address_error("socket address is released")),
+                Result[ptr_uint, Error].failure(error = invalid_address_error("socket address is released")),
                 -1,
-                true
+                true,
             )
             return udp_send_task(state)
 
@@ -1967,9 +2006,9 @@ function udp_send_impl(
                 read(state).destination_owned = false
         finish_udp_send(
             state,
-            Result[ptr_uint, Error].failure(error= net_error("udp socket state is missing")),
+            Result[ptr_uint, Error].failure(error = net_error("udp socket state is missing")),
             -1,
-            true
+            true,
         )
         return udp_send_task(state)
 
@@ -1987,7 +2026,7 @@ function udp_send_impl(
                 var target = read(state).destination
                 target.release()
                 read(state).destination_owned = false
-        finish_udp_send(state, Result[ptr_uint, Error].failure(error= net_error("udp socket is closing")), -1, true)
+        finish_udp_send(state, Result[ptr_uint, Error].failure(error = net_error("udp socket is closing")), -1, true)
         return udp_send_task(state)
 
     unsafe:
@@ -1998,12 +2037,12 @@ function udp_send_impl(
     if queue_status != 0:
         unsafe:
             let sock = read(state).socket
-            if sock != null[ptr[UdpSocketState]]:
+            if sock != null [ptr[UdpSocketState]]:
                 read(state).socket = null
                 read(sock).pending_send_count -= 1
                 if read(sock).closing and read(sock).pending_send_count == 0:
                     let h = read(sock).handle
-                    if h != null[ptr[NativeUdpHandle]]:
+                    if h != null [ptr[NativeUdpHandle]]:
                         close_udp_socket_handle(h)
 
             heap.release_bytes(ptr[void]<-req)
@@ -2017,7 +2056,7 @@ function udp_send_impl(
                 var target = read(state).destination
                 target.release()
                 read(state).destination_owned = false
-        finish_udp_send(state, Result[ptr_uint, Error].failure(error= libuv_error(queue_status)), queue_status, true)
+        finish_udp_send(state, Result[ptr_uint, Error].failure(error = libuv_error(queue_status)), queue_status, true)
         return udp_send_task(state)
 
     return udp_send_task(state)
@@ -2026,7 +2065,7 @@ function udp_send_impl(
 function udp_send_to_impl(
     handle: ptr[NativeUdpHandle]?,
     content: span[ubyte],
-    destination: SocketAddress
+    destination: SocketAddress,
 ) -> Task[Result[ptr_uint, Error]]:
     return udp_send_impl(handle, content, destination, true)
 
@@ -2042,7 +2081,7 @@ function udp_receive_ready(frame: ptr[void]) -> bool:
 function udp_receive_set_waiter(
     frame: ptr[void],
     waiter_frame: ptr[void],
-    waiter: fn(frame: ptr[void]) -> void
+    waiter: fn(frame: ptr[void]) -> void,
 ) -> void:
     let state = udp_receive_state(frame)
     unsafe:
@@ -2075,7 +2114,7 @@ function udp_receive_release(frame: ptr[void]) -> void:
     let state = udp_receive_state(frame)
     if unsafe: read(state).ready:
         let socket = unsafe: read(state).socket
-        if socket != null[ptr[UdpSocketState]]:
+        if socket != null [ptr[UdpSocketState]]:
             let live_socket = socket
             if unsafe: read(live_socket).receive_state == state:
                 unsafe: read(live_socket).receive_state = null
@@ -2085,7 +2124,7 @@ function udp_receive_release(frame: ptr[void]) -> void:
     unsafe: read(state).released = true
 
     let socket = unsafe: read(state).socket
-    if socket != null[ptr[UdpSocketState]]:
+    if socket != null [ptr[UdpSocketState]]:
         let live_socket = socket
         let handle = unsafe: read(live_socket).handle
         unsafe:
@@ -2093,10 +2132,10 @@ function udp_receive_release(frame: ptr[void]) -> void:
                 read(live_socket).receive_state = null
             read(state).socket = null
 
-        if handle != null[ptr[NativeUdpHandle]]:
+        if handle != null [ptr[NativeUdpHandle]]:
             libuv.udp_recv_stop(handle)
 
-    finish_udp_receive(state, Result[UdpDatagram, Error].failure(error= net_error("udp receive released")), -1)
+    finish_udp_receive(state, Result[UdpDatagram, Error].failure(error = net_error("udp receive released")), -1)
 
 
 function udp_receive_take_result(frame: ptr[void]) -> Result[UdpDatagram, Error]:
@@ -2112,17 +2151,17 @@ function udp_receive_task(state: ptr[UdpReceiveState]) -> Task[Result[UdpDatagra
             ready = udp_receive_ready,
             set_waiter = udp_receive_set_waiter,
             release = udp_receive_release,
-            take_result = udp_receive_take_result
+            take_result = udp_receive_take_result,
         )
 
 
 function finish_udp_receive(
     state: ptr[UdpReceiveState],
     result_value: Result[UdpDatagram, Error],
-    status_code: int
+    status_code: int,
 ) -> void:
     var waiter: fn(frame: ptr[void]) -> void = noop_waiter
-    var waiter_frame: ptr[void]? = null
+    var waiter_frame: ptr[void]?= null
     var notify = false
 
     unsafe:
@@ -2136,7 +2175,7 @@ function finish_udp_receive(
             read(state).waiter_registered = false
             notify = true
 
-    if notify and waiter_frame != null[ptr[void]]:
+    if notify and waiter_frame != null [ptr[void]]:
         waiter(waiter_frame)
         return
 
@@ -2147,7 +2186,7 @@ function finish_udp_receive(
 function udp_receive_alloc_callback(
     handle: ptr[NativeHandle],
     suggested_size: ptr_uint,
-    buf: ptr[NativeBuffer]
+    buf: ptr[NativeBuffer],
 ) -> void:
     let state_raw = libuv.handle_get_data(handle) else:
         let storage = unsafe: ptr[char]<-heap.must_alloc_zeroed_bytes(1, 1)
@@ -2178,7 +2217,7 @@ function udp_receive_callback(
     nread: ptr_int,
     buf: const_ptr[NativeBuffer],
     addr: const_ptr[NativeSockAddr],
-    flags_: uint
+    flags_: uint,
 ) -> void:
     let raw_buffer = unsafe: read(buf)
 
@@ -2204,12 +2243,12 @@ function udp_receive_callback(
 
     if nread < 0:
         release_uv_buffer(raw_buffer)
-        finish_udp_receive(state, Result[UdpDatagram, Error].failure(error= libuv_error(int<-nread)), int<-nread)
+        finish_udp_receive(state, Result[UdpDatagram, Error].failure(error = libuv_error(int<-nread)), int<-nread)
         return
 
     if (flags_ & uint<-libuv.uv_udp_flags.UV_UDP_PARTIAL) != 0:
         release_uv_buffer(raw_buffer)
-        finish_udp_receive(state, Result[UdpDatagram, Error].failure(error= net_error("udp datagram truncated")), -1)
+        finish_udp_receive(state, Result[UdpDatagram, Error].failure(error = net_error("udp datagram truncated")), -1)
         return
 
     let source_result = socket_address_from_unknown_sockaddr(addr)
@@ -2220,13 +2259,13 @@ function udp_receive_callback(
         Result.failure as payload_error:
             let error = payload_error.error
             payload.release()
-            finish_udp_receive(state, Result[UdpDatagram, Error].failure(error= error), error.code)
+            finish_udp_receive(state, Result[UdpDatagram, Error].failure(error = error), error.code)
             return
         Result.success as payload_source:
             finish_udp_receive(
                 state,
-                Result[UdpDatagram, Error].success(value= UdpDatagram(data = payload, source = payload_source.value)),
-                0
+                Result[UdpDatagram, Error].success(value = UdpDatagram(data = payload, source = payload_source.value)),
+                0,
             )
             return
 
@@ -2235,7 +2274,7 @@ function recv_from_impl(handle: ptr[NativeUdpHandle]?, max_bytes: ptr_uint) -> T
     let state = heap.must_alloc_zeroed[UdpReceiveState](1)
     read(state).ready = false
     read(state).status_code = 0
-    read(state).result = Result[UdpDatagram, Error].success(value= zero[UdpDatagram])
+    read(state).result = Result[UdpDatagram, Error].success(value = zero[UdpDatagram])
     read(state).result_owned = false
     read(state).waiter_frame = null
     read(state).waiter = noop_waiter
@@ -2247,33 +2286,33 @@ function recv_from_impl(handle: ptr[NativeUdpHandle]?, max_bytes: ptr_uint) -> T
     if max_bytes == 0:
         finish_udp_receive(
             state,
-            Result[UdpDatagram, Error].failure(error= net_error("udp receive requires max_bytes > 0")),
-            -1
+            Result[UdpDatagram, Error].failure(error = net_error("udp receive requires max_bytes > 0")),
+            -1,
         )
         return udp_receive_task(state)
 
     let live_handle = handle else:
-        finish_udp_receive(state, Result[UdpDatagram, Error].failure(error= net_error("udp socket is released")), -1)
+        finish_udp_receive(state, Result[UdpDatagram, Error].failure(error = net_error("udp socket is released")), -1)
         return udp_receive_task(state)
 
     if libuv.is_closing(udp_as_handle(live_handle)) != 0:
-        finish_udp_receive(state, Result[UdpDatagram, Error].failure(error= net_error("udp socket is closing")), -1)
+        finish_udp_receive(state, Result[UdpDatagram, Error].failure(error = net_error("udp socket is closing")), -1)
         return udp_receive_task(state)
 
     let socket_raw = libuv.handle_get_data(udp_as_handle(live_handle)) else:
         finish_udp_receive(
             state,
-            Result[UdpDatagram, Error].failure(error= net_error("udp socket state is unavailable")),
-            -1
+            Result[UdpDatagram, Error].failure(error = net_error("udp socket state is unavailable")),
+            -1,
         )
         return udp_receive_task(state)
 
     let socket = unsafe: ptr[UdpSocketState]<-socket_raw
-    if unsafe: read(socket).receive_state != null[ptr[UdpReceiveState]]:
+    if unsafe: read(socket).receive_state != null [ptr[UdpReceiveState]]:
         finish_udp_receive(
             state,
-            Result[UdpDatagram, Error].failure(error= net_error("udp socket already has a pending receive")),
-            -1
+            Result[UdpDatagram, Error].failure(error = net_error("udp socket already has a pending receive")),
+            -1,
         )
         return udp_receive_task(state)
 
@@ -2286,7 +2325,7 @@ function recv_from_impl(handle: ptr[NativeUdpHandle]?, max_bytes: ptr_uint) -> T
         unsafe:
             read(socket).receive_state = null
             read(state).socket = null
-        finish_udp_receive(state, Result[UdpDatagram, Error].failure(error= libuv_error(start_status)), start_status)
+        finish_udp_receive(state, Result[UdpDatagram, Error].failure(error = libuv_error(start_status)), start_status)
         return udp_receive_task(state)
 
     return udp_receive_task(state)
@@ -2296,36 +2335,36 @@ async function recv_impl(handle: ptr[NativeUdpHandle]?, max_bytes: ptr_uint) -> 
     let received = await recv_from_impl(handle, max_bytes)
     match received:
         Result.failure as payload:
-            return Result[bytes.Bytes, Error].failure(error= payload.error)
+            return Result[bytes.Bytes, Error].failure(error = payload.error)
         Result.success as payload:
             var datagram = payload.value
             let data = datagram.data
             datagram.data = bytes.Bytes.empty()
             datagram.source.release()
-            return Result[bytes.Bytes, Error].success(value= data)
+            return Result[bytes.Bytes, Error].success(value = data)
 
 
 function udp_bind_on_impl(runtime: aio.Runtime, address: SocketAddress) -> Result[UdpSocket, Error]:
     let storage = address.storage else:
-        return Result[UdpSocket, Error].failure(error= invalid_address_error("socket address is released"))
+        return Result[UdpSocket, Error].failure(error = invalid_address_error("socket address is released"))
 
     let handle = alloc_udp_handle()
     let init_status = libuv.udp_init(aio_backend.runtime_loop(runtime), handle)
     if init_status != 0:
         unsafe: heap.release_bytes(ptr[void]<-handle)
-        return Result[UdpSocket, Error].failure(error= libuv_error(init_status))
+        return Result[UdpSocket, Error].failure(error = libuv_error(init_status))
 
     let bind_status = libuv.udp_bind(handle, sockaddr_storage_as_sockaddr(storage), 0)
     if bind_status != 0:
         close_raw_udp_handle(handle)
-        return Result[UdpSocket, Error].failure(error= libuv_error(bind_status))
+        return Result[UdpSocket, Error].failure(error = libuv_error(bind_status))
 
-    return Result[UdpSocket, Error].success(value= attach_udp_socket(handle))
+    return Result[UdpSocket, Error].success(value = attach_udp_socket(handle))
 
 
 function finish_resolve(state: ptr[ResolveState], result_value: Result[SocketAddress, Error], status_code: int) -> void:
     var waiter: fn(frame: ptr[void]) -> void = noop_waiter
-    var waiter_frame: ptr[void]? = null
+    var waiter_frame: ptr[void]?= null
     var notify = false
 
     unsafe:
@@ -2339,17 +2378,17 @@ function finish_resolve(state: ptr[ResolveState], result_value: Result[SocketAdd
             read(state).waiter_registered = false
             notify = true
 
-    if notify and waiter_frame != null[ptr[void]]:
+    if notify and waiter_frame != null [ptr[void]]:
         waiter(waiter_frame)
 
 
 function finish_resolve_all(
     state: ptr[ResolveAllState],
     result_value: Result[vec.Vec[SocketAddress], Error],
-    status_code: int
+    status_code: int,
 ) -> void:
     var waiter: fn(frame: ptr[void]) -> void = noop_waiter
-    var waiter_frame: ptr[void]? = null
+    var waiter_frame: ptr[void]?= null
     var notify = false
 
     unsafe:
@@ -2363,19 +2402,19 @@ function finish_resolve_all(
             read(state).waiter_registered = false
             notify = true
 
-    if notify and waiter_frame != null[ptr[void]]:
+    if notify and waiter_frame != null [ptr[void]]:
         waiter(waiter_frame)
 
 
 function resolve_callback(
     req: ptr[NativeGetAddrInfoRequest],
     status_code: int,
-    result_ptr: ptr[NativeAddrInfo]
+    result_ptr: ptr[NativeAddrInfo],
 ) -> void:
     let maybe_result = unsafe: ptr[NativeAddrInfo]?<-result_ptr
 
     let state_raw = libuv.req_get_data(req_as_base(req)) else:
-        if maybe_result != null[ptr[NativeAddrInfo]]:
+        if maybe_result != null [ptr[NativeAddrInfo]]:
             libuv.freeaddrinfo(result_ptr)
         return
 
@@ -2383,16 +2422,16 @@ function resolve_callback(
     unsafe: read(state).req = null
 
     if status_code != 0:
-        if maybe_result != null[ptr[NativeAddrInfo]]:
+        if maybe_result != null [ptr[NativeAddrInfo]]:
             libuv.freeaddrinfo(result_ptr)
-        finish_resolve(state, Result[SocketAddress, Error].failure(error= libuv_error(status_code)), status_code)
+        finish_resolve(state, Result[SocketAddress, Error].failure(error = libuv_error(status_code)), status_code)
         return
 
-    if maybe_result == null[ptr[NativeAddrInfo]]:
+    if maybe_result == null [ptr[NativeAddrInfo]]:
         finish_resolve(
             state,
-            Result[SocketAddress, Error].failure(error= invalid_address_error("resolver returned no addresses")),
-            -1
+            Result[SocketAddress, Error].failure(error = invalid_address_error("resolver returned no addresses")),
+            -1,
         )
         return
 
@@ -2405,12 +2444,12 @@ function resolve_callback(
 function resolve_all_callback(
     req: ptr[NativeGetAddrInfoRequest],
     status_code: int,
-    result_ptr: ptr[NativeAddrInfo]
+    result_ptr: ptr[NativeAddrInfo],
 ) -> void:
     let maybe_result = unsafe: ptr[NativeAddrInfo]?<-result_ptr
 
     let state_raw = libuv.req_get_data(req_as_base(req)) else:
-        if maybe_result != null[ptr[NativeAddrInfo]]:
+        if maybe_result != null [ptr[NativeAddrInfo]]:
             libuv.freeaddrinfo(result_ptr)
         return
 
@@ -2418,28 +2457,28 @@ function resolve_all_callback(
     unsafe: read(state).req = null
 
     if status_code != 0:
-        if maybe_result != null[ptr[NativeAddrInfo]]:
+        if maybe_result != null [ptr[NativeAddrInfo]]:
             libuv.freeaddrinfo(result_ptr)
         finish_resolve_all(
             state,
-            Result[vec.Vec[SocketAddress], Error].failure(error= libuv_error(status_code)),
-            status_code
+            Result[vec.Vec[SocketAddress], Error].failure(error = libuv_error(status_code)),
+            status_code,
         )
         return
 
-    if maybe_result == null[ptr[NativeAddrInfo]]:
+    if maybe_result == null [ptr[NativeAddrInfo]]:
         finish_resolve_all(
             state,
             Result[
                 vec.Vec[SocketAddress],
                 Error
-            ].failure(error= invalid_address_error("resolver returned no addresses")),
-            -1
+            ].failure(error = invalid_address_error("resolver returned no addresses")),
+            -1,
         )
         return
 
     var addresses = vec.Vec[SocketAddress].create()
-    var current: ptr[NativeAddrInfo]? = maybe_result
+    var current: ptr[NativeAddrInfo]?= maybe_result
     while true:
         if current == null:
             break
@@ -2451,7 +2490,7 @@ function resolve_all_callback(
             Result.failure as payload:
                 libuv.freeaddrinfo(result_ptr)
                 release_socket_addresses(ref_of(addresses))
-                finish_resolve_all(state, Result[vec.Vec[SocketAddress], Error].failure(error= payload.error), -1)
+                finish_resolve_all(state, Result[vec.Vec[SocketAddress], Error].failure(error = payload.error), -1)
                 return
             Result.success as payload:
                 addresses.push(payload.value)
@@ -2467,12 +2506,12 @@ function resolve_all_callback(
             Result[
                 vec.Vec[SocketAddress],
                 Error
-            ].failure(error= invalid_address_error("resolver returned no addresses")),
-            -1
+            ].failure(error = invalid_address_error("resolver returned no addresses")),
+            -1,
         )
         return
 
-    finish_resolve_all(state, Result[vec.Vec[SocketAddress], Error].success(value= addresses), 0)
+    finish_resolve_all(state, Result[vec.Vec[SocketAddress], Error].success(value = addresses), 0)
 
 
 function resolve_on_impl(runtime: aio.Runtime, node: str, service: str) -> Task[Result[SocketAddress, Error]]:
@@ -2488,7 +2527,7 @@ function resolve_on_impl(runtime: aio.Runtime, node: str, service: str) -> Task[
     unsafe:
         read(state).ready = false
         read(state).status_code = 0
-        read(state).result = Result[SocketAddress, Error].success(value= zero[SocketAddress])
+        read(state).result = Result[SocketAddress, Error].success(value = zero[SocketAddress])
         read(state).result_owned = false
         read(state).waiter_frame = null
         read(state).waiter = noop_waiter
@@ -2506,12 +2545,12 @@ function resolve_on_impl(runtime: aio.Runtime, node: str, service: str) -> Task[
         resolve_callback,
         read(state).node,
         read(state).service,
-        null[const_ptr[NativeAddrInfo]]
+        null [const_ptr[NativeAddrInfo]],
     )
     if queue_status != 0:
         heap.release(req)
         read(state).req = null
-        finish_resolve(state, Result[SocketAddress, Error].failure(error= libuv_error(queue_status)), queue_status)
+        finish_resolve(state, Result[SocketAddress, Error].failure(error = libuv_error(queue_status)), queue_status)
 
     return resolve_task(state)
 
@@ -2519,7 +2558,7 @@ function resolve_on_impl(runtime: aio.Runtime, node: str, service: str) -> Task[
 function resolve_all_on_impl(
     runtime: aio.Runtime,
     node: str,
-    service: str
+    service: str,
 ) -> Task[Result[vec.Vec[SocketAddress], Error]]:
     let loop = aio_backend.runtime_loop(runtime)
     let state = heap.must_alloc_zeroed[ResolveAllState](1)
@@ -2533,7 +2572,7 @@ function resolve_all_on_impl(
     unsafe:
         read(state).ready = false
         read(state).status_code = 0
-        read(state).result = Result[vec.Vec[SocketAddress], Error].success(value= vec.Vec[SocketAddress].create())
+        read(state).result = Result[vec.Vec[SocketAddress], Error].success(value = vec.Vec[SocketAddress].create())
         read(state).result_owned = false
         read(state).waiter_frame = null
         read(state).waiter = noop_waiter
@@ -2551,15 +2590,15 @@ function resolve_all_on_impl(
         resolve_all_callback,
         read(state).node,
         read(state).service,
-        null[const_ptr[NativeAddrInfo]]
+        null [const_ptr[NativeAddrInfo]],
     )
     if queue_status != 0:
         heap.release(req)
         read(state).req = null
         finish_resolve_all(
             state,
-            Result[vec.Vec[SocketAddress], Error].failure(error= libuv_error(queue_status)),
-            queue_status
+            Result[vec.Vec[SocketAddress], Error].failure(error = libuv_error(queue_status)),
+            queue_status,
         )
 
     return resolve_all_task(state)
@@ -2569,7 +2608,7 @@ function connect_on_impl(runtime: aio.Runtime, address: SocketAddress) -> Task[R
     let state = heap.must_alloc_zeroed[ConnectState](1)
     read(state).ready = false
     read(state).status_code = 0
-    read(state).result = Result[TcpStream, Error].success(value= zero[TcpStream])
+    read(state).result = Result[TcpStream, Error].success(value = zero[TcpStream])
     read(state).result_owned = false
     read(state).waiter_frame = null
     read(state).waiter = noop_waiter
@@ -2583,7 +2622,7 @@ function connect_on_impl(runtime: aio.Runtime, address: SocketAddress) -> Task[R
     match duplicate_socket_address(address):
         Result.failure as payload:
             let error = payload.error
-            finish_connect(state, Result[TcpStream, Error].failure(error= error), error.code)
+            finish_connect(state, Result[TcpStream, Error].failure(error = error), error.code)
             return connect_task(state)
         Result.success as payload:
             read(state).destination = payload.value
@@ -2593,7 +2632,7 @@ function connect_on_impl(runtime: aio.Runtime, address: SocketAddress) -> Task[R
     let init_status = libuv.tcp_init(aio_backend.runtime_loop(runtime), handle)
     if init_status != 0:
         unsafe: heap.release_bytes(ptr[void]<-handle)
-        finish_connect(state, Result[TcpStream, Error].failure(error= libuv_error(init_status)), init_status)
+        finish_connect(state, Result[TcpStream, Error].failure(error = libuv_error(init_status)), init_status)
         return connect_task(state)
 
     let req = alloc_connect_request()
@@ -2610,8 +2649,8 @@ function connect_on_impl(runtime: aio.Runtime, address: SocketAddress) -> Task[R
         close_tcp_handle(handle)
         finish_connect(
             state,
-            Result[TcpStream, Error].failure(error= invalid_address_error("socket address is released")),
-            -1
+            Result[TcpStream, Error].failure(error = invalid_address_error("socket address is released")),
+            -1,
         )
         return connect_task(state)
 
@@ -2619,7 +2658,7 @@ function connect_on_impl(runtime: aio.Runtime, address: SocketAddress) -> Task[R
         req,
         handle,
         sockaddr_storage_as_sockaddr(destination_storage),
-        connect_callback
+        connect_callback,
     )
     if queue_status != 0:
         unsafe:
@@ -2627,30 +2666,30 @@ function connect_on_impl(runtime: aio.Runtime, address: SocketAddress) -> Task[R
             read(state).req = null
             read(state).handle = null
         close_tcp_handle(handle)
-        finish_connect(state, Result[TcpStream, Error].failure(error= libuv_error(queue_status)), queue_status)
+        finish_connect(state, Result[TcpStream, Error].failure(error = libuv_error(queue_status)), queue_status)
 
     return connect_task(state)
 
 
 function listen_on_impl(runtime: aio.Runtime, address: SocketAddress, backlog: int) -> Result[TcpListener, Error]:
     let storage = address.storage else:
-        return Result[TcpListener, Error].failure(error= invalid_address_error("socket address is released"))
+        return Result[TcpListener, Error].failure(error = invalid_address_error("socket address is released"))
 
     let handle = alloc_tcp_handle()
     let init_status = libuv.tcp_init(aio_backend.runtime_loop(runtime), handle)
     if init_status != 0:
         unsafe: heap.release_bytes(ptr[void]<-handle)
-        return Result[TcpListener, Error].failure(error= libuv_error(init_status))
+        return Result[TcpListener, Error].failure(error = libuv_error(init_status))
 
     let bind_status = libuv.tcp_bind(handle, sockaddr_storage_as_sockaddr(storage), 0)
     if bind_status != 0:
         close_tcp_handle(handle)
-        return Result[TcpListener, Error].failure(error= libuv_error(bind_status))
+        return Result[TcpListener, Error].failure(error = libuv_error(bind_status))
 
     let listen_status = libuv.listen(tcp_as_stream(handle), backlog, listener_connection_callback)
     if listen_status != 0:
         close_tcp_handle(handle)
-        return Result[TcpListener, Error].failure(error= libuv_error(listen_status))
+        return Result[TcpListener, Error].failure(error = libuv_error(listen_status))
 
     let listener_state = heap.must_alloc_zeroed[ListenerState](1)
     unsafe:
@@ -2660,7 +2699,7 @@ function listen_on_impl(runtime: aio.Runtime, address: SocketAddress, backlog: i
         read(listener_state).accept_state = null
         libuv.handle_set_data(tcp_as_handle(handle), ptr[void]<-listener_state)
 
-    return Result[TcpListener, Error].success(value= TcpListener(handle = handle))
+    return Result[TcpListener, Error].success(value = TcpListener(handle = handle))
 
 
 extending Error:
@@ -2674,13 +2713,11 @@ extending SocketAddress:
         this.storage = null
         this.len = 0
 
-
     public function copy() -> Result[SocketAddress, Error]:
         let storage = this.storage else:
-            return Result[SocketAddress, Error].failure(error= invalid_address_error("socket address is released"))
+            return Result[SocketAddress, Error].failure(error = invalid_address_error("socket address is released"))
 
         return socket_address_from_sockaddr(sockaddr_storage_as_sockaddr(storage), this.len)
-
 
     public function equal(other: SocketAddress) -> bool:
         if this.len != other.len:
@@ -2695,13 +2732,11 @@ extending SocketAddress:
         return cstring.compare_bytes(
                 unsafe: const_ptr[void]<-left,
                 unsafe: const_ptr[void]<-right,
-                this.len
+                this.len,
             ) == 0
-
 
     public function host() -> Result[string.String, Error]:
         return socket_address_to_string_result(this)
-
 
     public function port() -> Result[int, Error]:
         let storage = this.storage else:
@@ -2745,30 +2780,23 @@ extending TcpStream:
         this.handle = null
         close_tcp_stream_handle(handle)
 
-
     public function local_address() -> Result[SocketAddress, Error]:
         return tcp_socket_address_from_getsockname(this.handle)
-
 
     public function peer_address() -> Result[SocketAddress, Error]:
         return tcp_socket_address_from_getpeername(this.handle)
 
-
     public function socket_fd() -> Result[int, Error]:
         return tcp_socket_fd(this.handle)
-
 
     public function write_bytes(content: span[ubyte]) -> Task[Result[ptr_uint, Error]]:
         return write_on_impl(this.handle, content)
 
-
     public function read_once(max_bytes: ptr_uint) -> Task[Result[bytes.Bytes, Error]]:
         return read_once_impl(this.handle, max_bytes)
 
-
     public function read_exactly(byte_count: ptr_uint) -> Task[Result[bytes.Bytes, Error]]:
         return read_exactly_impl(this.handle, byte_count)
-
 
     public function shutdown() -> Task[Result[bool, Error]]:
         return shutdown_impl(this.handle)
@@ -2780,25 +2808,23 @@ extending TcpListener:
             return
 
         let state_raw = libuv.handle_get_data(tcp_as_handle(handle))
-        if state_raw != null[ptr[void]]:
+        if state_raw != null [ptr[void]]:
             let listener = unsafe: ptr[ListenerState]<-state_raw
             let pending_accept = unsafe: read(listener).accept_state
-            if pending_accept != null[ptr[AcceptState]]:
+            if pending_accept != null [ptr[AcceptState]]:
                 unsafe: read(listener).accept_state = null
                 finish_accept(
                     pending_accept,
-                    Result[TcpStream, Error].failure(error= net_error("listener released")),
-                    -1
+                    Result[TcpStream, Error].failure(error = net_error("listener released")),
+                    -1,
                 )
 
         this.handle = null
         if libuv.is_closing(tcp_as_handle(handle)) == 0:
             libuv.close(tcp_as_handle(handle), listener_close_callback)
 
-
     public function accept() -> Task[Result[TcpStream, Error]]:
         return accept_impl(this.handle)
-
 
     public function local_address() -> Result[SocketAddress, Error]:
         return tcp_socket_address_from_getsockname(this.handle)
@@ -2824,34 +2850,26 @@ extending UdpSocket:
         this.handle = null
         close_udp_socket_handle(handle)
 
-
     public function local_address() -> Result[SocketAddress, Error]:
         return udp_socket_address_from_getsockname(this.handle)
-
 
     public function peer_address() -> Result[SocketAddress, Error]:
         return udp_socket_address_from_getpeername(this.handle)
 
-
     public function connect(destination: SocketAddress) -> Result[bool, Error]:
         return udp_connect_impl(this.handle, destination)
-
 
     public function send(content: span[ubyte]) -> Task[Result[ptr_uint, Error]]:
         return udp_send_connected_impl(this.handle, content)
 
-
     public function send_to(content: span[ubyte], destination: SocketAddress) -> Task[Result[ptr_uint, Error]]:
         return udp_send_to_impl(this.handle, content, destination)
-
 
     public function recv(max_bytes: ptr_uint) -> Task[Result[bytes.Bytes, Error]]:
         return recv_impl(this.handle, max_bytes)
 
-
     public function recv_from(max_bytes: ptr_uint) -> Task[Result[UdpDatagram, Error]]:
         return recv_from_impl(this.handle, max_bytes)
-
 
     public function set_broadcast(on: bool) -> int:
         let handle = this.handle else:
@@ -2865,11 +2883,11 @@ public function ipv4(ip: str, port: int) -> Result[SocketAddress, Error]:
     var raw = zero[libuv.sockaddr_in]
     let status_code = libuv.ip4_addr(ip, port, raw)
     if status_code != 0:
-        return Result[SocketAddress, Error].failure(error= libuv_error(status_code))
+        return Result[SocketAddress, Error].failure(error = libuv_error(status_code))
 
     return socket_address_from_sockaddr(
         sockaddr_storage_as_sockaddr(unsafe: ptr[NativeSocketStorage]<-ptr_of(raw)),
-        size_of(libuv.sockaddr_in)
+        size_of (libuv.sockaddr_in),
     )
 
 
@@ -2877,11 +2895,11 @@ public function ipv6(ip: str, port: int) -> Result[SocketAddress, Error]:
     var raw = zero[libuv.sockaddr_in6]
     let status_code = libuv.ip6_addr(ip, port, raw)
     if status_code != 0:
-        return Result[SocketAddress, Error].failure(error= libuv_error(status_code))
+        return Result[SocketAddress, Error].failure(error = libuv_error(status_code))
 
     return socket_address_from_sockaddr(
         sockaddr_storage_as_sockaddr(unsafe: ptr[NativeSocketStorage]<-ptr_of(raw)),
-        size_of(libuv.sockaddr_in6)
+        size_of (libuv.sockaddr_in6),
     )
 
 
@@ -2896,7 +2914,7 @@ public function resolve_first(node: str, service: str) -> Task[Result[SocketAddr
 public function resolve_all_on(
     runtime: aio.Runtime,
     node: str,
-    service: str
+    service: str,
 ) -> Task[Result[vec.Vec[SocketAddress], Error]]:
     return resolve_all_on_impl(runtime, node, service)
 

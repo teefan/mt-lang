@@ -13,12 +13,10 @@
 
 import std.raylib as rl
 
-
 ## Which track is currently audible.
 public enum Track: ubyte
     a = 0
     b = 1
-
 
 ## A two-slot crossfader.  `progress` runs 0 -> 1 over `duration` seconds while a
 ## fade is active; outside a fade the audible track sits at 1.0 and the other at 0.
@@ -47,7 +45,7 @@ public function create() -> MusicBank:
         progress = 0.0,
         duration = 0.0,
         target = Track.a,
-        enabled = true
+        enabled = true,
     )
 
 

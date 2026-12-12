@@ -21,14 +21,17 @@ import std.async as aio
 event no_payload_event[4]
 event payload_event[4](int)
 
+
 struct Resize:
     width: int
     height: int
+
 
 struct Window:
     public event closed[4]
     public event resized[8](Resize)
     title: str
+
 
 # --- nested struct with events
 struct Container:
@@ -48,46 +51,54 @@ var no_payload_count: int = 0
 var payload_count: int = 0
 var once_count: int = 0
 
+
 function on_no_payload() -> void:
     no_payload_count += 1
+
 
 function on_payload(value: int) -> void:
     payload_count += value
 
+
 function on_once() -> void:
     once_count += 1
+
 
 function subscribe_and_emit() -> bool:
     let sub = no_payload_event.subscribe(on_no_payload) else:
         return false
-    no_payload_event.emit()
+    no_payload_event.emit ()
     let result = no_payload_count == 1
     let _ = no_payload_event.unsubscribe(sub)
     return result
 
+
 function subscribe_once_and_emit_twice() -> bool:
     let _ = no_payload_event.subscribe_once(on_once) else:
         return false
-    no_payload_event.emit()
+    no_payload_event.emit ()
     let after_first = once_count
-    no_payload_event.emit()
+    no_payload_event.emit ()
     let after_second = once_count
     return after_first == 1 and after_second == 1
+
 
 function subscribe_with_payload() -> bool:
     let sub = payload_event.subscribe(on_payload) else:
         return false
-    payload_event.emit(5)
+    payload_event.emit (5)
     let result = payload_count == 5
     let _ = payload_event.unsubscribe(sub)
     return result
+
 
 function unsubscribe_active_subscription() -> bool:
     let sub = no_payload_event.subscribe(on_no_payload) else:
         return false
     let removed = no_payload_event.unsubscribe(sub)
-    no_payload_event.emit()
+    no_payload_event.emit ()
     return removed and no_payload_count == 1
+
 
 function unsubscribe_twice_returns_false() -> bool:
     let sub = no_payload_event.subscribe(on_no_payload) else:
@@ -103,37 +114,43 @@ function unsubscribe_twice_returns_false() -> bool:
 var closed_count: int = 0
 var resized_total: int = 0
 
+
 function on_close() -> void:
     closed_count += 1
 
+
 function on_resize(value: Resize) -> void:
     resized_total += value.width + value.height
+
 
 function struct_event_subscribe_and_emit(window: ref[Window]) -> bool:
     let _ = window.closed.subscribe(on_close) else:
         return false
     let _ = window.resized.subscribe(on_resize) else:
         return false
-    window.closed.emit()
-    window.resized.emit(Resize(width = 10, height = 20))
+    window.closed.emit ()
+    window.resized.emit (Resize(width = 10, height = 20))
     return closed_count == 1 and resized_total == 30
 
 # ---------------------------------------------------------------------------
 # 4  Stateful subscribe
 # ---------------------------------------------------------------------------
 
+
 struct Counter:
     count: int
+
 
 function on_tick(state: ptr[Counter]) -> void:
     unsafe:
         state.count += 1
 
+
 function stateful_subscribe_and_emit() -> bool:
     var c = Counter(count = 0)
     let sub = no_payload_event.subscribe(ptr_of(c), on_tick) else:
         return false
-    no_payload_event.emit()
+    no_payload_event.emit ()
     let result = c.count == 1
     let _ = no_payload_event.unsubscribe(sub)
     return result
@@ -144,17 +161,19 @@ function stateful_subscribe_and_emit() -> bool:
 
 var stateful_once_count: int = 0
 
+
 function on_tick_once(state: ptr[Counter]) -> void:
     unsafe:
         state.count += 1
     stateful_once_count += 1
 
+
 function subscribe_once_stateful_and_emit() -> bool:
     var c = Counter(count = 0)
     let _ = no_payload_event.subscribe_once(ptr_of(c), on_tick_once) else:
         return false
-    no_payload_event.emit()
-    no_payload_event.emit()
+    no_payload_event.emit ()
+    no_payload_event.emit ()
     return c.count == 1 and stateful_once_count == 1
 
 # ---------------------------------------------------------------------------
@@ -165,14 +184,18 @@ var multi_count_1: int = 0
 var multi_count_2: int = 0
 var multi_count_3: int = 0
 
+
 function on_multi_1() -> void:
     multi_count_1 += 1
+
 
 function on_multi_2() -> void:
     multi_count_2 += 1
 
+
 function on_multi_3() -> void:
     multi_count_3 += 1
+
 
 function multiple_subscribers() -> bool:
     let _ = no_payload_event.subscribe(on_multi_1) else:
@@ -181,7 +204,7 @@ function multiple_subscribers() -> bool:
         return false
     let s3 = no_payload_event.subscribe(on_multi_3) else:
         return false
-    no_payload_event.emit()
+    no_payload_event.emit ()
     let result = multi_count_1 == 1 and multi_count_2 == 1 and multi_count_3 == 1
     let _ = no_payload_event.unsubscribe(s3)
     return result
@@ -192,14 +215,18 @@ function multiple_subscribers() -> bool:
 
 event small_cap[2]
 
+
 function on_small_1() -> void:
     pass
+
 
 function on_small_2() -> void:
     pass
 
+
 function on_small_3() -> void:
     pass
+
 
 function capacity_exhaustion() -> bool:
     let _ = small_cap.subscribe(on_small_1) else:
@@ -218,8 +245,10 @@ function capacity_exhaustion() -> bool:
 
 var reuse_count: int = 0
 
+
 function on_reuse() -> void:
     reuse_count += 1
+
 
 function unsubscribe_and_resubscribe() -> bool:
     let sub = no_payload_event.subscribe(on_reuse) else:
@@ -227,7 +256,7 @@ function unsubscribe_and_resubscribe() -> bool:
     let removed = no_payload_event.unsubscribe(sub)
     let sub2 = no_payload_event.subscribe(on_reuse) else:
         return false
-    no_payload_event.emit()
+    no_payload_event.emit ()
     let result = removed and reuse_count == 1
     let _ = no_payload_event.unsubscribe(sub2)
     return result
@@ -238,15 +267,17 @@ function unsubscribe_and_resubscribe() -> bool:
 
 var stale_count: int = 0
 
+
 function on_stale() -> void:
     stale_count += 1
+
 
 function stale_unsubscribe_ignored_on_emit() -> bool:
     let sub = no_payload_event.subscribe(on_stale) else:
         return false
     no_payload_event.unsubscribe(sub)
     let current = stale_count
-    no_payload_event.emit()
+    no_payload_event.emit ()
     return stale_count == current
 
 # ---------------------------------------------------------------------------
@@ -255,13 +286,15 @@ function stale_unsubscribe_ignored_on_emit() -> bool:
 
 var nested_update_sum: int = 0
 
+
 function on_nested_update(value: int) -> void:
     nested_update_sum += value
+
 
 function nested_struct_event(container: ref[Container]) -> bool:
     let _ = container.inner.updated.subscribe(on_nested_update) else:
         return false
-    container.inner.updated.emit(100)
+    container.inner.updated.emit (100)
     return nested_update_sum == 100
 
 # ---------------------------------------------------------------------------
@@ -270,7 +303,7 @@ function nested_struct_event(container: ref[Container]) -> bool:
 
 async function wait_and_emit() -> int:
     let waited = no_payload_event.wait()
-    no_payload_event.emit()
+    no_payload_event.emit ()
     match await waited:
         Result.success:
             return 1

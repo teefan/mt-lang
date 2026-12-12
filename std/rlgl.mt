@@ -103,6 +103,7 @@ public const RL_DEFAULT_SHADER_ATTRIB_LOCATION_BONEINDICES: int = c.RL_DEFAULT_S
 public const RL_DEFAULT_SHADER_ATTRIB_LOCATION_BONEWEIGHTS: int = c.RL_DEFAULT_SHADER_ATTRIB_LOCATION_BONEWEIGHTS
 public const RL_DEFAULT_SHADER_ATTRIB_LOCATION_INSTANCETRANSFORM: int = c.RL_DEFAULT_SHADER_ATTRIB_LOCATION_INSTANCETRANSFORM
 
+
 public foreign function matrix_mode(mode: int) -> void = c.rlMatrixMode
 public foreign function push_matrix() -> void = c.rlPushMatrix
 public foreign function pop_matrix() -> void = c.rlPopMatrix
@@ -187,7 +188,7 @@ public foreign function set_blend_factors_separate(gl_src_rgb: int, gl_dst_rgb: 
 public foreign function gl_init(width: int, height: int) -> void = c.rlglInit
 public foreign function gl_close() -> void = c.rlglClose
 public foreign function load_extensions(loader: ptr[void]) -> void = c.rlLoadExtensions
-public foreign function get_proc_address(proc_name: str as cstr) -> ptr[void]? = c.rlGetProcAddress
+public foreign function get_proc_address(proc_name: str as cstr) -> ptr[void]?= c.rlGetProcAddress
 public foreign function get_version() -> int = c.rlGetVersion
 public foreign function set_framebuffer_width(width: int) -> void = c.rlSetFramebufferWidth
 public foreign function get_framebuffer_width() -> int = c.rlGetFramebufferWidth

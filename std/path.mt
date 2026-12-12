@@ -2,6 +2,7 @@ import std.str as text_ops
 import std.string as string
 import std.vec as vec
 
+
 struct Segment:
     start: ptr_uint
     len: ptr_uint
@@ -103,7 +104,7 @@ public function relative_path(path: str, base: str) -> Option[string.String]:
     if result.is_empty():
         result.append(".")
 
-    return Option[string.String].some(value= result)
+    return Option[string.String].some(value = result)
 
 
 public function is_within_root(path: str, root: str) -> bool:
@@ -208,7 +209,7 @@ public function extension(path: str) -> Option[str]:
     let name = basename(path)
     match extension_dot(name):
         Option.some as payload:
-            return Option[str].some(value= name.slice(payload.value, name.len - payload.value))
+            return Option[str].some(value = name.slice(payload.value, name.len - payload.value))
         Option.none:
             return Option[str].none
 
@@ -355,7 +356,7 @@ function extension_dot(name: str) -> Option[ptr_uint]:
             if index == 0:
                 return Option[ptr_uint].none
 
-            return Option[ptr_uint].some(value= index)
+            return Option[ptr_uint].some(value = index)
 
     return Option[ptr_uint].none
 

@@ -8,10 +8,12 @@
 import std.raylib.audio as rl_audio
 import std.random as random
 
+
 function near(a: float, b: float, eps: float) -> bool:
     let d = a - b
     let ad = if d < 0.0: -d else: d
     return ad <= eps
+
 
 # ── neutral ──
 @[test]
@@ -20,11 +22,13 @@ function test_neutral_is_unshifted_and_centred() -> void:
     expect_eq(n.pitch, 1.0, "no pitch shift")
     expect_eq(n.pan, 0.5, "centred")
 
+
 @[test]
 function test_params_carries_both_values() -> void:
     let p = rl_audio.params(1.5, 0.25)
     expect_eq(p.pitch, 1.5)
     expect_eq(p.pan, 0.25)
+
 
 # ── jitter ──
 @[test]
@@ -40,6 +44,7 @@ function test_jitter_stays_inside_its_range() -> void:
         expect(j.pan >= 0.475 and j.pan <= 0.525, "pan near centre")
         i += 1
 
+
 @[test]
 function test_jitter_actually_varies() -> void:
     ## A jitter that always returned neutral would pass a bounds check and fix
@@ -50,6 +55,7 @@ function test_jitter_actually_varies() -> void:
     let c = rl_audio.jitter(0.1, ref_of(rng))
     let distinct = not (near(a.pitch, b.pitch, 0.00001) and near(b.pitch, c.pitch, 0.00001))
     expect(distinct, "three draws are not all the same pitch")
+
 
 @[test]
 function test_jitter_is_deterministic_for_a_seed() -> void:
@@ -64,12 +70,14 @@ function test_jitter_is_deterministic_for_a_seed() -> void:
         expect_eq(a.pan, b.pan, "same pan for the same seed")
         i += 1
 
+
 @[test]
 function test_jitter_with_zero_amount_is_neutral() -> void:
     var rng = random.from_seed(5u)
     let j = rl_audio.jitter(0.0, ref_of(rng))
     expect_eq(j.pitch, 1.0, "no shift")
     expect_eq(j.pan, 0.5, "centred")
+
 
 @[test]
 function test_jitter_pan_stays_in_range_at_a_large_amount() -> void:

@@ -17,7 +17,7 @@ function main() -> int:
         target = rl.Vector3(x = 0.0, y = 0.0, z = 0.0),
         up = rl.Vector3(x = 0.0, y = 1.0, z = 0.0),
         fovy = 45.0,
-        projection = int<-rl.CameraProjection.CAMERA_PERSPECTIVE
+        projection = int<-rl.CameraProjection.CAMERA_PERSPECTIVE,
     )
 
     let atlas_image = rl.load_image("cubicmap_atlas.png")
@@ -31,8 +31,8 @@ function main() -> int:
             x = 0.0,
             y = atlas_image.height / 2.0,
             width = atlas_image.width / 2.0,
-            height = atlas_image.height / 2.0
-        )
+            height = atlas_image.height / 2.0,
+        ),
     )
     defer: rl.unload_image(atlas_crop)
     let crop_texture = rl.load_texture_from_image(atlas_crop)

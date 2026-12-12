@@ -33,11 +33,13 @@ public struct RegistryResult:
     version: string.String
     path: string.String
 
+
 struct HttpResponse:
     status: int
     reason: string.String
     body: bytes.Bytes
     location: string.String
+
 
 struct HttpOutcome:
     ok: bool
@@ -217,7 +219,7 @@ public function publish_default(path: str, target_upstream: bool) -> Result[Regi
 public function package_root_for(
     store: ref[RegistryStore],
     package_name: str,
-    package_version: str
+    package_version: str,
 ) -> Result[string.String, string.String]:
     return package_root_for_root(read(store).root.as_str(), package_name, package_version)
 
@@ -225,7 +227,7 @@ public function package_root_for(
 function package_root_for_root(
     root: str,
     package_name: str,
-    package_version: str
+    package_version: str,
 ) -> Result[string.String, string.String]:
     match normalize_component(package_name, "package name"):
         Result.failure as failure_payload:
@@ -252,7 +254,7 @@ function package_root_for_root(
 public function manifest_path_for(
     store: ref[RegistryStore],
     package_name: str,
-    package_version: str
+    package_version: str,
 ) -> Result[string.String, string.String]:
     match package_root_for(store, package_name, package_version):
         Result.failure as failure_payload:
@@ -462,7 +464,7 @@ function package_versions_for_root(root: str, package_name: str) -> Result[Versi
 public function publish(
     store: ref[RegistryStore],
     path: str,
-    target_upstream: bool
+    target_upstream: bool,
 ) -> Result[RegistryResult, string.String]:
     var loaded: manifest.PackageManifest
     match manifest.load(path):
@@ -500,7 +502,7 @@ public function publish(
             return result_failure(
                 string.String.from_str(
                     "publishing directly to an HTTP registry upstream is not supported; publish to a filesystem mirror instead"
-                )
+                ),
             )
         target_root.append(upstream_view(store))
     else:
@@ -540,7 +542,7 @@ public function publish(
         target_root.as_str(),
         loaded.package_name.as_str(),
         package_version.as_str(),
-        package_root.as_str()
+        package_root.as_str(),
     ):
         Result.failure as write_failure:
             var message = string.String.from_str("failed to publish package to ")
@@ -568,7 +570,7 @@ public function publish(
 public function sync(
     store: ref[RegistryStore],
     package_name: str,
-    package_version: str
+    package_version: str,
 ) -> Result[RegistryResult, string.String]:
     if not upstream_configured(store):
         return result_failure(string.String.from_str("registry upstream is not configured"))
@@ -586,7 +588,7 @@ public function sync(
                 package_name = string.String.from_str(package_name),
                 version = string.String.from_str(package_version),
                 path = local_root,
-            )
+            ),
         )
 
     if upstream_http(store):
@@ -628,7 +630,7 @@ public function sync(
 
                 if not upstream_manifest.package_name.as_str().equal(package_name) or not optional_text_equal(
                     upstream_manifest.package_version,
-                    package_version
+                    package_version,
                 ):
                     var message = string.String.from_str("upstream registry package at ")
                     message.append(upstream_manifest.manifest_path.as_str())
@@ -674,7 +676,7 @@ public function sync(
             package_name = string.String.from_str(package_name),
             version = string.String.from_str(package_version),
             path = local_root,
-        )
+        ),
     )
 
 
@@ -784,7 +786,7 @@ function sync_from_http(
 function validate_synced_package(
     local_root: str,
     package_name: str,
-    package_version: str
+    package_version: str,
 ) -> Result[bool, string.String]:
     var loaded: manifest.PackageManifest
     match manifest.load(local_root):
@@ -795,7 +797,7 @@ function validate_synced_package(
     defer: loaded.release()
     if not loaded.package_name.as_str().equal(package_name) or not optional_text_equal(
         loaded.package_version,
-        package_version
+        package_version,
     ):
         var message = string.String.from_str("upstream registry package at ")
         message.append(loaded.manifest_path.as_str())
@@ -887,7 +889,7 @@ function write_artifacts(
     root: str,
     package_name: str,
     package_version: str,
-    package_root: str
+    package_root: str,
 ) -> Result[bool, string.String]:
     var archive_path: string.String
     match archive_path_for_root(root, package_name, package_version):
@@ -929,7 +931,7 @@ function write_artifacts(
 function archive_path_for_root(
     root: str,
     package_name: str,
-    package_version: str
+    package_version: str,
 ) -> Result[string.String, string.String]:
     match normalize_component(package_name, "package name"):
         Result.failure as name_failure:

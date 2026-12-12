@@ -2,6 +2,7 @@
 ## Run via `mtc test test/mt/`.
 import std.motion.nav as nav
 
+
 ## 7x5, all walkable except column x=3 rows 1..4: the only crossing is row 0.
 function build_corridor() -> nav.NavGrid:
     var grid = nav.create(7, 5)
@@ -15,6 +16,7 @@ function build_corridor() -> nav.NavGrid:
         y += 1
     grid.build()
     return grid
+
 
 @[test]
 function test_path_detours_through_the_open_row() -> void:
@@ -44,6 +46,7 @@ function test_path_detours_through_the_open_row() -> void:
         expect(grid.is_walkable(cell.x, cell.y), "path cell is walkable")
         i += 1
 
+
 @[test]
 function test_cardinal_only_path_has_no_diagonals() -> void:
     var grid = nav.create(3, 3)
@@ -68,6 +71,7 @@ function test_cardinal_only_path_has_no_diagonals() -> void:
     expect_eq(last.x, 2)
     expect_eq(last.y, 2)
 
+
 @[test]
 function test_closing_the_corridor_makes_the_goal_unreachable() -> void:
     var grid = build_corridor()
@@ -85,6 +89,7 @@ function test_closing_the_corridor_makes_the_goal_unreachable() -> void:
     expect(not closed_path.found, "no path through a closed corridor")
     expect_eq(closed_path.len(), 0)
 
+
 @[test]
 function test_blocked_endpoint_is_not_snapped() -> void:
     var grid = build_corridor()
@@ -96,6 +101,7 @@ function test_blocked_endpoint_is_not_snapped() -> void:
     defer:
         path.release()
     expect(not path.found, "a blocked start is not moved to a nearby cell")
+
 
 @[test]
 function test_unbuilt_and_equal_endpoints() -> void:

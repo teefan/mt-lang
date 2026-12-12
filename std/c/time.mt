@@ -3,10 +3,15 @@ external
 include "time.h"
 compiler_flag "-D_POSIX_C_SOURCE=200809L"
 
+
 type time_t = ptr_int
+
+
 type clockid_t = int
 
+
 opaque tm = c"struct tm"
+
 
 struct timespec = c"struct timespec":
     tv_sec: ptr_int
@@ -14,6 +19,7 @@ struct timespec = c"struct timespec":
 
 const CLOCK_REALTIME: clockid_t = 0
 const CLOCK_MONOTONIC: clockid_t = 1
+
 
 external function time(timer: ptr[time_t]?) -> time_t
 external function localtime(timer: ptr[time_t]) -> ptr[tm]?

@@ -25,6 +25,7 @@ import std.vec as vec
 ## Bits reserved for the sub-layer position.  40 bits of a 64-bit key covers a y
 ## range far beyond any window; the remaining 24 are the layer band.
 const POSITION_BITS: int = 40
+
 ## Positions are quantized to this many sub-units per pixel before packing.
 ## 1/16 px keeps the ordering honest while leaving the low bits stable enough
 ## that two actors a sixteenth of a pixel apart still compare unequal.
@@ -63,6 +64,7 @@ public struct DrawItem:
     rotation: float
     origin: rl.Vector2
 
+
 ## Half-extents: half-width and half-height of the drawn rect.  Equal for a
 ## square sprite; different for a stretched frame (a nine-slice edge).
 ## Zero-width `src` means "draw the whole texture".
@@ -76,6 +78,7 @@ public struct DrawItem:
 public function has_texture(item: DrawItem) -> bool:
     return item.texture.width > 0
 
+
 ## True when the item names a sub-rectangle of its texture (an atlas frame).
 public function has_source_rect(item: DrawItem) -> bool:
     return item.src.width > 0.0
@@ -83,6 +86,7 @@ public function has_source_rect(item: DrawItem) -> bool:
 public struct DrawList:
     items: vec.Vec[DrawItem]
     cursor: ptr_uint
+
 
 ## Index of the item `next` will return.
 extending DrawList:
@@ -121,14 +125,51 @@ extending DrawList:
 
     public editable function push(sort_key: long, x: float, y: float, size: float, tint: rl.Color) -> void:
         ## Push an untextured square item of half-extent `size`.
-        this.items.push(DrawItem(sort_key = sort_key, x = x, y = y, half_w = size, half_h = size, tint = tint, texture = zero[rl.Texture], src = rl.Rectangle(x = 0.0, y = 0.0, width = 0.0, height = 0.0), rotation = 0.0, origin = rl.Vector2(x = 0.0, y = 0.0)))
+        this.items.push(DrawItem(
+            sort_key = sort_key,
+            x = x,
+            y = y,
+            half_w = size,
+            half_h = size,
+            tint = tint,
+            texture = zero[rl.Texture],
+            src = rl.Rectangle(x = 0.0, y = 0.0, width = 0.0, height = 0.0),
+            rotation = 0.0,
+            origin = rl.Vector2(x = 0.0, y = 0.0),
+        ))
 
-    public editable function push_rect(sort_key: long, x: float, y: float, half_w: float, half_h: float, tint: rl.Color) -> void:
+    public editable function push_rect(
+        sort_key: long,
+        x: float,
+        y: float,
+        half_w: float,
+        half_h: float,
+        tint: rl.Color,
+    ) -> void:
         ## Push an untextured rect with independent half-extents, for anything
         ## that is not square: a platform, a health bar, a wall.
-        this.items.push(DrawItem(sort_key = sort_key, x = x, y = y, half_w = half_w, half_h = half_h, tint = tint, texture = zero[rl.Texture], src = rl.Rectangle(x = 0.0, y = 0.0, width = 0.0, height = 0.0), rotation = 0.0, origin = rl.Vector2(x = 0.0, y = 0.0)))
+        this.items.push(DrawItem(
+            sort_key = sort_key,
+            x = x,
+            y = y,
+            half_w = half_w,
+            half_h = half_h,
+            tint = tint,
+            texture = zero[rl.Texture],
+            src = rl.Rectangle(x = 0.0, y = 0.0, width = 0.0, height = 0.0),
+            rotation = 0.0,
+            origin = rl.Vector2(x = 0.0, y = 0.0),
+        ))
 
-    public editable function push_rect_rotated(sort_key: long, x: float, y: float, half_w: float, half_h: float, rotation: float, tint: rl.Color) -> void:
+    public editable function push_rect_rotated(
+        sort_key: long,
+        x: float,
+        y: float,
+        half_w: float,
+        half_h: float,
+        rotation: float,
+        tint: rl.Color,
+    ) -> void:
         ## `push_rect`, rotated about its own centre.
         ##
         ## A physics body reports an angle, so a tumbling crate or a swinging
@@ -136,13 +177,52 @@ extending DrawList:
         ## texture it does not have.  The pivot is the centre, in destination
         ## pixels, which is what `submit` needs to draw the rect about its middle
         ## rather than about the top-left corner.
-        this.items.push(DrawItem(sort_key = sort_key, x = x, y = y, half_w = half_w, half_h = half_h, tint = tint, texture = zero[rl.Texture], src = rl.Rectangle(x = 0.0, y = 0.0, width = 0.0, height = 0.0), rotation = rotation, origin = rl.Vector2(x = half_w, y = half_h)))
+        this.items.push(DrawItem(
+            sort_key = sort_key,
+            x = x,
+            y = y,
+            half_w = half_w,
+            half_h = half_h,
+            tint = tint,
+            texture = zero[rl.Texture],
+            src = rl.Rectangle(x = 0.0, y = 0.0, width = 0.0, height = 0.0),
+            rotation = rotation,
+            origin = rl.Vector2(x = half_w, y = half_h),
+        ))
 
-    public editable function push_sprite(sort_key: long, x: float, y: float, size: float, tint: rl.Color, texture: rl.Texture) -> void:
+    public editable function push_sprite(
+        sort_key: long,
+        x: float,
+        y: float,
+        size: float,
+        tint: rl.Color,
+        texture: rl.Texture,
+    ) -> void:
         ## Push a whole texture, scaled to `size` (half-extent) and tinted.
-        this.items.push(DrawItem(sort_key = sort_key, x = x, y = y, half_w = size, half_h = size, tint = tint, texture = texture, src = rl.Rectangle(x = 0.0, y = 0.0, width = 0.0, height = 0.0), rotation = 0.0, origin = rl.Vector2(x = 0.0, y = 0.0)))
+        this.items.push(DrawItem(
+            sort_key = sort_key,
+            x = x,
+            y = y,
+            half_w = size,
+            half_h = size,
+            tint = tint,
+            texture = texture,
+            src = rl.Rectangle(x = 0.0, y = 0.0, width = 0.0, height = 0.0),
+            rotation = 0.0,
+            origin = rl.Vector2(x = 0.0, y = 0.0),
+        ))
 
-    public editable function push_atlas(sort_key: long, x: float, y: float, size: float, tint: rl.Color, texture: rl.Texture, src: rl.Rectangle, rotation: float, flip_x: bool) -> void:
+    public editable function push_atlas(
+        sort_key: long,
+        x: float,
+        y: float,
+        size: float,
+        tint: rl.Color,
+        texture: rl.Texture,
+        src: rl.Rectangle,
+        rotation: float,
+        flip_x: bool,
+    ) -> void:
         ## Push one frame out of an atlas: `src` is the source rectangle, and the
         ## frame is drawn scaled to a square of half-extent `size`.  A `flip_x`
         ## mirrors it about its centre, which is how a left-facing animation is
@@ -154,15 +234,56 @@ extending DrawList:
         var source = src
         if flip_x:
             source = src.with(x = src.width, width = -src.width)
-        this.items.push(DrawItem(sort_key = sort_key, x = x, y = y, half_w = size, half_h = size, tint = tint, texture = texture, src = source, rotation = rotation, origin = rl.Vector2(x = 0.0, y = 0.0)))
+        this.items.push(DrawItem(
+            sort_key = sort_key,
+            x = x,
+            y = y,
+            half_w = size,
+            half_h = size,
+            tint = tint,
+            texture = texture,
+            src = source,
+            rotation = rotation,
+            origin = rl.Vector2(x = 0.0, y = 0.0),
+        ))
 
-    public editable function push_atlas_stretched(sort_key: long, x: float, y: float, half_w: float, half_h: float, tint: rl.Color, texture: rl.Texture, src: rl.Rectangle) -> void:
+    public editable function push_atlas_stretched(
+        sort_key: long,
+        x: float,
+        y: float,
+        half_w: float,
+        half_h: float,
+        tint: rl.Color,
+        texture: rl.Texture,
+        src: rl.Rectangle,
+    ) -> void:
         ## Push an atlas frame drawn into a non-square destination.  This is what a
         ## nine-slice edge or centre is: a fixed source rect stretched along one or
         ## both axes.
-        this.items.push(DrawItem(sort_key = sort_key, x = x, y = y, half_w = half_w, half_h = half_h, tint = tint, texture = texture, src = src, rotation = 0.0, origin = rl.Vector2(x = 0.0, y = 0.0)))
+        this.items.push(DrawItem(
+            sort_key = sort_key,
+            x = x,
+            y = y,
+            half_w = half_w,
+            half_h = half_h,
+            tint = tint,
+            texture = texture,
+            src = src,
+            rotation = 0.0,
+            origin = rl.Vector2(x = 0.0, y = 0.0),
+        ))
 
-    public editable function push_atlas_centered(sort_key: long, x: float, y: float, size: float, tint: rl.Color, texture: rl.Texture, src: rl.Rectangle, rotation: float, flip_x: bool) -> void:
+    public editable function push_atlas_centered(
+        sort_key: long,
+        x: float,
+        y: float,
+        size: float,
+        tint: rl.Color,
+        texture: rl.Texture,
+        src: rl.Rectangle,
+        rotation: float,
+        flip_x: bool,
+    ) -> void:
         ## `push_atlas`, but rotation and scaling pivot about the sprite's centre.
         ## This is what a game means by "rotate the sprite": a turret turning, a
         ## wheel spinning, a coin tumbling.
@@ -170,7 +291,18 @@ extending DrawList:
         if flip_x:
             source = src.with(x = src.width, width = -src.width)
         let pivot = rl.Vector2(x = size, y = size)
-        this.items.push(DrawItem(sort_key = sort_key, x = x, y = y, half_w = size, half_h = size, tint = tint, texture = texture, src = source, rotation = rotation, origin = pivot))
+        this.items.push(DrawItem(
+            sort_key = sort_key,
+            x = x,
+            y = y,
+            half_w = size,
+            half_h = size,
+            tint = tint,
+            texture = texture,
+            src = source,
+            rotation = rotation,
+            origin = pivot,
+        ))
 
     public editable function len() -> ptr_uint:
         return this.items.len()
@@ -200,7 +332,6 @@ extending DrawList:
             return Option[DrawItem].none
         return Option[DrawItem].some(value = unsafe: read(ptr))
 
-
     ## True when every key is >= its predecessor.  The property the sort must
     ## hold, exposed because a gate can assert it on a real frame instead of
     ## trusting that `sort_by` was called.
@@ -216,12 +347,14 @@ extending DrawList:
             i += 1
         return true
 
+
 ## The layer half of a key, for a caller that sorts across layers and needs to
 ## know which band an item landed in.  A free function because it is a pure
 ## property of the key, not of a particular list.  Callers should not shift the
 ## key themselves: the bit layout is this module's business.
 public function layer_of(item: DrawItem) -> int:
     return int<-(item.sort_key >> long<-POSITION_BITS)
+
 
 ## Submit one item to raylib.
 ##
@@ -232,7 +365,9 @@ public function layer_of(item: DrawItem) -> int:
 ## wrong in both.  A game's submit loop is now
 ## `while list.next(): list.submit(list.current())`.
 public function submit(item: DrawItem) -> void:
-    let dst = rl.Rectangle(x = item.x - item.half_w, y = item.y - item.half_h, width = item.half_w * 2.0, height = item.half_h * 2.0)
+    let dst = rl.Rectangle(
+        x = item.x - item.half_w, y = item.y - item.half_h, width = item.half_w * 2.0, height = item.half_h * 2.0
+    )
     if item.texture.width > 0:
         # A whole texture when `src` is empty, that frame when it is not.  Both go
         # through `draw_texture_pro` so rotation and the pivot are honoured the
@@ -251,6 +386,7 @@ public function submit(item: DrawItem) -> void:
             rl.draw_rectangle_pro(dst, item.origin, item.rotation, item.tint)
         else:
             rl.draw_rectangle_rec(dst, item.tint)
+
 
 ## Ascending by packed key.  A single subtraction would overflow on the extreme
 ## keys, so compare explicitly.

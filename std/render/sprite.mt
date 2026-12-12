@@ -36,6 +36,7 @@ public struct Clip:
     loop_mode: LoopMode
     flip_x: bool
 
+
 ## Frame names are `<prefix><n>`, matching `Atlas.split_grid`'s naming.
 ## How many frames the clip covers.
 ## Playback rate in frames per second.
@@ -70,6 +71,7 @@ public struct Animator:
     frame: int
     finished: bool
     direction: int
+
 
 ## Seconds accumulated within the current frame.
 ## Current frame index within the clip.

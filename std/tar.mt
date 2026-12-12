@@ -17,15 +17,18 @@ const space_byte: ubyte = 32
 public struct Error:
     message: string.String
 
+
 enum EntryKind: int
     file = 0
     directory = 1
+
 
 struct UstarPath:
     prefix_start: ptr_uint
     prefix_len: ptr_uint
     name_start: ptr_uint
     name_len: ptr_uint
+
 
 struct ParsedEntry:
     path: string.String
@@ -177,7 +180,7 @@ function split_ustar_path(path: str) -> Result[UstarPath, Error]:
             prefix_start = 0,
             prefix_len = 0,
             name_start = 0,
-            name_len = path.len
+            name_len = path.len,
         ))
     if path.len > 255:
         return Result[UstarPath, Error].failure(error = error_message("tar entry path exceeds ustar length limits"))
@@ -194,7 +197,7 @@ function split_ustar_path(path: str) -> Result[UstarPath, Error]:
                     prefix_start = 0,
                     prefix_len = prefix_len,
                     name_start = name_start,
-                    name_len = name_len
+                    name_len = name_len,
                 ))
 
     return Result[
@@ -287,7 +290,7 @@ function append_header(
     archive_path: str,
     kind: EntryKind,
     mode: int,
-    size_bytes: ptr_uint
+    size_bytes: ptr_uint,
 ) -> Result[bool, Error]:
     let parts = (try split_ustar_path(archive_path))
     var header = zero[array[ubyte, 512]]
@@ -362,7 +365,7 @@ function append_directory_tree(
     source_path: str,
     archive_path: str,
     include_hidden: bool,
-    output: ref[vec.Vec[ubyte]]
+    output: ref[vec.Vec[ubyte]],
 ) -> Result[bool, Error]:
     if archive_path.len != 0:
         match fs.metadata(source_path):
@@ -409,7 +412,7 @@ function append_directory_tree(
                                     child_source.as_str(),
                                     child_archive.as_str(),
                                     include_hidden,
-                                    output
+                                    output,
                                 ):
                                     Result.failure as child_payload:
                                         child_source.release()
@@ -564,7 +567,7 @@ function parse_entry(input: span[ubyte], offset: ptr_uint) -> Result[ParsedEntry
                         kind = kind,
                         mode = int<-mode_payload.value,
                         size = size_payload.value,
-                        data_offset = data_offset
+                        data_offset = data_offset,
                     ))
 
 
@@ -612,7 +615,7 @@ extending ParsedEntry:
 public function archive_directory(
     root_path: str,
     archive_root_name: str,
-    include_hidden: bool
+    include_hidden: bool,
 ) -> Result[bytes.Bytes, Error]:
     if not fs.is_directory(root_path):
         return Result[
@@ -639,7 +642,7 @@ public function archive_directory(
 public function archive_directory_gzip(
     root_path: str,
     archive_root_name: str,
-    include_hidden: bool
+    include_hidden: bool,
 ) -> Result[bytes.Bytes, Error]:
     match archive_directory(root_path, archive_root_name, include_hidden):
         Result.failure as payload:
@@ -681,7 +684,7 @@ public function extract(archive: span[ubyte], destination_root: str) -> Result[b
 
             let file_data = unsafe: span[ubyte](
                 data = archive.data + entry.data_offset,
-                len = entry.size
+                len = entry.size,
             )
             (try fs.write_bytes(destination_path.as_str(), file_data).map_error(take_fs_error))
 

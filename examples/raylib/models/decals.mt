@@ -11,6 +11,7 @@ const MAX_DECALS: int = 256
 const FLOAT_MAX: float = 340282346638528859811704183484516925440.0
 const DEG_TO_RAD: float = rl.PI / 180.0
 
+
 struct MeshBuilder:
     vertices: vec.Vec[rl.Vector3]
     uvs: vec.Vec[rl.Vector2]
@@ -19,7 +20,7 @@ struct MeshBuilder:
 function create_mesh_builder() -> MeshBuilder:
     return MeshBuilder(
         vertices = vec.Vec[rl.Vector3].create(),
-        uvs = vec.Vec[rl.Vector2].create()
+        uvs = vec.Vec[rl.Vector2].create(),
     )
 
 
@@ -39,11 +40,11 @@ function build_mesh(builder: MeshBuilder) -> rl.Mesh:
     if vertex_count == 0:
         return zero[rl.Mesh]
 
-    let raw_vertices = c.MemAlloc(uint<-(vertex_count * 3 * int<-size_of(float))) else:
+    let raw_vertices = c.MemAlloc(uint<-(vertex_count * 3 * int<-size_of (float))) else:
         fatal("failed to allocate decal mesh vertices")
     let vertices = unsafe: ptr[float]<-raw_vertices
 
-    let raw_texcoords = c.MemAlloc(uint<-(vertex_count * 2 * int<-size_of(float))) else:
+    let raw_texcoords = c.MemAlloc(uint<-(vertex_count * 2 * int<-size_of (float))) else:
         fatal("failed to allocate decal mesh UVs")
     let texcoords = unsafe: ptr[float]<-raw_texcoords
 
@@ -69,7 +70,7 @@ function build_mesh(builder: MeshBuilder) -> rl.Mesh:
         vertexCount = vertex_count,
         triangleCount = vertex_count / 3,
         vertices = vertices,
-        texcoords = texcoords
+        texcoords = texcoords,
     )
     rl.upload_mesh(ptr_of(mesh), false)
     return mesh
@@ -88,7 +89,7 @@ function triangle_vertex(mesh: rl.Mesh, triangle_index: int, corner_index: int) 
         return rl.Vector3(
             x = unsafe: read(mesh.vertices + ptr_uint<-(base + 0)),
             y = unsafe: read(mesh.vertices + ptr_uint<-(base + 1)),
-            z = unsafe: read(mesh.vertices + ptr_uint<-(base + 2))
+            z = unsafe: read(mesh.vertices + ptr_uint<-(base + 2)),
         )
 
     let indices = mesh.indices else:
@@ -98,7 +99,7 @@ function triangle_vertex(mesh: rl.Mesh, triangle_index: int, corner_index: int) 
     return rl.Vector3(
         x = unsafe: read(mesh.vertices + ptr_uint<-(base + 0)),
         y = unsafe: read(mesh.vertices + ptr_uint<-(base + 1)),
-        z = unsafe: read(mesh.vertices + ptr_uint<-(base + 2))
+        z = unsafe: read(mesh.vertices + ptr_uint<-(base + 2)),
     )
 
 
@@ -109,7 +110,7 @@ function gen_mesh_decal(target: rl.Model, projection: rl.Matrix, decal_size: flo
         rl.Vector3(x = 0.0, y = 1.0, z = 0.0),
         rl.Vector3(x = 0.0, y = -1.0, z = 0.0),
         rl.Vector3(x = 0.0, y = 0.0, z = 1.0),
-        rl.Vector3(x = 0.0, y = 0.0, z = -1.0)
+        rl.Vector3(x = 0.0, y = 0.0, z = -1.0),
     )
 
     let inverse_projection = rm.matrix_invert(projection)
@@ -215,8 +216,8 @@ function gen_mesh_decal(target: rl.Model, projection: rl.Matrix, decal_size: flo
         read_builder.uvs.push(
             rl.Vector2(
                 x = 0.5 + projected.x / decal_size,
-                y = 0.5 + projected.y / decal_size
-            )
+                y = 0.5 + projected.y / decal_size,
+            ),
         )
 
         var adjusted = projected
@@ -241,7 +242,7 @@ function draw_button(bounds: rl.Rectangle, label: str) -> bool:
                 int<-(bounds.x + bounds.width * 0.5 - text_width * 0.5),
                 int<-(bounds.y + bounds.height * 0.5 - 5.0),
                 10,
-                rl.RAYWHITE
+                rl.RAYWHITE,
             )
             return true
 
@@ -253,7 +254,7 @@ function draw_button(bounds: rl.Rectangle, label: str) -> bool:
         int<-(bounds.x + bounds.width * 0.5 - text_width * 0.5),
         int<-(bounds.y + bounds.height * 0.5 - 5.0),
         10,
-        rl.DARKGRAY
+        rl.DARKGRAY,
     )
     return false
 
@@ -271,7 +272,7 @@ function main() -> int:
         target = rl.Vector3(x = 0.0, y = 1.0, z = 0.0),
         up = rl.Vector3(x = 0.0, y = 1.6, z = 0.0),
         fovy = 45.0,
-        projection = int<-rl.CameraProjection.CAMERA_PERSPECTIVE
+        projection = int<-rl.CameraProjection.CAMERA_PERSPECTIVE,
     )
 
     let model = rl.load_model("models/obj/character.obj")
@@ -442,19 +443,19 @@ function main() -> int:
             SCREEN_WIDTH - 260,
             SCREEN_HEIGHT - 20,
             10,
-            rl.GRAY
+            rl.GRAY,
         )
 
         let show_model_label = if show_model: "Hide Model" else: "Show Model"
         if draw_button(
             rl.Rectangle(x = 10.0, y = SCREEN_HEIGHT - 100.0, width = 100.0, height = 60.0),
-            show_model_label
+            show_model_label,
         ):
             show_model = not show_model
 
         if draw_button(
             rl.Rectangle(x = 120.0, y = SCREEN_HEIGHT - 100.0, width = 100.0, height = 60.0),
-            "Clear Decals"
+            "Clear Decals",
         ):
             var index = 0
             while index < decal_count:

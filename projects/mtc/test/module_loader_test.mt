@@ -802,10 +802,10 @@ function load_lib_and_main(root: ref[string.String], lib_src: str, main_src: str
     var main_path = path_ops.join(root.as_str(), "main.mt")
     defer: main_path.release()
     var roots = array[str, 1](root.as_str())
-    return Option[loader.Program].some(value= loader.check_program(
+    return Option[loader.Program].some(value = loader.check_program(
         main_path.as_str(),
         roots.as_span(),
-        resolver.Platform.linux
+        resolver.Platform.linux,
     ))
 
 
@@ -1488,7 +1488,7 @@ SRC
 function load_main_with_cache(
     root: ref[string.String],
     cache: ptr[loader.ModuleCache]?,
-    open_docs: ptr[map_mod.Map[string.String, string.String]]?
+    open_docs: ptr[map_mod.Map[string.String, string.String]]?,
 ) -> loader.Program:
     var main_path = path_ops.join(root.as_str(), "main.mt")
     defer: main_path.release()
@@ -1500,7 +1500,7 @@ function load_main_with_cache(
         "",
         false,
         cache,
-        open_docs
+        open_docs,
     )
 
 

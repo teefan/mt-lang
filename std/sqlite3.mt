@@ -95,6 +95,7 @@ public const VTAB_INNOCUOUS: int = c.SQLITE_VTAB_INNOCUOUS
 public const VTAB_DIRECTONLY: int = c.SQLITE_VTAB_DIRECTONLY
 public const VTAB_USES_ALL_SCHEMAS: int = c.SQLITE_VTAB_USES_ALL_SCHEMAS
 
+
 public foreign function libversion() -> cstr = c.sqlite3_libversion
 public foreign function sourceid() -> cstr = c.sqlite3_sourceid
 public foreign function libversion_number() -> int = c.sqlite3_libversion_number

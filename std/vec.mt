@@ -15,12 +15,10 @@ extending Vec[T]:
     public static function create() -> Vec[T]:
         return Vec[T](data = null, len = 0, capacity = 0)
 
-
     public static function with_capacity(capacity: ptr_uint) -> Vec[T]:
         var result = Vec[T].create()
         result.reserve(capacity)
         return result
-
 
     ## Like `with_capacity`, but allocates exactly `capacity` elements (no
     ## base-4 floor, no doubling).  For a vector whose final length is known
@@ -30,22 +28,17 @@ extending Vec[T]:
         result.reserve_exact(capacity)
         return result
 
-
     public function len() -> ptr_uint:
         return this.len
-
 
     public function capacity() -> ptr_uint:
         return this.capacity
 
-
     public function is_empty() -> bool:
         return this.len == 0
 
-
     public function iter() -> Iter[T]:
         return Iter[T](data = this.data, index = 0, len = this.len)
-
 
     public function as_span() -> span[T]:
         if this.data == null and this.len != 0:
@@ -53,7 +46,6 @@ extending Vec[T]:
 
         unsafe:
             return span[T](data = ptr[T]<-this.data, len = this.len)
-
 
     public function get(index: ptr_uint) -> ptr[T]?:
         if index >= this.len:
@@ -64,7 +56,6 @@ extending Vec[T]:
 
         return unsafe: ptr[T]<-data + index
 
-
     public function at(index: ptr_uint) -> Option[T]:
         let p = this.get(index) else:
             return Option[T].none
@@ -72,10 +63,8 @@ extending Vec[T]:
         unsafe:
             return Option[T].some(value = read(p))
 
-
     public function first() -> ptr[T]?:
         return this.get(0)
-
 
     public function last() -> ptr[T]?:
         if this.len == 0:
@@ -83,27 +72,22 @@ extending Vec[T]:
 
         return this.get(this.len - 1)
 
-
     public function find(predicate: proc(value: ptr[T]) -> bool) -> ptr[T]?:
         var iter = this.iter()
         return iter.find(predicate)
-
 
     public function find_index(predicate: proc(value: ptr[T]) -> bool) -> Option[ptr_uint]:
         var iter = this.iter()
         return iter.position(predicate)
 
-
     public editable function clear() -> void:
         this.len = 0
-
 
     public editable function release() -> void:
         heap.release(this.data)
         this.data = null
         this.len = 0
         this.capacity = 0
-
 
     public editable function reserve(min_capacity: ptr_uint) -> void:
         if min_capacity <= this.capacity:
@@ -122,7 +106,6 @@ extending Vec[T]:
         this.data = resized
         this.capacity = new_capacity
 
-
     ## Reserve exactly `min_capacity` elements, with no growth floor or
     ## rounding.  Use when the final length is already known and the vector
     ## must not over-allocate: `reserve`'s base-4 floor and doubling are right
@@ -138,7 +121,6 @@ extending Vec[T]:
 
         this.data = resized
         this.capacity = min_capacity
-
 
     public editable function shrink_to_fit() -> void:
         if this.len == 0:
@@ -156,7 +138,6 @@ extending Vec[T]:
         this.data = resized
         this.capacity = this.len
 
-
     public editable function append_span(values: span[T]) -> void:
         if values.len == 0:
             return
@@ -168,7 +149,7 @@ extending Vec[T]:
         let new_len = current_len + values.len
         let needs_growth = new_len > this.capacity
 
-        var copied: ptr[T]? = null
+        var copied: ptr[T]?= null
         if needs_growth:
             copied = heap.must_alloc[T](values.len)
             unsafe:
@@ -200,11 +181,9 @@ extending Vec[T]:
         heap.release(copied)
         this.len = new_len
 
-
     public editable function append_array[N](values: array[T, N]) -> void:
         var local_values = values
         this.append_span(local_values)
-
 
     public editable function insert(index: ptr_uint, value: T) -> bool:
         if index > this.len:
@@ -228,7 +207,6 @@ extending Vec[T]:
         this.len += 1
         return true
 
-
     public editable function push(value: T) -> void:
         if this.len == this.capacity:
             this.reserve(this.len + 1)
@@ -241,7 +219,6 @@ extending Vec[T]:
             read(data_ptr + this.len) = move_value(value)
 
         this.len += 1
-
 
     public editable function pop() -> Option[T]:
         if this.len == 0:
@@ -256,7 +233,6 @@ extending Vec[T]:
             let value = read(data_ptr + last_index)
             this.len = last_index
             return Option[T].some(value = value)
-
 
     public editable function remove(index: ptr_uint) -> Option[T]:
         if index >= this.len:
@@ -277,7 +253,6 @@ extending Vec[T]:
             this.len = last_index
             return Option[T].some(value = removed)
 
-
     public editable function swap_remove(index: ptr_uint) -> Option[T]:
         if index >= this.len:
             return Option[T].none
@@ -293,7 +268,6 @@ extending Vec[T]:
                 read(data_ptr + index) = read(data_ptr + last_index)
             this.len = last_index
             return Option[T].some(value = removed)
-
 
     public editable function swap(i: ptr_uint, j: ptr_uint) -> void:
         if i >= this.len or j >= this.len:
@@ -316,7 +290,6 @@ extending Iter[T]:
     public function iter() -> Iter[T]:
         return this
 
-
     public editable function next() -> ptr[T]?:
         if this.index >= this.len:
             return null
@@ -328,7 +301,6 @@ extending Iter[T]:
         this.index += 1
         return unsafe: ptr[T]<-data + current_index
 
-
     public editable function find(predicate: proc(value: ptr[T]) -> bool) -> ptr[T]?:
         while true:
             let current = this.next() else:
@@ -336,7 +308,6 @@ extending Iter[T]:
 
             if predicate(current):
                 return current
-
 
     public editable function position(predicate: proc(value: ptr[T]) -> bool) -> Option[ptr_uint]:
         while true:
@@ -347,10 +318,8 @@ extending Iter[T]:
             if predicate(current):
                 return Option[ptr_uint].some(value = current_index)
 
-
     public editable function any(predicate: proc(value: ptr[T]) -> bool) -> bool:
         return this.find(predicate) != null
-
 
     public editable function all(predicate: proc(value: ptr[T]) -> bool) -> bool:
         while true:
@@ -359,7 +328,6 @@ extending Iter[T]:
 
             if not predicate(current):
                 return false
-
 
     public editable function count(predicate: proc(value: ptr[T]) -> bool) -> ptr_uint:
         var total: ptr_uint = 0
@@ -401,7 +369,6 @@ extending Vec[T]:
                 if gap == 1:
                     break
 
-
     public editable function sort_by(comparator: proc(left: ptr[T], right: ptr[T]) -> int) -> void:
         if this.len <= 1:
             return
@@ -431,7 +398,6 @@ extending Vec[T]:
                 if gap == 1:
                     break
 
-
     public function binary_search(target: ptr[T]) -> Option[ptr_uint]:
         let data = this.data else:
             fatal(c"vec.binary_search missing storage")
@@ -447,10 +413,9 @@ extending Vec[T]:
 
             return Option[ptr_uint].none
 
-
     public function binary_search_by(
         target: ptr[T],
-        comparator: proc(target: ptr[T], element: ptr[T]) -> int
+        comparator: proc(target: ptr[T], element: ptr[T]) -> int,
     ) -> Option[ptr_uint]:
         let data = this.data else:
             fatal(c"vec.binary_search_by missing storage")

@@ -4,6 +4,7 @@
 ## arguments vanished and the generated C did not compile.  It now lowers through
 ## the same callee-expression path as a `let f = fns[i]` local.
 
+
 struct Tally:
     total: int
 

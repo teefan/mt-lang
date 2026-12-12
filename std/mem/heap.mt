@@ -3,7 +3,7 @@ import std.c.libc as libc
 import std.cstring as cstring
 
 public const ptr_uint_max: ptr_uint = ~0
-public const minimum_alignment: ptr_uint = size_of(ptr[void])
+public const minimum_alignment: ptr_uint = size_of (ptr[void])
 
 
 function valid_alignment(alignment: ptr_uint) -> bool:
@@ -30,7 +30,6 @@ public function mul_overflows(left: ptr_uint, right: ptr_uint) -> bool:
 
     return false
 
-
 # ── Regions ─────────────────────────────────────────────────────────────────
 #
 # A region is a growable bump allocator.  While a region is active, the heap's
@@ -44,12 +43,10 @@ public const region_header_bytes: ptr_uint = 16
 public const region_min_block_bytes: ptr_uint = 16384
 public const region_max_alignment: ptr_uint = 16
 
-
 public struct RegionBlock:
     data: ptr[ubyte]?
     capacity: ptr_uint
     used: ptr_uint
-
 
 ## A growable bump region.  Blocks are allocated with libc directly (region
 ## bookkeeping must never be captured by another active region), and every
@@ -79,7 +76,7 @@ public function create_region() -> Region:
         owner_thread = heap_c.mt_thread_id(),
         registered = false,
         prev_live = null,
-        next_live = null
+        next_live = null,
     )
 
 
@@ -115,7 +112,7 @@ function current_region() -> ptr[Region]?:
 
 function register_live_region(region: ptr[Region]) -> void:
     let head_raw = heap_c.mt_heap_get_live_regions()
-    var head: ptr[Region]? = null
+    var head: ptr[Region]?= null
     if head_raw != null:
         unsafe:
             head = ptr[Region]<-head_raw
@@ -153,7 +150,7 @@ function belongs_to_live_region(memory: ptr[void]?) -> bool:
     if head_raw == null:
         return false
     unsafe:
-        var region: ptr[Region]? = ptr[Region]<-head_raw
+        var region: ptr[Region]?= ptr[Region]<-head_raw
         while region != null:
             if read(region).contains(memory):
                 return true
@@ -222,7 +219,6 @@ extending Region:
                 i += 1
         return false
 
-
     ## Ensure the last block has room for one allocation and return the block
     ## list; grows the metadata array and/or appends a block as needed.  Null on
     ## out-of-memory.
@@ -252,7 +248,7 @@ extending Region:
             if next_capacity < 4:
                 next_capacity = 4
             unsafe:
-                let grown = libc.realloc(ptr[void]<-this.blocks, next_capacity * size_of(RegionBlock)) else:
+                let grown = libc.realloc(ptr[void]<-this.blocks, next_capacity * size_of (RegionBlock)) else:
                     libc.free(memory)
                     return null
                 this.blocks = ptr[RegionBlock]<-grown
@@ -264,12 +260,11 @@ extending Region:
             read(blocks + this.block_count) = RegionBlock(
                 data = ptr[ubyte]<-memory,
                 capacity = capacity,
-                used = 0
+                used = 0,
             )
         this.block_count += 1
         if capacity > ptr_uint_max / 2: this.next_block_bytes = capacity else: this.next_block_bytes = capacity * 2
         return blocks
-
 
     ## Bump-allocate `size_bytes` aligned to `alignment` (a power of two up to
     ## `region_max_alignment`).  Null for a zero size, an unsupported alignment
@@ -299,7 +294,6 @@ extending Region:
             read(block_ptr).used = offset + size_bytes
             return payload
 
-
     ## Resize a region-owned allocation: shrink updates the header in place;
     ## grow extends in place when the payload is the block's most recent
     ## allocation and the block still has room, otherwise it allocates a new
@@ -328,7 +322,6 @@ extending Region:
                 return ptr[void]<-moved
             return grown
 
-
     ## Free every block and reset the region.  Only this call frees region
     ## memory; `heap.release_bytes` on region memory is a no-op.
     public editable function release_all() -> void:
@@ -356,7 +349,12 @@ extending Region:
 ## or the block cannot hold the larger payload.  Only the block's tail is
 ## unallocated, so a payload ending exactly at `used` may claim the bytes after
 ## it; anything else must move.
-function grow_payload_in_place(region: ref[Region], memory: ptr[void]?, old_size: ptr_uint, size_bytes: ptr_uint) -> ptr[void]?:
+function grow_payload_in_place(
+    region: ref[Region],
+    memory: ptr[void]?,
+    old_size: ptr_uint,
+    size_bytes: ptr_uint,
+) -> ptr[void]?:
     if region.block_count == 0:
         return null
     let blocks = region.blocks else:
@@ -542,11 +540,11 @@ public function release_bytes(memory: ptr[void]?) -> void:
 
 
 public function alloc[T](count: ptr_uint) -> own[T]?:
-    let alignment = ptr_uint<-align_of(T)
+    let alignment = ptr_uint<-align_of (T)
     if alignment > minimum_alignment:
         return null
 
-    let element_size = ptr_uint<-size_of(T)
+    let element_size = ptr_uint<-size_of (T)
     if mul_overflows(count, element_size):
         return null
 
@@ -560,10 +558,10 @@ public function must_alloc[T](count: ptr_uint) -> own[T]:
     if count == 0:
         fatal(c"heap.must_alloc requires count > 0")
 
-    if ptr_uint<-align_of(T) > minimum_alignment:
+    if ptr_uint<-align_of (T) > minimum_alignment:
         fatal(c"heap.must_alloc does not support over-aligned types")
 
-    let element_size = ptr_uint<-size_of(T)
+    let element_size = ptr_uint<-size_of (T)
     if mul_overflows(count, element_size):
         fatal(c"heap.must_alloc size overflow")
 
@@ -574,11 +572,11 @@ public function must_alloc[T](count: ptr_uint) -> own[T]:
 
 
 public function alloc_aligned[T](count: ptr_uint) -> own[T]?:
-    let element_size = ptr_uint<-size_of(T)
+    let element_size = ptr_uint<-size_of (T)
     if mul_overflows(count, element_size):
         return null
 
-    let memory = alloc_bytes_aligned(count * element_size, align_of(T)) else:
+    let memory = alloc_bytes_aligned(count * element_size, align_of (T)) else:
         return null
 
     return unsafe: own[T]<-memory
@@ -588,7 +586,7 @@ public function must_alloc_aligned[T](count: ptr_uint) -> own[T]:
     if count == 0:
         fatal(c"heap.must_alloc_aligned requires count > 0")
 
-    let element_size = ptr_uint<-size_of(T)
+    let element_size = ptr_uint<-size_of (T)
     if mul_overflows(count, element_size):
         fatal(c"heap.must_alloc_aligned size overflow")
 
@@ -599,11 +597,11 @@ public function must_alloc_aligned[T](count: ptr_uint) -> own[T]:
 
 
 public function alloc_zeroed[T](count: ptr_uint) -> own[T]?:
-    let alignment = ptr_uint<-align_of(T)
+    let alignment = ptr_uint<-align_of (T)
     if alignment > minimum_alignment:
         return null
 
-    let memory = alloc_zeroed_bytes(count, size_of(T)) else:
+    let memory = alloc_zeroed_bytes(count, size_of (T)) else:
         return null
 
     return unsafe: own[T]<-memory
@@ -613,10 +611,10 @@ public function must_alloc_zeroed[T](count: ptr_uint) -> own[T]:
     if count == 0:
         fatal(c"heap.must_alloc_zeroed requires count > 0")
 
-    if ptr_uint<-align_of(T) > minimum_alignment:
+    if ptr_uint<-align_of (T) > minimum_alignment:
         fatal(c"heap.must_alloc_zeroed does not support over-aligned types")
 
-    let element_size = ptr_uint<-size_of(T)
+    let element_size = ptr_uint<-size_of (T)
     if mul_overflows(count, element_size):
         fatal(c"heap.must_alloc_zeroed size overflow")
 
@@ -627,11 +625,11 @@ public function must_alloc_zeroed[T](count: ptr_uint) -> own[T]:
 
 
 public function resize[T](memory: ptr[T]?, count: ptr_uint) -> own[T]?:
-    let alignment = ptr_uint<-align_of(T)
+    let alignment = ptr_uint<-align_of (T)
     if alignment > minimum_alignment:
         return null
 
-    let element_size = ptr_uint<-size_of(T)
+    let element_size = ptr_uint<-size_of (T)
     if mul_overflows(count, element_size):
         return null
 
@@ -652,10 +650,10 @@ public function must_resize[T](memory: ptr[T]?, count: ptr_uint) -> own[T]:
     if count == 0:
         fatal(c"heap.must_resize requires count > 0")
 
-    if ptr_uint<-align_of(T) > minimum_alignment:
+    if ptr_uint<-align_of (T) > minimum_alignment:
         fatal(c"heap.must_resize does not support over-aligned types")
 
-    let element_size = ptr_uint<-size_of(T)
+    let element_size = ptr_uint<-size_of (T)
     if mul_overflows(count, element_size):
         fatal(c"heap.must_resize size overflow")
 
@@ -693,4 +691,4 @@ public function own_to_ptr[T](owned: own[T]) -> ptr[void]:
 
 public function bytes_of[T](value: ref[T]) -> span[ubyte]:
     unsafe:
-        return span[ubyte](data = ptr[ubyte]<-ptr_of(value), len = size_of(T))
+        return span[ubyte](data = ptr[ubyte]<-ptr_of(value), len = size_of (T))

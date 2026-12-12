@@ -83,7 +83,7 @@ public function handle_document_link(
                         tok_len,
                         target_uri.as_str(),
                         source,
-                        ws.position_encoding_utf16
+                        ws.position_encoding_utf16,
                     )
                     resolved.release()
                     target_uri.release()

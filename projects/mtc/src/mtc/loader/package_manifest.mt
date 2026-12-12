@@ -103,7 +103,6 @@ public struct PackageBuild:
     atlas: Option[AtlasSpec]
     html_template: Option[string.String]
 
-
 ## `[build.atlas]`: slice one packed sheet into a table of named frames.
 ##
 ## **Grid slicing, not bin packing.**  `stb_rect_pack` exists and would pack
@@ -532,7 +531,7 @@ function finish_package_build(
 function collect_assets(
     build_table: ptr[toml.Table]?,
     root: str,
-    assets: ref[vec.Vec[string.String]]
+    assets: ref[vec.Vec[string.String]],
 ) -> Result[bool, string.String]:
     var raws = vec.Vec[str].create()
     defer: raws.release()
@@ -680,6 +679,7 @@ function path_within(path: str, root: str) -> bool:
         return false
     return path.byte_at(root.len) == '/'
 
+
 ## Parse a `[build.atlas]` table.
 ##
 ## Every field is required: a sheet without a grid is a pack entry, not an atlas,
@@ -690,27 +690,37 @@ function parse_atlas_spec(table: ptr[toml.Table], root: str) -> Result[AtlasSpec
         Option.some as sheet:
             sheet_value = sheet.value
         Option.none:
-            return Result[AtlasSpec, string.String].failure(error = string.String.from_str("build.atlas needs atlas_sheet"))
+            return Result[
+                AtlasSpec, string.String
+            ].failure(error = string.String.from_str("build.atlas needs atlas_sheet"))
     var columns = 0
     var rows = 0
     match table_integer(table, "atlas_columns"):
         Option.some as value:
             columns = int<-value.value
         Option.none:
-            return Result[AtlasSpec, string.String].failure(error = string.String.from_str("build.atlas needs atlas_columns"))
+            return Result[
+                AtlasSpec, string.String
+            ].failure(error = string.String.from_str("build.atlas needs atlas_columns"))
     match table_integer(table, "atlas_rows"):
         Option.some as value:
             rows = int<-value.value
         Option.none:
-            return Result[AtlasSpec, string.String].failure(error = string.String.from_str("build.atlas needs atlas_rows"))
+            return Result[
+                AtlasSpec, string.String
+            ].failure(error = string.String.from_str("build.atlas needs atlas_rows"))
     if columns <= 0 or rows <= 0:
-        return Result[AtlasSpec, string.String].failure(error = string.String.from_str("build.atlas atlas_columns and atlas_rows must be positive"))
+        return Result[
+            AtlasSpec, string.String
+        ].failure(error = string.String.from_str("build.atlas atlas_columns and atlas_rows must be positive"))
     var prefix = ""
     match table_string(table, "atlas_prefix"):
         Option.some as value:
             prefix = value.value
         Option.none:
-            return Result[AtlasSpec, string.String].failure(error = string.String.from_str("build.atlas needs atlas_prefix"))
+            return Result[
+                AtlasSpec, string.String
+            ].failure(error = string.String.from_str("build.atlas needs atlas_prefix"))
     var inset = 0
     match table_integer(table, "atlas_inset"):
         Option.some as value:
@@ -728,7 +738,7 @@ function parse_atlas_spec(table: ptr[toml.Table], root: str) -> Result[AtlasSpec
         columns = columns,
         rows = rows,
         prefix = prefix_owned,
-        inset = inset
+        inset = inset,
     ))
 
 

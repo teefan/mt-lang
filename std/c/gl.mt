@@ -3,48 +3,129 @@ external
 
 include "gl_registry_helpers.h"
 
+
 opaque __GLsync = c"struct __GLsync"
 
+
 type GLenum = uint
+
+
 type GLboolean = ubyte
+
+
 type GLbitfield = uint
+
+
 type GLvoid = void
+
+
 type GLbyte = byte
+
+
 type GLubyte = ubyte
+
+
 type GLshort = short
+
+
 type GLushort = ushort
+
+
 type GLint = int
+
+
 type GLuint = uint
+
+
 type GLclampx = int
+
+
 type GLsizei = int
+
+
 type GLfloat = float
+
+
 type GLclampf = float
+
+
 type GLdouble = double
+
+
 type GLclampd = double
+
+
 type GLeglClientBufferEXT = ptr[void]
+
+
 type GLeglImageOES = ptr[void]
+
+
 type GLchar = char
+
+
 type GLcharARB = char
+
+
 type GLhandleARB = uint
+
+
 type GLhalf = ushort
+
+
 type GLhalfARB = ushort
+
+
 type GLfixed = int
+
+
 type GLintptr = ptr_int
+
+
 type GLintptrARB = ptr_int
+
+
 type GLsizeiptr = ptr_int
+
+
 type GLsizeiptrARB = ptr_int
+
+
 type GLint64 = ptr_int
+
+
 type GLint64EXT = ptr_int
+
+
 type GLuint64 = ptr_uint
+
+
 type GLuint64EXT = ptr_uint
+
+
 type GLsync = ptr[__GLsync]
+
+
 type GLDEBUGPROC = fn(arg0: GLenum, arg1: GLenum, arg2: GLuint, arg3: GLenum, arg4: GLsizei, arg5: const_ptr[GLchar], arg6: const_ptr[void]) -> void
+
+
 type GLDEBUGPROCARB = fn(arg0: GLenum, arg1: GLenum, arg2: GLuint, arg3: GLenum, arg4: GLsizei, arg5: const_ptr[GLchar], arg6: const_ptr[void]) -> void
+
+
 type GLDEBUGPROCKHR = fn(arg0: GLenum, arg1: GLenum, arg2: GLuint, arg3: GLenum, arg4: GLsizei, arg5: const_ptr[GLchar], arg6: const_ptr[void]) -> void
+
+
 type GLDEBUGPROCAMD = fn(arg0: GLuint, arg1: GLenum, arg2: GLenum, arg3: GLsizei, arg4: const_ptr[GLchar], arg5: ptr[void]) -> void
+
+
 type GLhalfNV = ushort
+
+
 type GLvdpauSurfaceNV = ptr_int
+
+
 type GLVULKANPROCNV = fn() -> void
+
 
 external function mt_gl_reset_loader() -> void
 external function mt_gl_use_glfw_loader() -> void

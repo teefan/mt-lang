@@ -12,6 +12,7 @@ import examples.box2d.common as common
 
 const SPOKE_COUNT: int = 12
 
+
 struct Explosion implements common.Sample:
     world: b2.WorldId
     joint_ids: array[b2.JointId, SPOKE_COUNT]
@@ -19,6 +20,7 @@ struct Explosion implements common.Sample:
     falloff: float
     impulse: float
     reference_angle: float
+
 
 function unwind_angle(radians: float) -> float:
     var result = radians
@@ -28,6 +30,7 @@ function unwind_angle(radians: float) -> float:
         result += 2.0 * b2.B2_PI
     return result
 
+
 function explosion_create(world_id: b2.WorldId) -> Explosion:
     var sample = Explosion(
         world = world_id,
@@ -35,7 +38,7 @@ function explosion_create(world_id: b2.WorldId) -> Explosion:
         radius = 7.0,
         falloff = 3.0,
         impulse = 10.0,
-        reference_angle = 0.0
+        reference_angle = 0.0,
     )
 
     let body_def = b2.default_body_def()
@@ -73,6 +76,7 @@ function explosion_create(world_id: b2.WorldId) -> Explosion:
 
     return sample
 
+
 extending Explosion:
     editable function on_step() -> void:
         if rl.is_key_pressed(rl.KeyboardKey.KEY_SPACE):
@@ -100,6 +104,7 @@ extending Explosion:
         common.draw_text_line(f"reference angle = #{this.reference_angle}")
         common.draw_text_line("Space: explode")
 
+
 function main() -> int:
     let world_id = common.create_world()
     var sample = explosion_create(world_id)
@@ -108,5 +113,5 @@ function main() -> int:
         "Box2D - Explosion",
         b2.Vec2(x = 0.0, y = 0.0),
         14.0,
-        world_id
+        world_id,
     )

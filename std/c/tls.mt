@@ -4,16 +4,20 @@ link "ssl"
 link "crypto"
 include "tls_support.h"
 
+
 struct mt_tls_bytes = c"mt_tls_bytes":
     data: ptr[ubyte]?
     len: ptr_uint
+
 
 struct mt_tls_error = c"mt_tls_error":
     code: int
     message_data: ptr[char]?
     message_len: ptr_uint
 
+
 opaque mt_tls_client = c"mt_tls_client"
+
 
 external function mt_tls_client_create(host: cstr, fd: int, out out_client: ptr[mt_tls_client]?, out out_error: mt_tls_error) -> int
 external function mt_tls_client_handshake(client: ptr[mt_tls_client], out out_error: mt_tls_error) -> int

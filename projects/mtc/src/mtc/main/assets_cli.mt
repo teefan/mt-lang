@@ -100,7 +100,7 @@ public function assets_command(args: span[str]) -> int:
                                 c"assets: wrote %.*s (%zu entries)\n",
                                 int<-output.as_str().len,
                                 output.as_str().data,
-                                int<-package.assets.len()
+                                int<-package.assets.len(),
                             )
                             return 0
                         Result.failure as failed:
@@ -114,6 +114,7 @@ public function assets_command(args: span[str]) -> int:
             defer: error.release()
             return assets_error(error.as_str())
 
+
 ## Write the frame table for a `[build.atlas]` and add it to the package's asset
 ## list, so the pack carries it.
 ##
@@ -126,7 +127,11 @@ public function assets_command(args: span[str]) -> int:
 ## Grid slicing: frame `n` is at column `n % columns`, row `n / columns`, with the
 ## cell's own size derived from the sheet rather than declared, so the manifest
 ## cannot disagree with the image.
-function write_atlas_table(spec: ref[package_manifest.AtlasSpec], out_path: ref[string.String], package: ref[package_manifest.PackageBuild]) -> bool:
+function write_atlas_table(
+    spec: ref[package_manifest.AtlasSpec],
+    out_path: ref[string.String],
+    package: ref[package_manifest.PackageBuild],
+) -> bool:
     var sheet_bytes = fs.read_bytes(spec.sheet.as_str()) else:
         return false
     defer:
@@ -180,6 +185,7 @@ public struct ImageSize:
     width: int
     height: int
 
+
 ## `(width, height)` from a PNG's IHDR chunk.  PNG is the only format a sheet is
 ## exported as, and the header is fixed: 8 signature bytes, 4 length, 4 type, then
 ## width and height as big-endian u32.
@@ -197,6 +203,7 @@ function png_dimensions(data: span[ubyte]) -> Option[ImageSize]:
         return Option[ImageSize].none
     return Option[ImageSize].some(value = ImageSize(width = width, height = height))
 
+
 function be_u32(data: span[ubyte], offset: ptr_uint) -> int:
     var value: int = 0
     var i: ptr_uint = 0
@@ -205,10 +212,12 @@ function be_u32(data: span[ubyte], offset: ptr_uint) -> int:
         i += 1
     return value
 
+
 ## A per-process scratch directory, so two cooks do not collide and the project
 ## tree is not littered with generated files.
 function temp_directory() -> str:
     return "/tmp"
+
 
 function append_int(buffer: ref[string.String], value: int) -> void:
     if value < 0:

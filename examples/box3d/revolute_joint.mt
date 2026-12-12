@@ -11,11 +11,13 @@ import std.raygui as gui
 import std.raylib as rl
 import examples.box3d.common as common
 
+
 struct RevoluteJoint implements common.Sample:
     world: b3.WorldId
     joint: b3.JointId
     motor_speed: float
     max_torque: float
+
 
 function revolute_joint_create(world_id: b3.WorldId) -> RevoluteJoint:
     common.add_ground_box(20.0)
@@ -41,6 +43,7 @@ function revolute_joint_create(world_id: b3.WorldId) -> RevoluteJoint:
     let joint = b3.create_revolute_joint(world_id, joint_def)
     return RevoluteJoint(world = world_id, joint = joint, motor_speed = 5.0, max_torque = 10000.0)
 
+
 extending RevoluteJoint:
     editable function on_step() -> void:
         pass
@@ -49,11 +52,16 @@ extending RevoluteJoint:
         common.draw_text_line("revolute joint: motor pendulum")
         gui.label(rl.Rectangle(x = 20.0, y = 60.0, width = 200.0, height = 24.0), "motor speed (rad/s)")
         let before = this.motor_speed
-        gui.slider(rl.Rectangle(x = 20.0, y = 84.0, width = 220.0, height = 20.0), "0", "20", this.motor_speed, 0.0, 20.0)
+        gui.slider(
+            rl.Rectangle(x = 20.0, y = 84.0, width = 220.0, height = 20.0), "0", "20", this.motor_speed, 0.0, 20.0
+        )
         if this.motor_speed != before:
             b3.revolute_joint_set_motor_speed(this.joint, this.motor_speed)
+
 
 function main() -> int:
     let world_id = common.create_world()
     var sample = revolute_joint_create(world_id)
-    return common.run(adapt[common.Sample](ref_of(sample)), "Box3D - Revolute Joint", b3.Vec3(x = 0.0, y = 3.0, z = 0.0), 15.0)
+    return common.run(
+        adapt[common.Sample](ref_of(sample)), "Box3D - Revolute Joint", b3.Vec3(x = 0.0, y = 3.0, z = 0.0), 15.0
+    )

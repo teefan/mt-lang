@@ -43,7 +43,7 @@ function nat_error(code: int, msg: str) -> Error:
 public async function detect(
     socket: net.UdpSocket,
     primary_server: net.SocketAddress,
-    alternate_server: net.SocketAddress
+    alternate_server: net.SocketAddress,
 ) -> Result[NatResult, Error]:
     let primary_result = await stun.resolve_public_address(socket, primary_server)
     match primary_result:
@@ -66,8 +66,8 @@ public async function detect(
                         return Result[NatResult, Error].success(
                             value = NatResult(
                                 nat_type = NatType.open_internet,
-                                public_address = public_1.public_address
-                            )
+                                public_address = public_1.public_address,
+                            ),
                         )
 
                     let alt_result_output = await stun.resolve_public_address(socket, alternate_server)
@@ -84,15 +84,15 @@ public async function detect(
                                 return Result[NatResult, Error].success(
                                     value = NatResult(
                                         nat_type = NatType.symmetric,
-                                        public_address = public_1.public_address
-                                    )
+                                        public_address = public_1.public_address,
+                                    ),
                                 )
 
                             return Result[NatResult, Error].success(
                                 value = NatResult(
                                     nat_type = NatType.cone,
-                                    public_address = public_1.public_address
-                                )
+                                    public_address = public_1.public_address,
+                                ),
                             )
 
 

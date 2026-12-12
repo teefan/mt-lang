@@ -144,6 +144,7 @@ function edit_dependency(
             pass
     return Result[string.String, string.String].success(value = updated)
 
+
 struct DependencyLine:
     name: string.String
     rendered: string.String
@@ -373,7 +374,7 @@ function replace_dependencies_section(
             ptr_uint<-start_index,
             end_index,
             replacement,
-            has_replacement
+            has_replacement,
         )
 
     var unchanged = string.String.from_str(source.as_str())
@@ -386,6 +387,7 @@ function replace_dependencies_section(
             unchanged.push_byte('\n')
     unchanged.append(replacement.as_str())
     return unchanged
+
 
 struct LineView:
     start: ptr_uint

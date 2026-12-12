@@ -7,7 +7,6 @@
 public const VOICE_CAPACITY: ptr_uint = 32
 public const BUS_CAPACITY: ptr_uint = 8
 
-
 public struct Voice:
     active: bool
     sound_id: int
@@ -15,7 +14,6 @@ public struct Voice:
     gain: float
     bus: int
     started: uint
-
 
 public struct Mixer:
     voices: array[Voice, 32]
@@ -34,7 +32,6 @@ extending Mixer:
             i += 1
         return mixer
 
-
     public function active_count() -> ptr_uint:
         var count: ptr_uint = 0
         var i: ptr_uint = 0
@@ -44,22 +41,18 @@ extending Mixer:
             i += 1
         return count
 
-
     public editable function set_master_volume(volume: float) -> void:
         this.master = volume
-
 
     public editable function set_bus_volume(bus: int, volume: float) -> void:
         if bus < 0 or ptr_uint<-bus >= BUS_CAPACITY:
             return
         this.buses[bus] = volume
 
-
     public function bus_volume(bus: int) -> float:
         if bus < 0 or ptr_uint<-bus >= BUS_CAPACITY:
             return 0.0
         return this.buses[bus]
-
 
     public editable function play(sound_id: int, priority: int, bus: int) -> ptr_uint:
         var voice_index = VOICE_CAPACITY
@@ -93,22 +86,19 @@ extending Mixer:
             priority = priority,
             gain = 1.0,
             bus = if bus >= 0 and ptr_uint<-bus < BUS_CAPACITY: bus else: 0,
-            started = this.sequence
+            started = this.sequence,
         )
         return voice_index
-
 
     public editable function stop(voice_index: ptr_uint) -> void:
         if voice_index >= VOICE_CAPACITY:
             return
         this.voices[voice_index].active = false
 
-
     public editable function set_voice_gain(voice_index: ptr_uint, gain: float) -> void:
         if voice_index >= VOICE_CAPACITY or not this.voices[voice_index].active:
             return
         this.voices[voice_index].gain = gain
-
 
     public function effective_gain(voice_index: ptr_uint) -> float:
         if voice_index >= VOICE_CAPACITY or not this.voices[voice_index].active:

@@ -142,6 +142,7 @@ public function handle_code_actions(ws: ref[workspace.Workspace], uri: str, para
     json_text.append("]")
     proto.write_response_raw(id, json_text.as_str())
 
+
 struct DiagnosticInfo:
     code: str
     line: ptr_uint
@@ -1007,7 +1008,7 @@ function extract_diagnostic_info(ws: ref[workspace.Workspace], uri: str, diag: j
             code = code,
             line = info_line,
             start_char = start_char,
-            end_char = end_char
+            end_char = end_char,
         ))
 
 

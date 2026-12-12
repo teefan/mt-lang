@@ -71,7 +71,6 @@ public struct LoweringError:
     column: ptr_uint
     path: str
 
-
 ## The checked lowering result.  A plain struct, not `Result[ir.Program, E]`:
 ## the prelude generic instance with a module-local payload is not synthesized
 ## by this module's lowering and reached C as a bare `std_result_Result`.
@@ -91,7 +90,7 @@ public function fail_lowering(ctx: ref[LoweringContext], message: str) -> void:
         message = message,
         line = ctx.current_line,
         column = ctx.current_column,
-        path = ctx.module_path
+        path = ctx.module_path,
     )
 
 
@@ -122,7 +121,6 @@ public function lowering_error_text(error: LoweringError) -> str:
 public function print_lowering_error(error: LoweringError) -> void:
     let text = lowering_error_text(error)
     stdio.print_format(c"%.*s\n", int<-text.len, text.data)
-
 
 ## How a guard-style binding's visible value is read out of its storage local.
 ## An ordinary binding is `plain`; a `let x = v else:` / `let x = v?` binding
@@ -186,7 +184,6 @@ public struct ForeignInfo:
 struct SimpleCallee:
     receiver: ptr[ast.Expr]
     name: str
-
 
 ## The callee of a simple mapping, unwrapping the shapes `resolve_foreign_c_name`
 ## recurses through: a member access is itself, a call or prefix cast unwraps
@@ -257,7 +254,6 @@ public struct LoweringCaches:
     event_runtimes: map_mod.Map[str, EventRuntimeInfo]
     dyn_vtables: map_mod.Map[str, bool]
 
-
 ## Per-function format-string lowering state.
 public struct LoweringFormatState:
     dest_name: str
@@ -266,7 +262,6 @@ public struct LoweringFormatState:
     cstr_backed: map_mod.Map[str, bool]
     ## Local names whose dynamic format buffers may escape this function.
     escaped: map_mod.Map[str, bool]
-
 
 ## Statement-position hoisting window.
 public struct LoweringHoistState:
@@ -277,14 +272,12 @@ public struct LoweringHoistState:
     root_ep: ptr[ast.Expr]?
     array_exempt: ptr[ast.Expr]?
 
-
 ## Per-compile lowering counters, grouped out of the context god object.
 public struct LoweringCounters:
     temp: ptr_uint
     match_label: ptr_uint
     async_await: ptr_uint
     async_tmp: ptr_uint
-
 
 public struct LoweringContext:
     module_name: str
@@ -661,14 +654,11 @@ public function ensure_str_buffer_struct(ctx: ref[LoweringContext], sb_ty: types
         source_module = Option[str].none,
     ))
 
-
 ## Look up the backing C type name, following type aliases across modules.
 ## For `type uv_handle_s = c.uv_handle_s` in `std.libuv`, this follows the
 ## import to `std.c.libuv.uv_handle_s` and looks up its `c_name = "uv_handle_t"`.
 ## For `type NativeHandle = libuv.uv_handle_t` where `libuv.uv_handle_t` is
 ## itself a type alias, the recursive `ty_imported` branch walks the chain.
-
-
 
 ## Unchecked lowering for the in-language lowering tests.  The user-facing
 ## drivers call `lower_checked` and report the diagnostic.
@@ -842,7 +832,7 @@ public function type_is_from_std_c(tv: types.Type) -> bool:
 public function dedup_append_structs(
     sink: ref[vec.Vec[ir.StructDecl]],
     src: span[ir.StructDecl],
-    seen: ref[map_mod.Map[str, bool]]
+    seen: ref[map_mod.Map[str, bool]],
 ) -> void:
     var i: ptr_uint = 0
     while i < src.len:
@@ -857,7 +847,7 @@ public function dedup_append_structs(
 public function dedup_append_variants(
     sink: ref[vec.Vec[ir.VariantDecl]],
     src: span[ir.VariantDecl],
-    seen: ref[map_mod.Map[str, bool]]
+    seen: ref[map_mod.Map[str, bool]],
 ) -> void:
     var i: ptr_uint = 0
     while i < src.len:
@@ -874,7 +864,7 @@ public function dedup_append_variants(
 public function dedup_append_functions(
     sink: ref[vec.Vec[ir.Function]],
     src: span[ir.Function],
-    seen: ref[map_mod.Map[str, bool]]
+    seen: ref[map_mod.Map[str, bool]],
 ) -> void:
     var i: ptr_uint = 0
     while i < src.len:
@@ -964,7 +954,7 @@ public function extending_receiver_type(module_name: str, type_name: str) -> typ
 public function extending_receiver_target(
     analyses: span[analyzer.Analysis],
     analysis: analyzer.Analysis,
-    type_ref_ptr: ptr[ast.TypeRef]
+    type_ref_ptr: ptr[ast.TypeRef],
 ) -> Option[types.Type]:
     let parts = unsafe: read(type_ref_ptr).name.parts
     if parts.len == 0:
@@ -979,11 +969,9 @@ public function extending_receiver_target(
         return Option[types.Type].none
     return type_res_mod.resolve_imported_alias_type(analyses, unsafe: read(module_ptr), last)
 
-
 ## Lower all methods in an extending block to IR functions.  Each method becomes
 ## a C function with the receiver as the first parameter (pointer for editable,
 ## by value for plain, omitted for static).
-
 
 public function sp_type(t: types.Type) -> span[types.Type]:
     return utils.sp_type(t)
@@ -1022,7 +1010,9 @@ function canonical_type_name(module_name: str, t: types.Type) -> str:
             if im_bp.args.len > 0:
                 # A monomorphized instance's canonical name is its C name
                 # (`std_vec_Vec_int`), matching `generic_struct_c_name` keys.
-                return naming.qualified_c_name(im_bp.module_name, type_res_mod.generic_c_type_raw(im_bp.name, im_bp.args))
+                return naming.qualified_c_name(
+                    im_bp.module_name, type_res_mod.generic_c_type_raw(im_bp.name, im_bp.args)
+                )
             var buf = string.String.create()
             buf.append(naming.module_c_prefix(im_bp.module_name))
             buf.append("_")
@@ -1058,7 +1048,7 @@ public function array_param_input_name(param_ty: types.Type, c_name: str, setup:
     let input_ref = alloc_expr(ir.Expr.expr_name(
         name = input_name,
         ty = param_ty,
-        pointer = Option[bool].some(value = false)
+        pointer = Option[bool].some(value = false),
     ))
     setup.push(ir.Stmt.stmt_local(
         name = c_name,
@@ -1066,7 +1056,7 @@ public function array_param_input_name(param_ty: types.Type, c_name: str, setup:
         ty = param_ty,
         value = input_ref,
         line = 0,
-        source_path = ""
+        source_path = "",
     ))
     return input_name
 
@@ -1088,7 +1078,7 @@ public function prepend_param_setup(setup: ref[vec.Vec[ir.Stmt]], body_stmts: sp
 public function coerce_return_literal_to_cstr(
     ctx: ref[LoweringContext],
     value: ptr[ast.Expr],
-    lowered: ptr[ir.Expr]
+    lowered: ptr[ir.Expr],
 ) -> ptr[ir.Expr]:
     var is_cstr_ret = false
     match ctx.current_fn_return_type:
@@ -1106,12 +1096,11 @@ public function coerce_return_literal_to_cstr(
                     return alloc_expr(ir.Expr.expr_string_literal(
                         value = lit.value,
                         ty = types.primitive("cstr"),
-                        cstring = true
+                        cstring = true,
                     ))
             _:
                 pass
     return lowered
-
 
 ## Multi-string join helpers (mirror c_backend j2, j6).
 
@@ -1121,7 +1110,7 @@ public function append_entry_call_and_return(
     body: ref[vec.Vec[ir.Stmt]],
     call: ptr[ir.Expr],
     user_return: types.Type,
-    int_ty: types.Type
+    int_ty: types.Type,
 ) -> void:
     if types.is_void(user_return):
         body.push(ir.Stmt.stmt_expression(expression = call, line = 0, source_path = ""))
@@ -1139,7 +1128,7 @@ public function append_free_argv_items(body: ref[vec.Vec[ir.Stmt]], items_ref: p
     let free_call = alloc_expr(ir.Expr.expr_call(
         callee = "mt_free_entry_argv_strs",
         arguments = free_args.as_span(),
-        ty = types.primitive("void")
+        ty = types.primitive("void"),
     ))
     body.push(ir.Stmt.stmt_expression(expression = free_call, line = 0, source_path = ""))
 
@@ -1293,7 +1282,7 @@ public function begin_stmt_setup(ctx: ref[LoweringContext], mode: HoistMode) -> 
         cleanups = ctx.hoist.cleanups,
         stmt_emitted = ctx.hoist.stmt_emitted,
         root_ep = ctx.hoist.root_ep,
-        array_exempt = ctx.hoist.array_exempt
+        array_exempt = ctx.hoist.array_exempt,
     )
     ctx.hoist.mode = mode
     ctx.hoist.stmts = vec.Vec[ir.Stmt].create()
@@ -1313,7 +1302,7 @@ public function collect_stmt_setup(ctx: ref[LoweringContext], saved: HoistSaved)
         cleanups = ctx.hoist.cleanups,
         stmt_emitted = ctx.hoist.stmt_emitted,
         root_ep = ctx.hoist.root_ep,
-        array_exempt = ctx.hoist.array_exempt
+        array_exempt = ctx.hoist.array_exempt,
     )
     ctx.hoist.mode = saved.mode
     ctx.hoist.stmts = saved.stmts
@@ -1369,7 +1358,6 @@ public function append_hoist_cleanups(output: ref[vec.Vec[ir.Stmt]], collected: 
         output.push(unsafe: read(stmt))
         i += 1
 
-
 ## A return value lowered inside a `hm_return` window: the hoisted setup has
 ## already been emitted before the statement, and `cleanups` must run after the
 ## value is stored (the host's `prepared_cleanup_list`).
@@ -1386,7 +1374,7 @@ public function lower_expr_hoisting(
     ctx: ref[LoweringContext],
     output: ref[vec.Vec[ir.Stmt]],
     ep: ptr[ast.Expr],
-    array_exempt: bool
+    array_exempt: bool,
 ) -> HoistedValue:
     let base = output.len()
     let saved = begin_stmt_setup(ctx, HoistMode.hm_return)
@@ -1455,7 +1443,7 @@ function single_stmt_span(stmt: ir.Stmt) -> span[ir.Stmt]:
 public function record_or_emit_local_cleanups(
     ctx: ref[LoweringContext],
     output: ref[vec.Vec[ir.Stmt]],
-    cleanups: vec.Vec[ir.Stmt]
+    cleanups: vec.Vec[ir.Stmt],
 ) -> void:
     var i: ptr_uint = 0
     while i < cleanups.len:
@@ -1475,7 +1463,7 @@ public function record_or_emit_local_cleanups(
 public function filter_return_format_cleanups(
     ctx: ref[LoweringContext],
     return_ty: types.Type,
-    cleanups: vec.Vec[ir.Stmt]
+    cleanups: vec.Vec[ir.Stmt],
 ) -> vec.Vec[ir.Stmt]:
     if not format.format_owning_target_type(ctx, return_ty, 0):
         return cleanups
@@ -1500,7 +1488,7 @@ public function suspend_stmt_setup(ctx: ref[LoweringContext]) -> HoistSaved:
         cleanups = ctx.hoist.cleanups,
         stmt_emitted = ctx.hoist.stmt_emitted,
         root_ep = ctx.hoist.root_ep,
-        array_exempt = ctx.hoist.array_exempt
+        array_exempt = ctx.hoist.array_exempt,
     )
     ctx.hoist.mode = HoistMode.hm_off
     return saved
@@ -1769,13 +1757,13 @@ public function lower_emitted_decl(ctx: ref[LoweringContext], decl: ast.Decl) ->
                     name = p.name,
                     linkage_name = pc,
                     ty = p_ty,
-                    pointer = Option[bool].some(value = false)
+                    pointer = Option[bool].some(value = false),
                 ))
                 ctx.locals.push(LocalBinding(
                     name = p.name,
                     c_name = pc,
                     ty = p_ty,
-                    pointer = Option[bool].some(value = false)
+                    pointer = Option[bool].some(value = false),
                 ))
                 pi += 1
             let saved_ret = ctx.current_fn_return_type
@@ -1858,7 +1846,7 @@ function push_emitted_constant(ctx: ref[LoweringContext], c: ir.Constant) -> voi
 public function local_decl_type(
     ctx: ref[LoweringContext],
     declared: ptr[ast.TypeRef]?,
-    value: ptr[ast.Expr]
+    value: ptr[ast.Expr],
 ) -> types.Type:
     let annotation = declared else:
         return qualify_type(ctx, type_helpers.expr_type(ctx, value))
@@ -1890,7 +1878,6 @@ public function guard_binding_projection(kind: str, storage_ty: types.Type) -> B
         return BindingProjection.result_success_value(storage_ty = storage_ty)
     return BindingProjection.nullable_storage(storage_ty = storage_ty)
 
-
 ## Lower `let name = expr?` — the `?` postfix propagation operator lowers to
 ## a guard-like unwrap: on failure, return the failure value from the enclosing
 ## function; on success, bind `name` to the unwrapped success value.  This
@@ -1914,7 +1901,7 @@ public struct PropagatedTemp:
 public function lower_propagate_storage(
     ctx: ref[LoweringContext],
     output: ref[vec.Vec[ir.Stmt]],
-    operand: ptr[ast.Expr]
+    operand: ptr[ast.Expr],
 ) -> PropagatedTemp:
     # The host's normalization hoists an embedded await out of a `?` operand
     # into a `__mt_async_tmp_<N>` local before the propagation lowers it
@@ -1946,14 +1933,14 @@ public function lower_propagate_storage(
         ty = storage_ty,
         value = value_ir,
         line = 0,
-        source_path = ""
+        source_path = "",
     ))
     if not had_window:
         append_span_stmts(output, window_collected.cleanups.as_span())
     let storage_ref = alloc_expr(ir.Expr.expr_name(
         name = storage_c,
         ty = storage_ty,
-        pointer = Option[bool].some(value = false)
+        pointer = Option[bool].some(value = false),
     ))
 
     let kind = guard_storage_kind(ctx, storage_ty)
@@ -2043,7 +2030,7 @@ public function lower_propagate_storage(
             fail_value = alloc_expr(ir.Expr.expr_variant_literal(
                 ty = ret_ty,
                 arm_name = "none",
-                fields = span[ir.AggregateField]()
+                fields = span[ir.AggregateField](),
             ))
 
     # Failure branch: return the appropriate failure value.
@@ -2069,7 +2056,7 @@ public function lower_propagate_storage(
     output.push(ir.Stmt.stmt_if(
         condition = cond,
         then_body = fail_body.as_span(),
-        else_body = Option[span[ir.Stmt]].none
+        else_body = Option[span[ir.Stmt]].none,
     ))
     return PropagatedTemp(name = storage_c, storage_ty = storage_ty, kind = kind)
 
@@ -2081,7 +2068,7 @@ public function lower_propagate_let(
     operand: ptr[ast.Expr],
     line: ptr_uint,
     emit_success_read: bool,
-    discard_c: str
+    discard_c: str,
 ) -> void:
     let temp = lower_propagate_storage(ctx, output, operand)
     let storage_ty = temp.storage_ty
@@ -2089,7 +2076,7 @@ public function lower_propagate_let(
     let storage_ref = alloc_expr(ir.Expr.expr_name(
         name = temp.name,
         ty = storage_ty,
-        pointer = Option[bool].some(value = false)
+        pointer = Option[bool].some(value = false),
     ))
 
     # Bind `name` to the unwrapped success value (unless discarded with `_`).
@@ -2105,7 +2092,7 @@ public function lower_propagate_let(
                 output.push(ir.Stmt.stmt_expression(
                     expression = discard_val,
                     line = line,
-                    source_path = ctx.analysis.source_path
+                    source_path = ctx.analysis.source_path,
                 ))
         else:
             let discard_ty = guard_success_type(ctx, kind, storage_ty)
@@ -2118,7 +2105,7 @@ public function lower_propagate_let(
                     ty = discard_ty,
                     value = discard_val,
                     line = line,
-                    source_path = ctx.analysis.source_path
+                    source_path = ctx.analysis.source_path,
                 ))
         return
     let success_ty = guard_success_type(ctx, kind, storage_ty)
@@ -2135,13 +2122,13 @@ public function lower_propagate_let(
                 receiver = alloc_expr(ir.Expr.expr_name(
                     name = "__mt_frame",
                     ty = ctx.async_frame_ptr_ty,
-                    pointer = Option[bool].some(value = false)
+                    pointer = Option[bool].some(value = false),
                 )),
                 member = afield,
-                ty = success_ty
+                ty = success_ty,
             )),
             operator = "=",
-            value = success_val
+            value = success_val,
         ))
         return
     # The host materializes the success value into a real local named after the
@@ -2155,14 +2142,16 @@ public function lower_propagate_let(
         ty = success_ty,
         value = success_val,
         line = line,
-        source_path = ctx.analysis.source_path
+        source_path = ctx.analysis.source_path,
     ))
     ctx.locals.push(LocalBinding(
         name = name,
         c_name = c_name,
         ty = success_ty,
-        pointer = Option[bool].some(value = false)
+        pointer = Option[bool].some(value = false),
     ))
+
+
 ## Lower `target = expr?` (assignment form of `?` propagation).  Mirrors
 ## `lower_propagate_let` but assigns the unwrapped success value into an existing
 ## lvalue target rather than introducing a `let` binding.  The failure branch is
@@ -2171,7 +2160,7 @@ public function lower_propagate_assign(
     ctx: ref[LoweringContext],
     output: ref[vec.Vec[ir.Stmt]],
     target_ast: ptr[ast.Expr],
-    operand: ptr[ast.Expr]
+    operand: ptr[ast.Expr],
 ) -> void:
     # The host's normalization hoists an embedded await out of a `?` operand
     # into a `__mt_async_tmp_<N>` local before the propagation lowers it
@@ -2199,14 +2188,14 @@ public function lower_propagate_assign(
         ty = storage_ty,
         value = value_ir,
         line = 0,
-        source_path = ""
+        source_path = "",
     ))
     if not had_window:
         append_span_stmts(output, window_collected.cleanups.as_span())
     let storage_ref = alloc_expr(ir.Expr.expr_name(
         name = storage_c,
         ty = storage_ty,
-        pointer = Option[bool].some(value = false)
+        pointer = Option[bool].some(value = false),
     ))
 
     let kind = guard_storage_kind(ctx, storage_ty)
@@ -2252,7 +2241,7 @@ public function lower_propagate_assign(
                 let failure_result = alloc_expr(ir.Expr.expr_variant_literal(
                     ty = result_failure,
                     arm_name = "failure",
-                    fields = result_fail_fields.as_span()
+                    fields = result_fail_fields.as_span(),
                 ))
                 var task_fields = vec.Vec[ir.AggregateField].create()
                 let void_zero = alloc_expr(ir.Expr.expr_integer_literal(value = 0, ty = ctx.ptr_void_ty))
@@ -2270,13 +2259,13 @@ public function lower_propagate_assign(
                 fail_value = alloc_expr(ir.Expr.expr_variant_literal(
                     ty = ret_ty,
                     arm_name = "failure",
-                    fields = fail_fields.as_span()
+                    fields = fail_fields.as_span(),
                 ))
         else if kind == "option":
             fail_value = alloc_expr(ir.Expr.expr_variant_literal(
                 ty = ret_ty,
                 arm_name = "none",
-                fields = span[ir.AggregateField]()
+                fields = span[ir.AggregateField](),
             ))
 
     var fail_body = vec.Vec[ir.Stmt].create()
@@ -2296,7 +2285,7 @@ public function lower_propagate_assign(
     output.push(ir.Stmt.stmt_if(
         condition = cond,
         then_body = fail_body.as_span(),
-        else_body = Option[span[ir.Stmt]].none
+        else_body = Option[span[ir.Stmt]].none,
     ))
 
     # Assign the unwrapped success value into the target lvalue.
@@ -2380,7 +2369,7 @@ public function guard_failure_condition(
     ctx: ref[LoweringContext],
     kind: str,
     storage_ty: types.Type,
-    storage_ref: ptr[ir.Expr]
+    storage_ref: ptr[ir.Expr],
 ) -> ptr[ir.Expr]:
     let bool_ty = ctx.bool_ty
     if kind == "nullable":
@@ -2391,7 +2380,7 @@ public function guard_failure_condition(
             let slot_expr = alloc_expr(ir.Expr.expr_member(
                 receiver = storage_ref,
                 member = "slot",
-                ty = types.primitive("ptr_uint")
+                ty = types.primitive("ptr_uint"),
             ))
             let zero = alloc_expr(ir.Expr.expr_integer_literal(value = 0z, ty = types.primitive("ptr_uint")))
             return alloc_expr(ir.Expr.expr_binary(operator = "==", left = slot_expr, right = zero, ty = bool_ty))
@@ -2404,7 +2393,7 @@ public function guard_failure_condition(
     let absent_const = alloc_expr(ir.Expr.expr_name(
         name = match_mod.variant_kind_const_name(outer_c, absent_arm),
         ty = int_ty,
-        pointer = Option[bool].some(value = false)
+        pointer = Option[bool].some(value = false),
     ))
     return alloc_expr(ir.Expr.expr_binary(operator = "==", left = kind_expr, right = absent_const, ty = bool_ty))
 
@@ -2462,7 +2451,7 @@ public function guard_success_projection(
     kind: str,
     storage_ty: types.Type,
     storage_ref: ptr[ir.Expr],
-    success_ty: types.Type
+    success_ty: types.Type,
 ) -> ptr[ir.Expr]:
     if kind == "nullable":
         if types.is_nullable_type(storage_ty) and not is_nullable_pointer_like(storage_ty):
@@ -2483,7 +2472,7 @@ public function guard_success_projection(
 public function guard_failure_projection(
     ctx: ref[LoweringContext],
     storage_ty: types.Type,
-    storage_ref: ptr[ir.Expr]
+    storage_ref: ptr[ir.Expr],
 ) -> (ptr[ir.Expr], types.Type):
     let outer_c = variant_base_c_name(storage_ty, ctx.module_name)
     let (decl_name, decl_module) = match_mod.variant_declared_identity(storage_ty, ctx.module_name)
@@ -2500,7 +2489,7 @@ public function guard_failure_projection(
             ctx,
             match_mod.variant_arm_type_name(outer_c, "failure"),
             "failure",
-            storage_ty
+            storage_ty,
         ):
             Option.some as ft:
                 error_ty = ft.value
@@ -2519,12 +2508,12 @@ public function register_result_failure_binding(
     ctx: ref[LoweringContext],
     storage_c: str,
     storage_ty: types.Type,
-    error_name: str
+    error_name: str,
 ) -> void:
     let storage_ref = alloc_expr(ir.Expr.expr_name(
         name = storage_c,
         ty = storage_ty,
-        pointer = Option[bool].some(value = false)
+        pointer = Option[bool].some(value = false),
     ))
     let (_, error_ty) = guard_failure_projection(ctx, storage_ty, storage_ref)
     ctx.locals.push(LocalBinding(
@@ -2532,7 +2521,7 @@ public function register_result_failure_binding(
         c_name = storage_c,
         ty = error_ty,
         pointer = Option[bool].some(value = false),
-        projection = BindingProjection.result_failure_error(storage_ty = storage_ty)
+        projection = BindingProjection.result_failure_error(storage_ty = storage_ty),
     ))
 
 
@@ -2554,12 +2543,12 @@ public function lower_binding_read(ctx: ref[LoweringContext], lb: LocalBinding) 
                         return alloc_expr(ir.Expr.expr_name(name = lb.c_name, ty = storage_ty, pointer = lb.pointer))
                     if types.is_nullable_type(storage_ty) and types.type_equals(
                         types.unwrap_nullable(storage_ty),
-                        visible
+                        visible,
                     ):
                         let storage_ref = alloc_expr(ir.Expr.expr_name(
                             name = lb.c_name,
                             ty = storage_ty,
-                            pointer = lb.pointer
+                            pointer = lb.pointer,
                         ))
                         if is_nullable_pointer_like(storage_ty):
                             return storage_ref
@@ -2601,14 +2590,14 @@ public function lower_assignment_target(ctx: ref[LoweringContext], target_ast: p
                                             return alloc_expr(ir.Expr.expr_name(
                                                 name = lb.value.c_name,
                                                 ty = refined.value,
-                                                pointer = lb.value.pointer
+                                                pointer = lb.value.pointer,
                                             ))
                                     Option.none:
                                         pass
                                 return alloc_expr(ir.Expr.expr_name(
                                     name = lb.value.c_name,
                                     ty = storage_ty,
-                                    pointer = lb.value.pointer
+                                    pointer = lb.value.pointer,
                                 ))
                             _:
                                 pass
@@ -2628,14 +2617,14 @@ public function lower_assignment_target(ctx: ref[LoweringContext], target_ast: p
                                                 return alloc_expr(ir.Expr.expr_name(
                                                     name = qc.value,
                                                     ty = refined.value,
-                                                    pointer = Option[bool].some(value = false)
+                                                    pointer = Option[bool].some(value = false),
                                                 ))
                                         Option.none:
                                             pass
                                     return alloc_expr(ir.Expr.expr_name(
                                         name = qc.value,
                                         ty = storage_ty,
-                                        pointer = Option[bool].some(value = false)
+                                        pointer = Option[bool].some(value = false),
                                     ))
                             Option.none:
                                 pass
@@ -2775,6 +2764,7 @@ public function is_opaque_base(ctx: ref[LoweringContext], t: types.Type) -> bool
         _:
             return false
 
+
 struct OpaqueName:
     module_name: str
     name: str
@@ -2824,7 +2814,6 @@ function find_imported_opaque_decl(ctx: ref[LoweringContext], module_name: str, 
     return false
 
 
-
 public function try_monomorphize_generic(ctx: ref[LoweringContext], name: str, args: span[types.Type]) -> types.Type:
     if is_builtin_pointer_generic(name):
         return types.Type.ty_error
@@ -2849,7 +2838,7 @@ public function try_monomorphize_generic(ctx: ref[LoweringContext], name: str, a
         ctx.analysis,
         name,
         args,
-        naming.qualified_c_name(ctx.module_name, generic_struct_c_name(name, args))
+        naming.qualified_c_name(ctx.module_name, generic_struct_c_name(name, args)),
     ):
         return types.imported_type(module_name = ctx.module_name, name = name, args = args)
     var vimport_values = ctx.analysis.imports.values()
@@ -2864,7 +2853,7 @@ public function try_monomorphize_generic(ctx: ref[LoweringContext], name: str, a
                     vimported.value,
                     name,
                     args,
-                    naming.qualified_c_name(vtarget_module, generic_struct_c_name(name, args))
+                    naming.qualified_c_name(vtarget_module, generic_struct_c_name(name, args)),
                 ):
                     return types.imported_type(module_name = vtarget_module, name = name, args = args)
             Option.none:
@@ -2876,7 +2865,7 @@ public function try_monomorphize_generic(ctx: ref[LoweringContext], name: str, a
         monomorphized.generic_instance_set(
             ctx,
             concrete_name,
-            GenericReceiver(owner_name = name, concrete_args = args, owner_module = ctx.module_name)
+            GenericReceiver(owner_name = name, concrete_args = args, owner_module = ctx.module_name),
         )
         return types.imported_type(module_name = ctx.module_name, name = name, args = args)
     # Try imported modules — search both public and private structs,
@@ -2897,7 +2886,7 @@ public function try_monomorphize_generic(ctx: ref[LoweringContext], name: str, a
                     monomorphized.generic_instance_set(
                         ctx,
                         concrete_name,
-                        GenericReceiver(owner_name = name, concrete_args = args, owner_module = target_module)
+                        GenericReceiver(owner_name = name, concrete_args = args, owner_module = target_module),
                     )
                     return types.imported_type(module_name = target_module, name = name, args = args)
             Option.none:
@@ -2915,13 +2904,12 @@ public function try_monomorphize_generic(ctx: ref[LoweringContext], name: str, a
             monomorphized.generic_instance_set(
                 ctx,
                 concrete_name,
-                GenericReceiver(owner_name = name, concrete_args = args, owner_module = owner_mod)
+                GenericReceiver(owner_name = name, concrete_args = args, owner_module = owner_mod),
             )
             return types.imported_type(module_name = owner_mod, name = name, args = args)
         Option.none:
             pass
     return types.Type.ty_error
-
 
 ## The module that declares a type named `name`, searching every program
 ## analysis (not just the current module's imports).
@@ -2939,7 +2927,7 @@ public function imported_type_module(ctx: ref[LoweringContext], name: str) -> Op
             Option.some as imported:
                 if imported.value.structs.contains(name) or type_res_mod.type_declared_in_source(
                     imported.value,
-                    name
+                    name,
                 ) or imported.value.type_alias_types.contains(name):
                     # When the type is a re-exported alias (e.g. type Mesh = c.Mesh),
                     # follow the chain to the originating module so bare C names
@@ -2964,7 +2952,6 @@ public function imported_type_module(ctx: ref[LoweringContext], name: str) -> Op
                 pass
     return Option[str].none
 
-
 ## True when a module's AST declares a struct, variant, or enum named `name`.
 
 public function struct_in_source(module_analysis: analyzer.Analysis, name: str) -> bool:
@@ -2981,7 +2968,6 @@ public function struct_in_source(module_analysis: analyzer.Analysis, name: str) 
                 pass
         di += 1
     return false
-
 
 ## The type of a concrete generic variant instance.  A prelude `Option`/`Result`
 ## instance keeps its global, un-prefixed C name (`std_option_Option_int`), while
@@ -3055,12 +3041,12 @@ function ensure_generic_variant(ctx: ref[LoweringContext], name: str, args: span
         arms.push(ir.VariantArm(
             name = "some",
             linkage_name = strings.join_three(c_name, "_", "some"),
-            fields = sf.as_span()
+            fields = sf.as_span(),
         ))
         arms.push(ir.VariantArm(
             name = "none",
             linkage_name = strings.join_three(c_name, "_", "none"),
-            fields = span[ir.Field]()
+            fields = span[ir.Field](),
         ))
         unsafe: read(ctx.prelude_arm_field_types).set(strings.join_three(c_name, "_", "some"), elem)
     else if name == "Result" and args.len >= 2:
@@ -3073,12 +3059,12 @@ function ensure_generic_variant(ctx: ref[LoweringContext], name: str, args: span
         arms.push(ir.VariantArm(
             name = "success",
             linkage_name = strings.join_three(c_name, "_", "success"),
-            fields = sf.as_span()
+            fields = sf.as_span(),
         ))
         arms.push(ir.VariantArm(
             name = "failure",
             linkage_name = strings.join_three(c_name, "_", "failure"),
-            fields = ef.as_span()
+            fields = ef.as_span(),
         ))
         unsafe: read(ctx.prelude_arm_field_types).set(strings.join_three(c_name, "_", "success"), ok)
         unsafe: read(ctx.prelude_arm_field_types).set(strings.join_three(c_name, "_", "failure"), err)
@@ -3115,12 +3101,11 @@ public function is_builtin_pointer_generic(name: str) -> bool:
     )
 
 
-
 public function imported_member_c_name(
     ctx: ref[LoweringContext],
     imported: analyzer.Analysis,
     target_module: str,
-    member: str
+    member: str,
 ) -> str:
     if is_raw_module(imported.module_kind):
         return member
@@ -3191,7 +3176,6 @@ function dyn_type_args(ctx: ref[LoweringContext], qn: ast.QualifiedName) -> span
         i += 1
     return args.as_span()
 
-
 ## Resolve a syntactic `ast.TypeRef` to a `types.Type`, producing module-
 ## qualified named types and modelling `array[T, N]` (N as `ty_literal_int`) and
 ## `span[T]` / `ptr[T]` / `const_ptr[T]` / `ref[T]` as generic instances.  Returns
@@ -3220,7 +3204,7 @@ public function lower_simd_with_call(
     ctx: ref[LoweringContext],
     receiver: ptr[ast.Expr],
     simd_ty: types.Type,
-    args: span[ast.Argument]
+    args: span[ast.Argument],
 ) -> ptr[ir.Expr]:
     var effective_ty = simd_ty
     var src = lower_expr(ctx, receiver)
@@ -3229,7 +3213,7 @@ public function lower_simd_with_call(
         src = alloc_expr(ir.Expr.expr_unary(
             operator = "*",
             operand = src,
-            ty = referent
+            ty = referent,
         ))
         effective_ty = referent
     let elem_ty = types.simd_element_type(effective_ty)
@@ -3248,7 +3232,7 @@ public function lower_simd_with_call(
 ## import directly — `std.raylib` re-exports `std.c.raylib`'s structs.
 public function find_struct_fields_anywhere(
     ctx: ref[LoweringContext],
-    struct_name: str
+    struct_name: str,
 ) -> Option[span[analyzer.FieldEntry]]:
     let local_fields = ctx.analysis.structs.get(struct_name)
     if local_fields != null:
@@ -3279,7 +3263,7 @@ public function lower_with_call(
     ctx: ref[LoweringContext],
     receiver: ptr[ast.Expr],
     recv_ty: types.Type,
-    args: span[ast.Argument]
+    args: span[ast.Argument],
 ) -> ptr[ir.Expr]:
     var effective_ty = recv_ty
     var recv = lower_expr(ctx, receiver)
@@ -3289,7 +3273,7 @@ public function lower_with_call(
         recv = alloc_expr(ir.Expr.expr_unary(
             operator = "*",
             operand = recv,
-            ty = referent
+            ty = referent,
         ))
         effective_ty = referent
     let name = type_helpers.nominal_type_name(effective_ty)
@@ -3463,7 +3447,7 @@ public function fresh_c_temp_name(ctx: ref[LoweringContext], prefix: str) -> str
 function maybe_materialize_array_call(
     ctx: ref[LoweringContext],
     ep: ptr[ast.Expr],
-    value: ptr[ir.Expr]
+    value: ptr[ir.Expr],
 ) -> ptr[ir.Expr]:
     let ty = ir_expr_type(value)
     if not is_array_type(ty):
@@ -3491,7 +3475,7 @@ function maybe_materialize_array_call(
         ty = ty,
         value = value,
         line = 0,
-        source_path = ""
+        source_path = "",
     ))
     return alloc_expr(ir.Expr.expr_name(name = name, ty = ty, pointer = Option[bool].some(value = false)))
 
@@ -3506,7 +3490,6 @@ function maybe_materialize_array_call(
 ## `if result` (and) or `if not result` (or).  With no setup on either side the
 ## plain binary is kept.
 
-
 ## Synthetic proc symbols: the host's `@synthetic_proc_counter`
 ## (`fresh_proc_symbol`, utils.rb:555) is per *compile* and shared by proc
 ## expressions (`block.rb:99`) and function-to-proc wrappers (`resolve.rb:62`),
@@ -3520,12 +3503,10 @@ public function next_proc_counter() -> ptr_uint:
     proc_counter += 1
     return proc_counter
 
-
 ## Lower a proc expression `proc(x: int) -> int: x + 1` to a proc struct literal
 ## with invoke/release/retain function pointers and a capture env pointer.  No-
 ## capture procs use null env; capturing procs use a heap-allocated env struct
 ## with ref-counting.
-
 
 ## Register the external-struct layout for either operand of an `==` / `!=`
 ## comparison.  The two operands may carry different IR forms of the same C
@@ -3540,11 +3521,6 @@ public function register_equality_operands(ctx: ref[LoweringContext], left: ptr[
         return true
     return false
 
-
-
-
-
-
 ## Materialize a prepared proc literal into its own `__mt_proc_expr_<N>` local in
 ## the enclosing statement's hoisting window — the host's
 ## `materialize_prepared_expression` (`setup` before the statement, the value a
@@ -3553,7 +3529,6 @@ public function register_equality_operands(ctx: ref[LoweringContext], left: ptr[
 ## Lower a proc expression whose signature is already resolved: `ret_ty` is the
 ## invoke's C return type (the declared return type, or the proc type's own return
 ## type for synthesized procs) and `proc_ty` the proc's function type.
-
 
 public function pack_single(expr: ptr[ir.Expr]) -> span[ir.Expr]:
     var buf = vec.Vec[ir.Expr].create()
@@ -3590,7 +3565,7 @@ public function build_capturing_retain(c_name: str, env_type_name: str) -> ir.Fu
     let void_ptr = types.generic_type(name = "ptr", args = sp_type(types.primitive("void")))
     let env_ptr_ty = types.generic_type(
         name = "ptr",
-        args = sp_type(types.named_type(name = env_type_name, module_name = "", linkage_name = Option[str].none))
+        args = sp_type(types.named_type(name = env_type_name, module_name = "", linkage_name = Option[str].none)),
     )
     let uint_ty = types.primitive("ptr_uint")
     var params = vec.Vec[ir.Param].create()
@@ -3598,13 +3573,13 @@ public function build_capturing_retain(c_name: str, env_type_name: str) -> ir.Fu
         name = "env",
         linkage_name = "__mt_proc_env",
         ty = void_ptr,
-        pointer = Option[bool].some(value = false)
+        pointer = Option[bool].some(value = false),
     ))
     var body = vec.Vec[ir.Stmt].create()
     let env_expr = alloc_expr(ir.Expr.expr_name(
         name = "__mt_proc_env",
         ty = void_ptr,
-        pointer = Option[bool].some(value = false)
+        pointer = Option[bool].some(value = false),
     ))
     let cast_env = alloc_expr(ir.Expr.expr_cast(target_type = env_ptr_ty, expression = env_expr, ty = env_ptr_ty))
     body.push(ir.Stmt.stmt_local(
@@ -3613,12 +3588,12 @@ public function build_capturing_retain(c_name: str, env_type_name: str) -> ir.Fu
         ty = env_ptr_ty,
         value = cast_env,
         line = 0,
-        source_path = ""
+        source_path = "",
     ))
     let env_ref = alloc_expr(ir.Expr.expr_name(
         name = "__mt_proc_env_ptr",
         ty = env_ptr_ty,
-        pointer = Option[bool].some(value = false)
+        pointer = Option[bool].some(value = false),
     ))
     let ref_field = alloc_expr(ir.Expr.expr_member(receiver = env_ref, member = "__mt_ref_count", ty = uint_ty))
     let one = alloc_expr(ir.Expr.expr_integer_literal(value = 1, ty = uint_ty))
@@ -3633,7 +3608,7 @@ public function build_capturing_retain(c_name: str, env_type_name: str) -> ir.Fu
         body = body.as_span(),
         entry_point = false,
         public_export = false,
-        method_receiver_param = false
+        method_receiver_param = false,
     )
 
 
@@ -3764,7 +3739,7 @@ function ensure_tuple_struct_ir(ctx: ref[LoweringContext], ty: types.Type) -> vo
 public function ensure_storage_type_tuples(
     ctx: ref[LoweringContext],
     ty: types.Type,
-    seen: ref[map_mod.Map[str, bool]]
+    seen: ref[map_mod.Map[str, bool]],
 ) -> void:
     let key = naming.type_c_key(ty)
     if seen.contains(key):
@@ -3803,7 +3778,7 @@ public function ensure_storage_type_tuples(
 function ensure_struct_field_tuples(
     ctx: ref[LoweringContext],
     ty: types.Type,
-    seen: ref[map_mod.Map[str, bool]]
+    seen: ref[map_mod.Map[str, bool]],
 ) -> void:
     match struct_fields_of(ctx, ty):
         Option.some as fields:
@@ -3844,7 +3819,7 @@ public function lower_assert_stmt(
     output: ref[vec.Vec[ir.Stmt]],
     kind: str,
     args: span[ast.Argument],
-    stmt_line: ptr_uint
+    stmt_line: ptr_uint,
 ) -> void:
     # The intrinsic desugars to an `if` whose condition is a prepared position:
     # a statement-lowered call or a dynamic format temp in the condition hoists
@@ -3883,7 +3858,7 @@ public function lower_assert_stmt(
         msg = alloc_expr(ir.Expr.expr_string_literal(
             value = assert_default_message(kind, ctx.analysis.source_path, stmt_line),
             ty = types.Type.ty_str,
-            cstring = false
+            cstring = false,
         ))
     var fatal_args = vec.Vec[ir.Expr].create()
     unsafe:
@@ -3891,7 +3866,7 @@ public function lower_assert_stmt(
     let fatal_call = alloc_expr(ir.Expr.expr_call(
         callee = fatal_callee,
         arguments = fatal_args.as_span(),
-        ty = ctx.void_ty
+        ty = ctx.void_ty,
     ))
     var then_body = vec.Vec[ir.Stmt].create()
     then_body.push(ir.Stmt.stmt_expression(expression = fatal_call, line = 0, source_path = ctx.analysis.source_path))
@@ -3900,7 +3875,7 @@ public function lower_assert_stmt(
     output.push(ir.Stmt.stmt_if(
         condition = cond,
         then_body = then_body.as_span(),
-        else_body = Option[span[ir.Stmt]].some(value = span[ir.Stmt]())
+        else_body = Option[span[ir.Stmt]].some(value = span[ir.Stmt]()),
     ))
     append_hoist_cleanups(output, cond_collected)
 
@@ -3929,7 +3904,7 @@ function lower_index_access(
     ctx: ref[LoweringContext],
     receiver: ptr[ast.Expr],
     index: ptr[ast.Expr],
-    ep: ptr[ast.Expr]
+    ep: ptr[ast.Expr],
 ) -> ptr[ir.Expr]:
     unsafe:
         match read(index):
@@ -3958,7 +3933,7 @@ function lower_index_access(
         return alloc_expr(ir.Expr.expr_call(
             callee = "mt_str_index",
             arguments = str_args.as_span(),
-            ty = types.primitive("ubyte")
+            ty = types.primitive("ubyte"),
         ))
     var elem_ty = qualify_type(ctx, type_helpers.expr_type(ctx, ep))
     # Prefer the element type of the lowered receiver: the analyzer's recorded
@@ -3987,14 +3962,14 @@ function lower_index_access(
             receiver = recv,
             index = index_expr,
             receiver_type = receiver_type,
-            ty = elem_ty
+            ty = elem_ty,
         ))
     if is_span_type(receiver_type):
         return alloc_expr(ir.Expr.expr_checked_span_index(
             receiver = recv,
             index = index_expr,
             receiver_type = receiver_type,
-            ty = elem_ty
+            ty = elem_ty,
         ))
     return alloc_expr(ir.Expr.expr_index(receiver = recv, index = index_expr, ty = elem_ty))
 
@@ -4006,7 +3981,7 @@ function lower_range_index_read(
     receiver: ptr[ast.Expr],
     start_expr: ptr[ast.Expr],
     end_expr: ptr[ast.Expr],
-    ep: ptr[ast.Expr]
+    ep: ptr[ast.Expr],
 ) -> ptr[ir.Expr]:
     let recv_ty = index_receiver_type(ctx, receiver)
     let recv = lower_expr(ctx, receiver)
@@ -4016,11 +3991,11 @@ function lower_range_index_read(
     let ptr_uint_ty = types.primitive("ptr_uint")
     let start = coerce_index_bound_to_ptr_uint(
         ctx,
-        literal_value_to_context_type(ctx, start_expr, ptr_uint_ty, lower_expr(ctx, start_expr))
+        literal_value_to_context_type(ctx, start_expr, ptr_uint_ty, lower_expr(ctx, start_expr)),
     )
     let stop = coerce_index_bound_to_ptr_uint(
         ctx,
-        literal_value_to_context_type(ctx, end_expr, ptr_uint_ty, lower_expr(ctx, end_expr))
+        literal_value_to_context_type(ctx, end_expr, ptr_uint_ty, lower_expr(ctx, end_expr)),
     )
     if type_helpers.is_str_typed(recv_ty) or type_helpers.is_str_typed(ir_expr_type(recv)):
         var args = vec.Vec[ir.Expr].create()
@@ -4031,7 +4006,7 @@ function lower_range_index_read(
         return alloc_expr(ir.Expr.expr_call(
             callee = "mt_str_slice",
             arguments = args.as_span(),
-            ty = types.Type.ty_str
+            ty = types.Type.ty_str,
         ))
     var elem_ty = qualify_type(ctx, generic_first_arg(recv_ty))
     if types.is_error(elem_ty):
@@ -4067,7 +4042,7 @@ public function lower_range_index_assignment(
     output: ref[vec.Vec[ir.Stmt]],
     receiver: ptr[ast.Expr],
     start_expr: ptr[ast.Expr],
-    elements: span[ast.Expr]
+    elements: span[ast.Expr],
 ) -> void:
     let receiver_type = index_receiver_type(ctx, receiver)
     let recv = lower_expr(ctx, receiver)
@@ -4085,7 +4060,7 @@ public function lower_range_index_assignment(
     while i < elements.len:
         let index_expr = alloc_expr(ir.Expr.expr_integer_literal(
             value = start_val + long<-(i),
-            ty = types.primitive("ptr_uint")
+            ty = types.primitive("ptr_uint"),
         ))
         # A range-index assignment is element-wise and lowers to plain indexes
         # (the host's `lower_range_index_assignment`), never checked ones.
@@ -4155,7 +4130,11 @@ public function is_soa_type(t: types.Type) -> bool:
 
 ## The synthetic member type of `soa_ty.member`: an `array[<field>, N]` over the
 ## element struct's field (the host's `Types::SoA#fields`).
-public function soa_member_array_type(ctx: ref[LoweringContext], soa_ty: types.Type, field_name: str) -> Option[types.Type]:
+public function soa_member_array_type(
+    ctx: ref[LoweringContext],
+    soa_ty: types.Type,
+    field_name: str,
+) -> Option[types.Type]:
     match soa_ty:
         types.Type.ty_generic as g:
             let g_bp = unsafe: read(g.payload)
@@ -4175,7 +4154,7 @@ public function soa_member_array_type(ctx: ref[LoweringContext], soa_ty: types.T
                                         args.push(types.literal_int(lit.value))
                                         return Option[types.Type].some(value = types.generic_type(
                                             name = "array",
-                                            args = args.as_span()
+                                            args = args.as_span(),
                                         ))
                                     fi += 1
                             Option.none:
@@ -4344,14 +4323,10 @@ function is_cross_module_function_async(ctx: ref[LoweringContext], c_name: str) 
         return false
     return unsafe: read(p)
 
-
 ## Lower a specialized call `Name[TypeArgs](args)`, including the built-in
 ## `span[T](data = ..., len = ...)` constructor, `adapt[I](value)`, and generic
 ## aggregate literals.  Generic function-call monomorphization is handled in
 ## `lower_monomorphized_call`.
-
-
-
 
 public function is_read_call(ep: ptr[ast.Expr]) -> Option[ptr[ast.Expr]]:
     unsafe:
@@ -4386,7 +4361,7 @@ public function all_call_args_named(args: span[ast.Argument]) -> bool:
 public function expr_type_for_spec(
     ctx: ref[LoweringContext],
     spec_callee: ptr[ast.Expr],
-    type_args: span[ast.TypeArgument]
+    type_args: span[ast.TypeArgument],
 ) -> types.Type:
     unsafe:
         match read(spec_callee):
@@ -4400,7 +4375,6 @@ public function expr_type_for_spec(
             _:
                 return types.Type.ty_error
 
-
 ## Lower a generic struct constructor `Name[TypeArgs](field = value, ...)` to an IR
 ## aggregate literal with the concrete type arguments resolved.
 ## The resolved field type of a generic struct instance (e.g. the `index` field
@@ -4411,7 +4385,7 @@ public function lower_generic_aggregate_literal(
     ctx: ref[LoweringContext],
     struct_name: str,
     type_args: span[ast.TypeArgument],
-    call_args: span[ast.Argument]
+    call_args: span[ast.Argument],
 ) -> ptr[ir.Expr]:
     var concrete_args = vec.Vec[types.Type].create()
     var i: ptr_uint = 0
@@ -4465,14 +4439,14 @@ function ensure_generic_struct_decl(
     ctx: ref[LoweringContext],
     struct_name: str,
     type_args: span[ast.TypeArgument],
-    concrete_args: span[types.Type]
+    concrete_args: span[types.Type],
 ) -> void:
     ensure_generic_struct_decl_named(
         ctx,
         struct_name,
         type_args,
         concrete_args,
-        generic_struct_c_name(struct_name, concrete_args)
+        generic_struct_c_name(struct_name, concrete_args),
     )
 
 
@@ -4483,7 +4457,7 @@ public function ensure_generic_struct_decl_named(
     struct_name: str,
     type_args: span[ast.TypeArgument],
     concrete_args: span[types.Type],
-    decl_name: str
+    decl_name: str,
 ) -> void:
     if ctx.caches.generic_structs.contains(decl_name):
         return
@@ -4507,7 +4481,9 @@ public function ensure_generic_struct_decl_named(
             let target_module = unsafe: read(target_ptr)
             match find_imported_analysis(ctx, target_module):
                 Option.some as imported:
-                    fields_opt = decl_res_mod.extract_generic_struct_fields(ctx, imported.value, struct_name, concrete_args)
+                    fields_opt = decl_res_mod.extract_generic_struct_fields(
+                        ctx, imported.value, struct_name, concrete_args
+                    )
                     if fields_opt.is_some():
                         found_once = true
                         found_module = target_module
@@ -4543,11 +4519,10 @@ public function ensure_generic_struct_decl_named(
             monomorphized.generic_instance_set(
                 ctx,
                 decl_name,
-                GenericReceiver(owner_name = struct_name, concrete_args = concrete_args, owner_module = found_module)
+                GenericReceiver(owner_name = struct_name, concrete_args = concrete_args, owner_module = found_module),
             )
         Option.none:
             pass
-
 
 ## Extract and type-substitute the fields of a generic struct from a given
 ## module's AST.  Returns None if the struct declaration is not found.
@@ -4557,7 +4532,7 @@ public function ensure_generic_variant_decl(
     module_analysis: analyzer.Analysis,
     variant_name: str,
     concrete_args: span[types.Type],
-    decl_name: str
+    decl_name: str,
 ) -> bool:
     var vi: ptr_uint = 0
     while vi < ctx.pending_generic_variants.len():
@@ -4608,7 +4583,7 @@ public function ensure_generic_variant_decl(
                         arms.push(ir.VariantArm(
                             name = arm.name,
                             linkage_name = variant_arm_c_name(decl_name, arm.name),
-                            fields = fields.as_span()
+                            fields = fields.as_span(),
                         ))
                         # Register the instance's arm payload fields under its C
                         # name so member access on a match binding of this
@@ -4630,8 +4605,8 @@ public function ensure_generic_variant_decl(
                                 VariantArmInfo(
                                     name = arm.name,
                                     field_names = field_names.as_span(),
-                                    field_types = field_types.as_span()
-                                )
+                                    field_types = field_types.as_span(),
+                                ),
                             )
                         ai += 1
                     ctx.type_substitution = saved_type_subst
@@ -4641,7 +4616,7 @@ public function ensure_generic_variant_decl(
                         name = decl_name,
                         linkage_name = decl_name,
                         arms = arms.as_span(),
-                        source_module = Option[str].none
+                        source_module = Option[str].none,
                     ))
             _:
                 pass
@@ -4774,7 +4749,7 @@ public function lower_monomorphized_call(
     callee: ptr[ast.Expr],
     type_args: span[ast.TypeArgument],
     call_args: span[ast.Argument],
-    call_ep: ptr[ast.Expr]
+    call_ep: ptr[ast.Expr],
 ) -> ptr[ir.Expr]:
     var callee_name: str
     # A module-qualified callee (`backend.wait[T](...)`) must resolve against the
@@ -4835,7 +4810,7 @@ public function lower_monomorphized_call(
         ordered_args,
         call_ep,
         ret_type_ptr,
-        ctx.caches.specializations.get(spec_key)
+        ctx.caches.specializations.get(spec_key),
     )
 
 
@@ -4854,7 +4829,7 @@ function find_generic_function(ctx: ref[LoweringContext], callee_name: str) -> O
         Option.some as d:
             return Option[GenericFunctionMatch].some(value = GenericFunctionMatch(
                 module_name = ctx.module_name,
-                decl = d.value
+                decl = d.value,
             ))
         Option.none:
             pass
@@ -4868,7 +4843,7 @@ function find_generic_function(ctx: ref[LoweringContext], callee_name: str) -> O
                 Option.some as d:
                     return Option[GenericFunctionMatch].some(value = GenericFunctionMatch(
                         module_name = a.module_name,
-                        decl = d.value
+                        decl = d.value,
                     ))
                 Option.none:
                     pass
@@ -4882,7 +4857,7 @@ function find_generic_function(ctx: ref[LoweringContext], callee_name: str) -> O
             Option.some as d:
                 return Option[GenericFunctionMatch].some(value = GenericFunctionMatch(
                     module_name = lm.module_name.as_str(),
-                    decl = d.value
+                    decl = d.value,
                 ))
             Option.none:
                 pass
@@ -4896,7 +4871,7 @@ function find_generic_function(ctx: ref[LoweringContext], callee_name: str) -> O
 public function find_generic_function_in_module(
     ctx: ref[LoweringContext],
     module_name: str,
-    callee_name: str
+    callee_name: str,
 ) -> Option[GenericFunctionMatch]:
     var ai: ptr_uint = 0
     while ai < ctx.program_analyses.len:
@@ -4908,7 +4883,7 @@ public function find_generic_function_in_module(
                 Option.some as d:
                     return Option[GenericFunctionMatch].some(value = GenericFunctionMatch(
                         module_name = a.module_name,
-                        decl = d.value
+                        decl = d.value,
                     ))
                 Option.none:
                     pass
@@ -4923,7 +4898,7 @@ public function find_generic_function_in_module(
                 Option.some as d:
                     return Option[GenericFunctionMatch].some(value = GenericFunctionMatch(
                         module_name = lm.module_name.as_str(),
-                        decl = d.value
+                        decl = d.value,
                     ))
                 Option.none:
                     pass
@@ -4942,7 +4917,7 @@ public function try_inferred_generic_call(
     module_name: Option[str],
     callee_name: str,
     args: span[ast.Argument],
-    call_ep: ptr[ast.Expr]
+    call_ep: ptr[ast.Expr],
 ) -> Option[ptr[ir.Expr]]:
     var found: Option[GenericFunctionMatch] = Option[GenericFunctionMatch].none
     match module_name:
@@ -4984,7 +4959,9 @@ public function try_inferred_generic_call(
             if not ctx.caches.specializations.contains(spec_key) and not ctx.spec_in_progress.contains(spec_key):
                 var values = map_mod.Map[str, long].create()
                 defer: values.release()
-                lower_and_cache_specialization_with_sub(ctx, gm, ref_of(sub), ref_of(values), spec_key, ctx.pre_instantiated_context)
+                lower_and_cache_specialization_with_sub(
+                    ctx, gm, ref_of(sub), ref_of(values), spec_key, ctx.pre_instantiated_context
+                )
             else:
                 note_validated_spec_reach(ctx, spec_key)
             let ret_ty = cross_module_return_type(ctx, spec_key, call_ep)
@@ -5001,13 +4978,13 @@ public function try_inferred_generic_call(
                         p_ty = monomorphized.substitute_type_params(
                             ctx,
                             resolve_function_type_ref(ctx, ptr_of(fm.param_type)),
-                            ref_of(sub)
+                            ref_of(sub),
                         )
                     else:
                         p_ty = monomorphized.substitute_type_params(
                             ctx,
                             resolve_type_ref(ctx, ptr_of(fm.param_type)),
-                            ref_of(sub)
+                            ref_of(sub),
                         )
                     syn_params.push(analyzer.ParamEntry(name = fm.name, ty = p_ty))
                     spi += 1
@@ -5017,7 +4994,7 @@ public function try_inferred_generic_call(
                     return_type = ctx.void_ty,
                     has_return_type = false,
                     method_kind = ast.MethodKind.mk_plain,
-                    is_async = false
+                    is_async = false,
                 ))
             var lowered_call: ptr[ir.Expr]
             match sig:
@@ -5030,7 +5007,7 @@ public function try_inferred_generic_call(
                         args,
                         call_ep,
                         types.alloc_type(ret_ty),
-                        ctx.caches.specializations.get(spec_key)
+                        ctx.caches.specializations.get(spec_key),
                     )
             return Option[ptr[ir.Expr]].some(value = lowered_call)
         _:
@@ -5060,7 +5037,7 @@ function expand_generic_arg_type(ctx: ref[LoweringContext], t: types.Type) -> ty
                             return types.imported_type(
                                 module_name = info.value.owner_module,
                                 name = info.value.owner_name,
-                                args = info.value.concrete_args
+                                args = info.value.concrete_args,
                             )
                         return types.generic_type(name = info.value.owner_name, args = info.value.concrete_args)
                     Option.none:
@@ -5094,7 +5071,7 @@ function infer_type_param_from_args(
     ctx: ref[LoweringContext],
     param_name: str,
     params: span[ast.Param],
-    args: span[ast.Argument]
+    args: span[ast.Argument],
 ) -> Option[types.Type]:
     var i: ptr_uint = 0
     while i < params.len and i < args.len:
@@ -5125,7 +5102,6 @@ function infer_type_param_from_args(
         i += 1
     return Option[types.Type].none
 
-
 ## Infer a generic foreign wrapper's call-site type substitution from the
 ## arguments — the host's `binding.type_substitutions` at a foreign call.  A
 ## `T as const_ptr[void]` boundary then resolves to the argument's specialized
@@ -5135,7 +5111,7 @@ public function infer_foreign_type_param_from_args(
     ctx: ref[LoweringContext],
     param_name: str,
     params: span[ast.ForeignParam],
-    args: span[ast.Argument]
+    args: span[ast.Argument],
 ) -> Option[types.Type]:
     var i: ptr_uint = 0
     while i < params.len and i < args.len:
@@ -5356,7 +5332,7 @@ function lower_and_cache_specialization(
     gm: GenericFunctionMatch,
     type_args: span[ast.TypeArgument],
     spec_key: str,
-    pre_instantiated: bool
+    pre_instantiated: bool,
 ) -> void:
     match gm.decl:
         ast.Decl.decl_function as fun:
@@ -5389,7 +5365,7 @@ function lower_and_cache_specialization(
 function value_substitution_from_args(
     ctx: ref[LoweringContext],
     type_params: span[ast.TypeParam],
-    type_args: span[ast.TypeArgument]
+    type_args: span[ast.TypeArgument],
 ) -> map_mod.Map[str, long]:
     var values = map_mod.Map[str, long].create()
     var i: ptr_uint = 0
@@ -5418,7 +5394,7 @@ public function lower_and_cache_specialization_with_sub(
     sub: ref[map_mod.Map[str, types.Type]],
     value_sub: ref[map_mod.Map[str, long]],
     spec_key: str,
-    pre_instantiated: bool
+    pre_instantiated: bool,
 ) -> void:
     let creator = ctx.current_function_linkage
     let setup_module = if creator.len == 0: ctx.module_name else: ""
@@ -5499,7 +5475,7 @@ public function lower_and_cache_specialization_with_sub(
                 fun.return_type,
                 fun.body,
                 sub,
-                body_validated
+                body_validated,
             )
             # Host parity: the instance's `name` is the declaration name; only
             # the linkage name carries the specialization suffix.
@@ -5581,7 +5557,7 @@ public function lower_variant_literal(
     ctx: ref[LoweringContext],
     variant_name: str,
     arm_name: str,
-    args: span[ast.Argument]
+    args: span[ast.Argument],
 ) -> ptr[ir.Expr]:
     let ty = types.imported_type(module_name = ctx.module_name, name = variant_name, args = span[types.Type]())
     return alloc_expr(ir.Expr.expr_variant_literal(
@@ -5599,7 +5575,7 @@ public function lower_generic_variant_literal(
     variant_name: str,
     type_args: span[ast.TypeArgument],
     arm_name: str,
-    call_args: span[ast.Argument]
+    call_args: span[ast.Argument],
 ) -> ptr[ir.Expr]:
     var concrete_args = vec.Vec[types.Type].create()
     var i: ptr_uint = 0
@@ -5646,7 +5622,7 @@ public function collect_variant_literal_fields(
     ctx: ref[LoweringContext],
     args: span[ast.Argument],
     variant_ty: types.Type,
-    arm_name: str
+    arm_name: str,
 ) -> span[ir.AggregateField]:
     var fields = vec.Vec[ir.AggregateField].create()
     var i: ptr_uint = 0
@@ -5727,7 +5703,7 @@ public function specialization_key(
     ctx: ref[LoweringContext],
     module_name: str,
     callee_name: str,
-    type_args: span[ast.TypeArgument]
+    type_args: span[ast.TypeArgument],
 ) -> str:
     var buf = string.String.create()
     buf.append(naming.module_c_prefix(module_name))
@@ -5758,7 +5734,7 @@ public function lower_aggregate_literal_in_module(
     ctx: ref[LoweringContext],
     struct_name: str,
     args: span[ast.Argument],
-    target_module: str
+    target_module: str,
 ) -> ptr[ir.Expr]:
     return lower_aggregate_literal_impl(ctx, struct_name, args, Option[str].some(value = target_module))
 
@@ -5767,7 +5743,7 @@ function lower_aggregate_literal_impl(
     ctx: ref[LoweringContext],
     struct_name: str,
     args: span[ast.Argument],
-    target_module: Option[str]
+    target_module: Option[str],
 ) -> ptr[ir.Expr]:
     var source_module = ctx.module_name
     if is_builtin_type_name(struct_name):
@@ -5858,7 +5834,7 @@ public function find_struct_field_type(
     ctx: ref[LoweringContext],
     struct_name: str,
     source_module: str,
-    field_name: str
+    field_name: str,
 ) -> Option[types.Type]:
     let fields_ptr = ctx.analysis.structs.get(struct_name)
     if fields_ptr != null:
@@ -5894,7 +5870,7 @@ public function find_struct_field_type(
 public function lower_adapt_call(
     ctx: ref[LoweringContext],
     iface_type_ref: ptr[ast.TypeRef],
-    args: span[ast.Argument]
+    args: span[ast.Argument],
 ) -> ptr[ir.Expr]:
     if args.len != 1:
         fail_lowering_cstr(ctx, c"dyn lowering: adapt requires exactly one argument")
@@ -5929,7 +5905,7 @@ public function lower_adapt_call(
                 methods,
                 type_args.as_span(),
                 ia.value.type_params,
-                ia.value.declaring_module
+                ia.value.declaring_module,
             )
             if lowering_failed(ctx):
                 return poison_expr()
@@ -5938,7 +5914,7 @@ public function lower_adapt_call(
             # `ptr[DynVtable]`, then cast to `void*` for the fat-pointer field.
             let vtable_ty = types.dyn_vtable_type(
                 interface_name = iface_name,
-                linkage_name = strings.join_two("mt_vtable_", iface_name)
+                linkage_name = strings.join_two("mt_vtable_", iface_name),
             )
             let vtable_ptr_ty = types.generic_type(name = "ptr", args = sp_type(vtable_ty))
             return alloc_expr(ir.Expr.expr_aggregate_literal(
@@ -5949,8 +5925,8 @@ public function lower_adapt_call(
                         value = alloc_expr(ir.Expr.expr_cast(
                             target_type = void_ptr,
                             expression = arg_value,
-                            ty = void_ptr
-                        ))
+                            ty = void_ptr,
+                        )),
                     ),
                     ir.AggregateField(name = "vtable", value = alloc_expr(ir.Expr.expr_cast(
                         target_type = void_ptr,
@@ -5958,7 +5934,7 @@ public function lower_adapt_call(
                             expression = alloc_expr(ir.Expr.expr_name(
                                 name = vtable_name,
                                 ty = vtable_ty,
-                                pointer = Option[bool].some(value = false)
+                                pointer = Option[bool].some(value = false),
                             )),
                             ty = vtable_ptr_ty,
                         )),
@@ -5990,7 +5966,7 @@ struct InterfaceAnalysis:
 ## module first, then imported modules.
 function find_interface_analysis(ctx: ref[LoweringContext], iface_name: str) -> Option[InterfaceAnalysis]:
     # Short qualified name: `mod.Interface`.
-    if iface_name.find_byte(46).is_some(): # '.'
+    if iface_name.find_byte(46).is_some():  # '.'
         var parts_buf = string.String.create()
         var idx: ptr_uint = 0
         while idx < iface_name.len:
@@ -6014,7 +5990,7 @@ function find_interface_analysis(ctx: ref[LoweringContext], iface_name: str) -> 
                             return Option[InterfaceAnalysis].some(value = InterfaceAnalysis(
                                 methods = unsafe: read(m_ptr),
                                 type_params = interface_type_params(imported.value.source_file, rest),
-                                declaring_module = target_module
+                                declaring_module = target_module,
                             ))
                     Option.none:
                         pass
@@ -6028,7 +6004,7 @@ function find_interface_analysis(ctx: ref[LoweringContext], iface_name: str) -> 
         return Option[InterfaceAnalysis].some(value = InterfaceAnalysis(
             methods = unsafe: read(m_ptr),
             type_params = interface_type_params(ctx.analysis.source_file, iface_name),
-            declaring_module = ctx.module_name
+            declaring_module = ctx.module_name,
         ))
     var import_values = ctx.analysis.imports.values()
     while true:
@@ -6044,7 +6020,7 @@ function find_interface_analysis(ctx: ref[LoweringContext], iface_name: str) -> 
                         return Option[InterfaceAnalysis].some(value = InterfaceAnalysis(
                             methods = unsafe: read(i_ptr),
                             type_params = interface_type_params(imported.value.source_file, iface_name),
-                            declaring_module = target_module
+                            declaring_module = target_module,
                         ))
             Option.none:
                 pass
@@ -6095,7 +6071,7 @@ function ensure_dyn_vtable(
     methods: span[ast.InterfaceMethod],
     type_args: span[types.Type],
     type_params: span[ast.TypeParam],
-    declaring_module: str
+    declaring_module: str,
 ) -> str:
     let vtable_c_name = strings.join_five("mt_vtable_", concrete_name, "_", iface_name, "")
     if ctx.caches.dyn_vtables.contains(vtable_c_name):
@@ -6114,7 +6090,7 @@ function ensure_dyn_vtable(
         methods,
         type_args,
         type_params,
-        declaring_module
+        declaring_module,
     )
     if lowering_failed(ctx):
         return vtable_c_name
@@ -6126,7 +6102,7 @@ function ensure_dyn_vtable(
         ref_of(wrappers),
         methods,
         type_args,
-        type_params
+        type_params,
     )
 
     # Ensure the dyn struct type exists (once per interface).
@@ -6141,7 +6117,7 @@ function ensure_dyn_vtable(
 function substitute_interface_type_params(
     t: types.Type,
     type_args: span[types.Type],
-    type_params: span[ast.TypeParam]
+    type_params: span[ast.TypeParam],
 ) -> types.Type:
     match t:
         types.Type.ty_var as v:
@@ -6159,7 +6135,7 @@ function substitute_type_arg_by_name(
     t: types.Type,
     name: str,
     type_args: span[types.Type],
-    type_params: span[ast.TypeParam]
+    type_params: span[ast.TypeParam],
 ) -> types.Type:
     var pi: ptr_uint = 0
     while pi < type_params.len:
@@ -6192,7 +6168,7 @@ function ensure_dyn_struct_type(ctx: ref[LoweringContext], iface_name: str) -> v
         fields = fields.as_span(),
         packed = false,
         alignment = 0,
-        source_module = Option[str].none
+        source_module = Option[str].none,
     ))
 
 
@@ -6204,7 +6180,7 @@ function ensure_dyn_vtable_struct(
     methods: span[ast.InterfaceMethod],
     type_args: span[types.Type],
     type_params: span[ast.TypeParam],
-    declaring_module: str
+    declaring_module: str,
 ) -> void:
     let vtable_type_c_name = strings.join_three("mt_vtable_", iface_name, "")
     var iter = ctx.pending_dyn_vtable_structs.iter()
@@ -6249,7 +6225,7 @@ function ensure_dyn_vtable_struct(
             pi += 1
         var ret = if m.return_type != null: resolve_field_type_ref(
             ctx,
-            unsafe: read(ptr[ast.TypeRef]<-m.return_type)
+            unsafe: read(ptr[ast.TypeRef]<-m.return_type),
         ) else: ctx.void_ty
         ctx.analysis = saved_analysis
         ctx.module_name = saved_module
@@ -6260,7 +6236,7 @@ function ensure_dyn_vtable_struct(
             return_type = types.alloc_type(ret),
             variadic = false,
             is_proc = false,
-            param_names = fn_param_names.as_span()
+            param_names = fn_param_names.as_span(),
         )
         fields.push(ir.Field(name = m.name, ty = fn_ty))
         mi += 1
@@ -6270,7 +6246,7 @@ function ensure_dyn_vtable_struct(
         fields = fields.as_span(),
         packed = false,
         alignment = 0,
-        source_module = Option[str].none
+        source_module = Option[str].none,
     )
     ctx.pending_dyn_vtable_structs.push(vtable_decl)
     ctx.pending_synthetic_structs.push(vtable_decl)
@@ -6286,7 +6262,7 @@ function gen_dyn_vtable_wrappers(
     methods: span[ast.InterfaceMethod],
     type_args: span[types.Type],
     type_params: span[ast.TypeParam],
-    declaring_module: str
+    declaring_module: str,
 ) -> map_mod.Map[str, str]:
     var wrappers = map_mod.Map[str, str].create()
     var void_ptr = types.generic_type(name = "ptr", args = sp_type(ctx.void_ty))
@@ -6332,7 +6308,7 @@ function gen_dyn_vtable_wrappers(
             name = "data",
             linkage_name = "data",
             ty = void_ptr,
-            pointer = Option[bool].some(value = false)
+            pointer = Option[bool].some(value = false),
         ))
         var pi: ptr_uint = 0
         while pi < m.method_params.len:
@@ -6342,19 +6318,19 @@ function gen_dyn_vtable_wrappers(
             let p_ty = substitute_interface_type_params(
                 resolve_field_type_ref(ctx, p.param_type),
                 type_args,
-                type_params
+                type_params,
             )
             wrapper_params.push(ir.Param(
                 name = p.name,
                 linkage_name = utils.c_local_name(p.name),
                 ty = p_ty,
-                pointer = Option[bool].some(value = false)
+                pointer = Option[bool].some(value = false),
             ))
             pi += 1
         let ret_ty = if m.return_type != null: substitute_interface_type_params(
             resolve_field_type_ref(ctx, unsafe: read(ptr[ast.TypeRef]<-m.return_type)),
             type_args,
-            type_params
+            type_params,
         ) else: ctx.void_ty
         # The signature is resolved; the implementation lookup must run in the
         # caller's context, because the concrete type lives there.
@@ -6396,9 +6372,9 @@ function gen_dyn_vtable_wrappers(
                                 expression = alloc_expr(ir.Expr.expr_name(
                                     name = "data",
                                     ty = void_ptr,
-                                    pointer = Option[bool].some(value = false)
+                                    pointer = Option[bool].some(value = false),
                                 )),
-                                ty = inner_ptr_ty
+                                ty = inner_ptr_ty,
                             ))))
                     else:
                         unsafe:
@@ -6409,11 +6385,11 @@ function gen_dyn_vtable_wrappers(
                                     expression = alloc_expr(ir.Expr.expr_name(
                                         name = "data",
                                         ty = void_ptr,
-                                        pointer = Option[bool].some(value = false)
+                                        pointer = Option[bool].some(value = false),
                                     )),
-                                    ty = inner_ptr_ty
+                                    ty = inner_ptr_ty,
                                 )),
-                                ty = c_ty
+                                ty = c_ty,
                             ))))
                 pi = 0
                 while pi < m.method_params.len:
@@ -6426,9 +6402,9 @@ function gen_dyn_vtable_wrappers(
                             ty = substitute_interface_type_params(
                                 resolve_field_type_ref(ctx, p.param_type),
                                 type_args,
-                                type_params
+                                type_params,
                             ),
-                            pointer = Option[bool].some(value = false)
+                            pointer = Option[bool].some(value = false),
                         ))))
                     pi += 1
                 let call_ret_ty = if types.is_void(ret_ty): ctx.void_ty else: ret_ty
@@ -6436,7 +6412,7 @@ function gen_dyn_vtable_wrappers(
                     value = alloc_expr(ir.Expr.expr_call(
                         callee = call_name,
                         arguments = call_args.as_span(),
-                        ty = call_ret_ty
+                        ty = call_ret_ty,
                     )),
                     line = 0,
                     source_path = "",
@@ -6458,6 +6434,7 @@ function gen_dyn_vtable_wrappers(
         mi += 1
     return wrappers
 
+
 struct DynMethodLookup:
     module_name: str
     type_name: str
@@ -6468,7 +6445,7 @@ function find_dyn_method(
     ctx: ref[LoweringContext],
     type_name: str,
     method_name: str,
-    concrete_type: types.Type
+    concrete_type: types.Type,
 ) -> Option[DynMethodLookup]:
     let key = analyzer.method_key(type_name, method_name)
     if ctx.analysis.method_sigs.contains(key):
@@ -6477,7 +6454,7 @@ function find_dyn_method(
         return Option[DynMethodLookup].some(value = DynMethodLookup(
             module_name = ctx.module_name,
             type_name = type_name,
-            method_kind = unsafe: read(sig_ptr).method_kind
+            method_kind = unsafe: read(sig_ptr).method_kind,
         ))
     var import_values = ctx.analysis.imports.values()
     while true:
@@ -6492,7 +6469,7 @@ function find_dyn_method(
                     return Option[DynMethodLookup].some(value = DynMethodLookup(
                         module_name = target_module,
                         type_name = type_name,
-                        method_kind = unsafe: read(sig_ptr).method_kind
+                        method_kind = unsafe: read(sig_ptr).method_kind,
                     ))
             Option.none:
                 pass
@@ -6509,7 +6486,7 @@ function gen_dyn_vtable_constant(
     wrappers: ref[map_mod.Map[str, str]],
     methods: span[ast.InterfaceMethod],
     type_args: span[types.Type],
-    type_params: span[ast.TypeParam]
+    type_params: span[ast.TypeParam],
 ) -> void:
     # The vtable constant's type is the `DynVtable` type (`mt_vtable_<Iface>` in
     # C), matching the host.
@@ -6540,13 +6517,13 @@ function gen_dyn_vtable_constant(
             fn_params.push(substitute_interface_type_params(
                 resolve_field_type_ref(ctx, p.param_type),
                 type_args,
-                type_params
+                type_params,
             ))
             fn_names.push(p.name)
             pi += 1
         var ret = if m.return_type != null: resolve_field_type_ref(
             ctx,
-            unsafe: read(ptr[ast.TypeRef]<-m.return_type)
+            unsafe: read(ptr[ast.TypeRef]<-m.return_type),
         ) else: ctx.void_ty
         ret = substitute_interface_type_params(ret, type_args, type_params)
         let fn_ty = types.function_type(
@@ -6555,15 +6532,15 @@ function gen_dyn_vtable_constant(
             return_type = types.alloc_type(ret),
             variadic = false,
             is_proc = false,
-            param_names = fn_names.as_span()
+            param_names = fn_names.as_span(),
         )
         fields.push(ir.AggregateField(
             name = m.name,
             value = alloc_expr(ir.Expr.expr_name(
                 name = wrapper_c_name,
                 ty = fn_ty,
-                pointer = Option[bool].some(value = false)
-            ))
+                pointer = Option[bool].some(value = false),
+            )),
         ))
         mi += 1
     ctx.pending_dyn_constants.push(ir.Constant(
@@ -6585,7 +6562,7 @@ public function lower_dyn_method_call(
     recv: ptr[ir.Expr],
     method_name: str,
     args: span[ast.Argument],
-    call_ep: ptr[ast.Expr]
+    call_ep: ptr[ast.Expr],
 ) -> ptr[ir.Expr]:
     var void_ptr = types.generic_type(name = "ptr", args = sp_type(ctx.void_ty))
     let data = alloc_expr(ir.Expr.expr_member(receiver = recv, member = "data", ty = void_ptr))
@@ -6599,12 +6576,12 @@ public function lower_dyn_method_call(
     let vtable_cast = alloc_expr(ir.Expr.expr_cast(
         target_type = vtable_ptr_ty,
         expression = vtable_raw,
-        ty = vtable_ptr_ty
+        ty = vtable_ptr_ty,
     ))
     let method_fn = alloc_expr(ir.Expr.expr_member(
         receiver = vtable_cast,
         member = method_name,
-        ty = dyn_vtable_method_fn_type(ctx, dyn_vtable_iface_name(recv_ty), method_name)
+        ty = dyn_vtable_method_fn_type(ctx, dyn_vtable_iface_name(recv_ty), method_name),
     ))
     var call_args = vec.Vec[ir.Expr].create()
     unsafe:
@@ -6621,9 +6598,8 @@ public function lower_dyn_method_call(
     return alloc_expr(ir.Expr.expr_call_indirect(
         callee = method_fn,
         arguments = call_args.as_span(),
-        ty = decl_res_mod.iface_method_return_type(ctx, recv_ty, method_name)
+        ty = decl_res_mod.iface_method_return_type(ctx, recv_ty, method_name),
     ))
-
 
 ## The return type of an interface method by looking it up in the interface's
 ## analysis.  Replaces the analyzer's `expr_type` which can infer `void` for
@@ -6690,7 +6666,7 @@ function dyn_vtable_method_fn_type(ctx: ref[LoweringContext], iface_name: str, m
                         pi += 1
                     var ret = if m.return_type != null: resolve_field_type_ref(
                         ctx,
-                        unsafe: read(ptr[ast.TypeRef]<-m.return_type)
+                        unsafe: read(ptr[ast.TypeRef]<-m.return_type),
                     ) else: ctx.void_ty
                     return types.function_type(
                         name = "",
@@ -6698,7 +6674,7 @@ function dyn_vtable_method_fn_type(ctx: ref[LoweringContext], iface_name: str, m
                         return_type = types.alloc_type(ret),
                         variadic = false,
                         is_proc = false,
-                        param_names = fn_param_names.as_span()
+                        param_names = fn_param_names.as_span(),
                     )
                 mi += 1
         Option.none:
@@ -6822,7 +6798,7 @@ public function method_c_name_for_receiver(
     declaring_module: str,
     type_name: str,
     method_name: str,
-    method_kind: ast.MethodKind
+    method_kind: ast.MethodKind,
 ) -> str:
     match receiver_c_type_name(receiver_ty):
         Option.some as ct:
@@ -6866,7 +6842,6 @@ public function try_spec_type_name(receiver: ptr[ast.Expr]) -> Option[str]:
             _:
                 return Option[str].none
 
-
 ## Resolve a method call `receiver.method(args)` to its C function name and kind,
 ## looking up the receiver's type in the analyzer's `method_sigs` map.  Returns
 ## `Option.none` when the receiver type has no such method.
@@ -6890,16 +6865,17 @@ function hook_type_name(t: types.Type) -> Option[str]:
         _:
             return Option[str].none
 
-
 ## Resolve a method call on a primitive or `str` receiver.  Primitive methods
 ## live in one `extending` block (e.g. `extending str:` in std.str), so search
 ## the current module then every analysis for the one that declares it, and
 ## build the bare `<type>_<method>` C name (with `_static` for static hooks so
 ## `str == left, right` does not collide with the instance `str.equal`).
 
-
-
-public function lower_static_call_args(ctx: ref[LoweringContext], mi: MethodInfo, args: span[ast.Argument]) -> ptr[ir.Expr]:
+public function lower_static_call_args(
+    ctx: ref[LoweringContext],
+    mi: MethodInfo,
+    args: span[ast.Argument],
+) -> ptr[ir.Expr]:
     var ir_args = vec.Vec[ir.Expr].create()
     let ordered_args = expand_default_args(mi.ast_params, args)
     var i: ptr_uint = 0
@@ -6923,7 +6899,7 @@ public function lower_static_call_args(ctx: ref[LoweringContext], mi: MethodInfo
                 lowered = alloc_expr(ir.Expr.expr_unary(
                     operator = "*",
                     operand = lowered,
-                    ty = ir_expr_deref_type(lowered)
+                    ty = ir_expr_deref_type(lowered),
                 ))
         unsafe:
             ir_args.push(read(lowered))
@@ -6936,7 +6912,7 @@ public function lower_method_resolved(
     mi: MethodInfo,
     receiver: ptr[ast.Expr],
     args: span[ast.Argument],
-    call_ep: ptr[ast.Expr]
+    call_ep: ptr[ast.Expr],
 ) -> ptr[ir.Expr]:
     let recv = lower_expr(ctx, receiver)
     # Named arguments are placed by parameter name and omitted defaults are
@@ -6995,7 +6971,7 @@ public function receiver_by_pointer(
     ctx: ref[LoweringContext],
     receiver_ty: types.Type,
     method_kind: ast.MethodKind,
-    is_async: bool
+    is_async: bool,
 ) -> bool:
     # The host's `pointer_lowered_method_receiver?`: an editable receiver always
     # borrows (async included); the array-storage rule only applies to sync
@@ -7056,7 +7032,7 @@ public function build_receiver_arg(
     ctx: ref[LoweringContext],
     recv: ptr[ir.Expr],
     method_kind: ast.MethodKind,
-    is_async: bool
+    is_async: bool,
 ) -> Option[ptr[ir.Expr]]:
     if method_kind == ast.MethodKind.mk_static:
         return Option[ptr[ir.Expr]].none
@@ -7358,7 +7334,7 @@ public function generic_receiver_info(ctx: ref[LoweringContext], recv_ty: types.
     return Option[GenericReceiver].some(value = GenericReceiver(
         owner_name = owner_name,
         concrete_args = resolved.as_span(),
-        owner_module = owner_module
+        owner_module = owner_module,
     ))
 
 
@@ -7366,7 +7342,10 @@ public function generic_receiver_info(ctx: ref[LoweringContext], recv_ty: types.
 ## receiver is a raw `ptr[T]` / `const_ptr[T]`.  The general method-call path
 ## auto-dereferences raw pointers and so excludes them, but their extending-block
 ## methods with their own type parameters must still monomorphize.
-public function ptr_specialization_receiver_info(ctx: ref[LoweringContext], recv_ty: types.Type) -> Option[GenericReceiver]:
+public function ptr_specialization_receiver_info(
+    ctx: ref[LoweringContext],
+    recv_ty: types.Type,
+) -> Option[GenericReceiver]:
     var effective = recv_ty
     if types.is_nullable_type(effective):
         effective = types.unwrap_nullable(effective)
@@ -7381,7 +7360,7 @@ public function ptr_specialization_receiver_info(ctx: ref[LoweringContext], recv
                 let concrete = monomorphized.substitute_type_params(
                     ctx,
                     unsafe: read(g_bp.args.data + i),
-                    ref_of(ctx.type_substitution)
+                    ref_of(ctx.type_substitution),
                 )
                 if type_is_unresolved_param(concrete):
                     return Option[GenericReceiver].none
@@ -7390,7 +7369,7 @@ public function ptr_specialization_receiver_info(ctx: ref[LoweringContext], recv
             return Option[GenericReceiver].some(value = GenericReceiver(
                 owner_name = "ptr",
                 concrete_args = resolved.as_span(),
-                owner_module = ""
+                owner_module = "",
             ))
         _:
             return Option[GenericReceiver].none
@@ -7431,7 +7410,7 @@ function prelude_instance_args(ctx: ref[LoweringContext], c_name: str) -> Option
                 return Option[GenericReceiver].some(value = GenericReceiver(
                     owner_name = base,
                     concrete_args = args.as_span(),
-                    owner_module = owner_mod
+                    owner_module = owner_mod,
                 ))
         si += 1
     return Option[GenericReceiver].none
@@ -7446,7 +7425,7 @@ function prelude_instance_args(ctx: ref[LoweringContext], c_name: str) -> Option
 function find_generic_method(
     ctx: ref[LoweringContext],
     owner_name: str,
-    method_name: str
+    method_name: str,
 ) -> Option[GenericMethodMatch]:
     var ai: ptr_uint = 0
     while ai < ctx.program_analyses.len:
@@ -7466,7 +7445,7 @@ function find_generic_method(
 function find_generic_method_in_analysis(
     a: analyzer.Analysis,
     owner_name: str,
-    method_name: str
+    method_name: str,
 ) -> Option[GenericMethodMatch]:
     var di: ptr_uint = 0
     while di < a.source_file.declarations.len:
@@ -7502,7 +7481,7 @@ public function find_generic_method_in_module(
     ctx: ref[LoweringContext],
     owner_name: str,
     method_name: str,
-    module_name: str
+    module_name: str,
 ) -> Option[GenericMethodMatch]:
     if module_name.len > 0:
         var ai: ptr_uint = 0
@@ -7547,7 +7526,7 @@ function spec_receiver_info(ctx: ref[LoweringContext], receiver: ptr[ast.Expr]) 
                 return Option[GenericReceiver].some(value = GenericReceiver(
                     owner_name = owner_name,
                     concrete_args = resolved.as_span(),
-                    owner_module = ""
+                    owner_module = "",
                 ))
             _:
                 return Option[GenericReceiver].none
@@ -7576,7 +7555,7 @@ public function try_generic_method_call(
     method_name: str,
     receiver: ptr[ast.Expr],
     args: span[ast.Argument],
-    call_ep: ptr[ast.Expr]
+    call_ep: ptr[ast.Expr],
 ) -> Option[ptr[ir.Expr]]:
     var info_opt = spec_receiver_info(ctx, receiver)
     if info_opt.is_none():
@@ -7659,7 +7638,7 @@ public function try_generic_method_call(
         let extended_info = GenericReceiver(
             owner_name = info.owner_name,
             concrete_args = extended_args.as_span(),
-            owner_module = info.owner_module
+            owner_module = info.owner_module,
         )
         return Option[ptr[ir.Expr]].some(value = decl_mod.lower_monomorphized_method(
             ctx,
@@ -7667,9 +7646,11 @@ public function try_generic_method_call(
             gm,
             method_name,
             receiver,
-            args
+            args,
         ))
-    return Option[ptr[ir.Expr]].some(value = decl_mod.lower_monomorphized_method(ctx, info, gm, method_name, receiver, args))
+    return Option[ptr[ir.Expr]].some(value = decl_mod.lower_monomorphized_method(
+        ctx, info, gm, method_name, receiver, args
+    ))
 
 
 ## True for the builtin generic constructors a method receiver can instantiate
@@ -7694,7 +7675,7 @@ public function monomorphized_method_c_name(
     owner_module: str,
     info: GenericReceiver,
     gm: GenericMethodMatch,
-    method_name: str
+    method_name: str,
 ) -> str:
     var buf = string.String.create()
     # Host `function_binding_c_name`: the receiver prefix is the *unspecialized*
@@ -7738,7 +7719,6 @@ public function monomorphized_method_c_name(
             ai += 1
     return buf.as_str()
 
-
 ## Lower a monomorphized method call: ensure the specialized method body exists,
 ## then emit a direct C call to it with the receiver argument.  The specialized
 ## C name groups by the concrete struct (`std_vec_Vec_int_push`), matching the
@@ -7749,7 +7729,7 @@ public function coerce_literal_to_mono_param(
     cached: ptr[ir.Function]?,
     param_index: ptr_uint,
     arg_ast: ptr[ast.Expr],
-    arg: ptr[ir.Expr]
+    arg: ptr[ir.Expr],
 ) -> ptr[ir.Expr]:
     let fn_ptr = cached else:
         return arg
@@ -7767,7 +7747,11 @@ public function coerce_literal_to_mono_param(
 ## inside an editable method passed to a by-value `current` param), dereference
 ## the argument.  Leaves the argument unchanged when types already agree or the
 ## parameter info is unavailable.
-public function coerce_arg_to_param(cached: ptr[ir.Function]?, param_index: ptr_uint, arg: ptr[ir.Expr]) -> ptr[ir.Expr]:
+public function coerce_arg_to_param(
+    cached: ptr[ir.Function]?,
+    param_index: ptr_uint,
+    arg: ptr[ir.Expr],
+) -> ptr[ir.Expr]:
     let fn_ptr = cached else:
         return arg
     let spec_fn = unsafe: read(fn_ptr)
@@ -7810,7 +7794,7 @@ public function array_value_to_span(arr: ptr[ir.Expr], arr_ty: types.Type, span_
     fields.push(ir.AggregateField(name = "data", value = data_ptr))
     fields.push(ir.AggregateField(
         name = "len",
-        value = alloc_expr(ir.Expr.expr_integer_literal(value = len, ty = types.primitive("ptr_uint")))
+        value = alloc_expr(ir.Expr.expr_integer_literal(value = len, ty = types.primitive("ptr_uint"))),
     ))
     return alloc_expr(ir.Expr.expr_aggregate_literal(ty = span_ty, fields = fields.as_span()))
 
@@ -7823,7 +7807,7 @@ public function coerce_monomorphized_arg_to_proc(
     cached: ptr[ir.Function]?,
     param_index: ptr_uint,
     lowered: ptr[ir.Expr],
-    arg_ast: ptr[ast.Expr]
+    arg_ast: ptr[ast.Expr],
 ) -> ptr[ir.Expr]:
     let fn_ptr = cached else:
         return lowered
@@ -7881,7 +7865,7 @@ public function ensure_monomorphized_method(
     method_c: str,
     info: GenericReceiver,
     gm: GenericMethodMatch,
-    pre_instantiated: bool
+    pre_instantiated: bool,
 ) -> void:
     let creator = ctx.current_function_linkage
     let setup_module = if creator.len == 0: ctx.module_name else: ""
@@ -8045,7 +8029,6 @@ public function struct_defining_module_for_type(ctx: ref[LoweringContext], name:
         sai += 1
     return ctx.module_name
 
-
 ## Lower a single generic method to an IR function with the struct's type
 ## parameters substituted.  Mirrors `lower_method`, but resolves the receiver and
 ## parameter/return types through `substitute_type_params` with `sub`.
@@ -8123,7 +8106,7 @@ public function lower_atomic_method(
     recv_ty: types.Type,
     method_name: str,
     args: span[ast.Argument],
-    call_ep: ptr[ast.Expr]
+    call_ep: ptr[ast.Expr],
 ) -> ptr[ir.Expr]:
     let elem_ty = atomic_element_type(recv_ty)
     let void_ty = ctx.void_ty
@@ -8139,32 +8122,32 @@ public function lower_atomic_method(
         return alloc_expr(ir.Expr.expr_call(
             callee = "__atomic_load_n",
             arguments = sp_expr2(addr, seq_cst),
-            ty = elem_ty
+            ty = elem_ty,
         ))
     let arg_ir = lower_expr(ctx, unsafe: read(args.data + 0).arg_value)
     if method_name == "store":
         return alloc_expr(ir.Expr.expr_call(
             callee = "__atomic_store_n",
             arguments = sp_expr3(addr, arg_ir, seq_cst),
-            ty = void_ty
+            ty = void_ty,
         ))
     if method_name == "add":
         return alloc_expr(ir.Expr.expr_call(
             callee = "__atomic_fetch_add",
             arguments = sp_expr3(addr, arg_ir, seq_cst),
-            ty = elem_ty
+            ty = elem_ty,
         ))
     if method_name == "sub":
         return alloc_expr(ir.Expr.expr_call(
             callee = "__atomic_fetch_sub",
             arguments = sp_expr3(addr, arg_ir, seq_cst),
-            ty = elem_ty
+            ty = elem_ty,
         ))
     if method_name == "exchange":
         return alloc_expr(ir.Expr.expr_call(
             callee = "__atomic_exchange_n",
             arguments = sp_expr3(addr, arg_ir, seq_cst),
-            ty = elem_ty
+            ty = elem_ty,
         ))
     if method_name == "compare_exchange":
         let expected_ir = lower_expr(ctx, unsafe: read(args.data + 0).arg_value)
@@ -8183,7 +8166,7 @@ public function lower_atomic_method(
         return alloc_expr(ir.Expr.expr_call(
             callee = "__atomic_compare_exchange_n",
             arguments = cmp_args.as_span(),
-            ty = bool_ty
+            ty = bool_ty,
         ))
     fatal(c"atomic lowering: unknown method")
 
@@ -8265,7 +8248,7 @@ function inactive_event_slot_continue_guard(slot_pointer_expr: ptr[ir.Expr]) -> 
     let not_active = alloc_expr(ir.Expr.expr_unary(
         operator = "not",
         operand = events_mod.event_slot_active_expr(slot_pointer_expr),
-        ty = types.primitive("bool")
+        ty = types.primitive("bool"),
     ))
     return ir.Stmt.stmt_if(
         condition = not_active,
@@ -8320,7 +8303,7 @@ function sp_field6(
     f3: ir.Field,
     f4: ir.Field,
     f5: ir.Field,
-    f6: ir.Field
+    f6: ir.Field,
 ) -> span[ir.Field]:
     var buf = vec.Vec[ir.Field].create()
     buf.push(f1)
@@ -8340,7 +8323,7 @@ function sp_field7(
     f4: ir.Field,
     f5: ir.Field,
     f6: ir.Field,
-    f7: ir.Field
+    f7: ir.Field,
 ) -> span[ir.Field]:
     var buf = vec.Vec[ir.Field].create()
     buf.push(f1)
@@ -8360,7 +8343,7 @@ public function lower_str_buffer_method(
     recv_ty: types.Type,
     method_name: str,
     args: span[ast.Argument],
-    call_ep: ptr[ast.Expr]
+    call_ep: ptr[ast.Expr],
 ) -> ptr[ir.Expr]:
     let char_ty = types.primitive("char")
     let ptr_uint_ty = types.primitive("ptr_uint")
@@ -8371,12 +8354,12 @@ public function lower_str_buffer_method(
     let data_member = alloc_expr(ir.Expr.expr_member(
         receiver = recv,
         member = "data",
-        ty = format.str_buffer_data_member_type(cap)
+        ty = format.str_buffer_data_member_type(cap),
     ))
     let data_elem = alloc_expr(ir.Expr.expr_index(
         receiver = data_member,
         index = alloc_expr(ir.Expr.expr_integer_literal(value = 0z, ty = ptr_uint_ty)),
-        ty = char_ty
+        ty = char_ty,
     ))
     let data_ptr = types.generic_type(name = "ptr", args = sp_type(char_ty))
     let data_addr = alloc_expr(ir.Expr.expr_address_of(expression = data_elem, ty = data_ptr))
@@ -8395,13 +8378,13 @@ public function lower_str_buffer_method(
         return alloc_expr(ir.Expr.expr_call(
             callee = "mt_str_buffer_clear",
             arguments = sp_expr4(data_addr, cap_val, len_addr, dirty_addr),
-            ty = void_ty
+            ty = void_ty,
         ))
     if method_name == "len":
         return alloc_expr(ir.Expr.expr_call(
             callee = "mt_str_buffer_len",
             arguments = sp_expr4(data_addr, cap_val, len_addr, dirty_addr),
-            ty = ptr_uint_ty
+            ty = ptr_uint_ty,
         ))
     if method_name == "capacity":
         return alloc_expr(ir.Expr.expr_integer_literal(value = cap, ty = ptr_uint_ty))
@@ -8428,7 +8411,7 @@ public function lower_str_buffer_method(
         let len_expr = alloc_expr(ir.Expr.expr_call(
             callee = "mt_str_buffer_len",
             arguments = len_args.as_span(),
-            ty = ptr_uint_ty
+            ty = ptr_uint_ty,
         ))
         var view_fields = vec.Vec[ir.AggregateField].create()
         view_fields.push(ir.AggregateField(name = "data", value = data_addr))
@@ -8457,7 +8440,7 @@ public function lower_str_buffer_method(
         return alloc_expr(ir.Expr.expr_call(
             callee = "mt_str_buffer_as_cstr",
             arguments = cstr_args.as_span(),
-            ty = types.primitive("cstr")
+            ty = types.primitive("cstr"),
         ))
     fatal(c"str_buffer lowering: unknown method")
 
@@ -8474,7 +8457,7 @@ function lower_expression_match(
     ctx: ref[LoweringContext],
     scrutinee: ptr[ast.Expr],
     arms: span[ast.MatchExprArm],
-    ep: ptr[ast.Expr]
+    ep: ptr[ast.Expr],
 ) -> ptr[ir.Expr]:
     # A statement-prepared position (an if/while condition, a call argument, a
     # binary operand, an initializer) hoists the host's inline match lowering
@@ -8494,12 +8477,12 @@ function lower_expression_match(
             ty = result_ty,
             value = zero_init,
             line = 0,
-            source_path = ""
+            source_path = "",
         ))
         let result_ref = alloc_expr(ir.Expr.expr_name(
             name = temp,
             ty = result_ty,
-            pointer = Option[bool].some(value = false)
+            pointer = Option[bool].some(value = false),
         ))
         match_mod.lower_match_expr_to_ref(ctx, ref_of(ctx.hoist.stmts), scrutinee, arms, result_ref)
         return result_ref
@@ -8518,13 +8501,13 @@ function lower_expression_match(
             let kind_const = alloc_expr(ir.Expr.expr_name(
                 name = match_mod.variant_kind_const_name(outer_c, arm_name.value),
                 ty = int_ty,
-                pointer = Option[bool].some(value = false)
+                pointer = Option[bool].some(value = false),
             ))
             return alloc_expr(ir.Expr.expr_binary(
                 operator = "==",
                 left = kind_expr,
                 right = kind_const,
-                ty = ctx.bool_ty
+                ty = ctx.bool_ty,
             ))
         Option.none:
             pass
@@ -8535,7 +8518,7 @@ function lower_expression_match(
     return alloc_expr(ir.Expr.expr_name(
         name = "match_expr",
         ty = result_ty2,
-        pointer = Option[bool].some(value = false)
+        pointer = Option[bool].some(value = false),
     ))
 
 
@@ -8704,7 +8687,7 @@ function place_default_arg_slot(
     slots: ref[vec.Vec[ast.Argument]],
     filled: ref[vec.Vec[bool]],
     index: ptr_uint,
-    arg: ast.Argument
+    arg: ast.Argument,
 ) -> void:
     let dest = slots.get(index)
     if dest != null:
@@ -8721,7 +8704,7 @@ function lower_plain_call(
     c_name: str,
     args: span[ast.Argument],
     call_ep: ptr[ast.Expr],
-    override_ty: ptr[types.Type]?
+    override_ty: ptr[types.Type]?,
 ) -> ptr[ir.Expr]:
     return lower_plain_call_sig(ctx, c_name, args, call_ep, override_ty, Option[analyzer.FnSig].none)
 
@@ -8736,7 +8719,7 @@ public function lower_plain_call_sig(
     args: span[ast.Argument],
     call_ep: ptr[ast.Expr],
     override_ty: ptr[types.Type]?,
-    sig: Option[analyzer.FnSig]
+    sig: Option[analyzer.FnSig],
 ) -> ptr[ir.Expr]:
     return lower_call_with_callee(ctx, c_name, Option[ptr[ir.Expr]].none, args, call_ep, override_ty, sig)
 
@@ -8751,7 +8734,7 @@ function lower_plain_call_spec(
     args: span[ast.Argument],
     call_ep: ptr[ast.Expr],
     override_ty: ptr[types.Type]?,
-    spec_fn: ptr[ir.Function]?
+    spec_fn: ptr[ir.Function]?,
 ) -> ptr[ir.Expr]:
     var ir_args = vec.Vec[ir.Expr].create()
     var i: ptr_uint = 0
@@ -8791,7 +8774,7 @@ public function lower_call_with_callee_expr(
     args: span[ast.Argument],
     call_ep: ptr[ast.Expr],
     override_ty: ptr[types.Type]?,
-    sig: Option[analyzer.FnSig]
+    sig: Option[analyzer.FnSig],
 ) -> ptr[ir.Expr]:
     return lower_call_with_callee(ctx, "", Option[ptr[ir.Expr]].some(value = callee), args, call_ep, override_ty, sig)
 
@@ -8803,7 +8786,7 @@ function lower_call_with_callee(
     args: span[ast.Argument],
     call_ep: ptr[ast.Expr],
     override_ty: ptr[types.Type]?,
-    sig: Option[analyzer.FnSig]
+    sig: Option[analyzer.FnSig],
 ) -> ptr[ir.Expr]:
     var ir_args = vec.Vec[ir.Expr].create()
     var i: ptr_uint = 0
@@ -8867,7 +8850,7 @@ function lower_call_with_callee(
 public function null_literal_to_context_type(
     arg_ast: ptr[ast.Expr],
     context_ty: types.Type,
-    value: ptr[ir.Expr]
+    value: ptr[ir.Expr],
 ) -> ptr[ir.Expr]:
     var is_bare_null = false
     unsafe:
@@ -8901,7 +8884,7 @@ public function literal_value_to_context_type(
     ctx: ref[LoweringContext],
     value_ast: ptr[ast.Expr],
     context_ty: types.Type,
-    value: ptr[ir.Expr]
+    value: ptr[ir.Expr],
 ) -> ptr[ir.Expr]:
     var result = value
     unsafe:
@@ -8934,7 +8917,7 @@ public function conditional_value_to_context_type(
     ctx: ref[LoweringContext],
     value_ast: ptr[ast.Expr],
     context_ty: types.Type,
-    value: ptr[ir.Expr]
+    value: ptr[ir.Expr],
 ) -> ptr[ir.Expr]:
     if not types.is_integer_type(context_ty) and not types.is_float_type(context_ty):
         return value
@@ -8949,7 +8932,7 @@ public function conditional_value_to_context_type(
                             condition = cond.condition,
                             then_expression = then_ir,
                             else_expression = else_ir,
-                            ty = context_ty
+                            ty = context_ty,
                         ))
                     _:
                         pass
@@ -9143,7 +9126,7 @@ function coerce_literal_to_param_type(
     params: span[analyzer.ParamEntry],
     index: ptr_uint,
     arg_ast: ptr[ast.Expr],
-    value: ptr[ir.Expr]
+    value: ptr[ir.Expr],
 ) -> ptr[ir.Expr]:
     if index < params.len:
         unsafe:
@@ -9172,7 +9155,7 @@ function operand_value_to_context_type(
     ctx: ref[LoweringContext],
     value_ast: ptr[ast.Expr],
     context_ty: types.Type,
-    value: ptr[ir.Expr]
+    value: ptr[ir.Expr],
 ) -> ptr[ir.Expr]:
     var result = value
     unsafe:
@@ -9197,7 +9180,7 @@ function operand_value_to_context_type(
 function lower_contextual_operand(
     ctx: ref[LoweringContext],
     ep: ptr[ast.Expr],
-    expected: Option[types.Type]
+    expected: Option[types.Type],
 ) -> ptr[ir.Expr]:
     let exp = expected else:
         return lower_expr(ctx, ep)
@@ -9213,7 +9196,11 @@ function lower_contextual_operand(
 ## int), the promoted operand type casts each side, and the result carries the
 ## common numeric type.  Used for call arguments, where the host passes the
 ## parameter's type as the argument's expected type.
-public function lower_contextual_binary(ctx: ref[LoweringContext], ep: ptr[ast.Expr], expected: types.Type) -> ptr[ir.Expr]:
+public function lower_contextual_binary(
+    ctx: ref[LoweringContext],
+    ep: ptr[ast.Expr],
+    expected: types.Type,
+) -> ptr[ir.Expr]:
     unsafe:
         match read(ep):
             ast.Expr.expr_unsafe as u:
@@ -9242,14 +9229,14 @@ public function lower_contextual_binary(ctx: ref[LoweringContext], ep: ptr[ast.E
                             operator = bin.operator,
                             left = left,
                             right = right,
-                            ty = op_ty.value
+                            ty = op_ty.value,
                         ))
                     Option.none:
                         return alloc_expr(ir.Expr.expr_binary(
                             operator = bin.operator,
                             left = left,
                             right = right,
-                            ty = left_ty
+                            ty = left_ty,
                         ))
             _:
                 return lower_expr(ctx, ep)
@@ -9262,7 +9249,7 @@ public function lower_contextual_binary(ctx: ref[LoweringContext], ep: ptr[ast.E
 public function int_literal_to_context_type(
     arg_ast: ptr[ast.Expr],
     context_ty: types.Type,
-    value: ptr[ir.Expr]
+    value: ptr[ir.Expr],
 ) -> ptr[ir.Expr]:
     if not types.is_integer_type(context_ty):
         return value
@@ -9286,7 +9273,7 @@ public function int_literal_to_context_type(
                                         return alloc_expr(ir.Expr.expr_unary(
                                             operator = un.operator,
                                             operand = inner,
-                                            ty = context_ty
+                                            ty = context_ty,
                                         ))
                                     return value
                                 _:
@@ -9341,7 +9328,7 @@ public function is_bare_float_literal(ep: ptr[ast.Expr]) -> bool:
 public function float_literal_to_context_type(
     arg_ast: ptr[ast.Expr],
     context_ty: types.Type,
-    value: ptr[ir.Expr]
+    value: ptr[ir.Expr],
 ) -> ptr[ir.Expr]:
     var is_float_ctx = false
     match context_ty:
@@ -9366,7 +9353,7 @@ public function float_literal_to_context_type(
                                     return alloc_expr(ir.Expr.expr_unary(
                                         operator = un.operator,
                                         operand = inner,
-                                        ty = context_ty
+                                        ty = context_ty,
                                     ))
                                 return value
                             _:
@@ -9383,7 +9370,7 @@ public function float_literal_to_context_type(
 public function string_literal_to_context_type(
     arg_ast: ptr[ast.Expr],
     context_ty: types.Type,
-    value: ptr[ir.Expr]
+    value: ptr[ir.Expr],
 ) -> ptr[ir.Expr]:
     var is_cstr_context = false
     match context_ty:
@@ -9468,7 +9455,7 @@ function coerce_arg_to_span_param(sig: Option[analyzer.FnSig], index: ptr_uint, 
 public function coerce_arg_to_ref_param(
     sig: Option[analyzer.FnSig],
     index: ptr_uint,
-    arg: ptr[ir.Expr]
+    arg: ptr[ir.Expr],
 ) -> ptr[ir.Expr]:
     match sig:
         Option.some as s:
@@ -9518,7 +9505,7 @@ function coerce_fn_arg_to_proc(
     sig: Option[analyzer.FnSig],
     index: ptr_uint,
     lowered: ptr[ir.Expr],
-    arg_ast: ptr[ast.Expr]
+    arg_ast: ptr[ast.Expr],
 ) -> ptr[ir.Expr]:
     match sig:
         Option.some as s:
@@ -9578,7 +9565,7 @@ function task_root_proc_bridge_proc_type(
     ctx: ref[LoweringContext],
     sig: Option[analyzer.FnSig],
     index: ptr_uint,
-    arg_ast: ptr[ast.Expr]
+    arg_ast: ptr[ast.Expr],
 ) -> Option[types.Type]:
     match sig:
         Option.some as s:
@@ -9601,7 +9588,7 @@ function task_root_proc_bridge_proc_type(
 function lower_task_expression_as_root_proc(
     ctx: ref[LoweringContext],
     expr_ast: ptr[ast.Expr],
-    proc_ty: types.Type
+    proc_ty: types.Type,
 ) -> ptr[ir.Expr]:
     let ret_stmt = async_cps.alloc_ast_stmt(ast.Stmt.stmt_ret(value = expr_ast, line = 0, column = 0, length = 0))
     var stmts = vec.Vec[ast.Stmt].create()
@@ -9617,14 +9604,17 @@ function lower_task_expression_as_root_proc(
             pass
     return expr_mod.lower_proc_expression_typed(ctx, span[ast.Param](), ret_ty, body, proc_ty)
 
-
 ## The host's `foreign_call_requires_statement_lowering?` rule that needs the
 ## value materialized in an expression position: a parameter the mapping
 ## references more than once (its name plus its `as` boundary's public alias)
 ## whose argument expression is not duplicable, so the value must be evaluated
 ## into a temporary before the mapping substitutes it.
 
-public function materialize_foreign_expr(ctx: ref[LoweringContext], result: ptr[ir.Expr], ret_ty: types.Type) -> ptr[ir.Expr]:
+public function materialize_foreign_expr(
+    ctx: ref[LoweringContext],
+    result: ptr[ir.Expr],
+    ret_ty: types.Type,
+) -> ptr[ir.Expr]:
     match unsafe: read(result):
         ir.Expr.expr_name:
             return result
@@ -9642,13 +9632,11 @@ public function materialize_foreign_expr(ctx: ref[LoweringContext], result: ptr[
     stmts.push(decl)
     return alloc_expr(ir.Expr.expr_stmt_expr(setup = stmts.as_span(), result = ref_expr, ty = ret_ty))
 
-
 ## Lower a foreign function call to a direct call on its mapped C function,
 ## applying `as cstr` boundary projections to arguments.  Phase 2d supports
 ## string-literal arguments at an `as cstr` boundary (emitted as a C string
 ## literal); str-variable projection (runtime str->cstr) and in/out/inout/
 ## consuming modes arrive later.
-
 
 ## True when a lowered IR expression is a call to the malloc-backed
 ## `mt_foreign_str_to_cstr_temp` helper (a dynamic `str as cstr` foreign
@@ -9693,7 +9681,7 @@ function free_cstr_temp_call(name: str) -> ptr[ir.Expr]:
     return alloc_expr(ir.Expr.expr_call(
         callee = "mt_free_foreign_cstr_temp",
         arguments = free_args.as_span(),
-        ty = types.primitive("void")
+        ty = types.primitive("void"),
     ))
 
 
@@ -9711,7 +9699,7 @@ function free_cstr_temp_stmt(name: str) -> ir.Stmt:
 public function materialize_foreign_address_arg(
     ctx: ref[LoweringContext],
     lowered: ptr[ir.Expr],
-    setup: ref[vec.Vec[ir.Stmt]]
+    setup: ref[vec.Vec[ir.Stmt]],
 ) -> ptr[ir.Expr]:
     unsafe:
         match read(lowered):
@@ -9726,12 +9714,12 @@ public function materialize_foreign_address_arg(
                     ty = op_ty,
                     value = addr.expression,
                     line = 0,
-                    source_path = ""
+                    source_path = "",
                 ))
                 let name_ref = alloc_expr(ir.Expr.expr_name(
                     name = tc,
                     ty = op_ty,
-                    pointer = Option[bool].some(value = false)
+                    pointer = Option[bool].some(value = false),
                 ))
                 return alloc_expr(ir.Expr.expr_address_of(expression = name_ref, ty = addr.ty))
             _:
@@ -9797,7 +9785,6 @@ public function str_buffer_capacity_of(ty: types.Type) -> long:
             pass
     return 0
 
-
 ## Lower a foreign call whose `= target` mapping is an inline expression such as
 ## `c.GuiSetStyle(int<-control, property, value)` or
 ## `c.SaveFileData(file_name, data.data, int<-data.len)`.  The host's
@@ -9830,7 +9817,6 @@ function addressable_storage_ast(ep: ptr[ast.Expr]) -> bool:
             _:
                 return false
 
-
 ## The operand of a call-site `in`/`out`/`inout` marker (the host's
 ## `foreign_argument_expression`), or the expression itself.
 
@@ -9839,7 +9825,7 @@ public function prepare_foreign_in_argument_mt(
     info: ForeignInfo,
     param: ast.ForeignParam,
     arg: ast.Argument,
-    setup: ref[vec.Vec[ir.Stmt]]
+    setup: ref[vec.Vec[ir.Stmt]],
 ) -> ast.Argument:
     if param.param_mode != ast.ForeignParamMode.fmode_in:
         return arg
@@ -9855,7 +9841,7 @@ public function prepare_foreign_in_argument_mt(
         ty = declared_ty,
         value = value,
         line = 0,
-        source_path = ""
+        source_path = "",
     ))
     ctx.locals.push(LocalBinding(name = tc, c_name = tc, ty = declared_ty, pointer = Option[bool].some(value = false)))
     let id = async_cps.alloc_ast_expr(ast.Expr.expr_identifier(name = tc, line = 0, column = 0))
@@ -9870,7 +9856,7 @@ public function lower_str_buffer_char_ptr_argument(
     ctx: ref[LoweringContext],
     param: ast.ForeignParam,
     arg: ast.Argument,
-    setup: ref[vec.Vec[ir.Stmt]]
+    setup: ref[vec.Vec[ir.Stmt]],
 ) -> ptr[ir.Expr]:
     let buffer = lower_expr(ctx, arg.arg_value)
     let sb_ty = ir_expr_type(buffer)
@@ -9881,12 +9867,12 @@ public function lower_str_buffer_char_ptr_argument(
     let data_member = alloc_expr(ir.Expr.expr_member(
         receiver = buffer,
         member = "data",
-        ty = types.generic_type(name = "array", args = sp_type2(char_ty, types.literal_int(n_val + 1)))
+        ty = types.generic_type(name = "array", args = sp_type2(char_ty, types.literal_int(n_val + 1))),
     ))
     let data0 = alloc_expr(ir.Expr.expr_index(
         receiver = data_member,
         index = alloc_expr(ir.Expr.expr_integer_literal(value = 0, ty = types.primitive("ptr_uint"))),
-        ty = char_ty
+        ty = char_ty,
     ))
     let data_ptr = alloc_expr(ir.Expr.expr_address_of(expression = data0, ty = char_ptr_ty))
     let dirty_member = alloc_expr(ir.Expr.expr_member(receiver = buffer, member = "dirty", ty = ctx.bool_ty))
@@ -9899,7 +9885,7 @@ public function lower_str_buffer_char_ptr_argument(
     return alloc_expr(ir.Expr.expr_call(
         callee = "mt_str_buffer_prepare_write",
         arguments = pw_args.as_span(),
-        ty = char_ptr_ty
+        ty = char_ptr_ty,
     ))
 
 
@@ -9923,7 +9909,7 @@ function walk_mapping_construction(
     ctx: ref[LoweringContext],
     args: span[ast.Argument],
     result_ty: types.Type,
-    owner_module: str
+    owner_module: str,
 ) -> ptr[ir.Expr]:
     var fields = vec.Vec[ir.AggregateField].create()
     var i: ptr_uint = 0
@@ -9935,7 +9921,7 @@ function walk_mapping_construction(
             fatal(c"lowering: inline foreign construction requires named fields")
         fields.push(ir.AggregateField(
             name = fname,
-            value = foreign_mod.walk_mapping_expr(ctx, a.arg_value, result_ty, owner_module)
+            value = foreign_mod.walk_mapping_expr(ctx, a.arg_value, result_ty, owner_module),
         ))
         i += 1
     return alloc_expr(ir.Expr.expr_aggregate_literal(ty = result_ty, fields = fields.as_span()))
@@ -10141,7 +10127,7 @@ public function mapping_call_return_type(
     ctx: ref[LoweringContext],
     owner_module: str,
     receiver: ptr[ast.Expr],
-    name: str
+    name: str,
 ) -> Option[types.Type]:
     unsafe:
         match read(receiver):
@@ -10173,7 +10159,7 @@ function mapping_call_foreign_info(
     ctx: ref[LoweringContext],
     owner_module: str,
     receiver: ptr[ast.Expr],
-    name: str
+    name: str,
 ) -> Option[ForeignInfo]:
     unsafe:
         match read(receiver):
@@ -10197,22 +10183,8 @@ function mapping_call_foreign_info(
             _:
                 return Option[ForeignInfo].none
 
-
 ## True when a lowered value is a plain call (the host's single-direct-call
 ## inline exception inspects `IR::Call` values).
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 public function is_proc_type(t: types.Type) -> bool:
     match t:
@@ -10248,7 +10220,7 @@ public function empty_fn_sig() -> Option[analyzer.FnSig]:
 public function fn_callee_return_type(
     ctx: ref[LoweringContext],
     callee_ty: types.Type,
-    call_ep: ptr[ast.Expr]
+    call_ep: ptr[ast.Expr],
 ) -> types.Type:
     var ret_ty = type_helpers.expr_type(ctx, call_ep)
     match callee_ty:
@@ -10292,7 +10264,7 @@ function proc_struct_decl(struct_name: str, proc_ty: types.Type) -> ir.StructDec
         fields = struct_fields.as_span(),
         packed = false,
         alignment = 0,
-        source_module = Option[str].none
+        source_module = Option[str].none,
     )
 
 
@@ -10358,7 +10330,7 @@ public function lower_proc_call(
     ctx: ref[LoweringContext],
     lb: LocalBinding,
     args: span[ast.Argument],
-    call_ep: ptr[ast.Expr]
+    call_ep: ptr[ast.Expr],
 ) -> ptr[ir.Expr]:
     let recv = lower_binding_read(ctx, lb)
     let void_ptr = types.generic_type(name = "ptr", args = sp_type(ctx.void_ty))
@@ -10391,12 +10363,12 @@ public function lower_proc_call(
     let invoke_field = alloc_expr(ir.Expr.expr_member(
         receiver = recv,
         member = "invoke",
-        ty = proc_mod.proc_invoke_field_type(lb.ty)
+        ty = proc_mod.proc_invoke_field_type(lb.ty),
     ))
     return alloc_expr(ir.Expr.expr_call_indirect(
         callee = invoke_field,
         arguments = invoke_args.as_span(),
-        ty = call_ty
+        ty = call_ty,
     ))
 
 
@@ -10407,7 +10379,7 @@ public function lower_proc_field_call(
     ctx: ref[LoweringContext],
     field_expr: ptr[ir.Expr],
     args: span[ast.Argument],
-    call_ep: ptr[ast.Expr]
+    call_ep: ptr[ast.Expr],
 ) -> ptr[ir.Expr]:
     let void_ptr = types.generic_type(name = "ptr", args = sp_type(ctx.void_ty))
     let field_proc_ty = ir_expr_type(field_expr)
@@ -10434,12 +10406,12 @@ public function lower_proc_field_call(
     let invoke_field = alloc_expr(ir.Expr.expr_member(
         receiver = field_expr,
         member = "invoke",
-        ty = proc_mod.proc_invoke_field_type(field_proc_ty)
+        ty = proc_mod.proc_invoke_field_type(field_proc_ty),
     ))
     return alloc_expr(ir.Expr.expr_call_indirect(
         callee = invoke_field,
         arguments = invoke_args.as_span(),
-        ty = call_ty
+        ty = call_ty,
     ))
 
 
@@ -10449,7 +10421,7 @@ public function lower_fn_field_call(
     ctx: ref[LoweringContext],
     field_expr: ptr[ir.Expr],
     args: span[ast.Argument],
-    call_ep: ptr[ast.Expr]
+    call_ep: ptr[ast.Expr],
 ) -> ptr[ir.Expr]:
     var call_args = vec.Vec[ir.Expr].create()
     var i: ptr_uint = 0
@@ -10480,7 +10452,6 @@ public function function_return_type(ctx: ref[LoweringContext], name: str) -> ty
         unsafe:
             return read(ret_ptr)
     return type_helpers.fn_sig_return_type(type_helpers.find_fn_sig(ctx, name))
-
 
 ## The C name an external function maps to: its explicit `= c.name` mapping value
 ## when present, else the declaration name itself.
@@ -10607,13 +10578,9 @@ public function method_receiver_type(ctx: ref[LoweringContext], receiver: ptr[as
             return lowered_ty
     return type_helpers.expr_type(ctx, receiver)
 
-
 ## Resolve a member access on a bare identifier: variant constructors,
 ## synthetic type constants, static members, import aliases, and
 ## module-qualified specialization constructors.
-
-
-
 
 ## The resolved type of `member` on a receiver whose type is a concrete
 ## monomorphized generic struct.  Looks the field up in the receiver struct's
@@ -10676,7 +10643,7 @@ public function concrete_field_type(ctx: ref[LoweringContext], recv_ty: types.Ty
     # module's analysis first — the bare-name program scan below is
     # order-dependent and can hit an unrelated struct with the same name from
     # another module (e.g. std.map.Entry shadowing std.json.Entry).
-    var raw_fields: ptr[span[analyzer.FieldEntry]]? = null
+    var raw_fields: ptr[span[analyzer.FieldEntry]]?= null
     if owner_module != "" and owner_module != ctx.module_name:
         match find_imported_analysis(ctx, owner_module):
             Option.some as owner_a:
@@ -10799,9 +10766,9 @@ public function lower_struct_decl(
     packed: bool,
     alignment: int,
     qualified: Option[str],
-    linkage_base: str
+    linkage_base: str,
 ) -> Option[ir.StructDecl]:
-    var fields_ptr: ptr[span[analyzer.FieldEntry]]? = null
+    var fields_ptr: ptr[span[analyzer.FieldEntry]]?= null
     # The owner segment of the struct's events: the declared path sanitized the
     # way the host's `Types::Event#linkage_name` sanitizes `owner_type_name`
     # (`Container.Inner` -> `Container_Inner`).
@@ -10834,14 +10801,14 @@ public function lower_struct_decl(
                 match events_mod.event_info_for_owner(ctx, owner, nt_np.name):
                     Option.some as evi:
                         var info = events_mod.ensure_event_runtime(ctx, evi.value.owner_type_name, nt_np.name)
-                        var ev_payload: ptr[types.Type]? = null
+                        var ev_payload: ptr[types.Type]?= null
                         if info.has_payload:
                             ev_payload = types.alloc_type(info.payload_type)
                         fty = types.event_type(
                             name = nt_np.name,
                             capacity = info.capacity,
                             payload_type = ev_payload,
-                            linkage_name = info.event_c_name
+                            linkage_name = info.event_c_name,
                         )
                         fname = strings.join_two("__event_", nt_np.name)
                     Option.none:
@@ -10874,7 +10841,7 @@ public function lower_nested_struct_decls(
     nested: span[ast.Decl],
     parent_name: str,
     parent_linkage: str,
-    structs: ref[vec.Vec[ir.StructDecl]]
+    structs: ref[vec.Vec[ir.StructDecl]],
 ) -> void:
     var i: ptr_uint = 0
     while i < nested.len:
@@ -11057,7 +11024,7 @@ function install_imported_variants(ctx: ref[LoweringContext]) -> void:
                                     ctx,
                                     target_module,
                                     imported.value,
-                                    vr.variant_arms
+                                    vr.variant_arms,
                                 )
                                 if not ctx.variants.contains(vr.name):
                                     ctx.variants.set(vr.name, info)
@@ -11080,7 +11047,7 @@ function install_imported_variants(ctx: ref[LoweringContext]) -> void:
                                     target_module,
                                     imported.value,
                                     vr.name,
-                                    vr.variant_arms
+                                    vr.variant_arms,
                                 )
                         _:
                             pass
@@ -11099,7 +11066,7 @@ function register_imported_variant_arm_fields(
     owner_module: str,
     owner_analysis: analyzer.Analysis,
     variant_name: str,
-    arms: span[ast.VariantArm]
+    arms: span[ast.VariantArm],
 ) -> void:
     let outer_c = naming.qualified_c_name(owner_module, variant_name)
     var saved_module = ctx.module_name
@@ -11143,7 +11110,7 @@ function build_imported_variant_info(
     ctx: ref[LoweringContext],
     owner_module: str,
     owner_analysis: analyzer.Analysis,
-    arms: span[ast.VariantArm]
+    arms: span[ast.VariantArm],
 ) -> VariantInfo:
     var saved_module = ctx.module_name
     var saved_analysis = ctx.analysis
@@ -11194,14 +11161,14 @@ public function lower_variant_decl(ctx: ref[LoweringContext], name: str, arms: s
         ir_arms.push(ir.VariantArm(
             name = arm.name,
             linkage_name = variant_arm_c_name(outer_c, arm.name),
-            fields = fields.as_span()
+            fields = fields.as_span(),
         ))
         i += 1
     return ir.VariantDecl(
         name = name,
         linkage_name = outer_c,
         arms = ir_arms.as_span(),
-        source_module = Option[str].some(value = ctx.module_name)
+        source_module = Option[str].some(value = ctx.module_name),
     )
 
 
@@ -11269,7 +11236,6 @@ public function variant_arm_info(info: VariantInfo, arm_name: str) -> Option[Var
         i += 1
     return Option[VariantArmInfo].none
 
-
 ## Resolve a field/local type annotation to a `types.Type`: scalars via
 ## `resolve_scalar_type_ref`, and single-name local types (structs/unions/enums)
 ## to a module-qualified `ty_imported`.  Compound types (arrays/spans/generics)
@@ -11304,7 +11270,7 @@ public function lower_enum_decl(
     name: str,
     backing_type: ptr[ast.TypeRef]?,
     members: span[ast.EnumMember],
-    is_flags: bool
+    is_flags: bool,
 ) -> ir.EnumDecl:
     var backing = types.primitive("int")
     let annotation = backing_type
@@ -11532,7 +11498,7 @@ function lower_static_assert_expr(ctx: ref[LoweringContext], ep: ptr[ast.Expr]) 
                     return alloc_expr(ir.Expr.expr_unary(
                         operator = "not",
                         operand = lower_static_assert_expr(ctx, un.operand),
-                        ty = ctx.bool_ty
+                        ty = ctx.bool_ty,
                     ))
                 return lower_expr(ctx, ep)
             _:
@@ -11547,7 +11513,7 @@ function lower_static_assert_expr(ctx: ref[LoweringContext], ep: ptr[ast.Expr]) 
 public function lower_static_assert(
     ctx: ref[LoweringContext],
     condition: ptr[ast.Expr],
-    message: ptr[ast.Expr]?
+    message: ptr[ast.Expr]?,
 ) -> ir.StaticAssert:
     var cond_ir: ptr[ir.Expr]
     match try_const_eval_bool(ctx, condition):
@@ -11570,7 +11536,7 @@ public function lower_static_assert(
     let message_ir = alloc_expr(ir.Expr.expr_string_literal(
         value = message_text,
         ty = types.Type.ty_str,
-        cstring = false
+        cstring = false,
     ))
     return ir.StaticAssert(condition = cond_ir, message = message_ir)
 
@@ -11706,7 +11672,6 @@ public function append_span_stmts(dest: ref[vec.Vec[ir.Stmt]], stmts: span[ir.St
         i += 1
 
 
-
 public function alloc_expr(value: ir.Expr) -> ptr[ir.Expr]:
     var node = heap_mod.must_alloc[ir.Expr](1)
     unsafe:
@@ -11731,7 +11696,7 @@ public function resolve_scalar_type_ref(declared: ptr[ast.TypeRef]) -> types.Typ
         if t.is_dyn:
             return types.dyn_type(
                 iface = naming.dyn_iface_declared_name(unsafe: analyzer.qname_to_str(t.dyn_interface)),
-                args = span[types.Type]()
+                args = span[types.Type](),
             )
         if t.is_fn or t.is_proc or t.is_tuple or t.nullable:
             return types.Type.ty_error
@@ -11764,7 +11729,6 @@ public function attribute_application_name_is(app: ast.AttributeApplication, nam
         return false
     unsafe:
         return read(app.name.parts.data + (app.name.parts.len - 1)) == name
-
 
 ## The bare (unqualified) name of a named/imported/generic type, or "" otherwise.
 
@@ -11814,12 +11778,12 @@ public function retype_int_element_literal(v: ir.Expr) -> Option[ir.Expr]:
         ir.Expr.expr_integer_literal as lit:
             return Option[ir.Expr].some(value = ir.Expr.expr_integer_literal(
                 value = wrap_int_value(lit.value, 32, true),
-                ty = int_ty
+                ty = int_ty,
             ))
         ir.Expr.expr_unsigned_integer_literal as lit:
             return Option[ir.Expr].some(value = ir.Expr.expr_integer_literal(
                 value = wrap_int_value(long<-lit.value, 32, true),
-                ty = int_ty
+                ty = int_ty,
             ))
         ir.Expr.expr_float_literal as fl:
             return Option[ir.Expr].some(value = ir.Expr.expr_float_literal(value = fl.value, ty = int_ty))
@@ -11829,7 +11793,7 @@ public function retype_int_element_literal(v: ir.Expr) -> Option[ir.Expr]:
             return Option[ir.Expr].some(value = ir.Expr.expr_string_literal(
                 value = sl.value,
                 ty = int_ty,
-                cstring = false
+                cstring = false,
             ))
         _:
             return Option[ir.Expr].none
@@ -11839,7 +11803,7 @@ public function retype_int_element_literal(v: ir.Expr) -> Option[ir.Expr]:
 public function lower_span_stmts(
     ctx: ref[LoweringContext],
     output: ref[vec.Vec[ir.Stmt]],
-    stmts: span[ast.Stmt]
+    stmts: span[ast.Stmt],
 ) -> void:
     var i: ptr_uint = 0
     while i < stmts.len:
@@ -11852,7 +11816,7 @@ public function lower_span_stmts(
 public function lower_block_stmts(
     ctx: ref[LoweringContext],
     output: ref[vec.Vec[ir.Stmt]],
-    body: ptr[ast.Stmt]
+    body: ptr[ast.Stmt],
 ) -> void:
     var blk: ast.Stmt
     unsafe:
@@ -11915,6 +11879,7 @@ public function apply_int_op(op: str, l: long, r: long) -> long:
 ## per module while the host's count continues across the whole closure.
 var async_binding_cnt: ptr_uint = 0
 
+
 public function reset_lowering_counters() -> void:
     async_binding_cnt = 0
     proc_counter = 0
@@ -11969,7 +11934,7 @@ function async_prepass_stmt_match_bindings(ctx: ref[LoweringContext], sp: ptr[as
                                 async_binding_cnt += 1
                                 ctx.async_match_binding_names.set(
                                     reinterpret[ptr_uint](arm_ptr),
-                                    strings.join_two("local_match_binding_", pw1_str(async_binding_cnt))
+                                    strings.join_two("local_match_binding_", pw1_str(async_binding_cnt)),
                                 )
                         Option.none:
                             pass
@@ -12005,6 +11970,7 @@ public function single_ty_span(t: types.Type) -> span[types.Type]:
 
     return v.as_span()
 
+
 ## Expression entry point.  The dispatcher now lives in the extracted
 ## expressions module; keeping a lowering wrapper preserves the existing call
 ## surface across the expression and statement modules.
@@ -12039,7 +12005,7 @@ public function lower_expr(ctx: ref[LoweringContext], ep: ptr[ast.Expr]) -> ptr[
 function wrap_own_move_read(
     ctx: ref[LoweringContext],
     binding: LocalBinding,
-    lowered: ptr[ir.Expr]
+    lowered: ptr[ir.Expr],
 ) -> ptr[ir.Expr]:
     let temp = fresh_c_temp_name(ctx, "own_move")
     let temp_c = utils.c_local_name(temp)
@@ -12047,7 +12013,7 @@ function wrap_own_move_read(
     let temp_ref = alloc_expr(ir.Expr.expr_name(
         name = temp_c,
         ty = temp_ty,
-        pointer = Option[bool].some(value = false)
+        pointer = Option[bool].some(value = false),
     ))
     var setup = vec.Vec[ir.Stmt].create()
     setup.push(ir.Stmt.stmt_local(
@@ -12056,22 +12022,23 @@ function wrap_own_move_read(
         ty = temp_ty,
         value = lowered,
         line = 0,
-        source_path = ""
+        source_path = "",
     ))
     setup.push(ir.Stmt.stmt_assignment(
         target = alloc_expr(ir.Expr.expr_name(
             name = binding.c_name,
             ty = binding.ty,
-            pointer = binding.pointer
+            pointer = binding.pointer,
         )),
         operator = "=",
-        value = alloc_expr(ir.Expr.expr_null_literal(ty = binding.ty))
+        value = alloc_expr(ir.Expr.expr_null_literal(ty = binding.ty)),
     ))
     return alloc_expr(ir.Expr.expr_stmt_expr(
         setup = setup.as_span(),
         result = temp_ref,
-        ty = temp_ty
+        ty = temp_ty,
     ))
+
 
 ## Call lowering now lives in the extracted calls module; preserve the public
 ## lowering entry point used by expression and control-flow modules.
@@ -12079,9 +12046,10 @@ public function lower_call(
     ctx: ref[LoweringContext],
     callee: ptr[ast.Expr],
     args: span[ast.Argument],
-    call_ep: ptr[ast.Expr]
+    call_ep: ptr[ast.Expr],
 ) -> ptr[ir.Expr]:
     return calls_mod.lower_call(ctx, callee, args, call_ep)
+
 
 ## Type qualification is extracted; preserve the lowering entry point.
 public function qualify_type(ctx: ref[LoweringContext], t: types.Type) -> types.Type:
@@ -12100,57 +12068,100 @@ public struct ProcCapture:
 public function resolve_type_ref(ctx: ref[LoweringContext], tp: ptr[ast.TypeRef]) -> types.Type:
     return type_res_mod.resolve_type_ref(ctx, tp)
 
+
 public function resolve_field_type_ref(ctx: ref[LoweringContext], tref: ast.TypeRef) -> types.Type:
     return type_res_mod.resolve_field_type_ref(ctx, tref)
 
-public function resolve_single_imported_type(ctx: ref[LoweringContext], target_module: str, type_name: str) -> Option[types.Type]:
+
+public function resolve_single_imported_type(
+    ctx: ref[LoweringContext],
+    target_module: str,
+    type_name: str,
+) -> Option[types.Type]:
     return type_res_mod.resolve_single_imported_type(ctx, target_module, type_name)
+
 
 public function resolve_function_type_ref(ctx: ref[LoweringContext], tp: ptr[ast.TypeRef]) -> types.Type:
     return type_res_mod.resolve_function_type_ref(ctx, tp)
 
+
 public function resolve_array_length_type(ctx: ref[LoweringContext], tp: ptr[ast.TypeRef]) -> types.Type:
     return type_res_mod.resolve_array_length_type(ctx, tp)
+
 
 public function named_type_name(t: types.Type) -> Option[str]:
     return type_res_mod.named_type_name(t)
 
+
 public function type_simple_name(t: types.Type) -> str:
     return type_res_mod.type_simple_name(t)
 
-public function generic_variant_instance_type(ctx: ref[LoweringContext], name: str, type_args: span[types.Type]) -> types.Type:
+
+public function generic_variant_instance_type(
+    ctx: ref[LoweringContext],
+    name: str,
+    type_args: span[types.Type],
+) -> types.Type:
     return type_res_mod.generic_variant_instance_type(ctx, name, type_args)
+
 
 ## Method/declaration resolution is extracted; preserve the lowering entry points.
 public function find_declaring_module(ctx: ref[LoweringContext], name: str) -> Option[str]:
     return decl_res_mod.find_declaring_module(ctx, name)
 
+
 public function resolve_canonical_hook(ctx: ref[LoweringContext], t_ty: types.Type, hook: str) -> Option[str]:
     return decl_res_mod.resolve_canonical_hook(ctx, t_ty, hook)
 
-public function resolve_primitive_method_info(ctx: ref[LoweringContext], type_name: str, method_name: str) -> Option[MethodInfo]:
+
+public function resolve_primitive_method_info(
+    ctx: ref[LoweringContext],
+    type_name: str,
+    method_name: str,
+) -> Option[MethodInfo]:
     return decl_res_mod.resolve_primitive_method_info(ctx, type_name, method_name)
 
-public function resolve_method_info(ctx: ref[LoweringContext], receiver_ty: types.Type, method_name: str) -> Option[MethodInfo]:
+
+public function resolve_method_info(
+    ctx: ref[LoweringContext],
+    receiver_ty: types.Type,
+    method_name: str,
+) -> Option[MethodInfo]:
     return decl_res_mod.resolve_method_info(ctx, receiver_ty, method_name)
 
-public function resolve_method_info_imported(ctx: ref[LoweringContext], receiver_ty: types.Type, method_name: str, import_module: str) -> Option[MethodInfo]:
+
+public function resolve_method_info_imported(
+    ctx: ref[LoweringContext],
+    receiver_ty: types.Type,
+    method_name: str,
+    import_module: str,
+) -> Option[MethodInfo]:
     return decl_res_mod.resolve_method_info_imported(ctx, receiver_ty, method_name, import_module)
+
 
 public function collect_function_returns(ctx: ref[LoweringContext], decls: span[ast.Decl]) -> void:
     decl_res_mod.collect_function_returns(ctx, decls)
+
 
 ## Foreign/extern registry entry points remain on lowering.
 public function collect_foreign_functions(ctx: ref[LoweringContext], decls: span[ast.Decl]) -> void:
     foreign_mod.collect_foreign_functions(ctx, decls)
 
+
 public function imported_foreign_call(ctx: ref[LoweringContext], target_module: str, name: str) -> Option[ForeignInfo]:
     return foreign_mod.imported_foreign_call(ctx, target_module, name)
+
 
 public function imported_extern_call(ctx: ref[LoweringContext], target_module: str, name: str) -> Option[ForeignInfo]:
     return foreign_mod.imported_extern_call(ctx, target_module, name)
 
-public function lower_extern_call(ctx: ref[LoweringContext], info: ForeignInfo, args: span[ast.Argument], call_ep: ptr[ast.Expr]) -> ptr[ir.Expr]:
+
+public function lower_extern_call(
+    ctx: ref[LoweringContext],
+    info: ForeignInfo,
+    args: span[ast.Argument],
+    call_ep: ptr[ast.Expr],
+) -> ptr[ir.Expr]:
     return foreign_mod.lower_extern_call(ctx, info, args, call_ep)
 
 

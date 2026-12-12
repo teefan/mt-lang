@@ -23,10 +23,12 @@ import std.vec as vec
 import mtc.browser as browser
 import mtc.http_util as http_util
 
+
 struct DocModule:
     name: string.String
     path: string.String
     is_dir: bool
+
 
 struct Declaration:
     kind: string.String
@@ -324,7 +326,7 @@ async function not_found(connection: net.TcpStream, head_only: bool) -> void:
     var body = page(
         "Not Found",
         "<div class=\"hero\" style=\"text-align:center\"><h1 style=\"font-size:4rem\">404</h1>" +
-        "<p class=\"tagline\">Page not found.</p><p><a href=\"/\">Back to documentation</a></p></div>"
+        "<p class=\"tagline\">Page not found.</p><p><a href=\"/\">Back to documentation</a></p></div>",
     )
     defer: body.release()
     await http_util.send_response(
@@ -509,7 +511,7 @@ async function serve_source(
     var mods = discover_modules(root_dir)
     defer: release_modules(ref_of(mods))
 
-    var mod_ptr_opt: ptr[DocModule]? = null
+    var mod_ptr_opt: ptr[DocModule]?= null
     var index: ptr_uint = 0
     while index < mods.len():
         let mod_ptr = mods.get(index) else:
@@ -576,7 +578,7 @@ async function serve_source(
             pass
     await http_util.send_text(
         connection, 503, "Service Unavailable",
-        "Syntax highlighting unavailable (node.js or snapshot dependencies not found)", head_only
+        "Syntax highlighting unavailable (node.js or snapshot dependencies not found)", head_only,
     )
 
 
@@ -864,6 +866,7 @@ function extract_declarations(source: str) -> vec.Vec[Declaration]:
             start = pos + 1
         pos += 1
     return result
+
 
 struct DeclarationKeyword:
     keyword: str

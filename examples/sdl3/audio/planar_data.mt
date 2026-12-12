@@ -8,7 +8,6 @@ const RIGHT_SAMPLES: int = 1777
 
 var playing_sound: int = 0
 
-
 const LEFT_AUDIO: array[ubyte, 1870] = (
     0x7f, 0x7f, 0x7f, 0x7f, 0x7f, 0x7f, 0x7f, 0x7f, 0x7f, 0x80, 0x80, 0x81,
     0x80, 0x81, 0x82, 0x82, 0x83, 0x83, 0x83, 0x83, 0x83, 0x82, 0x82, 0x81,
@@ -168,7 +167,6 @@ const LEFT_AUDIO: array[ubyte, 1870] = (
     0x7f, 0x80, 0x7f, 0x80, 0x80, 0x7f, 0x80, 0x7e, 0x7f, 0x7e,
 )
 
-
 const RIGHT_AUDIO: array[ubyte, 1777] = (
     0x7f, 0x7e, 0x7e, 0x7f, 0x80, 0x80, 0x80, 0x7f, 0x80, 0x81, 0x82, 0x83,
     0x82, 0x83, 0x83, 0x83, 0x82, 0x81, 0x81, 0x80, 0x7f, 0x7e, 0x7c, 0x7b,
@@ -326,7 +324,7 @@ function no_op_audio_callback(
     _userdata: ptr[void],
     _stream: ptr[sdl.AudioStream],
     _additional: int,
-    _total: int
+    _total: int,
 ) -> void:
     pass
 
@@ -367,7 +365,7 @@ function main() -> int:
         WINDOW_HEIGHT,
         sdl.WINDOW_RESIZABLE,
         window,
-        renderer
+        renderer,
     ):
         fatal(f"could not create window/renderer: #{sdl.get_error()}")
     defer: sdl.destroy_renderer(renderer)
@@ -396,7 +394,7 @@ function main() -> int:
                     if point_in_rect_float(point, left_rect):
                         let planes = array[const_ptr[void]?, 2](
                             unsafe: const_ptr[void]<-const_ptr_of(LEFT_AUDIO[0]),
-                            null
+                            null,
                         )
                         sdl.put_audio_stream_planar_data(stream, const_ptr_of(planes[0]), -1, LEFT_SAMPLES)
                         sdl.flush_audio_stream(stream)
@@ -404,7 +402,7 @@ function main() -> int:
                     else if point_in_rect_float(point, right_rect):
                         let planes = array[const_ptr[void]?, 2](
                             null,
-                            unsafe: const_ptr[void]<-const_ptr_of(RIGHT_AUDIO[0])
+                            unsafe: const_ptr[void]<-const_ptr_of(RIGHT_AUDIO[0]),
                         )
                         sdl.put_audio_stream_planar_data(stream, const_ptr_of(planes[0]), -1, RIGHT_SAMPLES)
                         sdl.flush_audio_stream(stream)

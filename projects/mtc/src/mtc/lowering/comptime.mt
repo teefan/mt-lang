@@ -124,7 +124,7 @@ public function const_eval_int(ctx: ref[lowering.LoweringContext], ep: ptr[ast.E
 ## Returns none for unrecognised expressions.
 public function comptime_iterable_elements(
     ctx: ref[lowering.LoweringContext],
-    iterable: ptr[ast.Expr]
+    iterable: ptr[ast.Expr],
 ) -> Option[span[comptime_types.ComptimeElement]]:
     unsafe:
         match read(iterable):
@@ -146,7 +146,7 @@ public function comptime_iterable_elements(
 
 function comptime_fields_of(
     ctx: ref[lowering.LoweringContext],
-    args_data: ptr[ast.Argument]
+    args_data: ptr[ast.Argument],
 ) -> Option[span[comptime_types.ComptimeElement]]:
     let type_name: str = comptime_resolve_type_arg_name(ctx, args_data)
     if type_name.len == 0:
@@ -161,7 +161,7 @@ function comptime_fields_of(
             entry = read(entries.data + ei)
         elements.push(comptime_types.ComptimeElement.ce_struct_field(
             name = entry.name,
-            field_type = lowering.qualify_type(ctx, entry.ty)
+            field_type = lowering.qualify_type(ctx, entry.ty),
         ))
         ei += 1
     return Option[span[comptime_types.ComptimeElement]].some(value = elements.as_span())
@@ -173,7 +173,7 @@ function comptime_fields_of(
 ## struct type defined in another module.
 public function comptime_lookup_struct_fields(
     ctx: ref[lowering.LoweringContext],
-    type_name: str
+    type_name: str,
 ) -> Option[span[analyzer.FieldEntry]]:
     let local = ctx.analysis.structs.get(type_name)
     if local != null:
@@ -192,7 +192,7 @@ public function comptime_lookup_struct_fields(
 
 function comptime_members_of(
     ctx: ref[lowering.LoweringContext],
-    args_data: ptr[ast.Argument]
+    args_data: ptr[ast.Argument],
 ) -> Option[span[comptime_types.ComptimeElement]]:
     let type_name: str = comptime_resolve_type_arg_name(ctx, args_data)
     if type_name.len == 0:
@@ -253,7 +253,7 @@ function comptime_enum_member_value(ctx: ref[lowering.LoweringContext], type_nam
 
 function comptime_attributes_of(
     ctx: ref[lowering.LoweringContext],
-    args: span[ast.Argument]
+    args: span[ast.Argument],
 ) -> Option[span[comptime_types.ComptimeElement]]:
     if args.len == 0:
         return Option[span[comptime_types.ComptimeElement]].none
@@ -270,7 +270,7 @@ function comptime_attributes_of(
                             let field_name = comptime_arg_name(call.args.data + 1)
                             return comptime_elements_for_attribute_apps(
                                 comptime_field_attr_apps(ctx, type_name, field_name),
-                                comptime_attr_filter(args)
+                                comptime_attr_filter(args),
                             )
                     _:
                         pass
@@ -287,7 +287,7 @@ function comptime_attributes_of(
 ## `@[alias.serializable]` matches `serializable`.
 public function comptime_has_attribute(
     ctx: ref[lowering.LoweringContext],
-    args: span[ast.Argument]
+    args: span[ast.Argument],
 ) -> Option[bool]:
     unsafe:
         if args.len < 2:
@@ -306,11 +306,11 @@ public function comptime_has_attribute(
                                 let field_name = comptime_arg_name(call.args.data + 1)
                                 return Option[bool].some(value = attribute_apps_contain(
                                     comptime_field_attr_apps(ctx, target_name, field_name),
-                                    attr_name
+                                    attr_name,
                                 ))
                             return Option[bool].some(value = attribute_apps_contain(
                                 comptime_attr_apps(ctx, target_name),
-                                attr_name
+                                attr_name,
                             ))
                     _:
                         pass
@@ -345,7 +345,7 @@ function comptime_attr_filter(args: span[ast.Argument]) -> str:
 ## when the filter is empty).
 function comptime_elements_for_attribute_apps(
     apps: span[ast.AttributeApplication],
-    filter: str
+    filter: str,
 ) -> Option[span[comptime_types.ComptimeElement]]:
     var elements = vec.Vec[comptime_types.ComptimeElement].create()
     var ai: ptr_uint = 0
@@ -384,7 +384,7 @@ function comptime_attr_apps(ctx: ref[lowering.LoweringContext], type_name: str) 
 function comptime_field_attr_apps(
     ctx: ref[lowering.LoweringContext],
     type_name: str,
-    field_name: str
+    field_name: str,
 ) -> span[ast.AttributeApplication]:
     if type_name.len == 0 or field_name.len == 0:
         return span[ast.AttributeApplication]()
@@ -450,11 +450,11 @@ public function comptime_expr_to_type(ctx: ref[lowering.LoweringContext], ep: pt
 function comptime_element_type(ctx: ref[lowering.LoweringContext], elem: comptime_types.ComptimeElement) -> types.Type:
     match elem:
         comptime_types.ComptimeElement.ce_struct_field:
-            return types.Type.ty_error # field_handle — opaque
+            return types.Type.ty_error  # field_handle — opaque
         comptime_types.ComptimeElement.ce_enum_member:
-            return types.Type.ty_error # member_handle — opaque
+            return types.Type.ty_error  # member_handle — opaque
         comptime_types.ComptimeElement.ce_attribute:
-            return types.Type.ty_error # attribute_handle — opaque
+            return types.Type.ty_error  # attribute_handle — opaque
 
 
 ## Extract the type name from a comptime argument like `Particle`, `Labeled`, or a
@@ -653,7 +653,7 @@ public function const_fold_binary_ir(
     ctx: ref[lowering.LoweringContext],
     op: str,
     l: ptr[ir.Expr],
-    r: ptr[ir.Expr]
+    r: ptr[ir.Expr],
 ) -> Option[ptr[ir.Expr]]:
     let int_ty = types.primitive("int")
     let float_ty = types.primitive("float")
@@ -666,11 +666,11 @@ public function const_fold_binary_ir(
                         if type_helpers.is_comparison_operator(op):
                             return Option[ptr[ir.Expr]].some(value = lowering.alloc_expr(ir.Expr.expr_boolean_literal(
                                 value = result != 0,
-                                ty = ctx.bool_ty
+                                ty = ctx.bool_ty,
                             )))
                         return Option[ptr[ir.Expr]].some(value = lowering.alloc_expr(ir.Expr.expr_integer_literal(
                             value = result,
-                            ty = int_ty
+                            ty = int_ty,
                         )))
                     ir.Expr.expr_float_literal as rf:
                         return const_fold_float_ir(ctx, op, double<-li.value, rf.value)
@@ -694,17 +694,17 @@ public function const_fold_binary_ir(
                             return Option[ptr[ir.Expr]].some(value = lowering.alloc_expr(ir.Expr.expr_string_literal(
                                 value = buf.as_str(),
                                 ty = types.Type.ty_str,
-                                cstring = false
+                                cstring = false,
                             )))
                         if op == "==":
                             return Option[ptr[ir.Expr]].some(value = lowering.alloc_expr(ir.Expr.expr_boolean_literal(
                                 value = ls.value == rs.value,
-                                ty = ctx.bool_ty
+                                ty = ctx.bool_ty,
                             )))
                         if op == "!=":
                             return Option[ptr[ir.Expr]].some(value = lowering.alloc_expr(ir.Expr.expr_boolean_literal(
                                 value = ls.value != rs.value,
-                                ty = ctx.bool_ty
+                                ty = ctx.bool_ty,
                             )))
                     _:
                         return Option[ptr[ir.Expr]].none
@@ -714,22 +714,22 @@ public function const_fold_binary_ir(
                         if op == "and":
                             return Option[ptr[ir.Expr]].some(value = lowering.alloc_expr(ir.Expr.expr_boolean_literal(
                                 value = lb.value and rb.value,
-                                ty = ctx.bool_ty
+                                ty = ctx.bool_ty,
                             )))
                         if op == "or":
                             return Option[ptr[ir.Expr]].some(value = lowering.alloc_expr(ir.Expr.expr_boolean_literal(
                                 value = lb.value or rb.value,
-                                ty = ctx.bool_ty
+                                ty = ctx.bool_ty,
                             )))
                         if op == "==":
                             return Option[ptr[ir.Expr]].some(value = lowering.alloc_expr(ir.Expr.expr_boolean_literal(
                                 value = lb.value == rb.value,
-                                ty = ctx.bool_ty
+                                ty = ctx.bool_ty,
                             )))
                         if op == "!=":
                             return Option[ptr[ir.Expr]].some(value = lowering.alloc_expr(ir.Expr.expr_boolean_literal(
                                 value = lb.value != rb.value,
-                                ty = ctx.bool_ty
+                                ty = ctx.bool_ty,
                             )))
                     _:
                         return Option[ptr[ir.Expr]].none
@@ -751,45 +751,45 @@ function const_fold_float_ir(ctx: ref[lowering.LoweringContext], op: str, l: dou
     else if op == "==":
         return Option[ptr[ir.Expr]].some(value = lowering.alloc_expr(ir.Expr.expr_boolean_literal(
             value = l == r,
-            ty = ctx.bool_ty
+            ty = ctx.bool_ty,
         )))
     else if op == "!=":
         return Option[ptr[ir.Expr]].some(value = lowering.alloc_expr(ir.Expr.expr_boolean_literal(
             value = l != r,
-            ty = ctx.bool_ty
+            ty = ctx.bool_ty,
         )))
     else if op == "<":
         return Option[ptr[ir.Expr]].some(value = lowering.alloc_expr(ir.Expr.expr_boolean_literal(
             value = l < r,
-            ty = ctx.bool_ty
+            ty = ctx.bool_ty,
         )))
     else if op == "<=":
         return Option[ptr[ir.Expr]].some(value = lowering.alloc_expr(ir.Expr.expr_boolean_literal(
             value = l <= r,
-            ty = ctx.bool_ty
+            ty = ctx.bool_ty,
         )))
     else if op == ">":
         return Option[ptr[ir.Expr]].some(value = lowering.alloc_expr(ir.Expr.expr_boolean_literal(
             value = l > r,
-            ty = ctx.bool_ty
+            ty = ctx.bool_ty,
         )))
     else if op == ">=":
         return Option[ptr[ir.Expr]].some(value = lowering.alloc_expr(ir.Expr.expr_boolean_literal(
             value = l >= r,
-            ty = ctx.bool_ty
+            ty = ctx.bool_ty,
         )))
     else:
         return Option[ptr[ir.Expr]].none
     return Option[ptr[ir.Expr]].some(value = lowering.alloc_expr(ir.Expr.expr_float_literal(
         value = result,
-        ty = types.primitive("float")
+        ty = types.primitive("float"),
     )))
 
 
 public function const_fold_unary_ir(
     ctx: ref[lowering.LoweringContext],
     op: str,
-    operand: ptr[ir.Expr]
+    operand: ptr[ir.Expr],
 ) -> Option[ptr[ir.Expr]]:
     unsafe:
         match read(operand):
@@ -797,26 +797,26 @@ public function const_fold_unary_ir(
                 if op == "-":
                     return Option[ptr[ir.Expr]].some(value = lowering.alloc_expr(ir.Expr.expr_integer_literal(
                         value = -li.value,
-                        ty = li.ty
+                        ty = li.ty,
                     )))
                 if op == "~":
                     return Option[ptr[ir.Expr]].some(value = lowering.alloc_expr(ir.Expr.expr_integer_literal(
                         value = ~li.value,
-                        ty = li.ty
+                        ty = li.ty,
                     )))
                 return Option[ptr[ir.Expr]].none
             ir.Expr.expr_float_literal as lf:
                 if op == "-":
                     return Option[ptr[ir.Expr]].some(value = lowering.alloc_expr(ir.Expr.expr_float_literal(
                         value = -lf.value,
-                        ty = lf.ty
+                        ty = lf.ty,
                     )))
                 return Option[ptr[ir.Expr]].none
             ir.Expr.expr_boolean_literal as lb:
                 if op == "not":
                     return Option[ptr[ir.Expr]].some(value = lowering.alloc_expr(ir.Expr.expr_boolean_literal(
                         value = not lb.value,
-                        ty = ctx.bool_ty
+                        ty = ctx.bool_ty,
                     )))
                 return Option[ptr[ir.Expr]].none
             _:
@@ -886,7 +886,7 @@ public function comptime_inner_arg_expr(ep: ptr[ast.Expr], callee_name: str, ind
 public function const_aggregate_target_type(
     ctx: ref[lowering.LoweringContext],
     owner_module: str,
-    name: str
+    name: str,
 ) -> Option[types.Type]:
     match lowering.find_imported_analysis(ctx, owner_module):
         Option.some as owner:
@@ -895,12 +895,12 @@ public function const_aggregate_target_type(
                     return Option[types.Type].some(value = types.named_type(
                         name = name,
                         module_name = ctx.module_name,
-                        linkage_name = Option[str].none
+                        linkage_name = Option[str].none,
                     ))
                 return Option[types.Type].some(value = types.imported_type(
                     module_name = owner_module,
                     name = name,
-                    args = span[types.Type]()
+                    args = span[types.Type](),
                 ))
             let alias_ptr = owner.value.type_alias_types.get(name)
             if alias_ptr != null:
@@ -975,13 +975,13 @@ public function const_value_to_field_type(value: ptr[ir.Expr], field_ty: types.T
                             while ei < al.elements.len:
                                 let retyped = const_value_to_field_type(
                                     lowering.alloc_expr(read(al.elements.data + ei)),
-                                    element_ty
+                                    element_ty,
                                 )
                                 elements.push(unsafe: read(retyped))
                                 ei += 1
                             return lowering.alloc_expr(ir.Expr.expr_array_literal(
                                 ty = target,
-                                elements = elements.as_span()
+                                elements = elements.as_span(),
                             ))
                         _:
                             pass
@@ -1016,7 +1016,7 @@ public function const_value_to_field_type(value: ptr[ir.Expr], field_ty: types.T
                     return lowering.alloc_expr(ir.Expr.expr_string_literal(
                         value = s.value,
                         ty = target,
-                        cstring = target_is_cstr
+                        cstring = target_is_cstr,
                     ))
             _:
                 pass
@@ -1027,7 +1027,7 @@ public function const_value_to_field_type(value: ptr[ir.Expr], field_ty: types.T
 public function const_flow_body(
     ctx: ref[lowering.LoweringContext],
     env: ref[map_mod.Map[str, ptr[ir.Expr]]],
-    body: ptr[ast.Stmt]?
+    body: ptr[ast.Stmt]?,
 ) -> comptime_types.ConstFlow:
     let b = body else:
         return comptime_types.ConstFlow.cf_fallthrough
@@ -1037,7 +1037,7 @@ public function const_flow_body(
 function const_flow_stmts(
     ctx: ref[lowering.LoweringContext],
     env: ref[map_mod.Map[str, ptr[ir.Expr]]],
-    stmts: span[ast.Stmt]
+    stmts: span[ast.Stmt],
 ) -> comptime_types.ConstFlow:
     var i: ptr_uint = 0
     while i < stmts.len:
@@ -1059,7 +1059,7 @@ function const_flow_stmts(
 function const_flow_stmt(
     ctx: ref[lowering.LoweringContext],
     env: ref[map_mod.Map[str, ptr[ir.Expr]]],
-    sp: ptr[ast.Stmt]
+    sp: ptr[ast.Stmt],
 ) -> comptime_types.ConstFlow:
     unsafe:
         match read(sp):
@@ -1091,7 +1091,7 @@ function const_flow_stmt(
                             loc.destructure_bindings,
                             loc.else_binding,
                             loc.else_body,
-                            lv.value
+                            lv.value,
                         )
                     Option.none:
                         return comptime_types.ConstFlow.cf_stuck
@@ -1133,7 +1133,7 @@ function const_bind_local(
     destructure_bindings: Option[span[str]],
     else_binding: Option[str],
     else_body: ptr[ast.Stmt]?,
-    value: ptr[ir.Expr]
+    value: ptr[ir.Expr],
 ) -> comptime_types.ConstFlow:
     match destructure_bindings:
         Option.some as names:
@@ -1149,7 +1149,7 @@ function const_bind_local(
     # to the failure error when present.
     if else_body != null:
         var failed = false
-        var payload: ptr[ir.Expr]? = null
+        var payload: ptr[ir.Expr]?= null
         unsafe:
             match read(value):
                 ir.Expr.expr_variant_literal as vl:
@@ -1189,7 +1189,7 @@ function const_bind_local(
 function const_bind_destructure(
     env: ref[map_mod.Map[str, ptr[ir.Expr]]],
     names: span[str],
-    value: ptr[ir.Expr]
+    value: ptr[ir.Expr],
 ) -> Option[bool]:
     unsafe:
         match read(value):
@@ -1231,7 +1231,7 @@ function const_assign_target(
     env: ref[map_mod.Map[str, ptr[ir.Expr]]],
     target: ptr[ast.Expr],
     operator: str,
-    new_value: ptr[ir.Expr]
+    new_value: ptr[ir.Expr],
 ) -> Option[bool]:
     unsafe:
         match read(target):
@@ -1261,7 +1261,7 @@ function const_apply_binop(
     ctx: ref[lowering.LoweringContext],
     operator: str,
     old: ptr[ir.Expr],
-    new_value: ptr[ir.Expr]
+    new_value: ptr[ir.Expr],
 ) -> Option[ptr[ir.Expr]]:
     if operator == "=":
         return Option[ptr[ir.Expr]].some(value = new_value)
@@ -1277,7 +1277,7 @@ function const_assign_member(
     receiver: ptr[ast.Expr],
     member: str,
     operator: str,
-    new_value: ptr[ir.Expr]
+    new_value: ptr[ir.Expr],
 ) -> Option[bool]:
     unsafe:
         match read(receiver):
@@ -1306,7 +1306,7 @@ function const_assign_member(
                             return Option[bool].none
                         env.set(
                             rid.name,
-                            lowering.alloc_expr(ir.Expr.expr_aggregate_literal(ty = ag.ty, fields = fields.as_span()))
+                            lowering.alloc_expr(ir.Expr.expr_aggregate_literal(ty = ag.ty, fields = fields.as_span())),
                         )
                         return Option[bool].some(value = true)
                     _:
@@ -1322,7 +1322,7 @@ function const_assign_index(
     receiver: ptr[ast.Expr],
     index: ptr[ast.Expr],
     operator: str,
-    new_value: ptr[ir.Expr]
+    new_value: ptr[ir.Expr],
 ) -> Option[bool]:
     unsafe:
         match read(receiver):
@@ -1349,7 +1349,7 @@ function const_assign_index(
                             i += 1
                         env.set(
                             rid.name,
-                            lowering.alloc_expr(ir.Expr.expr_array_literal(ty = al.ty, elements = elements.as_span()))
+                            lowering.alloc_expr(ir.Expr.expr_array_literal(ty = al.ty, elements = elements.as_span())),
                         )
                         return Option[bool].some(value = true)
                     _:
@@ -1363,7 +1363,7 @@ function const_flow_if(
     ctx: ref[lowering.LoweringContext],
     env: ref[map_mod.Map[str, ptr[ir.Expr]]],
     branches: span[ast.IfBranch],
-    else_body: ptr[ast.Stmt]?
+    else_body: ptr[ast.Stmt]?,
 ) -> comptime_types.ConstFlow:
     var bi: ptr_uint = 0
     while bi < branches.len:
@@ -1386,7 +1386,7 @@ function const_flow_while(
     ctx: ref[lowering.LoweringContext],
     env: ref[map_mod.Map[str, ptr[ir.Expr]]],
     condition: ptr[ast.Expr],
-    body: ptr[ast.Stmt]?
+    body: ptr[ast.Stmt]?,
 ) -> comptime_types.ConstFlow:
     var iteration: ptr_uint = 0
     while iteration < 100000:
@@ -1416,7 +1416,7 @@ function const_flow_for(
     env: ref[map_mod.Map[str, ptr[ir.Expr]]],
     bindings: span[ast.ForBinding],
     iterables: span[ast.Expr],
-    body: ptr[ast.Stmt]?
+    body: ptr[ast.Stmt]?,
 ) -> comptime_types.ConstFlow:
     if bindings.len != 1 or iterables.len != 1:
         return comptime_types.ConstFlow.cf_stuck
@@ -1454,7 +1454,7 @@ function const_flow_for(
 function const_iterable_values(
     ctx: ref[lowering.LoweringContext],
     env: ref[map_mod.Map[str, ptr[ir.Expr]]],
-    ep: ptr[ast.Expr]
+    ep: ptr[ast.Expr],
 ) -> Option[span[ptr[ir.Expr]]]:
     unsafe:
         match read(ep):
@@ -1468,7 +1468,7 @@ function const_iterable_values(
                 while v < e_opt:
                     range_vals.push(lowering.alloc_expr(ir.Expr.expr_integer_literal(
                         value = v,
-                        ty = types.primitive("int")
+                        ty = types.primitive("int"),
                     )))
                     v += 1
                     if range_vals.len() > 100000:
@@ -1495,7 +1495,7 @@ function const_iterable_values(
                         while ci < sl.value.len:
                             chars.push(lowering.alloc_expr(ir.Expr.expr_integer_literal(
                                 value = long<-sl.value.byte_at(ci),
-                                ty = types.primitive("ubyte")
+                                ty = types.primitive("ubyte"),
                             )))
                             ci += 1
                         return Option[span[ptr[ir.Expr]]].some(value = chars.as_span())
@@ -1510,7 +1510,7 @@ function const_flow_match_stmt(
     ctx: ref[lowering.LoweringContext],
     env: ref[map_mod.Map[str, ptr[ir.Expr]]],
     scrutinee: ptr[ast.Expr],
-    arms: span[ast.MatchArm]
+    arms: span[ast.MatchArm],
 ) -> comptime_types.ConstFlow:
     match const_eval.try_const_value_ir(ctx, scrutinee, env):
         Option.some as sv:
@@ -1538,7 +1538,7 @@ public function const_match_pattern(
     ctx: ref[lowering.LoweringContext],
     env: ref[map_mod.Map[str, ptr[ir.Expr]]],
     pattern: ptr[ast.Expr]?,
-    value: ptr[ir.Expr]
+    value: ptr[ir.Expr],
 ) -> Option[bool]:
     let pp = pattern else:
         return Option[bool].some(value = true)
@@ -1586,7 +1586,7 @@ function const_value_eq_ir(a: ptr[ir.Expr], b: ptr[ir.Expr]) -> Option[bool]:
 public function const_env_eval_int(
     ctx: ref[lowering.LoweringContext],
     env: ref[map_mod.Map[str, ptr[ir.Expr]]],
-    ep: ptr[ast.Expr]
+    ep: ptr[ast.Expr],
 ) -> Option[long]:
     match const_eval.try_const_value_ir(ctx, ep, env):
         Option.some as v:
@@ -1608,7 +1608,7 @@ public function const_env_eval_int(
 public function const_env_eval_bool(
     ctx: ref[lowering.LoweringContext],
     env: ref[map_mod.Map[str, ptr[ir.Expr]]],
-    ep: ptr[ast.Expr]
+    ep: ptr[ast.Expr],
 ) -> Option[bool]:
     match const_eval.try_const_value_ir(ctx, ep, env):
         Option.some as v:
@@ -1629,7 +1629,7 @@ public function const_env_eval_bool(
 public function const_operand_eq(
     ctx: ref[lowering.LoweringContext],
     left: ptr[ast.Expr],
-    right: ptr[ast.Expr]
+    right: ptr[ast.Expr],
 ) -> Option[bool]:
     let lp = const_eval.resolve_const_operand(ctx, left, 0) else:
         return Option[bool].none
@@ -1692,7 +1692,7 @@ function const_call_eq(
     lcallee: ptr[ast.Expr],
     largs: span[ast.Argument],
     rcallee: ptr[ast.Expr],
-    rargs: span[ast.Argument]
+    rargs: span[ast.Argument],
 ) -> Option[bool]:
     unsafe:
         match read(lcallee):
@@ -1743,7 +1743,7 @@ function const_expr_names_equal(a: ptr[ast.Expr], b: ptr[ast.Expr]) -> bool:
 function const_fields_eq(
     ctx: ref[lowering.LoweringContext],
     largs: span[ast.Argument],
-    rargs: span[ast.Argument]
+    rargs: span[ast.Argument],
 ) -> Option[bool]:
     if largs.len != rargs.len:
         return Option[bool].none
@@ -1781,7 +1781,7 @@ function const_fields_eq(
 function const_positional_eq(
     ctx: ref[lowering.LoweringContext],
     largs: span[ast.Argument],
-    rargs: span[ast.Argument]
+    rargs: span[ast.Argument],
 ) -> Option[bool]:
     if largs.len != rargs.len:
         return Option[bool].none
@@ -1805,7 +1805,7 @@ function const_positional_eq(
 public function const_binary_op(
     op: str,
     left_val: comptime_types.ConstValue,
-    right_val: comptime_types.ConstValue
+    right_val: comptime_types.ConstValue,
 ) -> Option[comptime_types.ConstValue]:
     match left_val:
         comptime_types.ConstValue.cv_int as li:
@@ -1819,12 +1819,12 @@ public function const_binary_op(
                         return Option[comptime_types.ConstValue].some(value = comptime_types.ConstValue.cv_bool(value = lowering.apply_int_op(
                             op,
                             li.value,
-                            ri.value
+                            ri.value,
                         ) != 0))
                     return Option[comptime_types.ConstValue].some(value = comptime_types.ConstValue.cv_int(value = lowering.apply_int_op(
                         op,
                         li.value,
-                        ri.value
+                        ri.value,
                     )))
                 _:
                     return Option[comptime_types.ConstValue].none
@@ -1858,12 +1858,12 @@ public function const_binary_op(
                     if op == "==":
                         return Option[comptime_types.ConstValue].some(value = comptime_types.ConstValue.cv_bool(value = lowering.types_are_equal(
                             lt.ty,
-                            rt.ty
+                            rt.ty,
                         )))
                     if op == "!=":
                         return Option[comptime_types.ConstValue].some(value = comptime_types.ConstValue.cv_bool(value = not lowering.types_are_equal(
                             lt.ty,
-                            rt.ty
+                            rt.ty,
                         )))
                     return Option[comptime_types.ConstValue].none
                 _:

@@ -30,7 +30,7 @@ function matrix_to_rlgl(matrix: rl.Matrix) -> rlgl.Matrix:
         m3 = matrix.m3,
         m7 = matrix.m7,
         m11 = matrix.m11,
-        m15 = matrix.m15
+        m15 = matrix.m15,
     )
 
 
@@ -187,7 +187,7 @@ function main() -> int:
         SCREEN_HEIGHT,
         "raylib [others] example - rlgl standalone",
         null,
-        null
+        null,
     ) else:
         return 2
     defer: glfw.destroy_window(window)
@@ -215,7 +215,7 @@ function main() -> int:
         target = rl.Vector3(x = 0.0, y = 0.0, z = 0.0),
         up = rl.Vector3(x = 0.0, y = 1.0, z = 0.0),
         fovy = 45.0,
-        projection = int<-rl.CameraProjection.CAMERA_PERSPECTIVE
+        projection = int<-rl.CameraProjection.CAMERA_PERSPECTIVE,
     )
     let cube_position = rl.Vector3(x = 0.0, y = 0.0, z = 0.0)
 
@@ -229,7 +229,7 @@ function main() -> int:
             double<-(camera.fovy * DEG_TO_RAD),
             (double<-SCREEN_WIDTH) / (double<-SCREEN_HEIGHT),
             0.01,
-            1000.0
+            1000.0,
         )
         let view = rm.matrix_look_at(camera.position, camera.target, camera.up)
         rlgl.set_matrix_modelview(matrix_to_rlgl(view))

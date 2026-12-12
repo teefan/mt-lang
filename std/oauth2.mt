@@ -37,7 +37,7 @@ public function create_config(
     authorize_url: str,
     token_url: str,
     redirect_uri: str,
-    scopes: span[str]
+    scopes: span[str],
 ) -> Config:
     var scope_vec = vec.Vec[string.String].create()
     var index: ptr_uint = 0
@@ -51,7 +51,7 @@ public function create_config(
         authorize_url = string.String.from_str(authorize_url),
         token_url = string.String.from_str(token_url),
         redirect_uri = string.String.from_str(redirect_uri),
-        scopes = scope_vec
+        scopes = scope_vec,
     )
 
 
@@ -85,8 +85,8 @@ public function generate_pkce() -> Result[PkcePair, Error]:
             return Result[PkcePair, Error].success(
                 value = PkcePair(
                     verifier = verifier,
-                    challenge = challenge_b64
-                )
+                    challenge = challenge_b64,
+                ),
             )
 
 public struct PkcePair:
@@ -97,7 +97,7 @@ public struct PkcePair:
 public function build_authorization_url(
     config: Config,
     state: str,
-    pkce_challenge: Option[str]
+    pkce_challenge: Option[str],
 ) -> string.String:
     var result = string.String.from_str(config.authorize_url.as_str())
 
@@ -153,7 +153,7 @@ function append_query_param(target: ref[string.String], key: str, value: str) ->
 public async function exchange_code(
     config: Config,
     code: str,
-    pkce_verifier: Option[str]
+    pkce_verifier: Option[str],
 ) -> Result[Tokens, Error]:
     var body_params = vec.Vec[url.FormField].create()
     defer: release_form_fields(ref_of(body_params))
@@ -177,7 +177,7 @@ public async function exchange_code(
 
     var headers = array[http.RequestHeader, 2](
         http.RequestHeader(name = "Content-Type", value = "application/x-www-form-urlencoded"),
-        http.RequestHeader(name = "Authorization", value = auth_header.as_str())
+        http.RequestHeader(name = "Authorization", value = auth_header.as_str()),
     )
 
     let header_span = span[http.RequestHeader](data = ptr_of(headers[0]), len = 2)
@@ -187,7 +187,7 @@ public async function exchange_code(
         config.token_url.as_str(),
         "POST",
         header_span,
-        Option[span[ubyte]].some(value = body_span)
+        Option[span[ubyte]].some(value = body_span),
     )
     match request_result:
         Result.failure as payload:
@@ -289,7 +289,7 @@ function parse_token_response(body_str: str, status_code: int) -> Result[Tokens,
                     refresh_token = refresh_token,
                     token_type = token_type_str,
                     expires_in = expires_in,
-                    id_token = id_token
+                    id_token = id_token,
                 ))
 
 
@@ -303,7 +303,7 @@ function read_json_number(object_value: json.Object, key: str) -> Option[double]
 
 public async function refresh_access_token(
     config: Config,
-    refresh_token: str
+    refresh_token: str,
 ) -> Result[Tokens, Error]:
     var body_params = vec.Vec[url.FormField].create()
     defer: release_form_fields(ref_of(body_params))
@@ -320,7 +320,7 @@ public async function refresh_access_token(
 
     var headers = array[http.RequestHeader, 2](
         http.RequestHeader(name = "Content-Type", value = "application/x-www-form-urlencoded"),
-        http.RequestHeader(name = "Authorization", value = auth_header.as_str())
+        http.RequestHeader(name = "Authorization", value = auth_header.as_str()),
     )
 
     let header_span = span[http.RequestHeader](data = ptr_of(headers[0]), len = 2)
@@ -330,7 +330,7 @@ public async function refresh_access_token(
         config.token_url.as_str(),
         "POST",
         header_span,
-        Option[span[ubyte]].some(value = body_span)
+        Option[span[ubyte]].some(value = body_span),
     )
     match request_result:
         Result.failure as payload:

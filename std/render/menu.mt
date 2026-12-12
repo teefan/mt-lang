@@ -50,6 +50,7 @@ public struct Menu:
     up_timer: timer.Timer
     down_timer: timer.Timer
 
+
 ## The focused row.  `-1` when the menu is empty.
 ## How many rows exist.  Set from the item list before use.
 ## Whether moving past the first/last row wraps to the other end.
@@ -63,8 +64,9 @@ public function create(count: int) -> Menu:
         repeat_delay = DEFAULT_REPEAT_DELAY,
         repeat_period = DEFAULT_REPEAT_PERIOD,
         up_timer = timer.Timer.create(DEFAULT_REPEAT_DELAY, false),
-        down_timer = timer.Timer.create(DEFAULT_REPEAT_DELAY, false)
+        down_timer = timer.Timer.create(DEFAULT_REPEAT_DELAY, false),
     )
+
 
 extending Menu:
     public editable function reset(count: int) -> void:
@@ -90,7 +92,13 @@ extending Menu:
             return
         this.selected = step_index(this.selected, this.count, 1, this.wrap)
 
-    public editable function update(input: ref[inp.InputSnapshot], up_key: int, down_key: int, accept_key: int, dt: float) -> Option[int]:
+    public editable function update(
+        input: ref[inp.InputSnapshot],
+        up_key: int,
+        down_key: int,
+        accept_key: int,
+        dt: float,
+    ) -> Option[int]:
         ## Advance the menu by one frame.
         ##
         ## Returns `Some(index)` on the frame the accept key is *pressed* (not
@@ -140,8 +148,18 @@ extending Menu:
             if focused:
                 rl.draw_rectangle_rec(row, rl.Color(r = 60, g = 90, b = 150, a = 200))
                 rl.draw_rectangle_lines_ex(row, 1.0, rl.Color(r = 140, g = 190, b = 255, a = 255))
-            let tint = if focused: rl.Color(r = 255, g = 255, b = 255, a = 255) else: rl.Color(r = 180, g = 188, b = 200, a = 255)
-            text.draw_aligned(items[i], row.x + 10.0, row.y + (row_h - float<-font_size) / 2.0, row.width - 20.0, font_size, text.Align.start, tint)
+            let tint = if focused: rl.Color(
+                r = 255, g = 255, b = 255, a = 255
+            ) else: rl.Color(r = 180, g = 188, b = 200, a = 255)
+            text.draw_aligned(
+                items[i],
+                row.x + 10.0,
+                row.y + (row_h - float<-font_size) / 2.0,
+                row.width - 20.0,
+                font_size,
+                text.Align.start,
+                tint,
+            )
             i += 1
 
     public function hover(box: ui.Rect, mouse_x: float, mouse_y: float, font_size: int) -> int:
@@ -163,6 +181,7 @@ extending Menu:
     public editable function select(index: int) -> void:
         if index >= 0 and index < this.count:
             this.selected = index
+
 
 ## Move a selection by `delta` within `[0, count)`, wrapping or clamping.
 ##
@@ -187,6 +206,7 @@ public function step_index(current: int, count: int, delta: int, wrap: bool) -> 
         return count - 1
     return next
 
+
 ## Draw an immediate-mode button.  Hover and press both come from the snapshot,
 ## so the button is replayable and works headless.
 ##
@@ -201,9 +221,11 @@ public function pointer_inside(box: ui.Rect, input: ref[inp.InputSnapshot]) -> b
     let pointer = input.pointer_position()
     return pointer.x >= box.x and pointer.x <= box.x + box.width and pointer.y >= box.y and pointer.y <= box.y + box.height
 
+
 ## Pure decision: a click landed inside `box` on this frame.
 public function button_clicked(box: ui.Rect, input: ref[inp.InputSnapshot]) -> bool:
     return pointer_inside(box, input) and input.mouse_just_pressed(0)
+
 
 public function button(box: ui.Rect, label: str, input: ref[inp.InputSnapshot], font_size: int) -> bool:
     let inside = pointer_inside(box, input)
@@ -214,8 +236,17 @@ public function button(box: ui.Rect, label: str, input: ref[inp.InputSnapshot], 
     else if inside:
         fill = rl.Color(r = 40, g = 58, b = 92, a = 255)
     ui.draw_panel(box, fill, rl.Color(r = 110, g = 130, b = 165, a = 255))
-    text.draw_aligned(label, box.x, box.y + (box.height - float<-font_size) / 2.0, box.width, font_size, text.Align.center, rl.Color(r = 235, g = 238, b = 245, a = 255))
+    text.draw_aligned(
+        label,
+        box.x,
+        box.y + (box.height - float<-font_size) / 2.0,
+        box.width,
+        font_size,
+        text.Align.center,
+        rl.Color(r = 235, g = 238, b = 245, a = 255),
+    )
     return button_clicked(box, input)
+
 
 ## A binary toggle.  Returns the (possibly flipped) value; clicking inside flips
 ## it.  `active` is passed by value so a caller can write
@@ -227,14 +258,24 @@ public function toggle_value(box: ui.Rect, active: bool, input: ref[inp.InputSna
         return not active
     return active
 
+
 public function toggle(box: ui.Rect, label: str, active: bool, input: ref[inp.InputSnapshot], font_size: int) -> bool:
     var fill = rl.Color(r = 28, g = 34, b = 46, a = 255)
     if active:
         fill = rl.Color(r = 46, g = 92, b = 70, a = 255)
     ui.draw_panel(box, fill, rl.Color(r = 110, g = 130, b = 165, a = 255))
     let state_text = if active: "[x]" else: "[ ]"
-    text.draw_aligned(f"#{state_text} #{label}", box.x + 10.0, box.y + (box.height - float<-font_size) / 2.0, box.width - 20.0, font_size, text.Align.start, rl.Color(r = 235, g = 238, b = 245, a = 255))
+    text.draw_aligned(
+        f"#{state_text} #{label}",
+        box.x + 10.0,
+        box.y + (box.height - float<-font_size) / 2.0,
+        box.width - 20.0,
+        font_size,
+        text.Align.start,
+        rl.Color(r = 235, g = 238, b = 245, a = 255),
+    )
     return toggle_value(box, active, input)
+
 
 ## A labelled progress bar.  `value` is clamped to `[0, max]`; a zero or negative
 ## `max` renders empty rather than dividing by zero.
@@ -249,7 +290,16 @@ public function progress(box: ui.Rect, label: str, value: float, max: float, fon
         let filled = rl.Rectangle(x = box.x, y = box.y, width = box.width * fraction, height = box.height)
         rl.draw_rectangle_rec(filled, rl.Color(r = 90, g = 160, b = 120, a = 255))
     if label.len > 0:
-        text.draw_aligned(label, box.x, box.y + (box.height - float<-font_size) / 2.0, box.width, font_size, text.Align.center, rl.Color(r = 235, g = 238, b = 245, a = 255))
+        text.draw_aligned(
+            label,
+            box.x,
+            box.y + (box.height - float<-font_size) / 2.0,
+            box.width,
+            font_size,
+            text.Align.center,
+            rl.Color(r = 235, g = 238, b = 245, a = 255),
+        )
+
 
 ## An animated focus ring, for a menu that wants more than a fill. `phase` comes
 ## from a tween or a clock; the ring pulses between two alphas so it reads as
@@ -263,11 +313,17 @@ public function focus_ring(box: ui.Rect, phase: float, thickness: float) -> void
     let alpha = ubyte<-int<-(120.0 + wave * 100.0)
     rl.draw_rectangle_lines_ex(box, thickness, rl.Color(r = 140, g = 200, b = 255, a = alpha))
 
+
 ## A short helper for the mouse path: the item a click selected, if any.
 ##
 ## Kept as a free function so a caller that never wants a mouse does not pay for
 ## it, and so the menu itself stays free of pointer state.
-public function clicked_item(menu: ref[Menu], box: ui.Rect, input: ref[inp.InputSnapshot], font_size: int) -> Option[int]:
+public function clicked_item(
+    menu: ref[Menu],
+    box: ui.Rect,
+    input: ref[inp.InputSnapshot],
+    font_size: int,
+) -> Option[int]:
     if not input.mouse_just_pressed(0):
         return Option[int].none
     let pointer = input.pointer_position()
@@ -276,6 +332,7 @@ public function clicked_item(menu: ref[Menu], box: ui.Rect, input: ref[inp.Input
         return Option[int].none
     menu.select(index)
     return Option[int].some(value = index)
+
 
 ## Draw a button with raygui's themed look.  This is the module's raygui caller:
 ## the framework proof that the widget layer is reachable.
@@ -308,11 +365,13 @@ public struct Focus:
     count: int
     wrap: bool
 
+
 ## A chain over `count` widgets, focused on the first.
 public function create_focus(count: int) -> Focus:
     if count < 0:
         fatal(c"create_focus: count must not be negative")
     return Focus(focused = if count > 0: 0 else: -1, count = count, wrap = true)
+
 
 extending Focus:
     public editable function focus_next() -> void:

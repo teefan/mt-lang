@@ -3,8 +3,10 @@
 
 import std.async as aio
 
+
 struct Counter:
     value: int
+
 
 extending Counter:
     async editable function bump(amount: int) -> int:
@@ -12,6 +14,7 @@ extending Counter:
         return this.value
 
 var async_counter: Counter = Counter(value = 40)
+
 
 @[test]
 function test_editable_async_receiver_is_not_freed() -> void:

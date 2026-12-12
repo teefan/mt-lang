@@ -3,8 +3,10 @@
 
 import std.ordered_set as ordered_set
 
+
 struct Key:
     value: int
+
 
 extending Key:
     static function order(left: const_ptr[Key], right: const_ptr[Key]) -> int:

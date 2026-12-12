@@ -34,7 +34,7 @@ public function lower_call(
     ctx: ref[lowering.LoweringContext],
     callee: ptr[ast.Expr],
     args: span[ast.Argument],
-    call_ep: ptr[ast.Expr]
+    call_ep: ptr[ast.Expr],
 ) -> ptr[ir.Expr]:
     unsafe:
         match read(callee):
@@ -65,7 +65,7 @@ public function lower_call(
                         args,
                         call_ep,
                         types.alloc_type(lowering.fn_callee_return_type(ctx, elem_ty, call_ep)),
-                        lowering.empty_fn_sig()
+                        lowering.empty_fn_sig(),
                     )
                 return lowering.alloc_expr(ir.Expr.expr_zero_init(ty = ctx.void_ty))
             _:
@@ -79,7 +79,7 @@ public function lower_call(
                     let env_member = lowering.alloc_expr(ir.Expr.expr_member(
                         receiver = callee_expr,
                         member = "env",
-                        ty = void_ptr
+                        ty = void_ptr,
                     ))
                     var invoke_args = vec.Vec[ir.Expr].create()
                     unsafe:
@@ -92,7 +92,7 @@ public function lower_call(
                             ctx,
                             arg.arg_value,
                             lowering.proc_param_type_at(callee_ty, ai),
-                            lowered
+                            lowered,
                         )
                         unsafe:
                             invoke_args.push(read(lowered))
@@ -103,12 +103,12 @@ public function lower_call(
                     let invoke_field = lowering.alloc_expr(ir.Expr.expr_member(
                         receiver = callee_expr,
                         member = "invoke",
-                        ty = proc_mod.proc_invoke_field_type(callee_ty)
+                        ty = proc_mod.proc_invoke_field_type(callee_ty),
                     ))
                     return lowering.alloc_expr(ir.Expr.expr_call_indirect(
                         callee = invoke_field,
                         arguments = invoke_args.as_span(),
-                        ty = call_ty
+                        ty = call_ty,
                     ))
                 if lowering.is_fn_type(callee_ty):
                     return lowering.lower_call_with_callee_expr(
@@ -117,17 +117,16 @@ public function lower_call(
                         args,
                         call_ep,
                         types.alloc_type(type_helpers.expr_type(ctx, call_ep)),
-                        lowering.empty_fn_sig()
+                        lowering.empty_fn_sig(),
                     )
                 return lowering.alloc_expr(ir.Expr.expr_zero_init(ty = ctx.void_ty))
-
 
 
 public function lower_identifier_call(
     ctx: ref[lowering.LoweringContext],
     callee: ptr[ast.Expr],
     args: span[ast.Argument],
-    call_ep: ptr[ast.Expr]
+    call_ep: ptr[ast.Expr],
 ) -> ptr[ir.Expr]:
     unsafe:
         match read(callee):
@@ -162,7 +161,7 @@ public function lower_identifier_call(
                         return lowering.alloc_expr(ir.Expr.expr_unary(
                             operator = "*",
                             operand = inner,
-                            ty = lowering.qualify_type(ctx, elem_ty)
+                            ty = lowering.qualify_type(ctx, elem_ty),
                         ))
                 # `get(coll, index)` → recoverable array/span indexing returning
                 # `ptr[T]?` — null on out-of-bounds instead of aborting.
@@ -180,22 +179,26 @@ public function lower_identifier_call(
                         if types.is_nullable_type(elem_ty):
                             elem_ty = types.unwrap_nullable(elem_ty)
                         if lowering.is_array_type(recv_ty):
-                            let ptr_ty = types.generic_type(name = "ptr", args = lowering.sp_type(lowering.qualify_type(ctx, elem_ty)))
+                            let ptr_ty = types.generic_type(
+                                name = "ptr", args = lowering.sp_type(lowering.qualify_type(ctx, elem_ty))
+                            )
                             let nullable_ptr = types.Type.ty_nullable(base = types.alloc_type(ptr_ty))
                             return lowering.alloc_expr(ir.Expr.expr_nullable_index(
                                 receiver = recv_ir,
                                 index = idx_ir,
                                 receiver_type = recv_ty,
-                                ty = nullable_ptr
+                                ty = nullable_ptr,
                             ))
                         if lowering.is_span_type(recv_ty):
-                            let ptr_ty = types.generic_type(name = "ptr", args = lowering.sp_type(lowering.qualify_type(ctx, elem_ty)))
+                            let ptr_ty = types.generic_type(
+                                name = "ptr", args = lowering.sp_type(lowering.qualify_type(ctx, elem_ty))
+                            )
                             let nullable_ptr = types.Type.ty_nullable(base = types.alloc_type(ptr_ty))
                             return lowering.alloc_expr(ir.Expr.expr_nullable_span_index(
                                 receiver = recv_ir,
                                 index = idx_ir,
                                 receiver_type = recv_ty,
-                                ty = nullable_ptr
+                                ty = nullable_ptr,
                             ))
                 # Native `str(data = ..., len = ...)` construction -> mt_str
                 # aggregate literal (not a call to a `str` function).
@@ -209,11 +212,13 @@ public function lower_identifier_call(
                         let fname = sarg.arg_name else:
                             lowering.fail_lowering_cstr(ctx, c"lowering: str construction requires named fields")
                             return lowering.poison_expr()
-                        str_fields.push(ir.AggregateField(name = fname, value = lowering.lower_expr(ctx, sarg.arg_value)))
+                        str_fields.push(ir.AggregateField(
+                            name = fname, value = lowering.lower_expr(ctx, sarg.arg_value)
+                        ))
                         sfi += 1
                     return lowering.alloc_expr(ir.Expr.expr_aggregate_literal(
                         ty = types.Type.ty_str,
-                        fields = str_fields.as_span()
+                        fields = str_fields.as_span(),
                     ))
                 if ctx.analysis.structs.contains(id.name):
                     return lowering.lower_aggregate_literal(ctx, id.name, args)
@@ -235,12 +240,11 @@ public function lower_identifier_call(
                 fatal(c"lowering: lower_identifier_call called with a non-identifier")
 
 
-
 public function lower_addr_builtin_call(
     ctx: ref[lowering.LoweringContext],
     name: str,
     args: span[ast.Argument],
-    call_ep: ptr[ast.Expr]
+    call_ep: ptr[ast.Expr],
 ) -> ptr[ir.Expr]:
     unsafe:
         let inner = lowering.lower_expr(ctx, read(args.data + 0).arg_value)
@@ -309,7 +313,9 @@ public function lower_addr_builtin_call(
                     # (`ref_of(this)` on an editable receiver).
                     if types.type_equals(nm.ty, direct_ty):
                         return inner
-                    return lowering.alloc_expr(ir.Expr.expr_cast(target_type = direct_ty, expression = inner, ty = direct_ty))
+                    return lowering.alloc_expr(ir.Expr.expr_cast(
+                        target_type = direct_ty, expression = inner, ty = direct_ty
+                    ))
                 # ref[T] is already a pointer in C, so ptr_of/const_ptr_of
                 # on a ref variable returns the variable directly as a raw
                 # pointer to the referent; ref_of returns it as-is.
@@ -326,7 +332,7 @@ public function lower_addr_builtin_call(
                     return lowering.alloc_expr(ir.Expr.expr_name(
                         name = nm.name,
                         ty = adjusted_ty,
-                        pointer = Option[bool].some(value = true)
+                        pointer = Option[bool].some(value = true),
                     ))
             ir.Expr.expr_unary as un:
                 if un.operator == "*":
@@ -338,12 +344,11 @@ public function lower_addr_builtin_call(
                     return lowering.alloc_expr(ir.Expr.expr_cast(
                         target_type = result_ty,
                         expression = un.operand,
-                        ty = result_ty
+                        ty = result_ty,
                     ))
             _:
                 pass
         return lowering.alloc_expr(ir.Expr.expr_address_of(expression = inner, ty = result_ty))
-
 
 
 public function lower_plain_identifier_call(
@@ -351,7 +356,7 @@ public function lower_plain_identifier_call(
     callee: ptr[ast.Expr],
     name: str,
     args: span[ast.Argument],
-    call_ep: ptr[ast.Expr]
+    call_ep: ptr[ast.Expr],
 ) -> ptr[ir.Expr]:
     unsafe:
         # Proc-typed local: `p(args)` → `p.invoke(p.env, args)`.
@@ -373,7 +378,7 @@ public function lower_plain_identifier_call(
                             let callee_expr = lowering.alloc_expr(ir.Expr.expr_name(
                                 name = lb.value.c_name,
                                 ty = lb.value.ty,
-                                pointer = Option[bool].some(value = false)
+                                pointer = Option[bool].some(value = false),
                             ))
                             return lowering.lower_call_with_callee_expr(
                                 ctx,
@@ -381,7 +386,7 @@ public function lower_plain_identifier_call(
                                 args,
                                 call_ep,
                                 ret_type_ptr,
-                                lowering.empty_fn_sig()
+                                lowering.empty_fn_sig(),
                             )
                         _:
                             return lowering.lower_call_with_callee_expr(
@@ -390,7 +395,7 @@ public function lower_plain_identifier_call(
                                 args,
                                 call_ep,
                                 ret_type_ptr,
-                                lowering.empty_fn_sig()
+                                lowering.empty_fn_sig(),
                             )
             Option.none:
                 pass
@@ -416,7 +421,7 @@ public function lower_plain_identifier_call(
                 name = name,
                 c_name = c_name,
                 ty = callee_ty,
-                pointer = Option[bool].some(value = false)
+                pointer = Option[bool].some(value = false),
             )
             return lowering.lower_proc_call(ctx, lb, args, call_ep)
         # Compile-time builtins: evaluate to constant literals rather than
@@ -445,7 +450,7 @@ public function lower_plain_identifier_call(
                 let callee_expr = lowering.alloc_expr(ir.Expr.expr_name(
                     name = c_name,
                     ty = lowering.module_var_type(ctx, name),
-                    pointer = Option[bool].some(value = false)
+                    pointer = Option[bool].some(value = false),
                 ))
                 return lowering.lower_call_with_callee_expr(
                     ctx,
@@ -453,7 +458,7 @@ public function lower_plain_identifier_call(
                     args,
                     call_ep,
                     unsafe: fn_var_ty_ft.return_type,
-                    lowering.empty_fn_sig()
+                    lowering.empty_fn_sig(),
                 )
             _:
                 pass
@@ -483,16 +488,15 @@ public function lower_plain_identifier_call(
             plain_args,
             call_ep,
             ret_type_ptr,
-            type_helpers.find_fn_sig(ctx, name)
+            type_helpers.find_fn_sig(ctx, name),
         )
-
 
 
 public function lower_specialization_callee_call(
     ctx: ref[lowering.LoweringContext],
     callee: ptr[ast.Expr],
     args: span[ast.Argument],
-    call_ep: ptr[ast.Expr]
+    call_ep: ptr[ast.Expr],
 ) -> ptr[ir.Expr]:
     unsafe:
         match read(callee):
@@ -514,7 +518,7 @@ public function lower_specialization_callee_call(
                                         ctx,
                                         sp_info.value.owner_name,
                                         spma.member_name,
-                                        sp_info.value.owner_module
+                                        sp_info.value.owner_module,
                                     ):
                                         Option.some as sp_gm:
                                             if sp_gm.value.method.type_params.len > 0:
@@ -531,8 +535,8 @@ public function lower_specialization_callee_call(
                                                             ctx,
                                                             lowering.resolve_type_ref(
                                                                 ctx,
-                                                                unsafe: read(spec.arguments.data + sp_tpi).value
-                                                            )
+                                                                unsafe: read(spec.arguments.data + sp_tpi).value,
+                                                            ),
                                                         ))
                                                     else:
                                                         fatal(c"lowering: not enough specialization args for generic method")
@@ -540,7 +544,7 @@ public function lower_specialization_callee_call(
                                                 let sp_ext_info = lowering.GenericReceiver(
                                                     owner_name = sp_info.value.owner_name,
                                                     concrete_args = sp_ext_args.as_span(),
-                                                    owner_module = sp_info.value.owner_module
+                                                    owner_module = sp_info.value.owner_module,
                                                 )
                                                 return decl_mod.lower_monomorphized_method(
                                                     ctx,
@@ -548,7 +552,7 @@ public function lower_specialization_callee_call(
                                                     sp_gm.value,
                                                     spma.member_name,
                                                     spma.receiver,
-                                                    args
+                                                    args,
                                                 )
                                         Option.none:
                                             pass
@@ -560,13 +564,6 @@ public function lower_specialization_callee_call(
             _:
                 fatal(c"lowering: lower_specialization_callee_call called with a non-specialization")
 
-
-
-
-
-
-
-
 ## The result type of a cross-module call, resolved from the shared program-wide
 ## return map (keyed by C linkage name), falling back to the analyzer's recorded
 ## type for the call expression.
@@ -576,7 +573,7 @@ public function lower_specialization_call(
     spec_callee: ptr[ast.Expr],
     type_args: span[ast.TypeArgument],
     call_args: span[ast.Argument],
-    call_ep: ptr[ast.Expr]
+    call_ep: ptr[ast.Expr],
 ) -> ptr[ir.Expr]:
     unsafe:
         match read(spec_callee):
@@ -599,7 +596,7 @@ public function lower_specialization_call(
                             field_value = lowering.int_literal_to_context_type(
                                 arg.arg_value,
                                 types.primitive("ptr_uint"),
-                                field_value
+                                field_value,
                             )
                         fields.push(ir.AggregateField(name = field_name, value = field_value))
                         i += 1
@@ -619,11 +616,17 @@ public function lower_specialization_call(
                     while sei < call_args.len:
                         let arg = read(call_args.data + sei)
                         var element_value = lowering.lower_expr(ctx, arg.arg_value)
-                        element_value = lowering.int_literal_to_context_type(arg.arg_value, simd_element_ty, element_value)
-                        element_value = lowering.float_literal_to_context_type(arg.arg_value, simd_element_ty, element_value)
+                        element_value = lowering.int_literal_to_context_type(
+                            arg.arg_value, simd_element_ty, element_value
+                        )
+                        element_value = lowering.float_literal_to_context_type(
+                            arg.arg_value, simd_element_ty, element_value
+                        )
                         simd_elements.push(read(element_value))
                         sei += 1
-                    return lowering.alloc_expr(ir.Expr.expr_array_literal(ty = simd_ty, elements = simd_elements.as_span()))
+                    return lowering.alloc_expr(ir.Expr.expr_array_literal(
+                        ty = simd_ty, elements = simd_elements.as_span()
+                    ))
                 if id.name == "str_buffer" and type_args.len == 1:
                     let n_ty = lowering.resolve_type_ref(ctx, read(type_args.data + 0).value)
                     let sb_ty = types.generic_type(name = "str_buffer", args = lowering.sp_type(n_ty))
@@ -638,7 +641,9 @@ public function lower_specialization_call(
                 # the bits instead of a numeric cast, so `reinterpret[uint](f)`
                 # yields the IEEE bits rather than `(uint)f`).
                 if id.name == "reinterpret" and type_args.len == 1:
-                    let target_ty = lowering.qualify_type(ctx, lowering.resolve_type_ref(ctx, read(type_args.data + 0).value))
+                    let target_ty = lowering.qualify_type(
+                        ctx, lowering.resolve_type_ref(ctx, read(type_args.data + 0).value)
+                    )
                     let arg = unsafe: read(call_args.data + 0)
                     let lowered = lowering.lower_expr(ctx, arg.arg_value)
                     var source_ty = lowering.ir_expr_type(lowered)
@@ -659,17 +664,21 @@ public function lower_specialization_call(
                         target_type = target_ty,
                         source_type = source_ty,
                         expression = lowered,
-                        ty = target_ty
+                        ty = target_ty,
                     )))
                 # Builtin `zero[T]` → zero-initialized value of type T.
                 if id.name == "zero" and type_args.len == 1:
-                    let z_ty = lowering.qualify_type(ctx, lowering.resolve_type_ref(ctx, read(type_args.data + 0).value))
+                    let z_ty = lowering.qualify_type(
+                        ctx, lowering.resolve_type_ref(ctx, read(type_args.data + 0).value)
+                    )
                     return lowering.alloc_expr(ir.Expr.expr_zero_init(ty = z_ty))
                 # Builtin `default[T]` → call T.default(), the zero-argument
                 # static method on the type.  The method must exist at check time
                 # (the analyzer already verified it).
                 if id.name == "default" and type_args.len == 1 and call_args.len == 0:
-                    let t_ty = lowering.qualify_type(ctx, lowering.resolve_type_ref(ctx, read(type_args.data + 0).value))
+                    let t_ty = lowering.qualify_type(
+                        ctx, lowering.resolve_type_ref(ctx, read(type_args.data + 0).value)
+                    )
                     match lowering.resolve_method_info(ctx, t_ty, "default"):
                         Option.some as smi:
                             if smi.value.method_kind == ast.MethodKind.mk_static:
@@ -693,7 +702,9 @@ public function lower_specialization_call(
                                 return attr_val.value
                             Option.none:
                                 pass
-                    let z_ty = lowering.qualify_type(ctx, lowering.resolve_type_ref(ctx, read(type_args.data + 0).value))
+                    let z_ty = lowering.qualify_type(
+                        ctx, lowering.resolve_type_ref(ctx, read(type_args.data + 0).value)
+                    )
                     return lowering.alloc_expr(ir.Expr.expr_zero_init(ty = z_ty))
                 # Generic struct constructor, e.g. `Pair[int, int](first = 42, ...)`.
                 # Check current module's structs first, then imported modules'
@@ -730,14 +741,13 @@ public function lower_specialization_call(
     # the generic function body with concrete type arguments and emit a call to it.
     return lowering.lower_monomorphized_call(ctx, spec_callee, type_args, call_args, call_ep)
 
-
 ## Lower `array[T, N](elements...)`, applying the element type contextually and
 ## folding scalar-shaped compile-time constant elements.
 
 public function lower_array_literal_call(
     ctx: ref[lowering.LoweringContext],
     type_args: span[ast.TypeArgument],
-    call_args: span[ast.Argument]
+    call_args: span[ast.Argument],
 ) -> ptr[ir.Expr]:
     unsafe:
         let element_ty = lowering.resolve_type_ref(ctx, read(type_args.data + 0).value)
@@ -785,13 +795,12 @@ public function lower_array_literal_call(
             # the fold so it is not folded away.
             if type_helpers.prim_name(element_ty) == "char" and lowering.is_integer_like_value_type(
                 ctx,
-                lowering.ir_expr_type(element_value)
+                lowering.ir_expr_type(element_value),
             ):
                 element_value = type_helpers.cast_to_type(element_value, element_ty)
             elements.push(read(element_value))
             ai += 1
         return lowering.alloc_expr(ir.Expr.expr_array_literal(ty = array_ty, elements = elements.as_span()))
-
 
 ## Lower the builtin generic hooks `order[T]`, `equal[T]`, `hash[T]`: cast or
 ## borrow each argument to `const_ptr[T]` and call the canonical hook (or the
@@ -801,7 +810,7 @@ public function lower_builtin_hook_call(
     ctx: ref[lowering.LoweringContext],
     id_name: str,
     type_args: span[ast.TypeArgument],
-    call_args: span[ast.Argument]
+    call_args: span[ast.Argument],
 ) -> ptr[ir.Expr]:
     unsafe:
         var hook_ty = ctx.void_ty
@@ -824,7 +833,7 @@ public function lower_builtin_hook_call(
                     hook_arg = lowering.alloc_expr(ir.Expr.expr_cast(
                         target_type = ptr_target,
                         expression = lowered,
-                        ty = ptr_target
+                        ty = ptr_target,
                     ))
             else:
                 var addressed = true
@@ -839,7 +848,7 @@ public function lower_builtin_hook_call(
                                 hook_arg = lowering.alloc_expr(ir.Expr.expr_cast(
                                     target_type = ptr_target,
                                     expression = un.operand,
-                                    ty = ptr_target
+                                    ty = ptr_target,
                                 ))
                     _:
                         pass
@@ -861,7 +870,7 @@ public function lower_builtin_hook_call(
                     return lowering.alloc_expr(ir.Expr.expr_call(
                         callee = hook_name.value,
                         arguments = ir_args.as_span(),
-                        ty = ret_ty
+                        ty = ret_ty,
                     ))
                 Option.none:
                     pass

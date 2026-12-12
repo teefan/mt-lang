@@ -8,7 +8,10 @@ import std.string as string
 import std.sync as sync
 import std.vec as vec
 
+
 type NativeHandle = libuv.uv_handle_t
+
+
 type NativeAsyncHandle = libuv.uv_async_t
 
 public struct Error:
@@ -18,8 +21,10 @@ public struct Error:
 public struct Mailbox[T]:
     state: ptr[MailboxState[T]]?
 
+
 struct MailboxStateBase:
     destroy: fn(state_frame: ptr[void]) -> void
+
 
 struct MailboxState[T]:
     destroy: fn(state_frame: ptr[void]) -> void
@@ -84,7 +89,7 @@ public function create_on[T](runtime: aio.Runtime) -> Result[Mailbox[T], Error]:
         Result.failure as payload:
             return Result[Mailbox[T], Error].failure(error = Error(
                 code = payload.error.code,
-                message = payload.error.message
+                message = payload.error.message,
             ))
         Result.success as payload:
             let loop = aio_backend.runtime_loop(runtime)
@@ -131,7 +136,6 @@ extending Mailbox[T]:
         unsafe: read(state).closing = true
         libuv.close(async_as_handle(handle), mailbox_close_callback)
 
-
     public function send(value: T) -> Result[bool, Error]:
         let state = this.state else:
             return Result[bool, Error].failure(error = mailbox_error("mailbox is released"))
@@ -154,7 +158,6 @@ extending Mailbox[T]:
 
         return Result[bool, Error].success(value = true)
 
-
     public function try_recv() -> Option[T]:
         let state = this.state else:
             return Option[T].none
@@ -163,7 +166,6 @@ extending Mailbox[T]:
         mutex.lock()
         defer: mutex.unlock()
         return unsafe: read(state).queue.pop_front()
-
 
     public function drain() -> vec.Vec[T]:
         let state = this.state else:
@@ -179,7 +181,6 @@ extending Mailbox[T]:
             if message.is_none():
                 return drained
             drained.push(message.unwrap())
-
 
     public function is_empty() -> bool:
         let state = this.state else:

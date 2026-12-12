@@ -24,7 +24,7 @@ function draw_pad_button(
     button_radius: float,
     button: int,
     pressed_button: int,
-    arrow_color: rl.Color
+    arrow_color: rl.Color,
 ) -> void:
     let circle_color = if button == pressed_button: rl.DARKGRAY else: rl.BLACK
     rl.draw_circle_v(position, button_radius, circle_color)
@@ -34,28 +34,28 @@ function draw_pad_button(
             rl.Vector2(x = position.x, y = position.y - ARROW_TIP),
             rl.Vector2(x = position.x - ARROW_SIDE, y = position.y + ARROW_SIDE),
             rl.Vector2(x = position.x + ARROW_SIDE, y = position.y + ARROW_SIDE),
-            arrow_color
+            arrow_color,
         )
     else if button == BUTTON_LEFT:
         rl.draw_triangle(
             rl.Vector2(x = position.x + ARROW_SIDE, y = position.y - ARROW_SIDE),
             rl.Vector2(x = position.x - ARROW_TIP, y = position.y),
             rl.Vector2(x = position.x + ARROW_SIDE, y = position.y + ARROW_SIDE),
-            arrow_color
+            arrow_color,
         )
     else if button == BUTTON_RIGHT:
         rl.draw_triangle(
             rl.Vector2(x = position.x + ARROW_TIP, y = position.y),
             rl.Vector2(x = position.x - ARROW_SIDE, y = position.y - ARROW_SIDE),
             rl.Vector2(x = position.x - ARROW_SIDE, y = position.y + ARROW_SIDE),
-            arrow_color
+            arrow_color,
         )
     else:
         rl.draw_triangle(
             rl.Vector2(x = position.x - ARROW_SIDE, y = position.y - ARROW_SIDE),
             rl.Vector2(x = position.x, y = position.y + ARROW_TIP),
             rl.Vector2(x = position.x + ARROW_SIDE, y = position.y - ARROW_SIDE),
-            arrow_color
+            arrow_color,
         )
 
 
@@ -70,7 +70,7 @@ function main() -> int:
         rl.Vector2(x = pad_position.x, y = pad_position.y - button_step),
         rl.Vector2(x = pad_position.x - button_step, y = pad_position.y),
         rl.Vector2(x = pad_position.x + button_step, y = pad_position.y),
-        rl.Vector2(x = pad_position.x, y = pad_position.y + button_step)
+        rl.Vector2(x = pad_position.x, y = pad_position.y + button_step),
     )
     let button_label_colors = array[rl.Color, 4](rl.YELLOW, rl.BLUE, rl.RED, rl.GREEN)
 

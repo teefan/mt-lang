@@ -34,9 +34,10 @@ public const ESRCH: Code = int<-c.MT_ERRNO_CODES.MT_ERRNO_ESRCH
 public const ETIMEDOUT: Code = int<-c.MT_ERRNO_CODES.MT_ERRNO_ETIMEDOUT
 public const EXDEV: Code = int<-c.MT_ERRNO_CODES.MT_ERRNO_EXDEV
 
+
 public foreign function current() -> Code = c.mt_errno_get
 public foreign function set_current(value: Code) -> void = c.mt_errno_set
-public foreign function message(error: Code) -> cstr? = c.mt_errno_strerror
+public foreign function message(error: Code) -> cstr?= c.mt_errno_strerror
 
 
 public function clear() -> void:

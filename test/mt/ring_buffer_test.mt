@@ -55,7 +55,6 @@ function test_ring_buffer_overwrite_on_full() -> void:
             expect(false, "at(0) returned none")
 
 
-
 @[test]
 function test_ring_buffer_peek_does_not_remove() -> void:
     var b = ring_buf.RingBuffer[int].with_capacity(4)

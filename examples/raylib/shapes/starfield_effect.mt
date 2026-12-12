@@ -46,7 +46,7 @@ function main() -> int:
             stars[index].z -= dt * speed
             stars_screen_pos[index] = rl.Vector2(
                 x = SCREEN_WIDTH * 0.5 + stars[index].x / stars[index].z,
-                y = SCREEN_HEIGHT * 0.5 + stars[index].y / stars[index].z
+                y = SCREEN_HEIGHT * 0.5 + stars[index].y / stars[index].z,
             )
 
             if (
@@ -72,7 +72,7 @@ function main() -> int:
                 if (t - stars[index].z) > 0.001:
                     let start_pos = rl.Vector2(
                         x = SCREEN_WIDTH * 0.5 + stars[index].x / t,
-                        y = SCREEN_HEIGHT * 0.5 + stars[index].y / t
+                        y = SCREEN_HEIGHT * 0.5 + stars[index].y / t,
                     )
                     rl.draw_line_v(start_pos, stars_screen_pos[index], rl.RAYWHITE)
             else:
@@ -85,7 +85,7 @@ function main() -> int:
             10,
             40,
             20,
-            rl.RAYWHITE
+            rl.RAYWHITE,
         )
         let draw_mode = if draw_lines: "Lines" else: "Circles"
         rl.draw_text(
@@ -93,7 +93,7 @@ function main() -> int:
             10,
             70,
             20,
-            rl.RAYWHITE
+            rl.RAYWHITE,
         )
         rl.draw_fps(10, 10)
         rl.end_drawing()

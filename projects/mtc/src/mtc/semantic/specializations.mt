@@ -18,7 +18,6 @@ import std.vec as vec
 
 import mtc.semantic.analyzer as analyzer
 
-
 ## One re-check diagnostic: the body's source path plus the ordinary semantic
 ## fields.  `severity` and `code` are static literals from `analyzer.report`;
 ## `path` and `message` live in the run's region and are copied by the consumer
@@ -31,7 +30,6 @@ public struct SpecializationDiagnostic:
     message: string.String
     severity: str
     code: str
-
 
 ## A completed pass.  Every allocation the re-check made — rebuilt checker
 ## contexts, flow state, type nodes, diagnostic strings, worklist keys — lives
@@ -46,7 +44,7 @@ public struct SpecializationRun:
 function enqueue(
     queues: ref[map_mod.Map[str, vec.Vec[analyzer.SpecializationRequest]]],
     order: ref[vec.Vec[str]],
-    req: analyzer.SpecializationRequest
+    req: analyzer.SpecializationRequest,
 ) -> void:
     if req.owner_module.len == 0:
         return
@@ -113,7 +111,7 @@ public function check(analyses: span[analyzer.Analysis]) -> SpecializationRun:
                 req.name,
                 req.is_method,
                 req.receiver,
-                req.type_args.as_span()
+                req.type_args.as_span(),
             )
             if not done.contains(key):
                 done.set(key, true)

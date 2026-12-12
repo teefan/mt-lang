@@ -33,8 +33,9 @@ const FUNNEL_POINTS: array[b2.Vec2, FUNNEL_COUNT] = array[b2.Vec2, FUNNEL_COUNT]
     b2.Vec2(x = -16.8672504, y = -0.661376953),
     b2.Vec2(x = -16.8672504, y = 11.906374),
     b2.Vec2(x = -8.26825142, y = 11.906374),
-    b2.Vec2(x = -16.8672504, y = 17.1978741)
+    b2.Vec2(x = -16.8672504, y = 17.1978741),
 )
+
 
 struct SensorFunnel implements common.Sample:
     world: b2.WorldId
@@ -42,6 +43,7 @@ struct SensorFunnel implements common.Sample:
     spawned: array[bool, MAX_ELEMENTS]
     wait: float
     side: float
+
 
 function sensor_funnel_create(world_id: b2.WorldId) -> SensorFunnel:
     let ground = b2.create_body(world_id, b2.default_body_def())
@@ -95,10 +97,11 @@ function sensor_funnel_create(world_id: b2.WorldId) -> SensorFunnel:
         humans = zero[array[human.Human, MAX_ELEMENTS]],
         spawned = zero[array[bool, MAX_ELEMENTS]],
         wait = 0.5,
-        side = -15.0
+        side = -15.0,
     )
     sample.spawn_element()
     return sample
+
 
 extending SensorFunnel:
     editable function spawn_element() -> void:
@@ -157,6 +160,7 @@ extending SensorFunnel:
     function draw_overlay() -> void:
         common.draw_text_line("humans are destroyed when they touch the bottom sensor")
 
+
 function main() -> int:
     let world_id = common.create_world()
     var sample = sensor_funnel_create(world_id)
@@ -165,5 +169,5 @@ function main() -> int:
         "Box2D - Sensor Funnel",
         b2.Vec2(x = 0.0, y = 0.0),
         25.0 * 1.333,
-        world_id
+        world_id,
     )

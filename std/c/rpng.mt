@@ -3,11 +3,13 @@ external
 
 include "rpng.h"
 
+
 struct rpng_chunk:
     length: int
     type: array[char, 4]
     data: ptr[char]
     crc: uint
+
 
 struct rpng_color:
     r: ubyte
@@ -15,9 +17,11 @@ struct rpng_color:
     b: ubyte
     a: ubyte
 
+
 struct rpng_palette:
     color_count: int
     colors: ptr[rpng_color]
+
 
 external function rpng_load_image(filename: cstr, width: ptr[int], height: ptr[int], color_channels: ptr[int], bit_depth: ptr[int]) -> ptr[char]
 external function rpng_load_image_indexed(filename: cstr, width: ptr[int], height: ptr[int], palette: ptr[rpng_palette]) -> ptr[char]

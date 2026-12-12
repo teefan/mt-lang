@@ -19,7 +19,7 @@ function main() -> int:
         WINDOW_HEIGHT,
         sdl.WINDOW_RESIZABLE,
         window,
-        renderer
+        renderer,
     ):
         fatal(f"could not create window/renderer: #{sdl.get_error()}")
     defer: sdl.destroy_renderer(renderer)
@@ -29,7 +29,7 @@ function main() -> int:
         renderer,
         WINDOW_WIDTH,
         WINDOW_HEIGHT,
-        sdl.RendererLogicalPresentation.SDL_LOGICAL_PRESENTATION_LETTERBOX
+        sdl.RendererLogicalPresentation.SDL_LOGICAL_PRESENTATION_LETTERBOX,
     ):
         pass
 
@@ -58,8 +58,8 @@ function main() -> int:
         var bar_r: int = 0
         var bar_g: int = 0
         var bar_b: int = 0
-        var msg: cstr? = null
-        var msg2: cstr? = null
+        var msg: cstr?= null
+        var msg2: cstr?= null
 
         match state:
             sdl.PowerState.SDL_POWERSTATE_ERROR:

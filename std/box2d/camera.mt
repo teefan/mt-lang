@@ -3,7 +3,6 @@
 import std.box2d as b2
 import std.raylib as rl
 
-
 public struct Camera:
     center: b2.Vec2
     zoom: float
@@ -21,9 +20,8 @@ extending Camera:
         let upper = b2.Vec2(x = this.center.x + extents.x, y = this.center.y + extents.y)
         return b2.Vec2(
             x = (1.0 - horizontal) * lower.x + horizontal * upper.x,
-            y = (1.0 - vertical) * lower.y + vertical * upper.y
+            y = (1.0 - vertical) * lower.y + vertical * upper.y,
         )
-
 
     public function world_to_screen(world: b2.Vec2) -> rl.Vector2:
         let aspect = this.width / this.height
@@ -33,7 +31,6 @@ extending Camera:
         let horizontal = (world.x - lower.x) / (upper.x - lower.x)
         let vertical = (world.y - lower.y) / (upper.y - lower.y)
         return rl.Vector2(x = horizontal * this.width, y = (1.0 - vertical) * this.height)
-
 
     public function pixels_per_world_unit() -> float:
         return this.height / (2.0 * this.zoom)

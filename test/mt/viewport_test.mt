@@ -7,10 +7,12 @@
 ## to check `present` would be testing raylib, and would need Xvfb to run.
 import std.render.viewport as viewport
 
+
 function near(a: float, b: float, eps: float) -> bool:
     let d = a - b
     let ad = if d < 0.0: -d else: d
     return ad <= eps
+
 
 # ── integer mode: the pixel-art default ──
 @[test]
@@ -23,6 +25,7 @@ function test_integer_mode_picks_a_whole_multiple() -> void:
     expect(near(fit.x, 0.0, 0.001), "no x bar")
     expect(near(fit.y, 0.0, 0.001), "no y bar")
 
+
 @[test]
 function test_integer_mode_floors_a_non_multiple() -> void:
     # 1000/320 = 3.125 -> 3x, so the blit is 960x540 centred in a 1000x700 window.
@@ -33,6 +36,7 @@ function test_integer_mode_floors_a_non_multiple() -> void:
     expect(near(fit.x, 20.0, 0.001), "20px bars either side")
     expect(near(fit.y, 80.0, 0.001), "80px bars top and bottom")
 
+
 @[test]
 function test_integer_mode_is_limited_by_the_tighter_axis() -> void:
     # A tall window: height allows 5x (900/180), width only 3x (960/320).
@@ -42,6 +46,7 @@ function test_integer_mode_is_limited_by_the_tighter_axis() -> void:
     expect(near(fit.h, 540.0, 0.001))
     expect(near(fit.y, 180.0, 0.001), "vertical bars")
 
+
 @[test]
 function test_integer_mode_never_goes_below_one() -> void:
     # A window smaller than the virtual size: a floor would give 0 and the blit
@@ -50,6 +55,7 @@ function test_integer_mode_never_goes_below_one() -> void:
     let fit = viewport.compute_fit(320, 180, 100, 100, viewport.ScaleMode.integer)
     expect(near(fit.scale, 1.0, 0.001), "clamped to 1x")
     expect(fit.scale > 0.0, "scale is usable by the mouse mapping")
+
 
 # ── fit mode: fractional, aspect preserved ──
 @[test]
@@ -61,12 +67,14 @@ function test_fit_mode_uses_the_exact_ratio() -> void:
     expect(near(fit.h, 562.5, 0.001), "aspect preserved")
     expect(near(fit.y, 68.75, 0.001), "centred vertically")
 
+
 @[test]
 function test_fit_mode_preserves_aspect_within_a_pixel() -> void:
     let fit = viewport.compute_fit(16, 9, 1920, 1080, viewport.ScaleMode.fit)
     let aspect_in = 16.0 / 9.0
     let aspect_out = fit.w / fit.h
     expect(near(aspect_in, aspect_out, 0.001), "no distortion")
+
 
 # ── stretch mode ──
 @[test]
@@ -81,6 +89,7 @@ function test_stretch_mode_fills_the_window_and_distorts() -> void:
     expect(near(fit.scale, 1000.0 / 320.0, 0.001), "x scale")
     expect(near(fit.scale_y, 700.0 / 180.0, 0.001), "y scale")
 
+
 # ── degenerate input ──
 @[test]
 function test_degenerate_sizes_do_not_produce_a_zero_scale() -> void:
@@ -94,6 +103,7 @@ function test_degenerate_sizes_do_not_produce_a_zero_scale() -> void:
     expect(c.scale > 0.0, "zero window width")
     let d = viewport.compute_fit(320, 180, 800, 0, viewport.ScaleMode.integer)
     expect(d.scale > 0.0, "zero window height")
+
 
 @[test]
 function test_bars_are_symmetric() -> void:

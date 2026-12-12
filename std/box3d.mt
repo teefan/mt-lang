@@ -211,6 +211,7 @@ public const B3_BOUNDARY_EDGE_ANGLE: int = c.B3_BOUNDARY_EDGE_ANGLE
 public const B3_HEIGHT_FIELD_HOLE: int = c.B3_HEIGHT_FIELD_HOLE
 public const B3_HEIGHT_FIELD_VERSION: ulong = c.B3_HEIGHT_FIELD_VERSION
 
+
 public foreign function set_allocator(alloc_fcn: AllocFcn, free_fcn: FreeFcn) -> void = c.b3SetAllocator
 public foreign function get_byte_count() -> long = c.b3GetByteCount
 public foreign function set_assert_fcn(assert_fcn: AssertFcn) -> void = c.b3SetAssertFcn

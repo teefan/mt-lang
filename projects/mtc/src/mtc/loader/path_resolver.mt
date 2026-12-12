@@ -47,11 +47,11 @@ public function platform_suffix(platform: Platform) -> str:
 ## `.windows.mt`, or `.wasm.mt`; none for a plain `.mt` file.
 public function platform_suffix_for_path(path: str) -> Option[Platform]:
     if path.ends_with(".linux.mt"):
-        return Option[Platform].some(value= Platform.linux)
+        return Option[Platform].some(value = Platform.linux)
     if path.ends_with(".windows.mt"):
-        return Option[Platform].some(value= Platform.windows)
+        return Option[Platform].some(value = Platform.windows)
     if path.ends_with(".wasm.mt"):
-        return Option[Platform].some(value= Platform.wasm)
+        return Option[Platform].some(value = Platform.wasm)
     return Option[Platform].none
 
 
@@ -90,12 +90,12 @@ public function resolve_module_path(
         var resolved = resolve_source_path(joined.as_str(), platform)
         joined.release()
         if fs.is_file(resolved.as_str()):
-            return Result[string.String, errors.ModuleLoadError].success(value= resolved)
+            return Result[string.String, errors.ModuleLoadError].success(value = resolved)
         resolved.release()
         i += 1
 
     return Result[string.String, errors.ModuleLoadError].failure(
-        error= errors.module_load_error("module not found", module_name)
+        error = errors.module_load_error("module not found", module_name)
     )
 
 
@@ -111,7 +111,7 @@ public function infer_module_name(path: str, roots: span[str]) -> string.String:
         let root = unsafe: read(roots.data + i)
         if path_ops.is_within_root(path, root):
             if best_root.is_none() or root.len > best_len:
-                best_root = Option[str].some(value= root)
+                best_root = Option[str].some(value = root)
                 best_len = root.len
         i += 1
 

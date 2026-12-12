@@ -8,11 +8,13 @@ const SCREEN_WIDTH: int = GOL_WIDTH
 const SCREEN_HEIGHT: int = GOL_WIDTH
 const MAX_BUFFERED_TRANSFERS: int = 48
 
+
 struct GolUpdateCmd:
     x: uint
     y: uint
     w: uint
     enabled: uint
+
 
 struct GolUpdateSSBO:
     count: uint
@@ -45,11 +47,15 @@ function main() -> int:
     let gol_transfer_program = rlgl.load_shader_program_compute(gol_transfer_shader)
     rl.unload_file_text(gol_transfer_code)
 
-    var ssbo_a = rlgl.load_shader_buffer(uint<-(GOL_WIDTH * GOL_WIDTH * int<-size_of(uint)), null, rlgl.RL_DYNAMIC_COPY)
+    var ssbo_a = rlgl.load_shader_buffer(
+        uint<-(GOL_WIDTH * GOL_WIDTH * int<-size_of (uint)), null, rlgl.RL_DYNAMIC_COPY
+    )
     defer: rlgl.unload_shader_buffer(ssbo_a)
-    var ssbo_b = rlgl.load_shader_buffer(uint<-(GOL_WIDTH * GOL_WIDTH * int<-size_of(uint)), null, rlgl.RL_DYNAMIC_COPY)
+    var ssbo_b = rlgl.load_shader_buffer(
+        uint<-(GOL_WIDTH * GOL_WIDTH * int<-size_of (uint)), null, rlgl.RL_DYNAMIC_COPY
+    )
     defer: rlgl.unload_shader_buffer(ssbo_b)
-    let ssbo_transfer = rlgl.load_shader_buffer(uint<-size_of(GolUpdateSSBO), null, rlgl.RL_DYNAMIC_COPY)
+    let ssbo_transfer = rlgl.load_shader_buffer(uint<-size_of (GolUpdateSSBO), null, rlgl.RL_DYNAMIC_COPY)
     defer: rlgl.unload_shader_buffer(ssbo_transfer)
 
     var transfer_buffer: GolUpdateSSBO = zero[GolUpdateSSBO]
@@ -77,7 +83,7 @@ function main() -> int:
             transfer_buffer.commands[command_index].enabled = if rl.is_mouse_button_down(rl.MouseButton.MOUSE_BUTTON_LEFT): 1u else: 0u
             transfer_buffer.count += 1u
         else if transfer_buffer.count > 0u:
-            rlgl.update_shader_buffer(ssbo_transfer, ptr_of(transfer_buffer), uint<-size_of(GolUpdateSSBO), 0u)
+            rlgl.update_shader_buffer(ssbo_transfer, ptr_of(transfer_buffer), uint<-size_of (GolUpdateSSBO), 0u)
 
             rlgl.enable_shader(gol_transfer_program)
             rlgl.bind_shader_buffer(ssbo_a, 1u)
@@ -102,7 +108,7 @@ function main() -> int:
             gol_render_shader,
             resolution_uniform_location,
             resolution,
-            int<-rl.ShaderUniformDataType.SHADER_UNIFORM_VEC2
+            int<-rl.ShaderUniformDataType.SHADER_UNIFORM_VEC2,
         )
 
         rl.begin_drawing()
@@ -115,7 +121,7 @@ function main() -> int:
             rl.get_mouse_y() - brush_size / 2,
             brush_size,
             brush_size,
-            rl.RED
+            rl.RED,
         )
         rl.draw_text("Use Mouse wheel to increase/decrease brush size", 10, 10, 20, rl.WHITE)
         rl.draw_fps(rl.get_screen_width() - 100, 10)

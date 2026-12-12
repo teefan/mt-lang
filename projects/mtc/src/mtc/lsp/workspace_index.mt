@@ -316,7 +316,7 @@ public function collect_file_symbols_from_ast(
 function collect_resolved_imports(
     ast_file: ast.SourceFile,
     roots: ref[vec.Vec[string_mod.String]],
-    extra_root: str
+    extra_root: str,
 ) -> vec.Vec[string_mod.String]:
     var resolved_paths = vec.Vec[string_mod.String].create()
     var root_views = vec.Vec[str].create()
@@ -398,6 +398,7 @@ function decl_symbol_kind(d: ast.Decl) -> int:
             return 13
         _:
             return -1
+
 
 struct DeclInfo:
     name: str

@@ -3,8 +3,10 @@
 
 import std.map as map
 
+
 struct Key:
     value: int
+
 
 extending Key:
     static function hash(value: const_ptr[Key]) -> uint:
@@ -18,6 +20,7 @@ extending Key:
 
 struct CollisionKey:
     value: int
+
 
 extending CollisionKey:
     static function hash(value: const_ptr[CollisionKey]) -> uint:

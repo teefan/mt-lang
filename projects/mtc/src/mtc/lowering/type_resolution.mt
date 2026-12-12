@@ -32,7 +32,7 @@ public function resolve_type_ref(ctx: ref[lowering.LoweringContext], tp: ptr[ast
         if t.is_dyn:
             return types.dyn_type(
                 iface = naming.dyn_iface_declared_name(unsafe: analyzer.qname_to_str(t.dyn_interface)),
-                args = lowering.dyn_type_args(ctx, t.dyn_interface)
+                args = lowering.dyn_type_args(ctx, t.dyn_interface),
             )
         if t.is_tuple:
             var elems = vec.Vec[types.Type].create()
@@ -78,7 +78,7 @@ public function resolve_type_ref(ctx: ref[lowering.LoweringContext], tp: ptr[ast
                             resolved = types.imported_type(
                                 module_name = target_module,
                                 name = type_name,
-                                args = span[types.Type]()
+                                args = span[types.Type](),
                             )
             else:
                 # Not an import alias: may be a nested struct, e.g.
@@ -127,7 +127,7 @@ public function resolve_type_ref(ctx: ref[lowering.LoweringContext], tp: ptr[ast
                             resolved = types.imported_type(
                                 module_name = ctx.module_name,
                                 name = name,
-                                args = span[types.Type]()
+                                args = span[types.Type](),
                             )
             else:
                 let concrete_ptr = ctx.type_substitution.get(name)
@@ -139,18 +139,16 @@ public function resolve_type_ref(ctx: ref[lowering.LoweringContext], tp: ptr[ast
             return types.Type.ty_nullable(base = types.alloc_type(resolved))
         return resolved
 
-
 ## The type a type alias denotes.  A `type Callback = proc(int) -> int` alias
 ## denotes its closure struct (`mt_proc_...`), not a bare function pointer, so a
 ## proc-typed alias matches direct `proc(...)` syntax wherever it is used — as an
 ## array element, a field, a parameter, or a local annotation.  Any other alias
 ## target passes through.
 
-
 public function resolve_imported_alias_type(
     analyses: span[analyzer.Analysis],
     target_module: str,
-    type_name: str
+    type_name: str,
 ) -> Option[types.Type]:
     var ai: ptr_uint = 0
     while ai < analyses.len:
@@ -171,38 +169,34 @@ public function resolve_imported_alias_type(
                         return Option[types.Type].some(value = types.imported_type(
                             module_name = aim_bp.module_name,
                             name = aim_bp.name,
-                            args = aim_bp.args
+                            args = aim_bp.args,
                         ))
                     types.Type.ty_named as nm:
                         let nm_np = unsafe: read(nm.payload)
                         return Option[types.Type].some(value = types.named_type(
                             name = nm_np.name,
                             module_name = nm_np.module_name,
-                            linkage_name = Option[str].none
+                            linkage_name = Option[str].none,
                         ))
                     _:
                         return Option[types.Type].some(value = at)
         ai += 1
     return Option[types.Type].none
 
-
 ## The C name for a member resolved through an import alias.
 ## When the member is a type alias re-exporting from std.c.* (e.g.
 ## `type CameraMode = c.CameraMode`), use the bare C name from the
 ## originating module.  Otherwise use the standard qualified name.
 
-
 public function resolve_single_imported_type(
     ctx: ref[lowering.LoweringContext],
     target_module: str,
-    type_name: str
+    type_name: str,
 ) -> Option[types.Type]:
     return resolve_imported_alias_type(ctx.program_analyses, target_module, type_name)
 
-
 ## `resolve_single_imported_type` over an explicit analysis list, so callers
 ## without a `lowering.LoweringContext` (the function-ordering pass) resolve identically.
-
 
 public function resolve_generic_type_ref(ctx: ref[lowering.LoweringContext], t: ast.TypeRef) -> types.Type:
     if t.name.parts.len == 2:
@@ -276,11 +270,9 @@ public function resolve_generic_type_ref(ctx: ref[lowering.LoweringContext], t: 
         i += 1
     return types.generic_type(name = name, args = args.as_span())
 
-
 ## Resolve an `fn(...) -> T` or `proc(...) -> T` type ref to a `ty_function`
 ## type.  Both `fn` and `proc` share the same runtime C representation (function
 ## pointer), so they are lowered to the same `ty_function` variant.
-
 
 public function resolve_function_type_ref(ctx: ref[lowering.LoweringContext], tp: ptr[ast.TypeRef]) -> types.Type:
     let t = unsafe: read(tp)
@@ -306,14 +298,12 @@ public function resolve_function_type_ref(ctx: ref[lowering.LoweringContext], tp
         return_type = types.alloc_type(ret),
         variadic = false,
         is_proc = t.is_proc,
-        param_names = param_names.as_span()
+        param_names = param_names.as_span(),
     )
-
 
 ## The compile-time length of an array type argument (`array[int, 3]` -> 3),
 ## parsed from the argument's decimal name.  Non-literal lengths (named
 ## constants) resolve later.
-
 
 public function resolve_array_length(tp: ptr[ast.TypeRef]) -> long:
     let t = unsafe: read(tp)
@@ -322,7 +312,6 @@ public function resolve_array_length(tp: ptr[ast.TypeRef]) -> long:
     let text = unsafe: read(t.name.parts.data + 0)
     return lowering.parse_decimal(text)
 
-
 ## Resolve an array-length type argument to a `ty_literal_int`.  A numeric
 ## literal (`4`) parses directly.  A named length parameter (`N` in
 ## `array[T, N]`) resolves through `ctx.type_substitution` when the enclosing
@@ -330,7 +319,6 @@ public function resolve_array_length(tp: ptr[ast.TypeRef]) -> long:
 ## integer constant (`array[T, ENV_ITEM_COUNT]`) folds through
 ## `ctx.analysis.const_values`; otherwise it is left as a `ty_named` so a later
 ## `substitute_type_params` can fill it in.
-
 
 public function resolve_array_length_type(ctx: ref[lowering.LoweringContext], tp: ptr[ast.TypeRef]) -> types.Type:
     let t = unsafe: read(tp)
@@ -394,7 +382,7 @@ public function resolve_field_type_ref(ctx: ref[lowering.LoweringContext], tref:
     if tref.is_dyn:
         return types.dyn_type(
             iface = naming.dyn_iface_declared_name(unsafe: analyzer.qname_to_str(tref.dyn_interface)),
-            args = lowering.dyn_type_args(ctx, tref.dyn_interface)
+            args = lowering.dyn_type_args(ctx, tref.dyn_interface),
         )
     if tref.is_tuple:
         var elems = vec.Vec[types.Type].create()
@@ -427,7 +415,7 @@ public function resolve_field_type_ref(ctx: ref[lowering.LoweringContext], tref:
                     resolved = types.imported_type(
                         module_name = target_module,
                         name = type_name,
-                        args = span[types.Type]()
+                        args = span[types.Type](),
                     )
         else:
             # A nested struct's qualified reference (`Rectangle.Edge`): its
@@ -456,7 +444,7 @@ public function resolve_field_type_ref(ctx: ref[lowering.LoweringContext], tref:
                         resolved = types.imported_type(
                             module_name = ctx.module_name,
                             name = name,
-                            args = span[types.Type]()
+                            args = span[types.Type](),
                         )
         else:
             let concrete_ptr = ctx.type_substitution.get(name)
@@ -468,10 +456,8 @@ public function resolve_field_type_ref(ctx: ref[lowering.LoweringContext], tref:
         return types.Type.ty_nullable(base = types.alloc_type(resolved))
     return resolved
 
-
 ## Look up the resolved type of a module-level variable declared in the source
 ## file.  Used when `expr_type(ctx, callee)` fails for proc variables.
-
 
 public function named_type_name(t: types.Type) -> Option[str]:
     match t:
@@ -495,7 +481,6 @@ public function named_type_name(t: types.Type) -> Option[str]:
 #  IR allocation
 # =============================================================================
 
-
 public function type_simple_name(t: types.Type) -> str:
     match t:
         types.Type.ty_named as n:
@@ -510,9 +495,7 @@ public function type_simple_name(t: types.Type) -> str:
         _:
             return ""
 
-
 ## Simple type equality check for primitive/named types.
-
 
 public function type_declared_in_source(module_analysis: analyzer.Analysis, name: str) -> bool:
     var di: ptr_uint = 0
@@ -535,14 +518,12 @@ public function type_declared_in_source(module_analysis: analyzer.Analysis, name
         di += 1
     return false
 
-
 ## Check if a struct named `name` exists in a module's source file AST.
-
 
 public function generic_variant_instance_type(
     ctx: ref[lowering.LoweringContext],
     variant_name: str,
-    concrete_args: span[types.Type]
+    concrete_args: span[types.Type],
 ) -> types.Type:
     if match_mod.is_prelude_variant_name(variant_name):
         return types.generic_type(name = variant_name, args = concrete_args)
@@ -552,10 +533,8 @@ public function generic_variant_instance_type(
         Option.none:
             return types.generic_type(name = variant_name, args = concrete_args)
 
-
 ## The module declaring a variant named `name`, searching the current module then
 ## the imports.  `none` when no loaded module declares it.
-
 
 public function generic_c_type_raw(name: str, args: span[types.Type]) -> str:
     var buf = string.String.create()
@@ -567,7 +546,6 @@ public function generic_c_type_raw(name: str, args: span[types.Type]) -> str:
             buf.append(naming.type_c_key(read(args.data + i)))
         i += 1
     return buf.as_str()
-
 
 ## Follow a type alias chain across module boundaries.  When `target_module`
 ## re-exports `type_name` as an alias (e.g. `std.raylib` has `type CameraMode = c.CameraMode`),

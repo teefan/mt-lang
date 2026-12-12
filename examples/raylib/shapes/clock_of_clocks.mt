@@ -63,7 +63,7 @@ function main() -> int:
             BL,
             HH,
             HH,
-            BR
+            BR,
         ),
         array[rl.Vector2, CLOCK_CELLS](
             TL,
@@ -89,7 +89,7 @@ function main() -> int:
             BL,
             HH,
             HH,
-            BR
+            BR,
         ),
         array[rl.Vector2, CLOCK_CELLS](
             TL,
@@ -115,7 +115,7 @@ function main() -> int:
             BL,
             HH,
             HH,
-            BR
+            BR,
         ),
         array[rl.Vector2, CLOCK_CELLS](
             TL,
@@ -141,7 +141,7 @@ function main() -> int:
             BL,
             HH,
             HH,
-            BR
+            BR,
         ),
         array[rl.Vector2, CLOCK_CELLS](
             TL,
@@ -167,7 +167,7 @@ function main() -> int:
             ZZ,
             ZZ,
             BL,
-            BR
+            BR,
         ),
         array[rl.Vector2, CLOCK_CELLS](
             TL,
@@ -193,7 +193,7 @@ function main() -> int:
             BL,
             HH,
             HH,
-            BR
+            BR,
         ),
         array[rl.Vector2, CLOCK_CELLS](
             TL,
@@ -219,7 +219,7 @@ function main() -> int:
             BL,
             HH,
             HH,
-            BR
+            BR,
         ),
         array[rl.Vector2, CLOCK_CELLS](
             TL,
@@ -245,7 +245,7 @@ function main() -> int:
             ZZ,
             ZZ,
             BL,
-            BR
+            BR,
         ),
         array[rl.Vector2, CLOCK_CELLS](
             TL,
@@ -271,7 +271,7 @@ function main() -> int:
             BL,
             HH,
             HH,
-            BR
+            BR,
         ),
         array[rl.Vector2, CLOCK_CELLS](
             TL,
@@ -297,8 +297,8 @@ function main() -> int:
             BL,
             HH,
             HH,
-            BR
-        )
+            BR,
+        ),
     )
 
     var prev_seconds = -1
@@ -335,7 +335,7 @@ function main() -> int:
                     parse_two_digits(clock_text, 2z) / 10,
                     parse_two_digits(clock_text, 2z) % 10,
                     seconds / 10,
-                    seconds % 10
+                    seconds % 10,
                 )
                 let leading_blank = hour_mode == 12 and digit_values[0] == 0
 
@@ -390,7 +390,7 @@ function main() -> int:
                 while col < 4:
                     let centre = rl.Vector2(
                         x = x_offset + col * (clock_face_size + clock_face_spacing) + clock_face_size * 0.5,
-                        y = 100.0 + row * (clock_face_size + clock_face_spacing) + clock_face_size * 0.5
+                        y = 100.0 + row * (clock_face_size + clock_face_spacing) + clock_face_size * 0.5,
                     )
 
                     rl.draw_ring(
@@ -400,20 +400,20 @@ function main() -> int:
                         0.0,
                         360.0,
                         24,
-                        rl.DARKGRAY
+                        rl.DARKGRAY,
                     )
 
                     rl.draw_rectangle_pro(
                         rl.Rectangle(x = centre.x, y = centre.y, width = clock_face_size * 0.5 + 4.0, height = 4.0),
                         rl.Vector2(x = 2.0, y = 2.0),
                         current_angles[digit][row * 4 + col].x,
-                        hands_color
+                        hands_color,
                     )
                     rl.draw_rectangle_pro(
                         rl.Rectangle(x = centre.x, y = centre.y, width = clock_face_size * 0.5 + 2.0, height = 4.0),
                         rl.Vector2(x = 2.0, y = 2.0),
                         current_angles[digit][row * 4 + col].y,
-                        hands_color
+                        hands_color,
                     )
                     col += 1
                 row += 1

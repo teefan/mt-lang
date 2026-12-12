@@ -50,13 +50,16 @@ const BRICK_COUNT_TOTAL: ptr_uint = 60
 
 # ── components ──
 
+
 struct Position:
     x: float
     y: float
 
+
 struct Velocity:
     dx: float
     dy: float
+
 
 struct Collider:
     half_width: float
@@ -74,8 +77,8 @@ struct GameState:
     clear_requested: bool
     exit_requested: bool
 
-
 # ── world ──
+
 
 struct World:
     entities: ent.EntityAllocator
@@ -98,7 +101,7 @@ extending World:
             bricks = ct.ComponentTable[Brick].create(),
             state = GameState(lives = 3, score = 0, balls = 0, clear_requested = false, exit_requested = false),
             player = ent.Entity(index = 0u, generation = 0u),
-            ball = ent.Entity(index = 0u, generation = 0u)
+            ball = ent.Entity(index = 0u, generation = 0u),
         )
         # Reserve the working set once so a pass never grows a table while a
         # pointer from get() is held (docs/game-framework.md §7b A).
@@ -110,7 +113,7 @@ extending World:
             (WINDOW_WIDTH - int<-PLAYER_WIDTH) / 2,
             int<-PLAYER_Y,
             PLAYER_WIDTH,
-            PLAYER_HEIGHT
+            PLAYER_HEIGHT,
         )
         # The ball needs its own entity: without this, `reset_ball` would write
         # to the player's index and the two would alias.
@@ -118,7 +121,7 @@ extending World:
             WINDOW_WIDTH / 2,
             int<-PLAYER_Y - 24,
             BALL_RADIUS * 2.0,
-            BALL_RADIUS * 2.0
+            BALL_RADIUS * 2.0,
         )
         w.reset_ball()
         w.build_bricks()
@@ -144,7 +147,7 @@ extending World:
         let angle = -0.65
         this.velocities.set(
             this.ball.index,
-            Velocity(dx = BALL_START_SPEED * math_cos(angle), dy = BALL_START_SPEED * math_sin(angle))
+            Velocity(dx = BALL_START_SPEED * math_cos(angle), dy = BALL_START_SPEED * math_sin(angle)),
         )
         this.state.balls = 1
 
@@ -165,7 +168,6 @@ extending World:
     public function brick_count() -> ptr_uint:
         return this.bricks.count()
 
-
 # ── math helpers (no std framework: raylib's raymath only exposes vec ops) ──
 
 function math_cos(radians: float) -> float:
@@ -174,7 +176,6 @@ function math_cos(radians: float) -> float:
 
 function math_sin(radians: float) -> float:
     return float<-math.sin(double<-radians)
-
 
 # ── systems ──
 
@@ -327,7 +328,6 @@ function step_game(w: ref[World], dt: float) -> void:
     if w.brick_count() == 0:
         w.state.clear_requested = true
 
-
 # ── draw ──
 
 function draw_world(w: ref[World]) -> void:
@@ -352,7 +352,7 @@ function draw_world(w: ref[World]) -> void:
                 int<-pos.y - int<-BRICK_HEIGHT / 2,
                 int<-BRICK_WIDTH,
                 int<-BRICK_HEIGHT,
-                tint
+                tint,
             )
 
     # Paddle.
@@ -365,7 +365,7 @@ function draw_world(w: ref[World]) -> void:
             int<-pos.y - int<-PLAYER_HEIGHT / 2,
             int<-PLAYER_WIDTH,
             int<-PLAYER_HEIGHT,
-            rl.Color(r = 220, g = 220, b = 235, a = 255)
+            rl.Color(r = 220, g = 220, b = 235, a = 255),
         )
 
     # Ball.
@@ -403,16 +403,17 @@ function brick_tint(row: int) -> rl.Color:
             return rl.Color(r = 176, g = 132, b = 226, a = 255)
 
 
-
 ## Step callback.  `app.run` hands the game its own state and the latched input;
 ## gameplay never reads the OS, which is what keeps it replayable.
 function bounce_step(w: ref[World], input: ref[inp.InputSnapshot], dt: double) -> void:
     let _ = input
     step_game(w, float<-dt)
 
+
 function bounce_draw(w: ref[World], frame: app.Frame) -> void:
     let _ = frame
     draw_world(w)
+
 
 ## Headless acceptance, scaled to the requested length so both the cheap "does it
 ## run" smoke and the long "does it simulate" smoke are meaningful.  The ball
@@ -425,6 +426,7 @@ function bounce_finish(w: ref[World], headless_frames: int) -> int:
         if w.brick_count() < BRICK_COUNT_TOTAL: 0 else: 1
     else:
         0
+
 
 function main() -> int:
     var config = app.AppConfig.create(WINDOW_WIDTH, WINDOW_HEIGHT, "Milk Tea Bounce")

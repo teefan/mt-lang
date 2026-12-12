@@ -4,6 +4,7 @@ external
 link "cjson"
 include "cJSON.h"
 
+
 struct cJSON:
     next: ptr[cJSON]
     prev: ptr[cJSON]
@@ -14,11 +15,14 @@ struct cJSON:
     valuedouble: double
     string: ptr[char]
 
+
 struct cJSON_Hooks:
     malloc_fn: fn(arg0: ptr_uint) -> ptr[void]
     free_fn: fn(arg0: ptr[void]) -> void
 
+
 type cJSON_bool = int
+
 
 external function cJSON_Version() -> cstr
 external function cJSON_InitHooks(hooks: ptr[cJSON_Hooks]) -> void

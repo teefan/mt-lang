@@ -10,6 +10,7 @@ public const MONOTONIC_CLOCK: ClockId = c.CLOCK_MONOTONIC
 public const NANOSECONDS_PER_SECOND: ptr_uint = 1000000000
 public const NANOSECONDS_PER_MILLISECOND: ptr_uint = 1000000
 
+
 public foreign function current_timestamp(out value: Timestamp) -> Timestamp = c.time
 public foreign function timestamp_from_local_time(value: ptr[DateTime]) -> Timestamp = c.mktime
 public foreign function seconds_between(left: Timestamp, right: Timestamp) -> double = c.difftime
@@ -44,7 +45,7 @@ public function format_local_time_into(
     buffer: ptr[char],
     max_size: ptr_uint,
     format: str,
-    value: Timestamp
+    value: Timestamp,
 ) -> ptr_uint:
     return format_into(buffer, max_size, format, local_time_ptr(value))
 

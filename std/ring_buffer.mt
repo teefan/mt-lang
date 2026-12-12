@@ -19,7 +19,6 @@ extending RingBuffer[T]:
         let data = heap.must_alloc[T](capacity)
         return RingBuffer[T](data = data, head = 0, len = 0, capacity = capacity)
 
-
     static function physical_index(head: ptr_uint, capacity: ptr_uint, index: ptr_uint) -> ptr_uint:
         let raw = head + index
         if raw >= capacity:
@@ -27,26 +26,20 @@ extending RingBuffer[T]:
 
         return raw
 
-
     public function len() -> ptr_uint:
         return this.len
-
 
     public function capacity() -> ptr_uint:
         return this.capacity
 
-
     public function is_empty() -> bool:
         return this.len == 0
-
 
     public function is_full() -> bool:
         return this.len == this.capacity
 
-
     public function iter() -> Iter[T]:
         return Iter[T](data = this.data, head = this.head, len = this.len, capacity = this.capacity, index = 0)
-
 
     public function get(index: ptr_uint) -> ptr[T]?:
         if index >= this.len:
@@ -57,7 +50,6 @@ extending RingBuffer[T]:
 
         return unsafe: ptr[T]<-data + RingBuffer[T].physical_index(this.head, this.capacity, index)
 
-
     public function at(index: ptr_uint) -> Option[T]:
         let p = this.get(index) else:
             return Option[T].none
@@ -65,10 +57,8 @@ extending RingBuffer[T]:
         unsafe:
             return Option[T].some(value = read(p))
 
-
     public function peek() -> ptr[T]?:
         return this.get(0)
-
 
     public editable function push(value: T) -> void:
         let data = this.data else:
@@ -85,7 +75,6 @@ extending RingBuffer[T]:
         else:
             this.len += 1
 
-
     public editable function pop() -> Option[T]:
         if this.len == 0:
             return Option[T].none
@@ -100,11 +89,9 @@ extending RingBuffer[T]:
             this.len -= 1
             return Option[T].some(value = value)
 
-
     public editable function clear() -> void:
         this.head = 0
         this.len = 0
-
 
     public editable function release() -> void:
         heap.release(this.data)
@@ -117,7 +104,6 @@ extending RingBuffer[T]:
 extending Iter[T]:
     public function iter() -> Iter[T]:
         return this
-
 
     public editable function next() -> ptr[T]?:
         if this.index >= this.len:

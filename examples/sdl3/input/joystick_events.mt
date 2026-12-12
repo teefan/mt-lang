@@ -64,12 +64,12 @@ function add_message(
     messages: ref[vec.Vec[EventMessage]],
     colors: array[sdl.Color, COLOR_COUNT],
     jid: uint,
-    text: str
+    text: str,
 ) -> void:
     messages.push(EventMessage(
         text = string.String.from_str(text),
         color = colors[int<-jid % COLOR_COUNT],
-        start_ticks = sdl.get_ticks()
+        start_ticks = sdl.get_ticks(),
     ))
 
 
@@ -86,7 +86,7 @@ function main() -> int:
         WINDOW_HEIGHT,
         sdl.WINDOW_RESIZABLE,
         window,
-        renderer
+        renderer,
     ):
         fatal(f"could not create window/renderer: #{sdl.get_error()}")
     defer: sdl.destroy_renderer(renderer)
@@ -99,7 +99,7 @@ function main() -> int:
             r = ubyte<-sdl.rand(255),
             g = ubyte<-sdl.rand(255),
             b = ubyte<-sdl.rand(255),
-            a = 255
+            a = 255,
         )
 
     var messages = vec.Vec[EventMessage].create()
@@ -135,7 +135,7 @@ function main() -> int:
                         messages,
                         colors,
                         which,
-                        f"Joystick #{which} ('#{nullable_cstr_text(sdl.get_joystick_name(joystick))}') added"
+                        f"Joystick #{which} ('#{nullable_cstr_text(sdl.get_joystick_name(joystick))}') added",
                     )
             else if ev_type == int<-sdl.EventType.SDL_EVENT_JOYSTICK_REMOVED:
                 let which = ev.jdevice.which
@@ -152,7 +152,7 @@ function main() -> int:
                         messages,
                         colors,
                         which,
-                        f"Joystick #{which} axis #{ev.jaxis.axis} -> #{ev.jaxis.value}"
+                        f"Joystick #{which} axis #{ev.jaxis.axis} -> #{ev.jaxis.value}",
                     )
             else if ev_type == int<-sdl.EventType.SDL_EVENT_JOYSTICK_BALL_MOTION:
                 let now = sdl.get_ticks()
@@ -163,7 +163,7 @@ function main() -> int:
                         messages,
                         colors,
                         which,
-                        f"Joystick #{which} ball #{ev.jball.ball} -> #{ev.jball.xrel}, #{ev.jball.yrel}"
+                        f"Joystick #{which} ball #{ev.jball.ball} -> #{ev.jball.xrel}, #{ev.jball.yrel}",
                     )
             else if ev_type == int<-sdl.EventType.SDL_EVENT_JOYSTICK_HAT_MOTION:
                 let which = ev.jhat.which
@@ -171,7 +171,7 @@ function main() -> int:
                     messages,
                     colors,
                     which,
-                    f"Joystick #{which} hat #{ev.jhat.hat} -> #{hat_state_string(ev.jhat.value)}"
+                    f"Joystick #{which} hat #{ev.jhat.hat} -> #{hat_state_string(ev.jhat.value)}",
                 )
             else if (
                 ev_type == int<-sdl.EventType.SDL_EVENT_JOYSTICK_BUTTON_UP
@@ -183,7 +183,7 @@ function main() -> int:
                     messages,
                     colors,
                     which,
-                    f"Joystick #{which} button #{ev.jbutton.button} -> #{press}"
+                    f"Joystick #{which} button #{ev.jbutton.button} -> #{press}",
                 )
             else if ev_type == int<-sdl.EventType.SDL_EVENT_JOYSTICK_BATTERY_UPDATED:
                 let which = ev.jbattery.which
@@ -191,7 +191,7 @@ function main() -> int:
                     messages,
                     colors,
                     which,
-                    f"Joystick #{which} battery -> #{battery_state_string(ev.jbattery.state)} - #{ev.jbattery.percent}%"
+                    f"Joystick #{which} battery -> #{battery_state_string(ev.jbattery.state)} - #{ev.jbattery.percent}%",
                 )
 
         sdl.set_render_draw_color(renderer, 0, 0, 0, 255)

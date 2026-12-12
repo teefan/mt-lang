@@ -20,6 +20,7 @@ public struct Pool:
     state: ptr[PoolState]?
     workers: vec.Vec[thread.Thread]
 
+
 struct PoolState:
     mutex: sync.Mutex
     condition: sync.Condition
@@ -202,10 +203,9 @@ extending WorkItem:
     public static function create(
         run: fn(arg: ptr[void]) -> void,
         complete: fn(arg: ptr[void]) -> void,
-        arg: ptr[void]
+        arg: ptr[void],
     ) -> WorkItem:
         return WorkItem(run = run, complete = complete, arg = arg)
-
 
     public static function without_completion(run: fn(arg: ptr[void]) -> void, arg: ptr[void]) -> WorkItem:
         return WorkItem(run = run, complete = noop_completion, arg = arg)
@@ -220,7 +220,6 @@ extending Pool:
         stop_pool_state(state)
         join_and_release_workers(ref_of(this.workers))
         destroy_pool_state(state)
-
 
     public function submit(item: WorkItem) -> Result[bool, Error]:
         let state = this.state else:
@@ -241,7 +240,6 @@ extending Pool:
         condition.signal()
         return Result[bool, Error].success(value = true)
 
-
     public function try_complete_one() -> bool:
         let state = this.state else:
             return false
@@ -255,13 +253,11 @@ extending Pool:
                 item.complete(item.arg)
                 return true
 
-
     public function drain_completed() -> ptr_uint:
         var completed: ptr_uint = 0
         while this.try_complete_one():
             completed += 1
         return completed
-
 
     public function queued_jobs() -> ptr_uint:
         let state = this.state else:
@@ -272,7 +268,6 @@ extending Pool:
         defer: mutex.unlock()
         return unsafe: read(state).queued_jobs
 
-
     public function active_jobs() -> ptr_uint:
         let state = this.state else:
             return 0
@@ -281,7 +276,6 @@ extending Pool:
         mutex.lock()
         defer: mutex.unlock()
         return unsafe: read(state).queued_jobs + read(state).running_jobs
-
 
     public function is_idle() -> bool:
         return this.active_jobs() == 0

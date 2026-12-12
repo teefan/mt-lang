@@ -53,7 +53,7 @@ function test_own_container_elements_are_manual() -> void:
 
 @[test]
 function test_nullable_own_release_pattern() -> void:
-    var owned: own[int]? = heap.must_alloc[int](1)
+    var owned: own[int]?= heap.must_alloc[int](1)
     if owned != null:
         heap.release(owned)
         owned = null

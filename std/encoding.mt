@@ -2,6 +2,7 @@
 
 import std.str as text_ops
 
+
 public function is_valid_utf8(text: str) -> bool:
     return text.is_valid_utf8()
 

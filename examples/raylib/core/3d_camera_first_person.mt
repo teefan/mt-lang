@@ -36,7 +36,7 @@ function main() -> int:
         target = rl.Vector3(x = 0.0, y = 2.0, z = 0.0),
         up = rl.Vector3(x = 0.0, y = 1.0, z = 0.0),
         fovy = 60.0,
-        projection = int<-rl.CameraProjection.CAMERA_PERSPECTIVE
+        projection = int<-rl.CameraProjection.CAMERA_PERSPECTIVE,
     )
     var camera_mode = rl.CameraMode.CAMERA_FIRST_PERSON
 
@@ -50,13 +50,13 @@ function main() -> int:
         positions[index] = rl.Vector3(
             x = float<-rl.get_random_value(-15, 15),
             y = heights[index] / 2.0,
-            z = float<-rl.get_random_value(-15, 15)
+            z = float<-rl.get_random_value(-15, 15),
         )
         colors[index] = rl.Color(
             r = ubyte<-rl.get_random_value(20, 255),
             g = ubyte<-rl.get_random_value(10, 55),
             b = 30ub,
-            a = 255ub
+            a = 255ub,
         )
         index += 1
 
@@ -138,7 +138,7 @@ function main() -> int:
             610,
             60,
             10,
-            rl.BLACK
+            rl.BLACK,
         )
         rl.draw_text(f"- Target: (#{camera.target.x}, #{camera.target.y}, #{camera.target.z})", 610, 75, 10, rl.BLACK)
         rl.draw_text(f"- Up: (#{camera.up.x}, #{camera.up.y}, #{camera.up.z})", 610, 90, 10, rl.BLACK)

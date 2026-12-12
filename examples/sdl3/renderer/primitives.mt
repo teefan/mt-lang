@@ -18,7 +18,7 @@ function main() -> int:
         WINDOW_HEIGHT,
         sdl.WINDOW_RESIZABLE,
         window,
-        renderer
+        renderer,
     ):
         fatal(f"could not create window/renderer: #{sdl.get_error()}")
     defer: sdl.destroy_renderer(renderer)
@@ -28,7 +28,7 @@ function main() -> int:
         renderer,
         WINDOW_WIDTH,
         WINDOW_HEIGHT,
-        sdl.RendererLogicalPresentation.SDL_LOGICAL_PRESENTATION_LETTERBOX
+        sdl.RendererLogicalPresentation.SDL_LOGICAL_PRESENTATION_LETTERBOX,
     ):
         pass
 
@@ -36,7 +36,7 @@ function main() -> int:
     for i in 0..POINT_COUNT:
         points[i] = sdl.FPoint(
             x = sdl.randf() * 440.0 + 100.0,
-            y = sdl.randf() * 280.0 + 100.0
+            y = sdl.randf() * 280.0 + 100.0,
         )
 
     var running = true

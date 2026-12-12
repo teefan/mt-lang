@@ -76,6 +76,7 @@ public struct Transition:
     elapsed: double
     duration: double
 
+
 extending Transition:
     public static function none() -> Transition:
         return Transition(kind = TransitionKind.none, elapsed = 0.0, duration = 0.0)
@@ -117,11 +118,18 @@ public struct Stack:
     request: ScreenRequest
     target: int
 
+
 ## Which slot of the caller's array is on top.  `dormant` screens past it are
 ## pre-constructed and available for `push`.
 extending Stack:
     public static function create() -> Stack:
-        let s = Stack(active = array[int, 8](0, 0, 0, 0, 0, 0, 0, 0), depth = 0, transition = Transition.none(), request = ScreenRequest.stay, target = NO_TARGET)
+        let s = Stack(
+            active = array[int, 8](0, 0, 0, 0, 0, 0, 0, 0),
+            depth = 0,
+            transition = Transition.none(),
+            request = ScreenRequest.stay,
+            target = NO_TARGET,
+        )
         return s
 
     public editable function push(screen_index: int) -> bool:

@@ -19,7 +19,7 @@ function main() -> int:
         target = rl.Vector3(x = 0.0, y = 1.5, z = 0.0),
         up = rl.Vector3(x = 0.0, y = 1.0, z = 0.0),
         fovy = 45.0,
-        projection = int<-rl.CameraProjection.CAMERA_PERSPECTIVE
+        projection = int<-rl.CameraProjection.CAMERA_PERSPECTIVE,
     )
 
     let model = rl.load_model("models/barracks.obj")
@@ -43,13 +43,13 @@ function main() -> int:
         let mouse_position = rl.get_mouse_position()
         let swirl_center = rl.Vector2(
             x = mouse_position.x,
-            y = SCREEN_HEIGHT - mouse_position.y
+            y = SCREEN_HEIGHT - mouse_position.y,
         )
         rl.set_shader_value(
             shader,
             swirl_center_location,
             swirl_center,
-            int<-rl.ShaderUniformDataType.SHADER_UNIFORM_VEC2
+            int<-rl.ShaderUniformDataType.SHADER_UNIFORM_VEC2,
         )
 
         rl.begin_texture_mode(target)
@@ -73,10 +73,10 @@ function main() -> int:
                 x = 0.0,
                 y = 0.0,
                 width = float<-target.texture.width,
-                height = -(float<-target.texture.height)
+                height = -(float<-target.texture.height),
             ),
             rl.Vector2(x = 0.0, y = 0.0),
-            rl.WHITE
+            rl.WHITE,
         )
         rl.end_shader_mode()
 

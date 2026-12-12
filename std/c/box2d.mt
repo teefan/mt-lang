@@ -4,20 +4,30 @@ external
 link "box2d"
 include "box2d/box2d.h"
 
+
 type b2AllocCallbackFcn = fn(arg0: ptr_uint, arg1: int) -> ptr[void]
+
+
 type b2FreeCallbackFcn = fn(arg0: ptr[void], arg1: ptr_uint) -> void
+
+
 type b2AssertCallbackFcn = fn(arg0: cstr, arg1: cstr, arg2: int) -> int
+
+
 type b2LogCallbackFcn = fn(arg0: cstr) -> void
+
 
 external function b2SetAllocator(allocFcn: b2AllocCallbackFcn, freeFcn: b2FreeCallbackFcn) -> void
 external function b2GetByteCount() -> ptr_uint
 external function b2SetAssertCallback(assertFcn: b2AssertCallbackFcn) -> void
 external function b2SetLogCallback(logFcn: b2LogCallbackFcn) -> void
 
+
 struct b2Version:
     major: int
     minor: int
     revision: int
+
 
 external function b2GetVersion() -> b2Version
 external function b2IsDoublePrecision() -> bool
@@ -29,32 +39,42 @@ external function b2GetMillisecondsAndReset(ticks: ptr[ulong]) -> float
 external function b2Yield() -> void
 external function b2Hash(hash: uint, data: const_ptr[ubyte], count: int) -> uint
 
+
 struct b2Vec2:
     x: float
     y: float
+
 
 struct b2CosSin:
     cosine: float
     sine: float
 
+
 struct b2Rot:
     c: float
     s: float
+
 
 struct b2Transform:
     p: b2Vec2
     q: b2Rot
 
+
 type b2Pos = b2Vec2
+
+
 type b2WorldTransform = b2Transform
+
 
 struct b2Mat22:
     cx: b2Vec2
     cy: b2Vec2
 
+
 struct b2AABB:
     lowerBound: b2Vec2
     upperBound: b2Vec2
+
 
 struct b2Plane:
     normal: b2Vec2
@@ -67,21 +87,25 @@ const b2Mat22_zero: b2Mat22 = b2Mat22(cx = b2Vec2(x = 0.0, y = 0.0), cy = b2Vec2
 const b2Pos_zero: b2Vec2 = b2Vec2(x = 0.0, y = 0.0)
 const b2WorldTransform_identity: b2Transform = b2Transform(p = b2Vec2(x = 0.0, y = 0.0), q = b2Rot(c = 1.0, s = 0.0))
 
+
 struct b2RayCastInput:
     origin: b2Vec2
     translation: b2Vec2
     maxFraction: float
+
 
 struct b2ShapeProxy:
     points: array[b2Vec2, 8]
     count: int
     radius: float
 
+
 struct b2ShapeCastInput:
     proxy: b2ShapeProxy
     translation: b2Vec2
     maxFraction: float
     canEncroach: bool
+
 
 struct b2CastOutput:
     normal: b2Vec2
@@ -90,21 +114,26 @@ struct b2CastOutput:
     iterations: int
     hit: bool
 
+
 type b2WorldCastOutput = b2CastOutput
+
 
 struct b2MassData:
     mass: float
     center: b2Vec2
     rotationalInertia: float
 
+
 struct b2Circle:
     center: b2Vec2
     radius: float
+
 
 struct b2Capsule:
     center1: b2Vec2
     center2: b2Vec2
     radius: float
+
 
 struct b2Polygon:
     vertices: array[b2Vec2, 8]
@@ -113,15 +142,18 @@ struct b2Polygon:
     radius: float
     count: int
 
+
 struct b2Segment:
     point1: b2Vec2
     point2: b2Vec2
+
 
 struct b2ChainSegment:
     ghost1: b2Vec2
     segment: b2Segment
     ghost2: b2Vec2
     chainId: int
+
 
 external function b2IsValidRay(input: const_ptr[b2RayCastInput]) -> bool
 external function b2MakePolygon(hull: const_ptr[b2Hull], radius: float) -> b2Polygon
@@ -152,12 +184,15 @@ external function b2CastShapeCapsule(shape: const_ptr[b2Capsule], input: const_p
 external function b2CastShapeSegment(shape: const_ptr[b2Segment], input: const_ptr[b2ShapeCastInput]) -> b2CastOutput
 external function b2CastShapePolygon(shape: const_ptr[b2Polygon], input: const_ptr[b2ShapeCastInput]) -> b2CastOutput
 
+
 struct b2Hull:
     points: array[b2Vec2, 8]
     count: int
 
+
 external function b2ComputeHull(points: const_ptr[b2Vec2], count: int) -> b2Hull
 external function b2ValidateHull(hull: const_ptr[b2Hull]) -> bool
+
 
 struct b2SegmentDistanceResult:
     closest1: b2Vec2
@@ -166,7 +201,9 @@ struct b2SegmentDistanceResult:
     fraction2: float
     distanceSquared: float
 
+
 external function b2ComputeSegmentDistance(p1: b2Vec2, q1: b2Vec2, p2: b2Vec2, q2: b2Vec2) -> b2SegmentDistanceResult
+
 
 struct b2SimplexCache:
     count: ushort
@@ -176,14 +213,16 @@ struct b2SimplexCache:
 const b2_emptySimplexCache: b2SimplexCache = b2SimplexCache(
     count = 0,
     indexA = array[ubyte, 3](0, 0, 0),
-    indexB = array[ubyte, 3](0, 0, 0)
+    indexB = array[ubyte, 3](0, 0, 0),
 )
+
 
 struct b2DistanceInput:
     proxyA: b2ShapeProxy
     proxyB: b2ShapeProxy
     transform: b2Transform
     useRadii: bool
+
 
 struct b2DistanceOutput:
     pointA: b2Vec2
@@ -193,6 +232,7 @@ struct b2DistanceOutput:
     iterations: int
     simplexCount: int
 
+
 struct b2SimplexVertex:
     wA: b2Vec2
     wB: b2Vec2
@@ -201,13 +241,16 @@ struct b2SimplexVertex:
     indexA: int
     indexB: int
 
+
 struct b2Simplex:
     v1: b2SimplexVertex
     v2: b2SimplexVertex
     v3: b2SimplexVertex
     count: int
 
+
 external function b2ComputeShapeDistance(input: const_ptr[b2DistanceInput], cache: ptr[b2SimplexCache], simplexes: ptr[b2Simplex], simplexCapacity: int) -> b2DistanceOutput
+
 
 struct b2ShapeCastPairInput:
     proxyA: b2ShapeProxy
@@ -217,9 +260,11 @@ struct b2ShapeCastPairInput:
     maxFraction: float
     canEncroach: bool
 
+
 external function b2CastShape(input: const_ptr[b2ShapeCastPairInput]) -> b2CastOutput
 external function b2MakeProxy(points: const_ptr[b2Vec2], count: int, radius: float) -> b2ShapeProxy
 external function b2MakeOffsetProxy(points: const_ptr[b2Vec2], count: int, radius: float, position: b2Vec2, rotation: b2Rot) -> b2ShapeProxy
+
 
 struct b2Sweep:
     localCenter: b2Vec2
@@ -228,7 +273,9 @@ struct b2Sweep:
     q1: b2Rot
     q2: b2Rot
 
+
 external function b2GetSweepTransform(sweep: const_ptr[b2Sweep], time: float) -> b2Transform
+
 
 struct b2TOIInput:
     proxyA: b2ShapeProxy
@@ -237,6 +284,7 @@ struct b2TOIInput:
     sweepB: b2Sweep
     maxFraction: float
 
+
 enum b2TOIState: int
     b2_toiStateUnknown = 0
     b2_toiStateFailed = 1
@@ -244,13 +292,16 @@ enum b2TOIState: int
     b2_toiStateHit = 3
     b2_toiStateSeparated = 4
 
+
 struct b2TOIOutput:
     state: b2TOIState
     point: b2Vec2
     normal: b2Vec2
     fraction: float
 
+
 external function b2ComputeTimeOfImpact(input: const_ptr[b2TOIInput]) -> b2TOIOutput
+
 
 struct b2ManifoldPoint:
     anchorA: b2Vec2
@@ -264,21 +315,25 @@ struct b2ManifoldPoint:
     id: ushort
     persisted: bool
 
+
 struct b2Manifold:
     normal: b2Vec2
     rollingImpulse: float
     points: array[b2ManifoldPoint, 2]
     pointCount: int
 
+
 struct b2LocalManifoldPoint:
     point: b2Vec2
     separation: float
     id: ushort
 
+
 struct b2LocalManifold:
     normal: b2Vec2
     points: array[b2LocalManifoldPoint, 2]
     pointCount: int
+
 
 external function b2CollideCircles(circleA: const_ptr[b2Circle], circleB: const_ptr[b2Circle], xf: b2Transform) -> b2LocalManifold
 external function b2CollideCapsuleAndCircle(capsuleA: const_ptr[b2Capsule], circleB: const_ptr[b2Circle], xf: b2Transform) -> b2LocalManifold
@@ -293,11 +348,14 @@ external function b2CollideChainSegmentAndCircle(segmentA: const_ptr[b2ChainSegm
 external function b2CollideChainSegmentAndCapsule(segmentA: const_ptr[b2ChainSegment], capsuleB: const_ptr[b2Capsule], xf: b2Transform, cache: ptr[b2SimplexCache]) -> b2LocalManifold
 external function b2CollideChainSegmentAndPolygon(segmentA: const_ptr[b2ChainSegment], polygonB: const_ptr[b2Polygon], xf: b2Transform, cache: ptr[b2SimplexCache]) -> b2LocalManifold
 
+
 opaque b2DynamicTree = c"b2DynamicTree"
+
 
 struct b2TreeStats:
     nodeVisits: int
     leafVisits: int
+
 
 external function b2CreateDynamicTree(proxyCapacity: int) -> ptr[b2DynamicTree]
 external function b2DestroyDynamicTree(tree: ptr[b2DynamicTree]) -> void
@@ -307,21 +365,28 @@ external function b2DynamicTree_MoveProxy(tree: ptr[b2DynamicTree], proxyId: int
 external function b2DynamicTree_SetCategoryBits(tree: ptr[b2DynamicTree], proxyId: int, categoryBits: ptr_uint) -> void
 external function b2DynamicTree_GetCategoryBits(tree: ptr[b2DynamicTree], proxyId: int) -> ulong
 
+
 type b2TreeQueryCallbackFcn = fn(arg0: int, arg1: ulong, arg2: ptr[void]) -> bool
+
 
 external function b2DynamicTree_OverlapAABB(tree: const_ptr[b2DynamicTree], aabb: b2AABB, maskBits: ptr_uint, callback: b2TreeQueryCallbackFcn, context: ptr[void]) -> b2TreeStats
 external function b2DynamicTree_OverlapAABBAll(tree: const_ptr[b2DynamicTree], aabb: b2AABB, callback: b2TreeQueryCallbackFcn, context: ptr[void]) -> b2TreeStats
 
+
 type b2TreeRayCastCallbackFcn = fn(arg0: const_ptr[b2RayCastInput], arg1: int, arg2: ulong, arg3: ptr[void]) -> float
 
+
 external function b2DynamicTree_CastRay(tree: const_ptr[b2DynamicTree], input: const_ptr[b2RayCastInput], maskBits: ptr_uint, callback: b2TreeRayCastCallbackFcn, context: ptr[void]) -> b2TreeStats
+
 
 struct b2BoxCastInput:
     box: b2AABB
     translation: b2Vec2
     maxFraction: float
 
+
 type b2TreeBoxCastCallbackFcn = fn(arg0: const_ptr[b2BoxCastInput], arg1: int, arg2: ulong, arg3: ptr[void]) -> float
+
 
 external function b2DynamicTree_CastBox(tree: const_ptr[b2DynamicTree], input: const_ptr[b2BoxCastInput], maskBits: ptr_uint, callback: b2TreeBoxCastCallbackFcn, context: ptr[void]) -> b2TreeStats
 external function b2DynamicTree_GetHeight(tree: const_ptr[b2DynamicTree]) -> int
@@ -333,10 +398,12 @@ external function b2DynamicTree_GetUserData(tree: const_ptr[b2DynamicTree], prox
 external function b2DynamicTree_GetProxyBounds(tree: const_ptr[b2DynamicTree], proxyId: int) -> b2AABB
 external function b2DynamicTree_Validate(tree: const_ptr[b2DynamicTree]) -> void
 
+
 struct b2PlaneResult:
     plane: b2Plane
     point: b2Vec2
     hit: bool
+
 
 struct b2CollisionPlane:
     plane: b2Plane
@@ -344,9 +411,11 @@ struct b2CollisionPlane:
     push: float
     clipVelocity: bool
 
+
 struct b2PlaneSolverResult:
     delta: b2Vec2
     iterationCount: int
+
 
 external function b2SolvePlanes(targetDelta: b2Vec2, planes: ptr[b2CollisionPlane], count: int) -> b2PlaneSolverResult
 external function b2ClipVector(vector: b2Vec2, planes: const_ptr[b2CollisionPlane], count: int) -> b2Vec2
@@ -364,29 +433,35 @@ external function b2ComputeRotationBetweenUnitVectors(v1: b2Vec2, v2: b2Vec2) ->
 external function b2SetLengthUnitsPerMeter(lengthUnits: float) -> void
 external function b2GetLengthUnitsPerMeter() -> float
 
+
 struct b2WorldId:
     index1: ushort
     generation: ushort
+
 
 struct b2BodyId:
     index1: int
     world0: ushort
     generation: ushort
 
+
 struct b2ShapeId:
     index1: int
     world0: ushort
     generation: ushort
+
 
 struct b2ChainId:
     index1: int
     world0: ushort
     generation: ushort
 
+
 struct b2JointId:
     index1: int
     world0: ushort
     generation: ushort
+
 
 struct b2ContactId:
     index1: int
@@ -401,11 +476,21 @@ const b2_nullChainId: b2ChainId = b2ChainId(index1 = 0, world0 = 0, generation =
 const b2_nullJointId: b2JointId = b2JointId(index1 = 0, world0 = 0, generation = 0)
 const b2_nullContactId: b2ContactId = b2ContactId(index1 = 0, world0 = 0, padding = 0, generation = 0)
 
+
 type b2TaskCallbackFcn = fn(arg0: ptr[void]) -> void
+
+
 type b2EnqueueTaskCallbackFcn = fn(arg0: b2TaskCallbackFcn, arg1: ptr[void], arg2: ptr[void]) -> ptr[void]
+
+
 type b2FinishTaskCallbackFcn = fn(arg0: ptr[void], arg1: ptr[void]) -> void
+
+
 type b2FrictionCallbackFcn = fn(arg0: float, arg1: ulong, arg2: float, arg3: ulong) -> float
+
+
 type b2RestitutionCallbackFcn = fn(arg0: float, arg1: ulong, arg2: float, arg3: ulong) -> float
+
 
 struct b2RayResult:
     shapeId: b2ShapeId
@@ -416,6 +501,7 @@ struct b2RayResult:
     leafVisits: int
     hit: bool
 
+
 struct b2Capacity:
     staticShapeCount: int
     dynamicShapeCount: int
@@ -423,6 +509,7 @@ struct b2Capacity:
     dynamicBodyCount: int
     contactCount: int
     arenaByteCount: int
+
 
 struct b2WorldDef:
     gravity: b2Vec2
@@ -446,7 +533,9 @@ struct b2WorldDef:
     capacity: b2Capacity
     internalValue: int
 
+
 external function b2DefaultWorldDef() -> b2WorldDef
+
 
 enum b2BodyType: int
     b2_staticBody = 0
@@ -454,10 +543,12 @@ enum b2BodyType: int
     b2_dynamicBody = 2
     b2_bodyTypeCount = 3
 
+
 struct b2MotionLocks:
     linearX: bool
     linearY: bool
     angularZ: bool
+
 
 struct b2BodyDef:
     type: b2BodyType
@@ -481,20 +572,26 @@ struct b2BodyDef:
     enableContactRecycling: bool
     internalValue: int
 
+
 external function b2DefaultBodyDef() -> b2BodyDef
+
 
 struct b2Filter:
     categoryBits: ptr_uint
     maskBits: ptr_uint
     groupIndex: int
 
+
 external function b2DefaultFilter() -> b2Filter
+
 
 struct b2QueryFilter:
     categoryBits: ptr_uint
     maskBits: ptr_uint
 
+
 external function b2DefaultQueryFilter() -> b2QueryFilter
+
 
 enum b2ShapeType: int
     b2_circleShape = 0
@@ -504,6 +601,7 @@ enum b2ShapeType: int
     b2_chainSegmentShape = 4
     b2_shapeTypeCount = 5
 
+
 struct b2SurfaceMaterial:
     friction: float
     restitution: float
@@ -512,7 +610,9 @@ struct b2SurfaceMaterial:
     userMaterialId: ptr_uint
     customColor: uint
 
+
 external function b2DefaultSurfaceMaterial() -> b2SurfaceMaterial
+
 
 struct b2ShapeDef:
     userData: ptr[void]
@@ -529,7 +629,9 @@ struct b2ShapeDef:
     updateBodyMass: bool
     internalValue: int
 
+
 external function b2DefaultShapeDef() -> b2ShapeDef
+
 
 struct b2ChainDef:
     userData: ptr[void]
@@ -544,7 +646,9 @@ struct b2ChainDef:
     enableSensorEvents: bool
     internalValue: int
 
+
 external function b2DefaultChainDef() -> b2ChainDef
+
 
 struct b2Profile:
     step: float
@@ -571,6 +675,7 @@ struct b2Profile:
     sleepIslands: float
     sensors: float
 
+
 struct b2Counters:
     byteCount: ptr_uint
     bodyCount: int
@@ -586,6 +691,7 @@ struct b2Counters:
     awakeContactCount: int
     recycledContactCount: int
 
+
 enum b2JointType: int
     b2_distanceJoint = 0
     b2_filterJoint = 1
@@ -596,6 +702,7 @@ enum b2JointType: int
     b2_revoluteJoint = 6
     b2_weldJoint = 7
     b2_wheelJoint = 8
+
 
 struct b2JointDef:
     userData: ptr[void]
@@ -609,6 +716,7 @@ struct b2JointDef:
     constraintDampingRatio: float
     drawScale: float
     collideConnected: bool
+
 
 struct b2DistanceJointDef:
     base: b2JointDef
@@ -626,13 +734,17 @@ struct b2DistanceJointDef:
     motorSpeed: float
     internalValue: int
 
+
 external function b2DefaultDistanceJointDef() -> b2DistanceJointDef
+
 
 struct b2FilterJointDef:
     base: b2JointDef
     internalValue: int
 
+
 external function b2DefaultFilterJointDef() -> b2FilterJointDef
+
 
 struct b2MotorJointDef:
     base: b2JointDef
@@ -648,7 +760,9 @@ struct b2MotorJointDef:
     maxSpringTorque: float
     internalValue: int
 
+
 external function b2DefaultMotorJointDef() -> b2MotorJointDef
+
 
 struct b2MoverJointDef:
     base: b2JointDef
@@ -656,7 +770,9 @@ struct b2MoverJointDef:
     maxVelocityForce: b2Vec2
     internalValue: int
 
+
 external function b2DefaultMoverJointDef() -> b2MoverJointDef
+
 
 struct b2PogoJointDef:
     base: b2JointDef
@@ -670,7 +786,9 @@ struct b2PogoJointDef:
     velocity: float
     internalValue: int
 
+
 external function b2DefaultPogoJointDef() -> b2PogoJointDef
+
 
 struct b2PrismaticJointDef:
     base: b2JointDef
@@ -686,7 +804,9 @@ struct b2PrismaticJointDef:
     motorSpeed: float
     internalValue: int
 
+
 external function b2DefaultPrismaticJointDef() -> b2PrismaticJointDef
+
 
 struct b2RevoluteJointDef:
     base: b2JointDef
@@ -702,7 +822,9 @@ struct b2RevoluteJointDef:
     motorSpeed: float
     internalValue: int
 
+
 external function b2DefaultRevoluteJointDef() -> b2RevoluteJointDef
+
 
 struct b2WeldJointDef:
     base: b2JointDef
@@ -712,7 +834,9 @@ struct b2WeldJointDef:
     angularDampingRatio: float
     internalValue: int
 
+
 external function b2DefaultWeldJointDef() -> b2WeldJointDef
+
 
 struct b2WheelJointDef:
     base: b2JointDef
@@ -727,7 +851,9 @@ struct b2WheelJointDef:
     motorSpeed: float
     internalValue: int
 
+
 external function b2DefaultWheelJointDef() -> b2WheelJointDef
+
 
 struct b2ExplosionDef:
     maskBits: ptr_uint
@@ -736,15 +862,19 @@ struct b2ExplosionDef:
     falloff: float
     impulsePerLength: float
 
+
 external function b2DefaultExplosionDef() -> b2ExplosionDef
+
 
 struct b2SensorBeginTouchEvent:
     sensorShapeId: b2ShapeId
     visitorShapeId: b2ShapeId
 
+
 struct b2SensorEndTouchEvent:
     sensorShapeId: b2ShapeId
     visitorShapeId: b2ShapeId
+
 
 struct b2SensorEvents:
     beginEvents: ptr[b2SensorBeginTouchEvent]
@@ -752,15 +882,18 @@ struct b2SensorEvents:
     beginCount: int
     endCount: int
 
+
 struct b2ContactBeginTouchEvent:
     shapeIdA: b2ShapeId
     shapeIdB: b2ShapeId
     contactId: b2ContactId
 
+
 struct b2ContactEndTouchEvent:
     shapeIdA: b2ShapeId
     shapeIdB: b2ShapeId
     contactId: b2ContactId
+
 
 struct b2ContactHitEvent:
     shapeIdA: b2ShapeId
@@ -770,6 +903,7 @@ struct b2ContactHitEvent:
     normal: b2Vec2
     approachSpeed: float
 
+
 struct b2ContactEvents:
     beginEvents: ptr[b2ContactBeginTouchEvent]
     endEvents: ptr[b2ContactEndTouchEvent]
@@ -778,23 +912,28 @@ struct b2ContactEvents:
     endCount: int
     hitCount: int
 
+
 struct b2BodyMoveEvent:
     userData: ptr[void]
     transform: b2Transform
     bodyId: b2BodyId
     fellAsleep: bool
 
+
 struct b2BodyEvents:
     moveEvents: ptr[b2BodyMoveEvent]
     moveCount: int
+
 
 struct b2JointEvent:
     jointId: b2JointId
     userData: ptr[void]
 
+
 struct b2JointEvents:
     jointEvents: ptr[b2JointEvent]
     count: int
+
 
 struct b2ContactData:
     contactId: b2ContactId
@@ -802,12 +941,24 @@ struct b2ContactData:
     shapeIdB: b2ShapeId
     manifold: b2Manifold
 
+
 type b2CustomFilterCallbackFcn = fn(arg0: b2ShapeId, arg1: b2ShapeId, arg2: ptr[void]) -> bool
+
+
 type b2PreSolveCallbackFcn = fn(arg0: b2ShapeId, arg1: b2ShapeId, arg2: ptr[b2Manifold], arg3: ptr[void]) -> void
+
+
 type b2PreContinuousCallbackFcn = fn(arg0: b2ShapeId, arg1: b2ShapeId, arg2: b2Pos, arg3: b2Vec2, arg4: ptr[void]) -> bool
+
+
 type b2OverlapResultCallbackFcn = fn(arg0: b2ShapeId, arg1: ptr[void]) -> bool
+
+
 type b2CastResultCallbackFcn = fn(arg0: b2ShapeId, arg1: b2Pos, arg2: b2Vec2, arg3: float, arg4: ptr[void]) -> float
+
+
 type b2PlaneResultCallbackFcn = fn(arg0: b2ShapeId, arg1: const_ptr[b2PlaneResult], arg2: ptr[void]) -> bool
+
 
 enum b2HexColor: int
     b2_colorAliceBlue = 15792383
@@ -956,7 +1107,9 @@ enum b2HexColor: int
     b2_colorBox2DGreen = 9226532
     b2_colorBox2DYellow = 16772748
 
+
 external function b2GetGraphColor(index: int) -> b2HexColor
+
 
 struct b2DebugDraw:
     DrawPolygonFcn: fn(arg0: b2WorldTransform, arg1: const_ptr[b2Vec2], arg2: int, arg3: b2HexColor, arg4: ptr[void]) -> void
@@ -989,9 +1142,12 @@ struct b2DebugDraw:
     drawIslands: bool
     context: ptr[void]
 
+
 external function b2DefaultDebugDraw() -> b2DebugDraw
 
+
 opaque b2Replay = c"b2Replay"
+
 
 struct b2ReplayInfo:
     frameCount: int
@@ -1000,6 +1156,7 @@ struct b2ReplayInfo:
     subStepCount: int
     lengthScale: float
     bounds: b2AABB
+
 
 enum b2ReplayQueryType: int
     b2_replayQueryOverlapAABB = 0
@@ -1010,6 +1167,7 @@ enum b2ReplayQueryType: int
     b2_replayQueryCastRayClosest = 5
     b2_replayQueryCastMover = 6
 
+
 struct b2ReplayQueryInfo:
     type: b2ReplayQueryType
     filter: b2QueryFilter
@@ -1018,11 +1176,13 @@ struct b2ReplayQueryInfo:
     translation: b2Vec2
     hitCount: int
 
+
 struct b2ReplayQueryHit:
     shapeId: b2ShapeId
     point: b2Vec2
     normal: b2Vec2
     fraction: float
+
 
 external function b2CreateWorld(def: const_ptr[b2WorldDef]) -> b2WorldId
 external function b2DestroyWorld(worldId: b2WorldId) -> void
@@ -1081,7 +1241,9 @@ external function b2World_DumpMemoryStats(worldId: b2WorldId) -> void
 external function b2World_RebuildStaticTree(worldId: b2WorldId) -> void
 external function b2World_GetStateHash(worldId: b2WorldId) -> ulong
 
+
 opaque b2Recording = c"b2Recording"
+
 
 external function b2CreateRecording(byteCapacity: int) -> ptr[b2Recording]
 external function b2DestroyRecording(recording: ptr[b2Recording]) -> void

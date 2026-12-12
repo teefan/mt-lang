@@ -3,9 +3,16 @@ import std.mem.heap as heap
 
 public type NativeLoopHandle = libuv.uv_loop_t
 
+
 type NativeHandle = libuv.uv_handle_t
+
+
 type NativeTimerHandle = libuv.uv_timer_t
+
+
 type NativeRequest = libuv.uv_req_t
+
+
 type NativeWorkRequest = libuv.uv_work_t
 
 public struct Runtime:
@@ -14,6 +21,7 @@ public struct Runtime:
 
 var current_runtime: Runtime = zero[Runtime]
 var current_runtime_active: bool = false
+
 
 struct SleepState:
     ready: bool
@@ -25,6 +33,7 @@ struct SleepState:
     closing: bool
     closed: bool
     released: bool
+
 
 struct WorkState[T]:
     ready: bool
@@ -38,6 +47,7 @@ struct WorkState[T]:
     execute: fn(state_frame: ptr[void]) -> void
     run_work: fn() -> T
     result: T
+
 
 struct WorkStateBase:
     ready: bool
@@ -132,7 +142,7 @@ function sleep_task(state: ptr[SleepState]) -> Task[int]:
             ready = sleep_ready,
             set_waiter = sleep_set_waiter,
             release = sleep_release,
-            take_result = sleep_take_result
+            take_result = sleep_take_result,
         )
 
 
@@ -142,7 +152,7 @@ function work_task[T](state: ptr[WorkState[T]]) -> Task[T]:
             ready = work_ready[T],
             set_waiter = work_set_waiter[T],
             release = work_release[T],
-            take_result = work_take_result[T]
+            take_result = work_take_result[T],
         )
 
 
@@ -218,7 +228,7 @@ public function sleep_ready(frame: ptr[void]) -> bool:
 public function sleep_set_waiter(
     frame: ptr[void],
     waiter_frame: ptr[void],
-    waiter: fn(frame: ptr[void]) -> void
+    waiter: fn(frame: ptr[void]) -> void,
 ) -> void:
     let state = sleep_state(frame)
     unsafe:
@@ -297,7 +307,7 @@ function work_execute_state[T](state_frame: ptr[void]) -> void:
 public function work_set_waiter[T](
     frame: ptr[void],
     waiter_frame: ptr[void],
-    waiter: fn(frame: ptr[void]) -> void
+    waiter: fn(frame: ptr[void]) -> void,
 ) -> void:
     let state = work_state[T](frame)
     unsafe:
@@ -383,9 +393,9 @@ public function create_runtime() -> Result[Runtime, int]:
     let init_status = libuv.loop_init(loop)
     if init_status != 0:
         unsafe: heap.release_bytes(ptr[void]<-loop)
-        return Result[Runtime, int].failure(error= init_status)
+        return Result[Runtime, int].failure(error = init_status)
 
-    return Result[Runtime, int].success(value= Runtime(loop = loop, active = true))
+    return Result[Runtime, int].success(value = Runtime(loop = loop, active = true))
 
 
 public function release_runtime(runtime: ref[Runtime]) -> int:

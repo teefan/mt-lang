@@ -22,7 +22,7 @@ public function nullable_cstr_as_str(text: cstr?) -> Option[str]:
     if text == null:
         return Option[str].none
 
-    return Option[str].some(value= cstr_as_str(text))
+    return Option[str].some(value = cstr_as_str(text))
 
 
 public function as_byte_span(text: str) -> span[ubyte]:
@@ -35,7 +35,7 @@ public function utf8_byte_span_as_str(bytes: span[ubyte]) -> Option[str]:
         if not borrowed.is_valid_utf8():
             return Option[str].none
 
-        return Option[str].some(value= borrowed)
+        return Option[str].some(value = borrowed)
 
 
 public function utf8_continuation_byte(value: ubyte) -> bool:
@@ -62,7 +62,6 @@ extending str:
 
         return unsafe: ubyte<-read(this.data + index)
 
-
     public function equal(right: str) -> bool:
         if this.len != right.len:
             return false
@@ -74,7 +73,6 @@ extending str:
             index += 1
         return true
 
-
     public function starts_with(prefix: str) -> bool:
         if prefix.len > this.len:
             return false
@@ -85,7 +83,6 @@ extending str:
                 return false
             index += 1
         return true
-
 
     ## True when `prefix` appears at byte `offset`.  Byte-wise, so `offset` may
     ## be any position — including inside a multi-byte code point, where a
@@ -104,7 +101,6 @@ extending str:
             index += 1
         return true
 
-
     public function ends_with(suffix: str) -> bool:
         if suffix.len > this.len:
             return false
@@ -117,15 +113,13 @@ extending str:
             index += 1
         return true
 
-
     public function find_byte(value: ubyte) -> Option[ptr_uint]:
         var index: ptr_uint = 0
         while index < this.len:
             if this.byte_at(index) == value:
-                return Option[ptr_uint].some(value= index)
+                return Option[ptr_uint].some(value = index)
             index += 1
         return Option[ptr_uint].none
-
 
     public function trim_ascii_whitespace() -> str:
         var start: ptr_uint = 0
@@ -137,7 +131,6 @@ extending str:
             stop -= 1
 
         return unsafe: str(data = this.data + start, len = stop - start)
-
 
     public function is_valid_utf8() -> bool:
         var index: ptr_uint = 0
@@ -217,7 +210,6 @@ extending str:
 
         return true
 
-
     ## A view of `len` bytes starting at `start`.  The start and the resulting
     ## end must land on UTF-8 boundaries; the call aborts otherwise.  When a
     ## limit came from display width or a byte count, walk back with
@@ -236,10 +228,9 @@ extending str:
 
         return unsafe: str(data = this.data + start, len = actual_stop - start)
 
-
     public function find_substring(needle: str) -> Option[ptr_uint]:
         if needle.len == 0:
-            return Option[ptr_uint].some(value= 0)
+            return Option[ptr_uint].some(value = 0)
         if needle.len > this.len:
             return Option[ptr_uint].none
 
@@ -254,15 +245,13 @@ extending str:
                     break
                 index += 1
             if matched:
-                return Option[ptr_uint].some(value= offset)
+                return Option[ptr_uint].some(value = offset)
             offset += 1
 
         return Option[ptr_uint].none
 
-
     public function contains_substring(needle: str) -> bool:
         return this.find_substring(needle).is_some()
-
 
     public static function hash(value: const_ptr[str]) -> uint:
         let fnv_offset: uint = 0x811C9DC5
@@ -278,11 +267,9 @@ extending str:
                 index += 1
         return result
 
-
     public static function equal(left: const_ptr[str], right: const_ptr[str]) -> bool:
         unsafe:
             return read(left).equal(read(right))
-
 
     public static function order(left: const_ptr[str], right: const_ptr[str]) -> int:
         unsafe:
@@ -304,12 +291,10 @@ extending str:
             let right_len = int<-right_view.len
             return left_len - right_len
 
-
     public function compare(right: str) -> int:
         var left_copy: str = this
         var right_copy: str = right
         return str.order(ptr_of(left_copy), ptr_of(right_copy))
-
 
     public function to_cstr(space: ref[arena.Arena]) -> cstr:
         return space.to_cstr(this)

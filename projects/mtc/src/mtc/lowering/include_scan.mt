@@ -117,7 +117,7 @@ function expr_uses_scan(ep: ptr[ast.Expr]?, mode: int) -> bool:
             ast.Expr.expr_if as x:
                 return expr_uses_scan(
                     x.condition,
-                    mode
+                    mode,
                 ) or expr_uses_scan(x.then_expr, mode) or expr_uses_scan(x.else_expr, mode)
             ast.Expr.expr_match as x:
                 return expr_uses_scan(x.scrutinee, mode) or match_expr_arms_use_scan(x.arms, mode)
@@ -276,7 +276,7 @@ public function collect_includes(program: loader.Program) -> span[ir.Include]:
                     ref_of(include_visited),
                     ref_of(includes),
                     ref_of(seen),
-                    unsafe: read(name_ptr)
+                    unsafe: read(name_ptr),
                 )
                 ci += 1
             emit_ordered_raw_includes(
@@ -285,7 +285,7 @@ public function collect_includes(program: loader.Program) -> span[ir.Include]:
                 ref_of(include_visited),
                 ref_of(includes),
                 ref_of(seen),
-                root_name
+                root_name,
             )
         else:
             emit_raw_module_includes(
@@ -293,7 +293,7 @@ public function collect_includes(program: loader.Program) -> span[ir.Include]:
                 ref_of(include_visited),
                 ref_of(includes),
                 ref_of(seen),
-                root_name
+                root_name,
             )
 
     return includes.as_span()
@@ -307,7 +307,7 @@ function emit_raw_module_includes(
     visited: ref[map_mod.Map[str, bool]],
     includes: ref[vec.Vec[ir.Include]],
     seen: ref[map_mod.Map[str, bool]],
-    name: str
+    name: str,
 ) -> void:
     if visited.contains(name):
         return
@@ -339,7 +339,7 @@ function emit_ordered_raw_includes(
     visited: ref[map_mod.Map[str, bool]],
     includes: ref[vec.Vec[ir.Include]],
     seen: ref[map_mod.Map[str, bool]],
-    name: str
+    name: str,
 ) -> void:
     if visited.contains(name):
         return
@@ -366,7 +366,7 @@ function emit_ordered_raw_includes(
 function emit_raw_directives(
     analysis: analyzer.Analysis,
     includes: ref[vec.Vec[ir.Include]],
-    seen: ref[map_mod.Map[str, bool]]
+    seen: ref[map_mod.Map[str, bool]],
 ) -> void:
     if lowering.is_raw_module(analysis.module_kind):
         var di: ptr_uint = 0

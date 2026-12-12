@@ -41,7 +41,7 @@ public function lower_specialized_function(
     return_type: ptr[ast.TypeRef]?,
     body: ptr[ast.Stmt]?,
     sub: ref[map_mod.Map[str, types.Type]],
-    body_validated: bool
+    body_validated: bool,
 ) -> ir.Function:
     # Reset function-level state
     ctx.locals.clear()
@@ -80,7 +80,7 @@ public function lower_specialized_function(
         else:
             p_ty = lowering.qualify_type(
                 ctx,
-                substitute_type_params(ctx, lowering.resolve_field_type_ref(ctx, fn_tref), sub)
+                substitute_type_params(ctx, lowering.resolve_field_type_ref(ctx, fn_tref), sub),
             )
         let p_c = utils.c_local_name(p.name)
         let p_ptr = false
@@ -89,13 +89,13 @@ public function lower_specialized_function(
             name = p.name,
             linkage_name = p_link,
             ty = p_ty,
-            pointer = Option[bool].some(value = p_ptr)
+            pointer = Option[bool].some(value = p_ptr),
         ))
         ctx.locals.push(lowering.LocalBinding(
             name = p.name,
             c_name = p_c,
             ty = p_ty,
-            pointer = Option[bool].some(value = p_ptr)
+            pointer = Option[bool].some(value = p_ptr),
         ))
         pi += 1
     var ret_ty = ctx.void_ty
@@ -108,7 +108,7 @@ public function lower_specialized_function(
         else:
             ret_ty = lowering.qualify_type(
                 ctx,
-                substitute_type_params(ctx, lowering.resolve_field_type_ref(ctx, rt_raw), sub)
+                substitute_type_params(ctx, lowering.resolve_field_type_ref(ctx, rt_raw), sub),
             )
     # Register the specialization's return type before lowering its body so a
     # recursive self-call resolves its type from here instead of the analyzer's
@@ -144,7 +144,7 @@ public function lower_specialized_function(
 public function substitute_type_params(
     ctx: ref[lowering.LoweringContext],
     ty: types.Type,
-    sub: ref[map_mod.Map[str, types.Type]]
+    sub: ref[map_mod.Map[str, types.Type]],
 ) -> types.Type:
     match ty:
         types.Type.ty_var as v:
@@ -185,7 +185,7 @@ public function substitute_type_params(
             return types.Type.ty_nullable(base = types.alloc_type(substitute_type_params(
                 ctx,
                 unsafe: read(nl.base),
-                sub
+                sub,
             )))
         types.Type.ty_function as fnt:
             let fnt_ft = unsafe: read(fnt.payload)
@@ -201,7 +201,7 @@ public function substitute_type_params(
                 return_type = types.alloc_type(substitute_type_params(ctx, unsafe: read(fnt_ft.return_type), sub)),
                 variadic = fnt_ft.variadic,
                 is_proc = fnt_ft.is_proc,
-                param_names = fnt_ft.param_names
+                param_names = fnt_ft.param_names,
             )
         _:
             return ty
@@ -216,7 +216,7 @@ public function generic_instance_get(ctx: ref[lowering.LoweringContext], name: s
 public function generic_instance_set(
     ctx: ref[lowering.LoweringContext],
     name: str,
-    value: lowering.GenericReceiver
+    value: lowering.GenericReceiver,
 ) -> void:
     unsafe: read(ctx.generic_struct_instances).set(name, value)
 
@@ -247,7 +247,7 @@ function create_lowering_context(
     prog_analyses: span[analyzer.Analysis],
     lod_modules: span[loader.LoadedModule],
     gen_instances: ptr[map_mod.Map[str, lowering.GenericReceiver]],
-    spec_infos: ptr[map_mod.Map[str, lowering.SpecInfo]]
+    spec_infos: ptr[map_mod.Map[str, lowering.SpecInfo]],
 ) -> lowering.LoweringContext:
     return lowering.LoweringContext(
         module_name = analysis.module_name,
@@ -261,9 +261,28 @@ function create_lowering_context(
         locals = vec.Vec[lowering.LocalBinding].create(),
         flow_scopes = vec.Vec[map_mod.Map[str, types.Type]].create(),
         counters = lowering.LoweringCounters(temp = 0, match_label = 0, async_await = 0, async_tmp = 0),
-        format_state = lowering.LoweringFormatState(dest_name = "", counter = map_mod.Map[str, ptr_uint].create(), counter_visible = false, cstr_backed = map_mod.Map[str, bool].create(), escaped = map_mod.Map[str, bool].create()),
-        hoist = lowering.LoweringHoistState(mode = lowering.HoistMode.hm_off, stmts = vec.Vec[ir.Stmt].create(), cleanups = vec.Vec[ir.Stmt].create(), stmt_emitted = false, root_ep = null, array_exempt = null),
-        caches = lowering.LoweringCaches(specializations = map_mod.Map[str, ir.Function].create(), generic_structs = map_mod.Map[str, ir.StructDecl].create(), str_buffers = map_mod.Map[str, str].create(), event_runtimes = map_mod.Map[str, lowering.EventRuntimeInfo].create(), dyn_vtables = map_mod.Map[str, bool].create()),
+        format_state = lowering.LoweringFormatState(
+            dest_name = "",
+            counter = map_mod.Map[str, ptr_uint].create(),
+            counter_visible = false,
+            cstr_backed = map_mod.Map[str, bool].create(),
+            escaped = map_mod.Map[str, bool].create(),
+        ),
+        hoist = lowering.LoweringHoistState(
+            mode = lowering.HoistMode.hm_off,
+            stmts = vec.Vec[ir.Stmt].create(),
+            cleanups = vec.Vec[ir.Stmt].create(),
+            stmt_emitted = false,
+            root_ep = null,
+            array_exempt = null,
+        ),
+        caches = lowering.LoweringCaches(
+            specializations = map_mod.Map[str, ir.Function].create(),
+            generic_structs = map_mod.Map[str, ir.StructDecl].create(),
+            str_buffers = map_mod.Map[str, str].create(),
+            event_runtimes = map_mod.Map[str, lowering.EventRuntimeInfo].create(),
+            dyn_vtables = map_mod.Map[str, bool].create(),
+        ),
         foreign_map = map_mod.Map[str, lowering.ForeignInfo].create(),
         extern_map = map_mod.Map[str, str].create(),
         function_returns = map_mod.Map[str, types.Type].create(),
@@ -361,9 +380,9 @@ function collect_opaque_keys(prog_analyses: span[analyzer.Analysis]) -> map_mod.
                         naming.type_c_key(types.imported_type(
                             module_name = analysis.module_name,
                             name = op.name,
-                            args = span[types.Type]()
+                            args = span[types.Type](),
                         )),
-                        true
+                        true,
                     )
                 _:
                     pass
@@ -380,7 +399,7 @@ public function collect_program_returns(
     sink: ref[map_mod.Map[str, types.Type]],
     async_sink: ref[map_mod.Map[str, bool]],
     prelude_arm_field_types: ref[map_mod.Map[str, types.Type]],
-    gen_instances: ref[map_mod.Map[str, lowering.GenericReceiver]]
+    gen_instances: ref[map_mod.Map[str, lowering.GenericReceiver]],
 ) -> void:
     # Specialization metadata is only meaningful for the module fragments the
     # driver assembles; this pass discards it.
@@ -399,7 +418,7 @@ public function collect_program_returns(
             program.analyses.as_span(),
             program.modules.as_span(),
             ptr_of(read(gen_instances)),
-            ptr_of(discarded_spec_infos)
+            ptr_of(discarded_spec_infos),
         )
         var di: ptr_uint = 0
         while di < analysis.source_file.declarations.len:
@@ -421,7 +440,7 @@ public function collect_program_returns(
                         let ret = type_helpers.resolve_return_type(
                             ref_of(ctx),
                             type_helpers.find_fn_sig(ref_of(ctx), fun.name),
-                            fun.return_type
+                            fun.return_type,
                         )
                         sink.set(naming.qualified_c_name(analysis.module_name, fun.name), ret)
                 ast.Decl.decl_extern_function as ext:
@@ -431,7 +450,7 @@ public function collect_program_returns(
                     let ext_ret = if ext.return_type != null: type_helpers.resolve_return_type(
                         ref_of(ctx),
                         Option[analyzer.FnSig].none,
-                        ext.return_type
+                        ext.return_type,
                     ) else: types.primitive("void")
                     sink.set(ext.name, ext_ret)
                 ast.Decl.decl_foreign_function as ff:
@@ -443,7 +462,7 @@ public function collect_program_returns(
                     # local is emitted `void`.
                     let ff_ret = lowering.qualify_type(
                         ref_of(ctx),
-                        lowering.resolve_type_ref(ref_of(ctx), ff.return_type)
+                        lowering.resolve_type_ref(ref_of(ctx), ff.return_type),
                     )
                     sink.set(naming.qualified_c_name(analysis.module_name, ff.name), ff_ret)
                 _:
@@ -594,7 +613,7 @@ function spec_owner_key(owner_module: str, decl_key: str) -> str:
 function build_decl_visits(
     analysis: analyzer.Analysis,
     analyses: span[analyzer.Analysis],
-    expanded_decls: ref[map_mod.Map[str, span[ast.Decl]]]
+    expanded_decls: ref[map_mod.Map[str, span[ast.Decl]]],
 ) -> vec.Vec[DeclVisit]:
     var visits = vec.Vec[DeclVisit].create()
     let module_name = analysis.module_name
@@ -671,7 +690,7 @@ function build_decl_visits(
                                 module_name,
                                 recv_name,
                                 m.name,
-                                m.method_kind
+                                m.method_kind,
                             ),
                             owner_module = "", decl_key = "", owner_key = "", is_main = false,
                         ))
@@ -690,7 +709,7 @@ function spec_creator_ready(
     info: lowering.SpecInfo,
     emittable: ref[map_mod.Map[str, bool]],
     emitted: ref[map_mod.Map[str, bool]],
-    setup_reached: ref[map_mod.Map[str, bool]]
+    setup_reached: ref[map_mod.Map[str, bool]],
 ) -> bool:
     if info.pre_instantiated:
         return true
@@ -723,7 +742,7 @@ public function order_module_functions(
     fragments: span[ir.Program],
     all_by_linkage: ref[map_mod.Map[str, ir.Function]],
     spec_infos: ref[map_mod.Map[str, lowering.SpecInfo]],
-    expanded_decls: ref[map_mod.Map[str, span[ast.Decl]]]
+    expanded_decls: ref[map_mod.Map[str, span[ast.Decl]]],
 ) -> vec.Vec[ir.Function]:
     var visits = vec.Vec[vec.Vec[DeclVisit]].create()
     var emittable = map_mod.Map[str, bool].create()
@@ -815,7 +834,7 @@ public function order_module_functions(
                                         info,
                                         ref_of(emittable),
                                         ref_of(emitted),
-                                        ref_of(setup_reached)
+                                        ref_of(setup_reached),
                                     ):
                                         let fp = all_by_linkage.get(key)
                                         if fp != null:
@@ -995,7 +1014,7 @@ function append_selected_when_decls(
     ctx: ref[lowering.LoweringContext],
     discriminant: ptr[ast.Expr],
     branches: span[ast.WhenDeclBranch],
-    dest: ref[vec.Vec[ast.Decl]]
+    dest: ref[vec.Vec[ast.Decl]],
 ) -> void:
     match const_eval.try_evaluate_const_expr(ctx, discriminant):
         Option.some as dv:
@@ -1059,7 +1078,7 @@ public function lower_module(
     spec_infos: ref[map_mod.Map[str, lowering.SpecInfo]],
     expanded_decls: ref[map_mod.Map[str, span[ast.Decl]]],
     error_out: ref[lowering.LoweringError],
-    failed_out: ref[bool]
+    failed_out: ref[bool],
 ) -> ir.Program:
     var ctx = create_lowering_context(
         analysis,
@@ -1069,7 +1088,7 @@ public function lower_module(
         program_analyses,
         loaded_modules,
         ptr_of(read(gen_instances)),
-        ptr_of(read(spec_infos))
+        ptr_of(read(spec_infos)),
     )
     ctx.is_root_module = is_root
     ctx.pending_emitted_functions = emitted_functions
@@ -1277,7 +1296,7 @@ function lower_module_function_decl(
     ctx: ref[lowering.LoweringContext],
     d: ast.Decl,
     is_root: bool,
-    functions: ref[vec.Vec[ir.Function]]
+    functions: ref[vec.Vec[ir.Function]],
 ) -> void:
     match d:
         ast.Decl.decl_function as fun:
@@ -1289,7 +1308,7 @@ function lower_module_function_decl(
                 # (`function_binding_c_name`, utils.rb:1089-1092).
                 let link_base = if is_root and fun.name == "main": naming.qualified_c_name(
                     ctx.module_name,
-                    "__async_main"
+                    "__async_main",
                 ) else: naming.qualified_c_name(ctx.module_name, fun.name)
                 async_cps.lower_async_fn(
                     ctx,
@@ -1301,7 +1320,7 @@ function lower_module_function_decl(
                     fun.return_type,
                     fun.body,
                     functions,
-                    is_root and fun.name == "main"
+                    is_root and fun.name == "main",
                 )
                 if is_root and fun.name == "main":
                     match async_cps.build_async_main_entrypoint(ctx, fun.name):
@@ -1317,7 +1336,7 @@ function lower_module_function_decl(
                     fun.return_type,
                     fun.body,
                     false,
-                    fun.visibility
+                    fun.visibility,
                 ))
                 if is_root and fun.name == "main":
                     match driver_mod.build_root_main_entrypoint(ctx, fun.name, fun.method_params):
@@ -1332,7 +1351,7 @@ function lower_module_function_decl(
 function lower_module_struct_decl(
     ctx: ref[lowering.LoweringContext],
     d: ast.Decl,
-    structs: ref[vec.Vec[ir.StructDecl]]
+    structs: ref[vec.Vec[ir.StructDecl]],
 ) -> void:
     match d:
         ast.Decl.decl_struct as s:
@@ -1355,7 +1374,7 @@ function lower_module_struct_decl(
 function lower_module_var_decl(
     ctx: ref[lowering.LoweringContext],
     d: ast.Decl,
-    globals: ref[vec.Vec[ir.Global]]
+    globals: ref[vec.Vec[ir.Global]],
 ) -> void:
     match d:
         ast.Decl.decl_var as v:
@@ -1409,7 +1428,7 @@ function lower_module_var_decl(
                 name = v.name,
                 linkage_name = naming.qualified_c_name(ctx.module_name, v.name),
                 ty = g_ty,
-                value = g_val
+                value = g_val,
             ))
         _:
             pass
@@ -1418,7 +1437,7 @@ function lower_module_var_decl(
 function lower_module_const_decl(
     ctx: ref[lowering.LoweringContext],
     d: ast.Decl,
-    constants: ref[vec.Vec[ir.Constant]]
+    constants: ref[vec.Vec[ir.Constant]],
 ) -> void:
     match d:
         ast.Decl.decl_const as c:
@@ -1463,7 +1482,7 @@ function lower_module_const_decl(
                             bv = lowering.alloc_expr(const_eval.coerce_const_value(
                                 ctx,
                                 unsafe: read(body_val.value),
-                                c_ty
+                                c_ty,
                             ))
                         Option.none:
                             pass
@@ -1474,7 +1493,7 @@ function lower_module_const_decl(
                     ty = c_ty,
                     value = bv,
                     line = c.line,
-                    path = ctx.analysis.source_path
+                    path = ctx.analysis.source_path,
                 ))
             else:
                 # `const EQ: bool = A == B` over constant aggregates folds
@@ -1496,7 +1515,7 @@ function lower_module_const_decl(
                             ty = c_ty,
                             value = lowering.alloc_expr(ir.Expr.expr_boolean_literal(value = fb.value, ty = c_ty)),
                             line = c.line,
-                            path = ctx.analysis.source_path
+                            path = ctx.analysis.source_path,
                         ))
                     Option.none:
                         var const_env = map_mod.Map[str, ptr[ir.Expr]].create()
@@ -1504,7 +1523,7 @@ function lower_module_const_decl(
                             ctx,
                             unsafe: ptr[ast.Expr]<-val_ptr,
                             ref_of(const_env),
-                            c_ty
+                            c_ty,
                         ):
                             Option.some as cv2:
                                 var c_val = unsafe: read(cv2.value)
@@ -1536,7 +1555,7 @@ function lower_module_const_decl(
                                         match const_eval.lower_imported_const_initializer(
                                             ctx,
                                             unsafe: ptr[ast.Expr]<-val_ptr,
-                                            c_ty
+                                            c_ty,
                                         ):
                                             Option.some as iv:
                                                 c_val = unsafe: read(iv.value)
@@ -1550,7 +1569,7 @@ function lower_module_const_decl(
                                     ty = c_ty,
                                     value = coerced,
                                     line = c.line,
-                                    path = ctx.analysis.source_path
+                                    path = ctx.analysis.source_path,
                                 ))
                             Option.none:
                                 constants.push(ir.Constant(
@@ -1560,7 +1579,7 @@ function lower_module_const_decl(
                                     ty = c_ty,
                                     value = lowering.lower_expr(ctx, unsafe: ptr[ast.Expr]<-val_ptr),
                                     line = c.line,
-                                    path = ctx.analysis.source_path
+                                    path = ctx.analysis.source_path,
                                 ))
         _:
             pass
@@ -1569,7 +1588,7 @@ function lower_module_const_decl(
 function lower_module_event_decl(
     ctx: ref[lowering.LoweringContext],
     d: ast.Decl,
-    globals: ref[vec.Vec[ir.Global]]
+    globals: ref[vec.Vec[ir.Global]],
 ) -> void:
     match d:
         ast.Decl.decl_event as ev:
@@ -1577,14 +1596,14 @@ function lower_module_event_decl(
             # The global's declared type is the event itself (`Types::Event`),
             # whose C name is the runtime struct; the linkage name is the
             # module-qualified event name.
-            var ev_payload: ptr[types.Type]? = null
+            var ev_payload: ptr[types.Type]?= null
             if info.has_payload:
                 ev_payload = types.alloc_type(info.payload_type)
             let ev_ty = types.event_type(
                 name = ev.name,
                 capacity = info.capacity,
                 payload_type = ev_payload,
-                linkage_name = info.event_c_name
+                linkage_name = info.event_c_name,
             )
             let ev_zero = lowering.alloc_expr(ir.Expr.expr_zero_init(ty = ev_ty))
             globals.push(ir.Global(
@@ -1592,7 +1611,7 @@ function lower_module_event_decl(
                 name = ev.name,
                 linkage_name = naming.qualified_c_name(ctx.module_name, ev.name),
                 ty = ev_ty,
-                value = ev_zero
+                value = ev_zero,
             ))
         _:
             pass

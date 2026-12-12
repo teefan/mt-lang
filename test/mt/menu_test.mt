@@ -12,6 +12,7 @@ const UP: int = 1
 const DOWN: int = 2
 const ACCEPT: int = 3
 
+
 ## Advance `s` by one displayed frame, holding `code` (0 for nothing).
 ##
 ## `begin_frame` rotates held state into `previous`, so calling this repeatedly is
@@ -23,6 +24,7 @@ function advance(s: ref[inp.InputSnapshot], code: int) -> void:
     if code != 0:
         s.set_key(code, true)
 
+
 # ── movement and wrap ──
 @[test]
 function test_a_new_menu_focuses_the_first_row() -> void:
@@ -30,10 +32,12 @@ function test_a_new_menu_focuses_the_first_row() -> void:
     expect_eq(m.selected, 0)
     expect_eq(m.count, 3)
 
+
 @[test]
 function test_an_empty_menu_has_no_focus() -> void:
     let m = menu.create(0)
     expect_eq(m.selected, -1)
+
 
 @[test]
 function test_move_down_and_up() -> void:
@@ -45,6 +49,7 @@ function test_move_down_and_up() -> void:
     m.move_up()
     expect_eq(m.selected, 1)
 
+
 @[test]
 function test_wrapping_is_on_by_default() -> void:
     var m = menu.create(3)
@@ -52,6 +57,7 @@ function test_wrapping_is_on_by_default() -> void:
     expect_eq(m.selected, 2, "up from the first wraps to the last")
     m.move_down()
     expect_eq(m.selected, 0, "down from the last wraps to the first")
+
 
 @[test]
 function test_wrapping_can_be_disabled() -> void:
@@ -65,6 +71,7 @@ function test_wrapping_can_be_disabled() -> void:
     m.move_down()
     expect_eq(m.selected, 2, "down at the bottom stays put")
 
+
 @[test]
 function test_reset_clamps_the_selection() -> void:
     var m = menu.create(5)
@@ -77,6 +84,7 @@ function test_reset_clamps_the_selection() -> void:
     expect_eq(m.selected, 1, "clamped into the new range")
     m.reset(0)
     expect_eq(m.selected, -1, "no focus when empty")
+
 
 # ── the frame update: edges, not held state ──
 @[test]
@@ -100,6 +108,7 @@ function test_accept_fires_once_on_the_press() -> void:
         Option.none:
             pass
 
+
 @[test]
 function test_a_direction_press_moves_one_row() -> void:
     var m = menu.create(3)
@@ -114,6 +123,7 @@ function test_a_direction_press_moves_one_row() -> void:
         let _ = m.update(ref_of(snap), UP, DOWN, ACCEPT, 0.016)
         tick += 1
     expect_eq(m.selected, 1, "no repeat before the delay elapses")
+
 
 @[test]
 function test_a_held_direction_repeats_after_the_delay() -> void:
@@ -133,6 +143,7 @@ function test_a_held_direction_repeats_after_the_delay() -> void:
         t += 0.016
     expect(m.selected > 1, "the held key repeated")
 
+
 @[test]
 function test_no_input_leaves_the_selection_alone() -> void:
     var m = menu.create(4)
@@ -141,6 +152,7 @@ function test_no_input_leaves_the_selection_alone() -> void:
     advance(ref_of(snap), 0)
     let _ = m.update(ref_of(snap), UP, DOWN, ACCEPT, 0.016)
     expect_eq(m.selected, 2)
+
 
 @[test]
 function test_an_empty_menu_confirms_nothing() -> void:
@@ -153,6 +165,7 @@ function test_an_empty_menu_confirms_nothing() -> void:
         Option.none:
             pass
 
+
 # ── mouse path ──
 @[test]
 function test_hover_maps_a_point_to_a_row() -> void:
@@ -164,6 +177,7 @@ function test_hover_maps_a_point_to_a_row() -> void:
     expect_eq(m.hover(box, 30.0, 110.0, 20), 2, "third row")
     expect_eq(m.hover(box, 30.0, 200.0, 20), -1, "below the last row")
     expect_eq(m.hover(box, 500.0, 30.0, 20), -1, "outside the box horizontally")
+
 
 @[test]
 function test_a_click_selects_the_hovered_row() -> void:
@@ -180,6 +194,7 @@ function test_a_click_selects_the_hovered_row() -> void:
             expect(false, "the click should pick the hovered row")
     expect_eq(m.selected, 1, "selection follows the click")
 
+
 @[test]
 function test_a_click_outside_the_box_picks_nothing() -> void:
     var m = menu.create(3)
@@ -194,6 +209,7 @@ function test_a_click_outside_the_box_picks_nothing() -> void:
         Option.none:
             pass
     expect_eq(m.selected, 0, "selection unchanged")
+
 
 # ── widgets ──
 @[test]
@@ -212,6 +228,7 @@ function test_button_reports_a_click_inside_and_nothing_outside() -> void:
     outside.set_mouse_button(0, true)
     expect(not menu.button_clicked(box, ref_of(outside)), "click outside does not")
 
+
 @[test]
 function test_button_requires_the_press_edge() -> void:
     # A held button must not re-fire every frame, or a menu activates repeatedly.
@@ -226,6 +243,7 @@ function test_button_requires_the_press_edge() -> void:
     snap.set_pointer(box.x + 10.0, box.y + 10.0)
     snap.set_mouse_button(0, true)
     expect(not menu.button_clicked(box, ref_of(snap)), "held frame does not")
+
 
 @[test]
 function test_toggle_flips_only_on_a_click() -> void:
@@ -242,6 +260,7 @@ function test_toggle_flips_only_on_a_click() -> void:
     idle_snap.set_pointer(box.x + 10.0, box.y + 10.0)
     expect(menu.toggle_value(box, true, ref_of(idle_snap)), "no click keeps the value")
 
+
 # ── the shared index step ──
 @[test]
 function test_step_index_wraps_both_ways() -> void:
@@ -252,6 +271,7 @@ function test_step_index_wraps_both_ways() -> void:
     expect_eq(menu.step_index(0, 3, -1, true), 2, "back off the start")
     expect_eq(menu.step_index(1, 3, 0, true), 1, "no move")
 
+
 @[test]
 function test_step_index_clamps_without_wrap() -> void:
     expect_eq(menu.step_index(2, 3, 1, false), 2, "stops at the end")
@@ -259,12 +279,14 @@ function test_step_index_clamps_without_wrap() -> void:
     expect_eq(menu.step_index(1, 3, 5, false), 2, "a big step clamps")
     expect_eq(menu.step_index(1, 3, -5, false), 0)
 
+
 @[test]
 function test_step_index_wraps_a_delta_larger_than_the_list() -> void:
     ## The modulo, not a loop: a delta of 7 over 3 items must land where 7 steps land.
     expect_eq(menu.step_index(2, 3, 7, true), 0, "7 forward from index 2")
     expect_eq(menu.step_index(2, 3, -7, true), 1, "7 back from index 2")
     expect_eq(menu.step_index(0, 3, 6, true), 0, "a whole number of laps is a no-op")
+
 
 @[test]
 function test_step_index_reports_an_empty_list() -> void:
