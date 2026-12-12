@@ -371,6 +371,12 @@ public struct Context:
     ## the alias are reported as unknown names (the LSP's `allow_missing_imports`
     ## equivalent).  The compile path leaves it false and stays permissive.
     require_resolved_imports: bool
+    ## Non-zero inside the body of a `for` over reflection handles
+    ## (`inline for field in fields_of(T)`).  The qualifier of a meta-variable
+    ## type (`field.type`) is not an import alias; the analyzer cannot resolve
+    ## it and the per-element compile-time pass does, so the missing-alias
+    ## diagnostic stays quiet here.
+    reflection_depth: int
     ## See `strict_assignability_enabled`.
     strict_assignability: bool
     ## See `strict_inference_enabled`.
@@ -1152,6 +1158,7 @@ function create_context(
         import_aliases = map_mod.Map[str, str].create(),
         imported_modules = imported_modules,
         require_resolved_imports = require_resolved_imports,
+        reflection_depth = 0,
         strict_assignability = strict_assignability_enabled,
         strict_inference = strict_inference_enabled,
         tooling_facts = tooling_facts_enabled,
@@ -3486,13 +3493,16 @@ function resolve_named(
         #    a same-package `lowering.SimpleCallee` are told apart by whether the
         #    bound module exports the name, which `resolve_imported_type` above
         #    has already established.
-        # 2. When every import is required to be resolved (`require_resolved_imports`,
-        #    the mode where the whole program is loaded), an alias that names no
-        #    import at all is a genuine typo: `inp.InputSnapshot` with the
-        #    `import std.input as inp` line missing.  That is the bounce bug —
-        #    silent `void *` in the callback signature, caught only by the C
-        #    compiler at the call site.  In the partial mode a not-yet-loaded
-        #    import legitimately looks like this, so it stays silent there.
+        # 2. An alias that names no import at all is a genuine typo:
+        #    `inp.InputSnapshot` with the `import std.input as inp` line
+        #    missing.  That is the bounce bug — silent `void *` in the callback
+        #    signature, caught only by the C compiler at the call site.  The
+        #    alias map is collected from this module's imports before analysis,
+        #    so an absent alias is not a load-order artefact; nested
+        #    `Parent.Nested` types are registered under their dotted name and
+        #    resolve before this arm.  Inside a `for` over reflection handles,
+        #    a qualifier may be the loop binding (`field.type`), which only the
+        #    per-element compile-time pass resolves, so stay quiet there.
         match name.find_byte('.'):
             Option.some as dot:
                 let alias = name.slice(0, dot.value)
@@ -3511,7 +3521,7 @@ function resolve_named(
                         let declared = binding.private_structs.contains(member) or binding.types.contains(member) or binding.structs.contains(member)
                         if not declared:
                             report(ctx, line, column, qualified_type_message(ctx, name))
-                else if ctx.require_resolved_imports:
+                else if ctx.reflection_depth == 0:
                     report(ctx, line, column, qualified_type_message(ctx, name))
             Option.none:
                 pass
@@ -4622,12 +4632,17 @@ function check_stmt_inner(ctx: ref[Context], scope: ref[sscope.Scope], chk: Chec
                 if fr.bindings.len != fr.iterables.len and not enumerate:
                     report(ctx, fr.line, fr.column, diag.for_arity_message(fr.bindings.len, fr.iterables.len))
                 scope_enter(scope)
-                bind_for_binding_types(ctx, scope, fr.bindings, fr.iterables, fr.threaded, enumerate)
+                let bound_handle = bind_for_binding_types(ctx, scope, fr.bindings, fr.iterables, fr.threaded, enumerate)
+                let over_reflection = bound_handle or for_iterables_use_reflection(fr.iterables)
+                if over_reflection:
+                    ctx.reflection_depth += 1
                 if fr.threaded:
                     ctx.uses_parallel_for = true
                     check_body(ctx, scope, check_flags(chk.ret, true, chk.inside_defer, true), fr.body)
                 else:
                     check_body(ctx, scope, check_flags(chk.ret, true, chk.inside_defer, chk.inside_parallel), fr.body)
+                if over_reflection:
+                    ctx.reflection_depth -= 1
                 scope_leave(scope)
             ast.Stmt.stmt_match as m:
                 check_match_stmt(ctx, scope, chk, m.scrutinee, m.arms, m.line, m.column)
@@ -6102,6 +6117,51 @@ function bind_for_name(
     record_declaration_site(ctx, node, binding_id)
 
 
+## True for the compile-time handle types a `for` loop can bind: their
+## `.type` member is a meta-variable in type position, not a module-qualified
+## name, and only the per-element compile-time pass can resolve it.
+function is_reflection_handle_type(t: types.Type) -> bool:
+    match t:
+        types.Type.ty_primitive as p:
+            return (
+                p.name.equal("field_handle")
+                or p.name.equal("member_handle")
+                or p.name.equal("attribute_handle")
+            )
+        _:
+            return false
+
+
+## True when a for loop iterates a reflection builtin directly
+## (`fields_of(T)`, `members_of(E)`, `attributes_of(...)`).  The analyzer
+## leaves those results unresolved (`ty_error`), so the syntactic form is what
+## identifies the loop before its body is checked; a loop over a value already
+## typed as an array of handles is caught by `bind_for_binding_types`.
+function for_iterables_use_reflection(iterables: span[ast.Expr]) -> bool:
+    var i: ptr_uint = 0
+    while i < iterables.len:
+        unsafe:
+            match read(iterables.data + i):
+                ast.Expr.expr_call as call:
+                    match read(call.callee):
+                        ast.Expr.expr_identifier as id:
+                            if (
+                                id.name.equal("fields_of")
+                                or id.name.equal("members_of")
+                                or id.name.equal("attributes_of")
+                            ):
+                                return true
+                        _:
+                            pass
+                _:
+                    pass
+        i += 1
+    return false
+
+
+## Bind a loop's names and return true when any binding is a reflection handle,
+## so the body's `field.type`-style meta-variables stay exempt from the
+## missing-import diagnostic.
 function bind_for_binding_types(
     ctx: ref[Context],
     scope: ref[sscope.Scope],
@@ -6109,7 +6169,7 @@ function bind_for_binding_types(
     iterables: span[ast.Expr],
     threaded: bool,
     enumerate: bool,
-) -> void:
+) -> bool:
     if enumerate:
         let index_binding = unsafe: read(bindings.data + 0)
         let value_binding = unsafe: read(bindings.data + 1)
@@ -6128,7 +6188,8 @@ function bind_for_binding_types(
             value_ty,
             unsafe: reinterpret[ptr_uint](bindings.data + 1),
         )
-        return
+        return is_reflection_handle_type(value_ty)
+    var over_reflection = false
     var i: ptr_uint = 0
     while i < bindings.len:
         var binding: ast.ForBinding
@@ -6138,6 +6199,8 @@ function bind_for_binding_types(
         if i < iterables.len:
             let iterable_ptr: ptr[ast.Expr] = unsafe: iterables.data + i
             binding_ty = for_binding_type(ctx, scope, iterable_ptr, threaded)
+        if is_reflection_handle_type(binding_ty):
+            over_reflection = true
         bind_for_name(
             ctx,
             scope,
@@ -6146,6 +6209,7 @@ function bind_for_binding_types(
             unsafe: reinterpret[ptr_uint](bindings.data + i),
         )
         i += 1
+    return over_reflection
 
 
 function for_binding_type(
