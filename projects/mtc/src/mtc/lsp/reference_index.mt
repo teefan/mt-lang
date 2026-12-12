@@ -111,7 +111,7 @@ function release_hash_keys(values: ref[map_mod.Map[string_mod.String, uint]]) ->
         let key_ptr = iter.next() else:
             break
         unsafe:
-            read(key_ptr).release()
+            read(ptr[string_mod.String]<-key_ptr).release()
 
 
 function release_stamp_keys(values: ref[map_mod.Map[string_mod.String, DocumentStamp]]) -> void:
@@ -120,7 +120,7 @@ function release_stamp_keys(values: ref[map_mod.Map[string_mod.String, DocumentS
         let key_ptr = iter.next() else:
             break
         unsafe:
-            read(key_ptr).release()
+            read(ptr[string_mod.String]<-key_ptr).release()
 
 
 ## True when the recorded disk stamp for `path` equals the observed one, so the

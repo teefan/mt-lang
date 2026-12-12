@@ -1,6 +1,7 @@
 # Named tuple types: labels are type identity; `.x` reads named fields.
 # Run via `mtc test test/mt/`.
 
+
 type Point = (x = int, y = int)
 
 

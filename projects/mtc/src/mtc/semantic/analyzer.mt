@@ -10660,6 +10660,37 @@ function editable_receiver_assignable(scope: ref[sscope.Scope], name: str) -> bo
     return not scope_is_let(scope, name)
 
 
+## True when `receiver_expr` is rooted at `read(...)` of a `const_ptr[T]`.
+## `read` erases the qualifier in the type system, so this is the one expression
+## shape where an editable method would silently pass `const T *` to a mutable
+## receiver.  A member/index chain keeps the root: `read(p).field.release()`.
+function receiver_reads_const_ptr(
+    ctx: ref[Context],
+    scope: ref[sscope.Scope],
+    receiver_expr: ptr[ast.Expr],
+) -> bool:
+    unsafe:
+        match read(receiver_expr):
+            ast.Expr.expr_member_access as ma:
+                return receiver_reads_const_ptr(ctx, scope, ma.receiver)
+            ast.Expr.expr_index_access as ix:
+                return receiver_reads_const_ptr(ctx, scope, ix.receiver)
+            ast.Expr.expr_unsafe as us:
+                return receiver_reads_const_ptr(ctx, scope, us.expression)
+            ast.Expr.expr_call as call:
+                match read(call.callee):
+                    ast.Expr.expr_identifier as id:
+                        if id.name == "read" and call.args.len == 1:
+                            let arg = read(call.args.data + 0).arg_value
+                            let at = infer_expr(ctx, scope, arg)
+                            return is_generic_type_named(at, "const_ptr")
+                    _:
+                        pass
+            _:
+                pass
+    return false
+
+
 public function check_editable_receiver_immutable(
     ctx: ref[Context],
     scope: ref[sscope.Scope],
@@ -10680,6 +10711,9 @@ public function check_editable_receiver_immutable(
                         Option.some as root:
                             report(ctx, line, column, diag.editable_on_const_message(method_name, root.value.name))
                         Option.none:
+                            if receiver_reads_const_ptr(ctx, scope, receiver_expr):
+                                report(ctx, line, column, diag.editable_through_const_ptr_message(method_name))
+                                return
                             # The host records the receiver *expression*; its linter then
                             # walks member/index receivers to the root binding
                             # (`mark_mutated`), so `datagram.data.release()` marks

@@ -1270,7 +1270,7 @@ function release_string_string_map(cache: ref[map_mod.Map[string.String, string.
     while entries_iter.next():
         let entry = entries_iter.current()
         unsafe:
-            read(entry.key).release()
+            read(ptr[string.String]<-entry.key).release()
             read(entry.value).release()
 
 
@@ -1299,7 +1299,7 @@ function release_text_cache(cache: ref[map_mod.Map[string.String, TextCacheEntry
     while entries_iter.next():
         let entry = entries_iter.current()
         unsafe:
-            read(entry.key).release()
+            read(ptr[string.String]<-entry.key).release()
             var entry_value = read(entry.value)
             entry_value.source.release()
             entry_value.line_starts.release()
@@ -1311,7 +1311,7 @@ function release_parse_cache(cache: ref[map_mod.Map[string.String, ParseCacheEnt
     while entries_iter.next():
         let entry = entries_iter.current()
         unsafe:
-            read(entry.key).release()
+            read(ptr[string.String]<-entry.key).release()
             var entry_value = read(entry.value)
             entry_value.source.release()
             entry_value.region.release_all()
@@ -1323,7 +1323,7 @@ function release_analysis_cache(cache: ref[map_mod.Map[string.String, AnalysisCa
     while entries_iter.next():
         let entry = entries_iter.current()
         unsafe:
-            read(entry.key).release()
+            read(ptr[string.String]<-entry.key).release()
             var entry_value = read(entry.value)
             entry_value.path.release()
             entry_value.program.release()
@@ -1660,7 +1660,7 @@ function release_diagnostic_cache(cache: ref[DiagnosticCache]) -> void:
     while entries_iter.next():
         let entry = entries_iter.current()
         unsafe:
-            read(entry.key).release()
+            read(ptr[string.String]<-entry.key).release()
             var entry_value = read(entry.value)
             entry_value.result_id.release()
             entry_value.diagnostics_json.release()
@@ -1672,7 +1672,7 @@ function release_semantic_token_cache(cache: ref[map_mod.Map[string.String, Sema
     while entries_iter.next():
         let entry = entries_iter.current()
         unsafe:
-            read(entry.key).release()
+            read(ptr[string.String]<-entry.key).release()
             var entry_value = read(entry.value)
             entry_value.result_id.release()
             entry_value.data.release()

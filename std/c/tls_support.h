@@ -170,9 +170,15 @@ static inline int mt_tls_configure_peer_name(SSL* ssl, const char* host, mt_tls_
     return mt_tls_set_ssl_error(out_error, -1, "tls connect failed");
   }
 
+#if OPENSSL_VERSION_NUMBER >= 0x40000000L
+  if (SSL_set1_dnsname(ssl, host) != 1) {
+    return mt_tls_set_ssl_error(out_error, -1, "tls connect failed");
+  }
+#else
   if (SSL_set1_host(ssl, host) != 1) {
     return mt_tls_set_ssl_error(out_error, -1, "tls connect failed");
   }
+#endif
 
   return 0;
 }

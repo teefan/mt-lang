@@ -253,7 +253,7 @@ public function release(index: ref[DefinitionIndex]) -> void:
     while name_iter.next():
         let entry = name_iter.current()
         unsafe:
-            read(entry.key).release()
+            read(ptr[string.String]<-entry.key).release()
             var names = read(entry.value)
             release_string_vec(ref_of(names))
     index.names_by_uri.release()
@@ -262,7 +262,7 @@ public function release(index: ref[DefinitionIndex]) -> void:
     while candidate_iter.next():
         let entry = candidate_iter.current()
         unsafe:
-            read(entry.key).release()
+            read(ptr[string.String]<-entry.key).release()
             var paths = read(entry.value)
             release_string_vec(ref_of(paths))
     index.candidates.release()
@@ -278,7 +278,7 @@ function release_map_keys_bool(values: ref[map_mod.Map[string.String, bool]]) ->
     while true:
         let key_ptr = iter.next() else:
             break
-        unsafe: read(key_ptr).release()
+        unsafe: read(ptr[string.String]<-key_ptr).release()
 
 
 ## Release a map's stored string keys (the values are released by the caller).
@@ -287,7 +287,7 @@ function release_map_keys(values: ref[map_mod.Map[string.String, DocumentIndex]]
     while true:
         let key_ptr = iter.next() else:
             break
-        unsafe: read(key_ptr).release()
+        unsafe: read(ptr[string.String]<-key_ptr).release()
 
 
 ## The host's `find_definition_token_global`: the candidates are searched in
@@ -446,7 +446,7 @@ function release_document_index(doc_index: ref[DocumentIndex]) -> void:
         let cell = doc_index.tokens.get(unsafe: read(key_ptr)) else:
             continue
         unsafe:
-            read(key_ptr).release()
+            read(ptr[string.String]<-key_ptr).release()
             read(cell).release()
     doc_index.tokens.release()
     release_map_keys_bool(ref_of(doc_index.names))

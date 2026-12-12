@@ -29,8 +29,10 @@ public function render_expr(e: ref[c_backend.Emitter], ep: ptr[ir.Expr]) -> str:
             ir.Expr.expr_unsigned_integer_literal as lit:
                 # A lexeme-derived value too large for a signed `long` renders in
                 # the unsigned domain, as the host does (`18446744073709551615`,
-                # not `-1`).
-                return c_backend.ptr_uint_to_str(lit.value)
+                # not `-1`).  The `ULL` suffix keeps the literal unsigned in C;
+                # without it GCC warns that an unsuffixed decimal constant does
+                # not fit a signed type.
+                return strings.join_two(c_backend.ptr_uint_to_str(lit.value), "ULL")
             ir.Expr.expr_float_literal as lit:
                 var is_float32 = false
                 match lit.ty:

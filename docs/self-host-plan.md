@@ -16,7 +16,10 @@ history.
 
 ## 0.30.1 (unreleased)
 
-Checker-honesty work from the Pearl dogfooding review, phase 2 — tuple truth.
+Checker-honesty work from the Pearl dogfooding review, phases 2–3.
+
+### Phase 2 — tuple truth
+
 The frozen semantics: labels are part of tuple type identity, positional
 tuples use implicit `_0…_N`, and named and positional tuples are not mutually
 assignable.  There is no structural tuple ABI; the existing C naming and
@@ -61,17 +64,43 @@ struct emission are unchanged.
   named tuple locals, returns, aliases, arrays, struct fields, generic
   parameters and generic returns.
 
-Verification: bootstrap fixed point (`stage2.c == stage3.c`) and the
-in-language suite 24/0; `test/mt` 211 files / 0 failed (188 existing + 22
-fixtures + 1 positive test); examples 318/0; strict-types census 0;
-conformance 83/83; `golden_cli` 259/259; `golden_diag` 550 files (2 changed,
-0 differ); `golden_lint` 723 files (29 changed, 3 unrecorded, 0 differ);
-`format_lint` 922 files clean; refactor baseline refreshed for the reviewed
-structural growth (total code 155,260 lines, +377).  `test/mt/const_storage_test.mt`
-was formatted to restore the format baseline; no behavior changed.
+### Phase 3 — strict-C gate
 
-Remaining review phases: the strict-C gate (phase 3, from the 21-warning
-census below), uniform parenthesized array/span literal coercion and
+The 21 default-warning self-build census is clean:
+
+- **Editable methods through `read(const_ptr[T])` are rejected.**  The checker
+  recognizes a receiver rooted at a `read` of a `const_ptr` (through member and
+  index chains) and reports `cannot call editable method … through a const_ptr
+  read; cast to ptr[T] in unsafe code to take ownership`.  The 14 teardown
+  sites in the loader/LSP now make that ownership assertion explicit with
+  `ptr[string.String]` casts.  The checker fix alone removes the class; the
+  casts keep the cleanup code working.
+- **FFI `const char*` returns.**  The C branches of `mt_string_memchr`,
+  `strchr`, `strrchr` and `strstr` cast away `const` explicitly, matching the
+  existing C++ `const_cast` branches.
+- **OpenSSL 4 deprecation.**  `SSL_set1_dnsname` is used on OpenSSL 4.0+ with
+  `SSL_set1_host` as the older-version fallback.
+- **Large unsigned literal.**  `expr_unsigned_integer_literal` now renders with
+  a `ULL` suffix, so a value above `LONG_MAX` is an unsigned constant in C
+  instead of an unsuffixed decimal that C warns about.
+- **Scalar braces.**  Zero initializers for pointer-like generics render `0`,
+  not `{ 0 }`; `ty_function` renders `NULL`.
+- **`strict_c` gate.**  `tools/gates.sh` runs the compiler self-build through
+  `cc -Werror` (the compiler + std + generated bindings corpus).  It is wired
+  into the analyzer, codegen, loader, LSP, CLI, compiler-core and std areas.
+
+Verification: bootstrap fixed point (`stage2.c == stage3.c`) and the
+in-language suite 24/0; `test/mt` 212 files / 0 failed (188 existing + 23
+fixtures + 1 positive test); examples 318/0; strict-types census 0;
+conformance 83/83; LSP conformance 39/39; `strict_c` clean (default self-build
+warnings 21→0); bindings 29/29; `golden_cli` 259/259; `golden_diag` 550 files (2 changed,
+0 differ); `golden_lint` 719 files (33 changed, 3 unrecorded, 0 differ);
+`format_lint` 923 files clean; refactor baseline refreshed for the reviewed
+structural growth (total code 155,306 lines, +423 since 0.30.0).
+`test/mt/const_storage_test.mt` was formatted in phase 2 and
+`test/mt/tuple_named_test.mt` after it became tracked; no behavior changed.
+
+Remaining review phases: uniform parenthesized array/span literal coercion and
 enumerate-for as features (phase 4), and std/doc polish (phase 5).
 
 ## 0.30.0 (released)
@@ -159,7 +188,8 @@ compiler self-build — 14 `String.release()` calls through
 or expose a consuming map-iteration API), 4 FFI `const char*` returns in
 `std/c/string_bindgen.h`, and 3 platform/source warnings (OpenSSL deprecation,
 a large integer literal, a scalar-braces initializer).  Clean or classify them,
-then gate `-Werror` on a representative C corpus.
+then gate `-Werror` on a representative C corpus.  Resolved in 0.30.1: the
+census is 0 and `strict_c` gates it.
 
 ## 0.29.9 (released)
 

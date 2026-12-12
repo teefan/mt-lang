@@ -161,6 +161,16 @@ public function editable_on_const_message(method: str, name: str) -> str:
     return buf.as_str()
 
 
+## An editable method reached through `read(const_ptr[T])`: the read-only view
+## must be forged into a mutable pointer explicitly before ownership is consumed.
+public function editable_through_const_ptr_message(method: str) -> str:
+    var buf = string.String.create()
+    buf.append("cannot call editable method ")
+    buf.append(method)
+    buf.append(" through a const_ptr read; cast to ptr[T] in unsafe code to take ownership")
+    return buf.as_str()
+
+
 ## `cannot call editable method push on an immutable receiver` — the host names
 ## the method only, not the receiver binding.
 public function editable_on_immutable_message(name: str, method: str) -> str:

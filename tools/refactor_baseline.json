@@ -1680,7 +1680,7 @@
     ]
   },
   "sizes": {
-    "total_code": 155260,
+    "total_code": 155306,
     "functions_over_limit": 45,
     "files_over_limit": 15,
     "files": {
@@ -1739,8 +1739,8 @@
         "max_function": 78
       },
       "projects/mtc/src/mtc/c_backend/c_backend.mt": {
-        "lines": 5699,
-        "code": 4601,
+        "lines": 5713,
+        "code": 4613,
         "max_line": 215,
         "max_function": 122
       },
@@ -1757,10 +1757,10 @@
         "max_function": 92
       },
       "projects/mtc/src/mtc/c_backend/expression.mt": {
-        "lines": 504,
+        "lines": 506,
         "code": 418,
         "max_line": 120,
-        "max_function": 204
+        "max_function": 206
       },
       "projects/mtc/src/mtc/c_backend/format_string.mt": {
         "lines": 327,
@@ -2771,8 +2771,8 @@
         "max_function": 39
       },
       "projects/mtc/src/mtc/semantic/analyzer.mt": {
-        "lines": 12779,
-        "code": 9800,
+        "lines": 12813,
+        "code": 9828,
         "max_line": 184,
         "max_function": 134
       },
@@ -2801,8 +2801,8 @@
         "max_function": 41
       },
       "projects/mtc/src/mtc/semantic/diagnostics.mt": {
-        "lines": 538,
-        "code": 365,
+        "lines": 548,
+        "code": 371,
         "max_line": 120,
         "max_function": 19
       },
@@ -2907,6 +2907,6 @@
   "markers": [],
   "tests": {
     "projects": 24,
-    "test_mt": 213
+    "test_mt": 214
   }
 }

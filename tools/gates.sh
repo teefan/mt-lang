@@ -146,7 +146,7 @@ fi
 
 gate_kind() {
     case "$1" in
-        bootstrap|test_mt|dev_build|dev_tests|dap|tools_check|bindings|wasm_smoke|docs_smoke|refactor_guard|guard_tests|golden_cli|golden_diag|golden_lint|golden_format|examples|format_lint|box2d_smoke|async_smoke|tetris_smoke|bounce_smoke|arena_smoke|collect_smoke|showcase_smoke|packed_assets_smoke|hot_reload_smoke|audio_bank_smoke|assets_cook|ecs_audio_assets_smoke|lsp_conformance|strict_types|conformance|split_build|watch_smoke) echo hard ;;
+        bootstrap|test_mt|dev_build|dev_tests|dap|tools_check|bindings|wasm_smoke|docs_smoke|refactor_guard|guard_tests|golden_cli|golden_diag|golden_lint|golden_format|examples|format_lint|strict_c|box2d_smoke|async_smoke|tetris_smoke|bounce_smoke|arena_smoke|collect_smoke|showcase_smoke|packed_assets_smoke|hot_reload_smoke|audio_bank_smoke|assets_cook|ecs_audio_assets_smoke|lsp_conformance|strict_types|conformance|split_build|watch_smoke) echo hard ;;
         *) echo meter ;;
     esac
 }
@@ -170,6 +170,7 @@ gate_label() {
         golden_lint)    echo "recorded lint oracle (corpus)" ;;
         golden_format)  echo "recorded formatter oracle (all modes)" ;;
         format_lint)    echo "repository format + default-lint hygiene (917 files)" ;;
+        strict_c)       echo "compiler self-build under cc -Werror (zero default C warnings)" ;;
         wasm_smoke)     echo "wasm preview end-to-end (HTTP/signal smoke)" ;;
         docs_smoke)     echo "docs server end-to-end (routes/SIGINT smoke)" ;;
         refactor_guard) echo "structural guard: layering/naming/markers (strict ratchet)" ;;
@@ -213,6 +214,7 @@ gate_cmd() {
         golden_lint)   echo "ruby tools/lint_parity.rb --expect tools/golden/lint.json -q" ;;
         golden_format) echo "ruby tools/format_parity.rb all -j 4 --expect tools/golden/format.json -q" ;;
         format_lint)   echo "tools/format_lint.sh" ;;
+        strict_c)      echo "gates_strict_c" ;;
         examples)      echo "gates_examples" ;;
         box2d_smoke)   echo "gates_box2d_smoke" ;;
         async_smoke)   echo "gates_async_smoke" ;;
@@ -253,6 +255,7 @@ gate_summary() {
         golden_lint)    echo "^files=" ;;
         golden_format)  echo "^modes=" ;;
         format_lint)    echo "^format_lint: format and lint clean" ;;
+        strict_c)       echo "^strict-c:" ;;
         examples)       echo "^examples ok=" ;;
         box2d_smoke)    echo "^box2d smoke:" ;;
         async_smoke)    echo "^async smoke:" ;;
@@ -322,6 +325,23 @@ gates_dev_tests() {
     echo "$n test file(s), $failed failed"
     rm -rf "$d"
     return $rc
+}
+
+# Strict C warning gate.  The compiler self-build is the representative corpus:
+# it covers the compiler, std, the generated bindings, and the widest set of
+# codegen paths.  Default C warnings are exactly the class that used to hide
+# behind a successful cached build (const-qualifier discards, deprecated APIs,
+# oversized literals, scalar braces), so `-Werror` with no `-Wall`/`-Wextra`
+# promotion gates the class the census measured.
+gates_strict_c() {
+    local wrapper="tmp/cc-strict-c" bin="tmp/mtc-strict-c"
+    cat > "$wrapper" <<'EOF'
+#!/bin/sh
+exec "${CC:-cc}" -Werror "$@"
+EOF
+    chmod +x "$wrapper"
+    timeout 900 tmp/mtc-dev build projects/mtc -I . --no-cache --cc "$wrapper" -o "$bin" || return 1
+    echo "strict-c: compiler self-build under -Werror ok"
 }
 
 # Inline example sweep: every example must emit C successfully.  The host
@@ -808,22 +828,22 @@ EOF
 
 gates_for_area() {
     case "$1" in
-        analyzer)  echo "dev_tests refactor_guard bootstrap test_mt strict_types conformance golden_cli golden_diag golden_lint examples valgrind_lsp neovim" ;;
+        analyzer)  echo "dev_tests refactor_guard bootstrap strict_c test_mt strict_types conformance golden_cli golden_diag golden_lint examples valgrind_lsp neovim" ;;
         linter)    echo "dev_tests refactor_guard bootstrap test_mt golden_cli golden_diag golden_lint format_lint" ;;
-        lsp)       echo "dev_tests refactor_guard bootstrap lsp_conformance valgrind_lsp neovim soak" ;;
-        codegen)   echo "dev_tests refactor_guard bootstrap test_mt split_build watch_smoke examples" ;;
+        lsp)       echo "dev_tests refactor_guard bootstrap strict_c lsp_conformance valgrind_lsp neovim soak" ;;
+        codegen)   echo "dev_tests refactor_guard bootstrap strict_c test_mt split_build watch_smoke examples" ;;
         parser)    echo "dev_tests refactor_guard bootstrap golden_cli golden_diag" ;;
-        loader)    echo "dev_tests refactor_guard bootstrap test_mt golden_cli examples" ;;
-        cli)       echo "dev_tests refactor_guard bootstrap test_mt watch_smoke golden_cli" ;;
+        loader)    echo "dev_tests refactor_guard bootstrap strict_c test_mt golden_cli examples" ;;
+        cli)       echo "dev_tests refactor_guard bootstrap strict_c test_mt watch_smoke golden_cli" ;;
         ## A top-level compiler file with no narrower home (`ir.mt`, `strings.mt`,
         ## `debug_map.mt`, `sexpr.mt`, …) feeds every stage, so it earns the full
         ## behaviour set rather than silently planning nothing.
-        compiler_core) echo "dev_tests refactor_guard bootstrap test_mt strict_types conformance split_build watch_smoke golden_cli golden_diag golden_lint examples" ;;
+        compiler_core) echo "dev_tests refactor_guard bootstrap strict_c test_mt strict_types conformance split_build watch_smoke golden_cli golden_diag golden_lint examples" ;;
         formatter) echo "dev_tests refactor_guard bootstrap golden_format format_lint" ;;
         hygiene)   echo "format_lint" ;;
         bindings)  echo "dev_tests refactor_guard bootstrap bindings box2d_smoke" ;;
         dap)       echo "dev_tests refactor_guard bootstrap dap" ;;
-        std)       echo "examples golden_lint format_lint box2d_smoke" ;;
+        std)       echo "strict_c examples golden_lint format_lint box2d_smoke" ;;
         examples)  echo "examples format_lint box2d_smoke async_smoke tetris_smoke bounce_smoke arena_smoke collect_smoke showcase_smoke packed_assets_smoke hot_reload_smoke audio_bank_smoke assets_cook ecs_audio_assets_smoke" ;;
         tests)     echo "dev_build dev_tests refactor_guard format_lint" ;;
         wasm)      echo "dev_tests refactor_guard bootstrap test_mt golden_cli wasm_smoke" ;;

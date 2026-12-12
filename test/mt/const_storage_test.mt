@@ -42,3 +42,21 @@ function test_mutable_copy_of_const_array() -> void:
     copy[1].a = 99
     expect_eq(copy[1].a, 99)
     expect_eq(PAIRS[1].a, 2)
+
+
+struct Cell:
+    value: int
+
+
+extending Cell:
+    public editable function reset() -> void:
+        this.value = 0
+
+
+@[test]
+function test_const_ptr_read_requires_explicit_ownership_cast() -> void:
+    var cell = Cell(value = 1)
+    let view = const_ptr_of(cell)
+    unsafe:
+        read(ptr[Cell]<-view).reset()
+    expect_eq(cell.value, 0)

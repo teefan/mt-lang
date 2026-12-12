@@ -4094,6 +4094,20 @@ function render_zero_initializer(t: types.Type) -> str:
             if is_vec_math_name(p.name):
                 return "{ 0 }"
             return "0"
+        types.Type.ty_generic as g:
+            let g_bp = unsafe: read(g.payload)
+            # Pointer-like instantiations are scalar C types: `{ 0 }` would be
+            # braces around a scalar (`-Wmissing-braces`).
+            if (
+                g_bp.name == "ptr"
+                or g_bp.name == "const_ptr"
+                or g_bp.name == "own"
+                or g_bp.name == "ref"
+            ):
+                return "0"
+            return "{ 0 }"
+        types.Type.ty_function:
+            return "NULL"
         _:
             return "{ 0 }"
 

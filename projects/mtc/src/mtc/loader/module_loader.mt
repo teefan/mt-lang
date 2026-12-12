@@ -364,7 +364,7 @@ public function release_module_cache(cache: ref[ModuleCache]) -> void:
     while entries_iter.next():
         let entry = entries_iter.current()
         unsafe:
-            read(entry.key).release()
+            read(ptr[string.String]<-entry.key).release()
             var entry_value = read(entry.value)
             release_module_cache_entry(ref_of(entry_value), null)
     cache.entries.release()
