@@ -25,6 +25,8 @@ The `mt-lang` gem is retired; the native archives are the only distribution.
 
 [Language Reference](https://teefan.github.io/mt-lang/) &mdash; full syntax, types, and standard library
 
+[Agent skill](skills/milk-tea/SKILL.md) &mdash; retrieval workflow, syntax orientation, and common mistakes for coding agents
+
 ---
 
 This README is the primary, implementation-focused language reference for the project.
@@ -1318,7 +1320,7 @@ Build and run commands support `-o`/`--output`, `--profile`, `--platform`, `--cc
 
 `mtc watch PATH` polls the entry's directory and every `-I` root for `.mt` changes (default 500 ms). The watcher keeps a loader `ModuleCache`, so a leaf edit re-parses and re-analyzes only the changed module and its dependents; it forks a build child for lowering/C/link, keeping the watcher's memory and file descriptors flat. With `--split`, unchanged modules are reused from the per-TU object cache. `--run` executes the rebuilt binary after each successful build.
 
-Global options work with any command (before or after the subcommand, up to a `--` separator): `-h`/`--help` (also `mtc help <command>` for command-specific help), `-V`/`--version`, `-q`/`--quiet` (suppress informational output), `-v`/`--verbose` (per-file progress), and `--color auto|always|never`. Generate shell completions with `mtc completions bash|zsh|fish`. Timing breakdowns use `--timings` (on `format` and `lint`); `lint` reports warnings with per-file progress.
+Global options work with any command (before or after the subcommand, up to a `--` separator): `-h`/`--help` (also `mtc help <command>` for command-specific help), `-V`/`--version`, `-q`/`--quiet` (suppress informational output), `-v`/`--verbose` (per-file progress), and `--color auto|always|never`. `mtc help --json` (or `mtc help <command> --json`) emits the command index with summaries and usage lines; the text help stays the detailed option reference. Generate shell completions with `mtc completions bash|zsh|fish`. Timing breakdowns use `--timings` (on `format` and `lint`); `lint` reports warnings with per-file progress.
 
 Diagnostic output uses standard compiler format (file:line:column with source context, error codes, and caret highlighting):
 

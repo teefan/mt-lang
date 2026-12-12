@@ -106,6 +106,7 @@ infer_area() {
         std/*)                                    echo std ;;
         examples/*)                               echo examples ;;
         docs/*)                                   echo docs ;;
+        skills/*)                                 echo docs ;;
         ## Top-level prose needs no gate run; `other` stays reserved for a path
         ## nobody classified, which the area check now rejects.
         *.md|LICENSE|AUTHORS|.gitattributes|.gitignore) echo docs ;;
@@ -164,7 +165,7 @@ gate_label() {
         dev_tests)      echo "self-host suite, one process per file (~1 min)" ;;
         bootstrap)      echo "bootstrap --fast: fixed point only (~3 min)" ;;
         test_mt)        echo "test/mt under stage2 (188 files / 0 failed)" ;;
-        golden_cli)     echo "recorded CLI oracle (254 cases)" ;;
+        golden_cli)     echo "recorded CLI oracle (259 cases)" ;;
         golden_diag)    echo "recorded diagnostics oracle (std+examples)" ;;
         golden_lint)    echo "recorded lint oracle (corpus)" ;;
         golden_format)  echo "recorded formatter oracle (all modes)" ;;

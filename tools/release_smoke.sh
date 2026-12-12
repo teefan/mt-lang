@@ -107,6 +107,9 @@ esac
 
 TERMINAL_ENV=(env -u MILK_TEA_MODULE_ROOT -u MILK_TEA_STD_ROOT)
 
+"${TERMINAL_ENV[@]}" "$MTC" help --json | grep -q '"schema":"mtc.help.v1"' \
+    || fail "help --json"
+
 "${TERMINAL_ENV[@]}" "$MTC" docs --all > "$WORK/manual.out" \
     || fail "docs --all"
 cmp -s "$WORK/manual.out" "$PKG/docs/language-manual.md" \

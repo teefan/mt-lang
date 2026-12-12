@@ -68,6 +68,7 @@ import mtc.main.snapshot_debug_cli as snapshot_debug_cli
 import mtc.main.build_cli as build_cli
 import mtc.main.assets_cli as assets_cli
 import mtc.main.check_report as check_report
+import mtc.main.help_cli as help_cli
 import mtc.docs_cli as docs_cli
 import mtc.toolchain_cli as toolchain_cli
 import mtc.packages.manager_cli as package_manager_cli
@@ -260,12 +261,7 @@ function dispatch_command(args: span[str], saw_include: bool, include_flag: str)
         return 0
 
     if cmd == "help":
-        if args.len > 1:
-            if not cli_help.print_command_help(args[1], false):
-                cli_help.print_usage(false)
-            return 0
-        cli_help.print_help(false)
-        return 0
+        return help_cli.run(args)
 
     if saw_include and not command_supports_include_paths(cmd):
         eprint_unknown_option(include_flag, cmd)
@@ -3628,8 +3624,8 @@ function completions_command(args: span[str]) -> int:
         stdio.print_line("  local -a commands")
         stdio.print_line("  commands=(")
         var zi: ptr_uint = 0
-        while zi < command_summary_count():
-            let entry = command_summary_at(zi)
+        while zi < cli_help.command_summary_count():
+            let entry = cli_help.command_summary_at(zi)
             stdio.print_format(
                 c"    '%.*s:%.*s'\n",
                 int<-entry.name.len,
@@ -3648,8 +3644,8 @@ function completions_command(args: span[str]) -> int:
     if shell == "fish":
         stdio.print_line("# mtc fish completion. Install into ~/.config/fish/completions/mtc.fish.")
         var fi: ptr_uint = 0
-        while fi < command_summary_count():
-            let entry = command_summary_at(fi)
+        while fi < cli_help.command_summary_count():
+            let entry = cli_help.command_summary_at(fi)
             stdio.print_format(
                 c"complete -c mtc -f -n '__fish_use_subcommand' -a %.*s -d '%.*s'\n",
                 int<-entry.name.len, entry.name.data,
@@ -3739,71 +3735,6 @@ function cache_command(args: span[str]) -> int:
 
 function toolchain_command(args: span[str]) -> int:
     return toolchain_cli.run(args)
-
-
-struct CommandSummary:
-    name: str
-    summary: str
-
-
-## The self-host's command set in help order, with summaries used by the
-## bash/zsh/fish completion scripts.
-function command_summary_count() -> ptr_uint:
-    return 26
-
-
-function command_summary_at(index: ptr_uint) -> CommandSummary:
-    if index == 0:
-        return CommandSummary(name = "check", summary = "Type-check and lint source files")
-    if index == 1:
-        return CommandSummary(name = "build", summary = "Compile a source file or package")
-    if index == 2:
-        return CommandSummary(name = "run", summary = "Build and execute a program")
-    if index == 3:
-        return CommandSummary(name = "watch", summary = "Rebuild a program when its source files change")
-    if index == 4:
-        return CommandSummary(name = "assets", summary = "Cook a package build.assets directory into assets.mtpack")
-    if index == 5:
-        return CommandSummary(name = "run-module", summary = "Resolve, build, and run a module by name")
-    if index == 6:
-        return CommandSummary(name = "test", summary = "Discover and run @[test] functions")
-    if index == 7:
-        return CommandSummary(name = "new", summary = "Scaffold a new package")
-    if index == 8:
-        return CommandSummary(name = "format", summary = "Format source files in place or check formatting")
-    if index == 9:
-        return CommandSummary(name = "lint", summary = "Lint source files and report warnings")
-    if index == 10:
-        return CommandSummary(name = "lex", summary = "Print the lexer token stream")
-    if index == 11:
-        return CommandSummary(name = "parse", summary = "Parse source and print the AST")
-    if index == 12:
-        return CommandSummary(name = "lower", summary = "Lower source to IR and print it")
-    if index == 13:
-        return CommandSummary(name = "emit-c", summary = "Compile source to C and print it")
-    if index == 14:
-        return CommandSummary(name = "debug", summary = "Print tokens, AST, facts, and diagnostics")
-    if index == 15:
-        return CommandSummary(name = "deps", summary = "Manage package dependencies")
-    if index == 16:
-        return CommandSummary(name = "toolchain", summary = "Manage the native toolchain")
-    if index == 17:
-        return CommandSummary(name = "bindgen", summary = "Generate a binding module from a C header")
-    if index == 18:
-        return CommandSummary(name = "cache", summary = "Inspect and manage the build cache")
-    if index == 19:
-        return CommandSummary(name = "docs", summary = "Read the documentation in the terminal or serve it")
-    if index == 20:
-        return CommandSummary(name = "std", summary = "Inspect standard library modules and declarations")
-    if index == 21:
-        return CommandSummary(name = "examples", summary = "Print sections of the compilable language tour")
-    if index == 22:
-        return CommandSummary(name = "snapshot", summary = "Render a highlighted HTML snapshot")
-    if index == 23:
-        return CommandSummary(name = "lsp", summary = "Start the Language Server Protocol server")
-    if index == 24:
-        return CommandSummary(name = "dap", summary = "Start the Debug Adapter Protocol server")
-    return CommandSummary(name = "completions", summary = "Print a shell completion script")
 
 
 ## One linted file's `--timings` profile (the host's `lint_profiles` entry):

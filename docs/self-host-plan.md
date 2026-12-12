@@ -60,6 +60,12 @@ authoritative correction set.
   document (`ok`, `files`, `summary`, `diagnostics`) with the same exit-code
   contract as the human renderer.  Human output is unchanged; invalid flags
   and usage errors stay on stderr.
+- **Machine-readable help and an agent skill.** `mtc help --json` (and
+  `mtc help COMMAND --json`) emits the `mtc.help.v1` command index with
+  summaries and usage lines.  The command list and usage block now render from
+  the same tables the JSON uses, so text help, completions, and JSON cannot
+  drift.  `skills/milk-tea/SKILL.md` is the harness-facing retrieval and
+  workflow guide for coding agents.
 
 C-warning census after the change: the compiler self-build drops from ~138
 warnings to 21.  The residual class is phase 3: 14 `String.release()` calls
@@ -70,7 +76,7 @@ methods on a `const_ptr` dereference) and 4 FFI `const char*` returns in
 Verification: bootstrap fixed point (`stage2.c == stage3.c`) and the in-language
 suite 24/0; `test/mt` 188 files / 0 failed (175 existing + 2 `for` fixtures + 10
 const-storage fixtures + 1 positive test); examples 318/0; strict-types census
-0; conformance 83/83; `golden_cli` 254/254; `golden_diag` 551 files (1 changed,
+0; conformance 83/83; `golden_cli` 259/259; `golden_diag` 551 files (1 changed,
 0 differ); `golden_lint` 735 files (17 changed, 0 differ); bindings 29/29;
 `split_build` full ok; `format_lint` clean; refactor baseline refreshed for the
 reviewed structural addition.
@@ -8830,3 +8836,24 @@ Verification: bootstrap fixed point; dev suite **24/0**; `test/mt` **188/0**;
 output is byte-identical to `--format human`; `refactor_guard --check --strict
 --ratchet` green after the reviewed baseline refresh; `release_smoke` includes a
 JSON check from the installed archive.
+
+### Session 276 — machine-readable help and agent skill
+
+Added `mtc help --json` and `mtc help COMMAND --json` (`mtc.help.v1`) with the
+command name, summary, and usage lines.  The command list and usage block now
+render from `cli_help.command_summary_at` / `cli_help.usage_at`, so the text
+help, bash/zsh/fish completions, and JSON index share one source; the only text
+change is the `mtc help --json` hint line.  `main/help_cli.mt` owns the JSON
+index and text dispatch; unknown JSON topics fail on stderr with exit 1.
+
+Added `skills/milk-tea/SKILL.md`, the harness-facing guide: retrieval commands
+(`docs --search/--print`, `std doc/search`, `examples`), the check → run/test
+workflow, syntax orientation, memory/error-handling rules, common mistakes, and
+package/root notes.  `tools/gates.sh` classifies `skills/*` as docs.
+
+Verification: bootstrap fixed point; dev suite **24/0**; `test/mt` **188/0**;
+`golden_cli` **259/259** (5 new help cases); `watch_smoke` 100 rebuilds;
+text help is byte-identical to the previous output apart from the JSON hint;
+completions are unchanged; `refactor_guard --check --strict --ratchet` green
+after the reviewed baseline refresh; `release_smoke` checks `help --json` and
+the JSON check from the installed archive.

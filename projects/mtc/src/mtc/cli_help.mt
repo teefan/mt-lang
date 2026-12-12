@@ -2,11 +2,215 @@
 # truth: `tools/release.sh` refuses a help banner that does not carry it.
 
 import std.stdio as stdio
+import std.string as string
 import std.terminal as terminal
 
 ## The CLI version string, printed by `mtc version`; `tools/release.sh` checks
 ## that the general help banner carries the same version.
 public const VERSION: str = "0.29.9"
+
+## One command in the help index and shell completion scripts.
+public struct CommandSummary:
+    name: str
+    summary: str
+
+## One usage line, grouped by its command for `mtc help --json`.
+public struct UsageEntry:
+    command: str
+    text: str
+
+
+## The self-host's command set in help order.
+public function command_summary_count() -> ptr_uint:
+    return 26
+
+
+public function command_summary_at(index: ptr_uint) -> CommandSummary:
+    if index == 0:
+        return CommandSummary(name = "check", summary = "Type-check and lint source files")
+    if index == 1:
+        return CommandSummary(name = "build", summary = "Compile a source file or package")
+    if index == 2:
+        return CommandSummary(name = "run", summary = "Build and execute a program")
+    if index == 3:
+        return CommandSummary(name = "watch", summary = "Rebuild a program when its source files change")
+    if index == 4:
+        return CommandSummary(name = "assets", summary = "Cook a package build.assets directory into assets.mtpack")
+    if index == 5:
+        return CommandSummary(name = "run-module", summary = "Resolve, build, and run a module by name")
+    if index == 6:
+        return CommandSummary(name = "test", summary = "Discover and run @[test] functions")
+    if index == 7:
+        return CommandSummary(name = "new", summary = "Scaffold a new package")
+    if index == 8:
+        return CommandSummary(name = "format", summary = "Format source files in place or check formatting")
+    if index == 9:
+        return CommandSummary(name = "lint", summary = "Lint source files and report warnings")
+    if index == 10:
+        return CommandSummary(name = "lex", summary = "Print the lexer token stream")
+    if index == 11:
+        return CommandSummary(name = "parse", summary = "Parse source and print the AST")
+    if index == 12:
+        return CommandSummary(name = "lower", summary = "Lower source to IR and print it")
+    if index == 13:
+        return CommandSummary(name = "emit-c", summary = "Compile source to C and print it")
+    if index == 14:
+        return CommandSummary(name = "debug", summary = "Print tokens, AST, facts, and diagnostics")
+    if index == 15:
+        return CommandSummary(name = "deps", summary = "Manage package dependencies")
+    if index == 16:
+        return CommandSummary(name = "toolchain", summary = "Manage the native toolchain")
+    if index == 17:
+        return CommandSummary(name = "bindgen", summary = "Generate a binding module from a C header")
+    if index == 18:
+        return CommandSummary(name = "cache", summary = "Inspect and manage the build cache")
+    if index == 19:
+        return CommandSummary(name = "docs", summary = "Read the documentation in the terminal or serve it")
+    if index == 20:
+        return CommandSummary(name = "std", summary = "Inspect standard library modules and declarations")
+    if index == 21:
+        return CommandSummary(name = "examples", summary = "Print sections of the compilable language tour")
+    if index == 22:
+        return CommandSummary(name = "snapshot", summary = "Render a highlighted HTML snapshot")
+    if index == 23:
+        return CommandSummary(name = "lsp", summary = "Start the Language Server Protocol server")
+    if index == 24:
+        return CommandSummary(name = "dap", summary = "Start the Debug Adapter Protocol server")
+    return CommandSummary(name = "completions", summary = "Print a shell completion script")
+
+
+public function usage_count() -> ptr_uint:
+    return 39
+
+
+public function usage_at(index: ptr_uint) -> UsageEntry:
+    if index == 0:
+        return UsageEntry(command = "lex", text = "Usage: mtc lex PATH")
+    if index == 1:
+        return UsageEntry(
+            command = "parse", text = "       mtc parse PATH|DIR [PATH|DIR ...] [--locked] [--frozen] [-I PATH]"
+        )
+    if index == 2:
+        return UsageEntry(
+            command = "format",
+            text = "       mtc format PATH|DIR [PATH|DIR ...] [--check|--write] [--safe|--canonical|--preserve|--tidy] [--max-line-length N] [--timings]",
+        )
+    if index == 3:
+        return UsageEntry(
+            command = "lint",
+            text = "       mtc lint PATH|DIR [--select RULES] [--ignore RULES] [--fix] [--ignore-generated] [--timings] [--locked] [--frozen] [-I PATH]",
+        )
+    if index == 4:
+        return UsageEntry(command = "lint", text = "       mtc lint --init")
+    if index == 5:
+        return UsageEntry(
+            command = "check",
+            text = "       mtc check PATH|DIR [PATH|DIR ...] [--locked] [--frozen] [-Werror] [--format human|json] [--lower] [--strict-types|--permissive-types] [-I PATH]",
+        )
+    if index == 6:
+        return UsageEntry(command = "debug", text = "       mtc debug PATH [--locked] [--frozen] [-I PATH]")
+    if index == 7:
+        return UsageEntry(
+            command = "lower",
+            text = "       mtc lower PATH|DIR [PATH|DIR ...] [--sexpr] [--verify-ir] [--locked] [--frozen] [-I PATH]",
+        )
+    if index == 8:
+        return UsageEntry(
+            command = "emit-c",
+            text = "       mtc emit-c PATH|DIR [PATH|DIR ...] [--locked] [--frozen] [--verify-ir] [--split DIR] [-I PATH]",
+        )
+    if index == 9:
+        return UsageEntry(
+            command = "build",
+            text = "       mtc build [PATH_OR_PACKAGE] [-o OUTPUT] [--cc COMPILER] [--keep-c C_PATH] [--profile debug|release] [--platform linux|windows|wasm] [--bundle] [--archive] [--locked] [--frozen] [--no-cache] [--debug-guards|--no-debug-guards] [--strict-types|--permissive-types] [--split] [--verify-ir] [--clean] [-I PATH]",
+        )
+    if index == 10:
+        return UsageEntry(command = "new", text = "       mtc new NAME")
+    if index == 11:
+        return UsageEntry(
+            command = "run",
+            text = "       mtc run [PATH_OR_PACKAGE] [-o OUTPUT] [--cc COMPILER] [--keep-c C_PATH] [--profile debug|release] [--platform linux|windows|wasm] [--locked] [--frozen] [--strict-types|--permissive-types] [--split] [--verify-ir] [-I PATH] [--debug-guards|--no-debug-guards]",
+        )
+    if index == 12:
+        return UsageEntry(
+            command = "watch",
+            text = "       mtc watch PATH [--run] [--interval MS] [--split] [-o OUTPUT] [--cc COMPILER] [--profile debug|release] [--platform linux|windows|wasm] [-I PATH]",
+        )
+    if index == 13:
+        return UsageEntry(command = "assets", text = "       mtc assets PATH_OR_PACKAGE [-o OUTPUT]")
+    if index == 14:
+        return UsageEntry(
+            command = "test",
+            text = "       mtc test PATH|DIR [--cc COMPILER] [--profile debug|release] [--platform linux|windows|wasm] [--timeout SECONDS] [--mem MB] [--jobs N] [--sanitize] [-n SUBSTRING] [--format human|tap|junit] [--locked] [--frozen] [-I PATH]",
+        )
+    if index == 15:
+        return UsageEntry(
+            command = "run-module",
+            text = "       mtc run-module MODULE [--cc COMPILER] [--profile debug|release] [--platform linux|windows|wasm] [--locked] [--frozen] [-I PATH] [-- ARGS...]",
+        )
+    if index == 16:
+        return UsageEntry(command = "toolchain", text = "       mtc toolchain bootstrap")
+    if index == 17:
+        return UsageEntry(command = "toolchain", text = "       mtc toolchain doctor")
+    if index == 18:
+        return UsageEntry(command = "toolchain", text = "       mtc toolchain tools")
+    if index == 19:
+        return UsageEntry(
+            command = "deps",
+            text = "       mtc deps add [PATH_OR_PACKAGE] NAME[@VERSION_REQ] [--path PATH] [--git URL --rev REV [--subdir DIR]] [--version VERSION_REQ]",
+        )
+    if index == 20:
+        return UsageEntry(command = "deps", text = "       mtc deps remove [PATH_OR_PACKAGE] NAME")
+    if index == 21:
+        return UsageEntry(command = "deps", text = "       mtc deps update [PATH_OR_PACKAGE] [NAME ...]")
+    if index == 22:
+        return UsageEntry(command = "deps", text = "       mtc deps tree [PATH_OR_PACKAGE]")
+    if index == 23:
+        return UsageEntry(command = "deps", text = "       mtc deps lock [PATH_OR_PACKAGE] [--check]")
+    if index == 24:
+        return UsageEntry(command = "deps", text = "       mtc deps publish [PATH_OR_PACKAGE] [--upstream]")
+    if index == 25:
+        return UsageEntry(command = "deps", text = "       mtc deps fetch [PATH_OR_PACKAGE]")
+    if index == 26:
+        return UsageEntry(
+            command = "bindgen",
+            text = "       mtc bindgen MODULE HEADER [-o OUTPUT] [--nullable-policy PATH] [--nullable-report PATH] [--link LIB] [--include HEADER] [--clang PATH] [--clang-arg ARG]",
+        )
+    if index == 27:
+        return UsageEntry(command = "cache", text = "       mtc cache purge|status")
+    if index == 28:
+        return UsageEntry(
+            command = "docs",
+            text = "       mtc docs [--list [--json] | --print TOPIC | --search QUERY | --all | --open | --port PORT]",
+        )
+    if index == 29:
+        return UsageEntry(command = "std", text = "       mtc std list [--json]")
+    if index == 30:
+        return UsageEntry(command = "std", text = "       mtc std show MODULE")
+    if index == 31:
+        return UsageEntry(command = "std", text = "       mtc std doc MODULE [SYMBOL] [--json]")
+    if index == 32:
+        return UsageEntry(command = "std", text = "       mtc std search QUERY [--json]")
+    if index == 33:
+        return UsageEntry(command = "examples", text = "       mtc examples list [--json]")
+    if index == 34:
+        return UsageEntry(command = "examples", text = "       mtc examples show SECTION")
+    if index == 35:
+        return UsageEntry(command = "snapshot", text = "       mtc snapshot INPUT.mt [--theme PATH] [-o OUTPUT]")
+    if index == 36:
+        return UsageEntry(command = "lsp", text = "       mtc lsp [--log-level LEVEL] [--stdio]")
+    if index == 37:
+        return UsageEntry(command = "dap", text = "       mtc dap [--backend KIND] [--adapter-path PATH]")
+    return UsageEntry(command = "completions", text = "       mtc completions bash|zsh|fish")
+
+
+public function has_command(name: str) -> bool:
+    var index: ptr_uint = 0
+    while index < command_summary_count():
+        if command_summary_at(index).name.equal(name):
+            return true
+        index += 1
+    return false
 
 
 ## Emit one line of a help block to stdout, or to stderr when `to_err`.
@@ -18,6 +222,26 @@ function emit_line(to_err: bool, text: str) -> void:
         stdio.print_line(text)
 
 
+function emit_command(to_err: bool, entry: CommandSummary) -> void:
+    var line = string.String.create()
+    defer: line.release()
+    line.append("  ")
+    line.append(entry.name)
+    var pad = if entry.name.len < 13: 13 - entry.name.len else: 1
+    while pad > 0:
+        line.push_byte(32)
+        pad -= 1
+    line.append(entry.summary)
+    emit_line(to_err, line.as_str())
+
+
+function print_usage_block(to_err: bool) -> void:
+    var index: ptr_uint = 0
+    while index < usage_count():
+        emit_line(to_err, usage_at(index).text)
+        index += 1
+
+
 ## The general help (`mtc`, `mtc help`, `mtc --help`).
 public function print_help(to_err: bool) -> void:
     emit_line(to_err, "mtc 0.29.9 — the Milk Tea compiler")
@@ -25,32 +249,10 @@ public function print_help(to_err: bool) -> void:
     emit_line(to_err, "Usage: mtc <command> [options]")
     emit_line(to_err, "")
     emit_line(to_err, "Commands:")
-    emit_line(to_err, "  check        Type-check and lint source files")
-    emit_line(to_err, "  build        Compile a source file or package")
-    emit_line(to_err, "  run          Build and execute a program")
-    emit_line(to_err, "  watch        Rebuild a program when its source files change")
-    emit_line(to_err, "  assets       Cook a package build.assets directory into assets.mtpack")
-    emit_line(to_err, "  run-module   Resolve, build, and run a module by name")
-    emit_line(to_err, "  test         Discover and run @[test] functions")
-    emit_line(to_err, "  new          Scaffold a new package")
-    emit_line(to_err, "  format       Format source files in place or check formatting")
-    emit_line(to_err, "  lint         Lint source files and report warnings")
-    emit_line(to_err, "  lex          Print the lexer token stream")
-    emit_line(to_err, "  parse        Parse source and print the AST")
-    emit_line(to_err, "  lower        Lower source to IR and print it")
-    emit_line(to_err, "  emit-c       Compile source to C and print it")
-    emit_line(to_err, "  debug        Print tokens, AST, facts, and diagnostics")
-    emit_line(to_err, "  deps         Manage package dependencies")
-    emit_line(to_err, "  toolchain    Manage the native toolchain")
-    emit_line(to_err, "  bindgen      Generate a binding module from a C header")
-    emit_line(to_err, "  cache        Inspect and manage the build cache")
-    emit_line(to_err, "  docs         Read the documentation in the terminal or serve it")
-    emit_line(to_err, "  std          Inspect standard library modules and declarations")
-    emit_line(to_err, "  examples     Print sections of the compilable language tour")
-    emit_line(to_err, "  snapshot     Render a highlighted HTML snapshot")
-    emit_line(to_err, "  lsp          Start the Language Server Protocol server")
-    emit_line(to_err, "  dap          Start the Debug Adapter Protocol server")
-    emit_line(to_err, "  completions  Print a shell completion script")
+    var command_index: ptr_uint = 0
+    while command_index < command_summary_count():
+        emit_command(to_err, command_summary_at(command_index))
+        command_index += 1
     emit_line(to_err, "")
     emit_line(to_err, "Global options:")
     emit_line(to_err, "  -h, --help        Show this help (use `mtc help <command>` for command help)")
@@ -60,163 +262,16 @@ public function print_help(to_err: bool) -> void:
     emit_line(to_err, "      --color WHEN  Colorize diagnostics: auto (default), always, never")
     emit_line(to_err, "")
     emit_line(to_err, "Run `mtc <command> --help` for detailed usage of a command.")
+    emit_line(to_err, "Run `mtc help --json` for a machine-readable command index.")
     emit_line(to_err, "")
-    emit_line(to_err, "Usage: mtc lex PATH")
-    emit_line(to_err, "       mtc parse PATH|DIR [PATH|DIR ...] [--locked] [--frozen] [-I PATH]")
-    emit_line(
-        to_err,
-        "       mtc format PATH|DIR [PATH|DIR ...] [--check|--write] [--safe|--canonical|--preserve|--tidy] [--max-line-length N] [--timings]",
-    )
-    emit_line(
-        to_err,
-        "       mtc lint PATH|DIR [--select RULES] [--ignore RULES] [--fix] [--ignore-generated] [--timings] [--locked] [--frozen] [-I PATH]",
-    )
-    emit_line(to_err, "       mtc lint --init")
-    emit_line(
-        to_err,
-        "       mtc check PATH|DIR [PATH|DIR ...] [--locked] [--frozen] [-Werror] [--format human|json] [--lower] [--strict-types|--permissive-types] [-I PATH]",
-    )
-    emit_line(to_err, "       mtc debug PATH [--locked] [--frozen] [-I PATH]")
-    emit_line(
-        to_err, "       mtc lower PATH|DIR [PATH|DIR ...] [--sexpr] [--verify-ir] [--locked] [--frozen] [-I PATH]"
-    )
-    emit_line(
-        to_err, "       mtc emit-c PATH|DIR [PATH|DIR ...] [--locked] [--frozen] [--verify-ir] [--split DIR] [-I PATH]"
-    )
-    emit_line(
-        to_err,
-        "       mtc build [PATH_OR_PACKAGE] [-o OUTPUT] [--cc COMPILER] [--keep-c C_PATH] [--profile debug|release] [--platform linux|windows|wasm] [--bundle] [--archive] [--locked] [--frozen] [--no-cache] [--debug-guards|--no-debug-guards] [--strict-types|--permissive-types] [--split] [--verify-ir] [--clean] [-I PATH]",
-    )
-    emit_line(to_err, "       mtc new NAME")
-    emit_line(
-        to_err,
-        "       mtc run [PATH_OR_PACKAGE] [-o OUTPUT] [--cc COMPILER] [--keep-c C_PATH] [--profile debug|release] [--platform linux|windows|wasm] [--locked] [--frozen] [--strict-types|--permissive-types] [--split] [--verify-ir] [-I PATH] [--debug-guards|--no-debug-guards]",
-    )
-    emit_line(
-        to_err,
-        "       mtc watch PATH [--run] [--interval MS] [--split] [-o OUTPUT] [--cc COMPILER] [--profile debug|release] [--platform linux|windows|wasm] [-I PATH]",
-    )
-    emit_line(to_err, "       mtc assets PATH_OR_PACKAGE [-o OUTPUT]")
-    emit_line(
-        to_err,
-        "       mtc test PATH|DIR [--cc COMPILER] [--profile debug|release] [--platform linux|windows|wasm] [--timeout SECONDS] [--mem MB] [--jobs N] [--sanitize] [-n SUBSTRING] [--format human|tap|junit] [--locked] [--frozen] [-I PATH]",
-    )
-    emit_line(
-        to_err,
-        "       mtc run-module MODULE [--cc COMPILER] [--profile debug|release] [--platform linux|windows|wasm] [--locked] [--frozen] [-I PATH] [-- ARGS...]",
-    )
-    emit_line(to_err, "       mtc toolchain bootstrap")
-    emit_line(to_err, "       mtc toolchain doctor")
-    emit_line(to_err, "       mtc toolchain tools")
-    emit_line(
-        to_err,
-        "       mtc deps add [PATH_OR_PACKAGE] NAME[@VERSION_REQ] [--path PATH] [--git URL --rev REV [--subdir DIR]] [--version VERSION_REQ]",
-    )
-    emit_line(to_err, "       mtc deps remove [PATH_OR_PACKAGE] NAME")
-    emit_line(to_err, "       mtc deps update [PATH_OR_PACKAGE] [NAME ...]")
-    emit_line(to_err, "       mtc deps tree [PATH_OR_PACKAGE]")
-    emit_line(to_err, "       mtc deps lock [PATH_OR_PACKAGE] [--check]")
-    emit_line(to_err, "       mtc deps publish [PATH_OR_PACKAGE] [--upstream]")
-    emit_line(to_err, "       mtc deps fetch [PATH_OR_PACKAGE]")
-    emit_line(
-        to_err,
-        "       mtc bindgen MODULE HEADER [-o OUTPUT] [--nullable-policy PATH] [--nullable-report PATH] [--link LIB] [--include HEADER] [--clang PATH] [--clang-arg ARG]",
-    )
-    emit_line(to_err, "       mtc cache purge|status")
-    emit_line(
-        to_err, "       mtc docs [--list [--json] | --print TOPIC | --search QUERY | --all | --open | --port PORT]"
-    )
-    emit_line(to_err, "       mtc std list [--json]")
-    emit_line(to_err, "       mtc std show MODULE")
-    emit_line(to_err, "       mtc std doc MODULE [SYMBOL] [--json]")
-    emit_line(to_err, "       mtc std search QUERY [--json]")
-    emit_line(to_err, "       mtc examples list [--json]")
-    emit_line(to_err, "       mtc examples show SECTION")
-    emit_line(to_err, "       mtc snapshot INPUT.mt [--theme PATH] [-o OUTPUT]")
-    emit_line(to_err, "       mtc lsp [--log-level LEVEL] [--stdio]")
-    emit_line(to_err, "       mtc dap [--backend KIND] [--adapter-path PATH]")
-    emit_line(to_err, "       mtc completions bash|zsh|fish")
+    print_usage_block(to_err)
     if to_err:
         let _ = terminal.flush_stderr()
 
 
 ## The usage block (unknown command, unsupported option).
 public function print_usage(to_err: bool) -> void:
-    emit_line(to_err, "Usage: mtc lex PATH")
-    emit_line(to_err, "       mtc parse PATH|DIR [PATH|DIR ...] [--locked] [--frozen] [-I PATH]")
-    emit_line(
-        to_err,
-        "       mtc format PATH|DIR [PATH|DIR ...] [--check|--write] [--safe|--canonical|--preserve|--tidy] [--max-line-length N] [--timings]",
-    )
-    emit_line(
-        to_err,
-        "       mtc lint PATH|DIR [--select RULES] [--ignore RULES] [--fix] [--ignore-generated] [--timings] [--locked] [--frozen] [-I PATH]",
-    )
-    emit_line(to_err, "       mtc lint --init")
-    emit_line(
-        to_err,
-        "       mtc check PATH|DIR [PATH|DIR ...] [--locked] [--frozen] [-Werror] [--format human|json] [--lower] [--strict-types|--permissive-types] [-I PATH]",
-    )
-    emit_line(to_err, "       mtc debug PATH [--locked] [--frozen] [-I PATH]")
-    emit_line(
-        to_err, "       mtc lower PATH|DIR [PATH|DIR ...] [--sexpr] [--verify-ir] [--locked] [--frozen] [-I PATH]"
-    )
-    emit_line(
-        to_err, "       mtc emit-c PATH|DIR [PATH|DIR ...] [--locked] [--frozen] [--verify-ir] [--split DIR] [-I PATH]"
-    )
-    emit_line(
-        to_err,
-        "       mtc build [PATH_OR_PACKAGE] [-o OUTPUT] [--cc COMPILER] [--keep-c C_PATH] [--profile debug|release] [--platform linux|windows|wasm] [--bundle] [--archive] [--locked] [--frozen] [--no-cache] [--debug-guards|--no-debug-guards] [--strict-types|--permissive-types] [--split] [--verify-ir] [--clean] [-I PATH]",
-    )
-    emit_line(to_err, "       mtc new NAME")
-    emit_line(
-        to_err,
-        "       mtc run [PATH_OR_PACKAGE] [-o OUTPUT] [--cc COMPILER] [--keep-c C_PATH] [--profile debug|release] [--platform linux|windows|wasm] [--locked] [--frozen] [--strict-types|--permissive-types] [--split] [--verify-ir] [-I PATH] [--debug-guards|--no-debug-guards]",
-    )
-    emit_line(
-        to_err,
-        "       mtc watch PATH [--run] [--interval MS] [--split] [-o OUTPUT] [--cc COMPILER] [--profile debug|release] [--platform linux|windows|wasm] [-I PATH]",
-    )
-    emit_line(to_err, "       mtc assets PATH_OR_PACKAGE [-o OUTPUT]")
-    emit_line(
-        to_err,
-        "       mtc test PATH|DIR [--cc COMPILER] [--profile debug|release] [--platform linux|windows|wasm] [--timeout SECONDS] [--mem MB] [--jobs N] [--sanitize] [-n SUBSTRING] [--format human|tap|junit] [--locked] [--frozen] [-I PATH]",
-    )
-    emit_line(
-        to_err,
-        "       mtc run-module MODULE [--cc COMPILER] [--profile debug|release] [--platform linux|windows|wasm] [--locked] [--frozen] [-I PATH] [-- ARGS...]",
-    )
-    emit_line(to_err, "       mtc toolchain bootstrap")
-    emit_line(to_err, "       mtc toolchain doctor")
-    emit_line(to_err, "       mtc toolchain tools")
-    emit_line(
-        to_err,
-        "       mtc deps add [PATH_OR_PACKAGE] NAME[@VERSION_REQ] [--path PATH] [--git URL --rev REV [--subdir DIR]] [--version VERSION_REQ]",
-    )
-    emit_line(to_err, "       mtc deps remove [PATH_OR_PACKAGE] NAME")
-    emit_line(to_err, "       mtc deps update [PATH_OR_PACKAGE] [NAME ...]")
-    emit_line(to_err, "       mtc deps tree [PATH_OR_PACKAGE]")
-    emit_line(to_err, "       mtc deps lock [PATH_OR_PACKAGE] [--check]")
-    emit_line(to_err, "       mtc deps publish [PATH_OR_PACKAGE] [--upstream]")
-    emit_line(to_err, "       mtc deps fetch [PATH_OR_PACKAGE]")
-    emit_line(
-        to_err,
-        "       mtc bindgen MODULE HEADER [-o OUTPUT] [--nullable-policy PATH] [--nullable-report PATH] [--link LIB] [--include HEADER] [--clang PATH] [--clang-arg ARG]",
-    )
-    emit_line(to_err, "       mtc cache purge|status")
-    emit_line(
-        to_err, "       mtc docs [--list [--json] | --print TOPIC | --search QUERY | --all | --open | --port PORT]"
-    )
-    emit_line(to_err, "       mtc std list [--json]")
-    emit_line(to_err, "       mtc std show MODULE")
-    emit_line(to_err, "       mtc std doc MODULE [SYMBOL] [--json]")
-    emit_line(to_err, "       mtc std search QUERY [--json]")
-    emit_line(to_err, "       mtc examples list [--json]")
-    emit_line(to_err, "       mtc examples show SECTION")
-    emit_line(to_err, "       mtc snapshot INPUT.mt [--theme PATH] [-o OUTPUT]")
-    emit_line(to_err, "       mtc lsp [--log-level LEVEL] [--stdio]")
-    emit_line(to_err, "       mtc dap [--backend KIND] [--adapter-path PATH]")
-    emit_line(to_err, "       mtc completions bash|zsh|fish")
+    print_usage_block(to_err)
     if to_err:
         let _ = terminal.flush_stderr()
 
