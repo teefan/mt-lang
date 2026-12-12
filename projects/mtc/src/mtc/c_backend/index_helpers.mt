@@ -9,9 +9,19 @@ import mtc.strings
 import mtc.c_backend.c_backend as c_backend
 
 
-public function emit_checked_index_helper(e: ref[c_backend.Emitter], receiver_type: types.Type, nullable: bool) -> void:
+public function emit_checked_index_helper(
+    e: ref[c_backend.Emitter],
+    receiver_type: types.Type,
+    nullable: bool,
+    read_only: bool,
+) -> void:
     let elem_type = c_backend.array_element_type(receiver_type)
-    let helper_name = if nullable: nullable_array_index_helper_name(receiver_type) else: checked_array_index_helper_name(receiver_type)
+    let const_ok = read_only and const_index_capable(elem_type)
+    let qualifier = if const_ok: "const " else: ""
+    let helper_name = if nullable: nullable_array_index_helper_name(receiver_type) else: checked_array_index_helper_name(
+        receiver_type,
+        read_only,
+    )
     # When the element is itself an array (e.g. array[array[float, 2], 6]) the
     # parameter and the return type are *pointers to the element* (the host's
     # nested declarator) and the call passes the receiver decayed:
@@ -23,10 +33,12 @@ public function emit_checked_index_helper(e: ref[c_backend.Emitter], receiver_ty
         let name_arr = helper_name
         var asig = string.String.create()
         asig.append("static inline ")
+        asig.append(qualifier)
         asig.append(inner_c)
         asig.append(" (*")
         asig.append(name_arr)
         asig.append("(")
+        asig.append(qualifier)
         asig.append(inner_c)
         asig.append(" (*array)[")
         asig.append(m)
@@ -87,10 +99,12 @@ public function emit_checked_index_helper(e: ref[c_backend.Emitter], receiver_ty
             _:
                 pass
     else:
+        sig.append(qualifier)
         sig.append(elem_c)
         sig.append(" *")
         sig.append(name)
         sig.append("(")
+        sig.append(qualifier)
         sig.append(elem_c)
         sig.append(" *array, uintptr_t index) {")
     c_backend.emit_line(e, sig.as_str())
@@ -159,7 +173,16 @@ public function emit_checked_span_index_helper(
     c_backend.emit_line(e, "}")
 
 
-public function checked_array_index_helper_name(receiver_type: types.Type) -> str:
+## Whether the element type can be spelled with a `const` qualifier in the
+## helper signature.  A function/proc leaf needs a `const`-qualified
+## pointer-to-function declarator, which the shared C declarator does not build;
+## such arrays keep the mutable helper (the checker still rejects writes, so this
+## only leaves a C qualifier warning for an exotic type).
+function const_index_capable(elem: types.Type) -> bool:
+    return not c_backend.array_leaf_is_function(elem)
+
+
+public function checked_array_index_helper_name(receiver_type: types.Type, read_only: bool) -> str:
     let elem = c_backend.array_element_type(receiver_type)
     var buf = string.String.create()
     buf.append("mt_checked_index_array_")
@@ -173,6 +196,8 @@ public function checked_array_index_helper_name(receiver_type: types.Type) -> st
             buf.append(naming.type_c_key(elem))
     buf.append("_")
     buf.append(c_backend.long_to_str(c_backend.array_length(receiver_type)))
+    if read_only and const_index_capable(elem):
+        buf.append("_const")
     return buf.as_str()
 
 

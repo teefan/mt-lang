@@ -77,7 +77,10 @@ function test_load_jpeg() -> void:
             var dir = payload.value  # lint: ignore(prefer-let)
             var file = path.join(dir.as_str(), "tiny.jpg")
             defer: cleanup(ref_of(dir), ref_of(file))
-            match fs.write_bytes(file.as_str(), TINY_JPEG.as_span()):
+            # The writer only reads; a mutable span cannot come from the const
+            # fixture directly, so copy it locally.
+            var tiny_jpeg: array[ubyte, 655] = TINY_JPEG
+            match fs.write_bytes(file.as_str(), tiny_jpeg.as_span()):
                 Result.failure as failure:
                     var error = failure.error
                     error.release()

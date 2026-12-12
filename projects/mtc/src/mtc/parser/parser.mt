@@ -362,15 +362,10 @@ const BUILTIN_TYPE_NAMES: array[str, 46] = array[str, 46](
 )
 
 
-function builtin_type_names() -> span[str]:
-    return BUILTIN_TYPE_NAMES.as_span()
-
-
 function is_builtin_type_name(name: str) -> bool:
-    let names = builtin_type_names()
     var i: ptr_uint = 0
-    while i < names.len:
-        if unsafe: read(names.data + i) == name:
+    while i < BUILTIN_TYPE_NAME_COUNT:
+        if BUILTIN_TYPE_NAMES[i] == name:
             return true
         i += 1
     return false
@@ -440,11 +435,9 @@ public function matching_rbracket_index(s: ref[pstate.ParserState], start_index:
 # =============================================================================
 
 function seed_known_names(s: ref[pstate.ParserState]) -> void:
-    let names = builtin_type_names()
     var ni: ptr_uint = 0
-    while ni < names.len:
-        let name = unsafe: read(names.data + ni)
-        s.known_type_names.set(name, true)
+    while ni < BUILTIN_TYPE_NAME_COUNT:
+        s.known_type_names.set(BUILTIN_TYPE_NAMES[ni], true)
         ni += 1
 
     var depth: int = 0

@@ -70,7 +70,9 @@ public variant Expr:
     expr_name(name: str, ty: types.Type, pointer: Option[bool])
     expr_member(receiver: ptr[Expr], member: str, ty: types.Type)
     expr_index(receiver: ptr[Expr], index: ptr[Expr], ty: types.Type)
-    expr_checked_index(receiver: ptr[Expr], index: ptr[Expr], receiver_type: types.Type, ty: types.Type)
+    expr_checked_index(
+        receiver: ptr[Expr], index: ptr[Expr], receiver_type: types.Type, read_only: bool, ty: types.Type
+    )
     expr_checked_span_index(receiver: ptr[Expr], index: ptr[Expr], receiver_type: types.Type, ty: types.Type)
     expr_nullable_index(receiver: ptr[Expr], index: ptr[Expr], receiver_type: types.Type, ty: types.Type)
     expr_nullable_span_index(receiver: ptr[Expr], index: ptr[Expr], receiver_type: types.Type, ty: types.Type)

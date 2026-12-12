@@ -3962,6 +3962,7 @@ function lower_index_access(
             receiver = recv,
             index = index_expr,
             receiver_type = receiver_type,
+            read_only = ctx.analysis.read_only_index_sites.contains(unsafe: reinterpret[ptr_uint](ep)),
             ty = elem_ty,
         ))
     if is_span_type(receiver_type):

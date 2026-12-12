@@ -202,6 +202,10 @@ public struct ModuleBinding:
     unions: map_mod.Map[str, span[FieldEntry]]
     value_types: map_mod.Map[str, types.Type]
     const_values: map_mod.Map[str, ptr[ast.Expr]]
+    ## Visible constant names, including non-foldable aggregates (see
+    ## `Context.const_names`).  Importers record `alias.NAME` from this set so
+    ## the const-storage rules reach imported arrays/structs too.
+    const_names: map_mod.Map[str, bool]
     type_aliases: map_mod.Map[str, bool]
     type_alias_types: map_mod.Map[str, types.Type]
     static_member_types: map_mod.Map[str, bool]
@@ -394,6 +398,10 @@ public struct Context:
     ## to the declaring function instead of leaking them to same-named locals.
     current_function_key: str
     resolved_expr_types: map_mod.Map[ptr_uint, types.Type]
+    ## Index-access expressions whose receiver roots at module `const` storage
+    ## (and no local shadows it).  The lowering emits a `const`-correct checked
+    ## index helper for them; safe code cannot write through such an index.
+    read_only_index_sites: map_mod.Map[ptr_uint, bool]
     resolved_call_kinds: map_mod.Map[ptr_uint, str]
     ## Source identifier nodes whose own value is transferred by a move.  The
     ## lowering wraps each of these reads in a temp-and-null statement
@@ -461,6 +469,10 @@ public struct Context:
     ## folding; exporting those would make every importer re-prefix them, so the
     ## names compound along the import graph.
     declared_const_values: map_mod.Map[str, ptr[ast.Expr]]
+    ## Every module-level constant name, including non-foldable aggregate values
+    ## (`const PAIRS: array[Pair, 2] = …`); const-storage rules need the names
+    ## regardless of whether the initializer folds.
+    const_names: map_mod.Map[str, bool]
     const_values: map_mod.Map[str, ptr[ast.Expr]]
     declared_attributes: map_mod.Map[str, span[str]]
     diagnostics: vec.Vec[SemanticDiagnostic]
@@ -545,6 +557,7 @@ public struct Analysis:
     variant_types: map_mod.Map[str, bool]
     interfaces: map_mod.Map[str, span[ast.InterfaceMethod]]
     resolved_expr_types: map_mod.Map[ptr_uint, types.Type]
+    read_only_index_sites: map_mod.Map[ptr_uint, bool]
     resolved_call_kinds: map_mod.Map[ptr_uint, str]
     ## See `Context.own_move_exprs`.
     own_move_exprs: map_mod.Map[ptr_uint, bool]
@@ -575,6 +588,7 @@ public struct Analysis:
     ## hover's type through.
     flow_types: vec.Vec[FlowTypeEntry]
     declared_const_values: map_mod.Map[str, ptr[ast.Expr]]
+    const_names: map_mod.Map[str, bool]
     const_values: map_mod.Map[str, ptr[ast.Expr]]
     module_name: str
     module_kind: ast.ModuleKind
@@ -955,6 +969,7 @@ function create_specialization_context(analysis: Analysis) -> Context:
     ctx.declared_attributes = analysis.declared_attributes
     ctx.arm_payload_field_types = analysis.arm_payload_field_types
     ctx.declared_const_values = analysis.declared_const_values
+    ctx.const_names = analysis.const_names
     ctx.const_values = analysis.const_values
     ctx.event_types = analysis.events
     ctx.mutating_param_indices = analysis.mutating_param_indices
@@ -1028,6 +1043,7 @@ public function check_module_opts(
         variant_types = ctx.variant_types,
         interfaces = ctx.interfaces,
         resolved_expr_types = ctx.resolved_expr_types,
+        read_only_index_sites = ctx.read_only_index_sites,
         resolved_call_kinds = ctx.resolved_call_kinds,
         own_move_exprs = ctx.own_move_exprs,
         own_transfer_names = ctx.own_transfer_names,
@@ -1041,6 +1057,7 @@ public function check_module_opts(
         callable_value_sites = ctx.callable_value_sites,
         flow_types = ctx.flow_types,
         declared_const_values = ctx.declared_const_values,
+        const_names = ctx.const_names,
         const_values = ctx.const_values,
         module_name = module_name,
         module_kind = file.module_kind,
@@ -1149,6 +1166,7 @@ function create_context(
         current_return_type = types.Type.ty_error,
         current_function_key = "",
         resolved_expr_types = map_mod.Map[ptr_uint, types.Type].create(),
+        read_only_index_sites = map_mod.Map[ptr_uint, bool].create(),
         resolved_call_kinds = map_mod.Map[ptr_uint, str].create(),
         own_move_exprs = map_mod.Map[ptr_uint, bool].create(),
         own_transfer_names = map_mod.Map[str, bool].create(),
@@ -1171,6 +1189,7 @@ function create_context(
         flow_recorded = map_mod.Map[str, types.Type].create(),
         flow_scratch = vec.Vec[FlowName].create(),
         declared_const_values = map_mod.Map[str, ptr[ast.Expr]].create(),
+        const_names = map_mod.Map[str, bool].create(),
         const_values = map_mod.Map[str, ptr[ast.Expr]].create(),
         declared_attributes = map_mod.Map[str, span[str]].create(),
         diagnostics = vec.Vec[SemanticDiagnostic].create(),
@@ -1726,6 +1745,17 @@ function record_imported_constants(ctx: ref[Context], alias: str, module_name: s
         key.append(".")
         key.append(unsafe: read(entry.key))
         ctx.const_values.set(key.as_str(), unsafe: read(entry.value))
+    # Non-foldable aggregates are absent from `const_values` but still const
+    # storage; record their qualified names for the borrow rules.  The map keeps
+    # the borrowed key view, so the buffer is intentionally not released.
+    var name_entries = unsafe: read(binding_ptr).const_names.entries()
+    while name_entries.next():
+        let entry = name_entries.current()
+        var name_key = string.String.create()
+        name_key.append(alias)
+        name_key.append(".")
+        name_key.append(unsafe: read(entry.key))
+        ctx.const_names.set(name_key.as_str(), true)
 
 
 ## The local name an import is bound to: the explicit alias, or the last path
@@ -2185,6 +2215,7 @@ function declare_values_and_functions_extra(ctx: ref[Context], extra: span[ast.D
             ast.Decl.decl_const as c:
                 check_reserved_value_name(ctx, "constant", c.name, c.line, c.column)
                 if declare_value(ctx, c.name, c.line, c.column):
+                    ctx.const_names.set(c.name, true)
                     ctx.value_types.set(c.name, resolve_type(ctx, c.const_type))
                     let val = c.value else:
                         i += 1
@@ -3010,6 +3041,7 @@ function declare_values_and_functions(ctx: ref[Context], file: ast.SourceFile) -
             ast.Decl.decl_const as c:
                 check_reserved_value_name(ctx, "constant", c.name, c.line, c.column)
                 if declare_value(ctx, c.name, c.line, c.column):
+                    ctx.const_names.set(c.name, true)
                     ctx.value_types.set(c.name, resolve_type(ctx, c.const_type))
                     record_decl_callable_sites(ctx, c.value)
                     match evaluate_const_expr(ctx, c.value):
@@ -4579,6 +4611,11 @@ function check_stmt_inner(ctx: ref[Context], scope: ref[sscope.Scope], chk: Chec
             ast.Stmt.stmt_while as w:
                 check_while_stmt(ctx, scope, chk, w.condition, w.body, w.line, w.column)
             ast.Stmt.stmt_for as fr:
+                # One iterable per binding: the lockstep form has no meaning for
+                # an extra binding (the enumerate shape, which lowering cannot
+                # lower) or an extra iterable (which lowering used to drop).
+                if fr.bindings.len != fr.iterables.len:
+                    report(ctx, fr.line, fr.column, diag.for_arity_message(fr.bindings.len, fr.iterables.len))
                 scope_enter(scope)
                 bind_for_binding_types(ctx, scope, fr.bindings, fr.iterables, fr.threaded)
                 if fr.threaded:
@@ -6319,6 +6356,12 @@ function check_lvalue_receiver_immutable(
     line: ptr_uint,
     column: ptr_uint,
 ) -> void:
+    match const_storage_root(ctx, scope, receiver):
+        Option.some as root:
+            report_at(ctx, line, column, root.value.name.len, diag.assign_through_const_message(root.value.name))
+            return
+        Option.none:
+            pass
     unsafe:
         match read(receiver):
             ast.Expr.expr_identifier as id:
@@ -6362,8 +6405,12 @@ function check_assign_target_immutable(
     unsafe:
         match read(target):
             ast.Expr.expr_identifier as id:
-                if scope_is_let(scope, id.name):
-                    report_at(ctx, line, column, id.name.len, assign_to_let_message(id.name))
+                match const_storage_root(ctx, scope, target):
+                    Option.some as root:
+                        report_at(ctx, line, column, root.value.name.len, diag.assign_to_const_message(root.value.name))
+                    Option.none:
+                        if scope_is_let(scope, id.name):
+                            report_at(ctx, line, column, id.name.len, assign_to_let_message(id.name))
             ast.Expr.expr_member_access as m:
                 check_lvalue_receiver_immutable(ctx, scope, m.receiver, line, column)
             ast.Expr.expr_index_access as ix:
@@ -6816,7 +6863,7 @@ function infer_expr_inner(ctx: ref[Context], scope: ref[sscope.Scope], ep: ptr[a
                     ctx, scope, ma.receiver, ma.member_name, false, ma.line, ma.column
                 )
             ast.Expr.expr_index_access as ix:
-                return infer_index_access_type(ctx, scope, ix.receiver, ix.index)
+                return infer_index_access_type(ctx, scope, unsafe: reinterpret[ptr_uint](ep), ix.receiver, ix.index)
             ast.Expr.expr_unsafe as u:
                 return infer_unsafe_type(ctx, scope, u.expression, u.line)
             ast.Expr.expr_call as call:
@@ -6910,6 +6957,7 @@ function infer_integer_literal_type(ctx: ref[Context], lexeme: str, value: long)
 function infer_index_access_type(
     ctx: ref[Context],
     scope: ref[sscope.Scope],
+    site: ptr_uint,
     receiver: ptr[ast.Expr],
     index: ptr[ast.Expr],
 ) -> types.Type:
@@ -6933,17 +6981,43 @@ function infer_index_access_type(
             report(ctx, 0, 0, "pointer indexing requires unsafe")
         else:
             mark_required_unsafe(ctx)
+    # A plain index over `const` storage is a read (the const-storage rules
+    # reject writes); remember it so the lowering can emit a `const`-correct
+    # checked-index helper.  Range slices are handled below.
+    match rt:
+        types.Type.ty_generic as g:
+            let g_bp = unsafe: read(g.payload)
+            if g_bp.name == "array":
+                unsafe:
+                    match read(index):
+                        ast.Expr.expr_range:
+                            pass
+                        _:
+                            match const_storage_root(ctx, scope, receiver):
+                                Option.some:
+                                    ctx.read_only_index_sites.set(site, true)
+                                Option.none:
+                                    pass
+        _:
+            pass
     # Range slicing: `str[start..stop]` yields `str`;
     # `array[T,N][a..b]` / `span[T][a..b]` yield `span[T]`.
     unsafe:
         match read(index):
-            ast.Expr.expr_range:
+            ast.Expr.expr_range as rng:
                 if types.type_to_string(rt) == "str":
                     return types.Type.ty_str
                 match rt:
                     types.Type.ty_generic as g:
                         let g_bp = unsafe: read(g.payload)
                         if g_bp.name == "array" or g_bp.name == "span":
+                            # A range over a `const` array is a mutable span
+                            # view of read-only storage.
+                            match const_storage_root(ctx, scope, receiver):
+                                Option.some as root:
+                                    report(ctx, rng.line, rng.column, diag.const_span_message(root.value.name))
+                                Option.none:
+                                    pass
                             var span_args = vec.Vec[types.Type].create()
                             span_args.push(types.pointer_element(rt))
                             return types.generic_type(name = "span", args = span_args.as_span())
@@ -8516,6 +8590,7 @@ function infer_and_check_call(
 ## canonicalized to parameter order by the caller.
 function check_substituted_arguments(
     ctx: ref[Context],
+    scope: ref[sscope.Scope],
     display_name: str,
     sig: FnSig,
     args: span[ast.Argument],
@@ -8549,10 +8624,11 @@ function check_substituted_arguments(
             let atype = read(arg_types.data + i)
             let pe = read(sig.params.data + i)
             let pty = substitute_type(pe.ty, subs)
+            var arg_expr: ptr[ast.Expr]?= null
+            if i < args.len:
+                arg_expr = read(args.data + i).arg_value
+            check_const_argument_borrow(ctx, scope, pty, atype, arg_expr, line, column)
             if not types.contains_type_var(pty) and not types.contains_error(pty):
-                var arg_expr: ptr[ast.Expr]?= null
-                if i < args.len:
-                    arg_expr = read(args.data + i).arg_value
                 var incompatible = false
                 if sig.is_extern:
                     if not (member_calls.is_imported_constant_member(
@@ -8620,6 +8696,7 @@ function check_specialization_call(
                         if check_call:
                             check_substituted_arguments(
                                 ctx,
+                                scope,
                                 id.name,
                                 read(sigp),
                                 arg_exprs,
@@ -8769,7 +8846,7 @@ function check_specialized_method_call(
     # The host's specialized-call arm records/enforces an editable receiver
     # exactly like a normal member call.
     check_editable_receiver_immutable(ctx, scope, receiver, recv_ty, method_name, line, column)
-    check_substituted_arguments(ctx, method_name, sig, arg_exprs, arg_types, ref_of(subs), line, column)
+    check_substituted_arguments(ctx, scope, method_name, sig, arg_exprs, arg_types, ref_of(subs), line, column)
     return substitute_type(sig.return_type, ref_of(subs))
 
 
@@ -8907,6 +8984,7 @@ function check_imported_specialization_call(
                         )
                         check_substituted_arguments(
                             ctx,
+                            scope,
                             ma.member_name,
                             read(sigp),
                             arg_exprs,
@@ -10112,6 +10190,7 @@ function try_imported_call(
                             let sig = read(sig_ptr)
                             check_signature_call(
                                 ctx,
+                                scope,
                                 ma.member_name,
                                 sig,
                                 args,
@@ -10478,21 +10557,33 @@ public function check_editable_receiver_immutable(
         Option.some as sig:
             match sig.value.method_kind:
                 ast.MethodKind.mk_editable:
-                    # The host records the receiver *expression*; its linter then
-                    # walks member/index receivers to the root binding
-                    # (`mark_mutated`), so `datagram.data.release()` marks
-                    # `datagram`.  Record the root identifier's site for that walk.
-                    match editable_receiver_root(receiver_expr):
+                    # A mutating method on `const` storage would pass `&CONST` to
+                    # a non-const `this`; the checker must reject it before the C
+                    # compiler sees the discarded qualifier.
+                    match const_storage_root(ctx, scope, receiver_expr):
                         Option.some as root:
-                            ctx.editable_receiver_sites.push(EditableSite(
-                                name = root.value.name,
-                                line = root.value.line,
-                                column = root.value.column,
-                            ))
-                            if not editable_receiver_assignable(scope, root.value.name):
-                                report(ctx, line, column, editable_on_immutable_message(root.value.name, method_name))
+                            report(ctx, line, column, diag.editable_on_const_message(method_name, root.value.name))
                         Option.none:
-                            pass
+                            # The host records the receiver *expression*; its linter then
+                            # walks member/index receivers to the root binding
+                            # (`mark_mutated`), so `datagram.data.release()` marks
+                            # `datagram`.  Record the root identifier's site for that walk.
+                            match editable_receiver_root(receiver_expr):
+                                Option.some as root:
+                                    ctx.editable_receiver_sites.push(EditableSite(
+                                        name = root.value.name,
+                                        line = root.value.line,
+                                        column = root.value.column,
+                                    ))
+                                    if not editable_receiver_assignable(scope, root.value.name):
+                                        report(
+                                            ctx,
+                                            line,
+                                            column,
+                                            editable_on_immutable_message(root.value.name, method_name),
+                                        )
+                                Option.none:
+                                    pass
                 _:
                     pass
         Option.none:
@@ -10522,6 +10613,58 @@ function editable_receiver_root(receiver_expr: ptr[ast.Expr]) -> Option[Receiver
                 return editable_receiver_root(ma.receiver)
             ast.Expr.expr_index_access as ix:
                 return editable_receiver_root(ix.receiver)
+            _:
+                pass
+    return Option[ReceiverRoot].none
+
+
+## The root of a `const`-storage expression: a module constant reached directly
+## or through member/index accesses, or an imported constant `alias.NAME`.
+## Safe code cannot form a mutable pointer/reference/view over it — the emitted
+## C helper or parameter would discard the qualifier and let a write reach the
+## read-only section.  A local binding shadows a same-named constant: module
+## values have binding id 0, locals do not.
+public function const_storage_root(
+    ctx: ref[Context],
+    scope: ref[sscope.Scope],
+    expr: ptr[ast.Expr],
+) -> Option[ReceiverRoot]:
+    unsafe:
+        match read(expr):
+            ast.Expr.expr_identifier as id:
+                if scope_get_binding_id(scope, id.name) != 0:
+                    return Option[ReceiverRoot].none
+                if ctx.const_names.contains(id.name):
+                    return Option[ReceiverRoot].some(value = ReceiverRoot(
+                        name = id.name,
+                        line = id.line,
+                        column = id.column,
+                    ))
+                return Option[ReceiverRoot].none
+            ast.Expr.expr_member_access as ma:
+                # An imported constant (`color.WHITE`) is recorded under its
+                # qualified key; a member of a local constant is handled by the
+                # recursive case below.
+                match read(ma.receiver):
+                    ast.Expr.expr_identifier as rid:
+                        if scope_get_binding_id(scope, rid.name) == 0:
+                            var key = string.String.create()
+                            key.append(rid.name)
+                            key.append(".")
+                            key.append(ma.member_name)
+                            let found = ctx.const_names.contains(key.as_str())
+                            key.release()
+                            if found:
+                                return Option[ReceiverRoot].some(value = ReceiverRoot(
+                                    name = ma.member_name,
+                                    line = ma.line,
+                                    column = ma.column,
+                                ))
+                    _:
+                        pass
+                return const_storage_root(ctx, scope, ma.receiver)
+            ast.Expr.expr_index_access as ix:
+                return const_storage_root(ctx, scope, ix.receiver)
             _:
                 pass
     return Option[ReceiverRoot].none
@@ -11148,6 +11291,7 @@ function imported_method_signature(
 ## reported for an instantiated imported receiver.
 public function imported_method_call_type(
     ctx: ref[Context],
+    scope: ref[sscope.Scope],
     recv: types.Type,
     member: str,
     args: span[ast.Argument],
@@ -11163,7 +11307,7 @@ public function imported_method_call_type(
             let sig_ptr = imported_method_signature(ctx, own, imported_bp.name, member) else:
                 return Option[types.Type].none
             let sig = unsafe: read(sig_ptr)
-            check_signature_call(ctx, member, sig, args, arg_types, any_named, line, column)
+            check_signature_call(ctx, scope, member, sig, args, arg_types, any_named, line, column)
             return imported_method_return_type(ctx, recv, member)
         _:
             return Option[types.Type].none
@@ -11842,6 +11986,14 @@ function try_builtin_call(
             return Option[types.Type].none
         let arg: ast.Argument = unsafe: read(args.data + 0)
         var at = infer_expr(ctx, scope, arg.arg_value)
+        # `const_ptr_of` is the read-only escape hatch; `ptr_of`/`ref_of` would
+        # hand out a mutable view of `const` storage.
+        if callee_name != "const_ptr_of":
+            match const_storage_root(ctx, scope, arg.arg_value):
+                Option.some as root:
+                    report(ctx, line, column, diag.const_borrow_message(root.value.name))
+                Option.none:
+                    pass
         # `ptr_of` over a borrow yields the pointee's pointer, not a pointer to
         # the borrow (`ptr_of(ref_of(x))` is `ptr[T]`, the host's
         # `check_ptr_of_call`).
@@ -11862,6 +12014,13 @@ function try_builtin_call(
         let source_arg: ast.Argument = unsafe: read(args.data + 0)
         let source_ty = infer_expr(ctx, scope, source_arg.arg_value)
         let _index_ty = infer_expr(ctx, scope, unsafe: read(args.data + 1).arg_value)
+        # `get` yields a mutable raw pointer, so it is a mutable borrow of the
+        # source; `const` storage cannot provide one.
+        match const_storage_root(ctx, scope, source_arg.arg_value):
+            Option.some as root:
+                report(ctx, line, column, diag.const_borrow_message(root.value.name))
+            Option.none:
+                pass
         let element = types.pointer_element(source_ty)
         if types.is_error(element):
             return Option[types.Type].none
@@ -12030,7 +12189,7 @@ function check_call(
                     return types.Type.ty_error
                 let sig = read(sigp)
                 record_mutating_argument_sites(ctx, id.name, args)
-                check_signature_call(ctx, id.name, sig, args, arg_types, any_named, id.line, id.column)
+                check_signature_call(ctx, scope, id.name, sig, args, arg_types, any_named, id.line, id.column)
                 let dpm_ptr = ctx.directional_param_modes.get(id.name)
                 if dpm_ptr != null:
                     record_directional_ffi_sites(
@@ -12060,6 +12219,54 @@ function check_call(
                 return types.Type.ty_error
 
 
+## An argument passed to a `ref[T]` or `span[T]` parameter is an implicit
+## mutable borrow of addressable storage (`f(arr)` where `f(s: span[T])`).
+## `const` storage cannot provide one: the parameter would discard the C
+## qualifier and a callee write would reach the read-only section.  A range
+## index or a span-producing call reports at its own site, so those are skipped
+## here to avoid a second diagnostic for the same borrow.
+function check_const_argument_borrow(
+    ctx: ref[Context],
+    scope: ref[sscope.Scope],
+    param_ty: types.Type,
+    arg_ty: types.Type,
+    arg_expr: ptr[ast.Expr]?,
+    line: ptr_uint,
+    column: ptr_uint,
+) -> void:
+    let ep = arg_expr else:
+        return
+    var borrows = false
+    match param_ty:
+        types.Type.ty_generic as g:
+            let g_bp = unsafe: read(g.payload)
+            if g_bp.name.equal("ref") and g_bp.args.len >= 1:
+                borrows = types.type_equals(unsafe: read(g_bp.args.data + (g_bp.args.len - 1)), arg_ty)
+            else if g_bp.name.equal("span"):
+                borrows = mutable_lvalue_span_argument(param_ty, arg_ty)
+        _:
+            pass
+    if not borrows:
+        return
+    unsafe:
+        match read(ep):
+            ast.Expr.expr_index_access as ix:
+                match read(ix.index):
+                    ast.Expr.expr_range:
+                        return
+                    _:
+                        pass
+            ast.Expr.expr_call:
+                return
+            _:
+                pass
+    match const_storage_root(ctx, scope, ep):
+        Option.some as root:
+            report(ctx, line, column, diag.const_borrow_message(root.value.name))
+        Option.none:
+            pass
+
+
 ## Check an argument list against a resolved function signature: arity always,
 ## and positional argument types when the call is all-positional (named
 ## arguments may be reordered, so positional type checking is unsound there).
@@ -12068,6 +12275,7 @@ function check_call(
 ## exact_compile_time_numeric_compatibility?).
 public function check_signature_call(
     ctx: ref[Context],
+    scope: ref[sscope.Scope],
     display_name: str,
     sig: FnSig,
     args: span[ast.Argument],
@@ -12095,6 +12303,7 @@ public function check_signature_call(
             var arg_expr: ptr[ast.Expr]?= null
             if i < args.len:
                 arg_expr = read(args.data + i).arg_value
+            check_const_argument_borrow(ctx, scope, pe.ty, atype, arg_expr, line, column)
             var incompatible = false
             if sig.is_extern:
                 if not (member_calls.is_imported_constant_member(
@@ -12371,6 +12580,10 @@ function condition_message(keyword: str, got: types.Type) -> str:
 
 public function arity_message(name: str, expected: ptr_uint, got: ptr_uint) -> str:
     return diag.arity_message(name, expected, got)
+
+
+public function const_borrow_message(name: str) -> str:
+    return diag.const_borrow_message(name)
 
 
 public function unknown_member_message(kind: str, type_name: str, member: str) -> str:

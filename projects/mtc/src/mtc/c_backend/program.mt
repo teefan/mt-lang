@@ -38,7 +38,11 @@ function emit_program_types(
         let sorted_structs = c_backend.topo_sort_structs(program.structs)
         let sorted = sorted_structs.as_span()
 
-        # Emit span type forward declarations first (so struct types can reference them).
+        # Emit span type forward declarations first (so struct types can reference
+        # them).  A forward declaration names the struct tag, not the typedef:
+        # `typedef struct mt_span_X;` declares no typedef name and is an empty
+        # declaration (`-Wpedantic`/GCC warn).  The full definition below is the
+        # `typedef struct mt_span_X { … } mt_span_X;`.
         var si: ptr_uint = 0
         while si < span_types.len():
             let ty_ptr = span_types.get(si) else:
@@ -47,7 +51,7 @@ function emit_program_types(
                 c_backend.emit_line(
                     e,
                     strings.join_three(
-                        "typedef struct ", c_backend.span_type_name(c_backend.array_element_type(read(ty_ptr))), ";"
+                        "struct ", c_backend.span_type_name(c_backend.array_element_type(read(ty_ptr))), ";"
                     ),
                 )
             si += 1
@@ -206,7 +210,7 @@ function emit_program_types(
                 c_backend.emit_line(
                     e,
                     strings.join_three(
-                        "typedef struct ", c_backend.span_type_name(c_backend.array_element_type(read(ty_ptr))), ";"
+                        "struct ", c_backend.span_type_name(c_backend.array_element_type(read(ty_ptr))), ";"
                     ),
                 )
             span_si += 1
@@ -226,7 +230,7 @@ function emit_program_bodies(
     program: ir.Program,
     funcs: span[ir.Function],
     export_public: bool,
-    checked_index_types: vec.Vec[types.Type],
+    checked_index_types: vec.Vec[c_backend.CheckedIndexType],
     checked_span_index_types: vec.Vec[types.Type],
     has_str_literals: bool,
     str_lits: vec.Vec[str],
@@ -255,19 +259,23 @@ function emit_program_bodies(
     i = 0
     var emitted_helpers = map_mod.Map[str, bool].create()
     while i < checked_index_types.len():
-        let ty_ptr = checked_index_types.get(i) else:
+        let entry_ptr = checked_index_types.get(i) else:
             break
         unsafe:
-            let name = index_helpers.checked_array_index_helper_name(read(ty_ptr))
+            let entry = read(entry_ptr)
+            let name = index_helpers.checked_array_index_helper_name(entry.receiver_type, entry.read_only)
             if not emitted_helpers.contains(name):
                 emitted_helpers.set(name, true)
-                index_helpers.emit_checked_index_helper(e, read(ty_ptr), false)
+                index_helpers.emit_checked_index_helper(e, entry.receiver_type, false, entry.read_only)
                 c_backend.emit_line(e, "")
-            let nullable_name = index_helpers.nullable_array_index_helper_name(read(ty_ptr))
-            if not emitted_helpers.contains(nullable_name):
-                emitted_helpers.set(nullable_name, true)
-                index_helpers.emit_checked_index_helper(e, read(ty_ptr), true)
-                c_backend.emit_line(e, "")
+            # A `const` receiver can only be read, so its nullable accessor
+            # (`get`, which hands out a mutable pointer) is never emitted.
+            if not entry.read_only:
+                let nullable_name = index_helpers.nullable_array_index_helper_name(entry.receiver_type)
+                if not emitted_helpers.contains(nullable_name):
+                    emitted_helpers.set(nullable_name, true)
+                    index_helpers.emit_checked_index_helper(e, entry.receiver_type, true, false)
+                    c_backend.emit_line(e, "")
         i += 1
     i = 0
     var emitted_span_helpers = map_mod.Map[str, bool].create()

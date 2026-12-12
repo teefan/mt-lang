@@ -472,9 +472,7 @@ public function imported_bindings_command(args: span[str]) -> int:
     if do_all:
         var i: ptr_uint = 0
         while i < ib_registry.ALL_COUNT:
-            let entry_ptr = get(ib_registry.ALL, i) else:
-                break
-            let entry = unsafe: read(entry_ptr)
+            let entry = ib_registry.ALL[i]
             let outcome = regenerate_one(entry.policy_path, entry.binding_path, entry.raw_module_name, mode)
             total += 1
             if outcome.status == IB_OK:
@@ -617,9 +615,7 @@ function line_at_offset(text: str, offset: ptr_uint) -> ptr_uint:
 function find_ib_entry(name: str) -> Option[ib_registry.BindingEntry]:
     var i: ptr_uint = 0
     while i < ib_registry.ALL_COUNT:
-        let entry_ptr = get(ib_registry.ALL, i) else:
-            break
-        let entry = unsafe: read(entry_ptr)
+        let entry = ib_registry.ALL[i]
         if entry.name.equal(name):
             return Option[ib_registry.BindingEntry].some(value = entry)
         i += 1

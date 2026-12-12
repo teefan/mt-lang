@@ -219,6 +219,7 @@ Rules:
   - `let` is immutable
   - `var` is mutable
 - A local declaration without initializer requires explicit type and must be zero-initializable.
+- `const` storage is read-only. Safe code cannot assign to it or form a mutable pointer, reference, or span over it (`as_span`, range slicing, a `ref`/`span` parameter, `get`, `ptr_of`, or `ref_of`). `const_ptr_of` produces the read-only pointer; raw-pointer and `unsafe` code can still subvert the rule, as in C.
 - `let` and `var` declarations may use a guard form over nullable values, `Option[T]`, and `Result[T, E]`:
 
 ```mt

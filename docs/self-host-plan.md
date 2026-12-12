@@ -5,14 +5,60 @@ originally implemented the language is archived at `archive/host-ruby-0.4.26`.
 In the historical records below, "parity" means byte-identical against that
 archived reference and "better" a documented deliberate extension.
 
-**Start here:** read the *0.29.9*, *0.29.8*, and *0.29.7* sections, the *0.28.0
-handoff (historical)*,
+**Start here:** read the *0.30.0 (unreleased)*, *0.29.9*, *0.29.8*, and *0.29.7*
+sections, the *0.28.0 handoff (historical)*,
 and *How to start a work session*.  The session-158 *Handoff*, the historical
 *Status at a glance* table and the *Ledger* are provenance only.  The
 pre-compaction version of this file —
 with the full session-by-session records (§0a–§0k, §1–§7) — is at commit
 `d8a199c7`; use `git show d8a199c7:docs/self-host-plan.md` when you need the
 history.
+
+## 0.30.0 (unreleased)
+
+Checker-honesty work from the Pearl dogfooding review (2026-12-12), phase 1.
+The review documents live outside the repository at
+`~/Documents/mt-lang-review-2026-12-12.md` and
+`~/Documents/mt-lang-review-verdict-2026-12-12.md`; the verdict is the
+authoritative correction set.
+
+- **Const storage is not mutably borrowable.** `Analysis.const_names` records
+  every module constant, including non-foldable aggregates; importers record
+  `alias.NAME` from `ModuleBinding.const_names`.  The checker resolves the root
+  of an lvalue or borrow through member and index paths (a local binding shadows
+  a same-named constant) and rejects assignment, `as_span`, range slicing,
+  `ref`/`span` parameter borrows, `get`, `ptr_of`/`ref_of`, and `editable`
+  method receivers.  This closes the safe-code SIGSEGV paths: direct writes,
+  span laundering, range slices, and implicit `ref` borrows all reached
+  `.rodata`; `const_ptr_of` remains the read-only escape hatch.
+- **`for` arity.** One iterable per binding, in both directions.  `for a in xs,
+  ys` used to silently ignore `ys`, and the enumerate shape passed `check` then
+  aborted in lowering.
+- **Const-correct checked indexing.** `ir.Expr.expr_checked_index` carries
+  `read_only`; the analyzer records const-root index sites and the C backend
+  emits a `const T *` helper (`…_const`) for them.  Plain array parameters are
+  emitted `const` because the language already treats them as immutable.
+- **Span forward declarations** are `struct mt_span_X;` instead of an empty
+  `typedef struct mt_span_X;` (93 warnings per self-build).
+
+C-warning census after the change: the compiler self-build drops from ~138
+warnings to 21.  The residual class is phase 2: 14 `String.release()` calls
+through `read(const_ptr[String])` (the checker does not yet reject editable
+methods on a `const_ptr` dereference) and 4 FFI `const char*` returns in
+`std/c/string_bindgen.h`.
+
+Verification: bootstrap fixed point (`stage2.c == stage3.c`) and the in-language
+suite 23/0; `test/mt` 188 files / 0 failed (175 existing + 2 `for` fixtures + 10
+const-storage fixtures + 1 positive test); examples 318/0; strict-types census
+0; conformance 83/83; `golden_cli` 231/231; `golden_diag` 551 files (1 changed,
+0 differ); `golden_lint` 735 files (17 changed, 0 differ); bindings 29/29;
+`split_build` full ok; `format_lint` clean; refactor baseline refreshed for the
+reviewed structural addition.
+
+Remaining review phases: name-aware named tuples and the `definitely_incompatible`
+shape rules (phase 2), the strict-C gate (phase 3), uniform parenthesized
+array/span literal coercion and enumerate-for as features (phase 4), and the
+std/doc polish (phase 5).
 
 ## 0.29.9 (released)
 

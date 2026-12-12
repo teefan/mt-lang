@@ -459,6 +459,7 @@ function rename_expr(ep: ptr[ir.Expr], mapping: ref[map_mod.Map[str, str]]) -> p
                 receiver = rename_expr(x.receiver, mapping),
                 index = rename_expr(x.index, mapping),
                 receiver_type = rename_type(x.receiver_type, mapping),
+                read_only = x.read_only,
                 ty = rename_type(x.ty, mapping),
             ))
         ir.Expr.expr_checked_span_index as x:

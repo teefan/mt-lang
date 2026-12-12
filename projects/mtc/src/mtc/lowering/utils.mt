@@ -154,12 +154,10 @@ public function c_local_name(name: str) -> str:
 
 
 function c_reserved_identifier(identifier: str) -> bool:
-    let words = reserved_words()
     var i: ptr_uint = 0
-    while i < words.len:
-        unsafe:
-            if read(words.data + i) == identifier:
-                return true
+    while i < RESERVED_WORD_COUNT:
+        if RESERVED_WORDS[i] == identifier:
+            return true
         i += 1
     return false
 
@@ -173,10 +171,6 @@ const RESERVED_WORDS: array[str, 44] = array[str, 44](
     "_Complex", "_Generic", "_Imaginary", "_Noreturn", "_Static_assert",
     "_Thread_local",
 )
-
-
-function reserved_words() -> span[str]:
-    return RESERVED_WORDS.as_span()
 
 # =============================================================================
 #  Type helpers

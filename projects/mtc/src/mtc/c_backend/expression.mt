@@ -121,7 +121,7 @@ public function render_expr(e: ref[c_backend.Emitter], ep: ptr[ir.Expr]) -> str:
             ir.Expr.expr_checked_index as ci:
                 return strings.join_five(
                     "(*",
-                    index_helpers.checked_array_index_helper_name(ci.receiver_type),
+                    index_helpers.checked_array_index_helper_name(ci.receiver_type, ci.read_only),
                     "(",
                     c_backend.wrap_member_receiver(e, ci.receiver),
                     strings.join_three(", ", render_expr(e, ci.index), "))"),
@@ -378,7 +378,7 @@ public function render_address_of(e: ref[c_backend.Emitter], ep: ptr[ir.Expr]) -
         match read(ep):
             ir.Expr.expr_checked_index as ci:
                 return strings.join_four(
-                    index_helpers.checked_array_index_helper_name(ci.receiver_type),
+                    index_helpers.checked_array_index_helper_name(ci.receiver_type, ci.read_only),
                     "(",
                     c_backend.wrap_member_receiver(e, ci.receiver),
                     strings.join_three(", ", c_backend.render_expr(e, ci.index), ")"),

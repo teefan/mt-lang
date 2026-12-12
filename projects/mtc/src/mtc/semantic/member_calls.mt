@@ -49,6 +49,7 @@ public function check_member_call(
         Option.some as static_type:
             return check_typed_method_call(
                 ctx,
+                scope,
                 static_type.value,
                 method_name,
                 args,
@@ -70,6 +71,7 @@ public function check_member_call(
             )
             match analyzer.imported_method_call_type(
                 ctx,
+                scope,
                 instantiated.value,
                 method_name,
                 args,
@@ -101,6 +103,7 @@ public function check_member_call(
                         return instance.value
                     return check_typed_method_call(
                         ctx,
+                        scope,
                         instance.value,
                         method_name,
                         args,
@@ -121,6 +124,7 @@ public function check_member_call(
         Option.some as builtin_name:
             return check_typed_method_call(
                 ctx,
+                scope,
                 types.named_type(name = builtin_name.value, module_name = "", linkage_name = Option[str].none),
                 method_name,
                 args,
@@ -145,6 +149,21 @@ public function check_member_call(
             pass
 
     let recv_ty = analyzer.infer_expr(ctx, scope, receiver)
+    # The builtin array `as_span()` yields a mutable `span[T]` over the array's
+    # storage; a `const` array cannot provide one.  (A user-declared method of
+    # the same name on a struct is not this builtin and is left alone.)
+    if method_name.equal("as_span"):
+        match analyzer.unwrap_ref(recv_ty):
+            types.Type.ty_generic as g:
+                let g_bp = unsafe: read(g.payload)
+                if g_bp.name.equal("array"):
+                    match analyzer.const_storage_root(ctx, scope, receiver):
+                        Option.some as root:
+                            analyzer.report(ctx, line, column, analyzer.const_borrow_message(root.value.name))
+                        Option.none:
+                            pass
+            _:
+                pass
     # The LSP's text-based receiver walk cannot resolve a call/index/cast
     # receiver, so record the expression's inferred type at the member token's
     # position (see `member_receiver_types`).
@@ -163,12 +182,14 @@ public function check_member_call(
             if not analyzer.generic_receiver_has_method(ctx, recv, method_name):
                 member_recv = analyzer.project_pointer_receiver(recv)
     analyzer.check_editable_receiver_immutable(ctx, scope, receiver, member_recv, method_name, line, column)
-    match analyzer.imported_method_call_type(ctx, member_recv, method_name, args, arg_types, any_named, line, column):
+    match analyzer.imported_method_call_type(
+        ctx, scope, member_recv, method_name, args, arg_types, any_named, line, column
+    ):
         Option.some as substituted_method:
             return substituted_method.value
         Option.none:
             pass
-    return check_typed_method_call(ctx, member_recv, method_name, args, arg_types, any_named, line, column)
+    return check_typed_method_call(ctx, scope, member_recv, method_name, args, arg_types, any_named, line, column)
 
 
 ## The variant type named by an unshadowed receiver if `arm_name` is one of its
@@ -238,6 +259,7 @@ function mark_variant_arm_moves(
 ## to a member-existence check when no signature is known.
 public function check_typed_method_call(
     ctx: ref[analyzer.Context],
+    scope: ref[sscope.Scope],
     receiver_type: types.Type,
     method_name: str,
     args: span[ast.Argument],
@@ -263,7 +285,7 @@ public function check_typed_method_call(
         return receiver_type
     match analyzer.resolve_method_sig(ctx, receiver_type, method_name):
         Option.some as sig:
-            analyzer.check_signature_call(ctx, method_name, sig.value, args, arg_types, any_named, line, column)
+            analyzer.check_signature_call(ctx, scope, method_name, sig.value, args, arg_types, any_named, line, column)
             # Method-level type parameters (`Store.pick[U]`) come from args.
             match analyzer.method_type_params_of(ctx, receiver_type, method_name):
                 Option.some as tps:
@@ -318,7 +340,9 @@ public function check_typed_method_call(
                 types.Type.ty_function as callable:
                     let ft = unsafe: read(callable.payload)
                     let sig = analyzer.function_field_signature(method_name, ft)
-                    analyzer.check_signature_call(ctx, method_name, sig, args, arg_types, any_named, line, column)
+                    analyzer.check_signature_call(
+                        ctx, scope, method_name, sig, args, arg_types, any_named, line, column
+                    )
                     return unsafe: read(ft.return_type)
                 _:
                     return member_ty

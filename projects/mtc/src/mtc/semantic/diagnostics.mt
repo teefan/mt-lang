@@ -117,6 +117,50 @@ public function assign_to_let_message(name: str) -> str:
     return buf.as_str()
 
 
+## A direct write to a module `const` binding (`N = 6`).
+public function assign_to_const_message(name: str) -> str:
+    var buf = string.String.create()
+    buf.append("cannot assign to constant ")
+    buf.append(name)
+    return buf.as_str()
+
+
+## A write through a `const` binding's member/index path (`PAIRS[0].a = 5`).
+public function assign_through_const_message(name: str) -> str:
+    var buf = string.String.create()
+    buf.append("cannot assign through constant ")
+    buf.append(name)
+    return buf.as_str()
+
+
+## Safe code must not form a mutable pointer/reference/view over `const` storage:
+## a missing qualifier in C would otherwise let the write reach `.rodata`.
+public function const_borrow_message(name: str) -> str:
+    var buf = string.String.create()
+    buf.append("cannot borrow constant ")
+    buf.append(name)
+    buf.append(" mutably")
+    return buf.as_str()
+
+
+## A range index over a `const` array would yield a mutable `span[T]`.
+public function const_span_message(name: str) -> str:
+    var buf = string.String.create()
+    buf.append("cannot take a mutable span over constant ")
+    buf.append(name)
+    return buf.as_str()
+
+
+## A mutating (`editable`) method call on a `const` receiver.
+public function editable_on_const_message(method: str, name: str) -> str:
+    var buf = string.String.create()
+    buf.append("cannot call editable method ")
+    buf.append(method)
+    buf.append(" on constant ")
+    buf.append(name)
+    return buf.as_str()
+
+
 ## `cannot call editable method push on an immutable receiver` — the host names
 ## the method only, not the receiver binding.
 public function editable_on_immutable_message(name: str, method: str) -> str:
@@ -201,6 +245,28 @@ public function arity_message(name: str, expected: ptr_uint, got: ptr_uint) -> s
     buf.append(uint_to_str(expected))
     buf.append(" arguments, got ")
     buf.append(uint_to_str(got))
+    return buf.as_str()
+
+
+## The `for` lockstep form takes one iterable per binding.  A count mismatch is
+## rejected here rather than zipped: `for a in xs, ys` used to ignore `ys`, and
+## `for i, v in xs` (the enumerate shape) used to pass `check` and abort in
+## lowering.
+public function for_arity_message(bindings: ptr_uint, iterables: ptr_uint) -> str:
+    var buf = string.String.create()
+    buf.append("for loop has ")
+    buf.append(uint_to_str(iterables))
+    if iterables == 1:
+        buf.append(" iterable")
+    else:
+        buf.append(" iterables")
+    buf.append(" for ")
+    buf.append(uint_to_str(bindings))
+    if bindings == 1:
+        buf.append(" binding")
+    else:
+        buf.append(" bindings")
+    buf.append("; the lockstep form takes one iterable per binding")
     return buf.as_str()
 
 

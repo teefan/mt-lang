@@ -3228,6 +3228,32 @@ public function function_signature(func: ir.Function, export_public: bool, force
     return buf.as_str()
 
 
+## True when an array's element tree reaches a function/proc leaf.  Such an
+## array needs the `const` inside the declarator (`RET (* const name[N])(…)`),
+## which `c_decl` does not build, so array-parameter and checked-index helpers
+## keep the mutable spelling for it.
+public function array_leaf_is_function(t: types.Type) -> bool:
+    match t:
+        types.Type.ty_function:
+            return true
+        types.Type.ty_generic as g:
+            let g_bp = unsafe: read(g.payload)
+            if g_bp.name == "array" and g_bp.args.len >= 1:
+                return array_leaf_is_function(unsafe: read(g_bp.args.data + 0))
+            return false
+        _:
+            return false
+
+
+## A plain (non-pointer) array parameter is immutable in the language: the
+## checker rejects writes through it.  Emitting a `const` element makes the C
+## signature match, so passing a `const` module array no longer discards the
+## qualifier.  Function-pointer leaves keep the mutable spelling (see
+## `array_leaf_is_function`).
+function array_param_is_const(t: types.Type) -> bool:
+    return is_array_type(t) and not array_leaf_is_function(t)
+
+
 function function_params(func: ir.Function) -> str:
     # Both the array out-param and the ordinary parameters are just declaration
     # text, so they go straight into one buffer: the intermediate `Vec[str]` was
@@ -3246,7 +3272,10 @@ function function_params(func: ir.Function) -> str:
             # (a nil `pointer` — the async ctor params — is not a pointer).
             if buf.len > 0:
                 buf.append(", ")
-            let pty = if p.pointer.unwrap_or(false): types.generic_type(name = "ptr", args = sp_elem(p.ty)) else: p.ty
+            let is_ptr = p.pointer.unwrap_or(false)
+            let pty = if is_ptr: types.generic_type(name = "ptr", args = sp_elem(p.ty)) else: p.ty
+            if not is_ptr and array_param_is_const(p.ty):
+                buf.append("const ")
             buf.append(c_decl(pty, p.linkage_name))
         i += 1
     if buf.len == 0:
@@ -3633,12 +3662,18 @@ function render_stmt_expr_stmt(e: ref[Emitter], sp: ptr[ir.Stmt]) -> str:
 function render_address_of_operand(e: ref[Emitter], ep: ptr[ir.Expr]) -> str:
     return strings.join_two("&", wrap_member_receiver(e, ep))
 
+## One checked-index helper to emit: the receiver's array type and whether the
+## receiver roots at `const` storage (which selects the `const`-correct helper).
+public struct CheckedIndexType:
+    receiver_type: types.Type
+    read_only: bool
+
 
 ## Distinct array-index receiver types used across the emitted functions
 ## (deduplicated by helper name), one per generated bounds-checked accessor.
-public function collect_checked_index_types(functions: span[ir.Function]) -> vec.Vec[types.Type]:
+public function collect_checked_index_types(functions: span[ir.Function]) -> vec.Vec[CheckedIndexType]:
     var seen = map_mod.Map[str, bool].create()
-    var collected = vec.Vec[types.Type].create()
+    var collected = vec.Vec[CheckedIndexType].create()
     var i: ptr_uint = 0
     while i < functions.len:
         unsafe:
@@ -3650,7 +3685,7 @@ public function collect_checked_index_types(functions: span[ir.Function]) -> vec
 function checked_from_stmts(
     body: span[ir.Stmt],
     seen: ref[map_mod.Map[str, bool]],
-    collected: ref[vec.Vec[types.Type]],
+    collected: ref[vec.Vec[CheckedIndexType]],
 ) -> void:
     var i: ptr_uint = 0
     while i < body.len:
@@ -3662,7 +3697,7 @@ function checked_from_stmts(
 function checked_from_stmt(
     sp: ptr[ir.Stmt],
     seen: ref[map_mod.Map[str, bool]],
-    collected: ref[vec.Vec[types.Type]],
+    collected: ref[vec.Vec[CheckedIndexType]],
 ) -> void:
     unsafe:
         match read(sp):
@@ -3704,15 +3739,15 @@ function checked_from_stmt(
 function checked_from_expr(
     ep: ptr[ir.Expr],
     seen: ref[map_mod.Map[str, bool]],
-    collected: ref[vec.Vec[types.Type]],
+    collected: ref[vec.Vec[CheckedIndexType]],
 ) -> void:
     unsafe:
         match read(ep):
             ir.Expr.expr_checked_index as ci:
-                let name = index_helpers.checked_array_index_helper_name(ci.receiver_type)
+                let name = index_helpers.checked_array_index_helper_name(ci.receiver_type, ci.read_only)
                 if not seen.contains(name):
                     seen.set(name, true)
-                    collected.push(ci.receiver_type)
+                    collected.push(CheckedIndexType(receiver_type = ci.receiver_type, read_only = ci.read_only))
                 checked_from_expr(ci.receiver, seen, collected)
                 checked_from_expr(ci.index, seen, collected)
             ir.Expr.expr_index as ix:
@@ -3753,14 +3788,14 @@ function checked_from_expr(
                 let nn = index_helpers.nullable_array_index_helper_name(ni.receiver_type)
                 if not seen.contains(nn):
                     seen.set(nn, true)
-                    collected.push(ni.receiver_type)
+                    collected.push(CheckedIndexType(receiver_type = ni.receiver_type, read_only = false))
                 checked_from_expr(ni.receiver, seen, collected)
                 checked_from_expr(ni.index, seen, collected)
             ir.Expr.expr_nullable_span_index as ns:
                 let nsn = index_helpers.nullable_span_index_helper_name(ns.receiver_type)
                 if not seen.contains(nsn):
                     seen.set(nsn, true)
-                    collected.push(ns.receiver_type)
+                    collected.push(CheckedIndexType(receiver_type = ns.receiver_type, read_only = false))
                 checked_from_expr(ns.receiver, seen, collected)
                 checked_from_expr(ns.index, seen, collected)
             ir.Expr.expr_array_literal as arr:

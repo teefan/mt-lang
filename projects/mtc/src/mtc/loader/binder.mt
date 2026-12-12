@@ -41,6 +41,7 @@ public function bind_module(analysis: analyzer.Analysis) -> analyzer.ModuleBindi
     var functions = map_mod.Map[str, analyzer.FnSig].create()
     var structs = map_mod.Map[str, span[analyzer.FieldEntry]].create()
     var value_types = map_mod.Map[str, types.Type].create()
+    var const_names = map_mod.Map[str, bool].create()
     var static_member_types = map_mod.Map[str, bool].create()
     var type_aliases = map_mod.Map[str, bool].create()
     var type_alias_types = map_mod.Map[str, types.Type].create()
@@ -113,6 +114,7 @@ public function bind_module(analysis: analyzer.Analysis) -> analyzer.ModuleBindi
                     let ty = unsafe: read(type_ptr)
                     if exports_all or c.visibility:
                         value_types.set(c.name, ty)
+                        const_names.set(c.name, true)
                     else:
                         private_value_types.set(c.name, ty)
             ast.Decl.decl_var as v:
@@ -203,6 +205,7 @@ public function bind_module(analysis: analyzer.Analysis) -> analyzer.ModuleBindi
         unions = unions,
         value_types = value_types,
         const_values = analysis.declared_const_values,
+        const_names = const_names,
         type_aliases = type_aliases,
         type_alias_types = type_alias_types,
         static_member_types = static_member_types,
@@ -246,6 +249,7 @@ public function bind_forward_module(file: ast.SourceFile) -> analyzer.ModuleBind
     var private_static_member_types = map_mod.Map[str, bool].create()
     var opaque_types = map_mod.Map[str, bool].create()
     var type_param_names = map_mod.Map[str, span[ast.TypeParam]].create()
+    var const_names = map_mod.Map[str, bool].create()
     let exports_all = file.module_kind == ast.ModuleKind.module_raw
 
     var i: ptr_uint = 0
@@ -285,6 +289,9 @@ public function bind_forward_module(file: ast.SourceFile) -> analyzer.ModuleBind
                     unions.set(u.name, empty_field_span())
                 else:
                     private_unions.set(u.name, empty_field_span())
+            ast.Decl.decl_const as c:
+                if exports_all or c.visibility:
+                    const_names.set(c.name, true)
             _:
                 pass
         i += 1
@@ -295,6 +302,7 @@ public function bind_forward_module(file: ast.SourceFile) -> analyzer.ModuleBind
         unions = unions,
         value_types = map_mod.Map[str, types.Type].create(),
         const_values = map_mod.Map[str, ptr[ast.Expr]].create(),
+        const_names = const_names,
         type_aliases = map_mod.Map[str, bool].create(),
         type_alias_types = map_mod.Map[str, types.Type].create(),
         static_member_types = static_member_types,

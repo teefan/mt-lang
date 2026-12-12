@@ -91,13 +91,10 @@ function is_word(ch: ubyte) -> bool:
     return is_alnum(ch) or ch == 95
 
 
-function contains_str(items: span[str], name: str) -> bool:
-    var i: ptr_uint = 0
-    while i < items.len:
-        let item = unsafe: read(items.data + i)
+function contains_str[N: ptr_uint](items: array[str, N], name: str) -> bool:
+    for item in items:
         if item.equal(name):
             return true
-        i += 1
     return false
 
 
@@ -446,7 +443,7 @@ public function opengl_numeric_suffix_context(tokens: ref[vec.Vec[str]]) -> bool
     let last = last_token(tokens)
     if last.len == 0:
         return false
-    return contains_str(OPENGL_NUMERIC_SUFFIX_CONTEXTS.as_span(), last)
+    return contains_str(OPENGL_NUMERIC_SUFFIX_CONTEXTS, last)
 
 
 public function expand_opengl_typed_token(
@@ -472,7 +469,7 @@ public function expand_opengl_typed_token(
                 dest.push(prefix)
                 push_suffix(dest, spec)
                 return true
-            else if all_lower_alpha(prefix) and contains_str(OPENGL_TYPED_ALPHA_STEMS.as_span(), prefix):
+            else if all_lower_alpha(prefix) and contains_str(OPENGL_TYPED_ALPHA_STEMS, prefix):
                 dest.push(prefix)
                 push_suffix(dest, spec)
                 return true
@@ -546,7 +543,7 @@ public function normalize_opengl_snake_case(name: str) -> string.String:
             continue
 
         if token.equal("i") and next_token.equal("v"):
-            if contains_str(OPENGL_TYPED_QUERY_BASES.as_span(), last_token(ref_of(normalized))):
+            if contains_str(OPENGL_TYPED_QUERY_BASES, last_token(ref_of(normalized))):
                 normalized.push("indexed")
                 normalized.push("values")
             else:
@@ -627,7 +624,7 @@ public function opengl_indexed_terminal_variant(raw_name: str, raw_funcs: span[r
                     let param = func.params.get(pi) else:
                         break
                     var param_name = snake_case(read(param).name.as_str())
-                    let found = contains_str(OPENGL_INDEXED_PARAM_NAMES.as_span(), param_name.as_str())
+                    let found = contains_str(OPENGL_INDEXED_PARAM_NAMES, param_name.as_str())
                     param_name.release()
                     if found:
                         return true
@@ -777,13 +774,13 @@ const RESERVED_TYPE_BINDING_NAMES: array[str, 47] = array[str, 47](
 public function is_reserved_type_binding(name: str) -> bool:
     if is_reserved_keyword(name):
         return true
-    return contains_str(RESERVED_TYPE_BINDING_NAMES.as_span(), name)
+    return contains_str(RESERVED_TYPE_BINDING_NAMES, name)
 
 
 public function is_reserved_value_binding(name: str) -> bool:
     if is_reserved_keyword(name):
         return true
-    if contains_str(BUILTIN_PRIMITIVE_NAMES.as_span(), name):
+    if contains_str(BUILTIN_PRIMITIVE_NAMES, name):
         return true
     return name.equal("Option") or name.equal("Result")
 

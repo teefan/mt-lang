@@ -47,6 +47,7 @@ const CHEAD_FHEREDOC_PREFIX_LEN: ptr_uint = 4  # c<<- / f<<-
 
 # Exact match of Ruby Lexer::LINE_CONTINUATION_OPERATORS (19 entries).
 #
+const LINE_CONTINUATION_KIND_COUNT: ptr_uint = 19
 const LINE_CONTINUATION_KINDS: array[tk.TokenKind, 19] = array[tk.TokenKind, 19](
     tk.TokenKind.dot_dot,
     tk.TokenKind.plus,
@@ -615,10 +616,9 @@ function is_line_continuation(session: ref[LexSession]) -> bool:
         return false
 
     let last_kind = unsafe: read(last).kind
-    let kinds = LINE_CONTINUATION_KINDS.as_span()
     var i: ptr_uint = 0
-    while i < kinds.len:
-        if last_kind == kinds[i]:
+    while i < LINE_CONTINUATION_KIND_COUNT:
+        if last_kind == LINE_CONTINUATION_KINDS[i]:
             return true
         i += 1
     return false
