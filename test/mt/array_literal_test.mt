@@ -25,6 +25,17 @@ function free_span_total(values: span[int]) -> int:
     return total
 
 
+function generic_array_total[T, N](values: array[T, N]) -> int:
+    var total = 0
+    for value in values:
+        total += int<-value
+    return total
+
+
+function generic_span_len[T](values: span[T]) -> int:
+    return int<-values.len
+
+
 function sum(values: array[int, 3]) -> int:
     return values[0] + values[1] + values[2]
 
@@ -74,3 +85,10 @@ function test_span_literal_method_and_function_value() -> void:
     let callback: fn(values: span[int]) -> int = free_span_total
     expect_eq(user.total((1, 2, 3)), 6)
     expect_eq(callback((4, 5)), 9)
+
+
+@[test]
+function test_generic_collection_literal_inference() -> void:
+    expect_eq(generic_array_total((1, 2, 3)), 6)
+    expect_eq(generic_array_total[int, 3]((4, 5, 6)), 15)
+    expect_eq(generic_span_len((7, 8)), 2)

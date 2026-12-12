@@ -1695,7 +1695,7 @@
     ]
   },
   "sizes": {
-    "total_code": 155523,
+    "total_code": 155567,
     "functions_over_limit": 44,
     "files_over_limit": 15,
     "files": {
@@ -2228,8 +2228,8 @@
         "max_function": 87
       },
       "projects/mtc/src/mtc/lowering/lowering.mt": {
-        "lines": 12314,
-        "code": 9143,
+        "lines": 12362,
+        "code": 9185,
         "max_line": 121,
         "max_function": 179
       },
@@ -2294,10 +2294,10 @@
         "max_function": 200
       },
       "projects/mtc/src/mtc/lowering/type_resolution.mt": {
-        "lines": 559,
-        "code": 442,
+        "lines": 565,
+        "code": 444,
         "max_line": 117,
-        "max_function": 123
+        "max_function": 129
       },
       "projects/mtc/src/mtc/lowering/utils.mt": {
         "lines": 184,

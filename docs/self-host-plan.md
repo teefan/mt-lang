@@ -109,6 +109,11 @@ materializes it there.
   Call arguments decay to the parameter pointer.  Element count still must
   match `N`; `array[array[...]]` literals remain unsupported because the C
   initializer cannot copy a nested array value.
+- **Generic collection inference.**  A numeric type argument resolves as a
+  compile-time integer, so an explicit `array[T, N]` specialization binds N
+  instead of specializing the length to 0.  Inferred generic calls infer the
+  collection shape from a parenthesized literal (`array[first, count]` or
+  `span[first]`), so `total((1, 2, 3))` monomorphizes and agrees with `check`.
 - **Span literals.** A list under a `span[T]` expectation lowers to a
   block-scoped backing array literal plus a span view over it.  The view
   follows the same lifetime rule as `array.as_span()`: it borrows storage in
@@ -134,7 +139,7 @@ conformance 83/83; LSP conformance 39/39; `strict_c` clean (default self-build
 warnings 21→0); bindings 29/29; `golden_cli` 259/259; `golden_diag` 550 files
 (2 changed, 0 differ); `golden_lint` 714 files (38 changed, 3 unrecorded, 0
 differ); `format_lint` 925 files clean; refactor baseline refreshed for the
-reviewed structural growth (total code 155,523 lines, +640 since 0.30.0;
+reviewed structural growth (total code 155,567 lines, +684 since 0.30.0;
 8,709 duplicated lines reviewed with the new coercion paths).
 
 Remaining review phase: std/doc polish (phase 5).

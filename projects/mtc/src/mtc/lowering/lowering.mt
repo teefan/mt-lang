@@ -5127,6 +5127,48 @@ function expand_generic_arg_type(ctx: ref[LoweringContext], t: types.Type) -> ty
             return t
 
 
+## The collection type a parenthesized literal contributes to generic inference:
+## `array[T, N]`/`span[T]` against `(a, b, c)` yields `array[first, 3]` /
+## `span[first]`, so the shared unifier binds both T and a length parameter N.
+## None for any other parameter or expression shape.
+function parenthesized_collection_arg_type(
+    ctx: ref[LoweringContext],
+    param_ref: ast.TypeRef,
+    arg_expr: ptr[ast.Expr],
+) -> Option[types.Type]:
+    let simple_name = type_ref_simple_name(param_ref)
+    if simple_name != "array" and simple_name != "span":
+        return Option[types.Type].none
+    unsafe:
+        match read(arg_expr):
+            ast.Expr.expr_expression_list as el:
+                if el.elements.len == 0:
+                    return Option[types.Type].none
+                var first_ptr: ptr[ast.Expr] = el.elements.data + 0
+                match read(first_ptr):
+                    ast.Expr.expr_named as nm:
+                        first_ptr = nm.value
+                    _:
+                        pass
+                let elem_ty = speculative_expr_type(ctx, first_ptr)
+                if types.is_error(elem_ty) or types.is_void(elem_ty):
+                    return Option[types.Type].none
+                if simple_name == "span":
+                    return Option[types.Type].some(value = types.generic_type(
+                        name = "span",
+                        args = sp_type(elem_ty),
+                    ))
+                var array_args = vec.Vec[types.Type].create()
+                array_args.push(elem_ty)
+                array_args.push(types.literal_int(long<-el.elements.len))
+                return Option[types.Type].some(value = types.generic_type(
+                    name = "array",
+                    args = array_args.as_span(),
+                ))
+            _:
+                return Option[types.Type].none
+
+
 function infer_type_param_from_args(
     ctx: ref[LoweringContext],
     param_name: str,
@@ -5136,19 +5178,25 @@ function infer_type_param_from_args(
     var i: ptr_uint = 0
     while i < params.len and i < args.len:
         var p: ast.Param
+        var arg_expr: ptr[ast.Expr]
         unsafe:
             p = read(params.data + i)
+            arg_expr = read(args.data + i).arg_value
         # For a proc/fn parameter, prefer the argument's AST-reconstructed
         # `ty_function` type (which carries the real return type) over the lowered
         # proc-struct `ty_named` — the latter's mangled C name cannot be reliably
         # parsed back for multi-component return types (e.g. an imported struct).
         var arg_ty: types.Type
-        if p.param_type.is_proc or p.param_type.is_fn:
-            arg_ty = type_helpers.fallback_type_raw(ctx, unsafe: read(args.data + i).arg_value)
-            if not is_proc_type(arg_ty) and not is_fn_type(arg_ty):
-                arg_ty = speculative_expr_type(ctx, unsafe: read(args.data + i).arg_value)
-        else:
-            arg_ty = speculative_expr_type(ctx, unsafe: read(args.data + i).arg_value)
+        match parenthesized_collection_arg_type(ctx, p.param_type, arg_expr):
+            Option.some as collection_ty:
+                arg_ty = collection_ty.value
+            Option.none:
+                if p.param_type.is_proc or p.param_type.is_fn:
+                    arg_ty = type_helpers.fallback_type_raw(ctx, arg_expr)
+                    if not is_proc_type(arg_ty) and not is_fn_type(arg_ty):
+                        arg_ty = speculative_expr_type(ctx, arg_expr)
+                else:
+                    arg_ty = speculative_expr_type(ctx, arg_expr)
         # The analyzer records argument types from the *generic* body, so
         # substitute the active specialization's bindings before matching, then
         # re-expand collapsed generic instances.

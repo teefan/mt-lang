@@ -94,6 +94,12 @@ public function resolve_type_ref(ctx: ref[lowering.LoweringContext], tp: ptr[ast
                         pass
         else if t.name.parts.len == 1:
             let name = read(t.name.parts.data + 0)
+            # A numeric type argument (`array[T, N]` instantiated as `[int, 3]`)
+            # denotes a compile-time integer, not a named type.  Without this,
+            # the specialization substitution binds N to a name whose rendered
+            # C key is "3" but whose length resolves as 0.
+            if name.len > 0 and name.byte_at(0) >= '0' and name.byte_at(0) <= '9':
+                return types.literal_int(lowering.parse_decimal(name))
             # A name bound by the enclosing generic's substitution is a type
             # parameter and must be substituted even when the current module
             # declares a same-named type (e.g. `StateHooks[State, Context]`
