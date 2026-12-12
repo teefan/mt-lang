@@ -143,11 +143,24 @@ public function const_borrow_message(name: str) -> str:
     return buf.as_str()
 
 
+## A `.as_span()` call on a `const` array would yield a mutable `span[T]` over
+## read-only storage.  There is no read-only span type yet, so point at the two
+## supported alternatives: iterate the array, or keep the runtime view in
+## mutable storage.
+public function const_as_span_message(name: str) -> str:
+    var buf = string.String.create()
+    buf.append("cannot form a span over constant ")
+    buf.append(name)
+    buf.append("; iterate it with `for`, or keep a runtime view in `var` storage")
+    return buf.as_str()
+
+
 ## A range index over a `const` array would yield a mutable `span[T]`.
 public function const_span_message(name: str) -> str:
     var buf = string.String.create()
     buf.append("cannot take a mutable span over constant ")
     buf.append(name)
+    buf.append("; iterate it with `for`, or keep a runtime view in `var` storage")
     return buf.as_str()
 
 

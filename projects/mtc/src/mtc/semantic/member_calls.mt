@@ -159,7 +159,7 @@ public function check_member_call(
                 if g_bp.name.equal("array"):
                     match analyzer.const_storage_root(ctx, scope, receiver):
                         Option.some as root:
-                            analyzer.report(ctx, line, column, analyzer.const_borrow_message(root.value.name))
+                            analyzer.report(ctx, line, column, analyzer.const_as_span_message(root.value.name))
                         Option.none:
                             pass
             _:

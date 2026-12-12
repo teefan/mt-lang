@@ -983,6 +983,8 @@ span[T] is conceptually:
 
 `span[T]` is the many-element view. `ref[T]` is the safe writable single-object alias, while `const_ptr[T]` is the raw read-only single-object pointer form.
 
+A `const` array cannot form a `span[T]`: the span is writable, so the view would discard the C `const` qualifier. The current surface offers `for` iteration and index reads; a runtime read-only view requires module `var` storage. A read-only span (`span[const T]` or `ro_span[T]`) is an open design question: it adds a qualifier to the type surface and must carry through indexing, `for`, coercion, and codegen. Until then `const_ptr_of` is the raw read-only view and `const` arrays are compile-time data.
+
 For frequent pointer-plus-length construction in game code, construct spans directly with `span[T](data = ..., len = ...)`. If a project wants a shorter spelling, it should define a project-local helper instead of assuming a standard helper module.
 
 ### Standard library foundation
