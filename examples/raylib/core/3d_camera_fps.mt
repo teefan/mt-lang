@@ -67,15 +67,14 @@ function update_body(
 ) -> void:
     let input = rl.Vector2(x = float<-side, y = -float<-forward)
     let delta = rl.get_frame_time()
-    let is_grounded = unsafe: read(body).is_grounded
+    let is_grounded = read(body).is_grounded
 
     if not is_grounded:
-        unsafe: read(body).velocity.y -= GRAVITY * delta
+        read(body).velocity.y -= GRAVITY * delta
 
     if is_grounded and jump_pressed:
-        unsafe:
-            read(body).velocity.y = JUMP_FORCE
-            read(body).is_grounded = false
+        read(body).velocity.y = JUMP_FORCE
+        read(body).is_grounded = false
 
     let front = rl.Vector3(x = float<-math.sin(double<-rot), y = 0.0, z = float<-math.cos(double<-rot))
     let right = rl.Vector3(x = float<-math.cos(double<-(-rot)), y = 0.0, z = float<-math.sin(double<-(-rot)))
@@ -85,10 +84,10 @@ function update_body(
         z = input.x * right.z + input.y * front.z,
     )
     let updated_dir = rm.vector3_lerp(unsafe: read(body).dir, desired_dir, CONTROL * delta)
-    unsafe: read(body).dir = updated_dir
+    read(body).dir = updated_dir
 
     let decel = if is_grounded: FRICTION else: AIR_DRAG
-    let body_velocity = unsafe: read(body).velocity
+    let body_velocity = read(body).velocity
     var horizontal_velocity = rl.Vector3(x = body_velocity.x * decel, y = 0.0, z = body_velocity.z * decel)
 
     if rm.vector3_length(horizontal_velocity) < MAX_SPEED * SPEED_EPSILON:
@@ -100,19 +99,17 @@ function update_body(
     horizontal_velocity.x += updated_dir.x * accel
     horizontal_velocity.z += updated_dir.z * accel
 
-    unsafe:
-        read(body).velocity.x = horizontal_velocity.x
-        read(body).velocity.z = horizontal_velocity.z
-        read(body).position.x += read(body).velocity.x * delta
-        read(body).position.y += read(body).velocity.y * delta
-        read(body).position.z += read(body).velocity.z * delta
+    read(body).velocity.x = horizontal_velocity.x
+    read(body).velocity.z = horizontal_velocity.z
+    read(body).position.x += read(body).velocity.x * delta
+    read(body).position.y += read(body).velocity.y * delta
+    read(body).position.z += read(body).velocity.z * delta
 
-    let position_y = unsafe: read(body).position.y
+    let position_y = read(body).position.y
     if position_y <= 0.0:
-        unsafe:
-            read(body).position.y = 0.0
-            read(body).velocity.y = 0.0
-            read(body).is_grounded = true
+        read(body).position.y = 0.0
+        read(body).velocity.y = 0.0
+        read(body).is_grounded = true
 
 
 function update_camera_fps(camera: ref[rl.Camera3D]) -> void:
@@ -137,13 +134,12 @@ function update_camera_fps(camera: ref[rl.Camera3D]) -> void:
 
     let head_sin = float<-math.sin(double<-(head_timer * rl.PI))
     let head_cos = float<-math.cos(double<-(head_timer * rl.PI))
-    unsafe: read(camera).up = rm.vector3_rotate_by_axis_angle(up, pitch, head_sin * HEAD_STEP_ROTATION + lean.x)
+    read(camera).up = rm.vector3_rotate_by_axis_angle(up, pitch, head_sin * HEAD_STEP_ROTATION + lean.x)
 
     var bobbing = rm.vector3_scale(right, head_sin * HEAD_BOB_SIDE)
     bobbing.y = abs_float(head_cos * HEAD_BOB_UP)
-    unsafe:
-        read(camera).position = rm.vector3_add(read(camera).position, rm.vector3_scale(bobbing, walk_lerp))
-        read(camera).target = rm.vector3_add(read(camera).position, pitch)
+    read(camera).position = rm.vector3_add(read(camera).position, rm.vector3_scale(bobbing, walk_lerp))
+    read(camera).target = rm.vector3_add(read(camera).position, pitch)
 
 
 function draw_level() -> void:

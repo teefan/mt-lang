@@ -88,7 +88,7 @@ function test_truncated_pack_is_rejected() -> void:
 
     var short_path = path_ops.join(root.as_str(), "short.mtpack")
     defer: short_path.release()
-    var short_bytes: array[ubyte, 10]
+    let short_bytes: array[ubyte, 10]
     match fs.write_bytes(short_path.as_str(), short_bytes.as_span()):
         Result.failure as failure:
             var error = failure.error

@@ -235,7 +235,7 @@ function render_value(value: ref[toml.Value], manifest_path: str) -> Result[stri
             while i < unsafe: read(object).entries.len():
                 let entry = unsafe: read(object).entries.get(i) else:
                     break
-                var item = unsafe: read(entry)
+                let item = unsafe: read(entry)
                 if not first:
                     rendered.append(", ")
                 first = false

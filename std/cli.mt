@@ -717,7 +717,7 @@ extending Match:
                 break
 
             unsafe:
-                read(ptr[OptionMatch]<-value).release()
+                read(value).release()
 
             option_index += 1
 
@@ -730,7 +730,7 @@ extending Match:
                 break
 
             unsafe:
-                read(ptr[string.String]<-value).release()
+                read(value).release()
 
             positional_index += 1
 

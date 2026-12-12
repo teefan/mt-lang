@@ -73,14 +73,14 @@ function apply_spec_rules(
         let kind = if kind_ptr != null: unsafe: read(kind_ptr).as_str() else: ""
         let pattern = if pattern_ptr != null: unsafe: read(pattern_ptr).as_str() else: ""
         let repl = if repl_ptr != null: unsafe: read(repl_ptr).as_str() else: ""
-        var next = naming.apply_rename_rule(name.as_str(), kind, pattern, repl)
+        let next = naming.apply_rename_rule(name.as_str(), kind, pattern, repl)
         name.release()
         name = next
         ri += 1
 
     if spec_strip_prefix.len > 0:
         let stripped = naming.strip_prefix_str(name.as_str(), spec_strip_prefix)
-        var new_name = string.String.from_str(stripped)
+        let new_name = string.String.from_str(stripped)
         name.release()
         name = new_name
 
@@ -117,7 +117,7 @@ function public_type_name(
         spec_rule_patterns,
         spec_rule_replacements,
     )
-    var sanitized = naming.sanitize_type_binding_name(name.as_str())
+    let sanitized = naming.sanitize_type_binding_name(name.as_str())
     name.release()
     return sanitized
 
@@ -153,7 +153,7 @@ function public_value_name(
 
     var normalized = naming.normalize_opengl_snake_case(snaked.as_str())
     snaked.release()
-    var final = naming.normalize_opengl_terminal_suffix(normalized.as_str(), raw_name, raw_funcs)
+    let final = naming.normalize_opengl_terminal_suffix(normalized.as_str(), raw_name, raw_funcs)
     normalized.release()
     return final
 
@@ -173,7 +173,7 @@ function public_const_name(
         spec_rule_patterns,
         spec_rule_replacements,
     )
-    var sanitized = naming.sanitize_value_binding_name(name.as_str())
+    let sanitized = naming.sanitize_value_binding_name(name.as_str())
     name.release()
     return sanitized
 
@@ -274,7 +274,7 @@ public function render_type_text(
     # projection, unlike generic type arguments: `fn(arg0: ptr[Window], ...)`
     # becomes `fn(arg0: Window, ...)`.
     if result.as_str().find_substring("fn(").is_some():
-        var projected = project_fn_handles(type_map, result.as_str())
+        let projected = project_fn_handles(type_map, result.as_str())
         result.release()
         return projected
     return result

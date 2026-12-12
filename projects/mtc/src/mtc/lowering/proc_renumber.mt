@@ -293,7 +293,7 @@ function collect_stmt_proc(s: ir.Stmt, order: ref[ProcOrder]) -> void:
         ir.Stmt.stmt_return as ret:
             let value = ret.value
             if value != null:
-                collect_expr_proc(unsafe: read(unsafe: ptr[ir.Expr]<-value), order)
+                collect_expr_proc(unsafe: read(value), order)
         ir.Stmt.stmt_if as iff:
             collect_expr_proc(unsafe: read(iff.condition), order)
             collect_stmts_proc(iff.then_body, order)
@@ -642,7 +642,7 @@ function rename_stmt(s: ir.Stmt, mapping: ref[map_mod.Map[str, str]]) -> ir.Stmt
             if value == null:
                 return ir.Stmt.stmt_return(value = null, line = ret.line, source_path = ret.source_path)
             return ir.Stmt.stmt_return(
-                value = rename_expr(unsafe: ptr[ir.Expr]<-value, mapping),
+                value = rename_expr(value, mapping),
                 line = ret.line, source_path = ret.source_path,
             )
         ir.Stmt.stmt_if as iff:
@@ -679,7 +679,7 @@ function rename_stmt(s: ir.Stmt, mapping: ref[map_mod.Map[str, str]]) -> ir.Stmt
                 var case_value: ptr[ir.Expr]?= null
                 let cv = c.value
                 if cv != null:
-                    case_value = rename_expr(unsafe: ptr[ir.Expr]<-cv, mapping)
+                    case_value = rename_expr(cv, mapping)
                 cases.push(ir.SwitchCase(
                     is_default = c.is_default,
                     value = case_value,

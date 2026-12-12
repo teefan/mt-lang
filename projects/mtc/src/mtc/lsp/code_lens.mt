@@ -97,7 +97,7 @@ public function handle_code_lens_resolve(
         proto.write_response(id, params)
         return
 
-    var command = json.create_object_value()
+    let command = json.create_object_value()
     let command_ptr = command.as_object()
     if command_ptr == null:
         proto.write_response(id, params)
@@ -161,9 +161,9 @@ function append_lens(
     column: ptr_uint,
     first_var: ref[bool],
 ) -> void:
-    if not unsafe: read(first_var):
+    if not read(first_var):
         output.append(",")
-    unsafe: read(first_var) = false
+    read(first_var) = false
 
     let lz = if line > 0: line - 1 else: 0z
     output.append("{\"range\":{\"start\":{\"line\":")

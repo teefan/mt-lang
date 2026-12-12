@@ -24,7 +24,7 @@ public function initializer_type(analysis: ref[analyzer.Analysis], value: ptr[as
     let vp = value else:
         return Option[types.Type].none
     let key = unsafe: reinterpret[ptr_uint](vp)
-    let ty_ptr = unsafe: read(analysis).resolved_expr_types.get(key)
+    let ty_ptr = read(analysis).resolved_expr_types.get(key)
     if ty_ptr == null:
         return Option[types.Type].none
     return Option[types.Type].some(value = unsafe: read(ty_ptr))
@@ -39,7 +39,7 @@ public function local_binding_type(analysis: ref[analyzer.Analysis], stmt: ast.S
     match stmt:
         ast.Stmt.stmt_local as loc:
             if loc.stmt_type != null:
-                let declared_ptr = unsafe: read(analysis).local_decl_types.get(loc.line)
+                let declared_ptr = read(analysis).local_decl_types.get(loc.line)
                 if declared_ptr != null:
                     return Option[types.Type].some(value = unsafe: read(declared_ptr))
                 return Option[types.Type].none

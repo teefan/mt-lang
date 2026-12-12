@@ -84,7 +84,7 @@ public function lower_foreign_call(
     # The host lowers a generic wrapper under its call-site specialization
     # (`binding.type_substitutions`), so `T as const_ptr[void]` boundary
     # projections see the concrete type.
-    var saved_sub = ctx.type_substitution
+    let saved_sub = ctx.type_substitution
     if info.type_params.len > 0:
         ctx.type_substitution = foreign_call_substitution(ctx, info, args)
     defer: ctx.type_substitution = saved_sub
@@ -420,8 +420,8 @@ public function foreign_param_context_type(
     info: lowering.ForeignInfo,
     param: ast.ForeignParam,
 ) -> types.Type:
-    var saved_module = ctx.module_name
-    var saved_analysis = ctx.analysis
+    let saved_module = ctx.module_name
+    let saved_analysis = ctx.analysis
     if info.owner_module.len > 0 and not info.owner_module.equal(ctx.module_name):
         match lowering.find_imported_analysis(ctx, info.owner_module):
             Option.some as owner_a:
@@ -480,8 +480,8 @@ public function foreign_boundary_type(
 ) -> types.Type:
     match param.boundary_type:
         Option.some as boundary:
-            var saved_module = ctx.module_name
-            var saved_analysis = ctx.analysis
+            let saved_module = ctx.module_name
+            let saved_analysis = ctx.analysis
             if info.owner_module.len > 0 and not info.owner_module.equal(ctx.module_name):
                 match lowering.find_imported_analysis(ctx, info.owner_module):
                     Option.some as owner_a:
@@ -999,8 +999,8 @@ public function imported_foreign_call(
 ) -> Option[lowering.ForeignInfo]:
     let owner_a = lowering.find_imported_analysis(ctx, target_module) else:
         return Option[lowering.ForeignInfo].none
-    var saved_module = ctx.module_name
-    var saved_analysis = ctx.analysis
+    let saved_module = ctx.module_name
+    let saved_analysis = ctx.analysis
     ctx.module_name = target_module
     ctx.analysis = owner_a
     var result = Option[lowering.ForeignInfo].none
@@ -1045,8 +1045,8 @@ public function imported_extern_call(
 ) -> Option[lowering.ForeignInfo]:
     let owner_a = lowering.find_imported_analysis(ctx, target_module) else:
         return Option[lowering.ForeignInfo].none
-    var saved_module = ctx.module_name
-    var saved_analysis = ctx.analysis
+    let saved_module = ctx.module_name
+    let saved_analysis = ctx.analysis
     ctx.module_name = target_module
     ctx.analysis = owner_a
     var result = Option[lowering.ForeignInfo].none

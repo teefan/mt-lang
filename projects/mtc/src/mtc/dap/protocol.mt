@@ -156,7 +156,7 @@ function compact(framer: ref[Framer]) -> void:
     if framer.start < framer.buffer.len() and framer.start < 4096:
         return
     let remaining = framer.buffer.as_str().slice(framer.start, framer.buffer.len() - framer.start)
-    var copy = string.String.from_str(remaining)
+    let copy = string.String.from_str(remaining)
     framer.buffer.release()
     framer.buffer = copy
     framer.start = 0
@@ -185,7 +185,7 @@ function message_from_body(body_text: str) -> Option[Message]:
     if body_text.len == 0:
         return Option[Message].none
 
-    var parsed = json.parse(body_text) else as error:
+    let parsed = json.parse(body_text) else as error:
         var owned_error = error
         owned_error.release()
         return Option[Message].none
@@ -194,8 +194,8 @@ function message_from_body(body_text: str) -> Option[Message]:
         json.release_value(parsed)
         return Option[Message].none
 
-    var raw_body_owned = string.String.from_str(body_text)
-    var msg = build_message(parsed_obj, raw_body_owned, parsed)
+    let raw_body_owned = string.String.from_str(body_text)
+    let msg = build_message(parsed_obj, raw_body_owned, parsed)
     return Option[Message].some(value = msg)
 
 

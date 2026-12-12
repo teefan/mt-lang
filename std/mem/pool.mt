@@ -63,12 +63,11 @@ public function create_aligned(slot_size_bytes: ptr_uint, slot_count: ptr_uint, 
         heap.release_bytes(memory)
         fatal(c"pool.create free list out of memory")
 
-    unsafe:
-        var index: ptr_uint = 0
-        while index < slot_count:
-            read(next_free + index) = index + 1
-            index += 1
-        read(next_free + (slot_count - 1)) = heap.ptr_uint_max
+    var index: ptr_uint = 0
+    while index < slot_count:
+        read(next_free + index) = index + 1
+        index += 1
+    read(next_free + (slot_count - 1)) = heap.ptr_uint_max
 
     return unsafe: Pool(
             memory = ptr[ubyte]<-memory,

@@ -108,8 +108,7 @@ function append_trivia_entry(
     normalize_spaces: bool,
 ) -> void:
     if normalize_spaces and entry.kind == triv.TriviaKind.space and entry.column > 1:
-        unsafe:
-            read(output).append(" ")
+        read(output).append(" ")
         return
     append_source_segment(output, source, entry.start_offset, entry.end_offset)
 
@@ -123,5 +122,4 @@ function append_source_segment(
     if end_offset <= start_offset or end_offset > source.len:
         return
     let segment = unsafe: str(data = source.data + start_offset, len = end_offset - start_offset)
-    unsafe:
-        read(output).append(segment)
+    read(output).append(segment)

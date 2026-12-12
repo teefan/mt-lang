@@ -7,7 +7,7 @@ import std.vec as vec
 
 @[test]
 function test_sync_value_dirty_tracking() -> void:
-    var hp = sync.SyncValue[float](value = 100.0, dirty = false)
+    let hp = sync.SyncValue[float](value = 100.0, dirty = false)
     expect(not hp.dirty)
     hp.set(90.0)
     expect(hp.dirty)
@@ -19,7 +19,7 @@ function test_sync_value_dirty_tracking() -> void:
 
 @[test]
 function test_sync_value_with_uint() -> void:
-    var score = sync.SyncValue[uint](value = 0, dirty = false)
+    let score = sync.SyncValue[uint](value = 0, dirty = false)
     expect(not score.has_changed())
     score.set(42)
     expect(score.has_changed())
@@ -31,7 +31,7 @@ function test_sync_value_with_uint() -> void:
 
 @[test]
 function test_sync_list_push_and_length() -> void:
-    var list = sync.SyncList[uint](items = vec.Vec[uint].create(), dirty = false)
+    let list = sync.SyncList[uint](items = vec.Vec[uint].create(), dirty = false)
     defer: list.items.release()
 
     expect(not list.dirty)
@@ -45,8 +45,7 @@ function test_sync_list_push_and_length() -> void:
         expect(false, "get(0) none")
         return
     var first = 0
-    unsafe:
-        first = int<-read(entity_ptr)
+    first = int<-read(entity_ptr)
     expect_eq(first, 10)
 
     list.mark_clean()
@@ -59,7 +58,7 @@ function test_sync_list_push_and_length() -> void:
 
 @[test]
 function test_sync_list_multiple_items() -> void:
-    var events = sync.SyncList[uint](items = vec.Vec[uint].create(), dirty = false)
+    let events = sync.SyncList[uint](items = vec.Vec[uint].create(), dirty = false)
     defer: events.items.release()
 
     events.push(100)
@@ -81,10 +80,9 @@ function test_sync_list_multiple_items() -> void:
     var v0 = 0
     var v1 = 0
     var v2 = 0
-    unsafe:
-        v0 = int<-read(p0)
-        v1 = int<-read(p1)
-        v2 = int<-read(p2)
+    v0 = int<-read(p0)
+    v1 = int<-read(p1)
+    v2 = int<-read(p2)
     expect_eq(v0, 100)
     expect_eq(v1, 200)
     expect_eq(v2, 300)
@@ -121,39 +119,39 @@ function test_sync_lerp_interpolates() -> void:
 
 @[test]
 function test_sync_compressed_u16_roundtrip() -> void:
-    var c = sync.CompressedUshort(min = 0.0, max = 1000.0)
+    let c = sync.CompressedUshort(min = 0.0, max = 1000.0)
 
-    let original: float = 500.0
-    var encoded = c.encode(original)
-    var decoded = c.decode(encoded)
+    let original = 500.0
+    let encoded = c.encode(original)
+    let decoded = c.decode(encoded)
     expect(decoded >= 499.9 and decoded <= 500.1, "500 round-trips within precision")
 
-    var lo = c.decode(c.encode(0.0))
+    let lo = c.decode(c.encode(0.0))
     expect(lo >= -0.1 and lo <= 0.1, "min round-trips")
 
-    var hi = c.decode(c.encode(1000.0))
+    let hi = c.decode(c.encode(1000.0))
     expect(hi >= 999.9 and hi <= 1000.1, "max round-trips")
 
-    var clamped = c.decode(c.encode(-500.0))
+    let clamped = c.decode(c.encode(-500.0))
     expect(clamped >= -0.1 and clamped <= 0.1, "below min clamps to min")
 
 
 @[test]
 function test_sync_compressed_u8_roundtrip() -> void:
-    var c = sync.CompressedUbyte(min = -1.0, max = 1.0)
+    let c = sync.CompressedUbyte(min = -1.0, max = 1.0)
 
-    let original: float = 0.5
-    var encoded = c.encode(original)
-    var decoded = c.decode(encoded)
+    let original = 0.5
+    let encoded = c.encode(original)
+    let decoded = c.decode(encoded)
     expect(decoded >= 0.48 and decoded <= 0.52, "0.5 round-trips within precision")
 
-    var zero_value = c.decode(c.encode(0.0))
+    let zero_value = c.decode(c.encode(0.0))
     expect(zero_value >= -0.02 and zero_value <= 0.02, "zero stays near zero")
 
 
 @[test]
 function test_sync_tick_buffer_push_and_get() -> void:
-    var buf = sync.TickBuffer[uint](
+    let buf = sync.TickBuffer[uint](
         entries = vec.Vec[uint].create(),
         base_tick = 0,
     )

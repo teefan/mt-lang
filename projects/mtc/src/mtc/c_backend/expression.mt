@@ -242,8 +242,8 @@ public function render_call(e: ref[c_backend.Emitter], callee: str, arguments: s
 
 ## Render a call through a function-pointer expression: `(*callee)(args)`.
 public function render_indirect_call(e: ref[c_backend.Emitter], callee: ptr[ir.Expr], arguments: span[ir.Expr]) -> str:
-    let callee_text = unsafe: c_backend.render_expr(e, callee)
-    let needs_wrap = not unsafe: c_backend.is_postfix_expr(callee)
+    let callee_text = c_backend.render_expr(e, callee)
+    let needs_wrap = not c_backend.is_postfix_expr(callee)
     var buf = string.String.create()
     if needs_wrap:
         buf.append("(")
@@ -394,12 +394,11 @@ public function render_nullable_null_comparison(
     left: ptr[ir.Expr],
     right: ptr[ir.Expr],
 ) -> str:
-    unsafe:
-        let operand = if c_backend.is_null_literal_expr(left): right else: left
-        let access = strings.join_three(c_backend.render_expr(e, operand), ".has_value", "")
-        if operator == "==":
-            return strings.join_two("!", access)
-        return access
+    let operand = if c_backend.is_null_literal_expr(left): right else: left
+    let access = strings.join_three(c_backend.render_expr(e, operand), ".has_value", "")
+    if operator == "==":
+        return strings.join_two("!", access)
+    return access
 
 
 ## Render a struct equality expression as a call to the generated helper
@@ -499,7 +498,7 @@ public function pointer_member_receiver(ep: ptr[ir.Expr]) -> bool:
 ## the host emits (`0.2f`).
 public function c_float_literal(value: double, is_float32: bool) -> str:
     let s = float_text.double_to_str(value)
-    var text = if c_backend.float_literal_needs_decimal(s): strings.join_two(s, ".0") else: s
+    let text = if c_backend.float_literal_needs_decimal(s): strings.join_two(s, ".0") else: s
     if is_float32:
         return strings.join_two(text, "f")
     return text

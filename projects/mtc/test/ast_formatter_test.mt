@@ -39,7 +39,7 @@ function format_source_with_comments(source: str) -> string.String:
     var lex_diags = vec.Vec[tok.LexDiagnostic].create()
     defer: lex_diags.release()
     var lexed = lexer.lex_with_trivia(source, ref_of(lex_diags))
-    var result = fmt.format_source_file_with_trivia(file, source, lexed.trivia.as_span())
+    let result = fmt.format_source_file_with_trivia(file, source, lexed.trivia.as_span())
     lexed.tokens.release()
     lexed.trivia.release()
     return result
@@ -56,7 +56,7 @@ function expect_contains(text: str, needle: str) -> void:
 
 @[test]
 function test_formatting_is_idempotent() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function  add(a:int,b:int)->int:
             return a+b
 
@@ -84,7 +84,7 @@ function test_empty_source_formats_to_a_newline() -> void:
 @[test]
 function test_already_formatted_is_stable() -> void:
     ## Canonical input should round-trip unchanged.
-    var source = <<-SRC
+    let source = <<-SRC
         function main() -> int:
             return 0
     SRC
@@ -101,7 +101,7 @@ function test_already_formatted_is_stable() -> void:
 
 @[test]
 function test_normalizes_param_and_operator_spacing() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function add(a:int,b:int)->int:
             return a+b
     SRC
@@ -110,14 +110,13 @@ function test_normalizes_param_and_operator_spacing() -> void:
     let text = formatted.as_str()
     expect_contains(text, "function add(a: int, b: int) -> int:")
     expect_contains(text, "return a + b")
-    return
 
 
 @[test]
 function test_collapses_extra_blank_lines() -> void:
     ## Multiple consecutive blank lines between declarations collapse to the
     ## canonical single separator; there must be no triple newline.
-    var source = <<-SRC
+    let source = <<-SRC
         function a() -> int:
             return 1
 
@@ -137,7 +136,7 @@ function test_collapses_extra_blank_lines() -> void:
 
 @[test]
 function test_preserves_struct_fields() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         struct Vec2:
             x: float
             y: float
@@ -148,12 +147,11 @@ function test_preserves_struct_fields() -> void:
     expect_contains(text, "struct Vec2:")
     expect_contains(text, "    x: float")
     expect_contains(text, "    y: float")
-    return
 
 
 @[test]
 function test_preserves_enum_members() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         enum Color: ubyte
             red = 0
             green = 1
@@ -164,12 +162,11 @@ function test_preserves_enum_members() -> void:
     expect_contains(text, "enum Color: ubyte")
     expect_contains(text, "red = 0")
     expect_contains(text, "green = 1")
-    return
 
 
 @[test]
 function test_formats_match_statement() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         enum State: ubyte
             idle = 0
             busy = 1
@@ -187,7 +184,6 @@ function test_formats_match_statement() -> void:
     expect_contains(text, "match s:")
     expect_contains(text, "State.idle:")
     expect_contains(text, "State.busy:")
-    return
 
 # =============================================================================
 #  Comment reattachment (host goldens from `PrettyPrinter.format_ast`)
@@ -236,7 +232,7 @@ function test_plain_parse_still_drops_comments() -> void:
     let source = "# top comment\nfunction demo() -> void:\n    pass\n"
     var formatted = format_source(source)
     defer: formatted.release()
-    expect_eq(int<-(formatted.as_str().len), int<-("function demo() -> void:\n    pass\n".len))
+    expect_eq(int<-formatted.as_str().len, int<-("function demo() -> void:\n    pass\n".len))
 
 # =============================================================================
 #  Format strings (`f"..."` arguments and specs)

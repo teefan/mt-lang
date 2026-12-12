@@ -63,7 +63,7 @@ function strip_cv_tokens(text: str) -> string.String:
     var result = string.String.create()
     var i: ptr_uint = 0
     var first = true
-    var source = str_strip(text)
+    let source = str_strip(text)
     while i < source.len:
         while i < source.len and source.byte_at(i) == ' ':
             i += 1
@@ -167,7 +167,7 @@ function top_level_const_qualified(text: str) -> bool:
     let normalized = str_strip(text)
     var candidate_owner = strip_pointer_suffix_qualifiers(normalized)
     let candidate = candidate_owner.as_str()
-    var is_pointer = candidate.len > 0 and candidate.byte_at(candidate.len - 1) == '*'
+    let is_pointer = candidate.len > 0 and candidate.byte_at(candidate.len - 1) == '*'
     candidate_owner.release()
     if is_pointer:
         return pointer_suffix_has_const(normalized)
@@ -478,7 +478,7 @@ function function_pointer_type_check(qual_type: str) -> bool:
         Option.none:
             return false
         Option.some as signature:
-            var text = signature.value.declarator_source
+            let text = signature.value.declarator_source
             var i: ptr_uint = 0
             while i < text.len:
                 if text.byte_at(i) == '*':
@@ -581,7 +581,7 @@ function map_function_pointer_type(qual_type: str, opts: ref[BindgenOptions]) ->
         else if b == ' ':
             at += 1
         else:
-            var start = at
+            let start = at
             while at < declarator.len and declarator.byte_at(at) != ' ':
                 at += 1
             qualifier_token = declarator.slice(start, at - start)
@@ -615,7 +615,7 @@ function map_function_pointer_type(qual_type: str, opts: ref[BindgenOptions]) ->
         scan += 1
     var outer_token = ""
     if scan < declarator.len and declarator.byte_at(scan) != '(':
-        var start = scan
+        let start = scan
         while scan < declarator.len and declarator.byte_at(scan) != ' ' and declarator.byte_at(scan) != '(':
             scan += 1
         outer_token = declarator.slice(start, scan - start)
@@ -633,7 +633,7 @@ function map_function_pointer_type(qual_type: str, opts: ref[BindgenOptions]) ->
         scan += 1
     var returned_token = ""
     if scan < declarator.len and declarator.byte_at(scan) != ')':
-        var start = scan
+        let start = scan
         while scan < declarator.len and declarator.byte_at(scan) != ' ' and declarator.byte_at(scan) != ')':
             scan += 1
         returned_token = declarator.slice(start, scan - start)
@@ -934,7 +934,7 @@ function function_pointer_surface_nullability(qual_type: str) -> bool:
             var at = i + 2
             while at < normalized.len and normalized.byte_at(at) == ' ':
                 at += 1
-            var start = at
+            let start = at
             while at < normalized.len and normalized.byte_at(at) != ' ' and normalized.byte_at(at) != ')':
                 at += 1
             if at > start:
@@ -1025,25 +1025,24 @@ function preserve_typedef_name(name: str) -> bool:
 
 
 function map_type_node(node: ptr[json.Object], opts: ref[BindgenOptions]) -> string.String:
-    unsafe:
-        let alias_name = typedef_name_from_type_node(node)
-        if alias_name != "":
-            let alias_override = map_get_str(ref_of(read(opts).type_overrides), alias_name)
-            if alias_override != "":
-                return string.String.from_str(alias_override)
-            if preserve_typedef_name(alias_name) and direct_typedef_surface(node, alias_name):
-                synthesize_typedef_dependency(alias_name)
-                return string.String.from_str(visible_type_name(alias_name, opts))
+    let alias_name = typedef_name_from_type_node(node)
+    if alias_name != "":
+        let alias_override = map_get_str(ref_of(read(opts).type_overrides), alias_name)
+        if alias_override != "":
+            return string.String.from_str(alias_override)
+        if preserve_typedef_name(alias_name) and direct_typedef_surface(node, alias_name):
+            synthesize_typedef_dependency(alias_name)
+            return string.String.from_str(visible_type_name(alias_name, opts))
 
-        let qual_type = type_qual_text(node, true)
-        if function_pointer_type_check(qual_type):
-            let proto = extract_function_proto(node)
-            if proto != null:
-                var mapped_proto = map_function_proto_node(proto, opts)
-                apply_nullability(ref_of(mapped_proto), function_pointer_surface_nullability(qual_type))
-                return mapped_proto
+    let qual_type = type_qual_text(node, true)
+    if function_pointer_type_check(qual_type):
+        let proto = extract_function_proto(node)
+        if proto != null:
+            var mapped_proto = map_function_proto_node(proto, opts)
+            apply_nullability(ref_of(mapped_proto), function_pointer_surface_nullability(qual_type))
+            return mapped_proto
 
-        return map_type(qual_type, opts)
+    return map_type(qual_type, opts)
 
 # =============================================================================
 #  Keyword escaping
@@ -1642,7 +1641,7 @@ function safe_param_name(n: string.String) -> string.String:
 function param_type_override(opts: ref[BindgenOptions], function_name: str, parameter_name: str) -> Option[str]:
     if parameter_name == "":
         return Option[str].none
-    var params = read(opts).function_param_type_overrides.get(function_name) else:
+    let params = read(opts).function_param_type_overrides.get(function_name) else:
         return Option[str].none
     let value = unsafe: read(params).get(parameter_name) else:
         return Option[str].none
@@ -1659,7 +1658,7 @@ function function_return_type_override_text(opts: ref[BindgenOptions], function_
 function field_type_override(opts: ref[BindgenOptions], type_name: str, field_name: str) -> Option[str]:
     if field_name == "":
         return Option[str].none
-    var fields = read(opts).field_type_overrides.get(type_name) else:
+    let fields = read(opts).field_type_overrides.get(type_name) else:
         return Option[str].none
     let value = unsafe: read(fields).get(field_name) else:
         return Option[str].none
@@ -1759,22 +1758,21 @@ function build_alias_maps(nodes: vec.Vec[ptr[json.Object]], state: ref[GenState]
             break
         let node = unsafe: read(node_entry)
         i += 1
-        unsafe:
-            if not jget_str(node, "kind").equal("TypedefDecl"):
-                continue
-            match typedef_tag_target(node):
-                Option.none:
-                    pass
-                Option.some as target:
-                    let alias_name = jget_str(node, "name")
-                    if target.value.kind.equal("RecordDecl"):
-                        read(state).record_aliases.set(target.value.id, alias_name)
-                        if target.value.name != "":
-                            let existing = map_get_str(ref_of(read(state).record_aliases_by_tag), target.value.name)
-                            if existing == "":
-                                read(state).record_aliases_by_tag.set(target.value.name, alias_name)
-                    else if target.value.kind.equal("EnumDecl"):
-                        read(state).enum_aliases.set(target.value.id, alias_name)
+        if not jget_str(node, "kind").equal("TypedefDecl"):
+            continue
+        match typedef_tag_target(node):
+            Option.none:
+                pass
+            Option.some as target:
+                let alias_name = jget_str(node, "name")
+                if target.value.kind.equal("RecordDecl"):
+                    read(state).record_aliases.set(target.value.id, alias_name)
+                    if target.value.name != "":
+                        let existing = map_get_str(ref_of(read(state).record_aliases_by_tag), target.value.name)
+                        if existing == "":
+                            read(state).record_aliases_by_tag.set(target.value.name, alias_name)
+                else if target.value.kind.equal("EnumDecl"):
+                    read(state).enum_aliases.set(target.value.id, alias_name)
 
 
 ## The host's `index_referenceable_record_declarations`: every struct/union
@@ -1865,7 +1863,7 @@ function enum_member_list(node: ptr[json.Object]) -> vec.Vec[CMember]:
                 let explicit_value = find_enum_value(child, name)
                 if explicit_value != "":
                     counter = parse_long(explicit_value)
-                var rendered = string.String.from_str(long_to_str(counter))
+                let rendered = string.String.from_str(long_to_str(counter))
                 members.push(CMember(ename = name, evalue = rendered))
                 counter += 1
             i += 1
@@ -2064,7 +2062,7 @@ function select_enum_declarations(
             let visible = visible_type_name(original_name, opts)
             var candidate = create_decl("enum", original_name, visible, index)
             candidate.node = node
-            var members = enum_member_list(node)
+            let members = enum_member_list(node)
             candidate.qual_type = string.String.from_str(enum_backing_qual_type(node))
             let kind_text = enum_kind(members)
             candidate.kind.release()
@@ -2109,32 +2107,31 @@ function select_type_alias_declarations(
         let node = unsafe: read(node_entry)
         let index = i
         i += 1
-        unsafe:
-            if not jget_str(node, "kind").equal("TypedefDecl"):
-                continue
-            if typedef_tag_target(node).is_some():
-                continue
-            let name = jget_str(node, "name")
-            if name == "" or not allowed_declaration_name(name, opts):
-                continue
-            bindgen_map_failed = false
-            var mapped: string.String
-            if extract_function_proto(node) != null:
-                mapped = map_function_pointer_typedef(node, opts)
-            else:
-                mapped = map_type(type_qual_text(node, true), opts)
-            if bindgen_map_failed:
-                mapped.release()
-                continue
-            if name.equal(mapped.as_str()):
-                mapped.release()
-                continue
-            if unresolved_alias_target(name, mapped.as_str(), opts):
-                mapped.release()
-                continue
-            var declaration = create_decl("type_alias", name, visible_type_name(name, opts), index)
-            declaration.qual_type = mapped
-            decls.push(declaration)
+        if not jget_str(node, "kind").equal("TypedefDecl"):
+            continue
+        if typedef_tag_target(node).is_some():
+            continue
+        let name = jget_str(node, "name")
+        if name == "" or not allowed_declaration_name(name, opts):
+            continue
+        bindgen_map_failed = false
+        var mapped: string.String
+        if extract_function_proto(node) != null:
+            mapped = map_function_pointer_typedef(node, opts)
+        else:
+            mapped = map_type(type_qual_text(node, true), opts)
+        if bindgen_map_failed:
+            mapped.release()
+            continue
+        if name.equal(mapped.as_str()):
+            mapped.release()
+            continue
+        if unresolved_alias_target(name, mapped.as_str(), opts):
+            mapped.release()
+            continue
+        var declaration = create_decl("type_alias", name, visible_type_name(name, opts), index)
+        declaration.qual_type = mapped
+        decls.push(declaration)
 
 
 function map_function_pointer_typedef(node: ptr[json.Object], opts: ref[BindgenOptions]) -> string.String:
@@ -2229,17 +2226,16 @@ function constant_typedef_alias_aggregate(node: ptr[json.Object]) -> bool:
 function constant_expression_kind(node: ptr[json.Object]?) -> str:
     var current = node
     while current != null:
-        unsafe:
-            let kind = jget_str(current, "kind")
-            if (
-                kind.equal("ImplicitCastExpr")
-                or kind.equal("ConstantExpr")
-                or kind.equal("CompoundLiteralExpr")
-                or kind.equal("ParenExpr")
-            ):
-                current = macro_probes.first_inner_child(current)
-            else:
-                return kind
+        let kind = jget_str(current, "kind")
+        if (
+            kind.equal("ImplicitCastExpr")
+            or kind.equal("ConstantExpr")
+            or kind.equal("CompoundLiteralExpr")
+            or kind.equal("ParenExpr")
+        ):
+            current = macro_probes.first_inner_child(current)
+        else:
+            return kind
     return ""
 
 
@@ -2288,39 +2284,38 @@ function select_constant_declarations(
         let node = unsafe: read(node_entry)
         let index = i
         i += 1
-        unsafe:
-            if not jget_str(node, "kind").equal("VarDecl"):
-                continue
-            if options_json.jget_bool(node, "isInvalid"):
-                continue
-            if not constant_var_decl(node):
-                continue
-            let name = constant_name_for(node)
-            if name == "" or not allowed_declaration_name(name, opts):
-                continue
-            bindgen_map_failed = false
-            let initializer = macro_probes.first_inner_child(node)
-            var type_text: string.String
-            match macro_string_constant_type(node, initializer):
-                Option.some as declared_type:
-                    type_text = declared_type.value
-                Option.none:
-                    if bindgen_map_failed:
-                        continue
-                    type_text = map_type(constant_qual_type(node), opts)
-            if bindgen_map_failed:
+        if not jget_str(node, "kind").equal("VarDecl"):
+            continue
+        if options_json.jget_bool(node, "isInvalid"):
+            continue
+        if not constant_var_decl(node):
+            continue
+        let name = constant_name_for(node)
+        if name == "" or not allowed_declaration_name(name, opts):
+            continue
+        bindgen_map_failed = false
+        let initializer = macro_probes.first_inner_child(node)
+        var type_text: string.String
+        match macro_string_constant_type(node, initializer):
+            Option.some as declared_type:
+                type_text = declared_type.value
+            Option.none:
+                if bindgen_map_failed:
+                    continue
+                type_text = map_type(constant_qual_type(node), opts)
+        if bindgen_map_failed:
+            type_text.release()
+            continue
+        match macro_probes.lower_constant(initializer, type_text.as_str(), opts):
+            Option.none:
                 type_text.release()
                 continue
-            match macro_probes.lower_constant(initializer, type_text.as_str(), opts):
-                Option.none:
-                    type_text.release()
-                    continue
-                Option.some as lowered:
-                    var declaration = create_decl("const", name, name, index)
-                    declaration.qual_type = type_text
-                    declaration.value_text = lowered.value
-                    decls.push(declaration)
-                    continue
+            Option.some as lowered:
+                var declaration = create_decl("const", name, name, index)
+                declaration.qual_type = type_text
+                declaration.value_text = lowered.value
+                decls.push(declaration)
+                continue
 
 
 function is_variadic_function(node: ptr[json.Object]) -> bool:
@@ -2370,7 +2365,7 @@ function select_function_declarations(
                         break
                     let child = read(entry).as_object()
                     if child != null and jget_str(child, "kind").equal("ParmVarDecl"):
-                        var raw_name = jget_str(child, "name")
+                        let raw_name = jget_str(child, "name")
                         if raw_name == "":
                             var synthetic = string.String.from_str("arg")
                             synthetic.append(uint_to_str(param_index))
@@ -2403,7 +2398,7 @@ function select_function_declarations(
                         Option.some as override_type:
                             declaration.return_type = string.String.from_str(override_type.value)
                         Option.none:
-                            var return_text = function_return_type_text(node)
+                            let return_text = function_return_type_text(node)
                             var return_type = map_type(return_text, opts)
                             if bindgen_map_failed:
                                 return_type.release()
@@ -2622,7 +2617,7 @@ function discover_synthetic_aggregate_dependencies(
                 let field_object = read(entry).as_object()
                 if field_object == null:
                     continue
-                let field = unsafe: ptr[json.Object]<-field_object
+                let field = field_object
                 if not jget_str(field, "kind").equal("FieldDecl"):
                     continue
                 let anonymous_record = anonymous_record_decl_for_field(field, current.node)
@@ -2631,7 +2626,7 @@ function discover_synthetic_aggregate_dependencies(
                 if field_unnamed(field):
                     pending.push(PendingAggregate(owner = current.owner, node = node_non_null(anonymous_record)))
                     continue
-                var synthetic_name = synthetic_aggregate_name(current.owner, field, current.node)
+                let synthetic_name = synthetic_aggregate_name(current.owner, field, current.node)
                 if not synthetic_exists(synthetic_name.as_str()):
                     read(state).synthetics.push(SyntheticDecl(
                         kind = string.String.from_str(jget_str(anonymous_record, "tagUsed")),
@@ -2666,8 +2661,8 @@ function discover_synthetic_field_type_dependencies(
             ))
         i += 1
     i = 0
-    while i < unsafe: read(state).synthetics.len():
-        let entry = unsafe: read(state).synthetics.get(i) else:
+    while i < read(state).synthetics.len():
+        let entry = read(state).synthetics.get(i) else:
             break
         let synthetic_decl = unsafe: read(entry)
         if (
@@ -2702,7 +2697,7 @@ function discover_synthetic_field_type_dependencies(
                 let field_object = read(entry).as_object()
                 if field_object == null:
                     continue
-                let field = unsafe: ptr[json.Object]<-field_object
+                let field = field_object
                 if not jget_str(field, "kind").equal("FieldDecl"):
                     continue
                 let anonymous_record = anonymous_record_decl_for_field(field, current.node)
@@ -2710,7 +2705,7 @@ function discover_synthetic_field_type_dependencies(
                     if field_unnamed(field):
                         pending.push(PendingAggregate(owner = current.owner, node = node_non_null(anonymous_record)))
                         continue
-                    var synthetic_name = synthetic_aggregate_name(current.owner, field, current.node)
+                    let synthetic_name = synthetic_aggregate_name(current.owner, field, current.node)
                     pending.push(PendingAggregate(
                         owner = synthetic_name.as_str(),
                         node = node_non_null(anonymous_record),
@@ -2732,7 +2727,7 @@ public function find_aggregate_node(name: str) -> ptr[json.Object]?:
 
 function long_to_str(n: long) -> str:
     if n < 0:
-        var u = uint_to_str(ptr_uint<-(-n))
+        let u = uint_to_str(ptr_uint<-(-n))
         var r = string.String.from_str("-")
         r.append(u)
         return r.as_str()
@@ -2883,15 +2878,14 @@ function collect_visible_typedef_names(
             break
         let node = unsafe: read(node_entry)
         i += 1
-        unsafe:
-            if not jget_str(node, "kind").equal("TypedefDecl"):
-                continue
-            let name = jget_str(node, "name")
-            if name == "" or not allowed_declaration_name(name, opts):
-                continue
-            read(state).visible_typedef_names.push(string.String.from_str(name))
-            if extract_function_proto(node) != null and not function_pointer_type_check(type_qual_text(node, true)):
-                read(state).function_type_typedef_names.push(string.String.from_str(name))
+        if not jget_str(node, "kind").equal("TypedefDecl"):
+            continue
+        let name = jget_str(node, "name")
+        if name == "" or not allowed_declaration_name(name, opts):
+            continue
+        read(state).visible_typedef_names.push(string.String.from_str(name))
+        if extract_function_proto(node) != null and not function_pointer_type_check(type_qual_text(node, true)):
+            read(state).function_type_typedef_names.push(string.String.from_str(name))
 
 ## One `import <module> as <alias>` directive (the host's `module_imports`).
 public struct ModuleImport:
@@ -3045,7 +3039,7 @@ function create_translation_unit(
         Result.success:
             pass
         Result.failure as write_err:
-            var message = translation_unit_write_error(write_err.error.message.as_str())
+            let message = translation_unit_write_error(write_err.error.message.as_str())
             write_err.error.release()
             tu_path.release()
             return Result[string.String, string.String].failure(error = message)
@@ -3071,7 +3065,7 @@ function create_translation_unit(
             Result.success:
                 pass
             Result.failure as probe_err:
-                var message = translation_unit_write_error(probe_err.error.message.as_str())
+                let message = translation_unit_write_error(probe_err.error.message.as_str())
                 probe_err.error.release()
                 tu_path.release()
                 return Result[string.String, string.String].failure(error = message)
@@ -3141,7 +3135,7 @@ function generate_from_clang_result(
 
     match json.parse(js):
         Result.success as parsed_val:
-            var parsed = parsed_val.value
+            let parsed = parsed_val.value
             defer: json.release_value(parsed)
 
             var decls = vec.Vec[CDecl].create()

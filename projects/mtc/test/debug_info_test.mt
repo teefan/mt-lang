@@ -41,7 +41,6 @@ function expect_kinds(
             expect(false, label)
             return
         i += 1
-    return
 
 
 @[test]
@@ -60,7 +59,6 @@ function test_histogram_intro_tie_pair() -> void:
                                          tk.TokenKind.string, tk.TokenKind.float_literal,
                                          tk.TokenKind.lparen)
     expect_kinds(ref_of(entries), expected.as_span(), "tie pair")
-    return
 
 
 @[test]
@@ -85,7 +83,6 @@ function test_histogram_intro_ascending_counts() -> void:
         tk.TokenKind.rparen, tk.TokenKind.lparen, tk.TokenKind.float_literal, tk.TokenKind.string,
         tk.TokenKind.integer, tk.TokenKind.identifier)
     expect_kinds(ref_of(entries), expected.as_span(), "ascending counts")
-    return
 
 
 @[test]
@@ -111,7 +108,6 @@ function test_histogram_intro_alternating() -> void:
         tk.TokenKind.plus, tk.TokenKind.colon, tk.TokenKind.float_literal, tk.TokenKind.indent,
         tk.TokenKind.eof, tk.TokenKind.integer, tk.TokenKind.rbracket, tk.TokenKind.minus)
     expect_kinds(ref_of(entries), expected.as_span(), "alternating counts")
-    return
 
 
 @[test]
@@ -129,4 +125,3 @@ function test_histogram_intro_already_sorted_is_untouched() -> void:
                                          tk.TokenKind.string, tk.TokenKind.float_literal,
                                          tk.TokenKind.lparen)
     expect_kinds(ref_of(entries), expected.as_span(), "already sorted")
-    return

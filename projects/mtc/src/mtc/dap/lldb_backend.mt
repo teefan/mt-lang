@@ -151,8 +151,7 @@ public function start(backend: ref[Backend], command: span[str]) -> bool:
             backend.child = spawned.value
             backend.running = true
             let framer = heap.must_alloc[proto.Framer](1)
-            unsafe:
-                read(framer) = proto.framer_create(backend.child.stdout_fd)
+            read(framer) = proto.framer_create(backend.child.stdout_fd)
             backend.framer = framer
             backend.next_seq = 1
             return true

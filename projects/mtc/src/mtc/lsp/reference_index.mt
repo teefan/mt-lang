@@ -186,21 +186,20 @@ public function note(index: ref[ReferenceIndex], path: str, source: str) -> void
         index.hashes.set(string_mod.String.from_str(path), hash)
 
     let allocated = heap.must_alloc[IndexedDocument](1)
-    let document = unsafe: ptr[IndexedDocument]<-allocated
+    let document = allocated
     # The token views point into the stored copy, so it is built — and walked —
     # before the struct assignment moves it into place.
-    var stored_source = string_mod.String.from_str(source)
-    var stored_path = string_mod.String.from_str(path)
+    let stored_source = string_mod.String.from_str(source)
+    let stored_path = string_mod.String.from_str(path)
     var identifiers = vec.Vec[IdentifierToken].create()
     var imports = vec.Vec[str].create()
     collect_document_metadata(stored_source.as_str(), ref_of(identifiers), ref_of(imports))
-    unsafe:
-        read(document) = IndexedDocument(
-            path = stored_path,
-            source = stored_source,
-            identifiers = identifiers,
-            imports = imports,
-        )
+    read(document) = IndexedDocument(
+        path = stored_path,
+        source = stored_source,
+        identifiers = identifiers,
+        imports = imports,
+    )
     index.documents.push(document)
     index.retained_bytes = index.retained_bytes + source.len
     enforce_text_bound(index)
@@ -214,8 +213,7 @@ public function forget(index: ref[ReferenceIndex], path: str) -> void:
     match index.hashes.remove_entry(key):
         Option.some as removed:
             var removed_entry = removed.value
-            unsafe:
-                removed_entry.key.release()
+            removed_entry.key.release()
         Option.none:
             return
     drop_document(index, path)
@@ -224,8 +222,7 @@ public function forget(index: ref[ReferenceIndex], path: str) -> void:
     match index.stamps.remove_entry(stamp_key):
         Option.some as removed_stamp:
             var stamp_entry = removed_stamp.value
-            unsafe:
-                stamp_entry.key.release()
+            stamp_entry.key.release()
         Option.none:
             pass
 
@@ -246,15 +243,13 @@ function enforce_text_bound(index: ref[ReferenceIndex]) -> void:
         match index.hashes.remove_entry(hash_key):
             Option.some as removed:
                 var removed_entry = removed.value
-                unsafe:
-                    removed_entry.key.release()
+                removed_entry.key.release()
             Option.none:
                 pass
         match index.stamps.remove_entry(stamp_key):
             Option.some as removed_stamp:
                 var stamp_entry = removed_stamp.value
-                unsafe:
-                    stamp_entry.key.release()
+                stamp_entry.key.release()
             Option.none:
                 pass
         hash_key.release()

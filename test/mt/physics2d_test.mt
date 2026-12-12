@@ -95,7 +95,7 @@ function test_stack_settles() -> void:
     var i = 0
     while i < 4:
         # Stacked from the ground up: 16 px half-height, so 32 px apart.
-        handles[i] = world.add_box(0.0, -16.0 - float<-i * 32.0, 16.0, 16.0, physics.BodyKind.dynamic)
+        handles[i] = world.add_box(0.0, -16.0 - i * 32.0, 16.0, 16.0, physics.BodyKind.dynamic)
         i += 1
     step_many(ref_of(world), 200)
     let top_before = world.body_at(handles[3]).pose.y

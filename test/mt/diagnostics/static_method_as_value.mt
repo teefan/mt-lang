@@ -11,5 +11,5 @@ extending S:
 
 function main() -> int:
     let f: fn(n: int) -> S = S.make
-    var s = f(3)
+    let s = f(3)
     return s.n

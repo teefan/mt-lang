@@ -34,7 +34,7 @@ function main() -> int:
     let raw_texcoords2 = c.MemAlloc(uint<-(mesh.vertexCount * 2 * int<-size_of (float))) else:
         fatal("could not allocate texcoords2 for lightmap mesh")
     let texcoords2 = unsafe: ptr[float]<-raw_texcoords2
-    unsafe: mesh.texcoords2 = texcoords2
+    mesh.texcoords2 = texcoords2
     unsafe:
         texcoords2[0] = 0.0
         texcoords2[1] = 0.0
@@ -75,7 +75,7 @@ function main() -> int:
     var lightmap_texture = lightmap.texture
 
     var material = rl.load_material_default()
-    unsafe: material.shader = shader
+    material.shader = shader
     unsafe: material.maps[int<-rl.MaterialMapIndex.MATERIAL_MAP_ALBEDO].texture = texture
     unsafe: material.maps[int<-rl.MaterialMapIndex.MATERIAL_MAP_METALNESS].texture = lightmap_texture
 

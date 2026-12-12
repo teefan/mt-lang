@@ -51,15 +51,15 @@ public function lower_specialized_function(
     ctx.format_state.counter_visible = false
     ctx.format_state.cstr_backed.clear()
     ctx.function_returns.clear()
-    var saved_current_fn = ctx.current_function_linkage
+    let saved_current_fn = ctx.current_function_linkage
     ctx.current_function_linkage = spec_key
     # Calls inside this body were analyzer-instantiated only when the host
     # validated the specialization's body (a concrete call site); an
     # instance created by other paths (the iterator protocol) is not validated,
     # so its nested concrete calls are lowering-created and creator-gated.
-    var saved_pre_instantiated = ctx.pre_instantiated_context
+    let saved_pre_instantiated = ctx.pre_instantiated_context
     ctx.pre_instantiated_context = body_validated
-    var saved_type_subst = ctx.type_substitution
+    let saved_type_subst = ctx.type_substitution
     ctx.type_substitution = read(sub)
     var ir_params = vec.Vec[ir.Param].create()
     var param_setup = vec.Vec[ir.Stmt].create()
@@ -100,9 +100,9 @@ public function lower_specialized_function(
         pi += 1
     var ret_ty = ctx.void_ty
     if return_type != null:
-        let rt_raw = unsafe: read(unsafe: ptr[ast.TypeRef]<-return_type)
+        let rt_raw = unsafe: read(return_type)
         if rt_raw.is_proc or rt_raw.is_fn:
-            let fn_type = lowering.resolve_function_type_ref(ctx, unsafe: ptr[ast.TypeRef]<-return_type)
+            let fn_type = lowering.resolve_function_type_ref(ctx, return_type)
             let substituted = substitute_type_params(ctx, fn_type, sub)
             ret_ty = lowering.qualify_type(ctx, substituted)
         else:
@@ -114,12 +114,12 @@ public function lower_specialized_function(
     # recursive self-call resolves its type from here instead of the analyzer's
     # unsubstituted generic-body record.
     ctx.function_returns.set(spec_key, ret_ty)
-    var saved_sub = ctx.type_substitution
+    let saved_sub = ctx.type_substitution
     ctx.type_substitution = read(sub)
     # The substituted return type is the body's contextual type: `return null`
     # in `alloc[T](…) -> own[T]?` types the literal `Nullable(own[int])`, not
     # `void` (the host's `lower_return_stmt` contextual lowering).
-    var saved_fn_ret = ctx.current_fn_return_type
+    let saved_fn_ret = ctx.current_fn_return_type
     ctx.current_fn_return_type = ret_ty
     let body_ir = lowering.prepend_param_setup(ref_of(param_setup), lowering.lower_function_body(ctx, body))
     ctx.current_fn_return_type = saved_fn_ret
@@ -409,7 +409,7 @@ public function collect_program_returns(
         let a_ptr = program.analyses.get(mi) else:
             mi += 1
             continue
-        var analysis = unsafe: read(a_ptr)
+        let analysis = unsafe: read(a_ptr)
         var ctx = create_lowering_context(
             analysis,
             ptr_of(read(sink)),
@@ -643,7 +643,7 @@ function build_decl_visits(
                         owner_key = spec_owner_key(module_name, dk), is_main = false,
                     ))
             ast.Decl.decl_extending_block as ex:
-                let bare = unsafe: type_ref_last_name(ex.type_name)
+                let bare = type_ref_last_name(ex.type_name)
                 # Resolve the receiver the same way `lower_extending_block` does,
                 # so the linkage name looked up here is the one it emitted.
                 var recv_name = bare
@@ -865,7 +865,7 @@ public function order_module_functions(
                         while pi < picked.len():
                             let fp = picked.get(pi) else:
                                 break
-                            var f = unsafe: read(fp)
+                            let f = unsafe: read(fp)
                             if not emitted.contains(f.linkage_name):
                                 emitted.set(f.linkage_name, true)
                                 push_module_function(ref_of(per_module), mi, f)
@@ -1380,7 +1380,7 @@ function lower_module_var_decl(
         ast.Decl.decl_var as v:
             var g_ty = types.primitive("void")
             if v.var_type != null:
-                var vt: ptr[ast.TypeRef] = unsafe: ptr[ast.TypeRef]<-v.var_type
+                let vt: ptr[ast.TypeRef] = unsafe: ptr[ast.TypeRef]<-v.var_type
                 # `qualify_type` (not just `resolve_type_ref`) registers the
                 # generic instance and produces the monomorphized C name, so a
                 # module-level `var m: Map[str, str]` declares
@@ -1441,7 +1441,7 @@ function lower_module_const_decl(
 ) -> void:
     match d:
         ast.Decl.decl_const as c:
-            var c_ty = lowering.resolve_type_ref(ctx, c.const_type)
+            let c_ty = lowering.resolve_type_ref(ctx, c.const_type)
             # A tuple in the constant's declared type registers its value
             # struct, as the host's `ensure_registered_storage_type_types`
             # does before the value is lowered.
@@ -1454,7 +1454,7 @@ function lower_module_const_decl(
             # path.
             var const_value_literal_path = false
             if val_ptr != null:
-                match unsafe: read(ptr[ast.Expr]<-val_ptr):
+                match unsafe: read(val_ptr):
                     ast.Expr.expr_expression_list:
                         const_value_literal_path = true
                     ast.Expr.expr_call:
@@ -1503,7 +1503,7 @@ function lower_module_const_decl(
                 match c_ty:
                     types.Type.ty_primitive as cp:
                         if cp.name == "bool":
-                            folded = const_eval.try_const_equality(ctx, unsafe: ptr[ast.Expr]<-val_ptr)
+                            folded = const_eval.try_const_equality(ctx, val_ptr)
                     _:
                         pass
                 match folded:
@@ -1521,7 +1521,7 @@ function lower_module_const_decl(
                         var const_env = map_mod.Map[str, ptr[ir.Expr]].create()
                         match const_eval.try_const_typed_value_ir(
                             ctx,
-                            unsafe: ptr[ast.Expr]<-val_ptr,
+                            val_ptr,
                             ref_of(const_env),
                             c_ty,
                         ):
@@ -1554,7 +1554,7 @@ function lower_module_const_decl(
                                     if not comptime.const_value_ir_representable(ctx, c_val, c_ty):
                                         match const_eval.lower_imported_const_initializer(
                                             ctx,
-                                            unsafe: ptr[ast.Expr]<-val_ptr,
+                                            val_ptr,
                                             c_ty,
                                         ):
                                             Option.some as iv:
@@ -1577,7 +1577,7 @@ function lower_module_const_decl(
                                     name = c.name,
                                     linkage_name = naming.qualified_c_name(ctx.module_name, c.name),
                                     ty = c_ty,
-                                    value = lowering.lower_expr(ctx, unsafe: ptr[ast.Expr]<-val_ptr),
+                                    value = lowering.lower_expr(ctx, val_ptr),
                                     line = c.line,
                                     path = ctx.analysis.source_path,
                                 ))
@@ -1592,7 +1592,7 @@ function lower_module_event_decl(
 ) -> void:
     match d:
         ast.Decl.decl_event as ev:
-            var info = events_mod.ensure_event_runtime(ctx, "", ev.name)
+            let info = events_mod.ensure_event_runtime(ctx, "", ev.name)
             # The global's declared type is the event itself (`Types::Event`),
             # whose C name is the runtime struct; the linkage name is the
             # module-qualified event name.
@@ -1639,7 +1639,7 @@ public function collect_opaque_decls(program: loader.Program) -> span[ir.OpaqueD
         let a_ptr = program.analyses.get(mi) else:
             mi += 1
             continue
-        var analysis = unsafe: read(a_ptr)
+        let analysis = unsafe: read(a_ptr)
         if lowering.is_raw_module(analysis.module_kind):
             mi += 1
             continue
@@ -1675,7 +1675,7 @@ public function collect_opaque_decls(program: loader.Program) -> span[ir.OpaqueD
     while ri < program.analyses.len():
         let ra_ptr = program.analyses.get(ri) else:
             break
-        var ra = unsafe: read(ra_ptr)
+        let ra = unsafe: read(ra_ptr)
         if lowering.is_raw_module(ra.module_kind):
             var rdi: ptr_uint = 0
             while rdi < ra.source_file.declarations.len:

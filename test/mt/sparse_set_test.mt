@@ -24,7 +24,7 @@ function test_sparse_set_insert_and_get() -> void:
         Option.none:
             expect(false, "at(100) returned none")
 
-    expect_eq(int<-(s.len()), 1)
+    expect_eq(int<-s.len(), 1)
 
 
 @[test]

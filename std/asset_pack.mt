@@ -294,7 +294,7 @@ function load_index(
                     release_index_entries(ref_of(entries))
                     return Result[vec.Vec[IndexEntry], Error].failure(error = Error.malformed_index)
 
-                var path_copy = string.String.from_str(path_text)
+                let path_copy = string.String.from_str(path_text)
                 heap.release_bytes(path_buffer)
                 entries.push(IndexEntry(
                     path = path_copy,
@@ -469,8 +469,8 @@ public function write(output_path: str, source_paths: span[string.String]) -> Re
     push_u16_le(ref_of(header), 1)
     push_u16_le(ref_of(header), HEADER_FLAGS)
     push_u32_le(ref_of(header), uint<-entries.len())
-    push_u64_le(ref_of(header), ptr_uint<-index_size)
-    push_u64_le(ref_of(header), ptr_uint<-data_offset)
+    push_u64_le(ref_of(header), index_size)
+    push_u64_le(ref_of(header), data_offset)
 
     var next_offset = data_offset
     ei = 0
@@ -480,9 +480,9 @@ public function write(output_path: str, source_paths: span[string.String]) -> Re
         let entry = unsafe: read(entry_ptr)
         push_u32_le(ref_of(header), uint<-entry.logical_path.len())
         push_u32_le(ref_of(header), ENTRY_FLAGS_RAW)
-        push_u64_le(ref_of(header), ptr_uint<-next_offset)
-        push_u64_le(ref_of(header), ptr_uint<-entry.stored_size)
-        push_u64_le(ref_of(header), ptr_uint<-entry.stored_size)
+        push_u64_le(ref_of(header), next_offset)
+        push_u64_le(ref_of(header), entry.stored_size)
+        push_u64_le(ref_of(header), entry.stored_size)
         let logical = entry.logical_path.as_str()
         header.append_span(unsafe: span[ubyte](data = ptr[ubyte]<-logical.data, len = logical.len))
         next_offset += entry.stored_size

@@ -106,7 +106,7 @@ extending Session:
                 message = string.String.create(),
             ))
             i += 1
-        var key = string.String.from_str(source_path)
+        let key = string.String.from_str(source_path)
         match this.breakpoints_by_source.set(key, entries):
             Option.some as previous:
                 release_breakpoints(ref_of(previous.value))
@@ -117,8 +117,7 @@ extending Session:
     public editable function set_debug_map(loaded: debug_map.DebugMap) -> void:
         this.clear_debug_map()
         let stored = heap.must_alloc[debug_map.DebugMap](1)
-        unsafe:
-            read(stored) = loaded
+        read(stored) = loaded
         this.debug_map = stored
 
     ## Drop the map and its frame/variable-reference caches.
@@ -180,7 +179,7 @@ public function release(ses: ref[Session]) -> void:
     while entries_iter.next():
         let entry = entries_iter.current()
         unsafe:
-            var bps = read(entry.value)
+            let bps = read(entry.value)
             var bi: ptr_uint = 0
             while bi < bps.len():
                 let bp_ptr = bps.get(bi)

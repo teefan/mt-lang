@@ -447,7 +447,7 @@ public function write(map: ref[DebugMap], sidecar_path: str) -> Result[bool, str
     match fs.create_directories(base_dir.as_str()):
         Result.failure as failure:
             var error = failure.error
-            var message = string.String.from_str(error.message.as_str())
+            let message = string.String.from_str(error.message.as_str())
             error.release()
             return Result[bool, string.String].failure(error = message)
         Result.success:
@@ -461,7 +461,7 @@ public function write(map: ref[DebugMap], sidecar_path: str) -> Result[bool, str
             return Result[bool, string.String].success(value = true)
         Result.failure as failure:
             var error = failure.error
-            var message = string.String.from_str(error.message.as_str())
+            let message = string.String.from_str(error.message.as_str())
             error.release()
             return Result[bool, string.String].failure(error = message)
 

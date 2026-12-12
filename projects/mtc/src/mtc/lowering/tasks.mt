@@ -80,8 +80,8 @@ public function lower_task_constructor(
         var arg: ast.Argument
         unsafe:
             arg = read(call_args.data + i)
-        var val = lowering.lower_expr(ctx, arg.arg_value)
-        var fname = if arg.arg_name.is_some(): arg.arg_name.unwrap() else: strings.join_two("_", lowering.pw1_str(i))
+        let val = lowering.lower_expr(ctx, arg.arg_value)
+        let fname = if arg.arg_name.is_some(): arg.arg_name.unwrap() else: strings.join_two("_", lowering.pw1_str(i))
         fields.push(ir.AggregateField(name = fname, value = val))
         i += 1
     return lowering.alloc_expr(ir.Expr.expr_aggregate_literal(ty = task_ty, fields = fields.as_span()))

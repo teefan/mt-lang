@@ -58,7 +58,7 @@ public function handle_rename(
     let doc = workspace.document_analysis_for(ws, file_path.as_str()) else:
         proto.write_response(id, json.null_value())
         return
-    var ast_file = doc.ast_file
+    let ast_file = doc.ast_file
     var bindings = scope_mod.collect_bindings(source, ast_file)
     defer: bindings.release()
 
@@ -212,7 +212,7 @@ function identity_document_edits(
     identity: RenameIdentity,
 ) -> string.String:
     var edits = string.String.create()
-    var content_opt = ws.document_source(path)
+    let content_opt = ws.document_source(path)
     if content_opt.is_some():
         var content = content_opt.unwrap()
         var lines = utils.split_lines(content.as_str())
@@ -269,9 +269,9 @@ function append_document_changes(
     edits: ref[string.String],
     first_doc: ref[bool],
 ) -> void:
-    if not unsafe: read(first_doc):
+    if not read(first_doc):
         result.append(",")
-    unsafe: read(first_doc) = false
+    read(first_doc) = false
     result.append("\"")
     proto.append_escaped(result, doc_uri)
     result.append("\":[")

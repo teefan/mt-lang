@@ -106,7 +106,7 @@ extending Field:
             r = 30, g = 40, b = 58, a = 255
         ) else: rl.Color(r = 24, g = 28, b = 38, a = 255)
         ui.draw_panel(box, fill, border)
-        let row_y = box.y + (box.height - float<-font_size) / 2.0
+        let row_y = box.y + (box.height - font_size) / 2.0
         text.draw_aligned(
             label,
             box.x + 10.0,

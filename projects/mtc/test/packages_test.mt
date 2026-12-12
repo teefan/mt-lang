@@ -49,7 +49,7 @@ function test_manifest_default_name_and_source_root() -> void:
     defer: loaded.release()
     expect(loaded.package_kind == manifest.PackageKind.application)
     expect(loaded.package_version.is_some())
-    var source_root = loaded.source_root.as_str()
+    let source_root = loaded.source_root.as_str()
     var expected = path_ops.join(dir.as_str(), "src")
     defer: expected.release()
     expect(source_root.equal(expected.as_str()))

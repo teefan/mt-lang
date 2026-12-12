@@ -498,7 +498,7 @@ public function expand_opengl_special_token(
 
     if token.starts_with("n") and token.len > 1:
         var expanded = vec.Vec[str].create()
-        var ok = expand_opengl_typed_token(token.slice(1, token.len - 1), true, ref_of(expanded))
+        let ok = expand_opengl_typed_token(token.slice(1, token.len - 1), true, ref_of(expanded))
         if ok:
             dest.push("normalized")
             var ei: ptr_uint = 0
@@ -651,11 +651,11 @@ public function normalize_opengl_terminal_suffix(
 ) -> string.String:
     var normalized = string.String.from_str(name)
     if normalized.ends_with("indexedfv"):
-        var replaced = replace_trailing(normalized.as_str(), "indexedfv", "indexed_float_values")
+        let replaced = replace_trailing(normalized.as_str(), "indexedfv", "indexed_float_values")
         normalized.release()
         normalized = replaced
     else if normalized.ends_with("indexedf"):
-        var replaced = replace_trailing(normalized.as_str(), "indexedf", "indexed_float")
+        let replaced = replace_trailing(normalized.as_str(), "indexedf", "indexed_float")
         normalized.release()
         normalized = replaced
 

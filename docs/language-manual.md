@@ -1573,6 +1573,14 @@ When both `select` and `ignore` are present, `select` takes precedence and `igno
 
 `max_line_length` defaults to `120` when omitted.
 
+The compiler repository ships a repo-level `.mt-lint.yml` with a high-signal
+default: correctness rules are selected, while style and preference rules
+(`prefer-let`, `prefer-try`, `line-too-long`, ownership-flow warnings) are
+opt-in with `--select`.  Every tracked source is format/lint checked by
+`tools/format_lint.sh`; the position-sensitive diagnostics and conformance
+fixtures are excluded because their expected line/column data is recorded next
+to the source.
+
 `line-too-long` code actions currently rewrite only parser-valid same-line comma-delimited `()` groups and type-position `[]` groups. Tuple literals may be rewritten without a trailing comma when the parser requires it.
 
 ### 12.4 Per-line suppressions

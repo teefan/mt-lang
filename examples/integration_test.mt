@@ -281,7 +281,7 @@ struct MeasurableCounter implements Measurable:
 
 extending MeasurableCounter:
     function measure() -> float:
-        return float<-this.value
+        return this.value
 
 
 function dyn_adapt_demo() -> float:

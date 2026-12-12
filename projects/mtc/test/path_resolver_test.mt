@@ -62,7 +62,7 @@ function test_platform_suffix_for_plain_file_is_none() -> void:
 
 @[test]
 function test_infer_module_name_under_root() -> void:
-    var roots = array[str, 1]("/proj/src")
+    let roots = array[str, 1]("/proj/src")
     var name = resolver.infer_module_name("/proj/src/mtc/lexer/lexer.mt", roots.as_span())
     defer: name.release()
     expect_eq(name.as_str(), "mtc.lexer.lexer")
@@ -70,7 +70,7 @@ function test_infer_module_name_under_root() -> void:
 
 @[test]
 function test_infer_module_name_strips_platform_suffix() -> void:
-    var roots = array[str, 1]("/proj/src")
+    let roots = array[str, 1]("/proj/src")
     var name = resolver.infer_module_name("/proj/src/mtc/fs.linux.mt", roots.as_span())
     defer: name.release()
     expect_eq(name.as_str(), "mtc.fs")
@@ -78,7 +78,7 @@ function test_infer_module_name_strips_platform_suffix() -> void:
 
 @[test]
 function test_infer_module_name_prefers_longest_root() -> void:
-    var roots = array[str, 2]("/proj", "/proj/src")
+    let roots = array[str, 2]("/proj", "/proj/src")
     var name = resolver.infer_module_name("/proj/src/a/b.mt", roots.as_span())
     defer: name.release()
     expect_eq(name.as_str(), "a.b")
@@ -86,7 +86,7 @@ function test_infer_module_name_prefers_longest_root() -> void:
 
 @[test]
 function test_infer_module_name_without_root_uses_stem() -> void:
-    var roots = array[str, 1]("/proj/src")
+    let roots = array[str, 1]("/proj/src")
     var name = resolver.infer_module_name("/elsewhere/widget.mt", roots.as_span())
     defer: name.release()
     expect_eq(name.as_str(), "widget")
@@ -98,7 +98,7 @@ function test_infer_module_name_without_root_uses_stem() -> void:
 
 @[test]
 function test_resolve_module_path_missing_is_error() -> void:
-    var roots = array[str, 1]("/nonexistent_root_for_mtc_l1")
+    let roots = array[str, 1]("/nonexistent_root_for_mtc_l1")
     match resolver.resolve_module_path("no.such.module", roots.as_span(), resolver.Platform.linux):
         Result.success as found:
             var resolved = found.value
@@ -130,7 +130,7 @@ function test_resolve_module_path_finds_existing_file() -> void:
     let _wr = fs.write_text(file.as_str(), "pass\n") else:
         expect(false, "could not write file")
 
-    var roots = array[str, 1](root.as_str())
+    let roots = array[str, 1](root.as_str())
     match resolver.resolve_module_path("a.b.c", roots.as_span(), resolver.Platform.linux):
         Result.success as found:
             var resolved = found.value

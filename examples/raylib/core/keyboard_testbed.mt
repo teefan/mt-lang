@@ -120,8 +120,8 @@ function main() -> int:
     rl.set_target_fps(60)
 
     while not rl.window_should_close():
-        unsafe: rl.get_key_pressed()
-        unsafe: rl.get_char_pressed()
+        rl.get_key_pressed()
+        rl.get_char_pressed()
 
         rl.begin_drawing()
         rl.clear_background(rl.RAYWHITE)

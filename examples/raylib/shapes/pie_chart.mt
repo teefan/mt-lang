@@ -16,7 +16,7 @@ function main() -> int:
 
     var slice_count = 7
     var donut_inner_radius: float = 25.0
-    var values: array[float, MAX_PIE_SLICES] = array[float, MAX_PIE_SLICES](
+    let values: array[float, MAX_PIE_SLICES] = array[float, MAX_PIE_SLICES](
         300.0,
         100.0,
         450.0,

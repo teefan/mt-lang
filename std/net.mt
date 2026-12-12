@@ -1271,7 +1271,7 @@ function write_on_impl(handle: ptr[NativeTcpHandle]?, content: span[ubyte]) -> T
         unsafe:
             heap.release_bytes(ptr[void]<-req)
             read(state).req = null
-            heap.release(unsafe: ptr[NativeBuffer]<-buffers)
+            heap.release(buffers)
             read(state).buffers = null
             var payload = read(state).data
             payload.release()
@@ -1305,7 +1305,7 @@ function stream_read_set_waiter(
 function stream_read_reset_buffer(state: ptr[ReadState]) -> void:
     let buffer = unsafe: read(state).buffer
     if buffer != null:
-        heap.release(unsafe: ptr[ubyte]<-buffer)
+        heap.release(buffer)
 
     unsafe:
         read(state).buffer = null
@@ -1995,7 +1995,7 @@ function udp_send_impl(
         unsafe:
             heap.release_bytes(ptr[void]<-req)
             read(state).req = null
-            heap.release(unsafe: ptr[NativeBuffer]<-buffers)
+            heap.release(buffers)
             read(state).buffers = null
             var payload = read(state).data
             payload.release()
@@ -2017,7 +2017,7 @@ function udp_send_impl(
         unsafe:
             heap.release_bytes(ptr[void]<-req)
             read(state).req = null
-            heap.release(unsafe: ptr[NativeBuffer]<-buffers)
+            heap.release(buffers)
             read(state).buffers = null
             var payload = read(state).data
             payload.release()
@@ -2047,7 +2047,7 @@ function udp_send_impl(
 
             heap.release_bytes(ptr[void]<-req)
             read(state).req = null
-            heap.release(unsafe: ptr[NativeBuffer]<-buffers)
+            heap.release(buffers)
             read(state).buffers = null
             var payload = read(state).data
             payload.release()

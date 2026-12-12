@@ -15,7 +15,7 @@ import mtc.parser.expressions as expressions
 
 
 public function parse_if_expr(s: ref[pstate.ParserState]) -> ptr[ast.Expr]:
-    var condition = expressions.parse_expr(s)
+    let condition = expressions.parse_expr(s)
     pstate.consume(s, tk.TokenKind.colon, c"expected ':' after if condition")
     var then_expr: ptr[ast.Expr]
     var else_expr: ptr[ast.Expr]
@@ -38,7 +38,7 @@ public function parse_if_expr(s: ref[pstate.ParserState]) -> ptr[ast.Expr]:
         pstate.consume(s, tk.TokenKind.tk_else, c"expected 'else' in if expression")
         pstate.consume(s, tk.TokenKind.colon, c"expected ':' after else")
         else_expr = expressions.parse_expr(s)
-    var node = parser.alloc_expr(s)
+    let node = parser.alloc_expr(s)
     read(node) = ast.Expr.expr_if(condition = condition, then_expr = then_expr, else_expr = else_expr)
     return node
 
@@ -52,13 +52,13 @@ public function parse_match_expr(s: ref[pstate.ParserState]) -> ptr[ast.Expr]:
     unsafe:
         m_ln = read(pstate.previous_token(s)).line
         m_cn = read(pstate.previous_token(s)).column
-    var scrutinee = expressions.parse_expr(s)
+    let scrutinee = expressions.parse_expr(s)
     pstate.consume(s, tk.TokenKind.colon, c"expected ':' after match expression")
     pstate.consume(s, tk.TokenKind.newline, c"expected newline after match header")
     pstate.consume(s, tk.TokenKind.indent, c"expected indented match body")
-    var arms = parse_match_expr_arms(s)
+    let arms = parse_match_expr_arms(s)
     pstate.consume(s, tk.TokenKind.dedent, c"expected end of match body")
-    var node = parser.alloc_expr(s)
+    let node = parser.alloc_expr(s)
     read(node) = ast.Expr.expr_match(
         scrutinee = scrutinee,
         arms = arms,
@@ -112,7 +112,7 @@ public function parse_match_expr_arm_into(s: ref[pstate.ParserState], arms: ref[
         binding_name = Option[str].some(value = parser.previous_lexeme(s))
         unsafe: binding_column = read(pstate.previous_token(s)).column
     pstate.consume(s, tk.TokenKind.colon, c"expected ':' after match pattern")
-    var value = expressions.parse_expr(s)
+    let value = expressions.parse_expr(s)
     if not parser.block_expr(value):
         parser.consume_end_of_statement(s)
     if is_wild:
@@ -138,12 +138,12 @@ public function parse_match_expr_arm_into(s: ref[pstate.ParserState], arms: ref[
 # =============================================================================
 
 public function parse_proc_expr_after_proc(s: ref[pstate.ParserState]) -> ptr[ast.Expr]:
-    var params = declarations.parse_params(s)
+    let params = declarations.parse_params(s)
     var return_type: ptr[ast.TypeRef]?= null
     if pstate.match_kind(s, tk.TokenKind.arrow):
         return_type = declarations.parse_type_ref(s)
-    var body = parse_proc_body(s)
-    var node = parser.alloc_expr(s)
+    let body = parse_proc_body(s)
+    let node = parser.alloc_expr(s)
     read(node) = ast.Expr.expr_proc(method_params = params, return_type = return_type, body = body)
     return node
 
@@ -152,22 +152,18 @@ function parse_proc_body(s: ref[pstate.ParserState]) -> ptr[ast.Stmt]:
     if pstate.match_kind(s, tk.TokenKind.colon):
         if pstate.match_kind(s, tk.TokenKind.newline):
             pstate.consume(s, tk.TokenKind.indent, c"expected indented proc body")
-            var stmts_span = declarations.parse_block_body(s)
+            let stmts_span = declarations.parse_block_body(s)
             pstate.consume(s, tk.TokenKind.dedent, c"expected end of proc body")
-            var block = parser.alloc_stmt(s)
-            unsafe:
-                read(block) = ast.Stmt.stmt_block(statements = stmts_span)
+            let block = parser.alloc_stmt(s)
+            read(block) = ast.Stmt.stmt_block(statements = stmts_span)
             return block
-        else:
-            # Expression-body proc: proc() -> T: expr  (implicit return)
-            var expr_val = expressions.parse_expr(s)
-            var ret = parser.alloc_stmt(s)
-            unsafe:
-                read(ret) = ast.Stmt.stmt_ret(value = expr_val, line = 0, column = 0, length = 0)
-            return ret
-    var empty = parser.alloc_stmt(s)
-    unsafe:
-        read(empty) = ast.Stmt.stmt_block(statements = span[ast.Stmt]())
+        # Expression-body proc: proc() -> T: expr  (implicit return)
+        let expr_val = expressions.parse_expr(s)
+        let ret = parser.alloc_stmt(s)
+        read(ret) = ast.Stmt.stmt_ret(value = expr_val, line = 0, column = 0, length = 0)
+        return ret
+    let empty = parser.alloc_stmt(s)
+    read(empty) = ast.Stmt.stmt_block(statements = span[ast.Stmt]())
     return empty
 
 # =============================================================================
@@ -182,8 +178,8 @@ public function parse_unsafe_expr(s: ref[pstate.ParserState]) -> ptr[ast.Expr]:
         ln = tok.line
         cn = tok.column
     pstate.consume(s, tk.TokenKind.colon, c"expected ':' after unsafe")
-    var expr_val = expressions.parse_expr(s)
-    var node = parser.alloc_expr(s)
+    let expr_val = expressions.parse_expr(s)
+    let node = parser.alloc_expr(s)
     read(node) = ast.Expr.expr_unsafe(expression = expr_val, line = ln, column = cn)
     return node
 
@@ -200,21 +196,19 @@ public function is_desugar(
     pattern_len: ptr_uint,
 ) -> ptr[ast.Expr]:
     # expr is Pattern → match expr: Pattern: true; _: false
-    var true_expr = parser.alloc_expr(s)
-    unsafe:
-        read(true_expr) = ast.Expr.expr_bool_literal(value = true)
-    var false_expr = parser.alloc_expr(s)
-    unsafe:
-        read(false_expr) = ast.Expr.expr_bool_literal(value = false)
+    let true_expr = parser.alloc_expr(s)
+    read(true_expr) = ast.Expr.expr_bool_literal(value = true)
+    let false_expr = parser.alloc_expr(s)
+    read(false_expr) = ast.Expr.expr_bool_literal(value = false)
 
-    var true_arm: ast.MatchExprArm = ast.MatchExprArm(
+    let true_arm: ast.MatchExprArm = ast.MatchExprArm(
         pattern = pattern,
         binding_name = Option[str].none,
         binding_line = 0,
         binding_column = 0,
         value = true_expr,
     )
-    var false_arm: ast.MatchExprArm = ast.MatchExprArm(
+    let false_arm: ast.MatchExprArm = ast.MatchExprArm(
         pattern = null,
         binding_name = Option[str].none,
         binding_line = 0,
@@ -227,8 +221,8 @@ public function is_desugar(
     var arms_vec = vec.Vec[ast.MatchExprArm].create()
     arms_vec.push(true_arm)
     arms_vec.push(false_arm)
-    var arms_span = arms_vec.as_span()
-    var node = parser.alloc_expr(s)
+    let arms_span = arms_vec.as_span()
+    let node = parser.alloc_expr(s)
     read(node) = ast.Expr.expr_match(
         scrutinee = left,
         arms = arms_span,
@@ -253,8 +247,8 @@ public function try_parse_prefix_cast_expr(s: ref[pstate.ParserState]) -> Option
         name_str = token_mod.token_lexeme(read(name_tok), s.source)
     if not parser.known_type_like_name(s, name_str):
         return Option[ptr[ast.Expr]].none
-    var saved = s.stream.current
-    var target_type = declarations.parse_named_type_ref(s, true)
+    let saved = s.stream.current
+    let target_type = declarations.parse_named_type_ref(s, true)
     if not pstate.check(s, tk.TokenKind.less):
         s.stream.current = saved
         return Option[ptr[ast.Expr]].none
@@ -264,15 +258,15 @@ public function try_parse_prefix_cast_expr(s: ref[pstate.ParserState]) -> Option
     let lt_idx = s.stream.current
     pstate.advance(s)
     pstate.advance(s)
-    var lt_opt = s.stream.tokens.get(lt_idx)
-    var mn_opt = s.stream.tokens.get(lt_idx + 1)
+    let lt_opt = s.stream.tokens.get(lt_idx)
+    let mn_opt = s.stream.tokens.get(lt_idx + 1)
     if lt_opt != null and mn_opt != null:
         unsafe:
             if read(lt_opt).end_offset != read(mn_opt).start_offset:
                 s.stream.current = saved
                 return Option[ptr[ast.Expr]].none
-    var expr_val = expressions.parse_unary(s)
-    var node = parser.alloc_expr(s)
+    let expr_val = expressions.parse_unary(s)
+    let node = parser.alloc_expr(s)
     var cast_line: ptr_uint = 0
     var cast_column: ptr_uint = 0
     unsafe:

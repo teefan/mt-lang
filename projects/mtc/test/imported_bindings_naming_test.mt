@@ -112,7 +112,7 @@ function test_camelize_host_vectors() -> void:
 
 @[test]
 function test_replace_is_gsub() -> void:
-    var replaced = naming.apply_rename_rule("aXbXc", "replace", "X", "_")
+    let replaced = naming.apply_rename_rule("aXbXc", "replace", "X", "_")
     expect_str(replaced, "a_b_c", "replace all occurrences")
 
 

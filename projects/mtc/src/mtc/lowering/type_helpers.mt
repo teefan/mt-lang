@@ -141,7 +141,7 @@ function import_qualified_type(ctx: ref[lowering.LoweringContext], ep: ptr[ast.E
                         let target_module = read(mod_ptr)
                         var ai: ptr_uint = 0
                         while ai < ctx.program_analyses.len:
-                            var a: analyzer.Analysis = read(ctx.program_analyses.data + ai)
+                            let a: analyzer.Analysis = read(ctx.program_analyses.data + ai)
                             if a.module_name == target_module:
                                 if a.structs.contains(ma.member_name) or a.type_names.contains(ma.member_name):
                                     # Follow the type alias chain so re-exported types
@@ -959,13 +959,13 @@ public function ast_block_always_terminates(body: ptr[ast.Stmt]?) -> bool:
     let b = body else:
         return false
     unsafe:
-        match read(ptr[ast.Stmt]<-b):
+        match read(b):
             ast.Stmt.stmt_block as blk:
                 if blk.statements.len == 0:
                     return false
                 return ast_stmt_terminates(blk.statements.data + (blk.statements.len - 1))
             _:
-                return ast_stmt_terminates(ptr[ast.Stmt]<-b)
+                return ast_stmt_terminates(b)
 
 
 function ast_stmt_terminates(sp: ptr[ast.Stmt]) -> bool:

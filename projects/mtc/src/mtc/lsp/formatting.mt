@@ -207,24 +207,24 @@ function emit_text_edit(
     end_char: ptr_uint,
     new_text: str,
 ) -> void:
-    var result = json.create_array_value()
-    var result_ptr = result.as_array()
+    let result = json.create_array_value()
+    let result_ptr = result.as_array()
     if result_ptr == null:
         json.release_value(result)
         proto.write_error(id, -32603, "internal error")
         return
 
-    var text_edit = json.create_object_value()
-    var text_edit_ptr = text_edit.as_object()
+    let text_edit = json.create_object_value()
+    let text_edit_ptr = text_edit.as_object()
     if text_edit_ptr == null:
         json.release_value(text_edit)
         json.release_value(result)
         proto.write_error(id, -32603, "internal error")
         return
 
-    var edit_start = json.create_object_value()
-    var edit_end = json.create_object_value()
-    var edit_range = json.create_object_value()
+    let edit_start = json.create_object_value()
+    let edit_end = json.create_object_value()
+    let edit_range = json.create_object_value()
 
     let sd = edit_start.as_object() else:
         json.release_value(edit_start)
@@ -308,7 +308,7 @@ struct FormatRange:
 
 
 function extract_range(params: json.Value) -> FormatRange:
-    var result = FormatRange(start_line = 0, start_char = 0, end_line = 0, end_char = 0)
+    let result = FormatRange(start_line = 0, start_char = 0, end_line = 0, end_char = 0)
     let obj_ptr = params.as_object()
     if obj_ptr == null:
         return result

@@ -107,13 +107,13 @@ function test_doc_text_finds_declarations_with_keywords_and_indentation() -> voi
 function analyze_source(source: str) -> analyzer.Analysis:
     var parse_diags = vec.Vec[pstate.ParseDiagnostic].create()
     defer: parse_diags.release()
-    var ast_file = parser.parse_source(source, ref_of(parse_diags))
+    let ast_file = parser.parse_source(source, ref_of(parse_diags))
     return analyzer.check_source_file(ast_file)
 
 
 @[test]
 function test_attribute_completion_lists_builtins_and_declared() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         attribute[callable] traced(tag: str)
 
         function demo() -> int:
@@ -121,7 +121,7 @@ function test_attribute_completion_lists_builtins_and_declared() -> void:
     SRC
     var analysis = analyze_source(source)
 
-    var items = comp.attribute_completion_items(ref_of(analysis), "@[", "file:///probe.mt")
+    let items = comp.attribute_completion_items(ref_of(analysis), "@[", "file:///probe.mt")
     if items == null:
         expect(false, "no attribute completions")
         return
@@ -136,7 +136,7 @@ function test_attribute_completion_lists_builtins_and_declared() -> void:
 
 @[test]
 function test_named_argument_completion_covers_fields_and_parameters() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         struct Point:
             x: float
             y: float
@@ -146,7 +146,7 @@ function test_named_argument_completion_covers_fields_and_parameters() -> void:
     SRC
     var analysis = analyze_source(source)
 
-    var fields = comp.named_argument_completion_items(ref_of(analysis), "Point(", "", "file:///probe.mt")
+    let fields = comp.named_argument_completion_items(ref_of(analysis), "Point(", "", "file:///probe.mt")
     if fields == null:
         expect(false, "no constructor argument completions")
         return
@@ -158,7 +158,7 @@ function test_named_argument_completion_covers_fields_and_parameters() -> void:
     heap.release(fields)
 
     # `x` is already provided, so only `y` remains.
-    var params = comp.named_argument_completion_items(ref_of(analysis), "make(x = 1, ", "", "file:///probe.mt")
+    let params = comp.named_argument_completion_items(ref_of(analysis), "make(x = 1, ", "", "file:///probe.mt")
     if params == null:
         expect(false, "no named parameter completions")
         return
@@ -171,7 +171,7 @@ function test_named_argument_completion_covers_fields_and_parameters() -> void:
 
 @[test]
 function test_specialization_completion_lists_types() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         struct Point:
             x: float
 
@@ -180,7 +180,7 @@ function test_specialization_completion_lists_types() -> void:
     SRC
     var analysis = analyze_source(source)
 
-    var items = comp.specialization_completion_items(ref_of(analysis), "array[", "file:///probe.mt")
+    let items = comp.specialization_completion_items(ref_of(analysis), "array[", "file:///probe.mt")
     if items == null:
         expect(false, "no specialization completions")
         return
@@ -210,7 +210,7 @@ function test_format_string_completion_narrows_to_values_functions_locals() -> v
     ## Inside `f"... #{` the host answers only values (`0_`), functions (`1_`)
     ## and the enclosing function's snapshot locals (`2_`); the global bucket
     ## (types, constructors, keywords) never applies there.
-    var source = <<-SRC
+    let source = <<-SRC
         const LIMIT: int = 3
         var counter: int = 0
 
@@ -228,12 +228,12 @@ function test_format_string_completion_narrows_to_values_functions_locals() -> v
     SRC
     var parse_diags = vec.Vec[pstate.ParseDiagnostic].create()
     defer: parse_diags.release()
-    var ast_file = parser.parse_source(source, ref_of(parse_diags))
+    let ast_file = parser.parse_source(source, ref_of(parse_diags))
     var analysis = analyzer.check_source_file(ast_file)
 
     # Cursor on the `here` line (0-based 12) after the unterminated `#{`.
     let cursor_line: ptr_uint = 12
-    var items = comp.format_string_completion_items(
+    let items = comp.format_string_completion_items(
         ref_of(analysis), ast_file, "    let here = f\"v #{", cursor_line, "file:///probe.mt")
     if items == null:
         expect(false, "no format-string completions")
@@ -258,17 +258,17 @@ function test_format_string_completion_narrows_to_values_functions_locals() -> v
     heap.release(items)
 
     # A closed interpolation and a non-format line both decline the context.
-    var closed = comp.format_string_completion_items(
+    let closed = comp.format_string_completion_items(
         ref_of(analysis), ast_file, "    let v = f\"x #{LIMIT}\"", 11, "file:///probe.mt")
     expect(closed == null, "closed interpolation must fall through")
-    var plain = comp.format_string_completion_items(
+    let plain = comp.format_string_completion_items(
         ref_of(analysis), ast_file, "    let v = some_call(", 11, "file:///probe.mt")
     expect(plain == null, "plain call must fall through")
 
 
 @[test]
 function test_receiver_type_resolution() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         struct Vec:
             x: float
         extending Vec:
@@ -277,12 +277,11 @@ function test_receiver_type_resolution() -> void:
     SRC
     var parse_diags = vec.Vec[pstate.ParseDiagnostic].create()
     defer: parse_diags.release()
-    var ast_file = parser.parse_source(source, ref_of(parse_diags))
+    let ast_file = parser.parse_source(source, ref_of(parse_diags))
     var analysis = analyzer.check_source_file(ast_file)
     let name = comp.resolve_receiver_type_name(ref_of(analysis), "Vec")
     if not name.equal("Vec"):
         expect(false, "Vec type not resolved")
-    return
 
 
 @[test]
@@ -290,7 +289,7 @@ function test_incomplete_dot_records_non_text_receiver_type() -> void:
     # A trailing dot is a parse error, but the analyzer keeps the receiver as
     # an empty-name member access and records its type at the dot.  Completion
     # falls back to that fact; the text path cannot see `make()`/`arr[0]`.
-    var source = <<-SRC
+    let source = <<-SRC
         struct P:
             x: int
             y: int
@@ -306,7 +305,7 @@ function test_incomplete_dot_records_non_text_receiver_type() -> void:
     SRC
     var parse_diags = vec.Vec[pstate.ParseDiagnostic].create()
     defer: parse_diags.release()
-    var ast_file = parser.parse_source(source, ref_of(parse_diags))
+    let ast_file = parser.parse_source(source, ref_of(parse_diags))
     var analysis = analyzer.check_source_file(ast_file)
     expect_eq(int<-parse_diags.len(), 2)
 
@@ -329,7 +328,7 @@ function test_incomplete_dot_records_non_text_receiver_type() -> void:
                 types.Type.ty_named as named:
                     let named_np = unsafe: read(named.payload)
                     expect_eq(named_np.name, "P")
-                    var items = comp.typed_receiver_completions(
+                    let items = comp.typed_receiver_completions(
                         ref_of(analysis), ast_file, ty.value, "", "file:///probe.mt")
                     defer: items.release()
                     let rendered = items.as_str()

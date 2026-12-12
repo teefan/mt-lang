@@ -340,7 +340,7 @@ public function bootstrap_source(
             Result.success:
                 pass
 
-    var parent = path_ops.dirname(checkout)
+    let parent = path_ops.dirname(checkout)
     match fs.create_directories(parent):
         Result.failure as dir_failure:
             var dir_error = dir_failure.error

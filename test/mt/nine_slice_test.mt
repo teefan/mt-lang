@@ -17,7 +17,7 @@ function fake_texture(width: int, height: int) -> rl.Texture:
 # ── the fit predicate ──
 @[test]
 function test_fits_requires_room_for_both_margins() -> void:
-    var frame = ns.create(
+    let frame = ns.create(
         fake_texture(64, 64), rl.Rectangle(x = 0.0, y = 0.0, width = 32.0, height = 32.0), 8.0, 8.0, 8.0, 8.0
     )
     expect(frame.fits(rl.Rectangle(x = 0.0, y = 0.0, width = 100.0, height = 100.0)), "plenty of room")

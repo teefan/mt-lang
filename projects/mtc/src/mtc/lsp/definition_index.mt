@@ -481,7 +481,7 @@ function index_tokens(
             break
         let token = unsafe: read(token_ptr)
         if previous_kind >= 0 and token.kind == tk.TokenKind.identifier:
-            let lexeme = unsafe: token_mod.token_lexeme(token, source)
+            let lexeme = token_mod.token_lexeme(token, source)
             var map_key = string.String.from_str(lexeme)
             let entry = tokens.get(map_key)
             if entry == null:

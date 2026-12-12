@@ -239,7 +239,7 @@ public function collect_file_symbols_with_source(
             # diagnostics until both are no longer needed.
             var region = heap.create_region()
             let previous = heap.begin_region(ptr_of(region))
-            var ast_file = parser.parse_source(source.as_str(), ref_of(parse_diags))
+            let ast_file = parser.parse_source(source.as_str(), ref_of(parse_diags))
             heap.end_region(previous)
             collect_file_symbols_from_ast(canonical.value.as_str(), index, roots, ast_file)
             region.release_all()

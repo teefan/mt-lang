@@ -22,7 +22,7 @@ function read_int(value: ptr[int]?) -> int:
     if value == null:
         return -1
     unsafe:
-        return read(ptr[int]<-value)
+        return read(value)
 
 
 @[test]

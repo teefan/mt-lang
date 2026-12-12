@@ -29,7 +29,7 @@ extending Counter:
 @[test]
 function test_return_this_from_an_editable_method() -> void:
     var c = Counter(n = 0, label = 7)
-    var next = c.bump()
+    let next = c.bump()
     # The *copy* carries the increment; the original is unchanged, which is the
     # difference between returning the value and returning the reference.
     expect_eq(next.n, 1)
@@ -45,7 +45,7 @@ function test_return_this_chains() -> void:
     var c = Counter(n = 0, label = 0)
     var a = c.bump()
     var b = a.bump()
-    var d = b.bump_by(10)
+    let d = b.bump_by(10)
     expect_eq(d.n, 12, "1 + 1 + 10")
     expect_eq(c.n, 1, "each receiver kept its own step")
 

@@ -542,10 +542,10 @@ function module_cache_store_analysis(
         release_paths_vec(read(entry_ptr).import_paths)
         var old_versions = read(entry_ptr).dep_versions
         old_versions.release()
-        let analysis_mem = ptr[analyzer.Analysis]<-heap.must_alloc[analyzer.Analysis](1)
+        let analysis_mem = heap.must_alloc[analyzer.Analysis](1)
         read(analysis_mem) = analysis_value
         read(entry_ptr).analysis_ptr = analysis_mem
-        let binding_mem = ptr[analyzer.ModuleBinding]<-heap.must_alloc[analyzer.ModuleBinding](1)
+        let binding_mem = heap.must_alloc[analyzer.ModuleBinding](1)
         read(binding_mem) = binding_value
         read(entry_ptr).binding_ptr = binding_mem
         read(entry_ptr).analysis_region = analysis_region
@@ -553,7 +553,7 @@ function module_cache_store_analysis(
         let slot = run.dep_paths.get(module_index)
         if slot != null:
             var versions = vec.Vec[ptr_uint].create()
-            var dep_list = read(slot)
+            let dep_list = read(slot)
             var di: ptr_uint = 0
             while di < dep_list.len():
                 let dep_path_ptr = dep_list.get(di) else:
@@ -849,8 +849,7 @@ function push_non_cycle_deps(
 ## the bucket array, which `set` frees once the table grows.
 function create_shared_bindings() -> ptr[map_mod.Map[str, analyzer.ModuleBinding]]:
     let bindings_ptr = heap.must_alloc[map_mod.Map[str, analyzer.ModuleBinding]](1)
-    unsafe:
-        read(bindings_ptr) = map_mod.Map[str, analyzer.ModuleBinding].create()
+    read(bindings_ptr) = map_mod.Map[str, analyzer.ModuleBinding].create()
     return bindings_ptr
 
 
@@ -957,7 +956,7 @@ function check_cyclic_program(
 
         # First analyse the cycle members' acyclic dependencies, so the first
         # cycle pass sees their export surfaces.
-        var needed = collect_cycle_dependencies(cycle_members, run, visited)
+        let needed = collect_cycle_dependencies(cycle_members, run, visited)
         var pi: ptr_uint = 0
         while pi < order.len():
             let index_ptr = order.get(pi) else:
@@ -1149,7 +1148,7 @@ function cycle_pass1_region(
 ) -> ptr[heap.Region]?:
     if cache == null:
         return null
-    var region = heap.create_region()
+    let region = heap.create_region()
     regions.set(index, region)
     return regions.get(index)
 
@@ -1240,7 +1239,7 @@ public function check_program_with_source(
     defer: abs_roots.release()
     var ri: ptr_uint = 0
     while ri < roots.len:
-        var abs = absolute_path(unsafe: read(roots.data + ri))
+        let abs = absolute_path(unsafe: read(roots.data + ri))
         abs_roots.push(abs.as_str())
         owned_roots.push(abs)
         ri += 1
@@ -1266,7 +1265,7 @@ public function check_program_with_source(
     # the normalized (absolute) roots, like Ruby's File.expand_path in load_file.
     var root_abs = absolute_path(root_path)
     defer: root_abs.release()
-    var root_resolved = resolver.resolve_source_path(root_abs.as_str(), platform)
+    let root_resolved = resolver.resolve_source_path(root_abs.as_str(), platform)
     # The host's `resolve_source_path` raises when a file pinned to one platform
     # (`name.windows.mt`) is loaded for another — the platform guard that keeps
     # `std/fs.windows.mt` out of a linux analysis.  Report it as a load failure
@@ -1368,7 +1367,7 @@ public function check_program_with_source(
     # still the program root — the last analysis.
     let root_index_ptr = visited.get(root_key_owner.as_str())
     if root_index_ptr != null:
-        let root_index = unsafe: read(ptr[ptr_uint]<-root_index_ptr)
+        let root_index = unsafe: read(root_index_ptr)
         var root_is_last = false
         let last_ptr = order.last()
         if last_ptr != null:
@@ -1426,7 +1425,7 @@ public function check_program_with_source(
     var analyses = vec.Vec[analyzer.Analysis].create()
 
     var cycle_members = detect_cycle_members(ref_of(run), ref_of(visited), modules.len())
-    var cycle_module_names = collect_cycle_module_names(ref_of(modules), ref_of(cycle_members))
+    let cycle_module_names = collect_cycle_module_names(ref_of(modules), ref_of(cycle_members))
     if cycle_members.len() > 0:
         check_cyclic_program(
             ref_of(modules),
@@ -1522,14 +1521,14 @@ public function check_program_with_source(
             si += 1
         specializations.release_run(ref_of(specialized))
 
-    var owning_type_names = build_owning_type_names(ref_of(analyses))
+    let owning_type_names = build_owning_type_names(ref_of(analyses))
 
     # Reorder the analyses into the canonical module order the Ruby host uses
     # for lowering (`Lowering#compute_ordered_analysis_pairs`): depth-first
     # post-order over module names sorted lexicographically, with each module's
     # imported module names sorted lexicographically as well.  The IR fragment
     # order — and therefore the emitted C — depends on this order.
-    var canonical_analyses = canonical_analysis_order(analyses.as_span())
+    let canonical_analyses = canonical_analysis_order(analyses.as_span())
     var root_index: ptr_uint = 0
     if canonical_analyses.len() > 0:
         root_index = canonical_analyses.len() - 1
@@ -1710,7 +1709,7 @@ function build_owning_type_names(analyses: ref[vec.Vec[analyzer.Analysis]]) -> v
             while true:
                 let key_ptr = keys.next() else:
                     break
-                var key = read(key_ptr)
+                let key = read(key_ptr)
                 let dot = key.find_byte('.')
                 if dot.is_some():
                     let dot_pos = dot.unwrap()

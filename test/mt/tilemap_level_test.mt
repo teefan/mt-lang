@@ -121,7 +121,7 @@ struct SaveData:
 
 
 function temp_path(name: str) -> string.String:
-    var dir = fs.create_temporary_directory_in_system_temp("mtc_level_") else:
+    let dir = fs.create_temporary_directory_in_system_temp("mtc_level_") else:
         fatal(c"no temp dir")
     var path = string.String.from_str(dir.as_str())
     path.append("/")

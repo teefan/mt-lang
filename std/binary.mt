@@ -243,7 +243,7 @@ extending Reader:
             return Result[span[ubyte], Error].success(value = result)
 
     public editable function read_str() -> Result[string.String, Error]:
-        let length = ptr_uint<-(try this.read_uint())
+        let length = ptr_uint<-try this.read_uint()
         if length == 0:
             return Result[string.String, Error].success(value = string.String.create())
 

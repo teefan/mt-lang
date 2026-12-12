@@ -43,7 +43,7 @@ public function handle_prepare_call_hierarchy(
     let doc = workspace.document_analysis_for(ws, file_path.as_str()) else:
         proto.write_response(id, json.null_value())
         return
-    var ast_file = doc.ast_file
+    let ast_file = doc.ast_file
     let token_opt = cursor.identifier_at(source, line, character)
     match token_opt:
         Option.none:
@@ -140,7 +140,7 @@ public function handle_incoming_calls(
     defer: result.release()
     result.append("[")
     var first = true
-    var max_entries: ptr_uint = 200
+    let max_entries: ptr_uint = 200
 
     var ri: ptr_uint = 0
     while ri < ws.index.entries.len() and ri < max_entries:
@@ -156,7 +156,7 @@ public function handle_incoming_calls(
                     content.release()
                     ri += 1
                     continue
-                var ast_file2 = doc.ast_file
+                let ast_file2 = doc.ast_file
 
                 let source = content.as_str()
                 var occurrences = cursor.identifier_occurrences(source, name)
@@ -227,7 +227,7 @@ public function handle_outgoing_calls(
     let doc = workspace.document_analysis_for(ws, file_path.as_str()) else:
         proto.write_response(id, json.null_value())
         return
-    var ast_file = doc.ast_file
+    let ast_file = doc.ast_file
 
     # Find the function body for `name`.
     var collected = vec.Vec[CalleeRef].create()
@@ -298,7 +298,7 @@ function walk_stmts_callees(stmts: span[ast.Stmt], source: str, output: ref[vec.
     var si: ptr_uint = 0
     while si < stmts.len:
         unsafe:
-            var sp = stmts.data + si
+            let sp = stmts.data + si
             match read(sp):
                 ast.Stmt.stmt_match as m:
                     walk_expr_callees(m.scrutinee, source, output)

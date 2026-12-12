@@ -72,7 +72,7 @@ public function check(analyses: span[analyzer.Analysis]) -> SpecializationRun:
 
     var ai: ptr_uint = 0
     while ai < analyses.len:
-        var analysis = unsafe: read(analyses.data + ai)
+        let analysis = unsafe: read(analyses.data + ai)
         by_module.set(analysis.module_name, ai)
         var ri: ptr_uint = 0
         while ri < analysis.specialization_requests.len():
@@ -95,7 +95,7 @@ public function check(analyses: span[analyzer.Analysis]) -> SpecializationRun:
         let module_index_ptr = by_module.get(owner) else:
             continue
         let module_index = unsafe: read(module_index_ptr)
-        var analysis = unsafe: read(analyses.data + module_index)
+        let analysis = unsafe: read(analyses.data + module_index)
         let queue_ptr = owner_queues.get(owner) else:
             continue
 

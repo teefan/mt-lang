@@ -45,7 +45,7 @@ public function handle_code_actions(ws: ref[workspace.Workspace], uri: str, para
     fix_output_source = source
     fix_output_utf16 = ws.position_encoding_utf16
 
-    var only_kinds = extract_only_kinds(params)
+    let only_kinds = extract_only_kinds(params)
     var want_quickfix = only_kinds.len == 0
     var want_fixall = false
     if only_kinds.len > 0:
@@ -68,7 +68,7 @@ public function handle_code_actions(ws: ref[workspace.Workspace], uri: str, para
         # never rewrite a binding whose `var` an editable method call requires,
         # and `.mt-lint.yml` filters apply as they do everywhere else.
         var options = linter_mod.default_lint_options()
-        var maybe_entry = workspace.analysis_entry_for(ws, file_path.as_str())
+        let maybe_entry = workspace.analysis_entry_for(ws, file_path.as_str())
         if maybe_entry.is_some():
             let entry_ptr = maybe_entry.unwrap()
             unsafe:
@@ -88,7 +88,7 @@ public function handle_code_actions(ws: ref[workspace.Workspace], uri: str, para
         var fixed = fix_engine.fix_source(source, file_path.as_str(), options)
         defer: fixed.release()
         if not fixed.as_str().equal(source):
-            let lines = ptr_uint<-(line_count(source))
+            let lines = line_count(source)
             var result = string.String.create()
             result.append("[{\"title\":\"Apply all auto-fixes\",\"kind\":\"source.fixAll\",\"edit\":{\"changes\":{\"")
             proto.append_escaped(ref_of(result), uri)
@@ -297,10 +297,9 @@ function emit_quickfix_action(
     end_char: ptr_uint,
     new_text: str,
 ) -> void:
-    if unsafe: read(emitted) > 0:
+    if read(emitted) > 0:
         json_text.append(",")
-    unsafe:
-        read(emitted) = read(emitted) + 1
+    read(emitted) = read(emitted) + 1
 
     json_text.append("{\"title\":")
     if has_title:
@@ -365,7 +364,7 @@ function append_reserved_name_fix(
     var file_path = uri_ops.file_uri_to_path(uri) else:
         return
     defer: file_path.release()
-    var options = linter_mod.default_lint_options()
+    let options = linter_mod.default_lint_options()
     var fixes = linter_mod.collect_reserved_primitive_name_fixes(source, file_path.as_str(), options)
     defer: linter_mod.release_reserved_name_fixes(ref_of(fixes))
 
@@ -460,10 +459,9 @@ function emit_reserved_name_action(
             j -= 1
         i += 1
 
-    if unsafe: read(emitted) > 0:
+    if read(emitted) > 0:
         json_text.append(",")
-    unsafe:
-        read(emitted) = read(emitted) + 1
+    read(emitted) = read(emitted) + 1
 
     json_text.append("{\"title\":\"")
     proto.append_escaped(json_text, title)
@@ -730,7 +728,7 @@ function append_import_fix(
         i += 1
     if count < 2:
         return
-    var import_module = full_path.slice(0, last_dot)
+    let import_module = full_path.slice(0, last_dot)
 
     var new_text = string.String.create()
     defer: new_text.release()

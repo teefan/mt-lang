@@ -39,7 +39,7 @@ public struct Binding:
 
 
 public function collect_bindings(source_text: str, ast_file: ast.SourceFile) -> vec.Vec[Binding]:
-    var bindings = vec.Vec[Binding].create()
+    let bindings = vec.Vec[Binding].create()
 
     collect_toplevel_names(bindings, ast_file.declarations, source_text)
 
@@ -291,7 +291,7 @@ function walk_stmts(
                         let binds = loc.destructure_bindings.unwrap()
                         var bi: ptr_uint = 0
                         while bi < binds.len:
-                            var bn: str = read(binds.data + bi)
+                            let bn: str = read(binds.data + bi)
                             if bn != "_":
                                 bindings.push(Binding(
                                     name = bn,

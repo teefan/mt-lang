@@ -32,7 +32,7 @@ function test_toml_parse_query_render_roundtrip() -> void:
 
             match document.get_integer("schema_version"):
                 Option.some as int_payload:
-                    expect(int_payload.value == long<-2, "schema_version == 2")
+                    expect(int_payload.value == 2, "schema_version == 2")
                 Option.none:
                     expect(false, "schema_version missing")
 

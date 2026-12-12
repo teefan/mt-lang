@@ -662,7 +662,7 @@ function test_loads_root_and_dependency() -> void:
 
     var main_path = path_ops.join(root.as_str(), "main.mt")
     defer: main_path.release()
-    var roots = array[str, 1](root.as_str())
+    let roots = array[str, 1](root.as_str())
     var program = loader.check_program(main_path.as_str(), roots.as_span(), resolver.Platform.linux)
     defer: program.release()
 
@@ -678,7 +678,6 @@ function test_loads_root_and_dependency() -> void:
                 expect(false, "expected foo first in dependency order")
         Option.none:
             expect(false, "missing order position 0")
-    return
 
 
 @[test]
@@ -698,7 +697,7 @@ function test_diamond_dependency_loaded_once() -> void:
 
     var main_path = path_ops.join(root.as_str(), "main.mt")
     defer: main_path.release()
-    var roots = array[str, 1](root.as_str())
+    let roots = array[str, 1](root.as_str())
     var program = loader.check_program(main_path.as_str(), roots.as_span(), resolver.Platform.linux)
     defer: program.release()
 
@@ -720,7 +719,7 @@ function test_import_cycle_is_loaded() -> void:
 
     var root_path = path_ops.join(root.as_str(), "a.mt")
     defer: root_path.release()
-    var roots = array[str, 1](root.as_str())
+    let roots = array[str, 1](root.as_str())
     var program = loader.check_program(root_path.as_str(), roots.as_span(), resolver.Platform.linux)
     defer: program.release()
 
@@ -741,7 +740,7 @@ function test_missing_import_is_reported() -> void:
 
     var main_path = path_ops.join(root.as_str(), "main.mt")
     defer: main_path.release()
-    var roots = array[str, 1](root.as_str())
+    let roots = array[str, 1](root.as_str())
     var program = loader.check_program(main_path.as_str(), roots.as_span(), resolver.Platform.linux)
     defer: program.release()
 
@@ -761,7 +760,7 @@ function test_semantic_error_is_surfaced() -> void:
 
     var main_path = path_ops.join(root.as_str(), "main.mt")
     defer: main_path.release()
-    var roots = array[str, 1](root.as_str())
+    let roots = array[str, 1](root.as_str())
     var program = loader.check_program(main_path.as_str(), roots.as_span(), resolver.Platform.linux)
     defer: program.release()
 
@@ -779,7 +778,7 @@ function test_clean_program_has_no_diagnostics() -> void:
 
     var main_path = path_ops.join(root.as_str(), "main.mt")
     defer: main_path.release()
-    var roots = array[str, 1](root.as_str())
+    let roots = array[str, 1](root.as_str())
     var program = loader.check_program(main_path.as_str(), roots.as_span(), resolver.Platform.linux)
     defer: program.release()
 
@@ -801,7 +800,7 @@ function load_lib_and_main(root: ref[string.String], lib_src: str, main_src: str
 
     var main_path = path_ops.join(root.as_str(), "main.mt")
     defer: main_path.release()
-    var roots = array[str, 1](root.as_str())
+    let roots = array[str, 1](root.as_str())
     return Option[loader.Program].some(value = loader.check_program(
         main_path.as_str(),
         roots.as_span(),
@@ -1492,7 +1491,7 @@ function load_main_with_cache(
 ) -> loader.Program:
     var main_path = path_ops.join(root.as_str(), "main.mt")
     defer: main_path.release()
-    var roots = array[str, 1](root.as_str())
+    let roots = array[str, 1](root.as_str())
     return loader.check_program_with_source(
         main_path.as_str(),
         roots.as_span(),
@@ -1707,7 +1706,7 @@ function test_module_cache_picks_up_a_created_import() -> void:
     var cache = loader.create_module_cache()
     defer: loader.release_module_cache(ref_of(cache))
 
-    var first = load_main_with_cache(ref_of(root), ptr_of(cache), null)
+    let first = load_main_with_cache(ref_of(root), ptr_of(cache), null)
     expect(first.has_diagnostic_containing("module not found"))
     expect_eq(int<-cache.parse_count, 1)
 

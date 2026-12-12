@@ -247,7 +247,7 @@ public function check(path: str, resolver: ref[pkg_source.SourceResolver]) -> Re
             expected = expected_payload.value
     defer: expected.release()
 
-    var root_manifest = manifest.load(path)
+    let root_manifest = manifest.load(path)
     var lock_path: string.String
     match root_manifest:
         Result.failure as manifest_failure:
@@ -295,7 +295,7 @@ public function write(path: str, resolver: ref[pkg_source.SourceResolver]) -> Re
     defer: content.release()
 
     var lock_path: string.String
-    var root_manifest = manifest.load(path)
+    let root_manifest = manifest.load(path)
     match root_manifest:
         Result.failure as manifest_failure:
             return path_error(manifest_failure.error)
@@ -355,7 +355,7 @@ function write_atomic(path: str, content: str) -> Result[bool, string.String]:
     match fs.create_directories(directory):
         Result.failure as dir_failure:
             var dir_error = dir_failure.error
-            var message = string.String.from_str(dir_error.message.as_str())
+            let message = string.String.from_str(dir_error.message.as_str())
             dir_error.release()
             return Result[bool, string.String].failure(error = message)
         Result.success:
@@ -365,7 +365,7 @@ function write_atomic(path: str, content: str) -> Result[bool, string.String]:
     match fs.create_temporary_file(directory, "milk-tea-package-lock", ".tmp"):
         Result.failure as temp_failure:
             var temp_error = temp_failure.error
-            var message = string.String.from_str(temp_error.message.as_str())
+            let message = string.String.from_str(temp_error.message.as_str())
             temp_error.release()
             return Result[bool, string.String].failure(error = message)
         Result.success as temp_payload:
@@ -375,7 +375,7 @@ function write_atomic(path: str, content: str) -> Result[bool, string.String]:
     match fs.write_text(temp_path.as_str(), content):
         Result.failure as write_failure:
             var write_error = write_failure.error
-            var message = string.String.from_str(write_error.message.as_str())
+            let message = string.String.from_str(write_error.message.as_str())
             write_error.release()
             let _ = fs.remove(temp_path.as_str())
             return Result[bool, string.String].failure(error = message)
@@ -385,7 +385,7 @@ function write_atomic(path: str, content: str) -> Result[bool, string.String]:
     match fs.rename(temp_path.as_str(), path):
         Result.failure as rename_failure:
             var rename_error = rename_failure.error
-            var message = string.String.from_str(rename_error.message.as_str())
+            let message = string.String.from_str(rename_error.message.as_str())
             rename_error.release()
             let _ = fs.remove(temp_path.as_str())
             return Result[bool, string.String].failure(error = message)

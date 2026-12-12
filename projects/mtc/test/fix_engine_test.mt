@@ -15,6 +15,7 @@ import mtc.linter.linter as linter
 function fix_all(source: str) -> string.String:
     var options = linter.default_lint_options()
     options.max_line_length = 120
+    options.respect_config = false
     return fix_engine.fix_source(source, "test.mt", options)
 
 
@@ -252,6 +253,7 @@ function test_fix_respects_ignore() -> void:
     SRC
     var options = linter.default_lint_options()
     options.max_line_length = 120
+    options.respect_config = false
     var ignore = vec.Vec[str].create()
     defer: ignore.release()
     ignore.push("prefer-let")
@@ -274,6 +276,7 @@ function test_fix_respects_select() -> void:
     SRC
     var options = linter.default_lint_options()
     options.max_line_length = 120
+    options.respect_config = false
     var select = vec.Vec[str].create()
     defer: select.release()
     select.push("redundant-return")
@@ -314,13 +317,13 @@ function test_config_block_lists() -> void:
     if not cfg.has_select:
         expect(false)
     if cfg.select.len() != 2:
-        expect_eq(int<-(cfg.select.len()), 2)
+        expect_eq(int<-cfg.select.len(), 2)
     let first = cfg.select.get(0) else:
         expect(false)
     unsafe:
         if not read(first).as_str().equal("prefer-let"):
             expect(false)
-    expect_eq(int<-(cfg.max_line_length), 100)
+    expect_eq(int<-cfg.max_line_length, 100)
 
 
 @[test]
@@ -331,7 +334,7 @@ function test_config_inline_list() -> void:
     if not cfg.has_ignore:
         expect(false)
     if cfg.ignore.len() != 2:
-        expect_eq(int<-(cfg.ignore.len()), 2)
+        expect_eq(int<-cfg.ignore.len(), 2)
     let second = cfg.ignore.get(1) else:
         expect(false)
     unsafe:
@@ -344,7 +347,7 @@ function test_config_empty_when_missing_keys() -> void:
     defer: cfg.release()
     if cfg.has_select or cfg.has_ignore:
         expect(false)
-    expect_eq(int<-(cfg.max_line_length), 0)
+    expect_eq(int<-cfg.max_line_length, 0)
 
 # =============================================================================
 #  Selected-rule fix helper
@@ -354,6 +357,7 @@ function test_config_empty_when_missing_keys() -> void:
 function expect_fixed_select(source: str, expected: str, code: str) -> void:
     var options = linter.default_lint_options()
     options.max_line_length = 120
+    options.respect_config = false
     var select = vec.Vec[str].create()
     defer: select.release()
     select.push(code)

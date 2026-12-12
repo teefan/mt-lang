@@ -101,7 +101,7 @@ function main() -> int:
 
                 anim_transition = true
                 anim_blend_time_counter = 0.0
-                anim_blend_factor = 0.0
+                anim_blend_factor = 0.0  # lint: ignore(dead-assignment)
 
             let anim0 = unsafe: animations[anim_index0]
             let anim1 = unsafe: animations[anim_index1]
@@ -143,7 +143,7 @@ function main() -> int:
                     else if current_anim_playing == 1:
                         anim_current_frame1 = 0.0
                     current_anim_playing = next_anim_to_play
-                    anim_blend_factor = 0.0
+                    anim_blend_factor = 0.0  # lint: ignore(dead-assignment)
                     anim_transition = false
                     anim_blend_time_counter = 0.0
             else:

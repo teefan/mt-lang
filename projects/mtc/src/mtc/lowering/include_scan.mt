@@ -101,7 +101,7 @@ function expr_list_uses_scan(items: span[ast.Expr], mode: int) -> bool:
 function expr_uses_scan(ep: ptr[ast.Expr]?, mode: int) -> bool:
     if ep == null:
         return false
-    let p = ptr[ast.Expr]<-ep
+    let p = ep
     if expr_matches_scan(p, mode):
         return true
     unsafe:
@@ -143,7 +143,7 @@ function expr_uses_scan(ep: ptr[ast.Expr]?, mode: int) -> bool:
 function stmt_uses_scan(sp: ptr[ast.Stmt]?, mode: int) -> bool:
     if sp == null:
         return false
-    let p = ptr[ast.Stmt]<-sp
+    let p = sp
     unsafe:
         match read(p):
             ast.Stmt.stmt_local as x:
@@ -186,7 +186,7 @@ function program_uses_scan(program: loader.Program, mode: int) -> bool:
     while ai < program.analyses.len():
         let a_ptr = program.analyses.get(ai) else:
             break
-        var analysis = unsafe: read(a_ptr)
+        let analysis = unsafe: read(a_ptr)
         if not lowering.is_raw_module(analysis.module_kind):
             var di: ptr_uint = 0
             while di < analysis.source_file.declarations.len:
@@ -243,7 +243,7 @@ public function collect_includes(program: loader.Program) -> span[ir.Include]:
     while ai < program.analyses.len():
         let a_ptr = program.analyses.get(ai) else:
             break
-        var a = unsafe: read(a_ptr)
+        let a = unsafe: read(a_ptr)
         if not by_name.contains(a.module_name):
             by_name.set(a.module_name, a)
         ai += 1

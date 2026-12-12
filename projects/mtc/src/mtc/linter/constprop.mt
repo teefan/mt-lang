@@ -143,9 +143,9 @@ function cells_equal(a: Cell, b: Cell) -> bool:
     if a.tag == TAG_NAC or b.tag == TAG_NAC:
         return a.tag == b.tag
     if a.tag == TAG_INT and b.tag == TAG_FLOAT:
-        return double<-a.i == b.d
+        return a.i == b.d
     if a.tag == TAG_FLOAT and b.tag == TAG_INT:
-        return a.d == double<-b.i
+        return a.d == b.i
     if a.tag != b.tag:
         return false
     if a.tag == TAG_INT:
@@ -196,14 +196,14 @@ function numeric_is_zero(cell: Cell) -> bool:
 function as_float(cell: Cell) -> double:
     if cell.tag == TAG_FLOAT:
         return cell.d
-    return double<-cell.i
+    return cell.i
 
 
 function integer_of(cell: Cell) -> Option[long]:
     if cell.tag == TAG_INT:
         return Option[long].some(value = cell.i)
     if cell.tag == TAG_FLOAT:
-        if cell.d == double<-long<-cell.d:
+        if cell.d == long<-cell.d:
             return Option[long].some(value = long<-cell.d)
     return Option[long].none
 
@@ -567,17 +567,17 @@ public function solve_into(
         return
     let in_raw = heap.must_alloc_zeroed[Cell](keys * nodes)
     let out_raw = heap.must_alloc_zeroed[Cell](keys * nodes)
-    let ins = unsafe: ptr[Cell]<-in_raw
-    let outs = unsafe: ptr[Cell]<-out_raw
+    let ins = in_raw
+    let outs = out_raw
     defer: heap.release(outs)
     read(states).cells = ins
     read(states).key_count = keys
 
     let in_work_raw = heap.must_alloc_zeroed[Cell](keys)
-    let in_work = unsafe: ptr[Cell]<-in_work_raw
+    let in_work = in_work_raw
     defer: heap.release(in_work)
     let out_work_raw = heap.must_alloc_zeroed[Cell](keys)
-    let out_work = unsafe: ptr[Cell]<-out_work_raw
+    let out_work = out_work_raw
     defer: heap.release(out_work)
 
     var ids = vec.Vec[ptr_uint].create()
@@ -593,19 +593,18 @@ public function solve_into(
             let idp = ids.get(ii) else:
                 break
             let id = unsafe: read(idp)
-            unsafe:
-                if id == entry_id:
-                    clear_cells(in_work, keys)
-                else:
-                    join_pred_state(graph, outs, id, in_work, keys)
-                if not cells_same(ins + id * keys, in_work, keys):
-                    copy_cells(ins + id * keys, in_work, keys)
-                    changed = true
-                copy_cells(out_work, ins + id * keys, keys)
-                apply_write_sites(cfg, graph, ins + id * keys, id, out_work)
-                if not cells_same(outs + id * keys, out_work, keys):
-                    copy_cells(outs + id * keys, out_work, keys)
-                    changed = true
+            if id == entry_id:
+                clear_cells(in_work, keys)
+            else:
+                join_pred_state(graph, outs, id, in_work, keys)
+            if not cells_same(ins + id * keys, in_work, keys):
+                copy_cells(ins + id * keys, in_work, keys)
+                changed = true
+            copy_cells(out_work, ins + id * keys, keys)
+            apply_write_sites(cfg, graph, ins + id * keys, id, out_work)
+            if not cells_same(outs + id * keys, out_work, keys):
+                copy_cells(outs + id * keys, out_work, keys)
+                changed = true
             ii += 1
 
 

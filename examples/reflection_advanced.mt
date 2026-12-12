@@ -58,7 +58,7 @@ function test_when_true() -> int:
     when DEBUG_ON:
         true:
             count = count + 1
-    if count != 1:
+    if count != 1:  # lint: ignore(constant-condition)
         return 100
     return 0
 
@@ -68,7 +68,7 @@ function test_when_false() -> int:
     when DEBUG_OFF:
         true:
             count = 1
-    if count != 0:
+    if count != 0:  # lint: ignore(constant-condition)
         return 101
     return 0
 
@@ -81,7 +81,7 @@ function test_when_chain() -> int:
     when SELECTOR == 2:
         true:
             count = 2
-    if count != 2:
+    if count != 2:  # lint: ignore(constant-condition)
         return 102
     return 0
 
@@ -94,7 +94,7 @@ function test_when_and_or() -> int:
     when (SELECTOR == 1) or (SELECTOR == 2):
         true:
             count = count * 10
-    if count != 10:
+    if count != 10:  # lint: ignore(constant-condition)
         return 103
     return 0
 
@@ -104,7 +104,7 @@ function test_when_not() -> int:
     when not DEBUG_OFF:
         true:
             count = 7
-    if count != 7:
+    if count != 7:  # lint: ignore(constant-condition)
         return 104
     return 0
 
@@ -187,7 +187,7 @@ function count_fields[T]() -> int:
 
 
 function first_field_name[T]() -> str:
-    inline for field in fields_of (T):
+    inline for field in fields_of (T):  # lint: ignore(loop-single-iteration)
         return field.name
     return ""
 
@@ -197,11 +197,11 @@ function first_field_name[T]() -> str:
 
 function hash_vec3(value: const_ptr[Vec3]) -> uint:
     var h: uint = 0x811C9DC5
-    var prime: uint = 0x01000193
+    let prime: uint = 0x01000193
     inline for field in fields_of (Vec3):
         let offset = offset_of (Vec3, field)
         let field_size = size_of (field.type)
-        var data_ptr = unsafe: ptr[ubyte]<-value + offset
+        let data_ptr = unsafe: ptr[ubyte]<-value + offset
         var b: ptr_uint = 0
         while b < field_size:
             h = (h ^ uint<-unsafe: read(data_ptr + b)) * prime
@@ -213,8 +213,8 @@ function equal_vec3(a: const_ptr[Vec3], b: const_ptr[Vec3]) -> bool:
     inline for field in fields_of (Vec3):
         let offset = offset_of (Vec3, field)
         let field_size = size_of (field.type)
-        var pa = unsafe: ptr[ubyte]<-a + offset
-        var pb = unsafe: ptr[ubyte]<-b + offset
+        let pa = unsafe: ptr[ubyte]<-a + offset
+        let pb = unsafe: ptr[ubyte]<-b + offset
         var i: ptr_uint = 0
         while i < field_size:
             if unsafe: read(pa + i) != read(pb + i):
@@ -224,9 +224,9 @@ function equal_vec3(a: const_ptr[Vec3], b: const_ptr[Vec3]) -> bool:
 
 
 function test_hash_equal() -> int:
-    var a = Vec3(x = 1.0, y = 2.0, z = 3.0)
-    var b = Vec3(x = 1.0, y = 2.0, z = 3.0)
-    var c = Vec3(x = 3.0, y = 4.0, z = 5.0)
+    let a = Vec3(x = 1.0, y = 2.0, z = 3.0)
+    let b = Vec3(x = 1.0, y = 2.0, z = 3.0)
+    let c = Vec3(x = 3.0, y = 4.0, z = 5.0)
     if not equal_vec3(const_ptr_of(a), const_ptr_of(b)):
         return 401
     if equal_vec3(const_ptr_of(a), const_ptr_of(c)):
@@ -237,8 +237,8 @@ function test_hash_equal() -> int:
 function test_order_vec() -> int:
     var a = Vec3(x = 1.0, y = 0.0, z = 0.0)
     var b = Vec3(x = 2.0, y = 0.0, z = 0.0)
-    var pa = unsafe: ptr[ubyte]<-ptr_of(a)
-    var pb = unsafe: ptr[ubyte]<-ptr_of(b)
+    let pa = unsafe: ptr[ubyte]<-ptr_of(a)
+    let pb = unsafe: ptr[ubyte]<-ptr_of(b)
     if unsafe: read(pa + 0) >= unsafe: read(pb + 0):
         return 0
     return 403
@@ -281,7 +281,7 @@ function test_serialize_writer_reader() -> int:
     w.pack[CompactHeader](ref_of(original))
     var data = w.finish()
     defer: data.release()
-    var r = bin.reader(data.as_span())
+    let r = bin.reader(data.as_span())
     let result = r.unpack[CompactHeader]()
     match result:
         Result.failure:
@@ -291,7 +291,7 @@ function test_serialize_writer_reader() -> int:
 
 
 function test_serialize_too_short() -> int:
-    var empty = bytes.Bytes.empty()
+    let empty = bytes.Bytes.empty()
     let result = ser.unpack[Vec3](empty.as_span())
     match result:
         Result.failure:
@@ -380,7 +380,7 @@ function pick_int[N: int]() -> type:
 
 
 function test_nullable_ptr() -> int:
-    var e = Entity(pos = Vec3(x = 0.0, y = 0.0, z = 0.0), health = 0u, speed = 0.0, alive = 0b)
+    let e = Entity(pos = Vec3(x = 0.0, y = 0.0, z = 0.0), health = 0u, speed = 0.0, alive = 0b)
     var ptr: const_ptr[Entity]?= const_ptr_of(e)
     return 0
 
@@ -395,7 +395,7 @@ function test_zero_and_reflect[T]() -> int:
 
 
 function first_field_offset[T]() -> ptr_uint:
-    inline for field in fields_of (T):
+    inline for field in fields_of (T):  # lint: ignore(loop-single-iteration)
         return offset_of (T, field)
     return 0z
 
@@ -485,9 +485,9 @@ function type_code[T]() -> int:
 
 
 function test_reflective_equal() -> int:
-    var a = Vec3(x = 1.0, y = 2.0, z = 3.0)
-    var b = Vec3(x = 1.0, y = 2.0, z = 3.0)
-    var c = Vec3(x = 9.0, y = 2.0, z = 3.0)
+    let a = Vec3(x = 1.0, y = 2.0, z = 3.0)
+    let b = Vec3(x = 1.0, y = 2.0, z = 3.0)
+    let c = Vec3(x = 9.0, y = 2.0, z = 3.0)
     if not reflective_equal[Vec3](const_ptr_of(a), const_ptr_of(b)):
         return 901
     if reflective_equal[Vec3](const_ptr_of(a), const_ptr_of(c)):
@@ -544,7 +544,7 @@ function main() -> int:
     code = test_sizeof_ptr_void()
     if code != 0:
         return code
-    code = test_sizeof_nullable()
+    code = test_sizeof_nullable()  # lint: ignore(dead-assignment)
     let _ = test_sizeof_field_type[Vec3]()
     let _ = test_sizeof_generic[uint]()
 

@@ -11,5 +11,5 @@ function take_len(s: span[int]) -> int:
     return int<-s.bogus
 
 function main() -> int:
-    var a: array[int, 3] = array[int, 3](1, 2, 3)
+    let a: array[int, 3] = array[int, 3](1, 2, 3)
     return take_len(a.as_span())

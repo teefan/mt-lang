@@ -41,7 +41,7 @@ public function handle_did_change(ws: ref[workspace.Workspace], params: json.Val
     defer: file_path.release()
     match ws.document_source(file_path.as_str()):
         Option.some as src:
-            var buf_len = src.value.len()
+            let buf_len = src.value.len()
             var debug_msg = string.String.create()
             debug_msg.append_format(f"lsp: didChange buflen=#{buf_len}")
             log.debug(debug_msg.as_str())
@@ -178,7 +178,7 @@ function read_num(p: ptr[json.Value]?) -> ptr_uint:
     if p == null:
         return 0
     unsafe:
-        return ptr_uint<-(read(p).as_number().unwrap_or(0.0))
+        return ptr_uint<-read(p).as_number().unwrap_or(0.0)
 
 
 ## The client's `textDocument.version`, or 0 when the message omits it.
@@ -196,7 +196,7 @@ function text_doc_version(params: json.Value) -> ptr_int:
             return 0
         let version = read(version_ptr).as_number() else:
             return 0
-        return ptr_int<-int<-version
+        return int<-version
 
 
 ## Handle textDocument/didClose: remove from workspace, clear diagnostics.

@@ -131,7 +131,7 @@ public function interpolation_token_at_in(
     while ti < tokens.len:
         let tok = unsafe: read(tokens.data + ti)
         if tok.kind == tk.TokenKind.fstring:
-            let lexeme = unsafe: token_mod.token_lexeme(tok, source)
+            let lexeme = token_mod.token_lexeme(tok, source)
             match fstring.interpolation_token_at(
                 tok.start_offset,
                 lexeme,

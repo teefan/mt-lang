@@ -42,7 +42,7 @@ function test_gains_sum_to_one_through_a_fade() -> void:
     bank.target = music.Track.b
     var steps = 0
     while steps <= 10:
-        bank.progress = float<-steps / 10.0
+        bank.progress = steps / 10.0
         let total = music.gain_for(bank, music.Track.a) + music.gain_for(bank, music.Track.b)
         expect(total - 1.0 < 0.001 and 1.0 - total < 0.001, "gains sum to one")
         steps += 1

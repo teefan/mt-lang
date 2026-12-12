@@ -179,7 +179,7 @@ function starts_with_keyword(line: str, kw: str) -> bool:
 
 function extract_c_name(line: str) -> str:
     # Extract content between c" and " or between = c" and "
-    var start = line.find_substring("c\"")
+    let start = line.find_substring("c\"")
     let start_pos = start else:
         return ""
     let quote_pos = start_pos + 2
@@ -268,7 +268,7 @@ function extract_alias_target(line: str) -> str:
 
 
 function extract_func_sig(line: str, kw: str, name: str) -> (vec.Vec[RawFuncParam], str):
-    var params = parse_func_params_from_line(line, kw)
+    let params = parse_func_params_from_line(line, kw)
     let return_type = extract_return_type(line)
     return (params, return_type)
 
@@ -478,7 +478,7 @@ function scan_line(
     # Import declarations
     if starts_with_keyword(line, "import "):
         # Extract module path and alias
-        var rest = trimmed.slice(7, trimmed.len - 7)
+        let rest = trimmed.slice(7, trimmed.len - 7)
         var i: ptr_uint = 0
         while i < rest.len and rest.byte_at(i) == ' ':
             i += 1

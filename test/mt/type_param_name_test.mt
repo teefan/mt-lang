@@ -28,9 +28,9 @@ struct V:
 
 @[test]
 function test_enum_named_e_is_a_real_type() -> void:
-    var x: E = E.one
+    let x: E = E.one
     expect_eq(int<-x, 1)
-    var y = E.zero
+    let y = E.zero
     expect_eq(int<-y, 0)
 
 
@@ -41,16 +41,16 @@ function test_enum_named_e_in_a_signature() -> void:
 
 @[test]
 function test_fields_named_with_parameter_letters() -> void:
-    var t: T = T(v = 1)
-    var u: U = U(v = 2)
-    var k: K = K(v = 3)
-    var v: V = V(v = 4)
+    let t: T = T(v = 1)
+    let u: U = U(v = 2)
+    let k: K = K(v = 3)
+    let v: V = V(v = 4)
     expect_eq(t.v + u.v + k.v + v.v, 10)
 
 
 @[test]
 function test_parameter_letter_types_in_generic_arguments() -> void:
-    var box: Option[E] = Option[E].some(value = E.one)
+    let box: Option[E] = Option[E].some(value = E.one)
     match box:
         Option.some as payload:
             expect_eq(int<-payload.value, 1)

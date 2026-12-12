@@ -575,7 +575,7 @@ extending Workspace:
 
         match fs_mod.read_text(path):
             Result.success as content:
-                var source = content.value
+                let source = content.value
                 let validated = source.as_str()
                 let hash = strings.fnv1a_hash(validated)
                 this.put_text_cache(path, source, validated, hash, false, size, modified_seconds, modified_nanoseconds)
@@ -693,7 +693,7 @@ extending Workspace:
         previous.path.release()
         previous.source.release()
         previous.bindings.release()
-        var stored_source = string.String.from_str(source)
+        let stored_source = string.String.from_str(source)
         this.binding_cache = BindingCacheEntry(
             path = string.String.from_str(path),
             content_hash = current_hash,
@@ -723,7 +723,7 @@ extending Workspace:
         var path = uri_ops.file_uri_to_path(uri) else:
             return character
         defer: path.release()
-        var source = this.document_text(path.as_str()) else:
+        let source = this.document_text(path.as_str()) else:
             return character
         return this.position_byte_column_in(source.text, line, character)
 
@@ -1084,7 +1084,7 @@ extending Workspace:
         result_id: string.String,
         diagnostics_json: string.String,
     ) -> void:
-        var key = string.String.from_str(path)
+        let key = string.String.from_str(path)
         # Replace any previous entry (releasing its strings).
         var lookup = string.String.from_str(path)
         defer: lookup.release()
@@ -1099,7 +1099,7 @@ extending Workspace:
                     removed.value.key.release()
                 Option.none:
                     pass
-        var entry = DiagnosticCacheEntry(
+        let entry = DiagnosticCacheEntry(
             source_hash = source_hash,
             result_id = result_id,
             diagnostics_json = diagnostics_json,
@@ -1344,7 +1344,7 @@ public function parsed_analysis_for(ws: ref[Workspace], path: str, source: str) 
             if cached.content_hash == current_hash:
                 return Option[ParseCacheEntry].some(value = cached)
 
-    var source_owner = string.String.from_str(source)
+    let source_owner = string.String.from_str(source)
     let owned_source = source_owner.as_str()
     var parse_diags = vec.Vec[pstate.ParseDiagnostic].create()
     # The parse's and single-file check's allocations — AST nodes and vectors,
@@ -1354,12 +1354,12 @@ public function parsed_analysis_for(ws: ref[Workspace], path: str, source: str) 
     # released here.
     var region = heap.create_region()
     let previous = heap.begin_region(ptr_of(region))
-    var ast_file = parser.parse_source(owned_source, ref_of(parse_diags))
-    var analysis = analyzer.check_source_file(ast_file)
+    let ast_file = parser.parse_source(owned_source, ref_of(parse_diags))
+    let analysis = analyzer.check_source_file(ast_file)
     let parse_error_count = parse_diags.len()
     heap.end_region(previous)
 
-    var entry = ParseCacheEntry(
+    let entry = ParseCacheEntry(
         content_hash = current_hash,
         parse_error_count = parse_error_count,
         source = source_owner,
@@ -1484,7 +1484,7 @@ public function document_raw_ast(ws: ref[Workspace], path: str) -> Option[ast.So
 ## Sharing a single loader run across every feature that needs imports is what
 ## keeps a large file's requests cheap.
 public function analysis_entry_for(ws: ref[Workspace], path: str) -> Option[ptr[AnalysisCacheEntry]]:
-    var text = ws.document_text(path) else:
+    let text = ws.document_text(path) else:
         return Option[ptr[AnalysisCacheEntry]].none
     if text.text.len == 0:
         return Option[ptr[AnalysisCacheEntry]].none

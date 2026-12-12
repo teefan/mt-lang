@@ -340,7 +340,7 @@ function emit_variant_eq_helper(e: ref[c_backend.Emitter], vd: ir.VariantDecl) -
 ## their fields need; arrays and value nullables recurse into their element and
 ## base types.  Primitive, str, and pointer-like types need no helper.
 function register_equality_type(e: ref[c_backend.Emitter], ty: types.Type, program: ir.Program) -> void:
-    var base = ty
+    let base = ty
     if types.is_nullable_type(base):
         let inner = types.unwrap_nullable(base)
         if c_backend.is_pointer_like_for_nullable(inner):
@@ -360,8 +360,7 @@ function register_equality_type(e: ref[c_backend.Emitter], ty: types.Type, progr
                 var ai: ptr_uint = 0
                 while ai < vd.value.arms.len:
                     var arm: ir.VariantArm
-                    unsafe:
-                        arm = read(vd.value.arms.data + ai)
+                    arm = read(vd.value.arms.data + ai)
                     var fi: ptr_uint = 0
                     while fi < arm.fields.len:
                         register_equality_type(e, unsafe: read(arm.fields.data + fi).ty, program)
@@ -427,8 +426,7 @@ public function equality_helpers_need_str(e: ref[c_backend.Emitter], program: ir
                 var ai: ptr_uint = 0
                 while ai < vd.value.arms.len:
                     var arm: ir.VariantArm
-                    unsafe:
-                        arm = read(vd.value.arms.data + ai)
+                    arm = read(vd.value.arms.data + ai)
                     var fi: ptr_uint = 0
                     while fi < arm.fields.len:
                         if equality_type_needs_str(unsafe: read(arm.fields.data + fi).ty):

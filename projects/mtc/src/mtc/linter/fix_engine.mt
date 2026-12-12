@@ -89,7 +89,10 @@ public function fix_source(
     var codes = fixable_codes()
     defer: codes.release()
 
-    var config = lint_config.load_for_path(path)
+    var config = if options.respect_config:
+        lint_config.load_for_path(path)
+    else:
+        lint_config.LintConfig.empty()
     defer: config.release()
 
     # One batch per rule per pass, then repeat (the host's five outer passes).
@@ -120,7 +123,7 @@ public function fix_source(
 ## A fixable rule is applied when the effective select/ignore lists allow it:
 ## explicit option lists win over the config's (the host's `select ||= cfg`).
 function rule_enabled(code: str, options: linter_mod.LintOptions, config: ref[lint_config.LintConfig]) -> bool:
-    var lint_cfg = unsafe: read(config)
+    var lint_cfg = read(config)
     if options.select.len > 0:
         if not code_in(code, options.select):
             return false
@@ -260,8 +263,8 @@ function introduces_new_errors(
     fixed_analysis: ref[analyzer.Analysis],
 ) -> bool:
     var i: ptr_uint = 0
-    while i < unsafe: read(fixed_analysis).diagnostics.len():
-        let dp = unsafe: read(fixed_analysis).diagnostics.get(i) else:
+    while i < read(fixed_analysis).diagnostics.len():
+        let dp = read(fixed_analysis).diagnostics.get(i) else:
             break
         let d = unsafe: read(dp)
         let before = count_error_signature(original_analysis, d.line, d.column, d.message)
@@ -282,8 +285,8 @@ function count_error_signature(
 ) -> ptr_uint:
     var count: ptr_uint = 0
     var i: ptr_uint = 0
-    while i < unsafe: read(analysis).diagnostics.len():
-        let dp = unsafe: read(analysis).diagnostics.get(i) else:
+    while i < read(analysis).diagnostics.len():
+        let dp = read(analysis).diagnostics.get(i) else:
             break
         let d = unsafe: read(dp)
         if d.line == line and d.column == column and d.message.equal(message):
@@ -684,7 +687,7 @@ function redundant_cast_edit(
     if column == 0:
         return Option[FixEdit].none
     let text = line_text(lines, line_index)
-    var start = column - 1
+    let start = column - 1
     if start >= text.len:
         return Option[FixEdit].none
 
@@ -1185,7 +1188,7 @@ function redundant_ignored_match_binding_edit(
 function find_substr(haystack: str, needle: str) -> Option[ptr_uint]:
     if needle.len == 0 or needle.len > haystack.len:
         return Option[ptr_uint].none
-    var limit = haystack.len - needle.len
+    let limit = haystack.len - needle.len
     var i: ptr_uint = 0
     while i <= limit:
         var j: ptr_uint = 0

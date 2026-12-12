@@ -566,8 +566,6 @@ public function lower_parallel_for(
     if not types.type_equals(loop_type, stop_ty):
         if control_flow.ast_is_integer_literal(start_ptr) and types.is_integer_type(stop_ty):
             loop_type = stop_ty
-        else if control_flow.ast_is_integer_literal(end_ptr) and types.is_integer_type(loop_type):
-            stop_ty = loop_type
     if types.is_error(loop_type):
         loop_type = types.primitive("int")
     let long_ty = types.primitive("long")

@@ -49,13 +49,13 @@ function test_function_default_is_filled() -> void:
 
 @[test]
 function test_method_named_arguments_follow_parameter_order() -> void:
-    var calc = Calc(base = 100)
+    let calc = Calc(base = 100)
     expect_eq(calc.sub(y = 1, x = 10), 109)
 
 
 @[test]
 function test_method_default_is_filled() -> void:
-    var calc = Calc(base = 100)
+    let calc = Calc(base = 100)
     expect_eq(calc.sub_default(y = 1, x = 10), 109)
     expect_eq(calc.sub_default(x = 10), 105)
 
@@ -67,5 +67,5 @@ function test_specialized_named_arguments_follow_parameter_order() -> void:
 
 @[test]
 function test_specialized_method_named_arguments_follow_parameter_order() -> void:
-    var calc = Calc(base = 0)
+    let calc = Calc(base = 0)
     expect_eq(calc.generic_sub[int](y = 1, x = 10), 9)

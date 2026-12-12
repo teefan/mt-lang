@@ -356,7 +356,7 @@ function method_public_name(key: str, spec: policy.MethodSpec) -> string.String:
         let rp = spec.rename_rules.get(ri)
         if rp != null:
             unsafe:
-                var next = naming.apply_rename_rule(
+                let next = naming.apply_rename_rule(
                     name.as_str(),
                     read(rp).kind.as_str(),
                     read(rp).pattern.as_str(),
@@ -368,13 +368,13 @@ function method_public_name(key: str, spec: policy.MethodSpec) -> string.String:
 
     if spec.strip_prefix.len() > 0:
         let stripped = naming.strip_prefix_str(name.as_str(), spec.strip_prefix.as_str())
-        var renamed = string.String.from_str(stripped)
+        let renamed = string.String.from_str(stripped)
         name.release()
         name = renamed
 
     var sanitized = naming.sanitize_value_binding_name(name.as_str())
     name.release()
-    var snaked = naming.snake_case(sanitized.as_str())
+    let snaked = naming.snake_case(sanitized.as_str())
     sanitized.release()
     return snaked
 

@@ -69,11 +69,11 @@ function compile_to_c(source: str) -> string.String:
     var main_path = path_ops.join(root.as_str(), "main.mt")
     defer: main_path.release()
 
-    var roots = array[str, 1](root.as_str())
+    let roots = array[str, 1](root.as_str())
     var program = loader.check_program(main_path.as_str(), roots.as_span(), resolver.Platform.linux)
     defer: program.release()
 
-    var ir_program = lowering.lower(program)
+    let ir_program = lowering.lower(program)
     return c_backend.generate_c(ir_program, false, false, false)
 
 
@@ -88,7 +88,7 @@ function expect_contains(text: str, needle: str) -> void:
 
 @[test]
 function test_emits_c_stdint_header() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function main() -> int:
             return 0
     SRC
@@ -97,7 +97,6 @@ function test_emits_c_stdint_header() -> void:
     let text = c.as_str()
     expect_contains(text, "#include <stdint.h>")
     expect_contains(text, "#include <stdbool.h>")
-    return
 
 # =============================================================================
 #  Structs
@@ -106,7 +105,7 @@ function test_emits_c_stdint_header() -> void:
 
 @[test]
 function test_struct_typedef_and_definition() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         struct Point:
             x: int
             y: int
@@ -122,12 +121,11 @@ function test_struct_typedef_and_definition() -> void:
     expect_contains(text, "struct main_Point {")
     expect_contains(text, "int32_t x;")
     expect_contains(text, "int32_t y;")
-    return
 
 
 @[test]
 function test_struct_aggregate_initializer() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         struct Point:
             x: int
             y: int
@@ -142,7 +140,6 @@ function test_struct_aggregate_initializer() -> void:
     ## Designated-initializer form for the struct literal.
     expect_contains(text, ".x = 1")
     expect_contains(text, ".y = 2")
-    return
 
 
 @[test]
@@ -151,7 +148,7 @@ function test_struct_array_field_copies_use_memcpy() -> void:
     ## struct literal with an array-valued field must build the struct first
     ## and then memcpy the field; an array-returning call uses its out-param.
     ## Regression case for `View(anim_from_x = m.anim_from_x)` in Silent Contact.
-    var source = <<-SRC
+    let source = <<-SRC
         struct A:
             xs: array[ubyte, 4]
 
@@ -194,7 +191,7 @@ function test_struct_array_field_copies_use_memcpy() -> void:
 
 @[test]
 function test_enum_typedef_and_constants() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         enum Color: ubyte
             red = 0
             green = 1
@@ -209,7 +206,6 @@ function test_enum_typedef_and_constants() -> void:
     expect_contains(text, "typedef uint8_t main_Color;")
     expect_contains(text, "main_Color_red = 0")
     expect_contains(text, "main_Color_green = 1")
-    return
 
 # =============================================================================
 #  Functions and the real main entrypoint
@@ -218,7 +214,7 @@ function test_enum_typedef_and_constants() -> void:
 
 @[test]
 function test_function_signature_and_body() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function add(a: int, b: int) -> int:
             return a + b
 
@@ -231,12 +227,11 @@ function test_function_signature_and_body() -> void:
     ## User functions are `static` and carry the module prefix.
     expect_contains(text, "static int32_t main_add(int32_t a, int32_t b)")
     expect_contains(text, "return a + b;")
-    return
 
 
 @[test]
 function test_real_main_entrypoint_wraps_user_main() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function main() -> int:
             return 7
     SRC
@@ -246,12 +241,11 @@ function test_real_main_entrypoint_wraps_user_main() -> void:
     ## A bare C `int32_t main(void)` calls the prefixed user main.
     expect_contains(text, "int32_t main(void)")
     expect_contains(text, "main_main()")
-    return
 
 
 @[test]
 function test_dead_function_is_not_emitted() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function unused_helper() -> int:
             return 99
 
@@ -271,7 +265,7 @@ function test_dead_function_is_not_emitted() -> void:
 
 @[test]
 function test_enum_match_lowers_to_switch() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         enum Color: ubyte
             red = 0
             green = 1
@@ -292,7 +286,6 @@ function test_enum_match_lowers_to_switch() -> void:
     expect_contains(text, "switch (c)")
     expect_contains(text, "case main_Color_red:")
     expect_contains(text, "case main_Color_green:")
-    return
 
 # =============================================================================
 #  Variants -> tagged unions
@@ -301,7 +294,7 @@ function test_enum_match_lowers_to_switch() -> void:
 
 @[test]
 function test_variant_lowers_to_tagged_union() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         variant Shape:
             circle(radius: int)
             empty
@@ -321,7 +314,6 @@ function test_variant_lowers_to_tagged_union() -> void:
     expect_contains(text, "main_Shape_kind")
     expect_contains(text, "union main_Shape__data")
     expect_contains(text, "struct main_Shape {")
-    return
 
 # =============================================================================
 #  Generic monomorphization
@@ -330,7 +322,7 @@ function test_variant_lowers_to_tagged_union() -> void:
 
 @[test]
 function test_generic_function_is_monomorphized() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function identity[T](x: T) -> T:
             return x
 
@@ -343,7 +335,6 @@ function test_generic_function_is_monomorphized() -> void:
     ## The `int` specialization is emitted with a type-suffixed C name
     ## (host scheme: a double underscore before the arguments).
     expect_contains(text, "main_identity__int(int32_t x)")
-    return
 
 # =============================================================================
 #  Single-line while remains a runtime loop
@@ -352,7 +343,7 @@ function test_generic_function_is_monomorphized() -> void:
 
 @[test]
 function test_single_line_while_emits_runtime_loop() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function main() -> int:
             var n: int = 3
             while n > 0: n -= 1
@@ -363,7 +354,6 @@ function test_single_line_while_emits_runtime_loop() -> void:
     let text = c.as_str()
     if not text.contains_substring("while"):
         expect(false, "single-line while should emit a runtime loop")
-    return
 
 # =============================================================================
 #  Stateful event emit — state pointer must be passed to listener
@@ -372,7 +362,7 @@ function test_single_line_while_emits_runtime_loop() -> void:
 
 @[test]
 function test_stateful_event_listener_receives_state_pointer() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         event stateful_probe[4]
 
         struct Counter:
@@ -397,7 +387,6 @@ function test_stateful_event_listener_receives_state_pointer() -> void:
     # The emit dispatch for stateful slots must include the state argument
     # (the host's snapshot-based deferred dispatch).
     expect_contains(text, "__mt_snapshots[__mt_dispatch_index].listener)(__mt_snapshots[__mt_dispatch_index].state)")
-    return
 
 # =============================================================================
 #  Opaque values are pointers; recursive arm payloads dereference
@@ -409,7 +398,7 @@ function test_opaque_value_renders_as_pointer() -> void:
     # A re-exported opaque's C type is its backing name, forward-declared as a
     # struct, and a value of the type is a pointer to it (host parity) that
     # zeroes to NULL.
-    var source = <<-SRC
+    let source = <<-SRC
         opaque Handle = c"HANDLE"
 
         function main() -> int:
@@ -421,14 +410,13 @@ function test_opaque_value_renders_as_pointer() -> void:
     let text = c.as_str()
     expect_contains(text, "typedef struct HANDLE HANDLE;")
     expect_contains(text, "HANDLE* h = NULL;")
-    return
 
 
 @[test]
 function test_ptr_of_raw_pointer_takes_address() -> void:
     # `ptr_of(p)` on a raw-pointer variable is the address of the slot (`&p`),
     # not the pointer value itself, matching the host's lower_addr_expression.
-    var source = <<-SRC
+    let source = <<-SRC
         function main() -> int:
             var p: ptr[int] = null
             let pp = ptr_of(p)
@@ -438,14 +426,13 @@ function test_ptr_of_raw_pointer_takes_address() -> void:
     defer: c.release()
     let text = c.as_str()
     expect_contains(text, "*pp = &p;")
-    return
 
 
 @[test]
 function test_recursive_variant_field_dereferences_on_read() -> void:
     # An arm payload that embeds the enclosing variant (`Expr.bin(left: Expr)`)
     # is stored as a pointer; reading the field dereferences it.
-    var source = <<-SRC
+    let source = <<-SRC
         variant Expr:
             num(value: int)
             bin(left: Expr, right: Expr)
@@ -468,7 +455,6 @@ function test_recursive_variant_field_dereferences_on_read() -> void:
     expect_contains(text, ".left = &a")
     expect_contains(text, "eval_expr(*b.left)")
     expect_contains(text, "eval_expr(*b.right)")
-    return
 
 # =============================================================================
 #  Generic extending blocks keep the block's type parameters
@@ -526,7 +512,7 @@ function test_external_struct_equality_helper_is_synthesized() -> void:
 
     var raw_path = path_ops.join(raw_dir.as_str(), "lib.mt")
     defer: raw_path.release()
-    var raw_source = <<-SRC
+    let raw_source = <<-SRC
         external
 
         struct Part:
@@ -545,7 +531,7 @@ function test_external_struct_equality_helper_is_synthesized() -> void:
         Result.success:
             pass
 
-    var source = <<-SRC
+    let source = <<-SRC
         import std.c.raw.lib as raw
 
         struct KeywordFields:
@@ -574,7 +560,7 @@ function test_external_struct_equality_helper_is_synthesized() -> void:
 
     var main_path = path_ops.join(root.as_str(), "main.mt")
     defer: main_path.release()
-    var roots = array[str, 1](root.as_str())
+    let roots = array[str, 1](root.as_str())
     var program = loader.check_program(main_path.as_str(), roots.as_span(), resolver.Platform.linux)
     defer: program.release()
 
@@ -604,7 +590,7 @@ function test_emits_the_str_buffer_struct_from_the_backend() -> void:
     ## The backend emits the `mt_str_buffer_<N>` typedef and struct definition
     ## from `Program.str_buffer_structs` (the merging pass), even though the IR's
     ## `:structs` section has none (session 44, item 8b).
-    var source = <<-SRC
+    let source = <<-SRC
         function main() -> int:
             var buffer: str_buffer[256] = zero[str_buffer[256]]
             let text = buffer.as_str()
@@ -623,7 +609,7 @@ function test_str_buffer_sink_emits_the_four_argument_clear_and_format_helpers()
     ## arguments and a `memset`, and a sink that only calls the format helpers
     ## directly (no `mt_format_str_make`) still pulls the helper block in
     ## (session 45 batch 10, item 3z).
-    var source = <<-SRC
+    let source = <<-SRC
         function main(value: int) -> int:
             var buffer: str_buffer[32]
             buffer.assign_format(f"n=#{value}")
@@ -644,7 +630,7 @@ function test_nested_struct_types_link_through_their_parents() -> void:
     ## parents: a field, parameter, local or `extending` target of
     ## `Rectangle.Edge` emits the declared `main_Rectangle_Edge` C name, and the
     ## aggregate ordering puts the nested struct before its parent.
-    var source = <<-SRC
+    let source = <<-SRC
         struct Rectangle:
             x: float
 
@@ -686,7 +672,7 @@ function test_proc_array_element_uses_the_proc_struct_helper() -> void:
     ## checked-index helper takes and returns `mt_proc_proc_int*` (not a raw
     ## function-pointer declarator) and is named after the element's C
     ## declaration, as the host names it.
-    var source = <<-SRC
+    let source = <<-SRC
         type IntGenerator = proc() -> int
 
         function main() -> int:
@@ -710,7 +696,7 @@ function test_async_editable_receiver_is_a_single_pointer() -> void:
     ## An editable async method's constructor takes `T *this` — the pointer
     ## lives in the frame field and the C declarator, never doubled into
     ## `T* *this` — and `ref_of(this)` casts the pointer value.
-    var source = <<-SRC
+    let source = <<-SRC
         struct Counter:
             value: int
 
@@ -738,7 +724,7 @@ function test_struct_event_methods_use_the_event_runtime() -> void:
     ## A struct event field's `subscribe`/`emit` lower through the per-event
     ## runtime (the hidden `__event_<name>` field and the event's own C
     ## functions), never through the generic method fallback.
-    var source = <<-SRC
+    let source = <<-SRC
         struct Window:
             name: str
             public event closed[4]
@@ -770,7 +756,7 @@ function test_array_calls_materialize_in_value_positions_only() -> void:
     ## the inline call, and an intrinsic or constructor that merely lowers to a
     ## node with an array type (`read(x)`, `array[T, N](…)`, `zero[…]`) is never
     ## hoisted.
-    var source = <<-SRC
+    let source = <<-SRC
         function make() -> array[ubyte, 4]:
             return array[ubyte, 4](1, 2, 3, 4)
 
@@ -811,7 +797,7 @@ function test_repeated_generation_is_identical() -> void:
     # assumed to survive into the second (an emitted name, a collected type, a
     # backing-name map).  Memory reclamation itself is measured, not asserted —
     # see the `--keep-c` row in the self-host plan.
-    var source = <<-SRC
+    let source = <<-SRC
         struct Point:
             x: int
             y: int
@@ -831,7 +817,7 @@ function test_repeated_generation_is_identical() -> void:
 function test_format_string_size_guard_is_emitted() -> void:
     ## The dynamic format-string allocator must not let `len + 1` wrap before
     ## malloc; the guard is emitted with the helper.
-    var source = <<-SRC
+    let source = <<-SRC
         function main() -> int:
             let value = 7
             let text = f"v=#{value}"

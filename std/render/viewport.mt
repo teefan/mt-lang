@@ -171,10 +171,10 @@ extending Viewport:
             x = 0.0
         if y < 0.0:
             y = 0.0
-        if x > float<-this.virtual_w:
-            x = float<-this.virtual_w
-        if y > float<-this.virtual_h:
-            y = float<-this.virtual_h
+        if x > this.virtual_w:
+            x = this.virtual_w
+        if y > this.virtual_h:
+            y = this.virtual_h
         return rl.Vector2(x = x, y = y)
 
     public function world_rect() -> rl.Rectangle:

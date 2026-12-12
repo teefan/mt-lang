@@ -216,13 +216,13 @@ public function parse_primary(s: ref[pstate.ParserState]) -> ptr[ast.Expr]:
     if pstate.match_kind(s, tk.TokenKind.integer):
         let lex = parser.previous_lexeme(s)
         let val = parser.parse_int_literal(lex)
-        var node = parser.alloc_expr(s)
+        let node = parser.alloc_expr(s)
         read(node) = ast.Expr.expr_integer_literal(lexeme = lex, value = val)
         return node
     else if pstate.match_kind(s, tk.TokenKind.float_literal):
         let lex = parser.previous_lexeme(s)
         let val = parser.parse_float_literal(lex)
-        var node = parser.alloc_expr(s)
+        let node = parser.alloc_expr(s)
         read(node) = ast.Expr.expr_float_literal(lexeme = lex, value = val)
         return node
     else if pstate.match_kind(s, tk.TokenKind.string):
@@ -238,15 +238,15 @@ public function parse_primary(s: ref[pstate.ParserState]) -> ptr[ast.Expr]:
         unsafe:
             ln = tok.line
             cn = tok.column
-        var node = parser.alloc_expr(s)
+        let node = parser.alloc_expr(s)
         read(node) = ast.Expr.expr_char_literal(lexeme = lex, value = val, line = ln, column = cn)
         return node
     else if pstate.match_kind(s, tk.TokenKind.tk_true):
-        var node = parser.alloc_expr(s)
+        let node = parser.alloc_expr(s)
         read(node) = ast.Expr.expr_bool_literal(value = true)
         return node
     else if pstate.match_kind(s, tk.TokenKind.tk_false):
-        var node = parser.alloc_expr(s)
+        let node = parser.alloc_expr(s)
         read(node) = ast.Expr.expr_bool_literal(value = false)
         return node
     else if pstate.match_kind(s, tk.TokenKind.tk_null):
@@ -260,7 +260,7 @@ public function parse_primary(s: ref[pstate.ParserState]) -> ptr[ast.Expr]:
         if pstate.match_kind(s, tk.TokenKind.lbracket):
             target = declarations.parse_type_ref(s)
             pstate.consume(s, tk.TokenKind.rbracket, c"expected ']' after null type")
-        var node = parser.alloc_expr(s)
+        let node = parser.alloc_expr(s)
         read(node) = ast.Expr.expr_null_literal(target_type = target, line = ln, column = cn)
         return node
     else if parser.match_name(s):
@@ -271,7 +271,7 @@ public function parse_primary(s: ref[pstate.ParserState]) -> ptr[ast.Expr]:
         unsafe:
             ln = tok.line
             cn = tok.column
-        var node = parser.alloc_expr(s)
+        let node = parser.alloc_expr(s)
         read(node) = ast.Expr.expr_identifier(name = name_str, line = ln, column = cn)
         return node
     else if keyword_identifier_matches(s):
@@ -286,26 +286,26 @@ public function parse_primary(s: ref[pstate.ParserState]) -> ptr[ast.Expr]:
         return expression_forms.parse_proc_expr_after_proc(s)
     else if pstate.match_kind(s, tk.TokenKind.tk_size_of):
         pstate.consume(s, tk.TokenKind.lparen, c"expected '(' after size_of")
-        var type_ref = declarations.parse_type_ref(s)
+        let type_ref = declarations.parse_type_ref(s)
         pstate.consume(s, tk.TokenKind.rparen, c"expected ')'")
-        var node = parser.alloc_expr(s)
+        let node = parser.alloc_expr(s)
         read(node) = ast.Expr.expr_sizeof(target_type = type_ref)
         return node
     else if pstate.match_kind(s, tk.TokenKind.tk_align_of):
         pstate.consume(s, tk.TokenKind.lparen, c"expected '(' after align_of")
-        var type_ref = declarations.parse_type_ref(s)
+        let type_ref = declarations.parse_type_ref(s)
         pstate.consume(s, tk.TokenKind.rparen, c"expected ')'")
-        var node = parser.alloc_expr(s)
+        let node = parser.alloc_expr(s)
         read(node) = ast.Expr.expr_alignof(target_type = type_ref)
         return node
     else if pstate.match_kind(s, tk.TokenKind.tk_offset_of):
         pstate.consume(s, tk.TokenKind.lparen, c"expected '(' after offset_of")
-        var type_ref = declarations.parse_type_ref(s)
+        let type_ref = declarations.parse_type_ref(s)
         pstate.consume(s, tk.TokenKind.comma, c"expected ','")
         parser.consume_name_allowing_keywords(s, c"expected field name")
         let field_name = parser.previous_lexeme(s)
         pstate.consume(s, tk.TokenKind.rparen, c"expected ')'")
-        var node = parser.alloc_expr(s)
+        let node = parser.alloc_expr(s)
         read(node) = ast.Expr.expr_offsetof(target_type = type_ref, field = field_name)
         return node
     else if pstate.match_kind(s, tk.TokenKind.fstring):
@@ -322,30 +322,29 @@ public function parse_primary(s: ref[pstate.ParserState]) -> ptr[ast.Expr]:
         parser.skip_attribute_content(s)
         pstate.consume(s, tk.TokenKind.rbracket, c"expected ']' after attribute")
         pstate.parser_error_naked(s, c"expected expression")
-        var node = parser.alloc_expr(s)
+        let node = parser.alloc_expr(s)
         read(node) = ast.Expr.expr_error(line = 0, column = 0, message = "unexpected @[attr] in expression")
         return node
-    else:
-        let tok_ptr = pstate.peek(s) else:
-            pstate.parser_error_naked(s, c"expected expression")
-            var node = parser.alloc_expr(s)
-            read(node) = ast.Expr.expr_error(line = 0, column = 0, message = "expected expression")
-            return node
-        var tok: token_mod.Token
-        unsafe:
-            tok = read(tok_ptr)
-        if parser.is_keyword_token(tok):
-            pstate.advance(s)
-            var ln: ptr_uint = tok.line
-            var cn: ptr_uint = tok.column
-            var node = parser.alloc_expr(s)
-            read(node) = ast.Expr.expr_identifier(name = token_mod.token_lexeme(tok, s.source), line = ln, column = cn)
-            return node
+    let tok_ptr = pstate.peek(s) else:
         pstate.parser_error_naked(s, c"expected expression")
-        pstate.advance(s)
-        var node = parser.alloc_expr(s)
+        let node = parser.alloc_expr(s)
         read(node) = ast.Expr.expr_error(line = 0, column = 0, message = "expected expression")
         return node
+    var tok: token_mod.Token
+    unsafe:
+        tok = read(tok_ptr)
+    if parser.is_keyword_token(tok):
+        pstate.advance(s)
+        let ln: ptr_uint = tok.line
+        let cn: ptr_uint = tok.column
+        let node = parser.alloc_expr(s)
+        read(node) = ast.Expr.expr_identifier(name = token_mod.token_lexeme(tok, s.source), line = ln, column = cn)
+        return node
+    pstate.parser_error_naked(s, c"expected expression")
+    pstate.advance(s)
+    let node = parser.alloc_expr(s)
+    read(node) = ast.Expr.expr_error(line = 0, column = 0, message = "expected expression")
+    return node
 
 
 ## Adjacent string/cstring tokens form one literal; `is_cstring` selects the
@@ -358,7 +357,7 @@ function parse_string_primary(s: ref[pstate.ParserState], is_cstring: bool) -> p
     while pstate.check(s, tk.TokenKind.string) or pstate.check(s, tk.TokenKind.cstring):
         pstate.advance(s)
     let val = parser.parse_string_content(all_lexeme, is_cstring)
-    var node = parser.alloc_expr(s)
+    let node = parser.alloc_expr(s)
     read(node) = ast.Expr.expr_string_literal(lexeme = all_lexeme, value = val, is_cstring = is_cstring)
     return node
 
@@ -385,7 +384,7 @@ function keyword_identifier_matches(s: ref[pstate.ParserState]) -> bool:
 ## Build an identifier from the reflection keyword just consumed.
 function parse_keyword_identifier(s: ref[pstate.ParserState]) -> ptr[ast.Expr]:
     let tok = pstate.previous_token(s)
-    var node = parser.alloc_expr(s)
+    let node = parser.alloc_expr(s)
     unsafe:
         let t = read(tok)
         read(node) = ast.Expr.expr_identifier(
@@ -416,7 +415,7 @@ function parse_paren_primary(s: ref[pstate.ParserState]) -> ptr[ast.Expr]:
             name_str = token_mod.token_lexeme(read(nt), s.source)
         pstate.advance(s)
         pstate.advance(s)
-        var val = expressions.parse_expr(s)
+        let val = expressions.parse_expr(s)
         first_expr = parser.alloc_expr(s)
         unsafe:
             read(first_expr) = ast.Expr.expr_named(name = name_str, value = val)
@@ -441,14 +440,12 @@ function parse_paren_primary(s: ref[pstate.ParserState]) -> ptr[ast.Expr]:
                     name_str = token_mod.token_lexeme(read(nt2), s.source)
                 pstate.advance(s)
                 pstate.advance(s)
-                var val2 = expressions.parse_expr(s)
-                var ne = parser.alloc_expr(s)
-                unsafe:
-                    read(ne) = ast.Expr.expr_named(name = name_str, value = val2)
-                unsafe:
-                    elems.push(read(ne))
+                let val2 = expressions.parse_expr(s)
+                let ne = parser.alloc_expr(s)
+                read(ne) = ast.Expr.expr_named(name = name_str, value = val2)
+                elems.push(read(ne))
             else:
-                var next = expressions.parse_expr(s)
+                let next = expressions.parse_expr(s)
                 unsafe:
                     elems.push(read(next))
             if not pstate.match_kind(s, tk.TokenKind.comma):
@@ -457,7 +454,7 @@ function parse_paren_primary(s: ref[pstate.ParserState]) -> ptr[ast.Expr]:
                 break
         pstate.consume(s, tk.TokenKind.rparen, c"expected ')' after tuple elements")
         let elems_span = elems.as_span()
-        var node = parser.alloc_expr(s)
+        let node = parser.alloc_expr(s)
         read(node) = ast.Expr.expr_expression_list(elements = elems_span, line = ln, column = cn)
         return node
     pstate.consume(s, tk.TokenKind.rparen, c"expected ')' after expression")

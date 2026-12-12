@@ -50,7 +50,7 @@ function add_watch_file(files: ref[vec.Vec[WatchFile]], path: str) -> void:
         return
     match fs.metadata(path):
         Result.success as meta_payload:
-            var meta = meta_payload.value
+            let meta = meta_payload.value
             files.push(WatchFile(
                 path = string.String.from_str(path),
                 mtime_seconds = meta.modified_seconds,
@@ -109,7 +109,7 @@ public function collect_watch_files(roots: ref[vec.Vec[string.String]], files: r
                     if path.ends_with(".mt") and watch_files_find(ref_of(files), path) == null:
                         match fs.metadata(path):
                             Result.success as meta_payload:
-                                var meta = meta_payload.value
+                                let meta = meta_payload.value
                                 files.push(WatchFile(
                                     path = string.String.from_str(path),
                                     mtime_seconds = meta.modified_seconds,

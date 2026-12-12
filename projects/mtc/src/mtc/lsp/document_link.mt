@@ -117,7 +117,7 @@ public function handle_document_link_resolve(
         proto.write_response(id, params)
         return
 
-    var first_line = read_first_line(target_path.as_str())
+    let first_line = read_first_line(target_path.as_str())
     if first_line.is_none():
         proto.write_response(id, params)
         return
@@ -183,7 +183,7 @@ function looks_like_path(text: str) -> bool:
     if text.starts_with("./") or text.starts_with("../"):
         return true
     if text.len >= 2:
-        let first = ubyte<-text.byte_at(0)
+        let first = text.byte_at(0)
         if (first >= 'a' and first <= 'z') or (first >= 'A' and first <= 'Z'):
             var i: ptr_uint = 1
             while i < text.len:

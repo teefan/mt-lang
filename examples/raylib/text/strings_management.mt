@@ -61,7 +61,7 @@ function prepare_first_text_particle(
         SCREEN_HEIGHT / 2.0,
         rl.RAYWHITE,
     )
-    unsafe: read(particle_count) = 1
+    read(particle_count) = 1
 
 
 function reallocate_text_particles(
@@ -73,7 +73,7 @@ function reallocate_text_particles(
     while index < read(particle_count):
         read(particles)[index - 1] = read(particles)[index]
         index += 1
-    unsafe: read(particle_count) -= 1
+    read(particle_count) -= 1
 
 
 function slice_text_particle(
@@ -98,7 +98,7 @@ function slice_text_particle(
                 read(particles)[particle_pos].rect.y,
                 random_particle_color(),
             )
-            unsafe: read(particle_count) += 1
+            read(particle_count) += 1
             index += slice_length
 
         reallocate_text_particles(particles, particle_pos, particle_count)
@@ -132,7 +132,7 @@ function slice_text_particle_by_char(
                 particle.rect.y,
                 random_particle_color(),
             )
-            unsafe: read(particle_count) += 1
+            read(particle_count) += 1
         index += advance
 
     index = 0
@@ -146,7 +146,7 @@ function slice_text_particle_by_char(
             particle.rect.y,
             random_particle_color(),
         )
-        unsafe: read(particle_count) += 1
+        read(particle_count) += 1
         index += 1
 
     reallocate_text_particles(particles, 0, particle_count)
@@ -178,7 +178,7 @@ function glue_text_particles(
     )
     particle.grabbed = true
     read(particles)[read(particle_count)] = particle
-    unsafe: read(particle_count) += 1
+    read(particle_count) += 1
     read(particles)[grabbed_index].grabbed = false
 
     if grabbed_index < target_index:

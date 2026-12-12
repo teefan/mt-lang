@@ -48,7 +48,7 @@ public function now_ms() -> double:
     let rc = time.monotonic(ref_of(ts))
     if rc != 0:
         return 0.0
-    return double<-ts.tv_sec * 1000.0 + double<-ts.tv_nsec / 1000000.0
+    return ts.tv_sec * 1000.0 + ts.tv_nsec / 1000000.0
 
 
 ## Accumulate `ms` into `name` and bump its call count (a no-op without a
@@ -200,7 +200,7 @@ public function rule_rows(profile: ref[Profile], limit: ptr_uint, min_ms: double
                     ci += 1
                 var avg = total
                 if count > 0:
-                    avg = total / double<-count
+                    avg = total / count
                 var share: double = 0.0
                 if rule_total > 0.0:
                     share = total / rule_total * 100.0

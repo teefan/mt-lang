@@ -358,138 +358,137 @@ public function lower_plain_identifier_call(
     args: span[ast.Argument],
     call_ep: ptr[ast.Expr],
 ) -> ptr[ir.Expr]:
-    unsafe:
-        # Proc-typed local: `p(args)` → `p.invoke(p.env, args)`.
-        match type_helpers.find_local_binding(ctx, name):
-            Option.some as lb:
-                if lowering.is_proc_type(lb.value.ty):
-                    return lowering.lower_proc_call(ctx, lb.value, args, call_ep)
-                if lowering.is_fn_type(lb.value.ty):
-                    # The host's callee is an `IR::Name` carrying the
-                    # function type (a call through the local's value,
-                    # not a bare C-name call); the call's type falls back
-                    # to the callee's own signature when the analyzer
-                    # recorded none (the `lower_proc_call` rule).
-                    let ret_type_ptr = types.alloc_type(lowering.fn_callee_return_type(ctx, lb.value.ty, call_ep))
-                    # A guard-projected binding is read as a member chain,
-                    # so it cannot be spelled as a bare callee name.
-                    match lb.value.projection:
-                        lowering.BindingProjection.plain:
-                            let callee_expr = lowering.alloc_expr(ir.Expr.expr_name(
-                                name = lb.value.c_name,
-                                ty = lb.value.ty,
-                                pointer = Option[bool].some(value = false),
-                            ))
-                            return lowering.lower_call_with_callee_expr(
-                                ctx,
-                                callee_expr,
-                                args,
-                                call_ep,
-                                ret_type_ptr,
-                                lowering.empty_fn_sig(),
-                            )
-                        _:
-                            return lowering.lower_call_with_callee_expr(
-                                ctx,
-                                lowering.lower_binding_read(ctx, lb.value),
-                                args,
-                                call_ep,
-                                ret_type_ptr,
-                                lowering.empty_fn_sig(),
-                            )
-            Option.none:
-                pass
-        match lowering.find_generic_function(ctx, name):
-            Option.some as gm:
-                match lowering.try_inferred_generic_call(ctx, Option[str].none, name, args, call_ep):
-                    Option.some as gen_call:
-                        return gen_call.value
-                    Option.none:
-                        pass
-            Option.none:
-                pass
-        # Module-level proc variable: call through proc struct.
-        # expr_type on the callee may not have the correct type if the
-        # analyzer only records the call expression type, so also check
-        # the identifier against the source file's variable declarations.
-        var callee_ty = type_helpers.expr_type(ctx, callee)
-        if not lowering.is_proc_type(callee_ty):
-            callee_ty = lowering.module_var_type(ctx, name)
-        if lowering.is_proc_type(callee_ty):
-            let c_name = naming.qualified_c_name(ctx.module_name, name)
-            let lb = lowering.LocalBinding(
-                name = name,
-                c_name = c_name,
-                ty = callee_ty,
-                pointer = Option[bool].some(value = false),
-            )
-            return lowering.lower_proc_call(ctx, lb, args, call_ep)
-        # Compile-time builtins: evaluate to constant literals rather than
-        # emitting runtime function calls.  has_attribute returns a bool;
-        # field_of / callable_of / attribute_of return opaque handles
-        # (zero-init at the IR level since they are consumed only by
-        # other compile-time builtins).
-        if name == "has_attribute":
-            return lowering.alloc_expr(ir.Expr.expr_boolean_literal(value = true, ty = ctx.bool_ty))
-        if name == "field_of" or name == "callable_of" or name == "attribute_of":
-            return lowering.alloc_expr(ir.Expr.expr_zero_init(ty = types.Type.ty_error))
-        # A `const function` call in an ordinary expression is a normal
-        # runtime call (the host emits `examples_comptime_square`); the
-        # compile-time evaluation belongs to const initializers, which
-        # route through `try_const_typed_value_ir` above.
-        # A module-level variable of plain *function* type
-        # (`var f: fn() -> void = noop_scene_draw`) is called through its
-        # value: the host's callee is an `IR::Name` carrying the function
-        # type, not a bare C name (`examples/box3d/*`'s `s_scene_draw()`).
-        # `module_var_type` only answers for module-level variables, so a
-        # function declaration still takes the direct-call path below.
-        match lowering.module_var_type(ctx, name):
-            types.Type.ty_function as fn_var_ty:
-                let fn_var_ty_ft = unsafe: read(fn_var_ty.payload)
-                let c_name = naming.qualified_c_name(ctx.module_name, name)
-                let callee_expr = lowering.alloc_expr(ir.Expr.expr_name(
-                    name = c_name,
-                    ty = lowering.module_var_type(ctx, name),
-                    pointer = Option[bool].some(value = false),
-                ))
-                return lowering.lower_call_with_callee_expr(
-                    ctx,
-                    callee_expr,
-                    args,
-                    call_ep,
-                    unsafe: fn_var_ty_ft.return_type,
-                    lowering.empty_fn_sig(),
-                )
-            _:
-                pass
-        var ret_ty = lowering.function_return_type(ctx, name)
-        var ret_type_ptr = types.alloc_type(ret_ty)
-        var plain_args = args
-        match lowering.find_func_in_source(ctx.analysis.source_file, name):
-            Option.some as fd:
-                match fd.value:
-                    ast.Decl.decl_function as fun:
-                        plain_args = lowering.expand_default_args(fun.method_params, args)
+    # Proc-typed local: `p(args)` → `p.invoke(p.env, args)`.
+    match type_helpers.find_local_binding(ctx, name):
+        Option.some as lb:
+            if lowering.is_proc_type(lb.value.ty):
+                return lowering.lower_proc_call(ctx, lb.value, args, call_ep)
+            if lowering.is_fn_type(lb.value.ty):
+                # The host's callee is an `IR::Name` carrying the
+                # function type (a call through the local's value,
+                # not a bare C-name call); the call's type falls back
+                # to the callee's own signature when the analyzer
+                # recorded none (the `lower_proc_call` rule).
+                let ret_type_ptr = types.alloc_type(lowering.fn_callee_return_type(ctx, lb.value.ty, call_ep))
+                # A guard-projected binding is read as a member chain,
+                # so it cannot be spelled as a bare callee name.
+                match lb.value.projection:
+                    lowering.BindingProjection.plain:
+                        let callee_expr = lowering.alloc_expr(ir.Expr.expr_name(
+                            name = lb.value.c_name,
+                            ty = lb.value.ty,
+                            pointer = Option[bool].some(value = false),
+                        ))
+                        return lowering.lower_call_with_callee_expr(
+                            ctx,
+                            callee_expr,
+                            args,
+                            call_ep,
+                            ret_type_ptr,
+                            lowering.empty_fn_sig(),
+                        )
                     _:
-                        pass
-            Option.none:
-                pass
-        var callee_c = naming.qualified_c_name(ctx.module_name, name)
-        if ctx.is_root_module and name == "main":
-            match type_helpers.find_fn_sig(ctx, name):
-                Option.some as main_sig:
-                    if main_sig.value.is_async:
-                        callee_c = naming.qualified_c_name(ctx.module_name, "__async_main")
+                        return lowering.lower_call_with_callee_expr(
+                            ctx,
+                            lowering.lower_binding_read(ctx, lb.value),
+                            args,
+                            call_ep,
+                            ret_type_ptr,
+                            lowering.empty_fn_sig(),
+                        )
+        Option.none:
+            pass
+    match lowering.find_generic_function(ctx, name):
+        Option.some as gm:
+            match lowering.try_inferred_generic_call(ctx, Option[str].none, name, args, call_ep):
+                Option.some as gen_call:
+                    return gen_call.value
                 Option.none:
                     pass
-        return lowering.lower_plain_call_sig(
-            ctx,
-            callee_c,
-            plain_args,
-            call_ep,
-            ret_type_ptr,
-            type_helpers.find_fn_sig(ctx, name),
+        Option.none:
+            pass
+    # Module-level proc variable: call through proc struct.
+    # expr_type on the callee may not have the correct type if the
+    # analyzer only records the call expression type, so also check
+    # the identifier against the source file's variable declarations.
+    var callee_ty = type_helpers.expr_type(ctx, callee)
+    if not lowering.is_proc_type(callee_ty):
+        callee_ty = lowering.module_var_type(ctx, name)
+    if lowering.is_proc_type(callee_ty):
+        let c_name = naming.qualified_c_name(ctx.module_name, name)
+        let lb = lowering.LocalBinding(
+            name = name,
+            c_name = c_name,
+            ty = callee_ty,
+            pointer = Option[bool].some(value = false),
         )
+        return lowering.lower_proc_call(ctx, lb, args, call_ep)
+    # Compile-time builtins: evaluate to constant literals rather than
+    # emitting runtime function calls.  has_attribute returns a bool;
+    # field_of / callable_of / attribute_of return opaque handles
+    # (zero-init at the IR level since they are consumed only by
+    # other compile-time builtins).
+    if name == "has_attribute":
+        return lowering.alloc_expr(ir.Expr.expr_boolean_literal(value = true, ty = ctx.bool_ty))
+    if name == "field_of" or name == "callable_of" or name == "attribute_of":
+        return lowering.alloc_expr(ir.Expr.expr_zero_init(ty = types.Type.ty_error))
+    # A `const function` call in an ordinary expression is a normal
+    # runtime call (the host emits `examples_comptime_square`); the
+    # compile-time evaluation belongs to const initializers, which
+    # route through `try_const_typed_value_ir` above.
+    # A module-level variable of plain *function* type
+    # (`var f: fn() -> void = noop_scene_draw`) is called through its
+    # value: the host's callee is an `IR::Name` carrying the function
+    # type, not a bare C name (`examples/box3d/*`'s `s_scene_draw()`).
+    # `module_var_type` only answers for module-level variables, so a
+    # function declaration still takes the direct-call path below.
+    match lowering.module_var_type(ctx, name):
+        types.Type.ty_function as fn_var_ty:
+            let fn_var_ty_ft = unsafe: read(fn_var_ty.payload)
+            let c_name = naming.qualified_c_name(ctx.module_name, name)
+            let callee_expr = lowering.alloc_expr(ir.Expr.expr_name(
+                name = c_name,
+                ty = lowering.module_var_type(ctx, name),
+                pointer = Option[bool].some(value = false),
+            ))
+            return lowering.lower_call_with_callee_expr(
+                ctx,
+                callee_expr,
+                args,
+                call_ep,
+                fn_var_ty_ft.return_type,
+                lowering.empty_fn_sig(),
+            )
+        _:
+            pass
+    let ret_ty = lowering.function_return_type(ctx, name)
+    let ret_type_ptr = types.alloc_type(ret_ty)
+    var plain_args = args
+    match lowering.find_func_in_source(ctx.analysis.source_file, name):
+        Option.some as fd:
+            match fd.value:
+                ast.Decl.decl_function as fun:
+                    plain_args = lowering.expand_default_args(fun.method_params, args)
+                _:
+                    pass
+        Option.none:
+            pass
+    var callee_c = naming.qualified_c_name(ctx.module_name, name)
+    if ctx.is_root_module and name == "main":
+        match type_helpers.find_fn_sig(ctx, name):
+            Option.some as main_sig:
+                if main_sig.value.is_async:
+                    callee_c = naming.qualified_c_name(ctx.module_name, "__async_main")
+            Option.none:
+                pass
+    return lowering.lower_plain_call_sig(
+        ctx,
+        callee_c,
+        plain_args,
+        call_ep,
+        ret_type_ptr,
+        type_helpers.find_fn_sig(ctx, name),
+    )
 
 
 public function lower_specialization_callee_call(
@@ -724,7 +723,7 @@ public function lower_specialization_call(
                         pass
                 # Member-access specialization: e.g., `vec.Vec[string.String].create()`.
                 # Route through method resolution with the concrete type from type args.
-                var recv_ty = lowering.expr_type_for_spec(ctx, spec_callee, type_args)
+                let recv_ty = lowering.expr_type_for_spec(ctx, spec_callee, type_args)
                 match lowering.try_generic_method_call(ctx, recv_ty, ma.member_name, ma.receiver, call_args, call_ep):
                     Option.some as gen_call:
                         return gen_call.value

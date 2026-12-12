@@ -1072,7 +1072,7 @@ function summarize_surface_entries(entries: ref[vec.Vec[str]]) -> str:
 
 function map_keys(map: ref[map_mod.Map[str, Anchor]]) -> vec.Vec[str]:
     var keys = vec.Vec[str].create()
-    let mut = unsafe: read(map)
+    let mut = read(map)
     var it = mut.keys()
     while true:
         let kp = it.next() else:
@@ -1129,13 +1129,13 @@ function sort_strings(items: ref[vec.Vec[str]]) -> void:
 
 
 function sites_release(sites: ref[map_mod.Map[str, Anchor]]) -> void:
-    unsafe: read(sites).release()
+    read(sites).release()
 
 
 function int_to_dec(value: int) -> str:
     if value == 0:
         return "0"
-    var negative = value < 0
+    let negative = value < 0
     var magnitude: long = if value < 0: -long<-value else: long<-value
     var buf = string.String.create()
     while magnitude > 0:

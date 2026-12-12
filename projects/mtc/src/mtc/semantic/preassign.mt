@@ -51,7 +51,7 @@ function preassign_stmt_binding_ids(ctx: ref[analyzer.Context], s: ast.Stmt) -> 
         ast.Stmt.stmt_if as i:
             var bi: ptr_uint = 0
             while bi < i.branches.len:
-                var br: ast.IfBranch = unsafe: read(i.branches.data + bi)
+                let br: ast.IfBranch = unsafe: read(i.branches.data + bi)
                 preassign_expr_binding_ids(ctx, unsafe: read(br.condition))
                 preassign_stmt_binding_ids(ctx, unsafe: read(br.body))
                 bi += 1
@@ -66,7 +66,7 @@ function preassign_stmt_binding_ids(ctx: ref[analyzer.Context], s: ast.Stmt) -> 
         ast.Stmt.stmt_for as fr:
             var fi: ptr_uint = 0
             while fi < fr.bindings.len:
-                var binding: ast.ForBinding = unsafe: read(fr.bindings.data + fi)
+                let binding: ast.ForBinding = unsafe: read(fr.bindings.data + fi)
                 preassign_binding_id_at(ctx, analyzer.binding_key(binding.line, binding.column))
                 fi += 1
             var ii: ptr_uint = 0
@@ -110,7 +110,7 @@ function preassign_stmt_binding_ids(ctx: ref[analyzer.Context], s: ast.Stmt) -> 
 function preassign_match_arm_span_binding_ids(ctx: ref[analyzer.Context], arms: span[ast.MatchArm]) -> void:
     var ai: ptr_uint = 0
     while ai < arms.len:
-        var arm: ast.MatchArm = unsafe: read(arms.data + ai)
+        let arm: ast.MatchArm = unsafe: read(arms.data + ai)
         let ap = arm.pattern
         if ap != null:
             preassign_expr_binding_ids(ctx, unsafe: read(ap))
@@ -129,7 +129,7 @@ function preassign_match_arm_span_binding_ids(ctx: ref[analyzer.Context], arms: 
 function preassign_match_expr_arm_span_binding_ids(ctx: ref[analyzer.Context], arms: span[ast.MatchExprArm]) -> void:
     var ai: ptr_uint = 0
     while ai < arms.len:
-        var arm: ast.MatchExprArm = unsafe: read(arms.data + ai)
+        let arm: ast.MatchExprArm = unsafe: read(arms.data + ai)
         let ap = arm.pattern
         if ap != null:
             preassign_expr_binding_ids(ctx, unsafe: read(ap))
@@ -154,7 +154,7 @@ function preassign_pattern_argument_binding_ids(ctx: ref[analyzer.Context], patt
             ast.Expr.expr_call as cl:
                 var i: ptr_uint = 0
                 while i < cl.args.len:
-                    var arg: ast.Argument = read(cl.args.data + i)
+                    let arg: ast.Argument = read(cl.args.data + i)
                     var unnamed = false
                     match arg.arg_name:
                         Option.none:
@@ -186,7 +186,7 @@ function preassign_expr_binding_ids(ctx: ref[analyzer.Context], e: ast.Expr) -> 
                 preassign_expr_binding_ids(ctx, read(cl.callee))
                 var i: ptr_uint = 0
                 while i < cl.args.len:
-                    var arg: ast.Argument = read(cl.args.data + i)
+                    let arg: ast.Argument = read(cl.args.data + i)
                     preassign_expr_binding_ids(ctx, read(arg.arg_value))
                     i += 1
             ast.Expr.expr_unary_op as u:
@@ -213,7 +213,7 @@ function preassign_expr_binding_ids(ctx: ref[analyzer.Context], e: ast.Expr) -> 
             ast.Expr.expr_format_string as fs:
                 var pi: ptr_uint = 0
                 while pi < fs.parts.len:
-                    var part: ast.FormatStringPart = read(fs.parts.data + pi)
+                    let part: ast.FormatStringPart = read(fs.parts.data + pi)
                     match part:
                         ast.FormatStringPart.fmt_expr as fe:
                             preassign_expr_binding_ids(ctx, read(fe.expression))

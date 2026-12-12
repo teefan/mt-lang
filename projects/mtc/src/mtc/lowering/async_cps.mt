@@ -286,7 +286,7 @@ public function lower_async_fn(
     ctx.format_state.counter.clear()
     ctx.format_state.counter_visible = false
     ctx.format_state.cstr_backed.clear()
-    var saved_current_fn = ctx.current_function_linkage
+    let saved_current_fn = ctx.current_function_linkage
     ctx.current_function_linkage = link_base
     let saved_function_key = ctx.current_function_key
     ctx.current_function_key = name
@@ -328,7 +328,7 @@ public function lower_async_fn(
     let frame_ptr_ty = types.generic_type(name = "ptr", args = lowering.single_ty_span(frame_ty))
 
     # Common vtable param: void* __mt_frame_raw
-    var waiter_fn_ty = types.function_type(
+    let waiter_fn_ty = types.function_type(
         name = "",
         params = lowering.single_ty_span(ctx.ptr_void_ty),
         return_type = types.alloc_type(ctx.void_ty),
@@ -560,7 +560,7 @@ function build_async_resume_body(
         ctx.async_resume_c = resume_c
         ctx.async_result_ty = res_ty
         ctx.async_result_is_void = is_void_ret
-        var saved_completion = ctx.async_completion_active
+        let saved_completion = ctx.async_completion_active
         ctx.async_completion_active = true
         # Fresh field vecs for this function.
         ctx.counters.async_await = 0
@@ -580,12 +580,12 @@ function build_async_resume_body(
         ctx.async_await_fields_ptr = ptr_of(my_await_fields)
         ctx.async_local_fields_ptr = ptr_of(my_local_fields)
         ctx.async_format_str_fields_ptr = ptr_of(my_format_str_fields)
-        var saved_rt = ctx.current_fn_return_type
+        let saved_rt = ctx.current_fn_return_type
         ctx.current_fn_return_type = res_ty
-        var saved_inside = ctx.inside_async
+        let saved_inside = ctx.inside_async
         ctx.inside_async = true
 
-        var body_stmts = lowering.lower_function_body(ctx, body)
+        let body_stmts = lowering.lower_function_body(ctx, body)
         let await_count = ctx.counters.async_await
         # Copy the accumulated fields back to ctx so the frame builder picks them
         # up (ctx fields may have been reassigned by nested lower_async_fn calls).
@@ -645,11 +645,11 @@ function build_async_resume_body(
         ctx.async_result_ty = res_ty
         ctx.async_result_is_void = is_void_ret
         ctx.async_completion_active = true
-        var saved_rt = ctx.current_fn_return_type
+        let saved_rt = ctx.current_fn_return_type
         ctx.current_fn_return_type = res_ty
-        var saved_inside = ctx.inside_async
+        let saved_inside = ctx.inside_async
         ctx.inside_async = true
-        var body_ir = lowering.lower_function_body(ctx, body)
+        let body_ir = lowering.lower_function_body(ctx, body)
         ctx.async_completion_active = false
         var bi: ptr_uint = 0
         while bi < body_ir.len:
@@ -1335,19 +1335,18 @@ function emit_async_constructor(
         var pname: str
         var pty: types.Type
         var fty: types.Type
-        unsafe:
-            let rawdata = ctor_param_names.data
-            if rawdata == null:
-                fatal(c"lowering: async ctor param names missing storage")
-            pname = read(ptr[str]<-rawdata + pi3)
-            let rawt = ctor_param_tys.data
-            if rawt == null:
-                fatal(c"lowering: async ctor param types missing storage")
-            pty = read(ptr[types.Type]<-rawt + pi3)
-            let rawf = ctor_field_tys.data
-            if rawf == null:
-                fatal(c"lowering: async ctor field types missing storage")
-            fty = read(ptr[types.Type]<-rawf + pi3)
+        let rawdata = ctor_param_names.data
+        if rawdata == null:
+            fatal(c"lowering: async ctor param names missing storage")
+        pname = read(rawdata + pi3)
+        let rawt = ctor_param_tys.data
+        if rawt == null:
+            fatal(c"lowering: async ctor param types missing storage")
+        pty = read(rawt + pi3)
+        let rawf = ctor_field_tys.data
+        if rawf == null:
+            fatal(c"lowering: async ctor field types missing storage")
+        fty = read(rawf + pi3)
         # The store target is typed with the frame field; the value Name carries
         # the declared parameter type with the pointer flag (the host's
         # `param_type` vs `field_type` split).
@@ -1444,15 +1443,14 @@ function emit_async_constructor(
     while pi4 < ctor_param_names.len:
         var pname: str
         var pty: types.Type
-        unsafe:
-            let rawdata = ctor_param_names.data
-            if rawdata == null:
-                fatal(c"lowering: async ctor params missing storage")
-            pname = read(ptr[str]<-rawdata + pi4)
-            let rawt = ctor_param_tys.data
-            if rawt == null:
-                fatal(c"lowering: async ctor params missing storage")
-            pty = read(ptr[types.Type]<-rawt + pi4)
+        let rawdata = ctor_param_names.data
+        if rawdata == null:
+            fatal(c"lowering: async ctor params missing storage")
+        pname = read(rawdata + pi4)
+        let rawt = ctor_param_tys.data
+        if rawt == null:
+            fatal(c"lowering: async ctor params missing storage")
+        pty = read(rawt + pi4)
         ctor_params.push(ir.Param(
             name = pname,
             linkage_name = pname,
@@ -1549,16 +1547,14 @@ public function async_register_unused_field(
 ## Allocate a fresh AST expression node on the heap (for the await-hoisting
 ## rewrite, which splices synthesized identifier nodes into the source AST).
 public function alloc_ast_expr(e: ast.Expr) -> ptr[ast.Expr]:
-    var p = heap_mod.must_alloc[ast.Expr](1)
-    unsafe:
-        read(p) = e
+    let p = heap_mod.must_alloc[ast.Expr](1)
+    read(p) = e
     return p
 
 
 public function alloc_ast_stmt(s: ast.Stmt) -> ptr[ast.Stmt]:
-    var p = heap_mod.must_alloc[ast.Stmt](1)
-    unsafe:
-        read(p) = s
+    let p = heap_mod.must_alloc[ast.Stmt](1)
+    read(p) = s
     return p
 
 
@@ -1757,7 +1753,7 @@ public function async_move_last_local_field_to(ctx: ref[lowering.LoweringContext
     let lfp = ctx.async_local_fields_ptr
     var fields: ptr[vec.Vec[ir.Field]]
     if lfp != null:
-        fields = unsafe: ptr[vec.Vec[ir.Field]]<-lfp
+        fields = lfp
     else:
         fields = ptr_of(ctx.async_local_fields)
     let count = unsafe: read(fields).len()
@@ -1839,7 +1835,7 @@ function async_collect_stmt_fields(
         ast.Stmt.stmt_local as l:
             let val = l.value
             if val != null:
-                async_collect_expr_fields(ctx, unsafe: ptr[ast.Expr]<-val, sink, counter)
+                async_collect_expr_fields(ctx, val, sink, counter)
             var is_destructure = false
             match l.destructure_bindings:
                 Option.some:
@@ -1850,14 +1846,14 @@ function async_collect_stmt_fields(
                 var storage_ty = ctx.void_ty
                 if l.else_body != null:
                     if val != null:
-                        storage_ty = async_local_value_type(ctx, unsafe: ptr[ast.Expr]<-val)
+                        storage_ty = async_local_value_type(ctx, val)
                 else if l.stmt_type != null:
                     if val != null:
-                        storage_ty = lowering.local_decl_type(ctx, l.stmt_type, unsafe: ptr[ast.Expr]<-val)
+                        storage_ty = lowering.local_decl_type(ctx, l.stmt_type, val)
                     else:
                         storage_ty = lowering.resolve_type_ref(ctx, unsafe: ptr[ast.TypeRef]<-l.stmt_type)
                 else if val != null:
-                    storage_ty = async_local_value_type(ctx, unsafe: ptr[ast.Expr]<-val)
+                    storage_ty = async_local_value_type(ctx, val)
                 sink.push(AsyncFieldEntry(name = strings.join_two("local_", l.name), ty = storage_ty))
             async_collect_body_fields(ctx, l.else_body, sink, counter)
         ast.Stmt.stmt_if as sif:
@@ -1892,11 +1888,11 @@ function async_collect_stmt_fields(
         ast.Stmt.stmt_ret as r:
             let rv = r.value
             if rv != null:
-                async_collect_expr_fields(ctx, unsafe: ptr[ast.Expr]<-rv, sink, counter)
+                async_collect_expr_fields(ctx, rv, sink, counter)
         ast.Stmt.stmt_defer as d:
             let de = d.expression
             if de != null:
-                async_collect_expr_fields(ctx, unsafe: ptr[ast.Expr]<-de, sink, counter)
+                async_collect_expr_fields(ctx, de, sink, counter)
             async_collect_body_fields(ctx, d.body, sink, counter)
         ast.Stmt.stmt_unsafe as u:
             async_collect_body_fields(ctx, u.body, sink, counter)
@@ -2141,7 +2137,7 @@ public function lower_async_local(
         # No initializer: reserve the frame field with the declared type.
         var ty0 = ctx.void_ty
         if loc_stmt_type != null:
-            ty0 = lowering.resolve_type_ref(ctx, unsafe: ptr[ast.TypeRef]<-loc_stmt_type)
+            ty0 = lowering.resolve_type_ref(ctx, loc_stmt_type)
         async_register_local_field(ctx, loc_name, field_name, frame_cname, ty0)
         return
 

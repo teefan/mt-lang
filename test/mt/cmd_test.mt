@@ -21,7 +21,7 @@ function dec(ctx: ptr[Counter]) -> void:
 @[test]
 function test_cmd_invoke_revert() -> void:
     var ctr = Counter(value = 0)
-    var c = cmd.Cmd[Counter].create(ptr_of(ctr), inc, dec)
+    let c = cmd.Cmd[Counter].create(ptr_of(ctr), inc, dec)
 
     c.invoke()
     expect(ctr.value == 1, "invoke increments")

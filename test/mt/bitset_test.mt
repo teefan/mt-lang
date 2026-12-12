@@ -17,7 +17,7 @@ function test_bitset_set_and_test() -> void:
     expect(b.test(42))
     expect(not b.test(1))
 
-    expect_eq(int<-(b.count()), 2)
+    expect_eq(int<-b.count(), 2)
 
 
 @[test]
@@ -54,17 +54,17 @@ function test_bitset_count_after_ops() -> void:
     var b = bitset.with_capacity(128)
     defer: b.release()
 
-    expect_eq(int<-(b.count()), 0)
+    expect_eq(int<-b.count(), 0)
     expect(b.none())
 
     b.set(0)
     b.set(63)
     b.set(64)
-    expect_eq(int<-(b.count()), 3)
+    expect_eq(int<-b.count(), 3)
     expect(not b.none())
 
     b.clear(0)
-    expect_eq(int<-(b.count()), 2)
+    expect_eq(int<-b.count(), 2)
 
 
 @[test]
@@ -75,10 +75,10 @@ function test_bitset_clear_all_resets_bits() -> void:
     b.set(1)
     b.set(2)
     b.set(3)
-    expect_eq(int<-(b.count()), 3)
+    expect_eq(int<-b.count(), 3)
 
     b.clear_all()
-    expect_eq(int<-(b.count()), 0)
+    expect_eq(int<-b.count(), 0)
     expect(not b.test(1))
     expect(b.none())
 
@@ -95,6 +95,6 @@ function test_bitset_find_first() -> void:
     let found = b.find_first_set()
     match found:
         Option.some as payload:
-            expect_eq(int<-(payload.value), 7)
+            expect_eq(int<-payload.value, 7)
         Option.none:
             expect(false, "expected first set at 7")

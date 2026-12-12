@@ -80,31 +80,31 @@ extending NineSlice:
         let dst_mid_w = dst.width - this.left - this.right
         let dst_mid_h = dst.height - this.top - this.bottom
         # Column x-origins (source and destination) and widths.
-        var src_xs = array[float, 3](this.src.x, this.src.x + this.left, this.src.x + this.left + src_mid_w)
-        var src_ws = array[float, 3](this.left, src_mid_w, this.right)
-        var dst_xs = array[float, 3](dst.x, dst.x + this.left, dst.x + this.left + dst_mid_w)
-        var dst_ws = array[float, 3](this.left, dst_mid_w, this.right)
-        var src_ys = array[float, 3](this.src.y, this.src.y + this.top, this.src.y + this.top + src_mid_h)
-        var src_hs = array[float, 3](this.top, src_mid_h, this.bottom)
-        var dst_ys = array[float, 3](dst.y, dst.y + this.top, dst.y + this.top + dst_mid_h)
-        var dst_hs = array[float, 3](this.top, dst_mid_h, this.bottom)
+        let src_xs = array[float, 3](this.src.x, this.src.x + this.left, this.src.x + this.left + src_mid_w)
+        let src_ws = array[float, 3](this.left, src_mid_w, this.right)
+        let dst_xs = array[float, 3](dst.x, dst.x + this.left, dst.x + this.left + dst_mid_w)
+        let dst_ws = array[float, 3](this.left, dst_mid_w, this.right)
+        let src_ys = array[float, 3](this.src.y, this.src.y + this.top, this.src.y + this.top + src_mid_h)
+        let src_hs = array[float, 3](this.top, src_mid_h, this.bottom)
+        let dst_ys = array[float, 3](dst.y, dst.y + this.top, dst.y + this.top + dst_mid_h)
+        let dst_hs = array[float, 3](this.top, dst_mid_h, this.bottom)
         var count = 0
         var row = 0
         while row < 3:
             var col = 0
             while col < 3:
-                let sw = unsafe: src_ws[col]
-                let sh = unsafe: src_hs[row]
-                let dw = unsafe: dst_ws[col]
-                let dh = unsafe: dst_hs[row]
+                let sw = src_ws[col]
+                let sh = src_hs[row]
+                let dw = dst_ws[col]
+                let dh = dst_hs[row]
                 # A zero-width or zero-height piece (a margin of 0) has nothing to
                 # draw; skip it rather than push a degenerate quad.
                 if sw > 0.0 and sh > 0.0 and dw > 0.0 and dh > 0.0:
                     let src_piece = rl.Rectangle(
-                        x = unsafe: src_xs[col], y = unsafe: src_ys[row], width = sw, height = sh
+                        x = src_xs[col], y = src_ys[row], width = sw, height = sh
                     )
-                    let centre_x = unsafe: dst_xs[col] + dw / 2.0
-                    let centre_y = unsafe: dst_ys[row] + dh / 2.0
+                    let centre_x = dst_xs[col] + dw / 2.0
+                    let centre_y = dst_ys[row] + dh / 2.0
                     # Each piece keeps its own target size: corners are drawn at
                     # their authored size, edges stretch along one axis and the
                     # centre along both.  That is the whole reason `DrawItem` grew
@@ -170,8 +170,8 @@ public function tiled_count(dst: rl.Rectangle, src: rl.Rectangle) -> int:
     var c = cols
     var r = rows
     # Partial edge tiles count too.
-    if float<-cols * src.width < dst.width:
+    if cols * src.width < dst.width:
         c += 1
-    if float<-rows * src.height < dst.height:
+    if rows * src.height < dst.height:
         r += 1
     return c * r

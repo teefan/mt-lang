@@ -7,10 +7,10 @@ import mtc.lsp.scope as scope_mod
 
 @[test]
 function test_scope_shadow_separate_functions() -> void:
-    var source = "function foo() -> int:\n    var x: int = 1\n    return x\n\nfunction bar() -> int:\n    var x: int = 2\n    return x\n"
+    let source = "function foo() -> int:\n    var x: int = 1\n    return x\n\nfunction bar() -> int:\n    var x: int = 2\n    return x\n"
     var parse_diags = vec.Vec[pstate.ParseDiagnostic].create()
     defer: parse_diags.release()
-    var ast_file = parser.parse_source(source, ref_of(parse_diags))
+    let ast_file = parser.parse_source(source, ref_of(parse_diags))
     var bindings = scope_mod.collect_bindings(source, ast_file)
     defer: bindings.release()
 
@@ -26,15 +26,13 @@ function test_scope_shadow_separate_functions() -> void:
     if not scope_mod.is_in_same_scope(ref_of(bindings), "foo", 1z, 1z):
         expect(false, "module-level foo should rename globally")
 
-    return
-
 
 @[test]
 function test_scope_nested_shadow() -> void:
-    var source = "function main() -> int:\n    var x: int = 10\n    if true:\n        var x: int = 20\n        return x\n    return x\n"
+    let source = "function main() -> int:\n    var x: int = 10\n    if true:\n        var x: int = 20\n        return x\n    return x\n"
     var parse_diags = vec.Vec[pstate.ParseDiagnostic].create()
     defer: parse_diags.release()
-    var ast_file = parser.parse_source(source, ref_of(parse_diags))
+    let ast_file = parser.parse_source(source, ref_of(parse_diags))
     var bindings = scope_mod.collect_bindings(source, ast_file)
     defer: bindings.release()
 
@@ -49,5 +47,3 @@ function test_scope_nested_shadow() -> void:
 
     if not scope_mod.is_in_same_scope(ref_of(bindings), "main", 1z, 1z):
         expect(false, "module-level main should rename globally")
-
-    return

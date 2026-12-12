@@ -433,7 +433,7 @@ function resolve_include(
         read(out_list).push(string.String.from_str(s))
         return
 
-    var l = parse_str_list(obj, "include")
+    let l = parse_str_list(obj, "include")
     read(out_kind) = IncludeKind.include_list
     read(out_list) = l
 

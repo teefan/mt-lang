@@ -48,7 +48,7 @@ public function handle_document_highlight(
     let doc = workspace.document_analysis_for(ws, file_path.as_str()) else:
         proto.write_response_raw(id, "null")
         return
-    var ast_file = doc.ast_file
+    let ast_file = doc.ast_file
     var bindings = scope_mod.collect_bindings(source, ast_file)
     defer: bindings.release()
     scoped_line = scope_mod.local_binding_line(ref_of(bindings), target.text, line + 1)

@@ -20,7 +20,7 @@ function build_raw_path(buffer: ref[array[char, 512]], dir: str) -> ptr_uint:
         read(buffer)[index] = char<-suffix.byte_at(source)
         index += 1
         source += 1
-    read(buffer)[index] = char<-255
+    read(buffer)[index] = 255
     index += 1
     let extension = ".png"
     source = 0
@@ -28,7 +28,7 @@ function build_raw_path(buffer: ref[array[char, 512]], dir: str) -> ptr_uint:
         read(buffer)[index] = char<-extension.byte_at(source)
         index += 1
         source += 1
-    read(buffer)[index] = char<-0
+    read(buffer)[index] = 0
     return index
 
 

@@ -58,7 +58,7 @@ public function run(args: span[str]) -> int:
     var exit_code = 0
     while running:
         var read_status: ptr_uint = proto.READ_OK
-        var msg_opt = proto.read_message_status(ref_of(read_status))
+        let msg_opt = proto.read_message_status(ref_of(read_status))
         match msg_opt:
             Option.some as msg_payload:
                 var msg = msg_payload.value
@@ -117,7 +117,7 @@ function monotonic_ms() -> double:
     let rc = time.monotonic(ref_of(ts))
     if rc != 0:
         return 0.0
-    return double<-ts.tv_sec * 1000.0 + double<-ts.tv_nsec / 1000000.0
+    return ts.tv_sec * 1000.0 + ts.tv_nsec / 1000000.0
 
 
 function parse_log_level(args: span[str]) -> void:
@@ -144,7 +144,7 @@ function parse_log_level(args: span[str]) -> void:
 
 
 function apply_trace_level(params: json.Value) -> void:
-    let level_str = unsafe: params.as_string()
+    let level_str = params.as_string()
     if level_str.is_some():
         let level = level_str.unwrap()
         if level == "verbose" or level == "messages":
@@ -206,7 +206,7 @@ function dispatch_known_method(
         schedule_watched_files_registration(ws)
     else if method == "shutdown":
         ws.shutdown_received = true
-        var result = json.null_value()
+        let result = json.null_value()
         proto.write_response(msg.id, result)
     else if method == "exit":
         return Option[bool].some(value = false)
@@ -238,25 +238,25 @@ function dispatch_known_method(
 
     # Navigation (Tier 2)
     else if method == "textDocument/definition" or method == "textDocument/declaration":
-        var pos = position_params(ws, msg.params)
+        let pos = position_params(ws, msg.params)
         navigation.handle_definition(ws, pos.uri, pos.line, pos.character, msg.id)
     else if method == "textDocument/typeDefinition":
-        var pos = position_params(ws, msg.params)
+        let pos = position_params(ws, msg.params)
         navigation.handle_type_definition(ws, pos.uri, pos.line, pos.character, msg.id)
     else if method == "textDocument/implementation":
-        var pos = position_params(ws, msg.params)
+        let pos = position_params(ws, msg.params)
         navigation.handle_implementation(ws, pos.uri, pos.line, pos.character, msg.id)
     else if method == "textDocument/hover":
-        var pos = position_params(ws, msg.params)
+        let pos = position_params(ws, msg.params)
         if not pos.valid:
             proto.write_response(msg.id, json.null_value())
         else:
             navigation.handle_hover(ws, pos.uri, pos.line, pos.character, msg.id)
     else if method == "textDocument/references":
-        var pos = position_params(ws, msg.params)
+        let pos = position_params(ws, msg.params)
         refs.handle_references(ws, pos.uri, pos.line, pos.character, refs.include_declaration_param(msg.params), msg.id)
     else if method == "textDocument/documentHighlight":
-        var pos = position_params(ws, msg.params)
+        let pos = position_params(ws, msg.params)
         highlight.handle_document_highlight(ws, pos.uri, pos.line, pos.character, msg.id)
     else if method == "textDocument/foldingRange":
         let uri = extract_text_doc_uri(msg.params)
@@ -278,7 +278,7 @@ function dispatch_known_method(
 
     # Type hierarchy
     else if method == "textDocument/prepareTypeHierarchy":
-        var pos = position_params(ws, msg.params)
+        let pos = position_params(ws, msg.params)
         type_hier.handle_prepare_type_hierarchy(ws, pos.uri, pos.line, pos.character, msg.id)
     else if method == "typeHierarchy/supertypes":
         type_hier.handle_supertypes(ws, msg.params, msg.id)
@@ -287,7 +287,7 @@ function dispatch_known_method(
 
     # Call hierarchy
     else if method == "textDocument/prepareCallHierarchy":
-        var pos = position_params(ws, msg.params)
+        let pos = position_params(ws, msg.params)
         call_hier.handle_prepare_call_hierarchy(ws, pos.uri, pos.line, pos.character, msg.id)
     else if method == "callHierarchy/incomingCalls":
         call_hier.handle_incoming_calls(ws, msg.params, msg.id)
@@ -302,7 +302,7 @@ function dispatch_known_method(
 
     # Linked editing range
     else if method == "textDocument/linkedEditingRange":
-        var pos = position_params(ws, msg.params)
+        let pos = position_params(ws, msg.params)
         linked_range.handle_linked_editing_range(ws, pos.uri, pos.line, pos.character, msg.id)
 
     # Execute command
@@ -337,7 +337,7 @@ function dispatch_known_method(
 
     # Tier 3
     else if method == "textDocument/completion":
-        var pos = position_params(ws, msg.params)
+        let pos = position_params(ws, msg.params)
         completion.handle_completion(ws, pos.uri, pos.line, pos.character, msg.id)
     else if method == "completionItem/resolve":
         completion.handle_completion_resolve(ws, msg.params, msg.id)
@@ -346,19 +346,19 @@ function dispatch_known_method(
         semtok.handle_semantic_tokens(ws, uri, msg.id)
     else if method == "textDocument/semanticTokens/range":
         let uri = extract_text_doc_uri(msg.params)
-        var range = extract_range_lines(msg.params)
+        let range = extract_range_lines(msg.params)
         semtok.handle_semantic_tokens_range(ws, uri, range.start_line, range.end_line, msg.id)
     else if method == "textDocument/semanticTokens/full/delta":
         let uri = extract_text_doc_uri(msg.params)
         semtok.handle_semantic_tokens_delta(ws, uri, msg.id)
     else if method == "textDocument/signatureHelp":
-        var pos = position_params(ws, msg.params)
+        let pos = position_params(ws, msg.params)
         sighelp.handle_signature_help(ws, pos.uri, pos.line, pos.character, msg.id)
     else if method == "textDocument/prepareRename":
-        var pos = position_params(ws, msg.params)
+        let pos = position_params(ws, msg.params)
         rename_mod.handle_prepare_rename(ws, pos.uri, pos.line, pos.character, msg.id)
     else if method == "textDocument/rename":
-        var pos = position_params(ws, msg.params)
+        let pos = position_params(ws, msg.params)
         let new_name_ptr = extract_new_name(msg.params)
         rename_mod.handle_rename(ws, pos.uri, pos.line, pos.character, new_name_ptr, msg.id)
     else if method == "textDocument/codeAction":
@@ -366,12 +366,12 @@ function dispatch_known_method(
         code_actions.handle_code_actions(ws, uri, msg.params, msg.id)
     else if method == "textDocument/inlayHint":
         let uri = extract_text_doc_uri(msg.params)
-        var range = extract_range_lines(msg.params)
+        let range = extract_range_lines(msg.params)
         let start_char = ws.position_byte_column(uri, range.start_line, range.start_char)
         let end_char = ws.position_byte_column(uri, range.end_line, range.end_char)
         inlay.handle_inlay_hint(ws, uri, range.start_line, start_char, range.end_line, end_char, msg.id)
     else if method == "textDocument/onTypeFormatting":
-        var pos = position_params(ws, msg.params)
+        let pos = position_params(ws, msg.params)
         on_type.handle_on_type_formatting(ws, pos.uri, pos.line, extract_trigger_character(msg.params), msg.id)
     else if method == "$/setTrace":
         apply_trace_level(msg.params)

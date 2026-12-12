@@ -290,7 +290,7 @@ function own_nullable_flow() -> int:
 
 function own_to_span_coercion() -> span[ubyte]:
     let raw = heap.must_alloc[ubyte](64)
-    return span[ubyte](data = unsafe: ptr[ubyte]<-raw, len = 64)
+    return span[ubyte](data = raw, len = 64)
 
 
 function own_to_ptr_param(dest: ptr[int]) -> void:
@@ -304,9 +304,9 @@ function own_to_ptr_param(dest: ptr[int]) -> void:
 
 function move_bytes_demo() -> void:
     var buf: array[ubyte, 16]
-    buf[0] = ubyte<-1
-    buf[1] = ubyte<-2
-    buf[2] = ubyte<-3
+    buf[0] = 1
+    buf[1] = 2
+    buf[2] = 3
     heap.move_bytes(ptr_of(buf[2]), ptr_of(buf[0]), 3)
     heap.move_bytes(ptr_of(buf[0]), ptr_of(buf[3]), 3)
 
@@ -361,15 +361,14 @@ function safe_double_release_prevention() -> int:
 
 function zero_length_span() -> span[int]:
     let backing = heap.must_alloc[int](1)
-    return span[int](data = unsafe: ptr[int]<-backing, len = 0)
+    return span[int](data = backing, len = 0)
 
 
 function heap_backed_span() -> span[int]:
     let owned = heap.must_alloc[int](3)
-    unsafe:
-        read(owned) = 10
-        read(owned + 1) = 20
-        read(owned + 2) = 30
+    read(owned) = 10
+    read(owned + 1) = 20
+    read(owned + 2) = 30
     return span[int](data = owned, len = 3)
 
 # ---------------------------------------------------------------------------
@@ -410,16 +409,14 @@ function nullable_own_guard() -> int:
     let owned: own[int]?= heap.alloc[int](1)
     let handle = owned else:
         return -1
-    unsafe:
-        return read(handle)
+    return read(handle)
 
 
 function nullable_own_flow_control() -> int:
     let a: own[int]?= null
     let b: own[int]?= heap.alloc[int](1)
     if a == null and b != null:
-        unsafe:
-            return read(b)
+        return read(b)
     return -1
 
 # ---------------------------------------------------------------------------
@@ -467,8 +464,7 @@ function main() -> int:
     var counter: int = 0
     handle = ptr_of(counter)
 
-    unsafe:
-        pointer_indexing(handle, 0)
+    pointer_indexing(handle, 0)
 
     let _ = ptr_of_ref_value()
     let _ = ref_creation_and_deref()

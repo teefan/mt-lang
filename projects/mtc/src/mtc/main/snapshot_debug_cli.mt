@@ -94,7 +94,7 @@ public function snapshot_command(args: span[str]) -> int:
     if not fs.is_file(snapshot_js.as_str()):
         stdio.print_format(
             c"snapshot: internal script not found at %.*s\n",
-            int<-(snapshot_js.as_str().len), snapshot_js.as_str().data,
+            int<-snapshot_js.as_str().len, snapshot_js.as_str().data,
         )
         return 1
 
@@ -186,13 +186,13 @@ public function snapshot_command(args: span[str]) -> int:
             if stdout_opt.is_some():
                 let stdout_text = stdout_opt.unwrap()
                 if output_path_opt.is_none():
-                    stdio.print_format(c"%.*s", int<-(stdout_text.len), stdout_text.data)
+                    stdio.print_format(c"%.*s", int<-stdout_text.len, stdout_text.data)
             let stderr_opt = result.stderr_text()
             if stderr_opt.is_some():
                 let stderr_text = stderr_opt.unwrap()
                 if stderr_text.len > 0:
                     let _w = terminal.write_stderr(stderr_text)
-            exit_code = int<-(result.status.exit_code)
+            exit_code = int<-result.status.exit_code
         Result.failure:
             stdio.print_line("snapshot: node execution failed")
 

@@ -111,7 +111,8 @@ public function bindgen_command(args: span[str]) -> int:
         Option.some as options_path:
             match options_json.load_options_json(options_path.value, ref_of(opts)):
                 Result.success as loaded_root:
-                    options_root = loaded_root.value
+                    # The deferred release below reads this binding at scope exit.
+                    options_root = loaded_root.value  # lint: ignore(dead-assignment)
                 Result.failure as load_failure:
                     let message = load_failure.error.as_str()
                     main.eprint_line(message)
@@ -264,7 +265,7 @@ function bindgen_cli_failure(
     message: str,
     show_help: bool,
 ) -> Result[BindgenCliArgs, BindgenCliError]:
-    var owned = string.String.from_str(message)
+    let owned = string.String.from_str(message)
     link_libs.release()
     includes.release()
     clang_args.release()
@@ -305,11 +306,11 @@ function run_bindgen_with_report(
                         return 1
                     print_generated(header_path, out_file.value)
                     stdio.print_format(c"nullable report %.*s -> %.*s\n",
-                        int<-(header_path.len), header_path.data,
-                        int<-(report_path.len), report_path.data)
+                        int<-header_path.len, header_path.data,
+                        int<-report_path.len, report_path.data)
                 Option.none:
                     let st = generated_output.source.as_str()
-                    stdio.print_format(c"%.*s", int<-(st.len), st.data)
+                    stdio.print_format(c"%.*s", int<-st.len, st.data)
                     var wrote = string.String.create()
                     defer: wrote.release()
                     wrote.append("wrote nullable report ")
@@ -339,7 +340,7 @@ function run_bindgen_with_output(
                     print_generated(header_path, out_file.value)
                 Option.none:
                     let st = source.as_str()
-                    stdio.print_format(c"%.*s", int<-(st.len), st.data)
+                    stdio.print_format(c"%.*s", int<-st.len, st.data)
             return 0
         Result.failure as failure:
             let mt = failure.error.as_str()
@@ -359,8 +360,8 @@ function write_generated_source(path: str, source: str) -> bool:
 
 function print_generated(header_path: str, out_path: str) -> void:
     stdio.print_format(c"generated %.*s -> %.*s\n",
-        int<-(header_path.len), header_path.data,
-        int<-(out_path.len), out_path.data)
+        int<-header_path.len, header_path.data,
+        int<-out_path.len, out_path.data)
 
 
 function release_options_root(root: ptr[json_mod.Value]?) -> void:
@@ -440,7 +441,7 @@ public function imported_bindings_command(args: span[str]) -> int:
         else if lib_name.len == 0:
             lib_name = arg
         else:
-            stdio.print_format(c"imported-bindings: unexpected argument '%.*s'\n", int<-(arg.len), arg.data)
+            stdio.print_format(c"imported-bindings: unexpected argument '%.*s'\n", int<-arg.len, arg.data)
             return 1
         ai += 1
 
@@ -495,7 +496,7 @@ public function imported_bindings_command(args: span[str]) -> int:
             return 1
 
         let entry = find_ib_entry(lib_name) else:
-            stdio.print_format(c"imported-bindings: unknown library '%.*s'\n", int<-(lib_name.len), lib_name.data)
+            stdio.print_format(c"imported-bindings: unknown library '%.*s'\n", int<-lib_name.len, lib_name.data)
             json_entries.release()
             return 1
 
@@ -531,7 +532,7 @@ public function imported_bindings_command(args: span[str]) -> int:
         match fs.write_text(json_path, json.as_str()):
             Result.failure as write_failure:
                 var write_error = write_failure.error
-                stdio.print_format(c"imported-bindings: could not write %.*s\n", int<-(json_path.len), json_path.data)
+                stdio.print_format(c"imported-bindings: could not write %.*s\n", int<-json_path.len, json_path.data)
                 write_error.release()
                 json.release()
                 json_entries.release()
@@ -648,13 +649,13 @@ function regenerate_one(policy_path: str, output_path: str, raw_module_name: str
                 main.eprint_line(message.as_str())
                 message.release()
             else:
-                stdio.print_format(c"imported-bindings: %.*s\n", int<-(p.error.as_str().len), p.error.as_str().data)
+                stdio.print_format(c"imported-bindings: %.*s\n", int<-p.error.as_str().len, p.error.as_str().data)
             p.error.release()
             raw_buf.release()
             return IbOutcome(status = IB_FAILED, first_diff_offset = 0, first_diff_line = 0)
         Result.success as p:
             if mode == IB_MODE_STDOUT:
-                stdio.print_format(c"%.*s", int<-(p.value.as_str().len), p.value.as_str().data)
+                stdio.print_format(c"%.*s", int<-p.value.as_str().len, p.value.as_str().data)
                 p.value.release()
                 raw_buf.release()
                 return IbOutcome(status = IB_OK, first_diff_offset = 0, first_diff_line = 0)
@@ -665,17 +666,17 @@ function regenerate_one(policy_path: str, output_path: str, raw_module_name: str
                 var diff_line: ptr_uint = 0
                 match fs.read_text(output_path):
                     Result.failure:
-                        stdio.print_format(c"(new) %.*s would be generated\n", int<-(output_path.len), output_path.data)
+                        stdio.print_format(c"(new) %.*s would be generated\n", int<-output_path.len, output_path.data)
                         status = IB_NEW
                     Result.success as existing:
                         let new_src = p.value.as_str()
                         let old_src = existing.value.as_str()
                         if new_src.equal(old_src):
-                            stdio.print_format(c"verified %.*s\n", int<-(output_path.len), output_path.data)
+                            stdio.print_format(c"verified %.*s\n", int<-output_path.len, output_path.data)
                         else:
                             diff_offset = first_diff_offset(new_src, old_src)
                             diff_line = line_at_offset(new_src, diff_offset)
-                            stdio.print_format(c"changed %.*s\n", int<-(output_path.len), output_path.data)
+                            stdio.print_format(c"changed %.*s\n", int<-output_path.len, output_path.data)
                             status = IB_CHANGED
                         existing.value.release()
                 p.value.release()
@@ -686,7 +687,7 @@ function regenerate_one(policy_path: str, output_path: str, raw_module_name: str
                 Result.failure:
                     stdio.print_format(
                         c"imported-bindings: could not write %.*s\n",
-                        int<-(output_path.len),
+                        int<-output_path.len,
                         output_path.data,
                     )
                     p.value.release()
@@ -694,9 +695,9 @@ function regenerate_one(policy_path: str, output_path: str, raw_module_name: str
                     return IbOutcome(status = IB_FAILED, first_diff_offset = 0, first_diff_line = 0)
                 Result.success:
                     stdio.print_format(c"generated %.*s + %.*s -> %.*s\n",
-                        int<-(raw_module_name.len), raw_module_name.data,
-                        int<-(policy_path.len), policy_path.data,
-                        int<-(output_path.len), output_path.data)
+                        int<-raw_module_name.len, raw_module_name.data,
+                        int<-policy_path.len, policy_path.data,
+                        int<-output_path.len, output_path.data)
             p.value.release()
             raw_buf.release()
             return IbOutcome(status = IB_OK, first_diff_offset = 0, first_diff_line = 0)

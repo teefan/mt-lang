@@ -43,16 +43,16 @@ public function utf16_column_to_byte(line_text: str, column: ptr_uint) -> ptr_ui
     var offset: ptr_uint = 0
     while offset < line_text.len and units < column:
         let b = line_text.byte_at(offset)
-        if b < ubyte<-(0x80):
+        if b < 0x80:
             offset += 1
             units += 1
-        else if (b & ubyte<-(0xE0)) == ubyte<-(0xC0):
+        else if (b & ubyte<-0xE0) == 0xC0:
             offset += 2
             units += 1
-        else if (b & ubyte<-(0xF0)) == ubyte<-(0xE0):
+        else if (b & ubyte<-0xF0) == 0xE0:
             offset += 3
             units += 1
-        else if (b & ubyte<-(0xF8)) == ubyte<-(0xF0):
+        else if (b & ubyte<-0xF8) == 0xF0:
             offset += 4
             units += 2
         else:
@@ -182,16 +182,16 @@ public function byte_to_utf16_column(line_text: str, byte_col: ptr_uint) -> ptr_
     var offset: ptr_uint = 0
     while offset < line_text.len and offset < byte_col:
         let b = line_text.byte_at(offset)
-        if b < ubyte<-(0x80):
+        if b < 0x80:
             offset += 1
             units += 1
-        else if (b & ubyte<-(0xE0)) == ubyte<-(0xC0):
+        else if (b & ubyte<-0xE0) == 0xC0:
             offset += 2
             units += 1
-        else if (b & ubyte<-(0xF0)) == ubyte<-(0xE0):
+        else if (b & ubyte<-0xF0) == 0xE0:
             offset += 3
             units += 1
-        else if (b & ubyte<-(0xF8)) == ubyte<-(0xF0):
+        else if (b & ubyte<-0xF8) == 0xF0:
             offset += 4
             units += 2
         else:
@@ -205,7 +205,7 @@ public function byte_to_utf16_column(line_text: str, byte_col: ptr_uint) -> ptr_
 ## of the word (letters, digits, underscore).  Returns "" when there is
 ## no word immediately at/before the cursor.
 public function current_word_prefix(source: str, line: ptr_uint, character: ptr_uint) -> str:
-    var line_text = source_line(source, line + 1)
+    let line_text = source_line(source, line + 1)
     var pos = character
     if pos > line_text.len:
         pos = line_text.len

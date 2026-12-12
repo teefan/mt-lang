@@ -159,9 +159,9 @@ extending Path:
             return unsafe: read(only)
         # Which segment, and where inside it.
         let segments = if this.kind == PathKind.closed: float<-n else: float<-(n - 1)
-        var scaled = u * segments
+        let scaled = u * segments
         var seg = int<-scaled
-        var local = scaled - float<-seg
+        var local = scaled - seg
         if seg >= int<-segments:
             seg = int<-segments - 1
             local = 1.0

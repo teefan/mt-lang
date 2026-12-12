@@ -83,7 +83,7 @@ public function handle_inlay_hint(
     var ast_file: ast.SourceFile
     var analysis: analyzer.Analysis
     var transient_region = heap.create_region()
-    var maybe_entry = workspace.analysis_entry_for(ws, file_path.as_str())
+    let maybe_entry = workspace.analysis_entry_for(ws, file_path.as_str())
     if maybe_entry.is_some():
         let entry_ptr = maybe_entry.unwrap()
         analysis = unsafe: read(entry_ptr).analysis
@@ -184,7 +184,7 @@ public function handle_inlay_hint(
                         let module_doc = workspace.document_analysis_for(ws, module_path.as_str()) else:
                             ti += 1
                             continue
-                        var module_file = module_doc.ast_file
+                        let module_file = module_doc.ast_file
 
                         let previous = heap.begin_region(ptr_of(transient_region))
                         let psig = find_function_params(module_file.declarations, fn_name)
@@ -286,7 +286,7 @@ function emit_type_hints(
                     emit_type_hints_in_stmt(
                         json_text,
                         emitted,
-                        unsafe: read(ptr[ast.Stmt]<-method.body),
+                        unsafe: read(method.body),
                         analysis,
                         range,
                         source,
@@ -311,7 +311,7 @@ function emit_type_hints_in_stmt(
         ast.Stmt.stmt_block as blk:
             var si: ptr_uint = 0
             while si < blk.statements.len:
-                var inner = unsafe: read(blk.statements.data + si)
+                let inner = unsafe: read(blk.statements.data + si)
                 emit_type_hints_in_stmt(json_text, emitted, inner, analysis, range, source, utf16)
                 si += 1
         ast.Stmt.stmt_local as loc:
@@ -427,9 +427,9 @@ function emit_local_type_hint(
             var name_end = if column > 0: (column - 1) + name.len else: name.len
             if utf16:
                 name_end = utils.byte_to_utf16_column(utils.source_line(source, line), name_end)
-            if unsafe: read(emitted) > 0:
+            if read(emitted) > 0:
                 json_text.append(",")
-            unsafe: read(emitted) = read(emitted) + 1
+            read(emitted) = read(emitted) + 1
             json_text.append("{\"position\":{\"line\":")
             json_text.append_format(f"#{line_zero}")
             json_text.append(",\"character\":")
@@ -471,7 +471,7 @@ function emit_return_hints(
             decl = read(file.declarations.data + di)
         match decl:
             ast.Decl.decl_function as fun:
-                let sig_ptr = unsafe: read(analysis).functions.get(fun.name)
+                let sig_ptr = read(analysis).functions.get(fun.name)
                 if sig_ptr != null:
                     emit_return_hint(
                         json_text,
@@ -556,9 +556,9 @@ function emit_return_hint(
     var name_end = if column > 0: (column - 1) + name.len else: name.len
     if utf16:
         name_end = utils.byte_to_utf16_column(utils.source_line(source, line), name_end)
-    if unsafe: read(emitted) > 0:
+    if read(emitted) > 0:
         json_text.append(",")
-    unsafe: read(emitted) = read(emitted) + 1
+    read(emitted) = read(emitted) + 1
     json_text.append("{\"position\":{\"line\":")
     json_text.append_format(f"#{line_zero}")
     json_text.append(",\"character\":")
@@ -612,10 +612,9 @@ function emit_call_hints(
 
         if utf16:
             arg_col = utils.byte_to_utf16_column(utils.source_line(source, arg_tok.line), arg_col)
-        if unsafe: read(emitted) > 0:
+        if read(emitted) > 0:
             json_text.append(",")
-        unsafe:
-            read(emitted) = read(emitted) + 1
+        read(emitted) = read(emitted) + 1
         json_text.append("{\"position\":{\"line\":")
         json_text.append_format(f"#{arg_line}")
         json_text.append(",\"character\":")
@@ -688,7 +687,7 @@ function find_function_params(decls: span[ast.Decl], fn_name: str) -> Option[ana
                             p = read(fun.method_params.data + pi)
                         params.push(analyzer.ParamEntry(name = p.name, ty = types.Type.ty_primitive(name = "bool")))
                         pi += 1
-                    var sig = analyzer.FnSig(
+                    let sig = analyzer.FnSig(
                         name = fn_name,
                         params = params.as_span(),
                         return_type = types.Type.ty_primitive(name = "void"),
@@ -776,12 +775,11 @@ function receiver_key_name(ty: types.Type) -> str:
 ## A *type* receiver's name (`Sample.static(...)`, an imported type spelled
 ## bare): a locally declared type, or a type one of the imports declares.
 function type_receiver_key_name(analysis: ref[analyzer.Analysis], name: str) -> str:
-    unsafe:
-        if read(analysis).types.get(name) != null:
-            return name
-        if read(analysis).type_names.contains(name):
-            return name
-    let import_order = unsafe: read(analysis).import_order
+    if read(analysis).types.get(name) != null:
+        return name
+    if read(analysis).type_names.contains(name):
+        return name
+    let import_order = read(analysis).import_order
     var i: ptr_uint = 0
     while i < import_order.len():
         let module_ptr = import_order.get(i) else:
@@ -792,7 +790,7 @@ function type_receiver_key_name(analysis: ref[analyzer.Analysis], name: str) -> 
         key.append(module_name)
         key.append(".")
         key.append(name)
-        let entry_ptr = unsafe: read(analysis).imported_type_members.get(key.as_str())
+        let entry_ptr = read(analysis).imported_type_members.get(key.as_str())
         if entry_ptr != null and unsafe: read(entry_ptr).declared:
             return name
         i += 1
@@ -808,11 +806,11 @@ function receiver_method_sig(analysis: ref[analyzer.Analysis], type_name: str, m
     key.append(type_name)
     key.append(".")
     key.append(member)
-    let local_ptr = unsafe: read(analysis).method_sigs.get(key.as_str())
+    let local_ptr = read(analysis).method_sigs.get(key.as_str())
     if local_ptr != null:
         return Option[analyzer.FnSig].some(value = unsafe: read(local_ptr))
 
-    let import_order = unsafe: read(analysis).import_order
+    let import_order = read(analysis).import_order
     var i: ptr_uint = 0
     while i < import_order.len():
         let module_ptr = import_order.get(i) else:
@@ -823,7 +821,7 @@ function receiver_method_sig(analysis: ref[analyzer.Analysis], type_name: str, m
         members_key.append(module_name)
         members_key.append(".")
         members_key.append(type_name)
-        let entry_ptr = unsafe: read(analysis).imported_type_members.get(members_key.as_str())
+        let entry_ptr = read(analysis).imported_type_members.get(members_key.as_str())
         if entry_ptr != null:
             let sig_ptr = unsafe: read(entry_ptr).methods.get(member)
             if sig_ptr != null:

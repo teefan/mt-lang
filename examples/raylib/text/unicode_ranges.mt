@@ -20,12 +20,11 @@ function add_codepoint_range(font: ref[rl.Font], font_path: str, start: int, sto
 
     index = current_range_size
     while index < updated_codepoint_count:
-        unsafe:
-            read(updated_codepoints + ptr_uint<-index) = start + (index - current_range_size)
+        read(updated_codepoints + ptr_uint<-index) = start + (index - current_range_size)
         index += 1
 
     rl.unload_font(read(font))
-    unsafe: read(font) = rl.load_font_ex(font_path, 32, updated_codepoints, updated_codepoint_count)
+    read(font) = rl.load_font_ex(font_path, 32, updated_codepoints, updated_codepoint_count)
 
 
 function main() -> int:

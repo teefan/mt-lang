@@ -231,9 +231,9 @@ public function extract_generic_struct_fields(
                             sub.set(read(s.type_params.data + spi).name, read(concrete_args.data + spi))
                         spi += 1
                     var fi: ptr_uint = 0
-                    var saved_type_subst = ctx.type_substitution
-                    var saved_analysis = ctx.analysis
-                    var saved_module = ctx.module_name
+                    let saved_type_subst = ctx.type_substitution
+                    let saved_analysis = ctx.analysis
+                    let saved_module = ctx.module_name
                     ctx.type_substitution = sub
                     # Field types resolve in the struct's OWN module: an
                     # imported generic struct's field (`values: Vec[T]`) must
@@ -281,12 +281,11 @@ public function iface_method_return_type(
                     var mi: ptr_uint = 0
                     while mi < ia.value.methods.len:
                         var m: ast.InterfaceMethod
-                        unsafe:
-                            m = read(ia.value.methods.data + mi)
+                        m = read(ia.value.methods.data + mi)
                         if m.name == method_name:
                             let ret = m.return_type else:
                                 return ctx.void_ty
-                            let resolved = lowering.resolve_field_type_ref(ctx, unsafe: read(ptr[ast.TypeRef]<-ret))
+                            let resolved = lowering.resolve_field_type_ref(ctx, unsafe: read(ret))
                             return lowering.substitute_interface_type_params(resolved, d_bp.args, ia.value.type_params)
                         mi += 1
                 Option.none:
@@ -486,23 +485,6 @@ public function resolve_method_info(
                 continue
             let sig = unsafe: read(sig_ptr)
             let mod_prefix = naming.module_c_prefix(a.module_name)
-            var ret = sig.return_type
-            if not sig.has_return_type:
-                ret = ctx.void_ty
-            # If the method returns a locally-named struct (ty_named), which is
-            # defined in the imported module, convert it to ty_imported so the C
-            # backend produces the module-qualified C name.
-            match ret:
-                types.Type.ty_named as rn:
-                    let rn_np = unsafe: read(rn.payload)
-                    if a.structs.contains(rn_np.name):
-                        ret = types.imported_type(
-                            module_name = a.module_name,
-                            name = rn_np.name,
-                            args = span[types.Type](),
-                        )
-                _:
-                    pass
             return Option[lowering.MethodInfo].some(value = lowering.MethodInfo(
                 c_name = lowering.method_c_name_for_receiver(
                     effective_ty,
@@ -551,20 +533,6 @@ public function resolve_method_info_imported(
                 let sig_ptr = a.method_sigs.get(key) else:
                     return Option[lowering.MethodInfo].none
                 let sig = unsafe: read(sig_ptr)
-                var ret = sig.return_type
-                if not sig.has_return_type:
-                    ret = ctx.void_ty
-                match ret:
-                    types.Type.ty_named as rn:
-                        let rn_np = unsafe: read(rn.payload)
-                        if a.structs.contains(rn_np.name):
-                            ret = types.imported_type(
-                                module_name = a.module_name,
-                                name = rn_np.name,
-                                args = span[types.Type](),
-                            )
-                    _:
-                        pass
                 return Option[lowering.MethodInfo].some(value = lowering.MethodInfo(
                     c_name = lowering.method_c_name_for_receiver(
                         effective_ty,

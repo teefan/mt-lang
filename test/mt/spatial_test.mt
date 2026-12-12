@@ -10,8 +10,8 @@ function test_spatial_grid_dimensions() -> void:
     var grid = sp.SpatialGrid[uint].create(10.0, 100.0, 50.0)
     defer: grid.release()
     expect(grid.cell_count() == 50z, "50 cells")
-    expect(grid.cols == uint<-10, "10 cols")
-    expect(grid.rows == uint<-5, "5 rows")
+    expect(grid.cols == 10, "10 cols")
+    expect(grid.rows == 5, "5 rows")
 
 
 @[test]

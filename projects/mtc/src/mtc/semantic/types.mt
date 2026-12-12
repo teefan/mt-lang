@@ -143,70 +143,61 @@ public variant Type:
 
 
 public function alloc_type(value: Type) -> ptr[Type]:
-    var node = heap.must_alloc[Type](1)
-    unsafe:
-        read(node) = value
+    let node = heap.must_alloc[Type](1)
+    read(node) = value
     return node
 
 
 public function named_type(name: str, module_name: str, linkage_name: Option[str]) -> Type:
     let payload = heap.must_alloc[NamedType](1)
-    unsafe:
-        read(payload) = NamedType(name = name, module_name = module_name, linkage_name = linkage_name)
+    read(payload) = NamedType(name = name, module_name = module_name, linkage_name = linkage_name)
     return Type.ty_named(payload = payload)
 
 
 public function event_type(name: str, capacity: ptr_uint, payload_type: ptr[Type]?, linkage_name: str) -> Type:
     let payload = heap.must_alloc[EventType](1)
-    unsafe:
-        read(payload) = EventType(
-            name = name,
-            capacity = capacity,
-            payload_type = payload_type,
-            linkage_name = linkage_name,
-        )
+    read(payload) = EventType(
+        name = name,
+        capacity = capacity,
+        payload_type = payload_type,
+        linkage_name = linkage_name,
+    )
     return Type.ty_event(payload = payload)
 
 
 public function imported_type(module_name: str, name: str, args: span[Type]) -> Type:
     let payload = heap.must_alloc[ImportedType](1)
-    unsafe:
-        read(payload) = ImportedType(module_name = module_name, name = name, args = args)
+    read(payload) = ImportedType(module_name = module_name, name = name, args = args)
     return Type.ty_imported(payload = payload)
 
 
 public function dyn_type(iface: str, args: span[Type]) -> Type:
     let payload = heap.must_alloc[DynType](1)
-    unsafe:
-        read(payload) = DynType(iface = iface, args = args)
+    read(payload) = DynType(iface = iface, args = args)
     return Type.ty_dyn(payload = payload)
 
 
 public function dyn_vtable_type(interface_name: str, linkage_name: str) -> Type:
     let payload = heap.must_alloc[DynVtableType](1)
-    unsafe:
-        read(payload) = DynVtableType(interface_name = interface_name, linkage_name = linkage_name)
+    read(payload) = DynVtableType(interface_name = interface_name, linkage_name = linkage_name)
     return Type.ty_dyn_vtable(payload = payload)
 
 
 public function opaque_type(module_name: str, name: str) -> Type:
     let payload = heap.must_alloc[OpaqueType](1)
-    unsafe:
-        read(payload) = OpaqueType(module_name = module_name, name = name)
+    read(payload) = OpaqueType(module_name = module_name, name = name)
     return Type.ty_opaque(payload = payload)
 
 
 public function generic_type(name: str, args: span[Type]) -> Type:
     let payload = heap.must_alloc[GenericType](1)
-    unsafe:
-        read(payload) = GenericType(name = name, args = args)
+    read(payload) = GenericType(name = name, args = args)
     return Type.ty_generic(payload = payload)
 
 
 public function tuple_type(elements: span[Type], field_names: Option[span[str]]) -> Type:
     let payload = heap.must_alloc[TupleType](1)
-    unsafe:
-        read(payload) = TupleType(elements = elements, field_names = field_names)
+    read(payload) = TupleType(elements = elements, field_names = field_names)
     return Type.ty_tuple(payload = payload)
 
 
@@ -221,16 +212,15 @@ public function function_type(
     is_proc: bool,
     param_names: span[str],
 ) -> Type:
-    var payload = heap.must_alloc[FunctionType](1)
-    unsafe:
-        read(payload) = FunctionType(
-            params = params,
-            return_type = return_type,
-            variadic = variadic,
-            is_proc = is_proc,
-            param_names = param_names,
-            name = name,
-        )
+    let payload = heap.must_alloc[FunctionType](1)
+    read(payload) = FunctionType(
+        params = params,
+        return_type = return_type,
+        variadic = variadic,
+        is_proc = is_proc,
+        param_names = param_names,
+        name = name,
+    )
     return Type.ty_function(payload = payload)
 
 
@@ -254,16 +244,15 @@ public function variant_arm_payload_raw(
     display_name: str,
     fields: span[PayloadField],
 ) -> Type:
-    var payload = heap.must_alloc[VariantArmPayload](1)
-    unsafe:
-        read(payload) = VariantArmPayload(
-            variant_name = variant_name,
-            name = name,
-            module_name = module_name,
-            c_name = c_name,
-            display_name = display_name,
-            fields = fields,
-        )
+    let payload = heap.must_alloc[VariantArmPayload](1)
+    read(payload) = VariantArmPayload(
+        variant_name = variant_name,
+        name = name,
+        module_name = module_name,
+        c_name = c_name,
+        display_name = display_name,
+        fields = fields,
+    )
     return Type.ty_variant_arm_payload(payload = payload)
 
 

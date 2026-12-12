@@ -136,7 +136,7 @@ function test_table_driven_fsm() -> void:
     expect(machine.hooks_len() == 2, "2 hooks")
     expect(machine.is_in_state(ActorState.idle))
 
-    var context = Context(energy = 3, score = 0, updates = 0)
+    let context = Context(energy = 3, score = 0, updates = 0)
 
     let ran = machine.dispatch(context, ActorEvent.run)
     expect(ran.did_transition())

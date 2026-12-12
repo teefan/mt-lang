@@ -21,7 +21,7 @@ extending Point:
 
 function byte_at(text: str, index: ptr_uint) -> int:
     unsafe:
-        return int<-ubyte<-read(text.data + index)
+        return ubyte<-read(text.data + index)
 
 
 function size(text: str) -> ptr_uint:
@@ -167,7 +167,7 @@ function test_fmt_custom_format_hooks() -> void:
 
 @[test]
 function test_fmt_float_format_literals() -> void:
-    let ratio: float = 2.5
+    let ratio = 2.5
     let scale: double = 0.125
     var output = fmt.format(f"ratio=#{ratio} scale=#{scale}")
     defer: output.release()

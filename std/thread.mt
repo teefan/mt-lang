@@ -57,7 +57,7 @@ public function spawn_raw(entry: fn(arg: ptr[void]) -> void, arg: ptr[void]) -> 
     let status_code = libuv.thread_create(handle, thread_entry_raw, heap.own_to_ptr(state))
     if status_code != 0:
         heap.release(unsafe: ptr[void]<-state)
-        heap.release(unsafe: ptr[NativeThreadHandle]<-handle)
+        heap.release(handle)
         return Result[Thread, Error].failure(error = libuv_error(status_code))
 
     return Result[Thread, Error].success(value = Thread(handle = handle))
@@ -71,7 +71,7 @@ public function spawn(run: fn() -> void) -> Result[Thread, Error]:
     let status_code = libuv.thread_create(handle, thread_entry_void, heap.own_to_ptr(state))
     if status_code != 0:
         heap.release(unsafe: ptr[void]<-state)
-        heap.release(unsafe: ptr[NativeThreadHandle]<-handle)
+        heap.release(handle)
         return Result[Thread, Error].failure(error = libuv_error(status_code))
 
     return Result[Thread, Error].success(value = Thread(handle = handle))
@@ -91,7 +91,7 @@ extending Thread:
         if status_code != 0:
             fatal(c"thread release detach failed")
 
-        heap.release(unsafe: ptr[NativeThreadHandle]<-handle)
+        heap.release(handle)
         this.handle = null
 
     public function joinable() -> bool:
@@ -108,7 +108,7 @@ extending Thread:
         if status_code != 0:
             return Result[bool, Error].failure(error = libuv_error(status_code))
 
-        heap.release(unsafe: ptr[NativeThreadHandle]<-handle)
+        heap.release(handle)
         this.handle = null
         return Result[bool, Error].success(value = true)
 

@@ -126,7 +126,7 @@ function serve_with_runtime(
     url_text.append(port_text.as_str())
     url_text.push_byte('/')
 
-    stdio.print_format(c"Serving Milk Tea docs at %.*s\n", int<-(url_text.len), url_text.data)
+    stdio.print_format(c"Serving Milk Tea docs at %.*s\n", int<-url_text.len, url_text.data)
     stdio.print_line("Press Ctrl+C to stop.")
     let _ = terminal.flush_stdout()
     if open_flag:
@@ -199,7 +199,7 @@ async function handle_connection(connection: net.TcpStream, root_dir: str) -> vo
     while target_start < request_line.len and request_line.byte_at(target_start) == 32:
         target_start += 1
     let target_end = http_util.find_byte_from(request_line, 32, target_start)
-    var target = request_line.slice(target_start, target_end - target_start)
+    let target = request_line.slice(target_start, target_end - target_start)
 
     if not method.equal("GET") and not method.equal("HEAD"):
         await http_util.send_text(connection, 405, "Method Not Allowed", "method not allowed\n", false)
@@ -569,7 +569,7 @@ async function serve_source(
             var result = captured.value
             defer: result.release()
             if result.status.success():
-                var html = result.stdout
+                let html = result.stdout
                 await http_util.send_response(
                     connection, 200, "OK", "text/html; charset=utf-8", text.as_byte_span(html.as_str()), head_only
                 )
@@ -703,7 +703,6 @@ function discover_modules(root_dir: str) -> vec.Vec[DocModule]:
                     path = full,
                     is_dir = false,
                 ))
-                full = string.String.create()
         index += 1
 
     result.sort_by(proc(left: ptr[DocModule], right: ptr[DocModule]) -> int: compare_modules(left, right))
@@ -755,7 +754,6 @@ function module_files(mod: DocModule) -> vec.Vec[DocModule]:
                 path = full,
                 is_dir = false,
             ))
-            full = string.String.create()
         index += 1
     result.sort_by(proc(left: ptr[DocModule], right: ptr[DocModule]) -> int: compare_modules(left, right))
     return result
@@ -886,7 +884,7 @@ function classify_decl(stripped: str, kind: ref[string.String], name: ref[string
     if stripped.starts_with("attribute["):
         let close = http_util.find_byte(stripped, 93)
         if close < stripped.len:
-            var rest = stripped.slice(close + 1, stripped.len - close - 1).trim_ascii_whitespace()
+            let rest = stripped.slice(close + 1, stripped.len - close - 1).trim_ascii_whitespace()
             let end = declaration_name_end(rest)
             if end > 0:
                 kind.assign("attr")

@@ -175,8 +175,6 @@ public function lower_for_range(
     if not types.type_equals(loop_type, stop_ty):
         if ast_is_integer_literal(start) and types.is_integer_type(stop_ty):
             loop_type = stop_ty
-        else if ast_is_integer_literal(stop) and types.is_integer_type(loop_type):
-            stop_ty = loop_type
     if types.is_error(loop_type):
         loop_type = types.primitive("int")
 

@@ -223,5 +223,5 @@ public function visible_rows(scroll: Scroll, row_height: float) -> (int, int):
     var first = int<-(scroll.offset / row_height)
     if first < 0:
         first = 0
-    var last = int<-((scroll.offset + scroll.viewport_height) / row_height) + 1
+    let last = int<-((scroll.offset + scroll.viewport_height) / row_height) + 1
     return (first, last)

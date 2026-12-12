@@ -206,13 +206,12 @@ function rewind_to_panic(s: ref[pstate.ParserState]) -> void:
 ## The `expr_error` the host substitutes for a failed initializer
 ## (`recovery_error_expr`): positioned at the error's own token.
 public function panic_error_expr(s: ref[pstate.ParserState]) -> ptr[ast.Expr]:
-    var node = alloc_expr(s)
-    unsafe:
-        read(node) = ast.Expr.expr_error(
-            line = s.panic_line,
-            column = s.panic_column,
-            message = str.cstr_as_str(s.panic_message),
-        )
+    let node = alloc_expr(s)
+    read(node) = ast.Expr.expr_error(
+        line = s.panic_line,
+        column = s.panic_column,
+        message = str.cstr_as_str(s.panic_message),
+    )
     return node
 
 
@@ -544,8 +543,7 @@ function seed_import_alias(s: ref[pstate.ParserState], start_index: ptr_uint) ->
                         s.known_import_aliases.set(token_mod.token_lexeme(read(alias_opt), s.source), true)
                 return cursor
             if t.kind == tk.TokenKind.identifier:
-                unsafe:
-                    last_part = Option[str].some(value = token_mod.token_lexeme(t, s.source))
+                last_part = Option[str].some(value = token_mod.token_lexeme(t, s.source))
         cursor += 1
     match last_part:
         Option.some as lp:
@@ -649,9 +647,8 @@ public function parse_format_string_expr(
     if text.len() > 0:
         parts.push(ast.FormatStringPart.fmt_text(value = text.as_str()))
 
-    var node = alloc_expr(s)
-    unsafe:
-        read(node) = ast.Expr.expr_format_string(parts = parts.as_span())
+    let node = alloc_expr(s)
+    read(node) = ast.Expr.expr_format_string(parts = parts.as_span())
     return node
 
 
@@ -751,7 +748,7 @@ function fmt_parse_spec(spec: str) -> ptr[ast.FormatSpec]?:
         var val: int = 0
         var i: ptr_uint = 1
         while i < t.len:
-            val = val * 10 + int<-(t.byte_at(i) - ubyte<-('0'))
+            val = val * 10 + int<-(t.byte_at(i) - '0')
             i += 1
         fs = ast.FormatSpec(spec_kind = ast.FormatSpecKind.precision, value = val, uppercase = false)
     else:
@@ -770,9 +767,8 @@ function fmt_parse_spec(spec: str) -> ptr[ast.FormatSpec]?:
             fs = ast.FormatSpec(spec_kind = ast.FormatSpecKind.binary, value = 0, uppercase = true)
         else:
             return null
-    var p = heap_mod.must_alloc[ast.FormatSpec](1)
-    unsafe:
-        read(p) = fs
+    let p = heap_mod.must_alloc[ast.FormatSpec](1)
+    read(p) = fs
     return p
 
 ## Re-lex and parse the source text of an interpolation as a single expression,
@@ -1116,23 +1112,20 @@ function parse_external_decl(s: ref[pstate.ParserState]) -> ptr[ast.Decl]:
     else if match_kind(s, tk.TokenKind.tk_external):
         if match_kind(s, tk.TokenKind.tk_function):
             return decl_forms.parse_extern_decl(s, span[ast.AttributeApplication]())
-        else:
-            parser_error_naked(s, c"expected function after external")
-            advance(s)
-            return decl_error_sentinel(s)
-    else if match_kind(s, tk.TokenKind.tk_when):
-        return decl_forms.parse_when_decl(s)
-    else:
-        parser_error_naked(s, c"expected external declaration")
+        parser_error_naked(s, c"expected function after external")
         advance(s)
         return decl_error_sentinel(s)
+    else if match_kind(s, tk.TokenKind.tk_when):
+        return decl_forms.parse_when_decl(s)
+    parser_error_naked(s, c"expected external declaration")
+    advance(s)
+    return decl_error_sentinel(s)
 
 
 function decl_error_sentinel(s: ref[pstate.ParserState]) -> ptr[ast.Decl]:
-    var err = alloc_expr(s)
-    unsafe:
-        read(err) = ast.Expr.expr_error(line = 0, column = 0, message = "declaration error")
-    var node = alloc_decl(s)
+    let err = alloc_expr(s)
+    read(err) = ast.Expr.expr_error(line = 0, column = 0, message = "declaration error")
+    let node = alloc_decl(s)
     read(node) = ast.Decl.decl_static_assert(condition = err, message = null, line = 0)
     return node
 
@@ -1158,7 +1151,7 @@ function parse_import(s: ref[pstate.ParserState]) -> ptr[ast.Decl]:
         local_cn = read(previous_token(s)).column
     let local_len = previous_lexeme(s).len
     consume_end_of_statement(s)
-    var node = alloc_decl(s)
+    let node = alloc_decl(s)
     read(node) = ast.Decl.decl_import(
         path = path,
         alias_name = alias_name,
@@ -1251,21 +1244,21 @@ function parse_raw_module_directive(s: ref[pstate.ParserState]) -> ptr[ast.Decl]
         consume(s, tk.TokenKind.string, c"expected string after link")
         let value = parse_string_content(previous_lexeme(s), false)
         consume_end_of_statement(s)
-        var node = alloc_decl(s)
+        let node = alloc_decl(s)
         read(node) = ast.Decl.decl_link(value = value, line = 0, column = 0)
         return node
     else if match_kind(s, tk.TokenKind.tk_include):
         consume(s, tk.TokenKind.string, c"expected string after include")
         let value = parse_string_content(previous_lexeme(s), false)
         consume_end_of_statement(s)
-        var node = alloc_decl(s)
+        let node = alloc_decl(s)
         read(node) = ast.Decl.decl_include(value = value, line = 0, column = 0)
         return node
     else if match_kind(s, tk.TokenKind.tk_compiler_flag):
         consume(s, tk.TokenKind.string, c"expected string after compiler_flag")
         let value = parse_string_content(previous_lexeme(s), false)
         consume_end_of_statement(s)
-        var node = alloc_decl(s)
+        let node = alloc_decl(s)
         read(node) = ast.Decl.decl_compiler_flag(value = value, line = 0, column = 0)
         return node
     return decl_error_sentinel(s)
@@ -1283,8 +1276,7 @@ public function parse_decl(s: ref[pstate.ParserState]) -> ptr[ast.Decl]:
     if match_kind(s, tk.TokenKind.tk_const):
         if match_kind(s, tk.TokenKind.tk_function):
             return declarations.parse_function_def(s, attrs, visibility, false, true)
-        else:
-            return declarations.parse_const_decl(s, attrs, visibility)
+        return declarations.parse_const_decl(s, attrs, visibility)
     else if match_kind(s, tk.TokenKind.tk_var):
         return declarations.parse_var_decl(s, visibility)
     else if match_kind(s, tk.TokenKind.tk_function):
@@ -1324,10 +1316,9 @@ public function parse_decl(s: ref[pstate.ParserState]) -> ptr[ast.Decl]:
         return decl_forms.parse_when_decl(s)
     else if match_kind(s, tk.TokenKind.tk_attribute):
         return decl_forms.parse_attribute_decl(s, visibility)
-    else:
-        parser_error_naked(s, c"expected declaration")
-        advance(s)
-        return decl_error_sentinel(s)
+    parser_error_naked(s, c"expected declaration")
+    advance(s)
+    return decl_error_sentinel(s)
 
 
 function parse_union_decl(
@@ -1359,8 +1350,7 @@ function parse_union_decl(
         ))
         skip_newlines(s)
     consume(s, tk.TokenKind.dedent, c"expected end of union body")
-    var node = alloc_decl(s)
-    unsafe:
-        read(node) = ast.Decl.decl_union(name = name, c_name = c_name, union_fields = fields.as_span(),
-            visibility = visibility, union_attrs = attrs, line = ln, column = cn)
+    let node = alloc_decl(s)
+    read(node) = ast.Decl.decl_union(name = name, c_name = c_name, union_fields = fields.as_span(),
+        visibility = visibility, union_attrs = attrs, line = ln, column = cn)
     return node

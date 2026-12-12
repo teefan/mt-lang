@@ -91,7 +91,7 @@ public function draw_wrapped(
     wrap_into(text, font_size, max_width, ref_of(lines))
     if lines.len() == 0:
         return
-    let line_height = float<-font_size * LINE_SPACING
+    let line_height = font_size * LINE_SPACING
     var start_y = y
     if vertical == Align.center:
         start_y = y - block_height(lines.len(), font_size) / 2.0
@@ -108,7 +108,7 @@ public function draw_wrapped(
             line_x = x + (max_width - width) / 2.0
         else if horizontal == Align.end:
             line_x = x + (max_width - width)
-        rl.draw_text(line, int<-line_x, int<-(start_y + float<-i * line_height), font_size, tint)
+        rl.draw_text(line, int<-line_x, int<-(start_y + i * line_height), font_size, tint)
         i += 1
 
 
@@ -228,7 +228,7 @@ public function wrap(text: str, font_size: int, max_width: float) -> vec.Vec[str
 ## layout arithmetic wants the float, and a caller that mixes the two ends up
 ## truncating at every step.
 public function measure(text: str, font_size: int) -> float:
-    return float<-rl.measure_text(text, font_size)
+    return rl.measure_text(text, font_size)
 
 
 ## The total height of a wrapped block, without wrapping it twice.

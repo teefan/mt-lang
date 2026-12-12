@@ -138,7 +138,7 @@ function test_app_config_explicit_headless_wins() -> void:
 
 @[test]
 function test_app_config_headless_reads_the_environment() -> void:
-    var cfg = app.AppConfig.create(64, 64, "t")
+    let cfg = app.AppConfig.create(64, 64, "t")
     # No explicit budget and no variable set means interactive.
     let before = cfg.resolve_headless()
     expect(before == 0 or before > 0, "resolve returns a count")

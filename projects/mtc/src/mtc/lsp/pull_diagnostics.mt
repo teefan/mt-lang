@@ -66,7 +66,7 @@ public function handle_document_diagnostic(
     # Compute new diagnostics.
     var roots = ws.effective_module_roots_for(file_path.as_str())
     defer: roots.release()
-    var diagnostics = diag.collect_diagnostics(ws, uri, file_path.as_str(), source)
+    let diagnostics = diag.collect_diagnostics(ws, uri, file_path.as_str(), source)
 
     var diag_json = string.String.create()
     defer: diag_json.release()
@@ -78,8 +78,8 @@ public function handle_document_diagnostic(
     result_id.append_format(f"#{current_hash:x}")
 
     # Cache it.
-    var cached_diag = string.String.from_str(diag_json.as_str())
-    var cached_id = string.String.from_str(result_id.as_str())
+    let cached_diag = string.String.from_str(diag_json.as_str())
+    let cached_id = string.String.from_str(result_id.as_str())
     ws.diagnostic_cache_set(file_path.as_str(), current_hash, cached_id, cached_diag)
 
     var result_json = string.String.create()
@@ -240,9 +240,9 @@ function append_workspace_document_report(
             if previous_id.equal(cached_id.as_str()):
                 hit = true
 
-    if not unsafe: read(first):
+    if not read(first):
         result_json.append(",")
-    unsafe: read(first) = false
+    read(first) = false
 
     var doc_uri = string.String.from_str("file://")
     defer: doc_uri.release()
@@ -258,7 +258,7 @@ function append_workspace_document_report(
         result_json.append("}")
         return
 
-    var diagnostics = diag.collect_diagnostics(ws, doc_uri.as_str(), path, source)
+    let diagnostics = diag.collect_diagnostics(ws, doc_uri.as_str(), path, source)
     var diag_json = string.String.create()
     defer: diag_json.release()
     append_json_value_into(ref_of(diag_json), diagnostics)
@@ -267,8 +267,8 @@ function append_workspace_document_report(
     var result_id = string.String.create()
     defer: result_id.release()
     result_id.append_format(f"#{current_hash:x}")
-    var cached_diag = string.String.from_str(diag_json.as_str())
-    var owned_id = string.String.from_str(result_id.as_str())
+    let cached_diag = string.String.from_str(diag_json.as_str())
+    let owned_id = string.String.from_str(result_id.as_str())
     ws.diagnostic_cache_set(path, current_hash, owned_id, cached_diag)
 
     result_json.append("\",\"kind\":\"full\",\"resultId\":\"")
@@ -374,7 +374,7 @@ function append_json_value_into(output: ref[string.String], value: json.Value) -
             return
         Option.none:
             pass
-    var obj_ptr = value.as_object()
+    let obj_ptr = value.as_object()
     if obj_ptr != null:
         output.append("{")
         var first_entry = true
@@ -393,7 +393,7 @@ function append_json_value_into(output: ref[string.String], value: json.Value) -
                 ei += 1
         output.append("}")
         return
-    var arr_ptr = value.as_array()
+    let arr_ptr = value.as_array()
     if arr_ptr != null:
         output.append("[")
         var first_arr = true

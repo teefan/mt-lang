@@ -77,7 +77,7 @@ function test_replay_file_round_trip() -> void:
         var snapshot = inp.InputSnapshot.create()
         snapshot.set_key(65 + i, true)
         snapshot.push_text(ubyte<-(65 + i))
-        snapshot.set_wheel(float<-i * 0.5, float<-i * -1.25)
+        snapshot.set_wheel(i * 0.5, i * -1.25)
         expect(recorder.record(ref_of(snapshot), (uint<-i) * 11u + 1u), "recorded")
         i += 1
     match replay.save(PATH, ref_of(recorder)):
@@ -104,8 +104,8 @@ function test_replay_file_round_trip() -> void:
                 expect(frame.value.key_down(65 + i), "key restored")
                 expect_eq(int<-frame.value.text_bytes().len, 1)
                 let w = frame.value.wheel_delta()
-                expect_eq(w.x, float<-i * 0.5)
-                expect_eq(w.y, float<-i * -1.25)
+                expect_eq(w.x, i * 0.5)
+                expect_eq(w.y, i * -1.25)
         match loaded.digest_at(i):
             Option.some as digest:
                 expect_eq(digest.value, (uint<-i) * 11u + 1u)

@@ -183,7 +183,7 @@ function event_runtime_for_type(ctx: ref[lowering.LoweringContext], t: types.Typ
 
 
 function event_name_from_c_linkage(name: str) -> str:
-    var rest = name.slice(8, name.len - 8)
+    let rest = name.slice(8, name.len - 8)
     let base = lowering.strip_event_cap_suffix(rest)
     return base
 
@@ -227,7 +227,7 @@ public function ensure_event_runtime(
         ev_ptr = ctx.analysis.events.get(event_name)
     let found_ev = ev_ptr else:
         fatal(c"ensure_event_runtime: event not found")
-    var ev = unsafe: read(found_ev)
+    let ev = unsafe: read(found_ev)
     let ptr_uint_ty = types.primitive("ptr_uint")
     let bool_ty = ctx.bool_ty
     let void_ptr_ty = types.generic_type(name = "ptr", args = lowering.sp_type(ctx.void_ty))
@@ -246,7 +246,7 @@ public function ensure_event_runtime(
         ev.owner_type_name,
         event_name,
         payload_name,
-        long<-(ev.capacity),
+        long<-ev.capacity,
     )
     let slot_cn = strings.join_two(linkage, "__slot")
     let snapshot_cn = strings.join_two(linkage, "__snapshot")
@@ -331,7 +331,7 @@ public function ensure_event_runtime(
     # Event struct: { slots: array[Slot, capacity] }.  Its IR name is the bare
     # event name (the host's `Types::Event#name`) while the linkage carries the
     # module/owner/name/payload/capacity identity.
-    let capacity_val: long = long<-(ev.capacity)
+    let capacity_val: long = ev.capacity
     let slot_ty = types.named_type(name = slot_cn, module_name = "", linkage_name = Option[str].none)
     let slot_arr_ty = types.generic_type(
         name = "array", args = lowering.sp_type2(slot_ty, types.literal_int(capacity_val))
@@ -342,7 +342,7 @@ public function ensure_event_runtime(
         packed = false, alignment = 0, source_module = Option[str].none,
     ))
     var info = lowering.EventRuntimeInfo(
-        name = event_name, linkage_name = linkage, capacity = ptr_uint<-(ev.capacity),
+        name = event_name, linkage_name = linkage, capacity = ptr_uint<-ev.capacity,
         has_payload = has_payload, payload_type = payload_ty,
         owner = ev.owner_type_name,
         slot_c_name = slot_cn, event_c_name = event_cn,
@@ -384,7 +384,7 @@ public function lower_event_method(
     args: span[ast.Argument],
     call_ep: ptr[ast.Expr],
 ) -> ptr[ir.Expr]:
-    var info = event_runtime_for_type(ctx, recv_ty)
+    let info = event_runtime_for_type(ctx, recv_ty)
     let void_ty = ctx.void_ty
     let bool_ty = ctx.bool_ty
     # The receiver pointer's element type is the event itself (`ptr[Types::Event]`
@@ -493,7 +493,7 @@ function event_slot_pointer_expr(
     let slot_ty = types.named_type(name = info.slot_c_name, module_name = "", linkage_name = Option[str].none)
     let slots_ty = types.generic_type(
         name = "array",
-        args = lowering.sp_type2(slot_ty, types.literal_int(long<-(info.capacity))),
+        args = lowering.sp_type2(slot_ty, types.literal_int(long<-info.capacity)),
     )
     let slots_member = lowering.alloc_expr(ir.Expr.expr_member(receiver = event_expr, member = "slots", ty = slots_ty))
     let slot_index = lowering.alloc_expr(ir.Expr.expr_index(
@@ -584,7 +584,7 @@ function event_slot_activate_statements(
         lowering.alloc_expr(ir.Expr.expr_null_literal(ty = void_ptr_ty)),
     ))
     if listener_expr != null:
-        let le = unsafe: ptr[ir.Expr]<-listener_expr
+        let le = listener_expr
         statements.push(event_slot_assign(
             event_slot_field_expr(slot_pointer_expr, "listener", event_listener_type(info)),
             le,
@@ -708,7 +708,7 @@ function event_subscription_success_literal(
 function event_wait_success_literal(result_type: types.Type, payload_expr: ptr[ir.Expr]?) -> ptr[ir.Expr]:
     var value = lowering.void_value_expr()
     if payload_expr != null:
-        value = unsafe: ptr[ir.Expr]<-payload_expr
+        value = payload_expr
     var fields = vec.Vec[ir.AggregateField].create()
     fields.push(ir.AggregateField(name = "value", value = value))
     return lowering.alloc_expr(ir.Expr.expr_variant_literal(
@@ -757,7 +757,7 @@ function event_listener_call_expr(
     var arguments = vec.Vec[ir.Expr].create()
     if payload_expr != null:
         unsafe:
-            arguments.push(read(unsafe: ptr[ir.Expr]<-payload_expr))
+            arguments.push(read(payload_expr))
     return lowering.alloc_expr(ir.Expr.expr_call_indirect(
         callee = listener,
         arguments = arguments.as_span(),
@@ -783,7 +783,7 @@ function event_stateful_listener_call_expr(
         arguments.push(read(event_snapshot_field_expr(info, snapshots_expr, dispatch_index_expr, "state", void_ptr_ty)))
     if payload_expr != null:
         unsafe:
-            arguments.push(read(unsafe: ptr[ir.Expr]<-payload_expr))
+            arguments.push(read(payload_expr))
     return lowering.alloc_expr(ir.Expr.expr_call_indirect(
         callee = listener,
         arguments = arguments.as_span(),
@@ -964,7 +964,7 @@ public function build_event_subscribe_fn(
         ty = slot_ptr_ty,
         pointer = Option[bool].some(value = false),
     ))
-    let cap_lit = lowering.alloc_expr(ir.Expr.expr_integer_literal(value = long<-(info.capacity), ty = ptr_uint_ty))
+    let cap_lit = lowering.alloc_expr(ir.Expr.expr_integer_literal(value = long<-info.capacity, ty = ptr_uint_ty))
     let cond = lowering.alloc_expr(ir.Expr.expr_binary(
         operator = "<", left = slot_index_expr, right = cap_lit, ty = bool_ty
     ))
@@ -1110,7 +1110,7 @@ public function build_event_subscribe_stateful_fn(
         ty = slot_ptr_ty,
         pointer = Option[bool].some(value = false),
     ))
-    let cap_lit = lowering.alloc_expr(ir.Expr.expr_integer_literal(value = long<-(info.capacity), ty = ptr_uint_ty))
+    let cap_lit = lowering.alloc_expr(ir.Expr.expr_integer_literal(value = long<-info.capacity, ty = ptr_uint_ty))
     let cond = lowering.alloc_expr(ir.Expr.expr_binary(
         operator = "<", left = slot_index_expr, right = cap_lit, ty = bool_ty
     ))
@@ -1226,7 +1226,7 @@ function build_event_unsubscribe_fn(info: ref[lowering.EventRuntimeInfo], slot_c
     ))
     let false_value = lowering.alloc_expr(ir.Expr.expr_boolean_literal(value = false, ty = bool_ty))
     let true_value = lowering.alloc_expr(ir.Expr.expr_boolean_literal(value = true, ty = bool_ty))
-    let cap_lit = lowering.alloc_expr(ir.Expr.expr_integer_literal(value = long<-(info.capacity), ty = ptr_uint_ty))
+    let cap_lit = lowering.alloc_expr(ir.Expr.expr_integer_literal(value = long<-info.capacity, ty = ptr_uint_ty))
     var body = vec.Vec[ir.Stmt].create()
     body.push(ir.Stmt.stmt_if(
         condition = lowering.alloc_expr(ir.Expr.expr_binary(
@@ -1306,7 +1306,7 @@ function build_event_emit_fn(info: ref[lowering.EventRuntimeInfo], slot_cn: str,
     )
     let snapshots_ty = types.generic_type(
         name = "array",
-        args = lowering.sp_type2(snapshot_ty, types.literal_int(long<-(info.capacity))),
+        args = lowering.sp_type2(snapshot_ty, types.literal_int(long<-info.capacity)),
     )
     let wait_frame_ty = types.named_type(
         name = info.wait_frame_c_name,
@@ -1358,7 +1358,7 @@ function build_event_emit_fn(info: ref[lowering.EventRuntimeInfo], slot_cn: str,
             pointer = Option[bool].some(value = false),
         ))
 
-    let cap_lit = lowering.alloc_expr(ir.Expr.expr_integer_literal(value = long<-(info.capacity), ty = ptr_uint_ty))
+    let cap_lit = lowering.alloc_expr(ir.Expr.expr_integer_literal(value = long<-info.capacity, ty = ptr_uint_ty))
     var collect_body = vec.Vec[ir.Stmt].create()
     collect_body.push(event_slot_local_decl(info, event_expr, slot_index_expr, "__mt_slot"))
     collect_body.push(lowering.inactive_event_slot_continue_guard(slot_pointer_expr))
@@ -2047,7 +2047,7 @@ public function build_event_wait_fn(
         ty = slot_ptr_ty,
         pointer = Option[bool].some(value = false),
     ))
-    let cap_lit = lowering.alloc_expr(ir.Expr.expr_integer_literal(value = long<-(info.capacity), ty = ptr_uint_ty))
+    let cap_lit = lowering.alloc_expr(ir.Expr.expr_integer_literal(value = long<-info.capacity, ty = ptr_uint_ty))
     let cond = lowering.alloc_expr(ir.Expr.expr_binary(
         operator = "<", left = slot_index_expr, right = cap_lit, ty = bool_ty
     ))

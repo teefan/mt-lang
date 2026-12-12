@@ -145,7 +145,7 @@ function xml_escape(value: str) -> string.String:
 
 function emit_tap(results: ref[vec.Vec[TestResult]]) -> void:
     stdio.print_line("TAP version 13")
-    stdio.print_format(c"1..%d\n", int<-(results.len()))
+    stdio.print_format(c"1..%d\n", int<-results.len())
     var i: ptr_uint = 0
     while i < results.len():
         let rp = results.get(i) else:
@@ -156,26 +156,26 @@ function emit_tap(results: ref[vec.Vec[TestResult]]) -> void:
             let name = r.name.as_str()
             match r.status:
                 TestStatus.ok:
-                    stdio.print_format(c"ok %d - %.*s\n", number, int<-(name.len), name.data)
+                    stdio.print_format(c"ok %d - %.*s\n", number, int<-name.len, name.data)
                 TestStatus.skip:
                     if r.has_detail:
                         let d = r.detail.as_str()
                         stdio.print_format(
                             c"ok %d - %.*s # SKIP %.*s\n",
                             number,
-                            int<-(name.len),
+                            int<-name.len,
                             name.data,
-                            int<-(d.len),
+                            int<-d.len,
                             d.data,
                         )
                     else:
-                        stdio.print_format(c"ok %d - %.*s # SKIP\n", number, int<-(name.len), name.data)
+                        stdio.print_format(c"ok %d - %.*s # SKIP\n", number, int<-name.len, name.data)
                 TestStatus.fail:
-                    stdio.print_format(c"not ok %d - %.*s\n", number, int<-(name.len), name.data)
+                    stdio.print_format(c"not ok %d - %.*s\n", number, int<-name.len, name.data)
                     if r.has_detail:
                         let d = r.detail.as_str()
                         stdio.print_line("  ---")
-                        stdio.print_format(c"  message: %.*s\n", int<-(d.len), d.data)
+                        stdio.print_format(c"  message: %.*s\n", int<-d.len, d.data)
                         stdio.print_line("  ...")
         i += 1
 
@@ -197,7 +197,7 @@ function emit_junit(results: ref[vec.Vec[TestResult]]) -> void:
                     pass
         ci += 1
 
-    let total = int<-(results.len())
+    let total = int<-results.len()
     stdio.print_line("<?xml version=\"1.0\" encoding=\"UTF-8\"?>")
     stdio.print_format(
         c"<testsuites tests=\"%d\" failures=\"%d\" skipped=\"%d\">\n",
@@ -221,11 +221,11 @@ function emit_junit(results: ref[vec.Vec[TestResult]]) -> void:
             let name = name_escaped.as_str()
             match r.status:
                 TestStatus.ok:
-                    stdio.print_format(c"    <testcase name=\"%.*s\"/>\n", int<-(name.len), name.data)
+                    stdio.print_format(c"    <testcase name=\"%.*s\"/>\n", int<-name.len, name.data)
                 TestStatus.skip:
                     stdio.print_format(
                         c"    <testcase name=\"%.*s\"><skipped/></testcase>\n",
-                        int<-(name.len),
+                        int<-name.len,
                         name.data,
                     )
                 TestStatus.fail:
@@ -233,8 +233,8 @@ function emit_junit(results: ref[vec.Vec[TestResult]]) -> void:
                     let detail = detail_escaped.as_str()
                     stdio.print_format(
                         c"    <testcase name=\"%.*s\"><failure message=\"%.*s\"/></testcase>\n",
-                        int<-(name.len), name.data,
-                        int<-(detail.len), detail.data,
+                        int<-name.len, name.data,
+                        int<-detail.len, detail.data,
                     )
                     detail_escaped.release()
             name_escaped.release()
@@ -351,7 +351,7 @@ function report_compile_fail_verdict(
     options: TestRunOptions,
     results: ref[vec.Vec[TestResult]],
 ) -> int:
-    var passed = verdict.outcome == CompileFailOutcome.passed
+    let passed = verdict.outcome == CompileFailOutcome.passed
     var fail_reason = string.String.create()
     defer: fail_reason.release()
     match verdict.outcome:
@@ -386,13 +386,13 @@ function report_compile_fail_verdict(
             ))
     else:
         if passed:
-            stdio.print_format(c"ok   - %.*s (compile-fail)\n", int<-(file_path.len), file_path.data)
+            stdio.print_format(c"ok   - %.*s (compile-fail)\n", int<-file_path.len, file_path.data)
         else:
             let reason = fail_reason.as_str()
             stdio.print_format(
                 c"FAIL - %.*s (compile-fail): %.*s\n",
-                int<-(file_path.len), file_path.data,
-                int<-(reason.len), reason.data,
+                int<-file_path.len, file_path.data,
+                int<-reason.len, reason.data,
             )
 
     if passed:
@@ -940,7 +940,7 @@ function run_test_directory(directory: str, options: TestRunOptions) -> int:
                         # The host prints the file header before running it, so a
                         # file that fails validation still shows its header.
                         if not machine:
-                            stdio.print_format(c"# %.*s\n", int<-(entry_name.len), entry_name.data)
+                            stdio.print_format(c"# %.*s\n", int<-entry_name.len, entry_name.data)
                         var file_rc: int = 0
                         if kind == TestFileKind.compile_fail:
                             file_rc = run_compile_fail_file(entry_name, source.as_str(), options, ref_of(results))
@@ -973,13 +973,13 @@ function run_test_directory(directory: str, options: TestRunOptions) -> int:
                     Option.some as needle:
                         stdio.print_format(
                             c"no tests matched -n '%.*s' under %.*s\n",
-                            int<-(needle.value.len), needle.value.data,
-                            int<-(directory.len), directory.data,
+                            int<-needle.value.len, needle.value.data,
+                            int<-directory.len, directory.data,
                         )
                     Option.none:
                         stdio.print_format(
                             c"no @[test] functions or # expect-error: fixtures found under %.*s\n",
-                            int<-(directory.len), directory.data,
+                            int<-directory.len, directory.data,
                         )
                 return 0
 
@@ -991,7 +991,7 @@ function run_test_directory(directory: str, options: TestRunOptions) -> int:
         Result.failure as failure_payload:
             var err = failure_payload.error
             defer: err.release()
-            stdio.print_format(c"error: cannot list directory %.*s\n", int<-(directory.len), directory.data)
+            stdio.print_format(c"error: cannot list directory %.*s\n", int<-directory.len, directory.data)
             return 1
 
 
@@ -1119,7 +1119,7 @@ function run_tests_from_source(
 
     if all_test_count == 0:
         if not directory and not machine:
-            stdio.print_format(c"no @[test] functions found in %.*s\n", int<-(file_path.len), file_path.data)
+            stdio.print_format(c"no @[test] functions found in %.*s\n", int<-file_path.len, file_path.data)
         return TestFileOutcome.ok
 
     if test_names.len() == 0 and death_names.len() == 0:
@@ -1213,7 +1213,7 @@ function count_tests_in_file(file_path: str) -> int:
             var di: ptr_uint = 0
             while di < file.declarations.len:
                 unsafe:
-                    var d = read(file.declarations.data + di)
+                    let d = read(file.declarations.data + di)
                     match d:
                         ast.Decl.decl_function as fun:
                             var ai: ptr_uint = 0
@@ -1320,14 +1320,14 @@ function build_runner_file(source_path: str, options: TestRunOptions, output_pat
         let first = main.first_error_line(ref_of(program))
         # The diagnostic is region-owned; copy it out before freeing the region.
         heap_mod.end_region(previous_region)
-        var message = string.String.from_str(first.as_str())
+        let message = string.String.from_str(first.as_str())
         build_region.release_all()
         return Result[bool, string.String].failure(error = message)
 
     let lowering_outcome = driver_mod.lower_checked(program)
     if lowering_outcome.failed:
         heap_mod.end_region(previous_region)
-        var message = string.String.from_str(lowering.lowering_error_text(lowering_outcome.error))
+        let message = string.String.from_str(lowering.lowering_error_text(lowering_outcome.error))
         build_region.release_all()
         return Result[bool, string.String].failure(error = message)
     let ir_program = lowering_outcome.program
@@ -1346,7 +1346,7 @@ function build_runner_file(source_path: str, options: TestRunOptions, output_pat
         Result.failure as failure:
             let error_text = failure.error.as_str()
             heap_mod.end_region(previous_region)
-            var message = string.String.from_str(error_text)
+            let message = string.String.from_str(error_text)
             build_region.release_all()
             return Result[bool, string.String].failure(error = message)
 
@@ -1508,7 +1508,7 @@ function run_normal_test_runner(
                             has_detail = false,
                         ))
                     else:
-                        stdio.print_format(c"ok   - %.*s\n", int<-(tn.len), tn.data)
+                        stdio.print_format(c"ok   - %.*s\n", int<-tn.len, tn.data)
                 else:
                     any_failed = true
                     var detail = string.String.create()
@@ -1543,9 +1543,9 @@ function run_normal_test_runner(
                         let detail_text = detail.as_str()
                         stdio.print_format(
                             c"FAIL - %.*s: %.*s\n",
-                            int<-(tn.len),
+                            int<-tn.len,
                             tn.data,
-                            int<-(detail_text.len),
+                            int<-detail_text.len,
                             detail_text.data,
                         )
                         detail.release()
@@ -1560,7 +1560,7 @@ function run_normal_test_runner(
                         has_detail = true,
                     ))
                 else:
-                    stdio.print_format(c"FAIL - %.*s: runner crashed\n", int<-(tn.len), tn.data)
+                    stdio.print_format(c"FAIL - %.*s: runner crashed\n", int<-tn.len, tn.data)
         ti2 += 1
 
     remove_test_runner(runner_path_str.as_str(), runner_bin_str.as_str())
@@ -1655,12 +1655,12 @@ function run_death_test(
             ))
     else:
         if passed:
-            stdio.print_format(c"ok   - %.*s (expect_fatal)\n", int<-(test_name.len), test_name.data)
+            stdio.print_format(c"ok   - %.*s (expect_fatal)\n", int<-test_name.len, test_name.data)
         else:
             stdio.print_format(
                 c"FAIL - %.*s (expect_fatal): %.*s\n",
-                int<-(test_name.len), test_name.data,
-                int<-(reason.len), reason.data,
+                int<-test_name.len, test_name.data,
+                int<-reason.len, reason.data,
             )
     if passed:
         return TestFileOutcome.ok

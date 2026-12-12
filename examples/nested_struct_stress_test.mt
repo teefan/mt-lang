@@ -116,7 +116,7 @@ function packed_nested_demo() -> float:
     op.header = 1
     op.body.a = 10
     op.body.b = 20
-    return float<-op.header + float<-op.body.a + float<-op.body.b
+    return float<-op.header + float<-op.body.a + op.body.b
 
 # ---------------------------------------------------------------------------
 # 6  Nested struct with events

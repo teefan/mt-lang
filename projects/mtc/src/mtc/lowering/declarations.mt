@@ -132,7 +132,7 @@ function lower_method(
     ctx.format_state.counter.clear()
     ctx.format_state.counter_visible = false
     ctx.format_state.cstr_backed.clear()
-    var saved_current_fn = ctx.current_function_linkage
+    let saved_current_fn = ctx.current_function_linkage
     ctx.current_function_linkage = c_name
     let saved_function_key = ctx.current_function_key
     ctx.current_function_key = m.name
@@ -184,7 +184,7 @@ function lower_method(
         pi += 1
 
     let ret_ty = type_helpers.resolve_return_type(ctx, sig, m.return_type)
-    var saved_fn_ret = ctx.current_fn_return_type
+    let saved_fn_ret = ctx.current_fn_return_type
     ctx.current_fn_return_type = ret_ty
     let body_stmts = lowering.prepend_param_setup(ref_of(param_setup), lowering.lower_function_body(ctx, m.body))
     ctx.current_fn_return_type = saved_fn_ret
@@ -221,7 +221,7 @@ public function lower_function(
     ctx.format_state.counter.clear()
     ctx.format_state.counter_visible = false
     ctx.format_state.cstr_backed.clear()
-    var saved_current_fn = ctx.current_function_linkage
+    let saved_current_fn = ctx.current_function_linkage
     ctx.current_function_linkage = naming.qualified_c_name(ctx.module_name, name)
     let saved_function_key = ctx.current_function_key
     ctx.current_function_key = name
@@ -256,7 +256,7 @@ public function lower_function(
     if is_async:
         ret_ty = tasks.make_task_type(ret_ty)
     ctx.inside_async = is_async
-    var saved_fn_ret = ctx.current_fn_return_type
+    let saved_fn_ret = ctx.current_fn_return_type
     ctx.current_fn_return_type = ret_ty
     let body_stmts = lowering.prepend_param_setup(ref_of(param_setup), lowering.lower_function_body(ctx, body))
     ctx.current_fn_return_type = saved_fn_ret
@@ -299,13 +299,13 @@ public function lower_specialized_method(
     ctx.format_state.counter.clear()
     ctx.format_state.counter_visible = false
     ctx.format_state.cstr_backed.clear()
-    var saved_current_fn = ctx.current_function_linkage
+    let saved_current_fn = ctx.current_function_linkage
     ctx.current_function_linkage = method_c
     let saved_function_key = ctx.current_function_key
     ctx.current_function_key = m.name
     # Nested instances are analyzer-created only when the body was validated
     # (see `lower_specialized_function`).
-    var saved_pre_instantiated = ctx.pre_instantiated_context
+    let saved_pre_instantiated = ctx.pre_instantiated_context
     ctx.pre_instantiated_context = body_validated
 
     # Build the receiver struct type using only the struct-level type args
@@ -357,8 +357,7 @@ public function lower_specialized_method(
     var pi: ptr_uint = 0
     while pi < m.method_params.len:
         var p: ast.Param
-        unsafe:
-            p = read(m.method_params.data + pi)
+        p = read(m.method_params.data + pi)
         let p_ty = lowering.qualify_type(
             ctx,
             monomorphized.substitute_type_params(ctx, lowering.resolve_field_type_ref(ctx, p.param_type), sub),
@@ -390,9 +389,9 @@ public function lower_specialized_method(
     # recursive self-call resolves its type from here rather than the
     # analyzer's unsubstituted generic-body record.
     ctx.function_returns.set(method_c, ret_ty)
-    var saved_sub = ctx.type_substitution
+    let saved_sub = ctx.type_substitution
     ctx.type_substitution = read(sub)
-    var saved_fn_ret = ctx.current_fn_return_type
+    let saved_fn_ret = ctx.current_fn_return_type
     ctx.current_fn_return_type = ret_ty
     let body_ir = lowering.prepend_param_setup(ref_of(param_setup), lowering.lower_function_body(ctx, m.body))
     ctx.current_fn_return_type = saved_fn_ret

@@ -97,7 +97,7 @@ function has_diagnostic_containing(source: str, needle: str) -> bool:
 
 @[test]
 function test_valid_function_is_clean() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function add(a: int, b: int) -> int:
             return a + b
     SRC
@@ -106,7 +106,7 @@ function test_valid_function_is_clean() -> void:
 
 @[test]
 function test_return_type_mismatch_is_flagged() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function f() -> int:
             return true
     SRC
@@ -115,7 +115,7 @@ function test_return_type_mismatch_is_flagged() -> void:
 
 @[test]
 function test_return_bool_from_bool_is_clean() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function f() -> bool:
             return true
     SRC
@@ -124,7 +124,7 @@ function test_return_bool_from_bool_is_clean() -> void:
 
 @[test]
 function test_duplicate_function_is_flagged() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function f() -> int:
             return 1
         function f() -> int:
@@ -135,7 +135,7 @@ function test_duplicate_function_is_flagged() -> void:
 
 @[test]
 function test_duplicate_type_is_flagged() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         struct Point:
             x: int
         struct Point:
@@ -146,7 +146,7 @@ function test_duplicate_type_is_flagged() -> void:
 
 @[test]
 function test_distinct_type_and_value_names_are_clean() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         struct Point:
             x: int
         function make() -> int:
@@ -157,7 +157,7 @@ function test_distinct_type_and_value_names_are_clean() -> void:
 
 @[test]
 function test_let_type_mismatch_is_flagged() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function f() -> void:
             let x: int = true
     SRC
@@ -167,7 +167,7 @@ function test_let_type_mismatch_is_flagged() -> void:
 @[test]
 function test_let_numeric_literal_is_clean() -> void:
     # Integer literals coerce across numeric types; must not be flagged.
-    var source = <<-SRC
+    let source = <<-SRC
         function f() -> void:
             let x: ptr_uint = 0
     SRC
@@ -179,7 +179,7 @@ function test_unknown_bare_type_is_flagged() -> void:
     # A bare, unresolved type name is a typo or missing import — always an error.
     # (Cross-module types are qualified `alias.Type`, never bare, so a bare
     # unknown name can never be a legitimate imported type.)
-    var source = <<-SRC
+    let source = <<-SRC
         function f(v: SomeUnknownType) -> int:
             return 0
     SRC
@@ -190,7 +190,7 @@ function test_unknown_bare_type_is_flagged() -> void:
 function test_qualified_unresolved_type_is_permissive() -> void:
     # A qualified `alias.Type` whose binding is unavailable degrades to the
     # permissive error type and must never produce a false positive.
-    var source = <<-SRC
+    let source = <<-SRC
         import ext.widgets as ext
 
         function f(v: ext.SomeImported) -> ext.OtherImported:
@@ -202,7 +202,7 @@ function test_qualified_unresolved_type_is_permissive() -> void:
 
 @[test]
 function test_return_local_variable_is_checked() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function f() -> int:
             let flag = true
             return flag
@@ -212,7 +212,7 @@ function test_return_local_variable_is_checked() -> void:
 
 @[test]
 function test_non_bool_if_condition_is_flagged() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function f() -> void:
             if 5:
                 pass
@@ -222,7 +222,7 @@ function test_non_bool_if_condition_is_flagged() -> void:
 
 @[test]
 function test_non_bool_while_condition_is_flagged() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function f() -> void:
             while 3:
                 pass
@@ -232,7 +232,7 @@ function test_non_bool_while_condition_is_flagged() -> void:
 
 @[test]
 function test_struct_condition_is_flagged() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         struct S:
             x: int
         function f(s: S) -> void:
@@ -244,7 +244,7 @@ function test_struct_condition_is_flagged() -> void:
 
 @[test]
 function test_pointer_condition_is_flagged() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function f(p: ptr[int]?) -> void:
             if p:
                 pass
@@ -254,7 +254,7 @@ function test_pointer_condition_is_flagged() -> void:
 
 @[test]
 function test_null_condition_is_flagged() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function f() -> void:
             if null:
                 pass
@@ -264,7 +264,7 @@ function test_null_condition_is_flagged() -> void:
 
 @[test]
 function test_if_expression_condition_must_be_bool() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function f() -> int:
             let n = if 1: 10 else: 20
             return n
@@ -274,7 +274,7 @@ function test_if_expression_condition_must_be_bool() -> void:
 
 @[test]
 function test_comparison_condition_is_clean() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function f(n: int) -> void:
             if n > 0:
                 pass
@@ -286,7 +286,7 @@ function test_comparison_condition_is_clean() -> void:
 
 @[test]
 function test_call_arity_mismatch_is_flagged() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function add(a: int, b: int) -> int:
             return a + b
         function g() -> int:
@@ -297,7 +297,7 @@ function test_call_arity_mismatch_is_flagged() -> void:
 
 @[test]
 function test_call_correct_arity_is_clean() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function add(a: int, b: int) -> int:
             return a + b
         function g() -> int:
@@ -308,7 +308,7 @@ function test_call_correct_arity_is_clean() -> void:
 
 @[test]
 function test_call_argument_type_mismatch_is_flagged() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function add(a: int, b: int) -> int:
             return a + b
         function g() -> int:
@@ -323,7 +323,7 @@ function test_call_argument_type_mismatch_is_flagged() -> void:
 
 @[test]
 function test_call_argument_in_range_literal_is_clean() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function f(x: ubyte) -> int:
             return 1
         function g() -> int:
@@ -334,7 +334,7 @@ function test_call_argument_in_range_literal_is_clean() -> void:
 
 @[test]
 function test_call_argument_out_of_range_literal_is_flagged() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function f(x: ubyte) -> int:
             return 1
         function g() -> int:
@@ -345,7 +345,7 @@ function test_call_argument_out_of_range_literal_is_flagged() -> void:
 
 @[test]
 function test_call_argument_in_range_conditional_is_clean() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function f(x: ubyte) -> int:
             return 1
         function g(cond: bool) -> int:
@@ -356,7 +356,7 @@ function test_call_argument_in_range_conditional_is_clean() -> void:
 
 @[test]
 function test_call_argument_narrowed_conditional_is_clean() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function f(x: ubyte) -> int:
             return 1
         function g(cond: bool, ch: ubyte) -> int:
@@ -367,7 +367,7 @@ function test_call_argument_narrowed_conditional_is_clean() -> void:
 
 @[test]
 function test_call_argument_ubyte_branches_are_clean() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function f(x: ubyte) -> int:
             return 1
         function g(cond: bool, lo: ubyte, hi: ubyte) -> int:
@@ -378,7 +378,7 @@ function test_call_argument_ubyte_branches_are_clean() -> void:
 
 @[test]
 function test_call_argument_out_of_range_conditional_is_flagged() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function f(x: ubyte) -> int:
             return 1
         function g(cond: bool) -> int:
@@ -389,7 +389,7 @@ function test_call_argument_out_of_range_conditional_is_flagged() -> void:
 
 @[test]
 function test_declaration_out_of_range_conditional_is_flagged() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function g(cond: bool) -> int:
             let x: ubyte = if cond: 32 else: 300
             return int<-x
@@ -399,7 +399,7 @@ function test_declaration_out_of_range_conditional_is_flagged() -> void:
 
 @[test]
 function test_method_call_out_of_range_literal_is_flagged() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         struct Counter:
             value: int
         extending Counter:
@@ -413,7 +413,7 @@ function test_method_call_out_of_range_literal_is_flagged() -> void:
 
 @[test]
 function test_constructor_field_out_of_range_literal_is_flagged() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         struct Shade:
             value: ubyte
         function g() -> int:
@@ -425,7 +425,7 @@ function test_constructor_field_out_of_range_literal_is_flagged() -> void:
 
 @[test]
 function test_specialized_call_argument_out_of_range_literal_is_flagged() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function identity[T](x: T) -> T:
             return x
         function g() -> int:
@@ -436,7 +436,7 @@ function test_specialized_call_argument_out_of_range_literal_is_flagged() -> voi
 
 @[test]
 function test_specialized_call_argument_narrowed_conditional_is_clean() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function identity[T](x: T) -> T:
             return x
         function g(cond: bool, ch: ubyte) -> int:
@@ -449,7 +449,7 @@ function test_specialized_call_argument_narrowed_conditional_is_clean() -> void:
 function test_str_buffer_construction_call_is_flagged() -> void:
     # A builtin type has no call constructor.  Before the diagnostic the call
     # typed as `error`, `check` passed, and the C backend emitted `void buf`.
-    var source = <<-SRC
+    let source = <<-SRC
         function main() -> int:
             var buffer = str_buffer[64]()
             buffer.assign_format("ok")
@@ -461,7 +461,7 @@ function test_str_buffer_construction_call_is_flagged() -> void:
 @[test]
 function test_option_type_construction_call_is_flagged() -> void:
     # `Option[int]` is used as a receiver (`Option[int].some(...)`), not called.
-    var source = <<-SRC
+    let source = <<-SRC
         function main() -> int:
             let value = Option[int](value = 1)
             return 0
@@ -473,7 +473,7 @@ function test_option_type_construction_call_is_flagged() -> void:
 function test_unknown_name_is_flagged() -> void:
     # A bare identifier that resolves to no local, value, function, or type is
     # a typo or missing import.
-    var source = <<-SRC
+    let source = <<-SRC
         function main() -> int:
             return undefined_name
     SRC
@@ -484,7 +484,7 @@ function test_unknown_name_is_flagged() -> void:
 function test_match_binding_is_in_scope() -> void:
     # An arm's `as name` binding is visible in the arm body and must not be
     # reported as an unknown name.
-    var source = <<-SRC
+    let source = <<-SRC
         function main() -> int:
             let opt = Option[int].some(value = 5)
             match opt:
@@ -500,7 +500,7 @@ function test_match_binding_is_in_scope() -> void:
 function test_unknown_name_in_match_arm_is_flagged() -> void:
     # A binding is in scope, but an unrelated unknown name in the arm body is
     # still reported.
-    var source = <<-SRC
+    let source = <<-SRC
         function main() -> int:
             let opt = Option[int].some(value = 5)
             match opt:
@@ -515,7 +515,7 @@ function test_unknown_name_in_match_arm_is_flagged() -> void:
 @[test]
 function test_tuple_destructure_bindings_are_in_scope() -> void:
     # Names bound by tuple destructuring are visible afterwards.
-    var source = <<-SRC
+    let source = <<-SRC
         function pair() -> (int, int):
             return (1, 2)
 
@@ -529,7 +529,7 @@ function test_tuple_destructure_bindings_are_in_scope() -> void:
 @[test]
 function test_call_to_unknown_function_is_permissive() -> void:
     # A method call on a value of an unresolved (qualified) type is permissive.
-    var source = <<-SRC
+    let source = <<-SRC
         import ext.widgets as ext
 
         function g(w: ext.Widget) -> int:
@@ -540,7 +540,7 @@ function test_call_to_unknown_function_is_permissive() -> void:
 
 @[test]
 function test_named_arguments_call_is_clean() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function configure(host: str, port: int) -> void:
             pass
         function g() -> void:
@@ -551,7 +551,7 @@ function test_named_arguments_call_is_clean() -> void:
 
 @[test]
 function test_named_argument_unknown_parameter_is_flagged() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function configure(host: str, port: int) -> void:
             pass
         function g() -> void:
@@ -562,7 +562,7 @@ function test_named_argument_unknown_parameter_is_flagged() -> void:
 
 @[test]
 function test_named_argument_duplicate_is_flagged() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function configure(host: str, port: int) -> void:
             pass
         function g() -> void:
@@ -573,7 +573,7 @@ function test_named_argument_duplicate_is_flagged() -> void:
 
 @[test]
 function test_positional_after_named_is_flagged() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function configure(host: str, port: int) -> void:
             pass
         function g() -> void:
@@ -584,7 +584,7 @@ function test_positional_after_named_is_flagged() -> void:
 
 @[test]
 function test_named_argument_type_is_checked() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function configure(host: str, port: ubyte) -> void:
             pass
         function g() -> void:
@@ -595,7 +595,7 @@ function test_named_argument_type_is_checked() -> void:
 
 @[test]
 function test_named_argument_out_of_order_is_clean() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function configure(host: str, port: int) -> void:
             pass
         function g() -> void:
@@ -606,7 +606,7 @@ function test_named_argument_out_of_order_is_clean() -> void:
 
 @[test]
 function test_named_argument_with_default_gap_is_clean() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function configure(host: str, port: int = 80, secure: bool = false) -> void:
             pass
         function g() -> void:
@@ -617,7 +617,7 @@ function test_named_argument_with_default_gap_is_clean() -> void:
 
 @[test]
 function test_unknown_field_in_construction_is_flagged() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         struct Point:
             x: int
             y: int
@@ -629,7 +629,7 @@ function test_unknown_field_in_construction_is_flagged() -> void:
 
 @[test]
 function test_valid_construction_is_clean() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         struct Point:
             x: int
             y: int
@@ -641,7 +641,7 @@ function test_valid_construction_is_clean() -> void:
 
 @[test]
 function test_field_access_type_is_inferred() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         struct Box:
             flag: bool
         function f(b: Box) -> int:
@@ -652,7 +652,7 @@ function test_field_access_type_is_inferred() -> void:
 
 @[test]
 function test_field_access_correct_type_is_clean() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         struct Box:
             count: int
         function f(b: Box) -> int:
@@ -663,7 +663,7 @@ function test_field_access_correct_type_is_clean() -> void:
 
 @[test]
 function test_type_alias_resolves_to_target() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         type Meters = int
         function f() -> Meters:
             return true
@@ -673,7 +673,7 @@ function test_type_alias_resolves_to_target() -> void:
 
 @[test]
 function test_unknown_method_call_is_flagged() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         struct Box:
             x: int
         extending Box:
@@ -687,7 +687,7 @@ function test_unknown_method_call_is_flagged() -> void:
 
 @[test]
 function test_valid_extending_method_call_is_clean() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         struct Box:
             x: int
         extending Box:
@@ -701,7 +701,7 @@ function test_valid_extending_method_call_is_clean() -> void:
 
 @[test]
 function test_unknown_field_read_is_flagged() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         struct Box:
             x: int
         function f(b: Box) -> int:
@@ -714,7 +714,7 @@ function test_unknown_field_read_is_flagged() -> void:
 function test_member_on_non_local_type_is_permissive() -> void:
     # Receivers of imported / ref-wrapped types are not locally-known structs,
     # so their member accesses must never be flagged.
-    var source = <<-SRC
+    let source = <<-SRC
         import ext.widgets as ext
 
         function f(w: ext.Widget, p: ref[ext.Gadget]) -> int:
@@ -726,7 +726,7 @@ function test_member_on_non_local_type_is_permissive() -> void:
 
 @[test]
 function test_builtin_with_on_struct_is_clean() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         struct Point:
             x: int
             y: int
@@ -738,7 +738,7 @@ function test_builtin_with_on_struct_is_clean() -> void:
 
 @[test]
 function test_method_body_return_mismatch_is_flagged() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         struct Counter:
             value: int
         extending Counter:
@@ -750,7 +750,7 @@ function test_method_body_return_mismatch_is_flagged() -> void:
 
 @[test]
 function test_method_body_unknown_field_is_flagged() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         struct Counter:
             value: int
         extending Counter:
@@ -762,7 +762,7 @@ function test_method_body_unknown_field_is_flagged() -> void:
 
 @[test]
 function test_valid_method_body_is_clean() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         struct Counter:
             value: int
         extending Counter:
@@ -776,7 +776,7 @@ function test_valid_method_body_is_clean() -> void:
 
 @[test]
 function test_static_method_body_is_clean() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         struct Counter:
             value: int
         extending Counter:
@@ -788,7 +788,7 @@ function test_static_method_body_is_clean() -> void:
 
 @[test]
 function test_method_calls_sibling_method_is_clean() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         struct Counter:
             value: int
         extending Counter:
@@ -802,7 +802,7 @@ function test_method_calls_sibling_method_is_clean() -> void:
 
 @[test]
 function test_unknown_enum_member_is_flagged() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         enum Color: ubyte
             red = 0
             green = 1
@@ -814,7 +814,7 @@ function test_unknown_enum_member_is_flagged() -> void:
 
 @[test]
 function test_valid_enum_member_is_clean() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         enum Color: ubyte
             red = 0
             green = 1
@@ -826,7 +826,7 @@ function test_valid_enum_member_is_clean() -> void:
 
 @[test]
 function test_unknown_variant_arm_is_flagged() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         variant Token:
             ident(name: str)
             eof
@@ -838,7 +838,7 @@ function test_unknown_variant_arm_is_flagged() -> void:
 
 @[test]
 function test_valid_variant_arm_construction_is_clean() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         variant Token:
             ident(name: str)
             eof
@@ -852,7 +852,7 @@ function test_valid_variant_arm_construction_is_clean() -> void:
 function test_prelude_option_member_is_permissive() -> void:
     # Option/Result are prelude types, not locally declared, so their member
     # access must never be flagged.
-    var source = <<-SRC
+    let source = <<-SRC
         function f() -> Option[int]:
             return Option[int].some(value = 5)
     SRC
@@ -861,7 +861,7 @@ function test_prelude_option_member_is_permissive() -> void:
 
 @[test]
 function test_if_else_both_return_is_clean() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function f(n: int) -> int:
             if n > 0:
                 return 1
@@ -873,7 +873,7 @@ function test_if_else_both_return_is_clean() -> void:
 
 @[test]
 function test_void_function_needs_no_return() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function f() -> void:
             let x = 5
     SRC
@@ -882,7 +882,7 @@ function test_void_function_needs_no_return() -> void:
 
 @[test]
 function test_assignment_type_mismatch_is_flagged() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function f() -> void:
             var x: int = 0
             x = true
@@ -892,7 +892,7 @@ function test_assignment_type_mismatch_is_flagged() -> void:
 
 @[test]
 function test_assignment_compatible_is_clean() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function f() -> void:
             var x: int = 0
             x = 5
@@ -902,7 +902,7 @@ function test_assignment_compatible_is_clean() -> void:
 
 @[test]
 function test_break_outside_loop_is_flagged() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function f() -> void:
             break
     SRC
@@ -911,7 +911,7 @@ function test_break_outside_loop_is_flagged() -> void:
 
 @[test]
 function test_continue_outside_loop_is_flagged() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function f() -> void:
             continue
     SRC
@@ -920,7 +920,7 @@ function test_continue_outside_loop_is_flagged() -> void:
 
 @[test]
 function test_break_inside_loop_is_clean() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function f() -> void:
             while true:
                 break
@@ -930,7 +930,7 @@ function test_break_inside_loop_is_clean() -> void:
 
 @[test]
 function test_break_in_nested_if_in_loop_is_clean() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function f(n: int) -> void:
             for i in 0..n:
                 if i > 2:
@@ -941,7 +941,7 @@ function test_break_in_nested_if_in_loop_is_clean() -> void:
 
 @[test]
 function test_non_exhaustive_enum_match_is_flagged() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         enum Color: ubyte
             red = 0
             green = 1
@@ -958,7 +958,7 @@ function test_non_exhaustive_enum_match_is_flagged() -> void:
 
 @[test]
 function test_exhaustive_enum_match_is_clean() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         enum Color: ubyte
             red = 0
             green = 1
@@ -974,7 +974,7 @@ function test_exhaustive_enum_match_is_clean() -> void:
 
 @[test]
 function test_enum_match_with_wildcard_is_clean() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         enum Color: ubyte
             red = 0
             green = 1
@@ -991,7 +991,7 @@ function test_enum_match_with_wildcard_is_clean() -> void:
 
 @[test]
 function test_integer_match_without_wildcard_is_flagged() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function f(n: int) -> int:
             match n:
                 1:
@@ -1004,7 +1004,7 @@ function test_integer_match_without_wildcard_is_flagged() -> void:
 
 @[test]
 function test_integer_match_with_wildcard_is_clean() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function f(n: int) -> int:
             match n:
                 1:
@@ -1017,7 +1017,7 @@ function test_integer_match_with_wildcard_is_clean() -> void:
 
 @[test]
 function test_expression_multiline_or_pattern_is_clean() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function f(n: int) -> int:
             return match n:
                 0 | 1
@@ -1029,7 +1029,7 @@ function test_expression_multiline_or_pattern_is_clean() -> void:
 
 @[test]
 function test_statement_multiline_or_pattern_is_clean() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function f(n: int) -> int:
             match n:
                 0 | 1
@@ -1043,7 +1043,7 @@ function test_statement_multiline_or_pattern_is_clean() -> void:
 
 @[test]
 function test_str_match_without_wildcard_is_flagged() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function f(s: str) -> int:
             match s:
                 "a":
@@ -1054,7 +1054,7 @@ function test_str_match_without_wildcard_is_flagged() -> void:
 
 @[test]
 function test_duplicate_integer_arm_is_flagged() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function f(n: int) -> int:
             match n:
                 1:
@@ -1069,7 +1069,7 @@ function test_duplicate_integer_arm_is_flagged() -> void:
 
 @[test]
 function test_duplicate_enum_arm_is_flagged() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         enum Color: ubyte
             red = 0
             green = 1
@@ -1087,7 +1087,7 @@ function test_duplicate_enum_arm_is_flagged() -> void:
 
 @[test]
 function test_variant_match_non_exhaustive_is_flagged() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         variant Tok:
             a
             b
@@ -1104,7 +1104,7 @@ function test_variant_match_non_exhaustive_is_flagged() -> void:
 
 @[test]
 function test_variant_match_exhaustive_is_clean() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         variant Tok:
             a
             b
@@ -1122,7 +1122,7 @@ function test_variant_match_exhaustive_is_clean() -> void:
 function test_variant_match_with_payload_pattern_is_permissive() -> void:
     # Payload destructuring patterns are not classified, so exhaustiveness is
     # skipped (permissive) rather than risk a false positive.
-    var source = <<-SRC
+    let source = <<-SRC
         variant Tok:
             ident(name: str)
             eof
@@ -1136,7 +1136,7 @@ function test_variant_match_with_payload_pattern_is_permissive() -> void:
 
 @[test]
 function test_method_call_arity_mismatch_is_flagged() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         struct Counter:
             value: int
         extending Counter:
@@ -1150,7 +1150,7 @@ function test_method_call_arity_mismatch_is_flagged() -> void:
 
 @[test]
 function test_method_call_correct_arity_is_clean() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         struct Counter:
             value: int
         extending Counter:
@@ -1164,7 +1164,7 @@ function test_method_call_correct_arity_is_clean() -> void:
 
 @[test]
 function test_method_call_argument_type_mismatch_is_flagged() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         struct Counter:
             value: int
         extending Counter:
@@ -1179,7 +1179,7 @@ function test_method_call_argument_type_mismatch_is_flagged() -> void:
 @[test]
 function test_method_return_type_flows_to_caller() -> void:
     # count() returns int; returning it from a bool function must be flagged.
-    var source = <<-SRC
+    let source = <<-SRC
         struct Box:
             n: int
         extending Box:
@@ -1193,7 +1193,7 @@ function test_method_return_type_flows_to_caller() -> void:
 
 @[test]
 function test_static_method_call_correct_is_clean() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         struct Counter:
             value: int
         extending Counter:
@@ -1208,7 +1208,7 @@ function test_static_method_call_correct_is_clean() -> void:
 
 @[test]
 function test_static_method_call_arity_mismatch_is_flagged() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         struct Counter:
             value: int
         extending Counter:
@@ -1223,7 +1223,7 @@ function test_static_method_call_arity_mismatch_is_flagged() -> void:
 
 @[test]
 function test_unknown_static_method_is_flagged() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         struct Counter:
             value: int
         extending Counter:
@@ -1240,7 +1240,7 @@ function test_unknown_static_method_is_flagged() -> void:
 function test_block_local_does_not_leak_past_loop() -> void:
     # A loop-local shadowing a parameter must not leak: after the loop, `flag`
     # is the bool parameter again, so returning it from a bool function is clean.
-    var source = <<-SRC
+    let source = <<-SRC
         function f(flag: bool) -> bool:
             var i: int = 0
             while i < 3:
@@ -1253,7 +1253,7 @@ function test_block_local_does_not_leak_past_loop() -> void:
 
 @[test]
 function test_interface_conformance_valid_is_clean() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         interface Damageable:
             function is_alive() -> bool
             editable function take_damage(amount: int) -> void
@@ -1270,7 +1270,7 @@ function test_interface_conformance_valid_is_clean() -> void:
 
 @[test]
 function test_interface_missing_method_is_flagged() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         interface Named:
             function name() -> str
         struct Widget implements Named:
@@ -1284,7 +1284,7 @@ function test_interface_missing_method_is_flagged() -> void:
 
 @[test]
 function test_interface_arity_mismatch_is_flagged() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         interface Bumper:
             function bump(amount: int) -> int
         struct C implements Bumper:
@@ -1298,7 +1298,7 @@ function test_interface_arity_mismatch_is_flagged() -> void:
 
 @[test]
 function test_interface_return_type_mismatch_is_flagged() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         interface Producer:
             function produce() -> int
         struct P implements Producer:
@@ -1312,7 +1312,7 @@ function test_interface_return_type_mismatch_is_flagged() -> void:
 
 @[test]
 function test_opaque_interface_conformance_is_clean() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         interface Closable:
             function close() -> void
         opaque Handle implements Closable
@@ -1327,7 +1327,7 @@ function test_opaque_interface_conformance_is_clean() -> void:
 function test_generic_interface_conformance_is_permissive() -> void:
     # Substituted type parameters resolve permissively, so a correct generic
     # implementation is clean (method exists, arity matches).
-    var source = <<-SRC
+    let source = <<-SRC
         interface Converter[T, U]:
             function convert(x: T) -> U
         struct Doubler implements Converter[int, int]:
@@ -1347,7 +1347,7 @@ function test_generic_interface_conformance_is_permissive() -> void:
 
 @[test]
 function test_generic_function_call_is_permissive() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function id[T](x: T) -> T:
             return x
         function f() -> int:
@@ -1358,7 +1358,7 @@ function test_generic_function_call_is_permissive() -> void:
 
 @[test]
 function test_generic_struct_declaration_is_clean() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         struct Box[T]:
             value: T
         function f() -> int:
@@ -1369,7 +1369,7 @@ function test_generic_struct_declaration_is_clean() -> void:
 
 @[test]
 function test_constrained_generic_function_is_clean() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         interface Named:
             function name() -> str
         function label[T implements Named](target: ref[T]) -> str:
@@ -1382,7 +1382,7 @@ function test_constrained_generic_function_is_clean() -> void:
 function test_concrete_error_in_generic_body_is_flagged() -> void:
     # A generic body is not blanket-permissive: a concrete-typed mismatch (bool
     # returned from an int function) is still flagged.
-    var source = <<-SRC
+    let source = <<-SRC
         function wrong[T](x: T) -> int:
             return true
     SRC
@@ -1398,7 +1398,7 @@ function test_concrete_error_in_generic_body_is_flagged() -> void:
 
 @[test]
 function test_generic_constraint_method_call_is_clean() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         interface Damageable:
             function is_alive() -> bool
             editable function take_damage(amount: int) -> void
@@ -1410,7 +1410,7 @@ function test_generic_constraint_method_call_is_clean() -> void:
 
 @[test]
 function test_generic_constraint_unknown_method_is_flagged() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         interface Damageable:
             function is_alive() -> bool
             editable function take_damage(amount: int) -> void
@@ -1422,7 +1422,7 @@ function test_generic_constraint_unknown_method_is_flagged() -> void:
 
 @[test]
 function test_generic_constraint_argument_type_is_flagged() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         interface Damageable:
             editable function take_damage(amount: int) -> void
         function hurt[T implements Damageable](target: ref[T]) -> void:
@@ -1433,7 +1433,7 @@ function test_generic_constraint_argument_type_is_flagged() -> void:
 
 @[test]
 function test_generic_constraint_return_type_flows() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         interface Named:
             function name() -> str
         function label[T implements Named](target: ref[T]) -> int:
@@ -1444,7 +1444,7 @@ function test_generic_constraint_return_type_flows() -> void:
 
 @[test]
 function test_generic_multi_constraint_is_clean() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         interface Damageable:
             function is_alive() -> bool
         interface Named:
@@ -1459,7 +1459,7 @@ function test_generic_multi_constraint_is_clean() -> void:
 
 @[test]
 function test_unconstrained_generic_member_is_permissive() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function use[T](x: T) -> void:
             x.anything()
     SRC
@@ -1474,7 +1474,7 @@ function test_unconstrained_generic_member_is_permissive() -> void:
 
 @[test]
 function test_hook_missing_on_local_struct_is_flagged() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         struct Widget:
             id: int
         function f() -> uint:
@@ -1486,7 +1486,7 @@ function test_hook_missing_on_local_struct_is_flagged() -> void:
 
 @[test]
 function test_bare_default_hook_missing_is_flagged() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         struct Widget:
             id: int
         function f() -> Widget:
@@ -1497,7 +1497,7 @@ function test_bare_default_hook_missing_is_flagged() -> void:
 
 @[test]
 function test_hook_present_on_local_struct_is_clean() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         struct Widget:
             id: int
         extending Widget:
@@ -1512,7 +1512,7 @@ function test_hook_present_on_local_struct_is_clean() -> void:
 
 @[test]
 function test_default_hook_present_is_clean() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         struct Widget:
             id: int
         extending Widget:
@@ -1526,7 +1526,7 @@ function test_default_hook_present_is_clean() -> void:
 
 @[test]
 function test_hook_on_primitive_is_permissive() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function f() -> uint:
             var n: int = 5
             return hash[int](ref_of(n))
@@ -1536,7 +1536,7 @@ function test_hook_on_primitive_is_permissive() -> void:
 
 @[test]
 function test_hook_on_type_parameter_is_permissive() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function keyed[T](value: ref[T]) -> uint:
             return hash[T](value)
     SRC
@@ -1551,7 +1551,7 @@ function test_hook_on_type_parameter_is_permissive() -> void:
 
 @[test]
 function test_explicit_type_arg_unsatisfied_constraint_is_flagged() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         interface Damageable:
             function is_alive() -> bool
         struct Rock:
@@ -1567,7 +1567,7 @@ function test_explicit_type_arg_unsatisfied_constraint_is_flagged() -> void:
 
 @[test]
 function test_explicit_type_arg_satisfied_constraint_is_clean() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         interface Damageable:
             function is_alive() -> bool
         struct NPC implements Damageable:
@@ -1586,7 +1586,7 @@ function test_explicit_type_arg_satisfied_constraint_is_clean() -> void:
 
 @[test]
 function test_inferred_type_arg_unsatisfied_constraint_is_flagged() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         interface Damageable:
             function is_alive() -> bool
         struct Rock:
@@ -1602,7 +1602,7 @@ function test_inferred_type_arg_unsatisfied_constraint_is_flagged() -> void:
 
 @[test]
 function test_inferred_type_arg_satisfied_constraint_is_clean() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         interface Damageable:
             function is_alive() -> bool
         struct NPC implements Damageable:
@@ -1623,7 +1623,7 @@ function test_inferred_type_arg_satisfied_constraint_is_clean() -> void:
 function test_abstract_type_arg_constraint_is_permissive() -> void:
     # Forwarding an abstract U to a constrained parameter cannot be checked, so
     # it stays permissive rather than being flagged.
-    var source = <<-SRC
+    let source = <<-SRC
         interface Damageable:
             function is_alive() -> bool
         function hurt[T implements Damageable](target: ref[T]) -> void:
@@ -1642,7 +1642,7 @@ function test_abstract_type_arg_constraint_is_permissive() -> void:
 
 @[test]
 function test_generic_explicit_return_type_is_substituted() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         struct Widget:
             w: int
         function make[T](x: T) -> T:
@@ -1657,7 +1657,7 @@ function test_generic_explicit_return_type_is_substituted() -> void:
 
 @[test]
 function test_generic_inferred_return_type_is_substituted() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         struct Widget:
             w: int
         function id[T](x: T) -> T:
@@ -1672,7 +1672,7 @@ function test_generic_inferred_return_type_is_substituted() -> void:
 
 @[test]
 function test_generic_return_type_mismatch_still_flagged() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function id[T](x: T) -> T:
             return x
         function f() -> bool:
@@ -1684,7 +1684,7 @@ function test_generic_return_type_mismatch_still_flagged() -> void:
 
 @[test]
 function test_method_kind_mismatch_is_flagged() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         interface I:
             editable function bump() -> void
         struct S implements I:
@@ -1698,7 +1698,7 @@ function test_method_kind_mismatch_is_flagged() -> void:
 
 @[test]
 function test_method_kind_match_is_clean() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         interface I:
             editable function bump() -> void
         struct S implements I:
@@ -1712,7 +1712,7 @@ function test_method_kind_match_is_clean() -> void:
 
 @[test]
 function test_assign_to_let_is_flagged() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function f() -> int:
             let x = 5
             x = 10
@@ -1723,7 +1723,7 @@ function test_assign_to_let_is_flagged() -> void:
 
 @[test]
 function test_compound_assign_to_let_is_flagged() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function f() -> int:
             let x = 5
             x += 1
@@ -1734,7 +1734,7 @@ function test_compound_assign_to_let_is_flagged() -> void:
 
 @[test]
 function test_assign_to_var_is_clean() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function f() -> int:
             var x = 5
             x = 10
@@ -1745,7 +1745,7 @@ function test_assign_to_var_is_clean() -> void:
 
 @[test]
 function test_let_binding_stays_immutable_after_guard() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function f() -> int:
             let v = Option[int].some(value = 5) else:
                 return 0
@@ -1757,7 +1757,7 @@ function test_let_binding_stays_immutable_after_guard() -> void:
 
 @[test]
 function test_guard_unnarrows_nullable_value_type() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function f(m: int?) -> int:
             let val = m else:
                 return 0
@@ -1768,7 +1768,7 @@ function test_guard_unnarrows_nullable_value_type() -> void:
 
 @[test]
 function test_guard_unnarrows_pointer_nullable() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function f(p: ptr[int]?) -> int:
             let safe = p else:
                 return 0
@@ -1781,7 +1781,7 @@ function test_guard_unnarrows_pointer_nullable() -> void:
 
 @[test]
 function test_editable_on_let_is_flagged() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         struct C:
             x: int
         extending C:
@@ -1796,7 +1796,7 @@ function test_editable_on_let_is_flagged() -> void:
 
 @[test]
 function test_editable_on_var_is_clean() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         struct C:
             x: int
         extending C:
@@ -1811,7 +1811,7 @@ function test_editable_on_var_is_clean() -> void:
 
 @[test]
 function test_adapt_returns_dyn_type() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         interface Shape:
             function area() -> float
         struct C implements Shape:
@@ -1832,7 +1832,7 @@ function test_adapt_returns_dyn_type() -> void:
 
 @[test]
 function test_int_narrowing_to_byte_is_flagged() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function f() -> byte:
             var x: int = 999
             return x
@@ -1842,7 +1842,7 @@ function test_int_narrowing_to_byte_is_flagged() -> void:
 
 @[test]
 function test_int_widening_to_long_is_clean() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function f() -> long:
             var x: int = 999
             return int<-x
@@ -1852,7 +1852,7 @@ function test_int_widening_to_long_is_clean() -> void:
 
 @[test]
 function test_int_to_int_is_clean() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function f() -> int:
             var x: int = 999
             return x
@@ -1862,7 +1862,7 @@ function test_int_to_int_is_clean() -> void:
 
 @[test]
 function test_uint_narrowing_to_ushort_is_flagged() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function f() -> ushort:
             var x: uint = 999
             return x
@@ -1872,7 +1872,7 @@ function test_uint_narrowing_to_ushort_is_flagged() -> void:
 
 @[test]
 function test_numeric_literal_assign_to_byte_is_clean() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function f() -> byte:
             return 42
     SRC
@@ -1881,7 +1881,7 @@ function test_numeric_literal_assign_to_byte_is_clean() -> void:
 
 @[test]
 function test_numeric_literal_assign_to_ushort_is_clean() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function f() -> ushort:
             return 100
     SRC
@@ -1890,7 +1890,7 @@ function test_numeric_literal_assign_to_ushort_is_clean() -> void:
 
 @[test]
 function test_float_literal_assign_to_double_is_clean() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function f() -> double:
             return 3.14
     SRC
@@ -1899,7 +1899,7 @@ function test_float_literal_assign_to_double_is_clean() -> void:
 
 @[test]
 function test_int_literal_arg_to_byte_param_is_clean() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function use(b: byte) -> void:
             pass
         function f() -> void:
@@ -1910,7 +1910,7 @@ function test_int_literal_arg_to_byte_param_is_clean() -> void:
 
 @[test]
 function test_int_variable_arg_to_byte_param_is_flagged() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function use(b: byte) -> void:
             pass
         function f() -> void:
@@ -1926,7 +1926,7 @@ function test_int_variable_arg_to_byte_param_is_flagged() -> void:
 
 @[test]
 function test_char_cast_is_clean() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function f() -> char:
             return char<-65
     SRC
@@ -1935,7 +1935,7 @@ function test_char_cast_is_clean() -> void:
 
 @[test]
 function test_char_to_int_cast_is_clean() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function f() -> int:
             var c: char = 'A'
             return int<-(c)
@@ -1949,7 +1949,7 @@ function test_char_to_int_cast_is_clean() -> void:
 
 @[test]
 function test_int_literal_return_to_uint_is_clean() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function f() -> uint:
             return 0
     SRC
@@ -1958,7 +1958,7 @@ function test_int_literal_return_to_uint_is_clean() -> void:
 
 @[test]
 function test_int_variable_return_to_uint_is_flagged() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function f() -> uint:
             var n: int = 0
             return n
@@ -1968,7 +1968,7 @@ function test_int_variable_return_to_uint_is_flagged() -> void:
 
 @[test]
 function test_int_cast_return_to_uint_is_clean() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function f() -> uint:
             var n: int = 0
             return uint<-(n)
@@ -1978,7 +1978,7 @@ function test_int_cast_return_to_uint_is_clean() -> void:
 
 @[test]
 function test_uint_cast_return_to_int_is_clean() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function f() -> int:
             var n: uint = 0
             return int<-(n)
@@ -1988,7 +1988,7 @@ function test_uint_cast_return_to_int_is_clean() -> void:
 
 @[test]
 function test_float_to_int_is_flagged() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function f() -> int:
             var x: float = 1.0
             return x
@@ -1998,7 +1998,7 @@ function test_float_to_int_is_flagged() -> void:
 
 @[test]
 function test_int_to_float_is_clean() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function f() -> float:
             var x: int = 1
             return x
@@ -2012,7 +2012,7 @@ function test_int_to_float_is_clean() -> void:
 
 @[test]
 function test_distinct_struct_assignment_is_flagged() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         struct A:
             x: int
         struct B:
@@ -2026,7 +2026,7 @@ function test_distinct_struct_assignment_is_flagged() -> void:
 
 @[test]
 function test_same_struct_assignment_is_clean() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         struct A:
             x: int
         function f() -> A:
@@ -2038,7 +2038,7 @@ function test_same_struct_assignment_is_clean() -> void:
 
 @[test]
 function test_struct_returned_as_int_is_flagged() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         struct A:
             x: int
         function f() -> int:
@@ -2050,7 +2050,7 @@ function test_struct_returned_as_int_is_flagged() -> void:
 
 @[test]
 function test_struct_arg_to_int_param_is_flagged() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         struct A:
             x: int
         function use(n: int) -> void:
@@ -2064,7 +2064,7 @@ function test_struct_arg_to_int_param_is_flagged() -> void:
 
 @[test]
 function test_ref_param_accepts_struct_arg_is_clean() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         struct A:
             x: int
         function use(a: ref[A]) -> void:
@@ -2082,7 +2082,7 @@ function test_ref_param_accepts_struct_arg_is_clean() -> void:
 
 @[test]
 function test_foreign_call_arity_is_flagged() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         external function c_ext(x: ubyte) -> void
         foreign function ext(x: ubyte) -> void = c_ext
         function g() -> void:
@@ -2093,7 +2093,7 @@ function test_foreign_call_arity_is_flagged() -> void:
 
 @[test]
 function test_foreign_call_extra_argument_is_flagged() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         external function c_ext(x: ubyte) -> void
         foreign function ext(x: ubyte) -> void = c_ext
         function g() -> void:
@@ -2104,7 +2104,7 @@ function test_foreign_call_extra_argument_is_flagged() -> void:
 
 @[test]
 function test_foreign_call_argument_type_is_flagged() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         external function c_ext(x: ubyte) -> void
         foreign function ext(x: ubyte) -> void = c_ext
         function g() -> void:
@@ -2115,7 +2115,7 @@ function test_foreign_call_argument_type_is_flagged() -> void:
 
 @[test]
 function test_foreign_call_matching_argument_is_clean() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         external function c_ext(x: ubyte) -> void
         foreign function ext(x: ubyte) -> void = c_ext
         function g() -> void:
@@ -2126,7 +2126,7 @@ function test_foreign_call_matching_argument_is_clean() -> void:
 
 @[test]
 function test_static_assert_non_bool_condition_is_flagged() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         static_assert(1, "bad")
     SRC
     expect_flagged(source)
@@ -2138,7 +2138,7 @@ function test_static_assert_non_bool_condition_is_flagged() -> void:
 
 @[test]
 function test_nullable_target_accepts_base_is_clean() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function f() -> void:
             var x: int? = 5
     SRC
@@ -2149,7 +2149,7 @@ function test_nullable_target_accepts_base_is_clean() -> void:
 function test_nullable_byte_rejects_literal_is_flagged() -> void:
     # The host's nullable rule is exact-base auto-wrap; an `int` literal does
     # not coerce into `byte?` (only a `byte` value does).
-    var source = <<-SRC
+    let source = <<-SRC
         function f() -> void:
             var x: byte? = 42
     SRC
@@ -2158,7 +2158,7 @@ function test_nullable_byte_rejects_literal_is_flagged() -> void:
 
 @[test]
 function test_nullable_byte_accepts_base_is_clean() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function f() -> void:
             var b: byte = 42
             var x: byte? = b
@@ -2168,7 +2168,7 @@ function test_nullable_byte_accepts_base_is_clean() -> void:
 
 @[test]
 function test_nullable_int_rejects_str_is_flagged() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function f() -> void:
             var s: str = "hi"
             var x: int? = s
@@ -2178,7 +2178,7 @@ function test_nullable_int_rejects_str_is_flagged() -> void:
 
 @[test]
 function test_nullable_narrowing_int_variable_is_flagged() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function f() -> void:
             var n: int = 5
             var x: byte? = n
@@ -2192,7 +2192,7 @@ function test_nullable_narrowing_int_variable_is_flagged() -> void:
 
 @[test]
 function test_construction_duplicate_field_is_flagged() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         struct A:
             x: int
         function f() -> A:
@@ -2203,7 +2203,7 @@ function test_construction_duplicate_field_is_flagged() -> void:
 
 @[test]
 function test_construction_field_type_mismatch_is_flagged() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         struct A:
             x: int
         function f() -> A:
@@ -2214,7 +2214,7 @@ function test_construction_field_type_mismatch_is_flagged() -> void:
 
 @[test]
 function test_construction_unnamed_arg_is_flagged() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         struct A:
             x: int
         function f() -> A:
@@ -2225,7 +2225,7 @@ function test_construction_unnamed_arg_is_flagged() -> void:
 
 @[test]
 function test_construction_narrowing_int_field_is_flagged() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         struct A:
             x: byte
         function f() -> A:
@@ -2237,7 +2237,7 @@ function test_construction_narrowing_int_field_is_flagged() -> void:
 
 @[test]
 function test_construction_literal_to_byte_field_is_clean() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         struct A:
             x: byte
         function f() -> A:
@@ -2252,7 +2252,7 @@ function test_construction_literal_to_byte_field_is_clean() -> void:
 
 @[test]
 function test_return_in_defer_is_flagged() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function f() -> int:
             defer:
                 return 1
@@ -2263,7 +2263,7 @@ function test_return_in_defer_is_flagged() -> void:
 
 @[test]
 function test_void_return_value_is_flagged() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function f():
             return 1
     SRC
@@ -2272,7 +2272,7 @@ function test_void_return_value_is_flagged() -> void:
 
 @[test]
 function test_parallel_forbids_return_is_flagged() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function f() -> void:
             parallel for i in 0..4:
                 if i > 2:
@@ -2283,7 +2283,7 @@ function test_parallel_forbids_return_is_flagged() -> void:
 
 @[test]
 function test_parallel_forbids_break_is_flagged() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function f() -> void:
             parallel for i in 0..4:
                 if i > 2:
@@ -2294,7 +2294,7 @@ function test_parallel_forbids_break_is_flagged() -> void:
 
 @[test]
 function test_parallel_forbids_continue_is_flagged() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function f() -> void:
             parallel for i in 0..4:
                 if i == 2:
@@ -2305,7 +2305,7 @@ function test_parallel_forbids_continue_is_flagged() -> void:
 
 @[test]
 function test_parallel_block_accepts_two_stmts_is_clean() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function f() -> void:
             var a: int = 0
             var b: int = 0
@@ -2322,7 +2322,7 @@ function test_parallel_block_accepts_two_stmts_is_clean() -> void:
 
 @[test]
 function test_read_ptr_without_unsafe_is_flagged() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function f(p: ptr[int]) -> int:
             return read(p)
     SRC
@@ -2331,7 +2331,7 @@ function test_read_ptr_without_unsafe_is_flagged() -> void:
 
 @[test]
 function test_read_ptr_inside_unsafe_is_clean() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function f(p: ptr[int]) -> int:
             unsafe:
                 return read(p)
@@ -2341,7 +2341,7 @@ function test_read_ptr_inside_unsafe_is_clean() -> void:
 
 @[test]
 function test_pointer_arithmetic_without_unsafe_is_flagged() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function f(p: ptr[int]) -> ptr[int]:
             return p + 1
     SRC
@@ -2350,7 +2350,7 @@ function test_pointer_arithmetic_without_unsafe_is_flagged() -> void:
 
 @[test]
 function test_pointer_cast_without_unsafe_is_flagged() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function f(p: ptr[ubyte]) -> ptr[int]:
             return ptr[int]<-p
     SRC
@@ -2359,7 +2359,7 @@ function test_pointer_cast_without_unsafe_is_flagged() -> void:
 
 @[test]
 function test_pointer_cast_inside_unsafe_is_clean() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function f(p: ptr[ubyte]) -> ptr[int]:
             unsafe:
                 return ptr[int]<-p
@@ -2369,7 +2369,7 @@ function test_pointer_cast_inside_unsafe_is_clean() -> void:
 
 @[test]
 function test_reinterpret_without_unsafe_is_flagged() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function f(x: float) -> uint:
             return reinterpret[uint](x)
     SRC
@@ -2378,7 +2378,7 @@ function test_reinterpret_without_unsafe_is_flagged() -> void:
 
 @[test]
 function test_reinterpret_inside_unsafe_is_clean() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function f(x: float) -> uint:
             unsafe:
                 return reinterpret[uint](x)
@@ -2388,7 +2388,7 @@ function test_reinterpret_inside_unsafe_is_clean() -> void:
 
 @[test]
 function test_ptr_of_without_unsafe_is_clean() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function f() -> ptr[int]:
             var x: int = 5
             return ptr_of(x)
@@ -2402,7 +2402,7 @@ function test_ptr_of_without_unsafe_is_clean() -> void:
 
 @[test]
 function test_zero_returns_specified_type_is_clean() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function f() -> int:
             return zero[int]
     SRC
@@ -2411,7 +2411,7 @@ function test_zero_returns_specified_type_is_clean() -> void:
 
 @[test]
 function test_size_of_returns_ptr_uint_is_clean() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function f() -> ptr_uint:
             return size_of(int)
     SRC
@@ -2420,7 +2420,7 @@ function test_size_of_returns_ptr_uint_is_clean() -> void:
 
 @[test]
 function test_read_ptr_returns_element_type_is_clean() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function f(p: ptr[int]) -> int:
             unsafe:
                 return read(p)
@@ -2434,7 +2434,7 @@ function test_read_ptr_returns_element_type_is_clean() -> void:
 
 @[test]
 function test_duplicate_param_is_flagged() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function f(a: int, a: int) -> int:
             return a
     SRC
@@ -2443,7 +2443,7 @@ function test_duplicate_param_is_flagged() -> void:
 
 @[test]
 function test_unique_params_is_clean() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function f(a: int, b: int) -> int:
             return a + b
     SRC
@@ -2456,7 +2456,7 @@ function test_unique_params_is_clean() -> void:
 
 @[test]
 function test_await_outside_async_is_flagged() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function f() -> int:
             return await f()
     SRC
@@ -2469,7 +2469,7 @@ function test_await_outside_async_is_flagged() -> void:
 
 @[test]
 function test_param_named_int_is_flagged() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function f(int: int) -> int:
             return int
     SRC
@@ -2478,7 +2478,7 @@ function test_param_named_int_is_flagged() -> void:
 
 @[test]
 function test_local_named_str_is_flagged() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function f() -> int:
             let str = 5
             return str
@@ -2492,7 +2492,7 @@ function test_local_named_str_is_flagged() -> void:
 
 @[test]
 function test_defer_in_parallel_block_is_flagged() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function f() -> void:
             var a: int = 0
             var b: int = 0
@@ -2505,7 +2505,7 @@ function test_defer_in_parallel_block_is_flagged() -> void:
 
 @[test]
 function test_negative_literal_return_to_byte_is_clean() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function f() -> byte:
             return -42
     SRC
@@ -2518,7 +2518,7 @@ function test_negative_literal_return_to_byte_is_clean() -> void:
 
 @[test]
 function test_not_equal_null_narrows_if_body_is_clean() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function f(p: ptr[int]?) -> int:
             if p != null:
                 return unsafe: read(p)
@@ -2529,7 +2529,7 @@ function test_not_equal_null_narrows_if_body_is_clean() -> void:
 
 @[test]
 function test_equal_null_narrows_else_body_is_clean() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function f(p: ptr[int]?) -> int:
             if p == null:
                 return 0
@@ -2544,7 +2544,7 @@ function test_equal_null_narrows_else_body_is_clean() -> void:
 
 @[test]
 function test_packed_on_struct_is_clean() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         @[packed]
         struct A:
             x: int
@@ -2554,7 +2554,7 @@ function test_packed_on_struct_is_clean() -> void:
 
 @[test]
 function test_packed_on_function_is_flagged() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         @[packed]
         function f() -> int:
             return 0
@@ -2568,7 +2568,7 @@ function test_packed_on_function_is_flagged() -> void:
 
 @[test]
 function test_resolved_types_recording_does_not_crash() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function f() -> int:
             let x = 42
             let y = x + 1
@@ -2620,7 +2620,7 @@ function test_alias_of_alias_records_the_declaring_module() -> void:
 
     var main_path = path_ops.join(root.as_str(), "main.mt")
     defer: main_path.release()
-    var roots = array[str, 1](root.as_str())
+    let roots = array[str, 1](root.as_str())
     var program = loader.check_program(main_path.as_str(), roots.as_span(), resolver.Platform.linux)
     defer: program.release()
 
@@ -2862,7 +2862,7 @@ function node_of_kind_succ(graph: ref[cfgg.CfgGraph], kind: str, succ: ptr_uint)
 
 @[test]
 function test_cfg_terminating_guard_narrows_after_it() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function f(handle: ptr[int]?) -> int:
             if handle == null:
                 return 0
@@ -2891,7 +2891,7 @@ function test_cfg_terminating_guard_narrows_after_it() -> void:
 
 @[test]
 function test_cfg_false_edge_refines_when_the_then_branch_returns() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function f(handle: ptr[int]?) -> int:
             if handle != null:
                 return 1
@@ -2918,7 +2918,7 @@ function test_cfg_false_edge_refines_when_the_then_branch_returns() -> void:
 
 @[test]
 function test_cfg_write_removes_the_refinement() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function f(handle: ptr[int]?) -> int:
             if handle != null:
                 handle = null[ptr[int]]
@@ -2943,7 +2943,7 @@ function test_cfg_write_removes_the_refinement() -> void:
 
 @[test]
 function test_cfg_fallthrough_branch_does_not_narrow_after_merge() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function f(handle: ptr[int]?) -> void:
             if handle == null:
                 pass
@@ -2968,7 +2968,7 @@ function test_cfg_fallthrough_branch_does_not_narrow_after_merge() -> void:
 
 @[test]
 function test_cfg_while_body_keeps_the_condition_refinement() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function f(handle: ptr[int]?) -> void:
             while handle != null:
                 handle = null[ptr[int]]
@@ -2994,7 +2994,7 @@ function test_cfg_while_body_keeps_the_condition_refinement() -> void:
 
 @[test]
 function test_cfg_for_header_records_bindings_and_reads() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function f(items: span[int]) -> int:
             var total = 0
             for item in items:
@@ -3029,7 +3029,7 @@ function test_cfg_for_header_records_bindings_and_reads() -> void:
 
 @[test]
 function test_cfg_match_arm_binding_is_a_write_then_a_read() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function f(opt: Option[int]) -> int:
             match opt:
                 Option.some as value:
@@ -3057,7 +3057,7 @@ function test_cfg_match_arm_binding_is_a_write_then_a_read() -> void:
 
 @[test]
 function test_cfg_unsafe_and_defer_nesting() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function f(handle: ptr[int]?) -> int:
             unsafe:
                 if handle == null:
@@ -3089,7 +3089,7 @@ function test_cfg_unsafe_and_defer_nesting() -> void:
 
 @[test]
 function test_cfg_break_and_continue_targets() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function f(limit: int) -> int:
             var i = 0
             while i < limit:
@@ -3126,7 +3126,7 @@ function test_cfg_break_and_continue_targets() -> void:
 
 @[test]
 function test_tuple_destructure_records_per_name_types() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function pair() -> (int, int):
             return (1, 2)
 
@@ -3137,7 +3137,7 @@ function test_tuple_destructure_records_per_name_types() -> void:
     var pdiags = vec.Vec[pstate.ParseDiagnostic].create()
     defer: pdiags.release()
     let file = parser.parse_source(source, ref_of(pdiags))
-    var analysis = analyzer.check_source_file(file)
+    let analysis = analyzer.check_source_file(file)
     expect_eq(int<-analysis.destructure_types.len(), 2)
     var i: ptr_uint = 0
     while i < analysis.destructure_types.len():
@@ -3154,7 +3154,7 @@ function test_arm_payload_field_type_is_substituted() -> void:
     # `Option.some as p` binds the arm's payload — the host's
     # `VariantArmPayload` — and `p.value` carries the scrutinee's type argument,
     # so destructuring it records the substituted element types.
-    var source = <<-SRC
+    let source = <<-SRC
         function first_of(o: Option[(int, str)]) -> int:
             match o:
                 Option.some as p:
@@ -3168,7 +3168,7 @@ function test_arm_payload_field_type_is_substituted() -> void:
     var pdiags = vec.Vec[pstate.ParseDiagnostic].create()
     defer: pdiags.release()
     let file = parser.parse_source(source, ref_of(pdiags))
-    var analysis = analyzer.check_source_file(file)
+    let analysis = analyzer.check_source_file(file)
     expect_eq(int<-analysis.destructure_types.len(), 2)
     var i: ptr_uint = 0
     while i < analysis.destructure_types.len():
@@ -3187,7 +3187,7 @@ function test_callable_value_sites_record_arg_but_not_handle_builtins() -> void:
     # A bare function name used as a value (an argument to a callback
     # parameter) is the host's callable-value site; a `callable_of(name)`
     # argument is a declaration name, not a value.
-    var source = <<-SRC
+    let source = <<-SRC
         function double_it(x: int) -> int:
             return x * 2
 
@@ -3202,7 +3202,7 @@ function test_callable_value_sites_record_arg_but_not_handle_builtins() -> void:
     var pdiags = vec.Vec[pstate.ParseDiagnostic].create()
     defer: pdiags.release()
     let file = parser.parse_source(source, ref_of(pdiags))
-    var analysis = analyzer.check_source_file(file)
+    let analysis = analyzer.check_source_file(file)
     expect_eq(int<-analysis.callable_value_sites.len(), 1)
     var i: ptr_uint = 0
     while i < analysis.callable_value_sites.len():
@@ -3218,7 +3218,7 @@ function test_user_variant_arm_payload_field_is_typed() -> void:
     # A user variant's `as name` arm binding carries its declared payload
     # fields, so `w.value` resolves to `int` — a wrong return type is flagged
     # (before, the field was the permissive error type).
-    var source = <<-SRC
+    let source = <<-SRC
         variant Box:
             wrap(value: int)
             empty
@@ -3235,7 +3235,7 @@ function test_user_variant_arm_payload_field_is_typed() -> void:
 
 @[test]
 function test_arm_payload_field_types_record_declared_fields() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         variant Box:
             wrap(value: int)
             empty
@@ -3250,7 +3250,7 @@ function test_arm_payload_field_types_record_declared_fields() -> void:
     var pdiags = vec.Vec[pstate.ParseDiagnostic].create()
     defer: pdiags.release()
     let file = parser.parse_source(source, ref_of(pdiags))
-    var analysis = analyzer.check_source_file(file)
+    let analysis = analyzer.check_source_file(file)
     let fields_ptr = analysis.arm_payload_field_types.get("Box_wrap") else:
         expect(false, "Box_wrap payload fields missing")
         return
@@ -3265,7 +3265,7 @@ function test_arm_payload_field_types_record_declared_fields() -> void:
 function test_generic_variant_arm_payload_field_is_substituted() -> void:
     # `Maybe[int].some as s` binds `s` to the substituted payload, so
     # `s.value` is `int`, not the type parameter.
-    var source = <<-SRC
+    let source = <<-SRC
         variant Maybe[T]:
             some(value: T)
             none
@@ -3284,7 +3284,7 @@ function test_generic_variant_arm_payload_field_is_substituted() -> void:
 function test_let_else_body_is_checked() -> void:
     # The guard's else block is analyzed like any other body, so a return of
     # the wrong type is flagged (it used to be skipped silently).
-    var source = <<-SRC
+    let source = <<-SRC
         function demo(o: Option[int]) -> int:
             let v = o else:
                 return "nope"
@@ -3295,7 +3295,7 @@ function test_let_else_body_is_checked() -> void:
 
 @[test]
 function test_proc_body_is_checked() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function demo() -> int:
             let f = proc(x: int) -> int: return "nope"
             return f(1)
@@ -3305,7 +3305,7 @@ function test_proc_body_is_checked() -> void:
 
 @[test]
 function test_incompatible_cast_is_flagged() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function demo() -> int:
             return int<-"abc"
     SRC
@@ -3314,7 +3314,7 @@ function test_incompatible_cast_is_flagged() -> void:
 
 @[test]
 function test_pointer_cast_is_flagged_without_unsafe() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function demo(p: ptr[ubyte]) -> ptr[char]:
             return ptr[char]<-p
     SRC
@@ -3326,7 +3326,7 @@ function test_for_loop_elements_are_typed() -> void:
     # A range iterable yields its bounds' integer type and an array its element
     # type, so a mismatched use is flagged (each loop variable used to be the
     # permissive error type).
-    var source = <<-SRC
+    let source = <<-SRC
         function from_range() -> str:
             for i in 0..3:
                 return i
@@ -3342,7 +3342,7 @@ function test_for_loop_elements_are_typed() -> void:
 
 @[test]
 function test_for_loop_matching_element_types_are_clean() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function sum(values: array[int, 2]) -> int:
             var total = 0
             for v in values:
@@ -3397,7 +3397,7 @@ function test_prelude_unwrap_types_the_payload() -> void:
 
     var main_path = path_ops.join(root.as_str(), "main.mt")
     defer: main_path.release()
-    var roots = array[str, 1](root.as_str())
+    let roots = array[str, 1](root.as_str())
     var program = loader.check_program(main_path.as_str(), roots.as_span(), resolver.Platform.linux)
     defer: program.release()
     expect_eq(int<-program.diagnostic_count(), 1)
@@ -3433,7 +3433,7 @@ function test_imported_generic_field_is_substituted() -> void:
 
     var main_path = path_ops.join(root.as_str(), "main.mt")
     defer: main_path.release()
-    var roots = array[str, 1](root.as_str())
+    let roots = array[str, 1](root.as_str())
     var program = loader.check_program(main_path.as_str(), roots.as_span(), resolver.Platform.linux)
     defer: program.release()
     expect_eq(int<-program.diagnostic_count(), 1)
@@ -3474,7 +3474,7 @@ function test_private_field_is_not_exported() -> void:
 
     var main_path = path_ops.join(root.as_str(), "main.mt")
     defer: main_path.release()
-    var roots = array[str, 1](root.as_str())
+    let roots = array[str, 1](root.as_str())
     var program = loader.check_program(main_path.as_str(), roots.as_span(), resolver.Platform.linux)
     defer: program.release()
     expect_eq(int<-program.diagnostic_count(), 2)
@@ -3514,7 +3514,7 @@ function test_method_specialization_on_a_value_receiver() -> void:
 
     var main_path = path_ops.join(root.as_str(), "main.mt")
     defer: main_path.release()
-    var roots = array[str, 1](root.as_str())
+    let roots = array[str, 1](root.as_str())
     var program = loader.check_program(main_path.as_str(), roots.as_span(), resolver.Platform.linux)
     defer: program.release()
     expect_eq(int<-program.diagnostic_count(), 1)
@@ -3551,7 +3551,7 @@ function test_imported_specialization_argument_is_checked() -> void:
 
     var main_path = path_ops.join(root.as_str(), "main.mt")
     defer: main_path.release()
-    var roots = array[str, 1](root.as_str())
+    let roots = array[str, 1](root.as_str())
     var program = loader.check_program(main_path.as_str(), roots.as_span(), resolver.Platform.linux)
     defer: program.release()
     expect_eq(int<-program.diagnostic_count(), 1)
@@ -3569,7 +3569,7 @@ function test_imported_specialization_arity_is_checked() -> void:
 
     var main_path = path_ops.join(root.as_str(), "main.mt")
     defer: main_path.release()
-    var roots = array[str, 1](root.as_str())
+    let roots = array[str, 1](root.as_str())
     var program = loader.check_program(main_path.as_str(), roots.as_span(), resolver.Platform.linux)
     defer: program.release()
     expect_eq(int<-program.diagnostic_count(), 1)
@@ -3580,7 +3580,7 @@ function test_nullable_source_into_non_nullable_target_is_flagged() -> void:
     # A nullable value is not assignable to a non-nullable target: the host's
     # `types_compatible?` has no such coercion, and the flow refinement is what
     # narrows a guarded use to its base.
-    var source = <<-SRC
+    let source = <<-SRC
         function ret_ptr(p: ptr[int]?) -> ptr[int]:
             return p
 
@@ -3598,7 +3598,7 @@ function test_nullable_source_narrowed_by_guards_is_clean() -> void:
     # A guard that exits (`if v == null: return`) narrows the continuation, and
     # a truthy `if`/`while`/`and` condition narrows the body, so the guarded
     # uses are the non-null base type.
-    var source = <<-SRC
+    let source = <<-SRC
         function guard_return(v: int?) -> int:
             if v == null:
                 return 0
@@ -3627,7 +3627,7 @@ function test_refined_assignment_target_uses_the_storage_type() -> void:
     # An assignment target is checked against the binding's *storage* type (the
     # host's `infer_lvalue` -> `binding.storage_type`), so a binding the flow
     # refinement narrowed still accepts its declared nullable type.
-    var source = <<-SRC
+    let source = <<-SRC
         function demo(v: ptr[int]?) -> ptr[int]?:
             var x = v
             if x == null:
@@ -3649,7 +3649,7 @@ function test_module_level_value_narrows_through_a_guard() -> void:
     # A module-level value has no scope binding; the host seeds module bindings
     # into its scopes, so `if g == null: return` narrows it for the rest of the
     # body and the guarded use is clean.
-    var source = <<-SRC
+    let source = <<-SRC
         var g: ptr[char]? = null
 
         function take(p: ptr[char]) -> int:
@@ -4017,7 +4017,7 @@ function test_tuple_literal_array_and_span_are_explicit() -> void:
 # between them.
 @[test]
 function test_modulo_rejects_a_float_left_operand() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function main() -> int:
             let a = 7.0 % 2
             return 0
@@ -4027,7 +4027,7 @@ function test_modulo_rejects_a_float_left_operand() -> void:
 
 @[test]
 function test_modulo_rejects_a_float_right_operand() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function main() -> int:
             let a = 2 % 7.0
             return 0
@@ -4037,7 +4037,7 @@ function test_modulo_rejects_a_float_right_operand() -> void:
 
 @[test]
 function test_modulo_rejects_two_floats() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function main() -> int:
             let a = 7.0 % 2.0
             return 0
@@ -4049,27 +4049,27 @@ function test_modulo_rejects_two_floats() -> void:
 function test_every_integer_only_operator_rejects_a_float() -> void:
     ## The whole family shares one check; a test per operator would pass even if
     ## one member were dropped from it, so this pins the set.
-    var and_source = <<-SRC
+    let and_source = <<-SRC
         function main() -> int:
             let a = 7.0 & 2
             return 0
     SRC
-    var or_source = <<-SRC
+    let or_source = <<-SRC
         function main() -> int:
             let a = 7.0 | 2
             return 0
     SRC
-    var xor_source = <<-SRC
+    let xor_source = <<-SRC
         function main() -> int:
             let a = 7.0 ^ 2
             return 0
     SRC
-    var shl_source = <<-SRC
+    let shl_source = <<-SRC
         function main() -> int:
             let a = 7.0 << 2
             return 0
     SRC
-    var shr_source = <<-SRC
+    let shr_source = <<-SRC
         function main() -> int:
             let a = 7.0 >> 2
             return 0
@@ -4084,7 +4084,7 @@ function test_every_integer_only_operator_rejects_a_float() -> void:
 @[test]
 function test_integer_arithmetic_is_still_clean() -> void:
     ## The obvious way to break the fix: reject too much.
-    var source = <<-SRC
+    let source = <<-SRC
         function main() -> int:
             let a = 7 % 2
             let b = 7 & 2
@@ -4104,7 +4104,7 @@ function test_integer_arithmetic_is_still_clean() -> void:
 function test_type_arguments_on_a_foreign_function_are_flagged() -> void:
     ## Used to pass `check` and then abort lowering with
     ## "could not find generic function decl" (SIGABRT).
-    var source = <<-SRC
+    let source = <<-SRC
         foreign function f(x: float) -> void = c.f
         function main() -> int:
             f[float](1.0)
@@ -4115,7 +4115,7 @@ function test_type_arguments_on_a_foreign_function_are_flagged() -> void:
 
 @[test]
 function test_type_arguments_on_a_non_generic_function_are_flagged() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function helper(x: int) -> int:
             return x
         function main() -> int:
@@ -4126,7 +4126,7 @@ function test_type_arguments_on_a_non_generic_function_are_flagged() -> void:
 
 @[test]
 function test_type_arguments_on_a_real_generic_are_still_clean() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function identity[T](v: T) -> T:
             return v
         function main() -> int:

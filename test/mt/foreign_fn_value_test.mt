@@ -46,6 +46,6 @@ function test_foreign_fn_bound_to_a_local() -> void:
 ## `collect` uses for its `InputMap`.
 @[test]
 function test_foreign_fn_in_an_array() -> void:
-    var table = array[fn(code: int) -> bool, 2](rl.is_key_down, rl.is_key_down)
+    let table = array[fn(code: int) -> bool, 2](rl.is_key_down, rl.is_key_down)
     expect(not table[0](rl.KeyboardKey.KEY_A), "table entry 0 callable")
     expect(not table[1](rl.KeyboardKey.KEY_B), "table entry 1 callable")

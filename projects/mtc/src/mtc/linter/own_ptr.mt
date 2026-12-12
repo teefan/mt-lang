@@ -89,7 +89,7 @@ extending PtrState:
         while i < this.uses.len():
             let up = this.uses.get(i) else:
                 break
-            var u = unsafe: read(up)
+            let u = unsafe: read(up)
             if u.name.equal(name):
                 return u.unsafe > 0 and u.safe == 0
             i += 1

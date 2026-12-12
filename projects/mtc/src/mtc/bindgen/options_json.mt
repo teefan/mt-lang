@@ -34,34 +34,33 @@ public function load_options_json(
     match json.parse(content.as_str()):
         Result.success as parsed:
             let root_ptr = heap.must_alloc[json.Value](1)
-            unsafe: read(root_ptr) = parsed.value
-            let obj = unsafe: read(root_ptr).as_object() else:
+            read(root_ptr) = parsed.value
+            let obj = read(root_ptr).as_object() else:
                 json.release_value(unsafe: read(root_ptr))
                 return Result[
                     ptr[json.Value],
                     string.String
                 ].failure(error = string.String.from_str("bindgen: options file is not a JSON object"))
-            unsafe:
-                let clang_name = json_string(obj, "clang")
-                if clang_name != "":
-                    read(opts).clang_bin = clang_name
-                read(opts).clang_args = json_string_array(obj, "clang_args")
-                read(opts).include_headers = json_string_array(obj, "include_directives")
-                read(opts).link_libs = json_string_array(obj, "link_libraries")
-                read(opts).bindgen_defines = json_string_array(obj, "bindgen_defines")
-                read(opts).bindgen_include_directives = json_string_array(obj, "bindgen_include_directives")
-                read(opts).module_imports = json_module_imports(obj)
-                read(opts).tracked_header_paths = json_string_array(obj, "tracked_header_paths")
-                read(opts).tracked_header_prefixes = json_string_array(obj, "tracked_header_prefixes")
-                read(opts).declaration_name_prefixes = json_string_array(obj, "declaration_name_prefixes")
-                read(opts).excluded_declaration_names = json_string_array(obj, "excluded_declaration_names")
-                read(opts).type_name_overrides = json_string_map(obj, "type_name_overrides")
-                read(opts).type_overrides = json_string_map(obj, "type_overrides")
-                read(opts).function_param_type_overrides = json_nested_string_map(obj, "function_param_type_overrides")
-                read(opts).function_return_type_overrides = json_string_map(obj, "function_return_type_overrides")
-                read(opts).field_type_overrides = json_nested_string_map(obj, "field_type_overrides")
-                read(opts).allow_static_inline_functions = json_bool(obj, "allow_static_inline_functions")
-                read(opts).strip_leading_underscores = json_bool(obj, "strip_leading_underscores")
+            let clang_name = json_string(obj, "clang")
+            if clang_name != "":
+                read(opts).clang_bin = clang_name
+            read(opts).clang_args = json_string_array(obj, "clang_args")
+            read(opts).include_headers = json_string_array(obj, "include_directives")
+            read(opts).link_libs = json_string_array(obj, "link_libraries")
+            read(opts).bindgen_defines = json_string_array(obj, "bindgen_defines")
+            read(opts).bindgen_include_directives = json_string_array(obj, "bindgen_include_directives")
+            read(opts).module_imports = json_module_imports(obj)
+            read(opts).tracked_header_paths = json_string_array(obj, "tracked_header_paths")
+            read(opts).tracked_header_prefixes = json_string_array(obj, "tracked_header_prefixes")
+            read(opts).declaration_name_prefixes = json_string_array(obj, "declaration_name_prefixes")
+            read(opts).excluded_declaration_names = json_string_array(obj, "excluded_declaration_names")
+            read(opts).type_name_overrides = json_string_map(obj, "type_name_overrides")
+            read(opts).type_overrides = json_string_map(obj, "type_overrides")
+            read(opts).function_param_type_overrides = json_nested_string_map(obj, "function_param_type_overrides")
+            read(opts).function_return_type_overrides = json_string_map(obj, "function_return_type_overrides")
+            read(opts).field_type_overrides = json_nested_string_map(obj, "field_type_overrides")
+            read(opts).allow_static_inline_functions = json_bool(obj, "allow_static_inline_functions")
+            read(opts).strip_leading_underscores = json_bool(obj, "strip_leading_underscores")
             return Result[ptr[json.Value], string.String].success(value = root_ptr)
         Result.failure as parse_err:
             var message = string.String.from_str("bindgen: invalid options JSON: ")
@@ -103,7 +102,7 @@ function json_string_map(obj: ptr[json.Object], key: str) -> map_mod.Map[str, st
     let mo = unsafe: read(obj).get_object(key) else:
         return result
     unsafe:
-        var entries = read(mo).entries
+        let entries = read(mo).entries
         var i: ptr_uint = 0
         while i < entries.len():
             let ep = entries.get(i) else:
@@ -122,7 +121,7 @@ function json_nested_string_map(obj: ptr[json.Object], key: str) -> map_mod.Map[
     let mo = unsafe: read(obj).get_object(key) else:
         return result
     unsafe:
-        var entries = read(mo).entries
+        let entries = read(mo).entries
         var i: ptr_uint = 0
         while i < entries.len():
             let ep = entries.get(i) else:
@@ -132,7 +131,7 @@ function json_nested_string_map(obj: ptr[json.Object], key: str) -> map_mod.Map[
                 i += 1
                 continue
             var inner_map = map_mod.Map[str, str].create()
-            var inner_entries = read(inner).entries
+            let inner_entries = read(inner).entries
             var j: ptr_uint = 0
             while j < inner_entries.len():
                 let iep = inner_entries.get(j) else:

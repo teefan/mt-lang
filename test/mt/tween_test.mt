@@ -28,7 +28,7 @@ function test_tween_reaches_end() -> void:
 
 @[test]
 function test_tween_start_at_from() -> void:
-    var tween = tw.Tween.create(10.0, 90.0, 1.0, tw.Easing.linear)
+    let tween = tw.Tween.create(10.0, 90.0, 1.0, tw.Easing.linear)
     let v = tween.value()
     expect(v >= 9.9 and v <= 10.1, "tween starts at from value")
 

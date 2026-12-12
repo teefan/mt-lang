@@ -901,19 +901,18 @@ function check_one_specialization(
     if req.is_method:
         found = try_check_method_in(ctx, source.declarations, req)
         if not found:
-            found = try_check_method_in(ctx, when_extra, req)
+            let _ = try_check_method_in(ctx, when_extra, req)
     else:
         found = try_check_function_in(ctx, source.declarations, req)
         if not found:
-            found = try_check_function_in(ctx, when_extra, req)
+            let _ = try_check_function_in(ctx, when_extra, req)
     if ctx.diagnostics.len() > start:
         let suffix = specialization_suffix(req)
         var i: ptr_uint = start
         while i < ctx.diagnostics.len():
-            var diagnostic = unsafe: read(ctx.diagnostics.data + i)
+            var diagnostic = read(ctx.diagnostics.data + i)
             diagnostic.message = strings.join_two(diagnostic.message, suffix)
-            unsafe:
-                read(ctx.diagnostics.data + i) = diagnostic
+            read(ctx.diagnostics.data + i) = diagnostic
             i += 1
     ctx.specialization_depth = 0
 
@@ -2596,7 +2595,7 @@ function record_field_attr_apps(ctx: ref[Context], type_name: str, fields: span[
 
 
 function record_attr_apps(ctx: ref[Context], name: str, attrs: span[ast.AttributeApplication]) -> void:
-    var existing_ptr = ctx.attribute_apps.get(name)
+    let existing_ptr = ctx.attribute_apps.get(name)
     if existing_ptr == null:
         var v = vec.Vec[ast.AttributeApplication].create()
         var ai: ptr_uint = 0
@@ -2751,7 +2750,7 @@ function resolve_field_entries_with_events(
     fields: span[ast.Field],
     struct_events: span[ast.Decl],
 ) -> span[FieldEntry]:
-    var entries = resolve_field_entries(ctx, fields)
+    let entries = resolve_field_entries(ctx, fields)
     var result = vec.Vec[FieldEntry].create()
     var i: ptr_uint = 0
     while i < entries.len:
@@ -3311,9 +3310,9 @@ function resolve_imported_type(ctx: ref[Context], name: ast.QualifiedName) -> Op
     unsafe:
         let binding = read(binding_ptr)
         if binding.type_alias_types.contains(type_name):
-            var val_ptr = binding.type_alias_types.get(type_name)
+            let val_ptr = binding.type_alias_types.get(type_name)
             if val_ptr != null:
-                return Option[types.Type].some(value = unsafe: read(ptr[types.Type]<-val_ptr))
+                return Option[types.Type].some(value = unsafe: read(val_ptr))
         if (
             binding.structs.contains(type_name)
             or binding.type_aliases.contains(type_name)
@@ -4688,7 +4687,7 @@ function check_if_stmt(
         var all_terminate = true
         var bi2: ptr_uint = 0
         while bi2 < branches.len:
-            var br: ast.IfBranch = read(branches.data + bi2)
+            let br: ast.IfBranch = read(branches.data + bi2)
             scope_enter(scope)
             apply_refinements_to_frame(ctx, scope, ref_of(false_refinements))
             check_condition(ctx, scope, br.condition, "if", br.line, br.column)
@@ -5337,8 +5336,8 @@ public function flow_type_at(
     var body_start: ptr_uint = 0
     var start_index: ptr_uint = 0
     var i: ptr_uint = 0
-    while i < unsafe: read(analysis).flow_types.len():
-        let entry = unsafe: read(analysis).flow_types.get(i) else:
+    while i < read(analysis).flow_types.len():
+        let entry = read(analysis).flow_types.get(i) else:
             break
         unsafe:
             let item = read(entry)
@@ -5350,8 +5349,8 @@ public function flow_type_at(
     var found = false
     var has_type = false
     i = start_index
-    while i < unsafe: read(analysis).flow_types.len():
-        let entry = unsafe: read(analysis).flow_types.get(i) else:
+    while i < read(analysis).flow_types.len():
+        let entry = read(analysis).flow_types.get(i) else:
             break
         unsafe:
             let item = read(entry)
@@ -5983,7 +5982,7 @@ function bind_for_binding_types(
             binding_name = binding.name
             binding_id = preassigned_binding_id_for(ctx, binding_key(binding.line, binding.column))
         if i < iterables.len:
-            var iterable_ptr: ptr[ast.Expr] = unsafe: iterables.data + i
+            let iterable_ptr: ptr[ast.Expr] = unsafe: iterables.data + i
             binding_ty = for_binding_type(ctx, scope, iterable_ptr, threaded)
         scope_set(scope, binding_name, binding_ty)
         scope_set_storage(scope, binding_name, binding_ty)
@@ -6661,7 +6660,7 @@ public function const_eval_int(const_values: ref[map_mod.Map[str, ptr[ast.Expr]]
     unsafe:
         match read(ep):
             ast.Expr.expr_integer_literal as lit:
-                return Option[long].some(value = long<-lit.value)
+                return Option[long].some(value = lit.value)
             ast.Expr.expr_char_literal as ch:
                 return Option[long].some(value = long<-ch.value)
             ast.Expr.expr_identifier as id:
@@ -6890,7 +6889,7 @@ function infer_integer_literal_type(ctx: ref[Context], lexeme: str, value: long)
             # assignability.
             if hp.name != "char" and types.is_fixed_width_integer_name(hp.name) and types.integer_constant_fits(
                 hp.name,
-                long<-value,
+                value,
             ):
                 return hint
         _:
@@ -7032,7 +7031,7 @@ function infer_proc_type(
         var pi: ptr_uint = 0
         var param_names = vec.Vec[str].create()
         while pi < method_params.len:
-            var p: ast.Param = read(method_params.data + pi)
+            let p: ast.Param = read(method_params.data + pi)
             param_types.push(resolve_type_value(ctx, p.param_type))
             param_names.push(p.name)
             pi += 1
@@ -7131,7 +7130,7 @@ function infer_match_expr_type(
         var all_fit_hint = not types.is_error(match_hint)
         var ai: ptr_uint = 0
         while ai < arms.len:
-            var arm: ast.MatchExprArm = read(arms.data + ai)
+            let arm: ast.MatchExprArm = read(arms.data + ai)
             scope_enter(scope)
             bind_match_arm_names(
                 ctx,
@@ -7850,7 +7849,7 @@ function integer_literal_fits_type(ep: ptr[ast.Expr], target: types.Type) -> boo
     unsafe:
         match read(ep):
             ast.Expr.expr_integer_literal as lit:
-                return types.integer_constant_fits(name, long<-lit.value)
+                return types.integer_constant_fits(name, lit.value)
             _:
                 return false
 
@@ -8445,7 +8444,7 @@ function infer_and_check_call(
                 mark_own_move(ctx, scope, arg.arg_value, expected_ty)
                 var arg_ty = types.Type.ty_error
                 if i < arg_types.len:
-                    arg_ty = unsafe: read(arg_types.data + i)
+                    arg_ty = read(arg_types.data + i)
                 if types.is_raw_pointer(expected_ty) and types.is_own_type(arg_ty):
                     mark_own_transfer(ctx, scope, arg.arg_value)
         match arg.arg_name:
@@ -9506,7 +9505,7 @@ function check_adapt_call(ctx: ref[Context], type_args: span[ast.TypeArgument]) 
     unsafe:
         arg_ref = read(type_args.data + 0).value
     let iface_qname = unsafe: read(arg_ref).name
-    let iface_name = unsafe: qname_to_str(iface_qname)
+    let iface_name = qname_to_str(iface_qname)
     var dyn_args = vec.Vec[types.Type].create()
     var di: ptr_uint = 0
     while di < iface_qname.type_arguments.len:
@@ -9536,8 +9535,8 @@ function check_builtin_construction(
         if type_args.len != 2:
             report(ctx, line, column, "array requires exactly two type arguments")
             return types.Type.ty_error
-        var elem_ref: ptr[ast.TypeRef] = unsafe: read(type_args.data + 0).value
-        var length_ref: ptr[ast.TypeRef] = unsafe: read(type_args.data + 1).value
+        let elem_ref: ptr[ast.TypeRef] = unsafe: read(type_args.data + 0).value
+        let length_ref: ptr[ast.TypeRef] = unsafe: read(type_args.data + 1).value
         let elem_ty = resolve_type(ctx, elem_ref)
         let length_ty = resolve_type(ctx, length_ref)
         var length: long = 0
@@ -9585,11 +9584,11 @@ function check_builtin_construction(
     if type_args.len != 1:
         report(ctx, line, column, "span requires exactly one type argument")
         return types.Type.ty_error
-    var span_elem_ref: ptr[ast.TypeRef] = unsafe: read(type_args.data + 0).value
+    let span_elem_ref: ptr[ast.TypeRef] = unsafe: read(type_args.data + 0).value
     let elem_ty = resolve_type(ctx, span_elem_ref)
     let data_ty = types.generic_type(name = "ptr", args = alloc_one_type_arg(elem_ty))
     let len_ty = types.primitive("ptr_uint")
-    var display = types.type_to_string(builtin_type)
+    let display = types.type_to_string(builtin_type)
     var i: ptr_uint = 0
     while i < args.len:
         var arg: ast.Argument
@@ -10123,14 +10122,14 @@ function try_imported_call(
                             )
                             let mpi_ptr = read(binding_ptr).mutating_param_indices.get(ma.member_name)
                             if mpi_ptr != null:
-                                record_mutating_args_for_indices(ctx, ptr[map_mod.Map[ptr_uint, bool]]<-mpi_ptr, args)
+                                record_mutating_args_for_indices(ctx, mpi_ptr, args)
                             let dpm_ptr = read(binding_ptr).directional_param_modes.get(ma.member_name)
                             if dpm_ptr != null:
                                 record_directional_ffi_sites(
                                     ctx,
                                     callee,
                                     sig.name,
-                                    ptr[map_mod.Map[ptr_uint, DirectionalParamInfo]]<-dpm_ptr,
+                                    dpm_ptr,
                                     args,
                                 )
                             # A generic exported function infers its type arguments
@@ -10172,7 +10171,7 @@ function try_imported_call(
                         # coercion rule does not fold yet.
                         let alias_ptr = read(binding_ptr).type_alias_types.get(ma.member_name)
                         if alias_ptr != null:
-                            let target = read(ptr[types.Type]<-alias_ptr)
+                            let target = read(alias_ptr)
                             match target:
                                 types.Type.ty_imported as tim:
                                     let tim_bp = unsafe: read(tim.payload)
@@ -10885,7 +10884,7 @@ public function try_imported_type(
                 let binding = read(binding_ptr)
                 let alias_type = binding.type_alias_types.get(member)
                 if alias_type != null:
-                    return Option[types.Type].some(value = read(ptr[types.Type]<-alias_type))
+                    return Option[types.Type].some(value = read(alias_type))
                 if (
                     binding.structs.contains(member)
                     or binding.type_aliases.contains(member)
@@ -11026,7 +11025,7 @@ public function event_method_call_type(ctx: ref[Context], method_name: str, even
         var results = vec.Vec[types.Type].create()
         results.push(payload_ty)
         results.push(types.named_type(name = "EventError", module_name = "", linkage_name = Option[str].none))
-        var result_ty = types.generic_type(name = "Result", args = results.as_span())
+        let result_ty = types.generic_type(name = "Result", args = results.as_span())
         var task_args = vec.Vec[types.Type].create()
         task_args.push(result_ty)
         return types.generic_type(name = "Task", args = task_args.as_span())
@@ -11803,7 +11802,7 @@ function try_builtin_call(
         if args.len != 1:
             report(ctx, line, column, diag.read_arity_message(args.len))
             return Option[types.Type].some(value = types.Type.ty_error)
-        var arg: ast.Argument = unsafe: read(args.data + 0)
+        let arg: ast.Argument = unsafe: read(args.data + 0)
         let at = infer_expr(ctx, scope, arg.arg_value)
         # An unresolved operand is the recovery path; do not cascade a second
         # diagnostic on top of the one that produced it.
@@ -11841,7 +11840,7 @@ function try_builtin_call(
     if callee_name == "ptr_of" or callee_name == "const_ptr_of" or callee_name == "ref_of":
         if args.len != 1:
             return Option[types.Type].none
-        var arg: ast.Argument = unsafe: read(args.data + 0)
+        let arg: ast.Argument = unsafe: read(args.data + 0)
         var at = infer_expr(ctx, scope, arg.arg_value)
         # `ptr_of` over a borrow yields the pointee's pointer, not a pointer to
         # the borrow (`ptr_of(ref_of(x))` is `ptr[T]`, the host's
@@ -11860,7 +11859,7 @@ function try_builtin_call(
     if callee_name == "get":
         if args.len != 2:
             return Option[types.Type].none
-        var source_arg: ast.Argument = unsafe: read(args.data + 0)
+        let source_arg: ast.Argument = unsafe: read(args.data + 0)
         let source_ty = infer_expr(ctx, scope, source_arg.arg_value)
         let _index_ty = infer_expr(ctx, scope, unsafe: read(args.data + 1).arg_value)
         let element = types.pointer_element(source_ty)
@@ -12038,7 +12037,7 @@ function check_call(
                         ctx,
                         callee,
                         id.name,
-                        ptr[map_mod.Map[ptr_uint, DirectionalParamInfo]]<-dpm_ptr,
+                        dpm_ptr,
                         args,
                     )
                 let tps_ptr = ctx.function_type_params.get(id.name)

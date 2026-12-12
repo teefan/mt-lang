@@ -280,7 +280,7 @@ public function materialize(cached_path: str, output_path: str) -> bool:
     if not copy_binary(cached_path, output_path):
         return false
 
-    var cached_dir = path_ops.dirname(cached_path)
+    let cached_dir = path_ops.dirname(cached_path)
     var cached_map = path_ops.join(cached_dir, "debug-map.json")
     defer: cached_map.release()
     if fs.is_file(cached_map.as_str()):
@@ -326,7 +326,7 @@ public function cache_root_path() -> string.String:
 
 ## Delete every cached entry, returning the path of the (now-empty) cache root.
 public function purge() -> Result[string.String, string.String]:
-    var root = cache_root()
+    let root = cache_root()
     if not fs.exists(root.as_str()):
         return Result[string.String, string.String].success(value = root)
     match fs.remove_tree(root.as_str()):
@@ -409,8 +409,8 @@ function add_tree_size(dir: str, total: ref[ptr_uint]) -> void:
                     break
                 match fs.metadata(fp):
                     Result.success as meta_payload:
-                        var meta = meta_payload.value
-                        unsafe: read(total) += meta.size
+                        let meta = meta_payload.value
+                        read(total) += meta.size
                     Result.failure:
                         pass
                 i += 1
@@ -460,7 +460,7 @@ public function object_status() -> ObjectCacheStatus:
                     var path = path_ops.join(dir.as_str(), name)
                     match fs.metadata(path.as_str()):
                         Result.success as meta_payload:
-                            var meta = meta_payload.value
+                            let meta = meta_payload.value
                             count += 1
                             total += meta.size
                         Result.failure:
@@ -635,14 +635,14 @@ function evict_objects() -> void:
                     var path = path_ops.join(dir.as_str(), name)
                     match fs.metadata(path.as_str()):
                         Result.success as meta_payload:
-                            var meta = meta_payload.value
+                            let meta = meta_payload.value
                             var key_size: ptr_uint = 0
                             var side_key = string.String.create()
                             side_key.append(path.as_str().slice(0, path.len - 2))
                             side_key.append(".key")
                             match fs.metadata(side_key.as_str()):
                                 Result.success as key_meta_payload:
-                                    var key_meta = key_meta_payload.value
+                                    let key_meta = key_meta_payload.value
                                     key_size = key_meta.size
                                 Result.failure:
                                     pass
@@ -665,7 +665,7 @@ function evict_objects() -> void:
         idx -= 1
         let entry_ptr = entries.get(idx) else:
             break
-        var entry = unsafe: read(entry_ptr)
+        let entry = unsafe: read(entry_ptr)
         let fits = kept < OBJECT_CACHE_MAX_OBJECTS and kept_bytes + entry.size <= OBJECT_CACHE_MAX_BYTES
         if fits:
             kept += 1

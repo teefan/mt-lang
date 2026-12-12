@@ -157,7 +157,7 @@ extending Circle:
     public function distance_to(other: Circle) -> float:
         let dx = other.cx - this.cx
         let dy = other.cy - this.cy
-        return float<-sqrt_float(dx * dx + dy * dy)
+        return sqrt_float(dx * dx + dy * dy)
 
 
 ## `sqrt` without pulling in the whole `std.math` surface.  The module exists to
@@ -165,7 +165,7 @@ extending Circle:
 function sqrt_float(v: float) -> float:
     if v <= 0.0:
         return 0.0
-    var x = v
+    let x = v
     var guess = v / 2.0
     var i = 0
     while i < 32:
@@ -236,7 +236,7 @@ public function move_and_collide(
         var allowed = dx
         var i: ptr_uint = 0
         while i < solids.len:
-            let solid = unsafe: solids[i]
+            let solid = solids[i]
             # Only solids that overlap the body's *vertical* span can block a
             # horizontal move; the same test makes a body pass under a ledge.
             let v_overlap = y - half_h < solid.bottom() and y + half_h > solid.top()
@@ -261,7 +261,7 @@ public function move_and_collide(
         var allowed = dy
         var i: ptr_uint = 0
         while i < solids.len:
-            let solid = unsafe: solids[i]
+            let solid = solids[i]
             # The body's resolved horizontal span gates the vertical move.
             let h_overlap = x - half_w < solid.right() and x + half_w > solid.left()
             if h_overlap:
@@ -306,7 +306,7 @@ public function move_circle(cx: float, cy: float, r: float, dx: float, dy: float
     var depth: float = 0.0
     var i: ptr_uint = 0
     while i < solids.len:
-        let solid = unsafe: solids[i]
+        let solid = solids[i]
         let body = Circle(cx = x, cy = y, r = r)
         if body.overlaps_rect(solid):
             let (nx, ny) = closest_point_on_rect(solid, x, y)
@@ -382,7 +382,7 @@ public function sweep_circle(cx: float, cy: float, r: float, dx: float, dy: floa
     # contact begins.
     var i: ptr_uint = 0
     while i < solids.len:
-        let solid = unsafe: solids[i]
+        let solid = solids[i]
         if solid_hits_circle_over_path(cx, cy, r, dx, dy, solid):
             let t = contact_fraction(cx, cy, r, dx, dy, solid)
             if t < best_t:
@@ -540,10 +540,10 @@ public function collect_solids(
     var i: ptr_uint = 0
     while i < n:
         result.push(Rect(
-            cx = unsafe: centers_x[i],
-            cy = unsafe: centers_y[i],
-            half_w = unsafe: half_ws[i],
-            half_h = unsafe: half_hs[i],
+            cx = centers_x[i],
+            cy = centers_y[i],
+            half_w = half_ws[i],
+            half_h = half_hs[i],
         ))
         i += 1
     return result

@@ -119,7 +119,7 @@ extending Material:
         ## The conversion is the module's job because every caller would otherwise
         ## write `/ 255.0` in four places and get one of them wrong.
         return this.set_vec4(
-            name, float<-color.r / 255.0, float<-color.g / 255.0, float<-color.b / 255.0, float<-color.a / 255.0
+            name, color.r / 255.0, color.g / 255.0, color.b / 255.0, color.a / 255.0
         )
 
     public function begin() -> void:

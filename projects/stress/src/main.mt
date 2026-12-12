@@ -333,6 +333,7 @@ function control_flow_stress() -> int:
         tracked += 2
     tracked += 10
 
+    let _ = tracked
     return total
 
 # ---------------------------------------------------------------------------
@@ -341,7 +342,7 @@ function control_flow_stress() -> int:
 
 function builtins_missing_stress() -> int:
     # fatal in unreachable branch (exercises compiler recognition)
-    if false:
+    if false:  # lint: ignore(constant-condition)
         fatal(c"this should never fire")
 
     # const_ptr_of

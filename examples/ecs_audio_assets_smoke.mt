@@ -79,6 +79,6 @@ function main() -> int:
     joined = 0
     ecs.join[int, int](ref_of(positions), ref_of(velocities), visit_entity)
     reader.close()
-    if joined != 12:
+    if joined != 12:  # lint: ignore(constant-condition)
         return 5
     return 0

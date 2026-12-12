@@ -71,7 +71,7 @@ function serve_with_runtime(runtime: aio.Runtime, root_dir: str, port: int) -> i
     message.append("serving ")
     message.append(url.as_str())
     message.append(" (press Ctrl-C to stop)\n")
-    stdio.print_format(c"%.*s", int<-(message.len), message.data)
+    stdio.print_format(c"%.*s", int<-message.len, message.data)
     let _ = terminal.flush_stdout()
     browser.open(url.as_str())
 

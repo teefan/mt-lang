@@ -16,6 +16,6 @@
 import std.input as inp
 
 function main() -> int:
-    var slot: ref[inp.NoSuchType]
+    let slot: ref[inp.NoSuchType]
     let _ = slot
     return 0

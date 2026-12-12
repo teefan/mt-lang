@@ -10,7 +10,6 @@ function test_utf16_column_ascii() -> void:
         expect(false, "ascii column 3")
     if utils.utf16_column_to_byte(line, 6) != 6:
         expect(false, "ascii end of line")
-    return
 
 
 @[test]
@@ -25,7 +24,6 @@ function test_utf16_column_bmp_multibyte() -> void:
         expect(false, "bmp column 2 points at b")
     if utils.utf16_column_to_byte(line, 3) != 4:
         expect(false, "bmp end of line")
-    return
 
 
 @[test]
@@ -41,7 +39,6 @@ function test_utf16_column_astral() -> void:
         expect(false, "astral column 3 points at b")
     if utils.utf16_column_to_byte(line, 4) != 6:
         expect(false, "astral end of line")
-    return
 
 
 @[test]
@@ -51,7 +48,6 @@ function test_utf16_column_out_of_range_keeps_raw() -> void:
     let line = "a§b"
     if utils.utf16_column_to_byte(line, 9) != 9:
         expect(false, "out-of-range column kept")
-    return
 
 
 @[test]
@@ -75,7 +71,6 @@ function test_position_to_byte_lines() -> void:
     let astral = "😀\nab"
     if utils.position_to_byte_utf16(astral, 1, 1) != 6:
         expect(false, "second line after an astral first line")
-    return
 
 
 @[test]
@@ -95,7 +90,6 @@ function test_position_to_column_lines() -> void:
     let utf8 = "a§b\ncd"
     if utils.position_to_column_utf8(utf8, 1, 1) != 1:
         expect(false, "utf-8 second line column")
-    return
 
 
 @[test]
@@ -109,7 +103,6 @@ function test_position_to_byte_utf8() -> void:
         expect(false, "utf-8 second line offset")
     if utils.position_to_byte_utf8(source, 4, 1) != source.len:
         expect(false, "utf-8 line past the text clamps to the text length")
-    return
 
 
 @[test]
@@ -128,7 +121,6 @@ function test_byte_to_utf16_column() -> void:
         expect(false, "end of line")
     if utils.byte_to_utf16_column(line, 99) != 5:
         expect(false, "a column past the line returns its unit count")
-    return
 
 
 @[test]
@@ -144,4 +136,3 @@ function test_line_starts_and_index() -> void:
         expect(false, "second line")
     if utils.line_at_index(source, starts.as_span(), 2) != "":
         expect(false, "trailing empty line")
-    return

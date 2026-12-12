@@ -92,7 +92,7 @@ function build_launch_program(source_path: str) -> LaunchResolved:
                             tmp_dir = tmp_dir,
                             error = string.String.create(),
                         )
-                    var message = build_error_message(result.stdout.as_str(), result.stderr.as_str())
+                    let message = build_error_message(result.stdout.as_str(), result.stderr.as_str())
                     cleanup_dir(ref_of(tmp_dir))
                     return launch_failure(message)
                 Result.failure as failure:

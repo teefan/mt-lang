@@ -43,9 +43,9 @@ public function collect_diagnostics(ws: ref[workspace.Workspace], uri: str, root
     # request (a large file's import closure costs ~70 ms).
     let entry_ptr = workspace.analysis_entry_for(ws, root_path) else:
         return json.create_array_value()
-    var program = unsafe: read(entry_ptr).program
+    let program = unsafe: read(entry_ptr).program
 
-    var diag_array = json.create_array_value()
+    let diag_array = json.create_array_value()
     let array_ptr = diag_array.as_array() else:
         return diag_array
 
@@ -128,9 +128,9 @@ public function collect_diagnostics(ws: ref[workspace.Workspace], uri: str, root
 public function publish_for_uri(ws: ref[workspace.Workspace], uri: str, root_path: str, source: str) -> void:
     if ws.pull_diagnostics_active:
         return
-    var diagnostics = collect_diagnostics(ws, uri, root_path, source)
+    let diagnostics = collect_diagnostics(ws, uri, root_path, source)
 
-    var params = json.create_object_value()
+    let params = json.create_object_value()
     defer: json.release_value(params)
     let params_obj = params.as_object() else:
         json.release_value(diagnostics)
@@ -152,13 +152,13 @@ public function publish_for_uri(ws: ref[workspace.Workspace], uri: str, root_pat
 public function publish_empty_for_uri(ws: ref[workspace.Workspace], uri: str) -> void:
     if ws.pull_diagnostics_active:
         return
-    var params = json.create_object_value()
+    let params = json.create_object_value()
     defer: json.release_value(params)
 
     let params_obj = params.as_object() else:
         return
 
-    var empty_diag = json.create_array_value()
+    let empty_diag = json.create_array_value()
     unsafe:
         read(params_obj).set("uri", json.string_from_str(uri))
         read(params_obj).set("diagnostics", empty_diag)
@@ -188,12 +188,12 @@ function diagnostic_from_load_diagnostic(
     source: str,
     uri: str,
 ) -> json.Value:
-    var diag = json.create_object_value()
+    let diag = json.create_object_value()
     let diag_obj = diag.as_object() else:
         return json.null_value()
 
-    let line_zero = if d.line > 0: ptr_uint<-(int<-(d.line) - 1) else: 0z
-    var start_char = if d.column > 0: ptr_uint<-(int<-(d.column) - 1) else: 0z
+    let line_zero = if d.line > 0: ptr_uint<-(int<-d.line - 1) else: 0z
+    var start_char = if d.column > 0: ptr_uint<-(int<-d.column - 1) else: 0z
     var length = d.length
     if d.code.equal("module/error") and d.symbol_name.len() > 0:
         start_char = import_path_start(d, source)
@@ -209,18 +209,18 @@ function diagnostic_from_load_diagnostic(
     let lsp_code = lsp_code_for(d.code)
     let stage = stage_for(d.code)
 
-    var range = json.create_object_value()
+    let range = json.create_object_value()
     let range_obj = range.as_object() else:
         json.release_value(diag)
         return json.null_value()
 
-    var start_pos = json.create_object_value()
+    let start_pos = json.create_object_value()
     let start_obj = start_pos.as_object() else:
         json.release_value(range)
         json.release_value(diag)
         return json.null_value()
 
-    var end_pos = json.create_object_value()
+    let end_pos = json.create_object_value()
     let end_obj = end_pos.as_object() else:
         json.release_value(start_pos)
         json.release_value(range)
@@ -255,7 +255,7 @@ function diagnostic_from_load_diagnostic(
         if d.message.len() > 0:
             read(diag_obj).set("message", client_message_value(d.message.as_str(), lsp_code, uri, d.line, d.column))
 
-        var data = json.create_object_value()
+        let data = json.create_object_value()
         let data_obj = data.as_object() else:
             return diag
         read(data_obj).set("stage", json.string_from_str(stage))
@@ -301,7 +301,7 @@ function client_message_value(message: str, lsp_code: str, uri: str, line: ptr_u
     if not lsp_code.starts_with("sema") or not message_has_identifier_span(message):
         return json.string_from_str(message)
 
-    var markup = json.create_object_value()
+    let markup = json.create_object_value()
     let markup_obj = markup.as_object() else:
         return json.string_from_str(message)
     unsafe:
@@ -354,7 +354,7 @@ function is_ascii_name_or_dot(b: ubyte) -> bool:
 ## diagnostic's line (`import_path_span`); the diagnostic's own column when the
 ## line or the text cannot be found.
 function import_path_start(d: loader.LoadDiagnostic, source: str) -> ptr_uint:
-    let fallback = if d.column > 0: ptr_uint<-(int<-(d.column) - 1) else: 0z
+    let fallback = if d.column > 0: ptr_uint<-(int<-d.column - 1) else: 0z
     if d.symbol_name.len() == 0 or source.len == 0 or d.line == 0:
         return fallback
 
@@ -382,11 +382,11 @@ function import_path_start(d: loader.LoadDiagnostic, source: str) -> ptr_uint:
 ## `extract_warning_range` fallback.  When no symbol is found, the range is
 ## [0, 1] like Ruby's.
 function diagnostic_from_warning(ws: ref[workspace.Workspace], w: linter_mod.Warning, source: str) -> json.Value:
-    var diag = json.create_object_value()
+    let diag = json.create_object_value()
     let diag_obj = diag.as_object() else:
         return json.null_value()
 
-    let line_zero = if w.line > 0: ptr_uint<-(int<-(w.line) - 1) else: 0z
+    let line_zero = if w.line > 0: ptr_uint<-(int<-w.line - 1) else: 0z
 
     var start_char: ptr_uint = 0
     var end_char: ptr_uint = 1
@@ -412,7 +412,7 @@ function diagnostic_from_warning(ws: ref[workspace.Workspace], w: linter_mod.War
                 if tok.line > search_line:
                     break
                 if tok.line == search_line:
-                    let lexeme = unsafe: token_mod.token_lexeme(tok, source)
+                    let lexeme = token_mod.token_lexeme(tok, source)
                     if lexeme.equal(name):
                         start_char = tok.column - 1
                         end_char = start_char + (tok.end_offset - tok.start_offset)
@@ -423,18 +423,18 @@ function diagnostic_from_warning(ws: ref[workspace.Workspace], w: linter_mod.War
         start_char = utils.byte_to_utf16_column(line_text, start_char)
         end_char = utils.byte_to_utf16_column(line_text, end_char)
 
-    var range = json.create_object_value()
+    let range = json.create_object_value()
     let range_obj = range.as_object() else:
         json.release_value(diag)
         return json.null_value()
 
-    var start_pos = json.create_object_value()
+    let start_pos = json.create_object_value()
     let start_obj = start_pos.as_object() else:
         json.release_value(range)
         json.release_value(diag)
         return json.null_value()
 
-    var end_pos = json.create_object_value()
+    let end_pos = json.create_object_value()
     let end_obj = end_pos.as_object() else:
         json.release_value(start_pos)
         json.release_value(range)
@@ -469,7 +469,7 @@ function diagnostic_from_warning(ws: ref[workspace.Workspace], w: linter_mod.War
         if w.message.len > 0:
             read(diag_obj).set("message", json.string_from_str(w.message))
 
-        var data = json.create_object_value()
+        let data = json.create_object_value()
         let data_obj = data.as_object() else:
             return diag
         read(data_obj).set("stage", json.string_from_str("lint"))

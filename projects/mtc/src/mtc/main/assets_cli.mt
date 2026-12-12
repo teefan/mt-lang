@@ -134,8 +134,7 @@ function write_atlas_table(
 ) -> bool:
     var sheet_bytes = fs.read_bytes(spec.sheet.as_str()) else:
         return false
-    defer:
-        sheet_bytes = sheet_bytes
+    defer: sheet_bytes.release()
     var sheet_w = 0
     var sheet_h = 0
     match png_dimensions(sheet_bytes.as_span()):

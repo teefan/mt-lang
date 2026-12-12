@@ -718,24 +718,22 @@ function scan_named_argument_in_type_constructor(
 ## True for a *declared* type or interface name — the file's own types, not the
 ## builtins (`is_known_type_name?` in the host counts only `facts.types`).
 function scan_is_declared_type(facts: ref[ScanFacts], name: str) -> bool:
-    unsafe: return read(facts).types.contains(name) or read(facts).interfaces.contains(name)
+    return read(facts).types.contains(name) or read(facts).interfaces.contains(name)
 
 
 ## True when the name is a constructible type: a struct, or one of the builtin
 ## constructible types (the host's `constructible_semantic_type?`).
 function is_constructible_type_name(facts: ref[ScanFacts], name: str) -> bool:
-    unsafe:
-        if read(facts).structs.contains(name):
-            return true
+    if read(facts).structs.contains(name):
+        return true
     return name.equal("vec2") or name.equal("vec3") or name.equal("vec4") or name.equal("ivec2") or name.equal("ivec3") or name.equal("ivec4") or name.equal("mat3") or name.equal("mat4") or name.equal("quat") or name.equal("Task")
 
 
 ## Known type name: any declared type, struct, enum/variant (static member
 ## types), alias or builtin (the host's `known_type_name?`).
 function is_known_type_name(facts: ref[ScanFacts], name: str) -> bool:
-    unsafe:
-        if read(facts).types.contains(name):
-            return true
+    if read(facts).types.contains(name):
+        return true
     return is_default_library_type_name(name)
 
 
@@ -818,7 +816,7 @@ function scan_attribute_override(
     source: str,
 ) -> Option[TokenClass]:
     let tok = unsafe: read(tokens.data + index)
-    if unsafe: read(facts).attribute_decls.contains(attribute_position_key(tok.line, tok.column)):
+    if read(facts).attribute_decls.contains(attribute_position_key(tok.line, tok.column)):
         return Option[TokenClass].some(value = TokenClass(token_type = TOKEN_DECORATOR, token_mod = 1))
     if scan_is_attribute_reflection_name(tokens, index, source):
         return Option[TokenClass].some(value = TokenClass(token_type = TOKEN_DECORATOR, token_mod = 0))
@@ -1045,7 +1043,7 @@ function scan_type_parameter_reference(
 function scan_type_param_in_scope(facts: ref[ScanFacts], name: str, line: ptr_uint) -> bool:
     var found = false
     unsafe:
-        var scopes = read(facts).type_param_scopes
+        let scopes = read(facts).type_param_scopes
         var si: ptr_uint = 0
         while si < scopes.len():
             let sp = scopes.get(si) else:
@@ -1189,7 +1187,7 @@ function classify_scan_identifier(
     # counts only the facts' declared types, so a builtin constructor (`ptr` in
     # `null[ptr[int]]`) keeps its `type` + defaultLibrary entry.
     if scan_identifier_in_type_argument_position(tokens, index):
-        if unsafe: read(facts).types.contains(lexeme) or read(facts).interfaces.contains(lexeme):
+        if read(facts).types.contains(lexeme) or read(facts).interfaces.contains(lexeme):
             return TokenClass(token_type = TOKEN_TYPE, token_mod = 0)
     # Dotted member access.
     match classify_dot_member(facts, tokens, index, lexeme, source, prev_opt):
@@ -1276,12 +1274,12 @@ function classify_dot_member(
         let receiver_idx = scan_prev_index(tokens, prev_opt.unwrap())
         if receiver_idx.is_some():
             let receiver = scan_lexeme_at(tokens, receiver_idx.unwrap(), source)
-            if unsafe: read(facts).imports.contains(receiver):
+            if read(facts).imports.contains(receiver):
                 var qualified = qualified_member_key(receiver, lexeme)
                 defer:
                     qualified.release()
                 let key = qualified.as_str()
-                if unsafe: read(facts).alias_functions.contains(key):
+                if read(facts).alias_functions.contains(key):
                     let next_idx = scan_next_index(tokens, index)
                     var call_shaped = false
                     if next_idx.is_some():
@@ -1290,12 +1288,12 @@ function classify_dot_member(
                     if call_shaped:
                         return Option[TokenClass].some(value = TokenClass(token_type = TOKEN_FUNCTION, token_mod = 0))
                     return Option[TokenClass].some(value = TokenClass(token_type = TOKEN_PROPERTY, token_mod = 0))
-                if unsafe: read(facts).alias_types.contains(key):
+                if read(facts).alias_types.contains(key):
                     return Option[TokenClass].some(value = TokenClass(token_type = TOKEN_TYPE, token_mod = 0))
-                if unsafe: read(facts).alias_interfaces.contains(key):
+                if read(facts).alias_interfaces.contains(key):
                     return Option[TokenClass].some(value = TokenClass(token_type = TOKEN_TYPE, token_mod = 0))
-                if unsafe: read(facts).alias_values.contains(key):
-                    if unsafe: read(facts).alias_readonly_values.contains(key):
+                if read(facts).alias_values.contains(key):
+                    if read(facts).alias_readonly_values.contains(key):
                         return Option[TokenClass].some(value = TokenClass(token_type = TOKEN_VARIABLE, token_mod = 4))
                     return Option[TokenClass].some(value = TokenClass(token_type = TOKEN_VARIABLE, token_mod = 0))
             if receiver_is_type_name(facts, tokens, receiver_idx.unwrap(), source):
@@ -1345,13 +1343,13 @@ function classify_call_site(
                     return Option[TokenClass].some(value = scan_binding_class(kind.value))
                 Option.none:
                     pass
-            if unsafe: read(facts).values.contains(lexeme):
-                if unsafe: read(facts).readonly_values.contains(lexeme):
+            if read(facts).values.contains(lexeme):
+                if read(facts).readonly_values.contains(lexeme):
                     return Option[TokenClass].some(value = TokenClass(token_type = TOKEN_VARIABLE, token_mod = 4))
                 return Option[TokenClass].some(value = TokenClass(token_type = TOKEN_VARIABLE, token_mod = 0))
             if is_default_library_function_name(lexeme):
                 return Option[TokenClass].some(value = TokenClass(token_type = TOKEN_FUNCTION, token_mod = 512))
-            if unsafe: read(facts).functions.contains(lexeme):
+            if read(facts).functions.contains(lexeme):
                 return Option[TokenClass].some(value = TokenClass(token_type = TOKEN_FUNCTION, token_mod = 0))
             if is_constructible_type_name(facts, lexeme):
                 return Option[TokenClass].some(value = TokenClass(token_type = TOKEN_TYPE, token_mod = 0))
@@ -1386,22 +1384,20 @@ function classify_name_reference(
     # defaultLibrary modifier (`Option.some`), an import alias `namespace`.
     let next_dot = scan_next_index(tokens, index)
     if next_dot.is_some() and scan_kind_at(tokens, next_dot.unwrap()) == tk.TokenKind.dot:
-        unsafe:
-            if read(facts).types.contains(lexeme) or read(facts).interfaces.contains(lexeme):
-                return TokenClass(token_type = TOKEN_TYPE, token_mod = 0)
-            if read(facts).imports.contains(lexeme):
-                return TokenClass(token_type = TOKEN_NAMESPACE, token_mod = 0)
+        if read(facts).types.contains(lexeme) or read(facts).interfaces.contains(lexeme):
+            return TokenClass(token_type = TOKEN_TYPE, token_mod = 0)
+        if read(facts).imports.contains(lexeme):
+            return TokenClass(token_type = TOKEN_NAMESPACE, token_mod = 0)
     # A type name in a type-reference position renders `type`, a builtin one
     # with the defaultLibrary modifier; other names fall through to the value
     # arms (the host's `identifier_in_type_reference_position?` arm).
     if scan_identifier_in_type_argument_position(tokens, index) or scan_after_type_position(tokens, index, source):
-        unsafe:
-            if read(facts).types.contains(lexeme):
-                if is_default_library_type_name(lexeme):
-                    return TokenClass(token_type = TOKEN_TYPE, token_mod = 512)
-                return TokenClass(token_type = TOKEN_TYPE, token_mod = 0)
-            if read(facts).interfaces.contains(lexeme):
-                return TokenClass(token_type = TOKEN_TYPE, token_mod = 0)
+        if read(facts).types.contains(lexeme):
+            if is_default_library_type_name(lexeme):
+                return TokenClass(token_type = TOKEN_TYPE, token_mod = 512)
+            return TokenClass(token_type = TOKEN_TYPE, token_mod = 0)
+        if read(facts).interfaces.contains(lexeme):
+            return TokenClass(token_type = TOKEN_TYPE, token_mod = 0)
         if is_default_library_type_name(lexeme):
             return TokenClass(token_type = TOKEN_TYPE, token_mod = 512)
     match scan_binding_at(facts, tokens, index, source):
@@ -1417,25 +1413,24 @@ function classify_name_reference(
             pass
     if lexeme.equal("this"):
         return TokenClass(token_type = TOKEN_PARAMETER, token_mod = 0)
-    unsafe:
-        if read(facts).functions.contains(lexeme) and scan_callable_value_site(facts, tokens, index):
-            # A bare function name is a `function` token only where the analyzer
-            # recorded a callable-value site (the host's
-            # `bare_function_value_identifier_site?`); a name that resolves to a
-            # binding, or the `callable_of(x)` form, is a plain variable.
-            return TokenClass(token_type = TOKEN_FUNCTION, token_mod = 0)
-        if read(facts).types.contains(lexeme):
-            if is_default_library_type_name(lexeme):
-                return TokenClass(token_type = TOKEN_TYPE, token_mod = 512)
-            return TokenClass(token_type = TOKEN_TYPE, token_mod = 0)
-        if read(facts).interfaces.contains(lexeme):
-            return TokenClass(token_type = TOKEN_TYPE, token_mod = 0)
-        if read(facts).imports.contains(lexeme):
-            return TokenClass(token_type = TOKEN_NAMESPACE, token_mod = 0)
-        if read(facts).values.contains(lexeme):
-            if read(facts).readonly_values.contains(lexeme):
-                return TokenClass(token_type = TOKEN_VARIABLE, token_mod = 4)
-            return TokenClass(token_type = TOKEN_VARIABLE, token_mod = 0)
+    if read(facts).functions.contains(lexeme) and scan_callable_value_site(facts, tokens, index):
+        # A bare function name is a `function` token only where the analyzer
+        # recorded a callable-value site (the host's
+        # `bare_function_value_identifier_site?`); a name that resolves to a
+        # binding, or the `callable_of(x)` form, is a plain variable.
+        return TokenClass(token_type = TOKEN_FUNCTION, token_mod = 0)
+    if read(facts).types.contains(lexeme):
+        if is_default_library_type_name(lexeme):
+            return TokenClass(token_type = TOKEN_TYPE, token_mod = 512)
+        return TokenClass(token_type = TOKEN_TYPE, token_mod = 0)
+    if read(facts).interfaces.contains(lexeme):
+        return TokenClass(token_type = TOKEN_TYPE, token_mod = 0)
+    if read(facts).imports.contains(lexeme):
+        return TokenClass(token_type = TOKEN_NAMESPACE, token_mod = 0)
+    if read(facts).values.contains(lexeme):
+        if read(facts).readonly_values.contains(lexeme):
+            return TokenClass(token_type = TOKEN_VARIABLE, token_mod = 4)
+        return TokenClass(token_type = TOKEN_VARIABLE, token_mod = 0)
     if is_default_library_type_name(lexeme):
         return TokenClass(token_type = TOKEN_TYPE, token_mod = 512)
     return TokenClass(token_type = TOKEN_VARIABLE, token_mod = 0)
@@ -1555,7 +1550,7 @@ function is_static_member_of(
     key.append(receiver_base_name(tokens, receiver_index, source))
     key.push_byte(46)
     key.append(member)
-    unsafe: return read(facts).static_members.contains(key.as_str())
+    return read(facts).static_members.contains(key.as_str())
 
 
 ## The identifier before a `module.Type` pair — the import alias qualifying the
@@ -1606,7 +1601,7 @@ function receiver_is_type_name(
         return false
     if starts_uppercase(name) or is_known_type_name(facts, name):
         return true
-    if unsafe: read(facts).types.contains(name) or read(facts).interfaces.contains(name):
+    if read(facts).types.contains(name) or read(facts).interfaces.contains(name):
         return true
     let module_prefix = receiver_module_prefix(tokens, receiver_index, source)
     if module_prefix.len == 0:
@@ -1614,7 +1609,7 @@ function receiver_is_type_name(
     var qualified = qualified_member_key(module_prefix, name)
     defer:
         qualified.release()
-    unsafe: return read(facts).alias_types.contains(qualified.as_str())
+    return read(facts).alias_types.contains(qualified.as_str())
 
 
 function starts_uppercase(name: str) -> bool:
@@ -1786,7 +1781,7 @@ function collect_alias_exports(
     while i < functions.len():
         let fp = functions.get(i) else:
             break
-        var key = qualified_member_key(alias, unsafe: read(fp))
+        let key = qualified_member_key(alias, unsafe: read(fp))
         facts.alias_functions.set(key.as_str(), true)
         facts.key_storage.push(key)
         i += 1
@@ -1794,7 +1789,7 @@ function collect_alias_exports(
     while i < type_names.len():
         let tp = type_names.get(i) else:
             break
-        var key = qualified_member_key(alias, unsafe: read(tp))
+        let key = qualified_member_key(alias, unsafe: read(tp))
         facts.alias_types.set(key.as_str(), true)
         facts.key_storage.push(key)
         i += 1
@@ -1802,7 +1797,7 @@ function collect_alias_exports(
     while i < interfaces.len():
         let ip = interfaces.get(i) else:
             break
-        var key = qualified_member_key(alias, unsafe: read(ip))
+        let key = qualified_member_key(alias, unsafe: read(ip))
         facts.alias_interfaces.set(key.as_str(), true)
         facts.key_storage.push(key)
         i += 1
@@ -1810,7 +1805,7 @@ function collect_alias_exports(
     while i < values.len():
         let vp = values.get(i) else:
             break
-        var key = qualified_member_key(alias, unsafe: read(vp))
+        let key = qualified_member_key(alias, unsafe: read(vp))
         facts.alias_values.set(key.as_str(), true)
         facts.key_storage.push(key)
         i += 1
@@ -1818,7 +1813,7 @@ function collect_alias_exports(
     while i < readonly_values.len():
         let vp = readonly_values.get(i) else:
             break
-        var key = qualified_member_key(alias, unsafe: read(vp))
+        let key = qualified_member_key(alias, unsafe: read(vp))
         facts.alias_readonly_values.set(key.as_str(), true)
         facts.key_storage.push(key)
         i += 1
@@ -1932,21 +1927,20 @@ function build_scan_facts(
         attribute_decls = map_mod.Map[ptr_uint, bool].create(),
         key_storage = vec.Vec[string.String].create(),
     )
-    var analysis_value = unsafe: read(analysis)
+    var analysis_value = read(analysis)
     facts.callable_value_sites = analysis_value.callable_value_sites.as_span()
-    unsafe:
-        merge_fn_keys(ref_of(analysis_value.functions), ref_of(facts.functions))
-        merge_type_keys(ref_of(analysis_value.types), ref_of(facts.types))
-        merge_struct_keys(ref_of(analysis_value.structs), ref_of(facts.types))
-        merge_struct_keys(ref_of(analysis_value.structs), ref_of(facts.structs))
-        merge_struct_keys(ref_of(analysis_value.unions), ref_of(facts.structs))
-        merge_bool_keys(ref_of(analysis_value.static_member_types), ref_of(facts.types))
-        merge_type_keys(ref_of(analysis_value.type_alias_types), ref_of(facts.types))
-        merge_interface_keys(ref_of(analysis_value.interfaces), ref_of(facts.interfaces))
-        merge_type_keys(ref_of(analysis_value.value_types), ref_of(facts.values))
-        collect_static_members(
-            ref_of(analysis_value.method_sigs), "", ref_of(facts.static_members), ref_of(facts.key_storage)
-        )
+    merge_fn_keys(ref_of(analysis_value.functions), ref_of(facts.functions))
+    merge_type_keys(ref_of(analysis_value.types), ref_of(facts.types))
+    merge_struct_keys(ref_of(analysis_value.structs), ref_of(facts.types))
+    merge_struct_keys(ref_of(analysis_value.structs), ref_of(facts.structs))
+    merge_struct_keys(ref_of(analysis_value.unions), ref_of(facts.structs))
+    merge_bool_keys(ref_of(analysis_value.static_member_types), ref_of(facts.types))
+    merge_type_keys(ref_of(analysis_value.type_alias_types), ref_of(facts.types))
+    merge_interface_keys(ref_of(analysis_value.interfaces), ref_of(facts.interfaces))
+    merge_type_keys(ref_of(analysis_value.value_types), ref_of(facts.values))
+    collect_static_members(
+        ref_of(analysis_value.method_sigs), "", ref_of(facts.static_members), ref_of(facts.key_storage)
+    )
     collect_const_names(file, ref_of(facts.readonly_values))
     collect_attribute_decl_names(file, ref_of(facts.attribute_decls))
     collect_nested_type_keys(
@@ -2016,7 +2010,7 @@ function compute_token_data(
     # single-file parse cache.  On a large file they cost more than the scan.
     let parsed = workspace.document_analysis_for(ws, path) else:
         return vec.Vec[uint].create()
-    var ast_file = parsed.ast_file
+    let ast_file = parsed.ast_file
     var analysis = parsed.analysis
     var roots = ws.effective_module_roots_for(path)
     defer:
@@ -2344,7 +2338,7 @@ function emit_shifted_sub_tokens(
                 column = base_col + tok.column,
             ))
         ti += 1
-    var st = shifted.as_span()
+    let st = shifted.as_span()
     ti = 0
     while ti < st.len:
         let tok = unsafe: read(st.data + ti)
@@ -2413,14 +2407,13 @@ function emit_span(
     var delta_char = start_char
     if delta_line == 0:
         delta_char = start_char - (unsafe: read(prev_char))
-    data.push(uint<-delta_line)
+    data.push(delta_line)
     data.push(uint<-delta_char)
     data.push(uint<-out_length)
     data.push(token_type)
     data.push(token_mod)
-    unsafe:
-        read(prev_line) = line
-        read(prev_char) = uint<-start_char
+    read(prev_line) = line
+    read(prev_char) = uint<-start_char
 
 
 ## The host's legend names, indexed by our legend constants.
@@ -2501,7 +2494,7 @@ public function semantic_class_entries(ws: ref[workspace.Workspace], path: str, 
         all_tokens.release()
     let parsed = workspace.document_analysis_for(ws, path) else:
         return entries
-    var ast_file = parsed.ast_file
+    let ast_file = parsed.ast_file
     var analysis = parsed.analysis
     var roots = ws.effective_module_roots_for(path)
     defer:
@@ -2522,7 +2515,7 @@ public function semantic_class_entries(ws: ref[workspace.Workspace], path: str, 
             ti += 1
             continue
         var token_type = token_kind_to_type(kind)
-        var modifier: uint = 0
+        let modifier: uint = 0
         if kind == tk.TokenKind.identifier:
             # `modifier` here is the modifier code and shadows the imported
             # module of that name, so the lexeme is read through `lex_token`.  It
@@ -2631,7 +2624,7 @@ function emit_semantic_tokens(
 ## expected) — the host's `callable_value_identifier_sites` lookup.
 function scan_callable_value_site(facts: ref[ScanFacts], tokens: span[token_mod.Token], index: ptr_uint) -> bool:
     let tok = unsafe: read(tokens.data + index)
-    let sites = unsafe: read(facts).callable_value_sites
+    let sites = read(facts).callable_value_sites
     var i: ptr_uint = 0
     while i < sites.len:
         let site = unsafe: read(sites.data + i)
@@ -2804,7 +2797,7 @@ public function snapshot_entries_for(ws: ref[workspace.Workspace], file_path: st
         result.append(",\"startChar\":")
         fmt.append_uint(ref_of(result), uint<-start)
         result.append(",\"length\":")
-        fmt.append_uint(ref_of(result), uint<-length)
+        fmt.append_uint(ref_of(result), length)
         result.append(",\"tokenType\":\"")
         result.append(SNAPSHOT_TOKEN_NAMES[token_type])
         result.append("\",\"modifiers\":[")
@@ -2892,7 +2885,7 @@ function scan_nested_type_member(
     key.append(scan_lexeme_at(tokens, recv, source))
     key.append(".")
     key.append(scan_lexeme_at(tokens, index, source))
-    return unsafe: read(facts).nested_type_keys.contains(key.as_str())
+    return read(facts).nested_type_keys.contains(key.as_str())
 
 
 ## True when the token is a call through a struct field whose declared type is a
@@ -2918,7 +2911,7 @@ function scan_callable_field_call(
         prefix.release()
     prefix.append(receiver_name)
     prefix.append(".")
-    var entries = unsafe: read(facts).receiver_structs.entries()
+    var entries = read(facts).receiver_structs.entries()
     while entries.next():
         let entry = entries.current()
         let key = unsafe: read(entry.key)
@@ -2929,7 +2922,7 @@ function scan_callable_field_call(
         field_key.append(".")
         field_key.append(member_name)
         var found = false
-        unsafe: found = read(facts).callable_fields.contains(field_key.as_str())
+        found = read(facts).callable_fields.contains(field_key.as_str())
         field_key.release()
         if found:
             return true
@@ -3022,7 +3015,7 @@ function collect_struct_callable_fields(
     callable_fields: ref[map_mod.Map[str, bool]],
     storage: ref[vec.Vec[string.String]],
 ) -> void:
-    let fields_ptr = unsafe: read(analysis).structs.get(struct_name) else:
+    let fields_ptr = read(analysis).structs.get(struct_name) else:
         return
     let fields = unsafe: read(fields_ptr)
     var i: ptr_uint = 0

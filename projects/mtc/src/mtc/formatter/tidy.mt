@@ -134,7 +134,7 @@ public function format_preserve(source: str, profile: ptr[profile_mod.Profile]?)
     if diags.len() > 0:
         return Option[string.String].none
     let fmt_started = profile_mod.now_ms()
-    var result = cst.reconstruct(cst_file)
+    let result = cst.reconstruct(cst_file)
     profile_mod.record(profile, "format.cst_fmt", profile_mod.now_ms() - fmt_started)
     return Option[string.String].some(value = result)
 
@@ -151,7 +151,7 @@ public function format_canonical(source: str, profile: ptr[profile_mod.Profile]?
     let previous_region = heap.begin_region(ptr_of(region))
     var diags = vec.Vec[pstate.ParseDiagnostic].create()
     let parse_started = profile_mod.now_ms()
-    var file = parser.parse_source(source, ref_of(diags))
+    let file = parser.parse_source(source, ref_of(diags))
     let parse_failed = diags.len() > 0
     # Region-owned storage: this release is a no-op while the region is active,
     # and it keeps the linter's owning-release check from flagging `diags`.
@@ -166,7 +166,7 @@ public function format_canonical(source: str, profile: ptr[profile_mod.Profile]?
     var lexed = lexer_mod.lex_with_trivia(source, ref_of(lex_diags))
     profile_mod.record(profile, "format.lex", profile_mod.now_ms() - lex_started)
     let ast_started = profile_mod.now_ms()
-    var result = ast_formatter.format_source_file_with_trivia(file, source, lexed.trivia.as_span())
+    let result = ast_formatter.format_source_file_with_trivia(file, source, lexed.trivia.as_span())
     profile_mod.record(profile, "format.ast", profile_mod.now_ms() - ast_started)
     lexed.tokens.release()
     lexed.trivia.release()
@@ -219,7 +219,7 @@ public function format_tidy(
     var protected = protected_string_lines(comma_fixed.as_str(), wrap_tokens, false)
     defer: protected.release()
     let blank_started = profile_mod.now_ms()
-    var result = normalize_blank_lines_with(comma_fixed.as_str(), protected.as_span())
+    let result = normalize_blank_lines_with(comma_fixed.as_str(), protected.as_span())
     profile_mod.record(profile, "format.blank_lines", profile_mod.now_ms() - blank_started)
     return Option[string.String].some(value = result)
 
@@ -765,8 +765,7 @@ function structural_token(token: token_mod.Token) -> bool:
 # =============================================================================
 
 function append_to(output: ref[string.String], text: str) -> void:
-    unsafe:
-        read(output).append(text)
+    read(output).append(text)
 
 
 function slice_span(text: str, start: ptr_uint, end_offset: ptr_uint) -> str:
@@ -1785,7 +1784,7 @@ public function wrap_long_argument_lists(source: str, max_line_length: ptr_uint,
             break
 
         var fix = maybe_fix.unwrap()
-        var updated = replace_line(lines, fix.line_index, fix.new_text.as_str())
+        let updated = replace_line(lines, fix.line_index, fix.new_text.as_str())
         fix.new_text.release()
         lines.release()
 

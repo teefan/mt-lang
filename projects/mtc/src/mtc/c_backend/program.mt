@@ -35,7 +35,7 @@ function emit_program_types(
         or gen_variants.len() > 0
         or opt_structs.len() > 0
     ):
-        var sorted_structs = c_backend.topo_sort_structs(program.structs)
+        let sorted_structs = c_backend.topo_sort_structs(program.structs)
         let sorted = sorted_structs.as_span()
 
         # Emit span type forward declarations first (so struct types can reference them).
@@ -142,7 +142,7 @@ function emit_program_types(
         # since structs and variants can embed each other by value.  Task structs
         # are included in the sort so that Option[Task[X]] (with value: Task[X])
         # is ordered after the Task struct definition.
-        var type_order = c_backend.topo_sort_types(
+        let type_order = c_backend.topo_sort_types(
             program.structs,
             ref_of(gen_variants_mut),
             program.variants,
@@ -302,7 +302,7 @@ function emit_program_bodies(
     if slice_has_str or slice_has_str_index or slice_has_str_concat or slice_span_types.len() > 0:
         slice_emitter.emit_slice_helpers(e, slice_has_str, slice_has_str_index, slice_has_str_concat, slice_span_types)
     if program.constants.len > 0:
-        var emitted_consts = reachability.emitted_constants(program, funcs)
+        let emitted_consts = reachability.emitted_constants(program, funcs)
         var ci: ptr_uint = 0
         while ci < emitted_consts.len():
             let c_ptr = emitted_consts.get(ci) else:

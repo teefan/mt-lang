@@ -460,10 +460,10 @@ function finish_package_build(
             pass
 
     var assets = vec.Vec[string.String].create()
-    var assets_ok = collect_assets(build_table, root, ref_of(assets))
+    let assets_ok = collect_assets(build_table, root, ref_of(assets))
     match assets_ok:
         Result.failure as asset_failure:
-            var asset_error = asset_failure.error
+            let asset_error = asset_failure.error
             match output_path:
                 Option.some as owned_output:
                     owned_output.value.release()
@@ -481,7 +481,7 @@ function finish_package_build(
                 Result.success as spec:
                     atlas = Option[AtlasSpec].some(value = spec.value)
                 Result.failure as atlas_failure:
-                    var atlas_error = atlas_failure.error
+                    let atlas_error = atlas_failure.error
                     match output_path:
                         Option.some as owned_output:
                             owned_output.value.release()
@@ -727,7 +727,7 @@ function parse_atlas_spec(table: ptr[toml.Table], root: str) -> Result[AtlasSpec
             inset = int<-value.value
         Option.none:
             inset = 0
-    var prefix_owned = string.String.from_str(prefix)
+    let prefix_owned = string.String.from_str(prefix)
     let sheet_abs = resolve_under(root, sheet_value)
     if not fs.is_file(sheet_abs.as_str()):
         var message = string.String.from_str("build.atlas sheet not found: ")

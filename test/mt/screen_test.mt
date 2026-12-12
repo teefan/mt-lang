@@ -145,7 +145,7 @@ function test_real_screens_drive_the_stack() -> void:
     # applies it.  This is what replaces `over_requested: bool` polled in main.
     var title = CounterScreen.make("title", 2, 1)
     title.request = screen.ScreenRequest.push
-    var play = CounterScreen.make("play", 100, -1)
+    let play = CounterScreen.make("play", 100, -1)
     var s = screen.Stack.create()
     let _ = s.push(0)
     expect_eq(s.top(), 0)

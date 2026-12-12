@@ -32,7 +32,7 @@ public function lower_checked(program: loader.Program) -> lowering.LoweringOutco
             failed = false,
             error = zero[lowering.LoweringError],
         )
-    var root = unsafe: read(root_ptr)
+    let root = unsafe: read(root_ptr)
     let root_name = root.module_name
     # Per-compile counters (the host resets these in `Lowering#initialize`).
     lowering.reset_lowering_counters()
@@ -104,12 +104,12 @@ public function lower_checked(program: loader.Program) -> lowering.LoweringOutco
         let a_ptr = program.analyses.get(i) else:
             i += 1
             continue
-        var analysis = unsafe: read(a_ptr)
+        let analysis = unsafe: read(a_ptr)
         if lowering.is_raw_module(analysis.module_kind):
             i += 1
             continue
         let is_root = i == program.root_index
-        var fragment = monomorphized.lower_module(
+        let fragment = monomorphized.lower_module(
             analysis,
             ref_of(program_returns),
             ref_of(program_async),
@@ -209,7 +209,7 @@ public function lower_checked(program: loader.Program) -> lowering.LoweringOutco
     var owned_ordered = vec.Vec[ir.Function].create()
     var oi_ordered: ptr_uint = 0
     while oi_ordered < ordered.len:
-        var f_ordered = unsafe: read(ordered.data + oi_ordered)
+        var f_ordered = read(ordered.data + oi_ordered)
         let owner_ptr = function_owner.get(f_ordered.linkage_name)
         if owner_ptr != null:
             f_ordered.source_module = Option[str].some(value = unsafe: read(owner_ptr))

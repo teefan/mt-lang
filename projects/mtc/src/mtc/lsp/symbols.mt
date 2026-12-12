@@ -68,7 +68,7 @@ public function handle_document_symbols(ws: ref[workspace.Workspace], uri: str, 
     let doc = workspace.document_analysis_for(ws, owned_path.as_str()) else:
         proto.write_error(id, -32800, "symbol request failed: empty file")
         return
-    var ast_file = doc.ast_file
+    let ast_file = doc.ast_file
     var analysis = doc.analysis
     # The analyzer appends the declarations `emit` statements produce to the
     # file's declaration list; the host's outline lists each one where it is
@@ -582,8 +582,8 @@ function emit_declaration_symbol(
             # The host reports a union's symbol with no children at all.
             var children = vec.Vec[string.String].create()
             var detail = string.String.create()
-            var no_impls = span[ast.QualifiedName]()
-            var no_params = span[ast.TypeParam]()
+            let no_impls = span[ast.QualifiedName]()
+            let no_params = span[ast.TypeParam]()
             append_type_decl_detail(ref_of(detail), no_impls, null, span[str](), no_params)
             emit_symbol(
                 json_out,
@@ -840,9 +840,9 @@ function emit_symbol(
     force_children: bool,
     first: ref[bool],
 ) -> void:
-    if not unsafe: read(first):
+    if not read(first):
         json_out.append(",")
-    unsafe: read(first) = false
+    read(first) = false
     let lz = if line > 0: line - 1 else: 0z
     let cz = if column > 0: column - 1 else: 0z
     json_out.append("{\"name\":\"")
@@ -1109,7 +1109,7 @@ function append_ast_type(target: ref[string.String], type_ref: ptr[ast.TypeRef]?
             append_detail_type(ref_of(buf), ptr_of(param.param_type), "")
             i += 1
         buf.append(") -> ")
-        var return_ref = tref.fn_return
+        let return_ref = tref.fn_return
         append_detail_type(ref_of(buf), return_ref, "void")
         target.append(buf.as_str())
         buf.release()
@@ -1152,9 +1152,9 @@ function emit_synthesized_extending_symbol(
     children: ref[vec.Vec[string.String]],
     first: ref[bool],
 ) -> void:
-    if not unsafe: read(first):
+    if not read(first):
         json_out.append(",")
-    unsafe: read(first) = false
+    read(first) = false
     let lz = if line > 0: line - 1 else: 0z
     json_out.append("{\"name\":\"")
     proto.append_escaped(json_out, name)
@@ -1229,7 +1229,7 @@ function type_column(source: str, line: ptr_uint, name: str) -> ptr_uint:
 ## The methods a struct declares inline, in declaration order (empty when the
 ## struct has no inline block).
 function inline_struct_methods(analysis: ref[analyzer.Analysis], name: str) -> span[ast.Method]:
-    let file = unsafe: read(analysis).source_file
+    let file = read(analysis).source_file
     var i: ptr_uint = 0
     while i < file.declarations.len:
         var decl: ast.Decl
@@ -1256,9 +1256,9 @@ function emit_merged_struct_symbol(
     children: ref[vec.Vec[string.String]],
     first: ref[bool],
 ) -> void:
-    if not unsafe: read(first):
+    if not read(first):
         json_out.append(",")
-    unsafe: read(first) = false
+    read(first) = false
     let lz = if line > 0: line - 1 else: 0z
     let cz = if column > 0: column - 1 else: 0z
     json_out.append("{\"name\":\"")
@@ -1342,7 +1342,7 @@ function collect_field_children_of(
 ## source text.
 function field_detail_type(analysis: ref[analyzer.Analysis], owner_name: str, field: ast.Field) -> string.String:
     if owner_name.len > 0:
-        let entries_ptr = unsafe: read(analysis).structs.get(owner_name)
+        let entries_ptr = read(analysis).structs.get(owner_name)
         if entries_ptr != null:
             let entries = unsafe: read(entries_ptr)
             var i: ptr_uint = 0
@@ -1430,7 +1430,7 @@ function render_nested_type_child(
     events: span[ast.Decl],
     nested: span[ast.Decl],
 ) -> string.String:
-    var grandchildren = collect_type_member_children(analysis, name, fields, events, nested)
+    let grandchildren = collect_type_member_children(analysis, name, fields, events, nested)
     var result = string.String.create()
     let lz = if line > 0: line - 1 else: 0z
     let cz = if column > 0: column - 1 else: 0z
@@ -1622,7 +1622,7 @@ function collect_stmt_locals(
                 )
                 si += 1
         ast.Stmt.stmt_local as loc:
-            unsafe: read(declared) = true
+            read(declared) = true
             if loc.name.len > 0 and loc.name != "_":
                 var detail = string.String.create()
                 append_local_type(

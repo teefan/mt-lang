@@ -153,19 +153,18 @@ public function graph_add_node(
 ) -> ptr_uint:
     let id = read(graph).next_id
     let raw = heap.must_alloc[CfgNode](1)
-    let node = unsafe: ptr[CfgNode]<-raw
-    unsafe:
-        read(node) = CfgNode(
-            id = id,
-            kind = kind,
-            statement = statement,
-            line = line,
-            column = column,
-            read_sites = vec.Vec[ReadSite].create(),
-            write_sites = vec.Vec[WriteSite].create(),
-            succs = vec.Vec[ptr_uint].create(),
-            preds = vec.Vec[ptr_uint].create(),
-        )
+    let node = raw
+    read(node) = CfgNode(
+        id = id,
+        kind = kind,
+        statement = statement,
+        line = line,
+        column = column,
+        read_sites = vec.Vec[ReadSite].create(),
+        write_sites = vec.Vec[WriteSite].create(),
+        succs = vec.Vec[ptr_uint].create(),
+        preds = vec.Vec[ptr_uint].create(),
+    )
     read(graph).nodes.push(node)
     read(graph).next_id = id + 1
     if statement != 0:
@@ -327,7 +326,7 @@ public function graph_body_entry(graph: ref[CfgGraph], body: ptr[ast.Stmt]?) -> 
     let b = body else:
         return 0
     unsafe:
-        match read(ptr[ast.Stmt]<-b):
+        match read(b):
             ast.Stmt.stmt_block as blk:
                 if blk.statements.len > 0:
                     return graph_body_entry(graph, blk.statements.data + 0)
@@ -415,8 +414,8 @@ public function liveness_create(row_size: ptr_uint, node_count: ptr_uint) -> Liv
     let in_raw = heap.must_alloc_zeroed[bool](total)
     let out_raw = heap.must_alloc_zeroed[bool](total)
     return LivenessFlow(
-        in_state = unsafe: ptr[bool]<-in_raw,
-        out_state = unsafe: ptr[bool]<-out_raw,
+        in_state = in_raw,
+        out_state = out_raw,
         row_size = row_size,
         node_count = node_count,
     )
@@ -432,8 +431,8 @@ public function liveness_init_into(flow: ref[LivenessFlow], row_size: ptr_uint, 
         return
     let in_raw = heap.must_alloc_zeroed[bool](total)
     let out_raw = heap.must_alloc_zeroed[bool](total)
-    read(flow).in_state = unsafe: ptr[bool]<-in_raw
-    read(flow).out_state = unsafe: ptr[bool]<-out_raw
+    read(flow).in_state = in_raw
+    read(flow).out_state = out_raw
 
 
 public function liveness_release(flow: ref[LivenessFlow]) -> void:
@@ -464,7 +463,7 @@ public function solve_liveness(graph: ref[CfgGraph], flow: ref[LivenessFlow]) ->
     if row == 0:
         return
     let raw = heap.must_alloc_zeroed[bool](row)
-    let work = unsafe: ptr[bool]<-raw
+    let work = raw
     defer: heap.release(work)
 
     var changed = true
@@ -554,7 +553,7 @@ public function flow_create(row_size: ptr_uint, node_count: ptr_uint) -> Nullabi
     if total == 0:
         return NullabilityFlow(state = null, row_size = row_size, node_count = node_count)
     let raw = heap.must_alloc_zeroed[bool](total)
-    let state = unsafe: ptr[bool]<-raw
+    let state = raw
     return NullabilityFlow(state = state, row_size = row_size, node_count = node_count)
 
 
@@ -567,7 +566,7 @@ public function flow_init_into(flow: ref[NullabilityFlow], row_size: ptr_uint, n
     if total == 0:
         return
     let raw = heap.must_alloc_zeroed[bool](total)
-    read(flow).state = unsafe: ptr[bool]<-raw
+    read(flow).state = raw
 
 
 public function flow_release(flow: ref[NullabilityFlow]) -> void:
@@ -600,7 +599,7 @@ public function solve_nullability(graph: ref[CfgGraph], flow: ref[NullabilityFlo
     graph_rpo_ids(graph, ref_of(ids))
 
     let raw = heap.must_alloc_zeroed[bool](row)
-    let work = unsafe: ptr[bool]<-raw
+    let work = raw
     defer: heap.release(work)
 
     var changed = true

@@ -4,6 +4,6 @@ enum E: ubyte
     b = 1
 
 function main() -> int:
-    var e: E = E.a
+    let e: E = E.a
     e.release()
     return 0

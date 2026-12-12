@@ -7,12 +7,12 @@ function test_pass_statements_are_no_ops() -> void:
     defer:
         pass
 
-    if true:
+    if true:  # lint: ignore(constant-condition)
         pass
     else:
         expect(false, "if-true branch was skipped")
 
-    while false:
+    while false:  # lint: ignore(constant-condition)
         pass
 
     match 2:

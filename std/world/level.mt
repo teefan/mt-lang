@@ -370,7 +370,7 @@ public function list_slots(prefix: str, max: int) -> vec.Vec[SlotInfo]:
             match read_header(path.as_str()):
                 Option.some as header:
                     info.version = header.value.version
-                    info.size = ptr_uint<-header.value.payload_len
+                    info.size = header.value.payload_len
                 Option.none:
                     pass
         slots.push(info)

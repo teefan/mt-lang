@@ -463,7 +463,7 @@ function lex_lines(session: ref[LexSession]) -> void:
                 last_has_nl = ubyte<-read(source.data + actual_end - 1) == 10
 
         var newline_offset: ptr_uint = actual_end
-        var newline_end_offset: ptr_uint = actual_end
+        let newline_end_offset: ptr_uint = actual_end
         var nl_column: ptr_uint = actual_end - last_nl_start + 1
         if last_has_nl:
             let last_nl_content_len = actual_end - last_nl_start - 1
@@ -1011,15 +1011,15 @@ function scan_symbol(
     let ch = char<-(unsafe: ubyte<-read(source.data + pos))
 
     if pos + 2 < session.src_len:
-        let ch1 = char<-(unsafe: read(source.data + pos + 1))
-        let ch2 = char<-(unsafe: read(source.data + pos + 2))
+        let ch1 = (unsafe: read(source.data + pos + 1))
+        let ch2 = (unsafe: read(source.data + pos + 2))
         let three_kind = three_char_token(ch, ch1, ch2)
         if three_kind != tk.TokenKind.eof:
             emit_symbol(session, three_kind, pos, pos + 3, line_number, line_start)
             return pos + 3
 
     if pos + 1 < session.src_len:
-        let ch1 = char<-(unsafe: read(source.data + pos + 1))
+        let ch1 = (unsafe: read(source.data + pos + 1))
         let two_kind = two_char_token(ch, ch1)
         if two_kind != tk.TokenKind.eof:
             emit_symbol(session, two_kind, pos, pos + 2, line_number, line_start)
@@ -1184,7 +1184,7 @@ function heredoc_terminator_match(
             break
         pos += 1
 
-    if ptr_uint<-(line_start + line_len) - pos < tag_len:
+    if (line_start + line_len) - pos < tag_len:
         return false
 
     var t: ptr_uint = 0

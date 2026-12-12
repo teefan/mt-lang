@@ -182,7 +182,7 @@ function main() -> int:
     rl.set_shader_value(cubemap_shader, equirectangular_map_loc, 0, int<-rl.ShaderUniformDataType.SHADER_UNIFORM_INT)
 
     var skybox_file_name = "skybox.png"
-    if use_hdr:
+    if use_hdr:  # lint: ignore(constant-condition)
         skybox_file_name = "dresden_square_2k.hdr"
         let panorama = rl.load_texture(skybox_file_name)
         defer: rl.unload_texture(panorama)

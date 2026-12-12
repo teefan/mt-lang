@@ -20,7 +20,7 @@ function normalize_kernel(kernel: ref[array[float, 9]]) -> void:
 
 
 function kernel_span(kernel: ref[array[float, 9]]) -> span[float]:
-    return unsafe: span[float](data = ptr_of(read(kernel)[0]), len = 9)
+    return span[float](data = ptr_of(read(kernel)[0]), len = 9)
 
 
 function main() -> int:

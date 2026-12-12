@@ -445,7 +445,7 @@ public function lower_plain_local_stmt(
                     let declared_ref0 = loc.stmt_type
                     if declared_ref0 != null:
                         storage_is_array = lowering.is_array_type(lowering.resolve_type_ref(
-                            ctx, unsafe: ptr[ast.TypeRef]<-declared_ref0
+                            ctx, declared_ref0
                         ))
                     if not storage_is_array:
                         storage_is_array = lowering.is_array_type(type_helpers.expr_type(ctx, init))
@@ -467,7 +467,7 @@ public function lower_plain_local_stmt(
                     var direct_array: ptr[ir.Expr]?= null
                     let declared_ref = loc.stmt_type
                     if declared_ref != null:
-                        let declared_ty = lowering.resolve_type_ref(ctx, unsafe: ptr[ast.TypeRef]<-declared_ref)
+                        let declared_ty = lowering.resolve_type_ref(ctx, declared_ref)
                         if lowering.is_array_type(declared_ty):
                             unsafe:
                                 match read(init):
@@ -485,7 +485,7 @@ public function lower_plain_local_stmt(
                                         pass
                     var direct_val: ptr[ir.Expr]
                     if direct_array != null:
-                        direct_val = unsafe: ptr[ir.Expr]<-direct_array
+                        direct_val = direct_array
                     else:
                         direct_val = lowering.lower_expr(ctx, init)
                     value_expr = direct_val
@@ -514,10 +514,10 @@ public function lower_plain_local_stmt(
                         # the lowered value's type, which carries the
                         # module-qualified nominal.
                         unsafe:
-                            match read(ptr[ast.Expr]<-init):
+                            match read(init):
                                 ast.Expr.expr_identifier:
                                     ty = lowering.qualify_type(
-                                        ctx, type_helpers.fallback_type(ctx, ptr[ast.Expr]<-init)
+                                        ctx, type_helpers.fallback_type(ctx, init)
                                     )
                                 ast.Expr.expr_call as call:
                                     match foreign_mod.foreign_wrapper_call_return_type(ctx, call.callee):
@@ -529,7 +529,7 @@ public function lower_plain_local_stmt(
                                     # The host's inference gives a detach value the
                                     # singleton `Handle`, while its lowered call
                                     # node carries `ptr[void]`.
-                                    ty = lowering.qualify_type(ctx, type_helpers.expr_type(ctx, ptr[ast.Expr]<-init))
+                                    ty = lowering.qualify_type(ctx, type_helpers.expr_type(ctx, init))
                                     if types.is_error(ty):
                                         ty = lowering.qualify_type(ctx, lowering.ir_expr_type(value_expr))
                                 _:
@@ -544,7 +544,7 @@ public function lower_plain_local_stmt(
                                     # while the binary lowering passes the
                                     # aggregate as the expected type and computes
                                     # the scalar operand type instead.
-                                    let recorded = type_helpers.expr_type(ctx, ptr[ast.Expr]<-init)
+                                    let recorded = type_helpers.expr_type(ctx, init)
                                     if type_helpers.is_numeric_aggregate_type(recorded):
                                         match lowering.ir_expr_type(value_expr):
                                             types.Type.ty_primitive:
@@ -558,12 +558,12 @@ public function lower_plain_local_stmt(
                 if init != null:
                     value_expr = lowering.contextual_value_to_type(
                         ctx,
-                        ptr[ast.Expr]<-init,
+                        init,
                         ty,
                         value_expr,
                         loc.stmt_type != null and types.is_float_type(ty) and not lowering.is_foreign_call_initializer(
                             ctx,
-                            ptr[ast.Expr]<-init,
+                            init,
                         ),
                         false,
                     )
@@ -623,7 +623,7 @@ public function lower_plain_local_stmt(
                     var proc_release_body = vec.Vec[ir.Stmt].create()
                     proc_mod.proc_nullable_release_stmts(ctx, proc_local_ref, ty, ref_of(proc_release_body))
                     lowering.record_defer(ctx, proc_release_body.as_span())
-                    if init != null and not proc_mod.proc_expr_contains_proc_expr(ptr[ast.Expr]<-init):
+                    if init != null and not proc_mod.proc_expr_contains_proc_expr(init):
                         proc_mod.proc_contained_retain_stmts(ctx, proc_local_ref, ty, output)
             _:
                 pass
@@ -682,7 +682,7 @@ function lower_assignment_stmt(
                     _:
                         pass
                 # Desugar `read(x) = value` to `*x = value`.
-                var target_expr = asg.target
+                let target_expr = asg.target
                 # `target = expr?` — Result/Option propagation into an existing
                 # lvalue (not a `let` binding).  Unwrap on success into the target;
                 # on failure return/complete-early like `let _ = expr? / return`.
@@ -1322,7 +1322,7 @@ function lower_block_stmt(ctx: ref[lowering.LoweringContext], output: ref[vec.Ve
                 var i: ptr_uint = 0
                 while i < blk.statements.len:
                     unsafe:
-                        lowering.lower_stmt(ctx, ref_of(block_stmts), ptr[ast.Stmt]<-(blk.statements.data + i))
+                        lowering.lower_stmt(ctx, ref_of(block_stmts), (blk.statements.data + i))
                     i += 1
                 if not lowering.stmts_terminate(block_stmts.as_span()):
                     lowering.flush_top_defers(ctx, ref_of(block_stmts))

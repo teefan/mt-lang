@@ -310,7 +310,7 @@ function inline_for_eval_const(
     unsafe:
         match read(ep):
             ast.Expr.expr_integer_literal as lit:
-                return Option[comptime_types.ConstValue].some(value = comptime_types.ConstValue.cv_int(value = long<-lit.value))
+                return Option[comptime_types.ConstValue].some(value = comptime_types.ConstValue.cv_int(value = lit.value))
             ast.Expr.expr_char_literal as c:
                 return Option[comptime_types.ConstValue].some(value = comptime_types.ConstValue.cv_int(value = long<-c.value))
             ast.Expr.expr_bool_literal as b:

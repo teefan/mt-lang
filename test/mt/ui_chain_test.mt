@@ -22,7 +22,7 @@ function near(a: float, b: float, eps: float) -> bool:
 @[test]
 function test_scroll_clamps_at_both_ends() -> void:
     var scroll = ui.create_scroll(500.0, 200.0)
-    expect(near(float<-scroll.max_offset(), 300.0, 0.001), "the content can move by the overflow")
+    expect(near(scroll.max_offset(), 300.0, 0.001), "the content can move by the overflow")
     scroll.scroll_by(-50.0)
     expect(near(scroll.offset, 0.0, 0.001), "cannot scroll above the top")
     scroll.scroll_by(1000.0)

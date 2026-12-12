@@ -34,7 +34,7 @@ public function handle_workspace_symbol(
     var json_text = string.String.create()
     defer: json_text.release()
     json_text.append("[")
-    var first = true
+    let first = true
 
     var emitted = vec.Vec[string.String].create()
     defer: release_paths(ref_of(emitted))
@@ -154,9 +154,9 @@ function emit_symbol_json(
     path: str,
     symbol: defidx.SymbolEntry,
 ) -> void:
-    if not unsafe: read(first):
+    if not read(first):
         json_text.append(",")
-    unsafe: read(first) = false
+    read(first) = false
 
     let lz = if symbol.line > 0: symbol.line - 1 else: 0z
     let byte_col = if symbol.column > 0: symbol.column - 1 else: 0z

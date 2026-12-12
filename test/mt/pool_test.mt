@@ -27,10 +27,10 @@ function test_pool_acquire_all() -> void:
         expect(false, "expected acquire 3")
         return
 
-    expect(int<-(a0) == 0, "first acquire is 0")
-    expect(int<-(a1) == 1, "second acquire is 1")
-    expect(int<-(a2) == 2, "third acquire is 2")
-    expect(int<-(a3) == 3, "fourth acquire is 3")
+    expect(int<-a0 == 0, "first acquire is 0")
+    expect(int<-a1 == 1, "second acquire is 1")
+    expect(int<-a2 == 2, "third acquire is 2")
+    expect(int<-a3 == 3, "fourth acquire is 3")
 
     expect(p.available() == 0, "pool exhausted")
     expect(p.count() == 4, "4 in use")

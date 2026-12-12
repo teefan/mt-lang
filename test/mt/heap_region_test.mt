@@ -47,8 +47,7 @@ function test_region_routes_allocations_across_blocks() -> void:
     var i: ptr_uint = 0
     while i < 200:
         let block = heap.must_alloc[ubyte](4096)
-        unsafe:
-            read(block) = ubyte<-i
+        read(block) = ubyte<-i
         if not region.contains(unsafe: ptr[void]<-block):
             expect(false, "a grown block allocation lands in the region")
         i += 1
@@ -59,7 +58,6 @@ function test_region_routes_allocations_across_blocks() -> void:
     if region.contains(unsafe: ptr[void]<-outside_int):
         expect(false, "a post-release allocation is not region memory")
     heap.release_bytes(outside)
-    return
 
 
 @[test]
@@ -69,14 +67,12 @@ function test_region_zeroed_allocations_are_zeroed() -> void:
     let values = heap.must_alloc_zeroed[long](8)
     var i: ptr_uint = 0
     while i < 8:
-        unsafe:
-            if read(values + i) != 0:
-                expect(false, "a zeroed allocation is zeroed")
+        if read(values + i) != 0:
+            expect(false, "a zeroed allocation is zeroed")
         i += 1
-    let _raw = unsafe: ptr[long]<-values
+    let _raw = values
     heap.end_region(previous)
     region.release_all()
-    return
 
 
 @[test]
@@ -86,21 +82,18 @@ function test_region_resize_preserves_content() -> void:
     let data = heap.must_alloc[long](4)
     var i: ptr_uint = 0
     while i < 4:
-        unsafe:
-            read(data + i) = long<-i * 11
+        read(data + i) = long<-i * 11
         i += 1
     let grown = heap.must_resize[long](data, 64)
     if not region.contains(unsafe: ptr[void]<-grown):
         expect(false, "a resized allocation stays in the region")
     i = 0
     while i < 4:
-        unsafe:
-            if read(grown + i) != long<-i * 11:
-                expect(false, "resize preserves the old content")
+        if read(grown + i) != long<-i * 11:
+            expect(false, "resize preserves the old content")
         i += 1
     heap.end_region(previous)
     region.release_all()
-    return
 
 
 @[test]
@@ -113,7 +106,6 @@ function test_region_release_is_a_noop_for_region_memory() -> void:
         expect(false, "releasing region memory does not free it")
     heap.end_region(previous)
     region.release_all()
-    return
 
 
 @[test]
@@ -131,7 +123,6 @@ function test_region_contains_only_its_own_allocations() -> void:
     heap.end_region(previous)
     region.release_all()
     heap.release_bytes(grown)
-    return
 
 
 @[test]
@@ -153,7 +144,6 @@ function test_region_nesting_restores_the_previous() -> void:
     heap.end_region(previous)
     outer.release_all()
     inner.release_all()
-    return
 
 
 @[test]
@@ -178,7 +168,6 @@ function test_region_owns_container_buffers() -> void:
     table.set(1, 2)
     heap.end_region(previous)
     region.release_all()
-    return
 
 
 @[test]
@@ -191,7 +180,6 @@ function test_region_state_is_thread_local() -> void:
     let _ = second.join()
     expect(tls_worker_a_ok, "worker A allocated inside its own region")
     expect(tls_worker_b_ok, "worker B allocated inside its own region")
-    return
 
 
 @[test]
@@ -208,7 +196,6 @@ function test_region_cross_region_release_is_a_noop() -> void:
     heap.end_region(previous_first)
     first.release_all()
     second.release_all()
-    return
 
 
 @[test] @[expect_fatal]
@@ -223,7 +210,6 @@ function test_region_rejects_cross_region_resize() -> void:
     heap.end_region(previous_first)
     first.release_all()
     second.release_all()
-    return
 
 
 @[test] @[expect_fatal]
@@ -232,7 +218,6 @@ function test_region_rejects_cross_thread_use() -> void:
     var worker = thread.spawn(cross_thread_region_worker).unwrap()
     let _ = worker.join()
     shared_region.release_all()
-    return
 
 
 @[test] @[expect_fatal]
@@ -241,4 +226,3 @@ function test_region_release_all_rejects_the_active_region() -> void:
     let previous = heap.begin_region(ptr_of(region))
     region.release_all()
     heap.end_region(previous)
-    return

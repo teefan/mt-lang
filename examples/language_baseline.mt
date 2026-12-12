@@ -477,8 +477,8 @@ function indexing_and_range_demo() -> int:
     var result: int = 0
 
     # str byte read: returns ubyte (here cast to int for accumulation)
-    let text: str = "hello world"
-    let first_byte: int = int<-text[0]
+    let text = "hello world"
+    let first_byte: int = text[0]
     result += first_byte - int<-byte<-104  # 'h' -> 0
 
     # str range slice returns a borrowed str view (no copy)
@@ -489,7 +489,7 @@ function indexing_and_range_demo() -> int:
 
     # empty slice at the same boundary is allowed
     let middle = text[5..5]
-    if middle != "":
+    if middle != "":  # lint: ignore(constant-condition)
         return 101
 
     # array range slice returns a borrowed span view; requires var array
@@ -531,9 +531,9 @@ function statements_demo() -> int:
     let nl: char = 10
     let _nl = nl
 
-    if x + y > 30:
+    if x + y > 30:  # lint: ignore(constant-condition)
         result = 1
-    else if x > 0:
+    else if x > 0:  # lint: ignore(constant-condition)
         result = 2
     else:
         result = 3
@@ -954,7 +954,7 @@ function expressions_demo(x: int, y: int) -> int:
     let expr_result = wrapped + continued + chosen + vx_val + elem + pair.first
     let s_idle = State.idle
     let s_running = State.running
-    let enum_eq = s_idle == s_idle
+    let enum_eq = s_idle == s_idle  # lint: ignore(self-comparison)
     let enum_ne = s_idle != s_running
     let enum_lt = s_idle < s_running
     let enum_le = s_idle <= s_running
@@ -967,7 +967,7 @@ function expressions_demo(x: int, y: int) -> int:
 
     let mask_a = Mask.a
     let mask_b = Mask.b
-    let flags_eq = mask_a == mask_a
+    let flags_eq = mask_a == mask_a  # lint: ignore(self-comparison)
     let flags_ne = mask_a != mask_b
     let flags_or = mask_a | mask_b
     let flags_and = mask_a & mask_b
@@ -1478,7 +1478,7 @@ function nullability_demo() -> int:
     let maybe_int: int?= 42
     let val = maybe_int else:
         return 0
-    if val != 42:
+    if val != 42:  # lint: ignore(constant-condition)
         return 0
 
     let maybe_bool: bool?= null
@@ -1899,7 +1899,7 @@ function create_owned() -> own[int]:
 
 
 function use_owned(p: own[int]) -> int:
-    return unsafe: read(p) + 1
+    return read(p) + 1
 
 # --- own[int]? — nullable owning pointer
 

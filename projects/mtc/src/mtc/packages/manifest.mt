@@ -201,7 +201,7 @@ public function manifest_exists_for(path: str) -> bool:
     defer: current.release()
     if not fs.is_directory(current.as_str()):
         let parent = path_ops.dirname(current.as_str())
-        var next = string.String.from_str(parent)
+        let next = string.String.from_str(parent)
         current.release()
         current = next
     while true:
@@ -213,7 +213,7 @@ public function manifest_exists_for(path: str) -> bool:
         let parent = path_ops.dirname(current.as_str())
         if parent.equal(current.as_str()):
             return false
-        var next = string.String.from_str(parent)
+        let next = string.String.from_str(parent)
         current.release()
         current = next
 
@@ -306,7 +306,7 @@ function resolve_manifest_path(path: str) -> Result[ManifestLocation, string.Str
             var message = string.String.from_str("package manifest not found: ")
             message.append(path)
             return location_failure(message)
-        var root_dir = string.String.from_str(path_ops.dirname(path))
+        let root_dir = string.String.from_str(path_ops.dirname(path))
         return Result[ManifestLocation, string.String].success(
             value = ManifestLocation(
                 manifest_path = string.String.from_str(path),
@@ -331,7 +331,7 @@ function resolve_manifest_path(path: str) -> Result[ManifestLocation, string.Str
             var message = string.String.from_str("package manifest not found for ")
             message.append(path)
             return location_failure(message)
-        var next = string.String.from_str(parent)
+        let next = string.String.from_str(parent)
         current.release()
         current = next
 
@@ -766,7 +766,7 @@ function normalized_optional(value: Option[string.String]) -> Option[string.Stri
             if text.len == 0:
                 payload.value.release()
                 return Option[string.String].none
-            var owned = string.String.from_str(text)
+            let owned = string.String.from_str(text)
             payload.value.release()
             return Option[string.String].some(value = owned)
         Option.none:
@@ -1075,12 +1075,12 @@ function parse_dependency_object(
                     return Result[PackageDependency, string.String].failure(error = req_failure.error)
                 Result.success as req_payload:
                     requirement_text.release()
-                    var parsed_req = req_payload.value
+                    let parsed_req = req_payload.value
                     if parsed_req.exact():
                         let exact = parsed_req.exact_version().expect("exact version")
                         exact_version = Option[string.String].some(value = exact.to_string())
                     version_req = Option[version.PackageVersionReq].some(value = parsed_req)
-        var dependency = PackageDependency(
+        let dependency = PackageDependency(
             name = string.String.from_str(name),
             version = exact_version,
             version_req = version_req,

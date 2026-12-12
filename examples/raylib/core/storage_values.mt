@@ -69,8 +69,8 @@ function main() -> int:
             hiscore = rl.get_random_value(2000, 4000)
 
         if rl.is_key_pressed(rl.KeyboardKey.KEY_ENTER):
-            unsafe: save_storage_value(STORAGE_POSITION_SCORE, score)
-            unsafe: save_storage_value(STORAGE_POSITION_HISCORE, hiscore)
+            save_storage_value(STORAGE_POSITION_SCORE, score)
+            save_storage_value(STORAGE_POSITION_HISCORE, hiscore)
         else if rl.is_key_pressed(rl.KeyboardKey.KEY_SPACE):
             score = load_storage_value(STORAGE_POSITION_SCORE)
             hiscore = load_storage_value(STORAGE_POSITION_HISCORE)

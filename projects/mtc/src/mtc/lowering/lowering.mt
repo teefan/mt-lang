@@ -644,7 +644,7 @@ public function ensure_str_buffer_struct(ctx: ref[LoweringContext], sb_ty: types
     # The inline storage is `char data[N + 1]` (N usable bytes plus a NUL), so
     # the buffer's declared capacity is honoured rather than a fixed size.
     let n_val = parse_decimal(n_str)
-    var data_ty = types.generic_type(name = "array", args = sp_type2(char_ty, types.literal_int(n_val + 1)))
+    let data_ty = types.generic_type(name = "array", args = sp_type2(char_ty, types.literal_int(n_val + 1)))
     fields.push(ir.Field(name = "data", ty = data_ty))
     fields.push(ir.Field(name = "len", ty = ptr_uint_ty))
     fields.push(ir.Field(name = "dirty", ty = bool_ty))
@@ -689,7 +689,7 @@ public function append_synthetic_decls(
     while se_i < read(synthetic_enums).len():
         let en_decl_ptr = read(synthetic_enums).get(se_i) else:
             break
-        var en_decl = unsafe: read(en_decl_ptr)
+        let en_decl = unsafe: read(en_decl_ptr)
         if not seen_enums.contains(en_decl.linkage_name):
             seen_enums.set(en_decl.linkage_name, true)
             read(enums).push(en_decl)
@@ -735,7 +735,7 @@ public function collect_type_aliases(
     while tai < program.analyses.len():
         let ta_ptr = program.analyses.get(tai) else:
             break
-        var ta_analysis = unsafe: read(ta_ptr)
+        let ta_analysis = unsafe: read(ta_ptr)
         if is_raw_module(ta_analysis.module_kind):
             tai += 1
             continue
@@ -763,7 +763,7 @@ public function collect_type_aliases(
             # `mt_proc_proc_int` instead of a raw function pointer.  The alias's
             # target stays the proc's own function type; the C name comes from
             # the backend's type mapping.
-            var qualified_tv = tv
+            let qualified_tv = tv
             match tv:
                 types.Type.ty_function as fnt:
                     let fnt_ft = unsafe: read(fnt.payload)
@@ -3674,7 +3674,7 @@ function lower_tuple_literal_with_names(ctx: ref[LoweringContext], elements: spa
                 _:
                     all_named = false
                     pass
-        let lowered = unsafe: lower_expr(ctx, ep)
+        let lowered = lower_expr(ctx, ep)
         let fname = if name != "": name else: tuple_field_name(i)
         if name == "":
             name = tuple_field_name(i)
@@ -3947,7 +3947,7 @@ function lower_index_access(
         # chains on external structs (e.g. model.skeleton.bindPose[i]).
         # Fall back to the lowered receiver's type, which carries the
         # correct resolved type from lower_member_access.
-        var recv_ty = ir_expr_type(recv)
+        let recv_ty = ir_expr_type(recv)
         if not types.is_error(recv_ty):
             elem_ty = qualify_type(ctx, generic_first_arg(recv_ty))
         if types.is_error(elem_ty):
@@ -4053,7 +4053,7 @@ public function lower_range_index_assignment(
                 start_val = il.value
             _:
                 fatal(c"lower_range_index_assignment: start must be integer literal")
-    var elem_ty = qualify_type(ctx, generic_first_arg(receiver_type))
+    let elem_ty = qualify_type(ctx, generic_first_arg(receiver_type))
     if types.is_error(elem_ty):
         fatal(c"lower_range_index_assignment: cannot determine element type")
     var i: ptr_uint = 0
@@ -4296,7 +4296,7 @@ public function cross_module_return_type(ctx: ref[LoweringContext], c_name: str,
         if not types.is_error(ret_ty):
             return ret_ty
     unsafe:
-        var pr = read(ctx.program_returns)
+        let pr = read(ctx.program_returns)
         let rp = pr.get(c_name)
         if rp != null:
             ret_ty = read(rp)
@@ -4558,9 +4558,9 @@ public function ensure_generic_variant_decl(
                         unsafe:
                             sub.set(read(vr.type_params.data + spi).name, read(concrete_args.data + spi))
                         spi += 1
-                    var saved_type_subst = ctx.type_substitution
-                    var saved_analysis = ctx.analysis
-                    var saved_module = ctx.module_name
+                    let saved_type_subst = ctx.type_substitution
+                    let saved_analysis = ctx.analysis
+                    let saved_module = ctx.module_name
                     ctx.type_substitution = sub
                     ctx.analysis = module_analysis
                     ctx.module_name = module_analysis.module_name
@@ -4797,7 +4797,7 @@ public function lower_monomorphized_call(
     else:
         note_validated_spec_reach(ctx, spec_key)
     let ret_ty = cross_module_return_type(ctx, spec_key, call_ep)
-    var ret_type_ptr = types.alloc_type(ret_ty)
+    let ret_type_ptr = types.alloc_type(ret_ty)
     var ordered_args = call_args
     match gm.decl:
         ast.Decl.decl_function as fun:
@@ -5126,7 +5126,7 @@ public function infer_foreign_type_param_from_args(
         arg_ty = monomorphized.substitute_type_params(ctx, arg_ty, ref_of(ctx.type_substitution))
         arg_ty = expand_generic_arg_type(ctx, arg_ty)
         if not types.is_error(arg_ty) and not types.is_void(arg_ty):
-            var ptre = p.param_type
+            let ptre = p.param_type
             match unify_type_param(param_name, ptre, arg_ty):
                 Option.some as found:
                     return Option[types.Type].some(value = found.value)
@@ -5209,7 +5209,7 @@ function unify_type_param(param_name: str, param_ref: ast.TypeRef, arg_ty: types
                         if g_bp.name == ret_name and g_bp.args.len == ret_ref.arguments.len:
                             var mi: ptr_uint = 0
                             while mi < g_bp.args.len and mi < ret_ref.arguments.len:
-                                var inner_ref = unsafe: read(ret_ref.arguments.data + mi)
+                                let inner_ref = unsafe: read(ret_ref.arguments.data + mi)
                                 match unify_type_param(param_name, inner_ref, unsafe: read(g_bp.args.data + mi)):
                                     Option.some as found:
                                         return Option[types.Type].some(value = found.value)
@@ -5413,29 +5413,29 @@ public function lower_and_cache_specialization_with_sub(
     match gm.decl:
         ast.Decl.decl_function as fun:
             # Save the caller context.
-            var saved_module = ctx.module_name
-            var saved_analysis = ctx.analysis
-            var saved_foreign = ctx.foreign_map
-            var saved_variants = ctx.variants
-            var saved_locals = ctx.locals
-            var saved_param_cleanups = ctx.pending_param_cleanups
-            var saved_counter = ctx.counters.temp
+            let saved_module = ctx.module_name
+            let saved_analysis = ctx.analysis
+            let saved_foreign = ctx.foreign_map
+            let saved_variants = ctx.variants
+            let saved_locals = ctx.locals
+            let saved_param_cleanups = ctx.pending_param_cleanups
+            let saved_counter = ctx.counters.temp
             var saved_returns = ctx.function_returns
-            var saved_type_subst = ctx.type_substitution
-            var saved_value_subst = ctx.value_substitution
-            var saved_inside_async = ctx.inside_async
-            var saved_cps_active = ctx.async_cps_active
-            var saved_cps_completion = ctx.async_completion_active
+            let saved_type_subst = ctx.type_substitution
+            let saved_value_subst = ctx.value_substitution
+            let saved_inside_async = ctx.inside_async
+            let saved_cps_active = ctx.async_cps_active
+            let saved_cps_completion = ctx.async_completion_active
             # A specialization lowered *while an expression is being lowered*
             # (a lazy monomorphization) must not disturb the caller's format
             # state: its body's result naming would otherwise leak back and a
             # later `f"..."` in the caller loses its `__fmt_<dest>` name (and
             # numbering).  The maps are shared by reference, so the body gets
             # fresh ones and the caller's are restored afterwards.
-            var saved_fmt_dest = ctx.format_state.dest_name
-            var saved_fmt_counter = ctx.format_state.counter
-            var saved_fmt_visible = ctx.format_state.counter_visible
-            var saved_cstr_backed = ctx.format_state.cstr_backed
+            let saved_fmt_dest = ctx.format_state.dest_name
+            let saved_fmt_counter = ctx.format_state.counter
+            let saved_fmt_visible = ctx.format_state.counter_visible
+            let saved_cstr_backed = ctx.format_state.cstr_backed
             # Specializations are lowered in their own right; a caller's CPS
             # state must not leak into their IR bodies (or the body will emit a
             # frame completion against a frame that doesn't exist).
@@ -5464,7 +5464,7 @@ public function lower_and_cache_specialization_with_sub(
             ctx.format_state.cstr_backed = map_mod.Map[str, bool].create()
             ctx.function_returns = map_mod.Map[str, types.Type].create()
             ctx.type_substitution = map_mod.Map[str, types.Type].create()
-            ctx.value_substitution = unsafe: read(value_sub)
+            ctx.value_substitution = read(value_sub)
             ctx.inside_async = false
 
             var spec_fun = monomorphized.lower_specialized_function(
@@ -5875,12 +5875,12 @@ public function lower_adapt_call(
     if args.len != 1:
         fail_lowering_cstr(ctx, c"dyn lowering: adapt requires exactly one argument")
         return poison_expr()
-    var arg = unsafe: read(args.data + 0)
+    let arg = unsafe: read(args.data + 0)
     let arg_value = lower_expr(ctx, arg.arg_value)
     let arg_type = type_helpers.expr_type(ctx, arg.arg_value)
     let concrete_type = if types.is_ref_type(arg_type): types.pointer_element(arg_type) else: arg_type
     let iface_type_ref_val = unsafe: read(iface_type_ref)
-    let iface_use_name = unsafe: analyzer.qname_to_str(iface_type_ref_val.name)
+    let iface_use_name = analyzer.qname_to_str(iface_type_ref_val.name)
     # The use-site name may be a dotted import alias (`ifaces.Identifiable`),
     # which is not a C identifier and is not what the host names the symbols
     # after: the interface lookup wants it as written (it resolves aliases),
@@ -5909,7 +5909,7 @@ public function lower_adapt_call(
             )
             if lowering_failed(ctx):
                 return poison_expr()
-            var void_ptr = types.generic_type(name = "ptr", args = sp_type(ctx.void_ty))
+            let void_ptr = types.generic_type(name = "ptr", args = sp_type(ctx.void_ty))
             # The vtable constant has the `DynVtable` type; its address is a
             # `ptr[DynVtable]`, then cast to `void*` for the fat-pointer field.
             let vtable_ty = types.dyn_vtable_type(
@@ -6158,7 +6158,7 @@ function ensure_dyn_struct_type(ctx: ref[LoweringContext], iface_name: str) -> v
             break
         if unsafe: read(s_ptr).linkage_name == name:
             return
-    var void_ptr = types.generic_type(name = "ptr", args = sp_type(ctx.void_ty))
+    let void_ptr = types.generic_type(name = "ptr", args = sp_type(ctx.void_ty))
     var fields = vec.Vec[ir.Field].create()
     fields.push(ir.Field(name = "data", ty = void_ptr))
     fields.push(ir.Field(name = "vtable", ty = void_ptr))
@@ -6189,7 +6189,7 @@ function ensure_dyn_vtable_struct(
             break
         if unsafe: read(s_ptr).linkage_name == vtable_type_c_name:
             return
-    var void_ptr = types.generic_type(name = "ptr", args = sp_type(ctx.void_ty))
+    let void_ptr = types.generic_type(name = "ptr", args = sp_type(ctx.void_ty))
     var fields = vec.Vec[ir.Field].create()
     var mi: ptr_uint = 0
     while mi < methods.len:
@@ -6265,7 +6265,7 @@ function gen_dyn_vtable_wrappers(
     declaring_module: str,
 ) -> map_mod.Map[str, str]:
     var wrappers = map_mod.Map[str, str].create()
-    var void_ptr = types.generic_type(name = "ptr", args = sp_type(ctx.void_ty))
+    let void_ptr = types.generic_type(name = "ptr", args = sp_type(ctx.void_ty))
     let concrete_type_name = named_type_name(concrete_type) else:
         fail_lowering_cstr(ctx, c"dyn lowering: concrete type must be nominal")
         return wrappers
@@ -6284,7 +6284,7 @@ function gen_dyn_vtable_wrappers(
                 concrete_module = cnm_np.module_name
         _:
             pass
-    var c_ty = types.imported_type(module_name = concrete_module, name = concrete_type_name, args = span[types.Type]())
+    let c_ty = types.imported_type(module_name = concrete_module, name = concrete_type_name, args = span[types.Type]())
     var mi: ptr_uint = 0
     while mi < methods.len:
         var m: ast.InterfaceMethod
@@ -6497,7 +6497,7 @@ function gen_dyn_vtable_constant(
         var m: ast.InterfaceMethod
         unsafe:
             m = read(methods.data + mi)
-        let wrapper_ptr = unsafe: read(wrappers).get(m.name) else:
+        let wrapper_ptr = read(wrappers).get(m.name) else:
             fail_lowering_cstr(ctx, c"dyn lowering: missing wrapper for method")
             return
         let wrapper_c_name = unsafe: read(wrapper_ptr)
@@ -6564,7 +6564,7 @@ public function lower_dyn_method_call(
     args: span[ast.Argument],
     call_ep: ptr[ast.Expr],
 ) -> ptr[ir.Expr]:
-    var void_ptr = types.generic_type(name = "ptr", args = sp_type(ctx.void_ty))
+    let void_ptr = types.generic_type(name = "ptr", args = sp_type(ctx.void_ty))
     let data = alloc_expr(ir.Expr.expr_member(receiver = recv, member = "data", ty = void_ptr))
     let vtable_raw = alloc_expr(ir.Expr.expr_member(receiver = recv, member = "vtable", ty = void_ptr))
     # Cast vtable void* to the vtable struct pointer type (mt_vtable_{iface}*).
@@ -6572,7 +6572,7 @@ public function lower_dyn_method_call(
     let recv_ty = ir_expr_type(recv)
     let vtable_c_type = dyn_vtable_c_type(recv_ty)
     let vtable_ty = types.dyn_vtable_type(interface_name = dyn_vtable_iface_name(recv_ty), linkage_name = vtable_c_type)
-    var vtable_ptr_ty = types.generic_type(name = "ptr", args = sp_type(vtable_ty))
+    let vtable_ptr_ty = types.generic_type(name = "ptr", args = sp_type(vtable_ty))
     let vtable_cast = alloc_expr(ir.Expr.expr_cast(
         target_type = vtable_ptr_ty,
         expression = vtable_raw,
@@ -6651,7 +6651,7 @@ function dyn_vtable_method_fn_type(ctx: ref[LoweringContext], iface_name: str, m
                 unsafe:
                     m = read(ia.value.methods.data + mi)
                 if m.name == method_name:
-                    var void_ptr = types.generic_type(name = "ptr", args = sp_type(ctx.void_ty))
+                    let void_ptr = types.generic_type(name = "ptr", args = sp_type(ctx.void_ty))
                     var fn_params = vec.Vec[types.Type].create()
                     var fn_param_names = vec.Vec[str].create()
                     fn_params.push(void_ptr)
@@ -6664,7 +6664,7 @@ function dyn_vtable_method_fn_type(ctx: ref[LoweringContext], iface_name: str, m
                         fn_params.push(resolve_field_type_ref(ctx, p.param_type))
                         fn_param_names.push(p.name)
                         pi += 1
-                    var ret = if m.return_type != null: resolve_field_type_ref(
+                    let ret = if m.return_type != null: resolve_field_type_ref(
                         ctx,
                         unsafe: read(ptr[ast.TypeRef]<-m.return_type),
                     ) else: ctx.void_ty
@@ -6730,7 +6730,7 @@ function primitive_method_c_name(type_name: str, method_name: str, is_static: bo
 function method_link_name(module_name: str, type_name: str, method_name: str, is_static: bool) -> str:
     if is_primitive_or_str_name(type_name):
         return primitive_method_c_name(type_name, method_name, is_static)
-    var name = naming.qualified_member_c_name(module_name, type_name, method_name)
+    let name = naming.qualified_member_c_name(module_name, type_name, method_name)
     if is_static:
         return strings.join_two(name, "_static")
     return name
@@ -7902,26 +7902,26 @@ public function ensure_monomorphized_method(
         mi += 1
         pi += 1
 
-    var saved_module = ctx.module_name
-    var saved_analysis = ctx.analysis
-    var saved_foreign = ctx.foreign_map
-    var saved_variants = ctx.variants
-    var saved_locals = ctx.locals
-    var saved_param_cleanups = ctx.pending_param_cleanups
-    var saved_counter = ctx.counters.temp
+    let saved_module = ctx.module_name
+    let saved_analysis = ctx.analysis
+    let saved_foreign = ctx.foreign_map
+    let saved_variants = ctx.variants
+    let saved_locals = ctx.locals
+    let saved_param_cleanups = ctx.pending_param_cleanups
+    let saved_counter = ctx.counters.temp
     var saved_returns = ctx.function_returns
-    var saved_sub = ctx.type_substitution
-    var saved_inside_async = ctx.inside_async
-    var saved_cps_active = ctx.async_cps_active
-    var saved_cps_completion = ctx.async_completion_active
+    let saved_sub = ctx.type_substitution
+    let saved_inside_async = ctx.inside_async
+    let saved_cps_active = ctx.async_cps_active
+    let saved_cps_completion = ctx.async_completion_active
     # A lazy specialization nested in the caller's expression lowering must not
     # disturb the caller's format state (its `__fmt_<dest>` naming and repeat
     # counters, and the cstr-backed local set); the maps are shared by
     # reference, so the body gets fresh ones and the caller's are restored.
-    var saved_fmt_dest = ctx.format_state.dest_name
-    var saved_fmt_counter = ctx.format_state.counter
-    var saved_fmt_visible = ctx.format_state.counter_visible
-    var saved_cstr_backed = ctx.format_state.cstr_backed
+    let saved_fmt_dest = ctx.format_state.dest_name
+    let saved_fmt_counter = ctx.format_state.counter
+    let saved_fmt_visible = ctx.format_state.counter_visible
+    let saved_cstr_backed = ctx.format_state.cstr_backed
 
     ctx.module_name = gm.owner_module
     ctx.analysis = owner_a
@@ -10489,8 +10489,8 @@ public function imported_field_type(ctx: ref[LoweringContext], recv_ty: types.Ty
         return Option[types.Type].none
     # Resolve the field type ref in the owner module's context so its bare type
     # names qualify against the owner module rather than the current one.
-    var saved_module = ctx.module_name
-    var saved_analysis = ctx.analysis
+    let saved_module = ctx.module_name
+    let saved_analysis = ctx.analysis
     ctx.module_name = owner_module
     ctx.analysis = owner_a
     let resolved = qualify_type(ctx, resolve_field_type_ref(ctx, field_tref))
@@ -10676,8 +10676,8 @@ public function concrete_field_type(ctx: ref[LoweringContext], recv_ty: types.Ty
                         if base_im_bp.module_name != ctx.module_name:
                             match find_imported_analysis(ctx, base_im_bp.module_name):
                                 Option.some as owner_a:
-                                    var saved_module = ctx.module_name
-                                    var saved_analysis = ctx.analysis
+                                    let saved_module = ctx.module_name
+                                    let saved_analysis = ctx.analysis
                                     ctx.module_name = base_im_bp.module_name
                                     ctx.analysis = owner_a.value
                                     ft = qualify_type(ctx, ft)
@@ -10800,7 +10800,7 @@ public function lower_struct_decl(
                 let nt_np = unsafe: read(nt.payload)
                 match events_mod.event_info_for_owner(ctx, owner, nt_np.name):
                     Option.some as evi:
-                        var info = events_mod.ensure_event_runtime(ctx, evi.value.owner_type_name, nt_np.name)
+                        let info = events_mod.ensure_event_runtime(ctx, evi.value.owner_type_name, nt_np.name)
                         var ev_payload: ptr[types.Type]?= null
                         if info.has_payload:
                             ev_payload = types.alloc_type(info.payload_type)
@@ -11069,8 +11069,8 @@ function register_imported_variant_arm_fields(
     arms: span[ast.VariantArm],
 ) -> void:
     let outer_c = naming.qualified_c_name(owner_module, variant_name)
-    var saved_module = ctx.module_name
-    var saved_analysis = ctx.analysis
+    let saved_module = ctx.module_name
+    let saved_analysis = ctx.analysis
     ctx.module_name = owner_module
     ctx.analysis = owner_analysis
     var i: ptr_uint = 0
@@ -11112,8 +11112,8 @@ function build_imported_variant_info(
     owner_analysis: analyzer.Analysis,
     arms: span[ast.VariantArm],
 ) -> VariantInfo:
-    var saved_module = ctx.module_name
-    var saved_analysis = ctx.analysis
+    let saved_module = ctx.module_name
+    let saved_analysis = ctx.analysis
     ctx.module_name = owner_module
     ctx.analysis = owner_analysis
     var arm_infos = vec.Vec[VariantArmInfo].create()
@@ -11385,8 +11385,8 @@ function try_const_eval_int(ctx: ref[LoweringContext], ep: ptr[ast.Expr]) -> Opt
                             return Option[long].none
                         match find_imported_analysis(ctx, unsafe: read(target_ptr)):
                             Option.some as owner:
-                                var saved_module = ctx.module_name
-                                var saved_analysis = ctx.analysis
+                                let saved_module = ctx.module_name
+                                let saved_analysis = ctx.analysis
                                 ctx.module_name = owner.value.module_name
                                 ctx.analysis = owner.value
                                 var result = Option[long].none
@@ -11578,7 +11578,7 @@ public function fatal_arg_is_cstr(ctx: ref[LoweringContext], arg: ptr[ast.Expr])
 ## type for the match, or — when that is unknown — the lowered type of the first
 ## arm whose value type is known.  Used to type the hoisted result temp.
 public function current_return_type(ctx: ref[LoweringContext], match_expr: ptr[ast.Expr]) -> types.Type:
-    var ty = qualify_type(ctx, type_helpers.expr_type(ctx, match_expr))
+    let ty = qualify_type(ctx, type_helpers.expr_type(ctx, match_expr))
     if not types.is_error(ty) and not types.type_to_string(ty) == "void":
         return ty
     unsafe:
@@ -11673,16 +11673,14 @@ public function append_span_stmts(dest: ref[vec.Vec[ir.Stmt]], stmts: span[ir.St
 
 
 public function alloc_expr(value: ir.Expr) -> ptr[ir.Expr]:
-    var node = heap_mod.must_alloc[ir.Expr](1)
-    unsafe:
-        read(node) = value
+    let node = heap_mod.must_alloc[ir.Expr](1)
+    read(node) = value
     return node
 
 
 public function alloc_stmt(value: ir.Stmt) -> ptr[ir.Stmt]:
-    var node = heap_mod.must_alloc[ir.Stmt](1)
-    unsafe:
-        read(node) = value
+    let node = heap_mod.must_alloc[ir.Stmt](1)
+    read(node) = value
     return node
 
 

@@ -847,12 +847,10 @@ function backend_start_arguments(command: str, arguments: json.Value, runnable_p
     if command.equal("launch"):
         if not first:
             result.append(",")
-        first = false
         result.append("\"stopOnEntry\":true")
     else if has_client_stop_on_entry:
         if not first:
             result.append(",")
-        first = false
         if client_stop_on_entry:
             result.append("\"stopOnEntry\":true")
         else:
@@ -885,7 +883,7 @@ public function merged_capabilities(backend: ref[lldb.Backend]) -> string.String
     var result = string.String.with_capacity(512)
     result.append("{")
 
-    var static_parsed = json.parse(session.ADAPTER_CAPABILITIES) else as error:
+    let static_parsed = json.parse(session.ADAPTER_CAPABILITIES) else as error:
         var parse_error = error
         parse_error.release()
         result.append("}")
@@ -957,7 +955,7 @@ function append_capability(
     has_backend: bool,
 ) -> void:
     if has_backend and backend.capabilities_text.len() > 0:
-        var caps_parsed = json.parse(backend.capabilities_text.as_str()) else as error:
+        let caps_parsed = json.parse(backend.capabilities_text.as_str()) else as error:
             var parse_error = error
             parse_error.release()
             append_rendered(target, static_value)
@@ -1836,7 +1834,7 @@ function rewrite_stack_trace_body(ses: ref[session.Session], body: ref[string.St
                                         Option.none:
                                             pass
                             i += 1
-            var rendered = json.render(parsed.value)
+            let rendered = json.render(parsed.value)
             match rendered:
                 Result.success as text:
                     body.assign(text.value.as_str())
@@ -1908,7 +1906,7 @@ function rewrite_scopes_body(ses: ref[session.Session], pending: lldb.PendingReq
                                             has_function = is_locals and function_ptr != null,
                                         ))
                             i += 1
-            var rendered = json.render(parsed.value)
+            let rendered = json.render(parsed.value)
             match rendered:
                 Result.success as text:
                     body.assign(text.value.as_str())
@@ -2012,7 +2010,7 @@ function rewrite_expression_arguments(
     var value = string.String.create()
     if include_value:
         value = rewrite_expression_for_frame(ses, string_arg(arguments, "value"), frame_id)
-    var result = render_replaced_two(
+    let result = render_replaced_two(
         arguments,
         "expression",
         expression.as_str(),
@@ -2047,7 +2045,7 @@ function rewrite_set_variable_arguments(ses: ref[session.Session], arguments: js
         Option.none:
             pass
     var value = rewrite_expression_for_frame(ses, string_arg(arguments, "value"), frame_id)
-    var result = render_replaced_two(arguments, "name", name.as_str(), true, "value", value.as_str())
+    let result = render_replaced_two(arguments, "name", name.as_str(), true, "value", value.as_str())
     name.release()
     value.release()
     return result
@@ -2075,10 +2073,10 @@ function rewrite_data_breakpoint_arguments(ses: ref[session.Session], arguments:
                 frame_id = found.value
             Option.none:
                 pass
-        var rewritten = rewrite_expression_for_frame(ses, name.as_str(), frame_id)
+        let rewritten = rewrite_expression_for_frame(ses, name.as_str(), frame_id)
         name.release()
         name = rewritten
-    var result = render_replaced_two(arguments, "name", name.as_str(), false, "", "")
+    let result = render_replaced_two(arguments, "name", name.as_str(), false, "", "")
     name.release()
     return result
 
@@ -2250,7 +2248,6 @@ function render_replaced_two(
     if include_b and has_key(arguments, key_b):
         if not first:
             result.append(",")
-        first = false
         result.append("\"")
         proto.append_escaped(ref_of(result), key_b)
         result.append("\":")

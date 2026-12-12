@@ -744,7 +744,7 @@ public function build_format_string_dynamic(
                     ))))
                     if plan.len_kind == 2:
                         append_args.push(read(lowering.alloc_expr(ir.Expr.expr_integer_literal(
-                            value = long<-(plan.precision),
+                            value = long<-plan.precision,
                             ty = types.primitive("int"),
                         ))))
                 output.push(ir.Stmt.stmt_assignment(
@@ -789,7 +789,7 @@ function fmt_len_expr(plan: FormatPlan, temp_ref: ptr[ir.Expr], ptr_uint_ty: typ
     if plan.len_kind == 2:
         unsafe:
             args.push(read(lowering.alloc_expr(ir.Expr.expr_integer_literal(
-                value = long<-(plan.precision),
+                value = long<-plan.precision,
                 ty = types.primitive("int"),
             ))))
         return lowering.alloc_expr(ir.Expr.expr_call(
@@ -1243,7 +1243,7 @@ function format_sink_string_append_call(part: FormatSinkPart, sink_value: ptr[ir
             arguments = lowering.sp_expr3(
                 sink_value,
                 temp_ref,
-                lowering.alloc_expr(ir.Expr.expr_integer_literal(value = long<-(part.plan.precision), ty = int_ty)),
+                lowering.alloc_expr(ir.Expr.expr_integer_literal(value = long<-part.plan.precision, ty = int_ty)),
             ),
             ty = void_ty,
         ))
@@ -1310,7 +1310,7 @@ function format_sink_buffer_part_stmts(
             prec_args.push(read(offset_ref))
             prec_args.push(read(temp_ref))
             prec_args.push(read(lowering.alloc_expr(ir.Expr.expr_integer_literal(
-                value = long<-(part.plan.precision),
+                value = long<-part.plan.precision,
                 ty = int_ty,
             ))))
         stmts.push(ir.Stmt.stmt_assignment(
@@ -1615,7 +1615,7 @@ public function lower_explicit_format_sink_stmt(
             source_path = ctx.analysis.source_path,
         ))
     else:
-        var parts = build_format_sink_parts(ctx, info.format_parts, ref_of(ctx.hoist.stmts))
+        let parts = build_format_sink_parts(ctx, info.format_parts, ref_of(ctx.hoist.stmts))
         let part_cleanup_end = ctx.hoist.cleanups.len
         var copy_cleanups = vec.Vec[ir.Stmt].create()
         let copied = copy_format_sink_parts(ctx, parts, info.is_buffer, ref_of(ctx.hoist.stmts), ref_of(copy_cleanups))

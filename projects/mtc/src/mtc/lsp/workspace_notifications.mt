@@ -39,7 +39,7 @@ function apply_format_mode_setting(ws: ref[workspace.Workspace], params: json.Va
     let settings_ptr = unsafe: read(params_obj).get("settings")
     if settings_ptr == null:
         return
-    var settings = unsafe: read(settings_ptr)
+    let settings = unsafe: read(settings_ptr)
 
     var mode = nested_setting_string(settings, array[str, 3]("milkTea", "format", "mode").as_span())
     if mode.is_none():
@@ -252,11 +252,11 @@ function collect_rename_pairs(
                 continue
             var old_path = uri_ops.file_uri_to_path(old_uri) else:
                 continue
-            var new_path = uri_ops.file_uri_to_path(new_uri) else:
+            let new_path = uri_ops.file_uri_to_path(new_uri) else:
                 old_path.release()
                 continue
-            var old_name = module_name_for_rename(ws, old_path.as_str())
-            var new_name = module_name_for_rename(ws, new_path.as_str())
+            let old_name = module_name_for_rename(ws, old_path.as_str())
+            let new_name = module_name_for_rename(ws, new_path.as_str())
             pairs.push(RenamePair(
                 old_path = old_path,
                 new_path = new_path,

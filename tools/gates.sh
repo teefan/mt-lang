@@ -19,7 +19,7 @@
 #
 #   --areas LIST   comma-separated areas (analyzer,linter,lsp,codegen,parser,
 #                  loader,cli,formatter,std,examples,bindings,dap,docs,tools,
-#                  refactor,…)
+#                  hygiene,refactor,…)
 #   --diff REF     infer the areas from `git diff REF --name-only` (default HEAD)
 #   --tier N       print/run only that tier (default all)
 #   --only LIST    restrict to these gate ids (comma-separated)
@@ -145,7 +145,7 @@ fi
 
 gate_kind() {
     case "$1" in
-        bootstrap|test_mt|dev_build|dev_tests|dap|tools_check|bindings|wasm_smoke|docs_smoke|refactor_guard|guard_tests|golden_cli|golden_diag|golden_lint|golden_format|examples|box2d_smoke|async_smoke|tetris_smoke|bounce_smoke|arena_smoke|collect_smoke|showcase_smoke|packed_assets_smoke|hot_reload_smoke|audio_bank_smoke|assets_cook|ecs_audio_assets_smoke|lsp_conformance|strict_types|conformance|split_build|watch_smoke) echo hard ;;
+        bootstrap|test_mt|dev_build|dev_tests|dap|tools_check|bindings|wasm_smoke|docs_smoke|refactor_guard|guard_tests|golden_cli|golden_diag|golden_lint|golden_format|examples|format_lint|box2d_smoke|async_smoke|tetris_smoke|bounce_smoke|arena_smoke|collect_smoke|showcase_smoke|packed_assets_smoke|hot_reload_smoke|audio_bank_smoke|assets_cook|ecs_audio_assets_smoke|lsp_conformance|strict_types|conformance|split_build|watch_smoke) echo hard ;;
         *) echo meter ;;
     esac
 }
@@ -168,6 +168,7 @@ gate_label() {
         golden_diag)    echo "recorded diagnostics oracle (std+examples)" ;;
         golden_lint)    echo "recorded lint oracle (corpus)" ;;
         golden_format)  echo "recorded formatter oracle (all modes)" ;;
+        format_lint)    echo "repository format + default-lint hygiene (917 files)" ;;
         wasm_smoke)     echo "wasm preview end-to-end (HTTP/signal smoke)" ;;
         docs_smoke)     echo "docs server end-to-end (routes/SIGINT smoke)" ;;
         refactor_guard) echo "structural guard: layering/naming/markers (strict ratchet)" ;;
@@ -210,6 +211,7 @@ gate_cmd() {
         golden_diag)   echo "ruby tools/diag_parity.rb check std examples --expect tools/golden/diag.json -q" ;;
         golden_lint)   echo "ruby tools/lint_parity.rb --expect tools/golden/lint.json -q" ;;
         golden_format) echo "ruby tools/format_parity.rb all -j 4 --expect tools/golden/format.json -q" ;;
+        format_lint)   echo "tools/format_lint.sh" ;;
         examples)      echo "gates_examples" ;;
         box2d_smoke)   echo "gates_box2d_smoke" ;;
         async_smoke)   echo "gates_async_smoke" ;;
@@ -249,6 +251,7 @@ gate_summary() {
         golden_diag)    echo "^mode=" ;;
         golden_lint)    echo "^files=" ;;
         golden_format)  echo "^modes=" ;;
+        format_lint)    echo "^format_lint: format and lint clean" ;;
         examples)       echo "^examples ok=" ;;
         box2d_smoke)    echo "^box2d smoke:" ;;
         async_smoke)    echo "^async smoke:" ;;
@@ -805,7 +808,7 @@ EOF
 gates_for_area() {
     case "$1" in
         analyzer)  echo "dev_tests refactor_guard bootstrap test_mt strict_types conformance golden_cli golden_diag golden_lint examples valgrind_lsp neovim" ;;
-        linter)    echo "dev_tests refactor_guard bootstrap test_mt golden_cli golden_diag golden_lint" ;;
+        linter)    echo "dev_tests refactor_guard bootstrap test_mt golden_cli golden_diag golden_lint format_lint" ;;
         lsp)       echo "dev_tests refactor_guard bootstrap lsp_conformance valgrind_lsp neovim soak" ;;
         codegen)   echo "dev_tests refactor_guard bootstrap test_mt split_build watch_smoke examples" ;;
         parser)    echo "dev_tests refactor_guard bootstrap golden_cli golden_diag" ;;
@@ -815,12 +818,13 @@ gates_for_area() {
         ## `debug_map.mt`, `sexpr.mt`, …) feeds every stage, so it earns the full
         ## behaviour set rather than silently planning nothing.
         compiler_core) echo "dev_tests refactor_guard bootstrap test_mt strict_types conformance split_build watch_smoke golden_cli golden_diag golden_lint examples" ;;
-        formatter) echo "dev_tests refactor_guard bootstrap golden_format" ;;
+        formatter) echo "dev_tests refactor_guard bootstrap golden_format format_lint" ;;
+        hygiene)   echo "format_lint" ;;
         bindings)  echo "dev_tests refactor_guard bootstrap bindings box2d_smoke" ;;
         dap)       echo "dev_tests refactor_guard bootstrap dap" ;;
-        std)       echo "examples golden_lint box2d_smoke" ;;
-        examples)  echo "examples box2d_smoke async_smoke tetris_smoke bounce_smoke arena_smoke collect_smoke showcase_smoke packed_assets_smoke hot_reload_smoke audio_bank_smoke assets_cook ecs_audio_assets_smoke" ;;
-        tests)     echo "dev_build dev_tests refactor_guard" ;;
+        std)       echo "examples golden_lint format_lint box2d_smoke" ;;
+        examples)  echo "examples format_lint box2d_smoke async_smoke tetris_smoke bounce_smoke arena_smoke collect_smoke showcase_smoke packed_assets_smoke hot_reload_smoke audio_bank_smoke assets_cook ecs_audio_assets_smoke" ;;
+        tests)     echo "dev_build dev_tests refactor_guard format_lint" ;;
         wasm)      echo "dev_tests refactor_guard bootstrap test_mt golden_cli wasm_smoke" ;;
         docs_cli)  echo "dev_tests refactor_guard bootstrap test_mt golden_cli docs_smoke" ;;
         packages|toolchain) echo "dev_tests refactor_guard bootstrap test_mt golden_cli" ;;

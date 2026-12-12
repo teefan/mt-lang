@@ -203,7 +203,7 @@ function build_node(
                 failed = Option[string.String].some(value = resolve_failure.error)
                 break
             Result.success as resolved_payload:
-                var resolved = resolved_payload.value
+                let resolved = resolved_payload.value
                 match build_node(graph, resolver, resolved.manifest, resolved.source, seen, stack):
                     Result.failure as child_failure:
                         failed = Option[string.String].some(value = child_failure.error)

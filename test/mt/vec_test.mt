@@ -342,7 +342,7 @@ function test_vec_sort_and_binary_search() -> void:
     words.push("parser")
     words.push("ast")
     words.push("lexer")
-    var by_text = proc(left: ptr[str], right: ptr[str]) -> int:
+    let by_text = proc(left: ptr[str], right: ptr[str]) -> int:
         unsafe: return read(left).compare(read(right))
     words.sort_by(by_text)
     expect_eq(words.at(0), Option[str].some(value = "ast"))

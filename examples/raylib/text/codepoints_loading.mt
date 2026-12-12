@@ -20,14 +20,12 @@ function codepoint_remove_duplicates(codepoints: ptr[int], codepoint_count: int,
         var inner = outer + 1
         while inner < codepoints_no_dups_count:
             var is_duplicate = false
-            unsafe:
-                is_duplicate = read(codepoints_no_dups + ptr_uint<-outer) == read(codepoints_no_dups + ptr_uint<-inner)
+            is_duplicate = read(codepoints_no_dups + ptr_uint<-outer) == read(codepoints_no_dups + ptr_uint<-inner)
 
             if is_duplicate:
                 var shift = inner
                 while shift < codepoints_no_dups_count - 1:
-                    unsafe:
-                        read(codepoints_no_dups + ptr_uint<-shift) = read(codepoints_no_dups + ptr_uint<-(shift + 1))
+                    read(codepoints_no_dups + ptr_uint<-shift) = read(codepoints_no_dups + ptr_uint<-(shift + 1))
                     shift += 1
 
                 codepoints_no_dups_count -= 1
@@ -35,7 +33,7 @@ function codepoint_remove_duplicates(codepoints: ptr[int], codepoint_count: int,
                 inner += 1
         outer += 1
 
-    unsafe: read(result_count) = codepoints_no_dups_count
+    read(result_count) = codepoints_no_dups_count
     return codepoints_no_dups
 
 
@@ -48,7 +46,7 @@ function main() -> int:
 
     let source_text = "いろはにほへと　ちりぬるを\nわかよたれそ　つねならむ\nうゐのおくやま　けふこえて\nあさきゆめみし　ゑひもせす"
 
-    var codepoint_count = 0
+    let codepoint_count = 0
     let codepoints = rl.load_codepoints(source_text, codepoint_count) else:
         fatal("could not load codepoints")
     defer: rl.unload_codepoints(codepoints)

@@ -122,7 +122,7 @@ public function parse_string_content(lexeme: str, is_cstring: bool) -> str:
         return parse_heredoc_content(lexeme, prefix_len)
 
     var body_start: ptr_uint = 1
-    var body_stop = lexeme.len - 1
+    let body_stop = lexeme.len - 1
     if is_cstring:
         if lexeme.len < 3:
             return lexeme
@@ -209,7 +209,7 @@ function parse_heredoc_content(lexeme: str, prefix_len: ptr_uint) -> str:
     var pos = content_start
     while pos < body_end:
         # Find next newline.
-        var line_start = pos
+        let line_start = pos
         var line_len: ptr_uint = 0
         while pos < body_end:
             if lexeme.byte_at(pos) == '\n':
@@ -244,7 +244,7 @@ function parse_heredoc_content(lexeme: str, prefix_len: ptr_uint) -> str:
     pos = content_start
     var first = true
     while pos < body_end:
-        var line_start = pos
+        let line_start = pos
         var line_len: ptr_uint = 0
         while pos < body_end:
             if lexeme.byte_at(pos) == '\n':
@@ -257,7 +257,7 @@ function parse_heredoc_content(lexeme: str, prefix_len: ptr_uint) -> str:
         var skip = min_indent
         if skip > line_len:
             skip = line_len
-        var write_start = line_start + skip
+        let write_start = line_start + skip
         var write_len = line_len - skip
 
         # Trim trailing carriage return.
@@ -419,8 +419,8 @@ public function parse_char_value(lexeme: str) -> ubyte:
                 return 34
             else if esc == 'x':
                 value = 0
-                var hi = ubyte<-read(lexeme.data + pos + 1)
-                var lo = ubyte<-read(lexeme.data + pos + 2)
+                let hi = ubyte<-read(lexeme.data + pos + 1)
+                let lo = ubyte<-read(lexeme.data + pos + 2)
                 if hi >= '0' and hi <= '9':
                     value += (hi - '0') * 16
                 else if hi >= 'a' and hi <= 'f':

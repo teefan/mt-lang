@@ -57,14 +57,14 @@ function expr_column_of(ep: ptr[ast.Expr]) -> ptr_uint:
 
 
 function parse_range(s: ref[pstate.ParserState]) -> ptr[ast.Expr]:
-    var left = parse_or(s)
+    let left = parse_or(s)
     if pstate.match_kind(s, tk.TokenKind.dot_dot):
         let dd_tok = pstate.previous_token(s)
         var dd_ln: ptr_uint = 0
         unsafe:
             dd_ln = read(dd_tok).line
-        var right = parse_or(s)
-        var node = parser.alloc_expr(s)
+        let right = parse_or(s)
+        let node = parser.alloc_expr(s)
         read(node) = ast.Expr.expr_range(
             start_expr = left,
             end_expr = right,
@@ -79,8 +79,8 @@ function parse_or(s: ref[pstate.ParserState]) -> ptr[ast.Expr]:
     var left = parse_and(s)
     while pstate.match_kind(s, tk.TokenKind.tk_or):
         let op = parser.previous_lexeme(s)
-        var right = parse_and(s)
-        var node = parser.alloc_expr(s)
+        let right = parse_and(s)
+        let node = parser.alloc_expr(s)
         read(node) = ast.Expr.expr_binary_op(operator = op, left = left, right = right)
         left = node
     return left
@@ -90,8 +90,8 @@ function parse_and(s: ref[pstate.ParserState]) -> ptr[ast.Expr]:
     var left = parse_not(s)
     while pstate.match_kind(s, tk.TokenKind.tk_and):
         let op = parser.previous_lexeme(s)
-        var right = parse_not(s)
-        var node = parser.alloc_expr(s)
+        let right = parse_not(s)
+        let node = parser.alloc_expr(s)
         read(node) = ast.Expr.expr_binary_op(operator = op, left = left, right = right)
         left = node
     return left
@@ -100,8 +100,8 @@ function parse_and(s: ref[pstate.ParserState]) -> ptr[ast.Expr]:
 function parse_not(s: ref[pstate.ParserState]) -> ptr[ast.Expr]:
     if pstate.match_kind(s, tk.TokenKind.tk_not):
         let op = parser.previous_lexeme(s)
-        var operand = parse_not(s)
-        var node = parser.alloc_expr(s)
+        let operand = parse_not(s)
+        let node = parser.alloc_expr(s)
         read(node) = ast.Expr.expr_unary_op(operator = op, operand = operand)
         return node
     return parse_is(s)
@@ -120,7 +120,7 @@ function parse_is(s: ref[pstate.ParserState]) -> ptr[ast.Expr]:
         unsafe:
             is_ln = read(is_tok).line
             is_cn = read(is_tok).column
-        var pattern = parse_bitwise_or(s)
+        let pattern = parse_bitwise_or(s)
         var pattern_len: ptr_uint = 0
         unsafe:
             pattern_len = token_mod.token_lexeme(read(pstate.previous_token(s)), s.source).len
@@ -132,8 +132,8 @@ function parse_bitwise_or(s: ref[pstate.ParserState]) -> ptr[ast.Expr]:
     var left = parse_bitwise_xor(s)
     while pstate.match_kind(s, tk.TokenKind.pipe):
         let op = parser.previous_lexeme(s)
-        var right = parse_bitwise_xor(s)
-        var node = parser.alloc_expr(s)
+        let right = parse_bitwise_xor(s)
+        let node = parser.alloc_expr(s)
         read(node) = ast.Expr.expr_binary_op(operator = op, left = left, right = right)
         left = node
     return left
@@ -143,8 +143,8 @@ public function parse_bitwise_xor(s: ref[pstate.ParserState]) -> ptr[ast.Expr]:
     var left = parse_bitwise_and(s)
     while pstate.match_kind(s, tk.TokenKind.caret):
         let op = parser.previous_lexeme(s)
-        var right = parse_bitwise_and(s)
-        var node = parser.alloc_expr(s)
+        let right = parse_bitwise_and(s)
+        let node = parser.alloc_expr(s)
         read(node) = ast.Expr.expr_binary_op(operator = op, left = left, right = right)
         left = node
     return left
@@ -154,8 +154,8 @@ function parse_bitwise_and(s: ref[pstate.ParserState]) -> ptr[ast.Expr]:
     var left = parse_equality(s)
     while pstate.match_kind(s, tk.TokenKind.amp):
         let op = parser.previous_lexeme(s)
-        var right = parse_equality(s)
-        var node = parser.alloc_expr(s)
+        let right = parse_equality(s)
+        let node = parser.alloc_expr(s)
         read(node) = ast.Expr.expr_binary_op(operator = op, left = left, right = right)
         left = node
     return left
@@ -166,8 +166,8 @@ function parse_equality(s: ref[pstate.ParserState]) -> ptr[ast.Expr]:
     while pstate.check(s, tk.TokenKind.equal_equal) or pstate.check(s, tk.TokenKind.bang_equal):
         pstate.advance(s)
         let op = parser.previous_lexeme(s)
-        var right = parse_comparison(s)
-        var node = parser.alloc_expr(s)
+        let right = parse_comparison(s)
+        let node = parser.alloc_expr(s)
         read(node) = ast.Expr.expr_binary_op(operator = op, left = left, right = right)
         left = node
     return left
@@ -181,8 +181,8 @@ function parse_comparison(s: ref[pstate.ParserState]) -> ptr[ast.Expr]:
     ):
         pstate.advance(s)
         let op = parser.previous_lexeme(s)
-        var right = parse_shift(s)
-        var node = parser.alloc_expr(s)
+        let right = parse_shift(s)
+        let node = parser.alloc_expr(s)
         read(node) = ast.Expr.expr_binary_op(operator = op, left = left, right = right)
         left = node
     return left
@@ -193,8 +193,8 @@ function parse_shift(s: ref[pstate.ParserState]) -> ptr[ast.Expr]:
     while pstate.check(s, tk.TokenKind.shift_left) or pstate.check(s, tk.TokenKind.shift_right):
         pstate.advance(s)
         let op = parser.previous_lexeme(s)
-        var right = parse_additive(s)
-        var node = parser.alloc_expr(s)
+        let right = parse_additive(s)
+        let node = parser.alloc_expr(s)
         read(node) = ast.Expr.expr_binary_op(operator = op, left = left, right = right)
         left = node
     return left
@@ -205,8 +205,8 @@ function parse_additive(s: ref[pstate.ParserState]) -> ptr[ast.Expr]:
     while pstate.check(s, tk.TokenKind.plus) or pstate.check(s, tk.TokenKind.minus):
         pstate.advance(s)
         let op = parser.previous_lexeme(s)
-        var right = parse_multiplicative(s)
-        var node = parser.alloc_expr(s)
+        let right = parse_multiplicative(s)
+        let node = parser.alloc_expr(s)
         read(node) = ast.Expr.expr_binary_op(operator = op, left = left, right = right)
         left = node
     return left
@@ -220,8 +220,8 @@ function parse_multiplicative(s: ref[pstate.ParserState]) -> ptr[ast.Expr]:
     ):
         pstate.advance(s)
         let op = parser.previous_lexeme(s)
-        var right = parse_unary(s)
-        var node = parser.alloc_expr(s)
+        let right = parse_unary(s)
+        let node = parser.alloc_expr(s)
         read(node) = ast.Expr.expr_binary_op(operator = op, left = left, right = right)
         left = node
     return left
@@ -231,15 +231,15 @@ public function parse_unary(s: ref[pstate.ParserState]) -> ptr[ast.Expr]:
     if pstate.match_kind(s, tk.TokenKind.tk_unsafe):
         return expression_forms.parse_unsafe_expr(s)
     if pstate.match_kind(s, tk.TokenKind.tk_await):
-        var operand = parse_unary(s)
-        var node = parser.alloc_expr(s)
+        let operand = parse_unary(s)
+        let node = parser.alloc_expr(s)
         read(node) = ast.Expr.expr_await(expression = operand)
         return node
     # Transitional syntax: `try expr` is the future propagation spelling; the
     # postfix `expr?` parser remains until the seed can parse `try`.
     if pstate.match_kind(s, tk.TokenKind.tk_try):
-        var operand = parse_unary(s)
-        var node = parser.alloc_expr(s)
+        let operand = parse_unary(s)
+        let node = parser.alloc_expr(s)
         read(node) = ast.Expr.expr_unary_op(operator = "?", operand = operand)
         return node
     if pstate.match_kind(s, tk.TokenKind.tk_detach):
@@ -249,15 +249,15 @@ public function parse_unary(s: ref[pstate.ParserState]) -> ptr[ast.Expr]:
         unsafe:
             detach_line = dtok.line
             detach_col = dtok.column
-        var expr_val = parse_unary(s)
-        var node = parser.alloc_expr(s)
+        let expr_val = parse_unary(s)
+        let node = parser.alloc_expr(s)
         read(node) = ast.Expr.expr_detach(expression = expr_val, line = detach_line, column = detach_col)
         return node
     if pstate.check(s, tk.TokenKind.minus) or pstate.check(s, tk.TokenKind.tilde) or pstate.check(s, tk.TokenKind.plus):
         pstate.advance(s)
         let op = parser.previous_lexeme(s)
-        var operand = parse_unary(s)
-        var node = parser.alloc_expr(s)
+        let operand = parse_unary(s)
+        let node = parser.alloc_expr(s)
         read(node) = ast.Expr.expr_unary_op(operator = op, operand = operand)
         return node
     if pstate.check(s, tk.TokenKind.tk_out) or pstate.check(s, tk.TokenKind.tk_in) or pstate.check(
@@ -266,11 +266,11 @@ public function parse_unary(s: ref[pstate.ParserState]) -> ptr[ast.Expr]:
     ):
         pstate.advance(s)
         let op = parser.previous_lexeme(s)
-        var operand = parse_unary(s)
-        var node = parser.alloc_expr(s)
+        let operand = parse_unary(s)
+        let node = parser.alloc_expr(s)
         read(node) = ast.Expr.expr_unary_op(operator = op, operand = operand)
         return node
-    var cast_result = expression_forms.try_parse_prefix_cast_expr(s)
+    let cast_result = expression_forms.try_parse_prefix_cast_expr(s)
     match cast_result:
         Option.some as cast_payload:
             return cast_payload.value
@@ -294,7 +294,7 @@ function parse_postfix(s: ref[pstate.ParserState]) -> ptr[ast.Expr]:
                 parser.consume_name_allowing_keywords(s, c"expected member name after '.'")
                 let member = parser.previous_lexeme(s)
                 let member_tok = pstate.previous_token(s)
-                var node = parser.alloc_expr(s)
+                let node = parser.alloc_expr(s)
                 unsafe:
                     let mt = read(member_tok)
                     read(node) = ast.Expr.expr_member_access(
@@ -313,7 +313,7 @@ function parse_postfix(s: ref[pstate.ParserState]) -> ptr[ast.Expr]:
                 # keeps this node instead of substituting its ErrorExpr.
                 let had_panic = s.panic
                 parser.consume_name_allowing_keywords(s, c"expected member name after '.'")
-                var node = parser.alloc_expr(s)
+                let node = parser.alloc_expr(s)
                 unsafe:
                     let dt = read(dot_tok)
                     read(node) = ast.Expr.expr_member_access(
@@ -327,28 +327,28 @@ function parse_postfix(s: ref[pstate.ParserState]) -> ptr[ast.Expr]:
                 left = node
         else if pstate.check(s, tk.TokenKind.lbracket):
             if postfix_bracket_starts_specialization(s, left):
-                var spec_result = try_parse_specialization(s, left)
+                let spec_result = try_parse_specialization(s, left)
                 match spec_result:
                     Option.some as spec_val:
                         left = spec_val.value
                     Option.none:
                         pstate.advance(s)
-                        var idx = parse_expr(s)
+                        let idx = parse_expr(s)
                         pstate.consume(s, tk.TokenKind.rbracket, c"expected ']'")
-                        var node = parser.alloc_expr(s)
+                        let node = parser.alloc_expr(s)
                         read(node) = ast.Expr.expr_index_access(receiver = left, index = idx)
                         left = node
             else:
                 pstate.advance(s)
-                var idx = parse_expr(s)
+                let idx = parse_expr(s)
                 pstate.consume(s, tk.TokenKind.rbracket, c"expected ']'")
-                var node = parser.alloc_expr(s)
+                let node = parser.alloc_expr(s)
                 read(node) = ast.Expr.expr_index_access(receiver = left, index = idx)
                 left = node
         else if pstate.match_kind(s, tk.TokenKind.lparen):
-            var args = call_args.parse_call_args(s)
+            let args = call_args.parse_call_args(s)
             pstate.consume(s, tk.TokenKind.rparen, c"expected ')' after call arguments")
-            var node = parser.alloc_expr(s)
+            let node = parser.alloc_expr(s)
             read(node) = ast.Expr.expr_call(callee = left, args = args)
             left = node
         else:
@@ -396,8 +396,8 @@ function try_parse_specialization(s: ref[pstate.ParserState], left: ptr[ast.Expr
     if not pstate.check(s, tk.TokenKind.rbracket):
         while true:
             pstate.step(s)
-            var arg = declarations.parse_type_argument(s)
-            var ta = ast.TypeArgument(value = arg)
+            let arg = declarations.parse_type_argument(s)
+            let ta = ast.TypeArgument(value = arg)
             args_vec.push(ta)
             if not pstate.match_kind(s, tk.TokenKind.comma):
                 break
@@ -412,21 +412,19 @@ function try_parse_specialization(s: ref[pstate.ParserState], left: ptr[ast.Expr
         return Option[ptr[ast.Expr]].none
     let args_span = args_vec.as_span()
     if pstate.match_kind(s, tk.TokenKind.lparen):
-        var parsed_args = call_args.parse_call_args(s)
+        let parsed_args = call_args.parse_call_args(s)
         pstate.consume(s, tk.TokenKind.rparen, c"expected ')' after call arguments")
         if not specialization.specialization_call_target(s, left, args_span, parsed_args):
             s.stream.current = saved
             return Option[ptr[ast.Expr]].none
-        var spec = parser.alloc_expr(s)
-        unsafe:
-            read(spec) = ast.Expr.expr_specialization(callee = left, arguments = args_span)
-        var call = parser.alloc_expr(s)
-        unsafe:
-            read(call) = ast.Expr.expr_call(callee = spec, args = parsed_args)
+        let spec = parser.alloc_expr(s)
+        read(spec) = ast.Expr.expr_specialization(callee = left, arguments = args_span)
+        let call = parser.alloc_expr(s)
+        read(call) = ast.Expr.expr_call(callee = spec, args = parsed_args)
         return Option[ptr[ast.Expr]].some(value = call)
     if not specialization.specialization_value_target(s, left, args_span):
         s.stream.current = saved
         return Option[ptr[ast.Expr]].none
-    var node = parser.alloc_expr(s)
+    let node = parser.alloc_expr(s)
     read(node) = ast.Expr.expr_specialization(callee = left, arguments = args_span)
     return Option[ptr[ast.Expr]].some(value = node)

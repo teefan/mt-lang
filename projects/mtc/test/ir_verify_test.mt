@@ -15,16 +15,14 @@ import mtc.semantic.types as types
 
 
 function alloc_stmt(value: ir.Stmt) -> ptr[ir.Stmt]:
-    var node = heap.must_alloc[ir.Stmt](1)
-    unsafe:
-        read(node) = value
+    let node = heap.must_alloc[ir.Stmt](1)
+    read(node) = value
     return node
 
 
 function alloc_expr(value: ir.Expr) -> ptr[ir.Expr]:
-    var node = heap.must_alloc[ir.Expr](1)
-    unsafe:
-        read(node) = value
+    let node = heap.must_alloc[ir.Expr](1)
+    read(node) = value
     return node
 
 

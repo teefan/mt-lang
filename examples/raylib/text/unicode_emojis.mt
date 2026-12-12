@@ -24,9 +24,8 @@ struct EmojiMessage:
 
 
 function randomize_emoji(slots: ref[array[EmojiSlot, EMOJI_SLOT_COUNT]], hovered: ref[int], selected: ref[int]) -> void:
-    unsafe:
-        read(hovered) = -1
-        read(selected) = -1
+    read(hovered) = -1
+    read(selected) = -1
 
     let start = rl.get_random_value(45, 360)
     var index = 0

@@ -44,7 +44,7 @@ function test_with_on_a_ubyte_field_struct() -> void:
 @[test]
 function test_with_on_a_local_struct_still_works() -> void:
     # The alias path must not regress the plain local case.
-    var p = Pair(a = 1, b = 2)
+    let p = Pair(a = 1, b = 2)
     let q = p.with(a = 9)
     expect_eq(q.a, 9)
     expect_eq(q.b, 2)

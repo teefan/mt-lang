@@ -82,12 +82,11 @@ public function parse_struct_decl(
     var packed = false
     var alignment: int = 0
     extract_layout_attributes(attrs, ref_of(packed), ref_of(alignment))
-    var node = parser.alloc_decl(s)
-    unsafe:
-        read(node) = ast.Decl.decl_struct(name = name, type_params = type_params, impl_list = impl_list,
-            c_name = c_name, struct_fields = fields.as_span(), struct_events = events.as_span(),
-            nested_types = nested.as_span(), struct_attrs = attrs, packed = packed, alignment = alignment,
-            visibility = visibility, lifetime_params = lifetime_params, line = ln, column = cn)
+    let node = parser.alloc_decl(s)
+    read(node) = ast.Decl.decl_struct(name = name, type_params = type_params, impl_list = impl_list,
+        c_name = c_name, struct_fields = fields.as_span(), struct_events = events.as_span(),
+        nested_types = nested.as_span(), struct_attrs = attrs, packed = packed, alignment = alignment,
+        visibility = visibility, lifetime_params = lifetime_params, line = ln, column = cn)
     return node
 
 
@@ -198,7 +197,7 @@ public function parse_type_alias(s: ref[pstate.ParserState], visibility: bool) -
     pstate.consume(s, tk.TokenKind.equal, c"expected '=' after type alias name")
     let target = declarations.parse_type_ref(s)
     parser.consume_end_of_statement(s)
-    var node = parser.alloc_decl(s)
+    let node = parser.alloc_decl(s)
     read(node) = ast.Decl.decl_type_alias(name = name, target = target, visibility = visibility, line = ln, column = cn)
     return node
 
@@ -206,22 +205,21 @@ public function parse_type_alias(s: ref[pstate.ParserState], visibility: bool) -
 function make_named_type_ref(s: ref[pstate.ParserState], name: str, ln: ptr_uint, cn: ptr_uint) -> ptr[ast.TypeRef]:
     var parts = vec.Vec[str].create()
     parts.push(name)
-    var node = heap_mod.must_alloc[ast.TypeRef](1)
-    unsafe:
-        read(node) = ast.TypeRef(
-            name = ast.QualifiedName(
-                parts = parts.as_span(),
-                type_arguments = span[ast.TypeRef](),
-                line = ln,
-                column = cn,
-            ),
-            arguments = span[ast.TypeRef](), nullable = false,
-            lifetime = Option[str].none, line = ln, column = cn,
-            fn_params = span[ast.Param](), fn_return = null,
-            is_proc = false, is_fn = false,
-            dyn_interface = ast.QualifiedName(parts = span[str](), type_arguments = span[ast.TypeRef]()),
-            is_dyn = false, is_tuple = false,
-        )
+    let node = heap_mod.must_alloc[ast.TypeRef](1)
+    read(node) = ast.TypeRef(
+        name = ast.QualifiedName(
+            parts = parts.as_span(),
+            type_arguments = span[ast.TypeRef](),
+            line = ln,
+            column = cn,
+        ),
+        arguments = span[ast.TypeRef](), nullable = false,
+        lifetime = Option[str].none, line = ln, column = cn,
+        fn_params = span[ast.Param](), fn_return = null,
+        is_proc = false, is_fn = false,
+        dyn_interface = ast.QualifiedName(parts = span[str](), type_arguments = span[ast.TypeRef]()),
+        is_dyn = false, is_tuple = false,
+    )
     return node
 
 
@@ -230,7 +228,7 @@ function make_int_type_ref(s: ref[pstate.ParserState], ln: ptr_uint, cn: ptr_uin
 
 
 function make_int_literal(s: ref[pstate.ParserState], value: int) -> ptr[ast.Expr]:
-    var node = parser.alloc_expr(s)
+    let node = parser.alloc_expr(s)
     read(node) = ast.Expr.expr_integer_literal(lexeme = int_to_dec(value), value = value)
     return node
 
@@ -259,7 +257,7 @@ function enum_auto_after(value: ptr[ast.Expr], current: int) -> int:
 function int_to_dec(value: int) -> str:
     if value == 0:
         return "0"
-    var negative = value < 0
+    let negative = value < 0
     var n = value
     if negative:
         n = -n
@@ -336,15 +334,14 @@ public function parse_enum_decl(
         ))
         parser.skip_newlines(s)
     pstate.consume(s, tk.TokenKind.dedent, c"expected end of enum body")
-    var node = parser.alloc_decl(s)
+    let node = parser.alloc_decl(s)
     let members_span = members.as_span()
-    unsafe:
-        if is_flags:
-            read(node) = ast.Decl.decl_flags(name = name, backing_type = backing_type, flags_members = members_span,
-                visibility = visibility, flags_attrs = attrs, line = ln, column = cn)
-        else:
-            read(node) = ast.Decl.decl_enum(name = name, backing_type = backing_type, enum_members = members_span,
-                visibility = visibility, enum_attrs = attrs, line = ln, column = cn)
+    if is_flags:
+        read(node) = ast.Decl.decl_flags(name = name, backing_type = backing_type, flags_members = members_span,
+            visibility = visibility, flags_attrs = attrs, line = ln, column = cn)
+    else:
+        read(node) = ast.Decl.decl_enum(name = name, backing_type = backing_type, enum_members = members_span,
+            visibility = visibility, enum_attrs = attrs, line = ln, column = cn)
     return node
 
 
@@ -393,10 +390,9 @@ public function parse_variant_decl(
         arms.push(ast.VariantArm(name = arm_name, arm_fields = arm_fields))
         parser.skip_newlines(s)
     pstate.consume(s, tk.TokenKind.dedent, c"expected end of variant body")
-    var node = parser.alloc_decl(s)
-    unsafe:
-        read(node) = ast.Decl.decl_variant(name = name, type_params = type_params, variant_arms = arms.as_span(),
-            visibility = visibility, variant_attrs = attrs, line = ln, column = cn)
+    let node = parser.alloc_decl(s)
+    read(node) = ast.Decl.decl_variant(name = name, type_params = type_params, variant_arms = arms.as_span(),
+        visibility = visibility, variant_attrs = attrs, line = ln, column = cn)
     return node
 
 
@@ -458,15 +454,14 @@ public function parse_interface_decl(s: ref[pstate.ParserState], visibility: boo
         methods.push(parse_interface_method(s))
         parser.skip_newlines(s)
     pstate.consume(s, tk.TokenKind.dedent, c"expected end of interface body")
-    var node = parser.alloc_decl(s)
-    unsafe:
-        read(node) = ast.Decl.decl_interface(name = name, type_params = type_params,
-            interface_methods = methods.as_span(), visibility = visibility, line = ln, column = cn)
+    let node = parser.alloc_decl(s)
+    read(node) = ast.Decl.decl_interface(name = name, type_params = type_params,
+        interface_methods = methods.as_span(), visibility = visibility, line = ln, column = cn)
     return node
 
 
 function parse_interface_method(s: ref[pstate.ParserState]) -> ast.InterfaceMethod:
-    var is_async = pstate.match_kind(s, tk.TokenKind.tk_async)
+    let is_async = pstate.match_kind(s, tk.TokenKind.tk_async)
     var kind = ast.MethodKind.mk_plain
     if pstate.match_kind(s, tk.TokenKind.tk_editable):
         kind = ast.MethodKind.mk_editable
@@ -506,10 +501,9 @@ public function parse_opaque_decl(s: ref[pstate.ParserState], visibility: bool) 
         impl_list = parse_implements_list(s)
     let c_name = declarations.parse_optional_c_name(s)
     parser.consume_end_of_statement(s)
-    var node = parser.alloc_decl(s)
-    unsafe:
-        read(node) = ast.Decl.decl_opaque(name = name, opaque_implements = impl_list, c_name = c_name,
-            visibility = visibility, line = ln, column = cn)
+    let node = parser.alloc_decl(s)
+    read(node) = ast.Decl.decl_opaque(name = name, opaque_implements = impl_list, c_name = c_name,
+        visibility = visibility, line = ln, column = cn)
     return node
 
 
@@ -532,10 +526,9 @@ public function parse_extending_block(s: ref[pstate.ParserState]) -> ptr[ast.Dec
         methods.push(parse_extending_method(s))
         parser.skip_newlines(s)
     pstate.consume(s, tk.TokenKind.dedent, c"expected end of extending body")
-    var node = parser.alloc_decl(s)
-    unsafe:
-        read(node) = ast.Decl.decl_extending_block(type_name = type_name, methods = methods.as_span(),
-            line = ln, column = cn)
+    let node = parser.alloc_decl(s)
+    read(node) = ast.Decl.decl_extending_block(type_name = type_name, methods = methods.as_span(),
+        line = ln, column = cn)
     return node
 
 
@@ -569,13 +562,13 @@ function parse_method_def(
     attrs: span[ast.AttributeApplication],
     visibility: bool,
 ) -> ast.Method:
-    var is_async = pstate.match_kind(s, tk.TokenKind.tk_async)
+    let is_async = pstate.match_kind(s, tk.TokenKind.tk_async)
     var kind = ast.MethodKind.mk_plain
     if pstate.match_kind(s, tk.TokenKind.tk_editable):
         kind = ast.MethodKind.mk_editable
     else if pstate.match_kind(s, tk.TokenKind.tk_static):
         kind = ast.MethodKind.mk_static
-    var is_const = pstate.match_kind(s, tk.TokenKind.tk_const)
+    let is_const = pstate.match_kind(s, tk.TokenKind.tk_const)
     pstate.consume(s, tk.TokenKind.tk_function, c"expected function in extending block")
     let tok = pstate.peek(s)
     var ln: ptr_uint = 0
@@ -644,10 +637,9 @@ public function parse_extern_decl(s: ref[pstate.ParserState], attrs: span[ast.At
     if pstate.match_kind(s, tk.TokenKind.equal):
         mapping = expressions.parse_expr(s)
     parser.consume_end_of_statement(s)
-    var node = parser.alloc_decl(s)
-    unsafe:
-        read(node) = ast.Decl.decl_extern_function(name = name, type_params = type_params, extern_params = params,
-            return_type = return_type, variadic = variadic, attrs = attrs, line = ln, mapping = mapping)
+    let node = parser.alloc_decl(s)
+    read(node) = ast.Decl.decl_extern_function(name = name, type_params = type_params, extern_params = params,
+        return_type = return_type, variadic = variadic, attrs = attrs, line = ln, mapping = mapping)
     return node
 
 
@@ -685,11 +677,10 @@ public function parse_foreign_decl(
     pstate.consume(s, tk.TokenKind.equal, c"expected '=' before foreign mapping")
     let mapping = expressions.parse_expr(s)
     parser.consume_end_of_statement(s)
-    var node = parser.alloc_decl(s)
-    unsafe:
-        read(node) = ast.Decl.decl_foreign_function(name = name, type_params = type_params, foreign_params = params,
-            return_type = return_type, variadic = variadic, mapping = mapping, visibility = visibility,
-            attrs = attrs, line = ln)
+    let node = parser.alloc_decl(s)
+    read(node) = ast.Decl.decl_foreign_function(name = name, type_params = type_params, foreign_params = params,
+        return_type = return_type, variadic = variadic, mapping = mapping, visibility = visibility,
+        attrs = attrs, line = ln)
     return node
 
 
@@ -740,7 +731,7 @@ public function parse_static_assert(s: ref[pstate.ParserState]) -> ptr[ast.Decl]
     let message = expressions.parse_expr(s)
     pstate.consume(s, tk.TokenKind.rparen, c"expected ')'")
     parser.consume_end_of_statement(s)
-    var node = parser.alloc_decl(s)
+    let node = parser.alloc_decl(s)
     read(node) = ast.Decl.decl_static_assert(condition = condition, message = message, line = ln)
     return node
 
@@ -768,10 +759,9 @@ public function parse_event_decl(
         payload_type = declarations.parse_type_ref(s)
         pstate.consume(s, tk.TokenKind.rparen, c"expected ')'")
     parser.consume_end_of_statement(s)
-    var node = parser.alloc_decl(s)
-    unsafe:
-        read(node) = ast.Decl.decl_event(name = name, capacity = capacity, payload_type = payload_type,
-            visibility = visibility, attrs = attrs, line = ln, column = cn)
+    let node = parser.alloc_decl(s)
+    read(node) = ast.Decl.decl_event(name = name, capacity = capacity, payload_type = payload_type,
+        visibility = visibility, attrs = attrs, line = ln, column = cn)
     return node
 
 
@@ -824,10 +814,9 @@ public function parse_when_decl(s: ref[pstate.ParserState]) -> ptr[ast.Decl]:
             binding_column = carried_column, body = body))
         parser.skip_newlines(s)
     pstate.consume(s, tk.TokenKind.dedent, c"expected end of when body")
-    var node = parser.alloc_decl(s)
-    unsafe:
-        read(node) = ast.Decl.decl_when(discriminant = discriminant, branches = branches.as_span(),
-            else_body = else_body, has_else = has_else, line = ln, column = cn)
+    let node = parser.alloc_decl(s)
+    read(node) = ast.Decl.decl_when(discriminant = discriminant, branches = branches.as_span(),
+        else_body = else_body, has_else = has_else, line = ln, column = cn)
     return node
 
 
@@ -869,10 +858,9 @@ public function parse_attribute_decl(s: ref[pstate.ParserState], visibility: boo
     if pstate.check(s, tk.TokenKind.lparen):
         params = parse_signature(s)
     parser.consume_end_of_statement(s)
-    var node = parser.alloc_decl(s)
-    unsafe:
-        read(node) = ast.Decl.decl_attribute(name = name, targets = targets.as_span(), attr_params = params,
-            visibility = visibility, line = ln, column = cn)
+    let node = parser.alloc_decl(s)
+    read(node) = ast.Decl.decl_attribute(name = name, targets = targets.as_span(), attr_params = params,
+        visibility = visibility, line = ln, column = cn)
     return node
 
 

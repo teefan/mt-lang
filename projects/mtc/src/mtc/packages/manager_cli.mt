@@ -75,10 +75,10 @@ public function run(args: span[str]) -> int:
 ## (`exists`, ends with package.toml, or contains a separator), else the
 ## current directory when it is a package root.
 function target_path(args: span[str], index: ref[ptr_uint]) -> Result[string.String, string.String]:
-    if unsafe: read(index) < args.len:
+    if read(index) < args.len:
         let candidate = args[unsafe: read(index)]
         if not candidate.starts_with("-") and package_path_argument(candidate):
-            unsafe: read(index) = read(index) + 1
+            read(index) = read(index) + 1
             return Result[string.String, string.String].success(value = string.String.from_str(candidate))
 
     match fs.current_directory():
@@ -209,18 +209,17 @@ function deps_lock(args: span[str]) -> int:
                     return 1
                 stdio.print_line(f"out of date #{result.lock_path.as_str()}")
                 return 1
-    else:
-        match package_lock.write(path.as_str(), ref_of(resolver)):
-            Result.failure as write_failure:
-                var message = write_failure.error
-                let result = fail_message(message.as_str())
-                message.release()
-                return result
-            Result.success as write_payload:
-                var lock_path = write_payload.value
-                defer: lock_path.release()
-                stdio.print_line(f"wrote #{lock_path.as_str()}")
-                return 0
+    match package_lock.write(path.as_str(), ref_of(resolver)):
+        Result.failure as write_failure:
+            var message = write_failure.error
+            let result = fail_message(message.as_str())
+            message.release()
+            return result
+        Result.success as write_payload:
+            var lock_path = write_payload.value
+            defer: lock_path.release()
+            stdio.print_line(f"wrote #{lock_path.as_str()}")
+            return 0
     return 0
 
 # =============================================================================
@@ -377,7 +376,7 @@ function fetch_locked(path: str) -> Result[bool, string.String]:
         i += 1
 
     if not printed:
-        var root_manifest = manifest.load(path)
+        let root_manifest = manifest.load(path)
         match root_manifest:
             Result.failure as manifest_failure:
                 return Result[bool, string.String].failure(error = manifest_failure.error)
@@ -725,11 +724,11 @@ function normalize_requirement(value: Option[string.String], name: str) -> Resul
                     defer: req.release()
                     if req.exact():
                         let exact = req.exact_version().expect("exact version")
-                        var exact_text = exact.to_string()
+                        let exact_text = exact.to_string()
                         return Result[Option[string.String], string.String].success(
                             value = Option[string.String].some(value = exact_text)
                         )
-                    var copied = string.String.from_str(payload.value.as_str())
+                    let copied = string.String.from_str(payload.value.as_str())
                     return Result[Option[string.String], string.String].success(
                         value = Option[string.String].some(value = copied)
                     )
@@ -1112,7 +1111,7 @@ function selective_update(path: str, names: ref[vec.Vec[string.String]]) -> int:
                             break
                         let dependency = unsafe: read(dependency_entry)
                         if dependency.identity.kind == pkg_source.SourceKind.registry_:
-                            var key = pkg_source.registry_dependency_key(
+                            let key = pkg_source.registry_dependency_key(
                                 parent_key.as_str(),
                                 dependency.package_name.as_str(),
                             )

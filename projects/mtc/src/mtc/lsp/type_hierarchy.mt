@@ -53,7 +53,7 @@ public function handle_prepare_type_hierarchy(
         proto.write_response(id, json.null_value())
         return
     var ast_file = doc.ast_file
-    var analysis = doc.analysis
+    let analysis = doc.analysis
 
     let token_opt = cursor.identifier_at(source, line, character)
     match token_opt:
@@ -134,7 +134,7 @@ public function handle_supertypes(
         proto.write_response(id, json.null_value())
         return
     var ast_file = doc.ast_file
-    var analysis = doc.analysis
+    let analysis = doc.analysis
 
     var result = string.String.create()
     defer: result.release()
@@ -188,7 +188,7 @@ public function handle_subtypes(
     defer: result.release()
     result.append("[")
     var first = true
-    var max_entries: ptr_uint = 500
+    let max_entries: ptr_uint = 500
 
     # Scan all indexed entries looking for types with matching implemented_interfaces.
     var ri: ptr_uint = 0
@@ -210,7 +210,7 @@ public function handle_subtypes(
                         content.release()
                         ri += 1
                         continue
-                    var analysis2 = doc.analysis
+                    let analysis2 = doc.analysis
 
                     let ifaces_ptr = analysis2.implemented_interfaces.get(entry_name)
                     if ifaces_ptr != null:

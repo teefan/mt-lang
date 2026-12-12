@@ -844,7 +844,7 @@ function emit_decl(f: ref[Formatter], d: ast.Decl) -> void:
                 emit_line(f, header)
         ast.Decl.decl_function as fun:
             emit_attribute_applications(f, fun.attributes)
-            var async_prefix = if fun.is_async: "async " else: ""
+            let async_prefix = if fun.is_async: "async " else: ""
             var sig = strings.join_five(
                 visibility_prefix(f, fun.visibility),
                 async_prefix,
@@ -909,7 +909,7 @@ function emit_decl(f: ref[Formatter], d: ast.Decl) -> void:
                 ),
             )
         ast.Decl.decl_interface as it:
-            var header = strings.join_four(
+            let header = strings.join_four(
                 visibility_prefix(f, it.visibility),
                 "interface ",
                 it.name,
@@ -1051,7 +1051,7 @@ function emit_decl_variant(f: ref[Formatter], d: ast.Decl) -> void:
     match d:
         ast.Decl.decl_variant as vr:
             emit_attribute_applications(f, vr.variant_attrs)
-            var header = strings.join_four(
+            let header = strings.join_four(
                 visibility_prefix(f, vr.visibility),
                 "variant ",
                 vr.name,
@@ -1894,7 +1894,7 @@ function is_wildcard_pattern(pattern: ptr[ast.Expr]?) -> bool:
 function int_to_str(value: int) -> str:
     if value == 0:
         return "0"
-    var negative = value < 0
+    let negative = value < 0
     var n = value
     if negative:
         n = -n

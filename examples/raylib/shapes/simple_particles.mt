@@ -38,7 +38,7 @@ function add_to_circular_buffer(head: ref[int], tail: int) -> int:
         return -1
 
     let particle_index = read(head)
-    unsafe: read(head) = next_head
+    read(head) = next_head
     return particle_index
 
 
@@ -117,7 +117,7 @@ function update_particles(head: int, tail: int, screen_width: int, screen_height
 
 function update_circular_buffer(head: int, tail: ref[int]) -> void:
     while read(tail) != head and not particles[read(tail)].alive:
-        unsafe: read(tail) = (read(tail) + 1) % MAX_PARTICLES
+        read(tail) = (read(tail) + 1) % MAX_PARTICLES
 
 
 function draw_particles(head: int, tail: int) -> void:

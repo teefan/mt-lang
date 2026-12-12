@@ -44,7 +44,7 @@ function test_expect_equal_int() -> void:
 
 @[test]
 function test_expect_equal_uint() -> void:
-    expect_eq(uint<-(3), uint<-(3))
+    expect_eq(uint<-3, uint<-3)
 
 
 @[test]

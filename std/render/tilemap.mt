@@ -184,7 +184,7 @@ extending Layer:
                     drawn += 1
                     if seen != null:
                         unsafe:
-                            read(ptr[bitset.Bitset]<-seen).set(ptr_uint<-int<-mask)
+                            read(seen).set(ptr_uint<-int<-mask)
                 tx += 1
             ty += 1
         return drawn

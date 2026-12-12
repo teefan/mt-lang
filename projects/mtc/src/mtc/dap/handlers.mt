@@ -297,7 +297,7 @@ function handle_set_breakpoints(ses: ref[session.Session], seq: ptr_uint, msg: p
         let lp = requested.get(fi)
         if lp == null:
             break
-        let line = unsafe: util.read_ptr(lp)
+        let line = util.read_ptr(lp)
         if fi > 0: r.append(",")
         let bp_id = ses.reserve_breakpoint_id()
         r.append("{\"id\":")
@@ -508,10 +508,9 @@ function start_runtime(
     let cwd = runtime_working_directory(ses)
     match process.spawn_in(command.as_span(), cwd):
         Result.success as spawned:
-            unsafe:
-                read(child) = spawned.value
-                read(has_child) = true
-                let _ = read(child).close_stdin()
+            read(child) = spawned.value
+            read(has_child) = true
+            let _ = read(child).close_stdin()
         Result.failure as failure:
             var error = failure.error
             ses.terminated = true
@@ -545,9 +544,8 @@ function continue_runtime_if_paused(
     if not ses.runtime_paused:
         return
     ses.runtime_paused = false
-    unsafe:
-        if read(has_child):
-            let _ = read(child).kill(SIGNAL_CONT)
+    if read(has_child):
+        let _ = read(child).kill(SIGNAL_CONT)
 
 
 ## SIGSTOP a running program; false when none is running.
@@ -558,10 +556,9 @@ function pause_runtime_if_running(
 ) -> bool:
     if not ses.runtime_started:
         return false
-    unsafe:
-        if not read(has_child):
-            return false
-        let _ = read(child).kill(SIGNAL_STOP)
+    if not read(has_child):
+        return false
+    let _ = read(child).kill(SIGNAL_STOP)
     ses.runtime_paused = true
     return true
 
@@ -574,9 +571,8 @@ function terminate_runtime_if_running(
 ) -> void:
     if not ses.runtime_started:
         return
-    unsafe:
-        if read(has_child):
-            let _ = read(child).kill(SIGNAL_TERM)
+    if read(has_child):
+        let _ = read(child).kill(SIGNAL_TERM)
     ses.runtime_paused = false
 
 

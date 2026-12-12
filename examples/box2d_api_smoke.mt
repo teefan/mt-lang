@@ -135,7 +135,7 @@ function main() -> int:
         return fail("sensor event without overlap data")
 
     # Chain with materials.
-    var chain_points: array[b2.Vec2, 4] = array[b2.Vec2, 4](
+    let chain_points: array[b2.Vec2, 4] = array[b2.Vec2, 4](
         b2.Vec2(x = -2.0, y = 0.0),
         b2.Vec2(x = 2.0, y = 0.0),
         b2.Vec2(x = 2.0, y = 2.0),

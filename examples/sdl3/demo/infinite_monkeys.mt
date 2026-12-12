@@ -137,8 +137,7 @@ function add_monkey_char(state: ref[MonkeyState], monkey: int, ch: uint) -> void
             if current + 1 == state.cols:
                 advance_row(state)
 
-    unsafe:
-        let _ = sdl.step_utf8(ptr_of(state.progress), ptr_of(state.remaining))
+    let _ = sdl.step_utf8(ptr_of(state.progress), ptr_of(state.remaining))
 
 
 function get_next_char(state: ref[MonkeyState]) -> uint:

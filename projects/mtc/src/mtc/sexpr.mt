@@ -398,7 +398,7 @@ function field_opt_str(name: str, value: Option[str]) -> SexprField:
 function field_opt_expr(ctx: ref[SexprContext], name: str, value: ptr[ir.Expr]?) -> SexprField:
     if value == null:
         return field_nil(name)
-    return field_value(name, ir_expr_value(ctx, ptr[ir.Expr]<-value))
+    return field_value(name, ir_expr_value(ctx, value))
 
 
 ## Optional int with 0 meaning "none" (struct alignment).
@@ -1647,7 +1647,7 @@ function len_field(name: str, length: ptr_uint) -> SexprField:
 function opt_type_ref_field(ctx: ref[SexprContext], name: str, value: ptr[ast.TypeRef]?) -> SexprField:
     if value == null:
         return field_nil(name)
-    return field_value(name, type_ref_value(ctx, unsafe: read(ptr[ast.TypeRef]<-value)))
+    return field_value(name, type_ref_value(ctx, unsafe: read(value)))
 
 
 function visibility_symbol(visibility: bool) -> str:
@@ -1779,7 +1779,7 @@ function parse_float_lexeme(text: str) -> double:
             else:
                 int_part = int_part * 10 + long<-(c - 48)
         i += 1
-    return double<-int_part + double<-frac / double<-scale
+    return int_part + double<-frac / double<-scale
 
 
 ## A type argument's value: numeric literals are synthetic single-part
@@ -2224,13 +2224,6 @@ function match_expr_arms_value(ctx: ref[SexprContext], items: span[ast.MatchExpr
                 len_field("column", a.wildcard_column),
             )))
             pos = AstPos(line = a.wildcard_line, column = a.wildcard_column)
-        else if a.wildcard_line != 0 or a.wildcard_column != 0:
-            pattern_field = field_value("pattern", node("AST::Identifier", fields3(
-                field_str("name", "_"),
-                field_line(a.wildcard_line),
-                len_field("column", a.wildcard_column),
-            )))
-            pos = AstPos(line = a.wildcard_line, column = a.wildcard_column)
         items_out.push(node("AST::MatchExprArm", fields7(
             pattern_field,
             field_opt_str("binding_name", a.binding_name),
@@ -2255,13 +2248,6 @@ function match_arms_value(ctx: ref[SexprContext], items: span[ast.MatchArm]) -> 
             let pat = unsafe: ptr[ast.Expr]<-a.pattern
             pattern_field = field_value("pattern", expr_value(ctx, pat))
             pos = expr_position(pat)
-        else if a.wildcard_line != 0 or a.wildcard_column != 0:
-            pattern_field = field_value("pattern", node("AST::Identifier", fields3(
-                field_str("name", "_"),
-                field_line(a.wildcard_line),
-                len_field("column", a.wildcard_column),
-            )))
-            pos = AstPos(line = a.wildcard_line, column = a.wildcard_column)
         else if a.wildcard_line != 0 or a.wildcard_column != 0:
             pattern_field = field_value("pattern", node("AST::Identifier", fields3(
                 field_str("name", "_"),
@@ -2673,7 +2659,7 @@ function stmts_of_ptr(ctx: ref[SexprContext], body: ptr[ast.Stmt]?) -> SexprValu
         return list_value(span[SexprValue]())
     var items_out = vec.Vec[SexprValue].create()
     unsafe:
-        var st = read(ptr[ast.Stmt]<-body)
+        let st = read(body)
         match st:
             ast.Stmt.stmt_block as blk:
                 var j: ptr_uint = 0
@@ -2681,7 +2667,7 @@ function stmts_of_ptr(ctx: ref[SexprContext], body: ptr[ast.Stmt]?) -> SexprValu
                     items_out.push(stmt_value(ctx, unsafe: blk.statements.data + j))
                     j += 1
             _:
-                items_out.push(stmt_value(ctx, ptr[ast.Stmt]<-body))
+                items_out.push(stmt_value(ctx, body))
     return list_value(items_out.as_span())
 
 
@@ -2949,7 +2935,7 @@ function stmt_value(ctx: ref[SexprContext], sp: ptr[ast.Stmt]) -> SexprValue:
 function opt_expr_field(ctx: ref[SexprContext], name: str, value: ptr[ast.Expr]?) -> SexprField:
     if value == null:
         return field_nil(name)
-    return field_value(name, expr_value(ctx, unsafe: ptr[ast.Expr]<-value))
+    return field_value(name, expr_value(ctx, value))
 
 
 function qname_list_value(ctx: ref[SexprContext], items: span[ast.QualifiedName]) -> SexprValue:
@@ -3284,7 +3270,7 @@ public function dump_ast(file: ast.SourceFile, module_name: str) -> string.Strin
             pi += 1
         module_field = field_value("module_name", qname_bare_value(parts.as_span()))
     var kind_sym = "module"
-    var is_raw = file.module_kind == ast.ModuleKind.module_raw
+    let is_raw = file.module_kind == ast.ModuleKind.module_raw
     if is_raw:
         kind_sym = "raw_module"
     # External files record the `external` keyword's line; ordinary files have
@@ -3292,7 +3278,7 @@ public function dump_ast(file: ast.SourceFile, module_name: str) -> string.Strin
     var line_field = field_nil("line")
     if is_raw:
         line_field = field_line(file.line)
-    var value = node("AST::SourceFile", fields7(
+    let value = node("AST::SourceFile", fields7(
         module_field,
         field_sym("module_kind", kind_sym),
         field_value("imports", decls_value(ref_of(ctx), file.imports, false)),

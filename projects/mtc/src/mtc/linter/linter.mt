@@ -167,6 +167,9 @@ public struct LintOptions:
     profile: ptr[profile_mod.Profile]?
     ## Which rule set to run (`full` by default, matching the host's CLI/LSP).
     lint_tier: LintTier
+    ## When false, `.mt-lint.yml` is ignored.  The in-language tests use this
+    ## so the repository config cannot change their expected rule set.
+    respect_config: bool
 
 
 ## All-default options: no owning types, no unresolved imports, every rule,
@@ -186,6 +189,7 @@ public function default_lint_options() -> LintOptions:
         method_providers = span[scope_tracking.ImportMethodProvider](),
         profile = null,
         lint_tier = LintTier.full,
+        respect_config = true,
     )
 
 
@@ -223,7 +227,10 @@ public function lint_source_with(
 ) -> vec.Vec[Warning]:
     var warnings = vec.Vec[Warning].create()
 
-    var config = lint_config.load_for_path(path)
+    var config = if options.respect_config:
+        lint_config.load_for_path(path)
+    else:
+        lint_config.LintConfig.empty()
     defer: config.release()
     var max_line_length = options.max_line_length
     if max_line_length == 0:
@@ -373,7 +380,7 @@ function filter_rules(
     options: LintOptions,
     config: ref[lint_config.LintConfig],
 ) -> void:
-    var lint_cfg = unsafe: read(config)
+    var lint_cfg = read(config)
     var select = vec.Vec[str].create()
     defer: select.release()
     var ignore = vec.Vec[str].create()
@@ -423,8 +430,7 @@ function filter_rules(
                 kept.push(w)
         i += 1
     warnings.release()
-    unsafe:
-        read(warnings) = kept
+    read(warnings) = kept
 
 
 ## One rule code's verdict: `ignore` rejects, a non-empty `select` restricts.
@@ -491,8 +497,7 @@ function apply_suppressions(warnings: ref[vec.Vec[Warning]], source: str, trivia
                 kept.push(w)
         i += 1
     warnings.release()
-    unsafe:
-        read(warnings) = kept
+    read(warnings) = kept
 
 
 function collect_suppressions(source: str, trivia: span[triv.TriviaEntry]) -> vec.Vec[Suppression]:
@@ -3175,8 +3180,8 @@ function prefer_else_body_terminates(body: ptr[ast.Stmt]?) -> bool:
     var graph = flow_graph.empty_graph()
     defer: flow_graph.graph_release(ref_of(graph))
     flow_builder.build_graph_termination_into(ref_of(cfg), ref_of(graph), body)
-    let entry = unsafe: read(ref_of(graph)).entry_id
-    let exit = unsafe: read(ref_of(graph)).exit_id
+    let entry = read(ref_of(graph)).entry_id
+    let exit = read(ref_of(graph)).exit_id
     return not flow_graph.graph_reaches(ref_of(graph), entry, exit)
 
 
@@ -3770,7 +3775,7 @@ function prefer_struct_with_fields(
     match ty:
         types.Type.ty_named as n:
             let n_np = unsafe: read(n.payload)
-            let fp = unsafe: read(analysis).structs.get(n_np.name) else:
+            let fp = read(analysis).structs.get(n_np.name) else:
                 return Option[span[analyzer.FieldEntry]].none
             return Option[span[analyzer.FieldEntry]].some(value = unsafe: read(fp))
         types.Type.ty_imported as im:
@@ -3795,7 +3800,7 @@ function prefer_struct_with_binding_fields(module_name: str, type_name: str) -> 
     let ap = lint_analysis else:
         return Option[span[analyzer.FieldEntry]].none
     let analysis = unsafe: ref_of(read(ap))
-    let bindings = unsafe: read(analysis).imported_modules else:
+    let bindings = read(analysis).imported_modules else:
         return Option[span[analyzer.FieldEntry]].none
     let binding_ptr = unsafe: read(bindings).get(module_name) else:
         return Option[span[analyzer.FieldEntry]].none
@@ -4739,8 +4744,7 @@ function ownership_double_note_stmt(
         if count == 0:
             names.push(name)
         counts.set(name, count + 1)
-        unsafe:
-            lines.set(name, rules_redundant_else.statement_line(stmt))
+        lines.set(name, rules_redundant_else.statement_line(stmt))
     ownership_double_note_reassign(stmt, counts)
 
 
@@ -4809,7 +4813,7 @@ function scope_name_visible(name: str) -> bool:
     let c = lint_scope_ctx else:
         return false
     let ctx = unsafe: ref_of(read(c))
-    let count = unsafe: read(ctx).scope_count
+    let count = read(ctx).scope_count
     var si: ptr_uint = 0
     while si < count:
         let start = scope_tracking.ctx_scope_start(ctx, si)
@@ -5140,9 +5144,9 @@ function ownership_reachable_ids(graph: ref[flow_graph.CfgGraph]) -> vec.Vec[ptr
 ## node here even though the self's shared builder records the write.
 function ownership_find_decl_node(graph: ref[flow_graph.CfgGraph], name: str) -> ptr_uint:
     var i: ptr_uint = 0
-    let count = unsafe: read(graph).nodes.len()
+    let count = read(graph).nodes.len()
     while i < count:
-        let slot = unsafe: read(graph).nodes.get(i) else:
+        let slot = read(graph).nodes.get(i) else:
             break
         let node = unsafe: read(slot)
         if unsafe: read(node).kind.equal("local_decl") and ownership_decl_has_initializer(unsafe: read(node).statement):
@@ -5183,9 +5187,9 @@ function ownership_classify_nodes(
     reassigns: ref[vec.Vec[ptr_uint]],
 ) -> void:
     var i: ptr_uint = 0
-    let count = unsafe: read(graph).nodes.len()
+    let count = read(graph).nodes.len()
     while i < count:
-        let slot = unsafe: read(graph).nodes.get(i) else:
+        let slot = read(graph).nodes.get(i) else:
             break
         let node = unsafe: read(slot)
         let id = unsafe: read(node).id
@@ -6072,7 +6076,7 @@ function reserved_suggested_name(name: str, kind_label: str) -> str:
 ## The host's `next_available_reserved_primitive_name`: append `_2`, `_3`…
 ## until the candidate is not among the names in play.
 function reserved_next_available(base: str, unavailable: ref[map_mod.Map[str, bool]]) -> str:
-    if not unsafe: read(unavailable).contains(base):
+    if not read(unavailable).contains(base):
         return base
     var suffix: ptr_uint = 2
     while true:
@@ -6081,7 +6085,7 @@ function reserved_next_available(base: str, unavailable: ref[map_mod.Map[str, bo
         buf.append("_")
         buf.append_format(f"#{suffix}")
         let candidate = buf.as_str()
-        if not unsafe: read(unavailable).contains(candidate):
+        if not read(unavailable).contains(candidate):
             return candidate
         buf.release()
         suffix += 1
@@ -6635,9 +6639,9 @@ function lint_unreachable_graph(graph: ref[flow_graph.CfgGraph], path: str, warn
     var reachable = ownership_reachable_ids(graph)
     defer: reachable.release()
     var ni: ptr_uint = 0
-    let count = unsafe: read(graph).nodes.len()
+    let count = read(graph).nodes.len()
     while ni < count:
-        let slot = unsafe: read(graph).nodes.get(ni) else:
+        let slot = read(graph).nodes.get(ni) else:
             break
         let node = unsafe: read(slot)
         let id = unsafe: read(node).id
@@ -6887,8 +6891,8 @@ function loop_body_always_terminates(body: ptr[ast.Stmt]?) -> bool:
     var graph = flow_graph.empty_graph()
     defer: flow_graph.graph_release(ref_of(graph))
     flow_builder.build_graph_loop_body_into(ref_of(cfg), ref_of(graph), body)
-    let entry = unsafe: read(ref_of(graph)).entry_id
-    let exit = unsafe: read(ref_of(graph)).exit_id
+    let entry = read(ref_of(graph)).entry_id
+    let exit = read(ref_of(graph)).exit_id
     return not flow_graph.graph_reaches(ref_of(graph), entry, exit)
 
 

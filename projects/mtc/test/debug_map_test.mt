@@ -110,7 +110,7 @@ function test_from_ir_records_params_locals_and_path() -> void:
         expect(false, "could not create fixture")
         return
 
-    var roots = array[str, 1](root.as_str())
+    let roots = array[str, 1](root.as_str())
     var program = loader.check_program(main_path.as_str(), roots.as_span(), resolver.Platform.linux)
     defer: program.release()
     var ir_program = lowering.lower(program)
@@ -175,7 +175,7 @@ function test_sidecar_round_trip() -> void:
         expect(false, "could not create fixture")
         return
 
-    var roots = array[str, 1](root.as_str())
+    let roots = array[str, 1](root.as_str())
     var program = loader.check_program(main_path.as_str(), roots.as_span(), resolver.Platform.linux)
     defer: program.release()
     var ir_program = lowering.lower(program)

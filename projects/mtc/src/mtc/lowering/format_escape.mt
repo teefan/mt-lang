@@ -41,7 +41,7 @@ function add_local(scan: ref[Scan], name: str) -> void:
 
 function add_alias(scan: ref[Scan], dest: str, source: str) -> void:
     if dest.len > 0 and source.len > 0 and not dest.equal(source):
-        unsafe: scan.aliases.push(AliasEdge(dest = dest, source = source))
+        scan.aliases.push(AliasEdge(dest = dest, source = source))
 
 
 function mark_all_locals(scan: ref[Scan]) -> void:
@@ -211,8 +211,7 @@ function visit_identifiers(scan: ref[Scan], ep: ptr[ast.Expr], dest: str) -> voi
 function visit_all_expr(scan: ref[Scan], ep: ptr[ast.Expr]?) -> void:
     if ep == null:
         return
-    unsafe:
-        visit_identifiers(scan, ptr[ast.Expr]<-ep, "")
+    visit_identifiers(scan, ep, "")
 
 
 function is_safe_callee(ep: ptr[ast.Expr]) -> bool:
@@ -375,7 +374,7 @@ function scan_stmt(scan: ref[Scan], sp: ptr[ast.Stmt]) -> void:
                 scan_expr(scan, when_stmt.discriminant, false)
                 var i: ptr_uint = 0
                 while i < when_stmt.branches.len:
-                    var body = read(when_stmt.branches.data + i).body
+                    let body = read(when_stmt.branches.data + i).body
                     var j: ptr_uint = 0
                     while j < body.len:
                         scan_stmt(scan, body.data + j)
@@ -415,27 +414,26 @@ public function collect_format_escapes(
         scan.locals.release()
         scan.aliases.release()
         return scan.escaped
-    unsafe:
-        collect_locals_stmt(ref_of(scan), ptr[ast.Stmt]<-body_ptr)
-        if conservative:
-            mark_all_locals(ref_of(scan))
-            scan.locals.release()
-            scan.aliases.release()
-            return scan.escaped
-        scan_stmt(ref_of(scan), ptr[ast.Stmt]<-body_ptr)
-        if scan.has_proc:
-            mark_all_locals(ref_of(scan))
-        else:
-            var changed = true
-            while changed:
-                changed = false
-                var i: ptr_uint = 0
-                while i < scan.aliases.len:
-                    let edge = read(scan.aliases.data + i)
-                    if scan.escaped.contains(edge.dest) and not scan.escaped.contains(edge.source):
-                        scan.escaped.set(edge.source, true)
-                        changed = true
-                    i += 1
+    collect_locals_stmt(ref_of(scan), body_ptr)
+    if conservative:
+        mark_all_locals(ref_of(scan))
+        scan.locals.release()
+        scan.aliases.release()
+        return scan.escaped
+    scan_stmt(ref_of(scan), body_ptr)
+    if scan.has_proc:
+        mark_all_locals(ref_of(scan))
+    else:
+        var changed = true
+        while changed:
+            changed = false
+            var i: ptr_uint = 0
+            while i < scan.aliases.len:
+                let edge = read(scan.aliases.data + i)
+                if scan.escaped.contains(edge.dest) and not scan.escaped.contains(edge.source):
+                    scan.escaped.set(edge.source, true)
+                    changed = true
+                i += 1
     scan.locals.release()
     scan.aliases.release()
     return scan.escaped

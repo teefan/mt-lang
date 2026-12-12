@@ -134,7 +134,9 @@ function test_fmt_append_multiple() -> bool:
 
 function test_cstr_basic() -> bool:
     let c = c"hello"
-    return c == c  ## cstr can compare against itself
+    # cstr can compare against itself.
+    # lint: ignore(self-comparison)
+    return c == c
 
 
 function test_cstr_as_str() -> bool:

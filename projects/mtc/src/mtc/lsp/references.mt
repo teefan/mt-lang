@@ -73,7 +73,7 @@ public function handle_references(
     defer: transient_region.release_all()
     match workspace.analysis_entry_for(ws, file_path.as_str()):
         Option.some as entry_payload:
-            var entry = unsafe: read(entry_payload.value)
+            let entry = unsafe: read(entry_payload.value)
             file_ast = entry.analysis.source_file
             analysis = entry.analysis
         Option.none:
@@ -192,7 +192,7 @@ public function count_declaration_references(
 
     let doc = workspace.document_analysis_for(ws, file_path) else:
         return 0
-    var file_ast = doc.ast_file
+    let file_ast = doc.ast_file
     var analysis = doc.analysis
 
     if not module_level_name(ref_of(analysis), name):
@@ -344,13 +344,13 @@ function append_reference_json(
 ## (the builtin type table included — the host registers those in its facts), a
 ## module-level value, an `extending` method, or an interface method.
 function module_level_name(analysis: ref[analyzer.Analysis], name: str) -> bool:
-    if unsafe: read(analysis).functions.contains(name):
+    if read(analysis).functions.contains(name):
         return true
-    if unsafe: read(analysis).types.contains(name):
+    if read(analysis).types.contains(name):
         return true
-    if unsafe: read(analysis).type_names.contains(name):
+    if read(analysis).type_names.contains(name):
         return true
-    if unsafe: read(analysis).value_types.contains(name):
+    if read(analysis).value_types.contains(name):
         return true
     if method_map_has_name(analysis, name):
         return true
@@ -385,7 +385,7 @@ function registered_builtin_type_name(name: str) -> bool:
 
 ## True when a `"<Type>.<method>"` key names `name`.
 function method_map_has_name(analysis: ref[analyzer.Analysis], name: str) -> bool:
-    var entries = unsafe: read(analysis).method_sigs.entries()
+    var entries = read(analysis).method_sigs.entries()
     while entries.next():
         let entry = entries.current()
         let key = unsafe: read(entry.key)
@@ -396,7 +396,7 @@ function method_map_has_name(analysis: ref[analyzer.Analysis], name: str) -> boo
 
 ## True when any interface declares a method named `name`.
 function interface_map_has_name(analysis: ref[analyzer.Analysis], name: str) -> bool:
-    var entries = unsafe: read(analysis).interfaces.entries()
+    var entries = read(analysis).interfaces.entries()
     while entries.next():
         let entry = entries.current()
         let methods = unsafe: read(entry.value)
@@ -1093,12 +1093,12 @@ function resolve_static_receiver_method(
     var owner_module_known = false
 
     if receiver.module_alias.len > 0:
-        let module_ptr = unsafe: read(analysis).imports.get(receiver.module_alias) else:
+        let module_ptr = read(analysis).imports.get(receiver.module_alias) else:
             return Option[StaticMethodTarget].none
         owner = unsafe: read(module_ptr)
         owner_module_known = true
     else:
-        let type_ptr = unsafe: read(analysis).types.get(receiver.name)
+        let type_ptr = read(analysis).types.get(receiver.name)
         if type_ptr != null:
             unsafe:
                 owner = types.nominal_module(read(type_ptr))
@@ -1130,7 +1130,7 @@ function resolve_static_receiver_method(
     defer: owner_path.release()
     let owner_doc = workspace.document_analysis_for(ws, owner_path.as_str()) else:
         return Option[StaticMethodTarget].none
-    var owner_ast = owner_doc.ast_file
+    let owner_ast = owner_doc.ast_file
     var owner_analysis = owner_doc.analysis
 
     match extending_method_decl(owner_ast, ref_of(owner_analysis), receiver.name, method_name):
@@ -1262,7 +1262,7 @@ function qualified_name_text(name: ast.QualifiedName) -> str:
 function extending_target_matches(analysis: ref[analyzer.Analysis], block_name: str, receiver_name: str) -> bool:
     if last_name_part(block_name).equal(receiver_name):
         return true
-    let canonical_ptr = unsafe: read(analysis).extending_canonical_names.get(block_name)
+    let canonical_ptr = read(analysis).extending_canonical_names.get(block_name)
     if canonical_ptr == null:
         return false
     return unsafe: read(canonical_ptr).equal(receiver_name)
@@ -1341,7 +1341,7 @@ function static_reference_matches(
 
     let doc = workspace.document_analysis_for(ws, entry.path) else:
         return false
-    var file_ast = doc.ast_file
+    let file_ast = doc.ast_file
     var analysis = doc.analysis
 
     let token_end = entry.column - 1 + entry.length

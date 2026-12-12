@@ -54,21 +54,20 @@ function camera_description(option: int) -> str:
 
 function update_player(player: ref[Player], env_items: array[EnvItem, ENV_ITEM_COUNT], delta: float) -> void:
     if rl.is_key_down(rl.KeyboardKey.KEY_LEFT):
-        unsafe: read(player).position.x -= PLAYER_HOR_SPD * delta
+        read(player).position.x -= PLAYER_HOR_SPD * delta
     if rl.is_key_down(rl.KeyboardKey.KEY_RIGHT):
-        unsafe: read(player).position.x += PLAYER_HOR_SPD * delta
-    let can_jump = unsafe: read(player).can_jump
+        read(player).position.x += PLAYER_HOR_SPD * delta
+    let can_jump = read(player).can_jump
     if rl.is_key_down(rl.KeyboardKey.KEY_SPACE) and can_jump:
-        unsafe:
-            read(player).speed = -PLAYER_JUMP_SPD
-            read(player).can_jump = false
+        read(player).speed = -PLAYER_JUMP_SPD
+        read(player).can_jump = false
 
     var hit_obstacle = false
     var index = 0
     while index < ENV_ITEM_COUNT:
         let env_item = env_items[index]
-        let player_position = unsafe: read(player).position
-        let player_speed = unsafe: read(player).speed
+        let player_position = read(player).position
+        let player_speed = read(player).speed
         if (
             env_item.blocking
             and env_item.rect.x <= player_position.x
@@ -77,25 +76,22 @@ function update_player(player: ref[Player], env_items: array[EnvItem, ENV_ITEM_C
             and env_item.rect.y <= player_position.y + player_speed * delta
         ):
             hit_obstacle = true
-            unsafe:
-                read(player).speed = 0.0
-                read(player).position.y = env_item.rect.y
+            read(player).speed = 0.0
+            read(player).position.y = env_item.rect.y
             break
         index += 1
 
     if not hit_obstacle:
-        unsafe:
-            read(player).position.y += read(player).speed * delta
-            read(player).speed += G * delta
-            read(player).can_jump = false
+        read(player).position.y += read(player).speed * delta
+        read(player).speed += G * delta
+        read(player).can_jump = false
     else:
-        unsafe: read(player).can_jump = true
+        read(player).can_jump = true
 
 
 function update_camera_center(camera: ref[rl.Camera2D], player: Player) -> void:
-    unsafe:
-        read(camera).offset = rl.Vector2(x = HALF_SCREEN_WIDTH, y = HALF_SCREEN_HEIGHT)
-        read(camera).target = player.position
+    read(camera).offset = rl.Vector2(x = HALF_SCREEN_WIDTH, y = HALF_SCREEN_HEIGHT)
+    read(camera).target = player.position
 
 
 function update_camera_center_inside_map(
@@ -103,9 +99,8 @@ function update_camera_center_inside_map(
     player: Player,
     env_items: array[EnvItem, ENV_ITEM_COUNT],
 ) -> void:
-    unsafe:
-        read(camera).target = player.position
-        read(camera).offset = rl.Vector2(x = HALF_SCREEN_WIDTH, y = HALF_SCREEN_HEIGHT)
+    read(camera).target = player.position
+    read(camera).offset = rl.Vector2(x = HALF_SCREEN_WIDTH, y = HALF_SCREEN_HEIGHT)
 
     var min_x: float = 1000.0
     var min_y: float = 1000.0
@@ -124,23 +119,23 @@ function update_camera_center_inside_map(
             max_y = env_item.rect.y + env_item.rect.height
         index += 1
 
-    let camera_value = unsafe: read(camera)
+    let camera_value = read(camera)
     let max_screen = rl.get_world_to_screen_2d(rl.Vector2(x = max_x, y = max_y), camera_value)
     let min_screen = rl.get_world_to_screen_2d(rl.Vector2(x = min_x, y = min_y), camera_value)
 
     if max_screen.x < SCREEN_WIDTH:
-        unsafe: read(camera).offset.x = SCREEN_WIDTH - (max_screen.x - HALF_SCREEN_WIDTH)
+        read(camera).offset.x = SCREEN_WIDTH - (max_screen.x - HALF_SCREEN_WIDTH)
     if max_screen.y < SCREEN_HEIGHT:
-        unsafe: read(camera).offset.y = SCREEN_HEIGHT - (max_screen.y - HALF_SCREEN_HEIGHT)
+        read(camera).offset.y = SCREEN_HEIGHT - (max_screen.y - HALF_SCREEN_HEIGHT)
     if min_screen.x > 0.0:
-        unsafe: read(camera).offset.x = HALF_SCREEN_WIDTH - min_screen.x
+        read(camera).offset.x = HALF_SCREEN_WIDTH - min_screen.x
     if min_screen.y > 0.0:
-        unsafe: read(camera).offset.y = HALF_SCREEN_HEIGHT - min_screen.y
+        read(camera).offset.y = HALF_SCREEN_HEIGHT - min_screen.y
 
 
 function update_camera_center_smooth_follow(camera: ref[rl.Camera2D], player: Player, delta: float) -> void:
-    unsafe: read(camera).offset = rl.Vector2(x = HALF_SCREEN_WIDTH, y = HALF_SCREEN_HEIGHT)
-    let camera_target = unsafe: read(camera).target
+    read(camera).offset = rl.Vector2(x = HALF_SCREEN_WIDTH, y = HALF_SCREEN_HEIGHT)
+    let camera_target = read(camera).target
     let diff_x = player.position.x - camera_target.x
     let diff_y = player.position.y - camera_target.y
     let length = float<-math.sqrt(double<-(diff_x * diff_x + diff_y * diff_y))
@@ -149,32 +144,30 @@ function update_camera_center_smooth_follow(camera: ref[rl.Camera2D], player: Pl
         var speed = SMOOTH_FRACTION_SPEED * length
         if speed < SMOOTH_MIN_SPEED:
             speed = SMOOTH_MIN_SPEED
-        unsafe:
-            read(camera).target.x += diff_x * speed * delta / length
-            read(camera).target.y += diff_y * speed * delta / length
+        read(camera).target.x += diff_x * speed * delta / length
+        read(camera).target.y += diff_y * speed * delta / length
 
 
 function update_camera_even_out_on_landing(camera: ref[rl.Camera2D], player: Player, delta: float) -> void:
-    unsafe:
-        read(camera).offset = rl.Vector2(x = HALF_SCREEN_WIDTH, y = HALF_SCREEN_HEIGHT)
-        read(camera).target.x = player.position.x
+    read(camera).offset = rl.Vector2(x = HALF_SCREEN_WIDTH, y = HALF_SCREEN_HEIGHT)
+    read(camera).target.x = player.position.x
 
     if camera_evening_out:
-        let camera_target_y = unsafe: read(camera).target.y
+        let camera_target_y = read(camera).target.y
         if camera_even_out_target > camera_target_y:
-            unsafe: read(camera).target.y += EVEN_OUT_SPEED * delta
-            let raised_target_y = unsafe: read(camera).target.y
+            read(camera).target.y += EVEN_OUT_SPEED * delta
+            let raised_target_y = read(camera).target.y
             if raised_target_y > camera_even_out_target:
-                unsafe: read(camera).target.y = camera_even_out_target
+                read(camera).target.y = camera_even_out_target
                 camera_evening_out = false
         else:
-            unsafe: read(camera).target.y -= EVEN_OUT_SPEED * delta
-            let lowered_target_y = unsafe: read(camera).target.y
+            read(camera).target.y -= EVEN_OUT_SPEED * delta
+            let lowered_target_y = read(camera).target.y
             if lowered_target_y < camera_even_out_target:
-                unsafe: read(camera).target.y = camera_even_out_target
+                read(camera).target.y = camera_even_out_target
                 camera_evening_out = false
     else:
-        let camera_target_y = unsafe: read(camera).target.y
+        let camera_target_y = read(camera).target.y
         if player.can_jump and player.speed == ZERO_FLOAT and player.position.y != camera_target_y:
             camera_evening_out = true
             camera_even_out_target = player.position.y
@@ -182,7 +175,7 @@ function update_camera_even_out_on_landing(camera: ref[rl.Camera2D], player: Pla
 
 function update_camera_player_bounds_push(camera: ref[rl.Camera2D], player: Player) -> void:
     let bbox = rl.Vector2(x = 0.2, y = 0.2)
-    let camera_value = unsafe: read(camera)
+    let camera_value = read(camera)
     let bbox_world_min = rl.get_screen_to_world_2d(
         rl.Vector2(x = (ONE - bbox.x) * HALF * SCREEN_WIDTH, y = (ONE - bbox.y) * HALF * SCREEN_HEIGHT),
         camera_value,
@@ -197,13 +190,13 @@ function update_camera_player_bounds_push(camera: ref[rl.Camera2D], player: Play
     )
 
     if player.position.x < bbox_world_min.x:
-        unsafe: read(camera).target.x = player.position.x
+        read(camera).target.x = player.position.x
     if player.position.y < bbox_world_min.y:
-        unsafe: read(camera).target.y = player.position.y
+        read(camera).target.y = player.position.y
     if player.position.x > bbox_world_max.x:
-        unsafe: read(camera).target.x = bbox_world_min.x + (player.position.x - bbox_world_max.x)
+        read(camera).target.x = bbox_world_min.x + (player.position.x - bbox_world_max.x)
     if player.position.y > bbox_world_max.y:
-        unsafe: read(camera).target.y = bbox_world_min.y + (player.position.y - bbox_world_max.y)
+        read(camera).target.y = bbox_world_min.y + (player.position.y - bbox_world_max.y)
 
 
 function main() -> int:

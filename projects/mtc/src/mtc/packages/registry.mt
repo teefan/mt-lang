@@ -81,7 +81,7 @@ function store_error(store: ref[RegistryStore], message: str) -> string.String:
 
 public function create() -> RegistryStore:
     var root = string.String.create()
-    var explicit = env_non_empty("MILK_TEA_PACKAGE_REGISTRY")
+    let explicit = env_non_empty("MILK_TEA_PACKAGE_REGISTRY")
     if explicit.is_some():
         var value = explicit.unwrap()
         var absolute = paths.absolute_path(value.as_str())
@@ -98,7 +98,7 @@ public function create() -> RegistryStore:
         joined.release()
 
     var upstream: Option[string.String] = Option[string.String].none
-    var configured = env_non_empty("MILK_TEA_PACKAGE_REGISTRY_UPSTREAM")
+    let configured = env_non_empty("MILK_TEA_PACKAGE_REGISTRY_UPSTREAM")
     if configured.is_some():
         var value = configured.unwrap()
         var text = string.String.create()
@@ -126,16 +126,16 @@ public function release_store(store: ref[RegistryStore]) -> void:
 
 
 function xdg_data_home() -> string.String:
-    var explicit = env_non_empty("XDG_DATA_HOME")
+    let explicit = env_non_empty("XDG_DATA_HOME")
     if explicit.is_some():
         var value = explicit.unwrap()
-        var absolute = paths.absolute_path(value.as_str())
+        let absolute = paths.absolute_path(value.as_str())
         value.release()
         return absolute
     match env.home():
         Option.some as home:
             var joined = path_ops.join(home.value, ".local/share")
-            var absolute = paths.absolute_path(joined.as_str())
+            let absolute = paths.absolute_path(joined.as_str())
             joined.release()
             return absolute
         Option.none:
@@ -558,7 +558,7 @@ public function publish(
         Result.success:
             pass
 
-    var result = RegistryResult(
+    let result = RegistryResult(
         package_name = string.String.from_str(loaded.package_name.as_str()),
         version = package_version,
         path = package_root,
@@ -739,7 +739,7 @@ function sync_from_http(
                 match fs.remove_tree(local_root):
                     Result.failure as remove_failure:
                         var remove_error = remove_failure.error
-                        var message = string.String.from_str(remove_error.message.as_str())
+                        let message = string.String.from_str(remove_error.message.as_str())
                         remove_error.release()
                         return Result[bool, string.String].failure(error = message)
                     Result.success:
@@ -747,7 +747,7 @@ function sync_from_http(
             match fs.create_directories(path_ops.dirname(local_root)):
                 Result.failure as dir_failure:
                     var dir_error = dir_failure.error
-                    var message = string.String.from_str(dir_error.message.as_str())
+                    let message = string.String.from_str(dir_error.message.as_str())
                     dir_error.release()
                     return Result[bool, string.String].failure(error = message)
                 Result.success:
@@ -774,7 +774,7 @@ function sync_from_http(
             match fs.rename(staging.as_str(), local_root):
                 Result.failure as rename_failure:
                     var rename_error = rename_failure.error
-                    var message = string.String.from_str(rename_error.message.as_str())
+                    let message = string.String.from_str(rename_error.message.as_str())
                     rename_error.release()
                     return Result[bool, string.String].failure(error = message)
                 Result.success:
@@ -832,7 +832,7 @@ function materialize_copy(source_root: str, destination_root: str) -> Result[boo
     match fs.create_directories(path_ops.dirname(destination_root)):
         Result.failure as dir_failure:
             var dir_error = dir_failure.error
-            var message = string.String.from_str(dir_error.message.as_str())
+            let message = string.String.from_str(dir_error.message.as_str())
             dir_error.release()
             return Result[bool, string.String].failure(error = message)
         Result.success:
@@ -840,7 +840,7 @@ function materialize_copy(source_root: str, destination_root: str) -> Result[boo
     match fs.copy_entry(source_root, staging.as_str()):
         Result.failure as copy_failure:
             var copy_error = copy_failure.error
-            var message = string.String.from_str(copy_error.message.as_str())
+            let message = string.String.from_str(copy_error.message.as_str())
             copy_error.release()
             return Result[bool, string.String].failure(error = message)
         Result.success:
@@ -848,7 +848,7 @@ function materialize_copy(source_root: str, destination_root: str) -> Result[boo
     match fs.rename(staging.as_str(), destination_root):
         Result.failure as rename_failure:
             var rename_error = rename_failure.error
-            var message = string.String.from_str(rename_error.message.as_str())
+            let message = string.String.from_str(rename_error.message.as_str())
             rename_error.release()
             return Result[bool, string.String].failure(error = message)
         Result.success:
@@ -867,7 +867,7 @@ function write_artifacts_with_rollback(
 ) -> Result[bool, string.String]:
     match write_artifacts(root, package_name, package_version, package_root):
         Result.failure as failure_payload:
-            var archive_path = archive_path_for_root(root, package_name, package_version)
+            let archive_path = archive_path_for_root(root, package_name, package_version)
             match archive_path:
                 Result.success as path_payload:
                     var path = path_payload.value
@@ -902,7 +902,7 @@ function write_artifacts(
     match tar.archive_directory_gzip(package_root, "", false):
         Result.failure as tar_failure:
             var tar_error = tar_failure.error
-            var message = string.String.from_str(tar_error.message.as_str())
+            let message = string.String.from_str(tar_error.message.as_str())
             tar_error.release()
             return Result[bool, string.String].failure(error = message)
         Result.success as archive_payload:
@@ -911,7 +911,7 @@ function write_artifacts(
             match fs.create_directories(path_ops.dirname(archive_path.as_str())):
                 Result.failure as dir_failure:
                     var dir_error = dir_failure.error
-                    var message = string.String.from_str(dir_error.message.as_str())
+                    let message = string.String.from_str(dir_error.message.as_str())
                     dir_error.release()
                     return Result[bool, string.String].failure(error = message)
                 Result.success:
@@ -919,7 +919,7 @@ function write_artifacts(
             match fs.write_bytes(archive_path.as_str(), archive.as_span()):
                 Result.failure as write_failure:
                     var write_error = write_failure.error
-                    var message = string.String.from_str(write_error.message.as_str())
+                    let message = string.String.from_str(write_error.message.as_str())
                     write_error.release()
                     return Result[bool, string.String].failure(error = message)
                 Result.success:
@@ -1008,7 +1008,7 @@ function write_versions_index(root: str, package_name: str) -> Result[bool, stri
     match fs.create_directories(path_ops.dirname(index_path.as_str())):
         Result.failure as dir_failure:
             var dir_error = dir_failure.error
-            var message = string.String.from_str(dir_error.message.as_str())
+            let message = string.String.from_str(dir_error.message.as_str())
             dir_error.release()
             return Result[bool, string.String].failure(error = message)
         Result.success:
@@ -1016,7 +1016,7 @@ function write_versions_index(root: str, package_name: str) -> Result[bool, stri
     match fs.write_text(index_path.as_str(), content.as_str()):
         Result.failure as write_failure:
             var write_error = write_failure.error
-            var message = string.String.from_str(write_error.message.as_str())
+            let message = string.String.from_str(write_error.message.as_str())
             write_error.release()
             return Result[bool, string.String].failure(error = message)
         Result.success:
@@ -1079,7 +1079,7 @@ function package_archive_url(store: ref[RegistryStore], package_name: str, packa
     var file_name = string.String.create()
     file_name.append(package_version)
     file_name.append(".tar.gz")
-    var url = join_upstream_url(store, "packages", package_name, file_name.as_str())
+    let url = join_upstream_url(store, "packages", package_name, file_name.as_str())
     file_name.release()
     return url
 
@@ -1115,7 +1115,7 @@ function package_versions_for_http(store: ref[RegistryStore], package_name: str)
                     var i: ptr_uint = 0
                     while i <= body_text.value.len:
                         if i == body_text.value.len or body_text.value.byte_at(i) == 10:
-                            var line = body_text.value.slice(start, i - start).trim_ascii_whitespace()
+                            let line = body_text.value.slice(start, i - start).trim_ascii_whitespace()
                             if line.len > 0:
                                 versions.push(string.String.from_str(line))
                             start = i + 1
@@ -1181,7 +1181,7 @@ public function http_get(url: str) -> Result[HttpResponse, string.String]:
                 outcome.body.release()
                 outcome.location.release()
                 return Result[HttpResponse, string.String].failure(error = message)
-            var joined = resolve_url(current.as_str(), outcome.location.as_str())
+            let joined = resolve_url(current.as_str(), outcome.location.as_str())
             outcome.message.release()
             outcome.reason.release()
             outcome.body.release()
@@ -1191,7 +1191,7 @@ public function http_get(url: str) -> Result[HttpResponse, string.String]:
             redirects += 1
             continue
 
-        var response = HttpResponse(
+        let response = HttpResponse(
             status = outcome.status,
             reason = outcome.reason,
             body = outcome.body,
@@ -1208,7 +1208,7 @@ function do_http_get(runtime: aio.Runtime, url: str) -> HttpOutcome:
     match fetched:
         Result.failure as failure_payload:
             var error = failure_payload.error
-            var message = string.String.from_str(error.message.as_str())
+            let message = string.String.from_str(error.message.as_str())
             error.release()
             return HttpOutcome(
                 ok = false,
@@ -1226,7 +1226,7 @@ function do_http_get(runtime: aio.Runtime, url: str) -> HttpOutcome:
                     location.append(declared.value)
                 Option.none:
                     pass
-            var outcome = HttpOutcome(
+            let outcome = HttpOutcome(
                 ok = true,
                 status = response.status_code,
                 reason = string.String.from_str(response.reason.as_str()),
@@ -1241,7 +1241,7 @@ function do_http_get(runtime: aio.Runtime, url: str) -> HttpOutcome:
 function resolve_url(base: str, location: str) -> string.String:
     if http_url(location):
         return string.String.from_str(location)
-    var scheme_end = find_substring(base, "://")
+    let scheme_end = find_substring(base, "://")
     if scheme_end.is_none():
         return string.String.from_str(location)
     let scheme_end_index = scheme_end.unwrap()

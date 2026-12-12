@@ -204,7 +204,7 @@ public function identity_registry(package_name: str, package_version: str) -> Re
                     name.release()
                     return identity_error(version_failure.error)
                 Result.success as version_payload:
-                    var owned_name = string.String.from_str(name.as_str())
+                    let owned_name = string.String.from_str(name.as_str())
                     name.release()
                     return Result[SourceIdentity, string.String].success(
                         value = SourceIdentity(
@@ -449,7 +449,7 @@ public function default_cache_root() -> string.String:
             let trimmed = xdg.value.trim_ascii_whitespace()
             if trimmed.len > 0:
                 var base = paths.absolute_path(trimmed)
-                var joined = path_ops.join(base.as_str(), "milk_tea/package_sources")
+                let joined = path_ops.join(base.as_str(), "milk_tea/package_sources")
                 base.release()
                 return paths.absolute_path(joined.as_str())
         Option.none:
@@ -457,7 +457,7 @@ public function default_cache_root() -> string.String:
     match env.home():
         Option.some as home:
             var base = path_ops.join(home.value, ".cache/milk_tea/package_sources")
-            var absolute = paths.absolute_path(base.as_str())
+            let absolute = paths.absolute_path(base.as_str())
             base.release()
             return absolute
         Option.none:
@@ -512,7 +512,7 @@ public function cache_materialized_root(
             while i <= segments.len:
                 if i == segments.len or segments.byte_at(i) == 47 or segments.byte_at(i) == 92:
                     if i > start:
-                        var segment = segments.slice(start, i - start)
+                        let segment = segments.slice(start, i - start)
                         if segment.equal(".") or segment.len == 0:
                             pass
                         else:
@@ -628,7 +628,7 @@ public function resolve(
     parent_source: ref[Source],
 ) -> Result[ResolvedPackage, string.String]:
     if dependency.path.is_some():
-        var dependency_path = dependency.path.unwrap()
+        let dependency_path = dependency.path.unwrap()
         # Borrowed from the manifest: never release the unwrapped copy.
         var loaded: manifest.PackageManifest
         match manifest.load(dependency_path.as_str()):
@@ -729,7 +729,7 @@ function resolve_registry_dependency(
 
             match resolved_version:
                 Option.some as version_payload:
-                    var version_text = version_payload.value
+                    let version_text = version_payload.value
 
                     match dependency.version_req:
                         Option.some as req:
@@ -1047,7 +1047,7 @@ function fetch_registry_package(
     match fs.create_directories(path_ops.dirname(cache_root_path.as_str())):
         Result.failure as dir_failure:
             var dir_error = dir_failure.error
-            var message = string.String.from_str(dir_error.message.as_str())
+            let message = string.String.from_str(dir_error.message.as_str())
             dir_error.release()
             expected_manifest.release()
             materialized_root.release()
@@ -1059,7 +1059,7 @@ function fetch_registry_package(
     match fs.copy_entry(published_root.as_str(), cache_root_path.as_str()):
         Result.failure as copy_failure:
             var copy_error = copy_failure.error
-            var message = string.String.from_str(copy_error.message.as_str())
+            let message = string.String.from_str(copy_error.message.as_str())
             copy_error.release()
             expected_manifest.release()
             materialized_root.release()
@@ -1147,7 +1147,7 @@ function fetch_git_package(
     match fs.create_directories(path_ops.dirname(checkout_root.as_str())):
         Result.failure as dir_failure:
             var dir_error = dir_failure.error
-            var message = string.String.from_str(dir_error.message.as_str())
+            let message = string.String.from_str(dir_error.message.as_str())
             dir_error.release()
             checkout_root.release()
             materialized_root.release()

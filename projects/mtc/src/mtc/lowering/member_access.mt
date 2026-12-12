@@ -404,7 +404,7 @@ public function lower_member_access(
     match events_mod.event_info_for_receiver(ctx, recv_ty, member):
         Option.some as evi:
             member_name = strings.join_two("__event_", member)
-            var ev_info = events_mod.ensure_event_runtime(ctx, evi.value.owner_type_name, member)
+            let ev_info = events_mod.ensure_event_runtime(ctx, evi.value.owner_type_name, member)
             var ev_payload: ptr[types.Type]?= null
             if ev_info.has_payload:
                 ev_payload = types.alloc_type(ev_info.payload_type)
@@ -421,7 +421,7 @@ public function lower_member_access(
                 member_name = strings.join_two("__event_", member)
                 let ev_name = events_mod.event_name_from_type(member_ty)
                 if ctx.analysis.events.contains(ev_name):
-                    var ev_info = events_mod.ensure_event_runtime(ctx, "", ev_name)
+                    let ev_info = events_mod.ensure_event_runtime(ctx, "", ev_name)
                     var ev_payload: ptr[types.Type]?= null
                     if ev_info.has_payload:
                         ev_payload = types.alloc_type(ev_info.payload_type)
@@ -431,7 +431,7 @@ public function lower_member_access(
                         payload_type = ev_payload,
                         linkage_name = ev_info.event_c_name,
                     )
-    var result = lowering.alloc_expr(ir.Expr.expr_member(
+    let result = lowering.alloc_expr(ir.Expr.expr_member(
         receiver = recv,
         member = member_name,
         ty = lowering.qualify_type(ctx, member_type),
@@ -529,7 +529,7 @@ public function lower_member_call(
                                     if imported.value.type_alias_types.contains(ma.member_name):
                                         let alias_target = imported.value.type_alias_types.get(ma.member_name)
                                         if alias_target != null:
-                                            var at = unsafe: read(alias_target)
+                                            let at = unsafe: read(alias_target)
                                             # Unwrap nullable so `rl.Color?` resolves
                                             # to the underlying struct type.
                                             var base = at
@@ -612,9 +612,9 @@ public function lower_member_call(
                                 Option.none:
                                     pass
                             let c_name = naming.qualified_c_name(target_module, ma.member_name)
-                            var ret_ty = lowering.cross_module_return_type(ctx, c_name, call_ep)
-                            var ret_type_ptr = types.alloc_type(ret_ty)
-                            var cross_sig = type_helpers.find_imported_fn_sig(ctx, target_module, ma.member_name)
+                            let ret_ty = lowering.cross_module_return_type(ctx, c_name, call_ep)
+                            let ret_type_ptr = types.alloc_type(ret_ty)
+                            let cross_sig = type_helpers.find_imported_fn_sig(ctx, target_module, ma.member_name)
                             var cross_args = args
                             match lowering.find_imported_analysis(ctx, target_module):
                                 Option.some as imported:
@@ -1003,7 +1003,7 @@ public function lower_member_field_call(
                         ty = type_helpers.expr_type(ctx, call_ep),
                     ))
                 # Method found — try method resolution with the recovered type name.
-                var resolved_ty = types.named_type(name = recv_name, module_name = "", linkage_name = Option[str].none)
+                let resolved_ty = types.named_type(name = recv_name, module_name = "", linkage_name = Option[str].none)
                 match lowering.resolve_method_info(ctx, resolved_ty, ma.member_name):
                     Option.some as mi:
                         return lowering.lower_method_resolved(ctx, mi.value, ma.receiver, args, call_ep)

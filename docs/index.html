@@ -2461,6 +2461,7 @@ ignore:
   - useless-expression</code></pre>
 </div>
   <p><code>max_line_length</code> defaults to <code>120</code> when omitted. When both <code>select</code> and <code>ignore</code> are present, <code>select</code> takes precedence.</p>
+  <p>The compiler repository ships a repo-level <code>.mt-lint.yml</code> with a high-signal correctness default; style rules (<code>prefer-let</code>, <code>prefer-try</code>, <code>line-too-long</code>, ownership-flow warnings) are opt-in with <code>--select</code>. Every tracked source is checked with <code>tools/format_lint.sh</code>; position-sensitive diagnostics and conformance fixtures are excluded.</p>
 
   <h3>Rule Reference</h3>
   <div class="table-wrap">

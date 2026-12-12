@@ -101,7 +101,7 @@ const MAX_BODY_BYTES: ptr_uint = 268435456
 
 
 public function read_message_status(status: ref[ptr_uint]) -> Option[Message]:
-    unsafe: read(status) = READ_OK
+    read(status) = READ_OK
     var header_line = string.String.create()
     defer: header_line.release()
     var body = string.String.create()
@@ -113,7 +113,7 @@ public function read_message_status(status: ref[ptr_uint]) -> Option[Message]:
     var saw_any_line = false
     while true:
         if not read_header_line(ref_of(header_line)):
-            unsafe: read(status) = if saw_any_line: READ_MALFORMED else: READ_EOF
+            read(status) = if saw_any_line: READ_MALFORMED else: READ_EOF
             return Option[Message].none
         saw_any_line = true
 
@@ -130,28 +130,28 @@ public function read_message_status(status: ref[ptr_uint]) -> Option[Message]:
             break
 
     if not found_length or content_length == 0 or content_length > MAX_BODY_BYTES:
-        unsafe: read(status) = READ_MALFORMED
+        read(status) = READ_MALFORMED
         return Option[Message].none
 
     if not read_body_bytes(ref_of(body), content_length):
-        unsafe: read(status) = READ_MALFORMED
+        read(status) = READ_MALFORMED
         return Option[Message].none
 
     let body_text = body.as_str()
     if body_text.len == 0:
-        unsafe: read(status) = READ_MALFORMED
+        read(status) = READ_MALFORMED
         return Option[Message].none
 
     # Parse JSON body.
-    var parsed = json.parse(body_text) else as error:
+    let parsed = json.parse(body_text) else as error:
         var owned_error = error
         owned_error.release()
-        unsafe: read(status) = READ_MALFORMED
+        read(status) = READ_MALFORMED
         return Option[Message].none
 
     let parsed_obj = parsed.as_object() else:
         json.release_value(parsed)
-        unsafe: read(status) = READ_MALFORMED
+        read(status) = READ_MALFORMED
         return Option[Message].none
 
     # Owned copy of the raw body text so the Message keeps its own storage.
@@ -365,7 +365,7 @@ public function write_partial_result(token: json.Value, value_json: str) -> void
 
 ## Send a JSON-RPC request to the client and return the numeric id.
 public function send_request(method: str, params_json: str) -> ptr_uint:
-    var id = next_outgoing_id()
+    let id = next_outgoing_id()
     var request_text = string.String.create()
     defer: request_text.release()
     request_text.append("{\"jsonrpc\":\"2.0\",\"id\":")
@@ -414,7 +414,7 @@ public function append_json_value(output: ref[string.String], value: json.Value)
             return
         Option.none:
             pass
-    var obj_ptr = value.as_object()
+    let obj_ptr = value.as_object()
     if obj_ptr != null:
         output.append("{")
         var first_entry = true
@@ -433,7 +433,7 @@ public function append_json_value(output: ref[string.String], value: json.Value)
                 ei += 1
         output.append("}")
         return
-    var arr_ptr = value.as_array()
+    let arr_ptr = value.as_array()
     if arr_ptr != null:
         output.append("[")
         var first = true

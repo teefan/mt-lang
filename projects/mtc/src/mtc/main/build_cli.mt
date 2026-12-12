@@ -537,34 +537,34 @@ function finish_build(program: loader.Program, run: BuildRun) -> int:
                 if run.options.bundle_mode:
                     stdio.print_format(
                         c"built %.*s -> %.*s\n",
-                        int<-(run.display_path.len), run.display_path.data,
-                        int<-(run.output_dir.len), run.output_dir.data,
+                        int<-run.display_path.len, run.display_path.data,
+                        int<-run.output_dir.len, run.output_dir.data,
                     )
                     stdio.print_format(
                         c"entry executable %.*s\n",
-                        int<-(run.output_owner.len), run.output_owner.data,
+                        int<-run.output_owner.len, run.output_owner.data,
                     )
                     if run.options.archive_mode:
                         stdio.print_format(
                             c"archive %.*s\n",
-                            int<-(archive_owner.as_str().len), archive_owner.as_str().data,
+                            int<-archive_owner.as_str().len, archive_owner.as_str().data,
                         )
                 else:
                     stdio.print_format(
                         c"built %.*s -> %.*s\n",
-                        int<-(run.display_path.len), run.display_path.data,
-                        int<-(run.output_owner.len), run.output_owner.data,
+                        int<-run.display_path.len, run.display_path.data,
+                        int<-run.output_owner.len, run.output_owner.data,
                     )
                 if run.options.keep_c_path.is_some():
                     var saved_path = loader.absolute_path(run.options.keep_c_path.unwrap())
-                    stdio.print_format(c"saved C to %.*s\n", int<-(saved_path.len), saved_path.data)
+                    stdio.print_format(c"saved C to %.*s\n", int<-saved_path.len, saved_path.data)
                     saved_path.release()
             return 0
         Result.failure as failure:
             var message = failure.error
             defer: message.release()
             let text = message.as_str()
-            stdio.print_format(c"error: %.*s\n", int<-(text.len), text.data)
+            stdio.print_format(c"error: %.*s\n", int<-text.len, text.data)
             return 1
 
 
@@ -1022,7 +1022,7 @@ function stage_package_assets(
                     match fs.remove_tree(staged.as_str()):
                         Result.failure as remove_failure:
                             var remove_error = remove_failure.error
-                            var message = string.String.from_str(remove_error.message.as_str())
+                            let message = string.String.from_str(remove_error.message.as_str())
                             remove_error.release()
                             staged.release()
                             return Result[bool, string.String].failure(error = message)
@@ -1031,7 +1031,7 @@ function stage_package_assets(
                 match fs.copy_entry(asset, staged.as_str()):
                     Result.failure as copy_failure:
                         var copy_error = copy_failure.error
-                        var message = string.String.from_str(copy_error.message.as_str())
+                        let message = string.String.from_str(copy_error.message.as_str())
                         copy_error.release()
                         staged.release()
                         return Result[bool, string.String].failure(error = message)
@@ -1061,7 +1061,7 @@ function write_bundle_archive(bundle_root: str, archive_owner: ref[string.String
                     return Result[bool, string.String].success(value = true)
         Result.failure as archive_failure:
             var archive_error = archive_failure.error
-            var message = string.String.from_str(archive_error.message.as_str())
+            let message = string.String.from_str(archive_error.message.as_str())
             archive_error.release()
             return Result[bool, string.String].failure(error = message)
 
@@ -1219,7 +1219,7 @@ function run_build_clean(clean_target: str, is_tree: bool) -> int:
                 Result.failure as failure:
                     var message = failure.error
                     defer: message.release()
-                    stdio.print_format(c"error: cannot remove %.*s\n", int<-(clean_target.len), clean_target.data)
+                    stdio.print_format(c"error: cannot remove %.*s\n", int<-clean_target.len, clean_target.data)
                     return 1
                 Result.success:
                     pass
@@ -1228,12 +1228,12 @@ function run_build_clean(clean_target: str, is_tree: bool) -> int:
             Result.failure as failure:
                 var message = failure.error
                 defer: message.release()
-                stdio.print_format(c"error: cannot remove %.*s\n", int<-(clean_target.len), clean_target.data)
+                stdio.print_format(c"error: cannot remove %.*s\n", int<-clean_target.len, clean_target.data)
                 return 1
             Result.success:
                 pass
     if not main.cli_is_quiet():
-        stdio.print_format(c"cleaned %.*s\n", int<-(clean_target.len), clean_target.data)
+        stdio.print_format(c"cleaned %.*s\n", int<-clean_target.len, clean_target.data)
     return 0
 
 
@@ -1299,24 +1299,24 @@ function try_cached_build(
                     if options.bundle_mode:
                         stdio.print_format(
                             c"built %.*s -> %.*s\n",
-                            int<-(display_path.len), display_path.data,
-                            int<-(output_dir.len), output_dir.data,
+                            int<-display_path.len, display_path.data,
+                            int<-output_dir.len, output_dir.data,
                         )
                         stdio.print_format(
                             c"entry executable %.*s\n",
-                            int<-(output_path.len), output_path.data,
+                            int<-output_path.len, output_path.data,
                         )
                         stdio.print_line("  [cached]")
                         if options.archive_mode:
                             stdio.print_format(
                                 c"archive %.*s\n",
-                                int<-(cached_archive.as_str().len), cached_archive.as_str().data,
+                                int<-cached_archive.as_str().len, cached_archive.as_str().data,
                             )
                     else:
                         stdio.print_format(
                             c"built %.*s -> %.*s  [cached]\n",
-                            int<-(display_path.len), display_path.data,
-                            int<-(output_path.len), output_path.data,
+                            int<-display_path.len, display_path.data,
+                            int<-output_path.len, output_path.data,
                         )
                 return Option[int].some(value = 0)
         Option.none:
@@ -1434,7 +1434,7 @@ function try_cached_run(
                     Result.failure as bundle_failure:
                         var bundle_error = bundle_failure.error
                         let bundle_text = bundle_error.as_str()
-                        stdio.print_format(c"error: %.*s\n", int<-(bundle_text.len), bundle_text.data)
+                        stdio.print_format(c"error: %.*s\n", int<-bundle_text.len, bundle_text.data)
                         bundle_error.release()
                         return Option[int].some(value = 1)
                 let run_status = execute_binary(cached_output.as_str(), program_args)
@@ -1625,20 +1625,20 @@ public function run_command(args: span[str]) -> int:
                 Result.failure as bundle_failure:
                     var bundle_error = bundle_failure.error
                     let bundle_text = bundle_error.as_str()
-                    stdio.print_format(c"error: %.*s\n", int<-(bundle_text.len), bundle_text.data)
+                    stdio.print_format(c"error: %.*s\n", int<-bundle_text.len, bundle_text.data)
                     bundle_error.release()
                     return 1
             if run_cache_enabled:
                 build_cache.store(cache_key.as_str(), owned_output.as_str())
             if options.platform == resolver.Platform.wasm:
-                var preview_dir = path_ops.dirname(owned_output.as_str())
+                let preview_dir = path_ops.dirname(owned_output.as_str())
                 return wasm_preview.serve_preview(preview_dir, 0)
             return execute_binary(owned_output.as_str(), ref_of(program_args))
         Result.failure as failure:
             var message = failure.error
             defer: message.release()
             let text = message.as_str()
-            stdio.print_format(c"error: %.*s\n", int<-(text.len), text.data)
+            stdio.print_format(c"error: %.*s\n", int<-text.len, text.data)
             return 1
 
 
@@ -1663,14 +1663,14 @@ function execute_binary(binary_path: str, program_args: ref[vec.Vec[str]]) -> in
             let stdout_text_opt = capture_result.stdout_text()
             if stdout_text_opt.is_some():
                 let stdout_text = stdout_text_opt.unwrap()
-                stdio.print_format(c"%.*s", int<-(stdout_text.len), stdout_text.data)
+                stdio.print_format(c"%.*s", int<-stdout_text.len, stdout_text.data)
             let stderr_text_opt = capture_result.stderr_text()
             if stderr_text_opt.is_some():
                 let stderr_text = stderr_text_opt.unwrap()
                 let _w = terminal.write_stderr(stderr_text)
             return capture_result.status.normalized_code()
         Result.failure:
-            stdio.print_format(c"error: cannot execute '%.*s'\n", int<-(binary_path.len), binary_path.data)
+            stdio.print_format(c"error: cannot execute '%.*s'\n", int<-binary_path.len, binary_path.data)
             return 1
 
 

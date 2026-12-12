@@ -176,7 +176,7 @@ function collect_binding_ids(stmt_ptr: ptr[ast.Stmt]?, cfg: ref[Cfg]) -> void:
     if stmt_ptr == null:
         return
     unsafe:
-        match read(ptr[ast.Stmt]<-stmt_ptr):
+        match read(stmt_ptr):
             ast.Stmt.stmt_local as l:
                 ensure_binding_id(cfg, l.name)
             ast.Stmt.stmt_assignment as a:
@@ -222,7 +222,7 @@ function collect_binding_ids_extra(stmt_ptr: ptr[ast.Stmt]?, cfg: ref[Cfg]) -> v
     if stmt_ptr == null:
         return
     unsafe:
-        match read(ptr[ast.Stmt]<-stmt_ptr):
+        match read(stmt_ptr):
             ast.Stmt.stmt_local as l:
                 match l.destructure_bindings:
                     Option.some as names:
@@ -365,7 +365,7 @@ function build_graph_body(
     let b = body else:
         return next_id
     unsafe:
-        match read(ptr[ast.Stmt]<-b):
+        match read(b):
             ast.Stmt.stmt_block as blk:
                 return build_graph_block(cfg, g, blk.statements, next_id, break_target, continue_target)
             _:
@@ -660,7 +660,7 @@ function collect_read_sites(cfg: ref[Cfg], node: ptr[flow_graph.CfgNode], expr: 
     let e = expr else:
         return
     unsafe:
-        match read(ptr[ast.Expr]<-e):
+        match read(e):
             ast.Expr.expr_identifier as id:
                 push_read_site(cfg, node, id.name, id.line, id.column, id.name.len)
             ast.Expr.expr_member_access as ma:
@@ -772,7 +772,7 @@ function collect_write_sites_from_expr(
     let e = expr else:
         return
     unsafe:
-        match read(ptr[ast.Expr]<-e):
+        match read(e):
             ast.Expr.expr_call as cl:
                 collect_write_sites_from_expr(cfg, node, cl.callee, line)
                 var ai: ptr_uint = 0
@@ -892,7 +892,7 @@ function is_fatal_expr(expr: ptr[ast.Expr]?) -> bool:
     let e = expr else:
         return false
     unsafe:
-        match read(ptr[ast.Expr]<-e):
+        match read(e):
             ast.Expr.expr_call as cl:
                 match read(cl.callee):
                     ast.Expr.expr_identifier as id:
@@ -961,7 +961,7 @@ function null_check_pairs(
     let e = expr else:
         return
     unsafe:
-        match read(ptr[ast.Expr]<-e):
+        match read(e):
             ast.Expr.expr_unary_op as u:
                 if u.operator.equal("not"):
                     null_check_pairs(cfg, u.operand, not positive, pairs_out)

@@ -64,7 +64,7 @@ function check_stmt(
     if stmt_ptr == null:
         return
     unsafe:
-        match read(ptr[ast.Stmt]<-stmt_ptr):
+        match read(stmt_ptr):
             ast.Stmt.stmt_block as b:
                 let mark = scopes.len()
                 var i: ptr_uint = 0
@@ -162,7 +162,7 @@ function check_expr(
     if ep == null:
         return
     unsafe:
-        match read(ptr[ast.Expr]<-ep):
+        match read(ep):
             ast.Expr.expr_identifier as id:
                 if not id.name == "_" and scope_has(scopes, id.name):
                     let bid = binding_map.get(id.name)
@@ -202,7 +202,7 @@ function check_expr(
             ast.Expr.expr_format_string as fs:
                 var fi: ptr_uint = 0
                 while fi < fs.parts.len:
-                    var part: ast.FormatStringPart = read(fs.parts.data + fi)
+                    let part: ast.FormatStringPart = read(fs.parts.data + fi)
                     match part:
                         ast.FormatStringPart.fmt_expr as fe:
                             check_expr(fe.expression, assigned, binding_map, diags, scopes)

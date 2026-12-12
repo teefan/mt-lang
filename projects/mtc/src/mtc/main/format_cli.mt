@@ -62,9 +62,9 @@ function format_one_path(
 ) -> int:
     if main.cli_is_verbose():
         if write_mode:
-            stdio.print_format(c"formatting %.*s\n", int<-(path.len), path.data)
+            stdio.print_format(c"formatting %.*s\n", int<-path.len, path.data)
         else:
-            stdio.print_format(c"checking %.*s\n", int<-(path.len), path.data)
+            stdio.print_format(c"checking %.*s\n", int<-path.len, path.data)
 
     var format_profile = profile_mod.create()
     defer: profile_mod.release(ref_of(format_profile))
@@ -93,24 +93,24 @@ function format_one_path(
             var exit_code = 0
             if write_mode:
                 if source_text == fmt_text:
-                    stdio.print_format(c"already formatted %.*s\n", int<-(path.len), path.data)
+                    stdio.print_format(c"already formatted %.*s\n", int<-path.len, path.data)
                 else:
                     match fs.write_text(path, fmt_text):
                         Result.success:
-                            stdio.print_format(c"formatted %.*s\n", int<-(path.len), path.data)
+                            stdio.print_format(c"formatted %.*s\n", int<-path.len, path.data)
                         Result.failure as err:
                             var msg = err.error
                             defer: msg.release()
-                            stdio.print_format(c"error: cannot write %.*s\n", int<-(path.len), path.data)
+                            stdio.print_format(c"error: cannot write %.*s\n", int<-path.len, path.data)
                             exit_code = 1
             else if check_mode:
                 if source_text == fmt_text:
-                    stdio.print_format(c"already formatted %.*s\n", int<-(path.len), path.data)
+                    stdio.print_format(c"already formatted %.*s\n", int<-path.len, path.data)
                 else:
-                    stdio.print_format(c"needs formatting %.*s\n", int<-(path.len), path.data)
+                    stdio.print_format(c"needs formatting %.*s\n", int<-path.len, path.data)
                     exit_code = 1
             else:
-                stdio.print_format(c"%.*s", int<-(fmt_text.len), fmt_text.data)
+                stdio.print_format(c"%.*s", int<-fmt_text.len, fmt_text.data)
             if timings:
                 print_format_profile(path, monotonic_ms() - started_ms, ref_of(format_profile))
             return exit_code
@@ -136,7 +136,7 @@ function format_source_for_batch(
     var profile_ptr: ptr[profile_mod.Profile]?= null
     if timings:
         profile_ptr = ptr_of(format_profile)
-    var formatted = tidy.format_source_profiled(
+    let formatted = tidy.format_source_profiled(
         source,
         path,
         mode,
@@ -181,7 +181,7 @@ function format_paths_command(
                         return report_format_failure(path, source.as_str())
                     defer: formatted.release()
                     if source.as_str() != formatted.as_str():
-                        stdio.print_format(c"needs formatting %.*s\n", int<-(path.len), path.data)
+                        stdio.print_format(c"needs formatting %.*s\n", int<-path.len, path.data)
                         needs.push(string.String.from_str(path))
                 Result.failure as err:
                     var msg = err.error
@@ -189,9 +189,9 @@ function format_paths_command(
                     return main.report_missing_source(path)
             pi += 1
         if needs.len() == 0:
-            stdio.print_format(c"all %d file(s) already formatted\n", int<-(paths.len()))
+            stdio.print_format(c"all %d file(s) already formatted\n", int<-paths.len())
             return 0
-        stdio.print_format(c"%d file(s) need formatting\n", int<-(needs.len()))
+        stdio.print_format(c"%d file(s) need formatting\n", int<-needs.len())
         return 1
 
     var changed: ptr_uint = 0
@@ -216,19 +216,19 @@ function format_paths_command(
                 if source.as_str() != formatted.as_str():
                     match fs.write_text(path, formatted.as_str()):
                         Result.success:
-                            stdio.print_format(c"formatted %.*s\n", int<-(path.len), path.data)
+                            stdio.print_format(c"formatted %.*s\n", int<-path.len, path.data)
                             changed += 1
                         Result.failure as err:
                             var msg = err.error
                             defer: msg.release()
-                            stdio.print_format(c"error: cannot write %.*s\n", int<-(path.len), path.data)
+                            stdio.print_format(c"error: cannot write %.*s\n", int<-path.len, path.data)
                             return 1
             Result.failure as err:
                 var msg = err.error
                 defer: msg.release()
                 return main.report_missing_source(path)
         pi += 1
-    stdio.print_format(c"formatted %d of %d file(s)\n", int<-(changed), int<-(paths.len()))
+    stdio.print_format(c"formatted %d of %d file(s)\n", int<-changed, int<-paths.len())
     return 0
 
 
@@ -377,7 +377,7 @@ public function monotonic_ms() -> double:
     let rc = time.monotonic(ref_of(ts))
     if rc != 0:
         return 0.0
-    return double<-ts.tv_sec * 1000.0 + double<-ts.tv_nsec / 1000000.0
+    return ts.tv_sec * 1000.0 + ts.tv_nsec / 1000000.0
 
 
 ## The host's single-file format profile: a leading blank line, then
@@ -397,4 +397,4 @@ function print_format_profile(path: str, total_ms: double, profile: ref[profile_
         line.append(" (")
         line.append(phases.as_str())
         line.append(")")
-    stdio.print_format(c"%.*s\n", int<-(line.as_str().len), line.as_str().data)
+    stdio.print_format(c"%.*s\n", int<-line.as_str().len, line.as_str().data)

@@ -126,7 +126,7 @@ function wall_at_100() -> collide.Rect:
 
 @[test]
 function test_move_with_no_solids_is_a_plain_translation() -> void:
-    var none: array[collide.Rect, 1] = zero[array[collide.Rect, 1]]
+    let none: array[collide.Rect, 1] = zero[array[collide.Rect, 1]]
     let hit = collide.move_and_collide(0.0, 0.0, 5.0, 5.0, 10.0, 3.0, none[0z..0z])
     expect(not hit.hit, "nothing to hit")
     expect(near(hit.x, 10.0, 0.001))
@@ -253,10 +253,10 @@ function test_segment_against_a_circle_handles_the_endpoints() -> void:
 # ── collecting solids out of a table ──
 @[test]
 function test_collect_solids_zippers_the_shortest_span() -> void:
-    var xs = array[float, 2](1.0, 2.0)
-    var ys = array[float, 2](3.0, 4.0)
-    var hw = array[float, 2](0.5, 0.5)
-    var hh = array[float, 1](0.25)
+    let xs = array[float, 2](1.0, 2.0)
+    let ys = array[float, 2](3.0, 4.0)
+    let hw = array[float, 2](0.5, 0.5)
+    let hh = array[float, 1](0.25)
     var solids = collide.collect_solids(xs.as_span(), ys.as_span(), hw.as_span(), hh.as_span())
     defer:
         solids.release()

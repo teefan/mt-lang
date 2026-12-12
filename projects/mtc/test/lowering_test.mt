@@ -69,7 +69,7 @@ function lower_source(source: str) -> string.String:
     var main_path = path_ops.join(root.as_str(), "main.mt")
     defer: main_path.release()
 
-    var roots = array[str, 1](root.as_str())
+    let roots = array[str, 1](root.as_str())
     var program = loader.check_program(main_path.as_str(), roots.as_span(), resolver.Platform.linux)
     defer: program.release()
 
@@ -110,11 +110,11 @@ function lower_dump_for_source(source: str) -> string.String:
     var main_path = path_ops.join(root.as_str(), "main.mt")
     defer: main_path.release()
 
-    var roots = array[str, 1](root.as_str())
+    let roots = array[str, 1](root.as_str())
     var program = loader.check_program(main_path.as_str(), roots.as_span(), resolver.Platform.linux)
     defer: program.release()
 
-    var ir_program = lowering.lower(program)
+    let ir_program = lowering.lower(program)
     return sexpr.dump_ir(ir_program)
 
 
@@ -131,11 +131,11 @@ function lower_dump_for_source_roots(source: str, extra_root: str) -> string.Str
     var main_path = path_ops.join(root.as_str(), "main.mt")
     defer: main_path.release()
 
-    var roots = array[str, 2](root.as_str(), extra_root)
+    let roots = array[str, 2](root.as_str(), extra_root)
     var program = loader.check_program(main_path.as_str(), roots.as_span(), resolver.Platform.linux)
     defer: program.release()
 
-    var ir_program = lowering.lower(program)
+    let ir_program = lowering.lower(program)
     return sexpr.dump_ir(ir_program)
 
 
@@ -152,11 +152,11 @@ function lower_source_roots(source: str, extra_root: str) -> string.String:
     var main_path = path_ops.join(root.as_str(), "main.mt")
     defer: main_path.release()
 
-    var roots = array[str, 2](root.as_str(), extra_root)
+    let roots = array[str, 2](root.as_str(), extra_root)
     var program = loader.check_program(main_path.as_str(), roots.as_span(), resolver.Platform.linux)
     defer: program.release()
 
-    var ir_program = lowering.lower(program)
+    let ir_program = lowering.lower(program)
     return irfmt.format_program(ir_program)
 
 
@@ -184,7 +184,7 @@ function test_defer_cleanup_not_at_declaration_site() -> void:
     ## The defer cleanup must appear at scope exit — AFTER later statements —
     ## not immediately after the defer declaration.  Using two distinct module
     ## vars lets us assert the exact emission order in the IR.
-    var source = <<-SRC
+    let source = <<-SRC
         var first: int = 0
         var second: int = 0
 
@@ -213,7 +213,7 @@ function test_defer_cleanup_not_at_declaration_site() -> void:
 function test_defer_cleanup_before_return() -> void:
     ## When a defer is active and a function has multiple return paths, the
     ## defer cleanup must be duplicated before EACH return.
-    var source2 = <<-SRC
+    let source2 = <<-SRC
         var counter: int = 0
 
         function g(cond: bool) -> int:
@@ -238,7 +238,7 @@ function test_defer_cleanup_before_return() -> void:
 @[test]
 function test_defer_with_block_body_form() -> void:
     ## A `defer:` block must be lowered as well.
-    var source = <<-SRC
+    let source = <<-SRC
         var counter: int = 0
 
         function f() -> void:
@@ -265,7 +265,7 @@ function test_string_match_expr_has_else_if_chain() -> void:
     ## else-if chain where each subsequent comparison lives inside the preceding
     ## `else:` branch, so exactly one arm runs.  The pre-fix bug emitted
     ## independent if-thens where the last arm's else clobbered earlier matches.
-    var source = <<-SRC
+    let source = <<-SRC
         enum Kind: ubyte
             a = 1
             b = 2
@@ -296,7 +296,7 @@ function test_string_match_expr_has_else_if_chain() -> void:
 function test_string_match_expr_with_only_wildcard() -> void:
     ## A match expr with ONLY a wildcard arm must still lower correctly
     ## (edge case: the old code was buggy for the no-pattern-arms case).
-    var source = <<-SRC
+    let source = <<-SRC
         function always() -> str:
             return match 1:
                 _: "default"
@@ -317,7 +317,7 @@ function test_string_match_expr_with_only_wildcard() -> void:
 function test_return_with_active_defer_lowers_cleanly() -> void:
     ## A return expression that is NOT a trivial literal, in the presence of
     ## an active defer, must be lowered without error (no value clobber).
-    var source = <<-SRC
+    let source = <<-SRC
         function calc() -> int:
             var x: ptr[int]? = null
             defer:
@@ -341,7 +341,7 @@ function test_struct_aggregate_lowering_does_not_crash() -> void:
     ## Constructing a struct that is defined in an imported module must work.
     ## A minimal test: Vec[int].create() in a function body exercises the
     ## aggregate literal path.
-    var source = <<-SRC
+    let source = <<-SRC
         import std.vec as vec
 
         function make_vec() -> vec.Vec[int]:
@@ -369,7 +369,7 @@ function test_const_aggregate_through_imported_type_alias() -> void:
         return
     defer: cleanup_dir(ref_of(root))
 
-    var main_source = <<-SRC
+    let main_source = <<-SRC
         import lib as lib
 
 
@@ -392,7 +392,7 @@ function test_const_aggregate_through_imported_type_alias() -> void:
     if not write_main_file(root.as_str(), main_source):
         return
 
-    var raw_source = <<-SRC
+    let raw_source = <<-SRC
         public struct Color:
             r: ubyte
             g: ubyte
@@ -402,7 +402,7 @@ function test_const_aggregate_through_imported_type_alias() -> void:
     if not write_source_file(root.as_str(), "raw.mt", raw_source):
         return
 
-    var lib_source = <<-SRC
+    let lib_source = <<-SRC
         import raw as raw
 
         public type Color = raw.Color
@@ -412,7 +412,7 @@ function test_const_aggregate_through_imported_type_alias() -> void:
 
     var main_path = path_ops.join(root.as_str(), "main.mt")
     defer: main_path.release()
-    var roots = array[str, 1](root.as_str())
+    let roots = array[str, 1](root.as_str())
     var program = loader.check_program(main_path.as_str(), roots.as_span(), resolver.Platform.linux)
     defer: program.release()
 
@@ -438,7 +438,7 @@ function test_opaque_decls_keep_declared_name_and_backing() -> void:
     ## its C backing is the explicit `= c"..."` name when present, else the
     ## module-qualified name.  Only a backing that is a plain C identifier is
     ## forward-declarable (host `opaque_forward_declarable?`).
-    var source = <<-SRC
+    let source = <<-SRC
         public opaque Handle = c"HANDLE"
         public opaque Sync = c"struct __GLsync"
         public opaque Widget
@@ -450,7 +450,7 @@ function test_opaque_decls_keep_declared_name_and_backing() -> void:
         return
     var main_path = path_ops.join(root.as_str(), "main.mt")
     defer: main_path.release()
-    var roots = array[str, 1](root.as_str())
+    let roots = array[str, 1](root.as_str())
     var program = loader.check_program(main_path.as_str(), roots.as_span(), resolver.Platform.linux)
     defer: program.release()
 
@@ -469,7 +469,7 @@ function test_null_literal_takes_context_type() -> void:
     ## `infer_null_literal_type`: `expected_type || null_type`): a local or
     ## global declared `ptr[T]?`/`S?` types the literal `Types::Nullable …`,
     ## not `void`.
-    var source = <<-SRC
+    let source = <<-SRC
         struct S:
             x: int
 
@@ -493,7 +493,7 @@ function test_null_literal_takes_context_type() -> void:
         return
     var main_path = path_ops.join(root.as_str(), "main.mt")
     defer: main_path.release()
-    var roots = array[str, 1](root.as_str())
+    let roots = array[str, 1](root.as_str())
     var program = loader.check_program(main_path.as_str(), roots.as_span(), resolver.Platform.linux)
     defer: program.release()
 
@@ -527,7 +527,7 @@ function test_global_initialized_from_imported_const() -> void:
         return
     defer: cleanup_dir(ref_of(root))
 
-    var main_source = <<-SRC
+    let main_source = <<-SRC
         import lib as lib
 
         var g_origin: lib.Vec2 = lib.ORIGIN
@@ -535,7 +535,7 @@ function test_global_initialized_from_imported_const() -> void:
     if not write_main_file(root.as_str(), main_source):
         return
 
-    var raw_source = <<-SRC
+    let raw_source = <<-SRC
         public struct Vec2:
             x: int
             y: int
@@ -545,7 +545,7 @@ function test_global_initialized_from_imported_const() -> void:
     if not write_source_file(root.as_str(), "raw.mt", raw_source):
         return
 
-    var lib_source = <<-SRC
+    let lib_source = <<-SRC
         import raw as raw
 
         public type Vec2 = raw.Vec2
@@ -556,7 +556,7 @@ function test_global_initialized_from_imported_const() -> void:
 
     var main_path = path_ops.join(root.as_str(), "main.mt")
     defer: main_path.release()
-    var roots = array[str, 1](root.as_str())
+    let roots = array[str, 1](root.as_str())
     var program = loader.check_program(main_path.as_str(), roots.as_span(), resolver.Platform.linux)
     defer: program.release()
 
@@ -579,7 +579,7 @@ function test_function_reference_carries_declared_name() -> void:
         return
     defer: cleanup_dir(ref_of(root))
 
-    var source = <<-SRC
+    let source = <<-SRC
         function noop_scene_draw() -> void:
             pass
 
@@ -590,7 +590,7 @@ function test_function_reference_carries_declared_name() -> void:
 
     var main_path = path_ops.join(root.as_str(), "main.mt")
     defer: main_path.release()
-    var roots = array[str, 1](root.as_str())
+    let roots = array[str, 1](root.as_str())
     var program = loader.check_program(main_path.as_str(), roots.as_span(), resolver.Platform.linux)
     defer: program.release()
 
@@ -616,7 +616,7 @@ function test_tuple_literal_registers_value_struct() -> void:
         return
     defer: cleanup_dir(ref_of(root))
 
-    var source = <<-SRC
+    let source = <<-SRC
         struct P:
             x: int
 
@@ -628,7 +628,7 @@ function test_tuple_literal_registers_value_struct() -> void:
 
     var main_path = path_ops.join(root.as_str(), "main.mt")
     defer: main_path.release()
-    var roots = array[str, 1](root.as_str())
+    let roots = array[str, 1](root.as_str())
     var program = loader.check_program(main_path.as_str(), roots.as_span(), resolver.Platform.linux)
     defer: program.release()
 
@@ -649,13 +649,13 @@ function test_storage_tuple_registers_value_struct() -> void:
         return
     defer: cleanup_dir(ref_of(root))
 
-    var lib_source = <<-SRC
+    let lib_source = <<-SRC
         public const ZERO: (int, int) = (0, 0)
     SRC
     if not write_source_file(root.as_str(), "libx.mt", lib_source):
         return
 
-    var main_source = <<-SRC
+    let main_source = <<-SRC
         import libx as libx
 
         var g_pair: (int, int) = libx.ZERO
@@ -665,7 +665,7 @@ function test_storage_tuple_registers_value_struct() -> void:
 
     var main_path = path_ops.join(root.as_str(), "main.mt")
     defer: main_path.release()
-    var roots = array[str, 1](root.as_str())
+    let roots = array[str, 1](root.as_str())
     var program = loader.check_program(main_path.as_str(), roots.as_span(), resolver.Platform.linux)
     defer: program.release()
 
@@ -687,7 +687,7 @@ function test_synthetic_structs_follow_creation_order() -> void:
         return
     defer: cleanup_dir(ref_of(root))
 
-    var source = <<-SRC
+    let source = <<-SRC
         interface Shape:
             function area() -> float
 
@@ -711,7 +711,7 @@ function test_synthetic_structs_follow_creation_order() -> void:
 
     var main_path = path_ops.join(root.as_str(), "main.mt")
     defer: main_path.release()
-    var roots = array[str, 1](root.as_str())
+    let roots = array[str, 1](root.as_str())
     var program = loader.check_program(main_path.as_str(), roots.as_span(), resolver.Platform.linux)
     defer: program.release()
 
@@ -738,7 +738,7 @@ function test_anonymous_tuple_renders_default_field_names() -> void:
         return
     defer: cleanup_dir(ref_of(root))
 
-    var source = <<-SRC
+    let source = <<-SRC
         struct P:
             x: int
 
@@ -750,7 +750,7 @@ function test_anonymous_tuple_renders_default_field_names() -> void:
 
     var main_path = path_ops.join(root.as_str(), "main.mt")
     defer: main_path.release()
-    var roots = array[str, 1](root.as_str())
+    let roots = array[str, 1](root.as_str())
     var program = loader.check_program(main_path.as_str(), roots.as_span(), resolver.Platform.linux)
     defer: program.release()
 
@@ -767,7 +767,7 @@ function test_named_tuple_static_assert_and_proc_calls() -> void:
     ## name; a static_assert message is a StringView literal; and a proc call
     ## through a struct field or an array element takes the proc's return type,
     ## not the analyzer's proc/error record (session 61).
-    var source = <<-SRC
+    let source = <<-SRC
         static_assert(size_of(int) == 4, "int must be 4 bytes")
 
         struct Holder:
@@ -808,7 +808,7 @@ function test_parallel_for_collection_shape() -> void:
     ## `lower_parallel_collection_for_stmt`: a block with one `__mt_for_items_N`
     ## per iterable, a matching-lengths fatal check, and a `__mt_for_index_N`
     ## `ForStmt` (session 61).
-    var source = <<-SRC
+    let source = <<-SRC
         function main() -> int:
             var a: array[int, 3]
             var b: array[int, 3]
@@ -831,7 +831,7 @@ function test_parallel_for_collection_shape() -> void:
 function test_proc_and_with_literal_contexts() -> void:
     ## A proc call argument and a `.with(...)` replacement take the target
     ## parameter/field type, so a bare `10.0` is a double in both (session 61).
-    var source = <<-SRC
+    let source = <<-SRC
         struct Pair:
             x: double
             y: double
@@ -863,7 +863,7 @@ function test_tuple_constant_lowers_to_array_literal() -> void:
         return
     defer: cleanup_dir(ref_of(root))
 
-    var source = <<-SRC
+    let source = <<-SRC
         const PAIR: (int, int) = (1, 2)
         const MIX: (int, bool) = (1, true)
         const BINT: (bool, int) = (true, 1)
@@ -876,7 +876,7 @@ function test_tuple_constant_lowers_to_array_literal() -> void:
 
     var main_path = path_ops.join(root.as_str(), "main.mt")
     defer: main_path.release()
-    var roots = array[str, 1](root.as_str())
+    let roots = array[str, 1](root.as_str())
     var program = loader.check_program(main_path.as_str(), roots.as_span(), resolver.Platform.linux)
     defer: program.release()
 
@@ -899,7 +899,7 @@ function test_event_fields_use_hidden_name_and_event_type() -> void:
         return
     defer: cleanup_dir(ref_of(root))
 
-    var source = <<-SRC
+    let source = <<-SRC
         struct Window:
             title: str
             event closed[4]
@@ -912,7 +912,7 @@ function test_event_fields_use_hidden_name_and_event_type() -> void:
 
     var main_path = path_ops.join(root.as_str(), "main.mt")
     defer: main_path.release()
-    var roots = array[str, 1](root.as_str())
+    let roots = array[str, 1](root.as_str())
     var program = loader.check_program(main_path.as_str(), roots.as_span(), resolver.Platform.linux)
     defer: program.release()
 
@@ -936,7 +936,7 @@ function test_reinterpret_always_reinterprets_with_refined_source() -> void:
         return
     defer: cleanup_dir(ref_of(root))
 
-    var source = <<-SRC
+    let source = <<-SRC
         struct R:
             x: int
 
@@ -961,7 +961,7 @@ function test_reinterpret_always_reinterprets_with_refined_source() -> void:
 
     var main_path = path_ops.join(root.as_str(), "main.mt")
     defer: main_path.release()
-    var roots = array[str, 1](root.as_str())
+    let roots = array[str, 1](root.as_str())
     var program = loader.check_program(main_path.as_str(), roots.as_span(), resolver.Platform.linux)
     defer: program.release()
 
@@ -988,7 +988,7 @@ function test_guards_inside_statements_keep_their_refinement() -> void:
         return
     defer: cleanup_dir(ref_of(root))
 
-    var source = <<-SRC
+    let source = <<-SRC
         struct Block:
             data: ptr[ubyte]?
 
@@ -1013,7 +1013,7 @@ function test_guards_inside_statements_keep_their_refinement() -> void:
 
     var main_path = path_ops.join(root.as_str(), "main.mt")
     defer: main_path.release()
-    var roots = array[str, 1](root.as_str())
+    let roots = array[str, 1](root.as_str())
     var program = loader.check_program(main_path.as_str(), roots.as_span(), resolver.Platform.linux)
     defer: program.release()
 
@@ -1037,7 +1037,7 @@ function test_includes_follow_the_hosts_dfs_post_order() -> void:
         return
     defer: cleanup_dir(ref_of(root))
 
-    var zz_source = <<-SRC
+    let zz_source = <<-SRC
         external
 
         include "zz.h"
@@ -1047,7 +1047,7 @@ function test_includes_follow_the_hosts_dfs_post_order() -> void:
     if not write_source_file(root.as_str(), "zz_raw.mt", zz_source):
         return
 
-    var aa_source = <<-SRC
+    let aa_source = <<-SRC
         external
 
         include "aa.h"
@@ -1057,13 +1057,13 @@ function test_includes_follow_the_hosts_dfs_post_order() -> void:
     if not write_source_file(root.as_str(), "aa_raw.mt", aa_source):
         return
 
-    var mid_source = <<-SRC
+    let mid_source = <<-SRC
         import zz_raw as z
     SRC
     if not write_source_file(root.as_str(), "mid.mt", mid_source):
         return
 
-    var main_source = <<-SRC
+    let main_source = <<-SRC
         import mid as m
         import aa_raw as a
 
@@ -1075,7 +1075,7 @@ function test_includes_follow_the_hosts_dfs_post_order() -> void:
 
     var main_path = path_ops.join(root.as_str(), "main.mt")
     defer: main_path.release()
-    var roots = array[str, 1](root.as_str())
+    let roots = array[str, 1](root.as_str())
     var program = loader.check_program(main_path.as_str(), roots.as_span(), resolver.Platform.linux)
     defer: program.release()
 
@@ -1098,7 +1098,7 @@ function test_includes_follow_the_hosts_dfs_post_order() -> void:
 function test_lower_function_with_defer_and_while_and_match() -> void:
     ## A realistic function that combines defer, while loop (not break-in-
     ## match), and a match expression.  Exercises the full defer stack model.
-    var source = <<-SRC
+    let source = <<-SRC
         import std.vec as vec
         import std.string as string
 
@@ -1120,13 +1120,12 @@ function test_lower_function_with_defer_and_while_and_match() -> void:
     let text = ir.as_str()
     expect(text.contains_substring("while"))
     expect(text.contains_substring("return"))
-    return
 
 
 @[test]
 function test_lower_match_with_variant_arms() -> void:
     ## A match over a variant with payload arms must lower.
-    var source = <<-SRC
+    let source = <<-SRC
         variant Token:
             ident(name: str)
             eof
@@ -1140,7 +1139,6 @@ function test_lower_match_with_variant_arms() -> void:
     SRC
     var ir = lower_source(source)
     defer: ir.release()
-    return
 
 # =============================================================================
 #  atomic[T] — the builtin methods lower to GCC/Clang __atomic_* builtins with
@@ -1154,7 +1152,7 @@ function test_atomic_methods_lower_to_builtins() -> void:
     ## __atomic_fetch_add, each threading the receiver address and the seq-cst
     ## memory-order constant (5).  store returns void; add/load return the
     ## element type (int here).
-    var source = <<-SRC
+    let source = <<-SRC
         function counter_demo() -> int:
             var counter: atomic[int]
             counter.store(0)
@@ -1176,7 +1174,7 @@ function test_atomic_methods_lower_to_builtins() -> void:
 @[test]
 function test_atomic_sub_and_exchange_lower_to_builtins() -> void:
     ## sub and exchange round out the read-modify-write surface.
-    var source = <<-SRC
+    let source = <<-SRC
         function rmw_demo() -> int:
             var counter: atomic[int]
             let a = counter.sub(2)
@@ -1195,7 +1193,7 @@ function test_atomic_compare_exchange_lowers_to_builtin() -> void:
     ## compare_exchange threads the receiver address, the expected pointer and
     ## the desired value through __atomic_compare_exchange_n with weak=false and
     ## seq-cst success/failure orders.
-    var source = <<-SRC
+    let source = <<-SRC
         function cas_demo(expected: ref[int]) -> bool:
             var counter: atomic[int]
             return counter.compare_exchange(expected, 7)
@@ -1210,7 +1208,7 @@ function test_atomic_compare_exchange_lowers_to_builtin() -> void:
 function test_serialize_guard_rejects_unmarked_type() -> void:
     ## `std.serialize.pack[T]` is opt-in: a type without @[serializable] emits
     ## the C static assertion in its specialized function.
-    var source = <<-SRC
+    let source = <<-SRC
         import std.serialize as ser
 
         @[ser.serializable]
@@ -1244,7 +1242,7 @@ function test_serialize_guard_rejects_unmarked_type() -> void:
 function test_mixed_width_integer_arithmetic_widens_narrow_operand() -> void:
     ## `int + long` casts the int operand to long; the long operand is left
     ## alone, and the result type is long.
-    var source = <<-SRC
+    let source = <<-SRC
         function f(a: int, b: long) -> long:
             return a + b
     SRC
@@ -1257,7 +1255,7 @@ function test_mixed_width_integer_arithmetic_widens_narrow_operand() -> void:
 @[test]
 function test_same_type_arithmetic_is_not_cast() -> void:
     ## Two operands of the same type need no balancing cast.
-    var source = <<-SRC
+    let source = <<-SRC
         function f(a: int, b: int) -> int:
             return a + b
     SRC
@@ -1273,7 +1271,7 @@ function test_comparison_widens_operand_but_yields_bool() -> void:
     ## A comparison across widths still balances the operands, but the binary's
     ## own result type stays bool (so the arithmetic-result-type widening does
     ## not apply to comparisons).
-    var source = <<-SRC
+    let source = <<-SRC
         function f(a: int, b: long) -> bool:
             return a < b
     SRC
@@ -1292,7 +1290,7 @@ function test_comparison_widens_operand_but_yields_bool() -> void:
 function test_enum_comparison_casts_to_backing() -> void:
     ## `State.running > State.idle` casts both enum operands to the ubyte
     ## backing type before comparing.
-    var source = <<-SRC
+    let source = <<-SRC
         enum State: ubyte
             idle = 0
             running = 1
@@ -1311,7 +1309,7 @@ function test_enum_comparison_casts_to_backing() -> void:
 function test_flags_comparison_casts_but_bitwise_does_not() -> void:
     ## A flags comparison casts to the uint backing; a bitwise `|` does not
     ## balance (so no cast is inserted around its operands).
-    var source = <<-SRC
+    let source = <<-SRC
         flags Mask: uint
             a = 1
             b = 2
@@ -1339,7 +1337,7 @@ function test_flags_comparison_casts_but_bitwise_does_not() -> void:
 function test_emit_function_becomes_top_level() -> void:
     ## The emitted functions appear as top-level `fn`s (so they are declared,
     ## checked, and lowered like any other), and a normal function can call one.
-    var source = <<-SRC
+    let source = <<-SRC
         const function generate_helpers() -> void:
             emit function zero_meaning() -> int:
                 return 0
@@ -1366,7 +1364,7 @@ function test_emit_function_becomes_top_level() -> void:
 
 @[test]
 function test_format_string_local_is_interpolated_as_str() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function render() -> str:
             let hex = f"n=#{1:x}"
             let combined = f"#{hex}"
@@ -1394,7 +1392,7 @@ function test_foreign_call_setup_hoists_at_statement_position() -> void:
         return
     defer: cleanup_dir(ref_of(root))
 
-    var raw_source = <<-SRC
+    let raw_source = <<-SRC
         external
 
         struct Image:
@@ -1405,7 +1403,7 @@ function test_foreign_call_setup_hoists_at_statement_position() -> void:
     if not write_source_file(root.as_str(), "raw.mt", raw_source):
         return
 
-    var source = <<-SRC
+    let source = <<-SRC
         import raw
 
         public foreign function image_text(text: str as cstr, size: int) -> raw.Image = raw.ImageText
@@ -1425,7 +1423,7 @@ function test_foreign_call_setup_hoists_at_statement_position() -> void:
 
     var main_path = path_ops.join(root.as_str(), "main.mt")
     defer: main_path.release()
-    var roots = array[str, 1](root.as_str())
+    let roots = array[str, 1](root.as_str())
     var program = loader.check_program(main_path.as_str(), roots.as_span(), resolver.Platform.linux)
     defer: program.release()
 
@@ -1462,7 +1460,7 @@ function test_pointer_receiver_foreign_argument_is_cast_not_addressed() -> void:
         return
     defer: cleanup_dir(ref_of(root))
 
-    var raw_source = <<-SRC
+    let raw_source = <<-SRC
         external
 
         struct Image:
@@ -1474,7 +1472,7 @@ function test_pointer_receiver_foreign_argument_is_cast_not_addressed() -> void:
     if not write_source_file(root.as_str(), "raw.mt", raw_source):
         return
 
-    var source = <<-SRC
+    let source = <<-SRC
         import raw
 
         public foreign function image_format(inout image: raw.Image, new_format: int) -> void = raw.ImageFormat
@@ -1492,7 +1490,7 @@ function test_pointer_receiver_foreign_argument_is_cast_not_addressed() -> void:
 
     var main_path = path_ops.join(root.as_str(), "main.mt")
     defer: main_path.release()
-    var roots = array[str, 1](root.as_str())
+    let roots = array[str, 1](root.as_str())
     var program = loader.check_program(main_path.as_str(), roots.as_span(), resolver.Platform.linux)
     defer: program.release()
 
@@ -1522,7 +1520,7 @@ function test_mapping_arguments_are_substituted_not_tempped() -> void:
         return
     defer: cleanup_dir(ref_of(root))
 
-    var raw_source = <<-SRC
+    let raw_source = <<-SRC
         external
 
         struct Image:
@@ -1533,7 +1531,7 @@ function test_mapping_arguments_are_substituted_not_tempped() -> void:
     if not write_source_file(root.as_str(), "raw.mt", raw_source):
         return
 
-    var source = <<-SRC
+    let source = <<-SRC
         import raw
 
         public foreign function image_kernel_convolution(inout image: raw.Image, kernel: span[float]) -> void = raw.ImageKernelConvolution(image, kernel.data, int<-kernel.len)
@@ -1547,7 +1545,7 @@ function test_mapping_arguments_are_substituted_not_tempped() -> void:
 
     var main_path = path_ops.join(root.as_str(), "main.mt")
     defer: main_path.release()
-    var roots = array[str, 1](root.as_str())
+    let roots = array[str, 1](root.as_str())
     var program = loader.check_program(main_path.as_str(), roots.as_span(), resolver.Platform.linux)
     defer: program.release()
 
@@ -1578,7 +1576,7 @@ function test_mapping_external_call_takes_the_declared_return_type() -> void:
         return
     defer: cleanup_dir(ref_of(root))
 
-    var raw_source = <<-SRC
+    let raw_source = <<-SRC
         external
 
         struct Holder:
@@ -1589,7 +1587,7 @@ function test_mapping_external_call_takes_the_declared_return_type() -> void:
     if not write_source_file(root.as_str(), "raw.mt", raw_source):
         return
 
-    var source = <<-SRC
+    let source = <<-SRC
         import raw
 
         public foreign function fetch_values() -> array[int, 2] = raw.Fetch().values
@@ -1602,7 +1600,7 @@ function test_mapping_external_call_takes_the_declared_return_type() -> void:
 
     var main_path = path_ops.join(root.as_str(), "main.mt")
     defer: main_path.release()
-    var roots = array[str, 1](root.as_str())
+    let roots = array[str, 1](root.as_str())
     var program = loader.check_program(main_path.as_str(), roots.as_span(), resolver.Platform.linux)
     defer: program.release()
 
@@ -1627,7 +1625,7 @@ function test_simple_mapping_call_takes_the_declared_return_type() -> void:
         return
     defer: cleanup_dir(ref_of(root))
 
-    var raw_source = <<-SRC
+    let raw_source = <<-SRC
         external
 
         external function getenv(name: cstr) -> ptr[char]
@@ -1635,7 +1633,7 @@ function test_simple_mapping_call_takes_the_declared_return_type() -> void:
     if not write_source_file(root.as_str(), "raw.mt", raw_source):
         return
 
-    var source = <<-SRC
+    let source = <<-SRC
         import raw as c
 
         public foreign function env(name: str as cstr) -> cstr? = c.getenv
@@ -1648,7 +1646,7 @@ function test_simple_mapping_call_takes_the_declared_return_type() -> void:
 
     var main_path = path_ops.join(root.as_str(), "main.mt")
     defer: main_path.release()
-    var roots = array[str, 1](root.as_str())
+    let roots = array[str, 1](root.as_str())
     var program = loader.check_program(main_path.as_str(), roots.as_span(), resolver.Platform.linux)
     defer: program.release()
 
@@ -1674,7 +1672,7 @@ function test_guard_bound_nullable_pointer_arithmetic_is_unwrapped() -> void:
         return
     defer: cleanup_dir(ref_of(root))
 
-    var source = <<-SRC
+    let source = <<-SRC
         struct Block:
             data: ptr[ubyte]
 
@@ -1705,7 +1703,7 @@ function test_guard_bound_nullable_pointer_arithmetic_is_unwrapped() -> void:
 
     var main_path = path_ops.join(root.as_str(), "main.mt")
     defer: main_path.release()
-    var roots = array[str, 1](root.as_str())
+    let roots = array[str, 1](root.as_str())
     var program = loader.check_program(main_path.as_str(), roots.as_span(), resolver.Platform.linux)
     defer: program.release()
 
@@ -1733,7 +1731,7 @@ function test_assignment_literals_take_the_target_type() -> void:
         return
     defer: cleanup_dir(ref_of(root))
 
-    var source = <<-SRC
+    let source = <<-SRC
         function f() -> ptr_uint:
             var i: ptr_uint = 0
             i = 1
@@ -1746,7 +1744,7 @@ function test_assignment_literals_take_the_target_type() -> void:
 
     var main_path = path_ops.join(root.as_str(), "main.mt")
     defer: main_path.release()
-    var roots = array[str, 1](root.as_str())
+    let roots = array[str, 1](root.as_str())
     var program = loader.check_program(main_path.as_str(), roots.as_span(), resolver.Platform.linux)
     defer: program.release()
 
@@ -1770,7 +1768,7 @@ function test_read_target_literals_take_the_pointee_type() -> void:
         return
     defer: cleanup_dir(ref_of(root))
 
-    var source = <<-SRC
+    let source = <<-SRC
         function f(header: ptr[ptr_uint]) -> void:
             unsafe:
                 read(header - 1) = 0
@@ -1781,7 +1779,7 @@ function test_read_target_literals_take_the_pointee_type() -> void:
 
     var main_path = path_ops.join(root.as_str(), "main.mt")
     defer: main_path.release()
-    var roots = array[str, 1](root.as_str())
+    let roots = array[str, 1](root.as_str())
     var program = loader.check_program(main_path.as_str(), roots.as_span(), resolver.Platform.linux)
     defer: program.release()
 
@@ -1806,7 +1804,7 @@ function test_call_argument_literals_take_the_parameter_type() -> void:
         return
     defer: cleanup_dir(ref_of(root))
 
-    var source = <<-SRC
+    let source = <<-SRC
         struct A:
             x: ptr_uint
 
@@ -1835,7 +1833,7 @@ function test_call_argument_literals_take_the_parameter_type() -> void:
 
     var main_path = path_ops.join(root.as_str(), "main.mt")
     defer: main_path.release()
-    var roots = array[str, 1](root.as_str())
+    let roots = array[str, 1](root.as_str())
     var program = loader.check_program(main_path.as_str(), roots.as_span(), resolver.Platform.linux)
     defer: program.release()
 
@@ -1861,7 +1859,7 @@ function test_generic_variant_arm_field_takes_the_instance_type() -> void:
         return
     defer: cleanup_dir(ref_of(root))
 
-    var source = <<-SRC
+    let source = <<-SRC
         function f() -> Option[ptr_uint]:
             return Option[ptr_uint].some(value = 0)
 
@@ -1875,7 +1873,7 @@ function test_generic_variant_arm_field_takes_the_instance_type() -> void:
 
     var main_path = path_ops.join(root.as_str(), "main.mt")
     defer: main_path.release()
-    var roots = array[str, 1](root.as_str())
+    let roots = array[str, 1](root.as_str())
     var program = loader.check_program(main_path.as_str(), roots.as_span(), resolver.Platform.linux)
     defer: program.release()
 
@@ -1895,7 +1893,7 @@ function test_generic_variant_arm_field_takes_the_instance_type() -> void:
 
 @[test]
 function test_continue_in_a_plain_while_is_native() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function f() -> ptr_uint:
             var i: ptr_uint = 0
             while i < 10:
@@ -1919,7 +1917,7 @@ function test_break_in_a_plain_while_is_native() -> void:
     ## match's `switch` keeps the label/goto form, since C's `break` would exit
     ## the switch, not the loop (the host's `switch_loop_flow`; session 43,
     ## item 3i-b).
-    var plain_source = <<-SRC
+    let plain_source = <<-SRC
         function plain(x: int) -> int:
             var i: int = 0
             while i < 10:
@@ -1934,7 +1932,7 @@ function test_break_in_a_plain_while_is_native() -> void:
     expect(plain_text.contains_substring("break"))
     expect(not plain_text.contains_substring("goto __mt_loop_break"))
 
-    var switch_source = <<-SRC
+    let switch_source = <<-SRC
         function switched(x: int) -> int:
             var i: int = 0
             while i < 10:
@@ -1966,7 +1964,7 @@ function test_raw_module_declaration_kinds_render_in_the_dump() -> void:
         return
     defer: cleanup_dir(ref_of(root))
 
-    var raw_source = <<-SRC
+    let raw_source = <<-SRC
         external
 
         flags CameraProjection: int
@@ -1982,7 +1980,7 @@ function test_raw_module_declaration_kinds_render_in_the_dump() -> void:
     if not write_source_file(root.as_str(), "raw.mt", raw_source):
         return
 
-    var source = <<-SRC
+    let source = <<-SRC
         import raw as c
 
         public type MyColor = c.Color
@@ -1996,7 +1994,7 @@ function test_raw_module_declaration_kinds_render_in_the_dump() -> void:
 
     var main_path = path_ops.join(root.as_str(), "main.mt")
     defer: main_path.release()
-    var roots = array[str, 1](root.as_str())
+    let roots = array[str, 1](root.as_str())
     var program = loader.check_program(main_path.as_str(), roots.as_span(), resolver.Platform.linux)
     defer: program.release()
 
@@ -2030,7 +2028,7 @@ function test_foreign_in_argument_addresses_the_resolved_boundary_type() -> void
         Result.success:
             pass
 
-    var raw_source = <<-SRC
+    let raw_source = <<-SRC
         external
 
         struct Def:
@@ -2041,7 +2039,7 @@ function test_foreign_in_argument_addresses_the_resolved_boundary_type() -> void
     if not write_source_file(root.as_str(), "std/c/raw/lib.mt", raw_source):
         return
 
-    var wrap_source = <<-SRC
+    let wrap_source = <<-SRC
         import std.c.raw.lib as c
 
         public type MyDef = c.Def
@@ -2051,7 +2049,7 @@ function test_foreign_in_argument_addresses_the_resolved_boundary_type() -> void
     if not write_source_file(root.as_str(), "wrap.mt", wrap_source):
         return
 
-    var source = <<-SRC
+    let source = <<-SRC
         import wrap
 
         function use(d: wrap.MyDef) -> int:
@@ -2062,7 +2060,7 @@ function test_foreign_in_argument_addresses_the_resolved_boundary_type() -> void
 
     var main_path = path_ops.join(root.as_str(), "main.mt")
     defer: main_path.release()
-    var roots = array[str, 1](root.as_str())
+    let roots = array[str, 1](root.as_str())
     var program = loader.check_program(main_path.as_str(), roots.as_span(), resolver.Platform.linux)
     defer: program.release()
 
@@ -2095,7 +2093,7 @@ function test_external_struct_equality_keeps_the_binary_and_registers_the_layout
         Result.success:
             pass
 
-    var raw_source = <<-SRC
+    let raw_source = <<-SRC
         external
 
         struct Part:
@@ -2109,7 +2107,7 @@ function test_external_struct_equality_keeps_the_binary_and_registers_the_layout
     if not write_source_file(root.as_str(), "std/c/raw/lib.mt", raw_source):
         return
 
-    var source = <<-SRC
+    let source = <<-SRC
         import std.c.raw.lib as raw
 
         function same_part(a: raw.Part, b: raw.Part) -> bool:
@@ -2123,7 +2121,7 @@ function test_external_struct_equality_keeps_the_binary_and_registers_the_layout
 
     var main_path = path_ops.join(root.as_str(), "main.mt")
     defer: main_path.release()
-    var roots = array[str, 1](root.as_str())
+    let roots = array[str, 1](root.as_str())
     var program = loader.check_program(main_path.as_str(), roots.as_span(), resolver.Platform.linux)
     defer: program.release()
 
@@ -2171,7 +2169,7 @@ function test_array_length_folds_through_an_imported_const() -> void:
         Result.success:
             pass
 
-    var raw_source = <<-SRC
+    let raw_source = <<-SRC
         external
 
         const MAX_PARTS: int = 8
@@ -2182,7 +2180,7 @@ function test_array_length_folds_through_an_imported_const() -> void:
     if not write_source_file(root.as_str(), "std/c/raw/lib.mt", raw_source):
         return
 
-    var wrap_source = <<-SRC
+    let wrap_source = <<-SRC
         import std.c.raw.lib as c
 
         public const BONE_COUNT: int = c.MAX_PARTS + 1
@@ -2190,7 +2188,7 @@ function test_array_length_folds_through_an_imported_const() -> void:
     if not write_source_file(root.as_str(), "wrap.mt", wrap_source):
         return
 
-    var source = <<-SRC
+    let source = <<-SRC
         import std.c.raw.lib as c
         import wrap
 
@@ -2206,7 +2204,7 @@ function test_array_length_folds_through_an_imported_const() -> void:
 
     var main_path = path_ops.join(root.as_str(), "main.mt")
     defer: main_path.release()
-    var roots = array[str, 1](root.as_str())
+    let roots = array[str, 1](root.as_str())
     var program = loader.check_program(main_path.as_str(), roots.as_span(), resolver.Platform.linux)
     defer: program.release()
 
@@ -2230,7 +2228,7 @@ function test_dyn_vtable_member_takes_the_interface_method_type() -> void:
         return
     defer: cleanup_dir(ref_of(root))
 
-    var iface_source = <<-SRC
+    let iface_source = <<-SRC
         public interface Shape:
             function area() -> float
             function scaled(factor: float) -> float
@@ -2241,7 +2239,7 @@ function test_dyn_vtable_member_takes_the_interface_method_type() -> void:
     if not write_source_file(root.as_str(), "iface.mt", iface_source):
         return
 
-    var source = <<-SRC
+    let source = <<-SRC
         import iface
 
         struct Square implements iface.Shape:
@@ -2264,7 +2262,7 @@ function test_dyn_vtable_member_takes_the_interface_method_type() -> void:
 
     var main_path = path_ops.join(root.as_str(), "main.mt")
     defer: main_path.release()
-    var roots = array[str, 1](root.as_str())
+    let roots = array[str, 1](root.as_str())
     var program = loader.check_program(main_path.as_str(), roots.as_span(), resolver.Platform.linux)
     defer: program.release()
 
@@ -2299,7 +2297,7 @@ function test_inout_argument_addresses_the_deepened_boundary_type() -> void:
         Result.success:
             pass
 
-    var raw_source = <<-SRC
+    let raw_source = <<-SRC
         external
 
         struct Def:
@@ -2310,7 +2308,7 @@ function test_inout_argument_addresses_the_deepened_boundary_type() -> void:
     if not write_source_file(root.as_str(), "std/c/raw/lib.mt", raw_source):
         return
 
-    var wrap_source = <<-SRC
+    let wrap_source = <<-SRC
         import std.c.raw.lib as c
 
         public type MyDef = c.Def
@@ -2320,7 +2318,7 @@ function test_inout_argument_addresses_the_deepened_boundary_type() -> void:
     if not write_source_file(root.as_str(), "wrap.mt", wrap_source):
         return
 
-    var source = <<-SRC
+    let source = <<-SRC
         import wrap
 
         function use() -> int:
@@ -2333,7 +2331,7 @@ function test_inout_argument_addresses_the_deepened_boundary_type() -> void:
 
     var main_path = path_ops.join(root.as_str(), "main.mt")
     defer: main_path.release()
-    var roots = array[str, 1](root.as_str())
+    let roots = array[str, 1](root.as_str())
     var program = loader.check_program(main_path.as_str(), roots.as_span(), resolver.Platform.linux)
     defer: program.release()
 
@@ -2352,7 +2350,7 @@ function test_array_storing_receiver_is_borrowed() -> void:
     ## the param is `:pointer true`, `this.read()` passes the pointer through,
     ## and a call on a value borrows it (`&b`).  A small struct keeps the value
     ## convention (session 44, item 3v).
-    var source = <<-SRC
+    let source = <<-SRC
         struct Big:
             values: array[int, 4]
             count: int
@@ -2387,7 +2385,7 @@ function test_dynamic_format_string_hoists_with_the_destination_name() -> void:
     ## already matches its append argument carries no cast, and the result is
     ## released after the statement (session 44, item 3w).  The fixture's whole
     ## dump is byte-identical to the host's.
-    var source = <<-SRC
+    let source = <<-SRC
         function consume(text: str) -> void:
             return
 
@@ -2435,7 +2433,7 @@ function test_cstr_backed_strings_pass_data_directly() -> void:
         "external\n\nexternal function takes_cstr(s: cstr) -> void\n",
     ):
         return
-    var wrap_source = <<-SRC
+    let wrap_source = <<-SRC
         import std.c.raw.lib as c
 
         public foreign function show(text: str as cstr) -> void = c.takes_cstr
@@ -2443,7 +2441,7 @@ function test_cstr_backed_strings_pass_data_directly() -> void:
     if not write_source_file(root.as_str(), "wrap.mt", wrap_source):
         return
 
-    var source = <<-SRC
+    let source = <<-SRC
         import wrap
 
         function make() -> str:
@@ -2488,7 +2486,7 @@ function test_cstr_backed_strings_pass_data_directly() -> void:
 
     var main_path = path_ops.join(root.as_str(), "main.mt")
     defer: main_path.release()
-    var roots = array[str, 1](root.as_str())
+    let roots = array[str, 1](root.as_str())
     var program = loader.check_program(main_path.as_str(), roots.as_span(), resolver.Platform.linux)
     defer: program.release()
 
@@ -2535,7 +2533,7 @@ function test_if_condition_foreign_setup_hoists_before_the_statement() -> void:
         "external\n\nexternal function takes_cstr(s: cstr) -> bool\n",
     ):
         return
-    var wrap_source = <<-SRC
+    let wrap_source = <<-SRC
         import std.c.raw.lib as c
 
         public foreign function check(text: str as cstr) -> bool = c.takes_cstr
@@ -2543,7 +2541,7 @@ function test_if_condition_foreign_setup_hoists_before_the_statement() -> void:
     if not write_source_file(root.as_str(), "wrap.mt", wrap_source):
         return
 
-    var source = <<-SRC
+    let source = <<-SRC
         import wrap
 
         function run(name: str) -> bool:
@@ -2556,7 +2554,7 @@ function test_if_condition_foreign_setup_hoists_before_the_statement() -> void:
 
     var main_path = path_ops.join(root.as_str(), "main.mt")
     defer: main_path.release()
-    var roots = array[str, 1](root.as_str())
+    let roots = array[str, 1](root.as_str())
     var program = loader.check_program(main_path.as_str(), roots.as_span(), resolver.Platform.linux)
     defer: program.release()
 
@@ -2579,7 +2577,7 @@ function test_monomorphized_null_return_takes_the_substituted_type() -> void:
     ## monomorphized body's `current_fn_return_type` was not set, so the
     ## contextual null typing saw `void`.  The fixture's dump is byte-identical
     ## to the host's.
-    var source = <<-SRC
+    let source = <<-SRC
         struct Box:
             value: int
 
@@ -2611,7 +2609,7 @@ function test_method_specializations_group_under_the_declaring_module() -> void:
         return
     defer: cleanup_dir(ref_of(root))
 
-    var a_source = <<-SRC
+    let a_source = <<-SRC
         public struct Holder[T]:
             value: T
 
@@ -2625,7 +2623,7 @@ function test_method_specializations_group_under_the_declaring_module() -> void:
     if not write_source_file(root.as_str(), "a.mt", a_source):
         return
 
-    var b_source = <<-SRC
+    let b_source = <<-SRC
         import a
 
         public struct Thing:
@@ -2639,7 +2637,7 @@ function test_method_specializations_group_under_the_declaring_module() -> void:
     if not write_source_file(root.as_str(), "b.mt", b_source):
         return
 
-    var source = <<-SRC
+    let source = <<-SRC
         import b
 
         function main() -> int:
@@ -2651,7 +2649,7 @@ function test_method_specializations_group_under_the_declaring_module() -> void:
 
     var main_path = path_ops.join(root.as_str(), "main.mt")
     defer: main_path.release()
-    var roots = array[str, 1](root.as_str())
+    let roots = array[str, 1](root.as_str())
     var program = loader.check_program(main_path.as_str(), roots.as_span(), resolver.Platform.linux)
     defer: program.release()
 
@@ -2674,7 +2672,7 @@ function test_unannotated_local_infers_the_guards_visible_type() -> void:
     ## pointer-like rule while inferring the binding's visible success type —
     ## `let data_ptr = data` in `String.push_byte` declares `ptr[ubyte]`
     ## (session 44, item 3af).
-    var source = <<-SRC
+    let source = <<-SRC
         struct Holder:
             data: ptr[ubyte]?
             len: ptr_uint
@@ -2701,7 +2699,7 @@ function test_bare_integer_literal_picks_the_narrowest_fitting_type() -> void:
     ## `infer_integer_literal`), and the binary-op harmonization re-types it
     ## from its *peer* — `state * 6364136223846793005` on a `ulong` state
     ## carries a `ulong` constant (session 44, item 3ac; `std/noise.mt`).
-    var source = <<-SRC
+    let source = <<-SRC
         function main() -> int:
             let a = 0xFFFFFFFF
             let b = 7
@@ -2738,7 +2736,7 @@ function test_foreign_null_argument_takes_the_parameter_type() -> void:
         Result.success:
             pass
 
-    var raw_source = <<-SRC
+    let raw_source = <<-SRC
         external
 
         external function LoadThing(fileName: cstr?) -> int
@@ -2746,7 +2744,7 @@ function test_foreign_null_argument_takes_the_parameter_type() -> void:
     if not write_source_file(root.as_str(), "std/c/raw/lib.mt", raw_source):
         return
 
-    var wrap_source = <<-SRC
+    let wrap_source = <<-SRC
         import std.c.raw.lib as c
 
         public foreign function load_thing(file_name: cstr?) -> int = c.LoadThing
@@ -2754,7 +2752,7 @@ function test_foreign_null_argument_takes_the_parameter_type() -> void:
     if not write_source_file(root.as_str(), "wrap.mt", wrap_source):
         return
 
-    var source = <<-SRC
+    let source = <<-SRC
         import wrap
 
         function use() -> int:
@@ -2765,7 +2763,7 @@ function test_foreign_null_argument_takes_the_parameter_type() -> void:
 
     var main_path = path_ops.join(root.as_str(), "main.mt")
     defer: main_path.release()
-    var roots = array[str, 1](root.as_str())
+    let roots = array[str, 1](root.as_str())
     var program = loader.check_program(main_path.as_str(), roots.as_span(), resolver.Platform.linux)
     defer: program.release()
 
@@ -2801,7 +2799,7 @@ function test_foreign_null_argument_resolves_the_alias_in_its_declaring_module()
         Result.success:
             pass
 
-    var raw_source = <<-SRC
+    let raw_source = <<-SRC
         external
 
         opaque CTimer = c"CTimer"
@@ -2811,7 +2809,7 @@ function test_foreign_null_argument_resolves_the_alias_in_its_declaring_module()
     if not write_source_file(root.as_str(), "std/c/raw/lib.mt", raw_source):
         return
 
-    var wrap_source = <<-SRC
+    let wrap_source = <<-SRC
         import std.c.raw.lib as c
 
         public type Timer = c.CTimer
@@ -2821,7 +2819,7 @@ function test_foreign_null_argument_resolves_the_alias_in_its_declaring_module()
     if not write_source_file(root.as_str(), "wrap.mt", wrap_source):
         return
 
-    var source = <<-SRC
+    let source = <<-SRC
         import wrap
 
         function use() -> int:
@@ -2832,7 +2830,7 @@ function test_foreign_null_argument_resolves_the_alias_in_its_declaring_module()
 
     var main_path = path_ops.join(root.as_str(), "main.mt")
     defer: main_path.release()
-    var roots = array[str, 1](root.as_str())
+    let roots = array[str, 1](root.as_str())
     var program = loader.check_program(main_path.as_str(), roots.as_span(), resolver.Platform.linux)
     defer: program.release()
 
@@ -2853,7 +2851,7 @@ function test_format_counter_is_env_scoped() -> void:
     ## therefore numbers `__fmt_buf` … `__fmt_buf_4` across its blocks, while
     ## `solo`'s two branches both emit `__fmt_index` with no repeat suffix
     ## (session 44, item 3wf; `examples/box2d/convex_hull.mt`).
-    var source = <<-SRC
+    let source = <<-SRC
         function counted() -> int:
             var index = 0
             var buf = ""
@@ -2890,7 +2888,7 @@ function test_function_typed_module_var_call_uses_a_callee_name() -> void:
     ## the host's callee is an `IR::Name` carrying the function type, not a
     ## bare C name (`var s_scene_draw: fn() -> void` in `examples/box3d/common.mt`);
     ## the self emitted a direct call by name (session 44, item 3fa).
-    var source = <<-SRC
+    let source = <<-SRC
         function noop() -> void:
             pass
 
@@ -2913,7 +2911,7 @@ function test_defer_body_splices_its_statements_flat() -> void:
     ## (= `lower_block`), a *flat* statement list: a braced body's statements
     ## replay as siblings, not as an `IR::BlockStmt`
     ## (`examples/box3d/common.mt`'s `run`; session 44, item 3fb).
-    var source = <<-SRC
+    let source = <<-SRC
         function main() -> int:
             var total = 0
             defer:
@@ -2950,7 +2948,7 @@ function test_foreign_integer_argument_takes_the_parameter_type() -> void:
         Result.success:
             pass
 
-    var raw_source = <<-SRC
+    let raw_source = <<-SRC
         external
 
         external function SetCount(n: uint) -> int
@@ -2958,7 +2956,7 @@ function test_foreign_integer_argument_takes_the_parameter_type() -> void:
     if not write_source_file(root.as_str(), "std/c/raw/lib.mt", raw_source):
         return
 
-    var wrap_source = <<-SRC
+    let wrap_source = <<-SRC
         import std.c.raw.lib as c
 
         public foreign function set_count(n: uint) -> int = c.SetCount
@@ -2966,7 +2964,7 @@ function test_foreign_integer_argument_takes_the_parameter_type() -> void:
     if not write_source_file(root.as_str(), "wrap.mt", wrap_source):
         return
 
-    var source = <<-SRC
+    let source = <<-SRC
         import wrap
 
         function use() -> int:
@@ -2977,7 +2975,7 @@ function test_foreign_integer_argument_takes_the_parameter_type() -> void:
 
     var main_path = path_ops.join(root.as_str(), "main.mt")
     defer: main_path.release()
-    var roots = array[str, 1](root.as_str())
+    let roots = array[str, 1](root.as_str())
     var program = loader.check_program(main_path.as_str(), roots.as_span(), resolver.Platform.linux)
     defer: program.release()
 
@@ -2999,7 +2997,7 @@ function test_array_element_constant_folds_to_its_aggregate() -> void:
         return
     defer: cleanup_dir(ref_of(root))
 
-    var c_source = <<-SRC
+    let c_source = <<-SRC
         public struct Color:
             r: ubyte
             g: ubyte
@@ -3010,7 +3008,7 @@ function test_array_element_constant_folds_to_its_aggregate() -> void:
     if not write_source_file(root.as_str(), "c.mt", c_source):
         return
 
-    var source = <<-SRC
+    let source = <<-SRC
         import c
 
         function main() -> int:
@@ -3022,7 +3020,7 @@ function test_array_element_constant_folds_to_its_aggregate() -> void:
 
     var main_path = path_ops.join(root.as_str(), "main.mt")
     defer: main_path.release()
-    var roots = array[str, 1](root.as_str())
+    let roots = array[str, 1](root.as_str())
     var program = loader.check_program(main_path.as_str(), roots.as_span(), resolver.Platform.linux)
     defer: program.release()
 
@@ -3055,7 +3053,7 @@ function test_cstr_backed_if_passes_its_data_pointer() -> void:
         Result.success:
             pass
 
-    var raw_source = <<-SRC
+    let raw_source = <<-SRC
         external
 
         external function DrawLabel(text: cstr) -> int
@@ -3063,7 +3061,7 @@ function test_cstr_backed_if_passes_its_data_pointer() -> void:
     if not write_source_file(root.as_str(), "std/c/raw/lib.mt", raw_source):
         return
 
-    var wrap_source = <<-SRC
+    let wrap_source = <<-SRC
         import std.c.raw.lib as c
 
         public foreign function draw_label(text: str as cstr) -> int = c.DrawLabel
@@ -3071,7 +3069,7 @@ function test_cstr_backed_if_passes_its_data_pointer() -> void:
     if not write_source_file(root.as_str(), "wrap.mt", wrap_source):
         return
 
-    var source = <<-SRC
+    let source = <<-SRC
         import wrap
 
         function draw(flag: bool) -> int:
@@ -3085,7 +3083,7 @@ function test_cstr_backed_if_passes_its_data_pointer() -> void:
 
     var main_path = path_ops.join(root.as_str(), "main.mt")
     defer: main_path.release()
-    var roots = array[str, 1](root.as_str())
+    let roots = array[str, 1](root.as_str())
     var program = loader.check_program(main_path.as_str(), roots.as_span(), resolver.Platform.linux)
     defer: program.release()
 
@@ -3103,7 +3101,7 @@ function test_array_element_scalar_constant_folds() -> void:
     ## enum member's cast, a negation, an arithmetic fold — while a bare
     ## literal keeps the contextual retyping and an aggregate element (a
     ## struct literal) keeps its fields (session 44, item 5a).
-    var source = <<-SRC
+    let source = <<-SRC
         enum Kind:
             A
             B
@@ -3139,7 +3137,7 @@ function test_extern_call_literal_takes_the_parameter_type() -> void:
         Result.success:
             pass
 
-    var raw_source = <<-SRC
+    let raw_source = <<-SRC
         external
 
         external function Take(timer: ptr[ptr_int]?) -> ptr_int
@@ -3147,7 +3145,7 @@ function test_extern_call_literal_takes_the_parameter_type() -> void:
     if not write_source_file(root.as_str(), "std/c/raw/lib.mt", raw_source):
         return
 
-    var source = <<-SRC
+    let source = <<-SRC
         import std.c.raw.lib as c
 
         function now() -> ptr_int:
@@ -3158,7 +3156,7 @@ function test_extern_call_literal_takes_the_parameter_type() -> void:
 
     var main_path = path_ops.join(root.as_str(), "main.mt")
     defer: main_path.release()
-    var roots = array[str, 1](root.as_str())
+    let roots = array[str, 1](root.as_str())
     var program = loader.check_program(main_path.as_str(), roots.as_span(), resolver.Platform.linux)
     defer: program.release()
 
@@ -3177,7 +3175,7 @@ function test_match_member_scrutinee_switches_directly() -> void:
     ## *variant* whose arms bind payloads (`expressions.rb:1148-1154`);
     ## the self materialized `__mt_match_scrut_N` for any non-name scrutinee
     ## (session 44, items 6c/6d).
-    var source = <<-SRC
+    let source = <<-SRC
         enum Kind:
             A
             B
@@ -3204,7 +3202,7 @@ function test_return_match_carries_the_statement_path() -> void:
     ## The `return match …` hoist's synthetic return keeps the statement's line
     ## and path (the host builds it from the statement; the self passed an empty
     ## path — session 44, item 6d).
-    var source = <<-SRC
+    let source = <<-SRC
         enum Kind:
             A
             B
@@ -3227,7 +3225,7 @@ function test_async_frame_names_use_a_double_underscore() -> void:
     ## with the host's *double* underscore (`<…>__frame`, `<…>__resume`;
     ## `functions.rb:199-200`) — the self used a single one (session 44,
     ## item 6b; the `examples/async_*` family).
-    var source = <<-SRC
+    let source = <<-SRC
         async function tick() -> void:
             return
 
@@ -3253,7 +3251,7 @@ function test_array_of_arrays_element_uses_a_checked_index() -> void:
     ## `mt_checked_index_array_array_int_2_3(grid, i)` and dereferences it
     ## (session 44, item 6a; the backend emits the matching nested declarator
     ## and passes the receiver decayed).
-    var source = <<-SRC
+    let source = <<-SRC
         function main() -> int:
             var grid: array[array[int, 2], 3] = zero[array[array[int, 2], 3]]
             var i = 1
@@ -3273,7 +3271,7 @@ function test_str_buffer_struct_is_not_in_the_dump() -> void:
     ## (backend-only, like `external_structs`) — the host collects them from the
     ## type universe, so the dump has no `IR::StructDecl mt_str_buffer_*`
     ## (session 44, item 8b; `examples/raylib/core/clipboard_text.mt`).
-    var source = <<-SRC
+    let source = <<-SRC
         function main() -> int:
             var buffer: str_buffer[256] = zero[str_buffer[256]]
             let text = buffer.as_str()
@@ -3293,7 +3291,7 @@ function test_const_enum_table_folds_members_to_values() -> void:
     ## yields `(IR::IntegerLiteral :value 0 :type (Types::Enum Kind))`), while a
     ## *runtime* array literal keeps the member names (the compiler's own
     ## `mtc.lexer.token_kinds` tables; session 44, item 9a).
-    var source = <<-SRC
+    let source = <<-SRC
         enum Kind:
             A
             B
@@ -3318,7 +3316,7 @@ function test_nested_struct_linkage_carries_its_parent() -> void:
     ## `resolve_nested_struct_fields` qualified name, flattened for C
     ## (session 44, item 10a; `examples/nested_struct_stress_test.mt`,
     ## `examples/event_stress_test.mt`).
-    var source = <<-SRC
+    let source = <<-SRC
         struct Rectangle:
             x: float
             y: float
@@ -3353,7 +3351,7 @@ function test_async_match_bindings_use_local_match_binding_fields() -> void:
     ## and also advances per lowered payload-binding arm, so `second`'s field is
     ## 4, not 2 (session 44, item 10b; `examples/async_network_lobby.mt`,
     ## `examples/async_stress_test.mt`).
-    var source = <<-SRC
+    let source = <<-SRC
         async function helper(x: int) -> Result[int, int]:
             return Result[int, int].success(value = x)
 
@@ -3413,7 +3411,7 @@ function test_proc_captures_and_counters_are_program_scoped() -> void:
         return
     defer: cleanup_dir(ref_of(root))
 
-    var alpha_source = <<-SRC
+    let alpha_source = <<-SRC
         public function a_demo(x: int) -> int:
             let unused_outer: int = 7
             let f = proc(y: int) -> int: y + x
@@ -3437,7 +3435,7 @@ function test_proc_captures_and_counters_are_program_scoped() -> void:
     if not write_source_file(root.as_str(), "alpha.mt", alpha_source):
         return
 
-    var beta_source = <<-SRC
+    let beta_source = <<-SRC
         import alpha
 
         public function b_demo(z: int) -> int:
@@ -3456,7 +3454,7 @@ function test_proc_captures_and_counters_are_program_scoped() -> void:
     if not write_source_file(root.as_str(), "beta.mt", beta_source):
         return
 
-    var source = <<-SRC
+    let source = <<-SRC
         import alpha
         import beta
 
@@ -3468,7 +3466,7 @@ function test_proc_captures_and_counters_are_program_scoped() -> void:
 
     var main_path = path_ops.join(root.as_str(), "main.mt")
     defer: main_path.release()
-    var roots = array[str, 1](root.as_str())
+    let roots = array[str, 1](root.as_str())
     var program = loader.check_program(main_path.as_str(), roots.as_span(), resolver.Platform.linux)
     defer: program.release()
 
@@ -3497,7 +3495,7 @@ function test_async_embedded_await_temps_and_discards() -> void:
     ## hoist before lowering) and from a `let _ = await …`, which stores the
     ## awaited value into the host's `local_discard_<line>` field (session 44
     ## batch 13; `std/net/clock.mt`'s `measure_offset`/`respond_to_sync`).
-    var source = <<-SRC
+    let source = <<-SRC
         async function step(x: int) -> Result[int, int]:
             return Result[int, int].success(value = x)
 
@@ -3528,7 +3526,7 @@ function test_async_short_circuit_hoists_a_frame_temp() -> void:
     ## into a `__mt_async_tmp_<N>` frame local — setup or not — and the frame
     ## field is registered even when the operands are plain reads (session 46;
     ## the `serve_directory_index` and `handle_connection` shapes).
-    var source = <<-SRC
+    let source = <<-SRC
         async function step(x: int) -> int:
             return x
 
@@ -3558,7 +3556,7 @@ function test_async_short_circuit_ordering_and_while_cond_temp() -> void:
     ## `cond_name` bool temp and a native break guard, and a direct-await guard
     ## stores the awaited Result in the guard's field with no temp field
     ## (session 61).
-    var source = <<-SRC
+    let source = <<-SRC
         async function step(x: int) -> int:
             return x
 
@@ -3592,7 +3590,7 @@ function test_async_proc_local_inlines_env_setup() -> void:
     ## A proc literal in a CPS local initializer is a prepared expression: its
     ## env allocation/store hoists inline in the resume body, so no synthetic
     ## `__proc_N__setup_env` function is emitted (the host's CF local path).
-    var source = <<-SRC
+    let source = <<-SRC
         async function tick(x: int) -> int:
             return x
 
@@ -3618,7 +3616,7 @@ function test_async_local_format_part_hoists_inline() -> void:
     ## Every CPS local initializer is a prepared expression (the host's CF
     ## path), so a dynamic format string's `__mt_fmt_part_N` locals and setup
     ## precede the frame store instead of nesting in a `StmtExpr`.
-    var source = <<-SRC
+    let source = <<-SRC
         async function tick(x: int) -> int:
             return x
 
@@ -3646,7 +3644,7 @@ function test_task_member_fields_carry_the_host_types() -> void:
     ## receiver (session 46).
     var module_root = test_module_root()
     defer: module_root.release()
-    var source = <<-SRC
+    let source = <<-SRC
         import std.async as aio
 
         function completed[T](task: Task[T]) -> bool:
@@ -3668,7 +3666,7 @@ function test_conditional_values_take_the_context_type() -> void:
     ## type on both branches (the host's `lower_contextual_expression`), so an
     ## `int_cell(if b: 1 else: 0)` argument to a `long` parameter emits `long`
     ## literals, not an `int` conditional cast up (session 46).
-    var source = <<-SRC
+    let source = <<-SRC
         function int_cell(v: long) -> long:
             return v
 
@@ -3697,7 +3695,7 @@ function test_async_ctor_params_and_refcounted_allocator() -> void:
     ## frame's synthetic type renders `:module_name nil`, and the frame/env
     ## allocation goes through the host's refcounted `mt_async_alloc`/
     ## `mt_async_free` (session 44 batch 14; items 10d and 8C).
-    var source = <<-SRC
+    let source = <<-SRC
         async function step(x: int) -> int:
             return x
 
@@ -3736,7 +3734,7 @@ function test_async_main_args_bridge() -> void:
     ## A root `async function main(args: span[str])` synthesizes the host's C
     ## argc/argv bridge: `__mt_args_items`/`__mt_args`, the argument local, the
     ## capturing root proc env named from the root local, and the argv cleanup.
-    var source = <<-SRC
+    let source = <<-SRC
         async function main(args: span[str]) -> void:
             let count = args.len
             return
@@ -3761,7 +3759,7 @@ function test_monomorphized_call_literal_takes_the_parameter_type() -> void:
     ## parameter's type — the host's `lower_contextual_expression` on every call
     ## argument.  `heap.must_alloc_zeroed[SleepState](1)` against `count:
     ## ptr_uint` emits a `ptr_uint` literal (session 45).
-    var source = <<-SRC
+    let source = <<-SRC
         struct Box:
             n: ptr_uint
 
@@ -3786,7 +3784,7 @@ function test_specialization_instances_sort_by_rendered_arguments() -> void:
     ## `array[A, 2]` precedes `array[AB, 2]` (`array[A, 2]` < `array[AB, 2]`
     ## because ',' < 'B'), where the C key (`array_A_2` vs `array_AB_2`) would
     ## order them the other way (session 45; the 3ad residue).
-    var source = <<-SRC
+    let source = <<-SRC
         struct A:
             x: int
 
@@ -3823,7 +3821,7 @@ function test_imported_variant_arm_payload_keeps_its_owner_module() -> void:
         return
     defer: cleanup_dir(ref_of(root))
 
-    var lib_source = <<-SRC
+    let lib_source = <<-SRC
         public variant Kind:
             alpha(x: int)
             beta
@@ -3831,7 +3829,7 @@ function test_imported_variant_arm_payload_keeps_its_owner_module() -> void:
     if not write_source_file(root.as_str(), "lib.mt", lib_source):
         return
 
-    var source = <<-SRC
+    let source = <<-SRC
         import lib as lib
 
         function take(k: lib.Kind) -> int:
@@ -3846,7 +3844,7 @@ function test_imported_variant_arm_payload_keeps_its_owner_module() -> void:
 
     var main_path = path_ops.join(root.as_str(), "main.mt")
     defer: main_path.release()
-    var roots = array[str, 1](root.as_str())
+    let roots = array[str, 1](root.as_str())
     var program = loader.check_program(main_path.as_str(), roots.as_span(), resolver.Platform.linux)
     defer: program.release()
 
@@ -3863,7 +3861,7 @@ function test_array_as_span_uses_an_unchecked_index() -> void:
     ## `array.as_span()` is the host's `lower_array_to_span_expression`: the
     ## decay's `&array[0]` is a plain `IR::Index`, not a runtime subscript's
     ## `IR::CheckedIndex` (session 45).
-    var source = <<-SRC
+    let source = <<-SRC
         const FLAGS: array[str, 2] = array[str, 2]("x", "y")
 
         function get_flags() -> span[str]:
@@ -3882,7 +3880,7 @@ function test_assignment_target_takes_the_refined_type() -> void:
     ## local's target Name with the *visible* (flow-refined) type when that is
     ## the storage nullable's base: inside `while node != null`, `node = ...`
     ## targets a `ptr[Box]`, not the storage `ptr[Box]?` (session 45).
-    var source = <<-SRC
+    let source = <<-SRC
         struct Box:
             value: int
             next: ptr[Box]?
@@ -3908,7 +3906,7 @@ function test_plain_assignment_target_keeps_the_struct_module() -> void:
     ## module-qualified — even when the flow record carries the same struct
     ## without its module (session 45; `examples/raylib/core/undo_redo.mt`
     ## regressed on the flow type alone).
-    var source = <<-SRC
+    let source = <<-SRC
         struct P:
             x: int
 
@@ -3933,7 +3931,7 @@ function test_assert_default_message_carries_the_callsite() -> void:
         return
     defer: cleanup_dir(ref_of(root))
 
-    var source = <<-SRC
+    let source = <<-SRC
         function check() -> void:
             assert(1 == 1)
             expect_eq(1, 1)
@@ -3947,7 +3945,7 @@ function test_assert_default_message_carries_the_callsite() -> void:
 
     var main_path = path_ops.join(root.as_str(), "main.mt")
     defer: main_path.release()
-    var roots = array[str, 1](root.as_str())
+    let roots = array[str, 1](root.as_str())
     var program = loader.check_program(main_path.as_str(), roots.as_span(), resolver.Platform.linux)
     defer: program.release()
 
@@ -3966,7 +3964,7 @@ function test_static_method_call_literals_take_the_parameter_type() -> void:
     ## type — the host's `lower_contextual_expression` on every call argument
     ## (`Color.from_rgba(10, 20, 30, 200)` against `ubyte` parameters;
     ## `lower_static_call_args` now applies the method path's literal coercion).
-    var source = <<-SRC
+    let source = <<-SRC
         struct C:
             r: ubyte
 
@@ -3990,7 +3988,7 @@ function test_continue_in_a_match_arm_uses_the_loop_label() -> void:
     ## inside a switch-backed match to the loop-label form
     ## (`switch_loop_target`), so a `continue` in an arm emits
     ## `IR::GotoStmt` with the continue label (session 45).
-    var source = <<-SRC
+    let source = <<-SRC
         enum K: ubyte
             a = 0
             b = 1
@@ -4022,7 +4020,7 @@ function test_iterator_loop_binding_keeps_the_nullable_storage() -> void:
     ## `next()` storage (nullable) and the unwrapped item as its visible type
     ## (the host's `iterator_loop_info`), so a pointer-like item's read keeps
     ## the storage `Nullable` (session 45).
-    var source = <<-SRC
+    let source = <<-SRC
         struct It:
             i: int
 
@@ -4056,7 +4054,7 @@ function test_pointer_intrinsic_casts_like_the_host() -> void:
     ## `ptr_of(ref_value)` wraps the reference in an `IR::Cast` to the result
     ## pointer type (the host's `:ptr_of` branch) instead of retyping the Name
     ## (session 45).
-    var source = <<-SRC
+    let source = <<-SRC
         struct P:
             x: int
 
@@ -4078,7 +4076,7 @@ function test_specialized_function_value_carries_its_name() -> void:
     ## `f[T]` passed as a value types its `IR::Name` with a `Types::Function`
     ## whose `name` is the declaration's (`fn f`), not the empty signature form
     ## (the host's `Types::Function#name`; session 45).
-    var source = <<-SRC
+    let source = <<-SRC
         function pick[T](v: T) -> T:
             return v
 
@@ -4100,7 +4098,7 @@ function test_hash_hook_arguments_cast_to_const_ptr() -> void:
     ## `lower_hash_operation_argument`): a pointer argument is cast to that
     ## target, not passed through with its own type (`std/binary_heap.mt`'s
     ## `order[K](child_value, parent_value)`).
-    var source = <<-SRC
+    let source = <<-SRC
         struct Key:
             x: int
 
@@ -4133,7 +4131,7 @@ function test_ref_argument_bridge_casts_a_pointer_receiver() -> void:
     ## `ref_of(this)`; the pointer-lowered Name is then cast to the parameter's
     ## `ref[T]` (its own type is the struct value), not passed through
     ## (session 45).
-    var source = <<-SRC
+    let source = <<-SRC
         struct S:
             n: int
 
@@ -4170,7 +4168,7 @@ function test_foreign_in_boundary_projects_to_const_ptr() -> void:
         Result.success:
             pass
 
-    var raw_source = <<-SRC
+    let raw_source = <<-SRC
         external
 
         external function take(p: const_ptr[void]) -> void
@@ -4178,7 +4176,7 @@ function test_foreign_in_boundary_projects_to_const_ptr() -> void:
     if not write_source_file(root.as_str(), "std/c/raw/lib.mt", raw_source):
         return
 
-    var wrap_source = <<-SRC
+    let wrap_source = <<-SRC
         import std.c.raw.lib as c
 
         public foreign function take_value(in value: int as const_ptr[void]) -> void = c.take
@@ -4186,7 +4184,7 @@ function test_foreign_in_boundary_projects_to_const_ptr() -> void:
     if not write_source_file(root.as_str(), "wrap.mt", wrap_source):
         return
 
-    var source = <<-SRC
+    let source = <<-SRC
         import wrap
 
         function use(v: int) -> void:
@@ -4197,7 +4195,7 @@ function test_foreign_in_boundary_projects_to_const_ptr() -> void:
 
     var main_path = path_ops.join(root.as_str(), "main.mt")
     defer: main_path.release()
-    var roots = array[str, 1](root.as_str())
+    let roots = array[str, 1](root.as_str())
     var program = loader.check_program(main_path.as_str(), roots.as_span(), resolver.Platform.linux)
     defer: program.release()
     let ir_program = lowering.lower(program)
@@ -4228,7 +4226,7 @@ function test_foreign_plain_boundary_projects_the_pointer() -> void:
         Result.success:
             pass
 
-    var raw_source = <<-SRC
+    let raw_source = <<-SRC
         external
 
         external function update(data: const_ptr[void]) -> void
@@ -4236,7 +4234,7 @@ function test_foreign_plain_boundary_projects_the_pointer() -> void:
     if not write_source_file(root.as_str(), "std/c/raw/lib.mt", raw_source):
         return
 
-    var wrap_source = <<-SRC
+    let wrap_source = <<-SRC
         import std.c.raw.lib as c
 
         public foreign function update_data[T](data: ptr[T] as const_ptr[void]) -> void = c.update
@@ -4244,7 +4242,7 @@ function test_foreign_plain_boundary_projects_the_pointer() -> void:
     if not write_source_file(root.as_str(), "wrap.mt", wrap_source):
         return
 
-    var source = <<-SRC
+    let source = <<-SRC
         import wrap
 
         function use(buf: array[float, 4]) -> void:
@@ -4255,7 +4253,7 @@ function test_foreign_plain_boundary_projects_the_pointer() -> void:
 
     var main_path = path_ops.join(root.as_str(), "main.mt")
     defer: main_path.release()
-    var roots = array[str, 1](root.as_str())
+    let roots = array[str, 1](root.as_str())
     var program = loader.check_program(main_path.as_str(), roots.as_span(), resolver.Platform.linux)
     defer: program.release()
     let ir_program = lowering.lower(program)
@@ -4285,7 +4283,7 @@ function test_unannotated_local_takes_the_wrapper_return_type() -> void:
         Result.success:
             pass
 
-    var raw_source = <<-SRC
+    let raw_source = <<-SRC
         external
 
         external function getenv(name: cstr) -> ptr[char]
@@ -4293,7 +4291,7 @@ function test_unannotated_local_takes_the_wrapper_return_type() -> void:
     if not write_source_file(root.as_str(), "std/c/raw/lib.mt", raw_source):
         return
 
-    var wrap_source = <<-SRC
+    let wrap_source = <<-SRC
         import std.c.raw.lib as c
 
         public foreign function env(name: str as cstr) -> cstr? = c.getenv
@@ -4301,7 +4299,7 @@ function test_unannotated_local_takes_the_wrapper_return_type() -> void:
     if not write_source_file(root.as_str(), "wrap.mt", wrap_source):
         return
 
-    var source = <<-SRC
+    let source = <<-SRC
         import wrap
 
         function probe(name: str) -> int:
@@ -4315,7 +4313,7 @@ function test_unannotated_local_takes_the_wrapper_return_type() -> void:
 
     var main_path = path_ops.join(root.as_str(), "main.mt")
     defer: main_path.release()
-    var roots = array[str, 1](root.as_str())
+    let roots = array[str, 1](root.as_str())
     var program = loader.check_program(main_path.as_str(), roots.as_span(), resolver.Platform.linux)
     defer: program.release()
     let ir_program = lowering.lower(program)
@@ -4331,7 +4329,7 @@ function test_unannotated_local_takes_the_refined_visible_type() -> void:
     ## Inside a null guard, `let q = p` takes the binding's *visible* type
     ## (`ptr[int]`) — the host's `lookup_value` refinement — while the read
     ## still carries the storage `Nullable` (session 45).
-    var source = <<-SRC
+    let source = <<-SRC
         function narrow(p: ptr[int]?) -> int:
             if p != null:
                 let q = p
@@ -4351,7 +4349,7 @@ function test_break_and_continue_flush_loop_defers() -> void:
     ## its goto (the host's `lower_loop_exit`): the defer's release is the first
     ## statement of the exit's then body, not dropped by a native break
     ## (session 45 batch 6).
-    var source = <<-SRC
+    let source = <<-SRC
         struct Res:
             n: int
 
@@ -4394,7 +4392,7 @@ function test_variant_equality_pattern_guard_has_an_empty_else() -> void:
     ## A struct-pattern equality arm (`Entity.enemy(boss = true)`) emits the
     ## host's guard shape: `then_body: [goto]` with a *present empty* else
     ## (`else_body ()`), not none (session 45 batch 7).
-    var source = <<-SRC
+    let source = <<-SRC
         variant Entity:
             enemy(hp: int, boss: bool)
             other(x: int)
@@ -4432,7 +4430,7 @@ function test_guard_local_hoists_foreign_argument_temps() -> void:
         Result.success:
             pass
 
-    var raw_source = <<-SRC
+    let raw_source = <<-SRC
         external
 
         external function fetch(name: cstr) -> ptr[char]
@@ -4440,7 +4438,7 @@ function test_guard_local_hoists_foreign_argument_temps() -> void:
     if not write_source_file(root.as_str(), "std/c/raw/lib.mt", raw_source):
         return
 
-    var wrap_source = <<-SRC
+    let wrap_source = <<-SRC
         import std.c.raw.lib as c
 
         public foreign function fetch_name(name: str as cstr) -> cstr? = c.fetch
@@ -4448,7 +4446,7 @@ function test_guard_local_hoists_foreign_argument_temps() -> void:
     if not write_source_file(root.as_str(), "wrap.mt", wrap_source):
         return
 
-    var source = <<-SRC
+    let source = <<-SRC
         import wrap
 
         function guarded(name: str) -> int:
@@ -4461,7 +4459,7 @@ function test_guard_local_hoists_foreign_argument_temps() -> void:
 
     var main_path = path_ops.join(root.as_str(), "main.mt")
     defer: main_path.release()
-    var roots = array[str, 1](root.as_str())
+    let roots = array[str, 1](root.as_str())
     var program = loader.check_program(main_path.as_str(), roots.as_span(), resolver.Platform.linux)
     defer: program.release()
     let ir_program = lowering.lower(program)
@@ -4480,7 +4478,7 @@ function test_propagate_let_materializes_the_success_local() -> void:
     ## payload, `error` the payload's error type, and the analysis path on the
     ## return), then a real local for `raw` initialized from the success
     ## projection (session 45 batch 5).
-    var source = <<-SRC
+    let source = <<-SRC
         struct Err:
             code: int
 
@@ -4507,7 +4505,7 @@ function test_tuple_match_expression_nests_the_wildcard_else() -> void:
     ## The host nests a tuple match expression's if-chain into else bodies; the
     ## wildcard arm is the innermost else, so `return match t:` assigns the
     ## default only when no pattern matches (session 45).
-    var source = <<-SRC
+    let source = <<-SRC
         function pick(a: char, b: char) -> int:
             let t = (a, b)
             return match t:
@@ -4528,7 +4526,7 @@ function test_assignment_after_a_guard_keeps_the_storage_type() -> void:
     ## lowering's greatest-position lookup resolves a branch refinement that
     ## has gone out of scope (`previous = node` after `if previous == null`)
     ## (session 45 batch 8).
-    var source = <<-SRC
+    let source = <<-SRC
         struct Box:
             value: int
             next: ptr[Box]?
@@ -4563,7 +4561,7 @@ function test_match_expression_in_a_condition_prepares_the_host_temp() -> void:
     ## the host's inline lowering: a zero-initialized bool `__mt_match_expr_<N>`
     ## local plus a kind switch in the statement's setup, and the condition is a
     ## read of the temp (session 45 batch 8).
-    var source = <<-SRC
+    let source = <<-SRC
         variant Entity:
             enemy(hp: int)
             other(x: int)
@@ -4586,7 +4584,7 @@ function test_discard_local_keeps_the_hosts_declaration() -> void:
     ## `let _ = value` is still a declaration on the host: IR name `_`, linkage
     ## a fresh discard temp (`__mt___N`, `let_else_storage_c_name`), and the
     ## value stored in it — not an expression statement (session 45 batch 8).
-    var source = <<-SRC
+    let source = <<-SRC
         function take(x: int) -> int:
             return x
 
@@ -4608,7 +4606,7 @@ function test_if_expression_takes_the_expected_and_common_types() -> void:
     ## the branches' numeric common type long); without an annotation the
     ## branches' common type wins (`0` and a ptr_uint count → ptr_uint), and the
     ## literal branch is retyped to it (session 45 batch 8).
-    var source = <<-SRC
+    let source = <<-SRC
         function pick(flag: bool, value: uint, count: ptr_uint) -> uint:
             let n: uint = if flag: value else: 0
             let m = if flag: 0 else: count
@@ -4628,7 +4626,7 @@ function test_negative_literal_takes_the_peer_type() -> void:
     ## `value >= -128` against a `long` peer keeps a long literal under the
     ## unary — no `(long)` cast around an int unary (the host's expected-type
     ## propagation through UnaryOp) (session 45 batch 8).
-    var source = <<-SRC
+    let source = <<-SRC
         function fits(value: long) -> bool:
             return value >= -128
     SRC
@@ -4658,7 +4656,7 @@ function test_foreign_mapping_literal_takes_the_raw_parameter_type() -> void:
         Result.success:
             pass
 
-    var raw_source = <<-SRC
+    let raw_source = <<-SRC
         external
 
         external function load(name: cstr, reserved: ptr[void]?) -> bool
@@ -4666,7 +4664,7 @@ function test_foreign_mapping_literal_takes_the_raw_parameter_type() -> void:
     if not write_source_file(root.as_str(), "std/c/raw/lib.mt", raw_source):
         return
 
-    var wrap_source = <<-SRC
+    let wrap_source = <<-SRC
         import std.c.raw.lib as c
 
         public foreign function load(name: str as cstr) -> bool = c.load(name, null)
@@ -4674,7 +4672,7 @@ function test_foreign_mapping_literal_takes_the_raw_parameter_type() -> void:
     if not write_source_file(root.as_str(), "wrap.mt", wrap_source):
         return
 
-    var source = <<-SRC
+    let source = <<-SRC
         import wrap
 
         function f() -> bool:
@@ -4685,7 +4683,7 @@ function test_foreign_mapping_literal_takes_the_raw_parameter_type() -> void:
 
     var main_path = path_ops.join(root.as_str(), "main.mt")
     defer: main_path.release()
-    var roots = array[str, 1](root.as_str())
+    let roots = array[str, 1](root.as_str())
     var program = loader.check_program(main_path.as_str(), roots.as_span(), resolver.Platform.linux)
     defer: program.release()
     let ir_program = lowering.lower(program)
@@ -4701,7 +4699,7 @@ function test_range_for_stop_inlines_a_compile_time_constant() -> void:
     ## `for i in 0..<N` with a module constant inlines the stop value (the
     ## host's `compile_time_numeric_const_expression?`) instead of hoisting a
     ## `__mt_for_stop_N` temp (session 45 batch 9).
-    var source = <<-SRC
+    let source = <<-SRC
         const COUNT: int = 4
 
         function sum() -> int:
@@ -4725,7 +4723,7 @@ function test_lazy_specialization_keeps_the_callers_format_destination() -> void
     ## format string still names its result after the most recent local
     ## (`__fmt_ok`), instead of falling back to `__mt_fmt_str_N`
     ## (session 45 batch 9).
-    var source = <<-SRC
+    let source = <<-SRC
         import std.string as string
 
         function f(sample: str) -> int:
@@ -4748,7 +4746,7 @@ function test_guard_binding_names_the_blocks_format_destination() -> void:
     ## A `let n = value else:` guard's storage binding is the block's format
     ## destination (the host's `current_local_name = linkage_name`), so the
     ## guard's else body's `f"..."` is `__fmt_n` (session 45 batch 9).
-    var source = <<-SRC
+    let source = <<-SRC
         function f(maybe: int?) -> int:
             var d: uint = 0
             let n = maybe else:
@@ -4768,7 +4766,7 @@ function test_mixed_signedness_integer_promotion_casts_both_operands() -> void:
     ## `common_integer_type` mixed-signedness rule: the narrowest signed type
     ## that holds both ranges), not leaving the `uint` operand uncast
     ## (session 45 batch 9).
-    var source = <<-SRC
+    let source = <<-SRC
         function eq(a: uint, b: int) -> bool:
             return a == b
     SRC
@@ -4796,7 +4794,7 @@ function test_explicit_format_sink_strings() -> void:
     ## `str` and `std_fmt_append_format` / `std_string_String_append_format`.
     ## The fixture's whole dump is byte-identical to the host's (session 45
     ## batch 10, item 3z).
-    var source = <<-SRC
+    let source = <<-SRC
         import std.fmt as fmt
         import std.string as string
 
@@ -4830,7 +4828,7 @@ function test_explicit_format_sink_str_buffer() -> void:
     ## `array[char, N + 1]` data member and the final `*(&len) = offset` store.
     ## No `mt_str_buffer_assign/append` copy is emitted (session 45 batch 10,
     ## item 3z).
-    var source = <<-SRC
+    let source = <<-SRC
         function main(value: uint) -> int:
             var buffer: str_buffer[32]
             buffer.assign_format(f"b=#{value:x}")
@@ -4858,7 +4856,7 @@ function test_explicit_format_sink_static_format() -> void:
     ## An all-static sink collapses to one runtime call: `String.assign` for a
     ## String destination and `mt_str_buffer_assign` for a str_buffer, with no
     ## clear and no format temp (session 45 batch 10, item 3z).
-    var source = <<-SRC
+    let source = <<-SRC
         import std.string as string
 
         function main() -> int:
@@ -4886,7 +4884,7 @@ function test_format_release_is_deferred_out_of_a_local_declaration() -> void:
     ## declaration: the host records it in `local_defers`, so it runs at scope
     ## exit (or before a return) after later locals and their return temp — not
     ## immediately after the declaration (session 45 batch 10).
-    var source = <<-SRC
+    let source = <<-SRC
         import std.string as string
 
         function main(value: int) -> int:
@@ -4917,7 +4915,7 @@ function test_return_format_cleanup_keeps_or_transfers_ownership() -> void:
     ## temp is returned.  A `return f"..."` from a `-> str` function transfers
     ## the buffer to the caller, so its release is dropped (the host's
     ## `lower_return_stmt` ownership rule).
-    var source = <<-SRC
+    let source = <<-SRC
         function taken(value: int) -> ptr_uint:
             return f"v=#{value}".len
 
@@ -4949,7 +4947,7 @@ function test_signed_literal_takes_the_declared_type() -> void:
     ## A signed literal in a declared local takes the declared type through the
     ## unary (`let delta: short = -42` emits a short literal and a short unary,
     ## the host's contextual literal inference) — session 45 batch 10.
-    var source = <<-SRC
+    let source = <<-SRC
         function main() -> int:
             let delta: short = -42
             return int<-delta
@@ -4966,7 +4964,7 @@ function test_contextual_numeric_constant_casts() -> void:
     ## folded constant (`LIMIT - 1`) and to an ordinary (non-foreign) call, but
     ## not to a foreign call (the foreign branch bypasses
     ## `lower_contextual_expression`) — session 45 batch 11.
-    var source = <<-SRC
+    let source = <<-SRC
         const LIMIT: int = 1024
 
         function get_value() -> int:
@@ -4991,7 +4989,7 @@ function test_synthetic_functions_follow_all_modules() -> void:
     ## creation-ordered tail (the host's `@artifacts.synthetic_functions`),
     ## appended after every module's declarations — not a per-module leftover
     ## before the next module's functions (session 45 batch 11).
-    var source = <<-SRC
+    let source = <<-SRC
         function make_proc() -> fn() -> int:
             let p = proc() -> int:
                 return 1
@@ -5016,7 +5014,7 @@ function test_variadic_foreign_str_argument_takes_the_cstr_projection() -> void:
     ## but the host still applies the cstr projection (`TextFormat("%s", value)`):
     ## a cstr-backed local passes its `data` pointer in an `IR::Cast(cstr)`
     ## (session 45 batch 13).
-    var source = <<-SRC
+    let source = <<-SRC
         import std.raylib as rl
 
         function main() -> int:
@@ -5040,7 +5038,7 @@ function test_const_prefix_cast_folds() -> void:
     ## numeric check (`uint<-MoverBit` is the constant 2), so a `ptr_uint` field
     ## receives the host's outer cast — the box2d `categoryBits` shape
     ## (session 45 batch 12).
-    var source = <<-SRC
+    let source = <<-SRC
         struct Filter:
             categoryBits: ptr_uint
 
@@ -5062,7 +5060,7 @@ function test_short_circuit_binary_hoists_the_result_temp() -> void:
     ## `__mt_or_N`/`__mt_and_N` result temp and guards the right operand with
     ## `if result` / `if not result`; with no setup the plain binary is kept
     ## (session 45 batch 12).
-    var source = <<-SRC
+    let source = <<-SRC
         function check() -> bool:
             let value = 1
             return (f"x#{value}" == "x1") or true
@@ -5081,7 +5079,7 @@ function test_propagate_failure_return_has_no_line() -> void:
     ## source line (the host's `IR::ReturnStmt.new(value: failure_return, path:)`),
     ## while the success binding keeps the statement's line/path (session 45
     ## batch 11).
-    var source = <<-SRC
+    let source = <<-SRC
         function f(r: Result[int, int]) -> Result[int, int]:
             let value = (try r)
             return Result[int, int].success(value = value)
@@ -5100,7 +5098,7 @@ function test_foreign_in_argument_materializes_non_addressable_operand() -> void
     ## literal) gets the host's `__mt_foreign_in_N` temp before the boundary
     ## projection, so the C never takes the address of a literal
     ## (`set_shader_value(..., 0, ...)`, session 45 batch 14).
-    var source = <<-SRC
+    let source = <<-SRC
         import std.raylib as rl
 
         function main() -> int:
@@ -5123,7 +5121,7 @@ function test_cstr_metadata_clears_on_plain_str_assignment() -> void:
     ## plain `str` clears that metadata; a later `str as cstr` boundary copies
     ## through `mt_foreign_str_to_cstr_temp` instead of passing `.data`
     ## (session 45 batch 14).
-    var source = <<-SRC
+    let source = <<-SRC
         import std.raylib as rl
 
         function plain() -> str:
@@ -5150,7 +5148,7 @@ function test_nested_foreign_call_materializes_result_before_frees() -> void:
     ## its result into `__mt_foreign_result_N` before the free, so the value
     ## survives the cleanup (`cstr_as_str(GetFileName(name))`, session 45
     ## batch 14).
-    var source = <<-SRC
+    let source = <<-SRC
         import std.raylib as rl
         import std.str as text
 
@@ -5179,7 +5177,7 @@ function test_module_value_read_keeps_its_declared_nullable() -> void:
     ## host's binding type), not the contextually-inferred cast target: the
     ## `opaque_backing_names` global reads `Nullable(ptr[Map])` inside a
     ## `ptr[Map]<-` cast (session 45 batch 15).
-    var source = <<-SRC
+    let source = <<-SRC
         var pending: ptr[int]? = null
 
         function main() -> int:
@@ -5198,7 +5196,7 @@ function test_bare_propagation_reads_the_success_value() -> void:
     ## A bare `expr?` statement still emits the success projection as its
     ## expression statement after the failure-if (the host's prepared-temp read),
     ## unlike a `let _ = expr?` which stores it (session 45 batch 15).
-    var source = <<-SRC
+    let source = <<-SRC
         function step() -> Result[int, int]:
             return Result[int, int].success(value = 1)
 
@@ -5218,7 +5216,7 @@ function test_async_guard_field_keeps_the_storage_type() -> void:
     ## A `let x = … else:` guard's async frame field stores the full storage
     ## (`Nullable(ptr[T])`), with reads projecting the success value — the host's
     ## spilled guard storage (`local_entry_ptr`, session 45 batch 15).
-    var source = <<-SRC
+    let source = <<-SRC
         import std.vec as vec
 
         async function tick() -> void:
@@ -5252,7 +5250,7 @@ function test_match_case_literal_takes_the_scrutinee_type() -> void:
     ## (`lower_pattern_expression`): `match b { 80: … }` on a `ubyte` carries a
     ## `ubyte` literal in both the statement and expression matches (session 45
     ## batch 15).
-    var source = <<-SRC
+    let source = <<-SRC
         function classify(b: ubyte) -> int:
             return match b:
                 80: 1
@@ -5275,7 +5273,7 @@ function test_local_name_keeps_a_trailing_underscore() -> void:
     ## `c_local_name` returns an ordinary local name verbatim (the host's rule);
     ## only a C keyword gets a trailing underscore.  Sanitizing here stripped a
     ## meaningful `event_` to `event` (session 45 batch 15).
-    var source = <<-SRC
+    let source = <<-SRC
         function pick() -> int:
             var event_ = 1
             return event_
@@ -5291,7 +5289,7 @@ function test_foreign_boundary_casts_a_numeric_const() -> void:
     ## The host's `lower_contextual_expression` applies the numeric constant cast
     ## at a foreign boundary: `sdl.ALPHA_OPAQUE` (an `int` const) passed to a
     ## `ubyte` parameter carries `Cast(ubyte, Name)` (session 45 batch 16).
-    var source = <<-SRC
+    let source = <<-SRC
         import std.sdl3 as sdl
 
         function main() -> int:
@@ -5314,7 +5312,7 @@ function test_monomorphized_method_array_parameter_takes_an_input_copy() -> void
     ## `<name> = <name>_input` (`functions.rb:151-161`; `Vec.append_array`'s
     ## `values_input`), matching the plain function and method paths
     ## (session 47).
-    var source = <<-SRC
+    let source = <<-SRC
         public struct Holder[T]:
             tag: T
 
@@ -5341,7 +5339,7 @@ function test_cast_propagation_inlines_the_success_projection() -> void:
     ## statement's local takes the cast of the success projection directly —
     ## one declaration, no intermediate success local (`std/binary.mt`'s
     ## `read_str`; session 47).
-    var source = <<-SRC
+    let source = <<-SRC
         struct Reader:
             value: int
 
@@ -5372,7 +5370,7 @@ function test_builtin_aggregates_render_as_their_host_classes() -> void:
     ## `Types::Vector`/`Matrix`/`Quaternion` instances, not primitives
     ## (`type_declaration.rb:54-71`); the dump renders `(Types::Vector :name
     ## "vec2")` (session 47).
-    var source = <<-SRC
+    let source = <<-SRC
         function spin(v: vec2, m: mat4, q: quat) -> vec3:
             return vec3(x = v.x, y = v.y, z = 0.0)
 
@@ -5399,21 +5397,21 @@ function test_variant_match_uses_the_scrutinees_module() -> void:
         return
     defer: cleanup_dir(ref_of(root))
 
-    var liba_source = <<-SRC
+    let liba_source = <<-SRC
         public variant Expr:
             alpha(x: int)
     SRC
     if not write_source_file(root.as_str(), "liba.mt", liba_source):
         return
 
-    var libb_source = <<-SRC
+    let libb_source = <<-SRC
         public variant Expr:
             beta(y: int)
     SRC
     if not write_source_file(root.as_str(), "libb.mt", libb_source):
         return
 
-    var source = <<-SRC
+    let source = <<-SRC
         import liba as liba
         import libb as libb
 
@@ -5429,7 +5427,7 @@ function test_variant_match_uses_the_scrutinees_module() -> void:
 
     var main_path = path_ops.join(root.as_str(), "main.mt")
     defer: main_path.release()
-    var roots = array[str, 1](root.as_str())
+    let roots = array[str, 1](root.as_str())
     var program = loader.check_program(main_path.as_str(), roots.as_span(), resolver.Platform.linux)
     defer: program.release()
 
@@ -5447,7 +5445,7 @@ function test_soa_and_simd_counts_render_as_integers() -> void:
     ## The host stores `Types::SoA#count` and `Types::Simd#lane_count` as plain
     ## Integers, so the dump emits bare numbers (`:count 4`) — the self's type
     ## arguments resolve like array lengths, not type names (session 47).
-    var source = <<-SRC
+    let source = <<-SRC
         struct Point:
             x: float
             y: float
@@ -5474,7 +5472,7 @@ function test_imported_named_type_keeps_its_module_in_qualification() -> void:
     ## its owning module: `std.result`'s `map_error[F]` resolved the caller's
     ## `Error` as `std.result.Error`, so the propagate guard's kind constant
     ## used the prelude module (session 47).
-    var source = <<-SRC
+    let source = <<-SRC
         struct Error:
             message: str
 
@@ -5506,7 +5504,7 @@ function test_flow_refinements_follow_the_lowering_scope() -> void:
     ## block exit), while an early return, an if-branch body, a while body and a
     ## conditional's branch do; a conditional's bare `null` branch unifies with
     ## the other branch's nullable (`conditional_null_common_type`).
-    var source = <<-SRC
+    let source = <<-SRC
         struct Node:
             val: int
             next: ptr[Node]?
@@ -5573,7 +5571,7 @@ function test_refined_module_value_assignment_takes_the_visible_type() -> void:
     ## A module-level value is a binding in the host's env, so a guard-narrowed
     ## one takes the visible type on an assignment target and the bare `null`
     ## value takes that same expected type (`expressions.rb:1377`).
-    var source = <<-SRC
+    let source = <<-SRC
         var current: ptr[int]? = null
 
         function poke() -> void:
@@ -5592,7 +5590,7 @@ function test_integer_literal_suffix_takes_the_context_type() -> void:
     ## cache (`resolve.rb:706`), so a suffixed literal in a contextual position
     ## is that type: `1u` in a `ulong` slot and `0z` in a `long` call argument
     ## or struct field carry no cast.
-    var source = <<-SRC
+    let source = <<-SRC
         struct Box:
             value: long
 
@@ -5618,7 +5616,7 @@ function test_slice_bounds_take_ptr_uint_literals() -> void:
     ## `lower_range_index_bound` lowers a bound with `ptr_uint` as its expected
     ## type (`expressions.rb:1506`), so `text[0..n]`'s literal is a `ptr_uint`
     ## literal rather than an `int` plus a cast.
-    var source = <<-SRC
+    let source = <<-SRC
         function cut(text: str, n: ptr_uint) -> str:
             return text[0..n]
 
@@ -5660,7 +5658,7 @@ function test_extern_out_argument_addresses_the_slot_boundary_type() -> void:
         "external\n\nopaque Mutex = c\"Mutex\"\n\nexternal function take(out h: ptr[Mutex]?) -> int\n",
     ):
         return
-    var source = <<-SRC
+    let source = <<-SRC
         import std.c.raw.lib as c
 
         function run() -> int:
@@ -5674,10 +5672,10 @@ function test_extern_out_argument_addresses_the_slot_boundary_type() -> void:
         return
     var main_path = path_ops.join(root.as_str(), "main.mt")
     defer: main_path.release()
-    var roots = array[str, 1](root.as_str())
+    let roots = array[str, 1](root.as_str())
     var program = loader.check_program(main_path.as_str(), roots.as_span(), resolver.Platform.linux)
     defer: program.release()
-    var ir_program = lowering.lower(program)
+    let ir_program = lowering.lower(program)
     var dump = sexpr.dump_ir(ir_program)
     defer: dump.release()
     let text = dump.as_str()
@@ -5691,7 +5689,7 @@ function test_async_helpers_join_the_synthetic_tail() -> void:
     ## The host appends an async function's resume and vtable helpers to the
     ## program-wide `@artifacts.synthetic_functions` tail (`functions.rb:217-222`)
     ## while the constructor stays in the declaring module's function list.
-    var source = <<-SRC
+    let source = <<-SRC
         async function work() -> int:
             return 1
 
@@ -5719,7 +5717,7 @@ function test_async_match_cases_append_a_break() -> void:
     ## The CPS match lowering appends a native break to every switch case body
     ## (the host's `lower_async_cf_match_stmt`, async_lowering.rb:573-590), even
     ## after a terminating return.
-    var source = <<-SRC
+    let source = <<-SRC
         async function step(x: int) -> int:
             return x
 
@@ -5749,7 +5747,7 @@ function test_discard_binding_declares_the_success_value() -> void:
     ## success projection, and its name is allocated before the propagation's
     ## storage temp (`let_else_storage_c_name` precedes
     ## `prepare_expression_with_cleanups`).
-    var source = <<-SRC
+    let source = <<-SRC
         function mk(flag: bool) -> Result[int, str]:
             if flag:
                 return Result[int, str].success(value = 1)
@@ -5779,7 +5777,7 @@ function test_return_value_temp_takes_the_function_return_type() -> void:
     ## <own[int]>` from an `own[int]?` function carries the nullable.
     var module_root = test_module_root()
     defer: module_root.release()
-    var source = <<-SRC
+    let source = <<-SRC
         import std.mem.heap as heap
 
         function maybe() -> own[int]?:
@@ -5803,7 +5801,7 @@ function test_arithmetic_binary_operands_take_the_numeric_expected_type() -> voi
     ## `double` context is a double literal and the promotion casts the value
     ## operand to `double` (`val / 4294967296.0` in a `-> double` function);
     ## the same expression in a `-> float` function stays float.
-    var source = <<-SRC
+    let source = <<-SRC
         function as_double(val: uint) -> double:
             return val / 4294967296.0
 
@@ -5833,7 +5831,7 @@ function test_event_runtimes_are_owner_qualified() -> void:
         return
     defer: cleanup_dir(ref_of(root))
 
-    var source = <<-SRC
+    let source = <<-SRC
         struct Window:
             event closed[4]
 
@@ -5852,7 +5850,7 @@ function test_event_runtimes_are_owner_qualified() -> void:
 
     var main_path = path_ops.join(root.as_str(), "main.mt")
     defer: main_path.release()
-    var roots = array[str, 1](root.as_str())
+    let roots = array[str, 1](root.as_str())
     var program = loader.check_program(main_path.as_str(), roots.as_span(), resolver.Platform.linux)
     defer: program.release()
 
@@ -5885,7 +5883,7 @@ function test_no_await_async_frame_registers_local_fields() -> void:
         return
     defer: cleanup_dir(ref_of(root))
 
-    var source = <<-SRC
+    let source = <<-SRC
         struct Handler:
             run: fn(arg: int) -> bool
 
@@ -5903,7 +5901,7 @@ function test_no_await_async_frame_registers_local_fields() -> void:
 
     var main_path = path_ops.join(root.as_str(), "main.mt")
     defer: main_path.release()
-    var roots = array[str, 1](root.as_str())
+    let roots = array[str, 1](root.as_str())
     var program = loader.check_program(main_path.as_str(), roots.as_span(), resolver.Platform.linux)
     defer: program.release()
 
@@ -5920,7 +5918,7 @@ function test_await_reuses_the_spilled_local_field() -> void:
     ## The host's `reusable_async_await_task_field_name`: an await whose task is
     ## a spilled local or parameter reuses that binding's frame field and skips
     ## the `await_<N>` allocation; an await on a call still gets one.
-    var source = <<-SRC
+    let source = <<-SRC
         async function fetch_value() -> int:
             return 1
 

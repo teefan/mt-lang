@@ -24,9 +24,9 @@ function test_cstring_and_memory_helpers() -> void:
     )
 
     cstring.set_bytes(unsafe: ptr[void]<-ptr_of(target[0]), 90, 2)
-    expect(target[0] == ubyte<-90 and target[1] == ubyte<-90, "set_bytes filled 90")
+    expect(target[0] == 90 and target[1] == 90, "set_bytes filled 90")
 
     var moved = array[ubyte, 6](1, 2, 3, 4, 5, 0)
     cstring.move_bytes(unsafe: ptr[void]<-ptr_of(moved[1]), unsafe: const_ptr[void]<-ptr_of(moved[0]), 4)
-    expect(moved[1] == ubyte<-1 and moved[4] == ubyte<-4, "move_bytes shifted")
+    expect(moved[1] == 1 and moved[4] == 4, "move_bytes shifted")
     expect(cstring.find_byte(unsafe: const_ptr[void]<-ptr_of(target[0]), 67, 4) != null, "find_byte C non-null")

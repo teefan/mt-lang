@@ -47,7 +47,7 @@ public function handle_signature_help(
         proto.write_response(id, json.null_value())
         return
     var ast_file = doc.ast_file
-    var analysis = doc.analysis
+    let analysis = doc.analysis
 
     var sig_opt: Option[analyzer.FnSig]
     unsafe:
@@ -112,11 +112,11 @@ function build_signature_help_json(
             first = false
             result.append(param.name)
             result.append(": ")
-            var type_name = types.type_to_string(param.ty)
+            let type_name = types.type_to_string(param.ty)
             result.append(type_name)
             pi += 1
     result.append(") -> ")
-    var return_name = types.type_to_string(unsafe: read(sig).return_type)
+    let return_name = types.type_to_string(unsafe: read(sig).return_type)
     result.append(return_name)
     result.append("\",\"parameters\":[")
     pi = 0
@@ -130,7 +130,7 @@ function build_signature_help_json(
             result.append("{\"label\":\"")
             result.append(param.name)
             result.append(": ")
-            var type_name = types.type_to_string(param.ty)
+            let type_name = types.type_to_string(param.ty)
             result.append(type_name)
             result.append("\"}")
             pi += 1

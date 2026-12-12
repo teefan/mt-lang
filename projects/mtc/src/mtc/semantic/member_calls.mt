@@ -361,9 +361,8 @@ public function member_parameter_info(
         Option.some as static_type:
             match analyzer.resolve_method_sig(ctx, static_type.value, member):
                 Option.some as sig:
-                    unsafe:
-                        read(name_out) = member
-                        read(sig_out) = sig.value
+                    read(name_out) = member
+                    read(sig_out) = sig.value
                     return true
                 Option.none:
                     pass
@@ -390,9 +389,8 @@ public function member_parameter_info(
     let recv = analyzer.unwrap_ref(analyzer.infer_expr(ctx, scope, receiver))
     match analyzer.resolve_method_sig(ctx, recv, member):
         Option.some as sig:
-            unsafe:
-                read(name_out) = member
-                read(sig_out) = sig.value
+            read(name_out) = member
+            read(sig_out) = sig.value
             return true
         Option.none:
             return false
@@ -784,7 +782,7 @@ public function member_receiver_type_at(
     line: ptr_uint,
     column: ptr_uint,
 ) -> Option[types.Type]:
-    let ty_ptr = unsafe: read(analysis).member_receiver_types.get(analyzer.binding_key(line, column))
+    let ty_ptr = read(analysis).member_receiver_types.get(analyzer.binding_key(line, column))
     if ty_ptr == null:
         return Option[types.Type].none
     return Option[types.Type].some(value = unsafe: read(ty_ptr))

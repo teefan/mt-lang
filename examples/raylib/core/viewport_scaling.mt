@@ -181,12 +181,11 @@ function resize_render_size(
     else if viewport_type == 5:
         layout = keep_width_centered(screen_width, screen_height, game_width, game_height)
 
-    unsafe:
-        if read(target).id != 0:
-            rl.unload_render_texture(read(target))
+    if read(target).id != 0:
+        rl.unload_render_texture(read(target))
 
-        let next_target = rl.load_render_texture(int<-layout.source.width, -(int<-layout.source.height))
-        read(target) = next_target
+    let next_target = rl.load_render_texture(int<-layout.source.width, -(int<-layout.source.height))
+    read(target) = next_target
 
     return layout
 
@@ -201,9 +200,8 @@ function screen_to_render_texture_position(point: rl.Vector2, layout: ViewportLa
 
 
 function unload_render_texture_if_loaded(target: ref[rl.RenderTexture2D]) -> void:
-    unsafe:
-        if read(target).id != 0:
-            rl.unload_render_texture(read(target))
+    if read(target).id != 0:
+        rl.unload_render_texture(read(target))
 
 
 function main() -> int:

@@ -53,9 +53,9 @@ function test_color_hsl_roundtrip() -> void:
     let src = clr.Color.from_rgba(100, 200, 50, 255)
     let (h, s, l) = src.to_hsl()
     let dst = clr.Color.from_hsl(h, s, l)
-    let dr = int<-(dst.r) - int<-(src.r)
-    let dg = int<-(dst.g) - int<-(src.g)
-    let db = int<-(dst.b) - int<-(src.b)
+    let dr = int<-dst.r - int<-src.r
+    let dg = int<-dst.g - int<-src.g
+    let db = int<-dst.b - int<-src.b
     var diff = if dr < 0: -dr else: dr
     diff = diff + (if dg < 0: -dg else: dg)
     diff = diff + (if db < 0: -db else: db)
@@ -102,9 +102,9 @@ function test_color_hsv_roundtrip() -> void:
     let src = clr.Color.from_rgba(100, 200, 50, 255)
     let (h, s, v) = src.to_hsv()
     let dst = clr.Color.from_hsv(h, s, v)
-    let dr = int<-(dst.r) - int<-(src.r)
-    let dg = int<-(dst.g) - int<-(src.g)
-    let db = int<-(dst.b) - int<-(src.b)
+    let dr = int<-dst.r - int<-src.r
+    let dg = int<-dst.g - int<-src.g
+    let db = int<-dst.b - int<-src.b
     var diff = if dr < 0: -dr else: dr
     diff = diff + (if dg < 0: -dg else: dg)
     diff = diff + (if db < 0: -db else: db)

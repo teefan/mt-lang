@@ -64,7 +64,7 @@ public function load_for_path(path: str) -> LintConfig:
         let parent = path_ops.dirname(dir.as_str())
         if parent == dir.as_str():
             break
-        var next_dir = string.String.from_str(parent)
+        let next_dir = string.String.from_str(parent)
         dir.release()
         dir = next_dir
         depth += 1
@@ -100,11 +100,10 @@ function parse_line(raw_line: str, result: ref[LintConfig], current_key: ref[str
         let item = line.slice(2, line.len - 2).trim_ascii_whitespace()
         if item.len == 0:
             return
-        unsafe:
-            if read(current_key) == "select":
-                result.select.push(string.String.from_str(item))
-            else if read(current_key) == "ignore":
-                result.ignore.push(string.String.from_str(item))
+        if read(current_key) == "select":
+            result.select.push(string.String.from_str(item))
+        else if read(current_key) == "ignore":
+            result.ignore.push(string.String.from_str(item))
         return
 
     match line.find_byte(':'):
@@ -116,20 +115,20 @@ function parse_line(raw_line: str, result: ref[LintConfig], current_key: ref[str
             let value = line.slice(after, line.len - after).trim_ascii_whitespace()
 
             if key.equal("select"):
-                unsafe: read(current_key) = "select"
+                read(current_key) = "select"
                 result.has_select = true
                 parse_inline_list(value, ref_of(result.select))
             else if key.equal("ignore"):
-                unsafe: read(current_key) = "ignore"
+                read(current_key) = "ignore"
                 result.has_ignore = true
                 parse_inline_list(value, ref_of(result.ignore))
             else if key.equal("max_line_length"):
-                unsafe: read(current_key) = ""
+                read(current_key) = ""
                 let parsed = parse_uint(value)
                 if parsed > 0:
                     result.max_line_length = parsed
             else:
-                unsafe: read(current_key) = ""
+                read(current_key) = ""
 
 
 ## Parse `[a, b, c]` (or a single bare value) into `output`.

@@ -71,7 +71,7 @@ function test_signal_count() -> void:
 
 @[test]
 function test_signal_empty_fire() -> void:
-    var s = sig.Signal[int].create()
+    let s = sig.Signal[int].create()
 
     call_count = 0
     s.fire(999)

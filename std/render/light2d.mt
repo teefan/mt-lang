@@ -138,7 +138,7 @@ extending Lighting:
 ## frame a muzzle flash peaks.  Public because it is the module's one piece of
 ## arithmetic worth testing without a GL context.
 public function scale_alpha(a: ubyte, energy: float) -> ubyte:
-    var value = float<-a * energy
+    let value = a * energy
     if value <= 0.0:
         return 0ub
     if value >= 255.0:

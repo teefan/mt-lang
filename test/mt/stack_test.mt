@@ -42,7 +42,7 @@ function test_stack_peek_returns_top() -> void:
     var value = 0
     if top != null:
         unsafe:
-            value = read(ptr[int]<-top)
+            value = read(top)
     values.release()
     expect_eq(value, 20)
 

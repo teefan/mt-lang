@@ -9,7 +9,7 @@ const MAX_TEXT_SAMPLES: int = 5
 
 function update_clipboard_buffer(buffer: ref[str_buffer[256]]) -> void:
     let clipboard_text = text.cstr_as_str(rl.get_clipboard_text())
-    unsafe: read(buffer).assign(clipboard_text)
+    read(buffer).assign(clipboard_text)
 
 
 function main() -> int:
@@ -98,7 +98,7 @@ function main() -> int:
         gui.set_state(gui.State.STATE_DISABLED)
         gui.label(gui.Rectangle(x = 50.0, y = 260.0, width = 700.0, height = 40.0), "Clipboard current text data:")
         gui.set_style(gui.Control.TEXTBOX, int<-gui.TextBoxProperty.TEXT_READONLY, 1)
-        unsafe: gui.text_box(gui.Rectangle(x = 50.0, y = 300.0, width = 700.0, height = 40.0), clipboard_buffer, false)
+        gui.text_box(gui.Rectangle(x = 50.0, y = 300.0, width = 700.0, height = 40.0), clipboard_buffer, false)
         gui.set_style(gui.Control.TEXTBOX, int<-gui.TextBoxProperty.TEXT_READONLY, 0)
         gui.label(
             gui.Rectangle(x = 50.0, y = 360.0, width = 700.0, height = 40.0),

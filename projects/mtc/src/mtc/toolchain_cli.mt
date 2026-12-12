@@ -279,7 +279,7 @@ function tools_command(quiet: bool) -> int:
         build_cmd.push("cmake")
         build_cmd.push("--build")
         build_cmd.push(build_dir.as_str())
-        var jobs = cpu_count()
+        let jobs = cpu_count()
         var jobs_flag = string.String.create()
         defer: jobs_flag.release()
         jobs_flag.append("-j")
@@ -306,7 +306,7 @@ function tools_command(quiet: bool) -> int:
             eprint_line(missing.as_str())
             return 1
 
-    var install_dir = path_ops.dirname(install.as_str())
+    let install_dir = path_ops.dirname(install.as_str())
     match fs.create_directories(install_dir):
         Result.failure as install_dir_failure:
             var install_dir_error = install_dir_failure.error

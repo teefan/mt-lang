@@ -129,7 +129,7 @@ function main() -> int:
     )
 
     var instanced_material = rl.load_material_default()
-    unsafe: instanced_material.shader = shader
+    instanced_material.shader = shader
     unsafe: instanced_material.maps[int<-rl.MaterialMapIndex.MATERIAL_MAP_ALBEDO].color = rl.RED
 
     var default_material = rl.load_material_default()

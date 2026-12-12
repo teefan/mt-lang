@@ -126,7 +126,7 @@ extending Catalog:
         ## An empty `table_json` adds the locale with no strings, which is what
         ## `create` does for the base code before the real table arrives.  Returns
         ## the new locale's index, or -1 when the JSON is not an object.
-        var locale_index = int<-this.locales.len()
+        let locale_index = int<-this.locales.len()
         var entry = Locale(
             code = string.String.from_str(code),
             keys = vec.Vec[string.String].create(),
@@ -282,7 +282,7 @@ extending Catalog:
 ##
 ## Returns an owned `String`; the caller releases it.
 public function format_number(value: int, group_separator: ubyte) -> string.String:
-    var negative = value < 0
+    let negative = value < 0
     var magnitude = value
     if negative:
         magnitude = -value

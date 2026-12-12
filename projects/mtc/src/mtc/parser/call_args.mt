@@ -30,12 +30,12 @@ public function parse_call_args(s: ref[pstate.ParserState]) -> span[ast.Argument
                 arg_name = token_mod.token_lexeme(read(name_tok), s.source)
             pstate.advance(s)
             pstate.advance(s)
-            var val = expressions.parse_expr(s)
-            var arg = ast.Argument(arg_name = Option[str].some(value = arg_name), arg_value = val)
+            let val = expressions.parse_expr(s)
+            let arg = ast.Argument(arg_name = Option[str].some(value = arg_name), arg_value = val)
             args.push(arg)
         else:
-            var val = expressions.parse_expr(s)
-            var arg = ast.Argument(arg_name = Option[str].none, arg_value = val)
+            let val = expressions.parse_expr(s)
+            let arg = ast.Argument(arg_name = Option[str].none, arg_value = val)
             args.push(arg)
         if not pstate.match_kind(s, tk.TokenKind.comma):
             break

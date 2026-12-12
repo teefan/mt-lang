@@ -1,0 +1,25 @@
+# Default Milk Tea lint configuration.
+#
+# The default set is the high-signal correctness pass, similar to Ruff's
+# default E/F selection.  Style and preference rules are opt-in:
+#
+#     mtc lint --select prefer-let,prefer-try,line-too-long src/
+#
+# `owning-release-*`, `unused-import`, and `unused-param` are deliberately
+# opt-in for now: the per-file analysis cannot see custom release helpers,
+# extension-method imports, or callback parameters, so they are noisy in this
+# tree even though they are useful when reviewing a focused change.
+max_line_length: 120
+select:
+  - missing-return
+  - self-assignment
+  - self-comparison
+  - useless-expression
+  - dead-assignment
+  - duplicate-if-condition
+  - constant-condition
+  - redundant-else
+  - loop-single-iteration
+  - borrow-and-mutate
+  - reserved-primitive-name
+ignore: []

@@ -198,7 +198,7 @@ public function ctx_drop_scope(ctx: ref[ScopeContext], idx: ptr_uint) -> void:
 ## the same way.
 ## True means the caller emits `shadow` for the declaration.
 public function ctx_shadows_outer(ctx: ref[ScopeContext], name: str) -> bool:
-    let c = unsafe: read(ctx)
+    let c = read(ctx)
     if c.scope_count <= 1:
         return false
     var si: ptr_uint = 0
@@ -238,7 +238,7 @@ public function ctx_entry(ctx: ref[ScopeContext], start: ptr_uint, offset: ptr_u
 ## popped nested scope is not found, so its `var ... else` is not reported — the
 ## host looks only at `@scopes.last` too.
 public function ctx_binding_mutated(ctx: ref[ScopeContext], name: str) -> bool:
-    let c = unsafe: read(ctx)
+    let c = read(ctx)
     if c.scope_count == 0:
         return false
     let si = c.scope_count - 1
@@ -267,7 +267,7 @@ public function ctx_declare_local(
     is_var: bool,
     reserved_fix: ptr_uint,
 ) -> void:
-    let c = unsafe: read(ctx)
+    let c = read(ctx)
     if c.scope_count == 0 or name.len == 0:
         return
     if name.starts_with("_"):
@@ -296,7 +296,7 @@ public function ctx_declare_param(
 ) -> void:
     if name.len == 0 or name.starts_with("_"):
         return
-    let c = unsafe: read(ctx)
+    let c = read(ctx)
     let bd = Binding(
         name = name,
         line = line,
@@ -325,7 +325,7 @@ function add_scope_count(ctx: ref[ScopeContext]) -> void:
 ## matches, 1 when it matches without a reserved-name fix, or 2 + the fix's
 ## index when it has one.
 public function ctx_mark_used(ctx: ref[ScopeContext], name: str) -> ptr_uint:
-    let c = unsafe: read(ctx)
+    let c = read(ctx)
     var si = c.scope_count
     while si > 0:
         si -= 1
@@ -1055,7 +1055,7 @@ public function build_import_method_providers(
                         ai += 1
                     if found != null:
                         providers.push(ImportMethodProvider(
-                            module_name = read(ptr[analyzer.Analysis]<-found).module_name,
+                            module_name = read(found).module_name,
                             analysis = found,
                         ))
                     else:

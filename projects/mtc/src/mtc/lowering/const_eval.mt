@@ -92,16 +92,15 @@ public function enum_member_value_in_file(
                             m = read(e.enum_members.data + mi)
                         let vp = m.value
                         if vp != null:
-                            unsafe:
-                                match try_evaluate_const_expr(ctx, vp):
-                                    Option.some as cv_val:
-                                        match cv_val.value:
-                                            comptime_types.ConstValue.cv_int as iv:
-                                                auto_val = iv.value
-                                            _:
-                                                pass
-                                    Option.none:
-                                        pass
+                            match try_evaluate_const_expr(ctx, vp):
+                                Option.some as cv_val:
+                                    match cv_val.value:
+                                        comptime_types.ConstValue.cv_int as iv:
+                                            auto_val = iv.value
+                                        _:
+                                            pass
+                                Option.none:
+                                    pass
                         if m.name == member_name:
                             return Option[long].some(value = auto_val)
                         auto_val += 1
@@ -165,10 +164,10 @@ public function try_const_value_ir(
                 if decl_val != null:
                     match comptime.const_decl_type(ctx, id.name):
                         Option.some as dt:
-                            return try_const_typed_value_ir(ctx, unsafe: ptr[ast.Expr]<-decl_val, env, dt.value)
+                            return try_const_typed_value_ir(ctx, decl_val, env, dt.value)
                         Option.none:
                             pass
-                    return try_const_value_ir(ctx, unsafe: ptr[ast.Expr]<-decl_val, env)
+                    return try_const_value_ir(ctx, decl_val, env)
                 if id.name == "true":
                     return Option[ptr[ir.Expr]].some(value = lowering.alloc_expr(ir.Expr.expr_boolean_literal(
                         value = true,
@@ -464,16 +463,16 @@ public function lower_imported_const_initializer(
         di += 1
     let init = init_ast else:
         return Option[ptr[ir.Expr]].none
-    var saved_module = ctx.module_name
-    var saved_analysis = ctx.analysis
-    var saved_foreign = ctx.foreign_map
-    var saved_variants = ctx.variants
-    var saved_locals = ctx.locals
-    var saved_counter = ctx.counters.temp
-    var saved_subst = ctx.type_substitution
-    var saved_inside = ctx.inside_async
-    var saved_cps = ctx.async_cps_active
-    var saved_completion = ctx.async_completion_active
+    let saved_module = ctx.module_name
+    let saved_analysis = ctx.analysis
+    let saved_foreign = ctx.foreign_map
+    let saved_variants = ctx.variants
+    let saved_locals = ctx.locals
+    let saved_counter = ctx.counters.temp
+    let saved_subst = ctx.type_substitution
+    let saved_inside = ctx.inside_async
+    let saved_cps = ctx.async_cps_active
+    let saved_completion = ctx.async_completion_active
 
     ctx.module_name = target_module
     ctx.analysis = imported
@@ -748,8 +747,8 @@ function imported_const_value_ir(
     let target_module = unsafe: read(target_ptr)
     let owner_a = lowering.find_imported_analysis(ctx, target_module) else:
         return Option[ptr[ir.Expr]].none
-    var saved_module = ctx.module_name
-    var saved_analysis = ctx.analysis
+    let saved_module = ctx.module_name
+    let saved_analysis = ctx.analysis
     ctx.module_name = owner_a.module_name
     ctx.analysis = owner_a
     var result = Option[ptr[ir.Expr]].none
@@ -758,9 +757,9 @@ function imported_const_value_ir(
         var empty_env = map_mod.Map[str, ptr[ir.Expr]].create()
         match comptime.const_decl_type(ctx, member):
             Option.some as dt:
-                result = try_const_typed_value_ir(ctx, unsafe: ptr[ast.Expr]<-decl_val, ref_of(empty_env), dt.value)
+                result = try_const_typed_value_ir(ctx, decl_val, ref_of(empty_env), dt.value)
             Option.none:
-                result = try_const_value_ir(ctx, unsafe: ptr[ast.Expr]<-decl_val, ref_of(empty_env))
+                result = try_const_value_ir(ctx, decl_val, ref_of(empty_env))
     ctx.module_name = saved_module
     ctx.analysis = saved_analysis
     return result
@@ -1057,7 +1056,7 @@ public function try_const_attribute_arg_ir(
     let field_call = comptime.comptime_inner_arg_expr(attr_call, "attribute_of", 0)
     if field_call == null:
         return Option[ptr[ir.Expr]].none
-    let field_call_ptr = ptr[ast.Expr]<-field_call
+    let field_call_ptr = field_call
     let type_name = comptime.comptime_inner_arg_name(field_call_ptr, "field_of", 0)
     let field_name = comptime.comptime_inner_arg_name(field_call_ptr, "field_of", 1)
     if type_name.len == 0 or field_name.len == 0:
@@ -1382,7 +1381,7 @@ public function resolve_const_operand(
                 # declaration's value expression directly.
                 let decl_val = find_const_value_ast(ctx, id.name)
                 if decl_val != null:
-                    return resolve_const_operand(ctx, unsafe: ptr[ast.Expr]<-decl_val, depth + 1)
+                    return resolve_const_operand(ctx, decl_val, depth + 1)
                 return Option[ptr[ast.Expr]].none
             _:
                 return Option[ptr[ast.Expr]].some(value = ep)
@@ -1494,13 +1493,13 @@ function find_enum_member_value(members: span[ast.EnumMember], name: str) -> lon
             m = read(members.data + i)
         if m.name == name:
             let val_expr = m.value else:
-                return long<-(i)
+                return long<-i
             unsafe:
                 match read(val_expr):
                     ast.Expr.expr_integer_literal as lit:
-                        return long<-lit.value
+                        return lit.value
                     _:
-                        return long<-(i)
+                        return long<-i
         i += 1
     return -1
 
@@ -1514,9 +1513,9 @@ public function try_evaluate_const_expr(
     unsafe:
         match read(ep):
             ast.Expr.expr_integer_literal as lit:
-                return Option[comptime_types.ConstValue].some(value = comptime_types.ConstValue.cv_int(value = long<-lit.value))
+                return Option[comptime_types.ConstValue].some(value = comptime_types.ConstValue.cv_int(value = lit.value))
             ast.Expr.expr_float_literal as lit:
-                return Option[comptime_types.ConstValue].some(value = comptime_types.ConstValue.cv_int(value = long<-(lit.value)))
+                return Option[comptime_types.ConstValue].some(value = comptime_types.ConstValue.cv_int(value = long<-lit.value))
             ast.Expr.expr_bool_literal as b:
                 return Option[comptime_types.ConstValue].some(value = comptime_types.ConstValue.cv_bool(value = b.value))
             ast.Expr.expr_string_literal as s:
@@ -1570,8 +1569,8 @@ public function try_evaluate_const_expr(
                         if target_ptr != null:
                             match lowering.find_imported_analysis(ctx, unsafe: read(target_ptr)):
                                 Option.some as owner:
-                                    var saved_module = ctx.module_name
-                                    var saved_analysis = ctx.analysis
+                                    let saved_module = ctx.module_name
+                                    let saved_analysis = ctx.analysis
                                     ctx.module_name = owner.value.module_name
                                     ctx.analysis = owner.value
                                     var imported_cv = Option[comptime_types.ConstValue].none
@@ -2025,7 +2024,7 @@ function evaluate_const_expr_to_ir(
                     lowering.integer_literal_expr(lit.lexeme, lit.value, types.primitive("int"))))
             ast.Expr.expr_float_literal as lit:
                 return Option[ptr[ir.Expr]].some(value = lowering.alloc_expr(
-                    ir.Expr.expr_integer_literal(value = long<-(lit.value), ty = types.primitive("int"))))
+                    ir.Expr.expr_integer_literal(value = long<-lit.value, ty = types.primitive("int"))))
             ast.Expr.expr_bool_literal as b:
                 return Option[ptr[ir.Expr]].some(value = lowering.alloc_expr(
                     ir.Expr.expr_boolean_literal(value = b.value, ty = ctx.bool_ty)))

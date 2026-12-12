@@ -116,7 +116,7 @@ public function resolve_type_ref(ctx: ref[lowering.LoweringContext], tp: ptr[ast
                 # imported types (e.g. `type Color = c.Color`) resolve to the
                 # originating module's C name rather than the re-exporting
                 # module's qualified name.
-                var alias_target = ctx.analysis.type_alias_types.get(name)
+                let alias_target = ctx.analysis.type_alias_types.get(name)
                 if alias_target != null:
                     resolved = proc_mod.proc_alias_struct_type(ctx, unsafe: read(alias_target))
                 else:
@@ -159,7 +159,7 @@ public function resolve_imported_alias_type(
             let alias_target = a.type_alias_types.get(type_name) else:
                 return Option[types.Type].none
             unsafe:
-                var at = read(alias_target)
+                let at = read(alias_target)
                 var base = at
                 if types.is_nullable_type(base):
                     base = types.unwrap_nullable(base)
@@ -290,8 +290,7 @@ public function resolve_function_type_ref(ctx: ref[lowering.LoweringContext], tp
     var ret = ctx.void_ty
     let fr = t.fn_return
     if fr != null:
-        unsafe:
-            ret = resolve_type_ref(ctx, fr)
+        ret = resolve_type_ref(ctx, fr)
     return types.function_type(
         name = "",
         params = param_types.as_span(),
@@ -346,8 +345,8 @@ public function resolve_array_length_type(ctx: ref[lowering.LoweringContext], tp
         if target_ptr != null:
             match lowering.find_imported_analysis(ctx, unsafe: read(target_ptr)):
                 Option.some as owner:
-                    var saved_module = ctx.module_name
-                    var saved_analysis = ctx.analysis
+                    let saved_module = ctx.module_name
+                    let saved_analysis = ctx.analysis
                     ctx.module_name = owner.value.module_name
                     ctx.analysis = owner.value
                     var folded = Option[long].none

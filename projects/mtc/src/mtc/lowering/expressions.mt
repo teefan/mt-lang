@@ -52,7 +52,7 @@ public function lower_short_circuit_binary(
         var field_index = async_cps.async_local_field_count(ctx)
         let recorded_index = ctx.async_and_or_field_indices.get(unsafe: reinterpret[ptr_uint](ep))
         if recorded_index != null:
-            field_index = unsafe: read(ptr[ptr_uint]<-recorded_index)
+            field_index = unsafe: read(recorded_index)
         let left_stored_ptr = ctx.async_and_or_left_setup.get(unsafe: reinterpret[ptr_uint](ep))
         let right_stored_ptr = ctx.async_and_or_right_setup.get(unsafe: reinterpret[ptr_uint](ep))
         # Lower both operands into child windows: their setup follows the temp
@@ -60,13 +60,13 @@ public function lower_short_circuit_binary(
         # host's prepared binary shape).
         let left_saved = lowering.begin_stmt_setup(ctx, ctx.hoist.mode)
         if left_stored_ptr != null:
-            var left_stored = unsafe: read(ptr[vec.Vec[ir.Stmt]]<-left_stored_ptr)
+            let left_stored = unsafe: read(left_stored_ptr)
             lowering.append_span_stmts(ref_of(ctx.hoist.stmts), left_stored.as_span())
         let left = lower_expr(ctx, left_ep)
         let left_collected = lowering.collect_stmt_setup(ctx, left_saved)
         let right_saved = lowering.begin_stmt_setup(ctx, ctx.hoist.mode)
         if right_stored_ptr != null:
-            var right_stored = unsafe: read(ptr[vec.Vec[ir.Stmt]]<-right_stored_ptr)
+            let right_stored = unsafe: read(right_stored_ptr)
             lowering.append_span_stmts(ref_of(ctx.hoist.stmts), right_stored.as_span())
         # The right operand sees the left operand's refinement (the host's
         # `binary_right_env`, `resolve.rb:967`).
@@ -116,7 +116,7 @@ public function lower_short_circuit_binary(
                 line = 0,
                 source_path = "",
             ))
-        var left_stmts = left_collected.stmts
+        let left_stmts = left_collected.stmts
         lowering.append_span_stmts(ref_of(ctx.hoist.stmts), left_stmts.as_span())
         # `and`: left true -> value = right, left false -> value = false.
         # `or`:  left true -> value = true,  left false -> value = right.
@@ -224,7 +224,7 @@ public function lower_expr(ctx: ref[lowering.LoweringContext], ep: ptr[ast.Expr]
         match read(ep):
             ast.Expr.expr_integer_literal as lit:
                 return lowering.alloc_expr(ir.Expr.expr_integer_literal(
-                    value = long<-lit.value,
+                    value = lit.value,
                     ty = type_helpers.expr_type(ctx, ep),
                 ))
             ast.Expr.expr_float_literal as lit:
@@ -448,7 +448,7 @@ function lower_identifier_expr(ctx: ref[lowering.LoweringContext], ep: ptr[ast.E
                 # the event itself (`Types::Event`) — the host's
                 # binding carries `Types::Event`, not a plain named
                 # type.
-                var ev_info = events_mod.ensure_event_runtime(ctx, "", name)
+                let ev_info = events_mod.ensure_event_runtime(ctx, "", name)
                 var ev_payload: ptr[types.Type]?= null
                 if ev_info.has_payload:
                     ev_payload = types.alloc_type(ev_info.payload_type)
@@ -761,7 +761,7 @@ public function lower_specialization_expr(
                     match lowering.resolve_method_info(ctx, t_ty, "default"):
                         Option.some as smi:
                             if smi.value.method_kind == ast.MethodKind.mk_static:
-                                var empty_args = span[ast.Argument]()
+                                let empty_args = span[ast.Argument]()
                                 return lowering.lower_static_call_args(ctx, smi.value, empty_args)
                         Option.none:
                             pass

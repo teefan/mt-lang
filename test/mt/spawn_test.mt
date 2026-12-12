@@ -16,7 +16,7 @@ function sample(kind: int, x: float, y: float, tag: int) -> spawn.Spawn:
 # ── the list ──
 @[test]
 function test_create_is_empty() -> void:
-    var list = spawn.create()
+    let list = spawn.create()
     expect(list.is_empty(), "a new list holds nothing")
     expect_eq(list.len(), 0)
 
@@ -100,7 +100,7 @@ function test_list_is_pod_and_round_trips_through_serialize() -> void:
     var list = spawn.create()
     let _ = list.push(sample(3, 96.0, 320.0, 12))
     let _ = list.push(sample(5, -17.5, 0.25, 0))
-    var packed = serialize.pack(ref_of(list))
+    let packed = serialize.pack(ref_of(list))
     match serialize.unpack[spawn.List](packed.as_span()):
         Result.success as ok:
             expect_eq(ok.value.count, 2, "count survived")
@@ -110,7 +110,7 @@ function test_list_is_pod_and_round_trips_through_serialize() -> void:
             expect_eq(ok.value.items[1].y, 0.25)
         Result.failure:
             expect(false, "a POD list must unpack")
-    expect_eq(packed.as_span().len, ptr_uint<-size_of (spawn.List), "packed size is the struct size")
+    expect_eq(packed.as_span().len, size_of (spawn.List), "packed size is the struct size")
 
 
 # ── the game's use ──
@@ -122,7 +122,7 @@ function test_a_level_can_be_counted_before_spawning() -> void:
     var list = spawn.create()
     var i = 0
     while i < 12:
-        let _ = list.push(sample(1, float<-i * 32.0, 100.0, 0))
+        let _ = list.push(sample(1, i * 32.0, 100.0, 0))
         i += 1
     expect_eq(spawn.count_kind(ref_of(list), 1), 12, "twelve gems in the data")
     expect_eq(list.len(), 12)

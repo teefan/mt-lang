@@ -250,7 +250,7 @@ function dispatch_command(args: span[str], saw_include: bool, include_flag: str)
         analyzer.set_tooling_facts(false)
 
     if cmd == "version" or cmd == "--version" or cmd == "-V":
-        stdio.print_format(c"mtc %.*s\n", int<-(cli_help.VERSION.len), cli_help.VERSION.data)
+        stdio.print_format(c"mtc %.*s\n", int<-cli_help.VERSION.len, cli_help.VERSION.data)
         return 0
 
     # `mtc`, `mtc -h|--help`, `mtc help [command]` all print help and exit 0.
@@ -961,7 +961,7 @@ function parse_command(args: span[str]) -> int:
             if apply_locked_resolution(path, resolution, ref_of(locked_roots), ref_of(locked_owned)) != 0:
                 return 1
         if multiple and not sexpr:
-            stdio.print_format(c"# --- %.*s ---\n", int<-(path.len), path.data)
+            stdio.print_format(c"# --- %.*s ---\n", int<-path.len, path.data)
         let rc = parse_one_path(path, sexpr)
         if rc != 0:
             return rc
@@ -1015,10 +1015,10 @@ function parse_one_path(file_path: str, sexpr: bool) -> int:
                         let rd = read(d)
                         stdio.print_format(
                             c"parse error: L%d:%d lexeme='%.*s' kind=%.*s: %s\n",
-                            int<-(rd.line),
-                            int<-(rd.column),
-                            int<-(rd.lexeme.len), rd.lexeme.data,
-                            int<-(rd.kind.len), rd.kind.data,
+                            int<-rd.line,
+                            int<-rd.column,
+                            int<-rd.lexeme.len, rd.lexeme.data,
+                            int<-rd.kind.len, rd.kind.data,
                             rd.message,
                         )
                     di += 1
@@ -1029,13 +1029,13 @@ function parse_one_path(file_path: str, sexpr: bool) -> int:
                 defer: module_owner.release()
                 var dumped = sexpr_mod.dump_ast(file, module_owner.as_str())
                 defer: dumped.release()
-                stdio.print_format(c"%.*s\n", int<-(dumped.as_str().len), dumped.as_str().data)
+                stdio.print_format(c"%.*s\n", int<-dumped.as_str().len, dumped.as_str().data)
                 return 0
 
             var rendered = ast_formatter.format_source_file(file)
             defer: rendered.release()
             let text = rendered.as_str()
-            stdio.print_format(c"%.*s", int<-(text.len), text.data)
+            stdio.print_format(c"%.*s", int<-text.len, text.data)
             return 0
 
 
@@ -1306,8 +1306,8 @@ function check_one_file(
             let module_name = program.root_module_name()
             stdio.print_format(
                 c"checked %.*s as %.*s\n",
-                int<-(source_path.len), source_path.data,
-                int<-(module_name.len), module_name.data,
+                int<-source_path.len, source_path.data,
+                int<-module_name.len, module_name.data,
             )
     return Option[CheckFileResult].some(value = CheckFileResult(
         errors = printed_errors,
@@ -1335,7 +1335,7 @@ function check_command(args: span[str]) -> int:
     defer: owned_roots.release()
     var input_paths = vec.Vec[str].create()
     defer: input_paths.release()
-    var platform = resolver.Platform.linux
+    let platform = resolver.Platform.linux
 
     var stripped = vec.Vec[str].create()
     defer: stripped.release()
@@ -2041,7 +2041,7 @@ function collect_lint_source_files(input_paths: span[str], source_files: ref[vec
                 Result.failure as err_payload:
                     var err_msg = err_payload.error
                     defer: err_msg.release()
-                    stdio.print_format(c"error: cannot list %.*s\n", int<-(path.len), path.data)
+                    stdio.print_format(c"error: cannot list %.*s\n", int<-path.len, path.data)
                     return false
         else:
             read(source_files).push(string.String.from_str(path))
@@ -2085,7 +2085,7 @@ function lint_file_scoped(
     # linter runs on analyzed files too.
     var lint_program = loader.check_program(lint_target, lint_roots, platform)
     defer: lint_program.release()
-    var owning_names = lint_program.owning_type_span()
+    let owning_names = lint_program.owning_type_span()
     var unresolved_paths = vec.Vec[str].create()
     defer: unresolved_paths.release()
     var options = linter_mod.default_lint_options()
@@ -2119,11 +2119,11 @@ function lint_file_scoped(
             match fs.write_text(fp, fixed.as_str()):
                 Result.success:
                     if not cli_quiet:
-                        stdio.print_format(c"fixed %.*s\n", int<-(fp.len), fp.data)
+                        stdio.print_format(c"fixed %.*s\n", int<-fp.len, fp.data)
                 Result.failure as write_err:
                     var wem = write_err.error
                     defer: wem.release()
-                    stdio.print_format(c"error: cannot write %.*s\n", int<-(fp.len), fp.data)
+                    stdio.print_format(c"error: cannot write %.*s\n", int<-fp.len, fp.data)
         return LintScan(warnings = 0, fix_mode = true, elapsed_ms = elapsed)
 
     var diags = vec.Vec[pstate.ParseDiagnostic].create()
@@ -2154,17 +2154,17 @@ function lint_file_scoped(
             if w.line == 0:
                 stdio.print_format(
                     c"%.*s:: %.*s: %.*s\n",
-                    int<-(w.path.len), w.path.data,
-                    int<-(w.code.len), w.code.data,
-                    int<-(w.message.len), w.message.data,
+                    int<-w.path.len, w.path.data,
+                    int<-w.code.len, w.code.data,
+                    int<-w.message.len, w.message.data,
                 )
             else:
                 stdio.print_format(
                     c"%.*s:%d: %.*s: %.*s\n",
-                    int<-(w.path.len), w.path.data,
-                    int<-(w.line),
-                    int<-(w.code.len), w.code.data,
-                    int<-(w.message.len), w.message.data,
+                    int<-w.path.len, w.path.data,
+                    int<-w.line,
+                    int<-w.code.len, w.code.data,
+                    int<-w.message.len, w.message.data,
                 )
         wi += 1
     return LintScan(warnings = warning_count, fix_mode = false, elapsed_ms = lint_scan_total_ms)
@@ -2185,9 +2185,9 @@ function lint_one_file(
 ) -> Option[LintFileResult]:
     if cli_verbose:
         if lint_flags.fix_mode:
-            stdio.print_format(c"fixing %.*s\n", int<-(fp.len), fp.data)
+            stdio.print_format(c"fixing %.*s\n", int<-fp.len, fp.data)
         else:
-            stdio.print_format(c"linting %.*s\n", int<-(fp.len), fp.data)
+            stdio.print_format(c"linting %.*s\n", int<-fp.len, fp.data)
     match fs.read_text(fp):
         Result.success as content:
             var src = content.value
@@ -2371,9 +2371,9 @@ function lint_command(args: span[str]) -> int:
             let ip = input_paths.get(0) else:
                 return 0
             let ip_str = unsafe: read(ip)
-            stdio.print_format(c"clean %.*s\n", int<-(ip_str.len), ip_str.data)
+            stdio.print_format(c"clean %.*s\n", int<-ip_str.len, ip_str.data)
         else:
-            stdio.print_format(c"clean %d file(s)\n", int<-(source_files.len()))
+            stdio.print_format(c"clean %d file(s)\n", int<-source_files.len())
         # The host prints only the file-profile block for a clean run.
         if lint_flags.timings:
             print_lint_file_profiles(ref_of(timing_entries))
@@ -2394,9 +2394,9 @@ function lint_command(args: span[str]) -> int:
     let files_text = files_str.as_str()
     stdio.print_format(
         c"Found %d %.*s in %.*s.\n",
-        int<-(total_warnings),
-        int<-(noun.len), noun.data,
-        int<-(files_text.len), files_text.data,
+        int<-total_warnings,
+        int<-noun.len, noun.data,
+        int<-files_text.len, files_text.data,
     )
     return 1
 
@@ -2513,7 +2513,7 @@ public function reject_external_root(program: loader.Program) -> bool:
     if not program.root_is_raw_module():
         return false
     let name = program.root_module_name()
-    stdio.print_format(c"cannot emit C for external file %.*s\n", int<-(name.len), name.data)
+    stdio.print_format(c"cannot emit C for external file %.*s\n", int<-name.len, name.data)
     return true
 
 
@@ -2680,7 +2680,7 @@ function lower_one_path(
         return 1
 
     if header:
-        stdio.print_format(c"# --- %.*s ---\n", int<-(path.len), path.data)
+        stdio.print_format(c"# --- %.*s ---\n", int<-path.len, path.data)
 
     if reject_external_root(program):
         entry_path_owner.release()
@@ -2701,7 +2701,7 @@ function lower_one_path(
     if sexpr:
         var dumped = sexpr_mod.dump_ir_with_analyses(ir_program, program.analyses.as_span())
         defer: dumped.release()
-        stdio.print_format(c"%.*s\n", int<-(dumped.as_str().len), dumped.as_str().data)
+        stdio.print_format(c"%.*s\n", int<-dumped.as_str().len, dumped.as_str().data)
         entry_path_owner.release()
         source_root_owner.release()
         return 0
@@ -2769,7 +2769,7 @@ function resolve_emit_c_operand(
                 Option.none:
                     pass
 
-            var root_path = path_ops.join(raw, source_root.as_str())
+            let root_path = path_ops.join(raw, source_root.as_str())
             owned_roots.push(root_path)
             let root_stored = owned_roots.get(owned_roots.len() - 1) else:
                 source_root.release()
@@ -2873,7 +2873,7 @@ function emit_c_one_path(
     var c_source = c_backend.generate_c(ir_program, false, false, false)
     defer: c_source.release()
     let text = c_source.as_str()
-    stdio.print_format(c"%.*s", int<-(text.len), text.data)
+    stdio.print_format(c"%.*s", int<-text.len, text.data)
     entry_path_owner.release()
     source_root_owner.release()
     return 0
@@ -3020,7 +3020,7 @@ function emit_c_command(args: span[str]) -> int:
         if apply_locked_resolution(path, resolution, ref_of(file_roots), ref_of(file_owned)) != 0:
             return 1
         if multiple:
-            stdio.print_format(c"/* --- %.*s --- */\n", int<-(path.len), path.data)
+            stdio.print_format(c"/* --- %.*s --- */\n", int<-path.len, path.data)
         let rc = emit_c_one_path(
             path,
             ref_of(file_roots),
@@ -3171,7 +3171,7 @@ function resolve_package_entry(
         Result.failure:
             stdio.print_format(
                 c"error: cannot read %.*s\n",
-                int<-(manifest_path.as_str().len), manifest_path.as_str().data,
+                int<-manifest_path.as_str().len, manifest_path.as_str().data,
             )
             return Option[str].none
         Result.success as payload:
@@ -3202,7 +3202,7 @@ function resolve_package_entry(
                 Option.none:
                     pass
 
-    var source_root_path = path_ops.join(dir, source_root_owner.as_str())
+    let source_root_path = path_ops.join(dir, source_root_owner.as_str())
     roots.push(source_root_path.as_str())
     var entry_path = path_ops.join(dir, entry_owner.as_str())
     if not fs.is_file(entry_path.as_str()):
@@ -3374,23 +3374,18 @@ public function apply_package_resolution_result(
     defer: package_resolver.release()
 
     var loaded = graph.PackageGraph(nodes = vec.Vec[graph.GraphNode].create(), root_index = 0)
-    var loaded_ok = false
     if locked:
         match package_lock.load_graph(path, ref_of(package_resolver)):
             Result.failure as load_failure:
                 return Result[bool, string.String].failure(error = load_failure.error)
             Result.success as graph_payload:
                 loaded = graph_payload.value
-                loaded_ok = true
     else:
         match graph.load(path, ref_of(package_resolver)):
             Result.failure as load_failure:
                 return Result[bool, string.String].failure(error = load_failure.error)
             Result.success as graph_payload:
                 loaded = graph_payload.value
-                loaded_ok = true
-    if not loaded_ok:
-        return Result[bool, string.String].success(value = true)
     defer: loaded.release()
 
     var graph_roots = graph.source_roots(ref_of(loaded))
@@ -3486,7 +3481,7 @@ function scaffold_command(args: span[str]) -> int:
         Result.failure as dir_failure:
             var dir_error = dir_failure.error
             dir_error.release()
-            stdio.print_format(c"could not create project directory: %.*s\n", int<-(abs_path.len), abs_path.data)
+            stdio.print_format(c"could not create project directory: %.*s\n", int<-abs_path.len, abs_path.data)
             return 1
         Result.success:
             pass
@@ -3522,7 +3517,7 @@ function scaffold_command(args: span[str]) -> int:
         Result.success:
             pass
 
-    stdio.print_format(c"created %.*s\n", int<-(abs_path.len), abs_path.data)
+    stdio.print_format(c"created %.*s\n", int<-abs_path.len, abs_path.data)
     return 0
 
 
@@ -3595,9 +3590,9 @@ function completions_command(args: span[str]) -> int:
             let entry = command_summary_at(zi)
             stdio.print_format(
                 c"    '%.*s:%.*s'\n",
-                int<-(entry.name.len),
+                int<-entry.name.len,
                 entry.name.data,
-                int<-(entry.summary.len),
+                int<-entry.summary.len,
                 entry.summary.data,
             )
             zi += 1
@@ -3615,8 +3610,8 @@ function completions_command(args: span[str]) -> int:
             let entry = command_summary_at(fi)
             stdio.print_format(
                 c"complete -c mtc -f -n '__fish_use_subcommand' -a %.*s -d '%.*s'\n",
-                int<-(entry.name.len), entry.name.data,
-                int<-(entry.summary.len), entry.summary.data,
+                int<-entry.name.len, entry.name.data,
+                int<-entry.summary.len, entry.summary.data,
             )
             fi += 1
         return 0
@@ -3632,10 +3627,10 @@ function print_human_size(bytes: ptr_uint) -> void:
         return
     var exp: ptr_uint = 0
     var divisor: double = 1.0
-    while exp < 3 and double<-bytes >= divisor * 1024.0:
+    while exp < 3 and bytes >= divisor * 1024.0:
         divisor = divisor * 1024.0
         exp += 1
-    let value = double<-bytes / divisor
+    let value = bytes / divisor
     let unit = if exp == 0: c"B" else: if exp == 1: c"KiB" else: if exp == 2: c"MiB" else: c"GiB"
     stdio.print_format(c"%.1f %s", value, unit)
 
@@ -3665,22 +3660,22 @@ function cache_command(args: span[str]) -> int:
                 var msg = string.String.from_str("cache purge failed: ")
                 msg.append(failure.error.as_str())
                 let msg_text = msg.as_str()
-                stdio.print_format(c"%.*s\n", int<-(msg_text.len), msg_text.data)
+                stdio.print_format(c"%.*s\n", int<-msg_text.len, msg_text.data)
                 msg.release()
                 root.release()
                 return 1
             Result.success:
-                stdio.print_format(c"purged %.*s\n", int<-(root_text.len), root_text.data)
+                stdio.print_format(c"purged %.*s\n", int<-root_text.len, root_text.data)
                 root.release()
                 return 0
     if sub == "status":
         var root = build_cache.cache_root_path()
         let root_text = root.as_str()
         if not fs.is_directory(root_text):
-            stdio.print_format(c"cache directory does not exist: %.*s\n", int<-(root_text.len), root_text.data)
+            stdio.print_format(c"cache directory does not exist: %.*s\n", int<-root_text.len, root_text.data)
             root.release()
             return 0
-        var st = build_cache.status()
+        let st = build_cache.status()
         stdio.print_format(
             c"cache  %zu programs, %zu binaries, %zu objects  (",
             st.programs,
@@ -3688,7 +3683,7 @@ function cache_command(args: span[str]) -> int:
             st.objects,
         )
         print_human_size(st.total_bytes)
-        stdio.print_format(c")\n  root  %.*s\n", int<-(root_text.len), root_text.data)
+        stdio.print_format(c")\n  root  %.*s\n", int<-root_text.len, root_text.data)
         root.release()
         return 0
     var unknown_msg = string.String.create()
@@ -3782,12 +3777,11 @@ struct LintTimingEntry:
 ## dies with the file.  Phase names are literals, so a shallow copy of them
 ## never dangles.
 function create_heap_profile() -> ptr[profile_mod.Profile]:
-    let memory = unsafe: ptr[profile_mod.Profile]<-heap.must_alloc[profile_mod.Profile](1)
-    unsafe:
-        read(memory) = profile_mod.create()
-        read(memory).names.reserve(32)
-        read(memory).totals.reserve(32)
-        read(memory).counts.reserve(32)
+    let memory = heap.must_alloc[profile_mod.Profile](1)
+    read(memory) = profile_mod.create()
+    read(memory).names.reserve(32)
+    read(memory).totals.reserve(32)
+    read(memory).counts.reserve(32)
     return memory
 
 
@@ -3837,7 +3831,7 @@ function print_lint_rule_profiles(entries: ref[vec.Vec[LintTimingEntry]]) -> voi
     while ei < entries.len():
         let ep = entries.get(ei) else:
             break
-        var entry = unsafe: read(ep)
+        let entry = unsafe: read(ep)
         var profile_value = unsafe: read(entry.profile)
         let rule_total = profile_mod.prefix_total_ms(ref_of(profile_value), "rule.")
         let overall_total = profile_mod.total_ms(ref_of(profile_value))
@@ -3851,7 +3845,7 @@ function print_lint_rule_profiles(entries: ref[vec.Vec[LintTimingEntry]]) -> voi
         line.append("ms total=")
         fmt_mod.append_double_precision(ref_of(line), overall_total, 1)
         line.append("ms")
-        stdio.print_format(c"%.*s\n", int<-(line.as_str().len), line.as_str().data)
+        stdio.print_format(c"%.*s\n", int<-line.as_str().len, line.as_str().data)
 
         var rows = profile_mod.rule_rows(ref_of(profile_value), 12, 0.0)
         defer: release_rule_rows(ref_of(rows))
@@ -3874,7 +3868,7 @@ function print_lint_rule_profiles(entries: ref[vec.Vec[LintTimingEntry]]) -> voi
                 row_text.append("ms share=")
                 fmt_mod.append_double_precision(ref_of(row_text), row.share, 1)
                 row_text.append("%")
-                stdio.print_format(c"%.*s\n", int<-(row_text.as_str().len), row_text.as_str().data)
+                stdio.print_format(c"%.*s\n", int<-row_text.as_str().len, row_text.as_str().data)
                 ri += 1
         var hot = profile_mod.hot_phases_text(ref_of(profile_value), 5, 1.0)
         defer: hot.release()
@@ -3883,7 +3877,7 @@ function print_lint_rule_profiles(entries: ref[vec.Vec[LintTimingEntry]]) -> voi
             defer: hot_line.release()
             hot_line.append("  non-rule hot phases: ")
             hot_line.append(hot.as_str())
-            stdio.print_format(c"%.*s\n", int<-(hot_line.as_str().len), hot_line.as_str().data)
+            stdio.print_format(c"%.*s\n", int<-hot_line.as_str().len, hot_line.as_str().data)
         ei += 1
 
 
@@ -3939,7 +3933,7 @@ function print_lint_file_profiles(entries: ref[vec.Vec[LintTimingEntry]]) -> voi
     header.push_byte(10)
     header.append("Profile (lint): ")
     header.append_format(f"#{order.len()} file(s)")
-    stdio.print_format(c"%.*s\n", int<-(header.as_str().len), header.as_str().data)
+    stdio.print_format(c"%.*s\n", int<-header.as_str().len, header.as_str().data)
 
     var total: double = 0.0
     var oi: ptr_uint = 0
@@ -3949,7 +3943,7 @@ function print_lint_file_profiles(entries: ref[vec.Vec[LintTimingEntry]]) -> voi
         let idx = unsafe: read(idx_ptr)
         let entry_ptr = entries.get(idx) else:
             break
-        var entry = unsafe: read(entry_ptr)
+        let entry = unsafe: read(entry_ptr)
         total = total + entry.total_ms
         var profile_value = unsafe: read(entry.profile)
         var phases = profile_mod.phases_desc_text(ref_of(profile_value), 1.0, false)
@@ -3965,7 +3959,7 @@ function print_lint_file_profiles(entries: ref[vec.Vec[LintTimingEntry]]) -> voi
             file_line.append(" (")
             file_line.append(phases.as_str())
             file_line.append(")")
-        stdio.print_format(c"%.*s\n", int<-(file_line.as_str().len), file_line.as_str().data)
+        stdio.print_format(c"%.*s\n", int<-file_line.as_str().len, file_line.as_str().data)
         oi += 1
 
     var total_line = string.String.create()
@@ -3973,7 +3967,7 @@ function print_lint_file_profiles(entries: ref[vec.Vec[LintTimingEntry]]) -> voi
     total_line.append("Total: ")
     fmt_mod.append_double_precision(ref_of(total_line), total, 1)
     total_line.append("ms")
-    stdio.print_format(c"%.*s\n", int<-(total_line.as_str().len), total_line.as_str().data)
+    stdio.print_format(c"%.*s\n", int<-total_line.as_str().len, total_line.as_str().data)
 
 
 public function j2_path(a: str, b: str) -> string.String:
@@ -4043,8 +4037,8 @@ function append_ruby_inspect(buf: ref[string.String], text: str) -> void:
             buf.append("\\x")
             let hi = b >> 4
             let lo = b & 15
-            buf.push_byte(if hi < 10: ubyte<-(48 + hi) else: ubyte<-(55 + hi))
-            buf.push_byte(if lo < 10: ubyte<-(48 + lo) else: ubyte<-(55 + lo))
+            buf.push_byte(if hi < 10: (48 + hi) else: (55 + hi))
+            buf.push_byte(if lo < 10: (48 + lo) else: (55 + lo))
         else:
             buf.push_byte(b)
         i += 1
@@ -4081,11 +4075,11 @@ function lex_integer_value(lexeme: str) -> ulong:
         var digit: ulong = 0
         var valid = true
         if b >= 48 and b <= 57:
-            digit = ulong<-(b - 48)
+            digit = (b - 48)
         else if b >= 97 and b <= 102:
-            digit = ulong<-(b - 87)
+            digit = (b - 87)
         else if b >= 65 and b <= 70:
-            digit = ulong<-(b - 55)
+            digit = (b - 55)
         else if b == 95:
             i += 1
             continue
@@ -4115,7 +4109,7 @@ function lex_command(file_path: str, sexpr: bool) -> int:
         return 1
     match fs.read_text(file_path):
         Result.failure:
-            stdio.print_format(c"error: cannot read '%.*s'\n", int<-(file_path.len), file_path.data)
+            stdio.print_format(c"error: cannot read '%.*s'\n", int<-file_path.len, file_path.data)
             return 1
         Result.success as payload:
             var content = payload.value
@@ -4123,7 +4117,7 @@ function lex_command(file_path: str, sexpr: bool) -> int:
 
             let source = content.as_str()
             var diags = vec.Vec[token_mod.LexDiagnostic].create()
-            var tokens = lexer_mod.lex_reporting(source, ref_of(diags))
+            let tokens = lexer_mod.lex_reporting(source, ref_of(diags))
 
             if diags.len() > 0:
                 print_lex_diagnostics(file_path, source, diags.as_span())
@@ -4133,7 +4127,7 @@ function lex_command(file_path: str, sexpr: bool) -> int:
             if sexpr:
                 var dumped = sexpr_mod.dump_tokens(tokens.as_span(), source)
                 defer: dumped.release()
-                stdio.print_format(c"%.*s\n", int<-(dumped.as_str().len), dumped.as_str().data)
+                stdio.print_format(c"%.*s\n", int<-dumped.as_str().len, dumped.as_str().data)
                 diags.release()
                 return 0
 
@@ -4152,46 +4146,46 @@ function lex_command(file_path: str, sexpr: bool) -> int:
                         line.append("[#<data MilkTea::Token")
                     else:
                         line.append(" #<data MilkTea::Token")
-                    stdio.print_format(c"%.*s\n", int<-(line.as_str().len), line.as_str().data)
+                    stdio.print_format(c"%.*s\n", int<-line.as_str().len, line.as_str().data)
                     line.clear()
                     line.append("  type=:")
                     line.append(token_mod.kind_name(t.kind))
                     line.append(",")
-                    stdio.print_format(c"%.*s\n", int<-(line.as_str().len), line.as_str().data)
+                    stdio.print_format(c"%.*s\n", int<-line.as_str().len, line.as_str().data)
                     line.clear()
                     line.append("  lexeme=")
                     append_ruby_inspect(ref_of(line), lexeme)
                     line.append(",")
-                    stdio.print_format(c"%.*s\n", int<-(line.as_str().len), line.as_str().data)
+                    stdio.print_format(c"%.*s\n", int<-line.as_str().len, line.as_str().data)
                     line.clear()
                     line.append("  literal=")
                     append_lex_token_literal(ref_of(line), t.kind, lexeme)
                     line.append(",")
-                    stdio.print_format(c"%.*s\n", int<-(line.as_str().len), line.as_str().data)
+                    stdio.print_format(c"%.*s\n", int<-line.as_str().len, line.as_str().data)
                     line.clear()
                     line.append("  line=")
                     fmt_mod.append_ptr_uint(ref_of(line), t.line)
                     line.append(",")
-                    stdio.print_format(c"%.*s\n", int<-(line.as_str().len), line.as_str().data)
+                    stdio.print_format(c"%.*s\n", int<-line.as_str().len, line.as_str().data)
                     line.clear()
                     line.append("  column=")
                     fmt_mod.append_ptr_uint(ref_of(line), t.column)
                     line.append(",")
-                    stdio.print_format(c"%.*s\n", int<-(line.as_str().len), line.as_str().data)
+                    stdio.print_format(c"%.*s\n", int<-line.as_str().len, line.as_str().data)
                     line.clear()
                     line.append("  start_offset=")
                     fmt_mod.append_ptr_uint(ref_of(line), t.start_offset)
                     line.append(",")
-                    stdio.print_format(c"%.*s\n", int<-(line.as_str().len), line.as_str().data)
+                    stdio.print_format(c"%.*s\n", int<-line.as_str().len, line.as_str().data)
                     line.clear()
                     line.append("  end_offset=")
                     fmt_mod.append_ptr_uint(ref_of(line), t.end_offset)
                     line.append(",")
-                    stdio.print_format(c"%.*s\n", int<-(line.as_str().len), line.as_str().data)
+                    stdio.print_format(c"%.*s\n", int<-line.as_str().len, line.as_str().data)
                     line.clear()
                     line.append("  leading_trivia=[]")
                     line.append(",")
-                    stdio.print_format(c"%.*s\n", int<-(line.as_str().len), line.as_str().data)
+                    stdio.print_format(c"%.*s\n", int<-line.as_str().len, line.as_str().data)
                     line.clear()
                     line.append("  trailing_trivia=[]")
                     line.append(">")
@@ -4199,7 +4193,7 @@ function lex_command(file_path: str, sexpr: bool) -> int:
                         line.append("]")
                     else:
                         line.append(",")
-                    stdio.print_format(c"%.*s\n", int<-(line.as_str().len), line.as_str().data)
+                    stdio.print_format(c"%.*s\n", int<-line.as_str().len, line.as_str().data)
                 k += 1
             diags.release()
 

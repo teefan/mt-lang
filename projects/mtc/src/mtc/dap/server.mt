@@ -44,14 +44,13 @@ public function run(args: span[str]) -> int:
     defer: session.release(ref_of(ses))
     configure_backend(ref_of(ses), args)
 
-    let state = unsafe: ptr[LoopState]<-heap.must_alloc[LoopState](1)
+    let state = heap.must_alloc[LoopState](1)
     let backend_ptr = heap.must_alloc[lldb.Backend](1)
-    unsafe:
-        read(backend_ptr) = lldb.create()
-        read(state) = LoopState(
-            stdin_framer = alloc_framer(0),
-            backend = backend_ptr,
-        )
+    read(backend_ptr) = lldb.create()
+    read(state) = LoopState(
+        stdin_framer = alloc_framer(0),
+        backend = backend_ptr,
+    )
     defer: release_loop_state(state)
     defer: release_backend(backend_ptr)
 
@@ -71,7 +70,7 @@ public function run(args: span[str]) -> int:
     var running = true
     while running:
         let _ = libuv.run(loop, libuv.uv_run_mode.UV_RUN_ONCE)
-        let backend_ref = unsafe: ref_of(read(backend_ptr))
+        let backend_ref = ref_of(read(backend_ptr))
         if adapter_watch == null and backend_ref.running:
             if backend_ref.framer != null:
                 match watch_fd(loop, backend_ref.child.stdout_fd, POLL_ADAPTER, state):
@@ -130,8 +129,7 @@ function configure_backend(ses: ref[session.Session], args: span[str]) -> void:
 ## `LoopState`).
 function alloc_framer(fd: int) -> ptr[proto.Framer]:
     let framer = heap.must_alloc[proto.Framer](1)
-    unsafe:
-        read(framer) = proto.framer_create(fd)
+    read(framer) = proto.framer_create(fd)
     return framer
 
 
@@ -254,9 +252,8 @@ function drain_child(
     child: ref[process.ChildProcess],
     has_child: ref[bool],
 ) -> void:
-    unsafe:
-        if not read(has_child):
-            return
+    if not read(has_child):
+        return
 
     var more = true
     while more:
@@ -296,7 +293,7 @@ function drain_child(
                     wire.write_event(eseq, "exited", exit_body.as_str())
                     exit_body.release()
                     child.release()
-                    unsafe: read(has_child) = false
+                    read(has_child) = false
                 Option.none:
                     pass
         Result.failure:
@@ -316,11 +313,10 @@ function shutdown(
 ) -> void:
     let backend_ref = unsafe: ref_of(read(backend_ptr))
     lldb_policy.stop(ses, backend_ref)
-    unsafe:
-        if read(has_child):
-            let _ = read(child).kill(handlers.SIGNAL_TERM)
-            read(child).release()
-            read(has_child) = false
+    if read(has_child):
+        let _ = read(child).kill(handlers.SIGNAL_TERM)
+        read(child).release()
+        read(has_child) = false
     ses.cleanup_tmp_dirs()
     let _ = libuv.poll_stop(stdin_watch)
     let _ = libuv.timer_stop(timer)

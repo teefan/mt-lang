@@ -31,15 +31,14 @@ struct EnvElement:
 
 
 function reset_scene(player: ref[Player], camera: ref[rl.Camera2D]) -> void:
-    unsafe:
-        read(player).position = rl.Vector2(x = 400.0, y = 280.0)
-        read(player).speed = ZERO_FLOAT
-        read(player).can_jump = false
+    read(player).position = rl.Vector2(x = 400.0, y = 280.0)
+    read(player).speed = ZERO_FLOAT
+    read(player).can_jump = false
 
-        read(camera).target = read(player).position
-        read(camera).offset = rl.Vector2(x = HALF_SCREEN_WIDTH, y = HALF_SCREEN_HEIGHT)
-        read(camera).rotation = 0.0
-        read(camera).zoom = 1.0
+    read(camera).target = read(player).position
+    read(camera).offset = rl.Vector2(x = HALF_SCREEN_WIDTH, y = HALF_SCREEN_HEIGHT)
+    read(camera).rotation = 0.0
+    read(camera).zoom = 1.0
 
 
 function update_player(
@@ -48,22 +47,21 @@ function update_player(
     delta_time: float,
 ) -> void:
     if rl.is_key_down(rl.KeyboardKey.KEY_LEFT):
-        unsafe: read(player).position.x -= PLAYER_HOR_SPD * delta_time
+        read(player).position.x -= PLAYER_HOR_SPD * delta_time
     if rl.is_key_down(rl.KeyboardKey.KEY_RIGHT):
-        unsafe: read(player).position.x += PLAYER_HOR_SPD * delta_time
+        read(player).position.x += PLAYER_HOR_SPD * delta_time
 
-    let can_jump = unsafe: read(player).can_jump
+    let can_jump = read(player).can_jump
     if rl.is_key_down(rl.KeyboardKey.KEY_SPACE) and can_jump:
-        unsafe:
-            read(player).speed = -PLAYER_JUMP_SPD
-            read(player).can_jump = false
+        read(player).speed = -PLAYER_JUMP_SPD
+        read(player).can_jump = false
 
     var hit_obstacle = false
     var index = 0
     while index < MAX_ENVIRONMENT_ELEMENTS:
         let element = env_elements[index]
-        let player_position = unsafe: read(player).position
-        let player_speed = unsafe: read(player).speed
+        let player_position = read(player).position
+        let player_speed = read(player).speed
         if (
             element.blocking
             and element.rect.x <= player_position.x
@@ -72,18 +70,16 @@ function update_player(
             and element.rect.y <= player_position.y + player_speed * delta_time
         ):
             hit_obstacle = true
-            unsafe:
-                read(player).speed = ZERO_FLOAT
-                read(player).position.y = element.rect.y
+            read(player).speed = ZERO_FLOAT
+            read(player).position.y = element.rect.y
         index += 1
 
     if not hit_obstacle:
-        unsafe:
-            read(player).position.y += read(player).speed * delta_time
-            read(player).speed += GRAVITY * delta_time
-            read(player).can_jump = false
+        read(player).position.y += read(player).speed * delta_time
+        read(player).speed += GRAVITY * delta_time
+        read(player).can_jump = false
     else:
-        unsafe: read(player).can_jump = true
+        read(player).can_jump = true
 
 
 function update_camera(
@@ -91,21 +87,20 @@ function update_camera(
     player: Player,
     env_elements: array[EnvElement, MAX_ENVIRONMENT_ELEMENTS],
 ) -> void:
-    unsafe:
-        read(camera).target = player.position
-        read(camera).offset = rl.Vector2(x = HALF_SCREEN_WIDTH, y = HALF_SCREEN_HEIGHT)
+    read(camera).target = player.position
+    read(camera).offset = rl.Vector2(x = HALF_SCREEN_WIDTH, y = HALF_SCREEN_HEIGHT)
 
     var min_x: float = 1000.0
     var min_y: float = 1000.0
     var max_x: float = -1000.0
     var max_y: float = -1000.0
 
-    unsafe: read(camera).zoom += rl.get_mouse_wheel_move() * ZOOM_STEP
-    let zoom = unsafe: read(camera).zoom
+    read(camera).zoom += rl.get_mouse_wheel_move() * ZOOM_STEP
+    let zoom = read(camera).zoom
     if zoom > MAX_ZOOM:
-        unsafe: read(camera).zoom = MAX_ZOOM
+        read(camera).zoom = MAX_ZOOM
     else if zoom < MIN_ZOOM:
-        unsafe: read(camera).zoom = MIN_ZOOM
+        read(camera).zoom = MIN_ZOOM
 
     var index = 0
     while index < MAX_ENVIRONMENT_ELEMENTS:
@@ -120,18 +115,18 @@ function update_camera(
             max_y = element.rect.y + element.rect.height
         index += 1
 
-    let camera_value = unsafe: read(camera)
+    let camera_value = read(camera)
     let max_screen = rl.get_world_to_screen_2d(rl.Vector2(x = max_x, y = max_y), camera_value)
     let min_screen = rl.get_world_to_screen_2d(rl.Vector2(x = min_x, y = min_y), camera_value)
 
     if max_screen.x < SCREEN_WIDTH:
-        unsafe: read(camera).offset.x = SCREEN_WIDTH - (max_screen.x - HALF_SCREEN_WIDTH)
+        read(camera).offset.x = SCREEN_WIDTH - (max_screen.x - HALF_SCREEN_WIDTH)
     if max_screen.y < SCREEN_HEIGHT:
-        unsafe: read(camera).offset.y = SCREEN_HEIGHT - (max_screen.y - HALF_SCREEN_HEIGHT)
+        read(camera).offset.y = SCREEN_HEIGHT - (max_screen.y - HALF_SCREEN_HEIGHT)
     if min_screen.x > 0.0:
-        unsafe: read(camera).offset.x = HALF_SCREEN_WIDTH - min_screen.x
+        read(camera).offset.x = HALF_SCREEN_WIDTH - min_screen.x
     if min_screen.y > 0.0:
-        unsafe: read(camera).offset.y = HALF_SCREEN_HEIGHT - min_screen.y
+        read(camera).offset.y = HALF_SCREEN_HEIGHT - min_screen.y
 
 
 function main() -> int:

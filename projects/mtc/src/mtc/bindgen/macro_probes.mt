@@ -248,8 +248,8 @@ function normalize_macro_body(body: str) -> string.String:
             break
         cleaned.push_byte(body.byte_at(i))
         i += 1
-    var trimmed = bindgen.str_strip(cleaned.as_str())
-    var copied = string.String.from_str(trimmed)
+    let trimmed = bindgen.str_strip(cleaned.as_str())
+    let copied = string.String.from_str(trimmed)
     cleaned.release()
     return copied
 
@@ -274,48 +274,47 @@ public function lower_constant(
 ) -> Option[string.String]:
     let n = node else:
         return Option[string.String].none
-    unsafe:
-        let kind = bindgen.jget_str(n, "kind")
-        if kind.equal("IntegerLiteral"):
-            let value = bindgen.jget_str(n, "value")
-            match pointer_zero_literal(expected_type, value):
-                Option.some as typed_null:
-                    return Option[string.String].some(value = typed_null.value)
-                Option.none:
-                    return Option[string.String].some(value = string.String.from_str(value))
-        if kind.equal("FloatingLiteral"):
-            let value = bindgen.jget_str(n, "value")
-            var rendered = string.String.from_str(value)
-            if (
-                not value.contains_substring(".")
-                and not value.contains_substring("e")
-                and not value.contains_substring("E")
-            ):
-                rendered.append(".0")
-            return Option[string.String].some(value = rendered)
-        if kind.equal("StringLiteral"):
-            var rendered = string.String.from_str("c")
-            rendered.append(bindgen.jget_str(n, "value"))
-            return Option[string.String].some(value = rendered)
-        if kind.equal("ImplicitValueInitExpr"):
-            return lower_zero_value(expected_type, opts)
+    let kind = bindgen.jget_str(n, "kind")
+    if kind.equal("IntegerLiteral"):
+        let value = bindgen.jget_str(n, "value")
+        match pointer_zero_literal(expected_type, value):
+            Option.some as typed_null:
+                return Option[string.String].some(value = typed_null.value)
+            Option.none:
+                return Option[string.String].some(value = string.String.from_str(value))
+    if kind.equal("FloatingLiteral"):
+        let value = bindgen.jget_str(n, "value")
+        var rendered = string.String.from_str(value)
         if (
-            kind.equal("ImplicitCastExpr")
-            or kind.equal("ConstantExpr")
-            or kind.equal("CompoundLiteralExpr")
-            or kind.equal("ParenExpr")
+            not value.contains_substring(".")
+            and not value.contains_substring("e")
+            and not value.contains_substring("E")
         ):
-            return lower_constant(first_inner_child(n), expected_type, opts)
-        if kind.equal("UnaryOperator"):
-            let operator = bindgen.jget_str(n, "opcode")
-            var operand = lower_constant(first_inner_child(n), expected_type, opts) else:
-                return Option[string.String].none
-            var rendered = string.String.from_str(operator)
-            rendered.append(operand.as_str())
-            operand.release()
-            return Option[string.String].some(value = rendered)
-        if kind.equal("InitListExpr"):
-            return lower_init_list(n, expected_type, opts)
+            rendered.append(".0")
+        return Option[string.String].some(value = rendered)
+    if kind.equal("StringLiteral"):
+        var rendered = string.String.from_str("c")
+        rendered.append(bindgen.jget_str(n, "value"))
+        return Option[string.String].some(value = rendered)
+    if kind.equal("ImplicitValueInitExpr"):
+        return lower_zero_value(expected_type, opts)
+    if (
+        kind.equal("ImplicitCastExpr")
+        or kind.equal("ConstantExpr")
+        or kind.equal("CompoundLiteralExpr")
+        or kind.equal("ParenExpr")
+    ):
+        return lower_constant(first_inner_child(n), expected_type, opts)
+    if kind.equal("UnaryOperator"):
+        let operator = bindgen.jget_str(n, "opcode")
+        var operand = lower_constant(first_inner_child(n), expected_type, opts) else:
+            return Option[string.String].none
+        var rendered = string.String.from_str(operator)
+        rendered.append(operand.as_str())
+        operand.release()
+        return Option[string.String].some(value = rendered)
+    if kind.equal("InitListExpr"):
+        return lower_init_list(n, expected_type, opts)
     return Option[string.String].none
 
 
@@ -509,7 +508,7 @@ function lower_init_list_fields(
             let field_object = read(entry).as_object()
             if field_object == null:
                 continue
-            let field = unsafe: ptr[json.Object]<-field_object
+            let field = field_object
             if not bindgen.jget_str(field, "kind").equal("FieldDecl"):
                 continue
             if emitted > 0:

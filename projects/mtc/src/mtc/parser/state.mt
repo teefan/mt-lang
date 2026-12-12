@@ -182,7 +182,7 @@ public function parser_error_at(
         let errs_ptr = read(s).recovery_errors
         if errs_ptr == null:
             var buf: str_buffer[300]
-            buf.assign_format(f"L#{int<-(line)}:#{int<-(col)} lexeme='")
+            buf.assign_format(f"L#{int<-line}:#{int<-col} lexeme='")
             buf.append(lexeme)
             buf.append("' kind=")
             buf.append(kind)

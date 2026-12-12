@@ -1134,17 +1134,7 @@ function render_method(target: ref[string.String], m: ast.Method, prefix: str, i
     let ret_ptr = m.return_type
     let body_ptr = m.body
     let has_body = not block_is_empty(unsafe: read(body_ptr))
-    var last: int = 0
-    if m.type_params.len > 0:
-        last = 1
-    if m.method_params.len > 0:
-        last = 2
-    if ret_ptr != null:
-        last = 3
-    if has_body:
-        last = 4
-    # `kind` always renders.
-    last = 5
+    var last: int = 5  # `kind` always renders.
     if m.is_async:
         last = 6
     if m.is_const:
@@ -1207,13 +1197,7 @@ function render_interface_method_array(
         ast_header(target, prefix + cp, i == methods.len - 1, "InterfaceMethodDecl", true, m.name, m.line, m.column)
         let mcp = if i == methods.len - 1: "   " else: "│  "
         let ret_ptr = m.return_type
-        var last: int = 0
-        if m.method_params.len > 0:
-            last = 1
-        if ret_ptr != null:
-            last = 2
-        # `kind` always renders.
-        last = 3
+        var last: int = 3  # `kind` always renders.
         if m.is_async:
             last = 4
         if m.attributes.len > 0:
@@ -1416,16 +1400,7 @@ function render_decl_rest(target: ref[string.String], d: ast.Decl, prefix: str, 
         ast.Decl.decl_foreign_function as x:
             ast_header(target, prefix, is_last, "ForeignFunctionDecl", true, x.name, x.line, 0z)
             let cp = if is_last: "   " else: "│  "
-            var last: int = 0
-            if x.type_params.len > 0:
-                last = 1
-            if x.foreign_params.len > 0:
-                last = 2
-            last = 3
-            if x.variadic:
-                last = 4
-            # `mapping` always renders.
-            last = 5
+            var last: int = 5  # `mapping` always renders.
             if x.attrs.len > 0:
                 last = 6
             if x.type_params.len > 0:
@@ -2129,27 +2104,16 @@ function render_match_expr_arm_array(
         ast_header(target, prefix + cp, item_last, "MatchExprArm", false, "", arm_line, arm_column)
         let acp = if item_last: "   " else: "│  "
         let pattern_ptr = arm.pattern
-        let has_pattern = pattern_ptr != null or arm.wildcard_line > 0
-        var last: int = 0
-        if has_pattern:
-            last = 1
-        if arm.binding_name.is_some():
-            last = 2
-        if arm.binding_line > 0:
-            last = 3
-        if arm.binding_column > 0:
-            last = 4
-        last = 5
         if pattern_ptr != null:
-            render_expr_member(target, unsafe: read(pattern_ptr), prefix + cp + acp, last == 1, "pattern")
+            render_expr_member(target, unsafe: read(pattern_ptr), prefix + cp + acp, false, "pattern")
         else if arm.wildcard_line > 0:
-            ast_leaf(target, prefix + cp + acp, last == 1, "pattern", "id:_")
+            ast_leaf(target, prefix + cp + acp, false, "pattern", "id:_")
         if arm.binding_name.is_some():
-            render_str_leaf(target, prefix + cp + acp, last == 2, "binding_name", arm.binding_name.unwrap())
+            render_str_leaf(target, prefix + cp + acp, false, "binding_name", arm.binding_name.unwrap())
         if arm.binding_line > 0:
-            render_int_leaf(target, prefix + cp + acp, last == 3, "binding_line", arm.binding_line)
+            render_int_leaf(target, prefix + cp + acp, false, "binding_line", arm.binding_line)
         if arm.binding_column > 0:
-            render_int_leaf(target, prefix + cp + acp, last == 4, "binding_column", arm.binding_column)
+            render_int_leaf(target, prefix + cp + acp, false, "binding_column", arm.binding_column)
         render_expr_member(target, unsafe: read(arm.value), prefix + cp + acp, true, "value")
         i += 1
 

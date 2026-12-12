@@ -24,7 +24,7 @@ public function double_to_str(value: double) -> str:
         var candidate = string.String.create()
         fmt.append_double_g(ref_of(candidate), value, precision)
         if parses_back_to(candidate.as_str(), value):
-            var styled = ruby_exponent_style(candidate.as_str())
+            let styled = ruby_exponent_style(candidate.as_str())
             candidate.release()
             return styled.as_str()
         candidate.release()

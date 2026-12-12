@@ -61,13 +61,13 @@ public function sp_expr(expr: ptr[ir.Expr]) -> span[ir.Expr]:
 # =============================================================================
 
 public function alloc_expr(value: ir.Expr) -> own[ir.Expr]:
-    var node = heap_mod.must_alloc[ir.Expr](1)
+    let node = heap_mod.must_alloc[ir.Expr](1)
     read(node) = value
     return node
 
 
 public function alloc_stmt(value: ir.Stmt) -> own[ir.Stmt]:
-    var node = heap_mod.must_alloc[ir.Stmt](1)
+    let node = heap_mod.must_alloc[ir.Stmt](1)
     read(node) = value
     return node
 
@@ -78,7 +78,7 @@ public function alloc_reinterpret_expr(
     expression: ptr[ir.Expr],
     ty: types.Type,
 ) -> ptr[ir.ReinterpretExpr]:
-    var node = heap_mod.must_alloc[ir.ReinterpretExpr](1)
+    let node = heap_mod.must_alloc[ir.ReinterpretExpr](1)
     read(node) = ir.ReinterpretExpr(
         target_type = target_type,
         source_type = source_type,

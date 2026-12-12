@@ -66,7 +66,7 @@ public function build_debug_text(ws: ref[workspace.Workspace], uri: str) -> stri
     defer: parse_region.release_all()
     let previous = heap.begin_region(ptr_of(parse_region))
     var parse_diags = vec.Vec[pstate.ParseDiagnostic].create()
-    var file = parser.parse_source(source, ref_of(parse_diags))
+    let file = parser.parse_source(source, ref_of(parse_diags))
     heap.end_region(previous)
 
     # The line count the host prints is `content.count("\n") + 1`; the lexer's
@@ -123,7 +123,7 @@ public function build_cli_debug_text(ws: ref[workspace.Workspace], path: str, di
     defer: parse_region.release_all()
     let previous = heap.begin_region(ptr_of(parse_region))
     var parse_diags = vec.Vec[pstate.ParseDiagnostic].create()
-    var file = parser.parse_source(source, ref_of(parse_diags))
+    let file = parser.parse_source(source, ref_of(parse_diags))
     heap.end_region(previous)
 
     append_header(ref_of(text), display_path, source, last_token_line(ref_of(tokens)))
@@ -192,7 +192,7 @@ function append_token_section(
         let tp = tokens.get(ti) else:
             break
         let tok = unsafe: read(tp)
-        let lexeme = unsafe: token_mod.token_lexeme(tok, source)
+        let lexeme = token_mod.token_lexeme(tok, source)
         let end_col = if tok.kind == tk.TokenKind.eof: tok.column else: tok.column + lexeme.len - 1
 
         target.append("\n  ")
@@ -1100,7 +1100,7 @@ function facts_collect_receivers(
                     base = analyzer.qname_to_str(read(ex.type_name).name)
                 var j: ptr_uint = 0
                 while j < ex.methods.len:
-                    var m: ast.Method = unsafe: read(ex.methods.data + j)
+                    let m: ast.Method = unsafe: read(ex.methods.data + j)
                     let receiver = facts_method_receiver_string(analysis, base, m.name)
                     if not facts_contains(receivers, receiver):
                         receivers.push(receiver)
@@ -1128,7 +1128,7 @@ function facts_emit_receiver_methods(
                     base = analyzer.qname_to_str(read(ex.type_name).name)
                 var j: ptr_uint = 0
                 while j < ex.methods.len:
-                    var m: ast.Method = unsafe: read(ex.methods.data + j)
+                    let m: ast.Method = unsafe: read(ex.methods.data + j)
                     if facts_method_receiver_string(analysis, base, m.name) == receiver:
                         emit_one_method(
                             target,
@@ -1572,7 +1572,7 @@ public function handle_debug_info(ws: ref[workspace.Workspace], params: json.Val
     var text = build_debug_text(ws, debug_uri(params))
     defer: text.release()
 
-    var result = json.create_object_value()
+    let result = json.create_object_value()
     defer: json.release_value(result)
     let result_obj = result.as_object() else:
         proto.write_error(id, -32603, "debug info failed")

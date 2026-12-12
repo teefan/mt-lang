@@ -49,7 +49,7 @@ public function canonicalize_call_arguments_for(
                         let slot_ptr = slots.get(pj)
                         if slot_ptr != null:
                             unsafe:
-                                match read(ptr[ast.Argument]<-slot_ptr).arg_name:
+                                match read(slot_ptr).arg_name:
                                     Option.some as existing:
                                         if existing.value == nm.value:
                                             duplicate = true
@@ -78,7 +78,7 @@ public function canonicalize_call_arguments_for(
                         let slot_ptr = slots.get(pj)
                         if slot_ptr != null:
                             unsafe:
-                                read(ptr[ast.Argument]<-slot_ptr) = ast.Argument(
+                                read(slot_ptr) = ast.Argument(
                                     arg_name = Option[str].none,
                                     arg_value = arg.arg_value,
                                 )
@@ -96,9 +96,8 @@ public function canonicalize_call_arguments_for(
     # Omitted defaulted parameters keep their slot; the lowering fills the real
     # default expression, while analysis only needs an error placeholder whose
     # type is permissive.
-    var error_expr = heap.must_alloc[ast.Expr](1)
-    unsafe:
-        read(error_expr) = ast.Expr.expr_error(line = 0, column = 0, message = "")
+    let error_expr = heap.must_alloc[ast.Expr](1)
+    read(error_expr) = ast.Expr.expr_error(line = 0, column = 0, message = "")
     var result = vec.Vec[ast.Argument].create()
     pi = 0
     while pi < sig.params.len:
@@ -106,7 +105,7 @@ public function canonicalize_call_arguments_for(
             let slot_ptr = slots.get(pi)
             if slot_ptr != null:
                 unsafe:
-                    let slot_arg = read(ptr[ast.Argument]<-slot_ptr)
+                    let slot_arg = read(slot_ptr)
                     result.push(ast.Argument(arg_name = Option[str].none, arg_value = slot_arg.arg_value))
         else if pi >= sig.required_count:
             result.push(ast.Argument(arg_name = Option[str].none, arg_value = error_expr))

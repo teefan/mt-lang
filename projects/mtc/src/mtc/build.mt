@@ -296,7 +296,7 @@ function build_split(
 
     var split_dir = string.String.create()
     defer: split_dir.release()
-    var keep_tree = keep_c_path.is_some()
+    let keep_tree = keep_c_path.is_some()
     match keep_c_path:
         Option.some as path:
             split_dir.append(path.value)
@@ -328,7 +328,7 @@ function build_split(
     match fs.create_directories(object_dir.as_str()):
         Result.failure as failure:
             var error = failure.error
-            var message = string.String.from_str(error.message.as_str())
+            let message = string.String.from_str(error.message.as_str())
             error.release()
             return Result[string.String, string.String].failure(error = message)
         Result.success:
@@ -360,7 +360,7 @@ function build_split(
         match fs.read_text(source_path):
             Result.failure as failure:
                 var error = failure.error
-                var message = string.String.from_str(error.message.as_str())
+                let message = string.String.from_str(error.message.as_str())
                 error.release()
                 source.release()
                 return Result[string.String, string.String].failure(error = message)
@@ -584,7 +584,7 @@ function write_split_tree(
     match fs.create_directories(dir):
         Result.failure as failure:
             var error = failure.error
-            var message = string.String.from_str(error.message.as_str())
+            let message = string.String.from_str(error.message.as_str())
             error.release()
             return Result[bool, string.String].failure(error = message)
         Result.success:
@@ -593,7 +593,7 @@ function write_split_tree(
     match fs.write_text(header_path.as_str(), output.header.as_str()):
         Result.failure as failure:
             var error = failure.error
-            var message = string.String.from_str(error.message.as_str())
+            let message = string.String.from_str(error.message.as_str())
             error.release()
             header_path.release()
             return Result[bool, string.String].failure(error = message)
@@ -604,7 +604,7 @@ function write_split_tree(
     match fs.write_text(data_path.as_str(), output.data.as_str()):
         Result.failure as failure:
             var error = failure.error
-            var message = string.String.from_str(error.message.as_str())
+            let message = string.String.from_str(error.message.as_str())
             error.release()
             data_path.release()
             return Result[bool, string.String].failure(error = message)
@@ -624,7 +624,7 @@ function write_split_tree(
         match fs.write_text(unit_path.as_str(), unsafe: read(unit_ptr).source.as_str()):
             Result.failure as failure:
                 var error = failure.error
-                var message = string.String.from_str(error.message.as_str())
+                let message = string.String.from_str(error.message.as_str())
                 error.release()
                 unit_path.release()
                 return Result[bool, string.String].failure(error = message)
@@ -1112,7 +1112,7 @@ function clean_wasm_artifacts(output_path: str) -> void:
             pass
 
     let base = output_path.slice(0, output_path.len - 5)
-    var extensions: array[str, 6] = array[str, 6](
+    let extensions: array[str, 6] = array[str, 6](
         ".js", ".wasm", ".data", ".worker.js", ".symbols", ".wasm.map"
     )
     var index: ptr_uint = 0
@@ -1176,7 +1176,7 @@ function collect_link_flags(program: loader.Program) -> vec.Vec[string.String]:
     while mi < program.analyses.len():
         let a_ptr = program.analyses.get(mi) else:
             break
-        var analysis = unsafe: read(a_ptr)
+        let analysis = unsafe: read(a_ptr)
         if analysis.uses_parallel_for:
             uses_parallel = true
         var di: ptr_uint = 0
@@ -1258,7 +1258,7 @@ function collect_binding_flags(program: loader.Program, roots: span[str]) -> vec
     while mi < program.analyses.len():
         let a_ptr = program.analyses.get(mi) else:
             break
-        var analysis = unsafe: read(a_ptr)
+        let analysis = unsafe: read(a_ptr)
         if analysis.module_name == "std.c.raylib":
             uses_raylib = true
         if analysis.module_name == "std.c.raymath":

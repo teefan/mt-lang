@@ -161,7 +161,7 @@ public function lower_match(
             return
         lowering.fail_lowering(ctx, strings.join_two("lowering: match requires known type, got ", ts))
         return
-    var enum_module = enum_source_module(ctx, scrutinee_ty, ctx.module_name)
+    let enum_module = enum_source_module(ctx, scrutinee_ty, ctx.module_name)
     var cases = vec.Vec[ir.SwitchCase].create()
     var i: ptr_uint = 0
     while i < arms.len:
@@ -256,8 +256,8 @@ function lower_scalar_match(
             # A literal case value takes the scrutinee's type (the host's
             # `lower_pattern_expression`): `match b { 80: … }` on a `ubyte`
             # carries a `ubyte` literal, not `int`.
-            var case_value = lowering.lower_expr(ctx, ptr[ast.Expr]<-pattern)
-            case_value = lowering.literal_value_to_context_type(ctx, ptr[ast.Expr]<-pattern, scrutinee_ty, case_value)
+            var case_value = lowering.lower_expr(ctx, pattern)
+            case_value = lowering.literal_value_to_context_type(ctx, pattern, scrutinee_ty, case_value)
             cases.push(ir.SwitchCase(is_default = false, value = case_value, body = body))
         i += 1
     output.push(ir.Stmt.stmt_switch(expression = scrutinee_expr, cases = cases.as_span(), exhaustive = true))
@@ -367,7 +367,7 @@ function lower_string_match(
         if pattern == null:
             default_body = body
         else:
-            lit_values.push(lowering.lower_expr(ctx, ptr[ast.Expr]<-pattern))
+            lit_values.push(lowering.lower_expr(ctx, pattern))
             lit_bodies.push(body)
         i += 1
 
@@ -757,7 +757,7 @@ function tuple_pattern_condition(
                             member = member_name,
                             ty = elem_ty,
                         ))
-                        let elem_expr = lowering.lower_expr(ctx, unsafe: ptr[ast.Expr]<-(lst.elements.data + i))
+                        let elem_expr = lowering.lower_expr(ctx, (lst.elements.data + i))
                         let cmp = lowering.alloc_expr(ir.Expr.expr_binary(
                             operator = "==",
                             left = field,
@@ -905,7 +905,7 @@ function lower_enum_match_expr(
     result_ref: ptr[ir.Expr],
 ) -> void:
     var cases = vec.Vec[ir.SwitchCase].create()
-    var enum_module = enum_source_module(ctx, lowering.ir_expr_type(scrutinee_expr), ctx.module_name)
+    let enum_module = enum_source_module(ctx, lowering.ir_expr_type(scrutinee_expr), ctx.module_name)
     var i: ptr_uint = 0
     while i < arms.len:
         var arm: ast.MatchExprArm
@@ -1431,7 +1431,7 @@ function lower_variant_match_switch(
                             lowering.next_async_binding_index()
                         let fname_ptr = ctx.async_match_binding_names.get(arm_key)
                         if fname_ptr != null:
-                            reg_field = unsafe: read(ptr[str]<-fname_ptr)
+                            reg_field = unsafe: read(fname_ptr)
                             reg_field_ty = binding_ty
                     stmts.push(ir.Stmt.stmt_local(
                         name = bn.value,
@@ -1642,7 +1642,7 @@ function lower_variant_match_goto(
                                     lowering.next_async_binding_index()
                                     let gname_ptr = ctx.async_match_binding_names.get(arm_key)
                                     if gname_ptr != null:
-                                        reg_field = unsafe: read(ptr[str]<-gname_ptr)
+                                        reg_field = unsafe: read(gname_ptr)
                                 var alias_c = bc
                                 if ctx.async_cps_active:
                                     let afield = lowering.fresh_c_temp_name(ctx, "match_alias")
@@ -2667,7 +2667,6 @@ public function prelude_variant_base(name: str) -> Option[str]:
     match name.find_substring("_Result_"):
         Option.some as idx:
             if not found or idx.value < best:
-                best = idx.value
                 found = true
                 base = "Result"
         Option.none:

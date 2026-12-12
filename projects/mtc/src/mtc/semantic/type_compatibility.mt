@@ -28,7 +28,7 @@ public function fold_int_constant(
     unsafe:
         match read(p):
             ast.Expr.expr_integer_literal as lit:
-                return Option[long].some(value = long<-lit.value)
+                return Option[long].some(value = lit.value)
             ast.Expr.expr_char_literal as ch:
                 return Option[long].some(value = long<-ch.value)
             ast.Expr.expr_identifier as id:

@@ -168,7 +168,7 @@ function test_debug_time_scale_zero_when_paused() -> void:
 @[test]
 function test_debug_set_lines_records_the_count() -> void:
     var state = debug.debug_init()
-    var lines = array[str, 2]("alpha", "beta")
+    let lines = array[str, 2]("alpha", "beta")
     debug.debug_set_lines(ref_of(state), lines.as_span())
     expect_eq(int<-state.line_count, 2)
     expect(state.lines[0].equal("alpha"), "first line")
@@ -222,7 +222,7 @@ function test_column_stacks_downward_at_two_sizes() -> void:
     let heights = array[float, 2](240.0, 1080.0)
     var i = 0
     while i < 2:
-        var cursor = ui.anchor(ui.Edge.top_left, 800.0, heights[i], 10.0, 10.0, 180.0, 24.0)
+        let cursor = ui.anchor(ui.Edge.top_left, 800.0, heights[i], 10.0, 10.0, 180.0, 24.0)
         let first = cursor
         let second = ui.below(cursor, 4.0, 24.0)
         expect_eq(second.y, first.y + first.height + 4.0)

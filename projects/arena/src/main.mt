@@ -248,8 +248,7 @@ function step_player(w: ref[World], dt: float) -> void:
             match nearest_enemy(w, x, y):
                 Option.some as target:
                     let tp = w.positions.get(uint<-target.value) else:
-                        ax = 0.0
-                        ay = 0.0
+                        pass
                     unsafe:
                         ax = read(tp).x - x
                         ay = read(tp).y - y

@@ -670,3 +670,20 @@ For an iteration build, compile the tree with the seed directly:
 ```sh
 "$(tools/bootstrap.sh --print-stage0)" build projects/mtc -I . --no-cache -o tmp/mtc-dev
 ```
+
+### Formatting and linting
+
+The repository checks every tracked Milk Tea source with the current formatter
+and the checked-in `.mt-lint.yml`:
+
+```sh
+tools/format_lint.sh            # check
+tools/format_lint.sh --write    # format + safe auto-fixes
+tools/gates.sh --areas hygiene --run
+```
+
+The check covers the hand-written sources and the generated binding modules
+(their generators already run the tidy formatter).  It excludes
+`test/mt/diagnostics/` and `conformance/`, whose expected line/column data is
+position-sensitive.  The default lint set is the high-signal correctness pass;
+style and preference rules are opt-in with `mtc lint --select ...`.

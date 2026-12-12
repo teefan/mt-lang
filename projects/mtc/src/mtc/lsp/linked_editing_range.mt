@@ -38,7 +38,7 @@ public function handle_linked_editing_range(
     let doc = workspace.document_analysis_for(ws, file_path.as_str()) else:
         proto.write_response(id, json.null_value())
         return
-    var ast_file = doc.ast_file
+    let ast_file = doc.ast_file
 
     let token_opt = cursor.identifier_at(source, line, character)
     match token_opt:

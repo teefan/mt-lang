@@ -140,7 +140,7 @@ function std_show_command(name: str) -> int:
         else:
             relative.push_byte(b)
         i += 1
-    var base_path = path_ops.join(root.as_str(), relative.as_str())
+    let base_path = path_ops.join(root.as_str(), relative.as_str())
     # `.linux`/`.windows`/`.wasm` variants are preferred over the shared file,
     # matching the compiler's import resolution.
     var variant_path = string.String.create()
@@ -164,7 +164,7 @@ function print_std_source(path: str, name: str) -> int:
         Result.success as payload:
             var content = payload.value
             defer: content.release()
-            stdio.print_format(c"%.*s", int<-(content.as_str().len), content.as_str().data)
+            stdio.print_format(c"%.*s", int<-content.as_str().len, content.as_str().data)
             return 0
         Result.failure:
             std_module_not_found(name)
@@ -223,7 +223,7 @@ function std_entry_compare(left: ptr[StdCatalogEntry], right: ptr[StdCatalogEntr
 ## The logical module name of a `std/*.mt` file: the stem with any platform
 ## suffix (`.linux`/`.windows`/`.wasm`) removed.
 function std_logical_name(filename: str) -> str:
-    var stem = filename.slice(0, filename.len - 3)
+    let stem = filename.slice(0, filename.len - 3)
     if stem.ends_with(".linux"):
         return stem.slice(0, stem.len - 6)
     if stem.ends_with(".windows"):
@@ -265,10 +265,10 @@ function std_add_entry(entries: ref[vec.Vec[StdCatalogEntry]], path: str, name: 
                     break
                 idx += 1
             if existing != null:
-                let old_path = unsafe: read(ptr[StdCatalogEntry]<-existing).path.as_str()
+                let old_path = unsafe: read(existing).path.as_str()
                 if not std_path_preferred(path, old_path):
                     return
-                var old = unsafe: read(ptr[StdCatalogEntry]<-existing)
+                var old = unsafe: read(existing)
                 old.description.release()
                 old.category.release()
                 old.path.release()
@@ -276,7 +276,7 @@ function std_add_entry(entries: ref[vec.Vec[StdCatalogEntry]], path: str, name: 
                 old.category = string.String.from_str(category.as_str())
                 old.path = string.String.from_str(path)
                 unsafe:
-                    read(ptr[StdCatalogEntry]<-existing) = old
+                    read(existing) = old
                 return
             entries.push(StdCatalogEntry(
                 name = string.String.from_str(name),
@@ -390,7 +390,7 @@ function print_std_entries(entries: ref[vec.Vec[StdCatalogEntry]]) -> void:
                 let e = read(ep)
                 if e.category.as_str() == category and category.len > 0:
                     if not printed_header:
-                        stdio.print_format(c"%.*s:\n", int<-(category.len), category.data)
+                        stdio.print_format(c"%.*s:\n", int<-category.len, category.data)
                         printed_header = true
                     var line = string.String.create()
                     defer: line.release()
@@ -401,7 +401,7 @@ function print_std_entries(entries: ref[vec.Vec[StdCatalogEntry]]) -> void:
                     append_padded(ref_of(line), description, description_width)
                     line.append("  ")
                     line.append(e.path.as_str())
-                    stdio.print_format(c"%.*s\n", int<-(line.as_str().len), line.as_str().data)
+                    stdio.print_format(c"%.*s\n", int<-line.as_str().len, line.as_str().data)
             ei += 1
         if printed_header:
             stdio.print_line("")
@@ -458,4 +458,4 @@ function emit_std_json(entries: ref[vec.Vec[StdCatalogEntry]]) -> void:
             buf.push_byte('}')
         i += 1
     buf.push_byte(']')
-    stdio.print_format(c"%.*s\n", int<-(buf.as_str().len), buf.as_str().data)
+    stdio.print_format(c"%.*s\n", int<-buf.as_str().len, buf.as_str().data)

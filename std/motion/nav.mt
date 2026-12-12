@@ -132,12 +132,12 @@ extending NavGrid:
         let target = ptr_uint<-(goal_y * width + goal_x)
         # The graph API takes a callable; a `proc` captures the query's target
         # so the heuristic is a real Manhattan estimate, not zero.
-        var heuristic = proc(node: ptr_uint) -> float:
+        let heuristic = proc(node: ptr_uint) -> float:
             let nx = int<-(node % ptr_uint<-width)
             let ny = int<-(node / ptr_uint<-width)
             let dx = if nx > gx: nx - gx else: gx - nx
             let dy = if ny > gy: ny - gy else: gy - ny
-            return float<-(dx + dy)
+            return (dx + dy)
         var raw = this.graph.astar(source, target, heuristic)
         defer:
             raw.release()

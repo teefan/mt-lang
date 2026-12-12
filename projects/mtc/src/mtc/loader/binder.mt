@@ -325,7 +325,7 @@ public function bind_forward_module(file: ast.SourceFile) -> analyzer.ModuleBind
 
 
 function empty_field_span() -> span[analyzer.FieldEntry]:
-    var fields = vec.Vec[analyzer.FieldEntry].create()
+    let fields = vec.Vec[analyzer.FieldEntry].create()
     return fields.as_span()
 
 

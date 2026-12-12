@@ -80,10 +80,10 @@ public function handle_completion(
     defer: content.release()
 
     let source = content.as_str()
-    var prefix = utils.current_word_prefix(source, line, character)
+    let prefix = utils.current_word_prefix(source, line, character)
 
     # Import context: filesystem-based module path completion before parsing.
-    var import_items = import_completions(ws, source, line, character, prefix, uri)
+    let import_items = import_completions(ws, source, line, character, prefix, uri)
     if import_items != null:
         proto.write_response_raw(id, unsafe: read(import_items).as_str())
         unsafe: read(import_items).release()
@@ -96,13 +96,13 @@ public function handle_completion(
     let doc = workspace.document_analysis_for(ws, file_path.as_str()) else:
         proto.write_response_raw(id, "[]")
         return
-    var ast_file = doc.ast_file
+    let ast_file = doc.ast_file
     var analysis = doc.analysis
 
     let text_before = line_prefix(source, line, character)
 
     # Attribute context: complete inside `@[...`.
-    var attribute_items = attribute_completion_items(ref_of(analysis), text_before, uri)
+    let attribute_items = attribute_completion_items(ref_of(analysis), text_before, uri)
     if attribute_items != null:
         proto.write_response_raw(id, unsafe: read(attribute_items).as_str())
         unsafe: read(attribute_items).release()
@@ -112,7 +112,7 @@ public function handle_completion(
     # Format-string interpolation: complete inside `f"...#{|}`.  The host
     # answers only values, functions and the visible locals here, never the
     # global bucket, and falls through when the interpolation is closed.
-    var format_items = format_string_completion_items(
+    let format_items = format_string_completion_items(
         ref_of(analysis), ast_file, text_before, line, uri)
     if format_items != null:
         proto.write_response_raw(id, unsafe: read(format_items).as_str())
@@ -122,7 +122,7 @@ public function handle_completion(
 
     # Named argument completions: inside a function/struct call, e.g.
     # `Point(x = 1, |)`.
-    var named_items = named_argument_completion_items(ref_of(analysis), text_before, prefix, uri)
+    let named_items = named_argument_completion_items(ref_of(analysis), text_before, prefix, uri)
     if named_items != null:
         proto.write_response_raw(id, unsafe: read(named_items).as_str())
         unsafe: read(named_items).release()
@@ -130,7 +130,7 @@ public function handle_completion(
         return
 
     # Specialization context: complete inside `name[...`.
-    var specialization_items = specialization_completion_items(ref_of(analysis), text_before, uri)
+    let specialization_items = specialization_completion_items(ref_of(analysis), text_before, uri)
     if specialization_items != null:
         proto.write_response_raw(id, unsafe: read(specialization_items).as_str())
         unsafe: read(specialization_items).release()
@@ -221,8 +221,8 @@ function dot_receiver_completions(
     defer: current_module.release()
     let module_text = current_module.as_str()
     # 1. Import alias that resolves to a loadable module.
-    if unsafe: read(analysis).imports.contains(receiver):
-        var module_items = module_member_completions(ws, analysis, receiver, prefix, uri, module_text)
+    if read(analysis).imports.contains(receiver):
+        let module_items = module_member_completions(ws, analysis, receiver, prefix, uri, module_text)
         if module_items != null:
             let result = unsafe: read(module_items)
             heap.release(module_items)
@@ -230,7 +230,7 @@ function dot_receiver_completions(
         # A failed import has no facts binding, so the host falls through.
 
     # 2. Type receiver: enum/variant members, then the type's methods.
-    var type_items = type_receiver_completions(analysis, ast_file, receiver, type_alias, module_text, prefix, uri)
+    let type_items = type_receiver_completions(analysis, ast_file, receiver, type_alias, module_text, prefix, uri)
     if type_items != null:
         let result = unsafe: read(type_items)
         heap.release(type_items)
@@ -239,7 +239,7 @@ function dot_receiver_completions(
     # 3. A multi-segment path (`m.col0.`, `r.top_edge.`): the host walks the
     # intermediate segments through fields before answering.
     if receiver_path.len > receiver.len:
-        var chain_items = value_chain_completions(analysis, ast_file, receiver_path, line + 1, prefix, uri)
+        let chain_items = value_chain_completions(analysis, ast_file, receiver_path, line + 1, prefix, uri)
         if chain_items != null:
             let result = unsafe: read(chain_items)
             heap.release(chain_items)
@@ -284,12 +284,12 @@ function typed_receiver_completions(
     prefix: str,
     uri: str,
 ) -> string.String:
-    var imported_items = imported_value_receiver_completions(analysis, receiver_ty, prefix, uri)
+    let imported_items = imported_value_receiver_completions(analysis, receiver_ty, prefix, uri)
     if imported_items != null:
         let result = unsafe: read(imported_items)
         heap.release(imported_items)
         return result
-    var value_items = value_receiver_completions(analysis, receiver_ty, prefix, uri)
+    let value_items = value_receiver_completions(analysis, receiver_ty, prefix, uri)
     if value_items != null:
         let result = unsafe: read(value_items)
         heap.release(value_items)
@@ -325,7 +325,7 @@ public function handle_completion_resolve(
     let obj_ptr = params.as_object() else:
         proto.write_response(id, params)
         return
-    var documentation = json.create_object_value()
+    let documentation = json.create_object_value()
     let doc_obj = documentation.as_object() else:
         proto.write_response(id, params)
         return
@@ -596,7 +596,7 @@ function import_completions(
             pass
 
     # Split path typed so far by '.' into dir-segments + final filter segment.
-    var path_typed = line_text.slice(after_import, character - after_import)
+    let path_typed = line_text.slice(after_import, character - after_import)
     var segments = vec.Vec[str].create()
     defer: segments.release()
     var seg_start: ptr_uint = 0
@@ -710,7 +710,7 @@ function import_completions(
 
     let alloc = heap.must_alloc[string.String](1)
     # The host's import path is uncapped.
-    unsafe: read(alloc) = wrap_completion_result(ref_of(items_json), false)
+    read(alloc) = wrap_completion_result(ref_of(items_json), false)
     return alloc
 
 
@@ -731,8 +731,7 @@ function add_import_item(
     detail.append("module ")
     detail.append(name)
     append_plain_item(json_out, name, KIND_MODULE, detail.as_str(), name, uri, first)
-    unsafe:
-        read(count) = read(count) + 1
+    read(count) = read(count) + 1
 
 
 ## True when `dir_path` is a directory and contains at least one `.mt` file.
@@ -767,7 +766,7 @@ function module_member_completions(
     uri: str,
     current_module: str,
 ) -> ptr[string.String]?:
-    let module_ptr = unsafe: read(analysis).imports.get(alias_name)
+    let module_ptr = read(analysis).imports.get(alias_name)
     if module_ptr == null:
         return null
     let module_name = unsafe: read(module_ptr)
@@ -789,7 +788,7 @@ function module_member_completions(
             defer: module_path.release()
             let module_doc = workspace.document_analysis_for(ws, module_path.as_str()) else:
                 return null
-            var module_file = module_doc.ast_file
+            let module_file = module_doc.ast_file
             var items_json = string.String.create()
             items_json.append("[")
             var first = true
@@ -843,7 +842,7 @@ function module_member_completions(
             let alloc = heap.must_alloc[string.String](1)
             # The host's module path is uncapped (its 200-item cap applies to the
             # global and method-fallback paths only).
-            unsafe: read(alloc) = wrap_completion_result(ref_of(items_json), false)
+            read(alloc) = wrap_completion_result(ref_of(items_json), false)
             return alloc
 
 
@@ -1053,8 +1052,7 @@ function emit_module_callable_item(
     append_item_ext(
         items_json, name, KIND_FUNCTION, detail.as_str(), insert_text,
         sort_text.as_str(), name, uri, insert_format, label_details.as_str(), module_name, first)
-    unsafe:
-        read(count) = read(count) + 1
+    read(count) = read(count) + 1
 
 
 ## A foreign function's completion item.  The resolved signature is preferred,
@@ -1149,8 +1147,7 @@ function emit_module_value(
     append_item_ext(
         items_json, name, KIND_VARIABLE, detail.as_str(), name, value_sort.as_str(), name, uri,
         0, "", "", first)
-    unsafe:
-        read(count) = read(count) + 1
+    read(count) = read(count) + 1
 
 
 ## Emit one exported module type in the host's shape.
@@ -1184,8 +1181,7 @@ function emit_module_type(
         "",
         first,
     )
-    unsafe:
-        read(count) = read(count) + 1
+    read(count) = read(count) + 1
 
 
 ## One entry of the host's merged `methods_for_receiver_type` table: the method
@@ -1213,7 +1209,7 @@ function merged_receiver_methods(
     prefix.append(type_name)
     prefix.append(".")
 
-    let order = unsafe: read(analysis).method_order
+    let order = read(analysis).method_order
     var oi: ptr_uint = 0
     while oi < order.len():
         let key_ptr = order.get(oi) else:
@@ -1222,17 +1218,17 @@ function merged_receiver_methods(
         if key.starts_with(prefix.as_str()):
             let member = key.slice(prefix.len(), key.len - prefix.len())
             if not seen.contains(member):
-                let sig_ptr = unsafe: read(analysis).method_sigs.get(key)
+                let sig_ptr = read(analysis).method_sigs.get(key)
                 if sig_ptr != null:
                     seen.set(member, true)
                     sink.push(ReceiverMethod(
-                        key = member, module_name = unsafe: read(analysis).module_name,
+                        key = member, module_name = read(analysis).module_name,
                         sig = unsafe: read(sig_ptr)))
         oi += 1
 
     # Then each imported module's table, in the host's `facts.imports` key
     # order (the file's imports, then the prelude modules).
-    let import_order = unsafe: read(analysis).import_order
+    let import_order = read(analysis).import_order
     var ii: ptr_uint = 0
     while ii < import_order.len():
         let module_ptr = import_order.get(ii) else:
@@ -1243,7 +1239,7 @@ function merged_receiver_methods(
         key.append(module_name)
         key.append(".")
         key.append(type_name)
-        let member_ptr = unsafe: read(analysis).imported_type_members.get(key.as_str())
+        let member_ptr = read(analysis).imported_type_members.get(key.as_str())
         if member_ptr != null:
             let members = unsafe: read(member_ptr)
             var moi: ptr_uint = 0
@@ -1333,8 +1329,7 @@ function emit_receiver_method(
     append_item_ext(
         items_json, label.as_str(), KIND_METHOD, detail.as_str(), insert.as_str(),
         sort_text.as_str(), label.as_str(), uri, insert_format, label_details.as_str(), "", first)
-    unsafe:
-        read(count) = read(count) + 1
+    read(count) = read(count) + 1
 
 
 ## The nested types of a struct type receiver (`Rectangle.` → `Edge`), the
@@ -1403,7 +1398,7 @@ function emit_nested_child_items(
         items_json.release()
         return null
     let alloc = heap.must_alloc[string.String](1)
-    unsafe: read(alloc) = wrap_completion_result(ref_of(items_json), false)
+    read(alloc) = wrap_completion_result(ref_of(items_json), false)
     return alloc
 
 
@@ -1436,7 +1431,7 @@ function type_receiver_completions(
     var count: ptr_uint = 0
 
     # Enum/flags/variant members (the host's `type.members`).
-    let members_ptr = unsafe: read(analysis).member_names.get(type_name)
+    let members_ptr = read(analysis).member_names.get(type_name)
     if members_ptr != null:
         unsafe:
             let members = read(members_ptr)
@@ -1461,7 +1456,7 @@ function type_receiver_completions(
 
     # Nested types (`Rectangle.` → `Edge`): the host answers with them alone
     # when they exist.
-    var nested_items = nested_type_receiver_items(ast_file, type_name, prefix, uri)
+    let nested_items = nested_type_receiver_items(ast_file, type_name, prefix, uri)
     if nested_items != null:
         items_json.release()
         return nested_items
@@ -1497,7 +1492,7 @@ function type_receiver_completions(
         return null
 
     let alloc = heap.must_alloc[string.String](1)
-    unsafe: read(alloc) = wrap_completion_result(ref_of(items_json), count >= MAX_COMPLETION_ITEMS)
+    read(alloc) = wrap_completion_result(ref_of(items_json), count >= MAX_COMPLETION_ITEMS)
     return alloc
 
 
@@ -1520,7 +1515,7 @@ function value_receiver_completions(
     var first = true
     var count: ptr_uint = 0
 
-    let fields_ptr = if type_name.len > 0: unsafe: read(analysis).structs.get(type_name) else: null
+    let fields_ptr = if type_name.len > 0: read(analysis).structs.get(type_name) else: null
     if fields_ptr != null:
         let fields = unsafe: read(fields_ptr)
         var fi: ptr_uint = 0
@@ -1610,7 +1605,7 @@ function value_receiver_completions(
         return null
 
     let alloc = heap.must_alloc[string.String](1)
-    unsafe: read(alloc) = wrap_completion_result(ref_of(items_json), count >= MAX_COMPLETION_ITEMS)
+    read(alloc) = wrap_completion_result(ref_of(items_json), count >= MAX_COMPLETION_ITEMS)
     return alloc
 
 const VECTOR_COMPONENT_NAMES: array[str, 4] = array[str, 4]("x", "y", "z", "w")
@@ -1636,7 +1631,7 @@ function emit_builtin_fields(
         let width = vector_field_width(name)
         let element = if name.starts_with("ivec"): "int" else: "float"
         var i: ptr_uint = 0
-        while i < width and unsafe: read(count) < MAX_COMPLETION_ITEMS:
+        while i < width and read(count) < MAX_COMPLETION_ITEMS:
             emit_builtin_field(items_json, VECTOR_COMPONENT_NAMES[i], element, prefix, uri, first, count)
             i += 1
         return
@@ -1644,7 +1639,7 @@ function emit_builtin_fields(
         let dim: ptr_uint = if name.equal("mat3"): 3 else: 4
         let column = if dim == 3: "vec3" else: "vec4"
         var i: ptr_uint = 0
-        while i < dim and unsafe: read(count) < MAX_COMPLETION_ITEMS:
+        while i < dim and read(count) < MAX_COMPLETION_ITEMS:
             emit_builtin_field(items_json, MATRIX_COLUMN_NAMES[i], column, prefix, uri, first, count)
             i += 1
         return
@@ -1689,13 +1684,13 @@ function emit_soa_fields(
             if g_bp.args.len < 2:
                 return
             let element_name = navigation.type_to_key_name(unsafe: read(g_bp.args.data + 0))
-            let fields_ptr = unsafe: read(analysis).structs.get(element_name) else:
+            let fields_ptr = read(analysis).structs.get(element_name) else:
                 return
             var count_text = type_render.qualified_name(unsafe: read(g_bp.args.data + 1), "")
             defer: count_text.release()
             let fields = unsafe: read(fields_ptr)
             var fi: ptr_uint = 0
-            while fi < fields.len and unsafe: read(count) < MAX_COMPLETION_ITEMS:
+            while fi < fields.len and read(count) < MAX_COMPLETION_ITEMS:
                 let field = unsafe: read(fields.data + fi)
                 var field_ty = string.String.create()
                 defer: field_ty.release()
@@ -1736,8 +1731,7 @@ function emit_builtin_field(
     append_item_ext(
         items_json, name, KIND_FIELD, detail.as_str(), name, sort_text.as_str(), name, uri,
         0, "", "", first)
-    unsafe:
-        read(count) = read(count) + 1
+    read(count) = read(count) + 1
 
 
 ## Emit a tuple receiver's fields — `_0`, `_1`, … for a positional tuple, or the
@@ -1752,7 +1746,7 @@ function emit_tuple_field_items(
     count: ref[ptr_uint],
 ) -> void:
     var i: ptr_uint = 0
-    while i < elements.len and unsafe: read(count) < MAX_COMPLETION_ITEMS:
+    while i < elements.len and read(count) < MAX_COMPLETION_ITEMS:
         var label = string.String.create()
         defer: label.release()
         match field_names:
@@ -1783,8 +1777,7 @@ function emit_tuple_field_items(
             append_item_ext(
                 items_json, label.as_str(), KIND_FIELD, detail.as_str(), label.as_str(),
                 sort_text.as_str(), label.as_str(), uri, 0, "", "", first)
-            unsafe:
-                read(count) = read(count) + 1
+            read(count) = read(count) + 1
         i += 1
 
 
@@ -1799,7 +1792,7 @@ function emit_payload_field_items(
     count: ref[ptr_uint],
 ) -> void:
     var fi: ptr_uint = 0
-    while fi < fields.len and unsafe: read(count) < MAX_COMPLETION_ITEMS:
+    while fi < fields.len and read(count) < MAX_COMPLETION_ITEMS:
         let field = unsafe: read(fields.data + fi)
         if prefix_matches(field.name, prefix):
             var detail = string.String.create()
@@ -1816,8 +1809,7 @@ function emit_payload_field_items(
             append_item_ext(
                 items_json, field.name, KIND_FIELD, detail.as_str(), field.name,
                 sort_text.as_str(), field.name, uri, 0, "", "", first)
-            unsafe:
-                read(count) = read(count) + 1
+            read(count) = read(count) + 1
         fi += 1
 
 
@@ -1846,7 +1838,7 @@ function imported_value_receiver_completions(
     key.append(".")
     key.append(im_name)
     defer: key.release()
-    let member_ptr = unsafe: read(analysis).imported_type_members.get(key.as_str()) else:
+    let member_ptr = read(analysis).imported_type_members.get(key.as_str()) else:
         return null
     let members = unsafe: read(member_ptr)
 
@@ -1903,7 +1895,7 @@ function imported_value_receiver_completions(
         items_json.release()
         return null
     let alloc = heap.must_alloc[string.String](1)
-    unsafe: read(alloc) = wrap_completion_result(ref_of(items_json), count >= MAX_COMPLETION_ITEMS)
+    read(alloc) = wrap_completion_result(ref_of(items_json), count >= MAX_COMPLETION_ITEMS)
     return alloc
 
 
@@ -1992,7 +1984,7 @@ function method_fallback_completions(
                         defer: key.release()
                         key.append(key_prefix.as_str())
                         key.append(mfn.name)
-                        let sig_ptr = unsafe: read(analysis).method_sigs.get(key.as_str())
+                        let sig_ptr = read(analysis).method_sigs.get(key.as_str())
                         if sig_ptr != null:
                             emit_receiver_method(
                                 ReceiverMethod(key = mfn.name, module_name = "", sig = unsafe: read(sig_ptr)),
@@ -2056,7 +2048,7 @@ function value_chain_completions(
                 return null
         si += 1
 
-    var imported_items = imported_value_receiver_completions(analysis, current_ty, prefix, uri)
+    let imported_items = imported_value_receiver_completions(analysis, current_ty, prefix, uri)
     if imported_items != null:
         return imported_items
     return value_receiver_completions(analysis, current_ty, prefix, uri)
@@ -2115,7 +2107,7 @@ function receiver_value_type(
             # type (the host's scope binding), so a generic parameter
             # (`ref[NPC]`) projects like a declared local.  The AST TypeRef is
             # the fallback for a signature the analysis does not carry.
-            let sig_ptr = unsafe: read(analysis).functions.get(enclosing_name)
+            let sig_ptr = read(analysis).functions.get(enclosing_name)
             if sig_ptr != null:
                 let sig = unsafe: read(sig_ptr)
                 if pi < sig.params.len:
@@ -2127,7 +2119,7 @@ function receiver_value_type(
         pi += 1
 
     if body != null:
-        match find_local_type(analysis, unsafe: read(ptr[ast.Stmt]<-body), name, cursor_line):
+        match find_local_type(analysis, unsafe: read(body), name, cursor_line):
             Option.some as ty:
                 return Option[types.Type].some(value = ty.value)
             Option.none:
@@ -2164,7 +2156,7 @@ function arm_binding_type_for(
     var best_line: ptr_uint = 0
     var found = false
     var best_ty: types.Type = types.Type.ty_error
-    let entries = unsafe: read(analysis).arm_binding_types
+    let entries = read(analysis).arm_binding_types
     var i: ptr_uint = 0
     while i < entries.len():
         let ep = entries.get(i) else:
@@ -2230,7 +2222,7 @@ function enclosing_this_type(
 ## The recorded `this` type of the `extending` method declared on `line`.
 function this_type_for_line(analysis: ref[analyzer.Analysis], line: ptr_uint) -> Option[types.Type]:
     var i: ptr_uint = 0
-    let entries = unsafe: read(analysis).this_types
+    let entries = read(analysis).this_types
     while i < entries.len():
         let ep = entries.get(i) else:
             break
@@ -2266,7 +2258,7 @@ function find_local_type(
             if binds_name and loc.line <= cursor_line:
                 # A destructuring binding carries its own per-name type.
                 var di2: ptr_uint = 0
-                let destructures = unsafe: read(analysis).destructure_types
+                let destructures = read(analysis).destructure_types
                 while di2 < destructures.len():
                     let ep = destructures.get(di2) else:
                         break
@@ -2331,7 +2323,7 @@ function type_ref_to_type(analysis: ref[analyzer.Analysis], type_ref: ptr[ast.Ty
 
 ## The analyzer's `types.Type` for a declared type name.
 function type_by_name(analysis: ref[analyzer.Analysis], type_name: str) -> Option[types.Type]:
-    let ty_ptr = unsafe: read(analysis).types.get(type_name)
+    let ty_ptr = read(analysis).types.get(type_name)
     if ty_ptr == null:
         return Option[types.Type].none
     return Option[types.Type].some(value = unsafe: read(ty_ptr))
@@ -2342,7 +2334,7 @@ function type_by_name(analysis: ref[analyzer.Analysis], type_name: str) -> Optio
 ## expands them in place, so `module_when_func` sits at its branch's position).
 function merged_declarations(ast_file: ast.SourceFile, analysis: ref[analyzer.Analysis]) -> vec.Vec[ast.Decl]:
     var merged = vec.Vec[ast.Decl].create()
-    let when_decls = unsafe: read(analysis).when_declarations
+    let when_decls = read(analysis).when_declarations
     var i: ptr_uint = 0
     var j: ptr_uint = 0
     while i < ast_file.declarations.len or j < when_decls.len:
@@ -2518,7 +2510,7 @@ function emit_function_item(
     defer: snippet.release()
     var has_snippet = false
 
-    let sig_ptr = unsafe: read(analysis).functions.get(name)
+    let sig_ptr = read(analysis).functions.get(name)
     if sig_ptr != null:
         let sig = unsafe: read(sig_ptr)
         append_semantic_params(ref_of(params_text), sig.params, current_module)
@@ -2562,8 +2554,7 @@ function emit_function_item(
     append_item_ext(
         items_json, name, KIND_FUNCTION, detail.as_str(), insert_text,
         sort_text.as_str(), name, uri, 2, label_details.as_str(), "", first)
-    unsafe:
-        read(count) = read(count) + 1
+    read(count) = read(count) + 1
 
 
 ## Emit the module-level `const` (`consts`) or `var` declarations, in source
@@ -2581,7 +2572,7 @@ function emit_module_value_items(
     count: ref[ptr_uint],
 ) -> void:
     var di: ptr_uint = 0
-    while di < declarations.len and unsafe: read(count) < MAX_COMPLETION_ITEMS:
+    while di < declarations.len and read(count) < MAX_COMPLETION_ITEMS:
         var decl: ast.Decl
         unsafe:
             decl = read(declarations.data + di)
@@ -2663,7 +2654,7 @@ function emit_nested_type_items(
     count: ref[ptr_uint],
 ) -> void:
     var i: ptr_uint = 0
-    while i < nested.len and unsafe: read(count) < MAX_COMPLETION_ITEMS:
+    while i < nested.len and read(count) < MAX_COMPLETION_ITEMS:
         var d: ast.Decl
         unsafe:
             d = read(nested.data + i)
@@ -2702,8 +2693,7 @@ function emit_type_item(
     sort_text.append("1_")
     sort_text.append(name)
     append_item_ext(items_json, name, kind, detail.as_str(), name, sort_text.as_str(), name, uri, 0, "", "", first)
-    unsafe:
-        read(count) = read(count) + 1
+    read(count) = read(count) + 1
 
 
 ## Emit the types the resolved imports bring in — the prelude pair first.
@@ -2716,9 +2706,9 @@ function emit_import_type_items(
     first: ref[bool],
     count: ref[ptr_uint],
 ) -> void:
-    if unsafe: read(analysis).imports.contains("std.option"):
+    if read(analysis).imports.contains("std.option"):
         emit_module_type_items(ws, items_json, "std.option", uri, prefix, first, count)
-    if unsafe: read(analysis).imports.contains("std.result"):
+    if read(analysis).imports.contains("std.result"):
         emit_module_type_items(ws, items_json, "std.result", uri, prefix, first, count)
 
 
@@ -2744,10 +2734,10 @@ function emit_module_type_items(
             defer: module_path.release()
             let module_doc = workspace.document_analysis_for(ws, module_path.as_str()) else:
                 return
-            var module_file = module_doc.ast_file
+            let module_file = module_doc.ast_file
             let exports_all = module_file.module_kind == ast.ModuleKind.module_raw
             var di: ptr_uint = 0
-            while di < module_file.declarations.len and unsafe: read(count) < MAX_COMPLETION_ITEMS:
+            while di < module_file.declarations.len and read(count) < MAX_COMPLETION_ITEMS:
                 var decl: ast.Decl
                 unsafe:
                     decl = read(module_file.declarations.data + di)
@@ -2755,7 +2745,7 @@ function emit_module_type_items(
                     emit_declared_type_item(items_json, decl, false, uri, prefix, first, count)
                 di += 1
             di = 0
-            while di < module_file.declarations.len and unsafe: read(count) < MAX_COMPLETION_ITEMS:
+            while di < module_file.declarations.len and read(count) < MAX_COMPLETION_ITEMS:
                 var decl2: ast.Decl
                 unsafe:
                     decl2 = read(module_file.declarations.data + di)
@@ -2806,7 +2796,7 @@ function emit_import_items(
     # label is the import's alias, or the path's last segment when none was
     # given (`import std.hash` binds `hash`).
     var ii: ptr_uint = 0
-    while ii < ast_file.imports.len and unsafe: read(count) < MAX_COMPLETION_ITEMS:
+    while ii < ast_file.imports.len and read(count) < MAX_COMPLETION_ITEMS:
         var imp: ast.Decl
         unsafe:
             imp = read(ast_file.imports.data + ii)
@@ -2828,9 +2818,9 @@ function emit_import_items(
 
     # The seeded prelude modules follow the walked imports, as the host's
     # `facts.imports` keys do.
-    if unsafe: read(analysis).imports.contains("std.option"):
+    if read(analysis).imports.contains("std.option"):
         emit_import_item(items_json, "std.option", "std.option", uri, prefix, first, count)
-    if unsafe: read(analysis).imports.contains("std.result"):
+    if read(analysis).imports.contains("std.result"):
         emit_import_item(items_json, "std.result", "std.result", uri, prefix, first, count)
 
 
@@ -2870,8 +2860,7 @@ function emit_import_item(
     append_item_ext(
         items_json, label, KIND_MODULE, detail.as_str(), label, sort_text.as_str(), label, uri,
         0, "", "", first)
-    unsafe:
-        read(count) = read(count) + 1
+    read(count) = read(count) + 1
 
 
 ## Emit one module-level value item.
@@ -2890,7 +2879,7 @@ function emit_value_item(
     defer: detail.release()
     detail.append(name)
     detail.append(": ")
-    let ty_ptr = unsafe: read(analysis).value_types.get(name)
+    let ty_ptr = read(analysis).value_types.get(name)
     if ty_ptr != null:
         var rendered = type_render.qualified_name(unsafe: read(ty_ptr), current_module)
         detail.append(rendered.as_str())
@@ -2904,8 +2893,7 @@ function emit_value_item(
     append_item_ext(
         items_json, name, KIND_VARIABLE, detail.as_str(), name, sort_text.as_str(), name, uri,
         0, "", "", first)
-    unsafe:
-        read(count) = read(count) + 1
+    read(count) = read(count) + 1
 
 
 ## The function declaration enclosing a cursor line: the last one declared at
@@ -2952,9 +2940,9 @@ function emit_local_binding_items(
     count: ref[ptr_uint],
 ) -> void:
     let enclosing = enclosing_function_for(declarations, cursor_line)
-    var params = enclosing.params
+    let params = enclosing.params
     var pi: ptr_uint = 0
-    while pi < params.len and unsafe: read(count) < MAX_COMPLETION_ITEMS:
+    while pi < params.len and read(count) < MAX_COMPLETION_ITEMS:
         let p = unsafe: read(params.data + pi)
         if p.name.len > 0 and p.name != "_" and prefix_matches(p.name, prefix):
             emit_local_item(
@@ -3001,8 +2989,7 @@ function emit_local_item(
     append_item_ext(
         items_json, name, KIND_VARIABLE, detail.as_str(), name, sort_text.as_str(), name, uri,
         0, "", "", first)
-    unsafe:
-        read(count) = read(count) + 1
+    read(count) = read(count) + 1
 
 
 ## Walk statements in order, emitting every local visible at the cursor.
@@ -3020,7 +3007,7 @@ function emit_stmt_locals(
     match stmt:
         ast.Stmt.stmt_block as blk:
             var si: ptr_uint = 0
-            while si < blk.statements.len and unsafe: read(count) < MAX_COMPLETION_ITEMS:
+            while si < blk.statements.len and read(count) < MAX_COMPLETION_ITEMS:
                 emit_stmt_locals(
                     analysis, unsafe: read(blk.statements.data + si), cursor_line, prefix, uri,
                     current_module, items_json, first, count)
@@ -3096,7 +3083,7 @@ public function attribute_completion_items(
     text: str,
     uri: str,
 ) -> ptr[string.String]?:
-    var end = text.len
+    let end = text.len
     var start = end
     while start > 0 and utils.is_word_byte(text.byte_at(start - 1)):
         start -= 1
@@ -3129,7 +3116,7 @@ public function attribute_completion_items(
             count += 1
         bi += 1
 
-    var entries = unsafe: read(analysis).declared_attributes.entries()
+    var entries = read(analysis).declared_attributes.entries()
     while entries.next() and count < MAX_COMPLETION_ITEMS:
         let entry = entries.current()
         let name = unsafe: read(entry.key)
@@ -3152,7 +3139,7 @@ public function attribute_completion_items(
         items_json.release()
         return null
     let alloc = heap.must_alloc[string.String](1)
-    unsafe: read(alloc) = wrap_completion_result(ref_of(items_json), count >= MAX_COMPLETION_ITEMS)
+    read(alloc) = wrap_completion_result(ref_of(items_json), count >= MAX_COMPLETION_ITEMS)
     return alloc
 
 
@@ -3185,7 +3172,7 @@ public function format_string_completion_items(
             return null
         close += 1
     let prefix = text.slice(open_pos + 2, text.len - open_pos - 2)
-    let current_module = unsafe: read(analysis).module_name
+    let current_module = read(analysis).module_name
 
     var declarations = merged_declarations(ast_file, analysis)
     defer: declarations.release()
@@ -3237,7 +3224,7 @@ public function format_string_completion_items(
         items_json.release()
         return null
     let alloc = heap.must_alloc[string.String](1)
-    unsafe: read(alloc) = wrap_completion_result(ref_of(items_json), count >= MAX_COMPLETION_ITEMS)
+    read(alloc) = wrap_completion_result(ref_of(items_json), count >= MAX_COMPLETION_ITEMS)
     return alloc
 
 
@@ -3264,8 +3251,7 @@ function emit_format_function_item(
     append_item_ext(
         items_json, name, KIND_FUNCTION, detail.as_str(), name, sort_text.as_str(), name, uri,
         0, "", "", first)
-    unsafe:
-        read(count) = read(count) + 1
+    read(count) = read(count) + 1
 
 
 ## Emit the format-string locals in the host's snapshot order: the enclosing
@@ -3283,12 +3269,12 @@ function emit_format_local_items(
     count: ref[ptr_uint],
 ) -> void:
     let enclosing = enclosing_function_for(declarations, cursor_line)
-    var params = enclosing.params
+    let params = enclosing.params
     let fn_name = enclosing.name
 
     # Parameters carry the analyzer's semantic types (the host snapshot's
     # binding type), so an imported or local struct type renders qualified.
-    let sig_ptr = unsafe: read(analysis).functions.get(fn_name)
+    let sig_ptr = read(analysis).functions.get(fn_name)
     if sig_ptr != null:
         let sig = unsafe: read(sig_ptr)
         var pi: ptr_uint = 0
@@ -3427,8 +3413,7 @@ function emit_named_argument_item(
     append_item_ext(
         items_json, label.as_str(), kind, detail.as_str(), label.as_str(),
         sort_text.as_str(), name, uri, 0, "", "", first)
-    unsafe:
-        read(count) = read(count) + 1
+    read(count) = read(count) + 1
 
 
 ## Completions for a call's argument list — the host's
@@ -3482,7 +3467,7 @@ public function named_argument_completion_items(
     var first = true
     var count: ptr_uint = 0
 
-    let sig_ptr = unsafe: read(analysis).functions.get(callee)
+    let sig_ptr = read(analysis).functions.get(callee)
     if sig_ptr != null:
         let sig = unsafe: read(sig_ptr)
         var pi: ptr_uint = 0
@@ -3495,14 +3480,14 @@ public function named_argument_completion_items(
             pi += 1
 
     var fields: span[analyzer.FieldEntry] = span[analyzer.FieldEntry]()
-    let ty_ptr = unsafe: read(analysis).types.get(callee)
+    let ty_ptr = read(analysis).types.get(callee)
     if ty_ptr != null:
         let type_name = navigation.type_to_key_name(unsafe: read(ty_ptr))
-        let struct_fields = unsafe: read(analysis).structs.get(type_name)
+        let struct_fields = read(analysis).structs.get(type_name)
         if struct_fields != null:
             fields = unsafe: read(struct_fields)
         else:
-            let union_fields = unsafe: read(analysis).unions.get(type_name)
+            let union_fields = read(analysis).unions.get(type_name)
             if union_fields != null:
                 fields = unsafe: read(union_fields)
     else:
@@ -3512,14 +3497,14 @@ public function named_argument_completion_items(
             Option.some as dot_pos:
                 let alias = callee.slice(0, dot_pos.value)
                 let type_name = callee.slice(dot_pos.value + 1, callee.len - dot_pos.value - 1)
-                let module_ptr = unsafe: read(analysis).imports.get(alias)
+                let module_ptr = read(analysis).imports.get(alias)
                 if module_ptr != null:
                     var key = string.String.create()
                     defer: key.release()
                     key.append(unsafe: read(module_ptr))
                     key.append(".")
                     key.append(type_name)
-                    let members_ptr = unsafe: read(analysis).imported_type_members.get(key.as_str())
+                    let members_ptr = read(analysis).imported_type_members.get(key.as_str())
                     if members_ptr != null:
                         fields = unsafe: read(members_ptr).fields
             Option.none:
@@ -3539,7 +3524,7 @@ public function named_argument_completion_items(
         items_json.release()
         return null
     let alloc = heap.must_alloc[string.String](1)
-    unsafe: read(alloc) = wrap_completion_result(ref_of(items_json), count >= MAX_COMPLETION_ITEMS)
+    read(alloc) = wrap_completion_result(ref_of(items_json), count >= MAX_COMPLETION_ITEMS)
     return alloc
 
 ## Completions inside `name[...` — the host's `specialization_completions`:
@@ -3591,11 +3576,11 @@ public function specialization_completion_items(
     var bi: ptr_uint = 0
     while bi < 36 and count < MAX_COMPLETION_ITEMS:
         let name = SPECIALIZATION_TYPE_ORDER[bi]
-        if unsafe: read(analysis).types.contains(name) and not emitted.contains(name):
+        if read(analysis).types.contains(name) and not emitted.contains(name):
             emit_specialization_type_item(ref_of(items_json), name, uri, prefix, ref_of(first), ref_of(count))
             emitted.set(name, true)
         bi += 1
-    let module_types = unsafe: read(analysis).module_type_order
+    let module_types = read(analysis).module_type_order
     var mi: ptr_uint = 0
     while mi < module_types.len() and count < MAX_COMPLETION_ITEMS:
         let entry = module_types.get(mi) else:
@@ -3605,7 +3590,7 @@ public function specialization_completion_items(
             emit_specialization_type_item(ref_of(items_json), name, uri, prefix, ref_of(first), ref_of(count))
             emitted.set(name, true)
         mi += 1
-    var entries = unsafe: read(analysis).types.entries()
+    var entries = read(analysis).types.entries()
     while entries.next() and count < MAX_COMPLETION_ITEMS:
         let entry = entries.current()
         let name = unsafe: read(entry.key)
@@ -3618,7 +3603,7 @@ public function specialization_completion_items(
         items_json.release()
         return null
     let alloc = heap.must_alloc[string.String](1)
-    unsafe: read(alloc) = wrap_completion_result(ref_of(items_json), count >= MAX_COMPLETION_ITEMS)
+    read(alloc) = wrap_completion_result(ref_of(items_json), count >= MAX_COMPLETION_ITEMS)
     return alloc
 
 
@@ -3644,15 +3629,14 @@ function emit_specialization_type_item(
     append_item_ext(
         items_json, name, KIND_MODULE_TYPE, detail.as_str(), name,
         sort_text.as_str(), name, uri, 0, "", "", first)
-    unsafe:
-        read(count) = read(count) + 1
+    read(count) = read(count) + 1
 
 
 ## Whether a type receiver names a known type: a locally visible name, or a
 ## type the receiver alias's module carries (the host's
 ## `resolve_type_receiver_info` falls through to the module binding's table).
 function type_receiver_known(analysis: ref[analyzer.Analysis], type_name: str, alias_name: str) -> bool:
-    let a = unsafe: read(analysis)
+    let a = read(analysis)
     if a.type_names.contains(type_name):
         return true
     if alias_name.len == 0:
@@ -3806,9 +3790,9 @@ function append_item_ext(
 ) -> void:
     if label.len == 0:
         return
-    if not unsafe: read(first_var):
+    if not read(first_var):
         json_out.append(",")
-    unsafe: read(first_var) = false
+    read(first_var) = false
     json_out.append("{\"label\":\"")
     proto.append_escaped(json_out, label)
     json_out.append("\",\"kind\":")
@@ -3860,9 +3844,9 @@ function append_plain_item(
 ) -> void:
     if label.len == 0:
         return
-    if not unsafe: read(first_var):
+    if not read(first_var):
         json_out.append(",")
-    unsafe: read(first_var) = false
+    read(first_var) = false
     json_out.append("{\"label\":\"")
     proto.append_escaped(json_out, label)
     json_out.append("\",\"kind\":")

@@ -680,7 +680,7 @@ public function collect_generic_variants(program: ir.Program) -> vec.Vec[ir.Vari
     # static assertions), so scan every section (host `collect_generic_variant_types`).
     var di: ptr_uint = 0
     while di < program.structs.len:
-        var fields = unsafe: read(program.structs.data + di).fields
+        let fields = unsafe: read(program.structs.data + di).fields
         var fi: ptr_uint = 0
         while fi < fields.len:
             collect_gv_from_type(unsafe: read(fields.data + fi).ty, ref_of(seen), ref_of(result))
@@ -688,7 +688,7 @@ public function collect_generic_variants(program: ir.Program) -> vec.Vec[ir.Vari
         di += 1
     di = 0
     while di < program.unions.len:
-        var ufields = unsafe: read(program.unions.data + di).fields
+        let ufields = unsafe: read(program.unions.data + di).fields
         var ufi: ptr_uint = 0
         while ufi < ufields.len:
             collect_gv_from_type(unsafe: read(ufields.data + ufi).ty, ref_of(seen), ref_of(result))
@@ -696,10 +696,10 @@ public function collect_generic_variants(program: ir.Program) -> vec.Vec[ir.Vari
         di += 1
     di = 0
     while di < program.variants.len:
-        var arms = unsafe: read(program.variants.data + di).arms
+        let arms = unsafe: read(program.variants.data + di).arms
         var ai: ptr_uint = 0
         while ai < arms.len:
-            var afields = unsafe: read(arms.data + ai).fields
+            let afields = unsafe: read(arms.data + ai).fields
             var afi: ptr_uint = 0
             while afi < afields.len:
                 collect_gv_from_type(unsafe: read(afields.data + afi).ty, ref_of(seen), ref_of(result))
@@ -708,19 +708,19 @@ public function collect_generic_variants(program: ir.Program) -> vec.Vec[ir.Vari
         di += 1
     di = 0
     while di < program.globals.len:
-        var g = unsafe: read(program.globals.data + di)
+        let g = unsafe: read(program.globals.data + di)
         collect_gv_from_type(g.ty, ref_of(seen), ref_of(result))
         collect_gv_from_expr(g.value, ref_of(seen), ref_of(result))
         di += 1
     di = 0
     while di < program.constants.len:
-        var c = unsafe: read(program.constants.data + di)
+        let c = unsafe: read(program.constants.data + di)
         collect_gv_from_type(c.ty, ref_of(seen), ref_of(result))
         collect_gv_from_expr(c.value, ref_of(seen), ref_of(result))
         di += 1
     di = 0
     while di < program.static_asserts.len:
-        var sa = unsafe: read(program.static_asserts.data + di)
+        let sa = unsafe: read(program.static_asserts.data + di)
         collect_gv_from_expr(sa.condition, ref_of(seen), ref_of(result))
         collect_gv_from_expr(sa.message, ref_of(seen), ref_of(result))
         di += 1
@@ -764,7 +764,7 @@ function collect_gv_from_stmts(
                 ir.Stmt.stmt_return as ret:
                     let rv = ret.value
                     if rv != null:
-                        collect_gv_from_expr(ptr[ir.Expr]<-rv, seen, result)
+                        collect_gv_from_expr(rv, seen, result)
                 ir.Stmt.stmt_expression as ex:
                     collect_gv_from_expr(ex.expression, seen, result)
                 ir.Stmt.stmt_block as blk:
@@ -882,7 +882,7 @@ function collect_gv_from_type(
             let info = prelude_variant_arm_info(g_bp.name, g_bp.args)
             var ai: ptr_uint = 0
             while ai < info.arms.len:
-                var arm = unsafe: read(info.arms.data + ai)
+                let arm = unsafe: read(info.arms.data + ai)
                 var fields = vec.Vec[ir.Field].create()
                 var fi: ptr_uint = 0
                 while fi < arm.fields.len:
@@ -1266,7 +1266,7 @@ public function c_type(t: types.Type) -> str:
             # declaration defines.
             let type_key = naming.qualified_c_name(op_bp.module_name, op_bp.name)
             if opaque_backing_names != null:
-                let backing_map = unsafe: read(ptr[map_mod.Map[str, str]]<-opaque_backing_names)
+                let backing_map = unsafe: read(opaque_backing_names)
                 let backing_ptr = backing_map.get(type_key)
                 if backing_ptr != null:
                     return strings.join_two(unsafe: read(backing_ptr), "*")
@@ -1285,7 +1285,7 @@ public function c_type(t: types.Type) -> str:
             let im_bp = unsafe: read(im.payload)
             if im_bp.module_name.starts_with("std.c."):
                 if std_c_backing_names != null:
-                    let map_val = unsafe: read(ptr[map_mod.Map[str, str]]<-std_c_backing_names)
+                    let map_val = unsafe: read(std_c_backing_names)
                     let backing_ptr = map_val.get(im_bp.name)
                     if backing_ptr != null:
                         return unsafe: read(backing_ptr)
@@ -1298,7 +1298,7 @@ public function c_type(t: types.Type) -> str:
                 ):
                     return strings.join_two("struct ", im_bp.name)
                 return im_bp.name
-            var base = naming.qualified_c_name(im_bp.module_name, im_bp.name)
+            let base = naming.qualified_c_name(im_bp.module_name, im_bp.name)
             if im_bp.args.len == 0:
                 return base
             var buf = string.String.from_str(base)
@@ -1320,7 +1320,7 @@ public function c_type(t: types.Type) -> str:
             if n_np.module_name.len > 0:
                 if n_np.module_name.starts_with("std.c."):
                     if std_c_backing_names != null:
-                        let map_val2 = unsafe: read(ptr[map_mod.Map[str, str]]<-std_c_backing_names)
+                        let map_val2 = unsafe: read(std_c_backing_names)
                         let backing_ptr2 = map_val2.get(n_np.name)
                         if backing_ptr2 != null:
                             return unsafe: read(backing_ptr2)
@@ -2383,13 +2383,13 @@ public function c_decl(t: types.Type, name: str) -> str:
                 let inner = unsafe: read(g_bp.args.data + (g_bp.args.len - 1))
                 if is_array_type(inner):
                     return c_decl(inner, strings.join_two("*", name))
-                let base = unsafe: c_type(inner)
+                let base = c_type(inner)
                 return strings.join_three(base, " *", name)
             if g_bp.name == "const_ptr" and g_bp.args.len == 1:
                 let inner = unsafe: read(g_bp.args.data + 0)
                 if is_array_type(inner):
                     return c_decl(inner, strings.join_two("*", name))
-                let base = unsafe: c_type(inner)
+                let base = c_type(inner)
                 return strings.join_four("const ", base, "*", name)
             if g_bp.name == "str_buffer" and g_bp.args.len >= 1:
                 let c_name = strings.join_three(
@@ -2886,7 +2886,7 @@ function by_value_dep_key(ty: types.Type) -> Option[str]:
             # by-value embedder can be ordered before the type it embeds.
             if im_bp.module_name.starts_with("std.c."):
                 return Option[str].some(value = im_bp.name)
-            var base = naming.qualified_c_name(im_bp.module_name, im_bp.name)
+            let base = naming.qualified_c_name(im_bp.module_name, im_bp.name)
             if im_bp.args.len == 0:
                 return Option[str].some(value = base)
             var buf = string.String.from_str(base)
@@ -3182,7 +3182,7 @@ function topo_visit_type(
     if visited.contains(node.key):
         return
     visited.set(node.key, true)
-    var deps = type_node_deps(node, structs, gen_variants, program_variants, opt_structs, task_elements, tuple_types)
+    let deps = type_node_deps(node, structs, gen_variants, program_variants, opt_structs, task_elements, tuple_types)
     var di: ptr_uint = 0
     while di < deps.len():
         let dep_ptr = deps.get(di) else:
@@ -4312,13 +4312,12 @@ function variant_c_name_for_type(ty: types.Type) -> str:
 public function is_nullable_null_comparison(operator: str, left: ptr[ir.Expr], right: ptr[ir.Expr]) -> bool:
     if not (operator == "==" or operator == "!="):
         return false
-    unsafe:
-        let lt = expr_result_type(left)
-        let rt = expr_result_type(right)
-        return (
-            is_value_nullable(lt) and is_null_literal_expr(right)
-            or is_value_nullable(rt) and is_null_literal_expr(left)
-        )
+    let lt = expr_result_type(left)
+    let rt = expr_result_type(right)
+    return (
+        is_value_nullable(lt) and is_null_literal_expr(right)
+        or is_value_nullable(rt) and is_null_literal_expr(left)
+    )
 
 
 function is_null_literal_expr(ep: ptr[ir.Expr]) -> bool:
@@ -4591,8 +4590,7 @@ public function render_constant(e: ref[Emitter], c: ir.Constant) -> str:
     # (mirrors Ruby, which does not emit a struct typedef for arrays).
     buf.append(c_decl(c.ty, c.linkage_name))
     buf.append(" = ")
-    unsafe:
-        buf.append(render_initializer_exp(e, c.value))
+    buf.append(render_initializer_exp(e, c.value))
     buf.append(";")
     return buf.as_str()
 

@@ -158,7 +158,7 @@ public function solve(
     package: manifest.PackageManifest,
     resolver: ref[pkg_source.SourceResolver],
 ) -> Result[Solution, string.String]:
-    var state = empty_state()
+    let state = empty_state()
     var parent_source = pkg_source.source_for_manifest(resolver, package)
     defer: parent_source.release()
 
@@ -217,11 +217,10 @@ function visit_manifest(
         return solver_error(cycle)
 
     var branch = clone_state(state)
-    unsafe:
-        branch.seen.push(SeenManifest(
-            path = string.String.from_str(package.manifest_path.as_str()),
-            package_name = string.String.from_str(package.package_name.as_str()),
-        ))
+    branch.seen.push(SeenManifest(
+        path = string.String.from_str(package.manifest_path.as_str()),
+        package_name = string.String.from_str(package.package_name.as_str()),
+    ))
     branch.stack.push(string.String.from_str(package.manifest_path.as_str()))
 
     match process_dependency_list(resolver, package, 0, package_source, branch):
@@ -263,7 +262,7 @@ function process_dependency_list(
             while i < states.len():
                 let candidate = states.get(i) else:
                     break
-                var candidate_state = unsafe: read(candidate)
+                let candidate_state = unsafe: read(candidate)
                 match process_dependency_list(resolver, package, index + 1, parent_source, candidate_state):
                     Result.success as resolved_payload:
                         states.release()
@@ -301,7 +300,7 @@ function visit_dependency(
     let dep = unsafe: read(dependency)
 
     if dep.path.is_some() or dep.git_dependency() or dep.exact_registry_version():
-        var branch = clone_state(state)
+        let branch = clone_state(state)
         match pkg_source.resolve(resolver, dep, package, parent_source):
             Result.failure as resolve_failure:
                 return list_error(resolve_failure.error)
@@ -364,7 +363,7 @@ function choose_registry_version(
             var locked = locked_payload.value
             matching = filter_locked_registry_versions(matching, locked.as_str())
             if matching.len() == 0:
-                var message = locked_version_error(locked.as_str(), package_name, package, dependency.version_req)
+                let message = locked_version_error(locked.as_str(), package_name, package, dependency.version_req)
                 locked.release()
                 dependency_key.release()
                 return list_error(message)
@@ -373,12 +372,12 @@ function choose_registry_version(
             pass
 
     if matching.len() == 0:
-        var message = no_matching_version_error(package_name, package, dependency.version_req)
+        let message = no_matching_version_error(package_name, package, dependency.version_req)
         dependency_key.release()
         release_entries(ref_of(matching))
         return list_error(message)
 
-    var result = visit_registry_candidates(
+    let result = visit_registry_candidates(
         resolver,
         ref_of(matching),
         dependency_key.as_str(),
@@ -530,12 +529,11 @@ function visit_registry_candidates(
             break
         let candidate_text = unsafe: read(candidate).text.as_str()
         var branch = clone_state(state)
-        unsafe:
-            branch.selected.push(SelectedVersion(
-                key = string.String.from_str(dependency_key),
-                package_name = string.String.from_str(package_name),
-                version = string.String.from_str(candidate_text),
-            ))
+        branch.selected.push(SelectedVersion(
+            key = string.String.from_str(dependency_key),
+            package_name = string.String.from_str(package_name),
+            version = string.String.from_str(candidate_text),
+        ))
 
         match manifest_for_registry(package_name, candidate_text):
             Result.failure as metadata_failure:

@@ -16,7 +16,9 @@ function lint_text(source: str) -> vec.Vec[linter.Warning]:
     var diags = vec.Vec[pstate.ParseDiagnostic].create()
     defer: diags.release()
     let file = parser.parse_source(source, ref_of(diags))
-    return linter.lint_source(file, source, "test.mt", span[str]())
+    var options = linter.default_lint_options()
+    options.respect_config = false
+    return linter.lint_source_with(file, source, "test.mt", options)
 
 
 ## Count warnings whose code equals `code`.
@@ -36,13 +38,13 @@ function count_code(warns: ref[vec.Vec[linter.Warning]], code: str) -> ptr_uint:
 function expect_one(source: str, code: str) -> void:
     var warns = lint_text(source)
     defer: warns.release()
-    expect_eq(int<-(count_code(ref_of(warns), code)), 1)
+    expect_eq(int<-count_code(ref_of(warns), code), 1)
 
 
 function expect_none(source: str, code: str) -> void:
     var warns = lint_text(source)
     defer: warns.release()
-    expect_eq(int<-(count_code(ref_of(warns), code)), 0)
+    expect_eq(int<-count_code(ref_of(warns), code), 0)
 
 
 ## Lint `source` through the options funnel (the entry the CLI/LSP use).
@@ -50,7 +52,9 @@ function lint_with_options(source: str, options: linter.LintOptions) -> vec.Vec[
     var diags = vec.Vec[pstate.ParseDiagnostic].create()
     defer: diags.release()
     let file = parser.parse_source(source, ref_of(diags))
-    return linter.lint_source_with(file, source, "test.mt", options)
+    var isolated = options
+    isolated.respect_config = false
+    return linter.lint_source_with(file, source, "test.mt", isolated)
 
 
 ## The message of the first warning with `code`, or "".
@@ -86,22 +90,22 @@ function warning_of(warns: ref[vec.Vec[linter.Warning]], code: str) -> linter.Wa
 
 @[test]
 function test_line_too_long_wrappable_line_flagged_with_hint() -> void:
-    var source = "function demo(a: int) -> void:\n    consume(first_argument, second_argument, third_argument, fourth_argument, fifth_argument, sixth_argument, seventh_argument)\n"
+    let source = "function demo(a: int) -> void:\n    consume(first_argument, second_argument, third_argument, fourth_argument, fifth_argument, sixth_argument, seventh_argument)\n"
     var warns = lint_text(source)
     defer: warns.release()
-    expect_eq(int<-(count_code(ref_of(warns), "line-too-long")), 1)
+    expect_eq(int<-count_code(ref_of(warns), "line-too-long"), 1)
     expect(message_of(ref_of(warns), "line-too-long").contains_substring("; wrap the expression"), "wrap hint")
 
 
 @[test]
 function test_line_too_long_non_wrappable_line_ignored() -> void:
-    var source = "function demo(a: int) -> void:\n    let text = \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"\n"
+    let source = "function demo(a: int) -> void:\n    let text = \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"\n"
     expect_none(source, "line-too-long")
 
 
 @[test]
 function test_line_too_long_foreign_header_ignored() -> void:
-    var source = "public foreign function really_long_name(alpha: int, beta: int, gamma: int, delta: int, epsilon: int, zeta: int) -> void = c.foo\n"
+    let source = "public foreign function really_long_name(alpha: int, beta: int, gamma: int, delta: int, epsilon: int, zeta: int) -> void = c.foo\n"
     expect_none(source, "line-too-long")
 
 # =============================================================================
@@ -116,6 +120,7 @@ function lint_text_with_analysis(source: str) -> vec.Vec[linter.Warning]:
     var analysis = analyzer.check_source_file(file)
     var options = linter.default_lint_options()
     options.analysis = ptr_of(analysis)
+    options.respect_config = false
     return linter.lint_source_with(file, source, "test.mt", options)
 
 
@@ -124,7 +129,7 @@ function test_redundant_cast_same_type() -> void:
     let source = "function demo(a: int) -> int:\n    let x: int = a\n    return int<-x\n"
     var warns = lint_text_with_analysis(source)
     defer: warns.release()
-    expect_eq(int<-(count_code(ref_of(warns), "redundant-cast")), 1)
+    expect_eq(int<-count_code(ref_of(warns), "redundant-cast"), 1)
     expect(message_of(ref_of(warns), "redundant-cast").contains_substring("same type is redundant: int<-"), "same type")
 
 
@@ -133,7 +138,7 @@ function test_redundant_cast_widening_slot() -> void:
     let source = "function demo(a: int) -> long:\n    let b: long = long<-a\n    return b\n"
     var warns = lint_text_with_analysis(source)
     defer: warns.release()
-    expect_eq(int<-(count_code(ref_of(warns), "redundant-cast")), 1)
+    expect_eq(int<-count_code(ref_of(warns), "redundant-cast"), 1)
     expect(
         message_of(
             ref_of(warns),
@@ -148,7 +153,7 @@ function test_redundant_cast_literal_slot() -> void:
     let source = "function demo() -> ubyte:\n    let e: ubyte = ubyte<-200\n    return e\n"
     var warns = lint_text_with_analysis(source)
     defer: warns.release()
-    expect_eq(int<-(count_code(ref_of(warns), "redundant-cast")), 1)
+    expect_eq(int<-count_code(ref_of(warns), "redundant-cast"), 1)
     expect(
         message_of(
             ref_of(warns),
@@ -163,7 +168,7 @@ function test_redundant_cast_parens() -> void:
     let source = "function demo(a: int) -> byte:\n    let b: byte = byte<-(a)\n    return b\n"
     var warns = lint_text_with_analysis(source)
     defer: warns.release()
-    expect_eq(int<-(count_code(ref_of(warns), "redundant-cast")), 1)
+    expect_eq(int<-count_code(ref_of(warns), "redundant-cast"), 1)
     expect(
         message_of(
             ref_of(warns),
@@ -178,7 +183,7 @@ function test_redundant_cast_float_operand() -> void:
     let source = "function demo(a: int, f: float) -> float:\n    return f + float<-a\n"
     var warns = lint_text_with_analysis(source)
     defer: warns.release()
-    expect_eq(int<-(count_code(ref_of(warns), "redundant-cast")), 1)
+    expect_eq(int<-count_code(ref_of(warns), "redundant-cast"), 1)
     expect(
         message_of(
             ref_of(warns),
@@ -200,7 +205,7 @@ function test_redundant_cast_narrowing_clean() -> void:
 
 @[test]
 function test_suppression_same_line() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function demo(a: int) -> int:
             var x = a  # lint: ignore(prefer-let)
             return x
@@ -210,7 +215,7 @@ function test_suppression_same_line() -> void:
 
 @[test]
 function test_suppression_preceding_line() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function demo(a: int) -> int:
             # lint: ignore(prefer-let)
             var x = a
@@ -221,7 +226,7 @@ function test_suppression_preceding_line() -> void:
 
 @[test]
 function test_suppression_all_rules() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function demo(a: int) -> void:
             var y = a
             y = y  # lint: ignore
@@ -231,7 +236,7 @@ function test_suppression_all_rules() -> void:
 
 @[test]
 function test_suppression_other_code_keeps_warning() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function demo(a: int) -> int:
             var x = a  # lint: ignore(unused-local)
             return x
@@ -249,8 +254,8 @@ function test_select_restricts_rules() -> void:
     options.select = select.as_span()
     var warns = lint_with_options(source, options)
     defer: warns.release()
-    expect_eq(int<-(count_code(ref_of(warns), "prefer-let")), 1)
-    expect_eq(int<-(count_code(ref_of(warns), "self-assignment")), 0)
+    expect_eq(int<-count_code(ref_of(warns), "prefer-let"), 1)
+    expect_eq(int<-count_code(ref_of(warns), "self-assignment"), 0)
 
 
 @[test]
@@ -263,8 +268,8 @@ function test_ignore_drops_rule() -> void:
     options.ignore = ignore.as_span()
     var warns = lint_with_options(source, options)
     defer: warns.release()
-    expect_eq(int<-(count_code(ref_of(warns), "prefer-let")), 0)
-    expect_eq(int<-(count_code(ref_of(warns), "self-assignment")), 1)
+    expect_eq(int<-count_code(ref_of(warns), "prefer-let"), 0)
+    expect_eq(int<-count_code(ref_of(warns), "self-assignment"), 1)
 
 # =============================================================================
 #  self-assignment
@@ -273,7 +278,7 @@ function test_ignore_drops_rule() -> void:
 
 @[test]
 function test_self_assignment_flagged() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function demo(a: int) -> void:
             var x = a
             x = x
@@ -283,7 +288,7 @@ function test_self_assignment_flagged() -> void:
 
 @[test]
 function test_distinct_assignment_clean() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function demo(a: int) -> void:
             var x = a
             x = a
@@ -297,7 +302,7 @@ function test_distinct_assignment_clean() -> void:
 
 @[test]
 function test_self_comparison_flagged() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function demo(a: int) -> int:
             if a == a:
                 return 1
@@ -308,7 +313,7 @@ function test_self_comparison_flagged() -> void:
 
 @[test]
 function test_self_comparison_message_and_line() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function demo(a: int) -> int:
             if a != a:
                 return 1
@@ -329,7 +334,7 @@ function test_self_comparison_message_and_line() -> void:
 
 @[test]
 function test_distinct_comparison_clean() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function demo(a: int, b: int) -> int:
             if a == b:
                 return 1
@@ -344,7 +349,7 @@ function test_distinct_comparison_clean() -> void:
 
 @[test]
 function test_redundant_bool_compare_flagged() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function demo(a: bool) -> int:
             if a == true:
                 return 1
@@ -356,7 +361,7 @@ function test_redundant_bool_compare_flagged() -> void:
 @[test]
 function test_bool_literal_both_sides_clean() -> void:
     # Two boolean literals is not the redundant-compare pattern.
-    var source = <<-SRC
+    let source = <<-SRC
         function demo() -> int:
             if true == false:
                 return 1
@@ -371,7 +376,7 @@ function test_bool_literal_both_sides_clean() -> void:
 
 @[test]
 function test_redundant_return_flagged() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function demo() -> void:
             return
     SRC
@@ -380,7 +385,7 @@ function test_redundant_return_flagged() -> void:
 
 @[test]
 function test_return_with_value_clean() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function demo() -> int:
             return 0
     SRC
@@ -390,7 +395,7 @@ function test_return_with_value_clean() -> void:
 @[test]
 function test_implicit_void_return_clean() -> void:
     # Only an explicit `-> void` triggers redundant-return.
-    var source = <<-SRC
+    let source = <<-SRC
         function demo():
             return
     SRC
@@ -403,7 +408,7 @@ function test_implicit_void_return_clean() -> void:
 
 @[test]
 function test_useless_expression_flagged() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function demo(a: int) -> int:
             a
             return a
@@ -414,7 +419,7 @@ function test_useless_expression_flagged() -> void:
 @[test]
 function test_call_statement_clean() -> void:
     # A bare call has side effects and is not useless.
-    var source = <<-SRC
+    let source = <<-SRC
         function side() -> int:
             return 0
         function demo() -> int:
@@ -430,7 +435,7 @@ function test_call_statement_clean() -> void:
 
 @[test]
 function test_duplicate_if_condition_flagged() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function demo(a: int) -> int:
             if a == 1:
                 return 1
@@ -443,7 +448,7 @@ function test_duplicate_if_condition_flagged() -> void:
 
 @[test]
 function test_duplicate_if_condition_reports_condition_span() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function demo(a: int) -> int:
             if a == 1:
                 return 1
@@ -460,7 +465,7 @@ function test_duplicate_if_condition_reports_condition_span() -> void:
 
 @[test]
 function test_distinct_if_conditions_clean() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function demo(a: int) -> int:
             if a == 1:
                 return 1
@@ -477,7 +482,7 @@ function test_distinct_if_conditions_clean() -> void:
 
 @[test]
 function test_noop_compound_add_zero_flagged() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function demo() -> int:
             var x = 0
             x += 0
@@ -488,7 +493,7 @@ function test_noop_compound_add_zero_flagged() -> void:
 
 @[test]
 function test_noop_compound_mul_one_flagged() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function demo() -> int:
             var x = 2
             x *= 1
@@ -499,7 +504,7 @@ function test_noop_compound_mul_one_flagged() -> void:
 
 @[test]
 function test_compound_nonidentity_clean() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function demo(y: int) -> int:
             var x = 0
             x += y
@@ -515,7 +520,7 @@ function test_compound_nonidentity_clean() -> void:
 
 @[test]
 function test_redundant_ignored_match_binding_flagged() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function demo() -> int:
             let opt = Option[int].some(value = 5)
             match opt:
@@ -529,7 +534,7 @@ function test_redundant_ignored_match_binding_flagged() -> void:
 
 @[test]
 function test_named_match_binding_clean() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function demo() -> int:
             let opt = Option[int].some(value = 5)
             match opt:
@@ -547,7 +552,7 @@ function test_named_match_binding_clean() -> void:
 
 @[test]
 function test_redundant_else_flagged() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function demo(a: int) -> int:
             if a > 0:
                 return 1
@@ -559,7 +564,7 @@ function test_redundant_else_flagged() -> void:
 
 @[test]
 function test_redundant_else_reports_else_keyword_span() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function demo(a: int) -> int:
             if a > 0:
                 return 1
@@ -576,7 +581,7 @@ function test_redundant_else_reports_else_keyword_span() -> void:
 
 @[test]
 function test_else_after_nonreturning_clean() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function demo(a: int) -> int:
             var x = 0
             if a > 0:
@@ -591,7 +596,7 @@ function test_else_after_nonreturning_clean() -> void:
 @[test]
 function test_redundant_else_with_fatal_flagged() -> void:
     # `fatal(...)` is a terminating expression, so the branch always exits.
-    var source = <<-SRC
+    let source = <<-SRC
         function demo(a: int) -> int:
             if a > 0:
                 fatal(c"nope")
@@ -607,7 +612,7 @@ function test_redundant_else_with_fatal_flagged() -> void:
 
 @[test]
 function test_large_event_capacity_flagged() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         event big[128]
     SRC
     expect_one(source, "event-capacity")
@@ -615,7 +620,7 @@ function test_large_event_capacity_flagged() -> void:
 
 @[test]
 function test_small_event_capacity_clean() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         event small[4]
     SRC
     expect_none(source, "event-capacity")
@@ -627,7 +632,7 @@ function test_small_event_capacity_clean() -> void:
 
 @[test]
 function test_trailing_list_comma_flagged_on_single_line() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function side(a: int, b: int) -> int:
             return a + b
 
@@ -641,7 +646,7 @@ function test_trailing_list_comma_flagged_on_single_line() -> void:
 function test_multiline_trailing_comma_allowed() -> void:
     ## The formatter adds this comma to keep an exploded call exploded; the
     ## linter must not call it redundant.
-    var source = <<-SRC
+    let source = <<-SRC
         function side(a: int, b: int) -> int:
             return a + b
 
@@ -656,7 +661,7 @@ function test_multiline_trailing_comma_allowed() -> void:
 
 @[test]
 function test_no_trailing_comma_clean() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function side(a: int, b: int) -> int:
             return a + b
 
@@ -672,7 +677,7 @@ function test_no_trailing_comma_clean() -> void:
 
 @[test]
 function test_doc_tag_valid_clean() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         ## @param a first
         ## @param b second
         function add(a: int, b: int) -> int:
@@ -683,7 +688,7 @@ function test_doc_tag_valid_clean() -> void:
 
 @[test]
 function test_doc_tag_param_mismatch_flagged() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         ## @param nope not a real param
         function add(a: int, b: int) -> int:
             return a + b
@@ -693,7 +698,7 @@ function test_doc_tag_param_mismatch_flagged() -> void:
 
 @[test]
 function test_doc_tag_unknown_tag_flagged() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         ## @bogus something
         function demo() -> int:
             return 0
@@ -703,7 +708,7 @@ function test_doc_tag_unknown_tag_flagged() -> void:
 
 @[test]
 function test_doc_tag_on_struct_flagged() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         ## @param x nope
         struct Point:
             x: int
@@ -717,7 +722,7 @@ function test_doc_tag_on_struct_flagged() -> void:
 
 @[test]
 function test_dead_assignment_flagged() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function demo() -> int:
             var x: int
             x = 1
@@ -736,7 +741,7 @@ function test_dead_assignment_flagged() -> void:
 @[test]
 function test_dead_assignment_skips_never_read_binding() -> void:
     # A binding that is never read is `unused-local`'s business (host guard).
-    var source = <<-SRC
+    let source = <<-SRC
         function demo() -> int:
             var x = 1
             x = 2
@@ -748,7 +753,7 @@ function test_dead_assignment_skips_never_read_binding() -> void:
 
 @[test]
 function test_dead_assignment_clean() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function demo() -> int:
             var x = 1
             return x
@@ -758,7 +763,7 @@ function test_dead_assignment_clean() -> void:
 
 @[test]
 function test_dead_assignment_reused_clean() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function demo() -> int:
             var x = 5
             var y = x + 1
@@ -773,7 +778,7 @@ function test_dead_assignment_reused_clean() -> void:
 
 @[test]
 function test_missing_return_flagged() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function compute() -> int:
             let x = 1
     SRC
@@ -788,7 +793,7 @@ function test_missing_return_flagged() -> void:
 
 @[test]
 function test_missing_return_if_without_else_flagged() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function pick(flag: bool) -> int:
             if flag:
                 return 1
@@ -798,7 +803,7 @@ function test_missing_return_if_without_else_flagged() -> void:
 
 @[test]
 function test_missing_return_method_flagged() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         struct C:
             v: int
         extending C:
@@ -810,7 +815,7 @@ function test_missing_return_method_flagged() -> void:
 
 @[test]
 function test_missing_return_clean_when_always_returns() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function pick(flag: bool) -> int:
             if flag:
                 return 1
@@ -822,7 +827,7 @@ function test_missing_return_clean_when_always_returns() -> void:
 
 @[test]
 function test_missing_return_clean_for_void_function() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function setup():
             let x = 1
     SRC
@@ -831,7 +836,7 @@ function test_missing_return_clean_for_void_function() -> void:
 
 @[test]
 function test_missing_return_clean_when_other_path_fatals() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function pick(flag: bool) -> int:
             if flag:
                 fatal(c"boom")
@@ -843,7 +848,7 @@ function test_missing_return_clean_when_other_path_fatals() -> void:
 
 @[test]
 function test_missing_return_clean_for_while_true() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function spin() -> int:
             while true:
                 pass
@@ -853,7 +858,7 @@ function test_missing_return_clean_for_while_true() -> void:
 
 @[test]
 function test_missing_return_clean_for_static_assert_false() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function pick(n: int) -> int:
             if n == 8:
                 return 1
@@ -869,7 +874,7 @@ function test_missing_return_clean_for_static_assert_false() -> void:
 @[test]
 function test_unreachable_after_return_flagged() -> void:
     # Both `var x = 2` and `return x` are dead after the first return.
-    var source = <<-SRC
+    let source = <<-SRC
         function demo() -> int:
             return 1
             var x = 2
@@ -877,14 +882,14 @@ function test_unreachable_after_return_flagged() -> void:
     SRC
     var warns = lint_text(source)
     defer: warns.release()
-    expect_eq(int<-(count_code(ref_of(warns), "unreachable-code")), 2)
+    expect_eq(int<-count_code(ref_of(warns), "unreachable-code"), 2)
 
 
 @[test]
 function test_unreachable_expression_statement_reports_source_span() -> void:
     # The CFG node carries no column for an expression statement; the warning
     # recovers the first non-space column from the AST/source.
-    var source = <<-SRC
+    let source = <<-SRC
         function helper() -> void:
             pass
 
@@ -902,7 +907,7 @@ function test_unreachable_expression_statement_reports_source_span() -> void:
 
 @[test]
 function test_unreachable_statement_clean() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function demo(a: int) -> int:
             if a > 0:
                 return 1
@@ -918,7 +923,7 @@ function test_unreachable_statement_clean() -> void:
 
 @[test]
 function test_constant_condition_true_flagged() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function demo() -> int:
             if true:
                 return 1
@@ -929,7 +934,7 @@ function test_constant_condition_true_flagged() -> void:
 
 @[test]
 function test_constant_condition_false_flagged() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function demo() -> int:
             var x = 0
             while false:
@@ -943,7 +948,7 @@ function test_constant_condition_false_flagged() -> void:
 function test_constant_condition_self_equal_clean() -> void:
     # The host folds `a == a` only when `a` has a known constant value; a
     # parameter is `nac`, so the condition is not reported.
-    var source = <<-SRC
+    let source = <<-SRC
         function demo(a: int) -> int:
             if a == a:
                 return 1
@@ -954,7 +959,7 @@ function test_constant_condition_self_equal_clean() -> void:
 
 @[test]
 function test_constant_condition_not_self_not_equal_clean() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function demo(a: int) -> int:
             if not (a != a):
                 return 1
@@ -965,7 +970,7 @@ function test_constant_condition_not_self_not_equal_clean() -> void:
 
 @[test]
 function test_constant_condition_normal_clean() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function demo(a: int, b: int) -> int:
             if a > b:
                 return 1
@@ -976,7 +981,7 @@ function test_constant_condition_normal_clean() -> void:
 
 @[test]
 function test_constant_condition_different_vars_clean() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function demo(a: int, b: int) -> int:
             if a == b:
                 return 1
@@ -992,7 +997,7 @@ function test_constant_condition_different_vars_clean() -> void:
 @[test]
 function test_loop_single_break_flagged() -> void:
     # Loop body always returns on first iteration.
-    var source = <<-SRC
+    let source = <<-SRC
         function demo(a: int) -> int:
             while a < 100:
                 return a
@@ -1003,7 +1008,7 @@ function test_loop_single_break_flagged() -> void:
 
 @[test]
 function test_loop_single_iteration_reports_loop_keyword_span() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function demo(a: int) -> int:
             while a < 100:
                 return a
@@ -1019,7 +1024,7 @@ function test_loop_single_iteration_reports_loop_keyword_span() -> void:
 
 @[test]
 function test_loop_single_iteration_reports_for_keyword_span() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function demo(a: int) -> int:
             for i in 0..10:
                 return a
@@ -1035,7 +1040,7 @@ function test_loop_single_iteration_reports_for_keyword_span() -> void:
 
 @[test]
 function test_loop_normal_clean() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function demo() -> int:
             var x = 0
             while x < 10:
@@ -1048,7 +1053,7 @@ function test_loop_normal_clean() -> void:
 @[test]
 function test_loop_normal_with_break_clean() -> void:
     # A loop that CAN break but doesn't always exit is not single-iteration.
-    var source = <<-SRC
+    let source = <<-SRC
         function demo() -> int:
             var x = 0
             while x < 10:
@@ -1071,7 +1076,7 @@ function test_prefer_own_ptr_flagged() -> void:
     # bare `ptr` name part) and `heap.must_alloc[T](...)` parses through a
     # `Specialization` callee, which `heap_alloc_call?` does not match either.
     # So this shape stays clean, exactly like the host.
-    var source = <<-SRC
+    let source = <<-SRC
         import std.mem.heap as heap
         function demo() -> int:
             var p: ptr[int] = heap.must_alloc[int](1)
@@ -1084,7 +1089,7 @@ function test_prefer_own_ptr_flagged() -> void:
 
 @[test]
 function test_ptr_used_outside_unsafe_clean() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         import std.mem.heap as heap
         function demo() -> int:
             var p: ptr[int] = heap.must_alloc[int](1)
@@ -1101,25 +1106,25 @@ function test_ptr_used_outside_unsafe_clean() -> void:
 
 @[test]
 function test_redundant_cast_flagged() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function demo(x: int) -> int:
             var y: int = x
             return int<-y
     SRC
     var warns = lint_text_with_analysis(source)
     defer: warns.release()
-    expect_eq(int<-(count_code(ref_of(warns), "redundant-cast")), 1)
+    expect_eq(int<-count_code(ref_of(warns), "redundant-cast"), 1)
 
 
 @[test]
 function test_valid_cast_clean() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function demo(x: float) -> int:
             return int<-x
     SRC
     var warns = lint_text_with_analysis(source)
     defer: warns.release()
-    expect_eq(int<-(count_code(ref_of(warns), "redundant-cast")), 0)
+    expect_eq(int<-count_code(ref_of(warns), "redundant-cast"), 0)
 
 # =============================================================================
 #  redundant-null-check
@@ -1128,7 +1133,7 @@ function test_valid_cast_clean() -> void:
 
 @[test]
 function test_redundant_null_check_nested_flagged() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function demo(x: ptr[int]?) -> int:
             if x != null:
                 if x != null:
@@ -1141,7 +1146,7 @@ function test_redundant_null_check_nested_flagged() -> void:
 
 @[test]
 function test_redundant_null_check_reports_condition_span() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function demo(x: ptr[int]?) -> int:
             if x != null:
                 if x != null:
@@ -1159,7 +1164,7 @@ function test_redundant_null_check_reports_condition_span() -> void:
 
 @[test]
 function test_first_null_check_clean() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function demo(x: ptr[int]?) -> int:
             if x != null:
                 return 1
@@ -1171,7 +1176,7 @@ function test_first_null_check_clean() -> void:
 @[test]
 function test_null_check_after_guard_return_flagged() -> void:
     # `if x == null: return` narrows x for the rest of the body.
-    var source = <<-SRC
+    let source = <<-SRC
         function demo(x: ptr[int]?) -> int:
             if x == null:
                 return 0
@@ -1185,7 +1190,7 @@ function test_null_check_after_guard_return_flagged() -> void:
 @[test]
 function test_null_check_after_write_clean() -> void:
     # Reassignment kills the narrowing.
-    var source = <<-SRC
+    let source = <<-SRC
         function source_ptr() -> ptr[int]?:
             return null
 
@@ -1203,7 +1208,7 @@ function test_null_check_after_write_clean() -> void:
 @[test]
 function test_null_check_in_loop_with_write_clean() -> void:
     # Narrowing before a loop does not survive into a body that writes x.
-    var source = <<-SRC
+    let source = <<-SRC
         function source_ptr() -> ptr[int]?:
             return null
 
@@ -1224,7 +1229,7 @@ function test_null_check_in_loop_with_write_clean() -> void:
 @[test]
 function test_null_check_narrowed_by_while_condition_flagged() -> void:
     # The while condition re-narrows x at the top of every iteration.
-    var source = <<-SRC
+    let source = <<-SRC
         function source_ptr() -> ptr[int]?:
             return null
 
@@ -1242,7 +1247,7 @@ function test_null_check_narrowed_by_while_condition_flagged() -> void:
 
 @[test]
 function test_null_check_and_composition_flagged() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function demo(x: ptr[int]?, y: ptr[int]?) -> int:
             if x != null and y != null:
                 if y != null:
@@ -1254,7 +1259,7 @@ function test_null_check_and_composition_flagged() -> void:
 
 @[test]
 function test_null_check_not_composition_flagged() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function demo(x: ptr[int]?) -> int:
             if not (x == null):
                 if x != null:
@@ -1267,7 +1272,7 @@ function test_null_check_not_composition_flagged() -> void:
 @[test]
 function test_equality_null_check_not_reported() -> void:
     # Only `!=` guards are reported, matching the Ruby rule.
-    var source = <<-SRC
+    let source = <<-SRC
         function demo(x: ptr[int]?) -> int:
             if x != null:
                 if x == null:
@@ -1280,7 +1285,7 @@ function test_equality_null_check_not_reported() -> void:
 @[test]
 function test_null_check_after_borrow_clean() -> void:
     # ref_of hands out a mutable alias; the narrowing is killed.
-    var source = <<-SRC
+    let source = <<-SRC
         function reset(slot: ref[ptr[int]?]) -> void:
             read(slot) = null
 
@@ -1309,7 +1314,7 @@ function test_redundant_unsafe_pointer_cast_is_required() -> void:
     let source = "function demo(p: ptr[ubyte]) -> ptr[char]:\n    return unsafe: ptr[char]<-p\n"
     var warns = lint_text_with_analysis(source)
     defer: warns.release()
-    expect_eq(int<-(count_code(ref_of(warns), "redundant-unsafe")), 0)
+    expect_eq(int<-count_code(ref_of(warns), "redundant-unsafe"), 0)
 
 
 @[test]
@@ -1318,7 +1323,7 @@ function test_redundant_unsafe_cstr_cast_is_required() -> void:
     let source = "function demo(text: ptr[char]) -> cstr:\n    return unsafe: cstr<-text\n"
     var warns = lint_text_with_analysis(source)
     defer: warns.release()
-    expect_eq(int<-(count_code(ref_of(warns), "redundant-unsafe")), 0)
+    expect_eq(int<-count_code(ref_of(warns), "redundant-unsafe"), 0)
 
 
 @[test]
@@ -1328,7 +1333,7 @@ function test_redundant_unsafe_str_construction_is_required() -> void:
     let source = "function demo(text: ptr[char]) -> str:\n    return unsafe: str(data = text, len = 4)\n"
     var warns = lint_text_with_analysis(source)
     defer: warns.release()
-    expect_eq(int<-(count_code(ref_of(warns), "redundant-unsafe")), 0)
+    expect_eq(int<-count_code(ref_of(warns), "redundant-unsafe"), 0)
 
 
 @[test]
@@ -1338,14 +1343,14 @@ function test_redundant_unsafe_str_field_read_is_required() -> void:
     let source = "function demo(text: str) -> ubyte:\n    return unsafe: ubyte<-read(text.data + 1)\n"
     var warns = lint_text_with_analysis(source)
     defer: warns.release()
-    expect_eq(int<-(count_code(ref_of(warns), "redundant-unsafe")), 0)
+    expect_eq(int<-count_code(ref_of(warns), "redundant-unsafe"), 0)
 
 
 @[test]
 function test_redundant_unsafe_let_else_body_is_marked() -> void:
     # The guard's else block is analyzed, so the cast inside it marks the
     # block instead of the rule reporting it redundant.
-    var source = <<-SRC
+    let source = <<-SRC
         function consume(p: ptr[void]) -> void:
             pass
 
@@ -1360,7 +1365,7 @@ function test_redundant_unsafe_let_else_body_is_marked() -> void:
     SRC
     var warns = lint_text_with_analysis(source)
     defer: warns.release()
-    expect_eq(int<-(count_code(ref_of(warns), "redundant-unsafe")), 0)
+    expect_eq(int<-count_code(ref_of(warns), "redundant-unsafe"), 0)
 
 
 @[test]
@@ -1369,7 +1374,7 @@ function test_redundant_unsafe_proc_body_is_marked() -> void:
     let source = "function demo(p: ptr[int]) -> int:\n    let f = proc(x: ptr[int]) -> int: unsafe: read(x)\n    return f(p)\n"
     var warns = lint_text_with_analysis(source)
     defer: warns.release()
-    expect_eq(int<-(count_code(ref_of(warns), "redundant-unsafe")), 0)
+    expect_eq(int<-count_code(ref_of(warns), "redundant-unsafe"), 0)
 
 
 @[test]
@@ -1378,7 +1383,7 @@ function test_redundant_unsafe_format_part_is_marked() -> void:
     let source = "function demo(p: ptr[int]) -> str:\n    return unsafe: f\"value #{read(p)}\"\n"
     var warns = lint_text_with_analysis(source)
     defer: warns.release()
-    expect_eq(int<-(count_code(ref_of(warns), "redundant-unsafe")), 0)
+    expect_eq(int<-count_code(ref_of(warns), "redundant-unsafe"), 0)
 
 # =============================================================================
 #  analyzer marks feeding redundant-unsafe (session 21)
@@ -1392,7 +1397,7 @@ function test_redundant_unsafe_short_circuit_and_marks() -> void:
     let source = "function demo(p: ptr[int]?) -> bool:\n    return p != null and unsafe: read(p) == 0\n"
     var warns = lint_text_with_analysis(source)
     defer: warns.release()
-    expect_eq(int<-(count_code(ref_of(warns), "redundant-unsafe")), 0)
+    expect_eq(int<-count_code(ref_of(warns), "redundant-unsafe"), 0)
 
 
 @[test]
@@ -1401,13 +1406,13 @@ function test_redundant_unsafe_if_expression_marks() -> void:
     let source = "function demo(p: ptr[int]?) -> int:\n    return if p != null: unsafe: read(p) else: 0\n"
     var warns = lint_text_with_analysis(source)
     defer: warns.release()
-    expect_eq(int<-(count_code(ref_of(warns), "redundant-unsafe")), 0)
+    expect_eq(int<-count_code(ref_of(warns), "redundant-unsafe"), 0)
 
 
 @[test]
 function test_redundant_unsafe_while_body_marks() -> void:
     # The while body runs only while the condition holds, so `p` is narrowed.
-    var source = <<-SRC
+    let source = <<-SRC
         function demo(start: ptr[int]?) -> int:
             var total = 0
             var p = start
@@ -1418,7 +1423,7 @@ function test_redundant_unsafe_while_body_marks() -> void:
     SRC
     var warns = lint_text_with_analysis(source)
     defer: warns.release()
-    expect_eq(int<-(count_code(ref_of(warns), "redundant-unsafe")), 0)
+    expect_eq(int<-count_code(ref_of(warns), "redundant-unsafe"), 0)
 
 
 @[test]
@@ -1429,7 +1434,7 @@ function test_generic_body_cast_is_not_reported() -> void:
     let source = "function demo[T](count: ptr_uint) -> ptr_uint:\n    return ptr_uint<-size_of(T)\n"
     var warns = lint_text_with_analysis(source)
     defer: warns.release()
-    expect_eq(int<-(count_code(ref_of(warns), "redundant-cast")), 0)
+    expect_eq(int<-count_code(ref_of(warns), "redundant-cast"), 0)
 
 # =============================================================================
 #  prefer-inline-if — the `inline_if_too_wide?` join simulation
@@ -1438,7 +1443,7 @@ function test_generic_body_cast_is_not_reported() -> void:
 
 @[test]
 function test_prefer_inline_if_joinable_reported() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function do_a() -> void:
             pass
 
@@ -1453,14 +1458,14 @@ function test_prefer_inline_if_joinable_reported() -> void:
     SRC
     var warns = lint_text(source)
     defer: warns.release()
-    expect_eq(int<-(count_code(ref_of(warns), "prefer-inline-if")), 1)
+    expect_eq(int<-count_code(ref_of(warns), "prefer-inline-if"), 1)
 
 
 @[test]
 function test_prefer_inline_if_too_wide_suppressed() -> void:
     # The composed one-line join exceeds the 120-character budget, so the host
     # reports the chain as unjoinable and emits no hint.
-    var source = <<-SRC
+    let source = <<-SRC
         function do_a() -> void:
             pass
 
@@ -1475,13 +1480,13 @@ function test_prefer_inline_if_too_wide_suppressed() -> void:
     SRC
     var warns = lint_text(source)
     defer: warns.release()
-    expect_eq(int<-(count_code(ref_of(warns), "prefer-inline-if")), 0)
+    expect_eq(int<-count_code(ref_of(warns), "prefer-inline-if"), 0)
 
 
 @[test]
 function test_prefer_inline_if_multiline_body_suppressed() -> void:
     # A branch body spanning more than one physical line cannot be joined.
-    var source = <<-SRC
+    let source = <<-SRC
         function consume(a: int, b: int) -> void:
             pass
 
@@ -1496,7 +1501,7 @@ function test_prefer_inline_if_multiline_body_suppressed() -> void:
     SRC
     var warns = lint_text(source)
     defer: warns.release()
-    expect_eq(int<-(count_code(ref_of(warns), "prefer-inline-if")), 0)
+    expect_eq(int<-count_code(ref_of(warns), "prefer-inline-if"), 0)
 
 # =============================================================================
 #  owning-release-leak / owning-release-double — the CFG precision analysis
@@ -1512,6 +1517,7 @@ function lint_text_with_owning(source: str, owning: vec.Vec[str]) -> vec.Vec[lin
     var options = linter.default_lint_options()
     options.analysis = ptr_of(analysis)
     options.owning_type_names = owning.as_span()
+    options.respect_config = false
     return linter.lint_source_with(file, source, "test.mt", options)
 
 
@@ -1526,7 +1532,7 @@ function test_owning_release_leak_conditional_release_is_a_leak() -> void:
     # The CFG path: a release in one branch only leaves the other path to an
     # exit without a consumer (the simple AST path accepted a release
     # anywhere).
-    var source = <<-SRC
+    let source = <<-SRC
         public struct Box:
             value: int
 
@@ -1546,7 +1552,7 @@ function test_owning_release_leak_conditional_release_is_a_leak() -> void:
     defer: owning.release()
     var warns = lint_text_with_owning(source, owning)
     defer: warns.release()
-    expect_eq(int<-(count_code(ref_of(warns), "owning-release-leak")), 1)
+    expect_eq(int<-count_code(ref_of(warns), "owning-release-leak"), 1)
     expect(
         message_of(
             ref_of(warns),
@@ -1561,7 +1567,7 @@ function test_owning_release_uninitialized_decl_has_no_decl_node() -> void:
     # The host's statement-flow builder writes a declaration only when the
     # local has an initializer, so `var b: Box` (assigned later) never reaches
     # the release analysis.
-    var source = <<-SRC
+    let source = <<-SRC
         public struct Box:
             value: int
 
@@ -1581,14 +1587,14 @@ function test_owning_release_uninitialized_decl_has_no_decl_node() -> void:
     defer: owning.release()
     var warns = lint_text_with_owning(source, owning)
     defer: warns.release()
-    expect_eq(int<-(count_code(ref_of(warns), "owning-release-leak")), 0)
+    expect_eq(int<-count_code(ref_of(warns), "owning-release-leak"), 0)
 
 
 @[test]
 function test_owning_release_own_transfer_inside_unsafe_not_a_leak() -> void:
     # `own_transferred?` walks nested bodies (the host's `_any_stmt?`), so a
     # call handing the binding over inside `unsafe:` is a transfer.
-    var source = <<-SRC
+    let source = <<-SRC
         function consume(x: own[int]) -> void:
             x.release()
 
@@ -1601,14 +1607,14 @@ function test_owning_release_own_transfer_inside_unsafe_not_a_leak() -> void:
     defer: owning.release()
     var warns = lint_text_with_owning(source, owning)
     defer: warns.release()
-    expect_eq(int<-(count_code(ref_of(warns), "owning-release-leak")), 0)
+    expect_eq(int<-count_code(ref_of(warns), "owning-release-leak"), 0)
 
 
 @[test]
 function test_owning_release_double_across_loop_back_edge() -> void:
     # The path-sensitive double: from the tail release the loop back edge
     # reaches the branch release, which the sequential check cannot see.
-    var source = <<-SRC
+    let source = <<-SRC
         public struct Box:
             value: int
 
@@ -1633,8 +1639,8 @@ function test_owning_release_double_across_loop_back_edge() -> void:
     defer: owning.release()
     var warns = lint_text_with_owning(source, owning)
     defer: warns.release()
-    expect_eq(int<-(count_code(ref_of(warns), "owning-release-double")), 1)
-    expect_eq(int<-(count_code(ref_of(warns), "owning-release-leak")), 0)
+    expect_eq(int<-count_code(ref_of(warns), "owning-release-double"), 1)
+    expect_eq(int<-count_code(ref_of(warns), "owning-release-leak"), 0)
 
 # =============================================================================
 #  prefer-struct-with — the struct/type gates
@@ -1643,7 +1649,7 @@ function test_owning_release_double_across_loop_back_edge() -> void:
 
 @[test]
 function test_prefer_struct_with_copied_fields_reported() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         public struct Point:
             x: float
             y: float
@@ -1655,7 +1661,7 @@ function test_prefer_struct_with_copied_fields_reported() -> void:
     SRC
     var warns = lint_text_with_analysis(source)
     defer: warns.release()
-    expect_eq(int<-(count_code(ref_of(warns), "prefer-struct-with")), 1)
+    expect_eq(int<-count_code(ref_of(warns), "prefer-struct-with"), 1)
     expect(message_of(
         ref_of(warns),
         "prefer-struct-with",
@@ -1665,7 +1671,7 @@ function test_prefer_struct_with_copied_fields_reported() -> void:
 @[test]
 function test_prefer_struct_with_type_mismatch_suppressed() -> void:
     # The copied source's type must be the target struct itself.
-    var source = <<-SRC
+    let source = <<-SRC
         public struct Point:
             x: float
             y: float
@@ -1681,12 +1687,12 @@ function test_prefer_struct_with_type_mismatch_suppressed() -> void:
     SRC
     var warns = lint_text_with_analysis(source)
     defer: warns.release()
-    expect_eq(int<-(count_code(ref_of(warns), "prefer-struct-with")), 0)
+    expect_eq(int<-count_code(ref_of(warns), "prefer-struct-with"), 0)
 
 
 @[test]
 function test_prefer_struct_with_unnamed_argument_suppressed() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         public struct Point:
             x: float
             y: float
@@ -1697,7 +1703,7 @@ function test_prefer_struct_with_unnamed_argument_suppressed() -> void:
     SRC
     var warns = lint_text_with_analysis(source)
     defer: warns.release()
-    expect_eq(int<-(count_code(ref_of(warns), "prefer-struct-with")), 0)
+    expect_eq(int<-count_code(ref_of(warns), "prefer-struct-with"), 0)
 
 # =============================================================================
 #  Lint tier (the host's `full_tier?` gates)
@@ -1720,15 +1726,15 @@ function test_fast_tier_skips_the_flow_rules() -> void:
     options.lint_tier = linter.LintTier.fast
     var warns = lint_with_options(TIER_DEAD_SOURCE, options)
     defer: warns.release()
-    expect_eq(int<-(count_code(ref_of(warns), "dead-assignment")), 0)
+    expect_eq(int<-count_code(ref_of(warns), "dead-assignment"), 0)
 
 
 @[test]
 function test_full_tier_runs_the_flow_rules() -> void:
-    var options = linter.default_lint_options()
+    let options = linter.default_lint_options()
     var warns = lint_with_options(TIER_DEAD_SOURCE, options)
     defer: warns.release()
-    expect_eq(int<-(count_code(ref_of(warns), "dead-assignment")), 1)
+    expect_eq(int<-count_code(ref_of(warns), "dead-assignment"), 1)
 
 
 @[test]
@@ -1738,7 +1744,7 @@ function test_fast_tier_keeps_the_always_on_rules() -> void:
     options.lint_tier = linter.LintTier.fast
     var warns = lint_with_options(TIER_LONG_LINE_SOURCE, options)
     defer: warns.release()
-    expect_eq(int<-(count_code(ref_of(warns), "line-too-long")), 1)
+    expect_eq(int<-count_code(ref_of(warns), "line-too-long"), 1)
 
 # =============================================================================
 #  Scope-stack capacity (the fixed-window store's two failure modes)
@@ -1804,7 +1810,7 @@ function test_scope_stack_accepts_deep_nesting() -> void:
     var warns = lint_text(source.as_str())
     defer: warns.release()
     # Every nested local is reported exactly once; the depth itself is no error.
-    expect_eq(int<-(count_code(ref_of(warns), "unused-local")), 60)
+    expect_eq(int<-count_code(ref_of(warns), "unused-local"), 60)
 
 
 @[test]
@@ -1827,7 +1833,7 @@ function test_scope_stack_keeps_every_binding_past_128() -> void:
     defer: warns.release()
     # 139 unused locals (v0 is returned) — and none of the phantom
     # empty-name warnings the truncated window produced.
-    expect_eq(int<-(count_code(ref_of(warns), "unused-local")), 139)
+    expect_eq(int<-count_code(ref_of(warns), "unused-local"), 139)
     var i: ptr_uint = 0
     while i < warns.len():
         let wp = warns.get(i) else:

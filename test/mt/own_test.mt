@@ -4,12 +4,12 @@ import std.vec as vec
 
 function make_owned(value: int) -> own[int]:
     let owned = heap.must_alloc[int](1)
-    unsafe: read(owned) = value
+    read(owned) = value
     return owned
 
 
 function consume_owned(value: own[int]) -> int:
-    let result = unsafe: read(value)
+    let result = read(value)
     heap.release(value)
     return result
 

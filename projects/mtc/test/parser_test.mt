@@ -12,12 +12,11 @@ function check_parse(source: str) -> void:
     let (ok, decl_count) = parser.parse_reporting(source, ref_of(diags))
     if not ok:
         expect(false, "parse errors")
-    return
 
 
 @[test]
 function test_parses_function() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function main() -> int:
             return 0
     SRC
@@ -26,7 +25,7 @@ function test_parses_function() -> void:
 
 @[test]
 function test_parses_block_const() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         const VAL -> int:
             return 42
     SRC
@@ -35,7 +34,7 @@ function test_parses_block_const() -> void:
 
 @[test]
 function test_parses_const_equal() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         const WIDTH: int = 42
     SRC
     check_parse(source)
@@ -43,7 +42,7 @@ function test_parses_const_equal() -> void:
 
 @[test]
 function test_parses_var() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         var counter: int = 0
     SRC
     check_parse(source)
@@ -51,7 +50,7 @@ function test_parses_var() -> void:
 
 @[test]
 function test_parses_if_else() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function main() -> int:
             if true:
                 return 1
@@ -63,7 +62,7 @@ function test_parses_if_else() -> void:
 
 @[test]
 function test_parses_while() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function main() -> int:
             var i: int = 0
             while i < 10:
@@ -75,7 +74,7 @@ function test_parses_while() -> void:
 
 @[test]
 function test_parses_match_int() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function main() -> int:
             match 0:
                 0:
@@ -88,7 +87,7 @@ function test_parses_match_int() -> void:
 
 @[test]
 function test_parses_struct() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         struct Vec2:
             x: float
             y: float
@@ -98,7 +97,7 @@ function test_parses_struct() -> void:
 
 @[test]
 function test_parses_for_range() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function main() -> int:
             var total: int = 0
             for i in 0..4:
@@ -110,7 +109,7 @@ function test_parses_for_range() -> void:
 
 @[test]
 function test_parses_let_else() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function main() -> int:
             let x: ptr[int]? = null
             let val = x else:
@@ -122,7 +121,7 @@ function test_parses_let_else() -> void:
 
 @[test]
 function test_parses_defer() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function main() -> int:
             defer:
                 var x: int = 1
@@ -133,7 +132,7 @@ function test_parses_defer() -> void:
 
 @[test]
 function test_parses_unsafe_block() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function main() -> int:
             unsafe:
                 return 0
@@ -143,7 +142,7 @@ function test_parses_unsafe_block() -> void:
 
 @[test]
 function test_parses_import_as() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         import std.vec as vec
     SRC
     check_parse(source)
@@ -151,7 +150,7 @@ function test_parses_import_as() -> void:
 
 @[test]
 function test_parses_generic_function() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function first[T](pair: Pair[T, int]) -> T:
             return pair.first
     SRC
@@ -160,7 +159,7 @@ function test_parses_generic_function() -> void:
 
 @[test]
 function test_parses_value_type_param() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function int_with_bits[N: int]() -> type:
             if N == 32:
                 return int
@@ -171,7 +170,7 @@ function test_parses_value_type_param() -> void:
 
 @[test]
 function test_parses_lifetime_param() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         struct Buffer[@a]:
             data: ref[@a, span[ubyte]]
     SRC
@@ -180,7 +179,7 @@ function test_parses_lifetime_param() -> void:
 
 @[test]
 function test_parses_implements_on_struct() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         struct NPC implements Damageable, Named:
             hp: int
     SRC
@@ -189,7 +188,7 @@ function test_parses_implements_on_struct() -> void:
 
 @[test]
 function test_parses_implements_on_function() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function describe[T implements Damageable and Named](target: ref[T]) -> str:
             return target.name()
     SRC
@@ -198,7 +197,7 @@ function test_parses_implements_on_function() -> void:
 
 @[test]
 function test_parses_variant_with_type_params() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         variant Option[T]:
             some(value: T)
             none
@@ -208,7 +207,7 @@ function test_parses_variant_with_type_params() -> void:
 
 @[test]
 function test_parses_enum_with_backing_type() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         enum Color: ubyte
             red   = 1
             green = 2
@@ -219,7 +218,7 @@ function test_parses_enum_with_backing_type() -> void:
 
 @[test]
 function test_parses_enum_default_backing() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         enum Color:
             red
             green
@@ -230,7 +229,7 @@ function test_parses_enum_default_backing() -> void:
 
 @[test]
 function test_parses_flags() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         flags Mask: uint
             a = 1 << 0
             b = 1 << 1
@@ -240,7 +239,7 @@ function test_parses_flags() -> void:
 
 @[test]
 function test_parses_flags_default_backing() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         flags Perm:
             read  = 1 << 0
             write = 1 << 1
@@ -250,7 +249,7 @@ function test_parses_flags_default_backing() -> void:
 
 @[test]
 function test_parses_union() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         union Number:
             i: int
             f: float
@@ -260,7 +259,7 @@ function test_parses_union() -> void:
 
 @[test]
 function test_parses_opaque() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         opaque RawHandle
     SRC
     check_parse(source)
@@ -268,7 +267,7 @@ function test_parses_opaque() -> void:
 
 @[test]
 function test_parses_opaque_with_implements() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         opaque CFile implements Closable
     SRC
     check_parse(source)
@@ -276,7 +275,7 @@ function test_parses_opaque_with_implements() -> void:
 
 @[test]
 function test_parses_interface() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         interface Damageable:
             editable function take_damage(amount: int) -> void
             function is_alive() -> bool
@@ -287,7 +286,7 @@ function test_parses_interface() -> void:
 
 @[test]
 function test_parses_generic_interface() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         interface Mapper[T]:
             function map(x: T) -> T
     SRC
@@ -296,7 +295,7 @@ function test_parses_generic_interface() -> void:
 
 @[test]
 function test_parses_async_interface_method() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         interface Runner:
             async function run() -> int
     SRC
@@ -305,7 +304,7 @@ function test_parses_async_interface_method() -> void:
 
 @[test]
 function test_parses_extending_block() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         extending Counter:
             function read() -> int:
                 return this.value
@@ -319,7 +318,7 @@ function test_parses_extending_block() -> void:
 
 @[test]
 function test_parses_public_method() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         extending Arena:
             public function len() -> ptr_uint:
                 return this.len
@@ -329,7 +328,7 @@ function test_parses_public_method() -> void:
 
 @[test]
 function test_parses_when_statement() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function label() -> str:
             when TARGET:
                 TargetBackend.gl:
@@ -342,7 +341,7 @@ function test_parses_when_statement() -> void:
 
 @[test]
 function test_parses_when_declaration() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         const CURRENT: int = 1
         when CURRENT:
             1:
@@ -355,7 +354,7 @@ function test_parses_when_declaration() -> void:
 
 @[test]
 function test_parses_when_decl_with_else() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         const X: int = 1
         when X:
             1:
@@ -370,7 +369,7 @@ function test_parses_when_decl_with_else() -> void:
 
 @[test]
 function test_parses_inline_for() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function check_fields() -> bool:
             inline for field in fields_of(Particle):
                 if field.type != float:
@@ -382,7 +381,7 @@ function test_parses_inline_for() -> void:
 
 @[test]
 function test_parses_single_line_while() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         const ROUNDED -> int:
             var n: int = 1
             while n < 1024: n = n * 2
@@ -393,7 +392,7 @@ function test_parses_single_line_while() -> void:
 
 @[test]
 function test_parses_match_with_pipe() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function test() -> int:
             match result:
                 0 | 1 | 2:
@@ -408,7 +407,7 @@ function test_parses_match_with_pipe() -> void:
 
 @[test]
 function test_parses_match_with_leading_pipe_continuation() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function test() -> int:
             return match result:
                 0 | 1
@@ -422,7 +421,7 @@ function test_parses_match_with_leading_pipe_continuation() -> void:
 
 @[test]
 function test_parses_statement_match_with_leading_pipe_continuation() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function test() -> int:
             match result:
                 0 | 1
@@ -436,7 +435,7 @@ function test_parses_statement_match_with_leading_pipe_continuation() -> void:
 
 @[test]
 function test_parses_match_else_wildcard() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function test() -> int:
             match value:
                 else:
@@ -447,7 +446,7 @@ function test_parses_match_else_wildcard() -> void:
 
 @[test]
 function test_parses_match_expression_form() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function test() -> str:
             return match code:
                 1: "one"
@@ -459,7 +458,7 @@ function test_parses_match_expression_form() -> void:
 
 @[test]
 function test_parses_destructure_tuple() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function test() -> int:
             let (a, b) = pair()
             return a + b
@@ -469,7 +468,7 @@ function test_parses_destructure_tuple() -> void:
 
 @[test]
 function test_parses_destructure_discard() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function test() -> int:
             let (_, _, third) = triple()
             return third
@@ -479,7 +478,7 @@ function test_parses_destructure_discard() -> void:
 
 @[test]
 function test_parses_destructure_struct_pattern() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function test() -> float:
             let Vec2(x, y) = get_pos()
             return x + y
@@ -489,7 +488,7 @@ function test_parses_destructure_struct_pattern() -> void:
 
 @[test]
 function test_parses_extern_function() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         external function atoi(input: cstr) -> int
     SRC
     check_parse(source)
@@ -497,7 +496,7 @@ function test_parses_extern_function() -> void:
 
 @[test]
 function test_parses_extern_with_mapping() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         external function fopen(path: cstr, mode: cstr) -> ptr[void]? = c.fopen
     SRC
     check_parse(source)
@@ -505,7 +504,7 @@ function test_parses_extern_with_mapping() -> void:
 
 @[test]
 function test_parses_foreign_function() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         foreign function parse_int(input: str as cstr) -> int = atoi
     SRC
     check_parse(source)
@@ -513,7 +512,7 @@ function test_parses_foreign_function() -> void:
 
 @[test]
 function test_parses_foreign_out_param() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         foreign function load_file(out data_size: int, path: str as cstr) -> ptr[ubyte]? = c.LoadFileData
     SRC
     check_parse(source)
@@ -521,7 +520,7 @@ function test_parses_foreign_out_param() -> void:
 
 @[test]
 function test_parses_prefix_cast() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function test() -> int:
             var x: int = 42
             return int<-x
@@ -531,7 +530,7 @@ function test_parses_prefix_cast() -> void:
 
 @[test]
 function test_parses_specialization_basic() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function test() -> int:
             let pair = Vec2[int](x = 1, y = 2)
             return pair
@@ -541,7 +540,7 @@ function test_parses_specialization_basic() -> void:
 
 @[test]
 function test_parses_specialization_call() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function test() -> NPC:
             return default[NPC]()
     SRC
@@ -550,7 +549,7 @@ function test_parses_specialization_call() -> void:
 
 @[test]
 function test_parses_nullable_type_null() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function test() -> void:
             let p: ptr[int]? = null
             let q: ptr[int]? = null[ptr[int]]
@@ -560,7 +559,7 @@ function test_parses_nullable_type_null() -> void:
 
 @[test]
 function test_parses_fn_type() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         type Callback = fn(value: int) -> void
     SRC
     check_parse(source)
@@ -568,7 +567,7 @@ function test_parses_fn_type() -> void:
 
 @[test]
 function test_parses_proc_type() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         type Gen = proc() -> int
     SRC
     check_parse(source)
@@ -576,7 +575,7 @@ function test_parses_proc_type() -> void:
 
 @[test]
 function test_parses_dyn_type() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         type Shape = dyn[Damageable]
     SRC
     check_parse(source)
@@ -584,7 +583,7 @@ function test_parses_dyn_type() -> void:
 
 @[test]
 function test_parses_tuple_type() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         type Pair = (int, str)
     SRC
     check_parse(source)
@@ -592,7 +591,7 @@ function test_parses_tuple_type() -> void:
 
 @[test]
 function test_parses_nested_struct() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         struct Rectangle:
             x: float
             y: float
@@ -606,7 +605,7 @@ function test_parses_nested_struct() -> void:
 
 @[test]
 function test_parses_struct_with_event() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         struct Container:
             event ready[4]
             data: int
@@ -616,7 +615,7 @@ function test_parses_struct_with_event() -> void:
 
 @[test]
 function test_parses_packed_attribute() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         @[packed]
         struct Header:
             tag: ubyte
@@ -626,7 +625,7 @@ function test_parses_packed_attribute() -> void:
 
 @[test]
 function test_parses_align_attribute() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         @[align(16)]
         struct Mat4:
             data: array[float, 16]
@@ -636,7 +635,7 @@ function test_parses_align_attribute() -> void:
 
 @[test]
 function test_parses_field_attribute() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         struct Labeled:
             @[rename("val")]
             value: int
@@ -646,7 +645,7 @@ function test_parses_field_attribute() -> void:
 
 @[test]
 function test_parses_deprecated_attribute() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         @[deprecated("use new fn")]
         function old_fn() -> void:
             return
@@ -656,7 +655,7 @@ function test_parses_deprecated_attribute() -> void:
 
 @[test]
 function test_parses_attribute_declaration() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         attribute[field] rename(name: str)
     SRC
     check_parse(source)
@@ -664,7 +663,7 @@ function test_parses_attribute_declaration() -> void:
 
 @[test]
 function test_parses_multi_target_attribute() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         attribute[const, event, enum] tagged(tag: str)
     SRC
     check_parse(source)
@@ -672,7 +671,7 @@ function test_parses_multi_target_attribute() -> void:
 
 @[test]
 function test_parses_const_function() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         const function square(x: int) -> int:
             return x * x
     SRC
@@ -681,7 +680,7 @@ function test_parses_const_function() -> void:
 
 @[test]
 function test_parses_emit_statement() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         const function helpers() -> void:
             emit function zero() -> int:
                 return 0
@@ -691,7 +690,7 @@ function test_parses_emit_statement() -> void:
 
 @[test]
 function test_parses_detach_and_gather() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function main() -> int:
             let a = detach compute()
             let b = detach compute()
@@ -703,7 +702,7 @@ function test_parses_detach_and_gather() -> void:
 
 @[test]
 function test_parses_parallel_for() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function main() -> int:
             var arr: array[int, 4]
             parallel for i in 0..4:
@@ -715,7 +714,7 @@ function test_parses_parallel_for() -> void:
 
 @[test]
 function test_parses_parallel_block() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function main() -> int:
             var a: int = 0
             var b: int = 0
@@ -729,7 +728,7 @@ function test_parses_parallel_block() -> void:
 
 @[test]
 function test_parses_async_function() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         async function worker() -> int:
             return 42
     SRC
@@ -738,7 +737,7 @@ function test_parses_async_function() -> void:
 
 @[test]
 function test_parses_await_expression() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         async function caller() -> int:
             let v = await worker()
             return v
@@ -748,7 +747,7 @@ function test_parses_await_expression() -> void:
 
 @[test]
 function test_parses_proc_expression() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function test() -> int:
             let cb = proc(x: int) -> int: x * 2
             return cb(5)
@@ -758,7 +757,7 @@ function test_parses_proc_expression() -> void:
 
 @[test]
 function test_parses_proc_with_body() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function test() -> int:
             let cb = proc(x: int) -> int:
                 return x + 1
@@ -769,7 +768,7 @@ function test_parses_proc_with_body() -> void:
 
 @[test]
 function test_parses_format_string() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function test() -> str:
             let count = 42
             return f"count=#{count}"
@@ -779,7 +778,7 @@ function test_parses_format_string() -> void:
 
 @[test]
 function test_parses_str_buffer() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function test() -> void:
             var buf: str_buffer[64]
             buf.assign("hello")
@@ -793,7 +792,7 @@ function test_parses_str_buffer_call_as_specialization() -> void:
     # `str_buffer[64]()` is not a valid constructor, but it must parse as a
     # specialization so the analyzer can report the builtin-type error instead
     # of the parser silently treating it as an index call.
-    var source = <<-SRC
+    let source = <<-SRC
         function test() -> int:
             var buf = str_buffer[64]()
             buf.assign("hello")
@@ -804,7 +803,7 @@ function test_parses_str_buffer_call_as_specialization() -> void:
 
 @[test]
 function test_parses_static_assert() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         static_assert(size_of(int) == 4, "int must be 4 bytes")
     SRC
     check_parse(source)
@@ -812,7 +811,7 @@ function test_parses_static_assert() -> void:
 
 @[test]
 function test_parses_event_declaration() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         public event ready[4]
         public event updated[8](float)
     SRC
@@ -821,7 +820,7 @@ function test_parses_event_declaration() -> void:
 
 @[test]
 function test_parses_is_expression() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function test() -> int:
             let t = token
             if t is TokenKind.eof:
@@ -833,7 +832,7 @@ function test_parses_is_expression() -> void:
 
 @[test]
 function test_parses_adjacent_strings() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function test() -> str:
             return "hello "
                 "world"
@@ -843,7 +842,7 @@ function test_parses_adjacent_strings() -> void:
 
 @[test]
 function test_parses_question_propagation() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function test() -> Option[int]:
             let parsed = (try parseInt("42"))
             return Option[int].some(value = parsed)
@@ -853,7 +852,7 @@ function test_parses_question_propagation() -> void:
 
 @[test]
 function test_parses_external_file_header() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         external
 
         include "header.h"
@@ -875,7 +874,6 @@ function check_parse_fails(source: str) -> void:
     let (ok, decl_count) = parser.parse_reporting(source, ref_of(diags))
     if ok:
         expect(false, "expected parse errors but got none")
-    return
 
 # =============================================================================
 #  Statement coverage
@@ -884,7 +882,7 @@ function check_parse_fails(source: str) -> void:
 
 @[test]
 function test_parses_break() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function test() -> int:
             var i: int = 0
             while i < 10:
@@ -898,7 +896,7 @@ function test_parses_break() -> void:
 
 @[test]
 function test_parses_continue() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function test() -> int:
             var i: int = 0
             var s: int = 0
@@ -914,7 +912,7 @@ function test_parses_continue() -> void:
 
 @[test]
 function test_parses_pass() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function noop() -> void:
             pass
     SRC
@@ -923,7 +921,7 @@ function test_parses_pass() -> void:
 
 @[test]
 function test_parses_return_void() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function test():
             return
     SRC
@@ -932,7 +930,7 @@ function test_parses_return_void() -> void:
 
 @[test]
 function test_parses_let_discard_else() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function test() -> int:
             let _ = maybe_val() else:
                 return 1
@@ -943,7 +941,7 @@ function test_parses_let_discard_else() -> void:
 
 @[test]
 function test_parses_var_else_guard() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function test() -> int:
             var x = maybe_int() else:
                 return 1
@@ -954,7 +952,7 @@ function test_parses_var_else_guard() -> void:
 
 @[test]
 function test_parses_let_else_as_error() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function test() -> int:
             let val = maybe_result() else as error:
                 return error
@@ -965,7 +963,7 @@ function test_parses_let_else_as_error() -> void:
 
 @[test]
 function test_parses_unsafe_expression_form() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function test() -> int:
             let val = unsafe: read(ptr)
             return val
@@ -975,7 +973,7 @@ function test_parses_unsafe_expression_form() -> void:
 
 @[test]
 function test_parses_single_line_if_else() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function test() -> int:
             if true: return 1 else: return 0
     SRC
@@ -984,7 +982,7 @@ function test_parses_single_line_if_else() -> void:
 
 @[test]
 function test_parses_range_index_assignment() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function test() -> void:
             var buf: array[float, 4]
             buf[0..2] = (1.0, 2.0)
@@ -994,7 +992,7 @@ function test_parses_range_index_assignment() -> void:
 
 @[test]
 function test_parses_named_args() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function configure(host: str, port: int) -> void:
             pass
         function test() -> int:
@@ -1006,7 +1004,7 @@ function test_parses_named_args() -> void:
 
 @[test]
 function test_parses_enum_comparison() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         enum Color: ubyte
             red = 1
             green = 2
@@ -1018,7 +1016,7 @@ function test_parses_enum_comparison() -> void:
 
 @[test]
 function test_parses_flags_bitwise() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         flags Mask: uint
             a = 1 << 0
             b = 1 << 1
@@ -1033,7 +1031,7 @@ function test_parses_flags_bitwise() -> void:
 
 @[test]
 function test_parses_heredoc_string() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         const GREET: str = <<-MSG
             hello world
         MSG
@@ -1043,7 +1041,7 @@ function test_parses_heredoc_string() -> void:
 
 @[test]
 function test_parses_heredoc_cstring() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         const SHADER: cstr = c<<-GLSL
             void main() {}
         GLSL
@@ -1053,7 +1051,7 @@ function test_parses_heredoc_cstring() -> void:
 
 @[test]
 function test_parses_multiple_imports() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         import std.vec as vec
         import std.map as map
         import std.str
@@ -1063,7 +1061,7 @@ function test_parses_multiple_imports() -> void:
 
 @[test]
 function test_parses_complex_precedence() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function test() -> bool:
             return not (a == b) and (c or d) or not e is Kind.eof
     SRC
@@ -1072,7 +1070,7 @@ function test_parses_complex_precedence() -> void:
 
 @[test]
 function test_parses_nested_if_else() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function test() -> int:
             if a:
                 return 1
@@ -1088,7 +1086,7 @@ function test_parses_nested_if_else() -> void:
 
 @[test]
 function test_parses_var_no_initializer() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function test() -> int:
             var result: int
             result = 42
@@ -1099,7 +1097,7 @@ function test_parses_var_no_initializer() -> void:
 
 @[test]
 function test_parses_while_with_and_condition() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function test() -> int:
             var i: int = 0
             var j: int = 0
@@ -1117,7 +1115,7 @@ function test_parses_while_with_and_condition() -> void:
 
 @[test]
 function test_errors_on_missing_colon_after_if() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function test() -> int:
             if true
                 return 1
@@ -1128,7 +1126,7 @@ function test_errors_on_missing_colon_after_if() -> void:
 
 @[test]
 function test_errors_on_unexpected_token_in_body() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function test() -> int:
             var x: int = @@@
             return 0
@@ -1138,7 +1136,7 @@ function test_errors_on_unexpected_token_in_body() -> void:
 
 @[test]
 function test_errors_on_missing_end_of_statement() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         const X: int = 42
         const Y: int 42
     SRC
@@ -1147,7 +1145,7 @@ function test_errors_on_missing_end_of_statement() -> void:
 
 @[test]
 function test_recovery_continues_after_error() -> void:
-    var source = <<-SRC
+    let source = <<-SRC
         function good() -> int:
             return 1
         garbage_token

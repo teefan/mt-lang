@@ -75,7 +75,7 @@ function flush_chunk(f: ref[Formatter]) -> void:
     if f.buffer.len() == 0:
         return
     let text = f.buffer.as_str()
-    stdio.print_format(c"%.*s", int<-(text.len), text.data)
+    stdio.print_format(c"%.*s", int<-text.len, text.data)
     f.buffer.clear()
 
 
@@ -427,7 +427,7 @@ function emit_struct(f: ref[Formatter], s: ir.StructDecl) -> void:
             if any_mod:
                 f.buffer.append(", ")
             f.buffer.append("align(")
-            fmt.append_long(ref_of(f.buffer), long<-(s.alignment))
+            fmt.append_long(ref_of(f.buffer), long<-s.alignment)
             f.buffer.append(")")
         f.buffer.append("]")
     f.buffer.append(":")

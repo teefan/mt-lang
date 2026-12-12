@@ -140,10 +140,10 @@ extending Menu:
         ## and nothing is allocated per frame.  Drawing takes no input: the mouse
         ## path is `hover`/`clicked_item`, kept separate so the keyboard state
         ## owner is unambiguous.
-        let row_h = float<-font_size * 1.6
+        let row_h = font_size * 1.6
         var i: int = 0
         while i < this.count and ptr_uint<-i < items.len:
-            let row = rl.Rectangle(x = box.x, y = box.y + float<-i * row_h, width = box.width, height = row_h)
+            let row = rl.Rectangle(x = box.x, y = box.y + i * row_h, width = box.width, height = row_h)
             let focused = i == this.selected
             if focused:
                 rl.draw_rectangle_rec(row, rl.Color(r = 60, g = 90, b = 150, a = 200))
@@ -154,7 +154,7 @@ extending Menu:
             text.draw_aligned(
                 items[i],
                 row.x + 10.0,
-                row.y + (row_h - float<-font_size) / 2.0,
+                row.y + (row_h - font_size) / 2.0,
                 row.width - 20.0,
                 font_size,
                 text.Align.start,
@@ -168,10 +168,10 @@ extending Menu:
         ## itself, so the keyboard path stays the only state owner.
         if this.count <= 0:
             return -1
-        let row_h = float<-font_size * 1.6
+        let row_h = font_size * 1.6
         if mouse_x < box.x or mouse_x > box.x + box.width:
             return -1
-        if mouse_y < box.y or mouse_y > box.y + row_h * float<-this.count:
+        if mouse_y < box.y or mouse_y > box.y + row_h * this.count:
             return -1
         let index = int<-((mouse_y - box.y) / row_h)
         if index < 0 or index >= this.count:
@@ -239,7 +239,7 @@ public function button(box: ui.Rect, label: str, input: ref[inp.InputSnapshot], 
     text.draw_aligned(
         label,
         box.x,
-        box.y + (box.height - float<-font_size) / 2.0,
+        box.y + (box.height - font_size) / 2.0,
         box.width,
         font_size,
         text.Align.center,
@@ -268,7 +268,7 @@ public function toggle(box: ui.Rect, label: str, active: bool, input: ref[inp.In
     text.draw_aligned(
         f"#{state_text} #{label}",
         box.x + 10.0,
-        box.y + (box.height - float<-font_size) / 2.0,
+        box.y + (box.height - font_size) / 2.0,
         box.width - 20.0,
         font_size,
         text.Align.start,
@@ -293,7 +293,7 @@ public function progress(box: ui.Rect, label: str, value: float, max: float, fon
         text.draw_aligned(
             label,
             box.x,
-            box.y + (box.height - float<-font_size) / 2.0,
+            box.y + (box.height - font_size) / 2.0,
             box.width,
             font_size,
             text.Align.center,
@@ -305,7 +305,7 @@ public function progress(box: ui.Rect, label: str, value: float, max: float, fon
 ## from a tween or a clock; the ring pulses between two alphas so it reads as
 ## live without needing an image.
 public function focus_ring(box: ui.Rect, phase: float, thickness: float) -> void:
-    var t = phase - float<-int<-phase
+    var t = phase - int<-phase
     if t < 0.0:
         t += 1.0
     # Triangle wave: 0 -> 1 -> 0, so the pulse is symmetric and loops seamlessly.
