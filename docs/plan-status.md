@@ -1,7 +1,7 @@
 # Planning Status
 
-Current project line: **0.30.1, released** (`main`).  The newest tag is
-`v0.30.1`.  The affine, drop-hook and owned-teardown work is archived on
+Current project line: **0.30.2, released** (`main`).  The newest tag is
+`v0.30.2`.  The affine, drop-hook and owned-teardown work is archived on
 `archive/post-0.18`.
 
 ## Authoritative documents
@@ -10,7 +10,7 @@ Current project line: **0.30.1, released** (`main`).  The newest tag is
 - `docs/language-design.md` — design direction and non-goals.
 - `docs/self-host-plan.md` — compiler status, gates and session ledger; its
   “Status at a glance” table, the 0.26.4 sections, and the 0.28.0 handoff are
-  historical; the 0.30.1 section is current.
+  historical; the 0.30.2 section is current.
 - `docs/refactoring.md` — structural protocol and current baseline.
 - `docs/language-audit.md` — historical 0.7.2 audit plus the 0.26.4 update.
 - `docs/lsp-enhancement-plan.md` — LSP scope and deliberate skips.

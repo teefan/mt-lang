@@ -5,7 +5,7 @@ originally implemented the language is archived at `archive/host-ruby-0.4.26`.
 In the historical records below, "parity" means byte-identical against that
 archived reference and "better" a documented deliberate extension.
 
-**Start here:** read the *0.30.1 (released)*, *0.30.0 (released)*, *0.29.9*,
+**Start here:** read the *0.30.2 (released)*, *0.30.1 (released)*, *0.30.0 (released)*, *0.29.9*,
 *0.29.8*, and *0.29.7* sections, the *0.28.0 handoff (historical)*,
 and *How to start a work session*.  The session-158 *Handoff*, the historical
 *Status at a glance* table and the *Ledger* are provenance only.  The
@@ -13,6 +13,40 @@ pre-compaction version of this file —
 with the full session-by-session records (§0a–§0k, §1–§7) — is at commit
 `d8a199c7`; use `git show d8a199c7:docs/self-host-plan.md` when you need the
 history.
+
+## 0.30.2 (released)
+
+Checker honesty for dotted type annotations.
+
+- **Unresolved module qualifiers are errors.** A type name whose first
+  component is not an import alias (`Option[string.String]` without
+  `import std.string as string`) passed `check` and lowered to `error`; only
+  the C compiler caught `Option_error`.  `resolve_named` now reports
+  `unknown module <alias> in type <name>` when the alias map has no entry.
+  The alias map is collected from the module's imports before analysis, so an
+  absent alias is a typo rather than a load-order artefact.  Nested
+  `Parent.Nested` types resolve from their registered dotted name before this
+  arm, and reflection meta-variables (`field.type` inside `inline for field in
+  fields_of(T)`) stay exempt through the loop's reflection depth.
+- **The fixed-array `.len` advice matches const storage.**  The diagnostic
+  now says to use `N` directly, or `as_span().len` on mutable storage; a
+  `const` array cannot form a span.
+
+Regressions: `test/mt/diagnostics/unresolved_annotation_type.mt` covers
+return, parameter and field annotations; `test/mt/reflection_type_position_test.mt`
+pins the reflection exemption.
+
+Verification: bootstrap fixed point; `strict_c` clean; `test/mt` 211/0;
+`strict_types` 0; conformance 83/83; `golden_cli` 259/259; `golden_diag` 548
+files (4 changed, 0 differ); `golden_lint` 712 files (40 changed, 3 unrecorded,
+0 differ); examples 318/0; valgrind LSP 0 errors; Neovim smoke.  Refactor
+baseline refreshed for the reviewed growth.
+
+Release: tag `v0.30.2`; artifact `dist/mtc-0.30.2-linux-x86_64.tar.gz`
+(4,111,297 B, sha256
+`4fcfdf01308cb2e1c4609a05bb3a81c5f00c33ec9771373c662e1b2a817bd561`); seed
+refreshed at `vendor/bootstrap/linux-x86_64/mtc` (6,437,384 B, sha256
+`9077d98ab2607774871fd1a9da6c6b88cb1e28305e4447bdd09d957db3904704`).
 
 ## 0.30.1 (released)
 
