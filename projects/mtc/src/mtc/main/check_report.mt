@@ -82,8 +82,24 @@ public function append(
 ## human renderer: a non-warning diagnostic is an error, and only the first
 ## error per path is kept (the loader stops that file at its first error).
 public function append_program(program: ref[loader.Program], report: ref[CheckReport]) -> void:
-    var seen_error_paths = vec.Vec[str].create()
-    defer: seen_error_paths.release()
+    var source_files = vec.Vec[string.String].create()
+    defer: source_files.release()
+    var reported_source_files = vec.Vec[bool].create()
+    defer: reported_source_files.release()
+    append_program_seen(program, report, ref_of(source_files), ref_of(reported_source_files))
+
+
+## `append_program` with the error state shared across the files of one
+## `check`.  A module imported by several operands is analysed once per root;
+## the first error for an operand file is kept and later roots skip it.
+public function append_program_seen(
+    program: ref[loader.Program],
+    report: ref[CheckReport],
+    source_files: ref[vec.Vec[string.String]],
+    reported_source_files: ref[vec.Vec[bool]],
+) -> void:
+    var local_seen = vec.Vec[str].create()
+    defer: local_seen.release()
     var index: ptr_uint = 0
     while index < program.diagnostics.len():
         let entry = program.diagnostics.get(index) else:
@@ -92,19 +108,14 @@ public function append_program(program: ref[loader.Program], report: ref[CheckRe
             let diagnostic = read(entry)
             let severity = if diagnostic.severity == "warning": "warning" else: "error"
             if severity == "error":
-                var seen = false
-                var si: ptr_uint = 0
-                while si < seen_error_paths.len():
-                    let path = seen_error_paths.get(si) else:
-                        break
-                    if unsafe: read(path).equal(diagnostic.path.as_str()):
-                        seen = true
-                        break
-                    si += 1
-                if seen:
+                if not error_path_is_new(
+                    ref_of(local_seen),
+                    source_files,
+                    reported_source_files,
+                    diagnostic.path.as_str(),
+                ):
                     index += 1
                     continue
-                seen_error_paths.push(diagnostic.path.as_str())
             append(
                 report,
                 diagnostic.path.as_str(),
@@ -116,6 +127,41 @@ public function append_program(program: ref[loader.Program], report: ref[CheckRe
                 diagnostic.message.as_str(),
             )
         index += 1
+
+
+## True when `path` has not produced an error yet.  The per-program set stops a
+## second error for the same path inside one analysis; the operand-file flags
+## stop a module imported by an earlier root from reporting again.  Only paths
+## that are themselves operands are tracked across files, so the shared state is
+## a bool per operand and needs no allocation while a file's heap region is
+## active.
+public function error_path_is_new(
+    local_seen: ref[vec.Vec[str]],
+    source_files: ref[vec.Vec[string.String]],
+    reported_source_files: ref[vec.Vec[bool]],
+    path: str,
+) -> bool:
+    var index: ptr_uint = 0
+    while index < local_seen.len():
+        let entry = local_seen.get(index) else:
+            break
+        if unsafe: read(entry) == path:
+            return false
+        index += 1
+    local_seen.push(path)
+    var file_index: ptr_uint = 0
+    while file_index < source_files.len():
+        let file = source_files.get(file_index) else:
+            break
+        if unsafe: read(file).as_str() == path:
+            let flag = reported_source_files.get(file_index) else:
+                return true
+            if unsafe: read(flag):
+                return false
+            unsafe: read(flag) = true
+            return true
+        file_index += 1
+    return true
 
 
 public function is_ok(report: ref[CheckReport], warnings_as_errors: bool) -> bool:

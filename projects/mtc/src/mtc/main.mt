@@ -1073,6 +1073,8 @@ function check_one_file(
     resolution: ResolutionFlags,
     lower_after_check: bool,
     json_report: ptr[check_report.CheckReport]?,
+    source_files: ref[vec.Vec[string.String]],
+    reported_source_files: ref[vec.Vec[bool]],
     scoped: bool,
 ) -> Option[CheckFileResult]:
     var file_roots = vec.Vec[str].create()
@@ -1169,11 +1171,15 @@ function check_one_file(
     var file_diagnostic_count: ptr_uint = 0
     if json_report != null:
         unsafe:
-            check_report.append_program(ref_of(program), read(json_report))
+            check_report.append_program_seen(
+                ref_of(program), read(json_report), source_files, reported_source_files
+            )
         file_diagnostic_count += file_errors
         file_diagnostic_count += warnings
     else if file_errors > 0 or warnings > 0:
-        printed_errors = print_program_diagnostics(ref_of(program))
+        printed_errors = print_program_diagnostics_seen(
+            ref_of(program), source_files, reported_source_files
+        )
         warning_count += warnings
         file_diagnostic_count += printed_errors
         file_diagnostic_count += warnings
@@ -1298,9 +1304,11 @@ function check_one_file(
                         lowering_outcome.error.message,
                     )
 
-    if json_report == null and file_diagnostic_count == 0:
+    if json_report == null and file_diagnostic_count == 0 and file_errors == 0:
         # The host's `elsif module_name` arm: a file with no diagnostics at
         # all reports its resolved module name.  Prints unless `--quiet`.
+        # A file whose only error was already reported through an earlier
+        # operand is not "clean", so it does not get this line either.
         if not cli_quiet:
             let module_name = program.root_module_name()
             stdio.print_format(
@@ -1433,13 +1441,33 @@ function check_command(args: span[str]) -> int:
     var total_errors: ptr_uint = 0
     var total_warnings: ptr_uint = 0
     var total_notes: ptr_uint = 0
+    # Modules imported by several operands are analysed once per root; a bool
+    # per operand records which file's error was already printed.  The loader
+    # reports absolute paths, so the lookup list is canonicalized up front and
+    # sized before the loop: no allocation happens inside a file's heap region.
+    var source_files_abs = vec.Vec[string.String].create()
+    defer: source_files_abs.release()
+    var reported_index: ptr_uint = 0
+    while reported_index < source_files.len():
+        let operand = source_files.get(reported_index) else:
+            break
+        source_files_abs.push(loader.absolute_path(unsafe: read(operand).as_str()))
+        reported_index += 1
+    var reported_source_files = vec.Vec[bool].with_capacity_exact(source_files_abs.len())
+    reported_index = 0
+    while reported_index < source_files_abs.len():
+        reported_source_files.push(false)
+        reported_index += 1
+    defer: reported_source_files.release()
 
     var fi: ptr_uint = 0
     while fi < source_files.len():
         let raw_path = source_files.get(fi) else:
             break
         let source_path = unsafe: read(raw_path).as_str()
-        let scoped = should_scope_file(source_files.len() - (fi + 1))
+        # JSON diagnostics outlive each file's region, so they must not be
+        # allocated inside it; the human renderer prints before the region ends.
+        let scoped = should_scope_file(source_files.len() - (fi + 1)) and report_ptr == null
         let result = check_one_file(
             source_path,
             ref_of(roots),
@@ -1448,6 +1476,8 @@ function check_command(args: span[str]) -> int:
             resolution,
             lower_after_check,
             report_ptr,
+            ref_of(source_files_abs),
+            ref_of(reported_source_files),
             scoped,
         ) else:
             fi += 1
@@ -1500,9 +1530,23 @@ function rjust_line_number(line: ptr_uint) -> string.String:
 ##         2 | <source line>
 ##           | <caret>
 public function print_program_diagnostics(program: ref[loader.Program]) -> ptr_uint:
+    var source_files = vec.Vec[string.String].create()
+    defer: source_files.release()
+    var reported_source_files = vec.Vec[bool].create()
+    defer: reported_source_files.release()
+    return print_program_diagnostics_seen(program, ref_of(source_files), ref_of(reported_source_files))
+
+
+## `print_program_diagnostics` with the error state shared across the files of
+## one `check`, so a module imported by several roots reports its error once.
+public function print_program_diagnostics_seen(
+    program: ref[loader.Program],
+    source_files: ref[vec.Vec[string.String]],
+    reported_source_files: ref[vec.Vec[bool]],
+) -> ptr_uint:
     var printed_errors: ptr_uint = 0
-    var seen_error_paths = vec.Vec[str].create()
-    defer: seen_error_paths.clear()
+    var local_seen = vec.Vec[str].create()
+    defer: local_seen.release()
     var i: ptr_uint = 0
     while i < program.diagnostics.len():
         let d = program.diagnostics.get(i) else:
@@ -1515,19 +1559,14 @@ public function print_program_diagnostics(program: ref[loader.Program]) -> ptr_u
             # The host aborts a file at its first semantic error, so later
             # diagnostics for the same path cannot exist there.
             if rd.severity != "warning":
-                var already_seen = false
-                var spi: ptr_uint = 0
-                while spi < seen_error_paths.len():
-                    let sp = seen_error_paths.get(spi) else:
-                        break
-                    if unsafe: read(sp) == location:
-                        already_seen = true
-                        break
-                    spi += 1
-                if already_seen:
+                if not check_report.error_path_is_new(
+                    ref_of(local_seen),
+                    source_files,
+                    reported_source_files,
+                    location,
+                ):
                     i += 1
                     continue
-                seen_error_paths.push(location)
                 printed_errors += 1
             var block = string.String.create()
             defer: block.release()

@@ -188,6 +188,10 @@ FIXTURES = {
   "multi/a.mt" => "public function a() -> int:\n    return 1\n",
   "multi/b.mt" => "public function b() -> int:\n    return 2\n",
   "multi/empty/.keep" => "",
+  # A module imported by an operand and also checked as its own operand: its
+  # error must print once, not once per root.
+  "multidup/main.mt" => "import broken\n\npublic function main() -> int:\n    return broken.f()\n",
+  "multidup/broken.mt" => "public function f() -> int:\n    return \"bad\"\n",
 
   # `mtc test` fixtures: passing/failing tests, a compile-fail fixture, death
   # tests (one aborts, one returns and must fail), the validation-error shapes,
@@ -532,6 +536,8 @@ def build_cases
   add.call("check-frozen-package", ["check", "--frozen"], cwd: pkg)
   add.call("check-locked-package", ["check", "--locked"], cwd: pkg)
   add.call("check-empty-dir", ["check", "multi/empty"])
+  add.call("check-multi-dedup", ["check", "multidup"])
+  add.call("check-multi-dedup-json", ["check", "multidup", "--format", "json"])
   add.call("check-missing-file", ["check", "standalone/nope.mt"])
 
   add.call("lint-frozen-file", ["lint", "standalone/clean.mt", "--frozen"])
