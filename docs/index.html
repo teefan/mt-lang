@@ -254,7 +254,7 @@ p + p{margin-top:-.25rem}
     </button>
     <span style="font-size:.75rem">
       <a href="https://github.com/teefan/mt-lang" style="color:inherit;text-decoration:none" title="Source code on GitHub">&#9757; GitHub</a>
-      &nbsp;&middot;&nbsp; v0.29.7
+      &nbsp;&middot;&nbsp; v0.29.8
     </span>
   </div>
 </aside>
@@ -1116,6 +1116,7 @@ type Callback = fn(level: int, message: cstr) -> void</code></pre>
 </div>
 
   <h3>Struct</h3>
+  <p>Structs are value types. Assignment, argument passing, and aggregate literals copy the value; an array member is copied element by element, not aliased.</p>
 <div class="code-wrap">
 <button class="copy-btn" onclick="copyCode(this)">Copy</button>
 <pre><code>struct Vec2:
@@ -1398,6 +1399,7 @@ let handle = null[ptr[char]]</code></pre>
 
   <div class="callout tip">
     <strong>ref[T] convenience:</strong> Passing a mutable addressable <code>T</code> to a <code>ref[T]</code> parameter borrows it implicitly — you don't need <code>ref_of()</code> at every call site. Member access and method calls auto-dereference <code>ref[T]</code> receivers, so <code>handle.field</code> and <code>handle.method()</code> work without <code>read(handle)</code>.
+    <p><strong>Builtin methods follow the same rule:</strong> <code>str_buffer</code> methods, <code>atomic</code> methods, <code>array.as_span()</code>, <code>simd.with()</code>, and struct <code>.with()</code> work through a <code>ref[T]</code> receiver. Direct indexing of a <code>ref[array[T, N]]</code> is rejected; write <code>read(values)[i]</code>.</p>
   </div>
 </section>
 
@@ -1980,6 +1982,7 @@ import std.fmt
 let owned = fmt.format(f"count=#{count}")  ## -> string.String (call .release())</code></pre>
 </div>
   <p>Interpolated expressions must be <code>str</code>, <code>cstr</code>, <code>bool</code>, a numeric primitive, an integer-backed enum or flags type, or a type implementing <code>format_len()</code> and <code>append_format()</code> (custom formatting hooks). The compiler lowers <code>fmt.format(f"...")</code>, <code>str_buffer.append_format(f"...")</code>, and <code>string.String.append_format(f"...")</code> directly to the formatted output without an intermediate allocation.</p>
+  <p><code>String.append_format</code> and <code>String.assign_format</code> seed <code>std.fmt</code> automatically; an explicit <code>import std.fmt</code> is only needed for direct <code>fmt.*</code> calls.</p>
   <p>A direct <code>let text = f"..."</code> local releases its heap buffer at scope exit when the borrowed view is provably non-escaping; returning, storing, passing, capturing, or using it in async code retains the buffer conservatively. Use <code>fmt.format(f"...")</code> for an owning <code>string.String</code>.</p>
 
   <h3>Format Specifiers</h3>
@@ -2046,6 +2049,7 @@ MSG</code></pre>
       <tr><td><code>.as_cstr()</code></td><td>Borrow as <code>cstr</code></td></tr>
     </table>
   </div>
+  <p><code>str_buffer</code> is a builtin type, not a callable: declare <code>var buffer: str_buffer[64]</code>. <code>str_buffer[64]()</code> is rejected with <code>builtin type str_buffer cannot be called</code>.</p>
 
   <h3>Adjacent String Literals</h3>
   <p>Ordinary <code>"..."</code> and <code>c"..."</code> literals may continue across following indented lines when each continued line starts with the same literal kind. The segments concatenate exactly with no implicit separator:</p>
@@ -2332,6 +2336,7 @@ function attach(window: ref[Window]) -> Result[void, EventError]:
       <tr><td><code>std.box</code></td><td>Explicit single-value heap storage for shared mutable state</td></tr>
     </table>
   </div>
+  <p><strong>System &amp; I/O notes:</strong> <code>std.fs.list_entries</code> rejects a directory if any name is not valid UTF-8; use <code>list_entries_lossy</code> to skip those names and read the count from <code>Entries.skipped_non_utf8</code>. <code>std.path.extension</code> returns the extension with its leading dot (<code>".png"</code>); strip the dot before comparing it.</p>
 </section>
 
 <!-- ────────────────────────────────────────────────────────────────────────── -->

@@ -1,6 +1,6 @@
 # Milk Tea Language Manual
 
-This manual documents the Milk Tea language as implemented today (0.29.7) in the lexer, parser, semantic checker, and compiler tests.
+This manual documents the Milk Tea language as implemented today (0.29.8) in the lexer, parser, semantic checker, and compiler tests.
 
 Package manifests and build or run workflow are documented separately in `docs/build-guide.md`. The `@[test]` attribute, assertion intrinsics, and `mtc test` runner are documented in `docs/testing.md`.
 
@@ -1237,6 +1237,11 @@ A field handle's `.type` is also usable directly **in type position** inside a c
 
 `read(r)` still explicitly projects a `ref[T]` to its referent value, but ordinary member access and method calls auto-dereference `ref[T]` receivers. That means `handle.field`, `handle.edit_method()`, and `handle.read()` are accepted without writing `read(handle)` first. Calls in the other direction are also lighter now: if a function expects `ref[T]`, passing a mutable addressable `T` borrows it implicitly.
 
+Builtin methods follow the same rule: `str_buffer` methods, `atomic` methods,
+`array.as_span()`, `simd.with()`, and struct `.with()` all work through a
+`ref[T]` receiver. Direct indexing of a `ref[array[T, N]]` is not a projection:
+`values[i]` is rejected; write `read(values)[i]`.
+
 ### 7.1 Current standard collection modules
 
 The current shipped collection modules in `std` are:
@@ -1314,6 +1319,9 @@ other module's methods.
 - `as_str()`
 - `as_cstr()`
 
+`str_buffer` is a builtin type, not a callable: declare `var buffer: str_buffer[64]`.
+`str_buffer[64]()` is rejected with `builtin type str_buffer cannot be called`.
+
 Format string syntax:
 
 ```mt
@@ -1347,6 +1355,9 @@ The following standard library functions receive special lowering for format str
 - `std.fmt.append_format` / `std.fmt.assign_format` — write directly into an existing `string.String` sink
 - `std.string.String.append_format` / `std.string.String.assign_format` — same direct-sink lowering on the builder methods
 - `str_buffer[N].append_format` / `str_buffer[N].assign_format` — same direct-sink lowering on fixed-capacity string buffers
+
+`String.append_format` and `String.assign_format` seed `std.fmt` automatically;
+an explicit `import std.fmt` is only needed for direct `fmt.*` calls.
 
 Custom formatting hook notes:
 

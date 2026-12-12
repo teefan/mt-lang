@@ -2023,7 +2023,62 @@ function ptr_load_store_demo() -> int:
     return value + at_offset + first_byte
 
 # =============================================================================
-# 37  Entrypoint
+# 37  Ref receivers and array-valued struct fields
+# =============================================================================
+
+# Regression coverage for 0.29.6 array-field copies and 0.29.8 builtin methods
+# through ref/own receivers.
+
+struct ArrayFieldHolder:
+    values: array[int, 4]
+    count: int
+
+function array_field_copy_demo() -> int:
+    var source: array[int, 4] = (10, 20, 30, 40)
+    let holder = ArrayFieldHolder(values = source, count = 4)
+    source[0] = 99
+    return holder.values[0] + holder.count
+
+function ref_buffer_demo(buffer: ref[str_buffer[32]]) -> ptr_uint:
+    buffer.assign("ref")
+    buffer.append_format(f" #{7}")
+    return buffer.len()
+
+function ref_atomic_demo(value: ref[atomic[int]]) -> int:
+    value.store(40)
+    let _ = value.add(2)
+    return value.load()
+
+function ref_span_demo(values: ref[array[int, 3]]) -> ptr_uint:
+    return values.as_span().len
+
+function ref_simd_demo(values: ref[simd[int, 4]]) -> int:
+    let updated = values.with(0, 9)
+    return updated[0]
+
+struct RefPair:
+    a: int
+    b: int
+
+function ref_with_demo(pair: ref[RefPair]) -> int:
+    let updated = pair.with(a = 5)
+    return updated.a + updated.b
+
+function ref_receiver_demo() -> int:
+    var buffer: str_buffer[32]
+    var counter: atomic[int]
+    var values: array[int, 3] = array[int, 3](1, 2, 3)
+    var lanes = simd[int, 4](1, 2, 3, 4)
+    var pair = RefPair(a = 1, b = 2)
+    let buffer_len = ref_buffer_demo(ref_of(buffer))
+    let atomic_value = ref_atomic_demo(ref_of(counter))
+    let span_len = ref_span_demo(ref_of(values))
+    let lane = ref_simd_demo(ref_of(lanes))
+    let pair_sum = ref_with_demo(ref_of(pair))
+    return int<-buffer_len + atomic_value + int<-span_len + lane + pair_sum
+
+# =============================================================================
+# 38  Entrypoint
 # =============================================================================
 
 function main() -> int:
@@ -2106,6 +2161,8 @@ function main() -> int:
     total += apply_converter[Doubler](ref_of(dblr), 3)
     total += module_when_func()
     total += ptr_load_store_demo()
+    total += array_field_copy_demo()
+    total += ref_receiver_demo()
 
     let _total = total
     return 0

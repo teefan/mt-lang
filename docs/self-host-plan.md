@@ -5,14 +5,42 @@ originally implemented the language is archived at `archive/host-ruby-0.4.26`.
 In the historical records below, "parity" means byte-identical against that
 archived reference and "better" a documented deliberate extension.
 
-**Start here:** read the *0.29.7*, *0.29.6*, and *0.29.5* sections, the *current
-Handoff*,
+**Start here:** read the *0.29.8*, *0.29.7*, and *0.29.6* sections, the *0.28.0
+handoff (historical)*,
 and *How to start a work session*.  The session-158 *Handoff*, the historical
 *Status at a glance* table and the *Ledger* are provenance only.  The
 pre-compaction version of this file —
 with the full session-by-session records (§0a–§0k, §1–§7) — is at commit
 `d8a199c7`; use `git show d8a199c7:docs/self-host-plan.md` when you need the
 history.
+
+## 0.29.8 (released)
+
+Veil browsing dogfooding release. One lowering defect is fixed:
+
+- **Builtin methods through `ref`/`own` receivers.** `str_buffer` methods,
+  `atomic` methods, `array.as_span`, `simd.with`, and struct `.with` matched
+  only the concrete receiver type. Calls through a `ref[T]` parameter passed
+  `mtc check` and then emitted undeclared `*_ref_*` helpers in C. The dispatch
+  predicates now unwrap `ref`/`own`, and the lowerings dereference the receiver
+  before using its value or address. Regressions cover all five families:
+  `fmt_test.mt`, `atomic_test.mt`, `ref_array_test.mt`, `simd_test.mt`, and
+  `with_alias_test.mt`.
+- **Docs.** `std.path.extension` now states that it returns the leading dot;
+  `std.str.slice` now states that both bounds must be UTF-8 boundaries.
+
+Verification: bootstrap fixed point (`stage2.c == stage3.c`), `test/mt` 175
+files / 0 failed, `projects/mtc` 23 files / 0 failed, examples 318/0,
+conformance 83/83, strict-types census 0, `golden_cli` 231/231, `golden_diag`
+546 files differ=0, `golden_lint` 730 files differ=0, `golden_format` 961 files
+x 3 modes differ=0 (6 new files unrecorded), and the refactor guard strict
+ratchet clean (baseline refreshed for the added dispatch/deref lines).
+
+Release: tag `v0.29.8`; artifact `dist/mtc-0.29.8-linux-x86_64.tar.gz`
+(**4,035,238 B**, sha256
+`8f678609d8c730240f91d2b47362b2fbb52691b3c66743bf8ef37fb89ea94d1b`); seed
+refreshed at `vendor/bootstrap/linux-x86_64/mtc` (**6,325,584 B**, sha256
+`c253b24ded0fea726d5824f21c62a9b83e4b1e57fb129b69db03ee861893155e`).
 
 ## 0.29.7 (released)
 
@@ -351,7 +379,7 @@ row is resolved separately by the showcase guard (fsm/blackboard/steering, code
 44); the unused goap/htn/behavior_tree modules were pruned.  The remaining
 scorecard gap is the second-game condition on the Strong rows.
 
-## Handoff (current, 0.28.0)
+## Handoff (0.28.0 — historical)
 
 **Three compiler defects found by the Phase A–C game modules, and fixed.**  All
 three were hit while writing `std/` game code, avoided at the time by writing
@@ -596,7 +624,7 @@ kept for provenance; do not read its counts or release numbers as current.
 ## Handoff (0.26.4 — historical)
 
 The 0.26.4-era handoff, kept for provenance.  Its counts are not current; see
-*Handoff (current, 0.28.0)* above.  It said: no open compiler defect, the next
+*Handoff (0.28.0 — historical)* above.  It said: no open compiler defect, the next
 work was game-facing validation, there was no active compiler implementation
 plan.  The verified surface then was `test/mt` 129/0, conformance 63/63, and
 examples 318/318
@@ -607,8 +635,11 @@ checksums are in the status table above.  Confirm the current tree with
 
 ## Contents
 
-- [0.28.0 (released, current)](#0280-released-current)
-- [Handoff (current, 0.28.0)](#handoff-current-0280)
+- [0.29.8 (released)](#0298-released)
+- [0.29.7 (released)](#0297-released)
+- [0.29.6 (released)](#0296-released)
+- [0.28.0 (released)](#0280-released)
+- [Handoff (0.28.0 — historical)](#handoff-0280--historical)
 - [0.27.0 (released)](#0270-released)
 - [0.26.4 final-review status](#0264-final-review-status) — historical
 - [Handoff (0.26.4)](#handoff-0264--historical) — historical
@@ -5766,7 +5797,7 @@ recorded oracles (tools/golden/{cli,diag,lint,format}.json). New work lands in
 projects/mtc and std/ only, and correctness is the language manual + the
 suite, not host byte-identity.
 
-Start from the 0.26.4 status and the current Handoff. There is no open defect:
+Start from the 0.26.4 status and the 0.28.0 handoff. There is no open defect:
 every track is closed at its documented residue, and the 0.26.4 release is
 tagged with a refreshed seed, CI and a clean-container smoke.  Box2D is pinned
 at 3.2.0 and the 28 sample ports are covered by the examples sweep and the
@@ -5791,7 +5822,7 @@ Do not replay the ledger's verified baselines unless the tree moved.
 Profile with Massif WITHOUT `--pages-as-heap` (that flag counts reserved pages
 and over-reports badly), and background the ~100 s instrumented runs.
 
-Read first: this file's 0.26.4 status, current Handoff, How to start a work
+Read first: this file's 0.26.4 status, 0.28.0 handoff, How to start a work
 session, and The program. The pre-compaction history is at
 `git show d8a199c7:docs/self-host-plan.md`; the archived host is at
 `git show archive/host-ruby-0.4.26:path`.
