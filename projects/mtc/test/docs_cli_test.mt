@@ -1,0 +1,177 @@
+## In-language tests for the agent-facing `mtc docs` and `mtc examples`
+## retrieval surface.  Run with `mtc test projects/mtc`.
+
+import std.string as string
+import std.vec as vec
+
+import mtc.docs_app as docs_app
+import mtc.docs_cli as docs_cli
+import mtc.main.std_cli as std_cli
+
+
+@[test]
+function test_slugify_title() -> void:
+    var empty = docs_cli.slugify_title("")
+    defer: empty.release()
+    expect_eq(empty.as_str(), "")
+
+    var match_slug = docs_cli.slugify_title("Match")
+    defer: match_slug.release()
+    expect_eq(match_slug.as_str(), "match")
+
+    var parallel_slug = docs_cli.slugify_title("Parallel For (data-parallel)")
+    defer: parallel_slug.release()
+    expect_eq(parallel_slug.as_str(), "parallel-for-data-parallel")
+
+    var backticks = docs_cli.slugify_title("`const function`")
+    defer: backticks.release()
+    expect_eq(backticks.as_str(), "const-function")
+
+
+@[test]
+function test_parse_topics_skips_fences_and_builds_preface() -> void:
+    let source = <<-MD
+        # Manual
+
+        Intro.
+
+        ## 1. First Topic
+
+        Body.
+
+        ```mt
+        ## not a heading
+        ```
+
+        ### 1.1 Sub Topic
+
+        More.
+
+        ## 2. Second
+
+        End.
+        MD
+
+    var topics = docs_cli.parse_topics(source)
+    defer: docs_cli.release_topics(ref_of(topics))
+    expect(topics.len() == 4)
+
+    let preface = topics.get(0) else:
+        expect(false, "missing preface")
+        return
+    expect_eq(unsafe: read(preface).slug.as_str(), "preface")
+
+    let first = topics.get(1) else:
+        expect(false, "missing first topic")
+        return
+    expect_eq(unsafe: read(first).slug.as_str(), "first-topic")
+    expect_eq(unsafe: read(first).number.as_str(), "1")
+    expect_eq(unsafe: read(first).title.as_str(), "First Topic")
+
+    let sub = topics.get(2) else:
+        expect(false, "missing sub topic")
+        return
+    expect_eq(unsafe: read(sub).slug.as_str(), "sub-topic")
+    expect_eq(unsafe: read(sub).number.as_str(), "1.1")
+    expect(unsafe: read(sub).level == 3)
+
+    let second = topics.get(3) else:
+        expect(false, "missing second topic")
+        return
+    expect_eq(unsafe: read(second).slug.as_str(), "second")
+
+    match docs_cli.find_topic(ref_of(topics), "1.1"):
+        Option.some as found:
+            expect(found.value == 2)
+        Option.none:
+            expect(false, "section number did not resolve")
+    match docs_cli.find_topic(ref_of(topics), "Second"):
+        Option.some as found:
+            expect(found.value == 3)
+        Option.none:
+            expect(false, "slugified title did not resolve")
+    match docs_cli.find_topic(ref_of(topics), "nope"):
+        Option.some:
+            expect(false, "unknown topic resolved")
+        Option.none:
+            pass
+
+
+@[test]
+function test_parse_examples_sections() -> void:
+    let source = <<-MT
+        # =============================================================================
+        # 1  Alpha
+        # =============================================================================
+
+        function alpha() -> int:
+            return 1
+
+        # =============================================================================
+        # 1b  Beta Topic
+        # =============================================================================
+
+        function beta() -> int:
+            return 2
+        MT
+
+    var sections = docs_cli.parse_examples(source)
+    defer: docs_cli.release_examples(ref_of(sections))
+    expect(sections.len() == 2)
+
+    let first = sections.get(0) else:
+        expect(false, "missing first section")
+        return
+    expect_eq(unsafe: read(first).id.as_str(), "1")
+    expect_eq(unsafe: read(first).slug.as_str(), "alpha")
+
+    let second = sections.get(1) else:
+        expect(false, "missing second section")
+        return
+    expect_eq(unsafe: read(second).id.as_str(), "1b")
+    expect_eq(unsafe: read(second).slug.as_str(), "beta-topic")
+
+    let second_body = source.slice(
+        unsafe: read(second).start_byte, unsafe: read(second).end_byte - unsafe: read(second).start_byte
+    )
+    expect(second_body.contains_substring("function beta"))
+    expect(not second_body.contains_substring("function alpha"))
+
+    match docs_cli.find_example(ref_of(sections), "1b"):
+        Option.some as found:
+            expect(found.value == 1)
+        Option.none:
+            expect(false, "example id did not resolve")
+    match docs_cli.find_example(ref_of(sections), "beta-topic"):
+        Option.some as found:
+            expect(found.value == 1)
+        Option.none:
+            expect(false, "example slug did not resolve")
+
+
+@[test]
+function test_declaration_signature_includes_multiline_parameters() -> void:
+    let source = <<-MT
+        extending Vec[T]:
+            public function binary_search_by(
+                target: ptr[T],
+                comparator: proc(left: ptr[T], right: ptr[T]) -> int,
+            ) -> Option[ptr_uint]:
+                return Option[ptr_uint].none
+        MT
+
+    var declarations = docs_app.extract_declarations(source)
+    defer: docs_app.release_declarations(ref_of(declarations))
+    expect(declarations.len() == 1)
+
+    let entry = declarations.get(0) else:
+        expect(false, "missing declaration")
+        return
+    let declaration = unsafe: read(entry)
+    expect_eq(declaration.name.as_str(), "Vec.binary_search_by")
+
+    var signature = std_cli.declaration_signature(source, declaration)
+    defer: signature.release()
+    expect(signature.as_str().contains_substring("comparator: proc("))
+    expect(signature.as_str().contains_substring(") -> Option[ptr_uint]:"))
+    expect(not signature.as_str().contains_substring("return"))

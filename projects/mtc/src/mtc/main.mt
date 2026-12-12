@@ -67,7 +67,7 @@ import mtc.main.test_cli as test_cli
 import mtc.main.snapshot_debug_cli as snapshot_debug_cli
 import mtc.main.build_cli as build_cli
 import mtc.main.assets_cli as assets_cli
-import mtc.docs_app as docs_app
+import mtc.docs_cli as docs_cli
 import mtc.toolchain_cli as toolchain_cli
 import mtc.packages.manager_cli as package_manager_cli
 import mtc.packages.graph as graph
@@ -389,7 +389,10 @@ function dispatch_command(args: span[str], saw_include: bool, include_flag: str)
         return bindings_cli.imported_bindings_command(args)
 
     if cmd == "docs":
-        return docs_command(args)
+        return docs_cli.run(args)
+
+    if cmd == "examples":
+        return docs_cli.examples_command(args)
 
     if cmd == "toolchain":
         return toolchain_command(args)
@@ -597,52 +600,6 @@ function dap_adapter_not_found(value: str) -> void:
     msg.append("dap: adapter path not found: ")
     msg.append(value)
     eprint_line(msg.as_str())
-
-
-## `mtc docs [--port|-p PORT] [--open|-o]`: the host parses only those flags
-## and ignores everything after the first non-flag.
-function docs_command(args: span[str]) -> int:
-    var port = 0
-    var open_flag = false
-    var ai: ptr_uint = 1
-    while ai < args.len:
-        let arg = args[ai]
-        if arg == "--port" or arg == "-p":
-            if ai + 1 < args.len:
-                port = parse_docs_port(args[ai + 1])
-                ai += 2
-            else:
-                ai += 1
-            continue
-        if arg == "--open" or arg == "-o":
-            open_flag = true
-            ai += 1
-            continue
-        break
-
-    var root = docs_app.repo_root() else:
-        eprint_line("docs: documentation root not found")
-        return 1
-    defer: root.release()
-    return docs_app.serve(root.as_str(), port, open_flag)
-
-
-function parse_docs_port(value: str) -> int:
-    if value.len == 0:
-        return 0
-    var result: int = 0
-    var index: ptr_uint = 0
-    while index < value.len:
-        let ch = value.byte_at(index)
-        if ch < 48 or ch > 57:
-            return 0
-        result = result * 10 + int<-(ch - 48)
-        if result > 65535:
-            return 0
-        index += 1
-    if result <= 0 or result > 65535:
-        return 0
-    return result
 
 
 ## Ambient module roots for `parse`: the host resolves a file's module name
@@ -3574,7 +3531,7 @@ function completions_command(args: span[str]) -> int:
         stdio.print_line("_mtc() {")
         stdio.print_line("  local cur=\"${COMP_WORDS[COMP_CWORD]}\"")
         stdio.print_line("  if [ \"${COMP_CWORD}\" -eq 1 ]; then")
-        stdio.print_line("    COMPREPLY=( $(compgen -W \"check build run run-module test new format lint lex parse lower emit-c debug deps toolchain bindgen cache docs std snapshot lsp dap completions help version\" -- \"${cur}\") )")
+        stdio.print_line("    COMPREPLY=( $(compgen -W \"check build run watch assets run-module test new format lint lex parse lower emit-c debug deps toolchain bindgen cache docs std examples snapshot lsp dap completions help version\" -- \"${cur}\") )")
         stdio.print_line("  fi")
         stdio.print_line("}")
         stdio.print_line("complete -F _mtc mtc")
@@ -3704,10 +3661,10 @@ struct CommandSummary:
     summary: str
 
 
-## The self-host's command set with Ruby's `CLI::COMMANDS` order and summaries
-## (used by the bash/zsh/fish completion scripts).
+## The self-host's command set in help order, with summaries used by the
+## bash/zsh/fish completion scripts.
 function command_summary_count() -> ptr_uint:
-    return 23
+    return 26
 
 
 function command_summary_at(index: ptr_uint) -> CommandSummary:
@@ -3718,42 +3675,48 @@ function command_summary_at(index: ptr_uint) -> CommandSummary:
     if index == 2:
         return CommandSummary(name = "run", summary = "Build and execute a program")
     if index == 3:
-        return CommandSummary(name = "run-module", summary = "Resolve, build, and run a module by name")
+        return CommandSummary(name = "watch", summary = "Rebuild a program when its source files change")
     if index == 4:
-        return CommandSummary(name = "test", summary = "Discover and run @[test] functions")
+        return CommandSummary(name = "assets", summary = "Cook a package build.assets directory into assets.mtpack")
     if index == 5:
-        return CommandSummary(name = "new", summary = "Scaffold a new package")
+        return CommandSummary(name = "run-module", summary = "Resolve, build, and run a module by name")
     if index == 6:
-        return CommandSummary(name = "format", summary = "Format source files in place or check formatting")
+        return CommandSummary(name = "test", summary = "Discover and run @[test] functions")
     if index == 7:
-        return CommandSummary(name = "lint", summary = "Lint source files and report warnings")
+        return CommandSummary(name = "new", summary = "Scaffold a new package")
     if index == 8:
-        return CommandSummary(name = "lex", summary = "Print the lexer token stream")
+        return CommandSummary(name = "format", summary = "Format source files in place or check formatting")
     if index == 9:
-        return CommandSummary(name = "parse", summary = "Parse source and print the AST")
+        return CommandSummary(name = "lint", summary = "Lint source files and report warnings")
     if index == 10:
-        return CommandSummary(name = "lower", summary = "Lower source to IR and print it")
+        return CommandSummary(name = "lex", summary = "Print the lexer token stream")
     if index == 11:
-        return CommandSummary(name = "emit-c", summary = "Compile source to C and print it")
+        return CommandSummary(name = "parse", summary = "Parse source and print the AST")
     if index == 12:
-        return CommandSummary(name = "debug", summary = "Print tokens, AST, facts, and diagnostics")
+        return CommandSummary(name = "lower", summary = "Lower source to IR and print it")
     if index == 13:
-        return CommandSummary(name = "deps", summary = "Manage package dependencies")
+        return CommandSummary(name = "emit-c", summary = "Compile source to C and print it")
     if index == 14:
-        return CommandSummary(name = "toolchain", summary = "Manage the native toolchain")
+        return CommandSummary(name = "debug", summary = "Print tokens, AST, facts, and diagnostics")
     if index == 15:
-        return CommandSummary(name = "bindgen", summary = "Generate a binding module from a C header")
+        return CommandSummary(name = "deps", summary = "Manage package dependencies")
     if index == 16:
-        return CommandSummary(name = "cache", summary = "Inspect and manage the build cache")
+        return CommandSummary(name = "toolchain", summary = "Manage the native toolchain")
     if index == 17:
-        return CommandSummary(name = "docs", summary = "Serve the local documentation site")
+        return CommandSummary(name = "bindgen", summary = "Generate a binding module from a C header")
     if index == 18:
-        return CommandSummary(name = "std", summary = "List standard library modules and print their source")
+        return CommandSummary(name = "cache", summary = "Inspect and manage the build cache")
     if index == 19:
-        return CommandSummary(name = "snapshot", summary = "Render a highlighted HTML snapshot")
+        return CommandSummary(name = "docs", summary = "Read the documentation in the terminal or serve it")
     if index == 20:
-        return CommandSummary(name = "lsp", summary = "Start the Language Server Protocol server")
+        return CommandSummary(name = "std", summary = "Inspect standard library modules and declarations")
     if index == 21:
+        return CommandSummary(name = "examples", summary = "Print sections of the compilable language tour")
+    if index == 22:
+        return CommandSummary(name = "snapshot", summary = "Render a highlighted HTML snapshot")
+    if index == 23:
+        return CommandSummary(name = "lsp", summary = "Start the Language Server Protocol server")
+    if index == 24:
         return CommandSummary(name = "dap", summary = "Start the Debug Adapter Protocol server")
     return CommandSummary(name = "completions", summary = "Print a shell completion script")
 

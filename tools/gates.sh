@@ -163,8 +163,8 @@ gate_label() {
         dev_build)      echo "dev build + IR verify to tmp/mtc-dev from the seed (~1 min)" ;;
         dev_tests)      echo "self-host suite, one process per file (~1 min)" ;;
         bootstrap)      echo "bootstrap --fast: fixed point only (~3 min)" ;;
-        test_mt)        echo "test/mt under stage2 (168 files / 0 failed)" ;;
-        golden_cli)     echo "recorded CLI oracle (231 cases)" ;;
+        test_mt)        echo "test/mt under stage2 (188 files / 0 failed)" ;;
+        golden_cli)     echo "recorded CLI oracle (242 cases)" ;;
         golden_diag)    echo "recorded diagnostics oracle (std+examples)" ;;
         golden_lint)    echo "recorded lint oracle (corpus)" ;;
         golden_format)  echo "recorded formatter oracle (all modes)" ;;

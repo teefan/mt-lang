@@ -163,9 +163,89 @@ rescue StandardError
   raise
 end
 
+# Exercise the terminal retrieval modes before starting the server: they are
+# the agent-facing surface and must not require HTTP.
+def cli(self_bin, *args)
+  out, err, status = Open3.capture3(self_bin, *args, chdir: ROOT)
+  [out, err, status.exitstatus]
+end
+
+def exercise_cli(self_bin)
+  manual = File.read(File.join(ROOT, "docs/language-manual.md"))
+
+  out, err, status = cli(self_bin, "docs", "--all")
+  check(status == 0, "docs --all: exit #{status}, stderr=#{err.inspect}")
+  check(out == manual, "docs --all: output differs from docs/language-manual.md")
+
+  out, err, status = cli(self_bin, "docs", "--list")
+  check(status == 0, "docs --list: exit #{status}, stderr=#{err.inspect}")
+  check(out.include?("Source Files And Modules"), "docs --list: missing a top-level topic")
+  check(out.include?("match"), "docs --list: missing the match topic")
+
+  version_out, = cli(self_bin, "version")
+  expected_version = version_out.strip.sub(/\Amtc /, "")
+
+  out, err, status = cli(self_bin, "docs", "--list", "--json")
+  check(status == 0, "docs --list --json: exit #{status}, stderr=#{err.inspect}")
+  index = JSON.parse(out)
+  check(index["version"] == expected_version, "docs --list --json: version mismatch")
+  check(index["topics"].any? { |topic| topic["slug"] == "match" }, "docs --list --json: missing match")
+
+  out, err, status = cli(self_bin, "docs", "--print", "match")
+  check(status == 0, "docs --print match: exit #{status}, stderr=#{err.inspect}")
+  check(out.start_with?("### 4.2 Match"), "docs --print match: wrong section start")
+  check(!out.include?("<!DOCTYPE"), "docs --print match: HTML leaked into Markdown")
+  out_number, = cli(self_bin, "docs", "--print", "4.2")
+  check(out_number == out, "docs --print 4.2 differs from the slug form")
+
+  _, err, status = cli(self_bin, "docs", "--print", "no-such-topic")
+  check(status == 1, "docs --print unknown: exit #{status}")
+  check(err.include?("unknown topic"), "docs --print unknown: missing diagnostic")
+
+  out, err, status = cli(self_bin, "std", "doc", "vec", "push")
+  check(status == 0, "std doc vec push: exit #{status}, stderr=#{err.inspect}")
+  check(out.include?("Vec.push"), "std doc vec push: missing declaration")
+  check(out.include?("public editable function push"), "std doc vec push: missing signature")
+  check(!out.include?("missing storage"), "std doc vec push: function body leaked")
+
+  out, err, status = cli(self_bin, "std", "doc", "vec", "with_capacity_exact")
+  check(status == 0, "std doc vec with_capacity_exact: exit #{status}, stderr=#{err.inspect}")
+  check(out.include?("allocates exactly"), "std doc: doc comment missing")
+
+  out, err, status = cli(self_bin, "std", "doc", "vec", "--json")
+  check(status == 0, "std doc vec --json: exit #{status}, stderr=#{err.inspect}")
+  doc = JSON.parse(out)
+  check(doc["module"] == "vec", "std doc --json: wrong module")
+  check(doc["declarations"].any? { |decl| decl["name"] == "Vec.push" }, "std doc --json: missing Vec.push")
+
+  _, err, status = cli(self_bin, "std", "doc", "vec", "no-such-symbol")
+  check(status == 1, "std doc unknown symbol: exit #{status}")
+  check(err.include?("not found"), "std doc unknown symbol: missing diagnostic")
+
+  out, err, status = cli(self_bin, "examples", "list")
+  check(status == 0, "examples list: exit #{status}, stderr=#{err.inspect}")
+  check(out.include?("Async"), "examples list: missing Async")
+
+  out, err, status = cli(self_bin, "examples", "list", "--json")
+  check(status == 0, "examples list --json: exit #{status}, stderr=#{err.inspect}")
+  listing = JSON.parse(out)
+  check(listing["sections"].any? { |section| section["slug"] == "async" }, "examples list --json: missing async")
+
+  out, err, status = cli(self_bin, "examples", "show", "16")
+  check(status == 0, "examples show 16: exit #{status}, stderr=#{err.inspect}")
+  check(out.include?("async function async_child"), "examples show 16: wrong section")
+  out_slug, = cli(self_bin, "examples", "show", "async")
+  check(out_slug == out, "examples show async differs from the id form")
+
+  _, err, status = cli(self_bin, "examples", "show", "no-such-section")
+  check(status == 1, "examples show unknown: exit #{status}")
+  check(err.include?("unknown section"), "examples show unknown: missing diagnostic")
+end
+
 self_bin = self_path
 check(File.file?(self_bin) && File.executable?(self_bin), "compiler not found: #{self_bin}")
 
+exercise_cli(self_bin)
 exercise([self_bin, "docs"], "self")
 
 puts "docs smoke: self=ok"

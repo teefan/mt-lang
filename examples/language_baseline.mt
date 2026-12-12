@@ -1869,7 +1869,7 @@ function emit_demo() -> int:
     return meaning
 
 # =============================================================================
-# 27  Lifetime-annotated refs (non-owning structs)
+# 27b  Lifetime-annotated refs (non-owning structs)
 # =============================================================================
 
 

@@ -21,9 +21,9 @@ The suite has two layers:
 tools/gates.sh --areas refactor --run
 ```
 
-Tier 1 (fast, per edit): dev build, the 23-file self-host suite, the structural
+Tier 1 (fast, per edit): dev build, the 24-file self-host suite, the structural
 guard. Tier 2 (once per commit, on frozen sources): `test/mt` under stage2 and
-the 231-case CLI golden. Logs land in `tmp/gates/`.  The other recorded oracles
+the 242-case CLI golden. Logs land in `tmp/gates/`.  The other recorded oracles
 are in the `oracles` area; run them when the shared compiler code moves.
 
 Print the set without running it with `tools/gates.sh --areas refactor`.
@@ -150,7 +150,7 @@ affected the local loop only.
   `resolve_cursor` 200); **15 files ≥ 2,000 code lines**. The ratchet counts
   these, so a refactor cannot trade one long function for another.
 - **0 marker comments** (`TODO`/`FIXME`/`XXX`/`HACK`); any new one fails.
-- Test trees: **23** files in `projects/mtc/test`, **169** in `test/mt`. The
+- Test trees: **24** files in `projects/mtc/test`, **190** in `test/mt`. The
   ratchet fails if either count drops (silent-skip protection).
 
 ## 3. The refactor protocol
@@ -165,7 +165,7 @@ affected the local loop only.
 2. **Iterate cheap.**
    ```sh
    "$(tools/bootstrap.sh --print-stage0)" build projects/mtc -I . --no-cache -o tmp/mtc-dev   # ~25 s
-   tmp/mtc-dev test projects/mtc -I . --timeout 120                        # 23 files
+   tmp/mtc-dev test projects/mtc -I . --timeout 120                        # 24 files
    ruby tools/refactor_guard.rb --check
    ```
    Then the recorded golden for the class you touched

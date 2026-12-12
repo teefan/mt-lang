@@ -29,13 +29,13 @@ struct DocModule:
     path: string.String
     is_dir: bool
 
-
-struct Declaration:
+public struct Declaration:
     kind: string.String
     name: string.String
     line: string.String
     doc: string.String
     has_doc: bool
+    start_byte: ptr_uint
 
 
 extending DocModule:
@@ -63,7 +63,7 @@ function release_modules(values: ref[vec.Vec[DocModule]]) -> void:
     values.release()
 
 
-function release_declarations(values: ref[vec.Vec[Declaration]]) -> void:
+public function release_declarations(values: ref[vec.Vec[Declaration]]) -> void:
     var index: ptr_uint = 0
     while index < values.len():
         let value = values.get(index) else:
@@ -783,7 +783,7 @@ function extract_doc_comment(source: str) -> string.String:
     return result
 
 
-function extract_declarations(source: str) -> vec.Vec[Declaration]:
+public function extract_declarations(source: str) -> vec.Vec[Declaration]:
     var result = vec.Vec[Declaration].create()
     var pending_doc = string.String.create()
     defer: pending_doc.release()
@@ -800,7 +800,13 @@ function extract_declarations(source: str) -> vec.Vec[Declaration]:
             let indent = leading_spaces(line)
             let stripped = line.trim_ascii_whitespace()
 
-            if stripped.len == 0 or stripped.starts_with("#") or stripped.starts_with("import"):
+            if stripped.len == 0:
+                pending_doc.assign("")
+                start = pos + 1
+                pos += 1
+                continue
+
+            if (stripped.starts_with("#") and not stripped.starts_with("##")) or stripped.starts_with("import"):
                 start = pos + 1
                 pos += 1
                 continue
@@ -860,6 +866,7 @@ function extract_declarations(source: str) -> vec.Vec[Declaration]:
                 line = string.String.from_str(stripped),
                 doc = doc,
                 has_doc = has_doc,
+                start_byte = start,
             ))
             start = pos + 1
         pos += 1

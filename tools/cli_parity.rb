@@ -331,6 +331,9 @@ def build_cases
   add.call("help-topic", ["help", "build"])
   add.call("help-unknown-topic", ["help", "bogus"])
   add.call("help-topic-watch", ["help", "watch"])
+  add.call("help-topic-docs", ["help", "docs"])
+  add.call("help-topic-std", ["help", "std"])
+  add.call("help-topic-examples", ["help", "examples"])
   add.call("watch-help", ["watch", "--help"])
   add.call("watch-missing-source", ["watch"])
   add.call("unknown-command", ["bogus"])
@@ -545,6 +548,16 @@ def build_cases
   add.call("std-show-arena", ["std", "show", "mem.arena"])
   add.call("std-list-unknown-option", ["std", "list", "--bogus"])
   add.call("std-no-sub", ["std"])
+  add.call("std-doc-no-module", ["std", "doc"])
+  add.call("std-doc-unknown-option", ["std", "doc", "vec", "--bogus"])
+
+  add.call("docs-mode-conflict", ["docs", "--list", "--print", "match"])
+  add.call("docs-print-unknown", ["docs", "--print", "no-such-topic"])
+  add.call("docs-json-without-list", ["docs", "--print", "match", "--json"])
+
+  add.call("examples-no-sub", ["examples"])
+  add.call("examples-unknown-sub", ["examples", "bogus"])
+  add.call("examples-show-unknown", ["examples", "show", "no-such-section"])
 
   add.call("snapshot-theme-missing", ["snapshot", "standalone/clean.mt", "--theme", "nope.json"])
   add.call("snapshot-missing-input", ["snapshot", "standalone/nope.mt"])

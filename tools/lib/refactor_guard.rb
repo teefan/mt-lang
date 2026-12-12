@@ -82,6 +82,7 @@ module MilkTea
       "dap" => 9,
       "main" => 10,
       "docs_app" => 10,
+      "docs_cli" => 10,
       "wasm_preview" => 10,
       "toolchain_cli" => 10,
       "toolchain_bindings" => 10,

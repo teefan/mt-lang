@@ -2366,6 +2366,12 @@ function attach(window: ref[Window]) -> Result[void, EventError]:
       <tr><td><code>mtc run-module &lt;module&gt;</code></td><td>Resolve a module by name, build it, and run it</td></tr>
       <tr><td><code>mtc std list [--json]</code></td><td>List hand-written standard library modules grouped by category (<code>--json</code> for machine-readable output)</td></tr>
       <tr><td><code>mtc std show &lt;module&gt;</code></td><td>Print a standard library module's source (dotted or slashed names; platform variants resolve to the active platform)</td></tr>
+      <tr><td><code>mtc std doc &lt;module&gt; [symbol] [--json]</code></td><td>Print declaration signatures and <code>##</code> doc comments only, without function bodies</td></tr>
+      <tr><td><code>mtc docs --list [--json]</code></td><td>List language-manual topics with stable slugs, byte sizes, and titles</td></tr>
+      <tr><td><code>mtc docs --print &lt;topic&gt;</code></td><td>Print one manual section as Markdown (topic slug or section number)</td></tr>
+      <tr><td><code>mtc docs --all</code></td><td>Print the whole language manual as Markdown</td></tr>
+      <tr><td><code>mtc examples list [--json]</code></td><td>List sections of the compilable language tour with ids, slugs, and sizes</td></tr>
+      <tr><td><code>mtc examples show &lt;section&gt;</code></td><td>Print one compilable language-tour section by id or slug</td></tr>
       <tr><td><code>mtc completions &lt;shell&gt;</code></td><td>Print a bash/zsh/fish completion script</td></tr>
     </table>
   </div>
@@ -2393,7 +2399,7 @@ function attach(window: ref[Window]) -> Result[void, EventError]:
       <tr><td><code>mtc toolchain tools</code></td><td>List available native tools</td></tr>
       <tr><td><code>mtc cache status</code></td><td>Show build cache stats</td></tr>
       <tr><td><code>mtc cache purge</code></td><td>Remove the entire build cache</td></tr>
-      <tr><td><code>mtc docs [--open] [--port PORT]</code></td><td>Start a local HTTP server serving the language reference</td></tr>
+      <tr><td><code>mtc docs [--open] [--port PORT]</code></td><td>Serve the language reference; with <code>--list</code>, <code>--print</code>, or <code>--all</code>, print it in the terminal instead</td></tr>
     </table>
   </div>
 

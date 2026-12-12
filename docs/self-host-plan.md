@@ -40,6 +40,14 @@ authoritative correction set.
   emitted `const` because the language already treats them as immutable.
 - **Span forward declarations** are `struct mt_span_X;` instead of an empty
   `typedef struct mt_span_X;` (93 warnings per self-build).
+- **Agent documentation retrieval.** `mtc docs --list/--print/--all` prints the
+  shipped manual as Markdown without starting HTTP; `mtc docs --list --json`
+  exposes stable topic slugs and byte sizes.  `mtc std doc MODULE [SYMBOL]`
+  prints declaration signatures plus `##` doc comments (no bodies), and
+  `mtc examples list/show` slices the compilable `language_baseline.mt` by
+  section id or slug.  `extract_declarations` now attaches doc comments
+  correctly (the `#` skip branch no longer shadows `##`) and breaks attachment
+  on a blank line.
 
 C-warning census after the change: the compiler self-build drops from ~138
 warnings to 21.  The residual class is phase 3: 14 `String.release()` calls
@@ -48,9 +56,9 @@ methods on a `const_ptr` dereference) and 4 FFI `const char*` returns in
 `std/c/string_bindgen.h`.
 
 Verification: bootstrap fixed point (`stage2.c == stage3.c`) and the in-language
-suite 23/0; `test/mt` 188 files / 0 failed (175 existing + 2 `for` fixtures + 10
+suite 24/0; `test/mt` 188 files / 0 failed (175 existing + 2 `for` fixtures + 10
 const-storage fixtures + 1 positive test); examples 318/0; strict-types census
-0; conformance 83/83; `golden_cli` 231/231; `golden_diag` 551 files (1 changed,
+0; conformance 83/83; `golden_cli` 242/242; `golden_diag` 551 files (1 changed,
 0 differ); `golden_lint` 735 files (17 changed, 0 differ); bindings 29/29;
 `split_build` full ok; `format_lint` clean; refactor baseline refreshed for the
 reviewed structural addition.
@@ -8728,3 +8736,39 @@ Diff review:
   both modes.
 - The flag is covered by `conformance/control/if_inference_strict`.
 - Conformance **63/63**; default suites unchanged, bootstrap fixed point.
+
+### Session 273 — agent documentation retrieval
+
+Added the terminal retrieval surface for agents in
+`projects/mtc/src/mtc/docs_cli.mt`:
+
+- `mtc docs --list [--json]`, `mtc docs --print TOPIC`, and `mtc docs --all`
+  read `docs/language-manual.md` from the compiler's install tree and print
+  Markdown.  `--list` exposes stable slugs, section numbers, byte sizes, and
+  line counts; `--print` accepts either the slug or the section number.
+  Server mode is unchanged for `mtc docs [--open] [--port P]`.
+- `mtc std doc MODULE [SYMBOL] [--json]` prints declaration signatures plus
+  `##` doc comments only.  Symbol matching also accepts method suffixes
+  (`push` finds `Vec.push`), and multi-line parameter lists are reconstructed
+  from the source without including bodies.
+- `mtc examples list [--json]` and `mtc examples show SECTION` slice
+  `examples/language_baseline.mt`; release archives now ship it as
+  `docs/examples/language_baseline.mt`.  Duplicate section id `27` became
+  `27b`.
+- `docs_app.extract_declarations` now actually attaches `##` docs: the `#`
+  skip branch used to shadow `##`, and a blank line now breaks attachment.
+  `Declaration` carries `start_byte` for signature reconstruction.
+
+Help, completions, README, and the HTML CLI reference document the new modes;
+the completion command table gained the previously missing `watch`, `assets`,
+and `examples` entries.  `tools/docs_smoke.rb` now exercises the terminal
+modes and asserts that `--all` is byte-identical to the shipped manual.
+
+Verification: bootstrap fixed point; dev suite **24/0**; `test/mt` **188/0**;
+`golden_cli` **242/242** (11 new cases); `docs_smoke` green; `examples`
+**318/0**; `golden_diag` 550 files (2 changed, 0 differ); `golden_lint` 730
+files (22 changed, 1 unrecorded, 0 differ); `refactor_guard --check --strict
+--ratchet` green after refreshing the reviewed structural baseline.
+`release_smoke` is green with the packaged `docs/examples/language_baseline.mt`
+and exercises `docs --all/--list/--print`, `std doc`, and `examples show` from
+the installed archive.

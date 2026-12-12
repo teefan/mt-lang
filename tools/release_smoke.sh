@@ -100,7 +100,28 @@ case "$RESPONSE" in
     *) fail "lsp initialize produced no capabilities" ;;
 esac
 
-# ── 3. docs server and packaged assets ──────────────────────────────────────
+# ── 3. terminal documentation retrieval (no repository on the path) ─────────
+
+TERMINAL_ENV=(env -u MILK_TEA_MODULE_ROOT -u MILK_TEA_STD_ROOT)
+
+"${TERMINAL_ENV[@]}" "$MTC" docs --all > "$WORK/manual.out" \
+    || fail "docs --all"
+cmp -s "$WORK/manual.out" "$PKG/docs/language-manual.md" \
+    || fail "docs --all differs from the packaged manual"
+
+"${TERMINAL_ENV[@]}" "$MTC" docs --list | grep -q "Source Files And Modules" \
+    || fail "docs --list is missing the manual topics"
+
+"${TERMINAL_ENV[@]}" "$MTC" docs --print match | grep -q "^### 4.2 Match" \
+    || fail "docs --print match"
+
+"${TERMINAL_ENV[@]}" "$MTC" std doc vec push | grep -q "public editable function push" \
+    || fail "std doc vec push"
+
+"${TERMINAL_ENV[@]}" "$MTC" examples show 16 | grep -q "async function async_child" \
+    || fail "examples show 16"
+
+# ── 4. docs server and packaged assets ──────────────────────────────────────
 
 if command -v curl >/dev/null 2>&1; then
     PORT=$((20000 + RANDOM % 20000))

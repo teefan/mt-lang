@@ -1,4 +1,4 @@
-## `mtc std list|show|source` — the standard-library catalog commands.
+## `mtc std list|show|doc` — the standard-library catalog commands.
 ## Extracted from main.mt.
 
 import std.env as env
@@ -11,6 +11,7 @@ import std.vec as vec
 
 import mtc.std_catalog as std_catalog
 import mtc.cli_help as cli_help
+import mtc.docs_app as docs_app
 
 import mtc.main as main
 
@@ -23,11 +24,11 @@ struct StdCatalogEntry:
     path: string.String
 
 
-## `mtc std list|show` — list standard-library modules and print their source,
-## mirroring the Ruby CLI's StdCatalog.
+## `mtc std list|show|doc` — list modules, print a module's source, or print
+## declaration signatures and doc comments.
 public function std_command(args: span[str]) -> int:
     if args.len < 2:
-        main.eprint_line("missing std subcommand (expected list or show)")
+        main.eprint_line("missing std subcommand (expected list, show, or doc)")
         let _ = cli_help.print_command_help("std", true)
         return 1
     let sub = args[1]
@@ -52,6 +53,8 @@ public function std_command(args: span[str]) -> int:
             let _ = cli_help.print_command_help("std", true)
             return 1
         return std_show_command(args[2])
+    if sub == "doc":
+        return std_doc_command(args)
     var unknown_sub = string.String.create()
     defer: unknown_sub.release()
     unknown_sub.append("unknown std subcommand ")
@@ -121,15 +124,10 @@ function std_module_not_found(name: str) -> void:
     main.eprint_line(msg.as_str())
 
 
-function std_show_command(name: str) -> int:
+## Resolve `a.b.c` to `<root>/a/b/c.linux.mt` or `<root>/a/b/c.mt`.
+function std_resolve_module(root: str, name: str) -> Option[string.String]:
     if name.len == 0 or name.contains_substring(".."):
-        std_module_not_found(name)
-        return 1
-    let root_opt = std_root_dir() else:
-        stdio.print_line("std: cannot locate the standard library (set MILK_TEA_STD_ROOT)")
-        return 1
-    var root = root_opt
-    defer: root.release()
+        return Option[string.String].none
     var relative = string.String.create()
     defer: relative.release()
     var i: ptr_uint = 0
@@ -140,23 +138,38 @@ function std_show_command(name: str) -> int:
         else:
             relative.push_byte(b)
         i += 1
-    let base_path = path_ops.join(root.as_str(), relative.as_str())
+    var base_path = path_ops.join(root, relative.as_str())
+    defer: base_path.release()
+
     # `.linux`/`.windows`/`.wasm` variants are preferred over the shared file,
     # matching the compiler's import resolution.
     var variant_path = string.String.create()
-    defer: variant_path.release()
     variant_path.append(base_path.as_str())
     variant_path.append(".linux.mt")
+    if fs.is_file(variant_path.as_str()):
+        return Option[string.String].some(value = variant_path)
+    variant_path.release()
+
     var shared_path = string.String.create()
-    defer: shared_path.release()
     shared_path.append(base_path.as_str())
     shared_path.append(".mt")
-    if fs.is_file(variant_path.as_str()):
-        return print_std_source(variant_path.as_str(), name)
     if fs.is_file(shared_path.as_str()):
-        return print_std_source(shared_path.as_str(), name)
-    std_module_not_found(name)
-    return 1
+        return Option[string.String].some(value = shared_path)
+    shared_path.release()
+    return Option[string.String].none
+
+
+function std_show_command(name: str) -> int:
+    let root_opt = std_root_dir() else:
+        stdio.print_line("std: cannot locate the standard library (set MILK_TEA_STD_ROOT)")
+        return 1
+    var root = root_opt
+    defer: root.release()
+    var path = std_resolve_module(root.as_str(), name) else:
+        std_module_not_found(name)
+        return 1
+    defer: path.release()
+    return print_std_source(path.as_str(), name)
 
 
 function print_std_source(path: str, name: str) -> int:
@@ -169,6 +182,286 @@ function print_std_source(path: str, name: str) -> int:
         Result.failure:
             std_module_not_found(name)
             return 1
+
+
+## `mtc std doc MODULE [SYMBOL] [--json]`: signatures and `##` doc comments
+## only, so an agent can read an API without pages of function bodies.
+function std_doc_command(args: span[str]) -> int:
+    if args.len < 3 or args[2].starts_with("-"):
+        main.eprint_line("missing module name")
+        let _ = cli_help.print_command_help("std", true)
+        return 1
+    let module_name = args[2]
+    var symbol: str = ""
+    var as_json = false
+    var ai: ptr_uint = 3
+    while ai < args.len:
+        let arg = args[ai]
+        if arg == "--json":
+            as_json = true
+        else if arg.starts_with("-"):
+            var unknown = string.String.create()
+            defer: unknown.release()
+            unknown.append("std doc: unknown option ")
+            unknown.append(arg)
+            main.eprint_line(unknown.as_str())
+            return 1
+        else if symbol.len == 0:
+            symbol = arg
+        else:
+            var extra = string.String.create()
+            defer: extra.release()
+            extra.append("std doc: unexpected argument ")
+            extra.append(arg)
+            main.eprint_line(extra.as_str())
+            return 1
+        ai += 1
+
+    let root_opt = std_root_dir() else:
+        stdio.print_line("std: cannot locate the standard library (set MILK_TEA_STD_ROOT)")
+        return 1
+    var root = root_opt
+    defer: root.release()
+    var path = std_resolve_module(root.as_str(), module_name) else:
+        std_module_not_found(module_name)
+        return 1
+    defer: path.release()
+
+    match fs.read_text(path.as_str()):
+        Result.failure:
+            std_module_not_found(module_name)
+            return 1
+        Result.success as payload:
+            var source = payload.value
+            defer: source.release()
+            var declarations = docs_app.extract_declarations(source.as_str())
+            defer: docs_app.release_declarations(ref_of(declarations))
+
+            var matches: ptr_uint = 0
+            var index: ptr_uint = 0
+            while index < declarations.len():
+                let entry = declarations.get(index) else:
+                    break
+                if std_doc_matches(unsafe: read(entry), symbol):
+                    matches += 1
+                index += 1
+            if matches == 0:
+                var message = string.String.create()
+                defer: message.release()
+                message.append("std doc: symbol ")
+                message.append(symbol)
+                message.append(" not found in ")
+                message.append(module_name)
+                main.eprint_line(message.as_str())
+                return 1
+
+            var summary = string.String.create()
+            defer: summary.release()
+            match std_catalog.std_registry_lookup(module_name):
+                Option.some as info:
+                    summary.append(info.value.description)
+                Option.none:
+                    pass
+
+            if as_json:
+                emit_std_doc_json(
+                    module_name,
+                    path.as_str(),
+                    summary.as_str(),
+                    source.as_str(),
+                    ref_of(declarations),
+                    symbol,
+                )
+            else:
+                print_std_doc(
+                    module_name,
+                    path.as_str(),
+                    summary.as_str(),
+                    source.as_str(),
+                    ref_of(declarations),
+                    symbol,
+                )
+            return 0
+
+
+function std_doc_matches(declaration: docs_app.Declaration, symbol: str) -> bool:
+    if symbol.len == 0:
+        return true
+    let name = declaration.name.as_str()
+    if name.equal(symbol):
+        return true
+    if name.len <= symbol.len:
+        return false
+    let offset = name.len - symbol.len
+    if not name.slice(offset, symbol.len).equal(symbol):
+        return false
+    return name.byte_at(offset - 1) == 46
+
+
+function print_std_doc(
+    module_name: str,
+    path: str,
+    summary: str,
+    source: str,
+    declarations: ref[vec.Vec[docs_app.Declaration]],
+    symbol: str,
+) -> void:
+    stdio.print_format(c"# std.%.*s", int<-module_name.len, module_name.data)
+    if summary.len > 0:
+        stdio.print_format(c" — %.*s", int<-summary.len, summary.data)
+    stdio.print_line("")
+    stdio.print_format(c"# %.*s\n", int<-path.len, path.data)
+
+    var index: ptr_uint = 0
+    while index < declarations.len():
+        let entry = declarations.get(index) else:
+            break
+        let declaration = unsafe: read(entry)
+        if std_doc_matches(declaration, symbol):
+            stdio.print_line("")
+            stdio.print_format(
+                c"## %.*s [%.*s]\n",
+                int<-declaration.name.as_str().len,
+                declaration.name.as_str().data,
+                int<-declaration.kind.as_str().len,
+                declaration.kind.as_str().data,
+            )
+            var signature = declaration_signature(source, declaration)
+            defer: signature.release()
+            stdio.print_format(c"%.*s\n", int<-signature.as_str().len, signature.as_str().data)
+            if declaration.has_doc:
+                stdio.print_format(
+                    c"%.*s\n",
+                    int<-declaration.doc.as_str().len,
+                    declaration.doc.as_str().data,
+                )
+        index += 1
+
+
+function emit_std_doc_json(
+    module_name: str,
+    path: str,
+    summary: str,
+    source: str,
+    declarations: ref[vec.Vec[docs_app.Declaration]],
+    symbol: str,
+) -> void:
+    var buffer = string.String.create()
+    defer: buffer.release()
+    buffer.append("{\"module\":")
+    append_json_string(ref_of(buffer), module_name)
+    buffer.append(",\"path\":")
+    append_json_string(ref_of(buffer), path)
+    buffer.append(",\"summary\":")
+    if summary.len > 0:
+        append_json_string(ref_of(buffer), summary)
+    else:
+        buffer.append("null")
+    buffer.append(",\"declarations\":[")
+    var first = true
+    var index: ptr_uint = 0
+
+    while index < declarations.len():
+        let entry = declarations.get(index) else:
+            break
+        let declaration = unsafe: read(entry)
+        if std_doc_matches(declaration, symbol):
+            if not first:
+                buffer.push_byte(',')
+            first = false
+            buffer.append("{\"kind\":")
+            append_json_string(ref_of(buffer), declaration.kind.as_str())
+            buffer.append(",\"name\":")
+            append_json_string(ref_of(buffer), declaration.name.as_str())
+            var signature = declaration_signature(source, declaration)
+            defer: signature.release()
+            buffer.append(",\"signature\":")
+            append_json_string(ref_of(buffer), signature.as_str())
+            buffer.append(",\"doc\":")
+            if declaration.has_doc:
+                append_json_string(ref_of(buffer), declaration.doc.as_str())
+            else:
+                buffer.append("null")
+            buffer.push_byte('}')
+        index += 1
+    buffer.append("]}")
+    stdio.print_format(c"%.*s\n", int<-buffer.as_str().len, buffer.as_str().data)
+
+
+## The full signature of a declaration: the stored first line plus any
+## continuation lines for a multi-line parameter list, stopping at the block
+## colon.  Bodies are never included.
+public function declaration_signature(source: str, declaration: docs_app.Declaration) -> string.String:
+    var result = string.String.from_str(declaration.line.as_str())
+    let first = declaration.line.as_str()
+    var depth = bracket_delta(first)
+    if depth <= 0 and not first.ends_with("->") and not first.ends_with(","):
+        return result
+
+    let base_indent = leading_spaces(source_line_at(source, declaration.start_byte))
+    var pos = declaration.start_byte
+    while pos < source.len and source.byte_at(pos) != 10:
+        pos += 1
+    if pos < source.len:
+        pos += 1
+
+    var gathered: ptr_uint = 0
+    while pos < source.len and gathered < 16:
+        let line = strip_indent(source_line_at(source, pos), base_indent)
+        let trimmed = line.trim_ascii_whitespace()
+        if trimmed.len > 0:
+            result.push_byte(10)
+            result.append(line)
+            depth += bracket_delta(line)
+            gathered += 1
+            if depth <= 0 and trimmed.ends_with(":"):
+                break
+        var next = pos
+        while next < source.len and source.byte_at(next) != 10:
+            next += 1
+        if next < source.len:
+            pos = next + 1
+        else:
+            pos = source.len
+    return result
+
+
+function source_line_at(source: str, start: ptr_uint) -> str:
+    if start >= source.len:
+        return ""
+    var end = start
+    while end < source.len and source.byte_at(end) != 10:
+        end += 1
+    return source.slice(start, end - start)
+
+
+function leading_spaces(line: str) -> ptr_uint:
+    var count: ptr_uint = 0
+    while count < line.len and line.byte_at(count) == 32:
+        count += 1
+    return count
+
+
+## Drop up to `count` leading spaces, preserving the relative indentation of a
+## continuation line under a declaration.
+function strip_indent(line: str, count: ptr_uint) -> str:
+    var removed: ptr_uint = 0
+    while removed < count and removed < line.len and line.byte_at(removed) == 32:
+        removed += 1
+    return line.slice(removed, line.len - removed)
+
+
+function bracket_delta(line: str) -> int:
+    var depth: int = 0
+    var index: ptr_uint = 0
+    while index < line.len:
+        let current = line.byte_at(index)
+        if current == 40 or current == 91:
+            depth += 1
+        else if current == 41 or current == 93:
+            depth -= 1
+        index += 1
+    return depth
 
 
 function collect_std_entries(root: str) -> vec.Vec[StdCatalogEntry]:
