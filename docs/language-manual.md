@@ -818,6 +818,19 @@ Iterator protocol for custom structural iterables:
 - the iterable value must expose `iter()` with no parameters
 - the returned iterator must expose either `next() ->` nullable pointer-like item or `next() -> bool` together with `current()`
 
+An enumerate form over an array or span binds the index first:
+
+```mt
+for index, value in values:
+    total += int<-index * value
+```
+
+Rules for the enumerate form:
+
+- exactly one iterable and two bindings; the iterable must be an `array[T, N]` or `span[T]`
+- the index binding has type `ptr_uint`
+- the value binding has the same type and copy/borrow behavior as the single-form loop
+
 A lockstep multi-iterable `for` is also supported:
 
 ```mt

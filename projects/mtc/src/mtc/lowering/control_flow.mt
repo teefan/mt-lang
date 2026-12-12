@@ -149,6 +149,19 @@ public function lower_for_range(
     iterables: span[ast.Expr],
     body_ptr: ptr[ast.Stmt]?,
 ) -> void:
+    # `for index, value in array_or_span`: enumerate.  The analyzer only accepts
+    # this shape for an index-driven collection; anything else falls through to
+    # the lockstep arity check and never reaches lowering.
+    if bindings.len == 2 and iterables.len == 1:
+        var iterable_ref: ptr[ast.Expr]
+        unsafe:
+            iterable_ref = iterables.data + 0
+        let iterable_ty = lowering.index_receiver_type(ctx, iterable_ref)
+        if lowering.is_array_type(iterable_ty) or lowering.is_span_type(iterable_ty):
+            let index_name = unsafe: read(bindings.data + 0).name
+            let value_name = unsafe: read(bindings.data + 1).name
+            lower_collection_for(ctx, output, value_name, iterable_ref, body_ptr, index_name)
+        return
     if bindings.len != 1 or iterables.len != 1:
         tasks.lower_multi_for(ctx, output, bindings, iterables, body_ptr)
         return
@@ -165,7 +178,7 @@ public function lower_for_range(
                 start = rng.start_expr
                 stop = rng.end_expr
             _:
-                lower_collection_for(ctx, output, index_name, iterables.data + 0, body_ptr)
+                lower_collection_for(ctx, output, index_name, iterables.data + 0, body_ptr, "")
                 return
 
     # The host's `infer_range_loop_type`: an integer-literal bound takes the
@@ -339,21 +352,27 @@ function lower_collection_for(
     binding_name: str,
     iterable: ptr[ast.Expr],
     body_ptr: ptr[ast.Stmt]?,
+    index_binding_name: str,
 ) -> void:
     let iterable_type = lowering.index_receiver_type(ctx, iterable)
     let element_type = lowering.generic_first_arg(iterable_type)
     let is_arr = lowering.is_array_type(iterable_type)
     # Only arrays and spans are index-driven collections.  Every other iterable
     # (Vec, Queue, map entries, ...) goes through the iterator protocol
-    # (`iter()` / `next()` / `current()`).
+    # (`iter()` / `next()` / `current()`); that protocol has no enumerate form.
     if not is_arr and not lowering.is_span_type(iterable_type):
+        if index_binding_name.len > 0:
+            return
         if not ctx.async_cps_active:
             lower_custom_iter_for(ctx, output, binding_name, iterable, body_ptr)
         return
     let ptr_uint_ty = types.primitive("ptr_uint")
 
     let items_c = lowering.fresh_c_temp_name(ctx, "for_items")
-    let index_c = lowering.fresh_c_temp_name(ctx, "for_index")
+    let enumerate = index_binding_name.len > 0
+    let index_c = if enumerate: utils.c_local_name(index_binding_name) else: lowering.fresh_c_temp_name(
+        ctx, "for_index"
+    )
 
     let binding_c = utils.c_local_name(binding_name)
     let saved_break = ctx.loop_break_label
@@ -375,12 +394,24 @@ function lower_collection_for(
     var idx_linkage: str = index_c
     var items_linkage: str = items_c
     if ctx.async_cps_active:
-        let idx_field = strings.join_two("local_", index_c)
-        idx_linkage = strings.join_two("__mt_frame->", idx_field)
-        async_cps.async_register_local_field(ctx, index_c, idx_field, idx_linkage, ptr_uint_ty)
+        if enumerate:
+            let idx_field = strings.join_two("local_for_", index_binding_name)
+            idx_linkage = strings.join_two("__mt_frame->", idx_field)
+            async_cps.async_register_local_field(ctx, index_binding_name, idx_field, idx_linkage, ptr_uint_ty)
+        else:
+            let idx_field = strings.join_two("local_", index_c)
+            idx_linkage = strings.join_two("__mt_frame->", idx_field)
+            async_cps.async_register_local_field(ctx, index_c, idx_field, idx_linkage, ptr_uint_ty)
         let items_field = strings.join_two("local_", items_c)
         items_linkage = strings.join_two("__mt_frame->", items_field)
         async_cps.async_register_local_field(ctx, items_c, items_field, items_linkage, iterable_type)
+    else if enumerate:
+        ctx.locals.push(lowering.LocalBinding(
+            name = index_binding_name,
+            c_name = index_c,
+            ty = ptr_uint_ty,
+            pointer = Option[bool].some(value = false),
+        ))
 
     ctx.locals.push(lowering.LocalBinding(
         name = binding_name,

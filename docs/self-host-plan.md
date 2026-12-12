@@ -16,7 +16,7 @@ history.
 
 ## 0.30.1 (unreleased)
 
-Checker-honesty work from the Pearl dogfooding review, phases 2–3.
+Checker-honesty work from the Pearl dogfooding review, phases 2–4.
 
 ### Phase 2 — tuple truth
 
@@ -89,19 +89,55 @@ The 21 default-warning self-build census is clean:
   `cc -Werror` (the compiler + std + generated bindings corpus).  It is wired
   into the analyzer, codegen, loader, LSP, CLI, compiler-core and std areas.
 
-Verification: bootstrap fixed point (`stage2.c == stage3.c`) and the
-in-language suite 24/0; `test/mt` 212 files / 0 failed (188 existing + 23
-fixtures + 1 positive test); examples 318/0; strict-types census 0;
-conformance 83/83; LSP conformance 39/39; `strict_c` clean (default self-build
-warnings 21→0); bindings 29/29; `golden_cli` 259/259; `golden_diag` 550 files (2 changed,
-0 differ); `golden_lint` 719 files (33 changed, 3 unrecorded, 0 differ);
-`format_lint` 923 files clean; refactor baseline refreshed for the reviewed
-structural growth (total code 155,306 lines, +423 since 0.30.0).
-`test/mt/const_storage_test.mt` was formatted in phase 2 and
-`test/mt/tuple_named_test.mt` after it became tracked; no behavior changed.
+### Phase 4 — literal coercion and enumerate-for
 
-Remaining review phases: uniform parenthesized array/span literal coercion and
-enumerate-for as features (phase 4), and std/doc polish (phase 5).
+This supersedes the Phase 2 boundary stop: the parenthesized literal is again
+accepted wherever its expected type is an array or span, and the lowering now
+materializes it there.
+
+- **One expected-type channel.** `LoweringContext.expected_type` carries the
+  host's `lower_expression(..., expected_type:)` context; `lower_expr_expected`
+  saves and restores it. It is set at declared-type locals, assignments,
+  returns, aggregate and variant fields, module const/var initializers, and
+  every call-argument path (free functions, methods, static methods,
+  monomorphized methods, proc/fn values). Specializations and function bodies
+  reset it at entry so a caller's context cannot leak.
+- **Array literals.** A parenthesized list under an `array[T, N]` expectation
+  lowers to an `expr_array_literal` with each element typed against `T`.  The
+  existing C emitters then use the initializer form, the array-return
+  temp+`memcpy`, the assignment temp+`memcpy`, or the aggregate initializer.
+  Call arguments decay to the parameter pointer.  Element count still must
+  match `N`; `array[array[...]]` literals remain unsupported because the C
+  initializer cannot copy a nested array value.
+- **Span literals.** A list under a `span[T]` expectation lowers to a
+  block-scoped backing array literal plus a span view over it.  The view
+  follows the same lifetime rule as `array.as_span()`: it borrows storage in
+  the enclosing block, so returning it has the same escape caveat as any
+  borrowed local.  Module `const`/`var` span initializers lower in const-eval
+  with a file-scope compound literal.
+- **Enumerate-for.** `for index, value in collection` is recognized when there
+  is exactly one array/span iterable and two bindings.  The index binds as
+  `ptr_uint` and is the generated loop induction variable; the value binding
+  has the single-form type and behavior.  Lockstep (`for a, b in xs, ys`) and
+  the one-iterable-per-binding arity rule are unchanged; a two-binding custom
+  iterator or range still reports the arity error.  Async CPS registers the
+  index as a frame field.
+- **Docs and tests.** Manual §4.3 documents the enumerate form and index type;
+  §6.2 already records the tuple rules.  The five Phase 1/2 compile-fail
+  fixtures whose programs are now valid were removed, replaced by
+  `test/mt/array_literal_test.mt` and `test/mt/for_enumerate_test.mt`.
+
+Verification: bootstrap fixed point (`stage2.c == stage3.c`) and the
+in-language suite 24/0; `test/mt` 209 files / 0 failed (188 pre-review files +
+18 new fixtures + 3 positive test files); examples 318/0; strict-types census 0;
+conformance 83/83; LSP conformance 39/39; `strict_c` clean (default self-build
+warnings 21→0); bindings 29/29; `golden_cli` 259/259; `golden_diag` 550 files
+(2 changed, 0 differ); `golden_lint` 714 files (38 changed, 3 unrecorded, 0
+differ); `format_lint` 925 files clean; refactor baseline refreshed for the
+reviewed structural growth (total code 155,523 lines, +640 since 0.30.0;
+8,709 duplicated lines reviewed with the new coercion paths).
+
+Remaining review phase: std/doc polish (phase 5).
 
 ## 0.30.0 (released)
 

@@ -4473,22 +4473,6 @@ function incompatible_value_with_consts(
     return not status.compatible
 
 
-## The declared-type local / aggregate-field initializer form: additionally
-## materializes `(a, b, c)` into an `array[T, N]`.  Not used at call, return or
-## assignment boundaries, where the parenthesized literal has no lowering.
-function incompatible_initializer_value_with_consts(
-    ctx: ref[Context],
-    target: types.Type,
-    source_ty: types.Type,
-    source_expr: ptr[ast.Expr]?,
-    const_values: ref[map_mod.Map[str, ptr[ast.Expr]]],
-) -> bool:
-    let status = compat.types_initializer_compatibility_status(target, source_ty, source_expr, ptr_of(const_values))
-    if ctx.strict_assignability and status.compatible and status.used_fallback:
-        report_strict_assignability(ctx, target, source_ty, source_expr)
-    return not status.compatible
-
-
 function incompatible_external_value_with_consts(
     ctx: ref[Context],
     target: types.Type,
@@ -4630,13 +4614,15 @@ function check_stmt_inner(ctx: ref[Context], scope: ref[sscope.Scope], chk: Chec
             ast.Stmt.stmt_while as w:
                 check_while_stmt(ctx, scope, chk, w.condition, w.body, w.line, w.column)
             ast.Stmt.stmt_for as fr:
-                # One iterable per binding: the lockstep form has no meaning for
-                # an extra binding (the enumerate shape, which lowering cannot
-                # lower) or an extra iterable (which lowering used to drop).
-                if fr.bindings.len != fr.iterables.len:
+                # The enumerate form `for index, value in array_or_span` binds
+                # the index to `ptr_uint` and the value to the element.  Every
+                # other count mismatch is the lockstep form's arity error: one
+                # iterable per binding, in both directions.
+                let enumerate = is_enumerate_for(ctx, scope, fr.bindings, fr.iterables)
+                if fr.bindings.len != fr.iterables.len and not enumerate:
                     report(ctx, fr.line, fr.column, diag.for_arity_message(fr.bindings.len, fr.iterables.len))
                 scope_enter(scope)
-                bind_for_binding_types(ctx, scope, fr.bindings, fr.iterables, fr.threaded)
+                bind_for_binding_types(ctx, scope, fr.bindings, fr.iterables, fr.threaded, enumerate)
                 if fr.threaded:
                     ctx.uses_parallel_for = true
                     check_body(ctx, scope, check_flags(chk.ret, true, chk.inside_defer, true), fr.body)
@@ -6082,30 +6068,83 @@ function vec_contains_int(v: ref[vec.Vec[int]], value: int) -> bool:
 ## yields `current()`).  The iterables are inferred here too, so nested
 ## operations are checked and their unsafe requirements recorded; anything the
 ## self cannot resolve stays at the permissive error type.
+## `for index, value in collection`: one iterable, two bindings, and the
+## iterable is an array or span.  That shape is enumerate, not lockstep.
+function is_enumerate_for(
+    ctx: ref[Context],
+    scope: ref[sscope.Scope],
+    bindings: span[ast.ForBinding],
+    iterables: span[ast.Expr],
+) -> bool:
+    if bindings.len != 2 or iterables.len != 1:
+        return false
+    let iterable_ty = infer_expr(ctx, scope, unsafe: iterables.data + 0)
+    match iterable_ty:
+        types.Type.ty_generic as g:
+            let g_bp = unsafe: read(g.payload)
+            return g_bp.name.equal("array") or g_bp.name.equal("span")
+        _:
+            return false
+
+
+function bind_for_name(
+    ctx: ref[Context],
+    scope: ref[sscope.Scope],
+    binding: ast.ForBinding,
+    binding_ty: types.Type,
+    node: ptr_uint,
+) -> void:
+    let binding_id = preassigned_binding_id_for(ctx, binding_key(binding.line, binding.column))
+    scope_set(scope, binding.name, binding_ty)
+    scope_set_storage(scope, binding.name, binding_ty)
+    scope_set_binding_id(scope, binding.name, binding_id)
+    record_binding_type(ctx, binding_id, binding_ty)
+    record_declaration_site(ctx, node, binding_id)
+
+
 function bind_for_binding_types(
     ctx: ref[Context],
     scope: ref[sscope.Scope],
     bindings: span[ast.ForBinding],
     iterables: span[ast.Expr],
     threaded: bool,
+    enumerate: bool,
 ) -> void:
+    if enumerate:
+        let index_binding = unsafe: read(bindings.data + 0)
+        let value_binding = unsafe: read(bindings.data + 1)
+        let value_ty = for_binding_type(ctx, scope, unsafe: iterables.data + 0, threaded)
+        bind_for_name(
+            ctx,
+            scope,
+            index_binding,
+            types.primitive("ptr_uint"),
+            unsafe: reinterpret[ptr_uint](bindings.data + 0),
+        )
+        bind_for_name(
+            ctx,
+            scope,
+            value_binding,
+            value_ty,
+            unsafe: reinterpret[ptr_uint](bindings.data + 1),
+        )
+        return
     var i: ptr_uint = 0
     while i < bindings.len:
-        var binding_name: str = ""
-        var binding_ty: types.Type = types.Type.ty_error
-        var binding_id: ptr_uint = 0
+        var binding: ast.ForBinding
         unsafe:
-            let binding = read(bindings.data + i)
-            binding_name = binding.name
-            binding_id = preassigned_binding_id_for(ctx, binding_key(binding.line, binding.column))
+            binding = read(bindings.data + i)
+        var binding_ty: types.Type = types.Type.ty_error
         if i < iterables.len:
             let iterable_ptr: ptr[ast.Expr] = unsafe: iterables.data + i
             binding_ty = for_binding_type(ctx, scope, iterable_ptr, threaded)
-        scope_set(scope, binding_name, binding_ty)
-        scope_set_storage(scope, binding_name, binding_ty)
-        scope_set_binding_id(scope, binding_name, binding_id)
-        record_binding_type(ctx, binding_id, binding_ty)
-        record_declaration_site(ctx, unsafe: reinterpret[ptr_uint](bindings.data + i), binding_id)
+        bind_for_name(
+            ctx,
+            scope,
+            binding,
+            binding_ty,
+            unsafe: reinterpret[ptr_uint](bindings.data + i),
+        )
         i += 1
 
 
@@ -6603,7 +6642,7 @@ function check_local(
     # it is compared against the unwrapped (narrowed) value type instead.
     if has_declared and has_value:
         let compared = if has_guard: narrowed else: value_type
-        if incompatible_initializer_value_with_consts(ctx, declared, compared, value, ref_of(ctx.const_values)):
+        if incompatible_value_with_consts(ctx, declared, compared, value, ref_of(ctx.const_values)):
             report(ctx, line, column, local_mismatch_message(declared, compared, name))
 
     # Bind the name for later inference: prefer the declared type, but narrow a
@@ -11637,7 +11676,7 @@ function check_construction(
                     mark_own_move(ctx, scope, arg.arg_value, field_ty)
                     if types.is_raw_pointer(field_ty) and types.is_own_type(vt):
                         mark_own_transfer(ctx, scope, arg.arg_value)
-                    if incompatible_initializer_value_with_consts(
+                    if incompatible_value_with_consts(
                         ctx, field_ty, vt, arg.arg_value, ref_of(ctx.const_values)
                     ):
                         report(ctx, line, column, field_type_mismatch_message(struct_name, nm.value, field_ty, vt))

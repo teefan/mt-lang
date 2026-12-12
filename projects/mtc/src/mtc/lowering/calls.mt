@@ -87,11 +87,12 @@ public function lower_call(
                     var ai: ptr_uint = 0
                     while ai < args.len:
                         let arg = unsafe: read(args.data + ai)
-                        var lowered = lowering.lower_expr(ctx, arg.arg_value)
+                        let expected_pty = lowering.proc_param_type_at(callee_ty, ai)
+                        var lowered = lowering.lower_expr_expected(ctx, arg.arg_value, expected_pty)
                         lowered = lowering.literal_value_to_context_type(
                             ctx,
                             arg.arg_value,
-                            lowering.proc_param_type_at(callee_ty, ai),
+                            expected_pty,
                             lowered,
                         )
                         unsafe:

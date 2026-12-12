@@ -552,6 +552,27 @@ public function coerce_const_value(ctx: ref[lowering.LoweringContext], v: ir.Exp
 
 ## Constant-fold an expression whose declared type is known: an expression list
 ## `(a, b, c)` becomes an array literal when the target is `array[T, N]`.
+## Lower every element of an array/span literal against one element type.
+## Returns the element span, or none when any element is not constant.
+function try_const_typed_elements(
+    ctx: ref[lowering.LoweringContext],
+    elements: span[ast.Expr],
+    env: ref[map_mod.Map[str, ptr[ir.Expr]]],
+    element_ty: types.Type,
+) -> Option[span[ir.Expr]]:
+    var lowered = vec.Vec[ir.Expr].create()
+    var i: ptr_uint = 0
+    unsafe:
+        while i < elements.len:
+            match try_const_typed_value_ir(ctx, elements.data + i, env, element_ty):
+                Option.some as ev:
+                    lowered.push(read(ev.value))
+                Option.none:
+                    return Option[span[ir.Expr]].none
+            i += 1
+    return Option[span[ir.Expr]].some(value = lowered.as_span())
+
+
 public function try_const_typed_value_ir(
     ctx: ref[lowering.LoweringContext],
     ep: ptr[ast.Expr],
@@ -603,24 +624,43 @@ public function try_const_typed_value_ir(
                         pass
         types.Type.ty_generic as tg:
             let tg_bp = unsafe: read(tg.payload)
+            if tg_bp.name == "span" and tg_bp.args.len >= 1:
+                let element_ty = unsafe: read(tg_bp.args.data + 0)
+                unsafe:
+                    match read(ep):
+                        ast.Expr.expr_expression_list as els:
+                            match try_const_typed_elements(ctx, els.elements, env, element_ty):
+                                Option.some as elements:
+                                    var backing_args = vec.Vec[types.Type].create()
+                                    backing_args.push(element_ty)
+                                    backing_args.push(types.literal_int(long<-elements.value.len))
+                                    let backing_ty = types.generic_type(name = "array", args = backing_args.as_span())
+                                    let backing = lowering.alloc_expr(ir.Expr.expr_array_literal(
+                                        ty = backing_ty,
+                                        elements = elements.value,
+                                    ))
+                                    return Option[ptr[ir.Expr]].some(value = lowering.array_value_to_span(
+                                        backing,
+                                        backing_ty,
+                                        target_ty,
+                                    ))
+                                Option.none:
+                                    return Option[ptr[ir.Expr]].none
+                        _:
+                            pass
             if tg_bp.name == "array" and tg_bp.args.len == 2:
                 let element_ty = unsafe: read(tg_bp.args.data + 0)
                 unsafe:
                     match read(ep):
                         ast.Expr.expr_expression_list as els:
-                            var elements = vec.Vec[ir.Expr].create()
-                            var i: ptr_uint = 0
-                            while i < els.elements.len:
-                                match try_const_typed_value_ir(ctx, els.elements.data + i, env, element_ty):
-                                    Option.some as ev:
-                                        elements.push(read(ev.value))
-                                    Option.none:
-                                        return Option[ptr[ir.Expr]].none
-                                i += 1
-                            return Option[ptr[ir.Expr]].some(value = lowering.alloc_expr(ir.Expr.expr_array_literal(
-                                ty = target_ty,
-                                elements = elements.as_span(),
-                            )))
+                            match try_const_typed_elements(ctx, els.elements, env, element_ty):
+                                Option.some as elements:
+                                    return Option[ptr[ir.Expr]].some(value = lowering.alloc_expr(ir.Expr.expr_array_literal(
+                                        ty = target_ty,
+                                        elements = elements.value,
+                                    )))
+                                Option.none:
+                                    return Option[ptr[ir.Expr]].none
                         _:
                             pass
         _:

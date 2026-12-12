@@ -290,6 +290,11 @@ public struct LoweringContext:
     ## declaration-level or synthesized work.
     current_line: ptr_uint
     current_column: ptr_uint
+    ## The expected type of the expression currently being lowered (the host's
+    ## `lower_expression(..., expected_type:)`).  A parenthesized value list
+    ## materializes as an array or span when this is one, and as a tuple
+    ## otherwise.
+    expected_type: types.Type
     analysis: analyzer.Analysis
     # True while lowering the program's root module: the root async `main`'s
     # synthesized proc calls its `__async_main` constructor, not a plain `main`.
@@ -1618,8 +1623,11 @@ public function lower_function_body(ctx: ref[LoweringContext], body_ptr: ptr[ast
         record_defer(ctx, unsafe: read(cleanup))
         pi += 1
     ctx.pending_param_cleanups = vec.Vec[span[ir.Stmt]].create()
+    let saved_expected_type = ctx.expected_type
+    ctx.expected_type = types.Type.ty_error
     var result = vec.Vec[ir.Stmt].create()
     append_span_stmts(ref_of(result), lower_block(ctx, body_ptr))
+    ctx.expected_type = saved_expected_type
     if not stmts_terminate(result.as_span()):
         flush_top_defers(ctx, ref_of(result))
     pop_defer_scope(ctx)
@@ -3653,6 +3661,24 @@ public function build_capturing_retain(c_name: str, env_type_name: str) -> ir.Fu
 ## ownership transfers rather than being retained.
 ## fields `_0`, `_1`, ... and a `ty_tuple` type.  (Named tuples arrive later.)
 function lower_tuple_literal_with_names(ctx: ref[LoweringContext], elements: span[ast.Expr]) -> ptr[ir.Expr]:
+    # The expected type decides whether a parenthesized value list is an array
+    # or span literal rather than a tuple (the host's `lower_expression(...,
+    # expected_type:)`).
+    match ctx.expected_type:
+        types.Type.ty_generic as expected:
+            let expected_bp = unsafe: read(expected.payload)
+            if expected_bp.name == "array" and expected_bp.args.len >= 2:
+                return lower_parenthesized_array_literal(ctx, elements, ctx.expected_type)
+            if expected_bp.name == "span" and expected_bp.args.len >= 1:
+                let elem_ty = unsafe: read(expected_bp.args.data + 0)
+                var backing_args = vec.Vec[types.Type].create()
+                backing_args.push(elem_ty)
+                backing_args.push(types.literal_int(long<-elements.len))
+                let backing_ty = types.generic_type(name = "array", args = backing_args.as_span())
+                let backing = lower_parenthesized_array_literal(ctx, elements, backing_ty)
+                return array_value_to_span(backing, backing_ty, ctx.expected_type)
+        _:
+            pass
     var fields = vec.Vec[ir.AggregateField].create()
     var elem_types = vec.Vec[types.Type].create()
     var fnames = vec.Vec[str].create()
@@ -3692,6 +3718,39 @@ function lower_tuple_literal_with_names(ctx: ref[LoweringContext], elements: spa
         ty = tuple_ty,
         fields = fields.as_span(),
     ))
+
+
+## Lower a parenthesized value list as an array literal of `array_ty`.  Labels
+## have no meaning in an array literal; each element takes the array's element
+## type as its expected type, so nested array/span literals materialize too.
+function lower_parenthesized_array_literal(
+    ctx: ref[LoweringContext],
+    elements: span[ast.Expr],
+    array_ty: types.Type,
+) -> ptr[ir.Expr]:
+    var elem_ty = types.Type.ty_error
+    match array_ty:
+        types.Type.ty_generic as g:
+            let g_bp = unsafe: read(g.payload)
+            if g_bp.args.len >= 1:
+                elem_ty = unsafe: read(g_bp.args.data + 0)
+        _:
+            pass
+    var lowered = vec.Vec[ir.Expr].create()
+    var i: ptr_uint = 0
+    while i < elements.len:
+        var elem = unsafe: elements.data + i
+        unsafe:
+            match read(elem):
+                ast.Expr.expr_named as nm:
+                    elem = nm.value
+                _:
+                    pass
+        let lowered_elem = lower_expr_expected(ctx, elem, elem_ty)
+        unsafe:
+            lowered.push(read(lowered_elem))
+        i += 1
+    return alloc_expr(ir.Expr.expr_array_literal(ty = array_ty, elements = lowered.as_span()))
 
 
 ## Register the value struct for a tuple type, mirroring the host's
@@ -5654,9 +5713,15 @@ public function collect_variant_literal_fields(
         let field_name = arg.arg_name else:
             fail_lowering_cstr(ctx, c"lowering: variant arm construction requires named fields")
             return span[ir.AggregateField]()
-        var value = lower_expr(ctx, arg.arg_value)
         # Auto-address recursive variant fields.
         let field_ty = match_mod.variant_field_type_from_arm(ctx, variant_ty, arm_name, field_name)
+        var expected_field_ty = types.Type.ty_error
+        match field_ty:
+            Option.some as fty:
+                expected_field_ty = fty.value
+            Option.none:
+                pass
+        var value = lower_expr_expected(ctx, arg.arg_value, expected_field_ty)
         match field_ty:
             Option.some as fty:
                 let fty_val = fty.value
@@ -5817,11 +5882,18 @@ function lower_aggregate_literal_impl(
             arg = read(args.data + i)
         let field_name = arg.arg_name else:
             fatal(c"lowering: struct construction requires named fields")
-        var value = lower_expr(ctx, arg.arg_value)
+        let field_type_opt = find_struct_field_type(ctx, field_struct_name, field_source_module, field_name)
+        var expected_field_ty = types.Type.ty_error
+        match field_type_opt:
+            Option.some as field_ty:
+                expected_field_ty = field_ty.value
+            Option.none:
+                pass
+        var value = lower_expr_expected(ctx, arg.arg_value, expected_field_ty)
         # Re-type an integer literal whose value fits the field type, mirroring
         # the host: an integer literal passed to a `ptr_uint`/`ubyte` field is
         # lowered with the field's type rather than the analyzer's default `int`.
-        match find_struct_field_type(ctx, field_struct_name, field_source_module, field_name):
+        match field_type_opt:
             Option.some as field_ty:
                 let fty = field_ty.value
                 value = literal_value_to_context_type(ctx, arg.arg_value, fty, value)
@@ -6904,7 +6976,10 @@ public function lower_static_call_args(
         var arg: ast.Argument
         unsafe:
             arg = read(ordered_args.data + i)
-        var lowered = lower_expr(ctx, arg.arg_value)
+        var expected_pty = types.Type.ty_error
+        if i < mi.params.len:
+            expected_pty = unsafe: read(mi.params.data + i).ty
+        var lowered = lower_expr_expected(ctx, arg.arg_value, expected_pty)
         # The host contextualizes every call argument, so a bare literal takes
         # the declared parameter's type (`Color.from_rgba(10, 20, 30, 200)`).
         lowered = coerce_literal_to_param_type(ctx, mi.params, i, arg.arg_value, lowered)
@@ -6952,7 +7027,10 @@ public function lower_method_resolved(
         var arg: ast.Argument
         unsafe:
             arg = read(ordered_args.data + i)
-        var lowered = lower_expr(ctx, arg.arg_value)
+        var expected_pty = types.Type.ty_error
+        if i < mi.params.len:
+            expected_pty = unsafe: read(mi.params.data + i).ty
+        var lowered = lower_expr_expected(ctx, arg.arg_value, expected_pty)
         lowered = coerce_literal_to_param_type(ctx, mi.params, i, arg.arg_value, lowered)
         if i < mi.params.len:
             var declared: types.Type
@@ -8763,7 +8841,12 @@ function lower_plain_call_spec(
         var arg: ast.Argument
         unsafe:
             arg = read(args.data + i)
-        var lowered = lower_expr(ctx, arg.arg_value)
+        var expected_pty = types.Type.ty_error
+        if spec_fn != null:
+            let sf = unsafe: read(spec_fn)
+            if i < sf.params.len:
+                expected_pty = unsafe: read(sf.params.data + i).ty
+        var lowered = lower_expr_expected(ctx, arg.arg_value, expected_pty)
         lowered = coerce_literal_to_mono_param(ctx, spec_fn, i, arg.arg_value, lowered)
         # The specialized function's parameter carries the concrete type, so a
         # `ref[T]` parameter borrows a plain value argument (or passes an
@@ -8824,19 +8907,32 @@ function lower_call_with_callee(
                 # arithmetic binary argument (the host's
                 # `lower_contextual_expression` with the parameter as the
                 # expected type): `math.cos((i + 1) / 51.45)` takes a double
-                # literal and casts the int sub-expression.
-                var contextual = false
+                # literal and casts the int sub-expression.  The same expected
+                # type materializes a parenthesized array/span literal.
+                var expected_pty = types.Type.ty_error
                 match sig:
                     Option.some as s:
                         if i < s.value.params.len:
-                            let pty = unsafe: read(s.value.params.data + i).ty
-                            if types.is_float_type(pty) and is_contextual_binary_expr(arg.arg_value):
-                                lowered = lower_contextual_binary(ctx, arg.arg_value, pty)
-                                contextual = true
+                            expected_pty = monomorphized.substitute_type_params(
+                                ctx,
+                                unsafe: read(s.value.params.data + i).ty,
+                                ref_of(ctx.type_substitution),
+                            )
                     Option.none:
                         pass
+                if types.is_error(expected_pty):
+                    match callee_expr:
+                        Option.some as c:
+                            if is_fn_type(ir_expr_type(c.value)):
+                                expected_pty = proc_param_type_at(ir_expr_type(c.value), i)
+                        Option.none:
+                            pass
+                var contextual = false
+                if types.is_float_type(expected_pty) and is_contextual_binary_expr(arg.arg_value):
+                    lowered = lower_contextual_binary(ctx, arg.arg_value, expected_pty)
+                    contextual = true
                 if not contextual:
-                    lowered = lower_expr(ctx, arg.arg_value)
+                    lowered = lower_expr_expected(ctx, arg.arg_value, expected_pty)
                 lowered = coerce_arg_to_ref_param(sig, i, lowered)
                 lowered = coerce_arg_to_span_param(sig, i, lowered)
                 lowered = coerce_fn_arg_to_proc(ctx, sig, i, lowered, arg.arg_value)
@@ -10366,8 +10462,9 @@ public function lower_proc_call(
         var arg: ast.Argument
         unsafe:
             arg = read(args.data + i)
-        var lowered = lower_expr(ctx, arg.arg_value)
-        lowered = literal_value_to_context_type(ctx, arg.arg_value, proc_param_type_at(lb.ty, i), lowered)
+        let expected_pty = proc_param_type_at(lb.ty, i)
+        var lowered = lower_expr_expected(ctx, arg.arg_value, expected_pty)
+        lowered = literal_value_to_context_type(ctx, arg.arg_value, expected_pty, lowered)
         unsafe:
             invoke_args.push(read(lowered))
         i += 1
@@ -10413,8 +10510,9 @@ public function lower_proc_field_call(
         var arg: ast.Argument
         unsafe:
             arg = read(args.data + i)
-        var lowered = lower_expr(ctx, arg.arg_value)
-        lowered = literal_value_to_context_type(ctx, arg.arg_value, proc_param_type_at(field_proc_ty, i), lowered)
+        let expected_pty = proc_param_type_at(field_proc_ty, i)
+        var lowered = lower_expr_expected(ctx, arg.arg_value, expected_pty)
+        lowered = literal_value_to_context_type(ctx, arg.arg_value, expected_pty, lowered)
         unsafe:
             invoke_args.push(read(lowered))
         i += 1
@@ -10450,7 +10548,8 @@ public function lower_fn_field_call(
         var arg: ast.Argument
         unsafe:
             arg = read(args.data + i)
-        let lowered = lower_expr(ctx, arg.arg_value)
+        let expected_pty = proc_param_type_at(ir_expr_type(field_expr), i)
+        let lowered = lower_expr_expected(ctx, arg.arg_value, expected_pty)
         unsafe:
             call_args.push(read(lowered))
         i += 1
@@ -11995,6 +12094,30 @@ public function single_ty_span(t: types.Type) -> span[types.Type]:
 ## surface across the expression and statement modules.
 public function lower_expr(ctx: ref[LoweringContext], ep: ptr[ast.Expr]) -> ptr[ir.Expr]:
     let lowered = expr_mod.lower_expr(ctx, ep)
+    if ctx.suppress_own_move_wrapper:
+        return lowered
+    return wrap_own_move_if_needed(ctx, ep, lowered)
+
+
+## Lower `ep` under `expected` (the host's `lower_expression(...,
+## expected_type:)`), restoring the previous expectation afterwards.
+public function lower_expr_expected(
+    ctx: ref[LoweringContext],
+    ep: ptr[ast.Expr],
+    expected: types.Type,
+) -> ptr[ir.Expr]:
+    let saved = ctx.expected_type
+    ctx.expected_type = expected
+    let lowered = lower_expr(ctx, ep)
+    ctx.expected_type = saved
+    return lowered
+
+
+function wrap_own_move_if_needed(
+    ctx: ref[LoweringContext],
+    ep: ptr[ast.Expr],
+    lowered: ptr[ir.Expr],
+) -> ptr[ir.Expr]:
     if ctx.suppress_own_move_wrapper:
         return lowered
     let key = unsafe: reinterpret[ptr_uint](ep)

@@ -121,7 +121,10 @@ public function lower_specialized_function(
     # `void` (the host's `lower_return_stmt` contextual lowering).
     let saved_fn_ret = ctx.current_fn_return_type
     ctx.current_fn_return_type = ret_ty
+    let saved_expected_type = ctx.expected_type
+    ctx.expected_type = types.Type.ty_error
     let body_ir = lowering.prepend_param_setup(ref_of(param_setup), lowering.lower_function_body(ctx, body))
+    ctx.expected_type = saved_expected_type
     ctx.current_fn_return_type = saved_fn_ret
     ctx.type_substitution = saved_sub
     ctx.type_substitution = saved_type_subst
@@ -265,6 +268,7 @@ function create_lowering_context(
         error = zero[lowering.LoweringError],
         current_line = 0,
         current_column = 0,
+        expected_type = types.Type.ty_error,
         analysis = analysis,
         is_root_module = false,
         locals = vec.Vec[lowering.LocalBinding].create(),

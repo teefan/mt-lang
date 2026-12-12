@@ -181,9 +181,12 @@ public function lower_return_stmt(
                 # control leaves.  If the value is not a trivial literal, hoist
                 # it into a temp so the cleanups cannot invalidate it (the host's
                 # return-value hoist + cleanup preamble, `block.rb:495-511`).
+                let saved_expected = ctx.expected_type
+                ctx.expected_type = ctx.current_fn_return_type
                 let hoisted = lowering.lower_expr_hoisting(
                     ctx, output, value, lowering.is_array_type(ctx.current_fn_return_type)
                 )
+                ctx.expected_type = saved_expected
                 let lowered = lowering.coerce_return_literal_to_cstr(ctx, value, hoisted.value)
                 # Re-type an integer literal return value against the function's
                 # return type (e.g. `return 0` in a `ptr_uint` function), matching
@@ -461,34 +464,16 @@ public function lower_plain_local_stmt(
                         let _ = lowering.qualify_type(ctx, ty)
                     value_expr = lowering.alloc_expr(ir.Expr.expr_zero_init(ty = ty))
                 else:
-                    # `var a: array[T, N] = (e0, e1, ...)` lowers the tuple
-                    # literal directly to an array initializer (a tuple value
-                    # cannot be memcpy'd into an array).
-                    var direct_array: ptr[ir.Expr]?= null
-                    let declared_ref = loc.stmt_type
-                    if declared_ref != null:
-                        let declared_ty = lowering.resolve_type_ref(ctx, declared_ref)
-                        if lowering.is_array_type(declared_ty):
-                            unsafe:
-                                match read(init):
-                                    ast.Expr.expr_expression_list as el:
-                                        var elements = vec.Vec[ir.Expr].create()
-                                        var ei: ptr_uint = 0
-                                        while ei < el.elements.len:
-                                            elements.push(read(lowering.lower_expr(ctx, el.elements.data + ei)))
-                                            ei += 1
-                                        direct_array = lowering.alloc_expr(ir.Expr.expr_array_literal(
-                                            ty = declared_ty,
-                                            elements = elements.as_span(),
-                                        ))
-                                    _:
-                                        pass
-                    var direct_val: ptr[ir.Expr]
-                    if direct_array != null:
-                        direct_val = direct_array
-                    else:
-                        direct_val = lowering.lower_expr(ctx, init)
-                    value_expr = direct_val
+                    # The declared type is the initializer's expected type: a
+                    # parenthesized value list materializes as an array/span
+                    # literal when the annotation says so, and as a tuple
+                    # otherwise.
+                    var declared_ty = types.Type.ty_error
+                    if loc.stmt_type != null:
+                        let declared_ref = loc.stmt_type else:
+                            fatal(c"lowering: local declaration lost its type")
+                        declared_ty = lowering.resolve_type_ref(ctx, declared_ref)
+                    value_expr = lowering.lower_expr_expected(ctx, init, declared_ty)
                     if loc.stmt_type != null:
                         ty = lowering.local_decl_type(ctx, loc.stmt_type, init)
                         if lowering.is_user_generic_struct(ctx, ty):
@@ -720,7 +705,10 @@ function lower_assignment_stmt(
                         ctx.hoist.root_ep = asg.value
                         if lowering.is_array_type(deref_ty) and not ctx.async_completion_active:
                             ctx.hoist.array_exempt = asg.value
+                        let saved_expected = ctx.expected_type
+                        ctx.expected_type = deref_ty
                         var value = lowering.lower_expr(ctx, asg.value)
+                        ctx.expected_type = saved_expected
                         let hoist_collected = lowering.collect_stmt_setup(ctx, hoist_saved)
                         lowering.emit_hoist_setup(output, hoist_base, hoist_collected)
                         value = lowering.contextual_value_to_type(
@@ -741,14 +729,6 @@ function lower_assignment_stmt(
                     Option.none:
                         pass
                 let target = lowering.lower_assignment_target(ctx, asg.target)
-                let hoist_base = output.len()
-                let hoist_saved = lowering.begin_stmt_setup(ctx, lowering.HoistMode.hm_value)
-                ctx.hoist.root_ep = asg.value
-                if lowering.is_array_type(type_helpers.expr_type(ctx, asg.target)) and not ctx.async_completion_active:
-                    ctx.hoist.array_exempt = asg.value
-                var value = lowering.lower_expr(ctx, asg.value)
-                let hoist_collected = lowering.collect_stmt_setup(ctx, hoist_saved)
-                lowering.emit_hoist_setup(output, hoist_base, hoist_collected)
                 # The host passes the lowered target's *storage* type as the
                 # expected type (`block.rb:527,555`), not the analyzer's
                 # flow-refined type: inside `if x == null`, the refined `null`
@@ -756,6 +736,17 @@ function lower_assignment_stmt(
                 var target_ty = lowering.ir_expr_type(target)
                 if types.is_error(target_ty) or types.is_void(target_ty):
                     target_ty = type_helpers.expr_type(ctx, asg.target)
+                let hoist_base = output.len()
+                let hoist_saved = lowering.begin_stmt_setup(ctx, lowering.HoistMode.hm_value)
+                ctx.hoist.root_ep = asg.value
+                if lowering.is_array_type(type_helpers.expr_type(ctx, asg.target)) and not ctx.async_completion_active:
+                    ctx.hoist.array_exempt = asg.value
+                let saved_expected = ctx.expected_type
+                ctx.expected_type = target_ty
+                var value = lowering.lower_expr(ctx, asg.value)
+                ctx.expected_type = saved_expected
+                let hoist_collected = lowering.collect_stmt_setup(ctx, hoist_saved)
+                lowering.emit_hoist_setup(output, hoist_base, hoist_collected)
                 # A bare literal takes the target's type (the host's
                 # `lower_contextual_expression` with the target as the expected
                 # type): `i = 1` / `i += 1` on a `ptr_uint` target emits a
