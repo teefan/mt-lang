@@ -42,7 +42,7 @@ authoritative correction set.
   `typedef struct mt_span_X;` (93 warnings per self-build).
 
 C-warning census after the change: the compiler self-build drops from ~138
-warnings to 21.  The residual class is phase 2: 14 `String.release()` calls
+warnings to 21.  The residual class is phase 3: 14 `String.release()` calls
 through `read(const_ptr[String])` (the checker does not yet reject editable
 methods on a `const_ptr` dereference) and 4 FFI `const char*` returns in
 `std/c/string_bindgen.h`.
@@ -59,6 +59,24 @@ Remaining review phases: name-aware named tuples and the `definitely_incompatibl
 shape rules (phase 2), the strict-C gate (phase 3), uniform parenthesized
 array/span literal coercion and enumerate-for as features (phase 4), and the
 std/doc polish (phase 5).
+
+**Next session (phase 2 — tuple truth).** Freeze the named-tuple semantics
+first: name-aware equality (labels are part of type identity; positional tuples
+keep implicit `_0…_N`), parse `(x = T, y = U)`, carry the names through
+`ast.TypeRef` → `type_resolution` → `types.type_equals`, and diagnose unknown,
+duplicate and partially named fields.  Then extend `definitely_incompatible`
+for tuple/non-tuple, arity and label mismatches, reject tuple `==`, and stop the
+parenthesized array/span literal at call/return/assignment boundaries until
+uniform coercion exists.  The review's 18-program table is the regression
+target, one `# expect-error:` fixture per mechanism.
+
+**Phase 3 starts from the residual warning census:** 21 warnings in the
+compiler self-build — 14 `String.release()` calls through
+`read(const_ptr[String])` (reject editable methods on a `const_ptr` dereference,
+or expose a consuming map-iteration API), 4 FFI `const char*` returns in
+`std/c/string_bindgen.h`, and 3 platform/source warnings (OpenSSL deprecation,
+a large integer literal, a scalar-braces initializer).  Clean or classify them,
+then gate `-Werror` on a representative C corpus.
 
 ## 0.29.9 (released)
 
