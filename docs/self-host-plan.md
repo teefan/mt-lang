@@ -5,7 +5,7 @@ originally implemented the language is archived at `archive/host-ruby-0.4.26`.
 In the historical records below, "parity" means byte-identical against that
 archived reference and "better" a documented deliberate extension.
 
-**Start here:** read the *0.30.2 (released)*, *0.30.1 (released)*, *0.30.0 (released)*, *0.29.9*,
+**Start here:** read the *0.30.3 (released)*, *0.30.2 (released)*, *0.30.1 (released)*, *0.30.0 (released)*, *0.29.9*,
 *0.29.8*, and *0.29.7* sections, the *0.28.0 handoff (historical)*,
 and *How to start a work session*.  The session-158 *Handoff*, the historical
 *Status at a glance* table and the *Ledger* are provenance only.  The
@@ -13,6 +13,38 @@ pre-compaction version of this file —
 with the full session-by-session records (§0a–§0k, §1–§7) — is at commit
 `d8a199c7`; use `git show d8a199c7:docs/self-host-plan.md` when you need the
 history.
+
+## 0.30.3 (released)
+
+Diagnostic-precision release.
+
+- **The reflection exemption is per binding.** The unresolved-qualifier check
+  now skips only the innermost loop binding that is a reflection
+  meta-variable (`field.type`); an ordinary typo in the same `inline for`
+  body reports `unknown module <alias> in type <name>` again.
+- **One error per operand module.** `mtc check <dir>` keeps one bool per
+  operand and suppresses a module error already printed by an earlier root.
+  JSON mode also stops using per-file heap regions for the report, fixing the
+  `check <dir> --format json` crash on a three-file package with a diagnostic.
+- **Const span diagnostics point at the alternatives.** `const X.as_span()`
+  and range slicing say to iterate with `for` or keep a runtime view in `var`
+  storage.  A read-only span type remains an open design question; the
+  language-design document records the tradeoff.
+
+Regressions: `test/mt/diagnostics/reflection_typo.mt` and the
+`check-multi-dedup` / `check-multi-dedup-json` golden CLI cases.
+
+Verification: bootstrap fixed point; `strict_c` clean; `test/mt` 212/0;
+`strict_types` 0; conformance 83/83; `golden_cli` 261/261; `golden_diag` 548
+files (4 changed, 0 differ); `golden_lint` 712 files (40 changed, 3 unrecorded,
+0 differ); examples 318/0; valgrind LSP 0 errors; Neovim and watch smoke.
+Refactor baseline refreshed.
+
+Release: tag `v0.30.3`; artifact `dist/mtc-0.30.3-linux-x86_64.tar.gz`
+(4,113,155 B, sha256
+`44c05b3d7f1ea7e2e3631e75c7cc16114be8a1aa2db1cd2e6cd0df28bdd259e9`); seed
+refreshed at `vendor/bootstrap/linux-x86_64/mtc` (6,441,896 B, sha256
+`e82e710753a7575b5d1462f8172caa8b584c99e59c02be953bdc3bada7fa6f80`).
 
 ## 0.30.2 (released)
 
