@@ -35,6 +35,9 @@ jobs:
             xvfb libx11-dev libxrandr-dev libxi-dev libxcursor-dev \
             libxinerama-dev libgl1-mesa-dev libasound2-dev libglfw3-dev
 
+      - name: Fetch vendored sources
+        run: vendor/bootstrap/linux-x86_64/mtc toolchain bootstrap
+
       - name: Install vendored GLFW
         run: |
           cmake -S third_party/glfw-upstream -B /tmp/glfw-build -G Ninja \
@@ -45,9 +48,6 @@ jobs:
           sudo cmake --build /tmp/glfw-build --target install
           sudo ln -sf /usr/local/lib/libglfw3.a /usr/local/lib/libglfw.a
           sudo ldconfig
-
-      - name: Fetch vendored sources
-        run: vendor/bootstrap/linux-x86_64/mtc toolchain bootstrap
 
       - name: Bootstrap (fixed point + self-tests)
         run: tools/bootstrap.sh

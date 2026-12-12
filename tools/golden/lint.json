@@ -1360,7 +1360,7 @@
         "output": "clean <ROOT>/projects/mtc/src/mtc/c_naming.mt\n"
       },
       "projects/mtc/src/mtc/cli_help.mt": {
-        "digest": "612af50393d4157eb3bb56a72f1ef60cf09c05dbba188a6640a20c5c26caac9d",
+        "digest": "8d44e6f79e5c54561edddd0ec8e51ac5750409f81e97d2c639e536de846f9e6e",
         "output": "clean <ROOT>/projects/mtc/src/mtc/cli_help.mt\n"
       },
       "projects/mtc/src/mtc/dap/handlers.mt": {
@@ -1492,7 +1492,7 @@
         "output": "clean <ROOT>/projects/mtc/src/mtc/linter/fix_engine.mt\n"
       },
       "projects/mtc/src/mtc/linter/linter.mt": {
-        "digest": "7648d8d5e46ee1da396f7d36692022dc7f3482236e5a4adb19a075ba3c6fb915",
+        "digest": "a6abf234f4b654158e733bda8f4349504467e36d7d823fcaf4248ce9d840f4e0",
         "output": "clean <ROOT>/projects/mtc/src/mtc/linter/linter.mt\n"
       },
       "projects/mtc/src/mtc/linter/nullcheck.mt": {

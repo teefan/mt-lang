@@ -5,7 +5,7 @@ originally implemented the language is archived at `archive/host-ruby-0.4.26`.
 In the historical records below, "parity" means byte-identical against that
 archived reference and "better" a documented deliberate extension.
 
-**Start here:** read the *0.29.8*, *0.29.7*, and *0.29.6* sections, the *0.28.0
+**Start here:** read the *0.29.9*, *0.29.8*, and *0.29.7* sections, the *0.28.0
 handoff (historical)*,
 and *How to start a work session*.  The session-158 *Handoff*, the historical
 *Status at a glance* table and the *Ledger* are provenance only.  The
@@ -13,6 +13,40 @@ pre-compaction version of this file —
 with the full session-by-session records (§0a–§0k, §1–§7) — is at commit
 `d8a199c7`; use `git show d8a199c7:docs/self-host-plan.md` when you need the
 history.
+
+## 0.29.9 (released)
+
+Formatting and lint hygiene release.  The repository now has a single
+formatter/linter baseline instead of drifting files:
+
+- **Format baseline.** The tidy formatter was applied to every tracked
+  hand-written and generated Milk Tea source outside the position-sensitive
+  diagnostics and conformance fixtures: 917 files in scope, 789 changed, and
+  a second pass reports all 917 already formatted.  The generated bindings stay
+  canonical because the generators already run tidy; `imported-bindings
+  --all --check` verifies all 29 wrappers.
+- **Lint baseline.** A repo-level `.mt-lint.yml` selects a high-signal
+  correctness set (Ruff-like default), while style and ownership-flow rules are
+  opt-in.  Safe auto-fixes plus manual cleanup removed the remaining default
+  findings: `assets_cli` now releases its bytes, the dead `loaded_ok` branch and
+  duplicate `sexpr` arms are gone, and the baseline callable-attribute target
+  was corrected.  `LintOptions.respect_config` isolates the in-language
+  linter/fix tests from the repository config.
+- **Hygiene gate.** `tools/format_lint.sh` checks all 917 files and is exposed
+  as `tools/gates.sh --areas hygiene --run`.
+
+Verification: bootstrap fixed point; `test/mt` 175/0; `projects/mtc` 23/0;
+examples 318/0; conformance 83/83; strict-types census 0; `golden_cli` 231/231,
+`golden_diag` 552 files differ=0, `golden_lint` 752 files differ=0,
+`golden_format` 1000 files x 3 modes differ=0; refactor guard strict ratchet
+clean after the baseline refresh; `docs_smoke` passes; `format_lint` clean over
+917 files.
+
+Release: tag `v0.29.9`; artifact `dist/mtc-0.29.9-linux-x86_64.tar.gz`
+(4,038,979 B, sha256
+`c6f5a8d3ca2fa50d7c65090c7d3a2de2bace774015ff9b7e90afafff8e43dc58`); seed refreshed at
+`vendor/bootstrap/linux-x86_64/mtc` (6,329,600 B, sha256
+`0f0fd06c58ec3db708c380b03d63e1e03505281138b520dbc69bc96ef20a2f08`).
 
 ## 0.29.8 (released)
 
@@ -635,6 +669,7 @@ checksums are in the status table above.  Confirm the current tree with
 
 ## Contents
 
+- [0.29.9 (released)](#0299-released)
 - [0.29.8 (released)](#0298-released)
 - [0.29.7 (released)](#0297-released)
 - [0.29.6 (released)](#0296-released)

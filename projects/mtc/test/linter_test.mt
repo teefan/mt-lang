@@ -16,9 +16,7 @@ function lint_text(source: str) -> vec.Vec[linter.Warning]:
     var diags = vec.Vec[pstate.ParseDiagnostic].create()
     defer: diags.release()
     let file = parser.parse_source(source, ref_of(diags))
-    var options = linter.default_lint_options()
-    options.respect_config = false
-    return linter.lint_source_with(file, source, "test.mt", options)
+    return linter.lint_source(file, source, "test.mt", span[str]())
 
 
 ## Count warnings whose code equals `code`.

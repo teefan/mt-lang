@@ -202,8 +202,11 @@ public function lint_source(
     path: str,
     owning_type_names: span[str],
 ) -> vec.Vec[Warning]:
+    # The low-level entry is config-independent; configured linting goes
+    # through `lint_source_with` (the CLI/LSP path).
     var options = default_lint_options()
     options.owning_type_names = owning_type_names
+    options.respect_config = false
     return lint_source_with(file, source, path, options)
 
 
