@@ -59,6 +59,24 @@ extending Color:
     public static function from_rgba(r: ubyte, g: ubyte, b: ubyte, a: ubyte) -> Color:
         return Color(r = r, g = g, b = b, a = a)
 
+    ## `0xRRGGBB`; the alpha channel defaults to 255.
+    public static function from_hex(hex: uint) -> Color:
+        return Color(
+            r = ubyte<-((hex >> 16) & 0xFF),
+            g = ubyte<-((hex >> 8) & 0xFF),
+            b = ubyte<-(hex & 0xFF),
+            a = 255,
+        )
+
+    ## `0xRRGGBBAA`; the alpha channel is the low byte.
+    public static function from_hex_rgba(hex: uint) -> Color:
+        return Color(
+            r = ubyte<-((hex >> 24) & 0xFF),
+            g = ubyte<-((hex >> 16) & 0xFF),
+            b = ubyte<-((hex >> 8) & 0xFF),
+            a = ubyte<-(hex & 0xFF),
+        )
+
     public static function from_hsl(h: float, s: float, l: float) -> Color:
         # h: 0..360, s: 0..1, l: 0..1
         var hh = fmod(h, 360.0)

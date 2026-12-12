@@ -19,6 +19,14 @@ function test_color_rgba() -> void:
 
 
 @[test]
+function test_color_hex() -> void:
+    let red = clr.Color.from_hex(0xFF0000)
+    expect(red.r == 255 and red.g == 0 and red.b == 0 and red.a == 255, "RRGGBB")
+    let packed = clr.Color.from_hex_rgba(0x11223344)
+    expect(packed.r == 0x11 and packed.g == 0x22 and packed.b == 0x33 and packed.a == 0x44, "RRGGBBAA")
+
+
+@[test]
 function test_color_hsl_black() -> void:
     let c = clr.Color.from_hsl(0.0, 0.0, 0.0)
     expect(c.r == 0 and c.g == 0 and c.b == 0, "hsl(0,0,0) is black")

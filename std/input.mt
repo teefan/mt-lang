@@ -149,6 +149,14 @@ extending InputSnapshot:
             return false
         return this.keys[code]
 
+    ## True when any code in `keys` is held.  The list is usually a
+    ## parenthesized span literal: `snapshot.any_down((KEY_A, KEY_LEFT))`.
+    public function any_down(keys: span[int]) -> bool:
+        for code in keys:
+            if this.key_down(code):
+                return true
+        return false
+
     public editable function set_mouse_button(button: int, down: bool) -> void:
         if button < 0 or ptr_uint<-button >= MOUSE_CAPACITY:
             return

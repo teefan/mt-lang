@@ -16,7 +16,7 @@ history.
 
 ## 0.30.1 (unreleased)
 
-Checker-honesty work from the Pearl dogfooding review, phases 2–4.
+Checker-honesty work from the Pearl dogfooding review, phases 2–5.
 
 ### Phase 2 — tuple truth
 
@@ -132,17 +132,40 @@ materializes it there.
   fixtures whose programs are now valid were removed, replaced by
   `test/mt/array_literal_test.mt` and `test/mt/for_enumerate_test.mt`.
 
+### Phase 5 — standard-library and documentation polish
+
+- **Hex colors.**  `Color.from_hex(0xRRGGBB)` and
+  `Color.from_hex_rgba(0xRRGGBBAA)` join `from_rgba`/`from_hsl`/`from_hsv`;
+  the module header's hex-parsing claim is now true.  Covered in
+  `test/mt/color_test.mt`.
+- **Input helper.**  `InputSnapshot.any_down(keys: span[int])` answers long
+  `KEY_A or KEY_LEFT` conditions from the deterministic snapshot, with the
+  parenthesized span literal as the normal call shape.  Covered in
+  `test/mt/input_state_test.mt`.
+- **Manual corrections.**  §4.6a documents parenthesized array/span literal
+  coercion and its lifetime/exact-count rules; §5.1 shows the parenthesized
+  multi-line `if` form; §5.2 points call syntax at §3.7 for named arguments
+  and defaults.  §4.3 (enumerate) and §6.2 (tuple identity) were updated by the
+  earlier phases.
+- **Deferred:** `span[T].sort_by`/`SmallVec` is not added.  Extending methods on
+  builtin `span[T]` are not resolved across modules (the analyzer's generic
+  receiver path does not consult imported extending blocks), so a correct
+  `span.sort_by` needs that compiler work first.  The review's other P4 items
+  (`from_hex`, `any_down`) are complete.
+
 Verification: bootstrap fixed point (`stage2.c == stage3.c`) and the
 in-language suite 24/0; `test/mt` 209 files / 0 failed (188 pre-review files +
 18 new fixtures + 3 positive test files); examples 318/0; strict-types census 0;
 conformance 83/83; LSP conformance 39/39; `strict_c` clean (default self-build
-warnings 21→0); bindings 29/29; `golden_cli` 259/259; `golden_diag` 550 files
-(2 changed, 0 differ); `golden_lint` 714 files (38 changed, 3 unrecorded, 0
+warnings 21→0); bindings 29/29; `golden_cli` 259/259; `golden_diag` 547 files
+(5 changed, 0 differ); `golden_lint` 711 files (41 changed, 3 unrecorded, 0
 differ); `format_lint` 925 files clean; refactor baseline refreshed for the
 reviewed structural growth (total code 155,567 lines, +684 since 0.30.0;
 8,709 duplicated lines reviewed with the new coercion paths).
 
-Remaining review phase: std/doc polish (phase 5).
+Remaining review phases: none.  Optional std follow-ups: resolve extending
+methods on builtin generic receivers, then add `span[T].sort_by` or a
+`SmallVec`; do not add a second sprite draw list.
 
 ## 0.30.0 (released)
 

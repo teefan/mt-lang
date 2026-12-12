@@ -981,6 +981,35 @@ Rules for range index assignment:
 - each element must be assignable to the indexed element type
 - `str` receivers cannot be assigned through; str views are immutable
 
+### 4.6a Parenthesized array/span literals
+
+A parenthesized value list materializes as an array or span when its expected
+type is one:
+
+```mt
+let values: array[int, 3] = (1, 2, 3)
+values = (4, 5, 6)
+let middle: span[int] = (10, 20, 30)
+
+function sum(items: array[int, 3]) -> int:
+    return items[0] + items[1] + items[2]
+
+let total = sum((7, 8, 9))
+```
+
+Rules:
+
+- an `array[T, N]` target requires exactly `N` elements
+- a `span[T]` target accepts any element count; the literal creates a backing
+  array in the enclosing block and a view over it, so the view follows the same
+  borrowed-storage lifetime rule as `array.as_span()`
+- the literal is accepted in declared locals, assignments, returns, call
+  arguments, and aggregate/variant field initializers
+- nested array/span element literals are not supported (C cannot initialize one
+  array value from another in an initializer)
+- range assignment `values[a..b] = (...)` is element-wise, not a span/array
+  literal (see above)
+
 ### 4.7 When (compile-time conditional)
 
 ```mt
@@ -1028,12 +1057,21 @@ Rules:
 - `if cond: a else: b`
 - `match scrutinee: arm: value ...` — expression form of match; every arm provides a `:` value and all arm values must have compatible types
 
+Parentheses group a multi-line expression, including tuple-valued `if`/`match`
+forms:
+
+```mt
+let (a, b) = (
+    if ready: (1, 2) else: (3, 4)
+)
+```
+
 ### 5.2 Postfix
 
 - member access: `a.b`
 - indexing: `a[i]`
 - range index: `a[start..stop]` — `str` yields a borrowed `str` view; `array[T, N]` and `span[T]` yield a borrowed `span[T]` view; half-open `[start, stop)` with no copy (§4.6)
-- call: `f(x)`
+- call: `f(x)`; named arguments and defaulted parameters follow §3.7
 - partial field update: `v.with(x = 10.0)` — returns a copy with specified fields replaced; supported on structs and native types (vector, matrix, quaternion)
 - specialization: `name[T]`, `name[32]`, `mod.name[T]`
 - explicit specialization is only accepted on bare or module-qualified names; `value.member[32](...)` remains indexed-call syntax, so value-member calls rely on inference instead of explicit literal specialization

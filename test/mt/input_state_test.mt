@@ -25,6 +25,16 @@ function test_input_snapshot_actions() -> void:
     expect(not state.gamepad_button_down(0, 2))
 
 
+@[test]
+function test_any_down_key_list() -> void:
+    var state = input.InputSnapshot.create()
+    state.set_key(32, true)
+    expect(state.any_down((32, 999)))
+    expect(not state.any_down((1, 2, 999)))
+    state.set_key(32, false)
+    expect(not state.any_down((32, 999)))
+
+
 # A deterministic replay needs the analog half too: a 2D game reads a pointer
 # position and stick axes, neither of which is a bool.
 @[test]
