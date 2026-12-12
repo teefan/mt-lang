@@ -85,6 +85,9 @@ if [ "$OUTPUT" != "release ok" ]; then
     fail "hello output '$OUTPUT'"
 fi
 
+(cd "$APP" && env -u MILK_TEA_MODULE_ROOT -u MILK_TEA_STD_ROOT "$MTC" check --format json hello.mt) \
+    | grep -q '"schema":"mtc.check.v1"' || fail "check --format json"
+
 # ── 2. LSP initialize handshake ─────────────────────────────────────────────
 
 WS="$WORK/ws"

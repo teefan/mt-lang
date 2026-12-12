@@ -74,7 +74,7 @@ public function print_help(to_err: bool) -> void:
     emit_line(to_err, "       mtc lint --init")
     emit_line(
         to_err,
-        "       mtc check PATH|DIR [PATH|DIR ...] [--locked] [--frozen] [-Werror] [--lower] [--strict-types|--permissive-types] [-I PATH]",
+        "       mtc check PATH|DIR [PATH|DIR ...] [--locked] [--frozen] [-Werror] [--format human|json] [--lower] [--strict-types|--permissive-types] [-I PATH]",
     )
     emit_line(to_err, "       mtc debug PATH [--locked] [--frozen] [-I PATH]")
     emit_line(
@@ -155,7 +155,7 @@ public function print_usage(to_err: bool) -> void:
     emit_line(to_err, "       mtc lint --init")
     emit_line(
         to_err,
-        "       mtc check PATH|DIR [PATH|DIR ...] [--locked] [--frozen] [-Werror] [--lower] [--strict-types|--permissive-types] [-I PATH]",
+        "       mtc check PATH|DIR [PATH|DIR ...] [--locked] [--frozen] [-Werror] [--format human|json] [--lower] [--strict-types|--permissive-types] [-I PATH]",
     )
     emit_line(to_err, "       mtc debug PATH [--locked] [--frozen] [-I PATH]")
     emit_line(
@@ -237,13 +237,14 @@ function print_cli_command_help(command: str, to_err: bool) -> bool:
     if command == "check":
         emit_line(
             to_err,
-            "Usage: mtc check PATH|DIR [PATH|DIR ...] [--locked] [--frozen] [-Werror] [--lower] [--strict-types|--permissive-types] [-I PATH]",
+            "Usage: mtc check PATH|DIR [PATH|DIR ...] [--locked] [--frozen] [-Werror] [--format human|json] [--lower] [--strict-types|--permissive-types] [-I PATH]",
         )
         emit_line(to_err, "")
         emit_line(to_err, "  Run semantic analysis on one or more source files and report errors.")
         emit_line(to_err, "")
         emit_line(to_err, "  Options:")
         emit_line(to_err, "    -Werror                     Treat warnings as errors.")
+        emit_line(to_err, "    --format human|json         Human diagnostics (default) or one JSON document.")
         emit_line(to_err, "    --lower                     Lower the checked program and report lowering errors.")
         emit_line(
             to_err, "    --strict-types              Warn when assignability uses the permissive fallback (default)."

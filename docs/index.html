@@ -341,7 +341,7 @@ function main() -> int:
   <div class="table-wrap">
     <table class="attr-table">
       <tr><th>Command</th><th>Description</th></tr>
-      <tr><td><code>mtc check &lt;path&gt;</code></td><td>Type-check + lint; reports all diagnostics sorted by line</td></tr>
+      <tr><td><code>mtc check &lt;path&gt; [--format json]</code></td><td>Type-check + lint; JSON mode emits one structured diagnostic document</td></tr>
       <tr><td><code>mtc run &lt;path&gt;</code></td><td>Build and execute</td></tr>
       <tr><td><code>mtc build &lt;path&gt;</code></td><td>Build only (emit C, compile, link)</td></tr>
       <tr><td><code>mtc format &lt;path&gt;</code></td><td>Format source to stdout (<code>--write</code> rewrites in place, <code>--check</code> verifies; <code>--tidy</code> is the default)</td></tr>
@@ -2348,7 +2348,7 @@ function attach(window: ref[Window]) -> Result[void, EventError]:
   <div class="table-wrap">
     <table class="attr-table">
       <tr><th>Command</th><th>Description</th></tr>
-      <tr><td><code>mtc check &lt;path&gt;</code></td><td>Type-check + lint; reports all diagnostics sorted by line</td></tr>
+      <tr><td><code>mtc check &lt;path&gt; [--format json]</code></td><td>Type-check + lint; JSON mode emits one structured diagnostic document</td></tr>
       <tr><td><code>mtc run &lt;path&gt;</code></td><td>Build and execute</td></tr>
       <tr><td><code>mtc build &lt;path&gt;</code></td><td>Build only (emit C, compile, link)</td></tr>
       <tr><td><code>mtc lex &lt;file.mt&gt;</code></td><td>Print lexer token stream</td></tr>

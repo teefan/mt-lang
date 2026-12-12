@@ -67,6 +67,7 @@ import mtc.main.test_cli as test_cli
 import mtc.main.snapshot_debug_cli as snapshot_debug_cli
 import mtc.main.build_cli as build_cli
 import mtc.main.assets_cli as assets_cli
+import mtc.main.check_report as check_report
 import mtc.docs_cli as docs_cli
 import mtc.toolchain_cli as toolchain_cli
 import mtc.packages.manager_cli as package_manager_cli
@@ -1075,6 +1076,7 @@ function check_one_file(
     platform: resolver.Platform,
     resolution: ResolutionFlags,
     lower_after_check: bool,
+    json_report: ptr[check_report.CheckReport]?,
     scoped: bool,
 ) -> Option[CheckFileResult]:
     var file_roots = vec.Vec[str].create()
@@ -1101,7 +1103,13 @@ function check_one_file(
         defer: missing.release()
         missing.append("source file not found: ")
         missing.append(source_path)
-        eprint_line(missing.as_str())
+        if json_report == null:
+            eprint_line(missing.as_str())
+        else:
+            unsafe:
+                check_report.append(
+                    read(json_report), source_path, 0, 0, 0, "error", "io/error", missing.as_str()
+                )
         return Option[CheckFileResult].some(value = CheckFileResult(
             errors = 0, warnings = 0, notes = 0, fatal = true
         ))
@@ -1112,7 +1120,13 @@ function check_one_file(
         match apply_package_resolution_result(effective, true, false, ref_of(file_roots), ref_of(file_owned)):
             Result.failure as resolution_failure:
                 var message = resolution_failure.error
-                eprint_line(message.as_str())
+                if json_report == null:
+                    eprint_line(message.as_str())
+                else:
+                    unsafe:
+                        check_report.append(
+                            read(json_report), effective, 0, 0, 0, "error", "cli/error", message.as_str()
+                        )
                 message.release()
                 return Option[CheckFileResult].some(value = CheckFileResult(
                     errors = 1, warnings = 0, notes = 0, fatal = false
@@ -1157,7 +1171,12 @@ function check_one_file(
     var warning_count: ptr_uint = 0
     var note_count: ptr_uint = 0
     var file_diagnostic_count: ptr_uint = 0
-    if file_errors > 0 or warnings > 0:
+    if json_report != null:
+        unsafe:
+            check_report.append_program(ref_of(program), read(json_report))
+        file_diagnostic_count += file_errors
+        file_diagnostic_count += warnings
+    else if file_errors > 0 or warnings > 0:
         printed_errors = print_program_diagnostics(ref_of(program))
         warning_count += warnings
         file_diagnostic_count += printed_errors
@@ -1210,38 +1229,52 @@ function check_one_file(
                     # `[line, column]` before printing (its `sort_by_location`);
                     # `lint` keeps emission order.
                     sort_lint_warnings_by_location(lwarns)
-                    file_diagnostic_count += lwarns.len()
+                    if json_report == null:
+                        file_diagnostic_count += lwarns.len()
                     var lwi: ptr_uint = 0
                     while lwi < lwarns.len():
                         let lwp = lwarns.get(lwi) else:
                             break
                         unsafe:
                             let lw = read(lwp)
-                            # The host's `check` renders every lint result
-                            # through `ErrorFormatter` (a full block on
-                            # stderr), not the one-line `lint` form, and
-                            # buckets it by severity: warnings and hints
-                            # carry their own counters ("39 warnings; 59
-                            # notes"), so an all-hint file prints no summary.
-                            match lw.severity:
-                                "warning":
-                                    warning_count += 1
-                                "hint":
-                                    note_count += 1
-                                "info":
-                                    note_count += 1
-                                _:
-                                    warning_count += 1
-                            print_severity_diagnostic_block(
-                                lw.path,
-                                src.as_str(),
-                                lw.line,
-                                lw.column,
-                                lw.length,
-                                lw.severity,
-                                lw.code,
-                                lw.message,
-                            )
+                            if json_report != null:
+                                check_report.append(
+                                    read(json_report),
+                                    lw.path,
+                                    lw.line,
+                                    lw.column,
+                                    lw.length,
+                                    lw.severity,
+                                    lw.code,
+                                    lw.message,
+                                )
+                            else:
+                                # The host's `check` renders every lint result
+                                # through `ErrorFormatter` (a full block on
+                                # stderr), not the one-line `lint` form, and
+                                # buckets it by severity: warnings and hints
+                                # carry their own counters ("39 warnings; 59
+                                # notes"), so an all-hint file prints no
+                                # summary.
+                                match lw.severity:
+                                    "warning":
+                                        warning_count += 1
+                                    "hint":
+                                        note_count += 1
+                                    "info":
+                                        note_count += 1
+                                    _:
+                                        warning_count += 1
+                                print_severity_diagnostic_block(
+                                    lw.path,
+                                    src.as_str(),
+                                    lw.line,
+                                    lw.column,
+                                    lw.length,
+                                    lw.severity,
+                                    lw.code,
+                                    lw.message,
+                                )
                         lwi += 1
             Result.failure as read_err:
                 var em = read_err.error
@@ -1252,11 +1285,24 @@ function check_one_file(
     if file_errors == 0 and lower_after_check:
         let lowering_outcome = driver_mod.lower_checked(program)
         if lowering_outcome.failed:
-            lowering.print_lowering_error(lowering_outcome.error)
-            printed_errors += 1
-            file_diagnostic_count += 1
+            if json_report == null:
+                lowering.print_lowering_error(lowering_outcome.error)
+                printed_errors += 1
+                file_diagnostic_count += 1
+            else:
+                unsafe:
+                    check_report.append(
+                        read(json_report),
+                        lowering_outcome.error.path,
+                        lowering_outcome.error.line,
+                        lowering_outcome.error.column,
+                        0,
+                        "error",
+                        "lowering/error",
+                        lowering_outcome.error.message,
+                    )
 
-    if file_diagnostic_count == 0:
+    if json_report == null and file_diagnostic_count == 0:
         # The host's `elsif module_name` arm: a file with no diagnostics at
         # all reports its resolved module name.  Prints unless `--quiet`.
         if not cli_quiet:
@@ -1283,6 +1329,7 @@ function check_one_file(
 ## Flags:
 ##   -I DIR, --include-path DIR    module search root (repeatable)
 ##   -Werror               treat warnings as errors
+##   --format human|json   human diagnostics (default) or one JSON document
 ##   --locked              resolve dependencies from package.lock
 ##   --frozen              require a current package.lock (implies --locked)
 function check_command(args: span[str]) -> int:
@@ -1305,6 +1352,7 @@ function check_command(args: span[str]) -> int:
     # flags so build/run/lower do not grow an ignored option.  A literal `--`
     # stops flag interpretation, as elsewhere.
     var lower_after_check = false
+    var check_format: str = "human"
     var check_args = vec.Vec[str].create()
     defer: check_args.release()
     var seen_separator = false
@@ -1315,11 +1363,35 @@ function check_command(args: span[str]) -> int:
         let check_arg = unsafe: read(check_arg_ptr)
         if not seen_separator and check_arg == "--lower":
             lower_after_check = true
+        else if not seen_separator and check_arg == "--format":
+            if ci + 1 >= stripped.len():
+                eprint_line("--format must be human or json")
+                return 1
+            let value_ptr = stripped.get(ci + 1) else:
+                eprint_line("--format must be human or json")
+                return 1
+            check_format = unsafe: read(value_ptr)
+            if check_format != "human" and check_format != "json":
+                eprint_line("--format must be human or json")
+                return 1
+            ci += 2
+            continue
+        else if not seen_separator and check_arg.starts_with("--format="):
+            check_format = check_arg.slice(9, check_arg.len - 9)
+            if check_format != "human" and check_format != "json":
+                eprint_line("--format must be human or json")
+                return 1
         else:
             check_args.push(check_arg)
             if check_arg == "--":
                 seen_separator = true
         ci += 1
+    let json_mode = check_format == "json"
+    var report = check_report.create()
+    defer: check_report.release(ref_of(report))
+    var report_ptr: ptr[check_report.CheckReport]?= null
+    if json_mode:
+        report_ptr = ptr_of(report)
     let resolution = extract_resolution_flags_span(check_args.as_span(), ref_of(input_paths))
     analyzer.set_strict_assignability(resolution.strict_types)
     analyzer.set_strict_inference(resolution.strict_inference)
@@ -1339,6 +1411,9 @@ function check_command(args: span[str]) -> int:
         return 1
 
     if source_files.is_empty():
+        if json_mode:
+            check_report.emit_json(ref_of(report), 0, warnings_as_errors)
+            return 0
         var label = operand_label(input_paths.as_span())
         defer: label.release()
         var msg = string.String.create()
@@ -1376,16 +1451,26 @@ function check_command(args: span[str]) -> int:
             platform,
             resolution,
             lower_after_check,
+            report_ptr,
             scoped,
         ) else:
             fi += 1
             continue
         if result.fatal:
+            if json_mode:
+                break
             return 1
-        total_errors += result.errors
-        total_warnings += result.warnings
-        total_notes += result.notes
+        if not json_mode:
+            total_errors += result.errors
+            total_warnings += result.warnings
+            total_notes += result.notes
         fi += 1
+
+    if json_mode:
+        check_report.emit_json(ref_of(report), source_files.len(), warnings_as_errors)
+        if check_report.is_ok(ref_of(report), warnings_as_errors):
+            return 0
+        return 1
 
     let _ = terminal.flush_stderr()
     report_check_summary(total_errors, total_warnings, total_notes, warnings_as_errors)

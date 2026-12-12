@@ -1215,7 +1215,7 @@ The `mtc` CLI is the primary tool for checking, building, and running Milk Tea p
 Essential commands:
 
 ```
-mtc check  <path>             # Type-check + lint; reports all diagnostics sorted by line
+mtc check  <path>             # Type-check + lint; --format json for machine-readable output
 mtc build  <path>             # Build only (emit C, compile, link, --no-cache to build without cache)
 mtc run    <path>             # Build and execute (--no-cache to build and run without cache)
 mtc watch  <path>             # Poll source files and rebuild on change (--split, --run, --interval MS)
@@ -1331,6 +1331,24 @@ error[sema/error]: unknown type floa -- /tmp/diag_probe.mt:2:12
 
 1 error found
 ```
+
+Machine-readable diagnostics use `--format json`; the command emits one
+document on stdout and keeps the same exit-code contract:
+
+```sh
+mtc check --format json src/main.mt
+```
+
+```json
+{"schema":"mtc.check.v1","version":"0.29.9","ok":false,"files":1,
+ "summary":{"errors":1,"warnings":0,"notes":0},
+ "diagnostics":[{"path":"src/main.mt","line":2,"column":12,"length":0,
+   "severity":"error","code":"sema/error","message":"unknown type floa"}]}
+```
+
+`ok` is false on errors and, with `-Werror`, on warnings. Semantic, lint, and
+`--lower` diagnostics share the same fields; flag and usage errors stay on
+stderr.
 
 `mtc check` surfaces both errors and linter warnings:
 

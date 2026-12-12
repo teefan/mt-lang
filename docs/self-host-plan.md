@@ -55,6 +55,11 @@ authoritative correction set.
   signatures, and doc comments across the hand-written library; symbol matches
   win over prose matches within a module, capped at 20 modules and 8 matches
   per module.  Declarations now carry `start_line` for result anchors.
+- **Machine-readable check diagnostics.** `mtc check --format json` collects
+  semantic, lint, lowering, and I/O diagnostics into one `mtc.check.v1`
+  document (`ok`, `files`, `summary`, `diagnostics`) with the same exit-code
+  contract as the human renderer.  Human output is unchanged; invalid flags
+  and usage errors stay on stderr.
 
 C-warning census after the change: the compiler self-build drops from ~138
 warnings to 21.  The residual class is phase 3: 14 `String.release()` calls
@@ -65,7 +70,7 @@ methods on a `const_ptr` dereference) and 4 FFI `const char*` returns in
 Verification: bootstrap fixed point (`stage2.c == stage3.c`) and the in-language
 suite 24/0; `test/mt` 188 files / 0 failed (175 existing + 2 `for` fixtures + 10
 const-storage fixtures + 1 positive test); examples 318/0; strict-types census
-0; conformance 83/83; `golden_cli` 246/246; `golden_diag` 551 files (1 changed,
+0; conformance 83/83; `golden_cli` 254/254; `golden_diag` 551 files (1 changed,
 0 differ); `golden_lint` 735 files (17 changed, 0 differ); bindings 29/29;
 `split_build` full ok; `format_lint` clean; refactor baseline refreshed for the
 reviewed structural addition.
@@ -8801,3 +8806,27 @@ Verification: bootstrap fixed point; dev suite **24/0**; `test/mt` **188/0**;
 server); `examples` **318/0**; `golden_diag` / `golden_lint` 0 differ;
 `refactor_guard --check --strict --ratchet` green after the reviewed baseline
 refresh; `release_smoke` green from the installed archive.
+
+### Session 275 — machine-readable check diagnostics
+
+Added `mtc check --format json` (and `--format=json`).  A new
+`main/check_report.mt` collector owns the shared document, and `check_one_file`
+appends semantic, lint, lowering, and I/O diagnostics to it instead of rendering
+the human blocks.  The document is:
+
+```json
+{"schema":"mtc.check.v1","version":"0.29.9","ok":false,"files":1,
+ "summary":{"errors":1,"warnings":0,"notes":0},
+ "diagnostics":[{"path":"...","line":2,"column":9,"length":0,
+   "severity":"error","code":"sema/error","message":"..."}]}
+```
+
+`ok` follows the exit contract: errors fail, warnings fail only with
+`-Werror`; notes never fail.  `--format human` is the unchanged default, and
+invalid format values or a missing value fail on stderr before compilation.
+
+Verification: bootstrap fixed point; dev suite **24/0**; `test/mt` **188/0**;
+`golden_cli` **254/254** (8 new cases); `watch_smoke` 100 rebuilds; human `check`
+output is byte-identical to `--format human`; `refactor_guard --check --strict
+--ratchet` green after the reviewed baseline refresh; `release_smoke` includes a
+JSON check from the installed archive.

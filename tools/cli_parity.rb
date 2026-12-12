@@ -155,6 +155,12 @@ FIXTURES = {
         print(counter)
         return 0
     MT
+  "standalone/lints.mt" => <<~MT,
+    function main() -> int:
+        var x = 1
+        x = x
+        return 0
+    MT
   "standalone/syntax_error.mt" => "function main() -> int:\n    let x = (\n    return 0\n",
   "standalone/unicode.mt" => "## Café — a documented helper.\nfunction main() -> int:\n    return 0\n",
   "standalone/sema_error.mt" => "function main() -> int:\n    let x: int = \"not an int\"\n    print(x)\n    return 0\n",
@@ -364,6 +370,14 @@ def build_cases
   add.call("check-werror", ["check", "-Werror", "standalone/warns.mt"])
   add.call("check-platform", ["check", "--platform", "wasm", "standalone/clean.mt"])
   add.call("check-root", ["check", "--root", FIXROOT, "standalone/clean.mt"])
+  add.call("check-json-clean", ["check", "--format", "json", "standalone/unicode.mt"])
+  add.call("check-json-lint", ["check", "--format", "json", "standalone/lints.mt"])
+  add.call("check-json-werror", ["check", "--format", "json", "-Werror", "standalone/lints.mt"])
+  add.call("check-json-sema-error", ["check", "--format", "json", "standalone/sema_error.mt"])
+  add.call("check-json-missing", ["check", "--format", "json", "standalone/nope.mt"])
+  add.call("check-json-equals", ["check", "--format=json", "standalone/unicode.mt"])
+  add.call("check-format-invalid", ["check", "--format", "bogus", "standalone/unicode.mt"])
+  add.call("check-format-missing", ["check", "standalone/unicode.mt", "--format"])
   add.call("lint-warns", ["lint", "standalone/warns.mt"])
   add.call("lint-clean", ["lint", "standalone/clean.mt"])
   add.call("lint-select", ["lint", "--select", "unused-local", "standalone/warns.mt"])
