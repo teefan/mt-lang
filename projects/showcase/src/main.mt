@@ -3276,6 +3276,13 @@ function main() -> int:
                 # 1000x700 at (20, 30) instead of the initial (0, 0).
                 if frames == DEMO_VIEWPORT_RESIZE_FROM:
                     rl.set_window_size(DEMO_VIEWPORT_W, DEMO_VIEWPORT_H)
+                    # Headless X servers without a window manager do not always
+                    # emit a resize event.  Drive the same transform owner
+                    # directly after the OS request so the fit is still
+                    # validated; the windowed path below runs when the event
+                    # does arrive.
+                    g.viewport.resize(DEMO_VIEWPORT_W, DEMO_VIEWPORT_H)
+                    g.viewport_resizes += 1
 
         # raylib advances a stream only when asked, and the fade needs its own
         # clock -- both run off the real frame delta, not the fixed step.
