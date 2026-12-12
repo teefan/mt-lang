@@ -402,6 +402,84 @@ function parse_dyn_type_ref(s: ref[pstate.ParserState]) -> ptr[ast.TypeRef]:
     return node
 
 
+## The label a tuple element used before `=`, or "" when the element is not a
+## plain single-part type name.  A label is syntax, not a type.
+function tuple_type_label(tp: ptr[ast.TypeRef]) -> str:
+    unsafe:
+        let t = read(tp)
+        if t.is_tuple or t.is_fn or t.is_proc or t.is_dyn:
+            return ""
+        if t.name.parts.len != 1 or t.arguments.len != 0 or t.nullable:
+            return ""
+        match t.lifetime:
+            Option.some:
+                return ""
+            Option.none:
+                pass
+        return read(t.name.parts.data + 0)
+
+
+## Parse one element of a tuple type, recording its label (`""` = positional).
+## Returns true when the element carried a label.
+function parse_tuple_type_element(
+    s: ref[pstate.ParserState],
+    types_vec: ref[vec.Vec[ast.TypeRef]],
+    names_vec: ref[vec.Vec[str]],
+) -> bool:
+    var first_type = parse_type_ref(s)
+    if not pstate.check(s, tk.TokenKind.equal):
+        unsafe:
+            types_vec.push(read(first_type))
+        names_vec.push("")
+        return false
+    let label = tuple_type_label(first_type)
+    if label == "":
+        pstate.parser_error_naked(s, c"tuple field names must be identifiers")
+        # (reported above; keep the element positional so parsing continues)
+        unsafe:
+            types_vec.push(read(first_type))
+        names_vec.push("")
+        return false
+    pstate.advance(s)
+    first_type = parse_type_ref(s)
+    unsafe:
+        types_vec.push(read(first_type))
+    names_vec.push(label)
+    return true
+
+
+## A tuple type names every field or none.  Reports a partially named or
+## duplicate-label tuple type; returns false after reporting.
+function validate_tuple_type_labels(
+    s: ref[pstate.ParserState],
+    names: span[str],
+    line: ptr_uint,
+    column: ptr_uint,
+) -> bool:
+    var named_count: ptr_uint = 0
+    var i: ptr_uint = 0
+    while i < names.len:
+        if unsafe: read(names.data + i) != "":
+            named_count += 1
+        i += 1
+    if named_count > 0 and named_count != names.len:
+        pstate.parser_error_at(s, c"tuple type must name every field or none", line, column, "", "")
+        return false
+    if named_count == 0:
+        return true
+    i = 0
+    while i < names.len:
+        let name = unsafe: read(names.data + i)
+        var j: ptr_uint = i + 1
+        while j < names.len:
+            if unsafe: read(names.data + j) == name:
+                pstate.parser_error_at(s, c"duplicate tuple type field", line, column, name, "")
+                return false
+            j += 1
+        i += 1
+    return true
+
+
 function parse_tuple_or_parenthesized_type(s: ref[pstate.ParserState]) -> ptr[ast.TypeRef]:
     let start_tok = pstate.peek(s) else:
         fatal(c"unexpected eof in tuple type")
@@ -410,43 +488,66 @@ function parse_tuple_or_parenthesized_type(s: ref[pstate.ParserState]) -> ptr[as
     unsafe:
         ln = read(start_tok).line
         cn = read(start_tok).column
+    var types_vec = vec.Vec[ast.TypeRef].create()
+    var names_vec = vec.Vec[str].create()
+    var is_tuple = false
+    var any_named = false
     let first_type = parse_type_ref(s)
-    if pstate.match_kind(s, tk.TokenKind.comma):
-        var types_vec = vec.Vec[ast.TypeRef].create()
+    if pstate.check(s, tk.TokenKind.equal):
+        # `(x = T, ...)`: the first element carried a label.
+        let label = tuple_type_label(first_type)
+        if label == "":
+            pstate.parser_error_naked(s, c"tuple field names must be identifiers")
+        else:
+            pstate.advance(s)
+            let labelled = parse_type_ref(s)
+            unsafe:
+                types_vec.push(read(labelled))
+            names_vec.push(label)
+            any_named = true
+            is_tuple = true
+    else:
         unsafe:
             types_vec.push(read(first_type))
+        names_vec.push("")
+    if pstate.match_kind(s, tk.TokenKind.comma):
+        is_tuple = true
         while true:
             pstate.step(s)
             if pstate.check(s, tk.TokenKind.rparen):
                 break
-            let next_type = parse_type_ref(s)
-            unsafe:
-                types_vec.push(read(next_type))
+            if parse_tuple_type_element(s, ref_of(types_vec), ref_of(names_vec)):
+                any_named = true
             if not pstate.match_kind(s, tk.TokenKind.comma):
                 break
             if pstate.check(s, tk.TokenKind.rparen):
                 break
-        pstate.consume(s, tk.TokenKind.rparen, c"expected ')' after tuple type elements")
-        let nullable = pstate.match_kind(s, tk.TokenKind.question)
-        let types_span = types_vec.as_span()
-        let node = heap_mod.must_alloc[ast.TypeRef](1)
-        read(node) = ast.TypeRef(
-            name = ast.QualifiedName(
-                parts = span[str](),
-                type_arguments = span[ast.TypeRef](),
-                line = ln,
-                column = cn,
-            ),
-            arguments = types_span, nullable = nullable,
-            lifetime = Option[str].none, line = ln, column = cn,
-            fn_params = span[ast.Param](), fn_return = null,
-            is_proc = false, is_fn = false,
-            dyn_interface = ast.QualifiedName(parts = span[str](), type_arguments = span[ast.TypeRef]()),
-            is_dyn = false, is_tuple = true,
-        )
-        return node
-    pstate.consume(s, tk.TokenKind.rparen, c"expected ')' after type")
-    return first_type
+    if not is_tuple:
+        pstate.consume(s, tk.TokenKind.rparen, c"expected ')' after type")
+        return first_type
+    pstate.consume(s, tk.TokenKind.rparen, c"expected ')' after tuple type elements")
+    let nullable = pstate.match_kind(s, tk.TokenKind.question)
+    let types_span = types_vec.as_span()
+    let names_span = names_vec.as_span()
+    if any_named:
+        let _valid = validate_tuple_type_labels(s, names_span, ln, cn)
+    let node = heap_mod.must_alloc[ast.TypeRef](1)
+    read(node) = ast.TypeRef(
+        name = ast.QualifiedName(
+            parts = span[str](),
+            type_arguments = span[ast.TypeRef](),
+            line = ln,
+            column = cn,
+        ),
+        arguments = types_span, nullable = nullable,
+        lifetime = Option[str].none, line = ln, column = cn,
+        fn_params = span[ast.Param](), fn_return = null,
+        is_proc = false, is_fn = false,
+        dyn_interface = ast.QualifiedName(parts = span[str](), type_arguments = span[ast.TypeRef]()),
+        is_dyn = false, is_tuple = true,
+        tuple_field_names = if any_named: names_span else: span[str](),
+    )
+    return node
 
 
 public function parse_named_type_ref(s: ref[pstate.ParserState], allow_nullable: bool) -> ptr[ast.TypeRef]:

@@ -3309,7 +3309,10 @@ function resolve_type_at(ctx: ref[Context], t: ast.TypeRef, depth: int) -> types
             unsafe:
                 elems.push(resolve_type(ctx, t.arguments.data + ti))
             ti += 1
-        return types.tuple_type(elements = elems.as_span(), field_names = Option[span[str]].none)
+        var field_names: Option[span[str]] = Option[span[str]].none
+        if t.tuple_field_names.len > 0:
+            field_names = Option[span[str]].some(value = t.tuple_field_names)
+        return types.tuple_type(elements = elems.as_span(), field_names = field_names)
 
     # An `alias.Type` naming a type exported by an imported module resolves to a
     # concrete imported type (so its members are checkable); otherwise fall back
@@ -4470,6 +4473,22 @@ function incompatible_value_with_consts(
     return not status.compatible
 
 
+## The declared-type local / aggregate-field initializer form: additionally
+## materializes `(a, b, c)` into an `array[T, N]`.  Not used at call, return or
+## assignment boundaries, where the parenthesized literal has no lowering.
+function incompatible_initializer_value_with_consts(
+    ctx: ref[Context],
+    target: types.Type,
+    source_ty: types.Type,
+    source_expr: ptr[ast.Expr]?,
+    const_values: ref[map_mod.Map[str, ptr[ast.Expr]]],
+) -> bool:
+    let status = compat.types_initializer_compatibility_status(target, source_ty, source_expr, ptr_of(const_values))
+    if ctx.strict_assignability and status.compatible and status.used_fallback:
+        report_strict_assignability(ctx, target, source_ty, source_expr)
+    return not status.compatible
+
+
 function incompatible_external_value_with_consts(
     ctx: ref[Context],
     target: types.Type,
@@ -4817,6 +4836,61 @@ function check_match_stmt(
         check_match(ctx, scope, scrutinee_ty, arms, line, column)
 
 
+## True for `values[start..end]` on the left of an assignment.
+function is_range_index_target(target: ptr[ast.Expr]) -> bool:
+    unsafe:
+        match read(target):
+            ast.Expr.expr_index_access as ix:
+                match read(ix.index):
+                    ast.Expr.expr_range:
+                        return true
+                    _:
+                        pass
+            _:
+                pass
+    return false
+
+
+## Check a range assignment's parenthesized value list element-wise.  Returns
+## true when it handled the value (the caller then skips whole-value
+## compatibility), false for any other shape.
+function check_range_index_values(
+    ctx: ref[Context],
+    scope: ref[sscope.Scope],
+    target_ty: types.Type,
+    value: ptr[ast.Expr],
+    line: ptr_uint,
+    column: ptr_uint,
+) -> bool:
+    var element_ty: types.Type = types.Type.ty_error
+    match target_ty:
+        types.Type.ty_generic as g:
+            let g_bp = unsafe: read(g.payload)
+            if (g_bp.name == "span" or g_bp.name == "array") and g_bp.args.len >= 1:
+                element_ty = unsafe: read(g_bp.args.data + 0)
+        _:
+            pass
+    if types.is_error(element_ty):
+        return false
+    unsafe:
+        match read(value):
+            ast.Expr.expr_expression_list as el:
+                let saved_hint = ctx.expected_type_hint
+                var i: ptr_uint = 0
+                while i < el.elements.len:
+                    let elem = el.elements.data + i
+                    ctx.expected_type_hint = element_ty
+                    let et = infer_expr(ctx, scope, elem)
+                    ctx.expected_type_hint = saved_hint
+                    if incompatible_value_with_consts(ctx, element_ty, et, elem, ref_of(ctx.const_values)):
+                        report(ctx, line, column, assign_message(element_ty, et))
+                    i += 1
+                return true
+            _:
+                pass
+    return false
+
+
 function check_assignment_stmt(
     ctx: ref[Context],
     scope: ref[sscope.Scope],
@@ -4845,7 +4919,13 @@ function check_assignment_stmt(
         mark_own_move(ctx, scope, value, target_ty)
         if types.is_raw_pointer(target_ty) and types.is_own_type(vt):
             mark_own_transfer(ctx, scope, value)
-        if incompatible_value_with_consts(ctx, target_ty, vt, value, ref_of(ctx.const_values)):
+        # `values[a..b] = (e0, e1, …)` is element-wise in lowering, not a
+        # span/array value: check each element against the slot type.
+        if is_range_index_target(target) and check_range_index_values(
+            ctx, scope, target_ty, value, line, column
+        ):
+            pass
+        else if incompatible_value_with_consts(ctx, target_ty, vt, value, ref_of(ctx.const_values)):
             report(ctx, line, column, assign_message(target_ty, vt))
     else if types.is_str(target_ty) and operator == "+=":
         report(ctx, line, column, "str += is not supported; use std.string.String for concatenation")
@@ -6523,7 +6603,7 @@ function check_local(
     # it is compared against the unwrapped (narrowed) value type instead.
     if has_declared and has_value:
         let compared = if has_guard: narrowed else: value_type
-        if incompatible_value_with_consts(ctx, declared, compared, value, ref_of(ctx.const_values)):
+        if incompatible_initializer_value_with_consts(ctx, declared, compared, value, ref_of(ctx.const_values)):
             report(ctx, line, column, local_mismatch_message(declared, compared, name))
 
     # Bind the name for later inference: prefer the declared type, but narrow a
@@ -7739,6 +7819,10 @@ function infer_binary_operands(
 ) -> types.Type:
     harmonize_float_binary_operands(ctx, op, left, right, lt, rt)
     if is_comparison_op(op):
+        # A tuple has no comparison operator in C; field-wise comparison is
+        # the only supported form.
+        if types.is_tuple_type(lt) or types.is_tuple_type(rt):
+            report(ctx, expr_source_line(left), expr_source_column(left), diag.tuple_comparison_message(op))
         return types.primitive("bool")
     # SIMD arithmetic: vector ⊕ vector (same element and lane count) yields the
     # vector; vector * scalar and scalar * vector broadcast the scalar.
@@ -8012,6 +8096,9 @@ function infer_tuple_literal(ctx: ref[Context], scope: ref[sscope.Scope], ep: pt
     var elements = vec.Vec[types.Type].create()
     var names = vec.Vec[str].create()
     var has_named = false
+    var positional_count: ptr_uint = 0
+    var literal_line: ptr_uint = 0
+    var literal_column: ptr_uint = 0
     # The host's `infer_expression` for an expression list gives the elements
     # an expected type only for an array context (each element takes the
     # element type); otherwise the elements are inferred without one.  Keeping
@@ -8030,6 +8117,8 @@ function infer_tuple_literal(ctx: ref[Context], scope: ref[sscope.Scope], ep: pt
     unsafe:
         match read(ep):
             ast.Expr.expr_expression_list as el:
+                literal_line = el.line
+                literal_column = el.column
                 var i: ptr_uint = 0
                 while i < el.elements.len:
                     let elem_ptr: ptr[ast.Expr] = el.elements.data + i
@@ -8041,11 +8130,32 @@ function infer_tuple_literal(ctx: ref[Context], scope: ref[sscope.Scope], ep: pt
                         _:
                             elements.push(infer_expr(ctx, scope, elem_ptr))
                             names.push("")
+                            positional_count += 1
                     i += 1
             _:
                 ctx.expected_type_hint = outer_hint
                 return types.Type.ty_error
     ctx.expected_type_hint = outer_hint
+    if has_named and positional_count > 0:
+        report(ctx, literal_line, literal_column, diag.partial_tuple_literal_message())
+        return types.Type.ty_error
+    if has_named:
+        var i: ptr_uint = 0
+        while i < names.len:
+            let name = names.get(i) else:
+                break
+            if unsafe: read(name) == "":
+                i += 1
+                continue
+            var j: ptr_uint = i + 1
+            while j < names.len:
+                let other = names.get(j) else:
+                    break
+                if unsafe: read(other) == read(name):
+                    report(ctx, literal_line, literal_column, diag.duplicate_tuple_field_message(unsafe: read(name)))
+                    return types.Type.ty_error
+                j += 1
+            i += 1
     var field_names: Option[span[str]] = Option[span[str]].none
     if has_named:
         field_names = Option[span[str]].some(value = names.as_span())
@@ -9880,6 +9990,12 @@ public function substitute_type(t: types.Type, subs: ref[map_mod.Map[str, types.
                 name = imported_bp.name,
                 args = substitute_type_span(imported_bp.args, subs),
             )
+        types.Type.ty_tuple as tup:
+            let tup_bp = unsafe: read(tup.payload)
+            return types.tuple_type(
+                elements = substitute_type_span(tup_bp.elements, subs),
+                field_names = tup_bp.field_names,
+            )
         _:
             return t
 
@@ -11487,7 +11603,9 @@ function check_construction(
                     mark_own_move(ctx, scope, arg.arg_value, field_ty)
                     if types.is_raw_pointer(field_ty) and types.is_own_type(vt):
                         mark_own_transfer(ctx, scope, arg.arg_value)
-                    if incompatible_value_with_consts(ctx, field_ty, vt, arg.arg_value, ref_of(ctx.const_values)):
+                    if incompatible_initializer_value_with_consts(
+                        ctx, field_ty, vt, arg.arg_value, ref_of(ctx.const_values)
+                    ):
                         report(ctx, line, column, field_type_mismatch_message(struct_name, nm.value, field_ty, vt))
             _:
                 pass
@@ -12189,7 +12307,6 @@ function check_call(
                     return types.Type.ty_error
                 let sig = read(sigp)
                 record_mutating_argument_sites(ctx, id.name, args)
-                check_signature_call(ctx, scope, id.name, sig, args, arg_types, any_named, id.line, id.column)
                 let dpm_ptr = ctx.directional_param_modes.get(id.name)
                 if dpm_ptr != null:
                     record_directional_ffi_sites(
@@ -12201,8 +12318,17 @@ function check_call(
                     )
                 let tps_ptr = ctx.function_type_params.get(id.name)
                 if tps_ptr != null:
+                    # Infer the type parameters first, then check the parameters
+                    # at their substituted types: a tuple's labels are part of
+                    # its identity, and the unsubstituted `(T, U)` would hide a
+                    # named/positional mismatch until C.
                     var subs = map_mod.Map[str, types.Type].create()
                     unify_call_arguments(ctx, scope, sig.params, args, arg_types, ref_of(subs))
+                    check_substituted_arguments(
+                        ctx, scope, id.name, sig, args, arg_types, ref_of(subs), id.line, id.column
+                    )
+                    if not any_named:
+                        record_mutable_lvalue_argument_sites(ctx, sig, args, arg_types)
                     validate_inferred_type_args(ctx, read(tps_ptr), ref_of(subs), id.line, id.column)
                     record_inferred_function_call(
                         ctx,
@@ -12214,6 +12340,7 @@ function check_call(
                         id.column,
                     )
                     return substitute_type(sig.return_type, ref_of(subs))
+                check_signature_call(ctx, scope, id.name, sig, args, arg_types, any_named, id.line, id.column)
                 return sig.return_type
             _:
                 return types.Type.ty_error
@@ -12588,6 +12715,10 @@ public function const_borrow_message(name: str) -> str:
 
 public function unknown_member_message(kind: str, type_name: str, member: str) -> str:
     return diag.unknown_member_message(kind, type_name, member)
+
+
+public function tuple_unknown_field_message(t: types.Type, member: str) -> str:
+    return diag.tuple_unknown_field_message(t, member)
 
 
 function missing_method_message(type_name: str, iface_name: str, method: str) -> str:

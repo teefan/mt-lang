@@ -40,7 +40,10 @@ public function resolve_type_ref(ctx: ref[lowering.LoweringContext], tp: ptr[ast
             while i < t.arguments.len:
                 elems.push(resolve_type_ref(ctx, t.arguments.data + i))
                 i += 1
-            let result = types.tuple_type(elements = elems.as_span(), field_names = Option[span[str]].none)
+            var field_names: Option[span[str]] = Option[span[str]].none
+            if t.tuple_field_names.len > 0:
+                field_names = Option[span[str]].some(value = t.tuple_field_names)
+            let result = types.tuple_type(elements = elems.as_span(), field_names = field_names)
             if t.nullable:
                 return types.Type.ty_nullable(base = types.alloc_type(result))
             return result
@@ -389,7 +392,10 @@ public function resolve_field_type_ref(ctx: ref[lowering.LoweringContext], tref:
         while ti < tref.arguments.len:
             elems.push(resolve_field_type_ref(ctx, unsafe: read(tref.arguments.data + ti)))
             ti += 1
-        let tuple_ty = types.tuple_type(elements = elems.as_span(), field_names = Option[span[str]].none)
+        var field_names: Option[span[str]] = Option[span[str]].none
+        if tref.tuple_field_names.len > 0:
+            field_names = Option[span[str]].some(value = tref.tuple_field_names)
+        let tuple_ty = types.tuple_type(elements = elems.as_span(), field_names = field_names)
         if tref.nullable:
             return types.Type.ty_nullable(base = types.alloc_type(tuple_ty))
         return tuple_ty

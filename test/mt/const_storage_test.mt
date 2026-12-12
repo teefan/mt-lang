@@ -1,9 +1,9 @@
 # Const storage stays readable: runtime indexing, `for`, shadowing, and copies.
 
+
 struct Pair:
     a: int
     b: int
-
 
 const PAIRS: array[Pair, 3] = (
     Pair(a = 1, b = 10),

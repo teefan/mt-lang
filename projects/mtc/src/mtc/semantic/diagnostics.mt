@@ -281,6 +281,51 @@ public function unknown_member_message(kind: str, type_name: str, member: str) -
     return buf.as_str()
 
 
+## A tuple literal names every field or none; a mix has no type identity.
+public function partial_tuple_literal_message() -> str:
+    return "tuple literal names some fields but not others; name every field or none"
+
+
+public function duplicate_tuple_field_message(name: str) -> str:
+    var buf = string.String.create()
+    buf.append("duplicate tuple field '")
+    buf.append(name)
+    buf.append("'")
+    return buf.as_str()
+
+
+## Tuple values have no `==`/`!=` (or ordering) operator.
+public function tuple_comparison_message(op: str) -> str:
+    var buf = string.String.create()
+    buf.append("tuples cannot be compared with '")
+    buf.append(op)
+    buf.append("'; compare their fields")
+    return buf.as_str()
+
+
+## Unknown tuple member access.  The valid field list makes the named/positional
+## rule explicit: `.x` works only on named fields, `._0` only on positional.
+public function tuple_unknown_field_message(t: types.Type, member: str) -> str:
+    var buf = string.String.create()
+    buf.append("unknown tuple field ")
+    buf.append(types.type_to_string(t))
+    buf.append(".")
+    buf.append(member)
+    buf.append("; valid fields: ")
+    match t:
+        types.Type.ty_tuple as tup:
+            let tup_bp = unsafe: read(tup.payload)
+            var i: ptr_uint = 0
+            while i < tup_bp.elements.len:
+                if i > 0:
+                    buf.append(", ")
+                buf.append(types.tuple_field_name_at(tup_bp.field_names, i))
+                i += 1
+        _:
+            pass
+    return buf.as_str()
+
+
 ## `alias.member` where the alias resolves to a module that exports nothing
 ## named `member`.  The message outlives the analysis like every other builder
 ## here (one compilation per process).

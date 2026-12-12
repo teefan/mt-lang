@@ -203,6 +203,15 @@ public function substitute_type_params(
                 is_proc = fnt_ft.is_proc,
                 param_names = fnt_ft.param_names,
             )
+        types.Type.ty_tuple as tup:
+            let tup_bp = unsafe: read(tup.payload)
+            var elems = vec.Vec[types.Type].with_capacity_exact(tup_bp.elements.len)
+            var ti: ptr_uint = 0
+            while ti < tup_bp.elements.len:
+                unsafe:
+                    elems.push(substitute_type_params(ctx, read(tup_bp.elements.data + ti), sub))
+                ti += 1
+            return types.tuple_type(elements = elems.as_span(), field_names = tup_bp.field_names)
         _:
             return ty
 

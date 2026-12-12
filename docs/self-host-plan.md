@@ -5,14 +5,74 @@ originally implemented the language is archived at `archive/host-ruby-0.4.26`.
 In the historical records below, "parity" means byte-identical against that
 archived reference and "better" a documented deliberate extension.
 
-**Start here:** read the *0.30.0 (released)*, *0.29.9*, *0.29.8*, and *0.29.7*
-sections, the *0.28.0 handoff (historical)*,
+**Start here:** read the *0.30.1 (unreleased)*, *0.30.0 (released)*, *0.29.9*,
+*0.29.8*, and *0.29.7* sections, the *0.28.0 handoff (historical)*,
 and *How to start a work session*.  The session-158 *Handoff*, the historical
 *Status at a glance* table and the *Ledger* are provenance only.  The
 pre-compaction version of this file —
 with the full session-by-session records (§0a–§0k, §1–§7) — is at commit
 `d8a199c7`; use `git show d8a199c7:docs/self-host-plan.md` when you need the
 history.
+
+## 0.30.1 (unreleased)
+
+Checker-honesty work from the Pearl dogfooding review, phase 2 — tuple truth.
+The frozen semantics: labels are part of tuple type identity, positional
+tuples use implicit `_0…_N`, and named and positional tuples are not mutually
+assignable.  There is no structural tuple ABI; the existing C naming and
+struct emission are unchanged.
+
+- **Named tuple types parse.** `(x = T, y = U)` is accepted in every type
+  position; `ast.TypeRef.tuple_field_names` carries the labels through both
+  resolvers (`semantic/analyzer.mt`, `lowering/type_resolution.mt`) into
+  `types.tuple_type`.  `type_equals` compares effective labels before element
+  types, so `(_0: int, _1: int)` equals `(int, int)` but `(x: int, y: int)`
+  does not.  A type names every field or none; partial and duplicate labels
+  are parse errors.
+- **Tuple identity is an explicit rejection.** `definitely_incompatible` and
+  `definitely_different` treat tuple/non-tuple, arity and label mismatches as
+  provable mismatches instead of permissive-fallback admissions.  Unresolved
+  (`ty_error`, type-variable) components stay permissive for the generic body
+  re-checked at specialization.  This closes the named-tuple parameter, local,
+  struct-field, array-element, `Option[...]`, reassignment, return, and
+  generic-call cases from the review table.
+- **Generic tuple plumbing.** `unify` and `substitute_type` handle tuples, and
+  generic calls now infer their type arguments before checking substituted
+  parameter types.  `(x = T, y = U)` parameters and returns specialize and
+  lower correctly.
+- **Tuple member access is strict.** `.x` reads only a named field, `._0` only
+  a positional field.  An unknown field is reported as
+  `unknown tuple field (x: int, y: int).z; valid fields: x, y`; the silent
+  `ty_error` is gone.  Named and partially named tuple literals are rejected
+  with duplicate/partial-field diagnostics.
+- **Tuple comparison is rejected.** `==`, `!=` and the ordering operators have
+  no tuple form and now report `tuples cannot be compared with '…'` instead of
+  reaching C.
+- **Parenthesized literals stopped at unsupported boundaries.** The
+  `(a, b, c)` array literal still materializes in a declared-type local and an
+  aggregate field initializer, which the lowering supports.  Call arguments,
+  returns, plain assignment, and tuple-valued variables assigned to arrays are
+  now check errors.  Range assignment `values[a..b] = (…)` remains
+  element-wise and is checked per element.  The `span` declaration form was
+  removed too: it passed `check` but the lowering never materialized it, so it
+  failed in C.
+- **Regression fixtures.** One compile-fail fixture per mechanism under
+  `test/mt/diagnostics` (22 new), plus `test/mt/tuple_named_test.mt` covering
+  named tuple locals, returns, aliases, arrays, struct fields, generic
+  parameters and generic returns.
+
+Verification: bootstrap fixed point (`stage2.c == stage3.c`) and the
+in-language suite 24/0; `test/mt` 211 files / 0 failed (188 existing + 22
+fixtures + 1 positive test); examples 318/0; strict-types census 0;
+conformance 83/83; `golden_cli` 259/259; `golden_diag` 550 files (2 changed,
+0 differ); `golden_lint` 723 files (29 changed, 3 unrecorded, 0 differ);
+`format_lint` 922 files clean; refactor baseline refreshed for the reviewed
+structural growth (total code 155,260 lines, +377).  `test/mt/const_storage_test.mt`
+was formatted to restore the format baseline; no behavior changed.
+
+Remaining review phases: the strict-C gate (phase 3, from the 21-warning
+census below), uniform parenthesized array/span literal coercion and
+enumerate-for as features (phase 4), and std/doc polish (phase 5).
 
 ## 0.30.0 (released)
 
@@ -87,20 +147,11 @@ Release: tag `v0.30.0`; artifact `dist/mtc-0.30.0-linux-x86_64.tar.gz`
 refreshed at `vendor/bootstrap/linux-x86_64/mtc` (6,403,408 B, sha256
 `849b0968b513ebdc286f5c495198cfc910d176a2ef723377c1361759055264b6`).
 
-Remaining review phases: name-aware named tuples and the `definitely_incompatible`
-shape rules (phase 2), the strict-C gate (phase 3), uniform parenthesized
+Remaining review phases: the strict-C gate (phase 3), uniform parenthesized
 array/span literal coercion and enumerate-for as features (phase 4), and the
-std/doc polish (phase 5).
-
-**Next session (phase 2 — tuple truth).** Freeze the named-tuple semantics
-first: name-aware equality (labels are part of type identity; positional tuples
-keep implicit `_0…_N`), parse `(x = T, y = U)`, carry the names through
-`ast.TypeRef` → `type_resolution` → `types.type_equals`, and diagnose unknown,
-duplicate and partially named fields.  Then extend `definitely_incompatible`
-for tuple/non-tuple, arity and label mismatches, reject tuple `==`, and stop the
-parenthesized array/span literal at call/return/assignment boundaries until
-uniform coercion exists.  The review's 18-program table is the regression
-target, one `# expect-error:` fixture per mechanism.
+std/doc polish (phase 5).  Phase 2 (name-aware named tuples and the
+`definitely_incompatible` shape rules) landed after this release; see
+*0.30.1 (unreleased)*.
 
 **Phase 3 starts from the residual warning census:** 21 warnings in the
 compiler self-build — 14 `String.release()` calls through

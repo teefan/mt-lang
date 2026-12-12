@@ -5145,6 +5145,26 @@ function unify_type_param(param_name: str, param_ref: ast.TypeRef, arg_ty: types
     # Bare `T`.
     if simple_name == param_name and param_ref.arguments.len == 0:
         return Option[types.Type].some(value = arg_ty)
+    # `(x = T, y = U)`: unify the tuple's element type-refs positionally
+    # against the argument tuple.  Labels are checked by the analyzer; the
+    # lowering only needs the type parameters.
+    if param_ref.is_tuple:
+        match arg_ty:
+            types.Type.ty_tuple as tup:
+                let tup_bp = unsafe: read(tup.payload)
+                if tup_bp.elements.len == param_ref.arguments.len:
+                    var ti: ptr_uint = 0
+                    while ti < param_ref.arguments.len:
+                        let inner_ref = unsafe: read(param_ref.arguments.data + ti)
+                        match unify_type_param(param_name, inner_ref, unsafe: read(tup_bp.elements.data + ti)):
+                            Option.some as found:
+                                return Option[types.Type].some(value = found.value)
+                            Option.none:
+                                pass
+                        ti += 1
+            _:
+                pass
+        return Option[types.Type].none
     # `ptr[T]` / `const_ptr[T]` / `span[T]` / `ref[T]`: peel one pointer-like
     # layer off the argument type and recurse into the element type-ref.
     if param_ref.arguments.len >= 1 and pointer_like_ctor_name(simple_name):

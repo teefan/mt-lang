@@ -201,6 +201,44 @@ public function tuple_type(elements: span[Type], field_names: Option[span[str]])
     return Type.ty_tuple(payload = payload)
 
 
+public function is_tuple_type(t: Type) -> bool:
+    match t:
+        Type.ty_tuple:
+            return true
+        _:
+            return false
+
+
+## The label of tuple field `index`: its declared name, or the implicit
+## positional `_0`…`_N` when the tuple is positional.
+public function tuple_field_name_at(field_names: Option[span[str]], index: ptr_uint) -> str:
+    match field_names:
+        Option.some as names:
+            if index < names.value.len:
+                return unsafe: read(names.value.data + index)
+        Option.none:
+            pass
+    var buf = string.String.create()
+    buf.append("_")
+    fmt.append_ptr_uint(ref_of(buf), index)
+    return buf.as_str()
+
+
+## Tuple identity is label-aware: two tuples are equal only when every field's
+## effective label (declared or implicit `_N`) and element type agree.
+function tuple_field_names_equal(
+    a: Option[span[str]],
+    b: Option[span[str]],
+    count: ptr_uint,
+) -> bool:
+    var i: ptr_uint = 0
+    while i < count:
+        if not tuple_field_name_at(a, i) == tuple_field_name_at(b, i):
+            return false
+        i += 1
+    return true
+
+
 ## The one constructor for `ty_function`.  The arm's fields live in a boxed
 ## `FunctionType`, so callers build the payload here rather than naming the
 ## variant arm directly.
@@ -687,12 +725,28 @@ public function type_to_string(t: Type) -> str:
             return buf.as_str()
         Type.ty_tuple as tup:
             let tup_bp = unsafe: read(tup.payload)
+            # Named and positional tuples render differently: positional fields
+            # keep the implicit `_N` labels out of the display form.
+            var named = false
+            match tup_bp.field_names:
+                Option.some as names:
+                    var ni: ptr_uint = 0
+                    while ni < names.value.len:
+                        unsafe:
+                            if not read(names.value.data + ni) == tuple_field_name_at(Option[span[str]].none, ni):
+                                named = true
+                        ni += 1
+                Option.none:
+                    pass
             var buf = string.String.create()
             buf.append("(")
             var i: ptr_uint = 0
             while i < tup_bp.elements.len:
                 if i > 0:
                     buf.append(", ")
+                if named:
+                    buf.append(tuple_field_name_at(tup_bp.field_names, i))
+                    buf.append(": ")
                 unsafe:
                     buf.append(type_to_string(read(tup_bp.elements.data + i)))
                 i += 1
@@ -986,6 +1040,8 @@ public function type_equals(a: Type, b: Type) -> bool:
                 Type.ty_tuple as tb:
                     let tb_bp = unsafe: read(tb.payload)
                     if ta_bp.elements.len != tb_bp.elements.len:
+                        return false
+                    if not tuple_field_names_equal(ta_bp.field_names, tb_bp.field_names, ta_bp.elements.len):
                         return false
                     var i: ptr_uint = 0
                     while i < ta_bp.elements.len:
@@ -1438,6 +1494,7 @@ const KIND_UNKNOWN: int = 0
 const KIND_SCALAR: int = 1
 const KIND_NOMINAL: int = 2
 const KIND_GENERIC: int = 3
+const KIND_TUPLE: int = 4
 
 
 ## Coarse structural kind for definite-difference comparison.  Error, type
@@ -1455,6 +1512,8 @@ function type_kind(t: Type) -> int:
             return KIND_NOMINAL
         Type.ty_generic:
             return KIND_GENERIC
+        Type.ty_tuple:
+            return KIND_TUPLE
         _:
             return KIND_UNKNOWN
 
@@ -1531,6 +1590,38 @@ public function definitely_different(a: Type, b: Type) -> bool:
     if is_nullable_type(a) or is_nullable_type(b):
         return false
 
+    # Tuple identity is exact: label-aware element equality, never structural
+    # assignability.  A tuple is also provably distinct from every non-tuple
+    # type (function, dyn, type-meta) that reaches this point.  Arity and label
+    # evidence is conclusive even when an element still contains a type
+    # variable; only the element types themselves may stay unresolved.
+    let a_tuple = is_tuple_type(a)
+    let b_tuple = is_tuple_type(b)
+    if a_tuple or b_tuple:
+        if contains_error(a) or contains_error(b):
+            return false
+        if a_tuple and b_tuple:
+            match a:
+                Type.ty_tuple as at:
+                    match b:
+                        Type.ty_tuple as bt:
+                            let a_bp = unsafe: read(at.payload)
+                            let b_bp = unsafe: read(bt.payload)
+                            if a_bp.elements.len != b_bp.elements.len:
+                                return true
+                            if not tuple_field_names_equal(a_bp.field_names, b_bp.field_names, a_bp.elements.len):
+                                return true
+                            if contains_type_var(a) or contains_type_var(b):
+                                return false
+                            return not type_equals(a, b)
+                        _:
+                            return true
+                _:
+                    return true
+        if contains_type_var(a) or contains_type_var(b):
+            return false
+        return true
+
     let ka = type_kind(a)
     let kb = type_kind(b)
     if ka == KIND_UNKNOWN or kb == KIND_UNKNOWN:
@@ -1570,6 +1661,40 @@ public function definitely_incompatible(target: Type, source: Type) -> bool:
     if sn:
         if type_kind(target) == KIND_UNKNOWN or type_kind(unwrap_nullable(source)) == KIND_UNKNOWN:
             return false
+        if contains_type_var(target) or contains_type_var(source):
+            return false
+        return true
+
+    # Tuple assignability is exact identity: a tuple is compatible only with
+    # the same tuple (same arity, same effective labels, same element types),
+    # and never with a non-tuple type.  Arity and label evidence is conclusive
+    # even when an element still contains a type variable; an unresolved
+    # non-tuple could still specialize to a tuple, so it stays permissive.
+    if is_tuple_type(target) or is_tuple_type(source):
+        if contains_error(target) or contains_error(source):
+            return false
+        if is_tuple_type(target) and is_tuple_type(source):
+            match target:
+                Type.ty_tuple as tt:
+                    match source:
+                        Type.ty_tuple as st:
+                            let target_bp = unsafe: read(tt.payload)
+                            let source_bp = unsafe: read(st.payload)
+                            if target_bp.elements.len != source_bp.elements.len:
+                                return true
+                            if not tuple_field_names_equal(
+                                target_bp.field_names,
+                                source_bp.field_names,
+                                target_bp.elements.len,
+                            ):
+                                return true
+                            if contains_type_var(target) or contains_type_var(source):
+                                return false
+                            return not type_equals(target, source)
+                        _:
+                            return true
+                _:
+                    return true
         if contains_type_var(target) or contains_type_var(source):
             return false
         return true

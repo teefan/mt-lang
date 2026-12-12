@@ -67,6 +67,9 @@ public struct TypeRef:
     dyn_interface: QualifiedName
     is_dyn: bool
     is_tuple: bool
+    ## Tuple type field labels in element order; empty for a positional tuple
+    ## (whose implicit labels are `_0`…`_N`).
+    tuple_field_names: span[str]
 
 public struct FunctionType:
     params: span[Param]

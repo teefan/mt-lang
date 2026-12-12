@@ -201,12 +201,36 @@ public function types_compatible(expected: types.Type, actual: types.Type, sourc
 
 ## As `types_compatible`, with an explicit `const` table for the compile-time
 ## numeric coercion.  `const_values` null disables the coercion (the literal-only
-## form still applies).
+## form still applies).  This is the strict form: a parenthesized value list is
+## not coerced into an array here.
 public function types_explicitly_compatible_with_consts(
     expected: types.Type,
     actual: types.Type,
     source_expr: ptr[ast.Expr]?,
     const_values: ptr[map_mod.Map[str, ptr[ast.Expr]]]?,
+) -> bool:
+    return types_explicitly_compatible_impl(expected, actual, source_expr, const_values, false)
+
+
+## The declared-type-local and aggregate-field initializer form: the same chain,
+## plus `(a, b, c)` materialized into an `array[T, N]` when the target says so.
+## Every other boundary (call, return, assignment) uses the strict form until
+## uniform expected-type coercion exists.
+public function types_explicitly_compatible_initializer_with_consts(
+    expected: types.Type,
+    actual: types.Type,
+    source_expr: ptr[ast.Expr]?,
+    const_values: ptr[map_mod.Map[str, ptr[ast.Expr]]]?,
+) -> bool:
+    return types_explicitly_compatible_impl(expected, actual, source_expr, const_values, true)
+
+
+function types_explicitly_compatible_impl(
+    expected: types.Type,
+    actual: types.Type,
+    source_expr: ptr[ast.Expr]?,
+    const_values: ptr[map_mod.Map[str, ptr[ast.Expr]]]?,
+    allow_array_literal: bool,
 ) -> bool:
     # 1  Compile-time numeric sources: the host's
     #    `exact_compile_time_numeric_compatibility?` — an expression whose value
@@ -409,9 +433,7 @@ public function types_explicitly_compatible_with_consts(
         return true
     if same_tuple_type(expected, actual):
         return true
-    if tuple_literal_to_array_compatible(expected, actual, source_expr):
-        return true
-    if tuple_literal_to_span_compatible(expected, actual, source_expr):
+    if allow_array_literal and tuple_literal_to_array_compatible(expected, actual, source_expr):
         return true
 
     # 12  The permissive negative-only fallback lives in
@@ -598,40 +620,6 @@ function tuple_literal_to_array_compatible(
         _:
             return false
 
-
-function tuple_literal_to_span_compatible(
-    expected: types.Type,
-    actual: types.Type,
-    source_expr: ptr[ast.Expr]?,
-) -> bool:
-    if not tuple_literal_source(source_expr):
-        return false
-    match actual:
-        types.Type.ty_tuple as t:
-            let t_bp = unsafe: read(t.payload)
-            match expected:
-                types.Type.ty_generic as g:
-                    let g_bp = unsafe: read(g.payload)
-                    if g_bp.name != "span" or g_bp.args.len < 1:
-                        return false
-                    let elem_ty = unsafe: read(g_bp.args.data + 0)
-                    var i: ptr_uint = 0
-                    while i < t_bp.elements.len:
-                        unsafe:
-                            if not types_compatible_with_consts(
-                                elem_ty,
-                                read(t_bp.elements.data + i),
-                                null,
-                                null,
-                            ):
-                                return false
-                        i += 1
-                    return true
-                _:
-                    return false
-        _:
-            return false
-
 ## Compatibility plus whether the answer came only from the permissive
 ## negative-only fallback.  `--strict-types` reports the latter as warnings; the
 ## normal compatibility API ignores the distinction.
@@ -646,7 +634,32 @@ public function types_compatibility_status(
     source_expr: ptr[ast.Expr]?,
     const_values: ptr[map_mod.Map[str, ptr[ast.Expr]]]?,
 ) -> CompatibilityStatus:
-    if types_explicitly_compatible_with_consts(expected, actual, source_expr, const_values):
+    return compatibility_status_impl(expected, actual, source_expr, const_values, false)
+
+
+## The initializer form used by a declared-type local and an aggregate field:
+## the strict chain plus the parenthesized array literal.
+public function types_initializer_compatibility_status(
+    expected: types.Type,
+    actual: types.Type,
+    source_expr: ptr[ast.Expr]?,
+    const_values: ptr[map_mod.Map[str, ptr[ast.Expr]]]?,
+) -> CompatibilityStatus:
+    return compatibility_status_impl(expected, actual, source_expr, const_values, true)
+
+
+function compatibility_status_impl(
+    expected: types.Type,
+    actual: types.Type,
+    source_expr: ptr[ast.Expr]?,
+    const_values: ptr[map_mod.Map[str, ptr[ast.Expr]]]?,
+    allow_array_literal: bool,
+) -> CompatibilityStatus:
+    let explicit = if allow_array_literal:
+        types_explicitly_compatible_initializer_with_consts(expected, actual, source_expr, const_values)
+    else:
+        types_explicitly_compatible_with_consts(expected, actual, source_expr, const_values)
+    if explicit:
         return CompatibilityStatus(compatible = true, used_fallback = false)
     if not types.definitely_incompatible(expected, actual):
         return CompatibilityStatus(compatible = true, used_fallback = true)

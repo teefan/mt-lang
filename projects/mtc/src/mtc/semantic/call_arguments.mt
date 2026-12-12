@@ -447,5 +447,18 @@ public function unify(pattern: types.Type, actual: types.Type, subs: ref[map_mod
                             unify(read(pf_ft.return_type), read(af_ft.return_type), subs)
                 _:
                     pass
+        types.Type.ty_tuple as pt:
+            let pt_bp = unsafe: read(pt.payload)
+            match actual:
+                types.Type.ty_tuple as at:
+                    let at_bp = unsafe: read(at.payload)
+                    if pt_bp.elements.len == at_bp.elements.len:
+                        var ti: ptr_uint = 0
+                        while ti < pt_bp.elements.len:
+                            unsafe:
+                                unify(read(pt_bp.elements.data + ti), read(at_bp.elements.data + ti), subs)
+                            ti += 1
+                _:
+                    pass
         _:
             pass

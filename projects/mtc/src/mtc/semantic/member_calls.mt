@@ -637,20 +637,23 @@ public function check_member(
             return analyzer.check_generic_member(ctx, g_bp.name, g_bp.args, member, is_method_call, line, column)
         types.Type.ty_tuple as tp:
             let tp_bp = unsafe: read(tp.payload)
-            # A positional tuple reads `._0`/`._1`; a named tuple's elements read
-            # by name (the host's `Tuple#field`, whose positional names are `_N`).
-            var index: int = -1
+            # Tuple member access is strict: `.x` reads only a named field and
+            # `._0` reads only a positional field.  Anything else is reported
+            # with the tuple's valid fields.
             match tp_bp.field_names:
                 Option.some as names:
                     var ni: ptr_uint = 0
-                    while ni < names.value.len and index < 0:
+                    while ni < names.value.len:
                         if unsafe: read(names.value.data + ni) == member:
-                            index = int<-ni
+                            if ni < tp_bp.elements.len:
+                                return unsafe: read(tp_bp.elements.data + ni)
+                            return types.Type.ty_error
                         ni += 1
                 Option.none:
-                    index = analyzer.positional_tuple_index(member)
-            if index >= 0 and ptr_uint<-index < tp_bp.elements.len:
-                return unsafe: read(tp_bp.elements.data + ptr_uint<-index)
+                    let index = analyzer.positional_tuple_index(member)
+                    if index >= 0 and ptr_uint<-index < tp_bp.elements.len:
+                        return unsafe: read(tp_bp.elements.data + ptr_uint<-index)
+            analyzer.report(ctx, line, column, analyzer.tuple_unknown_field_message(receiver, member))
             return types.Type.ty_error
         _:
             return types.Type.ty_error
