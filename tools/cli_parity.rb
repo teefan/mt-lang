@@ -550,10 +550,14 @@ def build_cases
   add.call("std-no-sub", ["std"])
   add.call("std-doc-no-module", ["std", "doc"])
   add.call("std-doc-unknown-option", ["std", "doc", "vec", "--bogus"])
+  add.call("std-search-missing-query", ["std", "search"])
+  add.call("std-search-unknown-option", ["std", "search", "push", "--bogus"])
 
   add.call("docs-mode-conflict", ["docs", "--list", "--print", "match"])
   add.call("docs-print-unknown", ["docs", "--print", "no-such-topic"])
   add.call("docs-json-without-list", ["docs", "--print", "match", "--json"])
+  add.call("docs-search-missing-query", ["docs", "--search"])
+  add.call("docs-search-mode-conflict", ["docs", "--search", "atomic", "--all"])
 
   add.call("examples-no-sub", ["examples"])
   add.call("examples-unknown-sub", ["examples", "bogus"])

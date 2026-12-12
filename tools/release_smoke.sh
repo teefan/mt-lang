@@ -115,8 +115,14 @@ cmp -s "$WORK/manual.out" "$PKG/docs/language-manual.md" \
 "${TERMINAL_ENV[@]}" "$MTC" docs --print match | grep -q "^### 4.2 Match" \
     || fail "docs --print match"
 
+"${TERMINAL_ENV[@]}" "$MTC" docs --search atomic | grep -q "Type constructors" \
+    || fail "docs --search atomic"
+
 "${TERMINAL_ENV[@]}" "$MTC" std doc vec push | grep -q "public editable function push" \
     || fail "std doc vec push"
+
+"${TERMINAL_ENV[@]}" "$MTC" std search push | grep -q "Vec.push" \
+    || fail "std search push"
 
 "${TERMINAL_ENV[@]}" "$MTC" examples show 16 | grep -q "async function async_child" \
     || fail "examples show 16"

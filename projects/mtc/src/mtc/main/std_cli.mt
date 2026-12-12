@@ -15,6 +15,10 @@ import mtc.docs_app as docs_app
 
 import mtc.main as main
 
+## Search result caps: keep a noisy query from dumping the whole library.
+const STD_SEARCH_MAX_MODULES: ptr_uint = 20
+const STD_SEARCH_MAX_MATCHES: ptr_uint = 8
+
 
 ## A standard-library catalog entry (name, doc summary, category, source path).
 struct StdCatalogEntry:
@@ -55,6 +59,8 @@ public function std_command(args: span[str]) -> int:
         return std_show_command(args[2])
     if sub == "doc":
         return std_doc_command(args)
+    if sub == "search":
+        return std_search_command(args)
     var unknown_sub = string.String.create()
     defer: unknown_sub.release()
     unknown_sub.append("unknown std subcommand ")
@@ -462,6 +468,308 @@ function bracket_delta(line: str) -> int:
             depth -= 1
         index += 1
     return depth
+
+
+## `mtc std search QUERY [--json]`: search hand-written module names,
+## descriptions, declaration names, signatures, and doc comments.
+function std_search_command(args: span[str]) -> int:
+    if args.len < 3 or args[2].starts_with("-"):
+        main.eprint_line("missing search query")
+        let _ = cli_help.print_command_help("std", true)
+        return 1
+    let query = args[2]
+    if query.len == 0:
+        main.eprint_line("search query must not be empty")
+        return 1
+    var as_json = false
+    var ai: ptr_uint = 3
+    while ai < args.len:
+        if args[ai] == "--json":
+            as_json = true
+        else:
+            var unknown = string.String.create()
+            defer: unknown.release()
+            unknown.append("std search: unknown option ")
+            unknown.append(args[ai])
+            main.eprint_line(unknown.as_str())
+            return 1
+        ai += 1
+
+    let root_opt = std_root_dir() else:
+        stdio.print_line("std: cannot locate the standard library (set MILK_TEA_STD_ROOT)")
+        return 1
+    var root = root_opt
+    defer: root.release()
+    var entries = collect_std_entries(root.as_str())
+    defer: release_std_entries(ref_of(entries))
+    if as_json:
+        emit_std_search_json(query, ref_of(entries))
+    else:
+        print_std_search(query, ref_of(entries))
+    return 0
+
+
+function std_search_decl_symbol_match(declaration: docs_app.Declaration, source: str, query: str) -> bool:
+    if docs_app.ascii_contains_ignore_case(declaration.name.as_str(), query):
+        return true
+    if docs_app.ascii_contains_ignore_case(declaration.line.as_str(), query):
+        return true
+    var signature = declaration_signature(source, declaration)
+    defer: signature.release()
+    return docs_app.ascii_contains_ignore_case(signature.as_str(), query)
+
+
+function std_search_decl_doc_match(declaration: docs_app.Declaration, query: str) -> bool:
+    if not declaration.has_doc:
+        return false
+    return docs_app.ascii_contains_ignore_case(declaration.doc.as_str(), query)
+
+
+function std_first_line(value: str) -> str:
+    var end: ptr_uint = 0
+    while end < value.len and value.byte_at(end) != 10:
+        end += 1
+    return value.slice(0, end)
+
+
+function print_std_search(query: str, entries: ref[vec.Vec[StdCatalogEntry]]) -> void:
+    stdio.print_format(
+        c"mtc %.*s — std search \"%.*s\"\n",
+        int<-cli_help.VERSION.len,
+        cli_help.VERSION.data,
+        int<-query.len,
+        query.data,
+    )
+    var matched: ptr_uint = 0
+    var truncated = false
+    var index: ptr_uint = 0
+    while index < entries.len():
+        let entry_ptr = entries.get(index) else:
+            break
+        let entry = unsafe: read(entry_ptr)
+        let module_hit = (
+            docs_app.ascii_contains_ignore_case(entry.name.as_str(), query)
+            or docs_app.ascii_contains_ignore_case(entry.description.as_str(), query)
+        )
+
+        var source = string.String.create()
+        defer: source.release()
+        match fs.read_text(entry.path.as_str()):
+            Result.failure:
+                index += 1
+                continue
+            Result.success as payload:
+                source.release()
+                source = payload.value
+
+        if not module_hit and not docs_app.ascii_contains_ignore_case(source.as_str(), query):
+            index += 1
+            continue
+
+        var declarations = docs_app.extract_declarations(source.as_str())
+        defer: docs_app.release_declarations(ref_of(declarations))
+        var symbol_count: ptr_uint = 0
+        var doc_count: ptr_uint = 0
+        var di: ptr_uint = 0
+        while di < declarations.len():
+            let declaration_ptr = declarations.get(di) else:
+                break
+            let declaration = unsafe: read(declaration_ptr)
+            if std_search_decl_symbol_match(declaration, source.as_str(), query):
+                symbol_count += 1
+            else if std_search_decl_doc_match(declaration, query):
+                doc_count += 1
+            if symbol_count > STD_SEARCH_MAX_MATCHES and doc_count > STD_SEARCH_MAX_MATCHES:
+                break
+            di += 1
+
+        # Symbol matches are the precise answer; fall back to prose only when
+        # the query names nothing in this module.
+        let use_docs = symbol_count == 0
+        let match_count = if use_docs: doc_count else: symbol_count
+        if not module_hit and match_count == 0:
+            index += 1
+            continue
+        if matched > 0:
+            stdio.print_line("")
+        stdio.print_format(c"%.*s", int<-entry.name.len, entry.name.data)
+        if entry.description.len() > 0:
+            stdio.print_format(c" — %.*s", int<-entry.description.len, entry.description.data)
+        stdio.print_line("")
+
+        if match_count == 0:
+            stdio.print_line("  (module name or description match)")
+        else:
+            var printed: ptr_uint = 0
+            var pi: ptr_uint = 0
+            while pi < declarations.len() and printed < STD_SEARCH_MAX_MATCHES:
+                let declaration_ptr = declarations.get(pi) else:
+                    break
+                let declaration = unsafe: read(declaration_ptr)
+                let selected = if use_docs:
+                    std_search_decl_doc_match(declaration, query)
+                else:
+                    std_search_decl_symbol_match(declaration, source.as_str(), query)
+                if selected:
+                    stdio.print_format(
+                        c"  %.*s [%.*s]  line %zu\n",
+                        int<-declaration.name.as_str().len,
+                        declaration.name.as_str().data,
+                        int<-declaration.kind.as_str().len,
+                        declaration.kind.as_str().data,
+                        declaration.start_line + 1,
+                    )
+                    stdio.print_format(
+                        c"    %.*s\n",
+                        int<-declaration.line.as_str().len,
+                        declaration.line.as_str().data,
+                    )
+                    if declaration.has_doc:
+                        let doc_line = std_first_line(declaration.doc.as_str())
+                        stdio.print_format(c"    %.*s\n", int<-doc_line.len, doc_line.data)
+                    printed += 1
+                pi += 1
+            if match_count > printed:
+                stdio.print_format(
+                    c"  ... more matches; use `mtc std doc %.*s`\n",
+                    int<-entry.name.len,
+                    entry.name.data,
+                )
+
+        matched += 1
+        if matched >= STD_SEARCH_MAX_MODULES:
+            truncated = true
+            break
+        index += 1
+
+    if matched == 0:
+        stdio.print_line("No std modules match the query.")
+        return
+    stdio.print_line("")
+    stdio.print_format(c"%zu module(s) matched.\n", matched)
+    if truncated:
+        stdio.print_line("(results truncated; refine the query.)")
+
+
+function emit_std_search_json(query: str, entries: ref[vec.Vec[StdCatalogEntry]]) -> void:
+    var modules = string.String.create()
+    defer: modules.release()
+    modules.push_byte('[')
+    var matched: ptr_uint = 0
+    var truncated = false
+    var index: ptr_uint = 0
+    while index < entries.len():
+        let entry_ptr = entries.get(index) else:
+            break
+        let entry = unsafe: read(entry_ptr)
+        let module_hit = (
+            docs_app.ascii_contains_ignore_case(entry.name.as_str(), query)
+            or docs_app.ascii_contains_ignore_case(entry.description.as_str(), query)
+        )
+
+        var source = string.String.create()
+        defer: source.release()
+        match fs.read_text(entry.path.as_str()):
+            Result.failure:
+                index += 1
+                continue
+            Result.success as payload:
+                source.release()
+                source = payload.value
+
+        if not module_hit and not docs_app.ascii_contains_ignore_case(source.as_str(), query):
+            index += 1
+            continue
+
+        var declarations = docs_app.extract_declarations(source.as_str())
+        defer: docs_app.release_declarations(ref_of(declarations))
+        var symbol_count: ptr_uint = 0
+        var doc_count: ptr_uint = 0
+        var di: ptr_uint = 0
+        while di < declarations.len():
+            let declaration_ptr = declarations.get(di) else:
+                break
+            let declaration = unsafe: read(declaration_ptr)
+            if std_search_decl_symbol_match(declaration, source.as_str(), query):
+                symbol_count += 1
+            else if std_search_decl_doc_match(declaration, query):
+                doc_count += 1
+            if symbol_count > STD_SEARCH_MAX_MATCHES and doc_count > STD_SEARCH_MAX_MATCHES:
+                break
+            di += 1
+
+        let use_docs = symbol_count == 0
+        let match_count = if use_docs: doc_count else: symbol_count
+        if not module_hit and match_count == 0:
+            index += 1
+            continue
+        if matched > 0:
+            modules.push_byte(',')
+        modules.append("{\"name\":")
+        append_json_string(ref_of(modules), entry.name.as_str())
+        modules.append(",\"description\":")
+        if entry.description.len() > 0:
+            append_json_string(ref_of(modules), entry.description.as_str())
+        else:
+            modules.append("null")
+        modules.append(",\"matches\":[")
+        var first_match = true
+        var printed: ptr_uint = 0
+        var pi: ptr_uint = 0
+        while pi < declarations.len() and printed < STD_SEARCH_MAX_MATCHES:
+            let declaration_ptr = declarations.get(pi) else:
+                break
+            let declaration = unsafe: read(declaration_ptr)
+            let selected = if use_docs:
+                std_search_decl_doc_match(declaration, query)
+            else:
+                std_search_decl_symbol_match(declaration, source.as_str(), query)
+            if selected:
+                if not first_match:
+                    modules.push_byte(',')
+                first_match = false
+                modules.append("{\"kind\":")
+                append_json_string(ref_of(modules), declaration.kind.as_str())
+                modules.append(",\"name\":")
+                append_json_string(ref_of(modules), declaration.name.as_str())
+                var signature = declaration_signature(source.as_str(), declaration)
+                defer: signature.release()
+                modules.append(",\"signature\":")
+                append_json_string(ref_of(modules), signature.as_str())
+                modules.append(",\"line\":")
+                modules.append_format(f"#{declaration.start_line + 1}")
+                modules.append(",\"doc\":")
+                if declaration.has_doc:
+                    append_json_string(ref_of(modules), declaration.doc.as_str())
+                else:
+                    modules.append("null")
+                modules.push_byte('}')
+                printed += 1
+            pi += 1
+        modules.push_byte(']')
+        modules.push_byte('}')
+        matched += 1
+        if matched >= STD_SEARCH_MAX_MODULES:
+            truncated = true
+            break
+        index += 1
+
+    modules.push_byte(']')
+    var buffer = string.String.create()
+    defer: buffer.release()
+    buffer.append("{\"version\":")
+    append_json_string(ref_of(buffer), cli_help.VERSION)
+    buffer.append(",\"query\":")
+    append_json_string(ref_of(buffer), query)
+    buffer.append(",\"modules\":")
+    buffer.append(modules.as_str())
+    buffer.append(",\"truncated\":")
+    if truncated:
+        buffer.append("true")
+    else:
+        buffer.append("false")
+    buffer.push_byte('}')
+    stdio.print_format(c"%.*s\n", int<-buffer.as_str().len, buffer.as_str().data)
 
 
 function collect_std_entries(root: str) -> vec.Vec[StdCatalogEntry]:

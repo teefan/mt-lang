@@ -202,6 +202,22 @@ def exercise_cli(self_bin)
   check(status == 1, "docs --print unknown: exit #{status}")
   check(err.include?("unknown topic"), "docs --print unknown: missing diagnostic")
 
+  out, err, status = cli(self_bin, "docs", "--search", "atomic")
+  check(status == 0, "docs --search atomic: exit #{status}, stderr=#{err.inspect}")
+  check(out.include?("Type constructors"), "docs --search atomic: missing topic")
+  check(out.include?("atomic[T]"), "docs --search atomic: missing snippet")
+
+  out, err, status = cli(self_bin, "docs", "--search", "atomic", "--json")
+  check(status == 0, "docs --search --json: exit #{status}, stderr=#{err.inspect}")
+  search = JSON.parse(out)
+  check(search["query"] == "atomic", "docs --search --json: wrong query")
+  check(search["results"].any? { |row| row["slug"] == "type-constructors" },
+        "docs --search --json: missing type-constructors")
+
+  out, err, status = cli(self_bin, "docs", "--search", "no-such-term")
+  check(status == 0, "docs --search no match: exit #{status}, stderr=#{err.inspect}")
+  check(out.include?("No topics match"), "docs --search no match: missing diagnostic")
+
   out, err, status = cli(self_bin, "std", "doc", "vec", "push")
   check(status == 0, "std doc vec push: exit #{status}, stderr=#{err.inspect}")
   check(out.include?("Vec.push"), "std doc vec push: missing declaration")
@@ -221,6 +237,21 @@ def exercise_cli(self_bin)
   _, err, status = cli(self_bin, "std", "doc", "vec", "no-such-symbol")
   check(status == 1, "std doc unknown symbol: exit #{status}")
   check(err.include?("not found"), "std doc unknown symbol: missing diagnostic")
+
+  out, err, status = cli(self_bin, "std", "search", "push")
+  check(status == 0, "std search push: exit #{status}, stderr=#{err.inspect}")
+  check(out.include?("Vec.push"), "std search push: missing Vec.push")
+
+  out, err, status = cli(self_bin, "std", "search", "push", "--json")
+  check(status == 0, "std search --json: exit #{status}, stderr=#{err.inspect}")
+  search = JSON.parse(out)
+  check(search["query"] == "push", "std search --json: wrong query")
+  check(search["modules"].any? { |mod| mod["matches"].any? { |row| row["name"] == "Vec.push" } },
+        "std search --json: missing Vec.push")
+
+  out, err, status = cli(self_bin, "std", "search", "no-such-symbol")
+  check(status == 0, "std search no match: exit #{status}, stderr=#{err.inspect}")
+  check(out.include?("No std modules match"), "std search no match: missing diagnostic")
 
   out, err, status = cli(self_bin, "examples", "list")
   check(status == 0, "examples list: exit #{status}, stderr=#{err.inspect}")

@@ -1256,6 +1256,7 @@ Standard library inspection:
 mtc std list [--json]         # List hand-written std modules grouped by category
 mtc std show MODULE           # Print a module's source (dotted or slashed names)
 mtc std doc MODULE [SYMBOL] [--json] # Signatures + doc comments only, no bodies
+mtc std search QUERY [--json] # Search names, signatures, and doc comments
 ```
 
 Documentation and examples in the terminal (the retrieval surface for agents):
@@ -1263,6 +1264,7 @@ Documentation and examples in the terminal (the retrieval surface for agents):
 ```
 mtc docs --list [--json]      # Manual topics with stable slugs and byte sizes
 mtc docs --print TOPIC        # One manual section as Markdown (slug or section number)
+mtc docs --search QUERY [--json] # Topics containing a case-insensitive match
 mtc docs --all                # The whole language manual as Markdown
 mtc examples list [--json]    # Sections of the compilable language tour
 mtc examples show SECTION     # One section by numeric id or title slug

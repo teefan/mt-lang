@@ -98,6 +98,52 @@ function test_parse_topics_skips_fences_and_builds_preface() -> void:
 
 
 @[test]
+function test_collect_topic_matches_attributes_the_deepest_topic() -> void:
+    let source = <<-MD
+        # Manual
+
+        Intro needle one.
+
+        ## 1. First
+
+        needle two
+        needle three
+
+        ### 1.1 Sub
+
+        needle four
+
+        ## 2. Second
+
+        no hit
+        MD
+
+    var topics = docs_cli.parse_topics(source)
+    defer: docs_cli.release_topics(ref_of(topics))
+    var matches = docs_cli.collect_topic_matches(ref_of(topics), source, "needle")
+    defer: matches.release()
+    expect(matches.len() == 3)
+
+    let preface = matches.get(0) else:
+        expect(false, "missing preface match")
+        return
+    expect(unsafe: read(preface).topic_index == 0)
+    expect(unsafe: read(preface).count == 1)
+
+    let first = matches.get(1) else:
+        expect(false, "missing first-topic matches")
+        return
+    expect(unsafe: read(first).topic_index == 1)
+    expect(unsafe: read(first).count == 2)
+
+    let sub = matches.get(2) else:
+        expect(false, "missing sub-topic match")
+        return
+    expect(unsafe: read(sub).topic_index == 2)
+    expect(unsafe: read(sub).count == 1)
+
+
+@[test]
 function test_parse_examples_sections() -> void:
     let source = <<-MT
         # =============================================================================

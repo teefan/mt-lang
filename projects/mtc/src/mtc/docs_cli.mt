@@ -43,6 +43,13 @@ public struct ExampleSection:
     start_byte: ptr_uint
     end_byte: ptr_uint
 
+## One manual topic that contains at least one case-insensitive match.
+public struct TopicMatch:
+    topic_index: ptr_uint
+    count: ptr_uint
+    line: ptr_uint
+    byte: ptr_uint
+
 const SPACES: str = "                                                "
 
 
@@ -82,13 +89,15 @@ public function release_examples(values: ref[vec.Vec[ExampleSection]]) -> void:
     values.release()
 
 
-## `mtc docs [--list [--json] | --print TOPIC | --all]` and the server mode.
+## `mtc docs [--list [--json] | --print TOPIC | --search QUERY | --all]` and
+## the server mode.
 public function run(args: span[str]) -> int:
     var port: int = 0
     var open_flag = false
     var server_option_seen = false
     var mode: ptr_uint = 0
     var print_topic_arg: str = ""
+    var search_query: str = ""
     var as_json = false
 
     var ai: ptr_uint = 1
@@ -109,23 +118,34 @@ public function run(args: span[str]) -> int:
             continue
         if arg == "--list":
             if mode != 0:
-                return docs_usage_error("docs: --list, --print, and --all are mutually exclusive")
+                return docs_usage_error("docs: --list, --print, --search, and --all are mutually exclusive")
             mode = 1
             ai += 1
             continue
         if arg == "--all":
             if mode != 0:
-                return docs_usage_error("docs: --list, --print, and --all are mutually exclusive")
+                return docs_usage_error("docs: --list, --print, --search, and --all are mutually exclusive")
             mode = 3
             ai += 1
             continue
         if arg == "--print":
             if mode != 0:
-                return docs_usage_error("docs: --list, --print, and --all are mutually exclusive")
+                return docs_usage_error("docs: --list, --print, --search, and --all are mutually exclusive")
             if ai + 1 >= args.len:
                 return docs_usage_error("docs: --print needs a topic slug or section number")
             print_topic_arg = args[ai + 1]
             mode = 2
+            ai += 2
+            continue
+        if arg == "--search":
+            if mode != 0:
+                return docs_usage_error("docs: --list, --print, --search, and --all are mutually exclusive")
+            if ai + 1 >= args.len:
+                return docs_usage_error("docs: --search needs a query")
+            search_query = args[ai + 1]
+            if search_query.len == 0:
+                return docs_usage_error("docs: --search needs a non-empty query")
+            mode = 4
             ai += 2
             continue
         if arg == "--json":
@@ -138,8 +158,8 @@ public function run(args: span[str]) -> int:
         unknown.append(arg)
         return docs_usage_error(unknown.as_str())
 
-    if as_json and mode != 1:
-        return docs_usage_error("docs: --json is only valid with --list")
+    if as_json and mode != 1 and mode != 4:
+        return docs_usage_error("docs: --json is only valid with --list or --search")
     if mode != 0 and server_option_seen:
         return docs_usage_error("docs: --open and --port are only valid in server mode")
 
@@ -176,6 +196,13 @@ public function run(args: span[str]) -> int:
                     print_topic_json(ref_of(topics))
                 else:
                     print_topic_list(ref_of(topics))
+                return 0
+
+            if mode == 4:
+                if as_json:
+                    print_topic_search_json(search_query, ref_of(topics), source_text)
+                else:
+                    print_topic_search(search_query, ref_of(topics), source_text)
                 return 0
 
             match find_topic(ref_of(topics), print_topic_arg):
@@ -465,6 +492,178 @@ public function find_topic(topics: ref[vec.Vec[Topic]], needle: str) -> Option[p
             return Option[ptr_uint].some(value = index)
         index += 1
     return Option[ptr_uint].none
+
+
+## Case-insensitive line search over the manual.  Each matching line is
+## attributed to the deepest topic that contains it, so a parent section and
+## its subsection never report the same hit twice.
+public function collect_topic_matches(
+    topics: ref[vec.Vec[Topic]],
+    source: str,
+    query: str,
+) -> vec.Vec[TopicMatch]:
+    var matches = vec.Vec[TopicMatch].create()
+    if query.len == 0:
+        return matches
+
+    var counts = vec.Vec[ptr_uint].create()
+    defer: counts.release()
+    var first_bytes = vec.Vec[ptr_uint].create()
+    defer: first_bytes.release()
+    var first_lines = vec.Vec[ptr_uint].create()
+    defer: first_lines.release()
+
+    var index: ptr_uint = 0
+    while index < topics.len():
+        counts.push(0)
+        first_bytes.push(0)
+        first_lines.push(0)
+        index += 1
+
+    var topic_index: ptr_uint = 0
+    var pos: ptr_uint = 0
+    var line_number: ptr_uint = 0
+    while pos < source.len:
+        var next_topic = topic_index + 1
+        while next_topic < topics.len():
+            let entry = topics.get(next_topic) else:
+                break
+            if unsafe: read(entry).start_line <= line_number:
+                topic_index = next_topic
+                next_topic += 1
+            else:
+                break
+
+        let line = line_at(source, pos)
+        if docs_app.ascii_contains_ignore_case(line, query):
+            let count_ptr = counts.get(topic_index) else:
+                break
+            let count = unsafe: read(count_ptr)
+            if count == 0:
+                let byte_ptr = first_bytes.get(topic_index) else:
+                    break
+                let line_ptr = first_lines.get(topic_index) else:
+                    break
+                unsafe:
+                    read(byte_ptr) = pos
+                    read(line_ptr) = line_number
+            unsafe:
+                read(count_ptr) = count + 1
+
+        let next = line_end_at(source, pos)
+        if next < source.len:
+            pos = next + 1
+        else:
+            pos = source.len
+        line_number += 1
+
+    index = 0
+    while index < topics.len():
+        let count_ptr = counts.get(index) else:
+            break
+        let count = unsafe: read(count_ptr)
+        if count > 0:
+            let byte_ptr = first_bytes.get(index) else:
+                break
+            let line_ptr = first_lines.get(index) else:
+                break
+            matches.push(TopicMatch(
+                topic_index = index,
+                count = count,
+                line = unsafe: read(line_ptr),
+                byte = unsafe: read(byte_ptr),
+            ))
+        index += 1
+    return matches
+
+
+function print_topic_search(query: str, topics: ref[vec.Vec[Topic]], source: str) -> void:
+    var matches = collect_topic_matches(topics, source, query)
+    defer: matches.release()
+    stdio.print_format(
+        c"mtc %.*s — %zu topics match \"%.*s\"\n",
+        int<-cli_help.VERSION.len,
+        cli_help.VERSION.data,
+        matches.len(),
+        int<-query.len,
+        query.data,
+    )
+    if matches.len() == 0:
+        stdio.print_line("No topics match the query.")
+        return
+
+    var index: ptr_uint = 0
+    while index < matches.len():
+        let entry = matches.get(index) else:
+            break
+        let hit = unsafe: read(entry)
+        let topic_ptr = topics.get(hit.topic_index) else:
+            break
+        let topic = unsafe: read(topic_ptr)
+        stdio.print_format(c"  %.*s", int<-topic.slug.len, topic.slug.data)
+        let pad = if topic.slug.len < 42: 42 - topic.slug.len else: 2
+        stdio.print_format(c"%.*s", int<-pad, SPACES.data)
+        stdio.print_format(c"%zu match", hit.count)
+        if hit.count != 1:
+            stdio.print_format(c"es")
+        stdio.print_format(c"  ")
+        if topic.number.len > 0:
+            stdio.print_format(c"%.*s ", int<-topic.number.len, topic.number.data)
+        stdio.print_format(c"%.*s\n", int<-topic.title.len, topic.title.data)
+
+        let line = line_at(source, hit.byte).trim_ascii_whitespace()
+        let limit: ptr_uint = 120
+        let shown = if line.len > limit: line.slice(0, limit) else: line
+        stdio.print_format(c"      %.*s", int<-shown.len, shown.data)
+        if line.len > limit:
+            stdio.print_line("...")
+        else:
+            stdio.print_line("")
+        index += 1
+
+
+function print_topic_search_json(query: str, topics: ref[vec.Vec[Topic]], source: str) -> void:
+    var matches = collect_topic_matches(topics, source, query)
+    defer: matches.release()
+    var buffer = string.String.create()
+    defer: buffer.release()
+    buffer.append("{\"version\":")
+    append_json_string(ref_of(buffer), cli_help.VERSION)
+    buffer.append(",\"query\":")
+    append_json_string(ref_of(buffer), query)
+    buffer.append(",\"results\":[")
+    var index: ptr_uint = 0
+    while index < matches.len():
+        let entry = matches.get(index) else:
+            break
+        let hit = unsafe: read(entry)
+        let topic_ptr = topics.get(hit.topic_index) else:
+            break
+        let topic = unsafe: read(topic_ptr)
+        if index > 0:
+            buffer.push_byte(',')
+        buffer.append("{\"slug\":")
+        append_json_string(ref_of(buffer), topic.slug.as_str())
+        buffer.append(",\"number\":")
+        if topic.number.len > 0:
+            append_json_string(ref_of(buffer), topic.number.as_str())
+        else:
+            buffer.append("null")
+        buffer.append(",\"title\":")
+        append_json_string(ref_of(buffer), topic.title.as_str())
+        buffer.append(",\"matches\":")
+        buffer.append_format(f"#{hit.count}")
+        buffer.append(",\"line\":")
+        buffer.append_format(f"#{hit.line + 1}")
+        let line = line_at(source, hit.byte).trim_ascii_whitespace()
+        let limit: ptr_uint = 200
+        let shown = if line.len > limit: line.slice(0, limit) else: line
+        buffer.append(",\"snippet\":")
+        append_json_string(ref_of(buffer), shown)
+        buffer.push_byte('}')
+        index += 1
+    buffer.append("]}")
+    stdio.print_format(c"%.*s\n", int<-buffer.as_str().len, buffer.as_str().data)
 
 
 ## Index the baseline's `# ===` section markers.  Marker IDs are the numbers

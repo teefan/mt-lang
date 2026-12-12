@@ -36,6 +36,7 @@ public struct Declaration:
     doc: string.String
     has_doc: bool
     start_byte: ptr_uint
+    start_line: ptr_uint
 
 
 extending DocModule:
@@ -794,8 +795,11 @@ public function extract_declarations(source: str) -> vec.Vec[Declaration]:
 
     var start: ptr_uint = 0
     var pos: ptr_uint = 0
+    var line_number: ptr_uint = 0
     while pos <= source.len:
         if pos == source.len or source.byte_at(pos) == 10:
+            let current_line = line_number
+            line_number += 1
             let line = source.slice(start, pos - start)
             let indent = leading_spaces(line)
             let stripped = line.trim_ascii_whitespace()
@@ -867,6 +871,7 @@ public function extract_declarations(source: str) -> vec.Vec[Declaration]:
                 doc = doc,
                 has_doc = has_doc,
                 start_byte = start,
+                start_line = current_line,
             ))
             start = pos + 1
         pos += 1
@@ -1016,7 +1021,7 @@ function append_json_string(target: ref[string.String], value: str) -> void:
     target.push_byte(34)
 
 
-function ascii_contains_ignore_case(haystack: str, needle: str) -> bool:
+public function ascii_contains_ignore_case(haystack: str, needle: str) -> bool:
     if needle.len == 0:
         return true
     if needle.len > haystack.len:

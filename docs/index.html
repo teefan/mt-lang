@@ -2367,8 +2367,10 @@ function attach(window: ref[Window]) -> Result[void, EventError]:
       <tr><td><code>mtc std list [--json]</code></td><td>List hand-written standard library modules grouped by category (<code>--json</code> for machine-readable output)</td></tr>
       <tr><td><code>mtc std show &lt;module&gt;</code></td><td>Print a standard library module's source (dotted or slashed names; platform variants resolve to the active platform)</td></tr>
       <tr><td><code>mtc std doc &lt;module&gt; [symbol] [--json]</code></td><td>Print declaration signatures and <code>##</code> doc comments only, without function bodies</td></tr>
+      <tr><td><code>mtc std search &lt;query&gt; [--json]</code></td><td>Search std module names, declarations, signatures, and doc comments</td></tr>
       <tr><td><code>mtc docs --list [--json]</code></td><td>List language-manual topics with stable slugs, byte sizes, and titles</td></tr>
       <tr><td><code>mtc docs --print &lt;topic&gt;</code></td><td>Print one manual section as Markdown (topic slug or section number)</td></tr>
+      <tr><td><code>mtc docs --search &lt;query&gt; [--json]</code></td><td>Search the manual and print matching topics with their first matching line</td></tr>
       <tr><td><code>mtc docs --all</code></td><td>Print the whole language manual as Markdown</td></tr>
       <tr><td><code>mtc examples list [--json]</code></td><td>List sections of the compilable language tour with ids, slugs, and sizes</td></tr>
       <tr><td><code>mtc examples show &lt;section&gt;</code></td><td>Print one compilable language-tour section by id or slug</td></tr>

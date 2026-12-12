@@ -48,6 +48,13 @@ authoritative correction set.
   section id or slug.  `extract_declarations` now attaches doc comments
   correctly (the `#` skip branch no longer shadows `##`) and breaks attachment
   on a blank line.
+- **Agent documentation search.** `mtc docs --search QUERY [--json]` scans the
+  manual line by line, attributes each hit to the deepest topic that contains
+  it, and reports one snippet plus a hit count per topic.  `mtc std search
+  QUERY [--json]` searches module names, descriptions, declaration names,
+  signatures, and doc comments across the hand-written library; symbol matches
+  win over prose matches within a module, capped at 20 modules and 8 matches
+  per module.  Declarations now carry `start_line` for result anchors.
 
 C-warning census after the change: the compiler self-build drops from ~138
 warnings to 21.  The residual class is phase 3: 14 `String.release()` calls
@@ -58,7 +65,7 @@ methods on a `const_ptr` dereference) and 4 FFI `const char*` returns in
 Verification: bootstrap fixed point (`stage2.c == stage3.c`) and the in-language
 suite 24/0; `test/mt` 188 files / 0 failed (175 existing + 2 `for` fixtures + 10
 const-storage fixtures + 1 positive test); examples 318/0; strict-types census
-0; conformance 83/83; `golden_cli` 242/242; `golden_diag` 551 files (1 changed,
+0; conformance 83/83; `golden_cli` 246/246; `golden_diag` 551 files (1 changed,
 0 differ); `golden_lint` 735 files (17 changed, 0 differ); bindings 29/29;
 `split_build` full ok; `format_lint` clean; refactor baseline refreshed for the
 reviewed structural addition.
@@ -8772,3 +8779,25 @@ files (22 changed, 1 unrecorded, 0 differ); `refactor_guard --check --strict
 `release_smoke` is green with the packaged `docs/examples/language_baseline.mt`
 and exercises `docs --all/--list/--print`, `std doc`, and `examples show` from
 the installed archive.
+### Session 274 — agent documentation search
+
+Added the search half of the retrieval surface:
+
+- `mtc docs --search QUERY [--json]` scans the shipped manual, maps every
+  matching line to the deepest enclosing topic, and reports a hit count plus
+  the first matching line per topic.  Fenced `##` comments stay excluded by
+  the existing topic parser.
+- `mtc std search QUERY [--json]` searches the hand-written catalog's module
+  names, descriptions, declaration names, signatures, and doc comments.
+  `Declaration.start_line` anchors results; symbol matches take precedence
+  over prose matches within a module; output caps at 20 modules and 8 matches
+  per module.
+- Help, README, the HTML CLI reference, and the release smoke cover both
+  modes.  New CLI cases pin the missing-query, mode-conflict, and unknown-option
+  errors.
+
+Verification: bootstrap fixed point; dev suite **24/0**; `test/mt` **188/0**;
+`golden_cli` **246/246** (4 new cases); `docs_smoke` green (terminal search +
+server); `examples` **318/0**; `golden_diag` / `golden_lint` 0 differ;
+`refactor_guard --check --strict --ratchet` green after the reviewed baseline
+refresh; `release_smoke` green from the installed archive.

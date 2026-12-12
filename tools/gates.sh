@@ -164,7 +164,7 @@ gate_label() {
         dev_tests)      echo "self-host suite, one process per file (~1 min)" ;;
         bootstrap)      echo "bootstrap --fast: fixed point only (~3 min)" ;;
         test_mt)        echo "test/mt under stage2 (188 files / 0 failed)" ;;
-        golden_cli)     echo "recorded CLI oracle (242 cases)" ;;
+        golden_cli)     echo "recorded CLI oracle (246 cases)" ;;
         golden_diag)    echo "recorded diagnostics oracle (std+examples)" ;;
         golden_lint)    echo "recorded lint oracle (corpus)" ;;
         golden_format)  echo "recorded formatter oracle (all modes)" ;;

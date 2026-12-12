@@ -123,10 +123,13 @@ public function print_help(to_err: bool) -> void:
         "       mtc bindgen MODULE HEADER [-o OUTPUT] [--nullable-policy PATH] [--nullable-report PATH] [--link LIB] [--include HEADER] [--clang PATH] [--clang-arg ARG]",
     )
     emit_line(to_err, "       mtc cache purge|status")
-    emit_line(to_err, "       mtc docs [--list [--json] | --print TOPIC | --all | --open | --port PORT]")
+    emit_line(
+        to_err, "       mtc docs [--list [--json] | --print TOPIC | --search QUERY | --all | --open | --port PORT]"
+    )
     emit_line(to_err, "       mtc std list [--json]")
     emit_line(to_err, "       mtc std show MODULE")
     emit_line(to_err, "       mtc std doc MODULE [SYMBOL] [--json]")
+    emit_line(to_err, "       mtc std search QUERY [--json]")
     emit_line(to_err, "       mtc examples list [--json]")
     emit_line(to_err, "       mtc examples show SECTION")
     emit_line(to_err, "       mtc snapshot INPUT.mt [--theme PATH] [-o OUTPUT]")
@@ -201,10 +204,13 @@ public function print_usage(to_err: bool) -> void:
         "       mtc bindgen MODULE HEADER [-o OUTPUT] [--nullable-policy PATH] [--nullable-report PATH] [--link LIB] [--include HEADER] [--clang PATH] [--clang-arg ARG]",
     )
     emit_line(to_err, "       mtc cache purge|status")
-    emit_line(to_err, "       mtc docs [--list [--json] | --print TOPIC | --all | --open | --port PORT]")
+    emit_line(
+        to_err, "       mtc docs [--list [--json] | --print TOPIC | --search QUERY | --all | --open | --port PORT]"
+    )
     emit_line(to_err, "       mtc std list [--json]")
     emit_line(to_err, "       mtc std show MODULE")
     emit_line(to_err, "       mtc std doc MODULE [SYMBOL] [--json]")
+    emit_line(to_err, "       mtc std search QUERY [--json]")
     emit_line(to_err, "       mtc examples list [--json]")
     emit_line(to_err, "       mtc examples show SECTION")
     emit_line(to_err, "       mtc snapshot INPUT.mt [--theme PATH] [-o OUTPUT]")
@@ -586,7 +592,7 @@ function print_tooling_command_help(command: str, to_err: bool) -> bool:
 ## Per-command help for the server command family.
 function print_server_command_help(command: str, to_err: bool) -> bool:
     if command == "docs":
-        emit_line(to_err, "Usage: mtc docs [--list [--json] | --print TOPIC | --all]")
+        emit_line(to_err, "Usage: mtc docs [--list [--json] | --print TOPIC | --search QUERY | --all]")
         emit_line(to_err, "       mtc docs [--open] [--port PORT]")
         emit_line(to_err, "")
         emit_line(to_err, "  Read the Milk Tea documentation in the terminal, or serve the local HTML")
@@ -597,8 +603,10 @@ function print_server_command_help(command: str, to_err: bool) -> bool:
         emit_line(to_err, "    --list                List manual topics with slugs, sizes, and titles.")
         emit_line(to_err, "    --print TOPIC         Print one topic as Markdown. TOPIC is a slug or a")
         emit_line(to_err, "                          section number (for example match or 4.2).")
+        emit_line(to_err, "    --search QUERY        Case-insensitive search over the manual; prints each")
+        emit_line(to_err, "                          matching topic with its first matching line.")
         emit_line(to_err, "    --all                 Print the whole language manual as Markdown.")
-        emit_line(to_err, "    --json                With --list, emit the topic index as JSON.")
+        emit_line(to_err, "    --json                With --list or --search, emit JSON.")
         emit_line(to_err, "")
         emit_line(to_err, "  Server options (the default when no mode is given):")
         emit_line(to_err, "    --open, -o            Open the docs in your default browser.")
@@ -610,6 +618,7 @@ function print_server_command_help(command: str, to_err: bool) -> bool:
         emit_line(to_err, "Usage: mtc std list [--json]")
         emit_line(to_err, "       mtc std show MODULE")
         emit_line(to_err, "       mtc std doc MODULE [SYMBOL] [--json]")
+        emit_line(to_err, "       mtc std search QUERY [--json]")
         emit_line(to_err, "")
         emit_line(to_err, "  Inspect the Milk Tea standard library shipped in std/.")
         emit_line(to_err, "")
@@ -624,9 +633,12 @@ function print_server_command_help(command: str, to_err: bool) -> bool:
         emit_line(to_err, "  doc     Print declaration signatures and `##` doc comments only, without")
         emit_line(to_err, "          function bodies. SYMBOL limits the output to matching names;")
         emit_line(to_err, "          `push` also matches methods such as `Vec.push`.")
+        emit_line(to_err, "  search  Search hand-written module names, descriptions, declaration")
+        emit_line(to_err, "          names, signatures, and doc comments. Symbol matches win over")
+        emit_line(to_err, "          prose matches within a module; cap at 20 modules / 8 matches.")
         emit_line(to_err, "")
         emit_line(to_err, "  Options:")
-        emit_line(to_err, "    --json    Emit list or doc output as JSON.")
+        emit_line(to_err, "    --json    Emit list, doc, or search output as JSON.")
         if to_err:
             let _ = terminal.flush_stderr()
         return true
