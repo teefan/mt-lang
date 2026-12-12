@@ -1224,7 +1224,7 @@ Compile-time reflection builtins return handle values that represent type struct
 - `field_of(T, name)` — returns a `field_handle` for the named field of `T`.
 - `callable_of(T, name)` — returns a `callable_handle` for the named callable of `T`.
 - `attribute_of(T, name)` — returns an `attribute_handle` for the named attribute on `T`.
-- `has_attribute(T, name)` — returns `bool`; true if `T` has the named attribute applied.
+- `has_attribute(T, name)` — returns `bool`; true if `T` has the named attribute applied. A top-level declaration can be named directly, e.g. `has_attribute(identity, traced)`; `field_of(...)` and `callable_of(T, name)` targets are also accepted.
 - `attribute_arg[T]` — returns the `T`-typed argument of a resolved attribute handle.
 - `fields_of(T)` — returns `array[field_handle, N]` of all fields of struct `T`, in declaration order.
 - `members_of(E)` — returns `array[member_handle, N]` of all members of enum or variant `E`.

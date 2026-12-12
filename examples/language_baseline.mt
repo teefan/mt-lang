@@ -2,7 +2,8 @@
 ##
 ## This file exercises the complete language surface documented in
 ## README.md and docs/language-manual.md.  It is structured as a single
-## ordinary module that parses, type-checks, and lowers to C without errors.
+## ordinary module that parses, type-checks, lowers to C, builds, and runs
+## without errors.
 ##
 ## Option[T] and Result[T, E] are auto-imported via prelude —
 ## no explicit import needed.
@@ -274,7 +275,7 @@ variant OpStatus:
     failed(code: int)
 
 static_assert(has_attribute(field_of(Labeled, value), rename), "rename attribute missing")
-static_assert(has_attribute(callable_of(identity), traced), "traced attribute missing")
+static_assert(has_attribute(identity, traced), "traced attribute missing")
 
 const HAS_RENAME: bool = has_attribute(field_of(Labeled, value), rename)
 const RENAME_ARG: str  = attribute_arg[str](

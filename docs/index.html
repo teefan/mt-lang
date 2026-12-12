@@ -1921,7 +1921,7 @@ let sized = name[32]</code></pre>
       <tr><td><code>field_of(T, name)</code></td><td><code>field_handle</code></td><td>Named field of <code>T</code></td></tr>
       <tr><td><code>callable_of(T, name)</code></td><td><code>callable_handle</code></td><td>Named callable of <code>T</code></td></tr>
       <tr><td><code>attribute_of(T, name)</code></td><td><code>attribute_handle</code></td><td>Named attribute on <code>T</code></td></tr>
-      <tr><td><code>has_attribute(T, name)</code></td><td><code>bool</code></td><td>Whether <code>T</code> has the named attribute</td></tr>
+      <tr><td><code>has_attribute(T, name)</code></td><td><code>bool</code></td><td>Whether <code>T</code> has the named attribute. A top-level declaration name can be used directly, e.g. <code>has_attribute(identity, traced)</code>; <code>field_of(...)</code> and <code>callable_of(T, name)</code> targets are also accepted</td></tr>
       <tr><td><code>attribute_arg[T](handle)</code></td><td><code>T</code></td><td>Typed argument of an attribute handle</td></tr>
     </table>
   </div>
