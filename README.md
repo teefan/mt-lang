@@ -833,7 +833,7 @@ Type constructors:
 - `atomic[T]` — lock-free atomic value (`T` = primitive integer or `bool`) with `load`/`store`/`add`/`sub`/`exchange`/`compare_exchange`; sequential consistency. `compare_exchange(expected: ref[T], desired: T) -> bool` writes the observed value back through `expected` on failure. Lowers to C11 `_Atomic T`.
 - `(T, U)` — tuple type. Positional fields auto-named `_0`, `_1`. Named fields use `(x = T, y = U)`. Copy by value, returns supported.
 
-When a `span[T]` is expected, an addressable `array[T, N]` value may be passed directly via implicit boundary coercion. For explicit conversion, `array.as_span()` returns `span[T]` without requiring a boundary context. An `array[T, N]` has no members of its own — its length is the compile-time `N` — so `a.len` is rejected; use `N` directly, or `a.as_span().len` when a runtime length is needed.
+When a `span[T]` is expected, an addressable `array[T, N]` value may be passed directly via implicit boundary coercion. For explicit conversion, `array.as_span()` returns `span[T]` without requiring a boundary context. An `array[T, N]` has no members of its own — its length is the compile-time `N` — so `a.len` is rejected; use `N` directly, or `a.as_span().len` on mutable storage when a runtime length is needed.
 
 Nullability:
 

@@ -349,9 +349,10 @@ public function unknown_module_member_message(alias: str, member: str) -> str:
 
 
 ## `array[T, N].len`.  The length of a fixed array is its compile-time `N`;
-## there is no `len` field to read, and the lowering has none to emit.
+## there is no `len` field to read, and the lowering has none to emit.  A
+## `const` array cannot form a span, so only mutable storage has `as_span()`.
 public function array_has_no_len_message() -> str:
-    return "array has no member 'len': a fixed array's length is its compile-time N; use `as_span().len`"
+    return "array has no member 'len': a fixed array's length is its compile-time N; use `N` directly, or `as_span().len` on mutable storage"
 
 
 public function missing_method_message(type_name: str, iface_name: str, method: str) -> str:
