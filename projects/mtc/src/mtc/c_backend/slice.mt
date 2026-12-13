@@ -126,10 +126,10 @@ function collect_slice_from_expr(
                     read(has_str_index) = true
                 else if call.callee == "mt_str_concat":
                     read(has_str_concat) = true
-                else if call.callee.starts_with("mt_span_slice_"):
+                else if call.callee.starts_with("mt_span_slice_") or call.callee.starts_with("mt_const_span_slice_"):
                     let ty = call.ty
-                    if c_backend.is_span_type(ty):
-                        let name = c_backend.span_type_name(c_backend.array_element_type(ty))
+                    if c_backend.is_any_span_type(ty):
+                        let name = c_backend.any_span_type_name(ty)
                         if not seen.contains(name):
                             seen.set(name, true)
                             span_types.push(ty)
@@ -275,8 +275,9 @@ function emit_str_slice_helper(e: ref[c_backend.Emitter]) -> void:
 
 
 function emit_span_slice_helper(e: ref[c_backend.Emitter], span_ty: types.Type) -> void:
-    let span_name = c_backend.span_type_name(c_backend.array_element_type(span_ty))
-    let helper = strings.join_two("mt_span_slice_", naming.type_c_key(c_backend.array_element_type(span_ty)))
+    let span_name = c_backend.any_span_type_name(span_ty)
+    let helper_prefix = if c_backend.is_const_span_type(span_ty): "mt_const_span_slice_" else: "mt_span_slice_"
+    let helper = strings.join_two(helper_prefix, naming.type_c_key(c_backend.array_element_type(span_ty)))
     c_backend.emit_line(
         e,
         strings.join_five(

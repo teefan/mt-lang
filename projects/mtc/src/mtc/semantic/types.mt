@@ -1549,8 +1549,13 @@ function generic_definitely_different(a: Type, b: Type) -> bool:
                     let gb_bp = unsafe: read(gb.payload)
                     # Different constructors stay permissive: mutable→const
                     # pointer and array→span coercions are legal, so a bare
-                    # name mismatch is not proof of incompatibility.
+                    # name mismatch is not proof of incompatibility.  A
+                    # `const_span` is the exception: it has explicit widening
+                    # rules (array/span → const_span) but no coercion back to a
+                    # writable view, so a different constructor is conclusive.
                     if not ga_bp.name == gb_bp.name:
+                        if ga_bp.name == "const_span" or gb_bp.name == "const_span":
+                            return true
                         return false
                     if ga_bp.args.len != gb_bp.args.len:
                         return false

@@ -595,7 +595,7 @@
 
     "type-constructor": {
       "name": "storage.type.constructor.milk-tea",
-      "match": "\\b(ptr|const_ptr|ref|span|array|str_buffer|Task|Option|Result|SoA|atomic)\\b"
+      "match": "\\b(ptr|const_ptr|ref|span|const_span|array|str_buffer|Task|Option|Result|SoA|atomic)\\b"
     },
 
     "type-primitive": {

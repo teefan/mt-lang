@@ -11,7 +11,7 @@ function status_error(message: str) -> Error:
     return Error(message = string.String.from_str(message))
 
 
-public function sha256(data: span[ubyte]) -> bytes.Bytes:
+public function sha256(data: const_span[ubyte]) -> bytes.Bytes:
     let digest = heap.must_alloc[ubyte](raw.SHA256_DIGEST_LENGTH)
     let ok = raw.mt_sha256(data.data, data.len, digest)
     if ok == 0:
@@ -20,7 +20,7 @@ public function sha256(data: span[ubyte]) -> bytes.Bytes:
     return bytes.Bytes(data = digest, len = raw.SHA256_DIGEST_LENGTH)
 
 
-public function sha256_to_str(data: span[ubyte]) -> string.String:
+public function sha256_to_str(data: const_span[ubyte]) -> string.String:
     var digest = sha256(data)
     defer: digest.release()
 
@@ -38,7 +38,7 @@ public function sha256_to_str(data: span[ubyte]) -> string.String:
     return result
 
 
-public function hmac_sha256(key: span[ubyte], data: span[ubyte]) -> bytes.Bytes:
+public function hmac_sha256(key: const_span[ubyte], data: const_span[ubyte]) -> bytes.Bytes:
     let digest = heap.must_alloc[ubyte](raw.SHA256_DIGEST_LENGTH)
     let ok = raw.mt_hmac_sha256(key.data, key.len, data.data, data.len, digest)
     if ok == 0:

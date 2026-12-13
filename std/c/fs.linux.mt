@@ -34,8 +34,8 @@ external function mt_fs_path_kind(path: cstr) -> int
 external function mt_fs_get_metadata(path: cstr, out out_metadata: mt_fs_metadata, out out_error: mt_fs_error) -> int
 external function mt_fs_read_text(path: cstr, out out_text: mt_fs_string, out out_error: mt_fs_error) -> int
 external function mt_fs_read_bytes(path: cstr, out out_bytes: mt_fs_string, out out_error: mt_fs_error) -> int
-external function mt_fs_write_text(path: cstr, data: ptr[char]?, len: ptr_uint, out out_error: mt_fs_error) -> int
-external function mt_fs_write_bytes(path: cstr, data: ptr[ubyte]?, len: ptr_uint, out out_error: mt_fs_error) -> int
+external function mt_fs_write_text(path: cstr, data: const_ptr[char]?, len: ptr_uint, out out_error: mt_fs_error) -> int
+external function mt_fs_write_bytes(path: cstr, data: const_ptr[ubyte]?, len: ptr_uint, out out_error: mt_fs_error) -> int
 external function mt_fs_create_directories(path: cstr, out out_error: mt_fs_error) -> int
 external function mt_fs_current_directory(out out_text: mt_fs_string, out out_error: mt_fs_error) -> int
 external function mt_fs_temporary_directory(out out_text: mt_fs_string, out out_error: mt_fs_error) -> int

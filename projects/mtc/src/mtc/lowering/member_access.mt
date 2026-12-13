@@ -23,6 +23,13 @@ import mtc.lowering.monomorphized as monomorphized
 import mtc.lowering.type_helpers as type_helpers
 
 
+## The `.data` field type of either span kind: `ptr[T]` for a writable span
+## and `const_ptr[T]` for a read-only one.
+function span_data_type(t: types.Type) -> types.Type:
+    let ctor = if lowering.is_const_span_type(t): "const_ptr" else: "ptr"
+    return types.generic_type(name = ctor, args = lowering.sp_type(types.pointer_element(t)))
+
+
 ## The C symbol for an imported *callable* used as a value rather than called:
 ## `map.check_digital(id, rl.is_key_down, ...)` or `let f = rl.is_key_down`.
 ##
@@ -317,11 +324,11 @@ public function lower_member_access(
     var member_recv_ty = recv_ty
     if types.is_ref_type(member_recv_ty):
         member_recv_ty = types.pointer_element(member_recv_ty)
-    # span synthetic fields: `.data` is ptr[element], `.len` is ptr_uint.  The
-    # analyzer records these as ty_error (permissive), so type them here.
-    if lowering.is_span_type(member_recv_ty) and member == "data":
-        member_ty = types.generic_type(name = "ptr", args = lowering.sp_type(types.pointer_element(member_recv_ty)))
-    else if lowering.is_span_type(member_recv_ty) and member == "len":
+    # span synthetic fields: `.data` is ptr[element] (const_ptr for a const
+    # span), `.len` is ptr_uint.
+    if lowering.is_any_span_type(member_recv_ty) and member == "data":
+        member_ty = span_data_type(member_recv_ty)
+    else if lowering.is_any_span_type(member_recv_ty) and member == "len":
         member_ty = types.primitive("ptr_uint")
     # str synthetic fields: `.data` is ptr[char], `.len` is ptr_uint.  Like span,
     # the analyzer does not type these reliably (a `var n = text.len` would
@@ -764,7 +771,13 @@ public function lower_member_dispatch(
                 # `ref[array]` receiver is dereferenced first, matching the
                 # auto-deref rule for method calls.
                 if lowering.is_array_receiver_type(recv_ty) and ma.member_name == "as_span" and args.len == 0:
-                    return control_flow.lower_array_as_span(ctx, ma.receiver, recv_ty)
+                    var target_ty = type_helpers.expr_type(ctx, call_ep)
+                    if not lowering.is_any_span_type(target_ty):
+                        target_ty = types.generic_type(
+                            name = "span",
+                            args = lowering.sp_type(types.pointer_element(recv_ty)),
+                        )
+                    return control_flow.lower_array_as_span(ctx, ma.receiver, recv_ty, target_ty)
                 # Builtin `simd[E, N].with(lane, value)` — copy the vector with
                 # one lane replaced (GCC statement expression).  A ref/own
                 # receiver is dereferenced by the lowering.

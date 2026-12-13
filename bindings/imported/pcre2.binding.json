@@ -101,7 +101,7 @@
         "raw": "pcre2_compile_8",
         "name": "compile_bytes",
         "params": [
-          { "name": "pattern", "type": "span[ubyte]" },
+          { "name": "pattern", "type": "const_span[ubyte]" },
           { "name": "options", "type": "uint" },
           { "name": "error_code", "type": "int", "mode": "out" },
           { "name": "error_offset", "type": "ptr_uint", "mode": "out" },
@@ -115,7 +115,7 @@
         "name": "match_bytes",
         "params": [
           { "name": "code", "type": "const_ptr[Code]" },
-          { "name": "subject", "type": "span[ubyte]" },
+          { "name": "subject", "type": "const_span[ubyte]" },
           { "name": "start_offset", "type": "ptr_uint" },
           { "name": "options", "type": "uint" },
           { "name": "match_data", "type": "ptr[MatchData]" },

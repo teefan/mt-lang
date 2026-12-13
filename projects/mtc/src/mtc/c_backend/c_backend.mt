@@ -1372,6 +1372,8 @@ public function c_type(t: types.Type) -> str:
 public function generic_c_type(name: str, args: span[types.Type]) -> str:
     if name == "span" and args.len == 1:
         return span_type_name(unsafe: read(args.data + 0))
+    if name == "const_span" and args.len == 1:
+        return const_span_type_name(unsafe: read(args.data + 0))
     if name == "ptr" and args.len == 1:
         let inner = unsafe: read(args.data + 0)
         match inner:
@@ -1456,6 +1458,18 @@ public function generic_c_type(name: str, args: span[types.Type]) -> str:
 
 public function span_type_name(element: types.Type) -> str:
     return strings.join_two("mt_span_", naming.type_c_key(element))
+
+
+public function const_span_type_name(element: types.Type) -> str:
+    return strings.join_two("mt_const_span_", naming.type_c_key(element))
+
+
+## The C struct name for either span kind.
+public function any_span_type_name(t: types.Type) -> str:
+    let elem = array_element_type(t)
+    if is_const_span_type(t):
+        return const_span_type_name(elem)
+    return span_type_name(elem)
 
 # =============================================================================
 #  SIMD type collection + emission
@@ -1630,7 +1644,7 @@ public function collect_variant_span_types(program: ir.Program, collected: ref[v
         let ty_ptr = collected.get(ci) else:
             break
         unsafe:
-            seen.set(span_type_name(array_element_type(read(ty_ptr))), true)
+            seen.set(any_span_type_name(read(ty_ptr)), true)
         ci += 1
     var i: ptr_uint = 0
     while i < program.variants.len:
@@ -1655,7 +1669,7 @@ public function collect_struct_span_types(program: ir.Program, collected: ref[ve
         let ty_ptr = collected.get(ci) else:
             break
         unsafe:
-            seen.set(span_type_name(array_element_type(read(ty_ptr))), true)
+            seen.set(any_span_type_name(read(ty_ptr)), true)
         ci += 1
     var i: ptr_uint = 0
     while i < program.structs.len:
@@ -1686,7 +1700,7 @@ public function collect_span_types(functions: span[ir.Function]) -> vec.Vec[type
 
 
 function maybe_add_span(t: types.Type, seen: ref[map_mod.Map[str, bool]], collected: ref[vec.Vec[types.Type]]) -> void:
-    if not is_span_type(t):
+    if not is_any_span_type(t):
         # A span nested inside another type (`Option[span[X]]`, a struct field, a
         # variant arm, a proc signature) still needs its `mt_span_…` typedef: the
         # container's C struct embeds it by value.
@@ -1704,7 +1718,7 @@ function maybe_add_span(t: types.Type, seen: ref[map_mod.Map[str, bool]], collec
                 return
         _:
             pass
-    let name = span_type_name(elem)
+    let name = any_span_type_name(t)
     if not seen.contains(name):
         seen.set(name, true)
         collected.push(t)
@@ -1876,9 +1890,10 @@ function span_from_expr(
 
 public function emit_span_type(e: ref[Emitter], t: types.Type) -> void:
     let element = array_element_type(t)
-    let name = span_type_name(element)
+    let name = any_span_type_name(t)
+    let data_prefix = if is_const_span_type(t): "const " else: ""
     emit_line(e, strings.join_three("typedef struct ", name, " {"))
-    emit_line(e, strings.join_three("  ", c_type(element), " *data;"))
+    emit_line(e, strings.join_three(strings.join_two("  ", data_prefix), c_type(element), " *data;"))
     emit_line(e, "  uintptr_t len;")
     emit_line(e, strings.join_three("} ", name, ";"))
 
@@ -2195,6 +2210,19 @@ public function is_span_type(t: types.Type) -> bool:
             return g_bp.name == "span" and g_bp.args.len == 1
         _:
             return false
+
+
+public function is_const_span_type(t: types.Type) -> bool:
+    match t:
+        types.Type.ty_generic as g:
+            let g_bp = unsafe: read(g.payload)
+            return g_bp.name == "const_span" and g_bp.args.len == 1
+        _:
+            return false
+
+
+public function is_any_span_type(t: types.Type) -> bool:
+    return is_span_type(t) or is_const_span_type(t)
 
 
 public function array_element_type(t: types.Type) -> types.Type:
@@ -2919,7 +2947,7 @@ function by_value_dep_key(ty: types.Type) -> Option[str]:
             # by-value dependency.
             if (
                 g_bp.name == "ptr" or g_bp.name == "const_ptr" or g_bp.name == "own" or g_bp.name == "ref"
-                or g_bp.name == "span" or g_bp.name == "atomic"
+                or g_bp.name == "span" or g_bp.name == "const_span" or g_bp.name == "atomic"
                 or g_bp.name == "SoA"
             ):
                 return Option[str].none

@@ -4145,7 +4145,7 @@ function builtin_type_constructor_hover(
         signature.append("(success: value = ...) / ")
         signature.append(whole.as_str())
         signature.append("(failure: error = ...)")
-    else if lexeme.equal("span"):
+    else if lexeme.equal("span") or lexeme.equal("const_span"):
         signature.append("builtin ")
         signature.append(whole.as_str())
         signature.append("(data = ..., len = ...) -> ")
@@ -4167,7 +4167,9 @@ function specialization_docs(name: str) -> str:
     if name.equal("array"):
         return "`array[T, N]` is the built-in fixed-length array type."
     if name.equal("span"):
-        return "`span[T]` is the built-in non-owning contiguous view type."
+        return "`span[T]` is the built-in writable non-owning contiguous view type."
+    if name.equal("const_span"):
+        return "`const_span[T]` is the built-in read-only non-owning contiguous view type."
     if name.equal("SoA"):
         return "`SoA[T, N]` is the built-in Struct-of-Arrays type. Each struct field is stored in a separate contiguous array of `N` elements, improving SIMD/cache behavior for parallel field access."
     if name.equal("simd"):
@@ -4210,7 +4212,13 @@ function specialization_docs(name: str) -> str:
 
 ## The host's `BUILTIN_TYPE_CONSTRUCTOR_NAMES`.
 function is_builtin_type_constructor_name(name: str) -> bool:
-    if name.equal("array") or name.equal("span") or name.equal("Option") or name.equal("Result"):
+    if (
+        name.equal("array")
+        or name.equal("span")
+        or name.equal("const_span")
+        or name.equal("Option")
+        or name.equal("Result")
+    ):
         return true
     if name.equal("SoA") or name.equal("str_buffer") or name.equal("ref") or name.equal("ptr"):
         return true

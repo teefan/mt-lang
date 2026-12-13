@@ -23,7 +23,7 @@ import mtc.loader.module_loader as loader
 
 
 ## FNV-1a 64-bit over raw bytes, rendered as 16 lowercase hex digits.
-function fnv64_hex(data: span[ubyte]) -> string.String:
+function fnv64_hex(data: const_span[ubyte]) -> string.String:
     var h: ulong = 14695981039346656037
     let prime: ulong = 1099511628211
     var i: ptr_uint = 0

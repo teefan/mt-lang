@@ -1226,7 +1226,7 @@ function write_callback(req: ptr[NativeWriteRequest], status_code: int) -> void:
     finish_write(state, Result[ptr_uint, Error].success(value = written), 0, false)
 
 
-function write_on_impl(handle: ptr[NativeTcpHandle]?, content: span[ubyte]) -> Task[Result[ptr_uint, Error]]:
+function write_on_impl(handle: ptr[NativeTcpHandle]?, content: const_span[ubyte]) -> Task[Result[ptr_uint, Error]]:
     let state = heap.must_alloc_zeroed[WriteState](1)
     read(state).ready = false
     read(state).status_code = 0
@@ -1920,7 +1920,7 @@ function udp_send_callback(req: ptr[NativeUdpSendRequest], status_code: int) -> 
 
 function udp_send_impl(
     handle: ptr[NativeUdpHandle]?,
-    content: span[ubyte],
+    content: const_span[ubyte],
     destination: SocketAddress,
     use_destination: bool,
 ) -> Task[Result[ptr_uint, Error]]:
@@ -2064,13 +2064,16 @@ function udp_send_impl(
 
 function udp_send_to_impl(
     handle: ptr[NativeUdpHandle]?,
-    content: span[ubyte],
+    content: const_span[ubyte],
     destination: SocketAddress,
 ) -> Task[Result[ptr_uint, Error]]:
     return udp_send_impl(handle, content, destination, true)
 
 
-function udp_send_connected_impl(handle: ptr[NativeUdpHandle]?, content: span[ubyte]) -> Task[Result[ptr_uint, Error]]:
+function udp_send_connected_impl(
+    handle: ptr[NativeUdpHandle]?,
+    content: const_span[ubyte],
+) -> Task[Result[ptr_uint, Error]]:
     return udp_send_impl(handle, content, zero[SocketAddress], false)
 
 
@@ -2789,7 +2792,7 @@ extending TcpStream:
     public function socket_fd() -> Result[int, Error]:
         return tcp_socket_fd(this.handle)
 
-    public function write_bytes(content: span[ubyte]) -> Task[Result[ptr_uint, Error]]:
+    public function write_bytes(content: const_span[ubyte]) -> Task[Result[ptr_uint, Error]]:
         return write_on_impl(this.handle, content)
 
     public function read_once(max_bytes: ptr_uint) -> Task[Result[bytes.Bytes, Error]]:
@@ -2859,10 +2862,10 @@ extending UdpSocket:
     public function connect(destination: SocketAddress) -> Result[bool, Error]:
         return udp_connect_impl(this.handle, destination)
 
-    public function send(content: span[ubyte]) -> Task[Result[ptr_uint, Error]]:
+    public function send(content: const_span[ubyte]) -> Task[Result[ptr_uint, Error]]:
         return udp_send_connected_impl(this.handle, content)
 
-    public function send_to(content: span[ubyte], destination: SocketAddress) -> Task[Result[ptr_uint, Error]]:
+    public function send_to(content: const_span[ubyte], destination: SocketAddress) -> Task[Result[ptr_uint, Error]]:
         return udp_send_to_impl(this.handle, content, destination)
 
     public function recv(max_bytes: ptr_uint) -> Task[Result[bytes.Bytes, Error]]:

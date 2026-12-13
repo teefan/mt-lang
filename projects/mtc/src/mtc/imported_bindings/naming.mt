@@ -760,11 +760,11 @@ const BUILTIN_PRIMITIVE_NAMES: array[str, 26] = array[str, 26](
     "vec2", "vec3", "vec4", "ivec2", "ivec3", "ivec4", "mat3", "mat4", "quat",
 )
 
-const RESERVED_TYPE_BINDING_NAMES: array[str, 47] = array[str, 47](
+const RESERVED_TYPE_BINDING_NAMES: array[str, 48] = array[str, 48](
     "bool", "byte", "ubyte", "char", "short", "ushort", "int", "uint", "long",
     "ulong", "ptr_int", "ptr_uint", "float", "double", "void", "str", "cstr",
     "vec2", "vec3", "vec4", "ivec2", "ivec3", "ivec4", "mat3", "mat4", "quat",
-    "ptr", "const_ptr", "own", "ref", "span", "array", "str_buffer", "atomic",
+    "ptr", "const_ptr", "own", "ref", "span", "const_span", "array", "str_buffer", "atomic",
     "Task", "Option", "Result", "SoA", "simd", "struct_handle", "field_handle",
     "callable_handle", "attribute_handle", "member_handle", "type",
     "EventError", "Subscription",

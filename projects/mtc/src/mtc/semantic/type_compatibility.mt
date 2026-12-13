@@ -363,7 +363,9 @@ public function types_explicitly_compatible_with_consts(
         _:
             pass
 
-    # 9  array[T, N]  →  span[T]   (fixed array coerces to slice).
+    # 9  array[T, N]  →  span[T] / const_span[T]  (fixed array coerces to a
+    #    slice; a read-only view is always safe, a writable one only for
+    #    mutable storage, which the const-storage check enforces at the site).
     match actual:
         types.Type.ty_generic as ag2:
             let ag2_bp = unsafe: read(ag2.payload)
@@ -371,10 +373,31 @@ public function types_explicitly_compatible_with_consts(
                 match expected:
                     types.Type.ty_generic as eg2:
                         let eg2_bp = unsafe: read(eg2.payload)
-                        if eg2_bp.name == "span" and eg2_bp.args.len >= 1 and ag2_bp.args.len >= 1:
+                        if (eg2_bp.name == "span" or eg2_bp.name == "const_span") and
+                            eg2_bp.args.len >= 1 and ag2_bp.args.len >= 1:
                             return types_compatible_with_consts(
                                 unsafe: read(eg2_bp.args.data + 0),
                                 unsafe: read(ag2_bp.args.data + 0),
+                                null,
+                                const_values,
+                            )
+                    _:
+                        pass
+        _:
+            pass
+
+    # 9b span[T]  →  const_span[T]   (a writable view widens to read-only).
+    match actual:
+        types.Type.ty_generic as asg:
+            let asg_bp = unsafe: read(asg.payload)
+            if asg_bp.name == "span" and asg_bp.args.len >= 1:
+                match expected:
+                    types.Type.ty_generic as esg:
+                        let esg_bp = unsafe: read(esg.payload)
+                        if esg_bp.name == "const_span" and esg_bp.args.len >= 1:
+                            return types_compatible_with_consts(
+                                unsafe: read(esg_bp.args.data + 0),
+                                unsafe: read(asg_bp.args.data + 0),
                                 null,
                                 const_values,
                             )
@@ -566,7 +589,7 @@ function collection_literal_element_unsupported(elem_ty: types.Type) -> bool:
     match elem_ty:
         types.Type.ty_generic as g:
             let g_bp = unsafe: read(g.payload)
-            return g_bp.name == "array" or g_bp.name == "span"
+            return g_bp.name == "array" or g_bp.name == "span" or g_bp.name == "const_span"
         _:
             return false
 
@@ -627,7 +650,7 @@ function tuple_literal_to_span_compatible(
             match expected:
                 types.Type.ty_generic as g:
                     let g_bp = unsafe: read(g.payload)
-                    if g_bp.name != "span" or g_bp.args.len < 1:
+                    if (g_bp.name != "span" and g_bp.name != "const_span") or g_bp.args.len < 1:
                         return false
                     let elem_ty = unsafe: read(g_bp.args.data + 0)
                     if collection_literal_element_unsupported(elem_ty):

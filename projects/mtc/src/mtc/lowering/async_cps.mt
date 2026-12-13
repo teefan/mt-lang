@@ -286,6 +286,11 @@ public function lower_async_fn(
     ctx.format_state.counter.clear()
     ctx.format_state.counter_visible = false
     ctx.format_state.cstr_backed.clear()
+    # A nested async function lowered from this body resets the per-function
+    # await counter; save the incoming count so the nested call cannot clobber
+    # the outer function's state numbering.
+    let saved_await_counter = ctx.counters.async_await
+    let saved_state_counter = ctx.counters.async_state
     let saved_current_fn = ctx.current_function_linkage
     ctx.current_function_linkage = link_base
     let saved_function_key = ctx.current_function_key
@@ -295,6 +300,7 @@ public function lower_async_fn(
     ctx.async_cps_active = false
     ctx.async_completion_active = false
     ctx.counters.async_await = 0
+    ctx.counters.async_state = 0
     ctx.counters.async_tmp = 0
     ctx.async_local_fields = vec.Vec[ir.Field].create()
     ctx.async_await_fields = vec.Vec[ir.Field].create()
@@ -488,10 +494,19 @@ public function lower_async_fn(
     )
     ctx.current_function_linkage = saved_current_fn
     ctx.current_function_key = saved_function_key
+    ctx.counters.async_await = saved_await_counter
+    ctx.counters.async_state = saved_state_counter
 
 
 ## Build the resume function's body: frame cast, parameter bindings, and either
 ## the full CPS state machine or the no-await single-state path.
+## True when `stmts` defines the resume-state label for `state`.  The dispatch
+## switch must not route to a state whose label a speculative lowering
+## discarded.
+function async_body_has_state_label(stmts: span[ir.Stmt], resume_c: str, state: int) -> bool:
+    return lowering.contains_label_definition(stmts, async_state_label(resume_c, state))
+
+
 function build_async_resume_body(
     ctx: ref[lowering.LoweringContext],
     body: ptr[ast.Stmt]?,
@@ -507,6 +522,11 @@ function build_async_resume_body(
     resume_c: str,
 ) -> vec.Vec[ir.Stmt]:
     let int_ty = types.primitive("int")
+    # A nested async function lowered from this body resets the per-function
+    # await counter; save the incoming count so the nested call cannot clobber
+    # this function's state numbering.
+    let saved_await_counter = ctx.counters.async_await
+    let saved_state_counter = ctx.counters.async_state
     ctx.locals.clear()
     var resume_body = vec.Vec[ir.Stmt].create()
     resume_body.push(ir.Stmt.stmt_local(
@@ -564,6 +584,7 @@ function build_async_resume_body(
         ctx.async_completion_active = true
         # Fresh field vecs for this function.
         ctx.counters.async_await = 0
+        ctx.counters.async_state = 0
         ctx.async_local_fields = vec.Vec[ir.Field].create()
         ctx.async_await_fields = vec.Vec[ir.Field].create()
         ctx.async_local_seen = map_mod.Map[str, bool].create()
@@ -586,7 +607,7 @@ function build_async_resume_body(
         ctx.inside_async = true
 
         let body_stmts = lowering.lower_function_body(ctx, body)
-        let await_count = ctx.counters.async_await
+        let state_count = ctx.counters.async_state
         # Copy the accumulated fields back to ctx so the frame builder picks them
         # up (ctx fields may have been reassigned by nested lower_async_fn calls).
         ctx.async_local_fields = my_local_fields
@@ -601,17 +622,21 @@ function build_async_resume_body(
         ctx.current_fn_return_type = saved_rt
         ctx.inside_async = saved_inside
 
-        # Dispatch: `switch (state) { case i: goto state_i; } return;`
+        # Dispatch: `switch (state) { case i: goto state_i; } return;`.  A
+        # speculative lowering can emit an await label into a discarded output
+        # vector and still advance the state counter, so route only states whose
+        # label is actually present in this body (state 0 is emitted below).
         var dcases = vec.Vec[ir.SwitchCase].create()
         var ds: ptr_uint = 0
-        while ds <= await_count:
-            var gbody = vec.Vec[ir.Stmt].create()
-            gbody.push(ir.Stmt.stmt_goto(label = async_state_label(resume_c, int<-ds)))
-            dcases.push(ir.SwitchCase(
-                is_default = false,
-                value = lowering.alloc_expr(ir.Expr.expr_integer_literal(value = long<-ds, ty = int_ty)),
-                body = gbody.as_span(),
-            ))
+        while ds <= state_count:
+            if ds == 0 or async_body_has_state_label(body_stmts, resume_c, int<-ds):
+                var gbody = vec.Vec[ir.Stmt].create()
+                gbody.push(ir.Stmt.stmt_goto(label = async_state_label(resume_c, int<-ds)))
+                dcases.push(ir.SwitchCase(
+                    is_default = false,
+                    value = lowering.alloc_expr(ir.Expr.expr_integer_literal(value = long<-ds, ty = int_ty)),
+                    body = gbody.as_span(),
+                ))
             ds += 1
         resume_body.push(ir.Stmt.stmt_switch(
             expression = lowering.alloc_expr(ir.Expr.expr_member(receiver = frame_exp, member = "state", ty = int_ty)),
@@ -659,6 +684,8 @@ function build_async_resume_body(
             async_complete_statements(ctx, ref_of(resume_body), res_ty, Option[ptr[ir.Expr]].none)
         ctx.current_fn_return_type = saved_rt
         ctx.inside_async = saved_inside
+    ctx.counters.async_await = saved_await_counter
+    ctx.counters.async_state = saved_state_counter
     return resume_body
 
 
@@ -2323,6 +2350,8 @@ public function async_emit_await(
     let void_ty = ctx.void_ty
     let idx = ctx.counters.async_await
     ctx.counters.async_await = idx + 1
+    let state_idx = ctx.counters.async_state
+    ctx.counters.async_state = state_idx + 1
     let reusable = async_reusable_await_field(ctx, task_ep)
     var await_field: str
     if reusable.len > 0:
@@ -2339,7 +2368,7 @@ public function async_emit_await(
         unsafe: read(afp).push(ir.Field(name = await_field, ty = task_ty))
     else:
         ctx.async_await_fields.push(ir.Field(name = await_field, ty = task_ty))
-    let next_state = int<-idx + 1
+    let next_state = int<-state_idx + 1
 
     let frame_exp = lowering.alloc_expr(ir.Expr.expr_name(
         name = "__mt_frame",

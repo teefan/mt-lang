@@ -277,6 +277,10 @@ public struct LoweringCounters:
     temp: ptr_uint
     match_label: ptr_uint
     async_await: ptr_uint
+    ## Contiguous resume-state labels.  Kept separate from `async_await` so a
+    ## nested/duplicated await count can never leave a dispatch case without a
+    ## matching `state_N` label.
+    async_state: ptr_uint
     async_tmp: ptr_uint
 
 public struct LoweringContext:
@@ -3104,7 +3108,7 @@ public function is_user_generic_struct(ctx: ref[LoweringContext], ty: types.Type
 public function is_builtin_pointer_generic(name: str) -> bool:
     return (
         name == "ptr" or name == "const_ptr" or name == "own" or name == "ref"
-        or name == "span" or name == "array" or name == "str_buffer"
+        or name == "span" or name == "const_span" or name == "array" or name == "str_buffer"
         or name == "atomic" or name == "Task" or name == "SoA"
     )
 
@@ -3669,7 +3673,8 @@ function lower_tuple_literal_with_names(ctx: ref[LoweringContext], elements: spa
             let expected_bp = unsafe: read(expected.payload)
             if expected_bp.name == "array" and expected_bp.args.len >= 2:
                 return lower_parenthesized_array_literal(ctx, elements, ctx.expected_type)
-            if expected_bp.name == "span" and expected_bp.args.len >= 1:
+            if (expected_bp.name == "span" or expected_bp.name == "const_span") and
+                expected_bp.args.len >= 1:
                 let elem_ty = unsafe: read(expected_bp.args.data + 0)
                 var backing_args = vec.Vec[types.Type].create()
                 backing_args.push(elem_ty)
@@ -3979,7 +3984,7 @@ function lower_index_access(
     # monomorphized body); the lowered receiver's type is concrete, so prefer
     # it for array/span receivers.
     let recv_ty_pre = ir_expr_type(recv)
-    if is_array_type(recv_ty_pre) or is_span_type(recv_ty_pre):
+    if is_array_type(recv_ty_pre) or is_any_span_type(recv_ty_pre):
         receiver_type = recv_ty_pre
     if type_helpers.is_str_typed(receiver_type) or type_helpers.is_str_typed(ir_expr_type(recv)):
         # str byte read → mt_str_index(text, index) with a bounds check.  The
@@ -3997,7 +4002,7 @@ function lower_index_access(
     var elem_ty = qualify_type(ctx, type_helpers.expr_type(ctx, ep))
     # Prefer the element type of the lowered receiver: the analyzer's recorded
     # element type may carry unresolved generic parameters (see above).
-    if is_array_type(recv_ty_pre) or is_span_type(recv_ty_pre):
+    if is_array_type(recv_ty_pre) or is_any_span_type(recv_ty_pre):
         let concrete_elem = qualify_type(ctx, generic_first_arg(recv_ty_pre))
         if not types.is_error(concrete_elem):
             elem_ty = concrete_elem
@@ -4024,7 +4029,7 @@ function lower_index_access(
             read_only = ctx.analysis.read_only_index_sites.contains(unsafe: reinterpret[ptr_uint](ep)),
             ty = elem_ty,
         ))
-    if is_span_type(receiver_type):
+    if is_any_span_type(receiver_type):
         return alloc_expr(ir.Expr.expr_checked_span_index(
             receiver = recv,
             index = index_expr,
@@ -4073,16 +4078,26 @@ function lower_range_index_read(
         elem_ty = qualify_type(ctx, generic_first_arg(ir_expr_type(recv)))
     if types.is_error(elem_ty):
         elem_ty = qualify_type(ctx, type_helpers.expr_type(ctx, ep))
-    let span_ty = types.generic_type(name = "span", args = sp_type(elem_ty))
+    # The analyzer already decided whether this slice is a writable `span[T]`
+    # or a read-only `const_span[T]` (a `const` array and a `const_span`
+    # receiver both yield the latter).  Trust the recorded type; fall back to
+    # the receiver's mutability only when the type is unresolved.
+    var span_ty = type_helpers.expr_type(ctx, ep)
+    if not is_any_span_type(span_ty):
+        if is_const_span_type(recv_ty):
+            span_ty = types.generic_type(name = "const_span", args = sp_type(elem_ty))
+        else:
+            span_ty = types.generic_type(name = "span", args = sp_type(elem_ty))
     var span_arg = recv
     if is_array_type(recv_ty):
-        span_arg = control_flow.lower_array_as_span(ctx, receiver, recv_ty)
+        span_arg = control_flow.lower_array_as_span(ctx, receiver, recv_ty, span_ty)
     var args = vec.Vec[ir.Expr].create()
     unsafe:
         args.push(read(span_arg))
         args.push(read(start))
         args.push(read(stop))
-    let callee = strings.join_two("mt_span_slice_", naming.type_c_key(elem_ty))
+    let prefix = if is_const_span_type(span_ty): "mt_const_span_slice_" else: "mt_span_slice_"
+    let callee = strings.join_two(prefix, naming.type_c_key(elem_ty))
     return alloc_expr(ir.Expr.expr_call(callee = callee, arguments = args.as_span(), ty = span_ty))
 
 
@@ -4177,6 +4192,22 @@ public function is_span_type(t: types.Type) -> bool:
             return g_bp.name == "span" and g_bp.args.len == 1
         _:
             return false
+
+
+## True when `t` is the read-only many-element view `const_span[T]`.  Kept
+## distinct from `is_span_type` so a missed site fails loudly instead of
+## silently treating a read-only view as writable.
+public function is_const_span_type(t: types.Type) -> bool:
+    match t:
+        types.Type.ty_generic as g:
+            let g_bp = unsafe: read(g.payload)
+            return g_bp.name == "const_span" and g_bp.args.len == 1
+        _:
+            return false
+
+
+public function is_any_span_type(t: types.Type) -> bool:
+    return is_span_type(t) or is_const_span_type(t)
 
 
 public function is_soa_type(t: types.Type) -> bool:
@@ -5364,7 +5395,10 @@ function type_ref_simple_name(t: ast.TypeRef) -> str:
 ## True for the pointer-like type constructors whose single element carries the
 ## generic parameter.
 function pointer_like_ctor_name(name: str) -> bool:
-    return name == "ptr" or name == "const_ptr" or name == "own" or name == "ref" or name == "span"
+    return (
+        name == "ptr" or name == "const_ptr" or name == "own" or name == "ref"
+        or name == "span" or name == "const_span"
+    )
 
 
 ## Peel one pointer/span/nullable layer off a concrete type, yielding the element
@@ -7038,6 +7072,7 @@ public function lower_static_call_args(
             var declared: types.Type
             unsafe:
                 declared = read(mi.params.data + i).ty
+            lowered = coerce_arg_to_span_type(ctx, declared, lowered)
             lowered = coerce_arg_to_ref_bridge(declared, lowered)
             if ir_expr_is_pointer(lowered) and not is_pointer_or_ref_type(declared):
                 lowered = alloc_expr(ir.Expr.expr_unary(
@@ -7084,6 +7119,7 @@ public function lower_method_resolved(
             var declared: types.Type
             unsafe:
                 declared = read(mi.params.data + i).ty
+            lowered = coerce_arg_to_span_type(ctx, declared, lowered)
             lowered = coerce_arg_to_ref_bridge(declared, lowered)
         # Coerce a bare function-identifier argument to proc when the lowered
         # IR is a name expression with a fn-pointer type: wrap it in a proc
@@ -7805,7 +7841,7 @@ public function try_generic_method_call(
 function is_builtin_generic_receiver_name(name: str) -> bool:
     return (
         name == "ptr" or name == "const_ptr" or name == "own" or name == "ref"
-        or name == "span" or name == "array" or name == "str_buffer"
+        or name == "span" or name == "const_span" or name == "array" or name == "str_buffer"
         or name == "atomic" or name == "Task" or name == "SoA" or name == "simd"
     )
 
@@ -7895,6 +7931,7 @@ public function coerce_literal_to_mono_param(
 ## the argument.  Leaves the argument unchanged when types already agree or the
 ## parameter info is unavailable.
 public function coerce_arg_to_param(
+    ctx: ref[LoweringContext],
     cached: ptr[ir.Function]?,
     param_index: ptr_uint,
     arg: ptr[ir.Expr],
@@ -7911,8 +7948,10 @@ public function coerce_arg_to_param(
     # `array[T, N]` argument passed to a `span[T]` parameter: coerce to a span
     # aggregate `{ data = &arr[0], len = N }` (mirrors the array→span boundary
     # coercion the analyzer permits).
-    if is_span_type(param.ty) and is_array_type(arg_ty):
+    if is_any_span_type(param.ty) and is_array_type(arg_ty):
         return array_value_to_span(arg, arg_ty, param.ty)
+    if is_const_span_type(param.ty) and is_span_type(arg_ty):
+        return span_value_to_const_span(ctx, arg, arg_ty, param.ty)
     if types.is_ref_type(param.ty):
         # The implicit ref-argument bridge (the host's
         # `implicit_ref_argument_bridge?` + `ref_of` lowering).
@@ -7933,7 +7972,8 @@ public function coerce_arg_to_param(
 public function array_value_to_span(arr: ptr[ir.Expr], arr_ty: types.Type, span_ty: types.Type) -> ptr[ir.Expr]:
     let elem_ty = generic_first_arg(arr_ty)
     let len = control_flow.array_length_of(arr_ty)
-    let ptr_elem_ty = types.generic_type(name = "ptr", args = sp_type(elem_ty))
+    let data_ctor = if is_const_span_type(span_ty): "const_ptr" else: "ptr"
+    let ptr_elem_ty = types.generic_type(name = data_ctor, args = sp_type(elem_ty))
     let zero_idx = alloc_expr(ir.Expr.expr_integer_literal(value = 0, ty = types.primitive("ptr_uint")))
     let elem0 = alloc_expr(ir.Expr.expr_index(receiver = arr, index = zero_idx, ty = elem_ty))
     let data_ptr = alloc_expr(ir.Expr.expr_address_of(expression = elem0, ty = ptr_elem_ty))
@@ -7944,6 +7984,60 @@ public function array_value_to_span(arr: ptr[ir.Expr], arr_ty: types.Type, span_
         value = alloc_expr(ir.Expr.expr_integer_literal(value = len, ty = types.primitive("ptr_uint"))),
     ))
     return alloc_expr(ir.Expr.expr_aggregate_literal(ty = span_ty, fields = fields.as_span()))
+
+
+## Build a `const_span[T]` aggregate from an existing writable `span[T]`.  The
+## C structs are layout-compatible but distinct types (`const T*` versus `T*`),
+## so this is an explicit field-copy conversion rather than a cast.
+public function span_value_to_const_span(
+    ctx: ref[LoweringContext],
+    arg: ptr[ir.Expr],
+    arg_ty: types.Type,
+    target_ty: types.Type,
+) -> ptr[ir.Expr]:
+    # `.data` and `.len` read the same value.  A non-name operand (a call, a
+    # slice, …) must be evaluated once, so bind it in a statement-expression
+    # temp and read both fields from the temp name.  This is self-contained and
+    # does not depend on the enclosing statement's hoist window.
+    var source = arg
+    var setup = vec.Vec[ir.Stmt].create()
+    var needs_temp = true
+    unsafe:
+        match read(arg):
+            ir.Expr.expr_name:
+                needs_temp = false
+            _:
+                pass
+    if needs_temp:
+        let tmp = fresh_c_temp_name(ctx, "const_span_value")
+        setup.push(ir.Stmt.stmt_local(
+            name = tmp,
+            linkage_name = tmp,
+            ty = arg_ty,
+            value = arg,
+            line = 0,
+            source_path = "",
+        ))
+        source = alloc_expr(ir.Expr.expr_name(
+            name = tmp,
+            ty = arg_ty,
+            pointer = Option[bool].some(value = false),
+        ))
+    let elem_ty = generic_first_arg(arg_ty)
+    let data_ty = types.generic_type(name = "const_ptr", args = sp_type(elem_ty))
+    let data_member = alloc_expr(ir.Expr.expr_member(receiver = source, member = "data", ty = data_ty))
+    let len_member = alloc_expr(ir.Expr.expr_member(
+        receiver = source,
+        member = "len",
+        ty = types.primitive("ptr_uint"),
+    ))
+    var fields = vec.Vec[ir.AggregateField].create()
+    fields.push(ir.AggregateField(name = "data", value = data_member))
+    fields.push(ir.AggregateField(name = "len", value = len_member))
+    let aggregate = alloc_expr(ir.Expr.expr_aggregate_literal(ty = target_ty, fields = fields.as_span()))
+    if setup.len() == 0:
+        return aggregate
+    return alloc_expr(ir.Expr.expr_stmt_expr(setup = setup.as_span(), result = aggregate, ty = target_ty))
 
 
 ## Coerce a bare function argument to a proc struct when the monomorphized
@@ -8982,7 +9076,7 @@ function lower_call_with_callee(
                 if not contextual:
                     lowered = lower_expr_expected(ctx, arg.arg_value, expected_pty)
                 lowered = coerce_arg_to_ref_param(sig, i, lowered)
-                lowered = coerce_arg_to_span_param(sig, i, lowered)
+                lowered = coerce_arg_to_span_param(ctx, sig, i, lowered)
                 lowered = coerce_fn_arg_to_proc(ctx, sig, i, lowered, arg.arg_value)
                 match sig:
                     Option.some as s:
@@ -9594,10 +9688,33 @@ function int_value_fits_type(v: long, t: types.Type) -> bool:
             return true
 
 
+## Coerce a lowered argument to a declared span parameter type: an array decays
+## to either span kind, and a writable span widens to `const_span`.  Shared by
+## the static/method call paths, which carry parameter types but no `FnSig`.
+public function coerce_arg_to_span_type(
+    ctx: ref[LoweringContext],
+    declared: types.Type,
+    arg: ptr[ir.Expr],
+) -> ptr[ir.Expr]:
+    if not is_any_span_type(declared):
+        return arg
+    let arg_ty = ir_expr_type(arg)
+    if is_array_type(arg_ty):
+        return array_value_to_span(arg, arg_ty, declared)
+    if is_const_span_type(declared) and is_span_type(arg_ty):
+        return span_value_to_const_span(ctx, arg, arg_ty, declared)
+    return arg
+
+
 ## Coerce an `array[T, N]` argument passed to a `span[T]` parameter into a span
 ## aggregate `{ data = &arr[0], len = N }`, mirroring the analyzer's permitted
 ## array-to-span boundary conversion.
-function coerce_arg_to_span_param(sig: Option[analyzer.FnSig], index: ptr_uint, arg: ptr[ir.Expr]) -> ptr[ir.Expr]:
+function coerce_arg_to_span_param(
+    ctx: ref[LoweringContext],
+    sig: Option[analyzer.FnSig],
+    index: ptr_uint,
+    arg: ptr[ir.Expr],
+) -> ptr[ir.Expr]:
     match sig:
         Option.some as s:
             if index >= s.value.params.len:
@@ -9605,11 +9722,13 @@ function coerce_arg_to_span_param(sig: Option[analyzer.FnSig], index: ptr_uint, 
             var param: analyzer.ParamEntry
             unsafe:
                 param = read(s.value.params.data + index)
-            if not is_span_type(param.ty):
+            if not is_any_span_type(param.ty):
                 return arg
             let arg_ty = ir_expr_type(arg)
             if is_array_type(arg_ty):
                 return array_value_to_span(arg, arg_ty, param.ty)
+            if is_const_span_type(param.ty) and is_span_type(arg_ty):
+                return span_value_to_const_span(ctx, arg, arg_ty, param.ty)
             return arg
         Option.none:
             return arg
@@ -11789,6 +11908,15 @@ public function stmts_terminate(stmts: span[ir.Stmt]) -> bool:
 ## emits its continue/break label only when its body actually targets it
 ## (mirrors Ruby's `contains_label_target?`).
 public function contains_label_target(stmts: span[ir.Stmt], label: str) -> bool:
+    return contains_label_stmt(stmts, label, false)
+
+
+## True when `stmts` defines `label` (a `stmt_label`) inside any nested block.
+public function contains_label_definition(stmts: span[ir.Stmt], label: str) -> bool:
+    return contains_label_stmt(stmts, label, true)
+
+
+function contains_label_stmt(stmts: span[ir.Stmt], label: str, definition: bool) -> bool:
     var i: ptr_uint = 0
     while i < stmts.len:
         var s: ir.Stmt
@@ -11796,23 +11924,26 @@ public function contains_label_target(stmts: span[ir.Stmt], label: str) -> bool:
             s = read(stmts.data + i)
         match s:
             ir.Stmt.stmt_goto as g:
-                if g.label == label:
+                if not definition and g.label == label:
+                    return true
+            ir.Stmt.stmt_label as l:
+                if definition and l.name == label:
                     return true
             ir.Stmt.stmt_block as b:
-                if contains_label_target(b.body, label):
+                if contains_label_stmt(b.body, label, definition):
                     return true
             ir.Stmt.stmt_while as w:
-                if contains_label_target(w.body, label):
+                if contains_label_stmt(w.body, label, definition):
                     return true
             ir.Stmt.stmt_for as f:
-                if contains_label_target(f.body, label):
+                if contains_label_stmt(f.body, label, definition):
                     return true
             ir.Stmt.stmt_if as ifs:
-                if contains_label_target(ifs.then_body, label):
+                if contains_label_stmt(ifs.then_body, label, definition):
                     return true
                 match ifs.else_body:
                     Option.some as eb:
-                        if contains_label_target(eb.value, label):
+                        if contains_label_stmt(eb.value, label, definition):
                             return true
                     Option.none:
                         pass
@@ -11822,7 +11953,7 @@ public function contains_label_target(stmts: span[ir.Stmt], label: str) -> bool:
                     var c: ir.SwitchCase
                     unsafe:
                         c = read(sw.cases.data + ci)
-                    if contains_label_target(c.body, label):
+                    if contains_label_stmt(c.body, label, definition):
                         return true
                     ci += 1
             _:

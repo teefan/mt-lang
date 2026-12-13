@@ -273,7 +273,9 @@ function create_lowering_context(
         is_root_module = false,
         locals = vec.Vec[lowering.LocalBinding].create(),
         flow_scopes = vec.Vec[map_mod.Map[str, types.Type]].create(),
-        counters = lowering.LoweringCounters(temp = 0, match_label = 0, async_await = 0, async_tmp = 0),
+        counters = lowering.LoweringCounters(
+            temp = 0, match_label = 0, async_await = 0, async_state = 0, async_tmp = 0
+        ),
         format_state = lowering.LoweringFormatState(
             dest_name = "",
             counter = map_mod.Map[str, ptr_uint].create(),

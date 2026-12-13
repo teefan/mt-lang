@@ -10,7 +10,7 @@ extending Bytes:
     public static function empty() -> Bytes:
         return Bytes(data = null, len = 0)
 
-    public static function copy(source: span[ubyte]) -> Bytes:
+    public static function copy(source: const_span[ubyte]) -> Bytes:
         if source.len == 0:
             return Bytes.empty()
 

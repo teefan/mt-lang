@@ -256,7 +256,7 @@ public function write_text(path: str, content: str) -> Result[bool, Error]:
     return Result[bool, Error].success(value = true)
 
 
-public function write_bytes(path: str, content: span[ubyte]) -> Result[bool, Error]:
+public function write_bytes(path: str, content: const_span[ubyte]) -> Result[bool, Error]:
     var storage = arena.create(path.len + 1)
     defer: storage.release()
 

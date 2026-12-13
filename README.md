@@ -752,7 +752,7 @@ Postfix forms:
 
 - member access: `a.b`
 - indexing: `a[i]`
-- range index: `a[start..stop]` — `str` yields a borrowed `str` view; `array[T, N]` and `span[T]` yield a borrowed `span[T]` view; half-open `[start, stop)`, no copy, no allocation
+- range index: `a[start..stop]` — `str` yields a borrowed `str` view; mutable `array[T, N]` and `span[T]` yield a borrowed `span[T]`; `const` arrays and `const_span[T]` yield a `const_span[T]`; half-open `[start, stop)`, no copy, no allocation
 - call: `f(x)`
 - partial field update: `v.with(x = 10.0)` — returns a copy with specified fields replaced
 - specialization: `name[T]`, `name[32]`, `mod.name[T]`
@@ -819,7 +819,8 @@ Type constructors:
 - `const_ptr[T]`
 - `own[T]` — owning heap pointer with auto-deref; storable, returnable, nullable, and move-only (compiles to `T*`). Allocation and release are explicit: use `heap.release(owner)`. For an `own[T]?`, release under a null guard and then assign `null`; `release_and_null` is for `ptr[T]?` bindings. Use `heap.own_to_ptr(owner)` for an explicit raw transfer. Own fields, match bindings, and container elements are manual; `Vec`, `Deque`, `RingBuffer`, and `Box` release backing storage but not their `own` elements.
 - `ref[T]`
-- `span[T]`
+- `span[T]` — writable pointer-plus-length view
+- `const_span[T]` — read-only pointer-plus-length view
 - `array[T, N]`
 - `str_buffer[N]`
 - `Task[T]`
@@ -833,7 +834,7 @@ Type constructors:
 - `atomic[T]` — lock-free atomic value (`T` = primitive integer or `bool`) with `load`/`store`/`add`/`sub`/`exchange`/`compare_exchange`; sequential consistency. `compare_exchange(expected: ref[T], desired: T) -> bool` writes the observed value back through `expected` on failure. Lowers to C11 `_Atomic T`.
 - `(T, U)` — tuple type. Positional fields auto-named `_0`, `_1`. Named fields use `(x = T, y = U)`. Copy by value, returns supported.
 
-When a `span[T]` is expected, an addressable `array[T, N]` value may be passed directly via implicit boundary coercion. For explicit conversion, `array.as_span()` returns `span[T]` without requiring a boundary context. An `array[T, N]` has no members of its own — its length is the compile-time `N` — so `a.len` is rejected; use `N` directly, or `a.as_span().len` on mutable storage when a runtime length is needed. A `const` array cannot form a span: iterate it with `for`, or keep a runtime view in module `var` storage.
+When a `span[T]` or `const_span[T]` is expected, an addressable `array[T, N]` value may be passed directly via implicit boundary coercion. For explicit conversion, `array.as_span()` returns `span[T]` for mutable storage and `const_span[T]` for `const` storage without requiring a boundary context. A writable `span[T]` widens to `const_span[T]`; the reverse conversion is rejected. An `array[T, N]` has no members of its own — its length is the compile-time `N` — so `a.len` is rejected; use `N` directly, or `a.as_span().len`.
 
 Nullability:
 
@@ -882,6 +883,7 @@ Special recognized callables:
 - `order[T](left, right)`
 - `array[T, N](...)`
 - `span[T](data = ..., len = ...)`
+- `const_span[T](data = ..., len = ...)`
 - `get(coll, index)` — recoverable array/span indexing returning `ptr[T]?`; null on out‑of‑bounds instead of aborting
 - `adapt[I](value)` — constructs a `dyn[I]` runtime interface value; verifies `value`'s type implements interface `I` at compile time
 
@@ -1006,7 +1008,7 @@ Heredoc notes:
 - Shift operators require integer operands.
 - Safe array indexing requires an addressable array value.
 - Safe indexing (`arr[i]`) is bounds-checked and calls `fatal` on out-of-bounds access.
-- Range indexing (`arr[start..stop]`, `span[start..stop]`, `str[start..stop]`) returns a borrowed view: `span[T]` for arrays and spans, `str` for strings. Bounds may be any integer types (converted to `ptr_uint`); `start > stop` or `stop > len` traps at runtime. Array range slices require an addressable array value; str slices must land on UTF-8 code-unit boundaries. Bounds-checked with no copy or allocation.
+- Range indexing (`arr[start..stop]`, `span[start..stop]`, `const_span[start..stop]`, `str[start..stop]`) returns a borrowed view: `span[T]` for mutable arrays and spans, `const_span[T]` for `const` arrays and `const_span` views, and `str` for strings. Bounds may be any integer types (converted to `ptr_uint`); `start > stop` or `stop > len` traps at runtime. Array range slices require an addressable array value; str slices must land on UTF-8 code-unit boundaries. Bounds-checked with no copy or allocation.
 - Use `get(arr, i)` for recoverable indexing that returns `ptr[T]?` (null on out-of-bounds) instead of aborting.
 - Pointer indexing requires `unsafe`.
 - `read(ptr)` requires `unsafe`.

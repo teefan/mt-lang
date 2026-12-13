@@ -190,9 +190,10 @@ public function lower_identifier_call(
                                 receiver_type = recv_ty,
                                 ty = nullable_ptr,
                             ))
-                        if lowering.is_span_type(recv_ty):
+                        if lowering.is_any_span_type(recv_ty):
+                            let result_ctor = if lowering.is_const_span_type(recv_ty): "const_ptr" else: "ptr"
                             let ptr_ty = types.generic_type(
-                                name = "ptr", args = lowering.sp_type(lowering.qualify_type(ctx, elem_ty))
+                                name = result_ctor, args = lowering.sp_type(lowering.qualify_type(ctx, elem_ty))
                             )
                             let nullable_ptr = types.Type.ty_nullable(base = types.alloc_type(ptr_ty))
                             return lowering.alloc_expr(ir.Expr.expr_nullable_span_index(
@@ -578,10 +579,10 @@ public function lower_specialization_call(
     unsafe:
         match read(spec_callee):
             ast.Expr.expr_identifier as id:
-                if id.name == "span" and type_args.len == 1:
+                if (id.name == "span" or id.name == "const_span") and type_args.len == 1:
                     var elem_args = vec.Vec[types.Type].create()
                     elem_args.push(lowering.resolve_type_ref(ctx, read(type_args.data + 0).value))
-                    let span_ty = types.generic_type(name = "span", args = elem_args.as_span())
+                    let span_ty = types.generic_type(name = id.name, args = elem_args.as_span())
                     var fields = vec.Vec[ir.AggregateField].create()
                     var i: ptr_uint = 0
                     while i < call_args.len:

@@ -143,24 +143,48 @@ public function const_borrow_message(name: str) -> str:
     return buf.as_str()
 
 
-## A `.as_span()` call on a `const` array would yield a mutable `span[T]` over
-## read-only storage.  There is no read-only span type yet, so point at the two
-## supported alternatives: iterate the array, or keep the runtime view in
-## mutable storage.
-public function const_as_span_message(name: str) -> str:
+## A write through a `const_span[T]` view.  The view is read-only even when its
+## binding is a `var`.
+public function readonly_view_assign_message() -> str:
+    return "cannot assign through a read-only const_span view"
+
+
+## An editable method call reached through a `const_span[T]` view.
+public function editable_on_readonly_view_message(method: str) -> str:
     var buf = string.String.create()
-    buf.append("cannot form a span over constant ")
-    buf.append(name)
-    buf.append("; iterate it with `for`, or keep a runtime view in `var` storage")
+    buf.append("cannot call editable method ")
+    buf.append(method)
+    buf.append(" through a read-only const_span view")
     return buf.as_str()
 
 
-## A range index over a `const` array would yield a mutable `span[T]`.
-public function const_span_message(name: str) -> str:
+## A mutable borrow (`ref_of`, `ptr_of`, a `ref`/`span` parameter) reached
+## through a `const_span[T]` view.
+public function readonly_view_borrow_message() -> str:
+    return "cannot borrow through a read-only const_span view"
+
+
+## A directional FFI parameter (`out`/`inout`) writes through a pointer; a
+## `const` argument would hand it read-only storage.
+public function directional_const_message(mode: str, name: str) -> str:
     var buf = string.String.create()
-    buf.append("cannot take a mutable span over constant ")
+    buf.append("cannot pass constant ")
     buf.append(name)
-    buf.append("; iterate it with `for`, or keep a runtime view in `var` storage")
+    buf.append(" to an `")
+    buf.append(mode)
+    buf.append("` parameter; it requires a mutable lvalue")
+    return buf.as_str()
+
+
+## A directional FFI parameter needs an expression whose address the boundary
+## can take.
+public function directional_lvalue_message(mode: str, name: str) -> str:
+    var buf = string.String.create()
+    buf.append("`")
+    buf.append(mode)
+    buf.append("` parameter ")
+    buf.append(name)
+    buf.append(" requires an addressable lvalue")
     return buf.as_str()
 
 
@@ -365,7 +389,7 @@ public function unknown_module_member_message(alias: str, member: str) -> str:
 ## there is no `len` field to read, and the lowering has none to emit.  A
 ## `const` array cannot form a span, so only mutable storage has `as_span()`.
 public function array_has_no_len_message() -> str:
-    return "array has no member 'len': a fixed array's length is its compile-time N; use `N` directly, or `as_span().len` on mutable storage"
+    return "array has no member 'len': a fixed array's length is its compile-time N; use `N` directly, or `as_span().len`"
 
 
 public function missing_method_message(type_name: str, iface_name: str, method: str) -> str:

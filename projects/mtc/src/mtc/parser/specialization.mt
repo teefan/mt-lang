@@ -31,6 +31,7 @@ public function builtin_specialization_target(callee: ptr[ast.Expr]) -> bool:
             ast.Expr.expr_identifier as id:
                 return (
                     id.name == "array" or id.name == "reinterpret" or id.name == "span"
+                    or id.name == "const_span"
                     or id.name == "zero" or id.name == "ptr" or id.name == "const_ptr"
                     or id.name == "own" or id.name == "ref" or id.name == "adapt"
                     or id.name == "equal" or id.name == "hash" or id.name == "order"

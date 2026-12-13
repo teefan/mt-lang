@@ -350,12 +350,12 @@ public function previous_lexeme(s: ref[pstate.ParserState]) -> str:
 #  Name disambiguation infrastructure
 # =============================================================================
 
-const BUILTIN_TYPE_NAME_COUNT: ptr_uint = 46
-const BUILTIN_TYPE_NAMES: array[str, 46] = array[str, 46](
+const BUILTIN_TYPE_NAME_COUNT: ptr_uint = 47
+const BUILTIN_TYPE_NAMES: array[str, 47] = array[str, 47](
     "bool", "byte", "ubyte", "char", "short", "ushort", "int", "uint",
     "long", "ulong", "ptr_int", "ptr_uint", "float", "double", "void",
     "str", "cstr", "vec2", "vec3", "vec4", "ivec2", "ivec3", "ivec4",
-    "mat3", "mat4", "quat", "ptr", "const_ptr", "own", "ref", "span", "array",
+    "mat3", "mat4", "quat", "ptr", "const_ptr", "own", "ref", "span", "const_span", "array",
     "str_buffer", "atomic", "Task", "Option", "Result", "SoA",
     "struct_handle", "field_handle", "callable_handle", "attribute_handle",
     "member_handle", "type", "EventError", "Subscription",

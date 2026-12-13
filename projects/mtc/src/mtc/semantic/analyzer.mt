@@ -3681,6 +3681,7 @@ function is_reserved_name(name: str) -> bool:
 function is_generic_constructor_name(name: str) -> bool:
     return (
         name == "ptr" or name == "const_ptr" or name == "own" or name == "ref" or name == "span"
+        or name == "const_span"
         or name == "array" or name == "str_buffer" or name == "atomic" or name == "Task"
         or name == "Option" or name == "Result" or name == "SoA" or name == "simd"
     )
@@ -6105,7 +6106,7 @@ function is_enumerate_for(
     match iterable_ty:
         types.Type.ty_generic as g:
             let g_bp = unsafe: read(g.payload)
-            return g_bp.name.equal("array") or g_bp.name.equal("span")
+            return g_bp.name.equal("array") or g_bp.name.equal("span") or g_bp.name.equal("const_span")
         _:
             return false
 
@@ -6288,7 +6289,8 @@ function collection_loop_element_type(iterable_ty: types.Type) -> Option[types.T
     match iterable_ty:
         types.Type.ty_generic as g:
             let g_bp = unsafe: read(g.payload)
-            if (g_bp.name.equal("array") or g_bp.name.equal("span")) and g_bp.args.len >= 1:
+            if (g_bp.name.equal("array") or g_bp.name.equal("span") or g_bp.name.equal("const_span")) and
+                g_bp.args.len >= 1:
                 return Option[types.Type].some(value = unsafe: read(g_bp.args.data + 0))
         _:
             pass
@@ -6573,6 +6575,9 @@ function check_lvalue_receiver_immutable(
             return
         Option.none:
             pass
+    if expr_reads_const_span(ctx, scope, receiver):
+        report(ctx, line, column, diag.readonly_view_assign_message())
+        return
     unsafe:
         match read(receiver):
             ast.Expr.expr_identifier as id:
@@ -7221,17 +7226,22 @@ function infer_index_access_type(
                 match rt:
                     types.Type.ty_generic as g:
                         let g_bp = unsafe: read(g.payload)
-                        if g_bp.name == "array" or g_bp.name == "span":
-                            # A range over a `const` array is a mutable span
-                            # view of read-only storage.
-                            match const_storage_root(ctx, scope, receiver):
-                                Option.some as root:
-                                    report(ctx, rng.line, rng.column, diag.const_span_message(root.value.name))
-                                Option.none:
-                                    pass
+                        if g_bp.name == "array" or g_bp.name == "span" or g_bp.name == "const_span":
+                            # A read-only source (a `const` array or an existing
+                            # `const_span`) keeps the read-only view; mutable
+                            # arrays and spans keep the writable one.
+                            var result_name = "span"
+                            if g_bp.name == "const_span":
+                                result_name = "const_span"
+                            else:
+                                match const_storage_root(ctx, scope, receiver):
+                                    Option.some:
+                                        result_name = "const_span"
+                                    Option.none:
+                                        pass
                             var span_args = vec.Vec[types.Type].create()
                             span_args.push(types.pointer_element(rt))
-                            return types.generic_type(name = "span", args = span_args.as_span())
+                            return types.generic_type(name = result_name, args = span_args.as_span())
                     _:
                         pass
             _:
@@ -8965,7 +8975,7 @@ function check_specialization_call(
                 # host validates the arguments (`check_array_construction`, and
                 # `check_aggregate_construction` for `span`), and the value is an
                 # instance of the specialized builtin type.
-                if id.name.equal("array") or id.name.equal("span"):
+                if id.name.equal("array") or id.name.equal("span") or id.name.equal("const_span"):
                     return check_builtin_construction(ctx, scope, id.name, type_args, arg_exprs, id.line, id.column)
                 # A call on a generic builtin *type* that has no constructor
                 # (`str_buffer[64]()`).  Without this report the expression typed as
@@ -9901,11 +9911,14 @@ function check_builtin_construction(
         return builtin_type
 
     if type_args.len != 1:
-        report(ctx, line, column, "span requires exactly one type argument")
+        var arity_msg = string.String.from_str(name)
+        arity_msg.append(" requires exactly one type argument")
+        report(ctx, line, column, arity_msg.as_str())
         return types.Type.ty_error
     let span_elem_ref: ptr[ast.TypeRef] = unsafe: read(type_args.data + 0).value
     let elem_ty = resolve_type(ctx, span_elem_ref)
-    let data_ty = types.generic_type(name = "ptr", args = alloc_one_type_arg(elem_ty))
+    let data_ctor = if name.equal("const_span"): "const_ptr" else: "ptr"
+    let data_ty = types.generic_type(name = data_ctor, args = alloc_one_type_arg(elem_ty))
     let len_ty = types.primitive("ptr_uint")
     let display = types.type_to_string(builtin_type)
     var i: ptr_uint = 0
@@ -10458,6 +10471,7 @@ function try_imported_call(
                                     dpm_ptr,
                                     args,
                                 )
+                                check_directional_arguments(ctx, scope, dpm_ptr, args)
                             # A generic exported function infers its type arguments
                             # from the call's arguments (`iter.iter_filter(it, pred)`
                             # -> `Iter[int]`), exactly as a local call does.
@@ -10835,6 +10849,9 @@ public function check_editable_receiver_immutable(
         Option.some as sig:
             match sig.value.method_kind:
                 ast.MethodKind.mk_editable:
+                    if expr_reads_const_span(ctx, scope, receiver_expr):
+                        report(ctx, line, column, diag.editable_on_readonly_view_message(method_name))
+                        return
                     # A mutating method on `const` storage would pass `&CONST` to
                     # a non-const `this`; the checker must reject it before the C
                     # compiler sees the discarded qualifier.
@@ -10897,6 +10914,44 @@ function editable_receiver_root(receiver_expr: ptr[ast.Expr]) -> Option[Receiver
             _:
                 pass
     return Option[ReceiverRoot].none
+
+
+## True when an expression is (or passes through) a `const_span[T]` local.  The
+## view is read-only even when its binding is a `var`, so every mutable-borrow
+## path must reject writes and aliases through it.  Module `const` arrays are
+## handled separately by `const_storage_root`.
+public function expr_reads_const_span(
+    ctx: ref[Context],
+    scope: ref[sscope.Scope],
+    expr: ptr[ast.Expr],
+) -> bool:
+    unsafe:
+        match read(expr):
+            ast.Expr.expr_identifier as id:
+                let ty_ptr = scope_get(scope, id.name) else:
+                    return false
+                return is_generic_type_named(unwrap_ref(read(ty_ptr)), "const_span")
+            ast.Expr.expr_member_access as ma:
+                if is_generic_type_named(unwrap_ref(recorded_expr_type(ctx, expr)), "const_span"):
+                    return true
+                return expr_reads_const_span(ctx, scope, ma.receiver)
+            ast.Expr.expr_index_access as ix:
+                if is_generic_type_named(unwrap_ref(recorded_expr_type(ctx, expr)), "const_span"):
+                    return true
+                return expr_reads_const_span(ctx, scope, ix.receiver)
+            _:
+                return false
+
+
+## The type already recorded for an expression by the inference pass, without
+## re-inferring it.  Re-entering `infer_expr` from a mutability check can
+## perturb async/CPS bookkeeping (an expression containing `await` must be
+## normalized exactly once), so guards read this table instead.
+function recorded_expr_type(ctx: ref[Context], expr: ptr[ast.Expr]) -> types.Type:
+    let key = unsafe: reinterpret[ptr_uint](expr)
+    let ty_ptr = ctx.resolved_expr_types.get(key) else:
+        return types.Type.ty_error
+    return unsafe: read(ty_ptr)
 
 
 ## The root of a `const`-storage expression: a module constant reached directly
@@ -12011,6 +12066,18 @@ public function check_generic_member(
         else:
             report(ctx, line, column, unknown_member_message("field", "span", member))
         return types.Type.ty_error
+    if name == "const_span":
+        # The read-only counterpart: `.data` is a raw read-only pointer, and
+        # there is no writable member.  `.len` mirrors span.
+        if member == "data" and args.len >= 1:
+            return types.generic_type(name = "const_ptr", args = alloc_one_type_arg(unsafe: read(args.data + 0)))
+        if member == "len":
+            return types.primitive("ptr_uint")
+        if is_method_call:
+            report(ctx, line, column, unknown_member_message("method", "const_span", member))
+        else:
+            report(ctx, line, column, unknown_member_message("field", "const_span", member))
+        return types.Type.ty_error
     if name == "array":
         # `array[T, N]` has no members of its own: its length is the
         # compile-time `N`, so `.len` is not a field.  Rejecting it here keeps
@@ -12276,7 +12343,8 @@ function try_builtin_call(
                 Option.some as root:
                     report(ctx, line, column, diag.const_borrow_message(root.value.name))
                 Option.none:
-                    pass
+                    if expr_reads_const_span(ctx, scope, arg.arg_value):
+                        report(ctx, line, column, diag.readonly_view_borrow_message())
         # `ptr_of` over a borrow yields the pointee's pointer, not a pointer to
         # the borrow (`ptr_of(ref_of(x))` is `ptr[T]`, the host's
         # `check_ptr_of_call`).
@@ -12304,12 +12372,20 @@ function try_builtin_call(
                 report(ctx, line, column, diag.const_borrow_message(root.value.name))
             Option.none:
                 pass
+        # `get` is the recoverable array/span accessor.  A `const_ptr` source
+        # would hand out a mutable pointer to read-only storage in safe code;
+        # it is not an array/span surface.
+        if is_generic_type_named(source_ty, "const_ptr"):
+            report(ctx, line, column, "get expects an array, span, or const_span, not a const_ptr")
+            return Option[types.Type].some(value = types.Type.ty_error)
         let element = types.pointer_element(source_ty)
         if types.is_error(element):
             return Option[types.Type].none
         # The host's `check_get_call`: a nullable raw pointer to the element.
+        # A read-only view yields a read-only pointer.
+        let result_ctor = if is_generic_type_named(source_ty, "const_span"): "const_ptr" else: "ptr"
         return Option[types.Type].some(value = types.Type.ty_nullable(
-            base = types.alloc_type(types.generic_type(name = "ptr", args = alloc_one_type_arg(element)))
+            base = types.alloc_type(types.generic_type(name = result_ctor, args = alloc_one_type_arg(element)))
         ))
     if callee_name == "fatal":
         return Option[types.Type].some(value = types.Type.ty_error)
@@ -12481,6 +12557,7 @@ function check_call(
                         dpm_ptr,
                         args,
                     )
+                    check_directional_arguments(ctx, scope, dpm_ptr, args)
                 let tps_ptr = ctx.function_type_params.get(id.name)
                 if tps_ptr != null:
                     # Infer the type parameters first, then check the parameters
@@ -12556,7 +12633,8 @@ function check_const_argument_borrow(
         Option.some as root:
             report(ctx, line, column, diag.const_borrow_message(root.value.name))
         Option.none:
-            pass
+            if expr_reads_const_span(ctx, scope, ep):
+                report(ctx, line, column, diag.readonly_view_borrow_message())
 
 
 ## Check an argument list against a resolved function signature: arity always,
@@ -12714,6 +12792,52 @@ function record_directional_param_modes(ctx: ref[Context], name: str, params: sp
         ctx.directional_param_modes.set(name, modes)
 
 
+## Reject `out`/`inout` arguments rooted at `const` storage or shaped as a
+## non-lvalue.  The declaration-side mode is the whole contract; the call site
+## passes an ordinary mutable addressable lvalue, and the lowering takes its
+## address.  Without this check a `const` scalar reaches `.rodata` through
+## `&CONST` and crashes on the callee's write.
+function check_directional_arguments(
+    ctx: ref[Context],
+    scope: ref[sscope.Scope],
+    modes: ptr[map_mod.Map[ptr_uint, DirectionalParamInfo]],
+    args: span[ast.Argument],
+) -> void:
+    var i: ptr_uint = 0
+    unsafe:
+        while i < args.len:
+            let info_ptr = read(modes).get(i)
+            if info_ptr != null:
+                let info = read(info_ptr)
+                if info.mode_label.equal("out") or info.mode_label.equal("inout"):
+                    let argument = read(args.data + i)
+                    let expr = argument.arg_value
+                    match const_storage_root(ctx, scope, expr):
+                        Option.some as root:
+                            report(
+                                ctx,
+                                expr_source_line(expr),
+                                expr_source_column(expr),
+                                diag.directional_const_message(info.mode_label, root.value.name),
+                            )
+                        Option.none:
+                            if expr_reads_const_span(ctx, scope, expr):
+                                report(
+                                    ctx,
+                                    expr_source_line(expr),
+                                    expr_source_column(expr),
+                                    diag.readonly_view_borrow_message(),
+                                )
+                            else if not directional_lvalue_expr(expr):
+                                report(
+                                    ctx,
+                                    expr_source_line(expr),
+                                    expr_source_column(expr),
+                                    diag.directional_lvalue_message(info.mode_label, info.name),
+                                )
+            i += 1
+
+
 ## Record a `directional-ffi-arg` site for every argument whose shape
 ## re-states the parameter's direction: `in x`/`out x`/`inout x`,
 ## `ptr_of(x)`/`ref_of(x)`, or a pointer-like cast of an lvalue (the host's
@@ -12786,6 +12910,24 @@ function lvalue_expr(expr: ptr[ast.Expr]) -> bool:
                 return true
             ast.Expr.expr_index_access:
                 return true
+            _:
+                return false
+
+
+## The lvalue shapes an `out`/`inout` foreign argument accepts.  A `read(ref)`
+## dereference is an addressable lvalue in C (`&*ref`), but it is a call in the
+## AST; the declaration's boundary lowering takes its address normally.
+function directional_lvalue_expr(expr: ptr[ast.Expr]) -> bool:
+    if lvalue_expr(expr):
+        return true
+    unsafe:
+        match read(expr):
+            ast.Expr.expr_call as call:
+                match read(call.callee):
+                    ast.Expr.expr_identifier as id:
+                        return id.name.equal("read") and call.args.len == 1
+                    _:
+                        return false
             _:
                 return false
 
@@ -12876,10 +13018,6 @@ public function arity_message(name: str, expected: ptr_uint, got: ptr_uint) -> s
 
 public function const_borrow_message(name: str) -> str:
     return diag.const_borrow_message(name)
-
-
-public function const_as_span_message(name: str) -> str:
-    return diag.const_as_span_message(name)
 
 
 public function unknown_member_message(kind: str, type_name: str, member: str) -> str:

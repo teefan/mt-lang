@@ -73,7 +73,8 @@ The intended reductions are deliberate:
 - raw writable pointers are `ptr[T]`
 - owning heap pointers are `own[T]` — auto-dereferences like `ref` but storable, returnable, nullable, and move-only. `heap.must_alloc[T](count)` returns `own[T]`. Compiles to `T*`.
 - raw read-only pointers are `const_ptr[T]`
-- sized many-element borrows are `span[T]`
+- sized many-element writable borrows are `span[T]`
+- sized many-element read-only borrows are `const_span[T]`
 - pointer-like absence is `null`, not `zero[ptr[T]]` in typed nullable contexts
 - imported foreign declarations own marshalling policy; raw `std.c.*` declarations stay exact
 
@@ -566,7 +567,8 @@ SoA[T, N]        # Structure-of-Arrays: flatten struct fields into separate arra
 simd[T, N]       # SIMD vector: N numeric lanes, 128/256-bit, lowers to GCC vector extensions
 str_buffer[N]   # fixed-capacity mutable UTF-8 text buffer
 ptr[T]           # raw pointer
-span[T]          # pointer + length view
+span[T]          # writable pointer + length view
+const_span[T]    # read-only pointer + length view
 fn(A, B) -> R    # function pointer type
 (T, U)           # tuple type (positional or named fields)
 ```
@@ -586,9 +588,9 @@ Notes:
 
 - Fixed-array indexing is bounds-checked and safe by default.
 - Safe array indexing requires an addressable array value; bind temporaries before indexing them.
-- Safe indexing (`arr[i]`) aborts on out-of-bounds via `fatal`. Use `get(arr, i)` for recoverable bounds-checked access that returns `ptr[T]?`.
-- Range indexing (`arr[start..stop]` on arrays and spans) returns a borrowed `span[T]` view; it copies nothing and requires an addressable array value.
-- When a `span[T]` boundary is expected, addressable `array[T, N]` values coerce directly. Arrays also expose `.as_span()` for explicit conversion when the target type is not a call boundary. An `array[T, N]` has no members of its own — its length is the compile-time `N` — so `a.len` is rejected; use `N` directly, or `a.as_span().len` when a runtime length is needed.
+- Safe indexing (`arr[i]`) aborts on out-of-bounds via `fatal`. Use `get(arr, i)` for recoverable bounds-checked access that returns `ptr[T]?`; `get` on a `const_span[T]` returns `const_ptr[T]?`.
+- Range indexing (`arr[start..stop]` on arrays and spans) returns a borrowed `span[T]` view over writable storage and a `const_span[T]` view over `const` storage; it copies nothing and requires an addressable array value.
+- When a `span[T]` or `const_span[T]` boundary is expected, addressable `array[T, N]` values coerce directly. A writable `span[T]` also widens to `const_span[T]`; the reverse is rejected. Arrays expose `.as_span()`, which yields `span[T]` for mutable storage and `const_span[T]` for `const` storage. An `array[T, N]` has no members of its own — its length is the compile-time `N` — so `a.len` is rejected; use `N` directly, or `a.as_span().len`.
 - `array[char, N]` and `span[char]` are the ordinary source-level forms for raw writable character storage and byte-oriented foreign buffers. They are not alternate text objects and should not grow a parallel everyday text API.
 - `str_buffer[N]` is the one source-level mutable UTF-8 text type. It owns `N` writable text bytes plus an implementation-managed trailing NUL slot, tracks current text length, and refreshes that length when a writable buffer alias mutates the underlying storage.
 - If low-level code needs to validate raw `array[char, N]` storage as text, that conversion belongs in an explicit helper or imported boundary, not as a built-in method family on raw arrays.
@@ -929,11 +931,12 @@ unsafe:
 Rules for safe references:
 
 - `ref[T]` is a non-null writable safe alias to one live object.
-- `ref_of(expr)` requires a mutable addressable lvalue source and produces `ref[T]`.
-- calling a function that expects `ref[T]` may pass a mutable addressable `T` directly; the compiler borrows it as if `ref_of(expr)` had been written explicitly.
+- `ref_of(expr)` requires an addressable lvalue whose storage is not `const` and does not pass through a read-only `const_span[T]` view; it produces `ref[T]`.
+- calling a function that expects `ref[T]` may pass such an lvalue directly; the compiler borrows it as if `ref_of(expr)` had been written explicitly.
+- `let` blocks reassignment of the binding; it does not make the local's stack storage read-only. Use `const` for read-only storage and `const_span[T]`/`const_ptr[T]` for read-only views.
 - `const_ptr_of(expr)` requires an addressable lvalue source and produces `const_ptr[T]` for read-only raw interop.
 - `read(ref_value)` is safe and yields the referenced lvalue/value.
-- `ptr_of(expr)` forms a writable raw pointer from a mutable safe lvalue.
+- `ptr_of(expr)` forms a writable raw pointer from an addressable safe lvalue whose storage is not `const` and is not a `const_span[T]` view.
 - `ptr_of(ref_value)` converts an existing safe reference to `ptr[T]` explicitly.
 - member access and method calls auto-project through refs, so `handle.field` and `handle.edit_method()` are the preferred forms.
 - there is no implicit ref-to-value call conversion: if a function expects `T`, pass `read(handle)`.
@@ -967,7 +970,8 @@ This gives the language clear aliasing tools instead of one overloaded surface:
 - `own[T]` for owning heap pointers with auto-deref (storable, returnable, nullable, move-only)
 - `ptr[T]` / `ptr[T]?` for writable raw memory and FFI
 - `const_ptr[T]` / `const_ptr[T]?` for read-only raw memory and FFI
-- `span[T]` for sized borrowed views over raw pointer data
+- `span[T]` for sized writable borrowed views over raw pointer data
+- `const_span[T]` for sized read-only borrowed views over raw pointer data
 
 ### Spans
 
@@ -981,11 +985,11 @@ span[T] is conceptually:
 
 `span[T]` should be built into the language surface as a standard view type because it is the right default for arrays, buffers, decoded file content, vertex streams, and audio samples.
 
-`span[T]` is the many-element view. `ref[T]` is the safe writable single-object alias, while `const_ptr[T]` is the raw read-only single-object pointer form.
+`span[T]` is the writable many-element view; `const_span[T]` is the read-only one. `ref[T]` is the safe writable single-object alias, while `const_ptr[T]` is the raw read-only single-object pointer form.
 
-A `const` array cannot form a `span[T]`: the span is writable, so the view would discard the C `const` qualifier. The current surface offers `for` iteration and index reads; a runtime read-only view requires module `var` storage. A read-only span (`span[const T]` or `ro_span[T]`) is an open design question: it adds a qualifier to the type surface and must carry through indexing, `for`, coercion, and codegen. Until then `const_ptr_of` is the raw read-only view and `const` arrays are compile-time data.
+A `const` array's `as_span()` and range slices produce `const_span[T]`, and a writable `span[T]` widens to `const_span[T]`. The reverse conversion is rejected: a read-only view cannot become a writable one without an explicit unsafe pointer cast. `const_span[T].data` is `const_ptr[T]`, indexing and `for` copy elements without writing, and `get` returns `const_ptr[T]?`. This keeps `const` data in `.rodata` and lets read-only APIs accept it without a copy or a mutable-storage workaround.
 
-For frequent pointer-plus-length construction in game code, construct spans directly with `span[T](data = ..., len = ...)`. If a project wants a shorter spelling, it should define a project-local helper instead of assuming a standard helper module.
+For frequent pointer-plus-length construction in game code, construct spans directly with `span[T](data = ..., len = ...)` or `const_span[T](data = ..., len = ...)`. If a project wants a shorter spelling, it should define a project-local helper instead of assuming a standard helper module.
 
 ### Standard library foundation
 

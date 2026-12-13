@@ -121,6 +121,8 @@ public function emit_checked_span_index_helper(
     let elem = c_backend.array_element_type(receiver_type)
     let elem_c = c_backend.c_type(elem)
     let span_c = c_backend.c_type(receiver_type)
+    let read_only = c_backend.is_const_span_type(receiver_type)
+    let ret_qualifier = if read_only: "const " else: ""
     let name = if nullable: nullable_span_index_helper_name(receiver_type) else: checked_span_index_helper_name(receiver_type)
     var raw_fn = false
     match elem:
@@ -161,6 +163,7 @@ public function emit_checked_span_index_helper(
             _:
                 pass
     else:
+        sig.append(ret_qualifier)
         sig.append(elem_c)
         sig.append(" *")
         sig.append(name)
@@ -215,6 +218,11 @@ public function checked_span_index_helper_name(receiver_type: types.Type) -> str
                         )
                     _:
                         pass
+            # A const span gets its own helper: `type_c_key(const_span[int])`
+            # already includes the `const_span` name, so the writable and
+            # read-only helpers never collide.
+            if g_bp.name == "const_span" and g_bp.args.len > 0:
+                return strings.join_two("mt_checked_span_index_", naming.type_c_key(receiver_type))
         _:
             pass
     return strings.join_two("mt_checked_span_index_", naming.type_c_key(receiver_type))
@@ -250,6 +258,8 @@ public function nullable_span_index_helper_name(receiver_type: types.Type) -> st
                         )
                     _:
                         pass
+            if g_bp.name == "const_span" and g_bp.args.len > 0:
+                return strings.join_two("mt_nullable_span_index_", naming.type_c_key(receiver_type))
         _:
             pass
     return strings.join_two("mt_nullable_span_index_", naming.type_c_key(receiver_type))

@@ -84,7 +84,7 @@ function layout_info(ctx: ref[lowering.LoweringContext], ty: types.Type) -> Opti
             let g_bp = unsafe: read(g.payload)
             if g_bp.name == "ptr" or g_bp.name == "const_ptr" or g_bp.name == "own" or g_bp.name == "ref":
                 return Option[LayoutInfo].some(value = LayoutInfo(size = 8, alignment = 8))
-            if g_bp.name == "span" and g_bp.args.len == 1:
+            if (g_bp.name == "span" or g_bp.name == "const_span") and g_bp.args.len == 1:
                 # `Types::Span`: { ptr[T] data; ptr_uint len; }
                 return Option[LayoutInfo].some(value = LayoutInfo(size = 16, alignment = 8))
             if g_bp.name == "array" and g_bp.args.len == 2:
@@ -238,7 +238,7 @@ public function layout_offset_of(ctx: ref[lowering.LoweringContext], ty: types.T
     match ty:
         types.Type.ty_generic as g:
             let g_bp = unsafe: read(g.payload)
-            if g_bp.name == "span" and g_bp.args.len == 1:
+            if (g_bp.name == "span" or g_bp.name == "const_span") and g_bp.args.len == 1:
                 if field == "data":
                     return Option[long].some(value = 0)
                 if field == "len":

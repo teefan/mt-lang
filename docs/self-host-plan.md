@@ -5,7 +5,8 @@ originally implemented the language is archived at `archive/host-ruby-0.4.26`.
 In the historical records below, "parity" means byte-identical against that
 archived reference and "better" a documented deliberate extension.
 
-**Start here:** read the *0.30.3 (released)*, *0.30.2 (released)*, *0.30.1 (released)*, *0.30.0 (released)*, *0.29.9*,
+**Start here:** read the *0.31.0 (unreleased)*, *0.30.3 (released)*, *0.30.2
+(released)*, *0.30.1 (released)*, *0.30.0 (released)*, *0.29.9*,
 *0.29.8*, and *0.29.7* sections, the *0.28.0 handoff (historical)*,
 and *How to start a work session*.  The session-158 *Handoff*, the historical
 *Status at a glance* table and the *Ledger* are provenance only.  The
@@ -13,6 +14,70 @@ pre-compaction version of this file —
 with the full session-by-session records (§0a–§0k, §1–§7) — is at commit
 `d8a199c7`; use `git show d8a199c7:docs/self-host-plan.md` when you need the
 history.
+
+## 0.31.0 (unreleased)
+
+Read-only sized views and the const-borrow closeout.
+
+- **`const_span[T]` is the canonical read-only many-element view.** A `const`
+  array's `as_span()` and range slices yield `const_span[T]`; a writable
+  `span[T]` widens to it and the reverse conversion is rejected. `array[T, N]`
+  and the span kinds carry through calls, returns, locals, and `for`. `.data` is
+  `const_ptr[T]`, `get` returns `const_ptr[T]?`, and indexing, slicing, and
+  iteration are read-only. C layout is a distinct
+  `mt_const_span_T { const T* data; uintptr_t len; }`; checked-index and slice
+  helpers are const. The canonical-surface list and all type tables were
+  updated.
+- **The 0.30.0 const rejection became the positive read-only rules.**
+  `const X.as_span()` and `const X[a..b]` produce `const_span`; storing one in a
+  `span`, writing through it, editable methods, `ref_of`/`ptr_of`, `ref`/`span`
+  parameters, and `get(const_ptr)` are rejected with specific diagnostics.
+  `str.as_byte_span` now returns `const_span[ubyte]`, closing the safe-code
+  mutable view over `.rodata`.
+- **Directional FFI closeout.** `out`/`inout` call sites require a mutable
+  addressable lvalue (including `read(ref)` dereferences) and reject `const`
+  storage and `const_span` views. This closes the `&CONST` SIGSEGV path left by
+  0.30.0.
+- **Single-evaluation span→const_span conversion.** Non-name operands are bound
+  in a statement-expression temp before `.data`/`.len` are read, so a call is
+  evaluated once. This also fixed the compiler's own
+  `append_span(lower_block(...))` double-lowering and the format-counter
+  regression it exposed.
+- **Async CPS robustness.** Await and resume-state counters are saved/restored
+  across nested async lowerings, and the dispatch switch routes only states
+  whose `state_N` label is actually present. A speculative lowering can no
+  longer emit a dispatch case without a matching label.
+- **Std migration.** Read-only APIs now take `const_span`: `fs.write_bytes`,
+  crypto `sha256`/`hmac_sha256`, base64 `encode`, pcre2 `compile_bytes`/
+  `match_bytes`, binary `Writer`, `Vec.append_span`, `Bytes.copy`, net/tcp/tls
+  write/send, and HTTP file responses. The forced copies in
+  `std/net/lobby.mt` and the JPEG test are gone. The pcre2 binding policy and
+  generated module use `const_span`.
+- **Tooling and docs.** Parser, sema, lowering, codegen, LSP
+  completion/hover/tokens, the VS Code grammar, the language manual/design/
+  README/audit, and the canonical `const_ptr`/`span` tables include
+  `const_span`.
+- **`let` remains binding-immutable.** A `let` blocks reassignment but does not
+  make its stack storage read-only; the manual says so explicitly. Treating
+  `let` as read-only storage is a separate ecosystem-wide decision.
+- **Known follow-up.** Calls through `fn`/`proc` values still bypass argument
+  coercion/checking; a `const` array passed to a `fn(span[T])` value is caught
+  by the C compiler rather than sema. This check/lower gap is pre-existing and
+  should be closed separately.
+
+Verification: bootstrap fixed point (`stage2.c == stage3.c`) and the release
+fixed point (`final_rel2.c == final_rel3.c`); self-host suite 24/0; `test/mt`
+222 files / 0 failed; `strict_types` 0; conformance 83/83; examples 318/0;
+bindings 29/29; LSP conformance 39/39; `golden_diag` 532 files (20 changed,
+0 differ); `golden_lint` 684 files (68 changed, 3 unrecorded, 0 differ);
+format oracle 929 files × 3 modes (71 changed, 10 unrecorded, 0 differ);
+`format_lint` 926 files clean; `strict_c` clean; `split_build` full ok;
+valgrind LSP/soak/Neovim smoke ok. Refactor baseline refreshed for the
+reviewed growth (156,023 code lines, 44 functions ≥ 200 lines, 8,716
+duplicated lines).
+
+Seed refreshed at `vendor/bootstrap/linux-x86_64/mtc` (6,459,112 B, sha256
+`ba61140ebdb3d578b58b2dde384a53fe5cda6dee1068cb5ef068548782baa255`).
 
 ## 0.30.3 (released)
 

@@ -23,7 +23,7 @@ function writer_append_byte(writer: ref[Writer], value: ubyte) -> void:
     writer.buffer.push(value)
 
 
-function writer_append_span(writer: ref[Writer], data: span[ubyte]) -> void:
+function writer_append_span(writer: ref[Writer], data: const_span[ubyte]) -> void:
     writer.buffer.append_span(data)
 
 
@@ -85,7 +85,7 @@ extending Writer:
     public editable function write_bool(value: bool) -> void:
         if value: writer_append_byte(ref_of(this), 1) else: writer_append_byte(ref_of(this), 0)
 
-    public editable function write_bytes(data: span[ubyte]) -> void:
+    public editable function write_bytes(data: const_span[ubyte]) -> void:
         writer_append_span(ref_of(this), data)
 
     public editable function write_str(value: str) -> void:

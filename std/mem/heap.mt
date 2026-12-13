@@ -464,7 +464,7 @@ public function must_alloc_zeroed_bytes(count: ptr_uint, element_size_bytes: ptr
     return memory
 
 
-public function copy_bytes(destination: ptr[ubyte]?, source: ptr[ubyte]?, size_bytes: ptr_uint) -> void:
+public function copy_bytes(destination: ptr[ubyte]?, source: const_ptr[ubyte]?, size_bytes: ptr_uint) -> void:
     if size_bytes == 0:
         return
 

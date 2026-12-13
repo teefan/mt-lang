@@ -433,10 +433,15 @@ public function builtin_type(name: str) -> Option[HoverDoc]:
             signature = "type ref",
             docs = "Non-null borrow reference: `ref[T]`. Auto-dereferences for member access and method calls. Cannot be stored in module variables or constants.",
         ))
-    if name.equal("span"):
+    if name.equal("span") or name.equal("const_span"):
+        var signature = "type span"
+        var docs = "Borrowed pointer-plus-length view: `span[T]`. Constructed via `span[T](data = ..., len = ...)`. Arrays coerce implicitly."
+        if name.equal("const_span"):
+            signature = "type const_span"
+            docs = "Read-only borrowed pointer-plus-length view: `const_span[T]`. Constructed via `const_span[T](data = ..., len = ...)`. Arrays and `span[T]` widen to it; the reverse conversion is rejected."
         return Option[HoverDoc].some(value = HoverDoc(
-            signature = "type span",
-            docs = "Borrowed pointer-plus-length view: `span[T]`. Constructed via `span[T](data = ..., len = ...)`. Arrays coerce implicitly.",
+            signature = signature,
+            docs = docs,
         ))
     if name.equal("array"):
         return Option[HoverDoc].some(value = HoverDoc(
@@ -558,10 +563,15 @@ public function builtin_call(name: str) -> Option[HoverDoc]:
             signature = "builtin array[T, N](elements...) -> array[T, N]",
             docs = "`array[T, N]` constructs a fixed-size array from elements. Omitted trailing elements default to zero.",
         ))
-    if name.equal("span"):
+    if name.equal("span") or name.equal("const_span"):
+        var signature = "builtin span[T](data, len) -> span[T]"
+        var docs = "`span[T](data = ..., len = ...)` constructs a borrowed pointer-plus-length view over contiguous memory."
+        if name.equal("const_span"):
+            signature = "builtin const_span[T](data, len) -> const_span[T]"
+            docs = "`const_span[T](data = ..., len = ...)` constructs a read-only pointer-plus-length view over contiguous memory."
         return Option[HoverDoc].some(value = HoverDoc(
-            signature = "builtin span[T](data, len) -> span[T]",
-            docs = "`span[T](data = ..., len = ...)` constructs a borrowed pointer-plus-length view over contiguous memory.",
+            signature = signature,
+            docs = docs,
         ))
     if name.equal("zero"):
         return Option[HoverDoc].some(value = HoverDoc(

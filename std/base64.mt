@@ -36,7 +36,7 @@ function encoded_len(input_len: ptr_uint) -> ptr_uint:
     return (padded_len / 3) * 4
 
 
-function encode_impl(input: span[ubyte], alphabet: str, use_padding: bool) -> string.String:
+function encode_impl(input: const_span[ubyte], alphabet: str, use_padding: bool) -> string.String:
     if input.len == 0:
         return string.String.create()
 
@@ -88,11 +88,11 @@ function encode_impl(input: span[ubyte], alphabet: str, use_padding: bool) -> st
     return output
 
 
-public function encode(input: span[ubyte]) -> string.String:
+public function encode(input: const_span[ubyte]) -> string.String:
     return encode_impl(input, BASE64_ALPHABET, true)
 
 
-public function encode_urlsafe(input: span[ubyte]) -> string.String:
+public function encode_urlsafe(input: const_span[ubyte]) -> string.String:
     return encode_impl(input, BASE64_URL_ALPHABET, false)
 
 public struct Error:

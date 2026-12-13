@@ -364,7 +364,7 @@ async function handshake_on(runtime: aio.Runtime, state_raw: ptr[StreamState]?) 
 async function write_on(
     runtime: aio.Runtime,
     state_raw: ptr[StreamState]?,
-    content: span[ubyte],
+    content: const_span[ubyte],
 ) -> Result[ptr_uint, Error]:
     if content.len == 0:
         return Result[ptr_uint, Error].success(value = 0)
@@ -576,7 +576,7 @@ extending Stream:
         heap.release(state)
         this.state = null
 
-    public function write_bytes(content: span[ubyte]) -> Task[Result[ptr_uint, Error]]:
+    public function write_bytes(content: const_span[ubyte]) -> Task[Result[ptr_uint, Error]]:
         return write_on(aio.current_runtime(), this.state, content)
 
     public function read_once(max_bytes: ptr_uint) -> Task[Result[bytes.Bytes, Error]]:
@@ -586,7 +586,7 @@ extending Stream:
         return shutdown_on(aio.current_runtime(), this.state)
 
 
-public function exchange(host: str, port: int, request: span[ubyte]) -> Result[bytes.Bytes, Error]:
+public function exchange(host: str, port: int, request: const_span[ubyte]) -> Result[bytes.Bytes, Error]:
     var host_storage = arena.create(host.len + 1)
     defer: host_storage.release()
 

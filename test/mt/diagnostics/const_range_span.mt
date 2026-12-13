@@ -1,4 +1,6 @@
-# expect-error: cannot take a mutable span over constant T
+# expect-error: cannot assign const_span[Pair] to view: expected span[Pair]
+## A range slice of a `const` array is read-only, so it cannot initialize a
+## writable `span[T]` binding.
 struct Pair:
     a: int
     b: int

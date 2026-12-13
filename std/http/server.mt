@@ -532,7 +532,7 @@ async function send_file_response(
     code: int,
     message: str,
     content_type: str,
-    body: span[ubyte],
+    body: const_span[ubyte],
     head_only: bool,
 ) -> void:
     var code_str = fmt.to_string_int(code)

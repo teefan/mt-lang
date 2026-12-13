@@ -704,7 +704,7 @@ function types_value(ctx: ref[SexprContext], t: types.Type) -> SexprValue:
 function is_builtin_generic_name(name: str) -> bool:
     return (
         name == "ptr" or name == "const_ptr" or name == "own" or name == "ref"
-        or name == "span" or name == "array" or name == "str_buffer"
+        or name == "span" or name == "const_span" or name == "array" or name == "str_buffer"
         or name == "atomic" or name == "Task" or name == "SoA" or name == "simd"
     )
 

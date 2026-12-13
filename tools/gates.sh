@@ -110,6 +110,7 @@ infer_area() {
         ## Top-level prose needs no gate run; `other` stays reserved for a path
         ## nobody classified, which the area check now rejects.
         *.md|LICENSE|AUTHORS|.gitattributes|.gitignore) echo docs ;;
+        vendor/bootstrap/*)                       echo bootstrap ;;
         tools/refactor_guard.rb|tools/refactor_baseline.json|tools/test/refactor_guard_test.rb) echo refactor_tools ;;
         config/upstream_versions.yml)              echo bindings; echo examples ;;
         .github/workflows/*)                       echo tools ;;

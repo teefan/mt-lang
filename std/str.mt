@@ -25,11 +25,13 @@ public function nullable_cstr_as_str(text: cstr?) -> Option[str]:
     return Option[str].some(value = cstr_as_str(text))
 
 
-public function as_byte_span(text: str) -> span[ubyte]:
-    return unsafe: span[ubyte](data = ptr[ubyte]<-text.data, len = text.len)
+public function as_byte_span(text: str) -> const_span[ubyte]:
+    ## A `str` is a borrowed read-only text view; the byte view is read-only
+    ## too.  Callers that own mutable storage use `str_buffer`/`span[char]`.
+    return unsafe: const_span[ubyte](data = const_ptr[ubyte]<-text.data, len = text.len)
 
 
-public function utf8_byte_span_as_str(bytes: span[ubyte]) -> Option[str]:
+public function utf8_byte_span_as_str(bytes: const_span[ubyte]) -> Option[str]:
     unsafe:
         let borrowed = str(data = ptr[char]<-bytes.data, len = bytes.len)
         if not borrowed.is_valid_utf8():

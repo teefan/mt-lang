@@ -157,7 +157,7 @@ public function lower_for_range(
         unsafe:
             iterable_ref = iterables.data + 0
         let iterable_ty = lowering.index_receiver_type(ctx, iterable_ref)
-        if lowering.is_array_type(iterable_ty) or lowering.is_span_type(iterable_ty):
+        if lowering.is_array_type(iterable_ty) or lowering.is_any_span_type(iterable_ty):
             let index_name = unsafe: read(bindings.data + 0).name
             let value_name = unsafe: read(bindings.data + 1).name
             lower_collection_for(ctx, output, value_name, iterable_ref, body_ptr, index_name)
@@ -360,7 +360,7 @@ function lower_collection_for(
     # Only arrays and spans are index-driven collections.  Every other iterable
     # (Vec, Queue, map entries, ...) goes through the iterator protocol
     # (`iter()` / `next()` / `current()`); that protocol has no enumerate form.
-    if not is_arr and not lowering.is_span_type(iterable_type):
+    if not is_arr and not lowering.is_any_span_type(iterable_type):
         if index_binding_name.len > 0:
             return
         if not ctx.async_cps_active:
@@ -449,7 +449,8 @@ function lower_collection_for(
         ))
         var ptr_args = vec.Vec[types.Type].create()
         ptr_args.push(element_type)
-        let data_ty = types.generic_type(name = "ptr", args = ptr_args.as_span())
+        let data_ctor = if lowering.is_const_span_type(iterable_type): "const_ptr" else: "ptr"
+        let data_ty = types.generic_type(name = data_ctor, args = ptr_args.as_span())
         let data_ref = lowering.alloc_expr(ir.Expr.expr_member(receiver = items_ref, member = "data", ty = data_ty))
         item_value = lowering.alloc_expr(ir.Expr.expr_index(
             receiver = data_ref,
@@ -801,6 +802,7 @@ public function lower_array_as_span(
     ctx: ref[lowering.LoweringContext],
     receiver: ptr[ast.Expr],
     array_ty: types.Type,
+    target_ty: types.Type,
 ) -> ptr[ir.Expr]:
     var effective_ty = array_ty
     var recv = lowering.lower_expr(ctx, receiver)
@@ -827,13 +829,17 @@ public function lower_array_as_span(
     # the decay's `&array[0]` (an unchecked element pointer, not a runtime
     # subscript).
     let elem0 = lowering.alloc_expr(ir.Expr.expr_index(receiver = recv, index = zero_index, ty = elem_ty))
+    let data_ctor = if lowering.is_const_span_type(target_ty): "const_ptr" else: "ptr"
     let data_ptr = lowering.alloc_expr(ir.Expr.expr_address_of(
         expression = elem0,
-        ty = types.generic_type(name = "ptr", args = lowering.sp_type(elem_ty)),
+        ty = types.generic_type(name = data_ctor, args = lowering.sp_type(elem_ty)),
     ))
     let len_expr = lowering.alloc_expr(ir.Expr.expr_integer_literal(value = length, ty = ptr_uint_ty))
     var fields = vec.Vec[ir.AggregateField].create()
     fields.push(ir.AggregateField(name = "data", value = data_ptr))
     fields.push(ir.AggregateField(name = "len", value = len_expr))
-    let span_ty = types.generic_type(name = "span", args = lowering.sp_type(elem_ty))
+    let span_ty = if lowering.is_const_span_type(target_ty):
+        types.generic_type(name = "const_span", args = lowering.sp_type(elem_ty))
+    else:
+        types.generic_type(name = "span", args = lowering.sp_type(elem_ty))
     return lowering.alloc_expr(ir.Expr.expr_aggregate_literal(ty = span_ty, fields = fields.as_span()))

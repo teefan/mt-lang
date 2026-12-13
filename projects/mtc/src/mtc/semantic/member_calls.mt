@@ -149,17 +149,21 @@ public function check_member_call(
             pass
 
     let recv_ty = analyzer.infer_expr(ctx, scope, receiver)
-    # The builtin array `as_span()` yields a mutable `span[T]` over the array's
-    # storage; a `const` array cannot provide one.  (A user-declared method of
-    # the same name on a struct is not this builtin and is left alone.)
-    if method_name.equal("as_span"):
+    # The builtin array `as_span()` yields a mutable `span[T]` over mutable
+    # storage and the read-only `const_span[T]` over a `const` array.  (A
+    # user-declared method of the same name on a struct is not this builtin and
+    # is left alone.)
+    if method_name.equal("as_span") and args.len == 0:
         match analyzer.unwrap_ref(recv_ty):
             types.Type.ty_generic as g:
                 let g_bp = unsafe: read(g.payload)
-                if g_bp.name.equal("array"):
+                if g_bp.name.equal("array") and g_bp.args.len >= 1:
                     match analyzer.const_storage_root(ctx, scope, receiver):
-                        Option.some as root:
-                            analyzer.report(ctx, line, column, analyzer.const_as_span_message(root.value.name))
+                        Option.some:
+                            return types.generic_type(
+                                name = "const_span",
+                                args = analyzer.alloc_one_type_arg(unsafe: read(g_bp.args.data + 0)),
+                            )
                         Option.none:
                             pass
             _:

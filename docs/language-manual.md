@@ -219,7 +219,7 @@ Rules:
   - `let` is immutable
   - `var` is mutable
 - A local declaration without initializer requires explicit type and must be zero-initializable.
-- `const` storage is read-only. Safe code cannot assign to it or form a mutable pointer, reference, or span over it (`as_span`, range slicing, a `ref`/`span` parameter, `get`, `ptr_of`, or `ref_of`). `const_ptr_of` produces the read-only pointer; raw-pointer and `unsafe` code can still subvert the rule, as in C. Iterate a `const` array with `for`, or keep a runtime view in module `var` storage; there is no read-only span type yet.
+- `const` storage is read-only. Safe code cannot assign to it or form a mutable pointer, reference, or writable span over it: a range slice yields `const_span[T]`, and passing it to a `ref`/`span` parameter, `get` as a `ptr`, `ptr_of`, or `ref_of` is rejected. `const_ptr_of` produces the read-only pointer; `const_span[T]` is the read-only many-element view. A `const` array's `as_span()` and range slices produce `const_span[T]`, and a writable `span[T]` widens to `const_span[T]`. Raw-pointer and `unsafe` code can still subvert the rule, as in C.
 - `let` and `var` declarations may use a guard form over nullable values, `Option[T]`, and `Result[T, E]`:
 
 ```mt
@@ -804,6 +804,7 @@ Single-form `for` supports:
 - `start..stop` — exclusive integer range via range expression
 - `array[T, N]`
 - `span[T]`
+- `const_span[T]`
 - custom structural iterables with a non-editable zero-argument `iter()` method
 
 Every loop body accepts either a `:`-newline-indented block or a single statement on the same line as the header:
@@ -827,7 +828,7 @@ for index, value in values:
 
 Rules for the enumerate form:
 
-- exactly one iterable and two bindings; the iterable must be an `array[T, N]` or `span[T]`
+- exactly one iterable and two bindings; the iterable must be an `array[T, N]`, `span[T]`, or `const_span[T]`
 - the index binding has type `ptr_uint`
 - the value binding has the same type and copy/borrow behavior as the single-form loop
 
@@ -840,7 +841,7 @@ for entity, position, velocity in entities, positions, velocities:
 
 Rules for the lockstep form:
 
-- each iterable must be an `array[T, N]` or `span[T]`
+- each iterable must be an `array[T, N]` or `span[T]` (parallel loops are writable)
 - ranges are not supported in the lockstep form
 - iterable counts must match the binding count
 - static array lengths must match; span lengths are checked at runtime
@@ -958,8 +959,8 @@ let middle = values[1..3]          # span[int] view over 20, 30
 
 Rules for range index reads:
 
-- the receiver must be `str`, `array[T, N]`, or `span[T]`
-- the result is a borrowed view: `str` for string receivers, `span[T]` for arrays and spans
+- the receiver must be `str`, `array[T, N]`, `span[T]`, or `const_span[T]`
+- the result is a borrowed view: `str` for string receivers, `span[T]` for mutable arrays and spans, and `const_span[T]` for `const` arrays and `const_span` receivers
 - the range is start-inclusive and end-exclusive; bounds may be any integer types
 - `start > stop` or `stop > len` traps at runtime
 - array receivers require an addressable array value; literal bounds are checked at compile time
@@ -1150,9 +1151,11 @@ let q = quat(x = 0.0, y = 0.0, z = 0.0, w = 1.0)
 - `ref[T]`
   - receiver-modifier type: passes a stored value by reference, allowing methods to mutate the underlying storage
   - functions like `append(output: ref[string.String], text: str)` receive a safe pointer to stored data
-    - passing a mutable addressable `T` to a `ref[T]` parameter borrows it implicitly, as if the call had written `ref_of(value)` at the call site
+    - passing an addressable `T` whose storage is not `const` and does not pass through a `const_span` view to a `ref[T]` parameter borrows it implicitly, as if the call had written `ref_of(value)` at the call site
+    - `let` blocks reassignment of the binding but does not make its stack storage read-only; use `const` for read-only storage
   - `ref` types are non-null and cannot be nullable
-- `span[T]`
+- `span[T]` — writable pointer-plus-length view
+- `const_span[T]` — read-only pointer-plus-length view; `const` arrays and `span` values widen to it, and the reverse conversion is rejected
 - `array[T, N]`
 - `str_buffer[N]`
 - `Task[T]`
@@ -1250,7 +1253,8 @@ Special recognized callables:
 - `order[T](left, right)`
 - `array[T, N](...)`
 - `span[T](data = ..., len = ...)`
-- `get(coll, index)` — recoverable array/span indexing returning `ptr[T]?`; null on out‑of‑bounds instead of aborting
+- `const_span[T](data = ..., len = ...)`
+- `get(coll, index)` — recoverable array/span indexing returning `ptr[T]?` (`const_ptr[T]?` for a `const_span`); null on out‑of‑bounds instead of aborting
 - `adapt[I](value)` — constructs a `dyn[I]` runtime interface value; verifies `value`'s type implements `I` at compile time
 
 `assert`, `expect`, `expect_eq`, and `expect_ne` are special recognized callables, not reserved words: they are recognized in bare call position and may be shadowed by user declarations like any ordinary name. Their message argument (when given) must be `str` or `cstr`; when omitted, the compiler synthesizes a message carrying the source location. The message is only evaluated on the failing path. A literal-false `assert(false, ...)` or `expect(false, ...)` is treated as terminating control flow (like `static_assert(false, ...)`), so it may be used where the checker requires guaranteed exit, such as the `else:` block of a `let ... else:` guard.
@@ -1267,9 +1271,9 @@ There is no separate `defaults` constraint. A generic body that uses `default[T]
 
 For recoverable failures, use `Result[T, E]`. Its `.success(...)` and `.failure(...)` constructors are variant arms, not built-in callables.
 
-For repeated pointer-plus-length span construction, use the built-in `span[T](data = ..., len = ...)` form directly. If the pattern repeats often in one codebase, define a small local helper in your own module instead of depending on a standard helper module.
+For repeated pointer-plus-length span construction, use the built-in `span[T](data = ..., len = ...)` or `const_span[T](data = ..., len = ...)` form directly. If the pattern repeats often in one codebase, define a small local helper in your own module instead of depending on a standard helper module.
 
-When a `span[T]` is expected, an addressable `array[T, N]` value may be passed directly through the existing boundary coercion rules. Arrays also expose `.as_span()` for explicit conversion when the target type is not a call boundary. An `array[T, N]` has no members of its own — its length is the compile-time `N` — so `a.len` is rejected; use `N` directly, or `a.as_span().len` on mutable storage when a runtime length is actually needed.
+When a `span[T]` or `const_span[T]` is expected, an addressable `array[T, N]` value may be passed directly through the existing boundary coercion rules. A writable `span[T]` also widens to `const_span[T]`; the reverse conversion is rejected. Arrays expose `.as_span()` for explicit conversion when the target type is not a call boundary; it yields `span[T]` for mutable storage and `const_span[T]` for `const` storage. An `array[T, N]` has no members of its own — its length is the compile-time `N` — so `a.len` is rejected; use `N` directly, or `a.as_span().len`.
 
 ### 7.0 Compile-time reflection builtins
 
@@ -1289,7 +1293,7 @@ Handle field access: `field_handle` exposes `.name` (`str`) and `.type` (the fie
 
 A field handle's `.type` is also usable directly **in type position** inside a compile-time context (e.g. within `inline for field in fields_of(T)`): it resolves to the field's concrete type in type-argument and type-constructor positions such as `const_ptr[field.type]`, `equal[field.type](...)`, and `Vec[field.type]`. This powers reflective generics like `std.hash`'s `equal_struct`/`hash_struct`/`order_struct`, which dispatch each field through its canonical hook, and `std.fmt.format_value[T]`, which recursively renders a struct's fields. The `inline for` body is type-checked once **per element**, so dispatch on each field — including recursion into a nested-struct field's type — is validated at check time.
 
-`read(r)` still explicitly projects a `ref[T]` to its referent value, but ordinary member access and method calls auto-dereference `ref[T]` receivers. That means `handle.field`, `handle.edit_method()`, and `handle.read()` are accepted without writing `read(handle)` first. Calls in the other direction are also lighter now: if a function expects `ref[T]`, passing a mutable addressable `T` borrows it implicitly.
+`read(r)` still explicitly projects a `ref[T]` to its referent value, but ordinary member access and method calls auto-dereference `ref[T]` receivers. That means `handle.field`, `handle.edit_method()`, and `handle.read()` are accepted without writing `read(handle)` first. Calls in the other direction are also lighter now: if a function expects `ref[T]`, passing an addressable `T` whose storage is not `const` and does not pass through a `const_span` view borrows it implicitly.
 
 Builtin methods follow the same rule: `str_buffer` methods, `atomic` methods,
 `array.as_span()`, `simd.with()`, and struct `.with()` all work through a

@@ -357,7 +357,7 @@ learning surface:
 - **Text:** `str`, `cstr`, `str_buffer[N]`, `std.string.String`,
   `array[char, N]`, `span[char]`.
 - **Memory:** `ref[T]`, `own[T]`, `ptr[T]`, `const_ptr[T]`, `span[T]`,
-  `dyn[I]`, and nullable pointer forms.
+  `const_span[T]`, `dyn[I]`, and nullable pointer forms.
 - **Initialization/absence:** `zero[T]`, `default[T]`, `Type()`, `null`,
   `Option[T]`, `Result[T, E]`.
 - **Concurrency:** `async`/`await`, `parallel for`, `parallel:`,

@@ -154,7 +154,7 @@ public async function send_response(
     status: int,
     message: str,
     content_type: str,
-    body: span[ubyte],
+    body: const_span[ubyte],
     head_only: bool,
 ) -> void:
     var status_text = fmt.to_string_int(status)

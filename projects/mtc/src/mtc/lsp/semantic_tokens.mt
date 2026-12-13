@@ -2669,7 +2669,7 @@ public function is_builtin_type_name(lexeme: str) -> bool:
         or lexeme.equal("quat")
     ):
         return true
-    return lexeme.equal("ptr") or lexeme.equal("const_ptr") or lexeme.equal("own") or lexeme.equal("ref") or lexeme.equal("span") or lexeme.equal("array") or lexeme.equal("str_buffer") or lexeme.equal("Task") or lexeme.equal("atomic") or lexeme.equal("dyn") or lexeme.equal("SoA") or lexeme.equal("fn") or lexeme.equal("proc") or lexeme.equal("type")
+    return lexeme.equal("ptr") or lexeme.equal("const_ptr") or lexeme.equal("own") or lexeme.equal("ref") or lexeme.equal("span") or lexeme.equal("const_span") or lexeme.equal("array") or lexeme.equal("str_buffer") or lexeme.equal("Task") or lexeme.equal("atomic") or lexeme.equal("dyn") or lexeme.equal("SoA") or lexeme.equal("fn") or lexeme.equal("proc") or lexeme.equal("type")
 
 
 ## Map a non-identifier TokenKind to an LSP semantic token type index.

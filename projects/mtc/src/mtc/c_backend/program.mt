@@ -51,7 +51,7 @@ function emit_program_types(
                 c_backend.emit_line(
                     e,
                     strings.join_three(
-                        "struct ", c_backend.span_type_name(c_backend.array_element_type(read(ty_ptr))), ";"
+                        "struct ", c_backend.any_span_type_name(read(ty_ptr)), ";"
                     ),
                 )
             si += 1
@@ -210,7 +210,7 @@ function emit_program_types(
                 c_backend.emit_line(
                     e,
                     strings.join_three(
-                        "struct ", c_backend.span_type_name(c_backend.array_element_type(read(ty_ptr))), ";"
+                        "struct ", c_backend.any_span_type_name(read(ty_ptr)), ";"
                     ),
                 )
             span_si += 1

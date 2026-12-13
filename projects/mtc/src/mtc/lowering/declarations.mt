@@ -498,7 +498,7 @@ public function lower_monomorphized_method(
             if param_index < cached_fn.params.len:
                 expected_pty = unsafe: read(cached_fn.params.data + param_index).ty
         var lowered = lowering.lower_expr_expected(ctx, arg.arg_value, expected_pty)
-        lowered = lowering.coerce_arg_to_param(cached, param_offset + i, lowered)
+        lowered = lowering.coerce_arg_to_param(ctx, cached, param_offset + i, lowered)
         lowered = lowering.coerce_monomorphized_arg_to_proc(ctx, cached, param_offset + i, lowered, arg.arg_value)
         lowered = lowering.coerce_literal_to_mono_param(ctx, cached, param_offset + i, arg.arg_value, lowered)
         unsafe:

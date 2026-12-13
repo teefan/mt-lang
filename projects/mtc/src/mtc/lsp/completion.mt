@@ -56,8 +56,8 @@ const COMPLETION_KEYWORDS: array[str, 48] = array[str, 48](
 )
 
 ## The host's `TYPE_CONSTRUCTOR_KEYWORDS`, in its order.
-const TYPE_CONSTRUCTOR_KEYWORDS: array[str, 12] = array[str, 12](
-    "ptr", "ref", "span", "array", "dyn", "Option", "Result", "Task", "SoA", "str_buffer", "const_ptr", "simd",
+const TYPE_CONSTRUCTOR_KEYWORDS: array[str, 13] = array[str, 13](
+    "ptr", "ref", "span", "const_span", "array", "dyn", "Option", "Result", "Task", "SoA", "str_buffer", "const_ptr", "simd",
 )
 
 
@@ -1643,10 +1643,13 @@ function emit_builtin_fields(
             emit_builtin_field(items_json, MATRIX_COLUMN_NAMES[i], column, prefix, uri, first, count)
             i += 1
         return
-    if name.equal("span"):
+    if name.equal("span") or name.equal("const_span"):
         var data_text = string.String.create()
         defer: data_text.release()
-        data_text.append("ptr[")
+        if name.equal("const_span"):
+            data_text.append("const_ptr[")
+        else:
+            data_text.append("ptr[")
         var element = type_render.qualified_name(types.pointer_element(receiver_ty), "")
         data_text.append(element.as_str())
         element.release()

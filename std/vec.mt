@@ -138,7 +138,7 @@ extending Vec[T]:
         this.data = resized
         this.capacity = this.len
 
-    public editable function append_span(values: span[T]) -> void:
+    public editable function append_span(values: const_span[T]) -> void:
         if values.len == 0:
             return
 

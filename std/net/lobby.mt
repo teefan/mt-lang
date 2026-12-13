@@ -695,10 +695,7 @@ const beacon_recv_timeout: uint = 60
 
 public function build_beacon_probe() -> bytes.Bytes:
     var w = bin.Writer.with_capacity(beacon_probe_len)
-    # `span[T]` is mutable, so a `const` array cannot be borrowed as one; the
-    # writer only reads, and the copy marks that explicitly.
-    var magic: array[ubyte, 8] = beacon_magic
-    w.write_bytes(magic.as_span())
+    w.write_bytes(beacon_magic.as_span())
     return w.finish()
 
 
@@ -711,8 +708,7 @@ public function is_beacon_probe(data: span[ubyte]) -> bool:
 
 public function build_beacon_response(info: ref[LobbyInfo]) -> bytes.Bytes:
     var w = bin.Writer.with_capacity(16)
-    var magic: array[ubyte, 8] = beacon_magic
-    w.write_bytes(magic.as_span())
+    w.write_bytes(beacon_magic.as_span())
     encode_lobby_info_payload(ref_of(w), info)
     return w.finish()
 
