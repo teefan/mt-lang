@@ -5,7 +5,7 @@ originally implemented the language is archived at `archive/host-ruby-0.4.26`.
 In the historical records below, "parity" means byte-identical against that
 archived reference and "better" a documented deliberate extension.
 
-**Start here:** read the *0.31.0 (unreleased)*, *0.30.3 (released)*, *0.30.2
+**Start here:** read the *0.31.0 (released)*, *0.30.3 (released)*, *0.30.2
 (released)*, *0.30.1 (released)*, *0.30.0 (released)*, *0.29.9*,
 *0.29.8*, and *0.29.7* sections, the *0.28.0 handoff (historical)*,
 and *How to start a work session*.  The session-158 *Handoff*, the historical
@@ -15,7 +15,7 @@ with the full session-by-session records (§0a–§0k, §1–§7) — is at comm
 `d8a199c7`; use `git show d8a199c7:docs/self-host-plan.md` when you need the
 history.
 
-## 0.31.0 (unreleased)
+## 0.31.0 (released)
 
 Read-only sized views and the const-borrow closeout.
 
@@ -68,7 +68,8 @@ Read-only sized views and the const-borrow closeout.
 Verification: bootstrap fixed point (`stage2.c == stage3.c`) and the release
 fixed point (`final_rel2.c == final_rel3.c`); self-host suite 24/0; `test/mt`
 222 files / 0 failed; `strict_types` 0; conformance 83/83; examples 318/0;
-bindings 29/29; LSP conformance 39/39; `golden_diag` 532 files (20 changed,
+bindings 29/29; LSP conformance 39/39; `golden_cli` re-recorded (19
+version-only rows) and replayed 261/261; `golden_diag` 532 files (20 changed,
 0 differ); `golden_lint` 684 files (68 changed, 3 unrecorded, 0 differ);
 format oracle 929 files × 3 modes (71 changed, 10 unrecorded, 0 differ);
 `format_lint` 926 files clean; `strict_c` clean; `split_build` full ok;
@@ -76,8 +77,11 @@ valgrind LSP/soak/Neovim smoke ok. Refactor baseline refreshed for the
 reviewed growth (156,023 code lines, 44 functions ≥ 200 lines, 8,716
 duplicated lines).
 
-Seed refreshed at `vendor/bootstrap/linux-x86_64/mtc` (6,459,112 B, sha256
-`ba61140ebdb3d578b58b2dde384a53fe5cda6dee1068cb5ef068548782baa255`).
+Release: tag `v0.31.0`; artifact `dist/mtc-0.31.0-linux-x86_64.tar.gz`
+(4,122,448 B, sha256
+`b8874e804868e1b8bb7ac77dc94dab4f3afc449a701f5fee1d48461d60dae368`); seed
+refreshed at `vendor/bootstrap/linux-x86_64/mtc` (6,459,096 B, sha256
+`8b1d2b890a0021d039e2237af653b1b855ae29a7e0ceb5db136edc441eb8ce1d`).
 
 ## 0.30.3 (released)
 
