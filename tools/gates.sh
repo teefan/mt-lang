@@ -614,6 +614,24 @@ gates_showcase_smoke() {
         tail -5 "$build_log"
         return 1
     fi
+    # `--split` must compile and link a raygui app.  The shared header includes
+    # `raygui.h`, so the `-DRAYGUI_IMPLEMENTATION` define has to reach exactly
+    # one unit; when it reached every unit, every object defined every raygui
+    # function and the link failed.  Run one short frame set to prove the split
+    # binary works, not merely that it links.
+    local split_bin="$ROOT/tmp/showcase-smoke-split"
+    if ! timeout 300 build/stage2/mtc build --split projects/showcase -I . -o "$split_bin" >>"$build_log" 2>&1; then
+        echo "showcase smoke: FAIL split build"
+        tail -5 "$build_log"
+        return 1
+    fi
+    out="$(cd "$ROOT/projects/showcase" && MT_SMOKE_FRAMES=120 timeout 90 xvfb-run -a "$split_bin" 2>&1)"
+    run_rc=$?
+    if [ "$run_rc" -ne 0 ]; then
+        echo "showcase smoke: FAIL split short run (rc=$run_rc)"
+        printf '%s\n' "$out" | tail -8
+        return 1
+    fi
     # Settings persistence is a cross-tier contract: the 1800 run writes and the
     # 3600 run reads.  Start from a clean file so the writer's values are known.
     local settings_file="$ROOT/projects/showcase/tmp/showcase-settings.save"

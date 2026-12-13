@@ -125,7 +125,14 @@ public function build(
     # raygui needs its header include path plus -DRAYGUI_IMPLEMENTATION.  These
     # mirror the Ruby raw-binding registry entries.  They are needed to compile
     # the generated C, so they precede the input in every kind.
-    var binding_flags = collect_binding_flags(program, roots)
+    #
+    # The `*_IMPLEMENTATION` subset is tracked separately because a split build
+    # must compile the header implementation exactly once: the shared `mtc.h`
+    # includes those headers, so passing the define to every unit would define
+    # every raygui/GL helper in every object (`multiple definition` at link).
+    var binding_impl_flags = vec.Vec[string.String].create()
+    defer: release_owned_strings(ref_of(binding_impl_flags))
+    var binding_flags = collect_binding_flags(program, roots, ref_of(binding_impl_flags))
     defer: release_owned_strings(ref_of(binding_flags))
 
     # Link libraries declared via `link "..."` directives in external modules
@@ -156,6 +163,7 @@ public function build(
             kind,
             include_flag.as_str(),
             ref_of(binding_flags),
+            ref_of(binding_impl_flags),
             ref_of(link_flags),
             ref_of(vendored_flags),
             keep_c_path,
@@ -272,6 +280,7 @@ function build_split(
     kind: BuildKind,
     include_flag: str,
     binding_flags: ref[vec.Vec[string.String]],
+    binding_impl_flags: ref[vec.Vec[string.String]],
     link_flags: ref[vec.Vec[string.String]],
     vendored_flags: ref[vec.Vec[string.String]],
     keep_c_path: Option[str],
@@ -341,13 +350,31 @@ function build_split(
 
     if object_cache:
         build_cache.object_prune()
+
+    # The shared part of the binding flags is what every unit compiles with;
+    # the header-implementation defines belong to the data unit alone.  Keeping
+    # the implementation defines out of the base key means a unit that must not
+    # see them can never reuse an object that was compiled with them (the
+    # pre-0.31.2 raygui objects, for example), while the data unit's key gains
+    # the suffix and recompiles.
+    var shared_binding_flags = vec.Vec[string.String].create()
+    defer: release_owned_strings(ref_of(shared_binding_flags))
+    var impl_key = string.String.create()
+    defer: impl_key.release()
+    filter_binding_flags(
+        ref_of(binding_flags),
+        ref_of(binding_impl_flags),
+        ref_of(shared_binding_flags),
+        ref_of(impl_key),
+    )
+
     var key_base = split_object_key_base(
         compiler,
         is_debug,
         sanitize,
         kind,
         include_flag,
-        binding_flags,
+        ref_of(shared_binding_flags),
         output.header.as_str(),
     )
     defer: key_base.release()
@@ -365,6 +392,7 @@ function build_split(
         ref_of(c_paths),
         object_dir.as_str(),
         key_base.as_str(),
+        impl_key.as_str(),
         object_cache,
         ref_of(object_paths),
         ref_of(misses),
@@ -385,6 +413,7 @@ function build_split(
             kind,
             include_flag,
             ref_of(binding_flags),
+            ref_of(shared_binding_flags),
             split_dir.as_str(),
             ref_of(c_paths),
             ref_of(object_paths),
@@ -461,6 +490,7 @@ function prepare_split_objects(
     c_paths: ref[vec.Vec[string.String]],
     object_dir: str,
     key_base: str,
+    impl_key: str,
     object_cache: bool,
     object_paths: ref[vec.Vec[string.String]],
     misses: ref[vec.Vec[SplitMiss]],
@@ -504,6 +534,12 @@ function prepare_split_objects(
                     source = payload.value
             key.append("base:")
             key.append(read(base_name).as_str())
+            # The data unit (index 0) is the one compiled with the header-
+            # implementation defines; its key must carry them or a stale object
+            # built without them could be reused after this split.
+            if ci == 0 and impl_key.len > 0:
+                key.append("\nunit-impl:\n")
+                key.append(impl_key)
             key.append("\nsource:\n")
             key.append(source.as_str())
             match build_cache.object_lookup(key.as_str()):
@@ -536,6 +572,7 @@ function compile_split_misses(
     kind: BuildKind,
     include_flag: str,
     binding_flags: ref[vec.Vec[string.String]],
+    shared_flags: ref[vec.Vec[string.String]],
     split_dir: str,
     c_paths: ref[vec.Vec[string.String]],
     object_paths: ref[vec.Vec[string.String]],
@@ -548,6 +585,10 @@ function compile_split_misses(
     var batch = vec.Vec[process.BatchCommand].create()
     defer: batch.release()
 
+    # Header-implementation defines (`-DRAYGUI_IMPLEMENTATION`, the GL registry
+    # helpers) reach the data unit only.  Every unit includes the shared header,
+    # and the header includes those binding headers, so putting the defines on
+    # every unit defines every helper in every object (`multiple definition`).
     var mi: ptr_uint = 0
     while mi < misses.len():
         let miss_ptr = misses.get(mi) else:
@@ -559,17 +600,31 @@ function compile_split_misses(
             break
         let source_path = unsafe: read(source_ptr).as_str()
         let object_path = unsafe: read(object_ptr).as_str()
-        var command = split_object_command(
-            compiler,
-            source_path,
-            object_path,
-            is_debug,
-            sanitize,
-            kind,
-            include_flag,
-            binding_flags,
-            split_dir,
-        )
+        var command: vec.Vec[str]
+        if miss.index == 0:
+            command = split_object_command(
+                compiler,
+                source_path,
+                object_path,
+                is_debug,
+                sanitize,
+                kind,
+                include_flag,
+                binding_flags,
+                split_dir,
+            )
+        else:
+            command = split_object_command(
+                compiler,
+                source_path,
+                object_path,
+                is_debug,
+                sanitize,
+                kind,
+                include_flag,
+                ref_of(shared_flags),
+                split_dir,
+            )
         command_sets.push(command)
         batch.push(process.BatchCommand(command = command.as_span(), cwd = Option[str].none))
         mi += 1
@@ -617,8 +672,11 @@ function compile_split_misses(
 
 
 ## Key material shared by every object in one split build: compiler identity,
-## profile/sanitizer/shared flags, include/binding flags, a format version, and
-## the constructed header.  The per-source suffix is added by the caller.
+## profile/sanitizer/shared flags, include flags and configuration defines, a
+## format version, and the constructed header.  Header-implementation defines
+## are deliberately absent: they belong to the data unit only, and that unit's
+## key adds them (`prepare_split_objects`).  The per-source suffix is added by
+## the caller.
 function split_object_key_base(
     compiler: str,
     is_debug: bool,
@@ -1415,6 +1473,43 @@ function link_lib_seen(link_libs: ref[vec.Vec[string.String]], flag: str) -> boo
     return false
 
 
+## Split the binding flags into the part every unit compiles with and the
+## header-implementation defines that only the data unit may see.  The
+## implementation defines are also joined into `impl_key` for the data unit's
+## object-cache key.
+function filter_binding_flags(
+    all: ref[vec.Vec[string.String]],
+    impl: ref[vec.Vec[string.String]],
+    shared: ref[vec.Vec[string.String]],
+    impl_key: ref[string.String],
+) -> void:
+    var i: ptr_uint = 0
+    while i < all.len():
+        let flag_ptr = all.get(i) else:
+            return
+        let flag = unsafe: read(flag_ptr)
+        if flag_list_contains(impl, flag.as_str()):
+            if read(impl_key).len > 0:
+                read(impl_key).push_byte('\n')
+            read(impl_key).append(flag.as_str())
+        else:
+            read(shared).push(string.String.from_str(flag.as_str()))
+        i += 1
+
+
+## True when `needle` is one of the owned flags in `flags`.  Used to split the
+## header-implementation defines out of the per-unit compile flags.
+function flag_list_contains(items: ref[vec.Vec[string.String]], needle: str) -> bool:
+    var i: ptr_uint = 0
+    while i < items.len():
+        let flag_ptr = items.get(i) else:
+            return false
+        if unsafe: read(flag_ptr).as_str() == needle:
+            return true
+        i += 1
+    return false
+
+
 ## Collect binding-specific C build flags (include paths and implementation
 ## defines) required by raw `std.c.*` modules that do not carry them as source
 ## directives.  These mirror the essential entries of the Ruby raw-binding
@@ -1429,7 +1524,11 @@ function link_lib_seen(link_libs: ref[vec.Vec[string.String]], flag: str) -> boo
 ## the vendored TracyC.h include paths plus `-DTRACY_ENABLE`.  Header paths are
 ## resolved relative to whichever module root contains the vendored tree, so no
 ## absolute machine path is baked in.
-function collect_binding_flags(program: loader.Program, roots: span[str]) -> vec.Vec[string.String]:
+function collect_binding_flags(
+    program: loader.Program,
+    roots: span[str],
+    impl_flags: ref[vec.Vec[string.String]],
+) -> vec.Vec[string.String]:
     var result = vec.Vec[string.String].create()
     var uses_raylib = false
     var uses_raymath = false
@@ -1526,6 +1625,7 @@ function collect_binding_flags(program: loader.Program, roots: span[str]) -> vec
         defer: include_dir.release()
         if include_dir.len() > 0:
             result.push(string.String.from_str(strings.join_two("-I", include_dir.as_str())))
+        read(impl_flags).push(string.String.from_str("-DRAYGUI_IMPLEMENTATION"))
         result.push(string.String.from_str("-DRAYGUI_IMPLEMENTATION"))
         result.push(string.String.from_str("-DGRAPHICS_API_OPENGL_43"))
 
@@ -1538,6 +1638,7 @@ function collect_binding_flags(program: loader.Program, roots: span[str]) -> vec
     # points are resolved dynamically through raylib's loader, so no `-lGL` is
     # needed), matching the Ruby gl binding's implementation_define.
     if uses_gl:
+        read(impl_flags).push(string.String.from_str("-DMT_LANG_GL_REGISTRY_HELPERS_IMPLEMENTATION"))
         result.push(string.String.from_str("-DMT_LANG_GL_REGISTRY_HELPERS_IMPLEMENTATION"))
         result.push(string.String.from_str("-DMT_LANG_GL_REGISTRY_HAVE_RAYLIB"))
 
