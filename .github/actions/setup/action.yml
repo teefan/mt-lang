@@ -1,0 +1,36 @@
+name: Setup
+description: Install build dependencies, vendored sources, and GLFW
+
+runs:
+  using: composite
+  steps:
+    - name: Cache vendored sources
+      uses: actions/cache@v4
+      with:
+        path: third_party
+        key: third-party-${{ runner.os }}-${{ hashFiles('projects/mtc/src/mtc/toolchain_cli.mt', 'config/upstream_versions.yml') }}
+
+    - name: Install build dependencies
+      shell: bash
+      run: |
+        sudo apt-get update -qq
+        sudo apt-get install -y -qq --no-install-recommends \
+          build-essential cmake ninja-build zlib1g-dev libssl-dev ruby curl tar \
+          xvfb libx11-dev libxrandr-dev libxi-dev libxcursor-dev \
+          libxinerama-dev libgl1-mesa-dev libasound2-dev libglfw3-dev
+
+    - name: Fetch vendored sources
+      shell: bash
+      run: vendor/bootstrap/linux-x86_64/mtc toolchain bootstrap
+
+    - name: Install vendored GLFW
+      shell: bash
+      run: |
+        cmake -S third_party/glfw-upstream -B /tmp/glfw-build -G Ninja \
+          -DCMAKE_INSTALL_PREFIX=/usr/local \
+          -DCMAKE_BUILD_TYPE=Release \
+          -DGLFW_BUILD_X11=ON -DGLFW_BUILD_WAYLAND=OFF \
+          -DGLFW_BUILD_EXAMPLES=OFF -DGLFW_BUILD_TESTS=OFF -DGLFW_BUILD_DOCS=OFF
+        sudo cmake --build /tmp/glfw-build --target install
+        sudo ln -sf /usr/local/lib/libglfw3.a /usr/local/lib/libglfw.a
+        sudo ldconfig

@@ -6,70 +6,80 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  LIBRARY_PATH: /usr/local/lib
+  LD_LIBRARY_PATH: /usr/local/lib
+
 jobs:
-  build-test-release:
+  bootstrap:
+    name: Bootstrap fixed point
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
-    env:
-      LIBRARY_PATH: /usr/local/lib
-      LD_LIBRARY_PATH: /usr/local/lib
+    timeout-minutes: 30
     steps:
-      - name: Check out
-        uses: actions/checkout@v4
-
-      - name: Cache vendored sources
-        uses: actions/cache@v4
-        with:
-          path: third_party
-          key: third-party-${{ runner.os }}-${{ hashFiles('projects/mtc/src/mtc/toolchain_cli.mt', 'config/upstream_versions.yml') }}
-
-      - name: Install build dependencies
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq --no-install-recommends \
-            build-essential cmake ninja-build zlib1g-dev libssl-dev ruby curl tar \
-            xvfb libx11-dev libxrandr-dev libxi-dev libxcursor-dev \
-            libxinerama-dev libgl1-mesa-dev libasound2-dev libglfw3-dev
-
-      - name: Fetch vendored sources
-        run: vendor/bootstrap/linux-x86_64/mtc toolchain bootstrap
-
-      - name: Install vendored GLFW
-        run: |
-          cmake -S third_party/glfw-upstream -B /tmp/glfw-build -G Ninja \
-            -DCMAKE_INSTALL_PREFIX=/usr/local \
-            -DCMAKE_BUILD_TYPE=Release \
-            -DGLFW_BUILD_X11=ON -DGLFW_BUILD_WAYLAND=OFF \
-            -DGLFW_BUILD_EXAMPLES=OFF -DGLFW_BUILD_TESTS=OFF -DGLFW_BUILD_DOCS=OFF
-          sudo cmake --build /tmp/glfw-build --target install
-          sudo ln -sf /usr/local/lib/libglfw3.a /usr/local/lib/libglfw.a
-          sudo ldconfig
-
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
       - name: Bootstrap (fixed point + self-tests)
         run: tools/bootstrap.sh
+      - name: Upload stage2
+        uses: actions/upload-artifact@v4
+        with:
+          name: stage2
+          path: |
+            build/stage2/mtc
+            build/stage2/mtc.mtdbg.json
+          retention-days: 1
+          if-no-files-found: error
 
+  tests:
+    name: Tests and static gates
+    needs: bootstrap
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - uses: actions/download-artifact@v4
+        with:
+          name: stage2
+          path: build/stage2
+      - name: Make stage2 executable
+        run: chmod +x build/stage2/mtc
+      - name: Verify stage2
+        run: build/stage2/mtc version
       - name: In-language tests
         run: build/stage2/mtc test test/mt -I .
-
       - name: Strict assignability
         run: ruby tools/strict_types_census.rb --self build/stage2/mtc --fail-on-warning -q
-
       - name: Conformance
         run: ruby tools/conformance.rb --self build/stage2/mtc
-
       - name: Structural guard
         run: ruby tools/refactor_guard.rb --check --strict --ratchet -q
 
+  builds:
+    name: Split build, oracles, LSP
+    needs: bootstrap
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - uses: actions/download-artifact@v4
+        with:
+          name: stage2
+          path: build/stage2
+      - name: Make stage2 executable
+        run: chmod +x build/stage2/mtc
       - name: Split build
         run: ruby tools/split_build.rb --self build/stage2/mtc
-
       - name: Watch smoke
         run: ruby tools/watch_smoke.rb --self build/stage2/mtc --soak 100
-
       - name: Recorded oracles
         run: |
           # Five CLI cases are host-toolchain artifacts: bindgen output is
@@ -81,19 +91,41 @@ jobs:
           ruby tools/diag_parity.rb check std examples --expect tools/golden/diag.json -q
           ruby tools/lint_parity.rb --expect tools/golden/lint.json -q
           ruby tools/format_parity.rb all -j 4 --expect tools/golden/format.json -q
-
       - name: LSP conformance
         run: ruby tools/lsp_conformance.rb --bin build/stage2/mtc
-
-      - name: Examples
-        run: tools/gates.sh --areas examples --run
-
       - name: Imported bindings
         run: build/stage2/mtc imported-bindings --all --check
-
       - name: Docs smoke
         run: ruby tools/docs_smoke.rb --self build/stage2/mtc
 
+  examples:
+    name: Examples and area smokes
+    needs: bootstrap
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - uses: actions/download-artifact@v4
+        with:
+          name: stage2
+          path: build/stage2
+      - name: Make stage2 executable
+        run: chmod +x build/stage2/mtc
+      - name: Examples
+        env:
+          JOBS: "4"
+        # Bootstrap already built stage2; tier 2 skips a duplicate dev build.
+        run: tools/gates.sh --areas examples --tier 2 --run
+
+  release:
+    name: Release build and container smoke
+    needs: bootstrap
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
       - name: Release build and determinism
         run: |
           tools/release.sh
@@ -102,7 +134,6 @@ jobs:
           second="$(sha256sum dist/mtc-*-linux-x86_64.tar.gz | cut -d' ' -f1)"
           test "$first" = "$second"
           echo "release checksum: $first"
-
       - name: Clean-container runtime smoke
         env:
           REQUIRE_CONTAINER: "1"

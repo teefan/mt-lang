@@ -26,6 +26,9 @@
 #   --run          execute (default: print the plan)
 #   --quiet        print only the run summary
 #
+#   JOBS=N         parallel workers for the examples sweep (default 1,
+#                  capped at 8); the full CI gate uses 4.
+#
 # Every gate writes tmp/gates/<id>.log.  A "hard" gate stops the run when it
 # fails; a "meter" gate always continues — its numbers are compared by hand
 # (the corpus-wide counters are expected to carry known differences).
@@ -353,32 +356,73 @@ EOF
 # symbol (`rl.image_draw`) survived unnoticed until the imported-member check
 # found it (session 160).  A file whose first line is `external` is a raw
 # binding module, not a program, so it is checked rather than emitted.
+#
+# One example per worker.  stdout is discarded because `emit-c` writes the
+# generated C there; only the diagnostics are kept for the failure summary.
+gates_example_run() {
+    local f="$1" d="$2" name
+    name="$(printf '%s' "$f" | tr '/' '_')"
+    if [ "$(head -1 "$f")" = "external" ]; then
+        # Raw ABI module: validate it, there is no program to emit.
+        timeout 120 build/stage2/mtc check "$f" 2> "$d/$name.log" >/dev/null
+    else
+        timeout 120 build/stage2/mtc emit-c "$f" 2> "$d/$name.log" >/dev/null
+    fi
+    echo $? > "$d/$name.rc"
+}
+
+gates_example_report() {
+    local f="$1" d="$2" name
+    name="$(printf '%s' "$f" | tr '/' '_')"
+    if [ ! -f "$d/$name.rc" ]; then
+        echo "FAIL $f: worker produced no result"
+        return 1
+    fi
+    if [ "$(cat "$d/$name.rc")" != 0 ]; then
+        echo "FAIL $f: $(head -1 "$d/$name.log" 2>/dev/null)"
+        return 1
+    fi
+    return 0
+}
+
 gates_examples() {
-    local rc=0 ok=0 failed=0 f out first
-    local find_list
-    find_list="$(find examples -name '*.mt' | sort)"
-    for f in $find_list; do
+    local rc=0 ok=0 failed=0 f
+    local jobs="${JOBS:-1}"
+    case "$jobs" in
+        ''|*[!0-9]*) jobs=1 ;;
+    esac
+    [ "$jobs" -lt 1 ] 2>/dev/null && jobs=1
+    [ "$jobs" -gt 8 ] && jobs=8
+
+    local -a files=()
+    mapfile -t files < <(find examples -name '*.mt' | sort)
+    local d="tmp/gate-examples"
+    rm -rf "$d"; mkdir -p "$d"
+
+    if [ "${#files[@]}" -gt 0 ] && [ "$jobs" -gt 1 ]; then
+        export -f gates_example_run
+        printf '%s\n' "${files[@]}" \
+            | xargs -d '\n' -P "$jobs" -I{} bash -c \
+                'gates_example_run "$1" "$2"' _ {} "$d"
+    else
+        for f in "${files[@]}"; do
+            [ -e "$f" ] || continue
+            gates_example_run "$f" "$d"
+        done
+    fi
+
+    for f in "${files[@]}"; do
         [ -e "$f" ] || continue
-        if [ "$(head -1 "$f")" = "external" ]; then
-            # Raw ABI module: validate it, there is no program to emit.
-            out="$(timeout 120 build/stage2/mtc check "$f" 2>&1 >/dev/null)"
-            if [ $? -ne 0 ]; then
-                rc=1; failed=$((failed + 1))
-                echo "FAIL $f: $(printf '%s\n' "$out" | head -1)"
-            else
-                ok=$((ok + 1))
-            fi
-            continue
-        fi
-        out="$(timeout 120 build/stage2/mtc emit-c "$f" 2>&1 >/dev/null)"
-        if [ $? -ne 0 ]; then
-            rc=1; failed=$((failed + 1))
-            first="$(printf '%s\n' "$out" | head -1)"
-            echo "FAIL $f: $first"
-        else
+        if gates_example_report "$f" "$d"; then
             ok=$((ok + 1))
+        else
+            failed=$((failed + 1))
+            rc=1
         fi
     done
+    if [ "$rc" -eq 0 ]; then
+        rm -rf "$d"
+    fi
     echo "examples ok=$ok failed=$failed"
     return $rc
 }
