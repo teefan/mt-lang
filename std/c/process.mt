@@ -13,6 +13,12 @@ struct mt_process_capture_result = c"mt_process_capture_result":
     term_signal: int
 
 
+struct mt_process_batch_command = c"mt_process_batch_command":
+    file: cstr
+    args: ptr[ptr[char]]
+    cwd: cstr?
+
+
 struct mt_process_error = c"mt_process_error":
     code: int
     message_data: ptr[char]?
@@ -45,6 +51,8 @@ struct mt_process_wait_result = c"mt_process_wait_result":
 
 
 external function mt_process_capture(file: cstr, args: ptr[ptr[char]], env: ptr[ptr[char]]?, cwd: cstr?, out result: mt_process_capture_result, out error: mt_process_error) -> int
+external function mt_process_capture_batch(commands: ptr[mt_process_batch_command], count: ptr_uint, jobs: ptr_uint, results: ptr[mt_process_capture_result], out error: mt_process_error) -> int
+external function mt_process_cpu_count() -> ptr_uint
 external function mt_process_spawn_detached(file: cstr, args: ptr[ptr[char]], env: ptr[ptr[char]]?, cwd: cstr?, out pid: int, out error: mt_process_error) -> int
 external function mt_process_spawn_interactive(file: cstr, args: ptr[ptr[char]], env: ptr[ptr[char]]?, cwd: cstr?, out handle: mt_process_spawn_handle, out error: mt_process_error) -> int
 external function mt_process_spawn_pty(file: cstr, args: ptr[ptr[char]], env: ptr[ptr[char]]?, cwd: cstr?, columns: int, rows: int, out handle: mt_process_pty_handle, out error: mt_process_error) -> int

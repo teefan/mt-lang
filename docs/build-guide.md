@@ -352,7 +352,7 @@ Common options:
 - `--cc COMPILER`
 - `-o OUTPUT`
 - `--keep-c PATH`
-- `--split` — emit one C unit per module and compile per-TU objects; the object cache reuses unchanged units unless `--no-cache` is given.
+- `--split` — emit one C unit per module and compile per-TU objects; `--jobs N` bounds the parallel compile (default: CPU count, up to 8), and the object cache reuses unchanged units unless `--no-cache` is given.  The cache keeps one compact key per unit and one shared base blob under the cache root.
 - `--no-cache` — skip the build cache, force a full rebuild from source
 - `--bundle` for native package builds when you want a distributable app directory instead of a bare executable
 - `--archive` for native package builds when you also want a `.tar.gz` archive of the bundle; this implies `--bundle`

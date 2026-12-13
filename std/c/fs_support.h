@@ -463,8 +463,29 @@ static inline int mt_fs_rename(const char* source_path, const char* target_path,
   return 0;
 }
 
-static inline int mt_fs_set_permissions(const char* path, int mode, mt_fs_error* out_error) {
+static inline int mt_fs_hardlink(const char* source_path, const char* target_path, mt_fs_error* out_error) {
   mt_fs_reset_error(out_error);
+
+  if (source_path == NULL || source_path[0] == '\0') {
+    return mt_fs_set_message(out_error, -1, "fs hardlink failed", "source path cannot be empty");
+  }
+  if (target_path == NULL || target_path[0] == '\0') {
+    return mt_fs_set_message(out_error, -1, "fs hardlink failed", "target path cannot be empty");
+  }
+
+  uv_fs_t req;
+  int status = uv_fs_link(NULL, &req, source_path, target_path, NULL);
+  if (status < 0) {
+    int result = mt_fs_set_uv_error(out_error, &req, status, "fs hardlink failed");
+    uv_fs_req_cleanup(&req);
+    return result;
+  }
+
+  uv_fs_req_cleanup(&req);
+  return 0;
+}
+
+static inline int mt_fs_set_permissions(const char* path, int mode, mt_fs_error* out_error) {  mt_fs_reset_error(out_error);
 
   if (path == NULL || path[0] == '\0') {
     return mt_fs_set_message(out_error, -1, "fs set permissions failed", "path cannot be empty");

@@ -122,19 +122,19 @@ public function usage_at(index: ptr_uint) -> UsageEntry:
     if index == 9:
         return UsageEntry(
             command = "build",
-            text = "       mtc build [PATH_OR_PACKAGE] [-o OUTPUT] [--cc COMPILER] [--keep-c C_PATH] [--profile debug|release] [--platform linux|windows|wasm] [--bundle] [--archive] [--locked] [--frozen] [--no-cache] [--debug-guards|--no-debug-guards] [--strict-types|--permissive-types] [--split] [--verify-ir] [--clean] [-I PATH]",
+            text = "       mtc build [PATH_OR_PACKAGE] [-o OUTPUT] [--cc COMPILER] [--keep-c C_PATH] [--profile debug|release] [--platform linux|windows|wasm] [--bundle] [--archive] [--locked] [--frozen] [--no-cache] [--debug-guards|--no-debug-guards] [--strict-types|--permissive-types] [--split] [--jobs N] [--verify-ir] [--clean] [-I PATH]",
         )
     if index == 10:
         return UsageEntry(command = "new", text = "       mtc new NAME")
     if index == 11:
         return UsageEntry(
             command = "run",
-            text = "       mtc run [PATH_OR_PACKAGE] [-o OUTPUT] [--cc COMPILER] [--keep-c C_PATH] [--profile debug|release] [--platform linux|windows|wasm] [--locked] [--frozen] [--strict-types|--permissive-types] [--split] [--verify-ir] [-I PATH] [--debug-guards|--no-debug-guards]",
+            text = "       mtc run [PATH_OR_PACKAGE] [-o OUTPUT] [--cc COMPILER] [--keep-c C_PATH] [--profile debug|release] [--platform linux|windows|wasm] [--locked] [--frozen] [--strict-types|--permissive-types] [--split] [--jobs N] [--verify-ir] [-I PATH] [--debug-guards|--no-debug-guards]",
         )
     if index == 12:
         return UsageEntry(
             command = "watch",
-            text = "       mtc watch PATH [--run] [--interval MS] [--split] [-o OUTPUT] [--cc COMPILER] [--profile debug|release] [--platform linux|windows|wasm] [-I PATH]",
+            text = "       mtc watch PATH [--run] [--interval MS] [--split] [--jobs N] [-o OUTPUT] [--cc COMPILER] [--profile debug|release] [--platform linux|windows|wasm] [-I PATH]",
         )
     if index == 13:
         return UsageEntry(command = "assets", text = "       mtc assets PATH_OR_PACKAGE [-o OUTPUT]")
@@ -349,6 +349,10 @@ function print_cli_command_help(command: str, to_err: bool) -> bool:
             to_err,
             "     --split                      Emit one C unit per module and compile them as separate translation units.",
         )
+        emit_line(
+            to_err,
+            "     --jobs N                     Compile this many split objects at once (default: CPU count, up to 8).",
+        )
         emit_line(to_err, "     --verify-ir                  Verify the lowered IR before C generation.")
         emit_line(to_err, "     --clean                      Remove existing build outputs and exit.")
         emit_line(to_err, "     -I, --include-path PATH      Add an extra module root.")
@@ -388,6 +392,10 @@ function print_cli_command_help(command: str, to_err: bool) -> bool:
             to_err,
             "     --split                      Emit one C unit per module and compile them as separate translation units.",
         )
+        emit_line(
+            to_err,
+            "     --jobs N                     Compile this many split objects at once (default: CPU count, up to 8).",
+        )
         emit_line(to_err, "     --verify-ir                  Verify the lowered IR before C generation.")
         emit_line(to_err, "     -I, --include-path PATH      Add an extra module root.")
         if to_err:
@@ -402,6 +410,10 @@ function print_cli_command_help(command: str, to_err: bool) -> bool:
         emit_line(to_err, "    --run                        Run the rebuilt program after each successful build.")
         emit_line(to_err, "    --interval MS                Poll interval in milliseconds (default: 500).")
         emit_line(to_err, "    --split                      Use multi-TU emission and the per-TU object cache.")
+        emit_line(
+            to_err,
+            "    --jobs N                     Compile this many split objects at once (default: CPU count, up to 8).",
+        )
         emit_line(to_err, "    -o, --output OUTPUT          Output path for the rebuilt binary.")
         emit_line(to_err, "    --cc COMPILER                C compiler to use (default: $CC or cc).")
         emit_line(to_err, "    --profile PROFILE            debug (default) | release.")
@@ -458,7 +470,7 @@ function print_project_command_help(command: str, to_err: bool) -> bool:
         emit_line(to_err, "  Each test binary runs under a wall-clock timeout and an address-space")
         emit_line(to_err, "  memory cap so a hanging or runaway test cannot stall or exhaust the host.")
         emit_line(to_err, "  Override them with --timeout SECONDS (default 30) and --mem MB (default 1024).")
-        emit_line(to_err, "  For a directory, --jobs N builds and runs N files in parallel (default 1; output")
+        emit_line(to_err, "  --jobs N is accepted for compatibility; test files still run sequentially.")
         emit_line(to_err, "  stays in file order).")
         emit_line(to_err, "  A file containing `# expect-error: <text>` is a compile-fail fixture: `mtc test`")
         emit_line(to_err, "  requires the compiler to reject it with a diagnostic containing that text.")

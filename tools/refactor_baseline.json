@@ -395,8 +395,8 @@
   },
   "duplication": {
     "window": 12,
-    "windows": 1309,
-    "duplicated_lines": 8716,
+    "windows": 1316,
+    "duplicated_lines": 8744,
     "fingerprints": [
       "002fb4df97ff948a6090fcfb44207ade01b6bf50",
       "006a5077acff5cfae81f15cb12a86aa4a2ef5c81",
@@ -429,6 +429,7 @@
       "0674f6f21c088306dbdf823070843fdcba25c4db",
       "06addfb703b56613714ba34f873cf362336cc833",
       "06b2a32317b8b9d15ad388faea3ff3304b730e3e",
+      "06ba10f5ac01291e0738a9befca63777ba4c3df7",
       "06bbbe86dcf7e3060dd429d678fc08b5841508c6",
       "06d481bc74e415f8c869f6acde72f3a37b225fda",
       "07462a4914ebecd7d739ca72cc11c0a25585af0d",
@@ -896,6 +897,7 @@
       "63ada7529f8d7689ab5436b49f6644e5c17b32a6",
       "63c22a0336e18216ed9a3debef4b5a89ce396edb",
       "641e2681233ef746b91eb8091d59793abc22c984",
+      "6423fe0e6341fe165ccf159cbdd0304b207c7d6c",
       "6442893fd2feef89082d6f048fab0b553165e014",
       "649cd16974eb9c7ada7ce221d2c7ede6f6458833",
       "64ac5e1abd5f055186f2ddbd501e66d8056d94c4",
@@ -1179,6 +1181,7 @@
       "990e5549e7bafad6a43fec42a134d792c675fe24",
       "993552aa99a6edcc55443821b3545868309ad88f",
       "995ccddfe5c8bf5d0bd3be00b15592682e528518",
+      "99680116815e6181fdd5cd33995ab6448094794e",
       "99716acaf040e1e2003e4fa22b22cd12287a2bf3",
       "99ada1f60a854598a96963b044dbec302a3dcc31",
       "99cbdf435135d11b9df7d13f39361da3ae49bb87",
@@ -1229,6 +1232,7 @@
       "a1be5124d1c2907f485573d8fdb02675a114f37f",
       "a1c4d76c85375ca5dafaaa2388ba1d14db0883c3",
       "a1ed80bd92a49b2f549edb043ec2d5a122344b02",
+      "a24057293ad250da76fca63346706702e8e74558",
       "a284011dc8c4c0446ae46ae72bff3a3d8dbbe1e9",
       "a30a95f024fa3f7da0ad58cc8e5f7df74d998f94",
       "a320092bf60103857d6206e86cf3e42e471d8ccc",
@@ -1359,6 +1363,7 @@
       "baadeb7ad0a62274c6591fef11b23bf5cec11646",
       "babd93c89f6fee7c1e6d1e8f858f97a67e3a59f1",
       "bac8bbcc511159b64c0f2a0462b40f8d745bbf55",
+      "bad0ee2c6160490a613826f40511e233ce965723",
       "baeb3b697f15163748e816a885c3cf0dc6ce2a92",
       "baecd2d9ecc876e25d189e9fe0c36f04e02bb718",
       "bb0f254d42a753758c7a2a51382d6f746facc30d",
@@ -1457,6 +1462,7 @@
       "cf4cca954cf9481c78bc994285cdb976bd92cde3",
       "cf71f09f5e8d44b7566d7420df1da84b55cb8428",
       "cfcb68f2e86ddeae0d426b809fad3eddfead8b84",
+      "cfd3a44f1a17262eda5e16cea333b6b0795f2fd2",
       "cfe2b2e1923e6debca2e3a16a71c955694086545",
       "d054a90ae4fc825bc4baa42a8daaccefc993277c",
       "d08f9188754e7b2ad626dd0a7d77c5f2cbc93052",
@@ -1564,6 +1570,7 @@
       "e3d5c50bd445b8ce76a7351fc0536e01e9bc9ec0",
       "e3d67685b6c70402a8a161306cf2fa243b250b40",
       "e43248d47f1d9d90d52d16ada238696f5f8fe8c4",
+      "e45b1a8bc5c8915f3155bb4d72d9ea38b71c763c",
       "e51a702945e70c409f7afbb48ab4c239ec143baf",
       "e51f5e2f80ac680e27158c60937806fe49836b91",
       "e5487f56c290b6e07552469952e32cb2f945bd0d",
@@ -1710,7 +1717,7 @@
     ]
   },
   "sizes": {
-    "total_code": 156023,
+    "total_code": 156331,
     "functions_over_limit": 44,
     "files_over_limit": 15,
     "files": {
@@ -1757,14 +1764,14 @@
         "max_function": 18
       },
       "projects/mtc/src/mtc/build.mt": {
-        "lines": 2726,
-        "code": 2255,
+        "lines": 2923,
+        "code": 2419,
         "max_line": 121,
         "max_function": 218
       },
       "projects/mtc/src/mtc/build_cache.mt": {
-        "lines": 695,
-        "code": 568,
+        "lines": 826,
+        "code": 676,
         "max_line": 115,
         "max_function": 78
       },
@@ -1841,10 +1848,10 @@
         "max_function": 84
       },
       "projects/mtc/src/mtc/cli_help.mt": {
-        "lines": 781,
-        "code": 728,
-        "max_line": 333,
-        "max_function": 156
+        "lines": 793,
+        "code": 740,
+        "max_line": 344,
+        "max_function": 168
       },
       "projects/mtc/src/mtc/dap/handlers.mt": {
         "lines": 693,
@@ -2603,10 +2610,10 @@
         "max_function": 142
       },
       "projects/mtc/src/mtc/main/build_cli.mt": {
-        "lines": 1839,
-        "code": 1615,
+        "lines": 1863,
+        "code": 1639,
         "max_line": 198,
-        "max_function": 195
+        "max_function": 218
       },
       "projects/mtc/src/mtc/main/check_report.mt": {
         "lines": 239,

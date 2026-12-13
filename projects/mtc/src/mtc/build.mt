@@ -59,6 +59,7 @@ public function build(
     keep_c_path: Option[str],
     split: bool,
     object_cache: bool,
+    jobs: ptr_uint,
 ) -> Result[string.String, string.String]:
     let is_wasm = platform == resolver.Platform.wasm
     let toolchain = prepare_build_toolchain(program, roots, c_compiler, output_path, platform, kind)
@@ -159,6 +160,7 @@ public function build(
             ref_of(vendored_flags),
             keep_c_path,
             object_cache,
+            jobs,
         )
 
     var owned_args = vec.Vec[string.String].create()
@@ -274,6 +276,7 @@ function build_split(
     vendored_flags: ref[vec.Vec[string.String]],
     keep_c_path: Option[str],
     object_cache: bool,
+    jobs: ptr_uint,
 ) -> Result[string.String, string.String]:
     if is_wasm:
         return Result[string.String, string.String].failure(
@@ -301,12 +304,14 @@ function build_split(
         Option.some as path:
             split_dir.append(path.value)
         Option.none:
-            var temp_dir = fs.create_temporary_directory_in_system_temp("mtc_split_") else:
-                return Result[string.String, string.String].failure(
-                    error = string.String.from_str("could not create split build directory")
-                )
-            split_dir.append(temp_dir.as_str())
-            temp_dir.release()
+            match create_split_directory(object_cache):
+                Option.some as created:
+                    split_dir.append(created.value.as_str())
+                    created.value.release()
+                Option.none:
+                    return Result[string.String, string.String].failure(
+                        error = string.String.from_str("could not create split build directory")
+                    )
     defer:
         if not keep_tree:
             match fs.remove_tree(split_dir.as_str()):
@@ -347,74 +352,50 @@ function build_split(
     )
     defer: key_base.release()
 
+    var base_name = string.String.create()
+    defer: base_name.release()
     var object_paths = vec.Vec[string.String].create()
     defer: release_owned_strings(ref_of(object_paths))
-    var reused: ptr_uint = 0
-    var compiled: ptr_uint = 0
-    var ci: ptr_uint = 0
-    while ci < c_paths.len():
-        let path_ptr = c_paths.get(ci) else:
-            break
-        let source_path = unsafe: read(path_ptr).as_str()
-        var source = string.String.create()
-        match fs.read_text(source_path):
-            Result.failure as failure:
-                var error = failure.error
-                let message = string.String.from_str(error.message.as_str())
-                error.release()
-                source.release()
-                return Result[string.String, string.String].failure(error = message)
-            Result.success as payload:
-                source = payload.value
-        var object_path = string.String.create()
-        object_path.append(object_dir.as_str())
-        object_path.append("/part_")
-        object_path.append(strings.uint_to_str(ci))
-        object_path.append(".o")
+    var misses = vec.Vec[SplitMiss].create()
+    defer: release_split_misses(ref_of(misses))
 
-        var used_cache = false
-        if object_cache:
-            var key = string.String.create()
-            key.append(key_base.as_str())
-            key.append("\nsource:\n")
-            key.append(source.as_str())
-            match build_cache.object_lookup(key.as_str()):
-                Option.some as cached:
-                    if build_cache.object_materialize(cached.value.as_str(), object_path.as_str()):
-                        reused += 1
-                        used_cache = true
-                    cached.value.release()
-                Option.none:
-                    pass
-            key.release()
-        if not used_cache:
-            match compile_split_object(
-                compiler,
-                source_path,
-                object_path.as_str(),
-                is_debug,
-                sanitize,
-                kind,
-                include_flag,
-                binding_flags,
-                split_dir.as_str(),
-            ):
-                Result.success:
-                    compiled += 1
-                    if object_cache:
-                        var key = string.String.create()
-                        key.append(key_base.as_str())
-                        key.append("\nsource:\n")
-                        key.append(source.as_str())
-                        build_cache.object_store(key.as_str(), object_path.as_str())
-                        key.release()
-                Result.failure as failure:
-                    source.release()
-                    object_path.release()
-                    return Result[string.String, string.String].failure(error = failure.error)
-        source.release()
-        object_paths.push(object_path)
-        ci += 1
+    var reused: ptr_uint = 0
+    var cache_enabled = false
+    match prepare_split_objects(
+        ref_of(c_paths),
+        object_dir.as_str(),
+        key_base.as_str(),
+        object_cache,
+        ref_of(object_paths),
+        ref_of(misses),
+        ref_of(base_name),
+    ):
+        Result.failure as failed:
+            return Result[string.String, string.String].failure(error = failed.error)
+        Result.success as prepared:
+            reused = prepared.value.reused
+            cache_enabled = prepared.value.cache_enabled
+
+    var compiled: ptr_uint = 0
+    if misses.len() > 0:
+        match compile_split_misses(
+            compiler,
+            is_debug,
+            sanitize,
+            kind,
+            include_flag,
+            ref_of(binding_flags),
+            split_dir.as_str(),
+            ref_of(c_paths),
+            ref_of(object_paths),
+            ref_of(misses),
+            jobs,
+            cache_enabled,
+        ):
+            Result.failure as failed:
+                return Result[string.String, string.String].failure(error = failed.error)
+            Result.success as compiled_count:
+                compiled = compiled_count.value
 
     var command = vec.Vec[str].create()
     defer: command.release()
@@ -430,12 +411,12 @@ function build_split(
     if kind == BuildKind.kind_shared:
         command.push("-fPIC")
         command.push("-shared")
-    ci = 0
-    while ci < object_paths.len():
-        let path_ptr = object_paths.get(ci) else:
+    var link_index: ptr_uint = 0
+    while link_index < object_paths.len():
+        let path_ptr = object_paths.get(link_index) else:
             break
         command.push(unsafe: read(path_ptr).as_str())
-        ci += 1
+        link_index += 1
     command.push("-o")
     command.push(output_path)
     push_link_line(ref_of(command), vendored_flags, link_flags)
@@ -469,6 +450,172 @@ function build_split(
     return Result[string.String, string.String].success(value = string.String.from_str(output_path))
 
 
+struct SplitPreparation:
+    reused: ptr_uint
+    cache_enabled: bool
+
+
+## Materialize cached objects for a split build and collect the misses.  The
+## base blob is written once and verified before any per-object lookup.
+function prepare_split_objects(
+    c_paths: ref[vec.Vec[string.String]],
+    object_dir: str,
+    key_base: str,
+    object_cache: bool,
+    object_paths: ref[vec.Vec[string.String]],
+    misses: ref[vec.Vec[SplitMiss]],
+    base_name: ref[string.String],
+) -> Result[SplitPreparation, string.String]:
+    var cache_enabled = object_cache
+    if cache_enabled:
+        match build_cache.object_base_prepare(key_base):
+            Option.some as prepared_base:
+                read(base_name).append(prepared_base.value.as_str())
+                prepared_base.value.release()
+            Option.none:
+                cache_enabled = false
+
+    var reused: ptr_uint = 0
+    var ci: ptr_uint = 0
+    while ci < c_paths.len():
+        let path_ptr = c_paths.get(ci) else:
+            break
+        let source_path = unsafe: read(path_ptr).as_str()
+        var object_path = string.String.create()
+        object_path.append(object_dir)
+        object_path.append("/part_")
+        object_path.append(strings.uint_to_str(ci))
+        object_path.append(".o")
+
+        var key = string.String.create()
+        var used_cache = false
+        if cache_enabled:
+            var source = string.String.create()
+            match fs.read_text(source_path):
+                Result.failure as failure:
+                    var error = failure.error
+                    let message = string.String.from_str(error.message.as_str())
+                    error.release()
+                    source.release()
+                    object_path.release()
+                    key.release()
+                    return Result[SplitPreparation, string.String].failure(error = message)
+                Result.success as payload:
+                    source = payload.value
+            key.append("base:")
+            key.append(read(base_name).as_str())
+            key.append("\nsource:\n")
+            key.append(source.as_str())
+            match build_cache.object_lookup(key.as_str()):
+                Option.some as cached:
+                    if build_cache.object_materialize(cached.value.as_str(), object_path.as_str()):
+                        reused += 1
+                        used_cache = true
+                    cached.value.release()
+                Option.none:
+                    pass
+            source.release()
+        read(object_paths).push(object_path)
+        if used_cache:
+            key.release()
+        else:
+            read(misses).push(SplitMiss(index = ci, key = key))
+        ci += 1
+    return Result[SplitPreparation, string.String].success(
+        value = SplitPreparation(reused = reused, cache_enabled = cache_enabled)
+    )
+
+
+## Compile the cache misses with at most `jobs` in flight.  The batch returns
+## results in miss order, so the first failure is the first object in input
+## order; successful objects are stored back under their material.
+function compile_split_misses(
+    compiler: str,
+    is_debug: bool,
+    sanitize: bool,
+    kind: BuildKind,
+    include_flag: str,
+    binding_flags: ref[vec.Vec[string.String]],
+    split_dir: str,
+    c_paths: ref[vec.Vec[string.String]],
+    object_paths: ref[vec.Vec[string.String]],
+    misses: ref[vec.Vec[SplitMiss]],
+    jobs: ptr_uint,
+    cache_enabled: bool,
+) -> Result[ptr_uint, string.String]:
+    var command_sets = vec.Vec[vec.Vec[str]].create()
+    defer: release_command_sets(ref_of(command_sets))
+    var batch = vec.Vec[process.BatchCommand].create()
+    defer: batch.release()
+
+    var mi: ptr_uint = 0
+    while mi < misses.len():
+        let miss_ptr = misses.get(mi) else:
+            break
+        let miss = unsafe: read(miss_ptr)
+        let source_ptr = c_paths.get(miss.index) else:
+            break
+        let object_ptr = object_paths.get(miss.index) else:
+            break
+        let source_path = unsafe: read(source_ptr).as_str()
+        let object_path = unsafe: read(object_ptr).as_str()
+        var command = split_object_command(
+            compiler,
+            source_path,
+            object_path,
+            is_debug,
+            sanitize,
+            kind,
+            include_flag,
+            binding_flags,
+            split_dir,
+        )
+        command_sets.push(command)
+        batch.push(process.BatchCommand(command = command.as_span(), cwd = Option[str].none))
+        mi += 1
+
+    var jobs_now = jobs
+    if jobs_now == 0:
+        jobs_now = process.cpu_count()
+        if jobs_now > 8:
+            jobs_now = 8
+    if jobs_now > 64:
+        jobs_now = 64
+
+    match process.capture_batch(batch.as_span(), jobs_now):
+        Result.failure as failure:
+            var error = failure.error
+            let message = string.String.from_str(error.message.as_str())
+            error.release()
+            return Result[ptr_uint, string.String].failure(error = message)
+        Result.success as payload:
+            var results = payload.value
+            defer: release_capture_results(ref_of(results))
+            var compiled: ptr_uint = 0
+            var ri: ptr_uint = 0
+            while ri < results.len():
+                let result_ptr = results.get(ri) else:
+                    break
+                let result = unsafe: read(result_ptr)
+                if not result.status.success():
+                    var details = string.String.from_str(result.stdout.as_str())
+                    details.append(result.stderr.as_str())
+                    var message = string.String.from_str("C compiler failed:\n")
+                    message.append(details.as_str())
+                    details.release()
+                    return Result[ptr_uint, string.String].failure(error = message)
+                let miss_ptr = misses.get(ri) else:
+                    break
+                let miss = unsafe: read(miss_ptr)
+                if cache_enabled:
+                    let object_ptr = object_paths.get(miss.index) else:
+                        break
+                    build_cache.object_store(miss.key.as_str(), unsafe: read(object_ptr).as_str())
+                compiled += 1
+                ri += 1
+            return Result[ptr_uint, string.String].success(value = compiled)
+
+
 ## Key material shared by every object in one split build: compiler identity,
 ## profile/sanitizer/shared flags, include/binding flags, a format version, and
 ## the constructed header.  The per-source suffix is added by the caller.
@@ -482,7 +629,7 @@ function split_object_key_base(
     header: str,
 ) -> string.String:
     var key = string.String.create()
-    key.append("mtc-object-cache-v1\n")
+    key.append("mtc-object-cache-v2\n")
     var ccid = build_cache.cc_identity(compiler)
     key.append(ccid.as_str())
     ccid.release()
@@ -517,7 +664,7 @@ function split_object_key_base(
     return key
 
 
-function compile_split_object(
+function split_object_command(
     compiler: str,
     source_path: str,
     object_path: str,
@@ -527,9 +674,8 @@ function compile_split_object(
     include_flag: str,
     binding_flags: ref[vec.Vec[string.String]],
     split_dir: str,
-) -> Result[bool, string.String]:
+) -> vec.Vec[str]:
     var command = vec.Vec[str].create()
-    defer: command.release()
     command.push(compiler)
     command.push("-std=c11")
     command.push("-fwrapv")
@@ -555,25 +701,76 @@ function compile_split_object(
     command.push(source_path)
     command.push("-o")
     command.push(object_path)
-    match process.capture(command.as_span()):
-        Result.success as captured:
-            var result = captured.value
-            defer: result.stdout.release()
-            defer: result.stderr.release()
-            if result.status.exit_code == 0:
-                return Result[bool, string.String].success(value = true)
-            var details = string.String.from_str(result.stdout.as_str())
-            details.append(result.stderr.as_str())
-            var message = string.String.from_str("C compiler failed:\n")
-            message.append(details.as_str())
-            details.release()
-            return Result[bool, string.String].failure(error = message)
+    return command
+
+
+## One object that missed the cache, keyed by its compact material.
+struct SplitMiss:
+    index: ptr_uint
+    key: string.String
+
+
+function release_split_misses(misses: ref[vec.Vec[SplitMiss]]) -> void:
+    var i: ptr_uint = 0
+    while i < misses.len():
+        let miss_ptr = misses.get(i) else:
+            break
+        unsafe: read(miss_ptr).key.release()
+        i += 1
+    misses.release()
+
+
+function release_command_sets(sets: ref[vec.Vec[vec.Vec[str]]]) -> void:
+    var i: ptr_uint = 0
+    while i < sets.len():
+        let set_ptr = sets.get(i) else:
+            break
+        unsafe: read(set_ptr).release()
+        i += 1
+    sets.release()
+
+
+function release_capture_results(results: ref[vec.Vec[process.CaptureResult]]) -> void:
+    var i: ptr_uint = 0
+    while i < results.len():
+        let result_ptr = results.get(i) else:
+            break
+        unsafe: read(result_ptr).release()
+        i += 1
+    results.release()
+
+
+## Create the split build's working directory.  With the object cache on, it
+## lives under the cache root so cached objects can be hard-linked into place
+## instead of copied (the system temp directory is often another filesystem).
+## Fall back to the system temp directory when the cache root is unusable.
+function create_split_directory(object_cache: bool) -> Option[string.String]:
+    if object_cache:
+        var root = build_cache.cache_root_path()
+        defer: root.release()
+        var work_dir = string.String.create()
+        defer: work_dir.release()
+        work_dir.append(root.as_str())
+        work_dir.append("/work")
+        match fs.create_directories(work_dir.as_str()):
+            Result.failure as failure:
+                var error = failure.error
+                error.release()
+            Result.success:
+                match fs.create_temporary_directory(work_dir.as_str(), "split-"):
+                    Result.success as created:
+                        return Option[string.String].some(value = created.value)
+                    Result.failure as failure:
+                        var error = failure.error
+                        error.release()
+
+    match fs.create_temporary_directory_in_system_temp("mtc_split_"):
+        Result.success as created:
+            return Option[string.String].some(value = created.value)
         Result.failure as failure:
             var error = failure.error
             error.release()
-            return Result[bool, string.String].failure(
-                error = string.String.from_str("C compiler not found: ")
-            )
+            return Option[string.String].none
 
 
 function write_split_tree(

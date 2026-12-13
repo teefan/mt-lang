@@ -63,6 +63,7 @@ struct BuildOptions:
     strict_inference: bool
     split: bool
     verify_ir: bool
+    jobs: ptr_uint
 
 
 ## The post-load build inputs shared by the one-shot path and the watch fork.
@@ -113,6 +114,7 @@ function parse_command_options(
         strict_inference = false,
         split = false,
         verify_ir = false,
+        jobs = 0,
     )
     read(filtered).push(command_name)
     var ai: ptr_uint = 1
@@ -227,6 +229,28 @@ function parse_command_options(
         if arg == "--split":
             options.split = true
             ai += 1
+            continue
+        if arg == "--jobs":
+            if ai + 1 >= args.len:
+                test_cli.eprint_missing_option_value(arg)
+                return Option[BuildOptions].none
+            let digits = args[ai + 1]
+            var job_count: ptr_uint = 0
+            var digit_index: ptr_uint = 0
+            var valid = digits.len > 0
+            while digit_index < digits.len:
+                let digit = digits.byte_at(digit_index)
+                if digit < '0' or digit > '9':
+                    valid = false
+                    break
+                if job_count < 4096:
+                    job_count = job_count * 10 + ptr_uint<-(digit - '0')
+                digit_index += 1
+            if not valid or job_count == 0:
+                main.eprint_line("--jobs requires a positive integer")
+                return Option[BuildOptions].none
+            options.jobs = job_count
+            ai += 2
             continue
         if arg == "--verify-ir":
             options.verify_ir = true
@@ -497,7 +521,7 @@ function finish_build(program: loader.Program, run: BuildRun) -> int:
     match build_driver.build(
         program, ir_program, run.output_owner, run.options.c_compiler, run.roots, run.options.sanitize,
         run.options.profile_name, run.options.debug_guards, run.options.kind, run.options.platform, run.build_template, run.build_assets,
-        run.options.keep_c_path, run.options.split, run.options.use_cache,
+        run.options.keep_c_path, run.options.split, run.options.use_cache, run.options.jobs,
     ):
         Result.success as built:
             var output = built.value
@@ -718,7 +742,7 @@ public function watch_command(args: span[str]) -> int:
             arg == "-I" or arg == "--include-path"
             or arg == "-o" or arg == "--output"
             or arg == "--cc" or arg == "--profile"
-            or arg == "--platform" or arg == "--keep-c"
+            or arg == "--platform" or arg == "--keep-c" or arg == "--jobs"
         ) and i + 1 < args.len:
             build_args.push(arg)
             build_args.push(args[i + 1])
@@ -1609,7 +1633,7 @@ public function run_command(args: span[str]) -> int:
     match build_driver.build(
         program, ir_program, output_path.as_str(), options.c_compiler, roots.as_span(), options.sanitize,
         options.profile_name, options.debug_guards, build_driver.BuildKind.executable, options.platform,
-        run_template, run_assets, options.keep_c_path, options.split, options.use_cache,
+        run_template, run_assets, options.keep_c_path, options.split, options.use_cache, options.jobs,
     ):
         Result.success as built:
             var built_path = built.value
