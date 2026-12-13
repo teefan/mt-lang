@@ -418,6 +418,27 @@ public function rename(source_path: str, target_path: str) -> Result[bool, Error
     return Result[bool, Error].success(value = true)
 
 
+## Create `target_path` as a hard link to `source_path`.  Fails when the two
+## paths are on different filesystems or the target exists; callers fall back
+## to a copy.
+public function hardlink(source_path: str, target_path: str) -> Result[bool, Error]:
+    var source_storage = arena.create(source_path.len + 1)
+    defer: source_storage.release()
+    var target_storage = arena.create(target_path.len + 1)
+    defer: target_storage.release()
+
+    var raw_error = zero[c.mt_fs_error]
+    let status_code = c.mt_fs_hardlink(
+        source_storage.to_cstr(source_path),
+        target_storage.to_cstr(target_path),
+        raw_error,
+    )
+    if status_code != 0:
+        return Result[bool, Error].failure(error = take_error(raw_error, "fs hardlink failed"))
+
+    return Result[bool, Error].success(value = true)
+
+
 public function current_directory() -> Result[string.String, Error]:
     var raw_text = zero[c.mt_fs_string]
     var raw_error = zero[c.mt_fs_error]

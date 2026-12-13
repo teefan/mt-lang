@@ -415,11 +415,14 @@ function add_tree_size(dir: str, total: ref[ptr_uint]) -> void:
                         pass
                 i += 1
 
-## Object-cache entries: one `.o` plus a `.key` beside it.  The `.key` stores
-## the exact material so an FNV collision degrades to a miss, never a wrong
-## object.
+## Object-cache entries: one `.o` plus a `.key` beside it.  The `.key` stores a
+## version tag, the object content hash, and the compact material (base name
+## plus source, not the multi-megabyte base blob) so an FNV collision degrades
+## to a miss, never a wrong object.  The base blob itself lives once under
+## `objects/bases/`.
 const OBJECT_CACHE_MAX_OBJECTS: ptr_uint = 512
 const OBJECT_CACHE_MAX_BYTES: ptr_uint = 536870912
+const OBJECT_BASE_MAX_ENTRIES: ptr_uint = 8
 
 public struct ObjectCacheStatus:
     objects: ptr_uint
@@ -436,6 +439,52 @@ function objects_dir() -> string.String:
     var root = cache_root()
     defer: root.release()
     return path_ops.join(root.as_str(), "objects")
+
+
+function objects_base_dir() -> string.String:
+    var dir = objects_dir()
+    defer: dir.release()
+    return path_ops.join(dir.as_str(), "bases")
+
+
+## Store the shared key material for one split build and return the name that
+## per-object keys reference.  The base is written once (about 2.4 MB) instead
+## of once per object.  A missing or unwritable base disables the object cache
+## for the build; stale objects then miss on their base name.
+public function object_base_prepare(base_key: str) -> Option[string.String]:
+    var dir = objects_base_dir()
+    defer: dir.release()
+    match fs.create_directories(dir.as_str()):
+        Result.failure as failure:
+            var error = failure.error
+            error.release()
+            return Option[string.String].none
+        Result.success:
+            pass
+
+    var name = fnv64_hex(text.as_byte_span(base_key))
+    var path = path_ops.join(dir.as_str(), name.as_str())
+    defer: path.release()
+    if fs.is_file(path.as_str()):
+        match fs.read_text(path.as_str()):
+            Result.success as payload:
+                var stored = payload.value
+                let same = stored.as_str().equal(base_key)
+                stored.release()
+                if same:
+                    return Option[string.String].some(value = name)
+            Result.failure as failure:
+                var error = failure.error
+                error.release()
+
+    match fs.write_text(path.as_str(), base_key):
+        Result.failure as failure:
+            var error = failure.error
+            error.release()
+            name.release()
+            return Option[string.String].none
+        Result.success:
+            return Option[string.String].some(value = name)
 
 
 public function object_status() -> ObjectCacheStatus:
@@ -470,6 +519,9 @@ public function object_status() -> ObjectCacheStatus:
     return ObjectCacheStatus(objects = count, total_bytes = total)
 
 
+## The cached object whose material matches `key` (the compact base name plus
+## source), or none.  The stored object hash is re-checked so a truncated or
+## replaced object is a miss.
 public function object_lookup(key: str) -> Option[string.String]:
     var dir = objects_dir()
     defer: dir.release()
@@ -497,10 +549,10 @@ public function object_lookup(key: str) -> Option[string.String]:
         Result.success as payload:
             var stored = payload.value
             var matches = false
-            if stored.as_str().starts_with("object:"):
+            if stored.as_str().starts_with("v2:"):
                 match stored.as_str().find_byte(10):
                     Option.some as line_end:
-                        let stored_hash = stored.as_str().slice(7, line_end.value - 7)
+                        let stored_hash = stored.as_str().slice(3, line_end.value - 3)
                         let stored_key = stored.as_str().slice(line_end.value + 1, stored.len - line_end.value - 1)
                         matches = stored_key.equal(key)
                         if matches:
@@ -547,6 +599,12 @@ function object_content_hash(path: str) -> Option[string.String]:
 
 
 public function object_materialize(cached_path: str, destination_path: str) -> bool:
+    match fs.hardlink(cached_path, destination_path):
+        Result.success:
+            return true
+        Result.failure as failure:
+            var error = failure.error
+            error.release()
     return copy_file_with_mode(cached_path, destination_path, 420)
 
 
@@ -572,9 +630,17 @@ public function object_store(key: str, object_path: str) -> void:
     key_name.append(".key")
     var cached_object = path_ops.join(dir.as_str(), object_name.as_str())
     defer: cached_object.release()
-    let copied = copy_file_with_mode(object_path, cached_object.as_str(), 420)
-    if not copied:
-        return
+    var linked = false
+    match fs.hardlink(object_path, cached_object.as_str()):
+        Result.success:
+            linked = true
+        Result.failure as failure:
+            var error = failure.error
+            error.release()
+    if not linked:
+        let copied = copy_file_with_mode(object_path, cached_object.as_str(), 420)
+        if not copied:
+            return
     var key_path = path_ops.join(dir.as_str(), key_name.as_str())
     defer: key_path.release()
     match object_content_hash(object_path):
@@ -582,7 +648,7 @@ public function object_store(key: str, object_path: str) -> void:
             return
         Option.some as object_digest:
             var metadata = string.String.create()
-            metadata.append("object:")
+            metadata.append("v2:")
             metadata.append(object_digest.value.as_str())
             metadata.append("\n")
             metadata.append(key)
@@ -613,6 +679,7 @@ function compare_object_entries(left: ptr[ObjectEntry], right: ptr[ObjectEntry])
 ## first.  Eviction failures are ignored: the cache is only an optimization.
 public function object_prune() -> void:
     evict_objects()
+    evict_bases()
 
 
 function evict_objects() -> void:
@@ -693,3 +760,67 @@ function evict_objects() -> void:
         unsafe: read(entry_ptr).path.release()
         rel += 1
     entries.release()
+
+
+## Keep only the newest base blobs.  A split build writes one base per distinct
+## toolchain/layout identity; objects whose base is evicted miss and recompile
+## rather than return a wrong object.
+function evict_bases() -> void:
+    var dir = objects_base_dir()
+    defer: dir.release()
+    if not fs.is_directory(dir.as_str()):
+        return
+
+    var entries = vec.Vec[ObjectEntry].create()
+    defer:
+        var rel: ptr_uint = 0
+        while rel < entries.len():
+            let entry_ptr = entries.get(rel) else:
+                break
+            unsafe: read(entry_ptr).path.release()
+            rel += 1
+        entries.release()
+
+    match fs.list_entries(dir.as_str()):
+        Result.failure as failure:
+            var error = failure.error
+            error.release()
+            return
+        Result.success as payload:
+            var names = payload.value
+            defer: names.release()
+            var i: ptr_uint = 0
+            while i < names.len():
+                let name = names.get(i) else:
+                    break
+                var path = path_ops.join(dir.as_str(), name)
+                match fs.metadata(path.as_str()):
+                    Result.success as meta_payload:
+                        let meta = meta_payload.value
+                        entries.push(ObjectEntry(
+                            path = path,
+                            size = meta.size,
+                            mtime = meta.modified_seconds,
+                        ))
+                    Result.failure as meta_failure:
+                        var meta_error = meta_failure.error
+                        meta_error.release()
+                        path.release()
+                i += 1
+
+    entries.sort_by(compare_object_entries)
+    var idx = entries.len()
+    var kept: ptr_uint = 0
+    while idx > 0:
+        idx -= 1
+        let entry_ptr = entries.get(idx) else:
+            break
+        let entry = unsafe: read(entry_ptr)
+        if kept < OBJECT_BASE_MAX_ENTRIES:
+            kept += 1
+        else:
+            match fs.remove(entry.path.as_str()):
+                Result.success:
+                    pass
+                Result.failure:
+                    pass

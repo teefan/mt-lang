@@ -18,6 +18,11 @@ public struct CaptureResult:
     stderr: string.String
     status: ExitStatus
 
+## One command in a [[capture_batch]] run.  `cwd` is inherited when absent.
+public struct BatchCommand:
+    command: span[str]
+    cwd: Option[str]
+
 public struct ProcessError:
     code: int
     message: string.String
@@ -759,6 +764,95 @@ public function capture_with_env(
     env: span[EnvironmentEntry],
 ) -> Result[CaptureResult, ProcessError]:
     return capture_internal(command, cwd, env)
+
+
+## Run a batch of commands with at most `jobs` in flight (0 and 1 both mean
+## serial) and capture each result.  Results are returned in input order, so
+## a caller can report a deterministic first failure.  A per-command spawn or
+## read failure is reported as a negative exit status with the message in
+## `stderr`; only a loop-level failure returns `ProcessError`.
+public function capture_batch(
+    commands: span[BatchCommand],
+    jobs: ptr_uint,
+) -> Result[vec.Vec[CaptureResult], ProcessError]:
+    if commands.len == 0:
+        return Result[vec.Vec[CaptureResult], ProcessError].success(value = vec.Vec[CaptureResult].create())
+
+    var prepared = vec.Vec[PreparedCommand].create()
+    defer:
+        var pi: ptr_uint = 0
+        while pi < prepared.len():
+            let pp = prepared.get(pi) else:
+                break
+            unsafe:
+                read(pp).release()
+            pi += 1
+        prepared.release()
+
+    var raw_commands = vec.Vec[c.mt_process_batch_command].create()
+    defer: raw_commands.release()
+
+    var ci: ptr_uint = 0
+    while ci < commands.len:
+        let entry = unsafe: read(commands.data + ci)
+        match prepare_command(entry.command, entry.cwd, empty_environment()):
+            Result.failure as failure:
+                return Result[vec.Vec[CaptureResult], ProcessError].failure(error = failure.error)
+            Result.success as payload:
+                let command = payload.value
+                prepared.push(command)
+                var raw_command = zero[c.mt_process_batch_command]
+                raw_command.file = command.file
+                raw_command.args = command.args
+                raw_command.cwd = command.cwd
+                raw_commands.push(raw_command)
+        ci += 1
+
+    var raw_results = vec.Vec[c.mt_process_capture_result].create()
+    defer: raw_results.release()
+    raw_results.reserve(commands.len)
+    var zi: ptr_uint = 0
+    while zi < commands.len:
+        raw_results.push(zero[c.mt_process_capture_result])
+        zi += 1
+
+    var raw_error = zero[c.mt_process_error]
+    let status_code = c.mt_process_capture_batch(
+        unsafe: ptr[c.mt_process_batch_command]<-raw_commands.data,
+        raw_commands.len(),
+        jobs,
+        unsafe: ptr[c.mt_process_capture_result]<-raw_results.data,
+        raw_error,
+    )
+    if status_code != 0:
+        return Result[vec.Vec[CaptureResult], ProcessError].failure(error = take_process_error(raw_error))
+
+    var results = vec.Vec[CaptureResult].create()
+    var ri: ptr_uint = 0
+    while ri < raw_results.len():
+        let result_ptr = raw_results.get(ri) else:
+            break
+        let raw = unsafe: read(result_ptr)
+        results.push(CaptureResult(
+            stdout = take_owned_string(raw.stdout_data, raw.stdout_len),
+            stderr = take_owned_string(raw.stderr_data, raw.stderr_len),
+            status = ExitStatus(exit_code = raw.exit_status, term_signal = raw.term_signal),
+        ))
+        unsafe:
+            read(result_ptr).stdout_data = null
+            read(result_ptr).stdout_len = 0
+            read(result_ptr).stderr_data = null
+            read(result_ptr).stderr_len = 0
+        ri += 1
+    return Result[vec.Vec[CaptureResult], ProcessError].success(value = results)
+
+
+## Number of online CPUs, or 1 when it cannot be determined.
+public function cpu_count() -> ptr_uint:
+    let count = c.mt_process_cpu_count()
+    if count == 0:
+        return 1
+    return count
 
 
 public function spawn(command: span[str]) -> Result[ChildProcess, ProcessError]:

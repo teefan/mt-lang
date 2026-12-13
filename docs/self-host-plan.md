@@ -5,7 +5,8 @@ originally implemented the language is archived at `archive/host-ruby-0.4.26`.
 In the historical records below, "parity" means byte-identical against that
 archived reference and "better" a documented deliberate extension.
 
-**Start here:** read the *0.31.0 (released)*, *0.30.3 (released)*, *0.30.2
+**Start here:** read the *Unreleased — parallel split builds*, *0.31.0
+(released)*, *0.30.3 (released)*, *0.30.2
 (released)*, *0.30.1 (released)*, *0.30.0 (released)*, *0.29.9*,
 *0.29.8*, and *0.29.7* sections, the *0.28.0 handoff (historical)*,
 and *How to start a work session*.  The session-158 *Handoff*, the historical
@@ -14,6 +15,44 @@ pre-compaction version of this file —
 with the full session-by-session records (§0a–§0k, §1–§7) — is at commit
 `d8a199c7`; use `git show d8a199c7:docs/self-host-plan.md` when you need the
 history.
+
+## Unreleased — parallel split builds
+
+Split builds compile one translation unit per module; the object loop was
+serial and every `.key` stored the full base material (compiler identity plus
+the generated header).  On `projects/mtc` that put 376 MB of keys beside
+136 MB of objects, so only 155 of 227 units fit the 512 MB cap and a second
+identical build recompiled everything.
+
+- **Bounded parallel compile.** `process.capture_batch` runs commands in one
+  libuv loop with up to `--jobs N` in flight (default: CPU count, capped at 8),
+  refilling on each exit.  Results are in input order, so the first failure is
+  reported in object order and linking keeps the object order.  No threads and
+  no fork outside libuv's spawn.
+- **Compact keys.** A split build writes one base blob under
+  `objects/bases/<fnv>` and each unit's `.key` stores only the v2 object hash,
+  the base name, and the generated C source.  A missing base disables the
+  object cache for that build; the newest eight bases are kept.
+- **Hard links.** Cached objects are linked into the split work tree (copy
+  fallback across filesystems), and the work tree now lives under the cache
+  root so the link path is same-filesystem.  `--keep-c` keeps its copy
+  fallback when the target is elsewhere.
+- **`mtc test --jobs` help** now says the flag is accepted but files still run
+  sequentially.
+
+Measured on the 16-core host with the release-profile compiler and
+`projects/mtc` (227 units): cold split **1m50 -> 21.9s** (520% CPU); warm split
+with 227/227 reused **36s (2 GB cap experiment) -> 8.6s**; object cache 231 MB
+(20 MB keys, 209 MB objects, 2.4 MB base).  The debug-profile compiler measures
+34.0s cold and 20.0s warm.  `tools/split_build.rb --quick` covers single/split
+parity and the `[0,3]`/`[3,0]`/`[2,1]` cache rows; the full gate split-builds
+the compiler and runs both suites.
+
+Verification: bootstrap fixed point; self-host 24/0; `test/mt` 222/0;
+`strict_types` 0; conformance 83/83; `golden_cli` 261/261 (43 help rows
+re-recorded), `golden_diag`/`golden_lint`/`golden_format` 0 differ;
+`format_lint` 927 files clean; refactor baseline refreshed for the reviewed
+growth.  Independent verification pending.
 
 ## 0.31.0 (released)
 

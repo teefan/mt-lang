@@ -45,4 +45,5 @@ external function mt_fs_create_temporary_file(parent_dir: cstr, prefix: cstr, su
 external function mt_fs_list_entries(path: cstr, out out_entries: mt_fs_entries, out out_error: mt_fs_error) -> int
 external function mt_fs_remove(path: cstr, out out_error: mt_fs_error) -> int
 external function mt_fs_rename(source_path: cstr, target_path: cstr, out out_error: mt_fs_error) -> int
+external function mt_fs_hardlink(source_path: cstr, target_path: cstr, out out_error: mt_fs_error) -> int
 external function mt_fs_set_permissions(path: cstr, mode: int, out out_error: mt_fs_error) -> int

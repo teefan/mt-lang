@@ -19,6 +19,8 @@
 #include <sys/wait.h>
 #include <termios.h>
 #include <unistd.h>
+#else
+#include <windows.h>
 #endif
 
 #include <uv.h>
@@ -80,6 +82,7 @@ typedef enum mt_process_failure_stage {
 } mt_process_failure_stage;
 
 struct mt_process_capture_state;
+struct mt_process_capture_pool;
 
 typedef struct mt_process_pipe_state {
   struct mt_process_capture_state* capture;
@@ -103,7 +106,27 @@ typedef struct mt_process_capture_state {
   int64_t exit_status;
   int term_signal;
   bool exited;
+  struct mt_process_capture_pool* batch;
+  uintptr_t batch_index;
+  bool batch_done;
+  bool spawn_failed;
 } mt_process_capture_state;
+
+typedef struct mt_process_batch_command {
+  const char* file;
+  char** args;
+  const char* cwd;
+} mt_process_batch_command;
+
+typedef struct mt_process_capture_pool {
+  uv_loop_t* loop;
+  const mt_process_batch_command* commands;
+  mt_process_capture_result* results;
+  uintptr_t count;
+  uintptr_t next_index;
+  uintptr_t active;
+  uintptr_t jobs;
+} mt_process_capture_pool;
 
 static inline void mt_process_reset_capture_result(mt_process_capture_result* result) {
   if (result == NULL) {
@@ -225,6 +248,8 @@ static inline int mt_process_set_uv_error(mt_process_error* error, int code, con
 
 static void mt_process_capture_pipe_close_cb(uv_handle_t* handle);
 static void mt_process_capture_process_close_cb(uv_handle_t* handle);
+static void mt_process_capture_complete_if_idle(mt_process_capture_state* state);
+static void mt_process_batch_slot_finished(mt_process_capture_state* state);
 
 static inline void mt_process_capture_begin_close_pipe(mt_process_pipe_state* pipe_state) {
   if (pipe_state == NULL || pipe_state->handle == NULL || pipe_state->close_requested) {
@@ -251,14 +276,17 @@ static void mt_process_capture_alloc_cb(uv_handle_t* handle, size_t suggested_si
 
 static void mt_process_capture_pipe_close_cb(uv_handle_t* handle) {
   mt_process_pipe_state* pipe_state = (mt_process_pipe_state*) handle->data;
+  mt_process_capture_state* state = NULL;
   if (pipe_state != NULL && pipe_state->capture != NULL) {
-    if (pipe_state->capture->pending_closes > 0) {
-      pipe_state->capture->pending_closes -= 1;
+    state = pipe_state->capture;
+    if (state->pending_closes > 0) {
+      state->pending_closes -= 1;
     }
     pipe_state->handle = NULL;
   }
 
   free(handle);
+  mt_process_capture_complete_if_idle(state);
 }
 
 static void mt_process_capture_process_close_cb(uv_handle_t* handle) {
@@ -271,6 +299,7 @@ static void mt_process_capture_process_close_cb(uv_handle_t* handle) {
   }
 
   free(handle);
+  mt_process_capture_complete_if_idle(state);
 }
 
 static void mt_process_capture_read_cb(uv_stream_t* stream, ssize_t nread, const uv_buf_t* buf) {
@@ -312,20 +341,23 @@ static void mt_process_capture_exit_cb(uv_process_t* process, int64_t exit_statu
 }
 
 static inline void mt_process_capture_cleanup_before_spawn_failure(mt_process_capture_state* state) {
-  if (state == NULL || state->loop == NULL) {
+  if (state == NULL) {
     return;
   }
 
+  /* Pipe handles are closed only after uv_pipe_init succeeded; the handle is
+     recorded on the pipe state at that point.  A handle that failed to
+     initialize was allocated but never opened, so it is freed by the caller. */
   mt_process_capture_begin_close_pipe(&state->stdout_state);
   mt_process_capture_begin_close_pipe(&state->stderr_state);
 
-  if (state->pending_closes > 0) {
-    uv_run(state->loop, UV_RUN_DEFAULT);
-  }
-
+  /* uv_spawn initializes the process handle before it can fail, so a failed
+     spawn must be closed (and its close callback counted), not freed.  A
+     handle that was never handed to uv_spawn is freed by the caller. */
   if (state->process != NULL) {
-    free(state->process);
-    state->process = NULL;
+    state->process->data = state;
+    state->pending_closes += 1;
+    uv_close((uv_handle_t*) state->process, mt_process_capture_process_close_cb);
   }
 }
 
@@ -372,6 +404,105 @@ static inline int mt_process_capture_finish(mt_process_capture_state* state, mt_
   return 0;
 }
 
+static inline int mt_process_capture_state_start(mt_process_capture_state* state,
+                                                 const char* file,
+                                                 char** args,
+                                                 char** env,
+                                                 const char* cwd,
+                                                 mt_process_error* out_error) {
+  if (file == NULL || args == NULL || args[0] == NULL) {
+    return mt_process_set_message(out_error, -1, "process command cannot be empty", NULL);
+  }
+  if (state->loop == NULL) {
+    return mt_process_set_message(out_error, -1, "process loop is missing", NULL);
+  }
+
+  state->stdout_pipe = (uv_pipe_t*) calloc(1, uv_handle_size(UV_NAMED_PIPE));
+  state->stderr_pipe = (uv_pipe_t*) calloc(1, uv_handle_size(UV_NAMED_PIPE));
+  state->process = (uv_process_t*) calloc(1, uv_handle_size(UV_PROCESS));
+  if (state->stdout_pipe == NULL || state->stderr_pipe == NULL || state->process == NULL) {
+    free(state->stdout_pipe);
+    state->stdout_pipe = NULL;
+    free(state->stderr_pipe);
+    state->stderr_pipe = NULL;
+    free(state->process);
+    state->process = NULL;
+    return mt_process_set_message(out_error, UV_ENOMEM, "process handle allocation failed", uv_strerror(UV_ENOMEM));
+  }
+
+  state->stdout_state.capture = state;
+  state->stdout_state.buffer = &state->stdout_buffer;
+  state->stderr_state.capture = state;
+  state->stderr_state.buffer = &state->stderr_buffer;
+
+  int stdout_init = uv_pipe_init(state->loop, state->stdout_pipe, 0);
+  if (stdout_init != 0) {
+    free(state->stdout_pipe);
+    state->stdout_pipe = NULL;
+    free(state->stderr_pipe);
+    state->stderr_pipe = NULL;
+    free(state->process);
+    state->process = NULL;
+    return mt_process_set_uv_error(out_error, stdout_init, "process stdout pipe init failed");
+  }
+  state->stdout_state.handle = state->stdout_pipe;
+  state->pending_closes += 1;
+  state->stdout_pipe->data = &state->stdout_state;
+
+  int stderr_init = uv_pipe_init(state->loop, state->stderr_pipe, 0);
+  if (stderr_init != 0) {
+    free(state->stderr_pipe);
+    state->stderr_pipe = NULL;
+    free(state->process);
+    state->process = NULL;
+    mt_process_capture_cleanup_before_spawn_failure(state);
+    return mt_process_set_uv_error(out_error, stderr_init, "process stderr pipe init failed");
+  }
+  state->stderr_state.handle = state->stderr_pipe;
+  state->pending_closes += 1;
+  state->stderr_pipe->data = &state->stderr_state;
+
+  uv_stdio_container_t stdio[3];
+  memset(stdio, 0, sizeof(stdio));
+  stdio[0].flags = UV_IGNORE;
+  stdio[1].flags = UV_CREATE_PIPE | UV_WRITABLE_PIPE;
+  stdio[1].data.stream = (uv_stream_t*) state->stdout_pipe;
+  stdio[2].flags = UV_CREATE_PIPE | UV_WRITABLE_PIPE;
+  stdio[2].data.stream = (uv_stream_t*) state->stderr_pipe;
+
+  uv_process_options_t options;
+  memset(&options, 0, sizeof(options));
+  options.exit_cb = mt_process_capture_exit_cb;
+  options.file = file;
+  options.args = args;
+  options.env = env;
+  options.cwd = cwd;
+  options.stdio_count = 3;
+  options.stdio = stdio;
+
+  state->process->data = state;
+  int spawn_status = uv_spawn(state->loop, state->process, &options);
+  if (spawn_status != 0) {
+    mt_process_capture_cleanup_before_spawn_failure(state);
+    return mt_process_set_uv_error(out_error, spawn_status, "process spawn failed");
+  }
+  state->pending_closes += 1;
+
+  int stdout_read_status = uv_read_start((uv_stream_t*) state->stdout_pipe, mt_process_capture_alloc_cb, mt_process_capture_read_cb);
+  if (stdout_read_status != 0) {
+    mt_process_note_failure(state, stdout_read_status, MT_PROCESS_FAILURE_READ);
+    mt_process_capture_begin_close_pipe(&state->stdout_state);
+  }
+
+  int stderr_read_status = uv_read_start((uv_stream_t*) state->stderr_pipe, mt_process_capture_alloc_cb, mt_process_capture_read_cb);
+  if (stderr_read_status != 0) {
+    mt_process_note_failure(state, stderr_read_status, MT_PROCESS_FAILURE_READ);
+    mt_process_capture_begin_close_pipe(&state->stderr_state);
+  }
+
+  return 0;
+}
+
 static inline int mt_process_capture(const char* file, char** args, char** env, const char* cwd, mt_process_capture_result* out_result, mt_process_error* out_error) {
   mt_process_capture_state state;
   memset(&state, 0, sizeof(state));
@@ -394,79 +525,197 @@ static inline int mt_process_capture(const char* file, char** args, char** env, 
     return mt_process_set_uv_error(out_error, loop_status, "process loop init failed");
   }
 
-  state.stdout_pipe = (uv_pipe_t*) calloc(1, uv_handle_size(UV_NAMED_PIPE));
-  state.stderr_pipe = (uv_pipe_t*) calloc(1, uv_handle_size(UV_NAMED_PIPE));
-  state.process = (uv_process_t*) calloc(1, uv_handle_size(UV_PROCESS));
-  if (state.stdout_pipe == NULL || state.stderr_pipe == NULL || state.process == NULL) {
+  int start_status = mt_process_capture_state_start(&state, file, args, env, cwd, out_error);
+  if (start_status != 0) {
+    /* A failed spawn leaves initialized pipes that must be closed before the
+       loop can be released; a handle that never initialized was freed by the
+       start routine. */
+    if (state.pending_closes > 0) {
+      uv_run(state.loop, UV_RUN_DEFAULT);
+    }
+    int close_status = uv_loop_close(state.loop);
+    free(state.loop);
+    state.loop = NULL;
     mt_process_buffer_release(&state.stdout_buffer);
     mt_process_buffer_release(&state.stderr_buffer);
-    mt_process_capture_cleanup_before_spawn_failure(&state);
-    return mt_process_set_message(out_error, UV_ENOMEM, "process handle allocation failed", uv_strerror(UV_ENOMEM));
-  }
-
-  state.stdout_state.capture = &state;
-  state.stdout_state.buffer = &state.stdout_buffer;
-  state.stdout_state.handle = state.stdout_pipe;
-  state.stderr_state.capture = &state;
-  state.stderr_state.buffer = &state.stderr_buffer;
-  state.stderr_state.handle = state.stderr_pipe;
-
-  int stdout_init = uv_pipe_init(state.loop, state.stdout_pipe, 0);
-  if (stdout_init != 0) {
-    mt_process_capture_cleanup_before_spawn_failure(&state);
-    return mt_process_set_uv_error(out_error, stdout_init, "process stdout pipe init failed");
-  }
-  state.pending_closes += 1;
-  state.stdout_pipe->data = &state.stdout_state;
-
-  int stderr_init = uv_pipe_init(state.loop, state.stderr_pipe, 0);
-  if (stderr_init != 0) {
-    mt_process_capture_cleanup_before_spawn_failure(&state);
-    return mt_process_set_uv_error(out_error, stderr_init, "process stderr pipe init failed");
-  }
-  state.pending_closes += 1;
-  state.stderr_pipe->data = &state.stderr_state;
-
-  uv_stdio_container_t stdio[3];
-  memset(stdio, 0, sizeof(stdio));
-  stdio[0].flags = UV_IGNORE;
-  stdio[1].flags = UV_CREATE_PIPE | UV_WRITABLE_PIPE;
-  stdio[1].data.stream = (uv_stream_t*) state.stdout_pipe;
-  stdio[2].flags = UV_CREATE_PIPE | UV_WRITABLE_PIPE;
-  stdio[2].data.stream = (uv_stream_t*) state.stderr_pipe;
-
-  uv_process_options_t options;
-  memset(&options, 0, sizeof(options));
-  options.exit_cb = mt_process_capture_exit_cb;
-  options.file = file;
-  options.args = args;
-  options.env = env;
-  options.cwd = cwd;
-  options.stdio_count = 3;
-  options.stdio = stdio;
-
-  state.process->data = &state;
-  int spawn_status = uv_spawn(state.loop, state.process, &options);
-  if (spawn_status != 0) {
-    mt_process_capture_cleanup_before_spawn_failure(&state);
-    return mt_process_set_uv_error(out_error, spawn_status, "process spawn failed");
-  }
-  state.pending_closes += 1;
-
-  int stdout_read_status = uv_read_start((uv_stream_t*) state.stdout_pipe, mt_process_capture_alloc_cb, mt_process_capture_read_cb);
-  if (stdout_read_status != 0) {
-    mt_process_note_failure(&state, stdout_read_status, MT_PROCESS_FAILURE_READ);
-    mt_process_capture_begin_close_pipe(&state.stdout_state);
-  }
-
-  int stderr_read_status = uv_read_start((uv_stream_t*) state.stderr_pipe, mt_process_capture_alloc_cb, mt_process_capture_read_cb);
-  if (stderr_read_status != 0) {
-    mt_process_note_failure(&state, stderr_read_status, MT_PROCESS_FAILURE_READ);
-    mt_process_capture_begin_close_pipe(&state.stderr_state);
+    if (close_status != 0 && (out_error == NULL || out_error->code == 0)) {
+      return mt_process_set_uv_error(out_error, close_status, "process loop close failed");
+    }
+    return start_status;
   }
 
   uv_run(state.loop, UV_RUN_DEFAULT);
   return mt_process_capture_finish(&state, out_result, out_error);
+}
+
+static void mt_process_batch_record_failure(mt_process_capture_result* result, const char* message) {
+  if (result == NULL || message == NULL || message[0] == '\0') {
+    return;
+  }
+
+  size_t len = strlen(message);
+  char* copy = (char*) malloc(len);
+  if (copy == NULL) {
+    return;
+  }
+  memcpy(copy, message, len);
+  result->stderr_data = copy;
+  result->stderr_len = len;
+}
+
+static void mt_process_batch_pump(mt_process_capture_pool* batch);
+
+static bool mt_process_batch_start_one(mt_process_capture_pool* batch) {
+  uintptr_t index = batch->next_index;
+  batch->next_index += 1;
+  const mt_process_batch_command* command = &batch->commands[index];
+  mt_process_capture_result* result = &batch->results[index];
+  mt_process_reset_capture_result(result);
+
+  mt_process_capture_state* state = (mt_process_capture_state*) calloc(1, sizeof(mt_process_capture_state));
+  if (state == NULL) {
+    result->exit_status = -1;
+    mt_process_batch_record_failure(result, "process batch state allocation failed");
+    return false;
+  }
+
+  state->loop = batch->loop;
+  state->batch = batch;
+  state->batch_index = index;
+
+  mt_process_error local_error;
+  mt_process_reset_error(&local_error);
+  int start_status = mt_process_capture_state_start(state, command->file, command->args, NULL, command->cwd, &local_error);
+  if (start_status != 0) {
+    state->spawn_failed = true;
+    if (state->pending_closes == 0) {
+      /* No handle was opened, so no close callback will complete this slot. */
+      mt_process_buffer_release(&state->stdout_buffer);
+      mt_process_buffer_release(&state->stderr_buffer);
+      free(state);
+      result->exit_status = -1;
+      if (local_error.message_data != NULL && local_error.message_len != 0) {
+        result->stderr_data = local_error.message_data;
+        result->stderr_len = local_error.message_len;
+        local_error.message_data = NULL;
+      } else {
+        mt_process_batch_record_failure(result, "process spawn failed");
+      }
+      free(local_error.message_data);
+      return false;
+    }
+    if (local_error.message_data != NULL && local_error.message_len != 0) {
+      mt_process_buffer_append(&state->stderr_buffer, local_error.message_data, local_error.message_len);
+    }
+    free(local_error.message_data);
+  }
+
+  batch->active += 1;
+  return true;
+}
+
+static void mt_process_batch_slot_finished(mt_process_capture_state* state) {
+  if (state == NULL || state->batch == NULL) {
+    return;
+  }
+
+  mt_process_capture_pool* batch = state->batch;
+  mt_process_capture_result* result = &batch->results[state->batch_index];
+
+  result->stdout_data = state->stdout_buffer.data;
+  result->stdout_len = state->stdout_buffer.len;
+  result->stderr_data = state->stderr_buffer.data;
+  result->stderr_len = state->stderr_buffer.len;
+  result->term_signal = state->term_signal;
+  result->exit_status = state->spawn_failed ? -1 : state->exit_status;
+  if (!state->spawn_failed && state->failure_code != 0) {
+    result->exit_status = -1;
+    if (result->stderr_len == 0) {
+      mt_process_batch_record_failure(result, uv_strerror(state->failure_code));
+    }
+  }
+
+  state->stdout_buffer.data = NULL;
+  state->stdout_buffer.len = 0;
+  state->stdout_buffer.capacity = 0;
+  state->stderr_buffer.data = NULL;
+  state->stderr_buffer.len = 0;
+  state->stderr_buffer.capacity = 0;
+
+  if (batch->active > 0) {
+    batch->active -= 1;
+  }
+  free(state);
+  mt_process_batch_pump(batch);
+}
+
+static void mt_process_batch_pump(mt_process_capture_pool* batch) {
+  while (batch->active < batch->jobs && batch->next_index < batch->count) {
+    (void) mt_process_batch_start_one(batch);
+  }
+}
+
+static void mt_process_capture_complete_if_idle(mt_process_capture_state* state) {
+  if (state == NULL || state->batch == NULL || state->batch_done) {
+    return;
+  }
+  if (state->pending_closes > 0) {
+    return;
+  }
+
+  state->batch_done = true;
+  mt_process_batch_slot_finished(state);
+}
+
+static inline int mt_process_capture_batch(const mt_process_batch_command* commands,
+                                           uintptr_t count,
+                                           uintptr_t jobs,
+                                           mt_process_capture_result* results,
+                                           mt_process_error* out_error) {
+  mt_process_reset_error(out_error);
+  if (count == 0) {
+    return 0;
+  }
+  if (commands == NULL || results == NULL) {
+    return mt_process_set_message(out_error, -1, "process batch is missing commands", NULL);
+  }
+  if (jobs == 0) {
+    jobs = 1;
+  }
+
+  uintptr_t i = 0;
+  while (i < count) {
+    mt_process_reset_capture_result(&results[i]);
+    i += 1;
+  }
+
+  mt_process_capture_pool batch;
+  memset(&batch, 0, sizeof(batch));
+  batch.commands = commands;
+  batch.results = results;
+  batch.count = count;
+  batch.jobs = jobs;
+
+  batch.loop = (uv_loop_t*) calloc(1, uv_loop_size());
+  if (batch.loop == NULL) {
+    return mt_process_set_message(out_error, UV_ENOMEM, "process loop allocation failed", uv_strerror(UV_ENOMEM));
+  }
+
+  int loop_status = uv_loop_init(batch.loop);
+  if (loop_status != 0) {
+    free(batch.loop);
+    return mt_process_set_uv_error(out_error, loop_status, "process loop init failed");
+  }
+
+  mt_process_batch_pump(&batch);
+  uv_run(batch.loop, UV_RUN_DEFAULT);
+
+  int close_status = uv_loop_close(batch.loop);
+  free(batch.loop);
+  if (close_status != 0) {
+    return mt_process_set_uv_error(out_error, close_status, "process loop close failed");
+  }
+  return 0;
 }
 
 static void mt_process_detached_close_cb(uv_handle_t* handle) {
@@ -1143,5 +1392,15 @@ static inline uintptr_t mt_process_environ_length(void) {
 }
 
 #endif
+
+static inline uintptr_t mt_process_cpu_count(void) {
+#if defined(_WIN32)
+  DWORD count = GetActiveProcessorCount(ALL_PROCESSOR_GROUPS);
+  return count > 0 ? (uintptr_t) count : 1;
+#else
+  long count = sysconf(_SC_NPROCESSORS_ONLN);
+  return count > 0 ? (uintptr_t) count : 1;
+#endif
+}
 
 #endif
