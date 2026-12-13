@@ -5,7 +5,7 @@ originally implemented the language is archived at `archive/host-ruby-0.4.26`.
 In the historical records below, "parity" means byte-identical against that
 archived reference and "better" a documented deliberate extension.
 
-**Start here:** read the *Unreleased — parallel split builds*, *0.31.0
+**Start here:** read the *0.31.1 (released)*, *0.31.0
 (released)*, *0.30.3 (released)*, *0.30.2
 (released)*, *0.30.1 (released)*, *0.30.0 (released)*, *0.29.9*,
 *0.29.8*, and *0.29.7* sections, the *0.28.0 handoff (historical)*,
@@ -16,7 +16,7 @@ with the full session-by-session records (§0a–§0k, §1–§7) — is at comm
 `d8a199c7`; use `git show d8a199c7:docs/self-host-plan.md` when you need the
 history.
 
-## Unreleased — parallel split builds
+## 0.31.1 (released)
 
 Split builds compile one translation unit per module; the object loop was
 serial and every `.key` stored the full base material (compiler identity plus
@@ -52,7 +52,16 @@ Verification: bootstrap fixed point; self-host 24/0; `test/mt` 222/0;
 `strict_types` 0; conformance 83/83; `golden_cli` 261/261 (43 help rows
 re-recorded), `golden_diag`/`golden_lint`/`golden_format` 0 differ;
 `format_lint` 927 files clean; refactor baseline refreshed for the reviewed
-growth.  Independent verification pending.
+growth.  Independent verification confirmed the same commit: debug 36.7s
+cold / 20.2s warm, release 29.8-31.2s cold / 7.3s warm, byte-identical
+cold/warm binaries, 227/227 reused, and 231 MB debug cache.  The merge-commit
+CI run passed all five jobs.
+
+Release: tag `v0.31.1`; artifact `dist/mtc-0.31.1-linux-x86_64.tar.gz`
+(4,134,277 B, sha256
+`6892fe4eec6299b6dd3bc2a5daebd7921ff7a282a832d7a115be9ed1859bfd8f`); seed
+refreshed at `vendor/bootstrap/linux-x86_64/mtc` (6,473,208 B, sha256
+`71da4d70d6a3ecc535da9daae76718a5a26e720f4065c1650407f5a6b675672c`).
 
 ## 0.31.0 (released)
 
