@@ -150,18 +150,19 @@ split release builds of `projects/mtc` were byte-identical (`sha256` checked).
 
 The bootstrap job produces `stage2`; four jobs then run in parallel:
 
-| job | work | expected after the perf work |
+| job | work | measured on run 49095150174 |
 | --- | --- | --- |
-| Bootstrap | 3 stage builds, C diff, self suite at 4 workers | bootstrap step **1m52s** on the runner (was 6m37); job 3m01 with setup |
-| Tests | `test/mt --jobs 4`, strict census `--jobs 4`, conformance, guard | ~1.5-2 min |
-| Builds | split gate (compiler + both suites at 4 workers), watch, oracles, LSP, bindings, docs | ~2.5-3 min |
-| Examples | full `examples` area at `JOBS=4`, incl. the split raygui smoke | ~5-6 min |
-| Release | split release build, determinism, container smoke | ~1.5-2 min |
+| Bootstrap | 3 stage builds, C diff, self suite at 4 workers | job 3m58; bootstrap step **1m52** (was 6m37) |
+| Tests | `test/mt --jobs 4`, strict census `--jobs 4`, conformance, guard | 3m23 |
+| Builds | split gate (compiler + both suites at 4 workers), watch, oracles, LSP, bindings, docs | 4m10 |
+| Examples | full `examples` area at `JOBS=4`, incl. the split raygui smoke | 5m08 (critical path) |
+| Release | split release build, determinism, container smoke | 3m26 |
 
-The critical path is bootstrap → the longest downstream job.  Keep the
-bootstrap step under the downstream maximum; if a change pushes it over, split
-the stage build from the suite (the suite needs only stage2) rather than letting
-the suite serialize the artifact upload.
+The run took **9m13 total**, down from the 13m18 baseline.  The critical path is
+bootstrap → the longest downstream job; the examples job is now the limit.
+Keep the bootstrap step under the downstream maximum; if a change pushes it
+over, split the stage build from the suite (the suite needs only stage2) rather
+than letting the suite serialize the artifact upload.
 
 ## 8. Known limits and deliberately not done
 

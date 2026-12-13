@@ -1,9 +1,10 @@
 # Performance research: the development loop and CI
 
-Status: research note for the `work/perf-story` branch (from `c7f1e528`, 0.31.1).
-This note records what was measured, what dominates each loop, and the ordered
-plan. `docs/performance.md` is the resulting guide; this file keeps the raw
-numbers so later sessions can tell a real change from a measurement artifact.
+Status: merged as PR #5 (`0d6089b7`, from `c7f1e528`); final CI run
+`49095150174` is green at 9m13. This note records what was measured, what
+dominates each loop, and the ordered plan. `docs/performance.md` is the
+resulting guide; this file keeps the raw numbers so later sessions can tell a
+real change from a measurement artifact.
 
 Host: 16-core i9-9900KF, 31 GiB RAM, Arch Linux, `cc` = GCC 16. The host was
 busy while most numbers were taken (load average ~8-12 from unrelated work), so
@@ -91,7 +92,9 @@ suite's 2.08 GB peak is accumulated allocator retention across the 24 files,
 not one file's working set, so per-file worker processes are expected to stay
 well under 1 GB each at `--jobs 4`.
 
-## 3. CI (run 49078968942, `c7f1e528`, 13m18 total; after: run 49089031050)
+## 3. CI (final run 49095150174: 9m13; baseline: 13m18)
+
+Baseline job walls (run `49078968942`, `c7f1e528`):
 
 | job | wall | step detail |
 | --- | ---: | --- |
@@ -108,6 +111,13 @@ After the changes on the PR (run 49089031050) the bootstrap step measured
 --jobs 4` configured the same CMake build tree from two workers); that exposed
 a real concurrency defect and is fixed by serializing vendored preparation with
 a cross-process lock.
+
+The final green run (`49095150174`, PR #5 merged as `0d6089b7`) completed in
+**9m13** with bootstrap 3m58, tests 3m23, split build 4m10, examples 5m08, and
+release 3m26.  The examples job is the critical path once bootstrap finishes.
+The earlier failed run had already measured the new bootstrap/test/release
+times; its only failure was the structural-guard line-count ratchet, fixed by
+refreshing `tools/refactor_baseline.json` for the 105-line lock.
 
 The critical path before the changes was **bootstrap (7m20) → builds (5m50)**.  The CI bootstrap
 step performs six whole-compiler builds: stage1, stage2, stage3, two extra
@@ -178,8 +188,8 @@ Not planned, with reasons:
 
 ## 6. Implementation results (same host, after the changes)
 
-Measured after the fixes below landed on `work/perf-story`; the host was again
-busy, so these are wall times with their CPU totals:
+Measured after the fixes landed on `work/perf-story` (now merged as PR #5);
+the host was again busy, so these are wall times with their CPU totals:
 
 | change | before | after |
 | --- | ---: | ---: |
@@ -210,5 +220,5 @@ Delivered, in commit order:
    output; CI passes `--jobs 4` to the census, `test/mt` and the split gate.
 
 Still open: incremental analysis/lowering (the remaining large warm-build
-cost), a capped program-binary cache, and the CI wall-time confirmation, which
-needs a PR run on the actual runner.
+cost) and a capped program-binary cache.  The final CI run is green and merged;
+no release or tag was cut from the performance branch.
