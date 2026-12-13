@@ -16,6 +16,52 @@ with the full session-by-session records (§0a–§0k, §1–§7) — is at comm
 `d8a199c7`; use `git show d8a199c7:docs/self-host-plan.md` when you need the
 history.
 
+## 0.31.2 (unreleased) — performance story
+
+Research measurements and the ordered plan live in `docs/perf-research.md`;
+the operator guide is `docs/performance.md`.
+
+- **Split builds compile header-implementation bindings once.** The shared
+  `mtc.h` includes the binding headers, so `-DRAYGUI_IMPLEMENTATION` and the GL
+  registry helper define reached every unit and defined every helper in every
+  object; a raygui app failed at link with hundreds of `multiple definition`
+  rows.  Include paths and configuration defines stay on all units; the
+  `*_IMPLEMENTATION` subset goes to the always-present data unit only, and the
+  data unit's object-cache key carries that subset so stale objects cannot be
+  reused.  The showcase smoke split-builds the raygui showcase and runs a short
+  frame set with the split binary.
+- **`mtc test --jobs N` runs files in parallel.**  Contiguous file shards run
+  in isolated worker processes (`--worker-manifest`, internal); the parent owns
+  discovery, output order, the human summary and the single TAP/JUnit document.
+  Filters, compile-fail fixtures, death tests, timeouts, the memory cap and
+  failure aggregation are unchanged.  Self suite 128 s -> 36 s and `test/mt`
+  24.8 s -> 10.8 s at `--jobs 4` on the 16-core host; three golden CLI cases
+  pin serial-vs-parallel byte equality in human, TAP and JUnit form.
+- **`mtc test --help`** now describes `--jobs` instead of claiming the flag is
+  ignored.
+- **Bootstrap builds three times, not six.**  The old `stage2-self` build was
+  the same command as stage3, and the two extra `--keep-c` rebuilds existed only
+  to emit C a second time; stage2/stage3 now emit their C during the build.
+  The self suite runs with `--jobs` (default CPU/4).  `--split --jobs` builds
+  the release/dev driver without the fixed-point check (the proof stays
+  single-TU); `tools/release.sh` uses it, and two cold split release builds were
+  byte-identical.  Full bootstrap measured **130.9 s** (was six builds plus a
+  serial suite).
+- **Sweeps fan out.**  `tools/format_lint.sh` runs a 16-chunk work queue over
+  four compiler processes (283.6 s -> 116.2 s on 927 files) and the
+  strict-types census shards each target (`--jobs 4`, 220.2 s -> 89.6 s);
+  diagnostics and exit codes are unchanged, and the census output is
+  byte-identical to the serial run.
+- **Vendored preparation is serialized.**  `test/mt --jobs 4` exposed a real
+  race: two workers configured the same `tmp/vendored-box2d` CMake tree, and
+  the losing build left `libbox2d.a` with undefined symbols.  A cross-process
+  `mkdir` lock around `prepare_vendored_libraries` fixes it for parallel test
+  workers and for two concurrent `mtc build` processes (the repro with the
+  pre-lock binary fails two box2d tests; the locked binary passes 222/0).
+- **CI** passes `--jobs 4` to `test/mt`, the census and the split gate.  On the
+  PR runner, bootstrap dropped from 6m37 to **1m52s**, in-language tests to
+  **34s**, the strict census to **1m37s**, and the release job to **3m29**.
+
 ## 0.31.1 (released)
 
 Split builds compile one translation unit per module; the object loop was

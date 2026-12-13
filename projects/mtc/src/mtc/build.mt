@@ -7,6 +7,7 @@
 import std.env as env
 import std.fs as fs
 import std.fmt as fmt
+import std.libuv as libuv
 import std.log as log
 import std.path as path_ops
 import std.process as process
@@ -125,7 +126,14 @@ public function build(
     # raygui needs its header include path plus -DRAYGUI_IMPLEMENTATION.  These
     # mirror the Ruby raw-binding registry entries.  They are needed to compile
     # the generated C, so they precede the input in every kind.
-    var binding_flags = collect_binding_flags(program, roots)
+    #
+    # The `*_IMPLEMENTATION` subset is tracked separately because a split build
+    # must compile the header implementation exactly once: the shared `mtc.h`
+    # includes those headers, so passing the define to every unit would define
+    # every raygui/GL helper in every object (`multiple definition` at link).
+    var binding_impl_flags = vec.Vec[string.String].create()
+    defer: release_owned_strings(ref_of(binding_impl_flags))
+    var binding_flags = collect_binding_flags(program, roots, ref_of(binding_impl_flags))
     defer: release_owned_strings(ref_of(binding_flags))
 
     # Link libraries declared via `link "..."` directives in external modules
@@ -156,6 +164,7 @@ public function build(
             kind,
             include_flag.as_str(),
             ref_of(binding_flags),
+            ref_of(binding_impl_flags),
             ref_of(link_flags),
             ref_of(vendored_flags),
             keep_c_path,
@@ -272,6 +281,7 @@ function build_split(
     kind: BuildKind,
     include_flag: str,
     binding_flags: ref[vec.Vec[string.String]],
+    binding_impl_flags: ref[vec.Vec[string.String]],
     link_flags: ref[vec.Vec[string.String]],
     vendored_flags: ref[vec.Vec[string.String]],
     keep_c_path: Option[str],
@@ -341,13 +351,31 @@ function build_split(
 
     if object_cache:
         build_cache.object_prune()
+
+    # The shared part of the binding flags is what every unit compiles with;
+    # the header-implementation defines belong to the data unit alone.  Keeping
+    # the implementation defines out of the base key means a unit that must not
+    # see them can never reuse an object that was compiled with them (the
+    # pre-0.31.2 raygui objects, for example), while the data unit's key gains
+    # the suffix and recompiles.
+    var shared_binding_flags = vec.Vec[string.String].create()
+    defer: release_owned_strings(ref_of(shared_binding_flags))
+    var impl_key = string.String.create()
+    defer: impl_key.release()
+    filter_binding_flags(
+        ref_of(binding_flags),
+        ref_of(binding_impl_flags),
+        ref_of(shared_binding_flags),
+        ref_of(impl_key),
+    )
+
     var key_base = split_object_key_base(
         compiler,
         is_debug,
         sanitize,
         kind,
         include_flag,
-        binding_flags,
+        ref_of(shared_binding_flags),
         output.header.as_str(),
     )
     defer: key_base.release()
@@ -365,6 +393,7 @@ function build_split(
         ref_of(c_paths),
         object_dir.as_str(),
         key_base.as_str(),
+        impl_key.as_str(),
         object_cache,
         ref_of(object_paths),
         ref_of(misses),
@@ -385,6 +414,7 @@ function build_split(
             kind,
             include_flag,
             ref_of(binding_flags),
+            ref_of(shared_binding_flags),
             split_dir.as_str(),
             ref_of(c_paths),
             ref_of(object_paths),
@@ -461,6 +491,7 @@ function prepare_split_objects(
     c_paths: ref[vec.Vec[string.String]],
     object_dir: str,
     key_base: str,
+    impl_key: str,
     object_cache: bool,
     object_paths: ref[vec.Vec[string.String]],
     misses: ref[vec.Vec[SplitMiss]],
@@ -504,6 +535,12 @@ function prepare_split_objects(
                     source = payload.value
             key.append("base:")
             key.append(read(base_name).as_str())
+            # The data unit (index 0) is the one compiled with the header-
+            # implementation defines; its key must carry them or a stale object
+            # built without them could be reused after this split.
+            if ci == 0 and impl_key.len > 0:
+                key.append("\nunit-impl:\n")
+                key.append(impl_key)
             key.append("\nsource:\n")
             key.append(source.as_str())
             match build_cache.object_lookup(key.as_str()):
@@ -536,6 +573,7 @@ function compile_split_misses(
     kind: BuildKind,
     include_flag: str,
     binding_flags: ref[vec.Vec[string.String]],
+    shared_flags: ref[vec.Vec[string.String]],
     split_dir: str,
     c_paths: ref[vec.Vec[string.String]],
     object_paths: ref[vec.Vec[string.String]],
@@ -548,6 +586,10 @@ function compile_split_misses(
     var batch = vec.Vec[process.BatchCommand].create()
     defer: batch.release()
 
+    # Header-implementation defines (`-DRAYGUI_IMPLEMENTATION`, the GL registry
+    # helpers) reach the data unit only.  Every unit includes the shared header,
+    # and the header includes those binding headers, so putting the defines on
+    # every unit defines every helper in every object (`multiple definition`).
     var mi: ptr_uint = 0
     while mi < misses.len():
         let miss_ptr = misses.get(mi) else:
@@ -559,17 +601,31 @@ function compile_split_misses(
             break
         let source_path = unsafe: read(source_ptr).as_str()
         let object_path = unsafe: read(object_ptr).as_str()
-        var command = split_object_command(
-            compiler,
-            source_path,
-            object_path,
-            is_debug,
-            sanitize,
-            kind,
-            include_flag,
-            binding_flags,
-            split_dir,
-        )
+        var command: vec.Vec[str]
+        if miss.index == 0:
+            command = split_object_command(
+                compiler,
+                source_path,
+                object_path,
+                is_debug,
+                sanitize,
+                kind,
+                include_flag,
+                binding_flags,
+                split_dir,
+            )
+        else:
+            command = split_object_command(
+                compiler,
+                source_path,
+                object_path,
+                is_debug,
+                sanitize,
+                kind,
+                include_flag,
+                ref_of(shared_flags),
+                split_dir,
+            )
         command_sets.push(command)
         batch.push(process.BatchCommand(command = command.as_span(), cwd = Option[str].none))
         mi += 1
@@ -617,8 +673,11 @@ function compile_split_misses(
 
 
 ## Key material shared by every object in one split build: compiler identity,
-## profile/sanitizer/shared flags, include/binding flags, a format version, and
-## the constructed header.  The per-source suffix is added by the caller.
+## profile/sanitizer/shared flags, include flags and configuration defines, a
+## format version, and the constructed header.  Header-implementation defines
+## are deliberately absent: they belong to the data unit only, and that unit's
+## key adds them (`prepare_split_objects`).  The per-source suffix is added by
+## the caller.
 function split_object_key_base(
     compiler: str,
     is_debug: bool,
@@ -1415,6 +1474,43 @@ function link_lib_seen(link_libs: ref[vec.Vec[string.String]], flag: str) -> boo
     return false
 
 
+## Split the binding flags into the part every unit compiles with and the
+## header-implementation defines that only the data unit may see.  The
+## implementation defines are also joined into `impl_key` for the data unit's
+## object-cache key.
+function filter_binding_flags(
+    all: ref[vec.Vec[string.String]],
+    impl: ref[vec.Vec[string.String]],
+    shared: ref[vec.Vec[string.String]],
+    impl_key: ref[string.String],
+) -> void:
+    var i: ptr_uint = 0
+    while i < all.len():
+        let flag_ptr = all.get(i) else:
+            return
+        let flag = unsafe: read(flag_ptr)
+        if flag_list_contains(impl, flag.as_str()):
+            if read(impl_key).len > 0:
+                read(impl_key).push_byte('\n')
+            read(impl_key).append(flag.as_str())
+        else:
+            read(shared).push(string.String.from_str(flag.as_str()))
+        i += 1
+
+
+## True when `needle` is one of the owned flags in `flags`.  Used to split the
+## header-implementation defines out of the per-unit compile flags.
+function flag_list_contains(items: ref[vec.Vec[string.String]], needle: str) -> bool:
+    var i: ptr_uint = 0
+    while i < items.len():
+        let flag_ptr = items.get(i) else:
+            return false
+        if unsafe: read(flag_ptr).as_str() == needle:
+            return true
+        i += 1
+    return false
+
+
 ## Collect binding-specific C build flags (include paths and implementation
 ## defines) required by raw `std.c.*` modules that do not carry them as source
 ## directives.  These mirror the essential entries of the Ruby raw-binding
@@ -1429,7 +1525,11 @@ function link_lib_seen(link_libs: ref[vec.Vec[string.String]], flag: str) -> boo
 ## the vendored TracyC.h include paths plus `-DTRACY_ENABLE`.  Header paths are
 ## resolved relative to whichever module root contains the vendored tree, so no
 ## absolute machine path is baked in.
-function collect_binding_flags(program: loader.Program, roots: span[str]) -> vec.Vec[string.String]:
+function collect_binding_flags(
+    program: loader.Program,
+    roots: span[str],
+    impl_flags: ref[vec.Vec[string.String]],
+) -> vec.Vec[string.String]:
     var result = vec.Vec[string.String].create()
     var uses_raylib = false
     var uses_raymath = false
@@ -1526,6 +1626,7 @@ function collect_binding_flags(program: loader.Program, roots: span[str]) -> vec
         defer: include_dir.release()
         if include_dir.len() > 0:
             result.push(string.String.from_str(strings.join_two("-I", include_dir.as_str())))
+        read(impl_flags).push(string.String.from_str("-DRAYGUI_IMPLEMENTATION"))
         result.push(string.String.from_str("-DRAYGUI_IMPLEMENTATION"))
         result.push(string.String.from_str("-DGRAPHICS_API_OPENGL_43"))
 
@@ -1538,6 +1639,7 @@ function collect_binding_flags(program: loader.Program, roots: span[str]) -> vec
     # points are resolved dynamically through raylib's loader, so no `-lGL` is
     # needed), matching the Ruby gl binding's implementation_define.
     if uses_gl:
+        read(impl_flags).push(string.String.from_str("-DMT_LANG_GL_REGISTRY_HELPERS_IMPLEMENTATION"))
         result.push(string.String.from_str("-DMT_LANG_GL_REGISTRY_HELPERS_IMPLEMENTATION"))
         result.push(string.String.from_str("-DMT_LANG_GL_REGISTRY_HAVE_RAYLIB"))
 
@@ -1793,6 +1895,123 @@ function vendored_roots(roots: span[str], owned: ref[vec.Vec[string.String]]) ->
 ## A missing source tree is fetched on demand (`ensure_vendored_source`), so a
 ## release install builds a vendored binding without a manual bootstrap step.
 ## Mirrors Ruby's VendoredCLibrary CMake/Archive `prepare!` flow in minimal form.
+## The first module root with a `third_party` tree also owns `tmp/vendored-*`;
+## its `tmp/` is where a cross-process build lock lives.  None when the program
+## has no vendored root (nothing to serialize).
+function vendored_build_lock_path(roots: span[str]) -> Option[string.String]:
+    var i: ptr_uint = 0
+    while i < roots.len:
+        let root = unsafe: read(roots.data + i)
+        var third_party = path_ops.join(root, "third_party")
+        let has_tree = fs.is_directory(third_party.as_str())
+        third_party.release()
+        if has_tree:
+            var tmp = path_ops.join(root, "tmp")
+            match fs.create_directories(tmp.as_str()):
+                Result.success:
+                    var lock_path = path_ops.join(tmp.as_str(), "mtc-vendored-build.lock")
+                    tmp.release()
+                    return Option[string.String].some(value = lock_path)
+                Result.failure as failure:
+                    var error = failure.error
+                    error.release()
+                    tmp.release()
+                    return Option[string.String].none
+        i += 1
+    return Option[string.String].none
+
+
+## Record this process as the lock owner, so a waiter can tell a live build from
+## a lock left behind by a crashed one.
+function write_vendored_lock_owner(lock_dir: str) -> void:
+    var owner_path = path_ops.join(lock_dir, "owner")
+    defer: owner_path.release()
+    var owner_text = string.String.create()
+    defer: owner_text.release()
+    owner_text.append_format(f"#{libuv.os_getpid()}")
+    match fs.write_text(owner_path.as_str(), owner_text.as_str()):
+        Result.success:
+            pass
+        Result.failure as failure:
+            var error = failure.error
+            error.release()
+
+
+## True when the lock's recorded owner is still running.  Unknown state (no
+## owner file, or no `/proc` on this platform) reports alive so a waiter never
+## steals a lock it cannot judge.
+function vendored_lock_owner_alive(lock_dir: str) -> bool:
+    if not fs.is_directory("/proc/self"):
+        return true
+    var owner_path = path_ops.join(lock_dir, "owner")
+    defer: owner_path.release()
+    match fs.read_text(owner_path.as_str()):
+        Result.failure as failure:
+            var error = failure.error
+            error.release()
+            return true
+        Result.success as payload:
+            var owner_text = payload.value
+            defer: owner_text.release()
+            let pid_text = owner_text.as_str().trim_ascii_whitespace()
+            if pid_text.len == 0:
+                return true
+            var proc_path = string.String.create()
+            proc_path.append("/proc/")
+            proc_path.append(pid_text)
+            let alive = fs.is_directory(proc_path.as_str())
+            proc_path.release()
+            return alive
+
+
+## Acquire the vendored build lock by creating its directory (`mkdir` fails on
+## an existing directory, atomically).  Returns the held path.  A crashed owner
+## is detected by pid and its directory is removed; after five minutes even an
+## owner that still looks alive is treated as stale so a damaged build tree
+## cannot block every later build forever.
+function acquire_vendored_build_lock(roots: span[str]) -> Option[string.String]:
+    match vendored_build_lock_path(roots):
+        Option.none:
+            return Option[string.String].none
+        Option.some as path:
+            var command = vec.Vec[str].create()
+            defer: command.release()
+            command.push("mkdir")
+            command.push(path.value.as_str())
+            var waited_ms: ptr_uint = 0
+            while waited_ms < 300000:
+                match process.capture(command.as_span()):
+                    Result.success as captured:
+                        var result = captured.value
+                        let acquired = result.status.success()
+                        result.release()
+                        if acquired:
+                            write_vendored_lock_owner(path.value.as_str())
+                            return Option[string.String].some(value = path.value)
+                        if not vendored_lock_owner_alive(path.value.as_str()):
+                            # The owner died; clear its directory and retry now.
+                            var removed = false
+                            match fs.remove_tree(path.value.as_str()):
+                                Result.success:
+                                    removed = true
+                                Result.failure as failure:
+                                    var error = failure.error
+                                    error.release()
+                            if removed:
+                                continue
+                    Result.failure as failed:
+                        # No usable mkdir: run without a lock rather than hang.
+                        var error = failed.error
+                        error.release()
+                        path.value.release()
+                        return Option[string.String].none
+                libuv.sleep(50)
+                waited_ms += 50
+            let _ = fs.remove_tree(path.value.as_str())
+            path.value.release()
+            return Option[string.String].none
+
+
 function prepare_vendored_libraries(program: loader.Program, program_roots: span[str]) -> Result[bool, string.String]:
     # Include the compiler's data root so a tree fetched there is visible to the
     # `prepare_vendored_*` steps below.
@@ -1801,6 +2020,27 @@ function prepare_vendored_libraries(program: loader.Program, program_roots: span
     var owned_roots = vendored_roots(program_roots, ref_of(root_owners))
     defer: owned_roots.release()
     let roots = owned_roots.as_span()
+
+    # Parallel test workers (and concurrent `mtc build` processes) share the
+    # `tmp/vendored-*` source and build trees.  Two CMake configures in one
+    # build directory corrupt it (the second deletes the first's
+    # CMakeFiles/.../CMakeCXXCompiler.cmake), so serialize preparation.
+    var lock_path = string.String.create()
+    var lock_held = false
+    match acquire_vendored_build_lock(roots):
+        Option.some as acquired_lock:
+            lock_path.release()
+            lock_path = acquired_lock.value
+            lock_held = true
+        Option.none:
+            pass
+    defer:
+        if lock_held:
+            # The owner file lives inside the lock directory, so remove the
+            # tree, not the bare path.
+            let _ = fs.remove_tree(lock_path.as_str())
+        lock_path.release()
+
     if uses_vendored_raylib(program):
         match ensure_vendored_source(roots, "raylib-upstream", "raylib"):
             Result.failure as missing:

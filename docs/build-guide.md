@@ -661,6 +661,19 @@ tools/bootstrap.sh            # stage1 -> stage2 -> stage3, fixed point, self-te
 build/stage2/mtc run hello.mt
 ```
 
+The stage builds emit their C during the build (three builds total).  The
+self-test suite runs with `--jobs N` (default: CPU count, capped at 4).  For a
+faster edit-loop driver, build the release path without the fixed-point proof:
+
+```sh
+tools/bootstrap.sh --stage 2 --profile release --split --jobs 16
+```
+
+`--split` compiles one unit per module and links them; it cannot run the
+fixed-point check (which compares single-TU C), so use `--stage 2` or
+`--no-verify`.  See `docs/performance.md` for expected times and the edit-loop
+recipes.
+
 `mtc build` fetches a missing vendored tree **on demand**: building a program
 that imports a vendored binding (raylib, box2d, sdl3, …) clones only the tree
 that binding needs, into the compiler's own data root — so a release install
@@ -686,7 +699,7 @@ The repository checks every tracked Milk Tea source with the current formatter
 and the checked-in `.mt-lint.yml`:
 
 ```sh
-tools/format_lint.sh            # check
+tools/format_lint.sh            # check (JOBS=4 chunks by default)
 tools/format_lint.sh --write    # format + safe auto-fixes
 tools/gates.sh --areas hygiene --run
 ```

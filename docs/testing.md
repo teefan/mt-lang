@@ -53,7 +53,7 @@ Options:
 
 - `--timeout SECONDS` — per-test wall-clock timeout
 - `--mem MB` — per-test address-space memory cap
-- `--jobs N` — accepted and validated for compatibility; files still run sequentially
+- `--jobs N` — run up to N test files concurrently in isolated worker processes; output order, filters, the summary and TAP/JUnit are unchanged (default 1, sequential)
 - `-n SUBSTRING` — run only tests whose name contains SUBSTRING
 - `--format tap|junit` — machine-readable results for CI
 - `--sanitize` — build with AddressSanitizer/UBSan; any sanitizer error fails the run

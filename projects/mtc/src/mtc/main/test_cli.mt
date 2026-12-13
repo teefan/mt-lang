@@ -498,6 +498,11 @@ struct TestLimitFlags:
     jobs: ptr_uint
     format: OutputFormat
     sanitize: bool
+    ## Internal: a worker shard manifest written by the parent of a parallel
+    ## run (`mtc test --jobs N`).  Not documented and not intended for users;
+    ## it makes the worker run exactly the listed files with directory-run
+    ## semantics.
+    worker_manifest: Option[str]
 
 
 ## Build-pass flags consumed by the test runner.
@@ -520,6 +525,7 @@ function parse_test_limit_flags(args: span[str], remaining: ref[vec.Vec[str]]) -
         jobs = 1,
         format = OutputFormat.human,
         sanitize = false,
+        worker_manifest = Option[str].none,
     )
     var ai: ptr_uint = 1
     while ai < args.len:
@@ -559,6 +565,14 @@ function parse_test_limit_flags(args: span[str], remaining: ref[vec.Vec[str]]) -
                 main.eprint_line("--jobs requires a positive integer")
                 return Option[TestLimitFlags].none
             parsed.jobs = count
+            ai += 2
+            continue
+        if arg == "--worker-manifest":
+            # Internal shard protocol (`--jobs N` re-exec); never in the help.
+            if ai + 1 >= args.len:
+                main.eprint_line("--worker-manifest requires a path")
+                return Option[TestLimitFlags].none
+            parsed.worker_manifest = Option[str].some(value = args[ai + 1])
             ai += 2
             continue
         if arg == "--format":
@@ -729,9 +743,8 @@ function parse_test_build_flags(
 ## files, synthesizes a runner per file, builds and runs it in-process under a
 ## timeout/memory sandbox.  With --format tap|junit the per-test outcomes are
 ## re-emitted in the machine-readable format instead of the human summary.
-## `--jobs` is validated and accepted; files still run in order — the host's
-## fork-per-file mode only changes wall time (and folds a child's stderr into
-## its stdout), so the sequential run is the equivalent without that wart.
+## `--jobs N` runs contiguous shards of files in isolated worker processes; the
+## parent owns discovery, file order, the summary and the TAP/JUnit document.
 public function test_command(args: span[str]) -> int:
     var roots = vec.Vec[str].create()
     defer: roots.release()
@@ -744,6 +757,29 @@ public function test_command(args: span[str]) -> int:
         return 1
     let build_flags = parse_test_build_flags(ref_of(remaining), ref_of(roots), ref_of(positional)) else:
         return 1
+
+    # Internal shard worker: the manifest is the discovered file list, and every
+    # entry runs with directory-run semantics (`scoped`, build errors folded into
+    # the file's row).  The parent owns discovery, output order and the summary.
+    match limit_flags.worker_manifest:
+        Option.some as manifest:
+            let worker_options = TestRunOptions(
+                roots = roots.as_span(),
+                name_filter = limit_flags.name_filter,
+                timeout_seconds = limit_flags.timeout_seconds,
+                memory_mb = limit_flags.memory_mb,
+                jobs = 1,
+                sanitize = limit_flags.sanitize,
+                format = limit_flags.format,
+                cc = build_flags.cc,
+                profile = build_flags.profile,
+                platform = build_flags.platform,
+                locked = build_flags.locked,
+                scoped = true,
+            )
+            return run_test_manifest(manifest.value, worker_options)
+        Option.none:
+            pass
 
     var cwd_owner = string.String.create()
     defer: cwd_owner.release()
@@ -880,11 +916,489 @@ function is_generated_runner(path: str) -> bool:
     return true
 
 
+## Run one discovered file with directory-run semantics: a compile-fail
+## fixture gets its expectation check, a test file gets a synthesized runner.
+## The caller owns the human-mode header; machine mode records rows in
+## `results`.  Returns 0 on success, 1 when the file failed.
+function run_discovered_file(
+    entry_name: str,
+    kind: TestFileKind,
+    options: TestRunOptions,
+    results: ref[vec.Vec[TestResult]],
+) -> int:
+    match fs.read_text(entry_name):
+        Result.success as content:
+            var source = content.value
+            defer: source.release()
+            # The header precedes the file's results, and a file that fails
+            # validation still shows it (the old directory loop printed it after
+            # a successful read, before running the file).
+            if options.format == OutputFormat.human:
+                stdio.print_format(c"# %.*s\n", int<-entry_name.len, entry_name.data)
+            if kind == TestFileKind.compile_fail:
+                return run_compile_fail_file(entry_name, source.as_str(), options, results)
+            let outcome = run_tests_from_source(
+                entry_name,
+                source.as_str(),
+                options,
+                true,
+                results,
+            )
+            return if outcome == TestFileOutcome.ok: 0 else: 1
+        Result.failure as read_err:
+            var em = read_err.error
+            em.release()
+            return 1
+
+
+## The sequential directory loop.  Returns the number of failed files.  Human
+## headers are printed here, before the file runs, so a file that fails
+## validation still shows its header.
+function run_discovered_serial(
+    entries: ref[fs.Entries],
+    discovered: ref[vec.Vec[ptr_uint]],
+    kinds: ref[vec.Vec[TestFileKind]],
+    options: TestRunOptions,
+    results: ref[vec.Vec[TestResult]],
+) -> ptr_uint:
+    var failed: ptr_uint = 0
+    var run_index: ptr_uint = 0
+    while run_index < discovered.len():
+        let discovered_ptr = discovered.get(run_index) else:
+            break
+        let entry_index = unsafe: read(discovered_ptr)
+        let entry_name = entries.get(entry_index) else:
+            break
+        let kind_ptr = kinds.get(run_index) else:
+            break
+        let kind = unsafe: read(kind_ptr)
+        if run_discovered_file(entry_name, kind, options, results) != 0:
+            failed += 1
+        run_index += 1
+    return failed
+
+
+## `tap`/`junit`/`human` as the CLI spells it (`--format` takes these names).
+function format_option_name(format: OutputFormat) -> str:
+    match format:
+        OutputFormat.tap:
+            return "tap"
+        OutputFormat.junit:
+            return "junit"
+        _:
+            return "human"
+
+
+## The running compiler (`/proc/self/exe`), or `mtc` from PATH when the link is
+## unavailable.  Worker shards must run the same binary as the parent.
+function self_executable() -> string.String:
+    match fs.canonicalize("/proc/self/exe"):
+        Result.success as exe:
+            return exe.value
+        Result.failure as failure:
+            var error = failure.error
+            error.release()
+            return string.String.from_str("mtc")
+
+
+## Escape a worker-protocol field: backslash, tab, CR and LF.  Names are
+## identifiers or paths and details are first lines, but stderr text can carry
+## any of them.
+function append_worker_escaped(buf: ref[string.String], text: str) -> void:
+    var i: ptr_uint = 0
+    while i < text.len:
+        let b = text.byte_at(i)
+        if b == 92:
+            read(buf).append("\\\\")
+        else if b == 9:
+            read(buf).append("\\t")
+        else if b == 10:
+            read(buf).append("\\n")
+        else if b == 13:
+            read(buf).append("\\r")
+        else:
+            read(buf).push_byte(b)
+        i += 1
+
+
+## Inverse of [[append_worker_escaped]]; the caller owns the result.
+function unescape_worker_text(text: str) -> string.String:
+    var buf = string.String.with_capacity(text.len)
+    var i: ptr_uint = 0
+    while i < text.len:
+        let b = text.byte_at(i)
+        if b == 92 and i + 1 < text.len:
+            i += 1
+            let escaped = text.byte_at(i)
+            if escaped == 't':
+                buf.push_byte(9)
+            else if escaped == 'n':
+                buf.push_byte(10)
+            else if escaped == 'r':
+                buf.push_byte(13)
+            else:
+                buf.push_byte(escaped)
+        else:
+            buf.push_byte(b)
+        i += 1
+    return buf
+
+
+## One `@mtc-test-row` line per parsed result.  The parent decodes these into
+## `TestResult` and emits the requested TAP/JUnit document exactly once.
+function emit_worker_rows(results: ref[vec.Vec[TestResult]]) -> void:
+    var i: ptr_uint = 0
+    while i < results.len():
+        let result_ptr = results.get(i) else:
+            break
+        unsafe:
+            let result = read(result_ptr)
+            var line = string.String.create()
+            line.append("@mtc-test-row\t")
+            match result.status:
+                TestStatus.ok:
+                    line.push_byte('0')
+                TestStatus.skip:
+                    line.push_byte('1')
+                TestStatus.fail:
+                    line.push_byte('2')
+            line.push_byte('\t')
+            append_worker_escaped(ref_of(line), result.name.as_str())
+            line.push_byte('\t')
+            if result.has_detail:
+                append_worker_escaped(ref_of(line), result.detail.as_str())
+            line.push_byte('\n')
+            stdio.print_format(c"%.*s", int<-line.len, line.data)
+            line.release()
+        i += 1
+
+
+## Decimal worker count, including zero.  `parse_positive_int` rejects 0, and a
+## shard's `failed` count is legitimately zero.
+function parse_worker_count(text: str) -> ptr_uint:
+    var value: ptr_uint = 0
+    var i: ptr_uint = 0
+    while i < text.len:
+        let b = text.byte_at(i)
+        if b < 48 or b > 57:
+            return 0
+        value = value * 10 + ptr_uint<-(int<-b - 48)
+        i += 1
+    return value
+
+
+## Find the shard trailer line and return its two counts.  False when the worker
+## died before printing it.
+function parse_worker_totals(stdout: str, files: ref[ptr_uint], failed: ref[ptr_uint]) -> bool:
+    var start: ptr_uint = 0
+    var pos: ptr_uint = 0
+    while pos <= stdout.len:
+        if pos == stdout.len or stdout.byte_at(pos) == 10:
+            let line = stdout.slice(start, pos - start)
+            if line.starts_with("@mtc-test-shard\t"):
+                let rest = line.slice(16, line.len - 16)
+                match rest.find_substring("\t"):
+                    Option.some as tab:
+                        let files_text = rest.slice(0, tab.value)
+                        let failed_text = rest.slice(tab.value + 1, rest.len - tab.value - 1)
+                        read(files) = parse_worker_count(files_text)
+                        read(failed) = parse_worker_count(failed_text)
+                        return true
+                    Option.none:
+                        return false
+            start = pos + 1
+        pos += 1
+    return false
+
+
+## Decode `@mtc-test-row` lines into `results`, in worker (and therefore file)
+## order.
+function append_worker_rows(stdout: str, results: ref[vec.Vec[TestResult]]) -> void:
+    var start: ptr_uint = 0
+    var pos: ptr_uint = 0
+    while pos <= stdout.len:
+        if pos == stdout.len or stdout.byte_at(pos) == 10:
+            let line = stdout.slice(start, pos - start)
+            if line.starts_with("@mtc-test-row\t"):
+                append_one_worker_row(line, results)
+            start = pos + 1
+        pos += 1
+
+
+function append_one_worker_row(line: str, results: ref[vec.Vec[TestResult]]) -> void:
+    # `@mtc-test-row\t<status>\t<name>\t<detail>`
+    let rest = line.slice(14, line.len - 14)
+    if rest.len < 3:
+        return
+    let status_byte = rest.byte_at(0)
+    if rest.byte_at(1) != 9:
+        return
+    let fields = rest.slice(2, rest.len - 2)
+    var name_text: str = fields
+    var detail_text: str = ""
+    match fields.find_substring("\t"):
+        Option.some as tab:
+            name_text = fields.slice(0, tab.value)
+            detail_text = fields.slice(tab.value + 1, fields.len - tab.value - 1)
+        Option.none:
+            pass
+    var status = TestStatus.fail
+    if status_byte == '0':
+        status = TestStatus.ok
+    else if status_byte == '1':
+        status = TestStatus.skip
+    var name = unescape_worker_text(name_text)
+    var detail = unescape_worker_text(detail_text)
+    read(results).push(TestResult(
+        name = name,
+        status = status,
+        detail = detail,
+        has_detail = detail_text.len > 0,
+    ))
+
+
+## The bytes a human-mode worker printed before its trailer line.  The trailer
+## is the last line and carries the parent's file/failure counts only.
+function strip_worker_trailer(stdout: str) -> str:
+    match stdout.find_substring("@mtc-test-shard\t"):
+        Option.some as marker:
+            if marker.value == 0:
+                return ""
+            # The marker starts its own line; the preceding byte is the newline
+            # that ends the last visible line.
+            return stdout.slice(0, marker.value)
+        Option.none:
+            return stdout
+
+
+## Emit the machine document or the human summary, then choose the exit status.
+function finish_test_directory(
+    directory: str,
+    file_count: ptr_uint,
+    failed: ptr_uint,
+    options: TestRunOptions,
+    results: ref[vec.Vec[TestResult]],
+) -> int:
+    if options.format != OutputFormat.human:
+        emit_machine_output(options.format, results)
+        if failed > 0:
+            return 1
+        return 0
+
+    if file_count == 0:
+        match options.name_filter:
+            Option.some as needle:
+                stdio.print_format(
+                    c"no tests matched -n '%.*s' under %.*s\n",
+                    int<-needle.value.len, needle.value.data,
+                    int<-directory.len, directory.data,
+                )
+            Option.none:
+                stdio.print_format(
+                    c"no @[test] functions or # expect-error: fixtures found under %.*s\n",
+                    int<-directory.len, directory.data,
+                )
+        return 0
+
+    stdio.print_line("")
+    stdio.print_format(c"%d test file(s), %d failed\n", int<-file_count, int<-failed)
+    if failed > 0:
+        return 1
+    return 0
+
+
+## Run the discovered files in `jobs` contiguous shards, one isolated compiler
+## process per shard.  Shards are contiguous so concatenating their output (and
+## appending their decoded machine rows) preserves the sequential file order.
+## Each worker runs the same binary with the parent's options; the parent owns
+## discovery, the summary and the machine document.
+function run_test_directory_parallel(
+    entries: ref[fs.Entries],
+    discovered: ref[vec.Vec[ptr_uint]],
+    kinds: ref[vec.Vec[TestFileKind]],
+    directory: str,
+    options: TestRunOptions,
+    results: ref[vec.Vec[TestResult]],
+) -> int:
+    let file_count = discovered.len()
+    let machine = options.format != OutputFormat.human
+
+    match fs.create_temporary_directory_in_system_temp("mtc-test-shards-"):
+        Result.failure as failure:
+            var error = failure.error
+            error.release()
+            # A missing temp dir is not a test failure; fall back to the
+            # sequential path rather than losing the run.
+            let fallback_failed = run_discovered_serial(entries, discovered, kinds, options, results)
+            return finish_test_directory(directory, file_count, fallback_failed, options, results)
+        Result.success as dir_payload:
+            var shard_dir = dir_payload.value
+            defer: shard_dir.release()
+            defer:
+                match fs.remove_tree(shard_dir.as_str()):
+                    Result.success:
+                        pass
+                    Result.failure:
+                        pass
+
+            var shard_count = options.jobs
+            if shard_count > file_count:
+                shard_count = file_count
+            var base = file_count / shard_count
+            var remainder = file_count % shard_count
+
+            var manifests = vec.Vec[string.String].create()
+            defer:
+                var mi: ptr_uint = 0
+                while mi < manifests.len():
+                    let mp = manifests.get(mi) else:
+                        break
+                    unsafe: read(mp).release()
+                    mi += 1
+                manifests.release()
+            var shard_sizes = vec.Vec[ptr_uint].create()
+            defer: shard_sizes.release()
+
+            var self_bin = self_executable()
+            defer: self_bin.release()
+
+            var command_sets = vec.Vec[vec.Vec[str]].create()
+            defer:
+                var ci: ptr_uint = 0
+                while ci < command_sets.len():
+                    let cp = command_sets.get(ci) else:
+                        break
+                    unsafe: read(cp).release()
+                    ci += 1
+                command_sets.release()
+            var batch = vec.Vec[process.BatchCommand].create()
+            defer: batch.release()
+
+            var start_index: ptr_uint = 0
+            var shard_index: ptr_uint = 0
+            while shard_index < shard_count:
+                var size = base
+                if shard_index < remainder:
+                    size += 1
+                var manifest_text = string.String.create()
+                var fi: ptr_uint = 0
+                while fi < size:
+                    let list_index = start_index + fi
+                    let discovered_ptr = discovered.get(list_index) else:
+                        break
+                    let entry_index = unsafe: read(discovered_ptr)
+                    let entry_name = entries.get(entry_index) else:
+                        break
+                    let kind_ptr = kinds.get(list_index) else:
+                        break
+                    let kind = unsafe: read(kind_ptr)
+                    if kind == TestFileKind.compile_fail:
+                        manifest_text.push_byte('c')
+                    else:
+                        manifest_text.push_byte('t')
+                    manifest_text.push_byte('\t')
+                    manifest_text.append(entry_name)
+                    manifest_text.push_byte('\n')
+                    fi += 1
+
+                var manifest_path = path_ops.join(shard_dir.as_str(), "shard-")
+                var index_text = main.ptr_uint_to_str(shard_index)
+                manifest_path.append(index_text)
+                match fs.write_text(manifest_path.as_str(), manifest_text.as_str()):
+                    Result.success:
+                        pass
+                    Result.failure as write_failure:
+                        var write_error = write_failure.error
+                        write_error.release()
+                        manifest_text.release()
+                        manifest_path.release()
+                        var fallback = run_discovered_serial(entries, discovered, kinds, options, results)
+                        return if fallback > 0: 1 else: 0
+                manifest_text.release()
+
+                var command = vec.Vec[str].create()
+                command.push(self_bin.as_str())
+                command.push("test")
+                command.push("--worker-manifest")
+                command.push(manifest_path.as_str())
+                command.push("--jobs")
+                command.push("1")
+                command.push("--timeout")
+                command.push(main.ptr_uint_to_str(options.timeout_seconds))
+                command.push("--mem")
+                command.push(main.ptr_uint_to_str(options.memory_mb))
+                command.push("--format")
+                command.push(format_option_name(options.format))
+                command.push("--cc")
+                command.push(options.cc)
+                command.push("--profile")
+                command.push(options.profile)
+                command.push("--platform")
+                command.push(main.platform_label(options.platform))
+                if options.locked:
+                    command.push("--locked")
+                if options.sanitize:
+                    command.push("--sanitize")
+                var ri: ptr_uint = 0
+                while ri < options.roots.len:
+                    command.push("-I")
+                    unsafe: command.push(read(options.roots.data + ri))
+                    ri += 1
+                command_sets.push(command)
+                batch.push(process.BatchCommand(command = command.as_span(), cwd = Option[str].none))
+                manifests.push(manifest_path)
+                shard_sizes.push(size)
+                start_index += size
+                shard_index += 1
+
+            match process.capture_batch(batch.as_span(), shard_count):
+                Result.failure as capture_failure:
+                    var capture_error = capture_failure.error
+                    main.eprint_message(capture_error.message.as_str())
+                    capture_error.release()
+                    return 1
+                Result.success as payload:
+                    var captured = payload.value
+                    defer: release_worker_captures(ref_of(captured))
+                    var total_failed: ptr_uint = 0
+                    var si: ptr_uint = 0
+                    while si < captured.len():
+                        let result_ptr = captured.get(si) else:
+                            break
+                        let captured_result = unsafe: read(result_ptr)
+                        let shard_stdout = captured_result.stdout.as_str()
+                        let shard_stderr = captured_result.stderr.as_str()
+                        if machine:
+                            append_worker_rows(shard_stdout, results)
+                        else:
+                            let visible = strip_worker_trailer(shard_stdout)
+                            stdio.print_format(c"%.*s", int<-visible.len, visible.data)
+                        if shard_stderr.len > 0:
+                            main.eprint_message(shard_stderr)
+                        var shard_files: ptr_uint = 0
+                        var shard_failed: ptr_uint = 0
+                        if parse_worker_totals(shard_stdout, ref_of(shard_files), ref_of(shard_failed)):
+                            total_failed += shard_failed
+                        else:
+                            # The worker died before its trailer; every file in
+                            # its shard is unaccounted for, so fail the run.
+                            let size_ptr = shard_sizes.get(si) else:
+                                break
+                            total_failed += unsafe: read(size_ptr)
+                            var worker_error = string.String.create()
+                            var shard_text = main.ptr_uint_to_str(si)
+                            worker_error.append("test worker ")
+                            worker_error.append(shard_text)
+                            worker_error.append(" crashed before reporting")
+                            main.eprint_message(worker_error.as_str())
+                            worker_error.release()
+                        si += 1
+                    return finish_test_directory(directory, file_count, total_failed, options, results)
+
+
 function run_test_directory(directory: str, options: TestRunOptions) -> int:
     var results = vec.Vec[TestResult].create()
     defer: release_test_results(ref_of(results))
-    let machine = options.format != OutputFormat.human
-    var failed: ptr_uint = 0
 
     match fs.list_files_recursive(directory):
         Result.success as entries_payload:
@@ -924,75 +1438,92 @@ function run_test_directory(directory: str, options: TestRunOptions) -> int:
                 index += 1
 
             let file_count = discovered.len()
-            var run_index: ptr_uint = 0
-            while run_index < discovered.len():
-                let discovered_ptr = discovered.get(run_index) else:
-                    break
-                let entry_index = unsafe: read(discovered_ptr)
-                let entry_name = entries.get(entry_index) else:
-                    break
-                let kind_ptr = kinds.get(run_index) else:
-                    break
-                let kind = unsafe: read(kind_ptr)
-                match fs.read_text(entry_name):
-                    Result.success as content:
-                        var source = content.value
-                        # The host prints the file header before running it, so a
-                        # file that fails validation still shows its header.
-                        if not machine:
-                            stdio.print_format(c"# %.*s\n", int<-entry_name.len, entry_name.data)
-                        var file_rc: int = 0
-                        if kind == TestFileKind.compile_fail:
-                            file_rc = run_compile_fail_file(entry_name, source.as_str(), options, ref_of(results))
-                        else:
-                            let outcome = run_tests_from_source(
-                                entry_name,
-                                source.as_str(),
-                                options,
-                                true,
-                                ref_of(results),
-                            )
-                            file_rc = if outcome == TestFileOutcome.ok: 0 else: 1
-                        if file_rc != 0:
-                            failed += 1
-                        source.release()
-                    Result.failure as read_err:
-                        var em = read_err.error
-                        em.release()
-                        failed += 1
-                run_index += 1
+            if options.jobs > 1 and file_count > 1:
+                return run_test_directory_parallel(
+                    ref_of(entries),
+                    ref_of(discovered),
+                    ref_of(kinds),
+                    directory,
+                    options,
+                    ref_of(results),
+                )
 
-            if machine:
-                emit_machine_output(options.format, ref_of(results))
-                if failed > 0:
-                    return 1
-                return 0
-
-            if file_count == 0:
-                match options.name_filter:
-                    Option.some as needle:
-                        stdio.print_format(
-                            c"no tests matched -n '%.*s' under %.*s\n",
-                            int<-needle.value.len, needle.value.data,
-                            int<-directory.len, directory.data,
-                        )
-                    Option.none:
-                        stdio.print_format(
-                            c"no @[test] functions or # expect-error: fixtures found under %.*s\n",
-                            int<-directory.len, directory.data,
-                        )
-                return 0
-
-            stdio.print_line("")
-            stdio.print_format(c"%d test file(s), %d failed\n", int<-file_count, int<-failed)
-            if failed > 0:
-                return 1
-            return 0
+            let failed = run_discovered_serial(
+                ref_of(entries), ref_of(discovered), ref_of(kinds), options, ref_of(results)
+            )
+            return finish_test_directory(directory, file_count, failed, options, ref_of(results))
         Result.failure as failure_payload:
             var err = failure_payload.error
             defer: err.release()
             stdio.print_format(c"error: cannot list directory %.*s\n", int<-directory.len, directory.data)
             return 1
+
+
+## Internal worker: run the files in a shard manifest exactly as the directory
+## loop would, with directory-run semantics.  Machine mode prints rows for the
+## parent to re-emit; both modes end with a counts trailer the parent strips.
+function run_test_manifest(manifest_path: str, options: TestRunOptions) -> int:
+    match fs.read_text(manifest_path):
+        Result.failure as failure:
+            var error = failure.error
+            error.release()
+            main.eprint_line("mtc test: cannot read the worker manifest")
+            return 1
+        Result.success as content_payload:
+            var content = content_payload.value
+            defer: content.release()
+
+            var paths = vec.Vec[string.String].create()
+            defer:
+                var pi: ptr_uint = 0
+                while pi < paths.len():
+                    let pp = paths.get(pi) else:
+                        break
+                    unsafe: read(pp).release()
+                    pi += 1
+                paths.release()
+            var kinds = vec.Vec[TestFileKind].create()
+            defer: kinds.release()
+
+            var pos: ptr_uint = 0
+            var start: ptr_uint = 0
+            let text = content.as_str()
+            while pos <= text.len:
+                if pos == text.len or text.byte_at(pos) == 10:
+                    let line = text.slice(start, pos - start)
+                    if line.len >= 3 and line.byte_at(1) == 9:
+                        let kind = if line.byte_at(0) == 'c': TestFileKind.compile_fail else: TestFileKind.test
+                        paths.push(string.String.from_str(line.slice(2, line.len - 2)))
+                        kinds.push(kind)
+                    start = pos + 1
+                pos += 1
+
+            var results = vec.Vec[TestResult].create()
+            defer: release_test_results(ref_of(results))
+            let machine = options.format != OutputFormat.human
+            var failed: ptr_uint = 0
+            var i: ptr_uint = 0
+            while i < paths.len():
+                let path_ptr = paths.get(i) else:
+                    break
+                let path = unsafe: read(path_ptr).as_str()
+                let kind_ptr = kinds.get(i) else:
+                    break
+                let kind = unsafe: read(kind_ptr)
+                if run_discovered_file(path, kind, options, ref_of(results)) != 0:
+                    failed += 1
+                i += 1
+
+            if machine:
+                emit_worker_rows(ref_of(results))
+            stdio.print_format(
+                c"@mtc-test-shard\t%d\t%d\n",
+                int<-paths.len(),
+                int<-failed,
+            )
+            if failed > 0:
+                return 1
+            return 0
 
 
 ## The host's `classify_test_file`: a `# expect-error:` fixture (basename
@@ -1156,6 +1687,19 @@ function run_tests_from_source(
     if file_failed:
         return TestFileOutcome.test_failed
     return TestFileOutcome.ok
+
+
+## Release each captured worker's output, then the vector.
+function release_worker_captures(results: ref[vec.Vec[process.CaptureResult]]) -> void:
+    var i: ptr_uint = 0
+    while i < results.len():
+        let result_ptr = results.get(i) else:
+            break
+        unsafe:
+            read(result_ptr).stdout.release()
+            read(result_ptr).stderr.release()
+        i += 1
+    results.release()
 
 
 ## Release every parsed result row, then the vector.

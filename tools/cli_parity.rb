@@ -471,6 +471,12 @@ def build_cases
   add.call("test-lex-error-dir-tap", ["test", "badlex", "--format", "tap"])
   add.call("test-jobs-two", ["test", "testjobs", "--jobs", "2"])
   add.call("test-jobs-two-tap", ["test", "testjobs", "--jobs", "2", "--format", "tap"])
+  add.call("test-jobs-two-junit", ["test", "testjobs", "--jobs", "2", "--format", "junit"])
+  # Worker-shard equivalence: the same directory with --jobs must produce the
+  # same bytes as the sequential run (the runner pid is normalized).
+  add.call("test-dir-jobs", ["test", "testtree", "--jobs", "3"])
+  add.call("test-dir-jobs-tap", ["test", "testtree", "--jobs", "3", "--format", "tap"])
+  add.call("test-dir-jobs-junit", ["test", "testtree", "--jobs", "3", "--format", "junit"])
   add.call("test-timeout", ["test", "testslow", "--timeout", "1"])
   add.call("test-mem-cap", ["test", "testtree/pass.mt", "-n", "test_add", "--mem", "1"])
   add.call("test-sanitize", ["test", "testtree/pass.mt", "-n", "test_add", "--sanitize"])

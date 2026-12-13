@@ -662,6 +662,26 @@
       "stderr": "",
       "rc": 1
     },
+    "test-jobs-two-junit": {
+      "stdout": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<testsuites tests=\"2\" failures=\"1\" skipped=\"0\">\n  <testsuite name=\"mtc test\" tests=\"2\" failures=\"1\" skipped=\"0\">\n    <testcase name=\"test_alpha\"/>\n    <testcase name=\"test_beta\"><failure message=\"beta\"/></testcase>\n  </testsuite>\n</testsuites>\n",
+      "stderr": "",
+      "rc": 1
+    },
+    "test-dir-jobs": {
+      "stdout": "# testtree/compile_fail.mt\nok   - testtree/compile_fail.mt (compile-fail)\n# testtree/death.mt\nok   - test_aborts (expect_fatal)\nFAIL - test_returns (expect_fatal): expected a fatal abort, but the test returned\n# testtree/fail.mt\nFAIL - test_alpha: alpha <failed> & bad\nFAIL - test_beta: expect_eq failed: values are not equal at <RUNNER>.mt:7\n# testtree/main_error.mt\n# testtree/param_error.mt\n# testtree/pass.mt\nok   - test_add\nok   - test_bool\n# testtree/sema_error.mt\n\n7 test file(s), 5 failed\n",
+      "stderr": "a test file must not define 'main': testtree/main_error.mt\n@[test] function 'test_param' must take no parameters\nFAILED - testtree/sema_error.mt (build error)\nerror[sema/error]: cannot assign str to x: expected int -- <RUNNER>.mt:3:9\n",
+      "rc": 1
+    },
+    "test-dir-jobs-tap": {
+      "stdout": "TAP version 13\n1..8\nok 1 - testtree/compile_fail.mt (compile-fail)\nok 2 - test_aborts (expect_fatal)\nnot ok 3 - test_returns (expect_fatal)\n  ---\n  message: expected a fatal abort, but the test returned\n  ...\nnot ok 4 - test_alpha\n  ---\n  message: alpha <failed> & bad\n  ...\nnot ok 5 - test_beta\n  ---\n  message: expect_eq failed: values are not equal at <RUNNER>.mt:7\n  ...\nok 6 - test_add\nok 7 - test_bool\nnot ok 8 - testtree/sema_error.mt (build error)\n  ---\n  message: build error\n  ...\n",
+      "stderr": "",
+      "rc": 1
+    },
+    "test-dir-jobs-junit": {
+      "stdout": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<testsuites tests=\"8\" failures=\"4\" skipped=\"0\">\n  <testsuite name=\"mtc test\" tests=\"8\" failures=\"4\" skipped=\"0\">\n    <testcase name=\"testtree/compile_fail.mt (compile-fail)\"/>\n    <testcase name=\"test_aborts (expect_fatal)\"/>\n    <testcase name=\"test_returns (expect_fatal)\"><failure message=\"expected a fatal abort, but the test returned\"/></testcase>\n    <testcase name=\"test_alpha\"><failure message=\"alpha &lt;failed&gt; &amp; bad\"/></testcase>\n    <testcase name=\"test_beta\"><failure message=\"expect_eq failed: values are not equal at <RUNNER>.mt:7\"/></testcase>\n    <testcase name=\"test_add\"/>\n    <testcase name=\"test_bool\"/>\n    <testcase name=\"testtree/sema_error.mt (build error)\"><failure message=\"build error\"/></testcase>\n  </testsuite>\n</testsuites>\n",
+      "stderr": "",
+      "rc": 1
+    },
     "test-timeout": {
       "stdout": "# testslow/slow.mt\nFAIL - test_slow: timed out\n\n1 test file(s), 1 failed\n",
       "stderr": "",

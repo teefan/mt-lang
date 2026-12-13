@@ -37,7 +37,7 @@ It is the preferred first entry point for getting to know the language.
 If this file conflicts with `docs/language-manual.md`, the manual wins.
 `docs/language-design.md` is for design direction and rationale, not the authoritative implementation spec.
 
-Package manifests, build workflow, and run workflow are documented separately in `docs/build-guide.md`. The `@[test]` attribute, assertion intrinsics, and `mtc test` runner are documented in `docs/testing.md`.
+Package manifests, build workflow, and run workflow are documented separately in `docs/build-guide.md`. The `@[test]` attribute, assertion intrinsics, and `mtc test` runner are documented in `docs/testing.md`. Build/test/CI performance, the `--split --jobs` path, and profiling are covered in `docs/performance.md`.
 
 ## 1. File Kinds And Layout
 

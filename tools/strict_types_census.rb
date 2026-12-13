@@ -16,6 +16,7 @@
 #   --self PATH          compiler binary          (default: build/stage2/mtc)
 #   --targets LIST       comma-separated paths    (default: std,examples,projects/mtc/src)
 #   --fail-on-warning    exit 1 when any strict warning remains
+#   --jobs N             parallel check processes (default 4, capped at 4)
 #   -q, --quiet          print only the pair table
 #   -h, --help           show this message
 #
@@ -23,12 +24,14 @@
 #   warning[strict-types]: strict assignability: implicit Box[int] -> Box[str] -- path:9:17
 
 require "open3"
+require "tmpdir"
 
 ROOT = File.expand_path("..", __dir__)
 self_bin = File.join(ROOT, "build/stage2/mtc")
 targets = %w[std examples projects/mtc/src]
 quiet = false
 fail_on_warning = false
+jobs = 4
 
 argv = ARGV.dup
 until argv.empty?
@@ -42,6 +45,8 @@ until argv.empty?
     quiet = true
   when "--fail-on-warning"
     fail_on_warning = true
+  when "--jobs"
+    jobs = argv.shift.to_i
   when "-h", "--help"
     puts File.read(__FILE__).lines[2..].join.gsub(/^# ?/, "")
     exit 0
@@ -60,6 +65,53 @@ if targets.empty?
   warn "error: no targets"
   exit 2
 end
+jobs = 1 if jobs < 1
+jobs = 4 if jobs > 4
+
+# `check` analyzes every operand as its own root, so a directory target is a
+# list of independent files.  Split that list into contiguous shards and run up
+# to `jobs` compiler processes; warnings are deduplicated below, so shard order
+# cannot change the counts.
+def target_files(path)
+  return [path] unless File.directory?(path)
+
+  Dir.glob(File.join(path, "**", "*.mt")).sort
+end
+
+def run_check(binary, files, root)
+  out, err, status = Open3.capture3(
+    binary, "check", "--strict-types", *files, "-I", root, chdir: root
+  )
+  [out + err, status.exitstatus]
+end
+
+def check_target(binary, path, root, jobs)
+  files = target_files(path)
+  return ["", 0] if files.empty?
+  return run_check(binary, files, root) if jobs <= 1 || files.length == 1
+
+  shard_size = (files.length + jobs - 1) / jobs
+  text = +""
+  exit_status = 0
+  Dir.mktmpdir("mtc-strict-census-") do |dir|
+    handles = files.each_slice(shard_size).each_with_index.map do |shard, index|
+      out_path = File.join(dir, "out-#{index}")
+      err_path = File.join(dir, "err-#{index}")
+      pid = Process.spawn(
+        binary, "check", "--strict-types", *shard, "-I", root,
+        chdir: root, out: out_path, err: err_path
+      )
+      [pid, out_path, err_path]
+    end
+    handles.each do |pid, out_path, err_path|
+      _pid, status = Process.wait2(pid)
+      exit_status = status.exitstatus if exit_status.zero? && !status.success?
+      text << File.binread(out_path).force_encoding(Encoding::UTF_8)
+      text << File.binread(err_path).force_encoding(Encoding::UTF_8)
+    end
+  end
+  [text, exit_status]
+end
 
 counts = Hash.new(0)
 per_target = Hash.new { |h, k| h[k] = Hash.new(0) }
@@ -75,10 +127,7 @@ targets.each do |target|
   unless quiet
     puts "scanning #{target}"
   end
-  out, err, result = Open3.capture3(
-    self_bin, "check", "--strict-types", target, "-I", ROOT, chdir: ROOT
-  )
-  text = out + err
+  text, exit_status = check_target(self_bin, path, ROOT, jobs)
   text.each_line do |line|
     unless line.start_with?("warning[strict-types]: ")
       next
@@ -92,8 +141,8 @@ targets.each do |target|
   end
   # `check` exits nonzero when the corpus has semantic errors.  The census is
   # an observation, not a gate, so keep the warnings it did produce.
-  unless result.success? || quiet
-    puts "  #{target}: check exited #{result.exitstatus}"
+  unless exit_status.zero? || quiet
+    puts "  #{target}: check exited #{exit_status}"
   end
 end
 
