@@ -7,6 +7,7 @@
 import std.env as env
 import std.fs as fs
 import std.fmt as fmt
+import std.libuv as libuv
 import std.log as log
 import std.path as path_ops
 import std.process as process
@@ -1894,6 +1895,123 @@ function vendored_roots(roots: span[str], owned: ref[vec.Vec[string.String]]) ->
 ## A missing source tree is fetched on demand (`ensure_vendored_source`), so a
 ## release install builds a vendored binding without a manual bootstrap step.
 ## Mirrors Ruby's VendoredCLibrary CMake/Archive `prepare!` flow in minimal form.
+## The first module root with a `third_party` tree also owns `tmp/vendored-*`;
+## its `tmp/` is where a cross-process build lock lives.  None when the program
+## has no vendored root (nothing to serialize).
+function vendored_build_lock_path(roots: span[str]) -> Option[string.String]:
+    var i: ptr_uint = 0
+    while i < roots.len:
+        let root = unsafe: read(roots.data + i)
+        var third_party = path_ops.join(root, "third_party")
+        let has_tree = fs.is_directory(third_party.as_str())
+        third_party.release()
+        if has_tree:
+            var tmp = path_ops.join(root, "tmp")
+            match fs.create_directories(tmp.as_str()):
+                Result.success:
+                    var lock_path = path_ops.join(tmp.as_str(), "mtc-vendored-build.lock")
+                    tmp.release()
+                    return Option[string.String].some(value = lock_path)
+                Result.failure as failure:
+                    var error = failure.error
+                    error.release()
+                    tmp.release()
+                    return Option[string.String].none
+        i += 1
+    return Option[string.String].none
+
+
+## Record this process as the lock owner, so a waiter can tell a live build from
+## a lock left behind by a crashed one.
+function write_vendored_lock_owner(lock_dir: str) -> void:
+    var owner_path = path_ops.join(lock_dir, "owner")
+    defer: owner_path.release()
+    var owner_text = string.String.create()
+    defer: owner_text.release()
+    owner_text.append_format(f"#{libuv.os_getpid()}")
+    match fs.write_text(owner_path.as_str(), owner_text.as_str()):
+        Result.success:
+            pass
+        Result.failure as failure:
+            var error = failure.error
+            error.release()
+
+
+## True when the lock's recorded owner is still running.  Unknown state (no
+## owner file, or no `/proc` on this platform) reports alive so a waiter never
+## steals a lock it cannot judge.
+function vendored_lock_owner_alive(lock_dir: str) -> bool:
+    if not fs.is_directory("/proc/self"):
+        return true
+    var owner_path = path_ops.join(lock_dir, "owner")
+    defer: owner_path.release()
+    match fs.read_text(owner_path.as_str()):
+        Result.failure as failure:
+            var error = failure.error
+            error.release()
+            return true
+        Result.success as payload:
+            var owner_text = payload.value
+            defer: owner_text.release()
+            let pid_text = owner_text.as_str().trim_ascii_whitespace()
+            if pid_text.len == 0:
+                return true
+            var proc_path = string.String.create()
+            proc_path.append("/proc/")
+            proc_path.append(pid_text)
+            let alive = fs.is_directory(proc_path.as_str())
+            proc_path.release()
+            return alive
+
+
+## Acquire the vendored build lock by creating its directory (`mkdir` fails on
+## an existing directory, atomically).  Returns the held path.  A crashed owner
+## is detected by pid and its directory is removed; after five minutes even an
+## owner that still looks alive is treated as stale so a damaged build tree
+## cannot block every later build forever.
+function acquire_vendored_build_lock(roots: span[str]) -> Option[string.String]:
+    match vendored_build_lock_path(roots):
+        Option.none:
+            return Option[string.String].none
+        Option.some as path:
+            var command = vec.Vec[str].create()
+            defer: command.release()
+            command.push("mkdir")
+            command.push(path.value.as_str())
+            var waited_ms: ptr_uint = 0
+            while waited_ms < 300000:
+                match process.capture(command.as_span()):
+                    Result.success as captured:
+                        var result = captured.value
+                        let acquired = result.status.success()
+                        result.release()
+                        if acquired:
+                            write_vendored_lock_owner(path.value.as_str())
+                            return Option[string.String].some(value = path.value)
+                        if not vendored_lock_owner_alive(path.value.as_str()):
+                            # The owner died; clear its directory and retry now.
+                            var removed = false
+                            match fs.remove_tree(path.value.as_str()):
+                                Result.success:
+                                    removed = true
+                                Result.failure as failure:
+                                    var error = failure.error
+                                    error.release()
+                            if removed:
+                                continue
+                    Result.failure as failed:
+                        # No usable mkdir: run without a lock rather than hang.
+                        var error = failed.error
+                        error.release()
+                        path.value.release()
+                        return Option[string.String].none
+                libuv.sleep(50)
+                waited_ms += 50
+            let _ = fs.remove_tree(path.value.as_str())
+            path.value.release()
+            return Option[string.String].none
+
+
 function prepare_vendored_libraries(program: loader.Program, program_roots: span[str]) -> Result[bool, string.String]:
     # Include the compiler's data root so a tree fetched there is visible to the
     # `prepare_vendored_*` steps below.
@@ -1902,6 +2020,27 @@ function prepare_vendored_libraries(program: loader.Program, program_roots: span
     var owned_roots = vendored_roots(program_roots, ref_of(root_owners))
     defer: owned_roots.release()
     let roots = owned_roots.as_span()
+
+    # Parallel test workers (and concurrent `mtc build` processes) share the
+    # `tmp/vendored-*` source and build trees.  Two CMake configures in one
+    # build directory corrupt it (the second deletes the first's
+    # CMakeFiles/.../CMakeCXXCompiler.cmake), so serialize preparation.
+    var lock_path = string.String.create()
+    var lock_held = false
+    match acquire_vendored_build_lock(roots):
+        Option.some as acquired_lock:
+            lock_path.release()
+            lock_path = acquired_lock.value
+            lock_held = true
+        Option.none:
+            pass
+    defer:
+        if lock_held:
+            # The owner file lives inside the lock directory, so remove the
+            # tree, not the bare path.
+            let _ = fs.remove_tree(lock_path.as_str())
+        lock_path.release()
+
     if uses_vendored_raylib(program):
         match ensure_vendored_source(roots, "raylib-upstream", "raylib"):
             Result.failure as missing:

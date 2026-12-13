@@ -52,9 +52,15 @@ the operator guide is `docs/performance.md`.
   strict-types census shards each target (`--jobs 4`, 220.2 s -> 89.6 s);
   diagnostics and exit codes are unchanged, and the census output is
   byte-identical to the serial run.
-- **CI** passes `--jobs 4` to `test/mt`, the census and the split gate.  The
-  expected critical path is bootstrap (3 builds + parallel suite) plus the
-  longest downstream job; runner confirmation is pending a PR run.
+- **Vendored preparation is serialized.**  `test/mt --jobs 4` exposed a real
+  race: two workers configured the same `tmp/vendored-box2d` CMake tree, and
+  the losing build left `libbox2d.a` with undefined symbols.  A cross-process
+  `mkdir` lock around `prepare_vendored_libraries` fixes it for parallel test
+  workers and for two concurrent `mtc build` processes (the repro with the
+  pre-lock binary fails two box2d tests; the locked binary passes 222/0).
+- **CI** passes `--jobs 4` to `test/mt`, the census and the split gate.  On the
+  PR runner, bootstrap dropped from 6m37 to **1m52s**, in-language tests to
+  **34s**, the strict census to **1m37s**, and the release job to **3m29**.
 
 ## 0.31.1 (released)
 

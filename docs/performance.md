@@ -152,10 +152,10 @@ The bootstrap job produces `stage2`; four jobs then run in parallel:
 
 | job | work | expected after the perf work |
 | --- | --- | --- |
-| Bootstrap | 3 stage builds, C diff, self suite at 4 workers | ~2.5-3 min |
+| Bootstrap | 3 stage builds, C diff, self suite at 4 workers | bootstrap step **1m52s** on the runner (was 6m37); job 3m01 with setup |
 | Tests | `test/mt --jobs 4`, strict census `--jobs 4`, conformance, guard | ~1.5-2 min |
 | Builds | split gate (compiler + both suites at 4 workers), watch, oracles, LSP, bindings, docs | ~2.5-3 min |
-| Examples | full `examples` area at `JOBS=4` | ~4.5 min |
+| Examples | full `examples` area at `JOBS=4`, incl. the split raygui smoke | ~5-6 min |
 | Release | split release build, determinism, container smoke | ~1.5-2 min |
 
 The critical path is bootstrap → the longest downstream job.  Keep the

@@ -77,7 +77,7 @@ the tests/sweeps that surround it.
 | `format --check` | 927 | 13.8 s | 29 MB |
 | `lint` | 927 | 283.6 s | 1.01 GB |
 | `check projects/mtc` | 227 | 210.7 s | 1.01 GB |
-| `test projects/mtc` (self suite) | 23 | 127.9 s | 2.08 GB |
+| `test projects/mtc` (self suite) | 24 | 127.9 s | 2.08 GB |
 | `test test/mt` (language suite) | 158 | 25.0 s | 136 MB |
 
 `check <dir>` analyzes the whole import closure once per file; checking the
@@ -87,11 +87,11 @@ the sweep instead of changing what a directory check means.
 
 `test` compiles one runner per file in-process (`~1.4 s`, ~106 MB for a
 self-test file) and runs each `@[test]` in its own sandboxed process.  The self
-suite's 2.08 GB peak is accumulated allocator retention across the 23 files,
+suite's 2.08 GB peak is accumulated allocator retention across the 24 files,
 not one file's working set, so per-file worker processes are expected to stay
 well under 1 GB each at `--jobs 4`.
 
-## 3. CI (run 49078968942, `c7f1e528`, 13m18 total)
+## 3. CI (run 49078968942, `c7f1e528`, 13m18 total; after: run 49089031050)
 
 | job | wall | step detail |
 | --- | ---: | --- |
@@ -101,7 +101,15 @@ well under 1 GB each at `--jobs 4`.
 | Examples and area smokes | 4m39 | one `gates.sh --areas examples` step, `JOBS=4` |
 | Release build and container smoke | 4m06 | release build + determinism 2m59; container 25 s |
 
-The critical path is **bootstrap (7m20) → builds (5m50)**.  The CI bootstrap
+After the changes on the PR (run 49089031050) the bootstrap step measured
+**1m52s** (was 6m37), in-language tests **34s** (was 50s), the strict census
+**1m37s** (was 3m51), the release job **3m29** (was 4m06), and the examples job
+~6m.  The split gate initially failed on a vendored-library race (`test/mt
+--jobs 4` configured the same CMake build tree from two workers); that exposed
+a real concurrency defect and is fixed by serializing vendored preparation with
+a cross-process lock.
+
+The critical path before the changes was **bootstrap (7m20) → builds (5m50)**.  The CI bootstrap
 step performs six whole-compiler builds: stage1, stage2, stage3, two extra
 `--keep-c` rebuilds only to emit `stage2.c`/`stage3.c`, and `stage2-self`.
 `stage2-self` is the same command as stage3 with a different `-o` and is not
