@@ -16,6 +16,30 @@ with the full session-by-session records (§0a–§0k, §1–§7) — is at comm
 `d8a199c7`; use `git show d8a199c7:docs/self-host-plan.md` when you need the
 history.
 
+## 0.31.2 (unreleased) — performance story
+
+Research measurements and the ordered plan live in `docs/perf-research.md`;
+the operator guide is `docs/performance.md`.
+
+- **Split builds compile header-implementation bindings once.** The shared
+  `mtc.h` includes the binding headers, so `-DRAYGUI_IMPLEMENTATION` and the GL
+  registry helper define reached every unit and defined every helper in every
+  object; a raygui app failed at link with hundreds of `multiple definition`
+  rows.  Include paths and configuration defines stay on all units; the
+  `*_IMPLEMENTATION` subset goes to the always-present data unit only, and the
+  data unit's object-cache key carries that subset so stale objects cannot be
+  reused.  The showcase smoke split-builds the raygui showcase and runs a short
+  frame set with the split binary.
+- **`mtc test --jobs N` runs files in parallel.**  Contiguous file shards run
+  in isolated worker processes (`--worker-manifest`, internal); the parent owns
+  discovery, output order, the human summary and the single TAP/JUnit document.
+  Filters, compile-fail fixtures, death tests, timeouts, the memory cap and
+  failure aggregation are unchanged.  Self suite 128 s -> 36 s and `test/mt`
+  24.8 s -> 10.8 s at `--jobs 4` on the 16-core host; three golden CLI cases
+  pin serial-vs-parallel byte equality in human, TAP and JUnit form.
+- **`mtc test --help`** now describes `--jobs` instead of claiming the flag is
+  ignored.
+
 ## 0.31.1 (released)
 
 Split builds compile one translation unit per module; the object loop was
