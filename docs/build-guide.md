@@ -601,13 +601,17 @@ outside any checkout (a `bin/mtc` symlink is fine). `MILK_TEA_MODULE_ROOT` and
 
 The compiler links the vendored libuv statically.  At runtime it needs glibc
 2.38 or newer, zlib (`libz.so.1`), and OpenSSL 3 (`libssl.so.3`,
-`libcrypto.so.3`, used by package-registry HTTPS).  A C compiler (`cc`, with its
-libc headers) must be on `PATH` to compile programs.
+`libcrypto.so.3`, used by package-registry HTTPS).  A distro that defaults to
+OpenSSL 4 (Arch/Manjaro) needs its OpenSSL 3 compatibility package (Arch's
+`openssl-3`) for those sonames.  A C compiler (`cc`, with its libc headers)
+must be on `PATH` to compile programs.
 
 `tools/release_container_smoke.sh PACKAGE.tar.gz VERSION` extracts the archive
 in a clean Ubuntu 24.04 container, installs only those runtime libraries plus
 `gcc`/`libc6-dev`, and checks `mtc version`, a `std.stdio` build/run, and
-`mtc check`.
+`mtc check`.  It then repeats the run in an Arch Linux image with `openssl-3`
+installed explicitly, so the documented compatibility path is tested rather
+than the image's OpenSSL default.
 
 Build the archive with:
 

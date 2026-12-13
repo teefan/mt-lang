@@ -11,8 +11,10 @@ mtc run hello.mt
 
 The release archive ships the compiler, the standard library, and the docs site.
 A C compiler (`cc`) with libc headers is required to compile programs; the
-compiler itself needs glibc 2.38+, zlib, and OpenSSL 3 (the archive links libuv
-statically). Building the toolchain from source needs the same libraries — see
+compiler itself needs glibc 2.38+, `libssl.so.3`/`libcrypto.so.3` (OpenSSL 3),
+and `libz.so.1` (the archive links libuv statically). Hosts that default to
+OpenSSL 4 (Arch/Manjaro) need the `openssl-3` package for those sonames.
+Building the toolchain from source needs the same libraries — see
 [docs/build-guide.md](docs/build-guide.md#10-toolchain-installation-and-bootstrapping).
 
 `install.sh` installs the complete archive under `~/.local/opt/mtc/<version>`,
