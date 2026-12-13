@@ -236,7 +236,7 @@ public function lower_identifier_member(
                                                     fields = span[ir.AggregateField](),
                                                 )))
                                             Option.none:
-                                                var use_bare = target_module.starts_with("std.c.")
+                                                var use_bare = lowering.module_is_raw_name(target_module)
                                                 if (
                                                     not use_bare
                                                     and imported.value.type_alias_types.contains(inner_ma.member_name)
@@ -244,7 +244,7 @@ public function lower_identifier_member(
                                                     let aliased_ptr = imported.value.type_alias_types.get(inner_ma.member_name) else:
                                                         fatal(c"lowering: enum type alias inconsistency")
                                                     let aliased = unsafe: read(aliased_ptr)
-                                                    if lowering.type_is_from_std_c(aliased):
+                                                    if lowering.type_is_from_raw_module(aliased):
                                                         use_bare = true
                                                 var member_c_name = member
                                                 if not use_bare:

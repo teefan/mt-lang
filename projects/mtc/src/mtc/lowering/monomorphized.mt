@@ -467,7 +467,12 @@ public function collect_program_returns(
                         Option[analyzer.FnSig].none,
                         ext.return_type,
                     ) else: types.primitive("void")
+                    # The C linkage is the bare name; register the same type
+                    # under the module-qualified key too, so a cross-module call
+                    # through an import alias (`c.func(...)`) resolves it even
+                    # when the declaring module is not `std.c.*`.
                     sink.set(ext.name, ext_ret)
+                    sink.set(naming.qualified_c_name(analysis.module_name, ext.name), ext_ret)
                 ast.Decl.decl_foreign_function as ff:
                     # Foreign functions are called cross-module by their Milk Tea
                     # name (`libc.get_environment_variable(...)`), lowered to a
@@ -1714,3 +1719,59 @@ public function collect_opaque_decls(program: loader.Program) -> span[ir.OpaqueD
                 rdi += 1
         ri += 1
     return opaques.as_span()
+
+
+## Explicit `= c"..."` backing names declared by raw modules.  The C backend
+## renders these instead of the bare Milk Tea name, so a user binding's
+## `struct timespec = c"struct timespec"` no longer depends on a wrapper alias
+## in a `std.c.*` module.
+public function collect_external_type_backings(program: loader.Program) -> span[ir.ExternalTypeBacking]:
+    var backings = vec.Vec[ir.ExternalTypeBacking].create()
+    var mi: ptr_uint = 0
+    while mi < program.analyses.len():
+        let a_ptr = program.analyses.get(mi) else:
+            mi += 1
+            continue
+        let analysis = unsafe: read(a_ptr)
+        if lowering.is_raw_module(analysis.module_kind):
+            var di: ptr_uint = 0
+            while di < analysis.source_file.declarations.len:
+                var d: ast.Decl
+                unsafe:
+                    d = read(analysis.source_file.declarations.data + di)
+                match d:
+                    ast.Decl.decl_struct as s:
+                        match s.c_name:
+                            Option.some as cn:
+                                backings.push(ir.ExternalTypeBacking(
+                                    module_name = analysis.module_name,
+                                    name = s.name,
+                                    c_name = cn.value,
+                                ))
+                            Option.none:
+                                pass
+                    ast.Decl.decl_union as u:
+                        match u.c_name:
+                            Option.some as cn:
+                                backings.push(ir.ExternalTypeBacking(
+                                    module_name = analysis.module_name,
+                                    name = u.name,
+                                    c_name = cn.value,
+                                ))
+                            Option.none:
+                                pass
+                    ast.Decl.decl_opaque as op:
+                        match op.c_name:
+                            Option.some as cn:
+                                backings.push(ir.ExternalTypeBacking(
+                                    module_name = analysis.module_name,
+                                    name = op.name,
+                                    c_name = cn.value,
+                                ))
+                            Option.none:
+                                pass
+                    _:
+                        pass
+                di += 1
+        mi += 1
+    return backings.as_span()

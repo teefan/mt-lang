@@ -16,3 +16,6 @@ rpng: 1de30ae693dc0e8e1d43f5a9a34f1f0fe2e6b1c8
 stb: 6b5799bae8a1fe3792691ef4b72ae26434c3e799
 cgltf: bbeb5b0b070ddacddac6852fb72143eb68454937
 tracy: f2a4f2529e7e71844c9e434b877770a21ecf7587
+# stable-diffusion.cpp pins ggml at 5db9ef67837ac4595b7d1470ef8070bf6c69b0f3
+# through its gitlink; `bootstrap_source` initializes only that submodule.
+stable_diffusion_cpp: 786ac39b36526c7d1b880b4f5bb316d278dc7b75

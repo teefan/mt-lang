@@ -20,7 +20,7 @@ public struct RawBinding:
 
 
 public function binding_count() -> ptr_uint:
-    return 34
+    return 35
 
 
 public function binding_at(index: ptr_uint) -> RawBinding:
@@ -397,6 +397,17 @@ public function binding_at(index: ptr_uint) -> RawBinding:
             candidate_count = 1,
             candidates_from_root = true,
             prepare_source = 17,
+        )
+    if index == 34:
+        return RawBinding(
+            name = "stable_diffusion",
+            module_name = "std.c.stable_diffusion",
+            env_var = "STABLE_DIFFUSION_H",
+            header_label = "stable-diffusion.h",
+            candidates = array[str, 2]("third_party/stable-diffusion.cpp-upstream/include/stable-diffusion.h", ""),
+            candidate_count = 1,
+            candidates_from_root = true,
+            prepare_source = 18,
         )
     return RawBinding(
         name = "",

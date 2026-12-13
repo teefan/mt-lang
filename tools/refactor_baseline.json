@@ -396,7 +396,7 @@
   "duplication": {
     "window": 12,
     "windows": 1316,
-    "duplicated_lines": 8744,
+    "duplicated_lines": 8756,
     "fingerprints": [
       "002fb4df97ff948a6090fcfb44207ade01b6bf50",
       "006a5077acff5cfae81f15cb12a86aa4a2ef5c81",
@@ -1717,7 +1717,7 @@
     ]
   },
   "sizes": {
-    "total_code": 156956,
+    "total_code": 157417,
     "functions_over_limit": 45,
     "files_over_limit": 15,
     "files": {

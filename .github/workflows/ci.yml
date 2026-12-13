@@ -112,6 +112,11 @@ jobs:
           path: build/stage2
       - name: Make stage2 executable
         run: chmod +x build/stage2/mtc
+      - name: Cache stable-diffusion.cpp build
+        uses: actions/cache@v4
+        with:
+          path: tmp/vendored-sdcpp-*
+          key: sdcpp-${{ runner.os }}-${{ hashFiles('config/upstream_versions.yml', 'projects/mtc/src/mtc/build.mt') }}-v1
       - name: Examples
         env:
           JOBS: "4"

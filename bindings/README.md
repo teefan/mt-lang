@@ -25,7 +25,7 @@ iterating.  The tool expands `$ROOT`, writes a temporary options JSON, applies
 `bindings/nullable/<name>.json` when present, and invokes `mtc bindgen
 --options-json`.
 
-The current baseline (`--all --check`) is 31/33 identical, `tracy` custom, and
+The current baseline (`--all --check`) is 32/34 identical, `tracy` custom, and
 two known diffs: `curl`/`sqlite3` follow this host's system headers.  Regenerate
 each with its next header bump and review the diff; do not treat those two as
 generator regressions.
@@ -54,6 +54,37 @@ tag `v3.2.0`).  The migration covered the 28 sample ports and the shared
 `examples/box2d_api_smoke.mt` is the headless binding smoke; the
 `box2d_smoke` gate builds and runs it, and the `examples` gate now emits C for
 the 28 ports.
+
+## stable-diffusion.cpp
+
+`std.c.stable_diffusion` is a raw-only binding (no imported wrapper) generated
+from `third_party/stable-diffusion.cpp-upstream/include/stable-diffusion.h`.
+The source is pinned at `786ac39b36526c7d1b880b4f5bb316d278dc7b75`; its `ggml`
+submodule is pinned at `5db9ef67837ac4595b7d1470ef8070bf6c69b0f3` through the
+gitlink.  `bootstrap_source` initializes only `ggml`, not CUTLASS, libwebp,
+libwebm, or the server frontend.
+
+- `bindings/raw/stable_diffusion.json` — prefixes `sd_`/`SD_`, links
+  `stable-diffusion`, includes `stable-diffusion.h`.
+- `bindings/nullable/stable_diffusion.json` — the null-returning accessors and
+  option constructors, plus the `sd_add_rpc_servers` nullable string.
+- `bindings/imported/stable_diffusion.binding.json` — the wrapper policy that
+  strips `sd_`/`SD_` into `std/stable_diffusion.mt`.
+- `std/c/stable_diffusion.mt` — regenerate with
+  `tools/rebind_binding.rb stable_diffusion --write`; the wrapper with
+  `mtc imported-bindings stable_diffusion`.  The raw module remains the ABI.
+
+`prepare_vendored_stable_diffusion` builds the shared library with CMake +
+Ninja.  `MTC_SD_BACKEND=cpu|cuda` selects the backend (default: CUDA when
+`nvcc` and a visible GPU exist, else CPU); `MTC_SD_CUDA_ARCH` overrides the
+detected compute capability.  The prefix is
+`tmp/vendored-sdcpp-<backend>-prefix`.  A CUDA cold build is ~10 minutes; the
+`.so` is 137 MB.  Remove `tmp/vendored-sdcpp-*` to force a rebuild after a pin
+or CMake-option change.
+
+`examples/stable_diffusion_smoke.mt` loads the library and creates a lazy
+context without weights; the `sdcpp_smoke` gate builds and runs it (CUDA
+locally, CPU in CI).
 
 ## Held upgrades
 

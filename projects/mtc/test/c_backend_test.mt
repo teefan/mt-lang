@@ -77,6 +77,55 @@ function compile_to_c(source: str) -> string.String:
     return c_backend.generate_c(ir_program, false, false, false)
 
 
+## Write `content` to `dir/file_name`, creating parent directories as needed.
+function write_source_file(dir: str, file_name: str, content: str) -> bool:
+    var path = path_ops.join(dir, file_name)
+    defer: path.release()
+
+    match fs.create_directories(path_ops.dirname(path.as_str())):
+        Result.failure as f:
+            var e = f.error
+            e.release()
+            return false
+        Result.success:
+            pass
+
+    match fs.write_text(path.as_str(), content):
+        Result.failure as f:
+            var e = f.error
+            e.release()
+            return false
+        Result.success:
+            return true
+
+
+## Like `compile_to_c`, but also writes a sibling module `import_name.mt` that
+## `main.mt` can import.  Used for user raw (`external`) modules, which cannot
+## be a single-file program.
+function compile_imports_to_c(main_source: str, import_name: str, import_source: str) -> string.String:
+    var root = fs.create_temporary_directory_in_system_temp("mtc_cb_") else:
+        return string.String.from_str("FAIL: temp dir")
+    defer: cleanup_dir(ref_of(root))
+
+    if not write_main_file(root.as_str(), main_source):
+        return string.String.from_str("FAIL: write main")
+    var import_file = string.String.from_str(import_name)
+    defer: import_file.release()
+    import_file.append(".mt")
+    if not write_source_file(root.as_str(), import_file.as_str(), import_source):
+        return string.String.from_str("FAIL: write import")
+
+    var main_path = path_ops.join(root.as_str(), "main.mt")
+    defer: main_path.release()
+
+    let roots = array[str, 1](root.as_str())
+    var program = loader.check_program(main_path.as_str(), roots.as_span(), resolver.Platform.linux)
+    defer: program.release()
+
+    let ir_program = lowering.lower(program)
+    return c_backend.generate_c(ir_program, false, false, false)
+
+
 ## Assert `text` contains `needle`; the failure message names the missing text.
 function expect_contains(text: str, needle: str) -> void:
     expect(text.contains_substring(needle), needle)
@@ -829,3 +878,89 @@ function test_format_string_size_guard_is_emitted() -> void:
         c.as_str(),
         "if (len > UINTPTR_MAX - 1) mt_fatal(\"format string size overflow\");",
     )
+
+# =============================================================================
+#  User raw (external) modules
+# =============================================================================
+
+
+@[test]
+function test_user_raw_module_uses_declared_c_names() -> void:
+    ## A raw module outside `std.c.*` renders its types bare and honors
+    ## `= c"..."`; the historical `std.c.` name guard must not prefix them.
+    let main_source = <<-SRC
+        import lib as c
+
+        function main() -> int:
+            var ts: c.timespec
+            let rc = c.clock_gettime(0, ptr_of(ts))
+            return rc
+    SRC
+    let lib_source = <<-SRC
+        external
+
+        include "time.h"
+
+        struct timespec = c"struct timespec":
+            tv_sec: ptr_int
+            tv_nsec: ptr_int
+
+        opaque FILE = c"FILE"
+
+        external function clock_gettime(clock_id: int, value: ptr[timespec]) -> int
+    SRC
+    var c = compile_imports_to_c(main_source, "lib", lib_source)
+    defer: c.release()
+    let text = c.as_str()
+    expect_contains(text, "struct timespec ts")
+    expect_contains(text, "clock_gettime(0, &ts)")
+    expect(not text.contains_substring("lib_timespec"), "raw struct must not be module-qualified")
+    expect(not text.contains_substring("lib_clock_gettime"), "raw function must keep its C linkage")
+
+
+@[test]
+function test_user_raw_module_without_c_name_keeps_bare_type() -> void:
+    ## An opaque with no `= c"..."` keeps its bare name, exactly like a
+    ## `std.c.*` opaque; only the module qualification is dropped.
+    let main_source = <<-SRC
+        import lib as c
+
+        function main() -> int:
+            var handle: c.Handle
+            let value = c.handle_value(handle)
+            return value
+    SRC
+    let lib_source = <<-SRC
+        external
+
+        opaque Handle
+
+        external function handle_value(handle: Handle) -> int
+    SRC
+    var c = compile_imports_to_c(main_source, "lib", lib_source)
+    defer: c.release()
+    let text = c.as_str()
+    expect_contains(text, "Handle handle")
+    expect_contains(text, "handle_value(handle)")
+    expect(not text.contains_substring("lib_Handle"), "raw opaque must not be module-qualified")
+
+
+@[test]
+function test_external_function_in_ordinary_module_resolves_return_type() -> void:
+    ## `external function` is legal in an ordinary module too.  The return type
+    ## is registered under the module-qualified key, so a cross-module call does
+    ## not lower to `void`.
+    let main_source = <<-SRC
+        import lib as l
+
+        function main() -> int:
+            let n = l.strlen(c"hey")
+            return int<-n
+    SRC
+    let lib_source = <<-SRC
+        external function strlen(s: cstr) -> ptr_uint
+    SRC
+    var c = compile_imports_to_c(main_source, "lib", lib_source)
+    defer: c.release()
+    let text = c.as_str()
+    expect_contains(text, "uintptr_t n = strlen(\"hey\")")

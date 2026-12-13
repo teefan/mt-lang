@@ -358,6 +358,92 @@ static inline int mt_fs_read_bytes(const char* path, mt_fs_string* out_bytes, mt
   return mt_fs_read_text(path, out_bytes, out_error);
 }
 
+/* Read exactly `length` bytes at `offset`.  A short read is an error: callers
+   that only need a prefix use `fs.read_prefix`, which clamps the length to the
+   file size first.  A zero length returns an empty buffer without opening the
+   file. */
+static inline int mt_fs_read_range(
+    const char* path,
+    uintptr_t offset,
+    uintptr_t length,
+    mt_fs_string* out_bytes,
+    mt_fs_error* out_error) {
+  mt_fs_reset_string(out_bytes);
+  mt_fs_reset_error(out_error);
+
+  if (path == NULL || path[0] == '\0') {
+    return mt_fs_set_message(out_error, -1, "fs read range failed", "path cannot be empty");
+  }
+  if (length == 0) {
+    return 0;
+  }
+  if (offset > (uintptr_t) INT64_MAX || length > (uintptr_t) INT64_MAX - offset) {
+    return mt_fs_set_message(out_error, EOVERFLOW, "fs read range failed", "range overflows the file offset");
+  }
+
+  uv_fs_t open_req;
+  int open_status = uv_fs_open(NULL, &open_req, path, O_RDONLY, 0, NULL);
+  if (open_status < 0) {
+    int result = mt_fs_set_uv_error(out_error, &open_req, open_status, "fs read range failed");
+    uv_fs_req_cleanup(&open_req);
+    return result;
+  }
+
+  uv_file descriptor = (uv_file) open_status;
+  uv_fs_req_cleanup(&open_req);
+
+  char* buffer_data = (char*) malloc((size_t) length);
+  if (buffer_data == NULL) {
+    int close_status = mt_fs_close_file(descriptor, out_error, "fs read range failed");
+    return close_status != 0
+      ? close_status
+      : mt_fs_set_errno_error(out_error, ENOMEM, "fs read range failed");
+  }
+
+  uintptr_t total = 0;
+  while (total < length) {
+    uintptr_t remaining = length - total;
+    unsigned int chunk = remaining > 65536 ? 65536U : (unsigned int) remaining;
+    uv_buf_t buffer = uv_buf_init(buffer_data + total, chunk);
+    uv_fs_t read_req;
+    int read_status = uv_fs_read(
+      NULL,
+      &read_req,
+      descriptor,
+      &buffer,
+      1,
+      (int64_t) (offset + total),
+      NULL);
+    if (read_status < 0) {
+      int result = mt_fs_set_uv_error(out_error, &read_req, read_status, "fs read range failed");
+      uv_fs_req_cleanup(&read_req);
+      mt_fs_close_file(descriptor, out_error, "fs read range failed");
+      free(buffer_data);
+      return result;
+    }
+
+    uv_fs_req_cleanup(&read_req);
+    if (read_status == 0) {
+      int close_status = mt_fs_close_file(descriptor, out_error, "fs read range failed");
+      free(buffer_data);
+      return close_status != 0
+        ? close_status
+        : mt_fs_set_message(out_error, EIO, "fs read range failed", "unexpected end of file");
+    }
+    total += (uintptr_t) read_status;
+  }
+
+  int close_status = mt_fs_close_file(descriptor, out_error, "fs read range failed");
+  if (close_status != 0) {
+    free(buffer_data);
+    return close_status;
+  }
+
+  out_bytes->data = buffer_data;
+  out_bytes->len = length;
+  return 0;
+}
+
 static inline int mt_fs_write_text(const char* path, const char* data, uintptr_t len, mt_fs_error* out_error) {
   mt_fs_reset_error(out_error);
 

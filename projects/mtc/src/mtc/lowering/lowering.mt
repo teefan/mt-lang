@@ -761,7 +761,7 @@ public function collect_type_aliases(
             # `sockaddr_storage` with `= c"struct sockaddr_storage"`).  Targets
             # without explicit declarations (e.g. enum fields used as types like
             # `uv_tcp_flags`) have no valid C type to map to and are skipped.
-            if type_is_from_std_c(tv):
+            if type_is_from_raw_module(tv):
                 match decl_res_mod.find_decl_c_name_cross(ta_analysis, tv, kn, program.analyses.as_span()):
                     Option.some:
                         pass
@@ -813,23 +813,45 @@ public function is_raw_module(kind: ast.ModuleKind) -> bool:
         _:
             return false
 
+## Raw (`external`) modules in the program being lowered, installed by the
+## driver before any module body is checked.  A fallback to the historical
+## `std.c.` name prefix keeps direct helper use working when no program is
+## installed.
+var raw_module_names: ptr[map_mod.Map[str, bool]]?= null
 
-## True when a type originates from a std.c.* raw-ABI module (so its C name
-## already exists in the external headers and we must not emit a typedef for
-## it). Mirrors Ruby's skipping of raw-module type aliases.
-public function type_is_from_std_c(tv: types.Type) -> bool:
+
+public function set_raw_module_names(value: ptr[map_mod.Map[str, bool]]?) -> void:
+    raw_module_names = value
+
+
+## True when `module_name` is a raw (`external`) module.  Keyed on the parser's
+## ModuleKind, not the module's name, so a user package's binding behaves like
+## a `std.c.*` one.
+public function module_is_raw_name(module_name: str) -> bool:
+    if raw_module_names != null:
+        let names = unsafe: read(raw_module_names)
+        let value = names.get(module_name)
+        if value != null:
+            return unsafe: read(value)
+        return false
+    return module_name.starts_with("std.c.")
+
+
+## True when a type originates from a raw-ABI module (so its C name already
+## exists in the external headers and we must not emit a typedef for it).
+public function type_is_from_raw_module(tv: types.Type) -> bool:
     match tv:
         types.Type.ty_imported as im:
             let im_bp = unsafe: read(im.payload)
-            return im_bp.module_name.starts_with("std.c.")
+            return module_is_raw_name(im_bp.module_name)
         types.Type.ty_named as n:
             let n_np = unsafe: read(n.payload)
-            return n_np.module_name.starts_with("std.c.")
+            return module_is_raw_name(n_np.module_name)
         types.Type.ty_generic as g:
             let g_bp = unsafe: read(g.payload)
             var i: ptr_uint = 0
             while i < g_bp.args.len:
-                if type_is_from_std_c(unsafe: read(g_bp.args.data + i)):
+                if type_is_from_raw_module(unsafe: read(g_bp.args.data + i)):
                     return true
                 i += 1
             return false
@@ -2422,7 +2444,7 @@ public function guard_success_type(ctx: ref[LoweringContext], kind: str, storage
                     # pointer (`<module>_<Name>*`), so the guard's success type
                     # is the opaque itself; a raw module's opaque needs the
                     # explicit `ptr[T]` wrapper to reach the pointer form.
-                    if op_bp.module_name.starts_with("std.c."):
+                    if module_is_raw_name(op_bp.module_name):
                         return types.generic_type(name = "ptr", args = sp_type(inner))
                     return inner
                 _:
@@ -2665,7 +2687,7 @@ function is_equality_struct_type(ctx: ref[LoweringContext], ty: types.Type) -> b
     match ty:
         types.Type.ty_imported as im:
             let im_bp = unsafe: read(im.payload)
-            if not im_bp.module_name.starts_with("std.c."):
+            if not module_is_raw_name(im_bp.module_name):
                 return false
         _:
             return false
@@ -3127,12 +3149,12 @@ public function imported_member_c_name(
             match alias_ty.value:
                 types.Type.ty_imported as aim:
                     let aim_bp = unsafe: read(aim.payload)
-                    if aim_bp.module_name.starts_with("std.c."):
+                    if module_is_raw_name(aim_bp.module_name):
                         return aim_bp.name
                     return naming.qualified_c_name(aim_bp.module_name, aim_bp.name)
                 types.Type.ty_named as nm:
                     let nm_np = unsafe: read(nm.payload)
-                    if nm_np.module_name.starts_with("std.c."):
+                    if module_is_raw_name(nm_np.module_name):
                         return nm_np.name
                     if nm_np.module_name.len > 0:
                         return naming.qualified_c_name(nm_np.module_name, nm_np.name)
@@ -6943,7 +6965,7 @@ function receiver_c_type_name(t: types.Type) -> Option[str]:
             let im_bp = unsafe: read(im.payload)
             if im_bp.args.len > 0 or im_bp.module_name.len == 0:
                 return Option[str].none
-            if im_bp.module_name.starts_with("std.c."):
+            if module_is_raw_name(im_bp.module_name):
                 return Option[str].some(value = im_bp.name)
             return Option[str].some(value = naming.qualified_c_name(im_bp.module_name, im_bp.name))
         types.Type.ty_named as n:
@@ -6955,7 +6977,7 @@ function receiver_c_type_name(t: types.Type) -> Option[str]:
                     pass
             if n_np.module_name.len == 0:
                 return Option[str].none
-            if n_np.module_name.starts_with("std.c."):
+            if module_is_raw_name(n_np.module_name):
                 return Option[str].some(value = n_np.name)
             return Option[str].some(value = naming.qualified_c_name(n_np.module_name, n_np.name))
         _:
@@ -7881,7 +7903,7 @@ public function monomorphized_method_c_name(
             buf.append("_receiver_arg")
             buf.append(pw1_str(rpi))
             rpi += 1
-    else if info.owner_module.starts_with("std.c."):
+    else if module_is_raw_name(info.owner_module):
         # A raw-module receiver's C type is its bare name (`Image_draw_pixel`),
         # not a module-qualified symbol.
         buf.append(info.owner_name)
@@ -9354,10 +9376,10 @@ function is_external_module_type(t: types.Type) -> bool:
     match t:
         types.Type.ty_imported as im:
             let im_bp = unsafe: read(im.payload)
-            return im_bp.module_name.starts_with("std.c.")
+            return module_is_raw_name(im_bp.module_name)
         types.Type.ty_named as n:
             let n_np = unsafe: read(n.payload)
-            return n_np.module_name.starts_with("std.c.")
+            return module_is_raw_name(n_np.module_name)
         _:
             return false
 

@@ -225,6 +225,34 @@ public function read_bytes(path: str) -> Result[bytes.Bytes, Error]:
     return Result[bytes.Bytes, Error].success(value = take_owned_bytes(raw_bytes.data, raw_bytes.len))
 
 
+public function read_range(path: str, offset: ptr_uint, length: ptr_uint) -> Result[bytes.Bytes, Error]:
+    var storage = arena.create(path.len + 1)
+    defer: storage.release()
+
+    var raw_bytes = zero[c.mt_fs_string]
+    var raw_error = zero[c.mt_fs_error]
+    let status_code = c.mt_fs_read_range(storage.to_cstr(path), offset, length, raw_bytes, raw_error)
+    if status_code != 0:
+        return Result[bytes.Bytes, Error].failure(error = take_error(raw_error, "fs read range failed"))
+
+    return Result[bytes.Bytes, Error].success(value = take_owned_bytes(raw_bytes.data, raw_bytes.len))
+
+
+public function read_prefix(path: str, max_bytes: ptr_uint) -> Result[bytes.Bytes, Error]:
+    match metadata(path):
+        Result.failure as failure:
+            return Result[bytes.Bytes, Error].failure(error = failure.error)
+        Result.success as payload:
+            if payload.value.kind != MetadataKind.file:
+                return Result[bytes.Bytes, Error].failure(error = Error(
+                    code = -1,
+                    message = string.String.from_str("fs.read_prefix requires a regular file"),
+                ))
+
+            let length = if payload.value.size < max_bytes: payload.value.size else: max_bytes
+            return read_range(path, 0, length)
+
+
 public function metadata(path: str) -> Result[Metadata, Error]:
     var storage = arena.create(path.len + 1)
     defer: storage.release()

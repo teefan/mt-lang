@@ -888,6 +888,8 @@ public function renumber_program_procs(program: ir.Program, module_fn_count: ptr
         functions = reordered_fns.as_span(),
         type_aliases = program.type_aliases,
         source_path = program.source_path,
+        raw_modules = program.raw_modules,
+        external_type_backings = program.external_type_backings,
         monomorphized_structs = program.monomorphized_structs,
         monomorphized_variants = program.monomorphized_variants,
         external_structs = program.external_structs,

@@ -1,0 +1,23 @@
+{
+  "return_types": {
+    "sd_ctx_opt_create": "ptr[sd_ctx_opt_t]?",
+    "sd_img_gen_opt_create": "ptr[sd_img_gen_opt_t]?",
+    "sd_vid_gen_opt_create": "ptr[sd_vid_gen_opt_t]?",
+    "sd_upscaler_opt_create": "ptr[sd_upscaler_opt_t]?",
+    "sd_upscale_opt_create": "ptr[sd_upscale_opt_t]?",
+    "sd_get_last_error": "cstr?",
+    "sd_get_generation_metadata": "cstr?",
+    "sd_read_media_metadata": "cstr?",
+    "sd_ctx_get_dgl_ctx": "ptr[sd_dgl_ctx_t]?",
+    "sd_result_get_image": "const_ptr[sd_tensor_t]?",
+    "sd_result_get_video": "const_ptr[sd_video_t]?",
+    "sd_result_get_generation_info": "cstr?",
+    "sd_result_get_audio": "const_ptr[sd_audio_t]?",
+    "sd_get_system_info": "cstr?"
+  },
+  "parameters": {
+    "sd_add_rpc_servers": {
+      "servers": "cstr?"
+    }
+  }
+}

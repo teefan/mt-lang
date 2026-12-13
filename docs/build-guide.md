@@ -681,6 +681,35 @@ needs no separate bootstrap step, and `toolchain bootstrap` remains the way to
 fetch everything up front.  A failed clone reports the URL, the destination and
 the git error, and names `mtc toolchain bootstrap` as the manual fallback.
 
+### Vendored stable-diffusion.cpp
+
+`std.c.stable_diffusion` is backed by the pinned
+`third_party/stable-diffusion.cpp-upstream` tree.  The bootstrap initializes
+**only** its `ggml` submodule; CUTLASS, libwebp, libwebm, and the server
+frontend are deliberately not fetched because the build disables them.
+
+The first program that imports the binding builds the engine via CMake + Ninja:
+
+```sh
+MTC_SD_BACKEND=cpu|cuda   # default: cuda when nvcc + a visible GPU, else cpu
+MTC_SD_CUDA_ARCH=75       # override the detected compute capability
+```
+
+The prefix is `tmp/vendored-sdcpp-<backend>-prefix` (shared library plus the
+installed header); the CMake build directory is
+`tmp/vendored-sdcpp-<backend>-build`.  A CUDA cold build is roughly ten minutes
+and produces a 137 MB `libstable-diffusion.so`; the CPU build is the CI and
+non-NVIDIA fallback.  The CUDA build requires the CUDA toolkit and is configured
+with `GGML_CUDA_NCCL=OFF` (no NCCL runtime dependency) and
+`SD_CUDA_CUTLASS_PATH=` (no CUTLASS submodule).  The engine is linked in-process
+with an rpath to its prefix and `-lstdc++`; no `LD_LIBRARY_PATH` is needed.
+
+The `sdcpp_smoke` gate builds and runs `examples/stable_diffusion_smoke.mt`,
+which loads the library and creates a lazy context without model weights.  To
+force a rebuild after a pin or CMake-option change, remove the matching
+`tmp/vendored-sdcpp-*` directories: the archive-existence probe intentionally
+reuses a built prefix.
+
 `tools/bootstrap.sh` resolves stage0 as `--bootstrap PATH`, `$MTC_BOOTSTRAP`,
 or `vendor/bootstrap/<platform>/mtc` (sha256-verified); there is no second
 compiler. Stage2 is the distributable compiler; stage3 proves the fixed point

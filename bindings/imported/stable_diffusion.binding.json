@@ -1,0 +1,14 @@
+{
+  "module_name": "std.stable_diffusion",
+  "raw_module_name": "std.c.stable_diffusion",
+  "raw_import_alias": "c",
+  "types": {
+    "strip_prefix": "sd_"
+  },
+  "constants": {
+    "strip_prefix": "SD_"
+  },
+  "functions": {
+    "strip_prefix": "sd_"
+  }
+}

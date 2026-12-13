@@ -164,6 +164,57 @@ var opaque_backing_names: ptr[map_mod.Map[str, str]]?= null
 public function set_opaque_backing_names(value: ptr[map_mod.Map[str, str]]?) -> void:
     opaque_backing_names = value
 
+## Raw (`external`) modules in the program, populated by `generate_c` from
+## `Program.raw_modules`.  A raw module's types are the C types named in its
+## header, so they are never module-qualified.
+var raw_module_names: ptr[map_mod.Map[str, bool]]?= null
+
+
+public function set_raw_module_names(value: ptr[map_mod.Map[str, bool]]?) -> void:
+    raw_module_names = value
+
+## Raw modules' explicit `= c"..."` backing names, keyed by
+## `naming.qualified_c_name(module, name)` (`std_c_time_timespec` ->
+## `struct timespec`).  Populated by `generate_c` from
+## `Program.external_type_backings`.
+var external_type_backings: ptr[map_mod.Map[str, str]]?= null
+
+
+public function set_external_type_backings(value: ptr[map_mod.Map[str, str]]?) -> void:
+    external_type_backings = value
+
+
+## True when `module_name` is a raw (`external`) module.  Falls back to the
+## historical `std.c.` prefix only when the program set is not installed, so
+## direct helper use keeps its old behavior.
+public function module_is_raw(module_name: str) -> bool:
+    if raw_module_names != null:
+        let names = unsafe: read(raw_module_names)
+        let value = names.get(module_name)
+        if value != null:
+            return unsafe: read(value)
+        return false
+    return module_name.starts_with("std.c.")
+
+
+## The C base name for a type declared by `module_name`.  A raw module's type
+## uses its explicit `= c"..."` backing when declared, else its bare name; any
+## other module keeps the module-qualified name.  `c_type` and the dependency/
+## field-ordering helpers must agree on this spelling.
+function base_type_c_name(module_name: str, name: str) -> str:
+    if module_is_raw(module_name):
+        if external_type_backings != null:
+            let key = naming.qualified_c_name(module_name, name)
+            let backing = unsafe: read(external_type_backings).get(key)
+            if backing != null:
+                return unsafe: read(backing)
+        if std_c_backing_names != null:
+            let backing = unsafe: read(std_c_backing_names).get(name)
+            if backing != null:
+                return unsafe: read(backing)
+        return name
+    return naming.qualified_c_name(module_name, name)
+
 ## Opt types that need synthetic StructDecl entries for topological ordering.
 ## `decl` is the StructDecl; `field_store` keeps the field spans alive.
 public struct OptionStructEntry:
@@ -1257,8 +1308,8 @@ public function c_type(t: types.Type) -> str:
             return dv_bp.linkage_name
         types.Type.ty_opaque as op:
             let op_bp = unsafe: read(op.payload)
-            if op_bp.module_name.starts_with("std.c."):
-                return op_bp.name
+            if module_is_raw(op_bp.module_name):
+                return base_type_c_name(op_bp.module_name, op_bp.name)
             # An opaque value is represented as a pointer to its C backing type
             # (host `Types::Opaque` renders `base*` for values): the resolved
             # backing name when the declaring module has one recorded
@@ -1283,22 +1334,7 @@ public function c_type(t: types.Type) -> str:
             return ev_bp.linkage_name
         types.Type.ty_imported as im:
             let im_bp = unsafe: read(im.payload)
-            if im_bp.module_name.starts_with("std.c."):
-                if std_c_backing_names != null:
-                    let map_val = unsafe: read(std_c_backing_names)
-                    let backing_ptr = map_val.get(im_bp.name)
-                    if backing_ptr != null:
-                        return unsafe: read(backing_ptr)
-                if (
-                    im_bp.name == "sockaddr"
-                    or im_bp.name == "sockaddr_storage"
-                    or im_bp.name == "sockaddr_in"
-                    or im_bp.name == "sockaddr_in6"
-                    or im_bp.name == "tm"
-                ):
-                    return strings.join_two("struct ", im_bp.name)
-                return im_bp.name
-            let base = naming.qualified_c_name(im_bp.module_name, im_bp.name)
+            let base = base_type_c_name(im_bp.module_name, im_bp.name)
             if im_bp.args.len == 0:
                 return base
             var buf = string.String.from_str(base)
@@ -1318,14 +1354,7 @@ public function c_type(t: types.Type) -> str:
                 Option.none:
                     pass
             if n_np.module_name.len > 0:
-                if n_np.module_name.starts_with("std.c."):
-                    if std_c_backing_names != null:
-                        let map_val2 = unsafe: read(std_c_backing_names)
-                        let backing_ptr2 = map_val2.get(n_np.name)
-                        if backing_ptr2 != null:
-                            return unsafe: read(backing_ptr2)
-                    return n_np.name
-                return naming.qualified_c_name(n_np.module_name, n_np.name)
+                return base_type_c_name(n_np.module_name, n_np.name)
             return n_np.name
         types.Type.ty_variant_arm_payload as ap:
             return unsafe: read(ap.payload).c_name
@@ -1357,7 +1386,7 @@ public function c_type(t: types.Type) -> str:
                             # A re-exported opaque already renders as a pointer
                             # for values, so nullability adds nothing; a raw
                             # module's opaque C name is the struct itself.
-                            if op_bp.module_name.starts_with("std.c."):
+                            if module_is_raw(op_bp.module_name):
                                 return strings.join_two(c_type(base), "*")
                             return c_type(base)
                         _:
@@ -2657,11 +2686,11 @@ function soa_element_c_name(ty: types.Type) -> str:
                 Option.none:
                     pass
             if n_np.module_name.len > 0:
-                return naming.qualified_c_name(n_np.module_name, n_np.name)
+                return base_type_c_name(n_np.module_name, n_np.name)
             return n_np.name
         types.Type.ty_imported as im:
             let im_bp = unsafe: read(im.payload)
-            return naming.qualified_c_name(im_bp.module_name, im_bp.name)
+            return base_type_c_name(im_bp.module_name, im_bp.name)
         _:
             return c_type(ty)
 
@@ -2857,7 +2886,7 @@ function struct_field_linkage(ty: types.Type) -> Option[str]:
     match ty:
         types.Type.ty_imported as im:
             let im_bp = unsafe: read(im.payload)
-            return Option[str].some(value = naming.qualified_c_name(im_bp.module_name, im_bp.name))
+            return Option[str].some(value = base_type_c_name(im_bp.module_name, im_bp.name))
         types.Type.ty_named as n:
             let n_np = unsafe: read(n.payload)
             # A nested struct embeds via its parent-qualified linkage name.
@@ -2906,15 +2935,13 @@ function by_value_dep_key(ty: types.Type) -> Option[str]:
                 Option.none:
                     pass
             if n_np.module_name.len > 0:
-                return Option[str].some(value = naming.qualified_c_name(n_np.module_name, n_np.name))
+                return Option[str].some(value = base_type_c_name(n_np.module_name, n_np.name))
             return Option[str].some(value = n_np.name)
         types.Type.ty_imported as im:
             let im_bp = unsafe: read(im.payload)
             # The dependency key must equal the C name `c_type` renders, or a
             # by-value embedder can be ordered before the type it embeds.
-            if im_bp.module_name.starts_with("std.c."):
-                return Option[str].some(value = im_bp.name)
-            let base = naming.qualified_c_name(im_bp.module_name, im_bp.name)
+            let base = base_type_c_name(im_bp.module_name, im_bp.name)
             if im_bp.args.len == 0:
                 return Option[str].some(value = base)
             var buf = string.String.from_str(base)
@@ -4076,7 +4103,7 @@ public function render_variant_initializer(
                 # the argument suffix.
                 outer_c = c_type(ty)
             else:
-                outer_c = naming.qualified_c_name(im_bp.module_name, im_bp.name)
+                outer_c = base_type_c_name(im_bp.module_name, im_bp.name)
         _:
             outer_c = c_type(ty)
     var buf = string.String.create()
@@ -4109,7 +4136,7 @@ function render_zero_initializer(t: types.Type) -> str:
             let op_bp = unsafe: read(op.payload)
             # A re-exported opaque's value is a pointer (host parity:
             # `ZeroInit` renders `NULL` for a non-external opaque).
-            if op_bp.module_name.starts_with("std.c."):
+            if module_is_raw(op_bp.module_name):
                 return "{ 0 }"
             return "NULL"
         types.Type.ty_primitive as p:
@@ -5411,6 +5438,28 @@ public function collect_opaque_backings(program: ir.Program) -> map_mod.Map[str,
                 m.set(naming.qualified_c_name(src.value, od.name), od.linkage_name)
             Option.none:
                 pass
+        i += 1
+    return m
+
+
+public function collect_raw_modules(program: ir.Program) -> map_mod.Map[str, bool]:
+    var m = map_mod.Map[str, bool].create()
+    var i: ptr_uint = 0
+    while i < program.raw_modules.len:
+        unsafe:
+            m.set(read(program.raw_modules.data + i), true)
+        i += 1
+    return m
+
+
+public function collect_external_type_backings(program: ir.Program) -> map_mod.Map[str, str]:
+    var m = map_mod.Map[str, str].create()
+    var i: ptr_uint = 0
+    while i < program.external_type_backings.len:
+        var backing: ir.ExternalTypeBacking
+        unsafe:
+            backing = read(program.external_type_backings.data + i)
+        m.set(naming.qualified_c_name(backing.module_name, backing.name), backing.c_name)
         i += 1
     return m
 

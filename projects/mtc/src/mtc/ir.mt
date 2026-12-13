@@ -228,6 +228,14 @@ public struct Program:
     functions: span[Function]
     type_aliases: span[TypeAlias]
     source_path: str
+    ## Every raw (`external`) module in the program.  The C backend uses this
+    ## to name a raw module's types bare (their C types already exist in the
+    ## headers) instead of module-qualifying them.
+    raw_modules: span[str]
+    ## Explicit `= c"..."` backing names declared by raw modules, keyed by
+    ## module and type name.  `c_type` renders these instead of the bare MT
+    ## name (e.g. `struct timespec`, not `timespec`).
+    external_type_backings: span[ExternalTypeBacking]
     # Concrete generic struct instances.  The host does not carry these in the
     # IR's declaration sections; its C backend collects them from the types in
     # use.  This compiler keeps the resolved fields here for the C backend,
@@ -259,6 +267,13 @@ public struct ExternalStructLayout:
     key: str
     fields: span[Field]
 
+## A raw module's explicit C backing name (`struct timespec = c"struct
+## timespec"`).  The C backend renders this instead of the bare Milk Tea name.
+public struct ExternalTypeBacking:
+    module_name: str
+    name: str
+    c_name: str
+
 public struct TypeAlias:
     name: str
     qualified_name: str
@@ -281,6 +296,8 @@ public function empty_program(module_name: str, source_path: str) -> Program:
         static_asserts = span[StaticAssert](),
         functions = span[Function](),
         source_path = source_path,
+        raw_modules = span[str](),
+        external_type_backings = span[ExternalTypeBacking](),
         monomorphized_structs = span[StructDecl](),
         monomorphized_variants = span[VariantDecl](),
         external_structs = span[ExternalStructLayout](),

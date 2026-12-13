@@ -38,6 +38,25 @@ public function lower_checked(program: loader.Program) -> lowering.LoweringOutco
     lowering.reset_lowering_counters()
     parallel_mod.reset_parallel_counter()
 
+    # Raw (`external`) modules are ordinary declarations to the parser but their
+    # types ARE the C types named in their headers.  Install the program-wide set
+    # before any type is resolved so naming decisions can key on the parser's
+    # ModuleKind instead of the module name.
+    var raw_module_lookup = map_mod.Map[str, bool].create()
+    var raw_modules = vec.Vec[str].create()
+    var raw_i: ptr_uint = 0
+    while raw_i < count:
+        let raw_a_ptr = program.analyses.get(raw_i) else:
+            raw_i += 1
+            continue
+        let raw_a = unsafe: read(raw_a_ptr)
+        if lowering.is_raw_module(raw_a.module_kind):
+            raw_module_lookup.set(raw_a.module_name, true)
+            raw_modules.push(raw_a.module_name)
+        raw_i += 1
+    lowering.set_raw_module_names(ptr_of(raw_module_lookup))
+    defer: lowering.set_raw_module_names(null)
+
     # Shared cross-module function return types, keyed by C linkage name, so a
     # `mod.func(...)` call in one module can resolve the result type of a
     # function defined in another.
@@ -252,6 +271,8 @@ public function lower_checked(program: loader.Program) -> lowering.LoweringOutco
         functions = functions.as_span(),
         type_aliases = type_aliases.as_span(),
         source_path = root.source_path,
+        raw_modules = raw_modules.as_span(),
+        external_type_backings = monomorphized.collect_external_type_backings(program),
         monomorphized_structs = monomorphized_structs.as_span(),
         monomorphized_variants = monomorphized_variants.as_span(),
         external_structs = external_structs.as_span(),

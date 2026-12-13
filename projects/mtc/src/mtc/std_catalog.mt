@@ -258,6 +258,10 @@ public function std_registry_lookup(name: str) -> Option[StdEntryInfo]:
         category = "Memory",
         description = "Allocation tracker for leak detection and usage diagnostics.",
     ))
+    if name == "ml.safetensors": return Option[StdEntryInfo].some(value = StdEntryInfo(
+        category = "Data & Serialization",
+        description = "Safetensors header reader: dtype, shape, offsets, and SDXL/Flux architecture detection.",
+    ))
     if name == "multiset": return Option[StdEntryInfo].some(value = StdEntryInfo(
         category = "Collections",
         description = "Hash multiset that counts duplicate values.",

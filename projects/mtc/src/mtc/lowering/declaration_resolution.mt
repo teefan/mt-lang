@@ -35,8 +35,8 @@ public function find_decl_c_name_cross(
     match tv:
         types.Type.ty_imported as im:
             let im_bp = unsafe: read(im.payload)
-            # std.c.* raw ABI types — they ARE the C types.
-            if im_bp.module_name.starts_with("std.c."):
+            # Raw-ABI types — they ARE the C types.
+            if lowering.module_is_raw_name(im_bp.module_name):
                 return find_decl_c_name_in_module(im_bp.module_name, im_bp.name, analyses)
             # Non-std.c imported types may be type aliases themselves
             # (e.g. `type uv_handle_t = c.uv_handle_t` in `std.libuv`).
@@ -464,7 +464,7 @@ public function resolve_method_info(
     match effective_ty:
         types.Type.ty_imported as im:
             let im_bp = unsafe: read(im.payload)
-            if not im_bp.module_name.starts_with("std.c."):
+            if not lowering.module_is_raw_name(im_bp.module_name):
                 preferred_module = im_bp.module_name
         _:
             pass

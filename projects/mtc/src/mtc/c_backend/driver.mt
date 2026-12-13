@@ -47,6 +47,8 @@ function merge_program_structs(input_program: ir.Program) -> ir.Program:
             functions = program.functions,
             type_aliases = program.type_aliases,
             source_path = program.source_path,
+            raw_modules = program.raw_modules,
+            external_type_backings = program.external_type_backings,
             monomorphized_structs = program.monomorphized_structs,
             monomorphized_variants = program.monomorphized_variants,
             external_structs = program.external_structs,
@@ -93,6 +95,14 @@ function create_emitter(
     let opaque_backing_map_ptr = heap.must_alloc[map_mod.Map[str, str]](1)
     read(opaque_backing_map_ptr) = opaque_backing_map
     c_backend.set_opaque_backing_names(opaque_backing_map_ptr)
+    let raw_module_map = c_backend.collect_raw_modules(program)
+    let raw_module_map_ptr = heap.must_alloc[map_mod.Map[str, bool]](1)
+    read(raw_module_map_ptr) = raw_module_map
+    c_backend.set_raw_module_names(raw_module_map_ptr)
+    let external_backing_map = c_backend.collect_external_type_backings(program)
+    let external_backing_map_ptr = heap.must_alloc[map_mod.Map[str, str]](1)
+    read(external_backing_map_ptr) = external_backing_map
+    c_backend.set_external_type_backings(external_backing_map_ptr)
     e.current_fn_return_type = types.primitive("void")
     e.emit_line_directives = emit_line_directives
     e.debug_guards = debug_guards

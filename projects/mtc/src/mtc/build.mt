@@ -146,6 +146,13 @@ public function build(
     defer: release_owned_strings(ref_of(link_flags))
     var vendored_flags = collect_vendored_link_flags(program, roots)
     defer: release_owned_strings(ref_of(vendored_flags))
+    # `compiler_flag "..."` directives.  Compile flags reach every unit; link
+    # flags (`-L`, `-l`, `-Wl,`) reach only the final link command.
+    var compiler_flags = vec.Vec[string.String].create()
+    defer: release_owned_strings(ref_of(compiler_flags))
+    var compiler_link_flags = vec.Vec[string.String].create()
+    defer: release_owned_strings(ref_of(compiler_link_flags))
+    collect_compiler_flags(program, ref_of(compiler_flags), ref_of(compiler_link_flags))
 
     if split:
         match fs.remove(c_path.as_str()):
@@ -165,6 +172,8 @@ public function build(
             include_flag.as_str(),
             ref_of(binding_flags),
             ref_of(binding_impl_flags),
+            ref_of(compiler_flags),
+            ref_of(compiler_link_flags),
             ref_of(link_flags),
             ref_of(vendored_flags),
             keep_c_path,
@@ -181,7 +190,8 @@ public function build(
 
     push_compile_arguments(
         ref_of(command), compiler, is_wasm, is_debug, sanitize, is_static, kind, include_flag.as_str(),
-        ref_of(binding_flags), ref_of(link_flags), ref_of(vendored_flags), ref_of(owned_args), assets,
+        ref_of(binding_flags), ref_of(compiler_flags), ref_of(compiler_link_flags),
+        ref_of(link_flags), ref_of(vendored_flags), ref_of(owned_args), assets,
         c_path.as_str(), output_path, shell_path.as_str(), ref_of(object_path),
     )
 
@@ -282,6 +292,8 @@ function build_split(
     include_flag: str,
     binding_flags: ref[vec.Vec[string.String]],
     binding_impl_flags: ref[vec.Vec[string.String]],
+    compiler_flags: ref[vec.Vec[string.String]],
+    compiler_link_flags: ref[vec.Vec[string.String]],
     link_flags: ref[vec.Vec[string.String]],
     vendored_flags: ref[vec.Vec[string.String]],
     keep_c_path: Option[str],
@@ -376,6 +388,7 @@ function build_split(
         kind,
         include_flag,
         ref_of(shared_binding_flags),
+        compiler_flags,
         output.header.as_str(),
     )
     defer: key_base.release()
@@ -414,6 +427,7 @@ function build_split(
             kind,
             include_flag,
             ref_of(binding_flags),
+            compiler_flags,
             ref_of(shared_binding_flags),
             split_dir.as_str(),
             ref_of(c_paths),
@@ -450,6 +464,7 @@ function build_split(
     command.push("-o")
     command.push(output_path)
     push_link_line(ref_of(command), vendored_flags, link_flags)
+    push_owned_flags(ref_of(command), compiler_link_flags)
 
     match process.capture(command.as_span()):
         Result.success as captured:
@@ -573,6 +588,7 @@ function compile_split_misses(
     kind: BuildKind,
     include_flag: str,
     binding_flags: ref[vec.Vec[string.String]],
+    compiler_flags: ref[vec.Vec[string.String]],
     shared_flags: ref[vec.Vec[string.String]],
     split_dir: str,
     c_paths: ref[vec.Vec[string.String]],
@@ -612,6 +628,7 @@ function compile_split_misses(
                 kind,
                 include_flag,
                 binding_flags,
+                compiler_flags,
                 split_dir,
             )
         else:
@@ -624,6 +641,7 @@ function compile_split_misses(
                 kind,
                 include_flag,
                 ref_of(shared_flags),
+                compiler_flags,
                 split_dir,
             )
         command_sets.push(command)
@@ -685,6 +703,7 @@ function split_object_key_base(
     kind: BuildKind,
     include_flag: str,
     binding_flags: ref[vec.Vec[string.String]],
+    compiler_flags: ref[vec.Vec[string.String]],
     header: str,
 ) -> string.String:
     var key = string.String.create()
@@ -718,6 +737,13 @@ function split_object_key_base(
         key.append("\nbinding:")
         key.append(unsafe: read(flag_ptr).as_str())
         i += 1
+    i = 0
+    while i < compiler_flags.len():
+        let flag_ptr = compiler_flags.get(i) else:
+            break
+        key.append("\ncompiler:")
+        key.append(unsafe: read(flag_ptr).as_str())
+        i += 1
     key.append("\nheader:\n")
     key.append(header)
     return key
@@ -732,6 +758,7 @@ function split_object_command(
     kind: BuildKind,
     include_flag: str,
     binding_flags: ref[vec.Vec[string.String]],
+    compiler_flags: ref[vec.Vec[string.String]],
     split_dir: str,
 ) -> vec.Vec[str]:
     var command = vec.Vec[str].create()
@@ -754,6 +781,7 @@ function split_object_command(
     command.push("-I")
     command.push(split_dir)
     push_owned_flags(ref_of(command), binding_flags)
+    push_owned_flags(ref_of(command), compiler_flags)
     if kind == BuildKind.kind_shared:
         command.push("-fPIC")
     command.push("-c")
@@ -1081,6 +1109,8 @@ function push_compile_arguments(
     kind: BuildKind,
     include_flag: str,
     binding_flags: ref[vec.Vec[string.String]],
+    compiler_flags: ref[vec.Vec[string.String]],
+    compiler_link_flags: ref[vec.Vec[string.String]],
     link_flags: ref[vec.Vec[string.String]],
     vendored_flags: ref[vec.Vec[string.String]],
     owned_args: ref[vec.Vec[string.String]],
@@ -1104,6 +1134,8 @@ function push_compile_arguments(
         if include_flag.len > 0:
             read(command).push(include_flag)
         push_owned_flags(command, binding_flags)
+        push_owned_flags(command, compiler_flags)
+        push_owned_flags(command, compiler_link_flags)
         read(command).push(c_path)
         read(command).push("-o")
         read(command).push(output_path)
@@ -1128,6 +1160,7 @@ function push_compile_arguments(
         if include_flag.len > 0:
             read(command).push(include_flag)
         push_owned_flags(command, binding_flags)
+        push_owned_flags(command, compiler_flags)
 
         if is_static:
             read(object_path).append(c_path.slice(0, c_path.len - 2))
@@ -1144,6 +1177,7 @@ function push_compile_arguments(
             read(command).push(output_path)
             read(command).push(c_path)
             push_link_line(command, vendored_flags, link_flags)
+            push_owned_flags(command, compiler_link_flags)
 
 
 function env_or_default(name: str, fallback: str) -> str:
@@ -1461,6 +1495,58 @@ function collect_link_flags(program: loader.Program) -> vec.Vec[string.String]:
     return link_libs
 
 
+## True when `flag` is a linker-only `compiler_flag` value.  These must not be
+## passed to a `-c` compile unit; they belong on the final link command.  Every
+## other value (`-I`, `-D`, `-include`, warnings, ...) is a compile flag.
+function compiler_flag_is_link_only(flag: str) -> bool:
+    return flag.starts_with("-L") or flag.starts_with("-l") or flag.starts_with("-Wl,")
+
+
+## Collect `compiler_flag "..."` directives from every module.  Raw modules are
+## the only ones the parser gives directives, but the traversal mirrors
+## `collect_link_flags` and tolerates a directive on any analysis.  Link-only
+## values go to `link_flags`; everything else goes to `compile_flags`.
+public function collect_compiler_flags(
+    program: loader.Program,
+    compile_flags: ref[vec.Vec[string.String]],
+    link_flags: ref[vec.Vec[string.String]],
+) -> void:
+    var mi: ptr_uint = 0
+    while mi < program.analyses.len():
+        let a_ptr = program.analyses.get(mi) else:
+            break
+        let analysis = unsafe: read(a_ptr)
+        var di: ptr_uint = 0
+        while di < analysis.directives.len:
+            var directive: ast.Decl
+            unsafe:
+                directive = read(analysis.directives.data + di)
+            match directive:
+                ast.Decl.decl_compiler_flag as compiler_decl:
+                    if compiler_flag_is_link_only(compiler_decl.value):
+                        if not owned_flag_seen(link_flags, compiler_decl.value):
+                            link_flags.push(string.String.from_str(compiler_decl.value))
+                    else if not owned_flag_seen(compile_flags, compiler_decl.value):
+                        compile_flags.push(string.String.from_str(compiler_decl.value))
+                _:
+                    pass
+            di += 1
+        mi += 1
+
+
+## True when an owned flag string is already collected (dedup).
+function owned_flag_seen(owned_flags: ref[vec.Vec[string.String]], flag: str) -> bool:
+    var i: ptr_uint = 0
+    while i < owned_flags.len():
+        let flag_ptr = owned_flags.get(i) else:
+            break
+        unsafe:
+            if read(flag_ptr).as_str() == flag:
+                return true
+        i += 1
+    return false
+
+
 ## True when a `-l<lib>` flag is already collected (dedup).
 function link_lib_seen(link_libs: ref[vec.Vec[string.String]], flag: str) -> bool:
     var i: ptr_uint = 0
@@ -1551,6 +1637,7 @@ function collect_binding_flags(
     var uses_rres = false
     var uses_rpng = false
     var uses_cgltf = false
+    var uses_stable_diffusion = false
     var mi: ptr_uint = 0
     while mi < program.analyses.len():
         let a_ptr = program.analyses.get(mi) else:
@@ -1601,6 +1688,8 @@ function collect_binding_flags(
             uses_rpng = true
         if analysis.module_name == "std.c.cgltf":
             uses_cgltf = true
+        if analysis.module_name == "std.c.stable_diffusion":
+            uses_stable_diffusion = true
         if is_libuv_support_module(analysis.module_name) or analysis.uses_parallel_for:
             uses_libuv = true
         mi += 1
@@ -1678,6 +1767,16 @@ function collect_binding_flags(
         defer: box3d_include.release()
         if box3d_include.len() > 0:
             result.push(string.String.from_str(strings.join_two("-I", box3d_include.as_str())))
+
+    if uses_stable_diffusion:
+        match stable_diffusion_prefix(roots):
+            Option.some as prefix:
+                var include_dir = path_ops.join(prefix.value.as_str(), "include")
+                result.push(string.String.from_str(strings.join_two("-I", include_dir.as_str())))
+                include_dir.release()
+                prefix.value.release()
+            Option.none:
+                pass
 
     if uses_sdl3:
         var sdl3_include = vendored_tree_path(roots, "sdl3-upstream/include")
@@ -2012,6 +2111,94 @@ function acquire_vendored_build_lock(roots: span[str]) -> Option[string.String]:
             return Option[string.String].none
 
 
+## The stable-diffusion.cpp backend for this build.  `MTC_SD_BACKEND=cpu|cuda`
+## overrides; otherwise CUDA is used when `nvcc` and a visible GPU are present,
+## and CPU otherwise (CI, non-NVIDIA machines).
+function stable_diffusion_backend() -> str:
+    match env.get("MTC_SD_BACKEND"):
+        Option.some as value:
+            if value.value.equal("cpu") or value.value.equal("cuda"):
+                return value.value
+        Option.none:
+            pass
+    if compiler_available("nvcc"):
+        var arch = detect_cuda_arch()
+        let has_arch = arch.len > 0
+        arch.release()
+        if has_arch:
+            return "cuda"
+    return "cpu"
+
+
+## The GPU's CUDA compute capability as CMake spells it (`7.5` -> `75`).
+## `MTC_SD_CUDA_ARCH` overrides; an empty result means no usable GPU was found.
+function detect_cuda_arch() -> string.String:
+    match env.get("MTC_SD_CUDA_ARCH"):
+        Option.some as value:
+            if value.value.len > 0:
+                return string.String.from_str(value.value)
+        Option.none:
+            pass
+    let command = array[str, 3]("nvidia-smi", "--query-gpu=compute_cap", "--format=csv,noheader")
+    match process.capture(command.as_span()):
+        Result.success as captured:
+            var result = captured.value
+            defer: result.release()
+            match result.stdout_text():
+                Option.some as text:
+                    var arch = string.String.create()
+                    var i: ptr_uint = 0
+                    while i < text.value.len:
+                        let b = text.value.byte_at(i)
+                        if b != 46 and b != 10 and b != 13 and b != 32:
+                            arch.push_byte(b)
+                        i += 1
+                    return arch
+                Option.none:
+                    pass
+        Result.failure as failure:
+            var error = failure.error
+            error.release()
+    return string.String.create()
+
+
+## The vendored stable-diffusion.cpp install prefix for the selected backend.
+function stable_diffusion_prefix(roots: span[str]) -> Option[string.String]:
+    let root = vendored_source_root(roots, "stable-diffusion.cpp-upstream") else:
+        return Option[string.String].none
+    let backend = stable_diffusion_backend()
+    var sub = string.String.from_str("tmp/vendored-sdcpp-")
+    sub.append(backend)
+    sub.append("-prefix")
+    var prefix = path_ops.join(root, sub.as_str())
+    sub.release()
+    # The prefix usually resolves through a relative module root (`.`); an
+    # rpath must be absolute or the binary only runs from that same directory.
+    match fs.canonicalize(prefix.as_str()):
+        Result.success as canonical:
+            prefix.release()
+            return Option[string.String].some(value = canonical.value)
+        Result.failure as failure:
+            var error = failure.error
+            error.release()
+    return Option[string.String].some(value = prefix)
+
+
+## The vendored stable-diffusion.cpp CMake build directory for the selected
+## backend.  Separate from the prefix so a backend switch cannot reuse the other
+## backend's CMake cache.
+function stable_diffusion_build_dir(roots: span[str]) -> Option[string.String]:
+    let root = vendored_source_root(roots, "stable-diffusion.cpp-upstream") else:
+        return Option[string.String].none
+    let backend = stable_diffusion_backend()
+    var sub = string.String.from_str("tmp/vendored-sdcpp-")
+    sub.append(backend)
+    sub.append("-build")
+    var build_dir = path_ops.join(root, sub.as_str())
+    sub.release()
+    return Option[string.String].some(value = build_dir)
+
+
 function prepare_vendored_libraries(program: loader.Program, program_roots: span[str]) -> Result[bool, string.String]:
     # Include the compiler's data root so a tree fetched there is visible to the
     # `prepare_vendored_*` steps below.
@@ -2108,6 +2295,18 @@ function prepare_vendored_libraries(program: loader.Program, program_roots: span
             Result.success:
                 pass
         match prepare_vendored_box3d(roots):
+            Result.failure as failure:
+                return Result[bool, string.String].failure(error = failure.error)
+            Result.success:
+                pass
+
+    if uses_binding_module(program, "std.c.stable_diffusion"):
+        match ensure_vendored_source(roots, "stable-diffusion.cpp-upstream", "stable_diffusion_cpp"):
+            Result.failure as missing:
+                return Result[bool, string.String].failure(error = missing.error)
+            Result.success:
+                pass
+        match prepare_vendored_stable_diffusion(roots):
             Result.failure as failure:
                 return Result[bool, string.String].failure(error = failure.error)
             Result.success:
@@ -2548,6 +2747,126 @@ function prepare_vendored_box2d(roots: span[str]) -> Result[bool, string.String]
             "vendored Box2D build did not produce lib/libbox2d.a"
         ))
 
+    return Result[bool, string.String].success(value = true)
+
+
+## Build the vendored stable-diffusion.cpp engine from
+## third_party/stable-diffusion.cpp-upstream via CMake + Ninja.  Produces
+## tmp/vendored-sdcpp-<backend>-prefix/lib/libstable-diffusion.so and the
+## installed header.  CUDA is selected when `nvcc` and a visible GPU are present;
+## CPU is the fallback and the CI path.  Vulkan is deliberately not wired yet.
+function prepare_vendored_stable_diffusion(roots: span[str]) -> Result[bool, string.String]:
+    let root = vendored_source_root(roots, "stable-diffusion.cpp-upstream") else:
+        return Result[bool, string.String].failure(error = string.String.from_str(
+            "vendored stable-diffusion.cpp source not found: the binding needs third_party/stable-diffusion.cpp-upstream"
+        ))
+    let backend = stable_diffusion_backend()
+    let is_cuda = backend.equal("cuda")
+    if is_cuda and not compiler_available("nvcc"):
+        return Result[bool, string.String].failure(error = string.String.from_str(
+            "MTC_SD_BACKEND=cuda requires nvcc on PATH; use MTC_SD_BACKEND=cpu or install the CUDA toolkit"
+        ))
+    var arch = detect_cuda_arch()
+    defer: arch.release()
+    if is_cuda and arch.len == 0:
+        return Result[bool, string.String].failure(error = string.String.from_str(
+            "MTC_SD_BACKEND=cuda found no GPU compute capability; set MTC_SD_CUDA_ARCH (e.g. 75)"
+        ))
+
+    var prefix = stable_diffusion_prefix(roots) else:
+        return Result[bool, string.String].failure(error = string.String.from_str(
+            "could not resolve the vendored stable-diffusion.cpp install prefix"
+        ))
+    defer: prefix.release()
+    var build_dir = stable_diffusion_build_dir(roots) else:
+        return Result[bool, string.String].failure(error = string.String.from_str(
+            "could not resolve the vendored stable-diffusion.cpp build directory"
+        ))
+    defer: build_dir.release()
+
+    var archive = path_ops.join(prefix.as_str(), "lib/libstable-diffusion.so")
+    defer: archive.release()
+    var header = path_ops.join(prefix.as_str(), "include/stable-diffusion.h")
+    defer: header.release()
+    if fs.is_file(archive.as_str()) and fs.is_file(header.as_str()):
+        return Result[bool, string.String].success(value = true)
+
+    var source_dir = path_ops.join(root, "third_party/stable-diffusion.cpp-upstream")
+    defer: source_dir.release()
+    var ggml_dir = path_ops.join(source_dir.as_str(), "ggml")
+    defer: ggml_dir.release()
+    if not fs.is_directory(ggml_dir.as_str()):
+        return Result[bool, string.String].failure(error = string.String.from_str(
+            "vendored stable-diffusion.cpp is missing its ggml submodule; run `mtc toolchain bootstrap`"
+        ))
+
+    var note = string.String.from_str("preparing stable-diffusion.cpp (")
+    note.append(backend)
+    note.append("); the first build can take several minutes")
+    log.info(note.as_str())
+    note.release()
+
+    var cuda_define = "-DSD_CUDA=OFF"
+    if is_cuda:
+        cuda_define = "-DSD_CUDA=ON"
+    let prefix_define = strings.join_two("-DCMAKE_INSTALL_PREFIX=", prefix.as_str())
+    let ggml_define = strings.join_two(
+        "-DSD_GGML_SOURCE_DIR=",
+        strings.join_two(source_dir.as_str(), "/ggml"),
+    )
+
+    var configure = vec.Vec[str].create()
+    defer: configure.release()
+    configure.push("cmake")
+    configure.push("-S")
+    configure.push(source_dir.as_str())
+    configure.push("-B")
+    configure.push(build_dir.as_str())
+    configure.push("-G")
+    configure.push("Ninja")
+    configure.push(prefix_define)
+    configure.push("-DCMAKE_BUILD_TYPE=Release")
+    configure.push("-DSD_BUILD_SHARED_LIBS=ON")
+    configure.push("-DSD_BUILD_EXAMPLES=OFF")
+    configure.push("-DSD_WEBP=OFF")
+    configure.push("-DSD_WEBM=OFF")
+    configure.push("-DSD_OPENSSL=OFF")
+    configure.push("-DSD_BUILD_PCH=OFF")
+    configure.push(ggml_define)
+    configure.push(cuda_define)
+    if is_cuda:
+        configure.push("-DSD_CUDA_CUTLASS_PATH=")
+        configure.push("-DGGML_CUDA_NCCL=OFF")
+        configure.push(strings.join_two("-DCMAKE_CUDA_ARCHITECTURES=", arch.as_str()))
+
+    match run_build_tool(configure.as_span(), "vendored stable-diffusion.cpp cmake configure"):
+        Result.failure as failure:
+            return Result[bool, string.String].failure(error = failure.error)
+        Result.success:
+            pass
+
+    var build_cmd = vec.Vec[str].create()
+    defer: build_cmd.release()
+    build_cmd.push("cmake")
+    build_cmd.push("--build")
+    build_cmd.push(build_dir.as_str())
+    build_cmd.push("--target")
+    build_cmd.push("install")
+    build_cmd.push("--parallel")
+    match run_build_tool(build_cmd.as_span(), "vendored stable-diffusion.cpp build"):
+        Result.failure as failure:
+            return Result[bool, string.String].failure(error = failure.error)
+        Result.success:
+            pass
+
+    if not fs.is_file(archive.as_str()):
+        return Result[bool, string.String].failure(error = string.String.from_str(
+            "vendored stable-diffusion.cpp build did not produce lib/libstable-diffusion.so"
+        ))
+    if not fs.is_file(header.as_str()):
+        return Result[bool, string.String].failure(error = string.String.from_str(
+            "vendored stable-diffusion.cpp install did not produce include/stable-diffusion.h"
+        ))
     return Result[bool, string.String].success(value = true)
 
 
@@ -3122,6 +3441,23 @@ function collect_vendored_link_flags(program: loader.Program, roots: span[str]) 
                 search_flag.append(lib_dir.as_str())
                 lib_dir.release()
                 result.push(search_flag)
+            Option.none:
+                pass
+
+    if uses_binding_module(program, "std.c.stable_diffusion"):
+        match stable_diffusion_prefix(roots):
+            Option.some as sd_prefix:
+                var lib_dir = path_ops.join(sd_prefix.value.as_str(), "lib")
+                var search_flag = string.String.from_str("-L")
+                search_flag.append(lib_dir.as_str())
+                result.push(search_flag)
+                # The engine is a C++ shared library; its runtime deps are
+                # carried by the .so, but the rpath keeps the prefix findable
+                # after install and -lstdc++ covers the linker's C++ runtime.
+                result.push(string.String.from_str(strings.join_two("-Wl,-rpath,", lib_dir.as_str())))
+                result.push(string.String.from_str("-lstdc++"))
+                lib_dir.release()
+                sd_prefix.value.release()
             Option.none:
                 pass
 

@@ -87,7 +87,7 @@ public function qualify_type(ctx: ref[lowering.LoweringContext], t: types.Type) 
                 let resolved_ptr = ctx.analysis.type_alias_types.get(n_np.name) else:
                     fatal(c"lowering: type alias lookup inconsistency")
                 let resolved_val = unsafe: read(resolved_ptr)
-                if not lowering.type_is_from_std_c(resolved_val):
+                if not lowering.type_is_from_raw_module(resolved_val):
                     return qualify_type(ctx, resolved_val)
             # A named type that already carries its owning module is qualified
             # against it, not the current module: lowering std.result's

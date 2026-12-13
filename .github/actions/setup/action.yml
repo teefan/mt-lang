@@ -8,7 +8,7 @@ runs:
       uses: actions/cache@v4
       with:
         path: third_party
-        key: third-party-${{ runner.os }}-${{ hashFiles('projects/mtc/src/mtc/toolchain_cli.mt', 'config/upstream_versions.yml') }}
+        key: third-party-${{ runner.os }}-${{ hashFiles('projects/mtc/src/mtc/toolchain_cli.mt', 'projects/mtc/src/mtc/upstream_sources.mt', 'config/upstream_versions.yml') }}
 
     - name: Install build dependencies
       shell: bash

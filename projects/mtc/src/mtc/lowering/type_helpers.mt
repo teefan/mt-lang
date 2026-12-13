@@ -185,17 +185,17 @@ function imported_call_return_type(
                 let mod_ptr = ctx.analysis.imports.get(id.name) else:
                     return types.Type.ty_error
                 let target_module = read(mod_ptr)
-                # External (std.c.*) functions are keyed by bare name; ordinary
-                # functions by module-qualified name.  Try the bare name first for
-                # std.c.* aliases, then the qualified name.
-                if target_module.starts_with("std.c."):
-                    let bare_ptr = read(ctx.program_returns).get(func_name)
-                    if bare_ptr != null:
-                        return read(bare_ptr)
+                # Ordinary functions are keyed by module-qualified name; raw
+                # external functions keep their bare C linkage but are also
+                # registered under the qualified key.  Try the qualified name
+                # first, then the bare C name, so both shapes resolve.
                 let linkage = naming.qualified_c_name(target_module, func_name)
-                let ret_ptr = read(ctx.program_returns).get(linkage) else:
+                let qualified_ptr = read(ctx.program_returns).get(linkage)
+                if qualified_ptr != null:
+                    return read(qualified_ptr)
+                let bare_ptr = read(ctx.program_returns).get(func_name) else:
                     return types.Type.ty_error
-                return read(ret_ptr)
+                return read(bare_ptr)
             _:
                 return types.Type.ty_error
 

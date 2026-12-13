@@ -28,7 +28,7 @@ struct UpstreamSource:
 
 
 public function source_count() -> ptr_uint:
-    return 18
+    return 19
 
 
 public function source_at(index: ptr_uint) -> UpstreamSource:
@@ -204,13 +204,25 @@ public function source_at(index: ptr_uint) -> UpstreamSource:
             sentinels = array[str, 6]("stb_image.h", "stb_truetype.h", "", "", "", ""),
             sentinel_count = 2,
         )
+    if index == 17:
+        return UpstreamSource(
+            name = "cgltf",
+            dir = "third_party/cgltf-upstream",
+            url = "https://github.com/jkuhlmann/cgltf.git",
+            revision = "85cd62382dfea638278962690cf515023f33ed00",
+            sentinels = array[str, 6]("cgltf.h", "", "", "", "", ""),
+            sentinel_count = 1,
+        )
     return UpstreamSource(
-        name = "cgltf",
-        dir = "third_party/cgltf-upstream",
-        url = "https://github.com/jkuhlmann/cgltf.git",
-        revision = "85cd62382dfea638278962690cf515023f33ed00",
-        sentinels = array[str, 6]("cgltf.h", "", "", "", "", ""),
-        sentinel_count = 1,
+        name = "stable_diffusion_cpp",
+        dir = "third_party/stable-diffusion.cpp-upstream",
+        url = "https://github.com/leejet/stable-diffusion.cpp.git",
+        revision = "786ac39b36526c7d1b880b4f5bb316d278dc7b75",
+        # `ggml/CMakeLists.txt` is the submodule discriminator: the parent clone
+        # alone is not a usable build tree, so a checkout that skipped the
+        # submodule must fail here instead of at the first CMake configure.
+        sentinels = array[str, 6]("CMakeLists.txt", "include/stable-diffusion.h", "ggml/CMakeLists.txt", "", "", ""),
+        sentinel_count = 3,
     )
 
 ## `config/upstream_versions.yml`'s entry for one source.
@@ -321,6 +333,40 @@ public function revision_for(src: UpstreamSource, overrides: ref[vec.Vec[SourceO
     return src.revision
 
 
+## Initialize one submodule at the parent checkout's pinned gitlink.  The path
+## list is deliberately small: stable-diffusion.cpp's other submodules (CUTLASS,
+## libwebp, libwebm, the server frontend) are disabled by the build.
+function init_submodule(
+    checkout: str,
+    submodule: str,
+    source_name: str,
+    failure_message: ref[string.String],
+) -> bool:
+    var command = vec.Vec[str].create()
+    defer: command.release()
+    command.push("git")
+    command.push("-C")
+    command.push(checkout)
+    command.push("submodule")
+    command.push("update")
+    command.push("--init")
+    command.push("--")
+    command.push(submodule)
+    match run_command(command.as_span()):
+        Result.success:
+            return true
+        Result.failure as failure:
+            var error = failure.error
+            failure_message.assign("failed to initialize submodule ")
+            failure_message.append(submodule)
+            failure_message.append(" for ")
+            failure_message.append(source_name)
+            failure_message.append(":\n")
+            failure_message.append(error.as_str())
+            error.release()
+            return false
+
+
 ## Remove an incomplete checkout, clone the pinned revision, and verify.
 public function bootstrap_source(
     checkout: str,
@@ -387,6 +433,18 @@ public function bootstrap_source(
             return false
         Result.success:
             pass
+
+    # stable-diffusion.cpp vendors a patched `ggml`; its server frontend,
+    # libwebp, libwebm, and CUTLASS are deliberately not fetched (the build
+    # disables all of them).  Keep this list explicit rather than
+    # `--recurse-submodules`, which would pull CUTLASS.
+    if src.name.equal("stable_diffusion_cpp"):
+        var submodules = array[str, 1]("ggml")
+        var si: ptr_uint = 0
+        while si < 1:
+            if not init_submodule(checkout, submodules[si], src.name, failure_message):
+                return false
+            si += 1
 
     if not source_complete(checkout, src, overrides):
         failure_message.assign("bootstrapped ")

@@ -445,7 +445,7 @@ public function resolve_field_type_ref(ctx: ref[lowering.LoweringContext], tref:
             # `resolve_type_ref`), except a `std.c.*` backing alias, which stays
             # nominal so the C typedef handles the mapping.
             let alias_ptr = ctx.analysis.type_alias_types.get(name)
-            if alias_ptr != null and not lowering.type_is_from_std_c(unsafe: read(alias_ptr)):
+            if alias_ptr != null and not lowering.type_is_from_raw_module(unsafe: read(alias_ptr)):
                 resolved = unsafe: read(alias_ptr)
             else:
                 match lowering.local_nested_type(ctx, tref.name.parts):

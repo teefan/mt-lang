@@ -343,7 +343,7 @@ public function render_zero_expr(t: types.Type) -> str:
     match t:
         types.Type.ty_opaque as op:
             let op_bp = unsafe: read(op.payload)
-            if op_bp.module_name.starts_with("std.c."):
+            if c_backend.module_is_raw(op_bp.module_name):
                 return strings.join_four("(", c_backend.c_decl(t, ""), ") ", c_backend.render_zero_initializer(t))
             return "NULL"
         types.Type.ty_primitive as p:

@@ -5,7 +5,7 @@ originally implemented the language is archived at `archive/host-ruby-0.4.26`.
 In the historical records below, "parity" means byte-identical against that
 archived reference and "better" a documented deliberate extension.
 
-**Start here:** read the *0.31.1 (released)*, *0.31.0
+**Start here:** read the *0.32.0 (released)*, *0.31.1 (released)*, *0.31.0
 (released)*, *0.30.3 (released)*, *0.30.2
 (released)*, *0.30.1 (released)*, *0.30.0 (released)*, *0.29.9*,
 *0.29.8*, and *0.29.7* sections, the *0.28.0 handoff (historical)*,
@@ -16,7 +16,23 @@ with the full session-by-session records (§0a–§0k, §1–§7) — is at comm
 `d8a199c7`; use `git show d8a199c7:docs/self-host-plan.md` when you need the
 history.
 
-## 0.31.2 (unreleased) — performance story
+## 0.32.0 (released) — performance, native bindings, and model I/O
+
+This release rolls up the 0.31.2 performance work below and the four
+capabilities delivered in sessions 278–281:
+
+- **User raw modules with C types.** The 22 `std.c.` guards key on
+  `ModuleKind.module_raw`; a user package's `= c"..."` structs, unions, and
+  opaques compile to the correct C.  (Session 278)
+- **Honest `compiler_flag`.** `-I`/`-D` reach every compile unit;
+  `-L`/`-l`/`-Wl,` reach the final link; split-object keys include them.
+  (Session 278)
+- **Vendored stable-diffusion.cpp.** Pinned source plus a selective `ggml`
+  submodule, a CMake CUDA/CPU prepare, the raw `std.c.stable_diffusion`
+  binding, the generated `std/stable_diffusion.mt` wrapper, and the
+  `sdcpp_smoke` gate.  (Sessions 279, 281)
+- **Model I/O.** `fs.read_range`/`fs.read_prefix` and
+  `std.ml.safetensors`, validated on the three real checkpoints.  (Session 280)
 
 Research measurements and the ordered plan live in `docs/perf-research.md`;
 the operator guide is `docs/performance.md`.
@@ -61,6 +77,12 @@ the operator guide is `docs/performance.md`.
 - **CI** passes `--jobs 4` to `test/mt`, the census and the split gate.  On the
   PR runner, bootstrap dropped from 6m37 to **1m52s**, in-language tests to
   **34s**, the strict census to **1m37s**, and the release job to **3m29**.
+
+Release: tag `v0.32.0`; artifact `dist/mtc-0.32.0-linux-x86_64.tar.gz`
+(4,442,227 B, sha256
+`f51c2be4c380120650e6fa3ef749132b12c5a193e648c95f200d92fac7e8d173`); seed
+refreshed at `vendor/bootstrap/linux-x86_64/mtc` (7,991,512 B, sha256
+`14d06acc4c1eb7fface6c318d47b9c2498652d53d54b2187a478e94f54b3ec5b`).
 
 ## 0.31.1 (released)
 
@@ -9258,3 +9280,125 @@ Verification: `JOBS=4 tools/gates.sh --areas examples --only examples --tier 2
 --run` **318/0**; actionlint clean; CI run **49065178039** green in **14m26s**
 (bootstrap 5m26, tests 5m03, builds 8m55, examples 8m54, release 5m01).  The
 previous single-job run was **23m33s** warm and **33m13s** cold.
+
+### Session 278 — user raw C types and honest `compiler_flag`
+
+A real SDXL-family binding (stable-diffusion.cpp) could only work under
+`std.c.*`: 22 `starts_with("std.c.")` guards decided whether a type was an
+extern C type, so a user package's generated binding passed `mtc check` and then
+failed in C.  The parser's `ModuleKind.module_raw` already existed and was
+already carried on every `Analysis`; the compiler now keys on it instead of the
+module name.
+
+- `ir.Program` carries `raw_modules` and `external_type_backings` (raw
+  `struct`/`union`/`opaque` `= c"..."` names).  `lowering` installs the
+  program-wide raw-module set before any type resolution; the C backend installs
+  maps from the IR in `create_emitter`.
+- `type_is_from_std_c` became `type_is_from_raw_module`; the lowering's
+  `guard_success_type`, `is_equality_struct_type`, `imported_member_c_name`,
+  `receiver_c_type_name`, generic-method naming, `is_external_module_type`,
+  `declaration_resolution`, and `member_access` all use the raw check.
+- `c_type` and the dependency/field-order helpers share
+  `base_type_c_name`/`module_is_raw`, so a raw type is bare and honors `= c"..."`;
+  `by_value_dep_key` can no longer disagree with the emitted C name.
+- `external function` return types are registered under both the bare and the
+  module-qualified key, fixing cross-module calls through an import alias for
+  ordinary modules too.
+
+`compiler_flag` was parsed, stored, and read by nothing.  `build.mt` now collects
+it: `-L`/`-l`/`-Wl,` go to the final link, everything else to every compile
+unit; split-object keys include them.  The one in-tree directive
+(`std/c/time.mt`) is now passed (the C backend already defined the same macro).
+
+Verification: bootstrap fixed point; dev suite **25/0** (new
+`build_flags_test`, three `c_backend_test` raw-module cases); `test/mt`
+**223/0** (new `user_raw_binding_test` + fixture); conformance **83/83**;
+`gates --areas codegen|bindings|cli|std|oracles` green; `golden_cli` **265/265**;
+examples **318/0**; `strict_c`, `split_build`, `watch_smoke`, box2d smoke green;
+`refactor_guard --check --strict --ratchet` green after the reviewed
+`total_code` baseline refresh (**157144**).
+
+Downstream proof: a normal user package with a generated stable-diffusion.cpp
+binding loaded the 137 MB CUDA library through `compiler_flag` (`-I`, `-L`,
+rpath; no environment variables) and generated SDXL, Pony V6, and Illustrious
+images (1024², 25 steps: 42–44 s cold, 21 s warm, 9.9 GiB VRAM delta).  See
+`MilkTea/generative-image-proof-2026-12-13.md`.
+
+### Session 279 — vendored stable-diffusion.cpp binding
+
+Added the first vendored C++ engine binding.  `bootstrap_source` now initializes
+declared submodules with `git submodule update --init -- <path>` after the
+parent checkout; only stable-diffusion.cpp declares one (`ggml`), so CUTLASS,
+libwebp, libwebm, and the server frontend are not fetched.  The source is pinned
+at `786ac39` with sentinels `CMakeLists.txt`, `include/stable-diffusion.h`, and
+`ggml/CMakeLists.txt`, so a parent clone without the submodule fails at the
+sentinel check instead of at CMake.
+
+`std.c.stable_diffusion` is a raw-only binding generated from the pinned header
+(`bindings/raw` + `bindings/nullable`; no imported wrapper).
+`prepare_vendored_stable_diffusion` builds a shared library with CMake + Ninja
+into `tmp/vendored-sdcpp-<backend>-prefix`.  `MTC_SD_BACKEND=cpu|cuda` selects
+the backend (default: CUDA when `nvcc` and a visible GPU exist, else CPU);
+`MTC_SD_CUDA_ARCH` overrides the detected compute capability.  CUDA configures
+`SD_CUDA_CUTLASS_PATH=` and `GGML_CUDA_NCCL=OFF`.  The prefix is canonicalized
+before the rpath and `-L`, so the binary runs from an unrelated directory; the
+link adds `-lstdc++` and the binding's `link "stable-diffusion"` supplies the
+library.
+
+`examples/stable_diffusion_smoke.mt` loads the real library and creates a lazy
+context without weights; `sdcpp_smoke` (hard, tier 2) builds and runs it.  The
+bindings gate also checks `tools/rebind_binding.rb stable_diffusion --check`.
+CI caches the CPU engine build under `tmp/vendored-sdcpp-*`; the vendored-source
+cache key now hashes `upstream_sources.mt`.
+
+Verification: bootstrap fixed point; dev suite **25/0**; `bindings` gate
+**29/29** plus `sdcpp_smoke`; examples sweep **319/0**; format/lint clean;
+`golden_cli` **265/265** after re-recording the two new doctor rows; a CUDA cold
+engine build took **8m01s** and produced a **137 MB** `.so` (226 MB prefix).
+A 1024²/25-step Pony run through the upstream binding reproduced the probe
+image with the same seed and prompt.  The refactor ratchet was refreshed for the
+reviewed vendored branch (`total_code` **157401**, `duplicated_lines` **8756**).
+The local `async_network_lobby` smoke fails because this host does not deliver
+UDP broadcast to itself (a Python broadcast probe also times out); it is
+unrelated to this change.
+
+### Session 280 — fs.read_range and std.ml.safetensors
+
+Added `fs.read_range(path, offset, length)` and `fs.read_prefix(path,
+max_bytes)` to both platform fs modules.  The C support layer
+(`mt_fs_read_range`) opens the file, reads exactly `length` bytes at `offset`
+in 64 KiB chunks, and treats a short read as an error; a zero-length read
+returns an empty buffer without opening the file.  `read_prefix` stats the file
+and clamps the length, so a header reader never has to read a 7 GB checkpoint.
+The range API uses `ptr_uint`; the C layer rejects offsets beyond `INT64_MAX`.
+
+Added `std.ml.safetensors`, a header-only reader: 8-byte little-endian header
+length, JSON via `std.json`, dtype/shape/`data_offsets` validation, monotonic
+non-overlapping ranges, data-section bounds, metadata, and an
+SDXL/SD1/Flux architecture heuristic.  Names, shapes, and metadata are copied
+into owned values; tensor data is never read.  `std_catalog` lists the module.
+
+Tests: `test/mt/fs_range_test.mt` (offset, prefix clamp, zero length, past EOF,
+missing file, empty file) and `test/mt/safetensors_test.mt` (valid F16/F32
+header, metadata, SDXL keys, zero header length, non-object header, unknown
+dtype, size mismatch, offset past the data section, overlapping ranges).  A
+`/tmp` probe over the three real checkpoints reports **2515 tensors**, ~365 KB
+headers, and `arch=sdxl` for CyberRealistic XL/Pony/IL.
+
+Verification: bootstrap fixed point; dev suite **25/0**; `test/mt` **225/0**;
+`golden_cli` re-recorded for the new `std list` row; format/lint clean; the
+reviewed refactor baseline is now `total_code` **157413**.
+
+### Session 281 — generated stable-diffusion wrapper
+
+Added `bindings/imported/stable_diffusion.binding.json`, which strips `sd_`
+from types and functions and `SD_` from constants, and registered
+`std.stable_diffusion` in the imported-bindings registry (**30** entries).
+The wrapper is the same mechanical facade as `std.stb_image`: prefix-stripped
+types/functions, preserved nullable returns, and `str as cstr` string
+parameters; `std.c.stable_diffusion` remains the ABI.  `std list` skips
+generated wrappers, so the raw module and the wrapper stay out of that catalog.
+`examples/stable_diffusion_smoke.mt` now imports the wrapper, so `sdcpp_smoke`
+covers the wrapper path end to end.
+
+Verification: `imported-bindings --all --check` **30/30**; wrapper smoke ok.

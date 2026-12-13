@@ -116,7 +116,7 @@ infer_area() {
         vendor/bootstrap/*)                       echo bootstrap ;;
         tools/refactor_guard.rb|tools/refactor_baseline.json|tools/test/refactor_guard_test.rb) echo refactor_tools ;;
         config/upstream_versions.yml)              echo bindings; echo examples ;;
-        .github/workflows/*)                       echo tools ;;
+        .github/workflows/*|.github/actions/*)      echo tools ;;
         tools/*)                                  echo tools ;;
         *)                                        echo other ;;
     esac
@@ -150,7 +150,7 @@ fi
 
 gate_kind() {
     case "$1" in
-        bootstrap|test_mt|dev_build|dev_tests|dap|tools_check|bindings|wasm_smoke|docs_smoke|refactor_guard|guard_tests|golden_cli|golden_diag|golden_lint|golden_format|examples|format_lint|strict_c|box2d_smoke|async_smoke|tetris_smoke|bounce_smoke|arena_smoke|collect_smoke|showcase_smoke|packed_assets_smoke|hot_reload_smoke|audio_bank_smoke|assets_cook|ecs_audio_assets_smoke|lsp_conformance|strict_types|conformance|split_build|watch_smoke) echo hard ;;
+        bootstrap|test_mt|dev_build|dev_tests|dap|tools_check|bindings|wasm_smoke|docs_smoke|refactor_guard|guard_tests|golden_cli|golden_diag|golden_lint|golden_format|examples|format_lint|strict_c|box2d_smoke|sdcpp_smoke|async_smoke|tetris_smoke|bounce_smoke|arena_smoke|collect_smoke|showcase_smoke|packed_assets_smoke|hot_reload_smoke|audio_bank_smoke|assets_cook|ecs_audio_assets_smoke|lsp_conformance|strict_types|conformance|split_build|watch_smoke) echo hard ;;
         *) echo meter ;;
     esac
 }
@@ -168,7 +168,7 @@ gate_label() {
         dev_build)      echo "dev build + IR verify to tmp/mtc-dev from the seed (~1 min)" ;;
         dev_tests)      echo "self-host suite, one process per file (~1 min)" ;;
         bootstrap)      echo "bootstrap --fast: 3 stage builds + fixed point (~2 min)" ;;
-        test_mt)        echo "test/mt under stage2 (222 files / 0 failed, 4 workers)" ;;
+        test_mt)        echo "test/mt under stage2 (225 files / 0 failed, 4 workers)" ;;
         golden_cli)     echo "recorded CLI oracle (265 cases)" ;;
         golden_diag)    echo "recorded diagnostics oracle (std+examples)" ;;
         golden_lint)    echo "recorded lint oracle (corpus)" ;;
@@ -183,8 +183,9 @@ gate_label() {
         split_build)   echo "multi-TU split build + split-compiler suites" ;;
         watch_smoke)   echo "watch loop: leaf rebuild + object reuse + no-growth soak" ;;
         guard_tests)    echo "refactor guard unit tests" ;;
-        examples)       echo "example emit-c/check sweep: every examples/**/*.mt (318)" ;;
+        examples)       echo "example emit-c/check sweep: every examples/**/*.mt (319)" ;;
         box2d_smoke)    echo "box2d 3.2 headless binding smoke (build + run)" ;;
+        sdcpp_smoke)    echo "stable-diffusion.cpp headless binding smoke (build + run)" ;;
         async_smoke)    echo "async example run smoke (CPS resume + loop guard)" ;;
         tetris_smoke)   echo "tetris runtime smoke under Xvfb (build + 5 frames)" ;;
         bounce_smoke)   echo "bounce 2D game smoke under Xvfb (120 + 1800 frames, sim advances)" ;;
@@ -200,7 +201,7 @@ gate_label() {
         valgrind_lsp)   echo "valgrind over an LSP drive (0 memory errors, <=16 KiB leak budget)" ;;
         neovim)         echo "headless-Neovim smoke (when tmp/ has the script)" ;;
         soak)           echo "long-session soak meter (~25 s): RSS slope for mixed requests" ;;
-        bindings)       echo "imported-bindings --all --check (29/29)" ;;
+        bindings)       echo "imported-bindings --all --check (30/30)" ;;
         dap)            echo "DAP smoke + async launch-order probe (lldb-dap required)" ;;
         tools_check)    echo "Ruby/bash syntax check for the tools/ harnesses" ;;
         *)              echo "$1" ;;
@@ -221,6 +222,7 @@ gate_cmd() {
         strict_c)      echo "gates_strict_c" ;;
         examples)      echo "gates_examples" ;;
         box2d_smoke)   echo "gates_box2d_smoke" ;;
+        sdcpp_smoke)   echo "gates_sdcpp_smoke" ;;
         async_smoke)   echo "gates_async_smoke" ;;
         bounce_smoke)  echo "gates_bounce_smoke" ;;
         arena_smoke)   echo "gates_arena_smoke" ;;
@@ -236,7 +238,7 @@ gate_cmd() {
         valgrind_lsp)  echo "if command -v valgrind >/dev/null; then gates_valgrind; else echo 'skipped: valgrind not installed'; fi" ;;
         neovim)        echo "gates_neovim" ;;
         soak)          echo "ruby tools/lsp_soak.rb --quiet" ;;
-        bindings)      echo "build/stage2/mtc imported-bindings --all --check" ;;
+        bindings)      echo "build/stage2/mtc imported-bindings --all --check && tools/rebind_binding.rb stable_diffusion --check --self build/stage2/mtc" ;;
         dap)           echo "ruby tools/dap_smoke.rb && ruby tools/dap_async_probe.rb" ;;
         wasm_smoke)    echo "ruby tools/wasm_smoke.rb --self build/stage2/mtc" ;;
         docs_smoke)    echo "ruby tools/docs_smoke.rb --self build/stage2/mtc" ;;
@@ -262,6 +264,7 @@ gate_summary() {
         strict_c)       echo "^strict-c:" ;;
         examples)       echo "^examples ok=" ;;
         box2d_smoke)    echo "^box2d smoke:" ;;
+        sdcpp_smoke)    echo "^stable-diffusion smoke:" ;;
         async_smoke)    echo "^async smoke:" ;;
         assets_cook)    echo "^assets cook:" ;;
         ecs_audio_assets_smoke) echo "^ecs audio assets smoke:" ;;
@@ -433,6 +436,14 @@ gates_box2d_smoke() {
     local bin="tmp/box2d-smoke"
     timeout 180 build/stage2/mtc build examples/box2d_api_smoke.mt -I . -o "$bin" || return 1
     timeout 30 bash -c "ulimit -v 20000000; ./$bin"
+}
+
+# Headless stable-diffusion.cpp binding smoke: the first run also builds the
+# vendored engine (CUDA on a GPU host, CPU in CI), so allow the cold build.
+gates_sdcpp_smoke() {
+    local bin="tmp/sdcpp-smoke"
+    timeout 1200 build/stage2/mtc build examples/stable_diffusion_smoke.mt -I . -o "$bin" || return 1
+    timeout 60 bash -c "ulimit -v 20000000; ./$bin"
 }
 
 # Async examples must RUN, not merely emit C.  The examples sweep only compiles,
@@ -904,10 +915,10 @@ gates_for_area() {
         compiler_core) echo "dev_tests refactor_guard bootstrap strict_c test_mt strict_types conformance split_build watch_smoke golden_cli golden_diag golden_lint examples" ;;
         formatter) echo "dev_tests refactor_guard bootstrap golden_format format_lint" ;;
         hygiene)   echo "format_lint" ;;
-        bindings)  echo "dev_tests refactor_guard bootstrap bindings box2d_smoke" ;;
+        bindings)  echo "dev_tests refactor_guard bootstrap bindings box2d_smoke sdcpp_smoke" ;;
         dap)       echo "dev_tests refactor_guard bootstrap dap" ;;
         std)       echo "strict_c examples golden_lint format_lint box2d_smoke" ;;
-        examples)  echo "examples format_lint box2d_smoke async_smoke tetris_smoke bounce_smoke arena_smoke collect_smoke showcase_smoke packed_assets_smoke hot_reload_smoke audio_bank_smoke assets_cook ecs_audio_assets_smoke" ;;
+        examples)  echo "examples format_lint box2d_smoke sdcpp_smoke async_smoke tetris_smoke bounce_smoke arena_smoke collect_smoke showcase_smoke packed_assets_smoke hot_reload_smoke audio_bank_smoke assets_cook ecs_audio_assets_smoke" ;;
         tests)     echo "dev_build dev_tests refactor_guard format_lint" ;;
         wasm)      echo "dev_tests refactor_guard bootstrap test_mt golden_cli wasm_smoke" ;;
         docs_cli)  echo "dev_tests refactor_guard bootstrap test_mt golden_cli docs_smoke" ;;
