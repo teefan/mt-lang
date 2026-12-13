@@ -1132,9 +1132,9 @@ declaration anchor is less precise).  Session 147 landed the non-text receiver
 completion extension and the extension activation event; no open compiler or
 LSP item remains.  Session 155 cut the 0.5.0 release: vendored libuv is linked
 statically, the seed is refreshed, the CLI oracle carries the new banner,
-`.github/workflows/ci.yml` runs the bootstrap/gates/release, and
-`tools/release_container_smoke.sh` checks the archive in a clean Ubuntu 24.04
-container.  Session 158 migrated the Box2D binding to **3.2.0**, ported the 28
+`.github/workflows/ci.yml` runs bootstrap, then tests, builds, examples, and
+release/container smoke in parallel; `tools/release_container_smoke.sh` checks
+the archive in a clean Ubuntu 24.04 container.  Session 158 migrated the Box2D binding to **3.2.0**, ported the 28
 sample suites, added the headless `box2d_smoke` gate, and fixed the C-backend
 field-escaping and aggregate-equality defects the migration exposed; no
 deferred item remains.  The desktop F5 click-through is an optional manual
@@ -9151,3 +9151,16 @@ text help is byte-identical to the previous output apart from the JSON hint;
 completions are unchanged; `refactor_guard --check --strict --ratchet` green
 after the reviewed baseline refresh; `release_smoke` checks `help --json` and
 the JSON check from the installed archive.
+
+### Session 277 — parallel CI gates
+
+Split the monolithic CI job into a bootstrap job and four parallel gate jobs
+(tests, builds, examples, release) sharing the stage2 artifact.  The examples
+sweep accepts `JOBS=N` (default 1, capped at 8) and fans out one
+`emit-c`/`check` worker per file; CI uses four.  The examples job runs tier 2,
+since bootstrap already built stage2.
+
+Verification: `JOBS=4 tools/gates.sh --areas examples --only examples --tier 2
+--run` **318/0**; actionlint clean; CI run **49065178039** green in **14m26s**
+(bootstrap 5m26, tests 5m03, builds 8m55, examples 8m54, release 5m01).  The
+previous single-job run was **23m33s** warm and **33m13s** cold.
