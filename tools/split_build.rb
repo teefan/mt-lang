@@ -6,10 +6,12 @@
 # in-language suites.
 #
 # Usage:
-#   tools/split_build.rb [--self PATH] [--quick]
+#   tools/split_build.rb [--self PATH] [--quick] [--jobs N]
 #
 # --quick runs only the sample builds (used by CI); the default also split-builds
 # the compiler and runs `test projects/mtc` and `test/mt` with it.
+# --jobs N bounds the split object compile and the test-file workers
+# (default: CPU count, capped at 4).
 
 require "fileutils"
 require "open3"
@@ -23,6 +25,7 @@ main_test_count = Dir[File.join(ROOT, "test/mt/**/*.mt")]
   .reject { |path| path.include?("/fixtures/") }
   .length
 quick = false
+jobs = [[`nproc 2>/dev/null`.to_i, 4].min, 1].max
 
 argv = ARGV.dup
 until argv.empty?
@@ -32,14 +35,18 @@ until argv.empty?
     self_bin = File.expand_path(argv.shift.to_s, ROOT)
   when "--quick"
     quick = true
+  when "--jobs"
+    jobs = argv.shift.to_i
   when "-h", "--help"
-    puts "usage: tools/split_build.rb [--self PATH] [--quick]"
+    puts "usage: tools/split_build.rb [--self PATH] [--quick] [--jobs N]"
     exit 0
   else
     warn "error: unknown argument #{arg}"
     exit 2
   end
 end
+jobs = 1 if jobs < 1
+jobs = 4 if jobs > 4
 
 unless File.executable?(self_bin)
   warn "error: compiler not executable: #{self_bin}"
@@ -144,7 +151,7 @@ unless quick
   Dir.mktmpdir("mtc-split-self-") do |dir|
     compiler = File.join(dir, "mtc-split")
     out, err, status = capture(
-      self_bin, "build", "--split", "projects/mtc", "-I", ROOT, "-o", compiler
+      self_bin, "build", "--split", "projects/mtc", "-I", ROOT, "-o", compiler, "--jobs", jobs.to_s
     )
     unless status.success?
       report_failure(failures, "compiler-split-build", (out + err).lines.last(12).join)
@@ -154,11 +161,11 @@ unless quick
     unless status.success? && source_version && out.include?(source_version)
       report_failure(failures, "compiler-split-version", (out + err).lines.last(4).join)
     end
-    out, err, status = capture(compiler, "test", "projects/mtc", "-I", ROOT, "--timeout", "120")
+    out, err, status = capture(compiler, "test", "projects/mtc", "-I", ROOT, "--timeout", "120", "--jobs", jobs.to_s)
     unless status.success? && out.include?("#{self_test_count} test file(s), 0 failed")
       report_failure(failures, "compiler-split-self", (out + err).lines.last(6).join)
     end
-    out, err, status = capture(compiler, "test", "test/mt", "-I", ROOT, "--timeout", "120")
+    out, err, status = capture(compiler, "test", "test/mt", "-I", ROOT, "--timeout", "120", "--jobs", jobs.to_s)
     unless status.success? && out.include?("#{main_test_count} test file(s), 0 failed")
       report_failure(failures, "compiler-split-test-mt", (out + err).lines.last(6).join)
     end

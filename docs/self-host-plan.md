@@ -39,6 +39,22 @@ the operator guide is `docs/performance.md`.
   pin serial-vs-parallel byte equality in human, TAP and JUnit form.
 - **`mtc test --help`** now describes `--jobs` instead of claiming the flag is
   ignored.
+- **Bootstrap builds three times, not six.**  The old `stage2-self` build was
+  the same command as stage3, and the two extra `--keep-c` rebuilds existed only
+  to emit C a second time; stage2/stage3 now emit their C during the build.
+  The self suite runs with `--jobs` (default CPU/4).  `--split --jobs` builds
+  the release/dev driver without the fixed-point check (the proof stays
+  single-TU); `tools/release.sh` uses it, and two cold split release builds were
+  byte-identical.  Full bootstrap measured **130.9 s** (was six builds plus a
+  serial suite).
+- **Sweeps fan out.**  `tools/format_lint.sh` runs a 16-chunk work queue over
+  four compiler processes (283.6 s -> 116.2 s on 927 files) and the
+  strict-types census shards each target (`--jobs 4`, 220.2 s -> 89.6 s);
+  diagnostics and exit codes are unchanged, and the census output is
+  byte-identical to the serial run.
+- **CI** passes `--jobs 4` to `test/mt`, the census and the split gate.  The
+  expected critical path is bootstrap (3 builds + parallel suite) plus the
+  longest downstream job; runner confirmation is pending a PR run.
 
 ## 0.31.1 (released)
 

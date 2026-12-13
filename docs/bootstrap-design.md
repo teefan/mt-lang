@@ -39,7 +39,7 @@ stage2  ──build──→ build/stage3/mtc   (verification only)
                    then:   build/stage2/mtc test projects/mtc
 ```
 
-Stage 1/2/3 binaries, their generated C (`--keep-c`) and the fixed-point diff
+Stage 1/2/3 binaries, their generated C (always kept on the single-TU path) and the fixed-point diff
 all live under `$MTC_BUILD_DIR` (default `build/`), so a bootstrap run leaves
 the artifacts behind for inspection.  The committed seed is the only stage0.
 
@@ -157,11 +157,20 @@ Options:
   --bootstrap PATH     Path to stage0 mtc binary (default: auto-detect)
   --stage {1,2,3}      Build target stage (default: 3)
   --no-verify          Skip stage3 fixed-point check
-  --fast               Fixed point only (implies --keep-c; skips the suite)
+  --fast               Fixed point only (skips the suite)
   --profile PROFILE    Build profile: debug or release (default: debug)
-  --keep-c             Save generated C files alongside binaries
+  --split              Build stages with --split --jobs (no fixed point:
+                       pass --no-verify or use --stage 1|2)
+  --jobs N             Split objects and test files in flight
+                       (default: CPU count, capped at 4)
   --print-stage0       Resolve and verify stage0, print its path, and exit
 ```
+
+The single-TU stage2/stage3 builds always write their C (`stage2.c`,
+`stage3.c`) because the fixed-point check reads it; there is no separate
+`--keep-c` rebuild.  `--split` is the release and fast dev-driver path and is
+deliberately incompatible with the fixed-point proof, which compares single-TU
+C.
 
 ### 3.2 Build flow
 
@@ -221,8 +230,15 @@ Notes on the flags:
 # Dev build: just stage1, no verification
 tools/bootstrap.sh --stage 1 --no-verify
 
-# Fixed point only (implies --keep-c; skips the self-test suite)
+# Fixed point only (skips the self-test suite)
 tools/bootstrap.sh --fast
+
+# Fast release driver (split objects; no fixed point)
+tools/bootstrap.sh --stage 2 --profile release --split --jobs 8
+
+# Bootstrap variants used by CI
+tools/bootstrap.sh                      # 3 single-TU builds + C diff + suite
+tools/bootstrap.sh --fast               # 3 single-TU builds + C diff
 ```
 
 ---
@@ -296,7 +312,7 @@ $XDG_CACHE_HOME/milk_tea/mtc-cache/   ← .mt → C → binary cache (normal bui
 - [x] 3-stage build + fixed-point verification via `diff`
 - [x] `--stage 1` fast path for development (`--stage 2` stops after stage2)
 - [x] `--no-verify` to skip stage3
-- [x] `--profile debug|release`, `--keep-c`, `$MTC_BUILD_DIR`
+- [x] `--profile debug|release`, `--split`, `--jobs`, `$MTC_BUILD_DIR`
       (a stage build is one whole-program `mtc build`, so there is no `-j`:
       the flag existed, was capped and warned about, and was never passed to a
       build command.  Per-file fan-out lives in `tools/lib/jobs.rb`.)

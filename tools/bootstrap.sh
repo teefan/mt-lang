@@ -8,17 +8,23 @@
 #   --bootstrap PATH     Path to stage0 mtc binary (default: auto-detect)
 #   --stage {1,2,3}      Build target stage (default: 3)
 #   --no-verify          Skip stage3 fixed-point check
-#   --fast               Fixed point only: implies --keep-c, skips the redundant
-#                        self-test rebuild and the test suite (run gates_dev_tests
-#                        / test_mt separately).  ~12 min instead of ~26; the
-#                        remaining cost is the two self-builds (~5 min each).
+#   --fast               Fixed point only: skips the test suite (the three stage
+#                        builds and the C diff still run).
 #   --profile PROFILE    Build profile: debug or release (default: debug)
-#   --keep-c             Save generated C files alongside binaries
+#   --split              Build stages with `--split --jobs` (multi-object
+#                        compile and link).  Cannot be combined with the
+#                        fixed-point check, which needs single-TU C: pass
+#                        --no-verify or use --stage 1|2.  This is the release
+#                        and fast dev-driver path; the fixed-point proof stays
+#                        on the default single-TU path.
+#   --jobs N             Split objects in flight and test files in flight
+#                        (default: CPU count, capped at 4; each test worker can
+#                        peak ~1-2 GiB on the self suite).
 #   --print-stage0       Resolve and verify stage0, print its path, and exit.
 #
-# A stage build is one whole-program `mtc build` invocation, so there is no
-# parallel fan-out to control here; per-file fan-out belongs to the test and
-# sweep harnesses (tools/lib/jobs.rb).
+# The generated C for stage2 and stage3 is always kept (`build/stage2.c`,
+# `build/stage3.c`): the fixed-point diff reads it, so rebuilding just to emit C
+# would double the build count.
 #
 # Stage0 resolution order:
 #   1. --bootstrap PATH (explicit)
@@ -30,8 +36,8 @@
 #   build/stage1/mtc  — compiler built by stage0
 #   build/stage2/mtc  — compiler built by stage1 (distributable)
 #   build/stage3/mtc  — compiler built by stage2 (verification)
-#   build/stage2.c    — generated C for stage2 (with --keep-c)
-#   build/stage3.c    — generated C for stage3 (with --keep-c)
+#   build/stage2.c    — generated C for stage2 (single-TU path)
+#   build/stage3.c    — generated C for stage3 (single-TU path)
 
 set -euo pipefail
 
@@ -46,9 +52,16 @@ TARGET_STAGE=3
 SKIP_VERIFY=0
 FAST=0
 PROFILE="debug"
-KEEP_C=0
+SPLIT=0
 PRINT_STAGE0=0
 BUILD_DIR="${MTC_BUILD_DIR:-build}"
+
+JOBS="$(nproc 2>/dev/null || echo 4)"
+case "$JOBS" in
+    ''|*[!0-9]*) JOBS=4 ;;
+esac
+[ "$JOBS" -gt 4 ] && JOBS=4
+[ "$JOBS" -lt 1 ] && JOBS=1
 
 # ── argument parsing ─────────────────────────────────────────────────────────
 
@@ -68,16 +81,19 @@ while [[ $# -gt 0 ]]; do
             ;;
         --fast)
             FAST=1
-            KEEP_C=1
             shift
             ;;
         --profile)
             PROFILE="$2"
             shift 2
             ;;
-        --keep-c)
-            KEEP_C=1
+        --split)
+            SPLIT=1
             shift
+            ;;
+        --jobs)
+            JOBS="$2"
+            shift 2
             ;;
         --print-stage0)
             PRINT_STAGE0=1
@@ -99,6 +115,27 @@ fi
 
 if [[ "$PROFILE" != "debug" ]] && [[ "$PROFILE" != "release" ]]; then
     echo "error: --profile must be debug or release (got $PROFILE)" >&2
+    exit 1
+fi
+
+case "$JOBS" in
+    ''|*[!0-9]*)
+        echo "error: --jobs must be a positive integer (got $JOBS)" >&2
+        exit 1
+        ;;
+esac
+if [[ "$JOBS" -lt 1 ]]; then
+    echo "error: --jobs must be a positive integer (got $JOBS)" >&2
+    exit 1
+fi
+
+if [[ "$SPLIT" -eq 1 ]] && [[ "$TARGET_STAGE" -eq 3 ]] && [[ "$SKIP_VERIFY" -eq 0 ]]; then
+    echo "error: --split cannot run the fixed-point check (it compares single-TU C)" >&2
+    echo "  use --stage 2 for a release/dev driver, or pass --no-verify" >&2
+    exit 1
+fi
+if [[ "$SPLIT" -eq 1 ]] && [[ "$FAST" -eq 1 ]]; then
+    echo "error: --fast is the fixed-point-only path; it cannot be combined with --split" >&2
     exit 1
 fi
 
@@ -176,6 +213,9 @@ FLAGS=(-I . --no-cache)
 if [[ "$PROFILE" == "release" ]]; then
     FLAGS+=(--profile release)
 fi
+if [[ "$SPLIT" -eq 1 ]]; then
+    FLAGS+=(--split --jobs "$JOBS")
+fi
 # The native build takes its compiler from --cc, not $CC; forward it so a
 # release wrapper (tools/cc-openssl3.sh) applies to every stage.
 if [[ -n "${CC:-}" ]]; then
@@ -211,8 +251,11 @@ echo "" >&2
 echo "═══ stage 2: building compiler with stage1 ═══" >&2
 mkdir -p "$BUILD_DIR/stage2"
 
+# Single-TU stage builds emit their C during the build, because the fixed-point
+# check reads it.  Rebuilding only to emit C doubled the stage count (and the
+# bootstrap time) for no verification gain.
 STAGE2_FLAGS=("${FLAGS[@]}")
-if [[ "$KEEP_C" -eq 1 ]]; then
+if [[ "$SPLIT" -eq 0 ]]; then
     STAGE2_FLAGS+=(--keep-c "$BUILD_DIR/stage2.c")
 fi
 
@@ -240,7 +283,7 @@ echo "═══ stage 3: building compiler with stage2 (verification) ═══"
 mkdir -p "$BUILD_DIR/stage3"
 
 STAGE3_C_FLAG=()
-if [[ "$KEEP_C" -eq 1 ]]; then
+if [[ "$SPLIT" -eq 0 ]]; then
     STAGE3_C_FLAG=(--keep-c "$BUILD_DIR/stage3.c")
 fi
 
@@ -267,18 +310,6 @@ fi
 echo "" >&2
 echo "═══ verifying fixed point (stage2.c vs stage3.c) ═══" >&2
 
-if [[ "$KEEP_C" -eq 0 ]]; then
-    echo "note: --keep-c was not set; rebuilding stage2 and stage3 with C output" >&2
-    $BUILD_DIR/stage1/mtc build projects/mtc \
-        "${FLAGS[@]}" \
-        -o /dev/null \
-        --keep-c "$BUILD_DIR/stage2.c"
-    $BUILD_DIR/stage2/mtc build projects/mtc \
-        "${FLAGS[@]}" \
-        -o /dev/null \
-        --keep-c "$BUILD_DIR/stage3.c"
-fi
-
 if diff -q "$BUILD_DIR/stage2.c" "$BUILD_DIR/stage3.c" &>/dev/null; then
     echo "stage2.c == stage3.c  (fixed point holds)" >&2
 else
@@ -289,34 +320,18 @@ fi
 
 # ── self-test ────────────────────────────────────────────────────────────────
 
-# The stage-3 build above already *is* stage2 compiling itself; this rebuild is
-# only kept for the full (non-fast) run, where its binary is the one the suite
-# exercises.  Fast mode relies on gates_dev_tests / test_mt for the suite.
-
-if [[ "$FAST" -eq 0 ]]; then
-    echo "" >&2
-    echo "═══ self-test: stage2 compiles itself ═══" >&2
-
-    mkdir -p "$BUILD_DIR/stage2-self"
-    $BUILD_DIR/stage2/mtc build projects/mtc \
-        "${FLAGS[@]}" \
-        -o "$BUILD_DIR/stage2-self/mtc"
-
-    if [[ ! -x "$BUILD_DIR/stage2-self/mtc" ]]; then
-        echo "error: self-test failed — stage2 cannot build itself" >&2
-        exit 1
-    fi
-
-    echo "self-test: stage2 built itself successfully" >&2
-fi
+# The stage-3 build above already *is* stage2 compiling itself from the same
+# sources with the same flags; an extra `stage2-self` build was a byte-for-byte
+# duplicate and is gone.  The suite below exercises stage2 directly.  Fast mode
+# skips it (gates_dev_tests / test_mt cover the suite elsewhere).
 
 # ── run tests ────────────────────────────────────────────────────────────────
 
 if [[ "$FAST" -eq 0 ]]; then
     echo "" >&2
-    echo "═══ running self-host test suite ═══" >&2
+    echo "═══ running self-host test suite (--jobs $JOBS) ═══" >&2
 
-    $BUILD_DIR/stage2/mtc test projects/mtc -I . --timeout 60
+    $BUILD_DIR/stage2/mtc test projects/mtc -I . --timeout 60 --jobs "$JOBS"
 fi
 
 echo "" >&2
@@ -325,6 +340,6 @@ echo "bootstrap artifacts:" >&2
 echo "  stage1: $BUILD_DIR/stage1/mtc" >&2
 echo "  stage2: $BUILD_DIR/stage2/mtc  ← distributable compiler" >&2
 echo "  stage3: $BUILD_DIR/stage3/mtc" >&2
-if [[ "$KEEP_C" -eq 1 ]]; then
+if [[ "$SPLIT" -eq 0 ]]; then
     echo "  C output: $BUILD_DIR/stage2.c  $BUILD_DIR/stage3.c" >&2
 fi

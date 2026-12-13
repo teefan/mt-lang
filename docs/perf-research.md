@@ -167,3 +167,40 @@ Not planned, with reasons:
   process isolation is the safe design and reuses the existing sandbox.
 - **Changing `check <dir>` to one package analysis.** It would change
   per-operand diagnostics and deduplication; parallel fan-out is the honest fix.
+
+## 6. Implementation results (same host, after the changes)
+
+Measured after the fixes below landed on `work/perf-story`; the host was again
+busy, so these are wall times with their CPU totals:
+
+| change | before | after |
+| --- | ---: | ---: |
+| self suite (`test projects/mtc`) | 127.9 s (`--jobs 1`) | 36.2 s (`--jobs 4`) |
+| language suite (`test test/mt`) | 24.8 s (`--jobs 1`) | 10.8 s (`--jobs 4`) |
+| format + lint sweep (927 files) | 283.6 s serial | 116.2 s (`JOBS=4`, 16-chunk queue) |
+| strict-types census (std+examples+compiler) | 220.2 s serial | 89.6 s (`--jobs 4`) |
+| full bootstrap (fixed point + self suite) | 6 builds + 128 s suite | 3 builds + 36 s suite; 130.9 s measured |
+| `--fast` bootstrap (fixed point only) | 6 builds | 3 builds; 159 s measured under heavier load |
+| compiler split warm (debug driver) | 29.4 s loaded / 20.1 s quiet | unchanged (cache keys stable) |
+| Veil `--split` | link failure (raygui) | 34 objects, 1.4 s cold, 0.6 s warm; `--help` byte-identical |
+
+The bootstrap and sweep wall times move with host load; the structural change
+(three builds instead of six, four workers instead of one) is the durable part.
+The self suite's worker peak is ~1.8 GiB, so `--jobs 4` is the documented cap.
+
+Delivered, in commit order:
+
+1. `build:` split builds pass `*_IMPLEMENTATION` defines to the data unit only
+   and key that unit on them; the showcase smoke split-builds and runs the
+   raygui game.
+2. `test:` real `--jobs N` shards with an internal worker manifest; golden CLI
+   cases prove serial/parallel byte equality for human, TAP and JUnit.
+3. `bootstrap:` three builds (C always kept, duplicate `stage2-self` removed),
+   `--split --jobs` for release/dev drivers, suite `--jobs`; `release.sh` uses
+   the split release path.  Two cold split release builds were byte-identical.
+4. `tools:` `format_lint.sh` and the strict-types census fan out with ordered
+   output; CI passes `--jobs 4` to the census, `test/mt` and the split gate.
+
+Still open: incremental analysis/lowering (the remaining large warm-build
+cost), a capped program-binary cache, and the CI wall-time confirmation, which
+needs a PR run on the actual runner.

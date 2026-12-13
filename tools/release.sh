@@ -82,8 +82,13 @@ if ! grep -q "emit_line(to_err, \"mtc $VERSION " projects/mtc/src/mtc/cli_help.m
 fi
 
 if [ "$SKIP_BUILD" -eq 0 ]; then
-    echo "── building release compiler (stage2, profile release)"
-    tools/bootstrap.sh --stage 2 --profile release
+    echo "── building release compiler (stage2, profile release, split --jobs)"
+    # A single -O3 translation unit costs minutes; the split path compiles the
+    # same generated C per module and links it.  Stage 2 has no fixed-point
+    # check, so the single-TU C proof is not involved here.  `nproc` bounds the
+    # fan-out; the compiler caps it at 64.
+    JOBS="${MTC_RELEASE_JOBS:-$(nproc 2>/dev/null || echo 4)}"
+    tools/bootstrap.sh --stage 2 --profile release --split --jobs "$JOBS"
 fi
 
 BIN="$ROOT/build/stage2/mtc"

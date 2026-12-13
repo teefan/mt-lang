@@ -1342,8 +1342,8 @@ function run_test_directory_parallel(
                     command.push("-I")
                     unsafe: command.push(read(options.roots.data + ri))
                     ri += 1
-                batch.push(process.BatchCommand(command = command.as_span(), cwd = Option[str].none))
                 command_sets.push(command)
+                batch.push(process.BatchCommand(command = command.as_span(), cwd = Option[str].none))
                 manifests.push(manifest_path)
                 shard_sizes.push(size)
                 start_index += size
@@ -1446,7 +1446,9 @@ function run_test_directory(directory: str, options: TestRunOptions) -> int:
                     ref_of(results),
                 )
 
-            let failed = run_discovered_serial(ref_of(entries), ref_of(discovered), ref_of(kinds), options, ref_of(results))
+            let failed = run_discovered_serial(
+                ref_of(entries), ref_of(discovered), ref_of(kinds), options, ref_of(results)
+            )
             return finish_test_directory(directory, file_count, failed, options, ref_of(results))
         Result.failure as failure_payload:
             var err = failure_payload.error

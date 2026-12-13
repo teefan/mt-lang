@@ -54,9 +54,9 @@ jobs:
       - name: Verify stage2
         run: build/stage2/mtc version
       - name: In-language tests
-        run: build/stage2/mtc test test/mt -I .
+        run: build/stage2/mtc test test/mt -I . --jobs 4
       - name: Strict assignability
-        run: ruby tools/strict_types_census.rb --self build/stage2/mtc --fail-on-warning -q
+        run: ruby tools/strict_types_census.rb --self build/stage2/mtc --fail-on-warning -q --jobs 4
       - name: Conformance
         run: ruby tools/conformance.rb --self build/stage2/mtc
       - name: Structural guard
@@ -77,7 +77,7 @@ jobs:
       - name: Make stage2 executable
         run: chmod +x build/stage2/mtc
       - name: Split build
-        run: ruby tools/split_build.rb --self build/stage2/mtc
+        run: ruby tools/split_build.rb --self build/stage2/mtc --jobs 4
       - name: Watch smoke
         run: ruby tools/watch_smoke.rb --self build/stage2/mtc --soak 100
       - name: Recorded oracles

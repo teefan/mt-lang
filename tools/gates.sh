@@ -167,9 +167,9 @@ gate_label() {
     case "$1" in
         dev_build)      echo "dev build + IR verify to tmp/mtc-dev from the seed (~1 min)" ;;
         dev_tests)      echo "self-host suite, one process per file (~1 min)" ;;
-        bootstrap)      echo "bootstrap --fast: fixed point only (~3 min)" ;;
-        test_mt)        echo "test/mt under stage2 (188 files / 0 failed)" ;;
-        golden_cli)     echo "recorded CLI oracle (259 cases)" ;;
+        bootstrap)      echo "bootstrap --fast: 3 stage builds + fixed point (~2 min)" ;;
+        test_mt)        echo "test/mt under stage2 (222 files / 0 failed, 4 workers)" ;;
+        golden_cli)     echo "recorded CLI oracle (265 cases)" ;;
         golden_diag)    echo "recorded diagnostics oracle (std+examples)" ;;
         golden_lint)    echo "recorded lint oracle (corpus)" ;;
         golden_format)  echo "recorded formatter oracle (all modes)" ;;
@@ -212,7 +212,7 @@ gate_cmd() {
         dev_build)     echo "\"$(tools/bootstrap.sh --print-stage0)\" build projects/mtc -I . --no-cache -o tmp/mtc-dev && tmp/mtc-dev lower --verify-ir projects/mtc/src/mtc/main.mt -I . >/dev/null" ;;
         dev_tests)     echo "gates_dev_tests" ;;
         bootstrap)     echo "tools/bootstrap.sh --fast" ;;
-        test_mt)       echo "build/stage2/mtc test test/mt -I ." ;;
+        test_mt)       echo "build/stage2/mtc test test/mt -I . --jobs 4" ;;
         golden_cli)    echo "ruby tools/cli_parity.rb --expect tools/golden/cli.json -q" ;;
         golden_diag)   echo "ruby tools/diag_parity.rb check std examples --expect tools/golden/diag.json -q" ;;
         golden_lint)   echo "ruby tools/lint_parity.rb --expect tools/golden/lint.json -q" ;;
@@ -241,9 +241,9 @@ gate_cmd() {
         wasm_smoke)    echo "ruby tools/wasm_smoke.rb --self build/stage2/mtc" ;;
         docs_smoke)    echo "ruby tools/docs_smoke.rb --self build/stage2/mtc" ;;
         refactor_guard) echo "ruby tools/refactor_guard.rb --check --strict --ratchet -q" ;;
-        strict_types)  echo "ruby tools/strict_types_census.rb --self build/stage2/mtc --fail-on-warning -q" ;;
+        strict_types)  echo "ruby tools/strict_types_census.rb --self build/stage2/mtc --fail-on-warning -q --jobs 4" ;;
         conformance)   echo "ruby tools/conformance.rb --self build/stage2/mtc" ;;
-        split_build)   echo "ruby tools/split_build.rb --self build/stage2/mtc" ;;
+        split_build)   echo "ruby tools/split_build.rb --self build/stage2/mtc --jobs 4" ;;
         watch_smoke)   echo "ruby tools/watch_smoke.rb --self build/stage2/mtc --soak 100" ;;
         guard_tests)   echo "ruby tools/test/refactor_guard_test.rb" ;;
         tools_check)   echo "for f in tools/*.rb tools/lib/*.rb tools/test/*.rb; do ruby -c \"\$f\" >/dev/null || exit 1; done; bash -n tools/gates.sh tools/bootstrap.sh tools/release.sh tools/release_smoke.sh tools/release_container_smoke.sh && echo 'tools syntax ok'" ;;
