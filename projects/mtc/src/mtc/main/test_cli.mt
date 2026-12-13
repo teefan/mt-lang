@@ -930,6 +930,11 @@ function run_discovered_file(
         Result.success as content:
             var source = content.value
             defer: source.release()
+            # The header precedes the file's results, and a file that fails
+            # validation still shows it (the old directory loop printed it after
+            # a successful read, before running the file).
+            if options.format == OutputFormat.human:
+                stdio.print_format(c"# %.*s\n", int<-entry_name.len, entry_name.data)
             if kind == TestFileKind.compile_fail:
                 return run_compile_fail_file(entry_name, source.as_str(), options, results)
             let outcome = run_tests_from_source(
@@ -956,7 +961,6 @@ function run_discovered_serial(
     options: TestRunOptions,
     results: ref[vec.Vec[TestResult]],
 ) -> ptr_uint:
-    let machine = options.format != OutputFormat.human
     var failed: ptr_uint = 0
     var run_index: ptr_uint = 0
     while run_index < discovered.len():
@@ -968,8 +972,6 @@ function run_discovered_serial(
         let kind_ptr = kinds.get(run_index) else:
             break
         let kind = unsafe: read(kind_ptr)
-        if not machine:
-            stdio.print_format(c"# %.*s\n", int<-entry_name.len, entry_name.data)
         if run_discovered_file(entry_name, kind, options, results) != 0:
             failed += 1
         run_index += 1
@@ -1508,8 +1510,6 @@ function run_test_manifest(manifest_path: str, options: TestRunOptions) -> int:
                 let kind_ptr = kinds.get(i) else:
                     break
                 let kind = unsafe: read(kind_ptr)
-                if not machine:
-                    stdio.print_format(c"# %.*s\n", int<-path.len, path.data)
                 if run_discovered_file(path, kind, options, ref_of(results)) != 0:
                     failed += 1
                 i += 1
