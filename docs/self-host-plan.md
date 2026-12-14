@@ -5,7 +5,8 @@ originally implemented the language is archived at `archive/host-ruby-0.4.26`.
 In the historical records below, "parity" means byte-identical against that
 archived reference and "better" a documented deliberate extension.
 
-**Start here:** read the *0.32.0 (released)*, *0.31.1 (released)*, *0.31.0
+**Start here:** read the *0.32.1 (released)*, *0.32.0 (released)*, *0.31.1
+(released)*, *0.31.0
 (released)*, *0.30.3 (released)*, *0.30.2
 (released)*, *0.30.1 (released)*, *0.30.0 (released)*, *0.29.9*,
 *0.29.8*, and *0.29.7* sections, the *0.28.0 handoff (historical)*,
@@ -15,6 +16,47 @@ pre-compaction version of this file —
 with the full session-by-session records (§0a–§0k, §1–§7) — is at commit
 `d8a199c7`; use `git show d8a199c7:docs/self-host-plan.md` when you need the
 history.
+
+## 0.32.1 (released) — post-release review fixes
+
+A read-only quality pass over `projects/mtc` found three defects; this patch
+ships them.
+
+- **`std list` shows every hand-written module.** The text listing only
+  iterated `std_catalog.CATEGORY_ORDER`, so the 43 modules with no catalog
+  category (`app`, `ecs`, `entity`, `collide`, `physics2d`, `screen`, `replay`,
+  `render.*`, `world.*`, `motion.*`, `text.locale`, and hand-written policy
+  modules such as `box2d.camera`) were invisible while `std list --json`
+  listed all 159. An `Other:` group now follows the ordered categories, and the
+  row printer is shared by both loops; README:922's "every hand-written
+  module" contract holds. The `golden_cli` `std-list` row was re-recorded.
+- **Dead export removed.** `main/check_report.append_program` (a wrapper over
+  `append_program_seen`) was the guard's only unused export; deleted.
+- **Fix-engine header corrected.** It listed `redundant-ignored-match-binding`
+  twice and omitted `prefer-var-else` and `redundant-unsafe`; it now matches
+  `fixable_codes()` (12 rules).
+- **Baseline reconciled.** The 0.32.0 release had bumped `total_code` without
+  refreshing the per-file rows (the map summed to 156,956). The full refresh
+  records `total_code` 157,446 and unused exports 0.
+
+Verification: bootstrap fixed point (`stage2.c == stage3.c`, both the
+source-built tree and the refreshed seed); dev suite 25/0; `test/mt` 225/0;
+`strict_c` clean; `split_build` full ok; conformance 83/83; strict-types
+census 0; `golden_cli` 265/265 after re-recording 19 version-only rows;
+`golden_diag` 530 files (changed 22, unrecorded 4, differ 0); `golden_lint`
+669 files (changed 83, unrecorded 7, differ 0); `golden_format` 913 files x 3
+modes (changed 87, unrecorded 19, differ 0); `format_lint` 917 files clean;
+examples 319/0; bindings 30/30; docs, wasm, watch and the game/asset smokes
+green. `async_smoke` fails only on this host's missing UDP
+broadcast-to-self (the session-279 environmental case), after
+`async_stress_test` 31/31; the remaining ten example smokes pass when run
+explicitly.
+
+Release: tag `v0.32.1`; artifact `dist/mtc-0.32.1-linux-x86_64.tar.gz`
+(4,443,917 B, sha256
+`fd4b0f6cd749e3cf398139e7340c48f6ae05e6ac729c7b526892a44e338a1435`); seed
+refreshed at `vendor/bootstrap/linux-x86_64/mtc` (7,991,576 B, sha256
+`efc0c3d63d88665a8e7ad0122add064e6515406514f93610f48d7d67d352408f`).
 
 ## 0.32.0 (released) — performance, native bindings, and model I/O
 
