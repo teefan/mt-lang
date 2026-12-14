@@ -186,6 +186,10 @@ public function std_registry_lookup(name: str) -> Option[StdEntryInfo]:
         category = "Network",
         description = "Small HTTP server with routing, static files, and JSON responses.",
     ))
+    if name == "image": return Option[StdEntryInfo].some(value = StdEntryInfo(
+        category = "Game & Graphics",
+        description = "Interleaved U8 image decode/encode, resize, crop, and channel/mask conversion.",
+    ))
     if name == "input": return Option[StdEntryInfo].some(value = StdEntryInfo(
         category = "Game & Graphics",
         description = "Input action mapping that decouples logical actions from physical devices.",
@@ -270,9 +274,17 @@ public function std_registry_lookup(name: str) -> Option[StdEntryInfo]:
         category = "Memory",
         description = "Allocation tracker for leak detection and usage diagnostics.",
     ))
+    if name == "ml.generative_image": return Option[StdEntryInfo].some(value = StdEntryInfo(
+        category = "AI & Behavior",
+        description = "Loaded stable-diffusion.cpp sessions: split or single-file components, typed sampling, and PNG output.",
+    ))
+    if name == "ml.image_model": return Option[StdEntryInfo].some(value = StdEntryInfo(
+        category = "AI & Behavior",
+        description = "Image-model families, component paths, and sampling presets for SD1/SDXL, Flux, Qwen Image 2.1, and Z-Image.",
+    ))
     if name == "ml.safetensors": return Option[StdEntryInfo].some(value = StdEntryInfo(
         category = "Data & Serialization",
-        description = "Safetensors header reader: dtype, shape, offsets, and SDXL/Flux architecture detection.",
+        description = "Safetensors header reader: dtype, shape, offsets, and SD1/SDXL/Flux/Qwen-Image/Z-Image architecture detection.",
     ))
     if name == "multiset": return Option[StdEntryInfo].some(value = StdEntryInfo(
         category = "Collections",

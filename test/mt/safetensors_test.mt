@@ -218,3 +218,70 @@ function test_detects_sdxl_architecture() -> void:
     let _ = fs.remove_tree(dir.as_str())
     target.release()
     dir.release()
+
+
+function expect_architecture(
+    dir: str,
+    name: str,
+    header: str,
+    data: const_span[ubyte],
+    expected: st.Architecture,
+) -> void:
+    var target = path.join(dir, name)
+    defer: target.release()
+    if not write_fixture(target.as_str(), ulong<-header.len, header, data):
+        fatal(c"safetensors_test: cannot write the architecture fixture")
+
+    match st.open(target.as_str()):
+        Result.failure as failure:
+            var error = failure.error
+            error.release()
+            expect(false, "architecture fixture was rejected")
+        Result.success as payload:
+            var info = payload.value
+            defer: info.release()
+            expect(info.architecture() == expected, "architecture heuristic mismatch")
+
+
+@[test]
+function test_detects_qwen_and_z_image_architectures() -> void:
+    var dir = fs.create_temporary_directory_in_system_temp("mt-st-gi-") else:
+        fatal(c"safetensors_test: cannot create a temporary directory")
+
+    var data8 = array[ubyte, 8](0, 0, 0, 0, 0, 0, 0, 0)
+
+    let qwen_2_1 = <<-JSON
+        {"model.diffusion_model.txt_in.text_norm.weight":{"dtype":"F32","shape":[1],"data_offsets":[0,4]}}
+    JSON
+    expect_architecture(
+        dir.as_str(),
+        "qwen2.1.safetensors",
+        qwen_2_1,
+        data8.as_span(),
+        st.Architecture.qwen_image_2_1,
+    )
+
+    let qwen_image = <<-JSON
+        {"model.diffusion_model.transformer_blocks.0.img_mod.1.weight":{"dtype":"F32","shape":[1],"data_offsets":[0,4]},"model.diffusion_model.img_in.weight":{"dtype":"F32","shape":[1],"data_offsets":[4,8]}}
+    JSON
+    expect_architecture(
+        dir.as_str(),
+        "qwen-image.safetensors",
+        qwen_image,
+        data8.as_span(),
+        st.Architecture.qwen_image,
+    )
+
+    let z_image = <<-JSON
+        {"model.diffusion_model.cap_embedder.0.weight":{"dtype":"F32","shape":[1],"data_offsets":[0,4]},"model.diffusion_model.x_pad_token":{"dtype":"F32","shape":[1],"data_offsets":[4,8]}}
+    JSON
+    expect_architecture(
+        dir.as_str(),
+        "z-image.safetensors",
+        z_image,
+        data8.as_span(),
+        st.Architecture.z_image,
+    )
+
+    let _ = fs.remove_tree(dir.as_str())
+    dir.release()

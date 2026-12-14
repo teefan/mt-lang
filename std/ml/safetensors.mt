@@ -45,6 +45,9 @@ public enum Architecture: ubyte
     sd1 = 1
     sdxl = 2
     flux = 3
+    qwen_image = 4
+    qwen_image_2_1 = 5
+    z_image = 6
 
 public struct TensorInfo:
     name: string.String
@@ -169,6 +172,12 @@ extending Header:
         var has_text_encoder_2 = false
         var has_double_blocks = false
         var has_input_blocks = false
+        var has_qwen_text_norm = false
+        var has_qwen_img_mod = false
+        var has_qwen_img_in = false
+        var has_z_cap_embedder = false
+        var has_z_pad_token = false
+        var has_z_local_decoder = false
         var index: ptr_uint = 0
         while index < this.tensors.len():
             let tensor = this.tensors.get(index) else:
@@ -189,12 +198,45 @@ extending Header:
                 has_double_blocks = true
             if name.starts_with("model.diffusion_model.input_blocks."):
                 has_input_blocks = true
+            if (
+                name.equal("model.diffusion_model.txt_in.text_norm.weight")
+                or name.equal("diffusion_model.txt_in.text_norm.weight")
+            ):
+                has_qwen_text_norm = true
+            if (
+                name.equal("model.diffusion_model.transformer_blocks.0.img_mod.1.weight")
+                or name.equal("diffusion_model.transformer_blocks.0.img_mod.1.weight")
+            ):
+                has_qwen_img_mod = true
+            if (
+                name.equal("model.diffusion_model.img_in.weight")
+                or name.equal("diffusion_model.img_in.weight")
+            ):
+                has_qwen_img_in = true
+            if (
+                name.equal("model.diffusion_model.cap_embedder.0.weight")
+                or name.equal("diffusion_model.cap_embedder.0.weight")
+            ):
+                has_z_cap_embedder = true
+            if (
+                name.equal("model.diffusion_model.x_pad_token")
+                or name.equal("diffusion_model.x_pad_token")
+            ):
+                has_z_pad_token = true
+            if name.contains_substring("local_decoder"):
+                has_z_local_decoder = true
             index += 1
 
-        if (has_label_emb and has_second_encoder) or (has_unet and has_text_encoder_2):
-            return Architecture.sdxl
+        if has_qwen_text_norm:
+            return Architecture.qwen_image_2_1
+        if has_z_cap_embedder and has_z_pad_token and not has_z_local_decoder:
+            return Architecture.z_image
         if has_double_blocks:
             return Architecture.flux
+        if has_qwen_img_mod and has_qwen_img_in:
+            return Architecture.qwen_image
+        if (has_label_emb and has_second_encoder) or (has_unet and has_text_encoder_2):
+            return Architecture.sdxl
         if has_input_blocks:
             return Architecture.sd1
         return Architecture.unknown

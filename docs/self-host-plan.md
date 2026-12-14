@@ -9566,3 +9566,187 @@ files clean; `tetris_smoke`, `packed_assets_smoke`, `hot_reload_smoke`,
 `audio_bank_smoke`, `assets_cook`, `ecs_audio_assets_smoke` and `box2d_smoke`
 green.  `std list` is **131** hand-written modules (159 - 31 removed + 3
 restored AI).  Released as **0.33.0**; see the 0.33.0 section for the artifact and seed.
+
+### Session 284 — generative image std layer and Qwen/Z-Image loading
+
+The pinned engine (`stable-diffusion.cpp` `786ac39`, 2026-12-13) already supports
+the requested families, so no pin or new binding was needed.  The engine
+advertises day-0 Qwen Image 2.1 (2026-09-20), Qwen Image 2.1 Turbo, and the
+2025-12-01 Z-Image line.  Their load recipes are split-component, not
+single-checkpoint:
+
+- **Qwen Image 2.1 / Turbo**: diffusion model (safetensors or GGUF) +
+  `qwen_image_2.1_vae_bf16.safetensors` + Qwen3-VL-8B text encoder through
+  `llm_path`; `llm_vision_path` is the mmproj for editing.  The 2.1 VAE is not
+  interchangeable with the earlier Qwen Image or Wan 2.2 VAE.  Turbo: 8 steps,
+  CFG 1.0, euler, and the fixed nine-value sigma schedule
+  `1.0,0.978453,0.95418,0.926626,0.89508,0.845148,0.704534,0.414568,0.0`.
+- **Z-Image / Turbo**: diffusion model (safetensors or GGUF) + FLUX VAE
+  (`ae.sft`) + Qwen3-4B through `llm_path`.  Turbo: 8 steps, CFG 1.0, euler,
+  discrete scheduler, 512x1024 upstream canvas.
+
+The current C API returns U8 pixels shaped `[channels, width, height]` with
+interleaved channels and stride `width * channels`; the older proof's
+`[H,W,C]` layout no longer applies.
+
+**Added** two typed modules:
+
+- `std/ml/image_model.mt` — pure metadata: `Family`, `Component`,
+  `Components` (`checkpoint`, `split`, `split_with_vision`, `set`, `get`),
+  `Sigmas` (the Qwen 2.1 Turbo schedule), and `Sampling` presets for SD1, SDXL,
+  Pony V6, Illustrious, Flux, Qwen Image, Qwen Image 2.1/2.1 Turbo, and
+  Z-Image/Z-Image Turbo.  It does not link the engine.
+- `std/ml/generative_image.mt` — lazy `Session` over `sd_ctx_create`,
+  `generate` mapping `Sampling` to the generic context keys
+  (`model_path`, `diffusion_model_path`, `vae_path`, `llm_path`,
+  `llm_vision_path`, `clip_*_path`, `t5xxl_path`, `taesd_path`,
+  `control_net_path`, `sample.*`), owned `Image`/`Images` copies, and
+  `save_png` through `stb_image_write`.
+
+`std.ml.safetensors` now detects `qwen_image`, `qwen_image_2_1`, and
+`z_image` from the diffusion-model keys.  `std list` is **133** hand-written
+modules (159 entries including generated wrappers); only the `std-list` and
+`std-list-json` CLI goldens changed.
+
+**Build fix**: `std.stb_image_write` is header-only and previously depended on
+raylib for the implementation.  A non-raylib program now gets
+`-DSTB_IMAGE_WRITE_IMPLEMENTATION`, and split builds apply it to the data unit
+only so the symbols are defined once.
+
+`examples/stable_diffusion_smoke.mt` now loads through the typed session,
+checks both Turbo presets, and writes a synthetic PNG.  New tests:
+`test/mt/image_model_test.mt` (4 cases) and the Qwen/Z-Image cases in
+`test/mt/safetensors_test.mt`.
+
+Verification: bootstrap fixed point; dev suite **25/0**; `test/mt` **200/0**;
+`sdcpp_smoke` rc=0; split smoke built 11 objects and ran ok; a no-weights
+generation probe returned the engine error `model_path or
+diffusion_model_path is required`, and a dummy-path split probe returned
+`cannot read model family from '/tmp/missing-dit.safetensors'` (status 7),
+proving `diffusion_model_path`, `vae_path`, `llm_path`, `llm_vision_path`, and
+`clip_l_path` are recognized context keys; `golden_cli` **265/265** after
+re-recording only `std-list`/`std-list-json`; format clean on every touched
+file.  `strict_c`, examples **319/0**, `format_lint`, `golden_lint` (changed 4,
+unrecorded 2, differ 0), imported bindings **30/30**, the stable-diffusion
+rebind check, docs smoke, and `refactor_guard --check --strict --ratchet` after
+the reviewed `total_code` refresh (**157287**) are green.
+
+Not done: no Qwen Image 2.1 or Z-Image weights are on this host, so real
+end-to-end generation for those families remains an operator test; the typed
+layer did not yet expose `model_args` (session 285 adds it), Vulkan is still
+unbuilt, and there is still no standalone ggml binding.  See
+`docs/generative-image.md`.
+
+### Session 285 — std.image, typed editor inputs, and ImageTea dogfood
+
+Added the reusable image layer and the generation-input surface needed by the
+external ImageTea editor.  No engine pin or binding regeneration was needed.
+
+- **`std/image.mt`** — owned interleaved U8 images: PNG/JPEG decode and encode,
+  in-memory decode, linear/nearest resize, crop, flip, 1–4 channel conversion,
+  grayscale, and thresholding.  `generative_image.Image` is now an alias.
+- **Build** — `STB_IMAGE_IMPLEMENTATION` and
+  `STB_IMAGE_RESIZE2_IMPLEMENTATION` join the write implementation for
+  non-raylib programs (single TU plus `impl_flags` for split builds), and
+  `-lm` covers stb_image's HDR math.
+- **`std.ml.image_model`** — `LoadOptions` (backend, params/offload, max
+  VRAM/RAM, model args, threads, flash attention, VAE direct, TAE preview, LoRA
+  mode, embeddings), `Lora`/`Embedding` values, and `Sampling` strength,
+  control, LoRA, image-CFG, and distilled-guidance fields.
+- **`std.ml.generative_image`** — `load_with`, `generate_with`,
+  `GenerationInputs` (`ref_images`, `init_image`, `mask_image`,
+  `control_image`), public `tensor_from_image`, cstr arenas for LoRA and
+  embedding arrays, and correct tensor retain/free handling.
+- **Probe and gate** — `examples/generative_editor_probe.mt` creates synthetic
+  images, applies every load/generation option, LoRAs and embeddings, and
+  expects the engine's missing-model error.  `gen_editor_smoke` builds and runs
+  it with the CPU engine in CI.
+- **ImageTea** — the separate `~/Projects/MilkTea/ImageTea` repository now has
+  a headless CLI (`generate`) for all target families, img2img/inpainting,
+  reference images, LoRAs/embeddings, VRAM/offload options, PNG/JPEG output,
+  and JSON sidecars.  It imports only typed `std`; no raw binding calls.  It
+  ships `fetch-sdcpp.sh` (pinned engine + ggml into its own `third_party`),
+  `build.sh`, and `check-toolchain.sh`; its `docs/mtc-feedback.md` records the
+  findings.
+
+Dogfood findings fixed upstream: missing image I/O, stb read/resize link
+flags, missing typed load/input/LoRA surfaces.  The remaining ImageTea
+milestones are the progress/preview/cancel relay, the safetensors+GGUF model
+browser, and the raylib/raygui editor shell.
+
+Verification: bootstrap fixed point; dev suite **25/0**; `test/mt` **201/0**;
+`gen_editor_smoke` green; `sdcpp_smoke` green; `strict_c` clean; examples
+**320/0**; `golden_cli` **265/265** after re-recording only the `std-list` rows;
+`golden_lint` changed 4, unrecorded 4, differ 0; `format_lint` clean;
+`refactor_guard --check --strict --ratchet` green after the reviewed
+`total_code` refresh (**157308**).  `std list` is **134** hand-written modules
+(160 entries).  ImageTea `check-toolchain.sh` is green (check, lint, format, 3
+tests, build, version/help); its missing-weight probe reached the engine's
+`cannot read model family` error with every option and input applied.  A split
+build of the editor probe and of ImageTea also compiles and runs, proving the
+stb implementation flags land on the data unit exactly once.
+
+### Session 286 — ImageTea real-weight dogfood
+
+No compiler or std code changed in this pass.  The typed API was exercised with
+real weights on the RTX 2080 Ti (11 GB), mostly from
+`~/DevTools/ComfyUI/models`; Z-Image Turbo, Flux, and the pixel-art LoRA used
+ungated HF mirrors (the official BFL Flux repository is gated).
+
+Validated:
+
+- **SDXL/Pony/Illustrious** checkpoints: T2I; SDXL img2img and inpainting with
+  a painted mask; batch 2; JPEG output.
+- **Flux.1-schnell**: `flux1-schnell-q4_k.gguf` + FLUX VAE + CLIP-L + fp16 T5,
+  `--params-backend "te=cpu"`; 1024², 4 steps, CFG 1, correct in-image text.
+- **Qwen Image 2.1 Turbo**: Q4_K_M GGUF diffusion + 2.1 VAE + Qwen3-VL-8B int8
+  text encoder, `--offload --max-vram 10`; T2I (correct in-image text),
+  reference-image edit (changed the sign from `imagetea` to `milk tea`), and
+  RGBA/alpha output (512², 2827 fully transparent pixels preserved in PNG).
+- **Z-Image Turbo**: Q4_K_M diffusion + Q4_K_M Qwen3-4B + FLUX VAE; 512×1024,
+  8 steps, CFG 1.0, discrete scheduler.
+- **LoRA**: `pixel-art-xl` at 1.2 produced a clear pixel-art style; 1.0 with
+  CFG 5/8 steps looked photographic.
+- **ControlNet**: local `controlnet-union-sdxl-promax` with a canny hint,
+  strength 0.8, SDXL checkpoint.
+
+App-side fixes during the pass (ImageTea only):
+
+- The sidecar omitted LoRAs, reference images, control metadata, and most load
+  options; it now records loras/embeddings/refs/control fields, format/quality,
+  offload/params/backend/VRAM/RAM/model args/threads/LoRA mode, and
+  attention/VAE/TAE flags.
+- Added `--control-type` and `--control-strength`; the typed `Sampling` already
+  had the fields.
+- Two ImageTea processes on one GPU concurrently can fail one with `diffusion
+  compute failed`; the editor must serialize one active generation per GPU.
+
+Verification: ImageTea `check-toolchain.sh` green after the app changes; every
+real run exited 0 and produced a coherent image; the sidecar for the LoRA run
+now includes the LoRA path, multiplier, and strength.  Full matrix:
+ImageTea `docs/real-model-matrix.md`.  The compiler tree is unchanged from
+session 285, so its gates were not re-run for this pass.
+
+### Session 287 — ImageTea rename, Flux, and Qt6 handoff
+
+Renamed the downstream project from ImageGen to **ImageTea** (`~/Projects/
+MilkTea/ImageTea`); the package and binary remain `imagetea`.  All project,
+compiler-doc, probe, gate, and plan references were updated.
+
+Added the FLUX.1-schnell real-model row: `flux1-schnell-q4_k.gguf` + FLUX VAE +
+CLIP-L + fp16 T5 with `--params-backend "te=cpu"`, 1024²/4 steps/CFG 1 produced
+correct in-image text.  The official BFL repository is gated; the test used the
+ungated `leejet/FLUX.1-schnell-gguf` and `comfyanonymous/flux_text_encoders`
+mirrors plus the Comfy-Org FLUX VAE, so no gate acceptance was needed.
+ImageTea now includes Flux in its real-model matrix and sample gallery.
+
+Committed ImageTea as `e1fb9b4` (initial headless generator and real-model
+validation).  Added `docs/handoff-2026-12-14-qt6.md`: Qt6 6.12.0 environment
+facts, the mandatory C-shim design (mtc emits C11; Qt is C++), the
+`prepare_qt6_widgets` build path, the minimal offscreen smoke, widget/threading
+scope, and the open questions for the next session.
+
+Verification: ImageTea `check-toolchain.sh` green after the rename; compiler
+code is unchanged from session 285, so its gates remain the latest proof; the
+new docs pass `docs_smoke` and the probe still formats clean.  Next: research
+and implement Qt6 Widgets in `std`, starting with the offscreen shim proof.

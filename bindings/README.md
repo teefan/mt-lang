@@ -57,12 +57,17 @@ the 28 ports.
 
 ## stable-diffusion.cpp
 
-`std.c.stable_diffusion` is a raw-only binding (no imported wrapper) generated
-from `third_party/stable-diffusion.cpp-upstream/include/stable-diffusion.h`.
-The source is pinned at `786ac39b36526c7d1b880b4f5bb316d278dc7b75`; its `ggml`
-submodule is pinned at `5db9ef67837ac4595b7d1470ef8070bf6c69b0f3` through the
-gitlink.  `bootstrap_source` initializes only `ggml`, not CUTLASS, libwebp,
-libwebm, or the server frontend.
+`std.c.stable_diffusion` is the raw ABI generated from
+`third_party/stable-diffusion.cpp-upstream/include/stable-diffusion.h`;
+`std/stable_diffusion.mt` is the generated wrapper.
+`std.ml.image_model` and `std.ml.generative_image` are the typed layer for model
+families, component paths, sampling presets, sessions, and PNG output — see
+`docs/generative-image.md` for the Qwen Image 2.1 Turbo and Z-Image load
+recipes.  The source is pinned at
+`786ac39b36526c7d1b880b4f5bb316d278dc7b75`; its `ggml` submodule is pinned at
+`5db9ef67837ac4595b7d1470ef8070bf6c69b0f3` through the gitlink.
+`bootstrap_source` initializes only `ggml`, not CUTLASS, libwebp, libwebm, or
+the server frontend.
 
 - `bindings/raw/stable_diffusion.json` — prefixes `sd_`/`SD_`, links
   `stable-diffusion`, includes `stable-diffusion.h`.
@@ -82,9 +87,10 @@ detected compute capability.  The prefix is
 `.so` is 137 MB.  Remove `tmp/vendored-sdcpp-*` to force a rebuild after a pin
 or CMake-option change.
 
-`examples/stable_diffusion_smoke.mt` loads the library and creates a lazy
-context without weights; the `sdcpp_smoke` gate builds and runs it (CUDA
-locally, CPU in CI).
+`examples/stable_diffusion_smoke.mt` loads the library through
+`std.ml.generative_image`, creates a lazy session without weights, checks the
+Qwen Image 2.1 Turbo and Z-Image Turbo presets, and writes a synthetic PNG; the
+`sdcpp_smoke` gate builds and runs it (CUDA locally, CPU in CI).
 
 ## Held upgrades
 

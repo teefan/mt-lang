@@ -1633,6 +1633,9 @@ function collect_binding_flags(
     var uses_steamworks = false
     var uses_libuv = false
     var uses_stb = false
+    var uses_stb_image = false
+    var uses_stb_image_write = false
+    var uses_stb_image_resize2 = false
     var uses_miniaudio = false
     var uses_rres = false
     var uses_rpng = false
@@ -1680,6 +1683,12 @@ function collect_binding_flags(
             or analysis.module_name == "std.c.stb_vorbis"
         ):
             uses_stb = true
+        if analysis.module_name == "std.c.stb_image":
+            uses_stb_image = true
+        if analysis.module_name == "std.c.stb_image_write":
+            uses_stb_image_write = true
+        if analysis.module_name == "std.c.stb_image_resize2":
+            uses_stb_image_resize2 = true
         if analysis.module_name == "std.c.miniaudio":
             uses_miniaudio = true
         if analysis.module_name == "std.c.rres":
@@ -1822,6 +1831,19 @@ function collect_binding_flags(
         defer: stb_include.release()
         if stb_include.len() > 0:
             result.push(string.String.from_str(strings.join_two("-I", stb_include.as_str())))
+        # Header-only bindings need one implementation unit.  Raylib already
+        # embeds the stb readers, writer, and resizer, so define ours only when
+        # raylib is absent.
+        if not uses_raylib:
+            if uses_stb_image:
+                read(impl_flags).push(string.String.from_str("-DSTB_IMAGE_IMPLEMENTATION"))
+                result.push(string.String.from_str("-DSTB_IMAGE_IMPLEMENTATION"))
+            if uses_stb_image_write:
+                read(impl_flags).push(string.String.from_str("-DSTB_IMAGE_WRITE_IMPLEMENTATION"))
+                result.push(string.String.from_str("-DSTB_IMAGE_WRITE_IMPLEMENTATION"))
+            if uses_stb_image_resize2:
+                read(impl_flags).push(string.String.from_str("-DSTB_IMAGE_RESIZE2_IMPLEMENTATION"))
+                result.push(string.String.from_str("-DSTB_IMAGE_RESIZE2_IMPLEMENTATION"))
 
     if uses_miniaudio:
         var miniaudio_include = vendored_tree_path(roots, "miniaudio-upstream")
@@ -3432,6 +3454,11 @@ function collect_vendored_link_flags(program: loader.Program, roots: span[str]) 
                 result.push(string.String.from_str("-lm"))
             Option.none:
                 pass
+
+    if uses_binding_module(program, "std.c.stb_image") or uses_binding_module(
+        program, "std.c.stb_image_resize2"
+    ):
+        result.push(string.String.from_str("-lm"))
 
     if uses_binding_module(program, "std.c.steamworks"):
         match vendored_source_root(roots, "steamworks-sdk-upstream"):

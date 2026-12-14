@@ -705,7 +705,17 @@ with `GGML_CUDA_NCCL=OFF` (no NCCL runtime dependency) and
 with an rpath to its prefix and `-lstdc++`; no `LD_LIBRARY_PATH` is needed.
 
 The `sdcpp_smoke` gate builds and runs `examples/stable_diffusion_smoke.mt`,
-which loads the library and creates a lazy context without model weights.  To
+which loads the library through `std.ml.generative_image`, creates a lazy
+session without model weights, checks the Qwen Image 2.1 Turbo and Z-Image
+Turbo presets, and writes a synthetic PNG.  `gen_editor_smoke` runs the
+downstream editor probe: synthetic input tensors, load/VRAM/LoRA/embedding
+options, and the expected missing-model error.
+
+`std.image` uses the header-only stb bindings.  When raylib is not linked, the
+build compiles `STB_IMAGE_IMPLEMENTATION`, `STB_IMAGE_WRITE_IMPLEMENTATION`,
+and `STB_IMAGE_RESIZE2_IMPLEMENTATION` once in the data unit (split builds keep
+the defines out of every other object), and links `-lm` for stb_image's HDR
+math.  A raylib-linked build relies on raylib's implementations instead.  To
 force a rebuild after a pin or CMake-option change, remove the matching
 `tmp/vendored-sdcpp-*` directories: the archive-existence probe intentionally
 reuses a built prefix.

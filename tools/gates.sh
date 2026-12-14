@@ -149,7 +149,7 @@ fi
 
 gate_kind() {
     case "$1" in
-        bootstrap|test_mt|dev_build|dev_tests|dap|tools_check|bindings|wasm_smoke|docs_smoke|refactor_guard|guard_tests|golden_cli|golden_diag|golden_lint|golden_format|examples|format_lint|strict_c|box2d_smoke|sdcpp_smoke|async_smoke|tetris_smoke|packed_assets_smoke|hot_reload_smoke|audio_bank_smoke|assets_cook|ecs_audio_assets_smoke|lsp_conformance|strict_types|conformance|split_build|watch_smoke) echo hard ;;
+        bootstrap|test_mt|dev_build|dev_tests|dap|tools_check|bindings|wasm_smoke|docs_smoke|refactor_guard|guard_tests|golden_cli|golden_diag|golden_lint|golden_format|examples|format_lint|strict_c|box2d_smoke|sdcpp_smoke|gen_editor_smoke|async_smoke|tetris_smoke|packed_assets_smoke|hot_reload_smoke|audio_bank_smoke|assets_cook|ecs_audio_assets_smoke|lsp_conformance|strict_types|conformance|split_build|watch_smoke) echo hard ;;
         *) echo meter ;;
     esac
 }
@@ -185,6 +185,7 @@ gate_label() {
         examples)       echo "example emit-c/check sweep: every examples/**/*.mt (319)" ;;
         box2d_smoke)    echo "box2d 3.2 headless binding smoke (build + run)" ;;
         sdcpp_smoke)    echo "stable-diffusion.cpp headless binding smoke (build + run)" ;;
+        gen_editor_smoke) echo "generative-image editor surface probe (build + run, no weights)" ;;
         async_smoke)    echo "async example run smoke (CPS resume + loop guard)" ;;
         tetris_smoke)   echo "tetris runtime smoke under Xvfb (build + 5 frames)" ;;
         packed_assets_smoke) echo "packed font/shader load smoke under Xvfb" ;;
@@ -218,6 +219,7 @@ gate_cmd() {
         examples)      echo "gates_examples" ;;
         box2d_smoke)   echo "gates_box2d_smoke" ;;
         sdcpp_smoke)   echo "gates_sdcpp_smoke" ;;
+        gen_editor_smoke) echo "gates_gen_editor_smoke" ;;
         async_smoke)   echo "gates_async_smoke" ;;
         assets_cook)   echo "gates_assets_cook" ;;
         tetris_smoke)  echo "gates_tetris_smoke" ;;
@@ -256,6 +258,7 @@ gate_summary() {
         examples)       echo "^examples ok=" ;;
         box2d_smoke)    echo "^box2d smoke:" ;;
         sdcpp_smoke)    echo "^stable-diffusion smoke:" ;;
+        gen_editor_smoke) echo "^generative editor probe:" ;;
         async_smoke)    echo "^async smoke:" ;;
         assets_cook)    echo "^assets cook:" ;;
         ecs_audio_assets_smoke) echo "^ecs audio assets smoke:" ;;
@@ -430,6 +433,16 @@ gates_box2d_smoke() {
 gates_sdcpp_smoke() {
     local bin="tmp/sdcpp-smoke"
     timeout 1200 build/stage2/mtc build examples/stable_diffusion_smoke.mt -I . -o "$bin" || return 1
+    timeout 60 bash -c "ulimit -v 20000000; ./$bin"
+}
+
+# Downstream editor API probe: loads the real engine, creates synthetic image
+# tensors, applies every typed load/generation option, and expects the engine's
+# missing-model error.  A parsing, key-mapping, lifetime, or link regression
+# fails here before the separate ImageTea repository sees it.
+gates_gen_editor_smoke() {
+    local bin="tmp/gen-editor-smoke"
+    timeout 1200 build/stage2/mtc build examples/generative_editor_probe.mt -I . -o "$bin" || return 1
     timeout 60 bash -c "ulimit -v 20000000; ./$bin"
 }
 
@@ -689,10 +702,10 @@ gates_for_area() {
         compiler_core) echo "dev_tests refactor_guard bootstrap strict_c test_mt strict_types conformance split_build watch_smoke golden_cli golden_diag golden_lint examples" ;;
         formatter) echo "dev_tests refactor_guard bootstrap golden_format format_lint" ;;
         hygiene)   echo "format_lint" ;;
-        bindings)  echo "dev_tests refactor_guard bootstrap bindings box2d_smoke sdcpp_smoke" ;;
+        bindings)  echo "dev_tests refactor_guard bootstrap bindings box2d_smoke sdcpp_smoke gen_editor_smoke" ;;
         dap)       echo "dev_tests refactor_guard bootstrap dap" ;;
-        std)       echo "strict_c examples golden_lint format_lint box2d_smoke" ;;
-        examples)  echo "examples format_lint box2d_smoke sdcpp_smoke async_smoke tetris_smoke packed_assets_smoke hot_reload_smoke audio_bank_smoke assets_cook ecs_audio_assets_smoke" ;;
+        std)       echo "strict_c examples golden_lint format_lint box2d_smoke gen_editor_smoke" ;;
+        examples)  echo "examples format_lint box2d_smoke sdcpp_smoke gen_editor_smoke async_smoke tetris_smoke packed_assets_smoke hot_reload_smoke audio_bank_smoke assets_cook ecs_audio_assets_smoke" ;;
         tests)     echo "dev_build dev_tests refactor_guard format_lint" ;;
         wasm)      echo "dev_tests refactor_guard bootstrap test_mt golden_cli wasm_smoke" ;;
         docs_cli)  echo "dev_tests refactor_guard bootstrap test_mt golden_cli docs_smoke" ;;
