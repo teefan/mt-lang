@@ -9402,3 +9402,43 @@ generated wrappers, so the raw module and the wrapper stay out of that catalog.
 covers the wrapper path end to end.
 
 Verification: `imported-bindings --all --check` **30/30**; wrapper smoke ok.
+
+### Session 282 — post-0.32.0 review fixes
+
+A read-only quality pass over `projects/mtc` (refactor-guard report, `mtc lint`
+over the compiler sources, and registry cross-checks) found three defects; all
+are fixed.
+
+- **Dead export removed.** `main/check_report.append_program` was the guard's
+  only unused export (a wrapper over `append_program_seen`). Deleted; the
+  baseline's `dead_exports.unused` is now empty.
+- **Fix-engine header corrected.** The doc block listed
+  `redundant-ignored-match-binding` twice and omitted `prefer-var-else` and
+  `redundant-unsafe`. It now matches `fixable_codes()` (12 rules).
+- **`std list` shows every hand-written module.** The text listing only
+  iterated `std_catalog.CATEGORY_ORDER`, so the 43 modules with no catalog
+  category (`app`, `ecs`, `entity`, `collide`, `physics2d`, `screen`, `replay`,
+  `render.*`, `world.*`, `motion.*`, `text.locale`, and hand-written policy
+  modules such as `box2d.camera`) were invisible while `std list --json` listed
+  all 159. An `Other:` group now follows the ordered categories, and the row
+  printer is shared by both loops. This restores README:922's "every
+  hand-written module" contract.
+- **Baseline reconciliation.** The 0.32.0 release bumped `total_code`
+  (156,956 -> 157,417) without refreshing the per-file rows, so the map summed
+  to 156,956. The full refresh makes it consistent: `total_code` **157,446**
+  (the +29 is the Other group and the shared row printer), unused exports 0.
+
+Verification: dev suite **25/0**; bootstrap fixed point; `strict_c` clean;
+`test/mt` **225/0**; `watch_smoke` 100 rebuilds; `golden_cli` **265/265**
+(`std-list` re-recorded, the only changed case); `golden_diag` 530 files
+(changed 22, unrecorded 4, differ 0); `golden_lint` 669 files (changed 83,
+unrecorded 7, differ 0); `format_lint` clean over 917 files; `golden_format`
+913 files x 3 modes (changed 87, unrecorded 19, differ 0); `refactor_guard
+--check --strict --ratchet` green.
+
+Left as-is after probing: the 45 functions >= 200 lines are flat data tables,
+exhaustive dispatch, and IR assembly (baseline-accepted); the guard's
+duplication figure is literal-normalized shape duplication, not copy-paste;
+the loader's 12-parameter plumbing is contained but purely mechanical; and the
+unsafe concentration (analyzer/lowering/c_backend) remains un-gated because
+valgrind cannot start on this host without the glibc debuginfo package.

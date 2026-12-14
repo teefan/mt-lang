@@ -380,11 +380,9 @@
     "wasm_shell": "wasm_shell"
   },
   "dead_exports": {
-    "unused": [
-      "projects/mtc/src/mtc/main/check_report.mt:84:function:append_program"
-    ],
+    "unused": [],
     "test_only": [
-      "projects/mtc/src/mtc/linter/fix_engine.mt:58:function:is_fixable",
+      "projects/mtc/src/mtc/linter/fix_engine.mt:59:function:is_fixable",
       "projects/mtc/src/mtc/linter/linter.mt:199:function:lint_source",
       "projects/mtc/src/mtc/parser/parser.mt:921:function:parse_reporting",
       "projects/mtc/src/mtc/pretty_printer/ir_formatter.mt:42:function:format_program",
@@ -1717,7 +1715,7 @@
     ]
   },
   "sizes": {
-    "total_code": 157417,
+    "total_code": 157446,
     "functions_over_limit": 45,
     "files_over_limit": 15,
     "files": {
@@ -1764,10 +1762,10 @@
         "max_function": 18
       },
       "projects/mtc/src/mtc/build.mt": {
-        "lines": 3163,
-        "code": 2595,
+        "lines": 3499,
+        "code": 2874,
         "max_line": 121,
-        "max_function": 224
+        "max_function": 237
       },
       "projects/mtc/src/mtc/build_cache.mt": {
         "lines": 826,
@@ -1776,14 +1774,14 @@
         "max_function": 78
       },
       "projects/mtc/src/mtc/c_backend/c_backend.mt": {
-        "lines": 5741,
-        "code": 4632,
+        "lines": 5790,
+        "code": 4653,
         "max_line": 215,
-        "max_function": 122
+        "max_function": 104
       },
       "projects/mtc/src/mtc/c_backend/driver.mt": {
-        "lines": 306,
-        "code": 258,
+        "lines": 316,
+        "code": 268,
         "max_line": 257,
         "max_function": 200
       },
@@ -1986,16 +1984,16 @@
         "max_function": 174
       },
       "projects/mtc/src/mtc/imported_bindings/registry.mt": {
-        "lines": 132,
-        "code": 126,
+        "lines": 136,
+        "code": 130,
         "max_line": 95,
         "max_function": 0
       },
       "projects/mtc/src/mtc/ir.mt": {
-        "lines": 321,
-        "code": 198,
+        "lines": 338,
+        "code": 206,
         "max_line": 114,
-        "max_function": 20
+        "max_function": 22
       },
       "projects/mtc/src/mtc/ir_verify.mt": {
         "lines": 581,
@@ -2046,7 +2044,7 @@
         "max_function": 116
       },
       "projects/mtc/src/mtc/linter/fix_engine.mt": {
-        "lines": 1360,
+        "lines": 1361,
         "code": 1054,
         "max_line": 117,
         "max_function": 91
@@ -2196,10 +2194,10 @@
         "max_function": 131
       },
       "projects/mtc/src/mtc/lowering/driver.mt": {
-        "lines": 410,
-        "code": 349,
+        "lines": 431,
+        "code": 365,
         "max_line": 130,
-        "max_function": 245
+        "max_function": 266
       },
       "projects/mtc/src/mtc/lowering/events.mt": {
         "lines": 2133,
@@ -2250,8 +2248,8 @@
         "max_function": 87
       },
       "projects/mtc/src/mtc/lowering/lowering.mt": {
-        "lines": 12493,
-        "code": 9283,
+        "lines": 12515,
+        "code": 9294,
         "max_line": 121,
         "max_function": 179
       },
@@ -2268,8 +2266,8 @@
         "max_function": 285
       },
       "projects/mtc/src/mtc/lowering/monomorphized.mt": {
-        "lines": 1716,
-        "code": 1418,
+        "lines": 1777,
+        "code": 1469,
         "max_line": 119,
         "max_function": 229
       },
@@ -2286,8 +2284,8 @@
         "max_function": 134
       },
       "projects/mtc/src/mtc/lowering/proc_renumber.mt": {
-        "lines": 896,
-        "code": 802,
+        "lines": 898,
+        "code": 804,
         "max_line": 120,
         "max_function": 156
       },
@@ -2305,7 +2303,7 @@
       },
       "projects/mtc/src/mtc/lowering/type_helpers.mt": {
         "lines": 1049,
-        "code": 797,
+        "code": 796,
         "max_line": 120,
         "max_function": 142
       },
@@ -2616,8 +2614,8 @@
         "max_function": 218
       },
       "projects/mtc/src/mtc/main/check_report.mt": {
-        "lines": 239,
-        "code": 200,
+        "lines": 232,
+        "code": 194,
         "max_line": 103,
         "max_function": 44
       },
@@ -2640,9 +2638,9 @@
         "max_function": 191
       },
       "projects/mtc/src/mtc/main/std_cli.mt": {
-        "lines": 1062,
-        "code": 933,
-        "max_line": 120,
+        "lines": 1101,
+        "code": 968,
+        "max_line": 110,
         "max_function": 119
       },
       "projects/mtc/src/mtc/main/test_cli.mt": {
@@ -2898,10 +2896,10 @@
         "max_function": 208
       },
       "projects/mtc/src/mtc/std_catalog.mt": {
-        "lines": 505,
-        "code": 493,
-        "max_line": 99,
-        "max_function": 462
+        "lines": 509,
+        "code": 497,
+        "max_line": 112,
+        "max_function": 466
       },
       "projects/mtc/src/mtc/strings.mt": {
         "lines": 105,
@@ -2910,10 +2908,10 @@
         "max_function": 10
       },
       "projects/mtc/src/mtc/toolchain_bindings.mt": {
-        "lines": 410,
-        "code": 396,
-        "max_line": 102,
-        "max_function": 385
+        "lines": 421,
+        "code": 407,
+        "max_line": 115,
+        "max_function": 396
       },
       "projects/mtc/src/mtc/toolchain_cli.mt": {
         "lines": 682,
@@ -2922,10 +2920,10 @@
         "max_function": 125
       },
       "projects/mtc/src/mtc/upstream_sources.mt": {
-        "lines": 659,
-        "code": 564,
+        "lines": 717,
+        "code": 609,
         "max_line": 119,
-        "max_function": 181
+        "max_function": 193
       },
       "projects/mtc/src/mtc/wasm_preview.mt": {
         "lines": 239,
@@ -2943,7 +2941,7 @@
   },
   "markers": [],
   "tests": {
-    "projects": 24,
-    "test_mt": 224
+    "projects": 25,
+    "test_mt": 228
   }
 }

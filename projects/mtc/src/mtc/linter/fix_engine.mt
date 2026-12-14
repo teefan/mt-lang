@@ -14,8 +14,9 @@
 ##   redundant-bool-compare    `x == true` and friends           → `x` / `not x`
 ##   redundant-type-annotation `let x: int = 1`                  → drop `: int`
 ##   redundant-ignored-match-binding  `as _` in match arm        → delete ` as _`
-##   redundant-ignored-match-binding  `as _` in match arm        → delete ` as _`
+##   redundant-unsafe          `unsafe:` with no unsafe ops      → remove wrapper
 ##   prefer-let-else           `let x = v; if x == null: ...`    → `let x = v else: ...`
+##   prefer-var-else           `var x = v; if x == null: ...`    → `var x = v else: ...`
 ##   reserved-primitive-name   `function int(...)`               → rename declaration
 ##
 ## `unused-import` is intentionally NOT auto-fixable, matching Ruby: removing

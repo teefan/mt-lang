@@ -965,6 +965,26 @@ function append_padded(buf: ref[string.String], text: str, width: ptr_uint) -> v
         pad -= 1
 
 
+## Print one aligned catalog row.
+function print_std_entry_line(
+    name: str,
+    description: str,
+    path: str,
+    name_width: ptr_uint,
+    description_width: ptr_uint,
+) -> void:
+    var line = string.String.create()
+    defer: line.release()
+    line.append("  ")
+    append_padded(ref_of(line), name, name_width)
+    line.append("  ")
+    let text = if description.len > 0: description else: "(no description)"
+    append_padded(ref_of(line), text, description_width)
+    line.append("  ")
+    line.append(path)
+    stdio.print_format(c"%.*s\n", int<-line.as_str().len, line.as_str().data)
+
+
 function print_std_entries(entries: ref[vec.Vec[StdCatalogEntry]]) -> void:
     var name_width: ptr_uint = 0
     var description_width: ptr_uint = 0
@@ -993,20 +1013,39 @@ function print_std_entries(entries: ref[vec.Vec[StdCatalogEntry]]) -> void:
                     if not printed_header:
                         stdio.print_format(c"%.*s:\n", int<-category.len, category.data)
                         printed_header = true
-                    var line = string.String.create()
-                    defer: line.release()
-                    line.append("  ")
-                    append_padded(ref_of(line), e.name.as_str(), name_width)
-                    line.append("  ")
-                    let description = if e.description.as_str().len > 0: e.description.as_str() else: "(no description)"
-                    append_padded(ref_of(line), description, description_width)
-                    line.append("  ")
-                    line.append(e.path.as_str())
-                    stdio.print_format(c"%.*s\n", int<-line.as_str().len, line.as_str().data)
+                    print_std_entry_line(
+                        e.name.as_str(),
+                        e.description.as_str(),
+                        e.path.as_str(),
+                        name_width,
+                        description_width,
+                    )
             ei += 1
         if printed_header:
             stdio.print_line("")
         ci += 1
+
+    var printed_other = false
+    var oi: ptr_uint = 0
+    while oi < entries.len():
+        let ep = entries.get(oi) else:
+            break
+        unsafe:
+            let e = read(ep)
+            if e.category.as_str().len == 0:
+                if not printed_other:
+                    stdio.print_line("Other:")
+                    printed_other = true
+                print_std_entry_line(
+                    e.name.as_str(),
+                    e.description.as_str(),
+                    e.path.as_str(),
+                    name_width,
+                    description_width,
+                )
+        oi += 1
+    if printed_other:
+        stdio.print_line("")
 
 
 public function append_json_string(buf: ref[string.String], text: str) -> void:

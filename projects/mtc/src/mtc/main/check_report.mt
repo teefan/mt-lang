@@ -81,17 +81,10 @@ public function append(
 ## Append a checked program's diagnostics using the same severity policy as the
 ## human renderer: a non-warning diagnostic is an error, and only the first
 ## error per path is kept (the loader stops that file at its first error).
-public function append_program(program: ref[loader.Program], report: ref[CheckReport]) -> void:
-    var source_files = vec.Vec[string.String].create()
-    defer: source_files.release()
-    var reported_source_files = vec.Vec[bool].create()
-    defer: reported_source_files.release()
-    append_program_seen(program, report, ref_of(source_files), ref_of(reported_source_files))
-
-
-## `append_program` with the error state shared across the files of one
-## `check`.  A module imported by several operands is analysed once per root;
-## the first error for an operand file is kept and later roots skip it.
+##
+## The error state is shared across the files of one `check`: a module imported
+## by several operands is analysed once per root, the first error for an operand
+## file is kept, and later roots skip it.
 public function append_program_seen(
     program: ref[loader.Program],
     report: ref[CheckReport],
