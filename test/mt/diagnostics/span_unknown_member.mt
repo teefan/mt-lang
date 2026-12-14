@@ -6,9 +6,10 @@
 ##
 ## A span is reached through a parameter here because that is the path where the
 ## member check runs today; a member on a `let`-bound span from `as_span()` is
-## still unchecked (recorded in docs/game-framework.md §6f).
+## still unchecked.
 function take_len(s: span[int]) -> int:
     return int<-s.bogus
+
 
 function main() -> int:
     let a: array[int, 3] = array[int, 3](1, 2, 3)

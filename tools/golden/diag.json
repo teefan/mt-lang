@@ -15,7 +15,7 @@
         "diags": []
       },
       "examples/audio_bank_smoke.mt": {
-        "digest": "3e0b670f7c4aecaf08a4c545cead345c877009d7f0331a3476acd6023d1e72c8",
+        "digest": "feec395ffdaedf386e61ac41c133a0a62a6913509efb6465ad9ff9ebe3187de3",
         "rc": 0,
         "diags": []
       },
@@ -280,7 +280,7 @@
         "diags": []
       },
       "examples/language_baseline.mt": {
-        "digest": "801c7f0a69f6c40f23ae453e2b9c5c8316d2d8996ba72a5a3238cdd9d7359695",
+        "digest": "4d0f8e91d91c02b864e072f624e052594b53b124efe4703dd4fad9bc9f8dd2ac",
         "rc": 0,
         "diags": []
       },
@@ -780,7 +780,7 @@
         "diags": []
       },
       "examples/raylib/others/tracy_profiler.mt": {
-        "digest": "16c01090db630371e1a53c7b6a734e536eda49c9ccde61d22b036b172b44c096",
+        "digest": "e055bc77c7f10173c2a980222def6214123dedad41c8720c7b15da1d9de9e4b0",
         "rc": 0,
         "diags": []
       },
@@ -1589,1013 +1589,13 @@
         "rc": 0,
         "diags": []
       },
+      "examples/stable_diffusion_smoke.mt": {
+        "digest": "279602448c37a795a6b647b8989ccef11102d05307a99b6bcf25dcc2f08b28a9",
+        "rc": 0,
+        "diags": []
+      },
       "examples/string_test.mt": {
         "digest": "a2e7a9e1fbd6d0a46684478b518bfb989e202e29255ca9946d833afdac54ddf8",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/bindgen.mt": {
-        "digest": "f9bec5a70572608634288cad22c2d893aa784819772af9d8bd8195ff17fc2efe",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/bindgen/emitter.mt": {
-        "digest": "397f769c0c93a899614e64a125e67e2395c652c537cc53125df427cde3e9e0a3",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/bindgen/macro_probes.mt": {
-        "digest": "f44c160259ad319536bc7ce2d06b34b11a38ca49d9169d03bbf15e6702c2d880",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/bindgen/nullable_policy.mt": {
-        "digest": "ff28b5407b9a22affba2ee812966998d584d258e253fb5514ae2517c7c9197ec",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/bindgen/nullable_report.mt": {
-        "digest": "9dfa8007058b8b10b446623a538adbcceafb7876af562b98c604abe944d74c2c",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/bindgen/options_json.mt": {
-        "digest": "06889006a26343557b3a067822653d39cd070ab1105e4a0930d1cec91f1355e0",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/browser.mt": {
-        "digest": "8e5d3d320910d9782c2391c244d7d0d087e68601ea994f46f86d2207934f185c",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/build.mt": {
-        "digest": "50be4ad577c252c97e08318e18a44418fdf1aecfc07aa98bbf06a0a7e5842290",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/build_cache.mt": {
-        "digest": "711035e3524ff8829c5982d3154dfdfd94f28d315129dfe99e8f458f4d9a5e45",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/c_backend/c_backend.mt": {
-        "digest": "36aa661ddbee6966bb0cc17d824d17204b46336c35f53770b4e786fe0d4d53a0",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/c_backend/driver.mt": {
-        "digest": "fa0bb507b330bf2e000b80d53874ffc30ec589dc88df33789eb4ba1d79974173",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/c_backend/equality.mt": {
-        "digest": "b52c6c31fbeb3d2f463df70f2942de822e5fe073a3c6adaa2e3185ce6c80aded",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/c_backend/expression.mt": {
-        "digest": "5aa171a734660e6a468cde26a3cff212a38746d9f62bae7a19768ebb8b00530c",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/c_backend/format_string.mt": {
-        "digest": "65b6b7da9799e97684e8acea42f389d1a003aa0c37e1693e390fb32a1ecd1fd4",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/c_backend/index_helpers.mt": {
-        "digest": "79d7c9a54df77bf45505783b64f3f5144936b3553d9f1e190aaf9541d41f97b0",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/c_backend/program.mt": {
-        "digest": "46948f3233695010039f43cb467643d970e70bf6415b05d5f3176a18619ae626",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/c_backend/reachability.mt": {
-        "digest": "4068272af69e256e7355057aaa2dc25a64af42c77bc117a40bebe595332ead04",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/c_backend/slice.mt": {
-        "digest": "1d0308f9f30b94585ad1b6916e1cc7f7b3fbed6f72d3e4e8ca56016d9a8ecf79",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/c_backend/statement.mt": {
-        "digest": "c11d7092d190f77bccf9079aaa9b0a4d049c613d2685d56a5d21831fb3052ab1",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/c_backend/task.mt": {
-        "digest": "ae9758d2abdaac1fe1381731450364a0b7532e0fdfd9b58234be15f888f499c4",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/c_naming.mt": {
-        "digest": "4b1c29856b023fac94552440505df68c757a127261db775e0c9e44aed533bc06",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/cli_help.mt": {
-        "digest": "8d44e6f79e5c54561edddd0ec8e51ac5750409f81e97d2c639e536de846f9e6e",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/dap/handlers.mt": {
-        "digest": "7b6b94302e818d542b299f85c164bd865119e58ce23d58d390792886608866b3",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/dap/lldb_backend.mt": {
-        "digest": "e5f1ed90cdec046e4730dc853d1c03f61aa1a4a6ccbb22111449b94e323fb02d",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/dap/lldb_policy.mt": {
-        "digest": "a02225f2becae768d61c90bfca589e0b75cb1fdfd15881cecf625e4327b7f59f",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/dap/process_backend.mt": {
-        "digest": "798a5b7160fd9a7e0282205c89c9acac6054bd00392fc51bf8dc250ace1b1bed",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/dap/protocol.mt": {
-        "digest": "053f26cce2feeccb4b4294358714f5f26f3c9304019f2a90403d7945394c011f",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/dap/server.mt": {
-        "digest": "e9b8154bcc1a1f5d84cf037831bf12c6bf9d2dab7d552fb2c7ab9d352bb05f64",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/dap/session.mt": {
-        "digest": "2d870922e7f9530e5eec69d8d31657306b37f7a2deefac6c49aea0ed0cd1411a",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/dap/utilities.mt": {
-        "digest": "8bbe90340253f29614d79a5e02f23cfca405c3becac3e1fd243894a629349423",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/dap/wire.mt": {
-        "digest": "684b0b2857e3e19635d847cf7c98a3b807b75f61ea127481827e18c610cdd938",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/debug_map.mt": {
-        "digest": "c563a160ebdbfe6e01cae23f031259a0604ced5b56e92aa87145e6c821f6c521",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/docs_app.mt": {
-        "digest": "3131539ebcaa38849940305bfe7c5efb81fdb05f45f5874771c7790df6cfab16",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/float_text.mt": {
-        "digest": "8621feefcc9702505fca17a5d1f7373b8ac40310af970837e15af7681db1592c",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/formatter/cst.mt": {
-        "digest": "c3b6ff0017fe3dccdd284efbb9c518124c9291f1ac6b4565abe7be7c15917bf7",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/formatter/tidy.mt": {
-        "digest": "0f3a1e82ffe53b505469f2ac6591f7c5be89eb24e4e84d887e1e598e47b9362e",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/http_util.mt": {
-        "digest": "2fcb89e70a4f4806e0acd40056bcca64b420971e343d07d2d96d86c6009e0c0f",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/imported_bindings/emit.mt": {
-        "digest": "79b3f104c122a30b5d92c7e1a90bddb01049e72f45909fe498b07b97cdad513a",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/imported_bindings/main.mt": {
-        "digest": "e613f62902efd106cf1b989368bf2991e1c34bcccb1b3713bbc68e608b77ef6b",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/imported_bindings/methods.mt": {
-        "digest": "a255c59a541408780a15113b80ffca01e2a03c7468b342dc1268006795ff97c3",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/imported_bindings/naming.mt": {
-        "digest": "8f0dc153684d06bcd2ddc9810ce966374748f0209c3f83b6c3c77ef3c5f2f18f",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/imported_bindings/policy.mt": {
-        "digest": "12134a46ee75aaeb7771536e66aab3bac9119f47e32c8cf2cea390557b543023",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/imported_bindings/raw_scanner.mt": {
-        "digest": "c332429085465d798402ba144f6168fe6557560e93fc0a188ff20b088aadc4be",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/imported_bindings/registry.mt": {
-        "digest": "fed7769372cbe47faeb6efd4a21ce61c5995f56889bcab3202f4e7b98d01eace",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/ir.mt": {
-        "digest": "838639353dd7ad629f370e2a996aba1d2d7c3d5be95bdaa6e3e19cd098cfa7fc",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/ir_verify.mt": {
-        "digest": "495c7a28f7af1676b269e07e4006b2abfa7e081d70314bc12acd871b6dd37ecf",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/lexer/keywords.mt": {
-        "digest": "995359016268c5b1cc2fb4d906c4a51ab0ac0f44fb1b92ca0523118917a00bee",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/lexer/lexer.mt": {
-        "digest": "ee77ba095ef4c514a3052562fe904c483d45402eb8e499991c9fb1188c08a108",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/lexer/token.mt": {
-        "digest": "9308cc1a8cf936fe19c16bc139b9342afbc56f1d105180445d343fb0ca008652",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/lexer/token_kinds.mt": {
-        "digest": "3e253260ce9035e18853e91b2195d92729d2d419befc2afcd398f6c567e425ad",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/lexer/trivia.mt": {
-        "digest": "5a4014371450b826638b8914295ba98db6ce69721f993618c372d3b8bcc44040",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/linter/config.mt": {
-        "digest": "c4408bfda6dedb412df75cce9aa50c9d4fccf945eb4e9dc2fb2b98650209d853",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/linter/constprop.mt": {
-        "digest": "2c2e59c6d08a7afba1cff5d1e9f7f6267990f691f415f012182bf93846e66f2f",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/linter/fix_engine.mt": {
-        "digest": "899e9f4064a840c6f74da0693e1555f185d9634f88927a2287049104771c12a1",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/linter/linter.mt": {
-        "digest": "a6abf234f4b654158e733bda8f4349504467e36d7d823fcaf4248ce9d840f4e0",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/linter/nullcheck.mt": {
-        "digest": "fe87a101fe9f92f82401caf38507852c2ea683766f55a4ca29a4df2bb464a074",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/linter/own_ptr.mt": {
-        "digest": "4fcae9bb117f126ad827c1bcd2c055ff146e3a835e00fe67513e8773dd6d5b33",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/linter/platform_drift.mt": {
-        "digest": "fb3368487ab65936b60c4c4c502b8b2b33be2748c9b3fced52115f8f7dd09bf0",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/linter/redundant_cast.mt": {
-        "digest": "f8301a303e0102ea80852de3cb606f193787c756980750c50d6451cbbdc7eecb",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/linter/rules_doc_tag.mt": {
-        "digest": "d06c637101cd736d67035436c1c0d7d94f31207cbd640fcea305fd40e0dcd50b",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/linter/rules_redundant_else.mt": {
-        "digest": "381d6f5529cce28591c635af5131ebd1030f79d01617647f9d4e7b843cdbe84a",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/linter/rules_trailing_comma.mt": {
-        "digest": "60b3322ff9e89084e2e482a8a1bc66bbc2935cec0bc745feec093980e506aac8",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/linter/scope_tracking.mt": {
-        "digest": "9ed156da85e89e1d22ef9d3c10fab3c1d1b976ffa785bf842da4202d96815a82",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/linter/structural.mt": {
-        "digest": "f8c428525934833d6534d5642e8a0899dd2d0483df02e0614beb5f37ffb84922",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/loader/binder.mt": {
-        "digest": "4ad7a6475bf7c05eff2780fddb5446adf451cae6dda315f43eaa00240c36161f",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/loader/errors.mt": {
-        "digest": "9d66096035a9f2a543374efe9e30d0fcf627220b8ffcda4b59ef7fdd63444dbd",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/loader/module_loader.mt": {
-        "digest": "36e3560710ac0515414ed5c29df1c88f3e0379df9432c8e6c8a44677c32ce22c",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/loader/package_manifest.mt": {
-        "digest": "ca4fe1e0dcb8e9edeb5998f8c9a32b01372c276b7240a001181a02e4677b1de4",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/loader/path_resolver.mt": {
-        "digest": "edfc3735ddb8d7c78cb5d5ef0aa9a358ed7a20021e5f3d3149d8e688eb5a7dc8",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/lowering/async.mt": {
-        "digest": "c7226dafcb8c8d11cf20776dddb78e52847fdcb3ddd83f6e876f290887483b37",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/lowering/async_cps.mt": {
-        "digest": "111af339da02ffdb8ed6c03b5cc85c9511224fc120c95e57240ac9935a477544",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/lowering/calls.mt": {
-        "digest": "649ac9388867470ed78d1a10215f5c373bf178959525a6ee111088b955fa3a2f",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/lowering/comptime.mt": {
-        "digest": "64d158cfc4553aaf1e859854cb3fb71fca1cf233b87ff5aec0ebd4605b5896d9",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/lowering/comptime_types.mt": {
-        "digest": "d3e87af37f5c8533ef9f2eb50d7140788a9d544556d737d6e03733b8c9219501",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/lowering/const_eval.mt": {
-        "digest": "05b5cca69a425d3359ea5ed288c0b9edaa37021da142a91ffe6964641b766c20",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/lowering/control_flow.mt": {
-        "digest": "3a9d6e1c91a7274b5429f0a2ad40e619cbe283b5bfada624e63312c40a49c928",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/lowering/declaration_resolution.mt": {
-        "digest": "5dcf2bfb26724df202c4b9aead48ef142449970bb4df9003f2ead39fc7ac53f2",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/lowering/declarations.mt": {
-        "digest": "70c1dd11b732e9f89d08d960be6d82f0df357b4b4250e4416f2af5fd316193a1",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/lowering/driver.mt": {
-        "digest": "e751656af934523b516881d0b7b4939e898e7897d02699b5e34f62f8bd63fe2e",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/lowering/events.mt": {
-        "digest": "d7aab600d5bd5e6154561beee46eb49ea6b10ae71c2cd59d4b0cecbb073b01c4",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/lowering/expressions.mt": {
-        "digest": "7ce3f807b9b7d331fe9ae58c9be30c8f126d8e48e3ceff7d1f9b3fca29ea426c",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/lowering/foreign.mt": {
-        "digest": "a666d720819d35dbe7d4cde22b7f0746547550b58bf222d548ac2f0d3a42a52a",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/lowering/format.mt": {
-        "digest": "0c38d20b3ea598795737a1d03d77016939374fc4a326545ddab3f530cb27e9b8",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/lowering/format_escape.mt": {
-        "digest": "269889a272d4baa1567d3cced4d9032943b3e68dd97c6a3d84e1074b845a7da0",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/lowering/include_scan.mt": {
-        "digest": "d77a9c557901e5826637ffe615430b1c6d6b612c28aee3d896af9c1260f5de99",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/lowering/inline.mt": {
-        "digest": "d4a767326c4577bad19b9fe58cfefa27a60542755a198d3dcbd9a321277ab10f",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/lowering/layout.mt": {
-        "digest": "275b6170ba3df77780880d4bc3f2f5073e3a1a9710cf13dacde8082664d12dc3",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/lowering/lowering.mt": {
-        "digest": "b8b293296d1ce0dce753d030ae689cbb91ca6e51743116bdbb340b5637f304c9",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/lowering/match.mt": {
-        "digest": "4b30c326692587e87ed305f519d8a783b11d5ca0b88b64b1e0899fa4900b9a92",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/lowering/member_access.mt": {
-        "digest": "ba52d98ecc88b285da181d0a5d531997dd4b71fa96912fa6c2df2eeb5388ae2d",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/lowering/monomorphized.mt": {
-        "digest": "2249e60fa0f9f87aaefd37d1cfa6089902389c9f540764b69120497a7aa93c88",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/lowering/parallel.mt": {
-        "digest": "2df1432d2111f47ba314b5464e20d403a69a49636b0e9dc6556c6976554eec89",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/lowering/proc.mt": {
-        "digest": "34b7aaef4463df621ae4a1409b3d3571d0f0d9eb2574ba3eb5bda822c5b6bb1f",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/lowering/proc_renumber.mt": {
-        "digest": "d3142b9132e6822c0c7c1c185609d2e3dab5e903deca65af39d11ed3028b294f",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/lowering/statements.mt": {
-        "digest": "eefe68a87dd285a3a59d2dd7022db42932bdd78f739c509561a7480b8252f886",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/lowering/tasks.mt": {
-        "digest": "a417fdef061ae6d9c37fc0e612773773c04f8e3e0f4bc32ecb7f77f1ce6f9cb9",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/lowering/type_helpers.mt": {
-        "digest": "319470992927db76a461fbc8230d43ef91314bcb9f8d87c564f312ac05b7c5c5",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/lowering/type_qualification.mt": {
-        "digest": "37a94d35e610bb75aed2d3e84c1692ad749e6045ba4c6f5130bc675fdb90e790",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/lowering/type_resolution.mt": {
-        "digest": "4028c6d95d5fba1f367c1a3001d043a42e7fa20af58760d17f831e74e077bdc5",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/lowering/utils.mt": {
-        "digest": "a775c96e3ec450135d02e8b2bc7e3b92fba08bfcc875f318a1749b517da0b3bc",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/lsp/call_hierarchy.mt": {
-        "digest": "680276f01b1af642ebdee0a4ef62067b4892d43de9d5a584bdeec9b7e76a8f9b",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/lsp/code_actions.mt": {
-        "digest": "51f4b3745329785ba00d99cb369aa1e2f78ded38a7e8dba394ed8a6f0cccd595",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/lsp/code_lens.mt": {
-        "digest": "c986245c8b97f6f589ebfa88ca6149b278840b8b0c4615dc98c5a10f0746b625",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/lsp/completion.mt": {
-        "digest": "41601a88f7c0797f4cbbed9e89c939b41cae110e8e58a437f92fb2e47f581f3a",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/lsp/cursor.mt": {
-        "digest": "0042f922c3e844199984d727bd5681e44243df479948a401fd7be0ddaebaaa7b",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/lsp/debug_ast.mt": {
-        "digest": "e47ac5cb3873c8118fd9e6b388df507c74c3b9c5042a4981a7c05719611112c5",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/lsp/debug_info.mt": {
-        "digest": "01a5be4ff90ff824caf9b86e6e6b2a98b5313e330eec07d5e92b7809382adac0",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/lsp/debug_text.mt": {
-        "digest": "04692418f23ec64bb8faa82ee7b6ed86b19461d98d4b585814d521fc7a82359d",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/lsp/definition_index.mt": {
-        "digest": "0292a145ca87d3ae80a70c6257f40be703d28c328f652f723249a055e8ec7a90",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/lsp/diagnostics.mt": {
-        "digest": "0d859e2acc421edd9b36d282f23621ebf65fb03b20a7c2ca8859f68cb571615d",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/lsp/document_context.mt": {
-        "digest": "f60811812ef46a4b6bea14800841e7c98b987e9b73d7e61446fc94134495a2e3",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/lsp/document_link.mt": {
-        "digest": "1b04fad0e63d1d4cf435d9ac41f79e1a6d6393755d20a5a0151982fc3eef00fe",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/lsp/execute_command.mt": {
-        "digest": "4ec3480f7c65f0cad10300d630277a50ff7c02ce3d2e2b2b2352b0ee9d11abbe",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/lsp/folding.mt": {
-        "digest": "1d0294b73583e701efede6e9fe4d1a86c94877495da94192af2f1fb1ef799721",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/lsp/formatting.mt": {
-        "digest": "4ed7c37658e445a24c0983d628ea099677ba42b9fc79a4226dbace53c88baeac",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/lsp/fstring.mt": {
-        "digest": "73ecabdc99ce956700b019030cacaa0680905c539da49bdf1af04b823f4a036e",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/lsp/highlight.mt": {
-        "digest": "b7f0cc30a426d6f1c2fe742d71f37c57c1662231cf8333eb93b906bcf1e25100",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/lsp/hover_docs.mt": {
-        "digest": "a42865f75b02415e0aae39bada102db520447c5e9da93df9a11005102a5d231e",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/lsp/inlay_hints.mt": {
-        "digest": "d564de327476a018bbe23b1833057e79048bf906e145996e59e8ff164b14f394",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/lsp/lifecycle.mt": {
-        "digest": "9f886af44e8fb16e439219be145a05ddbc5958e49c6ccf446ca80ded03aa2b03",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/lsp/linked_editing_range.mt": {
-        "digest": "a574992bf10492cbbe2fb6aef20ec6cbc945ce556de7b7da4c3b004536cfcbb1",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/lsp/navigation.mt": {
-        "digest": "aec1b19ebcce849a398396fd80731d81f7b3fad6ab7308e6d1d63005e83369e1",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/lsp/on_type_formatting.mt": {
-        "digest": "e73a5a55ca0fad54f1ea78fadda70d39c7e4539d760656e63306b3d3f96ba55b",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/lsp/protocol.mt": {
-        "digest": "893326393f24254382bd417c4b3b11a322c643b0c13a83599dd88610695b9553",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/lsp/pull_diagnostics.mt": {
-        "digest": "54ed3f4728379c14ce4ebee05736f0a820450583db939e9e1e3694a205ede799",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/lsp/reference_index.mt": {
-        "digest": "021da5d07c36426590cf0fc443be064958ee26c58e5200063f677cc83ccb0a79",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/lsp/references.mt": {
-        "digest": "9831e355bd65df815df55997b12b796ae2d989043c9ee6722597fc0495bef419",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/lsp/refresh.mt": {
-        "digest": "ef80b9102dbef406746c9270b449a30c15b33d91eb4924637c49cb95041e7b09",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/lsp/rename.mt": {
-        "digest": "4d14f39e490b82a6809284ac82367468398965b0ec9cbe9113279e61c258aded",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/lsp/scope.mt": {
-        "digest": "db8087dbba1559d7a2ba4cfb872f005c7aff2c27f12a671f3f69bce81235e516",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/lsp/selection.mt": {
-        "digest": "890f356cccd2e71a376cc3957720271f8295f9fd31df63bcbdb62e01b1bcf997",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/lsp/semantic_tokens.mt": {
-        "digest": "7e48e79b2bbb39b0b3dbcf7e04a8e3b84c42247fd5c38d1d4088eaa470352850",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/lsp/server.mt": {
-        "digest": "ac45b60a1f086973965b1ce1183054d0648e53d0149302227669dd904a646eee",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/lsp/signature_help.mt": {
-        "digest": "48e0f3ef3349fd547c1c315728aa5b861548d72c7775093f4646ab34c2bcb685",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/lsp/symbols.mt": {
-        "digest": "375c4776d0d1f22501f9cc019f834864cc6b74288aed02ce42c925d934115501",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/lsp/text_docs.mt": {
-        "digest": "d0d6fa9a91b52e83efcdf1384d046a9568bc10c033f004031c4e42143f77a80f",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/lsp/type_hierarchy.mt": {
-        "digest": "f49770a8944d6d20932d2cb3078fabeae82aab2a62abb5320e7120acb1b71daf",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/lsp/type_render.mt": {
-        "digest": "67488a00bb0dffc3117b853b31fd9535c7f54def824a879a88520e85a6d2d5f7",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/lsp/uri.mt": {
-        "digest": "2c4419f285b602cd4cb179961854529cc02b16febfcc74cbdbd506e529e6df28",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/lsp/utils.mt": {
-        "digest": "d22d0a6f989cc89056a5b07d14c3c6dfb4b151bf21f9a1e8ad774300f37b162d",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/lsp/workspace.mt": {
-        "digest": "83b304c43abbf7ada2fe04fb452b5bfe5527f205b6420db0d48f2274f4761c7b",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/lsp/workspace_index.mt": {
-        "digest": "6f38781f7fd7c771ca5033c8e11c441033730e9313223327dbc46ac378d4b278",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/lsp/workspace_notifications.mt": {
-        "digest": "63050bd71c079b5bb39ac6f552d841a7af4aab586b05ca34ddf94b1993689548",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/lsp/workspace_symbols.mt": {
-        "digest": "ea2403e6f92dbfccb30eb7b993027d88a999920539d041e87f681354d1380ab2",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/main.mt": {
-        "digest": "72644fd669ba3703265f926ce0914bacec0b8fb06c22f1f15e4c47505f435eb7",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/main/assets_cli.mt": {
-        "digest": "b97dbd5770caf4812a1bcdcdee26cbcce8154a9e75e907096fdc555dd662577c",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/main/bindings_cli.mt": {
-        "digest": "195e093da120955f367bed160c90c33e1ed9f8026d4b6ae939d8fc91710a35f2",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/main/build_cli.mt": {
-        "digest": "ee5d2a5084dc39733a291e7e9e78cf4baae2656321025a8abc2144b48f47b6ec",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/main/format_cli.mt": {
-        "digest": "6270582a3e07dd03652f2543282228889fa3fe37418e756f0686058152fa11b6",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/main/snapshot_debug_cli.mt": {
-        "digest": "0839c6ff505073ed1c6a2d64dbd0ff17ab89d7002ee4726481a9b34f6924ec78",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/main/std_cli.mt": {
-        "digest": "cff47d4574081f3537ffdd9c03a7b3ad3556cf594000f1b4abf95476b8d06d47",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/main/test_cli.mt": {
-        "digest": "0ec71224c03c0b232a5f45928bf83a455ffc5baa62b221534361c48fb9f7dbbd",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/main/watch_cli.mt": {
-        "digest": "8b32d80d2385dd7c613c6cc1a95849166a9077dd155f6a9e894250f4569f9daf",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/packages/editor.mt": {
-        "digest": "e221e8e4e37c321e18255bc52c2f36adfad440b1288cf79ccc9b336b219f0ae9",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/packages/graph.mt": {
-        "digest": "947b0ba032a06b1d3fc2a7982d74b124873a4d5f845cd094aeda66c91442264a",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/packages/lock.mt": {
-        "digest": "eef917d779c2a36c01d8ddb4fd5e24abf912cae68ff13d6af2469e12df6d07eb",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/packages/manager_cli.mt": {
-        "digest": "d63c3ffa5c2ca2cb836ee0db3aaeead21f8e2b2b3ad434094a106d17cd436a90",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/packages/manifest.mt": {
-        "digest": "3f865b21ac11eb30c39920684912b5d3554a9cd7257ac0ebaaee8093aaa22441",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/packages/paths.mt": {
-        "digest": "b74d955d31126f089cef0424972847cbd34dd6de4d205f9db8ccbc55f68b7720",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/packages/registry.mt": {
-        "digest": "6d44e13397a6cbdcb65eb5a123078540c46665bad32ab40aa3ad43a736af7374",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/packages/solver.mt": {
-        "digest": "5611b0bd106821421e26c5cf40d217032db42c913ea79b959f706f326a24821a",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/packages/source.mt": {
-        "digest": "5d2f96b9a81bf1c4a44a2aa31519bdddb28dd904b48a47b6af29813080e0db43",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/packages/version.mt": {
-        "digest": "978b054608f2341aea9880ca423faf57c14e2815af07a4da928d858d3af32e07",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/parser/ast.mt": {
-        "digest": "6413ab0e0c36e1035bb992a366ce59f0f96f21c61233c1c437e0d44ea10a2007",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/parser/call_args.mt": {
-        "digest": "fc8d4d72f5cc65b8ef97938628257fe6bb812a5fca98c76dfd9fc7f098e0b229",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/parser/decl_forms.mt": {
-        "digest": "a71c63b426b9973e432aa4ae21f2fe8d417c3e087d83a8463b3337e354a58c3c",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/parser/declarations.mt": {
-        "digest": "fc40230b1f8e021b7002ecfea7bba8c3391b737574b3952982376b82e31ae56b",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/parser/expression_forms.mt": {
-        "digest": "492e1e5612cbd001bdfdb336b1f6d11a6ba69d5814abd1d88b2dafd6d4a50a52",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/parser/expressions.mt": {
-        "digest": "d0a4d7fbd825461081b9c792109a2177f98f6f3eaf5f0dc68f8012c6fee7ce3b",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/parser/literal_parsing.mt": {
-        "digest": "d66f8c010b74070aa393df30d10d14ea3717c16303347ec8435afb2eef3b5adf",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/parser/parser.mt": {
-        "digest": "aa98d2518629b425607f54dc8d7ca65e980fc1fd392c0a197f2dd7d9d54a7e2e",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/parser/specialization.mt": {
-        "digest": "3378bc72ea695be65b734f323889d7cd1f8dce909cbb2ff2d8acf390fcaf7e00",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/parser/state.mt": {
-        "digest": "0a1960cfd0f1e40f8b6d479ffef501a4945fadbcb2c989c7ddafe1d53f138ef7",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/parser/statements.mt": {
-        "digest": "1816d6523863f14c7992821855eaecc6a7ee88835f07789904a74d12841efc51",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/parser/token_stream.mt": {
-        "digest": "4463f77bac0af3b1e0ae21527ce3a95dbef0be0872b5be1fb990ce28e9aa9152",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/pretty_printer/ast_formatter.mt": {
-        "digest": "e1163d8bcda7d7e88c31cc8a938471951ca7bf7e1539ec5c13af548ea638c8ac",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/pretty_printer/ir_formatter.mt": {
-        "digest": "988c9faf3fbd36cbe9b9607bb7cbdb449e02c477523ae77a81d97542e1130abf",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/profile.mt": {
-        "digest": "5cd1adc23abd16e1c5517f28dd96e09fdc098e1aba7c221b7f36d13fc36b9709",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/semantic/analyzer.mt": {
-        "digest": "6b73825075730d90ace23d851c25f796d4967f50ea300b628b6670090a2fa3ad",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/semantic/call_arguments.mt": {
-        "digest": "68a7d39cc20f3042c19bd92c1d7efdef0bf382cf0b2c029e4f94c510a6118ec7",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/semantic/control_flow/builder.mt": {
-        "digest": "2c9f3b92a8d6d521d1c07a20be81284a0ef22c499ea1a29c8166ffc8c06636c7",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/semantic/control_flow/definite_assignment.mt": {
-        "digest": "12c8065b32536ded11d3ea8b46272f20c287ea7d27585b5a4a848b6894d0b034",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/semantic/control_flow/graph.mt": {
-        "digest": "3999938ebc5883b42535066929bb87c8e02f53fdf505e58d757baaf0539f65b6",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/semantic/diagnostics.mt": {
-        "digest": "c7d382a89ed200ddc22bbc6cd3b51cf30905df523b72e517cd6883d8f20a8eeb",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/semantic/emit_expansion.mt": {
-        "digest": "9e96b4b961e207411b7edc41e160f4d22050aebe4b72915e069619d6d44be728",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/semantic/expressions.mt": {
-        "digest": "fea3f26638e35bb1a6950207c374877bac4f32e3a911a124724d6ab596d2500c",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/semantic/member_calls.mt": {
-        "digest": "563a577ed92d765c999c0cec824d34549e40acba826426563d66b1391fcc6c35",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/semantic/preassign.mt": {
-        "digest": "43c30220adfe01a4e8f8433dead34e06726242a3d76687a9cc0c0e06f6a7fce4",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/semantic/scope.mt": {
-        "digest": "0f509d52a0ff93ba7d6abd11c12ea80643463f7d54a362828c2bc676ce56764b",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/semantic/specializations.mt": {
-        "digest": "84da861b6b685ed5807f3442b464fb8d3b1e61c119141321450d881e4b425457",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/semantic/type_compatibility.mt": {
-        "digest": "435f801d1c8401e8498338e1eb05f9f88e0c21d0413cc58a5b3e8e8ca812bd38",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/semantic/types.mt": {
-        "digest": "de53e3d3a896895cf160387e2ef4f23c38717240e3fbdc93242e867f31593ec8",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/sexpr.mt": {
-        "digest": "1fb795039635de6cab186677baf8b950b2bd6b51c1949df2471a045ee0e33bf4",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/std_catalog.mt": {
-        "digest": "83b7152602aa3e54ae25dfbc7eece43ec68c728deb41861933a7916f9edd9584",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/strings.mt": {
-        "digest": "5755c10d96ce6de11bd6b309f41f6cc3f14dd455e98451484932121786584074",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/toolchain_bindings.mt": {
-        "digest": "2c44030b20b97254c1e1dee8281d406819f3409316ee067b27f3efe1e325f6c8",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/toolchain_cli.mt": {
-        "digest": "dd5cc7f0f66983d6f32dde0daa3b326ea7eb5049afe01bd5c5ea236897b4e54b",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/upstream_sources.mt": {
-        "digest": "8e4fb98060747135934c5ab661fe2d208a306232eace236448a358478fa34be8",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/wasm_preview.mt": {
-        "digest": "3caddfdc8d534d64bbf035e27fced6b2704cc2484f5b7ca2df83554d82c45eb5",
-        "rc": 0,
-        "diags": []
-      },
-      "projects/mtc/src/mtc/wasm_shell.mt": {
-        "digest": "a0ee90a10c910037d0214e55bc1050cc62349817b75ae90cef41a2155504cfc6",
-        "rc": 0,
-        "diags": []
-      },
-      "std/app.mt": {
-        "digest": "bc05bd3d1fd187f657722499b2a5b10de27da2f6fe950714e7ad04bd36b027db",
         "rc": 0,
         "diags": []
       },
@@ -2635,12 +1635,17 @@
         "diags": []
       },
       "std/base64.mt": {
-        "digest": "67f55cc55aeba1eacc08193c0f1be15bae8ee4561b931842c719916857c4f81d",
+        "digest": "39fea36b61e3f57057d753b1fb23931d5b695b2e67cac6d7270b8686974e2669",
+        "rc": 0,
+        "diags": []
+      },
+      "std/behavior_tree.mt": {
+        "digest": "51b652e58ca29f0888174bb4d681a006f132d859d890eed6fd3787f3758b4e2e",
         "rc": 0,
         "diags": []
       },
       "std/binary.mt": {
-        "digest": "7f33a367a4c1bc5c1fb0f83ac349222eaa54e805204df1ced3dc56c46bf3f1ba",
+        "digest": "218d486ea00b7b9cf70fe24a5456d940ca53fcbf67b056826d796fadb4a0ca87",
         "rc": 0,
         "diags": []
       },
@@ -2690,7 +1695,7 @@
         "diags": []
       },
       "std/bytes.mt": {
-        "digest": "a473a960ae1ffaf9bbab7b27ae84edb3e12758fbc6ab6d898be9280a70fd9bf6",
+        "digest": "726e1d97f7a8b6e2cff554869ae74a2f76730bc63978d5f801a126029a6e6b97",
         "rc": 0,
         "diags": []
       },
@@ -2715,7 +1720,7 @@
         "diags": []
       },
       "std/c/crypto.mt": {
-        "digest": "1eb4b4689b28e8f1aea11cda397ce14c8aa774171992a64cc68e45892c8ec22f",
+        "digest": "b663614e8987be20738184a605284f77891bc2c35e692fd0b8de5a0736d3417d",
         "rc": 0,
         "diags": []
       },
@@ -2745,12 +1750,12 @@
         "diags": []
       },
       "std/c/fs.linux.mt": {
-        "digest": "a0629fba0ed4101a0d7af5bd394e14c99ff8c1b6291f04d63d3260098dc9110c",
+        "digest": "2aed6dcd050e3961d6707c56679e24e9cbe0a7b7d6d98c8f6e6152b9a1617cf9",
         "rc": 0,
         "diags": []
       },
       "std/c/fs.windows.mt": {
-        "digest": "a0629fba0ed4101a0d7af5bd394e14c99ff8c1b6291f04d63d3260098dc9110c",
+        "digest": "2aed6dcd050e3961d6707c56679e24e9cbe0a7b7d6d98c8f6e6152b9a1617cf9",
         "rc": 1,
         "diags": []
       },
@@ -2800,7 +1805,7 @@
         "diags": []
       },
       "std/c/process.mt": {
-        "digest": "1acc20e6c0bd16a35abc9be03e0e05e79c8e29fb629670ffe4a4f72d0b12046a",
+        "digest": "a91084d4eb7473d794d55a64c728c68d09b77c9b5f1fa4e7404a9f441ba87a2b",
         "rc": 0,
         "diags": []
       },
@@ -2841,6 +1846,11 @@
       },
       "std/c/sqlite3.mt": {
         "digest": "5ea9e90b4e10649af287976f9e02233e5e60f9e98e0ce3e4ec88853c36056867",
+        "rc": 0,
+        "diags": []
+      },
+      "std/c/stable_diffusion.mt": {
+        "digest": "c1107d413f976c93ac4c902dd1d4a003147043b8707b856f5a11a3b2e80980dc",
         "rc": 0,
         "diags": []
       },
@@ -2905,7 +1915,7 @@
         "diags": []
       },
       "std/c/tls.mt": {
-        "digest": "00b277f7bfc1801691c0eae28b33814309473742f72084349b93b4d2529f98e0",
+        "digest": "479a09d49ed0fcf879447bc2852ad9a4959c94946cff33a6aa03c7674cd3fbfb",
         "rc": 0,
         "diags": []
       },
@@ -2944,18 +1954,13 @@
         "rc": 0,
         "diags": []
       },
-      "std/collide.mt": {
-        "digest": "b2b4e58a02700993070ab12cedd180e7f2db19df95b7cf0f9fef73570a91d19c",
-        "rc": 0,
-        "diags": []
-      },
       "std/color.mt": {
-        "digest": "8d073e66117cdb58c73ebbd9f0e59b3244a8886e9fe6c396e6ddba174f16988c",
+        "digest": "9fc1368eee5651c68af8acc910d2493360b7f191ceea885accc864043795a013",
         "rc": 0,
         "diags": []
       },
       "std/component_table.mt": {
-        "digest": "50566ab8d19cef7d429569e881a3ae58cd2c3364f058dc0bc0382797879635be",
+        "digest": "d4518247d5009866b25692d81eb37d2fa0dd3b6164052bfdc080fc464ae08c7a",
         "rc": 0,
         "diags": []
       },
@@ -2970,7 +1975,7 @@
         "diags": []
       },
       "std/crypto.mt": {
-        "digest": "382d67282f8aebb1e0d3502a9967ecd1b309c329afefdd96e0c1e694ec28f76e",
+        "digest": "041c8043d6c2212354deca8e6a147d97907e3ef3ce8bc1d7a467a8ebdeea6f65",
         "rc": 0,
         "diags": []
       },
@@ -3005,7 +2010,7 @@
         "diags": []
       },
       "std/ecs.mt": {
-        "digest": "b0429e3e8ce82e8a98ae990f92fc9a951fdcf3426dc5e31e61c6b1d98f905611",
+        "digest": "e532d6945838c10ed3a73c6e9525379ed7de22ab405a20931ee96b257e0a0f02",
         "rc": 0,
         "diags": []
       },
@@ -3045,12 +2050,12 @@
         "diags": []
       },
       "std/fs.linux.mt": {
-        "digest": "892b84f83261bcf447b8a8a41037d613327b616a160560a8e0183a697c2e635d",
+        "digest": "5c290ddf0240d73b46e2f19bf5365169211d477a80e281a4111b0cf93d201a35",
         "rc": 0,
         "diags": []
       },
       "std/fs.windows.mt": {
-        "digest": "2a04ea2c2f76bf9e19b3c4b573dc89974d09b2948cc6f448be2490491d7312a3",
+        "digest": "77d48accee050bc88fc91ee7bb10ae31a6efa10c127bf9fa2ed6d8afd0fcf2db",
         "rc": 1,
         "diags": []
       },
@@ -3069,8 +2074,13 @@
         "rc": 0,
         "diags": []
       },
+      "std/goap.mt": {
+        "digest": "057c864b450c2b8091ef35b5f81f50bf9819ebfc9129c4259874dd1d0367d2ef",
+        "rc": 0,
+        "diags": []
+      },
       "std/graph.mt": {
-        "digest": "7a3ea924d0d59fb168e5b64398661cd7f729e175f546a2f866573e06f374e1d7",
+        "digest": "151454a8ec32bd084671ba1eef285275a2ef37808fb97475ecb1d2820f015c63",
         "rc": 0,
         "diags": []
       },
@@ -3089,18 +2099,23 @@
         "rc": 0,
         "diags": []
       },
+      "std/htn.mt": {
+        "digest": "570290bb1c57ce6dad224765840f836f87df5c6ea8fa1a2dd8837071168e9ec1",
+        "rc": 0,
+        "diags": []
+      },
       "std/http.mt": {
         "digest": "49c46f10c0ff964bf6ea2a46e7e31549d4b50fa9d265f8877f7594da1fc77a13",
         "rc": 0,
         "diags": []
       },
       "std/http/server.mt": {
-        "digest": "fa51186e91360d8338b6969b1a4bb5b7dc54ba36495d2f05b970af11415fe22d",
+        "digest": "e56dabd75133e68d5c87f892e9407eb23a65c6272acdb50f95a3d4be1913a40b",
         "rc": 0,
         "diags": []
       },
       "std/input.mt": {
-        "digest": "188f21c8a6a374aa84323bc813ff564422d1308aa56919124902529b76709aaa",
+        "digest": "62fd2d892c98c187e0301c7fdb153ab9b302b66ebdaaf1d5b8d4c6a965fe3134",
         "rc": 0,
         "diags": []
       },
@@ -3185,7 +2200,7 @@
         "diags": []
       },
       "std/mem/heap.mt": {
-        "digest": "7f51f3a4c3fa87ed123be07265347d263218eae2cb937901db8271e84f07153c",
+        "digest": "fd29d954231d9517ded04cf77d1f8adb7268f4c351a66150d7acbccdc43e46d8",
         "rc": 0,
         "diags": []
       },
@@ -3214,18 +2229,8 @@
         "rc": 0,
         "diags": []
       },
-      "std/motion/controller.mt": {
-        "digest": "0f7ba531c145c9ee876139ae26e519f62ba3e9bb721a8d885d3fcf5351c2a88c",
-        "rc": 0,
-        "diags": []
-      },
-      "std/motion/nav.mt": {
-        "digest": "b7b99880eddea97ace4cd12a0160de48dd3d8605c692e1538fd7f24aff7de383",
-        "rc": 0,
-        "diags": []
-      },
-      "std/motion/path.mt": {
-        "digest": "e4de2e96d578a6e2f28b152ddb67593c09193136b8b82a096fd355f079b1a4cb",
+      "std/ml/safetensors.mt": {
+        "digest": "5e2810dafd98df34a98e92fd10c47bc10f01c01666ee4cabb12db5fbc0fadf7b",
         "rc": 0,
         "diags": []
       },
@@ -3235,7 +2240,7 @@
         "diags": []
       },
       "std/net.mt": {
-        "digest": "8434e924c7f3ffd6454e0e4f23867f0deff1425e5a0e94b3efdf7dcd75fdb500",
+        "digest": "71c1d7c0749da7ed1568aabe064f89036c8f6d614b3bb0796d10399b0232d923",
         "rc": 0,
         "diags": []
       },
@@ -3345,17 +2350,12 @@
         "diags": []
       },
       "std/pcre2.mt": {
-        "digest": "0506ffe55f0c0427850b72423ed1369518431314af800e4f6dcbe1ea1601e341",
+        "digest": "a2a57893fe84dde4b088945f3100a788c22a418963be4be60482e0e391fd9ce8",
         "rc": 0,
         "diags": []
       },
       "std/pcre2/runtime.mt": {
         "digest": "9b2c706c324506586e34b28f3847954f9e17ecbd41afbbfec7fb4a7b8777bc9b",
-        "rc": 0,
-        "diags": []
-      },
-      "std/physics2d.mt": {
-        "digest": "f9c51216216645875a146734d2679955720c95307e6422023dbc46a8500adf4b",
         "rc": 0,
         "diags": []
       },
@@ -3370,7 +2370,7 @@
         "diags": []
       },
       "std/process.mt": {
-        "digest": "0770d19fdb8c15712984b2fb9e87be9df156b0cb932d0c050113067a6f82bebe",
+        "digest": "a24b48593dc2a1517724ab130b81a1d04c05e15247abff8b8edb7a691b04778c",
         "rc": 0,
         "diags": []
       },
@@ -3395,12 +2395,12 @@
         "diags": []
       },
       "std/raylib/audio.mt": {
-        "digest": "658306fe32e26ad429c3a5b3cb7796360f025ecb4a9487554757e46a51588cd3",
+        "digest": "3c38839f55274441849e602f3153288a100a9852a89cbbb4e86709460d097040",
         "rc": 0,
         "diags": []
       },
       "std/raylib/debug_console.mt": {
-        "digest": "61d30842a8d3bd718f729c483846ada15929ced40314e7da7d3d6b6a8a542dde",
+        "digest": "5346a3204ad0ce954247d7be6e0231026857f8b5a3b3b9465558a20706c4afb7",
         "rc": 0,
         "diags": []
       },
@@ -3411,11 +2411,6 @@
       },
       "std/raylib/interop.mt": {
         "digest": "d6602cbf7de4f32e542b93102155674d9414994c1662f9baacc0f8100e857d11",
-        "rc": 0,
-        "diags": []
-      },
-      "std/raylib/music.mt": {
-        "digest": "2a423e62accb7b9b411b135929138c2baa1f62da81462f782caab64b15f238c4",
         "rc": 0,
         "diags": []
       },
@@ -3436,91 +2431,6 @@
       },
       "std/raymath.mt": {
         "digest": "0b23a18bb2d6033e12514aa3668e6e42df6ceaf5ce70e51c7a3e420e7679003b",
-        "rc": 0,
-        "diags": []
-      },
-      "std/render/atlas.mt": {
-        "digest": "be462ae5cb66bbb8e0cc9bbbc810509cf28bf28e4b2a534c688400a6b4eb8e4c",
-        "rc": 0,
-        "diags": []
-      },
-      "std/render/autotile.mt": {
-        "digest": "5969da585da7f25a686d1e12f4ad5935739c08dcb0c409e332fc694120329f89",
-        "rc": 0,
-        "diags": []
-      },
-      "std/render/camera.mt": {
-        "digest": "af3b8cf3cf3ff461c33481487a99942e4fa5418bfa85b30dae5cb4f93c4e714f",
-        "rc": 0,
-        "diags": []
-      },
-      "std/render/draw_list.mt": {
-        "digest": "2958b5670357df573df7cd49403be79dde49b8955123c4c688c501de7a613ee7",
-        "rc": 0,
-        "diags": []
-      },
-      "std/render/light2d.mt": {
-        "digest": "5da7a968b76a310f28c526d8f663269189019715c25ea7b5b7eb9f73650b8e9e",
-        "rc": 0,
-        "diags": []
-      },
-      "std/render/material.mt": {
-        "digest": "9f96f36c1ad73f59d272c87243b904cf63a961d87efdda129e1e308e76c60cd0",
-        "rc": 0,
-        "diags": []
-      },
-      "std/render/menu.mt": {
-        "digest": "726fdc30d47bb8f8520bd7a7987b2737a3996f355491521c91efc7498a9db397",
-        "rc": 0,
-        "diags": []
-      },
-      "std/render/nine_slice.mt": {
-        "digest": "7416aa08fcb7db9782d909a96ced9a9cf80155a08a3988c03118e6d66e780426",
-        "rc": 0,
-        "diags": []
-      },
-      "std/render/particles.mt": {
-        "digest": "e2f593b84eef50251a2ca8c96a154a9631e0c88fe53af23e42cf2d709394c571",
-        "rc": 0,
-        "diags": []
-      },
-      "std/render/sprite.mt": {
-        "digest": "99e9c7271f24ca03e9a84a3fd858f091079000e1d0d4f04e19e4b367ce562e3f",
-        "rc": 0,
-        "diags": []
-      },
-      "std/render/surface.mt": {
-        "digest": "236e4c194d7704dc8eef59d138f1a098a96ce5165684d6069e80e78a59ca06f2",
-        "rc": 0,
-        "diags": []
-      },
-      "std/render/text.mt": {
-        "digest": "4a5f0405942ac84a68b5439a0da9cacc03d93bbe1a49e61c3eb38afd8c6027c3",
-        "rc": 0,
-        "diags": []
-      },
-      "std/render/text_field.mt": {
-        "digest": "f87a2d7ee6e371d67ed1a9bcdfdcd034309e31765c8908d646ba46504f09b053",
-        "rc": 0,
-        "diags": []
-      },
-      "std/render/tilemap.mt": {
-        "digest": "27763d914f346cbcc994820abc7243f67ef0056433f5f8f774291b6aae6b1966",
-        "rc": 0,
-        "diags": []
-      },
-      "std/render/ui.mt": {
-        "digest": "4b894cc06ba51fd44891bf8f1c0a280ace1150ac70af81069032e83d08d79846",
-        "rc": 0,
-        "diags": []
-      },
-      "std/render/viewport.mt": {
-        "digest": "0cdf7fab2b3fa99f566c6907261de1f6195e46e62d40487c09b01ebbb935504c",
-        "rc": 0,
-        "diags": []
-      },
-      "std/replay.mt": {
-        "digest": "319c3cee2530538c5b40565d1bb65543ee7691b911c09082ad08ab6f32d38641",
         "rc": 0,
         "diags": []
       },
@@ -3546,11 +2456,6 @@
       },
       "std/rres.mt": {
         "digest": "b03436736a5f9cd15229e6e2cd84610a827825251e2809f5a6fddd25ef2d0df0",
-        "rc": 0,
-        "diags": []
-      },
-      "std/screen.mt": {
-        "digest": "3ce73c54a9b6020ecf8a4f7e69631b8abd11f6e74e41dac59ac6feafa7948df4",
         "rc": 0,
         "diags": []
       },
@@ -3596,6 +2501,11 @@
       },
       "std/sqlite3.mt": {
         "digest": "c6dbdb8583a7a6d16c165a5844fbb6ee4de743e8ae5abd78be0958e0ce12bbdf",
+        "rc": 0,
+        "diags": []
+      },
+      "std/stable_diffusion.mt": {
+        "digest": "5c82e49e04de283307761f0ce2233fb590d20c0a54155aecd43654adb401fc81",
         "rc": 0,
         "diags": []
       },
@@ -3650,7 +2560,7 @@
         "diags": []
       },
       "std/str.mt": {
-        "digest": "3be974c7653af98320d391c8fff11ac45ac32045ee8602cedfd83dab0caf347b",
+        "digest": "767f004951fbce04a78bdfd01d795c307c7bee68749d884434ea1c17c8a39edf",
         "rc": 0,
         "diags": []
       },
@@ -3674,11 +2584,6 @@
         "rc": 0,
         "diags": []
       },
-      "std/text/locale.mt": {
-        "digest": "b6d5a7d44dc1f6e6856af8aaed5ca6e9f474877d2b4e9047e9df4bd4628ae316",
-        "rc": 0,
-        "diags": []
-      },
       "std/thread.mt": {
         "digest": "78f9ea146208af020a4e854f59bc316ac4c295caf0781c04d501d589fd87f1d5",
         "rc": 0,
@@ -3695,7 +2600,7 @@
         "diags": []
       },
       "std/tls.mt": {
-        "digest": "bc0df8ce67a14733b7b04e579691118463a086009c0f20aba3aff2bdda126491",
+        "digest": "cc80992830ab5d6e17d28fb7f142bd461e56862333cd1ea2fbec48bf68228432",
         "rc": 0,
         "diags": []
       },
@@ -3710,7 +2615,7 @@
         "diags": []
       },
       "std/tween.mt": {
-        "digest": "d555cb05272462302a9a482f75c2f791b316bdc3858ac95d81d5852078712709",
+        "digest": "27624b84df902cf9f41d1fe89718d8ac7f8afbe930f3caed5b28e1c1f07be8b6",
         "rc": 0,
         "diags": []
       },
@@ -3730,32 +2635,7 @@
         "diags": []
       },
       "std/vec.mt": {
-        "digest": "10934feb76378f2621275ae37207a8cf625bde7d1e3291ee1bf8f05963f04a41",
-        "rc": 0,
-        "diags": []
-      },
-      "std/world.mt": {
-        "digest": "0cced9f812be8c4786814d49fea4bdbac4ae9f1b6f08e70cca33f14c2dcc3b24",
-        "rc": 0,
-        "diags": []
-      },
-      "std/world/level.mt": {
-        "digest": "b183c39be954b063b139f0fe2ac4ca0dc1efc299bcfb3954dc9a0a130cb117f8",
-        "rc": 0,
-        "diags": []
-      },
-      "std/world/map_import.mt": {
-        "digest": "c3f990de680220be7f5635bfe0d00247575badca09b43d782563203b52f18d49",
-        "rc": 0,
-        "diags": []
-      },
-      "std/world/settings.mt": {
-        "digest": "31b57716c063a250966cc76c904ae66231ac9abf9b55ee972a72dfc81cd9b1c1",
-        "rc": 0,
-        "diags": []
-      },
-      "std/world/spawn.mt": {
-        "digest": "0af9a6cf9180249e1485116f019204991e6bc7653a157f642dc1b52f17973da3",
+        "digest": "6c209f9882266904ad1b9fbbcb064979afd8374a7579c5447ba85825c2266243",
         "rc": 0,
         "diags": []
       },

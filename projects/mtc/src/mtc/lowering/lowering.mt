@@ -6150,7 +6150,7 @@ public function lower_adapt_call(
 ## The declaring module matters: an interface's method signatures name types that
 ## belong to *its* module, so a vtable generated from a caller in another module
 ## must resolve those type refs in the declaring context.  Without it,
-## `std.screen.ScreenState.update() -> ScreenRequest` produced a vtable field
+## an interface method declared in another module produced a vtable field
 ## typed with a bare `ScreenRequest`, which no module declares — an invalid C
 ## struct definition.
 struct InterfaceAnalysis:
@@ -6400,8 +6400,8 @@ function ensure_dyn_vtable_struct(
         # Resolve the signature in the *declaring* module's context.  An
         # interface's parameters and return type name types from its own module,
         # so resolving them with the caller's `analysis`/`imports` produced an
-        # unqualified `ScreenRequest` for `std.screen.ScreenState.update` — a
-        # name no module declares, hence an invalid C struct.
+        # unqualified `ScreenRequest` for an interface method declared
+        # elsewhere — a name no module declares, hence an invalid C struct.
         let saved_analysis = ctx.analysis
         let saved_module = ctx.module_name
         match find_imported_analysis(ctx, declaring_module):
@@ -6491,7 +6491,7 @@ function gen_dyn_vtable_wrappers(
         # Resolve this method's signature in the module that DECLARED the
         # interface: its parameter and return types name types from there, so
         # using the caller's context produced an unqualified `ScreenRequest` for
-        # `std.screen.ScreenState.update`, which C rejects.
+        # an interface method declared elsewhere, which C rejects.
         let saved_analysis = ctx.analysis
         let saved_module = ctx.module_name
         match find_imported_analysis(ctx, declaring_module):

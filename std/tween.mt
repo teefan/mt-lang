@@ -11,6 +11,7 @@
 ##       let v = t.value()
 ##       apply_position(v)
 ##       t.step(dt)
+
 import std.math as math
 
 public enum Easing: ubyte
@@ -53,20 +54,9 @@ public struct Tween:
     to: float
     easing: Easing
     active: bool
-    delay: float
-    repeat: int
-    completed: int
-    yoyo: bool
-    reversed: bool
 
-
-## Seconds to wait before the first playback step.  A delay does not count
-## against `duration`, so `total_duration()` is delay plus repeats.
-## How many times the tween plays.  1 is the default; 0 means forever.
-## How many complete plays have finished, for an observer.
-## Reverse on every other play, so the value returns to `from`.
-## True while the tween is playing backwards (a yoyo's return leg).
 # ── math helpers ──
+
 function pow_f(base: float, exp: float) -> float:
     return float<-math.pow(double<-base, double<-exp)
 
@@ -97,12 +87,13 @@ function ease_out_bounce_f(t: float) -> float:
     let t1 = t - 2.625 / d1
     return n1 * t1 * t1 + 0.984375
 
-
 # ── tween ──
+
 extending Tween:
     public static function apply_easing(easing: Easing, t: float) -> float:
         if easing == Easing.linear:
             return t
+
         if easing == Easing.ease_in_quad:
             return t * t
         if easing == Easing.ease_out_quad:
@@ -111,6 +102,7 @@ extending Tween:
             if t < 0.5:
                 return 2.0 * t * t
             return -1.0 + (4.0 - 2.0 * t) * t
+
         if easing == Easing.ease_in_cubic:
             return t * t * t
         if easing == Easing.ease_out_cubic:
@@ -121,6 +113,7 @@ extending Tween:
                 return 4.0 * t * t * t
             let t1 = -2.0 * t + 2.0
             return 1.0 - t1 * t1 * t1 / 2.0
+
         if easing == Easing.ease_in_quart:
             return t * t * t * t
         if easing == Easing.ease_out_quart:
@@ -131,6 +124,7 @@ extending Tween:
                 return 8.0 * t * t * t * t
             let t1 = t - 1.0
             return 1.0 - 8.0 * t1 * t1 * t1 * t1
+
         if easing == Easing.ease_in_quint:
             return t * t * t * t * t
         if easing == Easing.ease_out_quint:
@@ -141,28 +135,27 @@ extending Tween:
                 return 16.0 * t * t * t * t * t
             let t1 = -2.0 * t + 2.0
             return 1.0 - t1 * t1 * t1 * t1 * t1 / 2.0
+
         if easing == Easing.ease_in_sine:
             return 1.0 - cos_f(t * 1.5707963)
         if easing == Easing.ease_out_sine:
             return sin_f(t * 1.5707963)
         if easing == Easing.ease_in_out_sine:
             return -(cos_f(3.14159265 * t) - 1.0) / 2.0
+
         if easing == Easing.ease_in_expo:
-            if t <= 0.0:
-                return 0.0
+            if t <= 0.0: return 0.0
             return pow_f(2.0, 10.0 * (t - 1.0))
         if easing == Easing.ease_out_expo:
-            if t >= 1.0:
-                return 1.0
+            if t >= 1.0: return 1.0
             return 1.0 - pow_f(2.0, -10.0 * t)
         if easing == Easing.ease_in_out_expo:
-            if t <= 0.0:
-                return 0.0
-            if t >= 1.0:
-                return 1.0
+            if t <= 0.0: return 0.0
+            if t >= 1.0: return 1.0
             if t < 0.5:
                 return pow_f(2.0, 20.0 * t - 10.0) / 2.0
             return (2.0 - pow_f(2.0, -20.0 * t + 10.0)) / 2.0
+
         if easing == Easing.ease_in_circ:
             return 1.0 - sqrt_f(1.0 - t * t)
         if easing == Easing.ease_out_circ:
@@ -171,6 +164,7 @@ extending Tween:
             if t < 0.5:
                 return (1.0 - sqrt_f(1.0 - 4.0 * t * t)) / 2.0
             return (sqrt_f(1.0 - (-2.0 * t + 2.0) * (-2.0 * t + 2.0)) + 1.0) / 2.0
+
         if easing == Easing.ease_in_back:
             let c1 = 1.70158
             return (c1 + 1.0) * t * t * t - c1 * t * t
@@ -182,29 +176,25 @@ extending Tween:
             let c1 = 1.70158
             let c2 = c1 * 1.525
             if t < 0.5:
-                return 4.0 * t * t * ((c2 + 1.0) * 2.0 * t - c2) / 2.0
+                return (4.0 * t * t * ((c2 + 1.0) * 2.0 * t - c2)) / 2.0
             let t1 = t - 1.0
             return (4.0 * t1 * t1 * ((c2 + 1.0) * 2.0 * t1 + c2) + 2.0) / 2.0
+
         if easing == Easing.ease_in_elastic:
-            if t <= 0.0:
-                return 0.0
-            if t >= 1.0:
-                return 1.0
+            if t <= 0.0: return 0.0
+            if t >= 1.0: return 1.0
             return -pow_f(2.0, 10.0 * t - 10.0) * sin_f((t * 10.0 - 10.75) * 2.0943951)
         if easing == Easing.ease_out_elastic:
-            if t <= 0.0:
-                return 0.0
-            if t >= 1.0:
-                return 1.0
+            if t <= 0.0: return 0.0
+            if t >= 1.0: return 1.0
             return pow_f(2.0, -10.0 * t) * sin_f((t * 10.0 - 0.75) * 2.0943951) + 1.0
         if easing == Easing.ease_in_out_elastic:
-            if t <= 0.0:
-                return 0.0
-            if t >= 1.0:
-                return 1.0
+            if t <= 0.0: return 0.0
+            if t >= 1.0: return 1.0
             if t < 0.5:
                 return -(pow_f(2.0, 20.0 * t - 10.0) * sin_f((20.0 * t - 11.125) * 1.3962634)) / 2.0
-            return pow_f(2.0, -20.0 * t + 10.0) * sin_f((20.0 * t - 11.125) * 1.3962634) / 2.0 + 1.0
+            return (pow_f(2.0, -20.0 * t + 10.0) * sin_f((20.0 * t - 11.125) * 1.3962634)) / 2.0 + 1.0
+
         if easing == Easing.ease_in_bounce:
             return 1.0 - ease_out_bounce_f(1.0 - t)
         if easing == Easing.ease_out_bounce:
@@ -213,6 +203,7 @@ extending Tween:
             if t < 0.5:
                 return (1.0 - ease_out_bounce_f(1.0 - 2.0 * t)) / 2.0
             return (1.0 + ease_out_bounce_f(2.0 * t - 1.0)) / 2.0
+
         return t
 
     public static function create(from: float, to: float, duration: float, easing: Easing) -> Tween:
@@ -223,57 +214,27 @@ extending Tween:
             to = to,
             easing = easing,
             active = true,
-            delay = 0.0,
-            repeat = 1,
-            completed = 0,
-            yoyo = false,
-            reversed = false,
         )
 
-    public function total_duration() -> float:
-        ## Total wall-clock length including the delay, one play.
-        return this.delay + this.duration
-
     public function value() -> float:
-        ## The value right now.  While the delay is still running this is `from`,
-        ## and on a yoyo's return leg it runs `to` back to `from`.
-        if this.elapsed <= this.delay:
-            return this.from
         if this.duration <= 0.0:
             return this.to
-        var progress = (this.elapsed - this.delay) / this.duration
+        let progress = this.elapsed / this.duration
         if progress >= 1.0:
-            progress = 1.0
+            return this.to
         if progress <= 0.0:
             return this.from
         let eased = Tween.apply_easing(this.easing, progress)
-        if this.reversed:
-            return this.to - (this.to - this.from) * eased
         return this.from + (this.to - this.from) * eased
 
     public editable function step(dt: float) -> bool:
-        ## Advance by `dt`.  Returns true on the frame the *whole* tween finishes —
-        ## which for a repeating tween is after the last play, not the first.
         if not this.active:
             return false
         this.elapsed = this.elapsed + dt
-        let play_end = this.delay + this.duration
-        if this.elapsed < play_end:
-            return false
-        # One play finished.  Decide whether to loop.
-        this.completed += 1
-        let finished_all = this.repeat > 0 and this.completed >= this.repeat
-        if finished_all:
-            this.elapsed = play_end
+        if this.elapsed >= this.duration:
+            this.elapsed = this.duration
             this.active = false
             return true
-        # Carry the overshoot into the next play so a long frame does not lose
-        # time, and flip direction for a yoyo.
-        this.elapsed = this.elapsed - this.duration
-        if this.elapsed > play_end:
-            this.elapsed = play_end
-        if this.yoyo:
-            this.reversed = not this.reversed
         return false
 
     public editable function reset(from: float, to: float, duration: float, easing: Easing) -> void:
@@ -283,28 +244,12 @@ extending Tween:
         this.easing = easing
         this.elapsed = 0.0
         this.active = true
-        this.completed = 0
-        this.reversed = false
 
     public editable function stop() -> void:
         this.active = false
 
-    public editable function with_delay(seconds: float) -> Tween:
-        ## Wait `seconds` before the first play.  Chainable with the modifiers below.
-        this.delay = seconds
-        return this
-
-    public editable function with_repeat(count: int) -> Tween:
-        ## Play `count` times.  0 repeats forever.
-        this.repeat = count
-        return this
-
-    public editable function with_yoyo() -> Tween:
-        ## Reverse on alternate plays, so the value returns to `from` each cycle.
-        this.yoyo = true
-        return this
-
 # ── multi-type tweens ──
+
 public struct Tween2:
     x: Tween
     y: Tween
@@ -324,7 +269,8 @@ public struct Tween4:
 extending Tween2:
     public static function create(from: vec2, to: vec2, duration: float, easing: Easing) -> Tween2:
         return Tween2(
-            x = Tween.create(from.x, to.x, duration, easing), y = Tween.create(from.y, to.y, duration, easing)
+            x = Tween.create(from.x, to.x, duration, easing),
+            y = Tween.create(from.y, to.y, duration, easing),
         )
 
     public function value() -> vec2:

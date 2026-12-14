@@ -254,6 +254,11 @@ enter the source metrics.  The strict ratchet is now the gate command
 
 ## 6a. Current baseline (0.28.0 line, 2026-12-09)
 
+> **Removed in session 283:** the 2D framework modules and games described in
+> this section were removed from the tree.  The live baseline is
+> `tools/refactor_baseline.json`; the table below is the historical 0.28.0
+> record.
+
 | Metric | Value |
 | --- | --- |
 | source files / lines / code lines | 200 / 185,226 / 151,284 |

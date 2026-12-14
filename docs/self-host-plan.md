@@ -19,6 +19,11 @@ history.
 
 ## 0.32.1 (released) — post-release review fixes
 
+> **Post-release (session 283):** the 2D framework modules and games named in
+> the release history below were removed from the tree after 0.32.1.  The
+> 0.32.1 artifact and seed still contain them; this section records that
+> release, not the current tree.
+
 A read-only quality pass over `projects/mtc` found three defects; this patch
 ships them.
 
@@ -739,6 +744,8 @@ zeroed by `begin_frame`, filled by `std.app`'s `latch_input` from Raylib's
 `GetMouseWheelMoveV`, and carried by the packed replay format alongside the rest
 of the frame.  `set_wheel`/`wheel_delta` are the public API.  A 3D camera can
 zoom without bypassing the latched input or making replays incomplete.
+Session 283 removed the wheel with `std.app`/`std.replay` and the rest of
+the framework footprint; this section is historical.
 
 Regression coverage: the analog-state test in `test/mt/input_state_test.mt` and
 the wheel round trip in `test/mt/replay_test.mt`.
@@ -845,6 +852,11 @@ refreshed at `vendor/bootstrap/linux-x86_64/mtc` (**6,316,432 B**, sha256
 
 ## 0.28.0 (released)
 
+> **Removed in session 283:** the 2D framework modules, the four game
+> projects, their gates, tests and design documents were removed from the
+> tree.  This section and the 0.27.0 section are the historical record of
+> that work.
+
 Post-0.27.0 line.  Two things are in the tree beyond the 0.27.0 tag: the 2D game
 API **parity program**, and the compiler defects that program exposed.
 
@@ -852,7 +864,7 @@ Release: tag `v0.28.0`; artifact `dist/mtc-0.28.0-linux-x86_64.tar.gz`
 (sha256 `ad3658050f6555d1c9f1f98d5fe817aa9ec1eead6b53893c468f2bdb228d2832`);
 the bootstrap seed is refreshed to the same binary.
 
-**Program.**  [game-api-parity.md](./game-api-parity.md) is the durable record:
+**Program.**  The game API parity decision record (removed in session 283) is the durable record:
 ADRs, the measured parity scorecard, the gap register and the phased roadmap.
 Scope is fixed by ADR-001 (runtime API only — no editor, no asset-import UI, no
 mobile/console export) and acceptance by ADR-002 (a module needs a game caller, a
@@ -1132,7 +1144,7 @@ parked at **42** functions ≥200 lines, **15** files ≥2,000 code lines and
 `toolchain_bindings` data dispatchers and `lower_async_fn`.  `docs/refactoring.md`
 is the structural record.
 
-The active line returns to the current ADR (`docs/game-api-parity.md`):
+The active line returned to the game API ADR (removed in session 283):
 **Phases A–E are complete** (`std/replay`,
 `std/world/settings`, `std/motion/nav`, and the Phase E adoption of
 `render/viewport`, `render/nine_slice` and the `render/text` wrappers), and the
@@ -1145,6 +1157,9 @@ differ, and the game/LSP gates green
 tree).  This line is released as **0.28.0** (tag `v0.28.0`).
 
 ## 0.27.0 (released)
+
+> **Removed in session 283:** the framework extraction described here was
+> removed from `std`; see the 0.28.0 banner and session 283.
 
 A minor release over 0.26.4: new `std` modules and a class of compiler defects
 fixed, no breaking language change.  `test/mt` 150/0, bootstrap fixed point 23/0,
@@ -1170,7 +1185,7 @@ Fixing the last two exposed a real bug in the compiler's own LSP: a local
 `screen.Stack`, `atlas`, `sprite`, `camera`, `particles`, `tilemap`, `text`, `ui`,
 sound-alias pooling, `music.crossfade`, a debug overlay with pause/step).  The gap
 list — `TweenSeq`, `destroyed_count`, `migrate_*`, save slots, and `app.run`'s
-missing callers — is in `docs/game-framework.md` and `docs/plan-status.md`.
+missing callers — is in `docs/plan-status.md`.
 
 Release: tag `v0.27.0`; artifact `dist/mtc-0.27.0-linux-x86_64.tar.gz`
 (sha256 `23ceaf27430bc8c7240aa2d54e0f119c93b5aa346140ee3ba20e7d7ca7bfd8bd`); the
@@ -1190,7 +1205,7 @@ and conformance fixes.  The affine, drop-hook, owned-teardown and
 | Verification | `test/mt` **129 / 0** (also **129 / 0** under ASAN, `build/stage2/mtc test test/mt -I . --sanitize`); conformance **63 / 63**; release smoke green; strict assignability is default-on, `--strict-inference` is opt-in |
 | Release | **0.26.4**, tag `v0.26.4`.  An archive cannot carry its own digest, so the archive bytes and sha256 are recorded beside it (`dist/mtc-<version>-linux-x86_64.tar.gz.sha256`), in the seed's `mtc.sha256`, and in the release notes, never inside this row |
 | Vertical slice | Cooks a pack with `mtc assets`, loads it, joins ECS component tables, and plays/stops a SoundBank voice under Xvfb |
-| Remaining work | Superseded by the 0.28.0 line: the game API parity program (`docs/game-api-parity.md`). Miniaudio linkage and asset-model generation remain deliberately deferred |
+| Remaining work | Superseded by the 0.28.0 line: the game API parity program (the game API parity record; removed in session 283). Miniaudio linkage and asset-model generation remain deliberately deferred |
 
 The detailed *Status at a glance* table below is the 0.18-era record and is
 kept for provenance; do not read its counts or release numbers as current.
@@ -9484,3 +9499,40 @@ duplication figure is literal-normalized shape duplication, not copy-paste;
 the loader's 12-parameter plumbing is contained but purely mechanical; and the
 unsafe concentration (analyzer/lowering/c_backend) remains un-gated because
 valgrind cannot start on this host without the glibc debuginfo package.
+
+### Session 283 — remove the 2D framework from `std`
+
+Strict revert of the 2026-12-06..10 framework period (`68048aab..1867d47a`).
+The work was domain-specific and had grown inside `std`; the four games were its
+only callers, so it is removed rather than re-homed.  Pre-period work — the
+`tetris` demo, `mtop`, `stress`, every example and the pre-period `std` modules
+— is kept.
+
+- **Deleted** 31 framework modules (`app`, `screen`, `world`, `collide`,
+  `physics2d`, `replay`; 16 `render/*`; 3 `motion/*`; 4 `world/*`; `text/locale`;
+  `raylib/music`), the four game projects (`bounce`, `arena`, `collect`,
+  `showcase`), 29 tests, the four game gates, and `docs/game-framework.md` /
+  `docs/game-api-parity.md`.
+- **Restored to `68048aab^`:** `std/ecs` (join/join3), `component_table`
+  (no `reserve`), `input` (digital snapshot), `tween` (no modifiers), `graph`
+  (`astar` heuristic `fn`), `raylib/audio` (pre-alias `SoundBank`), and
+  `raylib/debug_console`; the pre-period tests and the `tracy_profiler` call
+  were restored with them.  The `ComponentTable.release` `live_count` fix and
+  the pointer-lifetime doc are kept; `input.any_down` (0.30.1) is kept and the
+  framework-only wheel is removed with its callers.
+- **Restored the pre-period AI modules** pruned during the framework period:
+  `std/goap`, `std/htn`, `std/behavior_tree` and their tests.
+- **Removed the framework tooling:** the `[build.atlas]` manifest and
+  `mtc assets` frame-table cook; general asset-pack cooking stays.
+- **Repaired references:** the conformance alias-shadowing case now imports
+  `std.str`; compiler comments no longer name a removed module; the four game
+  gates are gone from `tools/gates.sh`.
+
+Verification: bootstrap fixed point; dev suite 25/0; `test/mt` **199/0**;
+`strict_c` clean; conformance 83/83; examples 319/0; `golden_cli` 265/265
+(only `std-list` / `std-list-json` changed); `golden_diag` 528 files,
+`golden_lint` 731, `golden_format` 961 x 3, all 0 differ; `format_lint` 878
+files clean; `tetris_smoke`, `packed_assets_smoke`, `hot_reload_smoke`,
+`audio_bank_smoke`, `assets_cook`, `ecs_audio_assets_smoke` and `box2d_smoke`
+green.  `std list` is **131** hand-written modules (159 - 31 removed + 3
+restored AI).  Not released; `0.32.1` remains the current version.

@@ -16,8 +16,7 @@
 ##     unsafe: read(p)                 # use-after-free
 ##
 ## `for_each` and `ecs.join` are safe because their pointers live only for the
-## callback.  Reserve capacity up front with `reserve` to make growth (and so
-## the hazard) unlikely during a pass.
+## callback.
 
 import std.vec as vec
 
@@ -98,17 +97,9 @@ extending ComponentTable[T]:
             i += 1
         return Option[ptr_uint].none
 
-    ## Reserve room for `capacity` rows so a pass that spawns into this table
-    ## does not grow the backing storage mid-iteration.  Holes are marked
-    ## absent, so a reserved row still reads as not present.
-    public editable function reserve(capacity: ptr_uint) -> void:
-        this.values.reserve(capacity)
-        this.present.reserve(capacity)
-
     public editable function release() -> void:
         this.values.release()
         this.present.release()
-        # Reset the count too: `values.len()` returning to zero while
-        # `live_count` kept its old value made `count()` report rows that no
-        # longer exist (caught by `test_world_release_all_releases_registered_tables`).
+        # Reset the count too: the backing storage is gone, so `count()` must
+        # not keep reporting rows that no longer exist.
         this.live_count = 0

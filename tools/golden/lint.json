@@ -12,7 +12,7 @@
         "output": "clean <ROOT>/examples/async_stress_test.mt\n"
       },
       "examples/audio_bank_smoke.mt": {
-        "digest": "3e0b670f7c4aecaf08a4c545cead345c877009d7f0331a3476acd6023d1e72c8",
+        "digest": "feec395ffdaedf386e61ac41c133a0a62a6913509efb6465ad9ff9ebe3187de3",
         "output": "clean <ROOT>/examples/audio_bank_smoke.mt\n"
       },
       "examples/box2d/body_move.mt": {
@@ -224,7 +224,7 @@
         "output": "clean <ROOT>/examples/integration_test.mt\n"
       },
       "examples/language_baseline.mt": {
-        "digest": "801c7f0a69f6c40f23ae453e2b9c5c8316d2d8996ba72a5a3238cdd9d7359695",
+        "digest": "4d0f8e91d91c02b864e072f624e052594b53b124efe4703dd4fad9bc9f8dd2ac",
         "output": "clean <ROOT>/examples/language_baseline.mt\n"
       },
       "examples/memory_stress_test.mt": {
@@ -624,7 +624,7 @@
         "output": "clean <ROOT>/examples/raylib/others/rlgl_standalone.mt\n"
       },
       "examples/raylib/others/tracy_profiler.mt": {
-        "digest": "16c01090db630371e1a53c7b6a734e536eda49c9ccde61d22b036b172b44c096",
+        "digest": "e055bc77c7f10173c2a980222def6214123dedad41c8720c7b15da1d9de9e4b0",
         "output": "clean <ROOT>/examples/raylib/others/tracy_profiler.mt\n"
       },
       "examples/raylib/shaders/ascii_rendering.mt": {
@@ -1271,6 +1271,10 @@
         "digest": "91ea4c1f3308e48b322c368f4b7c0b24614581e4e3981dc52f91365b66835840",
         "output": "clean <ROOT>/examples/simd_features.mt\n"
       },
+      "examples/stable_diffusion_smoke.mt": {
+        "digest": "279602448c37a795a6b647b8989ccef11102d05307a99b6bcf25dcc2f08b28a9",
+        "output": "clean <ROOT>/examples/stable_diffusion_smoke.mt\n"
+      },
       "examples/string_test.mt": {
         "digest": "a2e7a9e1fbd6d0a46684478b518bfb989e202e29255ca9946d833afdac54ddf8",
         "output": "clean <ROOT>/examples/string_test.mt\n"
@@ -1304,19 +1308,19 @@
         "output": "clean <ROOT>/projects/mtc/src/mtc/browser.mt\n"
       },
       "projects/mtc/src/mtc/build.mt": {
-        "digest": "50be4ad577c252c97e08318e18a44418fdf1aecfc07aa98bbf06a0a7e5842290",
+        "digest": "c727c832819a00aae469905659b2372d3c6ce5926019f31c8e2a4e4d78378719",
         "output": "clean <ROOT>/projects/mtc/src/mtc/build.mt\n"
       },
       "projects/mtc/src/mtc/build_cache.mt": {
-        "digest": "711035e3524ff8829c5982d3154dfdfd94f28d315129dfe99e8f458f4d9a5e45",
+        "digest": "231e1828cf84817d3defb70f71865d35fb354990302c35d71d6d03c8ab18ef9f",
         "output": "clean <ROOT>/projects/mtc/src/mtc/build_cache.mt\n"
       },
       "projects/mtc/src/mtc/c_backend/c_backend.mt": {
-        "digest": "36aa661ddbee6966bb0cc17d824d17204b46336c35f53770b4e786fe0d4d53a0",
+        "digest": "7573dad9943438082f31a76cca36185f261375e9013770a66e6ed789553c9c8d",
         "output": "clean <ROOT>/projects/mtc/src/mtc/c_backend/c_backend.mt\n"
       },
       "projects/mtc/src/mtc/c_backend/driver.mt": {
-        "digest": "fa0bb507b330bf2e000b80d53874ffc30ec589dc88df33789eb4ba1d79974173",
+        "digest": "dc7bd1e2939ddcb90e096630a3bbab593385aafc2cb45908c498afbea4c8b340",
         "output": "clean <ROOT>/projects/mtc/src/mtc/c_backend/driver.mt\n"
       },
       "projects/mtc/src/mtc/c_backend/equality.mt": {
@@ -1324,7 +1328,7 @@
         "output": "clean <ROOT>/projects/mtc/src/mtc/c_backend/equality.mt\n"
       },
       "projects/mtc/src/mtc/c_backend/expression.mt": {
-        "digest": "5aa171a734660e6a468cde26a3cff212a38746d9f62bae7a19768ebb8b00530c",
+        "digest": "6602fd7ce3428773f4b165609c1234a075f550b258eef4d68858f10ee196e447",
         "output": "clean <ROOT>/projects/mtc/src/mtc/c_backend/expression.mt\n"
       },
       "projects/mtc/src/mtc/c_backend/format_string.mt": {
@@ -1332,11 +1336,11 @@
         "output": "clean <ROOT>/projects/mtc/src/mtc/c_backend/format_string.mt\n"
       },
       "projects/mtc/src/mtc/c_backend/index_helpers.mt": {
-        "digest": "79d7c9a54df77bf45505783b64f3f5144936b3553d9f1e190aaf9541d41f97b0",
+        "digest": "40a04754480ae6cb0e222adf22d473e813c14e0878ead7dd4504ae018a23f27d",
         "output": "clean <ROOT>/projects/mtc/src/mtc/c_backend/index_helpers.mt\n"
       },
       "projects/mtc/src/mtc/c_backend/program.mt": {
-        "digest": "46948f3233695010039f43cb467643d970e70bf6415b05d5f3176a18619ae626",
+        "digest": "0ea9450b848f9711337c8082ab00687740378e85846729ff79614ed66a44769f",
         "output": "clean <ROOT>/projects/mtc/src/mtc/c_backend/program.mt\n"
       },
       "projects/mtc/src/mtc/c_backend/reachability.mt": {
@@ -1344,7 +1348,7 @@
         "output": "clean <ROOT>/projects/mtc/src/mtc/c_backend/reachability.mt\n"
       },
       "projects/mtc/src/mtc/c_backend/slice.mt": {
-        "digest": "1d0308f9f30b94585ad1b6916e1cc7f7b3fbed6f72d3e4e8ca56016d9a8ecf79",
+        "digest": "77f596a252adbf4e5fe64e8cbc033f2ca9be909c102fe1d14dcb3a878240c82f",
         "output": "clean <ROOT>/projects/mtc/src/mtc/c_backend/slice.mt\n"
       },
       "projects/mtc/src/mtc/c_backend/statement.mt": {
@@ -1360,7 +1364,7 @@
         "output": "clean <ROOT>/projects/mtc/src/mtc/c_naming.mt\n"
       },
       "projects/mtc/src/mtc/cli_help.mt": {
-        "digest": "8d44e6f79e5c54561edddd0ec8e51ac5750409f81e97d2c639e536de846f9e6e",
+        "digest": "012170473c4823d0c210809f9c74c3a97227dc6d0b137446a12f9ba474fff117",
         "output": "clean <ROOT>/projects/mtc/src/mtc/cli_help.mt\n"
       },
       "projects/mtc/src/mtc/dap/handlers.mt": {
@@ -1404,8 +1408,12 @@
         "output": "clean <ROOT>/projects/mtc/src/mtc/debug_map.mt\n"
       },
       "projects/mtc/src/mtc/docs_app.mt": {
-        "digest": "3131539ebcaa38849940305bfe7c5efb81fdb05f45f5874771c7790df6cfab16",
+        "digest": "5d7b7dd0ca81f32900bd4bdb443875318b8ded7cdcf8b0b2de898a0d2010c7cd",
         "output": "clean <ROOT>/projects/mtc/src/mtc/docs_app.mt\n"
+      },
+      "projects/mtc/src/mtc/docs_cli.mt": {
+        "digest": "dd996c26cf13b0b1b7189c7c0a87657742ce0f9fe7cb08b31b9e653b7004c033",
+        "output": "clean <ROOT>/projects/mtc/src/mtc/docs_cli.mt\n"
       },
       "projects/mtc/src/mtc/float_text.mt": {
         "digest": "8621feefcc9702505fca17a5d1f7373b8ac40310af970837e15af7681db1592c",
@@ -1420,7 +1428,7 @@
         "output": "clean <ROOT>/projects/mtc/src/mtc/formatter/tidy.mt\n"
       },
       "projects/mtc/src/mtc/http_util.mt": {
-        "digest": "2fcb89e70a4f4806e0acd40056bcca64b420971e343d07d2d96d86c6009e0c0f",
+        "digest": "2cc16fd25d9e56d50abecc19938e89287e1f51ac0d1a5a27e7138d0a8e203961",
         "output": "clean <ROOT>/projects/mtc/src/mtc/http_util.mt\n"
       },
       "projects/mtc/src/mtc/imported_bindings/emit.mt": {
@@ -1436,7 +1444,7 @@
         "output": "clean <ROOT>/projects/mtc/src/mtc/imported_bindings/methods.mt\n"
       },
       "projects/mtc/src/mtc/imported_bindings/naming.mt": {
-        "digest": "8f0dc153684d06bcd2ddc9810ce966374748f0209c3f83b6c3c77ef3c5f2f18f",
+        "digest": "7056ac2006a78afd041977a175ec7ee8175e930388ef218e5397fcabcc3c0eea",
         "output": "clean <ROOT>/projects/mtc/src/mtc/imported_bindings/naming.mt\n"
       },
       "projects/mtc/src/mtc/imported_bindings/policy.mt": {
@@ -1448,11 +1456,11 @@
         "output": "clean <ROOT>/projects/mtc/src/mtc/imported_bindings/raw_scanner.mt\n"
       },
       "projects/mtc/src/mtc/imported_bindings/registry.mt": {
-        "digest": "fed7769372cbe47faeb6efd4a21ce61c5995f56889bcab3202f4e7b98d01eace",
+        "digest": "3bc1525c71d4167e8154cdf4e63b4b5f4458bb337d957e6bc5de7bf33c6b8461",
         "output": "clean <ROOT>/projects/mtc/src/mtc/imported_bindings/registry.mt\n"
       },
       "projects/mtc/src/mtc/ir.mt": {
-        "digest": "838639353dd7ad629f370e2a996aba1d2d7c3d5be95bdaa6e3e19cd098cfa7fc",
+        "digest": "cc4bbf4334c548dcb76d11eae6ea94d9f5641cbded8b8b85f2b1b0bf46a8156a",
         "output": "clean <ROOT>/projects/mtc/src/mtc/ir.mt\n"
       },
       "projects/mtc/src/mtc/ir_verify.mt": {
@@ -1464,7 +1472,7 @@
         "output": "clean <ROOT>/projects/mtc/src/mtc/lexer/keywords.mt\n"
       },
       "projects/mtc/src/mtc/lexer/lexer.mt": {
-        "digest": "ee77ba095ef4c514a3052562fe904c483d45402eb8e499991c9fb1188c08a108",
+        "digest": "3ddbf996f406c91194a9d1476ac3209478e11eb4ee8037e0449eb6b4c6c05dce",
         "output": "clean <ROOT>/projects/mtc/src/mtc/lexer/lexer.mt\n"
       },
       "projects/mtc/src/mtc/lexer/token.mt": {
@@ -1488,7 +1496,7 @@
         "output": "clean <ROOT>/projects/mtc/src/mtc/linter/constprop.mt\n"
       },
       "projects/mtc/src/mtc/linter/fix_engine.mt": {
-        "digest": "899e9f4064a840c6f74da0693e1555f185d9634f88927a2287049104771c12a1",
+        "digest": "37cfadcf46c7fc146b11227357c712f2870d1389fa3742213ac29c8e3280016d",
         "output": "clean <ROOT>/projects/mtc/src/mtc/linter/fix_engine.mt\n"
       },
       "projects/mtc/src/mtc/linter/linter.mt": {
@@ -1532,7 +1540,7 @@
         "output": "clean <ROOT>/projects/mtc/src/mtc/linter/structural.mt\n"
       },
       "projects/mtc/src/mtc/loader/binder.mt": {
-        "digest": "4ad7a6475bf7c05eff2780fddb5446adf451cae6dda315f43eaa00240c36161f",
+        "digest": "1f7608d4bd6ffa14cd5de54f816a9da8b5318fc2c00387e4e1e384f1439c3c45",
         "output": "clean <ROOT>/projects/mtc/src/mtc/loader/binder.mt\n"
       },
       "projects/mtc/src/mtc/loader/errors.mt": {
@@ -1540,11 +1548,11 @@
         "output": "clean <ROOT>/projects/mtc/src/mtc/loader/errors.mt\n"
       },
       "projects/mtc/src/mtc/loader/module_loader.mt": {
-        "digest": "36e3560710ac0515414ed5c29df1c88f3e0379df9432c8e6c8a44677c32ce22c",
+        "digest": "5ed989f568ae50439c2c386a1d44c6baece6dbaee91044685b8f754e1d3a5633",
         "output": "clean <ROOT>/projects/mtc/src/mtc/loader/module_loader.mt\n"
       },
       "projects/mtc/src/mtc/loader/package_manifest.mt": {
-        "digest": "ca4fe1e0dcb8e9edeb5998f8c9a32b01372c276b7240a001181a02e4677b1de4",
+        "digest": "accb63394447530fe4af5056c3fe6a342e5068e57e7a9ceaa3d578fe7036b127",
         "output": "clean <ROOT>/projects/mtc/src/mtc/loader/package_manifest.mt\n"
       },
       "projects/mtc/src/mtc/loader/path_resolver.mt": {
@@ -1556,11 +1564,11 @@
         "output": "clean <ROOT>/projects/mtc/src/mtc/lowering/async.mt\n"
       },
       "projects/mtc/src/mtc/lowering/async_cps.mt": {
-        "digest": "111af339da02ffdb8ed6c03b5cc85c9511224fc120c95e57240ac9935a477544",
+        "digest": "2ba008c22d618a5661fe2e798acbf499da4b03d1efd68e1ae54fa8afe61beca7",
         "output": "clean <ROOT>/projects/mtc/src/mtc/lowering/async_cps.mt\n"
       },
       "projects/mtc/src/mtc/lowering/calls.mt": {
-        "digest": "649ac9388867470ed78d1a10215f5c373bf178959525a6ee111088b955fa3a2f",
+        "digest": "49ad563ab2b5bd4e6d1d4928069613337f36e4efe7b283a29e92a75ae1c01940",
         "output": "clean <ROOT>/projects/mtc/src/mtc/lowering/calls.mt\n"
       },
       "projects/mtc/src/mtc/lowering/comptime.mt": {
@@ -1572,23 +1580,23 @@
         "output": "clean <ROOT>/projects/mtc/src/mtc/lowering/comptime_types.mt\n"
       },
       "projects/mtc/src/mtc/lowering/const_eval.mt": {
-        "digest": "05b5cca69a425d3359ea5ed288c0b9edaa37021da142a91ffe6964641b766c20",
+        "digest": "18ffd80cad529232058a89016841f2f83ee145d51e82e3c9480e701b28d14435",
         "output": "clean <ROOT>/projects/mtc/src/mtc/lowering/const_eval.mt\n"
       },
       "projects/mtc/src/mtc/lowering/control_flow.mt": {
-        "digest": "3a9d6e1c91a7274b5429f0a2ad40e619cbe283b5bfada624e63312c40a49c928",
+        "digest": "a9992d8985893cedcc7623ff3ce4185c10bcd43b5ea939ac7404d2b32da55b74",
         "output": "clean <ROOT>/projects/mtc/src/mtc/lowering/control_flow.mt\n"
       },
       "projects/mtc/src/mtc/lowering/declaration_resolution.mt": {
-        "digest": "5dcf2bfb26724df202c4b9aead48ef142449970bb4df9003f2ead39fc7ac53f2",
+        "digest": "54fba377a35acfe8da3f89259e9e70916ff8b3186691990661bce1980afd55f2",
         "output": "clean <ROOT>/projects/mtc/src/mtc/lowering/declaration_resolution.mt\n"
       },
       "projects/mtc/src/mtc/lowering/declarations.mt": {
-        "digest": "70c1dd11b732e9f89d08d960be6d82f0df357b4b4250e4416f2af5fd316193a1",
+        "digest": "e53e8eea1dfd535ee596946f5bfccb3688685c7d22dbb43855fe9a896e3527ad",
         "output": "clean <ROOT>/projects/mtc/src/mtc/lowering/declarations.mt\n"
       },
       "projects/mtc/src/mtc/lowering/driver.mt": {
-        "digest": "e751656af934523b516881d0b7b4939e898e7897d02699b5e34f62f8bd63fe2e",
+        "digest": "4aeaeac740edd5ca5c00eb8dd8fabeedd36d8b424865a3248460d2e48d49013b",
         "output": "clean <ROOT>/projects/mtc/src/mtc/lowering/driver.mt\n"
       },
       "projects/mtc/src/mtc/lowering/events.mt": {
@@ -1620,11 +1628,11 @@
         "output": "clean <ROOT>/projects/mtc/src/mtc/lowering/inline.mt\n"
       },
       "projects/mtc/src/mtc/lowering/layout.mt": {
-        "digest": "275b6170ba3df77780880d4bc3f2f5073e3a1a9710cf13dacde8082664d12dc3",
+        "digest": "6ba9631d5e3da9b1e3ac364d2b46a3d9a181bc23de1bf2e7928364a8e2f94b00",
         "output": "clean <ROOT>/projects/mtc/src/mtc/lowering/layout.mt\n"
       },
       "projects/mtc/src/mtc/lowering/lowering.mt": {
-        "digest": "b8b293296d1ce0dce753d030ae689cbb91ca6e51743116bdbb340b5637f304c9",
+        "digest": "0801b2475584bb1d7e60331b4e670d74c5cc8cd88f1742db7b9eb01f096435ba",
         "output": "clean <ROOT>/projects/mtc/src/mtc/lowering/lowering.mt\n"
       },
       "projects/mtc/src/mtc/lowering/match.mt": {
@@ -1632,11 +1640,11 @@
         "output": "clean <ROOT>/projects/mtc/src/mtc/lowering/match.mt\n"
       },
       "projects/mtc/src/mtc/lowering/member_access.mt": {
-        "digest": "ba52d98ecc88b285da181d0a5d531997dd4b71fa96912fa6c2df2eeb5388ae2d",
+        "digest": "c8304ff5cb36d49e0bf17efddb16b894fd2739e8a2fd086d582c03f926116ef7",
         "output": "clean <ROOT>/projects/mtc/src/mtc/lowering/member_access.mt\n"
       },
       "projects/mtc/src/mtc/lowering/monomorphized.mt": {
-        "digest": "2249e60fa0f9f87aaefd37d1cfa6089902389c9f540764b69120497a7aa93c88",
+        "digest": "7587632298896424cfaabab61cff75d55b72a69d96583d7a4ec0ec1065918331",
         "output": "clean <ROOT>/projects/mtc/src/mtc/lowering/monomorphized.mt\n"
       },
       "projects/mtc/src/mtc/lowering/parallel.mt": {
@@ -1648,11 +1656,11 @@
         "output": "clean <ROOT>/projects/mtc/src/mtc/lowering/proc.mt\n"
       },
       "projects/mtc/src/mtc/lowering/proc_renumber.mt": {
-        "digest": "d3142b9132e6822c0c7c1c185609d2e3dab5e903deca65af39d11ed3028b294f",
+        "digest": "38f1f8b02c07fe6c67e987c78851857daa6867966cbfc1a4d8048ec7aab42a86",
         "output": "clean <ROOT>/projects/mtc/src/mtc/lowering/proc_renumber.mt\n"
       },
       "projects/mtc/src/mtc/lowering/statements.mt": {
-        "digest": "eefe68a87dd285a3a59d2dd7022db42932bdd78f739c509561a7480b8252f886",
+        "digest": "2abf2c9177ea9c9d0dfd4ddc40fa611a41ef2bc25898203df6a091c28247b4e0",
         "output": "clean <ROOT>/projects/mtc/src/mtc/lowering/statements.mt\n"
       },
       "projects/mtc/src/mtc/lowering/tasks.mt": {
@@ -1660,19 +1668,19 @@
         "output": "clean <ROOT>/projects/mtc/src/mtc/lowering/tasks.mt\n"
       },
       "projects/mtc/src/mtc/lowering/type_helpers.mt": {
-        "digest": "319470992927db76a461fbc8230d43ef91314bcb9f8d87c564f312ac05b7c5c5",
+        "digest": "c3f365c79342a9b4d53a7e928d82473d8c30ec7e12b474366b0f0ed4a3ed8050",
         "output": "clean <ROOT>/projects/mtc/src/mtc/lowering/type_helpers.mt\n"
       },
       "projects/mtc/src/mtc/lowering/type_qualification.mt": {
-        "digest": "37a94d35e610bb75aed2d3e84c1692ad749e6045ba4c6f5130bc675fdb90e790",
+        "digest": "f4931f78e3b4b0f32cfa769ef85d4445359e78a458d856b191cde7bab69969d7",
         "output": "clean <ROOT>/projects/mtc/src/mtc/lowering/type_qualification.mt\n"
       },
       "projects/mtc/src/mtc/lowering/type_resolution.mt": {
-        "digest": "4028c6d95d5fba1f367c1a3001d043a42e7fa20af58760d17f831e74e077bdc5",
+        "digest": "ce10bcb02e3fe7bdd3b655d4f6fb7d9740583ad351540c04f5c85a41a8ca99fe",
         "output": "clean <ROOT>/projects/mtc/src/mtc/lowering/type_resolution.mt\n"
       },
       "projects/mtc/src/mtc/lowering/utils.mt": {
-        "digest": "a775c96e3ec450135d02e8b2bc7e3b92fba08bfcc875f318a1749b517da0b3bc",
+        "digest": "b9cb98ce8e226acae0caaa98c3fb1e71c5ff1b3415b3137f33470a89e58cc516",
         "output": "clean <ROOT>/projects/mtc/src/mtc/lowering/utils.mt\n"
       },
       "projects/mtc/src/mtc/lsp/call_hierarchy.mt": {
@@ -1688,7 +1696,7 @@
         "output": "clean <ROOT>/projects/mtc/src/mtc/lsp/code_lens.mt\n"
       },
       "projects/mtc/src/mtc/lsp/completion.mt": {
-        "digest": "41601a88f7c0797f4cbbed9e89c939b41cae110e8e58a437f92fb2e47f581f3a",
+        "digest": "8d9b8b0eebdd06fd3e07086209ce4b437edf4215e05aafd4e823695dab34df24",
         "output": "clean <ROOT>/projects/mtc/src/mtc/lsp/completion.mt\n"
       },
       "projects/mtc/src/mtc/lsp/cursor.mt": {
@@ -1708,7 +1716,7 @@
         "output": "clean <ROOT>/projects/mtc/src/mtc/lsp/debug_text.mt\n"
       },
       "projects/mtc/src/mtc/lsp/definition_index.mt": {
-        "digest": "0292a145ca87d3ae80a70c6257f40be703d28c328f652f723249a055e8ec7a90",
+        "digest": "7bcc263d8b048594aea580394c5e13f80f7a979f7dc03703562b11a21e8ddd8e",
         "output": "clean <ROOT>/projects/mtc/src/mtc/lsp/definition_index.mt\n"
       },
       "projects/mtc/src/mtc/lsp/diagnostics.mt": {
@@ -1744,7 +1752,7 @@
         "output": "clean <ROOT>/projects/mtc/src/mtc/lsp/highlight.mt\n"
       },
       "projects/mtc/src/mtc/lsp/hover_docs.mt": {
-        "digest": "a42865f75b02415e0aae39bada102db520447c5e9da93df9a11005102a5d231e",
+        "digest": "1379815db2f156b3b0d46eb52c371b1aac364b9c330db888a639b5dd5d022fce",
         "output": "clean <ROOT>/projects/mtc/src/mtc/lsp/hover_docs.mt\n"
       },
       "projects/mtc/src/mtc/lsp/inlay_hints.mt": {
@@ -1760,7 +1768,7 @@
         "output": "clean <ROOT>/projects/mtc/src/mtc/lsp/linked_editing_range.mt\n"
       },
       "projects/mtc/src/mtc/lsp/navigation.mt": {
-        "digest": "aec1b19ebcce849a398396fd80731d81f7b3fad6ab7308e6d1d63005e83369e1",
+        "digest": "5c5636324a934d78f6601664f29612e9df2445a868dea9df5a75f52a77de4931",
         "output": "clean <ROOT>/projects/mtc/src/mtc/lsp/navigation.mt\n"
       },
       "projects/mtc/src/mtc/lsp/on_type_formatting.mt": {
@@ -1776,7 +1784,7 @@
         "output": "clean <ROOT>/projects/mtc/src/mtc/lsp/pull_diagnostics.mt\n"
       },
       "projects/mtc/src/mtc/lsp/reference_index.mt": {
-        "digest": "021da5d07c36426590cf0fc443be064958ee26c58e5200063f677cc83ccb0a79",
+        "digest": "870c09758992758620fe4e826f08f5b3fcaaab79e7392afaac4d2ac196ef5525",
         "output": "clean <ROOT>/projects/mtc/src/mtc/lsp/reference_index.mt\n"
       },
       "projects/mtc/src/mtc/lsp/references.mt": {
@@ -1800,7 +1808,7 @@
         "output": "clean <ROOT>/projects/mtc/src/mtc/lsp/selection.mt\n"
       },
       "projects/mtc/src/mtc/lsp/semantic_tokens.mt": {
-        "digest": "7e48e79b2bbb39b0b3dbcf7e04a8e3b84c42247fd5c38d1d4088eaa470352850",
+        "digest": "ba3bf37a3a1178dfae47de30a3d4d694676ec666a33225f1bc726e9468969cd9",
         "output": "clean <ROOT>/projects/mtc/src/mtc/lsp/semantic_tokens.mt\n"
       },
       "projects/mtc/src/mtc/lsp/server.mt": {
@@ -1836,7 +1844,7 @@
         "output": "clean <ROOT>/projects/mtc/src/mtc/lsp/utils.mt\n"
       },
       "projects/mtc/src/mtc/lsp/workspace.mt": {
-        "digest": "83b304c43abbf7ada2fe04fb452b5bfe5527f205b6420db0d48f2274f4761c7b",
+        "digest": "41877cfba36b5e18af04d9a531cb89528251462800a519cf7457321c44651bc7",
         "output": "clean <ROOT>/projects/mtc/src/mtc/lsp/workspace.mt\n"
       },
       "projects/mtc/src/mtc/lsp/workspace_index.mt": {
@@ -1852,35 +1860,43 @@
         "output": "clean <ROOT>/projects/mtc/src/mtc/lsp/workspace_symbols.mt\n"
       },
       "projects/mtc/src/mtc/main.mt": {
-        "digest": "72644fd669ba3703265f926ce0914bacec0b8fb06c22f1f15e4c47505f435eb7",
+        "digest": "60aa2a64cb5e00844e94647cd662440da23e467395eb1f4d290b1f97cbd6a420",
         "output": "clean <ROOT>/projects/mtc/src/mtc/main.mt\n"
       },
       "projects/mtc/src/mtc/main/assets_cli.mt": {
-        "digest": "b97dbd5770caf4812a1bcdcdee26cbcce8154a9e75e907096fdc555dd662577c",
+        "digest": "a98c1d0ad574d4a6b43eafd54a90b0d89ab5312a12e839610b0b9eed9f91edb2",
         "output": "clean <ROOT>/projects/mtc/src/mtc/main/assets_cli.mt\n"
       },
       "projects/mtc/src/mtc/main/bindings_cli.mt": {
-        "digest": "195e093da120955f367bed160c90c33e1ed9f8026d4b6ae939d8fc91710a35f2",
+        "digest": "0019c7f2326f0c85b37d1a05f91dbd733e3afc4ca3895b5d7f469d70a46863a2",
         "output": "clean <ROOT>/projects/mtc/src/mtc/main/bindings_cli.mt\n"
       },
       "projects/mtc/src/mtc/main/build_cli.mt": {
-        "digest": "ee5d2a5084dc39733a291e7e9e78cf4baae2656321025a8abc2144b48f47b6ec",
+        "digest": "e110b95da646198062d0ff8f7cf3789997023024b38596847258ee7faee67548",
         "output": "clean <ROOT>/projects/mtc/src/mtc/main/build_cli.mt\n"
+      },
+      "projects/mtc/src/mtc/main/check_report.mt": {
+        "digest": "65f37311afd2f0300e3178244a20051b3e22e54199dc9a8770ee3d003b86e38b",
+        "output": "clean <ROOT>/projects/mtc/src/mtc/main/check_report.mt\n"
       },
       "projects/mtc/src/mtc/main/format_cli.mt": {
         "digest": "6270582a3e07dd03652f2543282228889fa3fe37418e756f0686058152fa11b6",
         "output": "clean <ROOT>/projects/mtc/src/mtc/main/format_cli.mt\n"
+      },
+      "projects/mtc/src/mtc/main/help_cli.mt": {
+        "digest": "78e99dc3d3efeecccc35a87d1cbde3586a5d6857f3ac4c24313129e8020c12e0",
+        "output": "clean <ROOT>/projects/mtc/src/mtc/main/help_cli.mt\n"
       },
       "projects/mtc/src/mtc/main/snapshot_debug_cli.mt": {
         "digest": "0839c6ff505073ed1c6a2d64dbd0ff17ab89d7002ee4726481a9b34f6924ec78",
         "output": "clean <ROOT>/projects/mtc/src/mtc/main/snapshot_debug_cli.mt\n"
       },
       "projects/mtc/src/mtc/main/std_cli.mt": {
-        "digest": "cff47d4574081f3537ffdd9c03a7b3ad3556cf594000f1b4abf95476b8d06d47",
+        "digest": "69f8f2cb3f2bc5d535e44ac673255853b6cba240836fbad97b263f8857ddbdda",
         "output": "clean <ROOT>/projects/mtc/src/mtc/main/std_cli.mt\n"
       },
       "projects/mtc/src/mtc/main/test_cli.mt": {
-        "digest": "0ec71224c03c0b232a5f45928bf83a455ffc5baa62b221534361c48fb9f7dbbd",
+        "digest": "0cc32c697e2b5a6d0e5c22ce80ae364c55d1209ba77766a390fdcf38dec88e96",
         "output": "clean <ROOT>/projects/mtc/src/mtc/main/test_cli.mt\n"
       },
       "projects/mtc/src/mtc/main/watch_cli.mt": {
@@ -1928,7 +1944,7 @@
         "output": "clean <ROOT>/projects/mtc/src/mtc/packages/version.mt\n"
       },
       "projects/mtc/src/mtc/parser/ast.mt": {
-        "digest": "6413ab0e0c36e1035bb992a366ce59f0f96f21c61233c1c437e0d44ea10a2007",
+        "digest": "22d2f6c31061a1686244bd64809945bf4c6bb43784ed28ffdd1d59c17a2c4562",
         "output": "clean <ROOT>/projects/mtc/src/mtc/parser/ast.mt\n"
       },
       "projects/mtc/src/mtc/parser/call_args.mt": {
@@ -1940,7 +1956,7 @@
         "output": "clean <ROOT>/projects/mtc/src/mtc/parser/decl_forms.mt\n"
       },
       "projects/mtc/src/mtc/parser/declarations.mt": {
-        "digest": "fc40230b1f8e021b7002ecfea7bba8c3391b737574b3952982376b82e31ae56b",
+        "digest": "fa7285b1487b2b0b0981e74148536a0f9576ebdaeee9b5c00f76754cdc29fe6f",
         "output": "clean <ROOT>/projects/mtc/src/mtc/parser/declarations.mt\n"
       },
       "projects/mtc/src/mtc/parser/expression_forms.mt": {
@@ -1956,11 +1972,11 @@
         "output": "clean <ROOT>/projects/mtc/src/mtc/parser/literal_parsing.mt\n"
       },
       "projects/mtc/src/mtc/parser/parser.mt": {
-        "digest": "aa98d2518629b425607f54dc8d7ca65e980fc1fd392c0a197f2dd7d9d54a7e2e",
+        "digest": "b9887b286658c2b5b2df28ec26c4f9c899bbbc9049396a93b8cb97fb4ae69d13",
         "output": "clean <ROOT>/projects/mtc/src/mtc/parser/parser.mt\n"
       },
       "projects/mtc/src/mtc/parser/specialization.mt": {
-        "digest": "3378bc72ea695be65b734f323889d7cd1f8dce909cbb2ff2d8acf390fcaf7e00",
+        "digest": "9caaae839f0e511bbeb4b84e812afbbf9d430a1a9d899697a020525f88aacf94",
         "output": "clean <ROOT>/projects/mtc/src/mtc/parser/specialization.mt\n"
       },
       "projects/mtc/src/mtc/parser/state.mt": {
@@ -1988,11 +2004,11 @@
         "output": "clean <ROOT>/projects/mtc/src/mtc/profile.mt\n"
       },
       "projects/mtc/src/mtc/semantic/analyzer.mt": {
-        "digest": "6b73825075730d90ace23d851c25f796d4967f50ea300b628b6670090a2fa3ad",
+        "digest": "8437d40ee0d9c23f257bb474677989e3941291552f45fc28bbf5e5a76f270f02",
         "output": "clean <ROOT>/projects/mtc/src/mtc/semantic/analyzer.mt\n"
       },
       "projects/mtc/src/mtc/semantic/call_arguments.mt": {
-        "digest": "68a7d39cc20f3042c19bd92c1d7efdef0bf382cf0b2c029e4f94c510a6118ec7",
+        "digest": "aed95b15db3d555e540f31e78e472ef158b9c13fb78d5d45326633c8d8ffef4d",
         "output": "clean <ROOT>/projects/mtc/src/mtc/semantic/call_arguments.mt\n"
       },
       "projects/mtc/src/mtc/semantic/control_flow/builder.mt": {
@@ -2008,7 +2024,7 @@
         "output": "clean <ROOT>/projects/mtc/src/mtc/semantic/control_flow/graph.mt\n"
       },
       "projects/mtc/src/mtc/semantic/diagnostics.mt": {
-        "digest": "c7d382a89ed200ddc22bbc6cd3b51cf30905df523b72e517cd6883d8f20a8eeb",
+        "digest": "06a45008765a9b80102d0cc091a9abe7440ade6073bc1eabdb8fabe3066944e7",
         "output": "clean <ROOT>/projects/mtc/src/mtc/semantic/diagnostics.mt\n"
       },
       "projects/mtc/src/mtc/semantic/emit_expansion.mt": {
@@ -2020,7 +2036,7 @@
         "output": "clean <ROOT>/projects/mtc/src/mtc/semantic/expressions.mt\n"
       },
       "projects/mtc/src/mtc/semantic/member_calls.mt": {
-        "digest": "563a577ed92d765c999c0cec824d34549e40acba826426563d66b1391fcc6c35",
+        "digest": "86799dff433425452ab6b603f0d1bb167893e34998c2e4f47be62c87ce87a2a5",
         "output": "clean <ROOT>/projects/mtc/src/mtc/semantic/member_calls.mt\n"
       },
       "projects/mtc/src/mtc/semantic/preassign.mt": {
@@ -2036,19 +2052,19 @@
         "output": "clean <ROOT>/projects/mtc/src/mtc/semantic/specializations.mt\n"
       },
       "projects/mtc/src/mtc/semantic/type_compatibility.mt": {
-        "digest": "435f801d1c8401e8498338e1eb05f9f88e0c21d0413cc58a5b3e8e8ca812bd38",
+        "digest": "9c6ad02f8e182f785135fd89ebdc4969a2f24458f06552a1fb163d807b540719",
         "output": "clean <ROOT>/projects/mtc/src/mtc/semantic/type_compatibility.mt\n"
       },
       "projects/mtc/src/mtc/semantic/types.mt": {
-        "digest": "de53e3d3a896895cf160387e2ef4f23c38717240e3fbdc93242e867f31593ec8",
+        "digest": "c7dc70f4b1824a2858bd04cf517b9c2d77474a431a3169aeccbb2a9b64d9b32a",
         "output": "clean <ROOT>/projects/mtc/src/mtc/semantic/types.mt\n"
       },
       "projects/mtc/src/mtc/sexpr.mt": {
-        "digest": "1fb795039635de6cab186677baf8b950b2bd6b51c1949df2471a045ee0e33bf4",
+        "digest": "d4e7a47f64b8db65a0f5f1a76442e2c6882758d59d618bec16c8528f3bc810a3",
         "output": "clean <ROOT>/projects/mtc/src/mtc/sexpr.mt\n"
       },
       "projects/mtc/src/mtc/std_catalog.mt": {
-        "digest": "83b7152602aa3e54ae25dfbc7eece43ec68c728deb41861933a7916f9edd9584",
+        "digest": "7d4af5bbbe1d2e611f3493b7209ce285b42d90a4f8565c785eacf0ef4587b359",
         "output": "clean <ROOT>/projects/mtc/src/mtc/std_catalog.mt\n"
       },
       "projects/mtc/src/mtc/strings.mt": {
@@ -2056,7 +2072,7 @@
         "output": "clean <ROOT>/projects/mtc/src/mtc/strings.mt\n"
       },
       "projects/mtc/src/mtc/toolchain_bindings.mt": {
-        "digest": "2c44030b20b97254c1e1dee8281d406819f3409316ee067b27f3efe1e325f6c8",
+        "digest": "6b105b48b751b03efc39eec7c4b891c40994acd799677b0cefd20ea92b180934",
         "output": "clean <ROOT>/projects/mtc/src/mtc/toolchain_bindings.mt\n"
       },
       "projects/mtc/src/mtc/toolchain_cli.mt": {
@@ -2064,7 +2080,7 @@
         "output": "clean <ROOT>/projects/mtc/src/mtc/toolchain_cli.mt\n"
       },
       "projects/mtc/src/mtc/upstream_sources.mt": {
-        "digest": "8e4fb98060747135934c5ab661fe2d208a306232eace236448a358478fa34be8",
+        "digest": "0195209791dd6d8493ba62cd10f76613f959e0f071bb018804e987734beb1450",
         "output": "clean <ROOT>/projects/mtc/src/mtc/upstream_sources.mt\n"
       },
       "projects/mtc/src/mtc/wasm_preview.mt": {
@@ -2074,10 +2090,6 @@
       "projects/mtc/src/mtc/wasm_shell.mt": {
         "digest": "a0ee90a10c910037d0214e55bc1050cc62349817b75ae90cef41a2155504cfc6",
         "output": "clean <ROOT>/projects/mtc/src/mtc/wasm_shell.mt\n"
-      },
-      "std/app.mt": {
-        "digest": "bc05bd3d1fd187f657722499b2a5b10de27da2f6fe950714e7ad04bd36b027db",
-        "output": "clean <ROOT>/std/app.mt\n"
       },
       "std/archetype.mt": {
         "digest": "d44946032b1b8eb87a82e143e1bed6cb122a745450daa6fa95457f6ba9291be1",
@@ -2108,11 +2120,15 @@
         "output": "clean <ROOT>/std/audio.mt\n"
       },
       "std/base64.mt": {
-        "digest": "67f55cc55aeba1eacc08193c0f1be15bae8ee4561b931842c719916857c4f81d",
+        "digest": "39fea36b61e3f57057d753b1fb23931d5b695b2e67cac6d7270b8686974e2669",
         "output": "clean <ROOT>/std/base64.mt\n"
       },
+      "std/behavior_tree.mt": {
+        "digest": "51b652e58ca29f0888174bb4d681a006f132d859d890eed6fd3787f3758b4e2e",
+        "output": "clean <ROOT>/std/behavior_tree.mt\n"
+      },
       "std/binary.mt": {
-        "digest": "7f33a367a4c1bc5c1fb0f83ac349222eaa54e805204df1ced3dc56c46bf3f1ba",
+        "digest": "218d486ea00b7b9cf70fe24a5456d940ca53fcbf67b056826d796fadb4a0ca87",
         "output": "clean <ROOT>/std/binary.mt\n"
       },
       "std/binary_heap.mt": {
@@ -2152,7 +2168,7 @@
         "output": "clean <ROOT>/std/box3d.mt\n"
       },
       "std/bytes.mt": {
-        "digest": "a473a960ae1ffaf9bbab7b27ae84edb3e12758fbc6ab6d898be9280a70fd9bf6",
+        "digest": "726e1d97f7a8b6e2cff554869ae74a2f76730bc63978d5f801a126029a6e6b97",
         "output": "clean <ROOT>/std/bytes.mt\n"
       },
       "std/c/box2d.mt": {
@@ -2172,7 +2188,7 @@
         "output": "clean <ROOT>/std/c/cjson.mt\n"
       },
       "std/c/crypto.mt": {
-        "digest": "1eb4b4689b28e8f1aea11cda397ce14c8aa774171992a64cc68e45892c8ec22f",
+        "digest": "b663614e8987be20738184a605284f77891bc2c35e692fd0b8de5a0736d3417d",
         "output": "clean <ROOT>/std/c/crypto.mt\n"
       },
       "std/c/ctype.mt": {
@@ -2196,11 +2212,11 @@
         "output": "clean <ROOT>/std/c/flecs.mt\n"
       },
       "std/c/fs.linux.mt": {
-        "digest": "a0629fba0ed4101a0d7af5bd394e14c99ff8c1b6291f04d63d3260098dc9110c",
+        "digest": "2aed6dcd050e3961d6707c56679e24e9cbe0a7b7d6d98c8f6e6152b9a1617cf9",
         "output": "clean <ROOT>/std/c/fs.linux.mt\n"
       },
       "std/c/fs.windows.mt": {
-        "digest": "a0629fba0ed4101a0d7af5bd394e14c99ff8c1b6291f04d63d3260098dc9110c",
+        "digest": "2aed6dcd050e3961d6707c56679e24e9cbe0a7b7d6d98c8f6e6152b9a1617cf9",
         "output": "clean <ROOT>/std/c/fs.windows.mt\n"
       },
       "std/c/gl.mt": {
@@ -2240,7 +2256,7 @@
         "output": "clean <ROOT>/std/c/posix.mt\n"
       },
       "std/c/process.mt": {
-        "digest": "1acc20e6c0bd16a35abc9be03e0e05e79c8e29fb629670ffe4a4f72d0b12046a",
+        "digest": "a91084d4eb7473d794d55a64c728c68d09b77c9b5f1fa4e7404a9f441ba87a2b",
         "output": "clean <ROOT>/std/c/process.mt\n"
       },
       "std/c/raygui.mt": {
@@ -2274,6 +2290,10 @@
       "std/c/sqlite3.mt": {
         "digest": "5ea9e90b4e10649af287976f9e02233e5e60f9e98e0ce3e4ec88853c36056867",
         "output": "clean <ROOT>/std/c/sqlite3.mt\n"
+      },
+      "std/c/stable_diffusion.mt": {
+        "digest": "c1107d413f976c93ac4c902dd1d4a003147043b8707b856f5a11a3b2e80980dc",
+        "output": "clean <ROOT>/std/c/stable_diffusion.mt\n"
       },
       "std/c/stb_image.mt": {
         "digest": "b9022c66051b9a731e9e4d60a2c9a8d07f17d088282f9c23b341d49524928dd7",
@@ -2324,7 +2344,7 @@
         "output": "clean <ROOT>/std/c/time.mt\n"
       },
       "std/c/tls.mt": {
-        "digest": "00b277f7bfc1801691c0eae28b33814309473742f72084349b93b4d2529f98e0",
+        "digest": "479a09d49ed0fcf879447bc2852ad9a4959c94946cff33a6aa03c7674cd3fbfb",
         "output": "clean <ROOT>/std/c/tls.mt\n"
       },
       "std/c/tracy.mt": {
@@ -2355,16 +2375,12 @@
         "digest": "35bbac44836b92eee18e84f1773bd68c9b88a1e9d2d307980230e55104e25962",
         "output": "clean <ROOT>/std/cmd.mt\n"
       },
-      "std/collide.mt": {
-        "digest": "b2b4e58a02700993070ab12cedd180e7f2db19df95b7cf0f9fef73570a91d19c",
-        "output": "clean <ROOT>/std/collide.mt\n"
-      },
       "std/color.mt": {
-        "digest": "8d073e66117cdb58c73ebbd9f0e59b3244a8886e9fe6c396e6ddba174f16988c",
+        "digest": "9fc1368eee5651c68af8acc910d2493360b7f191ceea885accc864043795a013",
         "output": "clean <ROOT>/std/color.mt\n"
       },
       "std/component_table.mt": {
-        "digest": "50566ab8d19cef7d429569e881a3ae58cd2c3364f058dc0bc0382797879635be",
+        "digest": "d4518247d5009866b25692d81eb37d2fa0dd3b6164052bfdc080fc464ae08c7a",
         "output": "clean <ROOT>/std/component_table.mt\n"
       },
       "std/cookie.mt": {
@@ -2376,7 +2392,7 @@
         "output": "clean <ROOT>/std/counter.mt\n"
       },
       "std/crypto.mt": {
-        "digest": "382d67282f8aebb1e0d3502a9967ecd1b309c329afefdd96e0c1e694ec28f76e",
+        "digest": "041c8043d6c2212354deca8e6a147d97907e3ef3ce8bc1d7a467a8ebdeea6f65",
         "output": "clean <ROOT>/std/crypto.mt\n"
       },
       "std/cstring.mt": {
@@ -2404,7 +2420,7 @@
         "output": "clean <ROOT>/std/dynlib.mt\n"
       },
       "std/ecs.mt": {
-        "digest": "b0429e3e8ce82e8a98ae990f92fc9a951fdcf3426dc5e31e61c6b1d98f905611",
+        "digest": "e532d6945838c10ed3a73c6e9525379ed7de22ab405a20931ee96b257e0a0f02",
         "output": "clean <ROOT>/std/ecs.mt\n"
       },
       "std/encoding.mt": {
@@ -2436,11 +2452,11 @@
         "output": "clean <ROOT>/std/fmt.mt\n"
       },
       "std/fs.linux.mt": {
-        "digest": "892b84f83261bcf447b8a8a41037d613327b616a160560a8e0183a697c2e635d",
+        "digest": "5c290ddf0240d73b46e2f19bf5365169211d477a80e281a4111b0cf93d201a35",
         "output": "clean <ROOT>/std/fs.linux.mt\n"
       },
       "std/fs.windows.mt": {
-        "digest": "2a04ea2c2f76bf9e19b3c4b573dc89974d09b2948cc6f448be2490491d7312a3",
+        "digest": "77d48accee050bc88fc91ee7bb10ae31a6efa10c127bf9fa2ed6d8afd0fcf2db",
         "output": "clean <ROOT>/std/fs.windows.mt\n"
       },
       "std/fsm.mt": {
@@ -2455,8 +2471,12 @@
         "digest": "03b2e6c189a3636bc77fbdbe14b4374626b896d1183fb4969d40617537ea59e9",
         "output": "clean <ROOT>/std/glfw.mt\n"
       },
+      "std/goap.mt": {
+        "digest": "057c864b450c2b8091ef35b5f81f50bf9819ebfc9129c4259874dd1d0367d2ef",
+        "output": "clean <ROOT>/std/goap.mt\n"
+      },
       "std/graph.mt": {
-        "digest": "7a3ea924d0d59fb168e5b64398661cd7f729e175f546a2f866573e06f374e1d7",
+        "digest": "151454a8ec32bd084671ba1eef285275a2ef37808fb97475ecb1d2820f015c63",
         "output": "clean <ROOT>/std/graph.mt\n"
       },
       "std/gzip.mt": {
@@ -2471,16 +2491,20 @@
         "digest": "e69a975638456aa71a8bc4c9593566a35a06c44ef98c5916921b97c99f7f351b",
         "output": "clean <ROOT>/std/hot_reload.mt\n"
       },
+      "std/htn.mt": {
+        "digest": "570290bb1c57ce6dad224765840f836f87df5c6ea8fa1a2dd8837071168e9ec1",
+        "output": "clean <ROOT>/std/htn.mt\n"
+      },
       "std/http.mt": {
         "digest": "49c46f10c0ff964bf6ea2a46e7e31549d4b50fa9d265f8877f7594da1fc77a13",
         "output": "clean <ROOT>/std/http.mt\n"
       },
       "std/http/server.mt": {
-        "digest": "fa51186e91360d8338b6969b1a4bb5b7dc54ba36495d2f05b970af11415fe22d",
+        "digest": "e56dabd75133e68d5c87f892e9407eb23a65c6272acdb50f95a3d4be1913a40b",
         "output": "clean <ROOT>/std/http/server.mt\n"
       },
       "std/input.mt": {
-        "digest": "188f21c8a6a374aa84323bc813ff564422d1308aa56919124902529b76709aaa",
+        "digest": "62fd2d892c98c187e0301c7fdb153ab9b302b66ebdaaf1d5b8d4c6a965fe3134",
         "output": "clean <ROOT>/std/input.mt\n"
       },
       "std/intern.mt": {
@@ -2548,7 +2572,7 @@
         "output": "clean <ROOT>/std/mem/endian.mt\n"
       },
       "std/mem/heap.mt": {
-        "digest": "7f51f3a4c3fa87ed123be07265347d263218eae2cb937901db8271e84f07153c",
+        "digest": "fd29d954231d9517ded04cf77d1f8adb7268f4c351a66150d7acbccdc43e46d8",
         "output": "clean <ROOT>/std/mem/heap.mt\n"
       },
       "std/mem/pool.mt": {
@@ -2571,24 +2595,16 @@
         "digest": "353309b5fe7539b7bc2282aba889ea145e62b047b69fb47b7a3e85f6213a2d8a",
         "output": "clean <ROOT>/std/miniaudio.mt\n"
       },
-      "std/motion/controller.mt": {
-        "digest": "0f7ba531c145c9ee876139ae26e519f62ba3e9bb721a8d885d3fcf5351c2a88c",
-        "output": "clean <ROOT>/std/motion/controller.mt\n"
-      },
-      "std/motion/nav.mt": {
-        "digest": "b7b99880eddea97ace4cd12a0160de48dd3d8605c692e1538fd7f24aff7de383",
-        "output": "clean <ROOT>/std/motion/nav.mt\n"
-      },
-      "std/motion/path.mt": {
-        "digest": "e4de2e96d578a6e2f28b152ddb67593c09193136b8b82a096fd355f079b1a4cb",
-        "output": "clean <ROOT>/std/motion/path.mt\n"
+      "std/ml/safetensors.mt": {
+        "digest": "5e2810dafd98df34a98e92fd10c47bc10f01c01666ee4cabb12db5fbc0fadf7b",
+        "output": "clean <ROOT>/std/ml/safetensors.mt\n"
       },
       "std/multiset.mt": {
         "digest": "3e1756c6fe453e1a5837ed57dfc8078f1aa7193d97d0c261c8308e2789545368",
         "output": "clean <ROOT>/std/multiset.mt\n"
       },
       "std/net.mt": {
-        "digest": "8434e924c7f3ffd6454e0e4f23867f0deff1425e5a0e94b3efdf7dcd75fdb500",
+        "digest": "71c1d7c0749da7ed1568aabe064f89036c8f6d614b3bb0796d10399b0232d923",
         "output": "clean <ROOT>/std/net.mt\n"
       },
       "std/net/channel.mt": {
@@ -2676,16 +2692,12 @@
         "output": "clean <ROOT>/std/path.mt\n"
       },
       "std/pcre2.mt": {
-        "digest": "0506ffe55f0c0427850b72423ed1369518431314af800e4f6dcbe1ea1601e341",
+        "digest": "a2a57893fe84dde4b088945f3100a788c22a418963be4be60482e0e391fd9ce8",
         "output": "clean <ROOT>/std/pcre2.mt\n"
       },
       "std/pcre2/runtime.mt": {
         "digest": "9b2c706c324506586e34b28f3847954f9e17ecbd41afbbfec7fb4a7b8777bc9b",
         "output": "clean <ROOT>/std/pcre2/runtime.mt\n"
-      },
-      "std/physics2d.mt": {
-        "digest": "f9c51216216645875a146734d2679955720c95307e6422023dbc46a8500adf4b",
-        "output": "clean <ROOT>/std/physics2d.mt\n"
       },
       "std/pool.mt": {
         "digest": "89a77eb5d63f34cd781f691aac9d79f3adb8d3cc115ca9bc6675cca1ad6c3035",
@@ -2696,7 +2708,7 @@
         "output": "clean <ROOT>/std/priority_queue.mt\n"
       },
       "std/process.mt": {
-        "digest": "0770d19fdb8c15712984b2fb9e87be9df156b0cb932d0c050113067a6f82bebe",
+        "digest": "a24b48593dc2a1517724ab130b81a1d04c05e15247abff8b8edb7a691b04778c",
         "output": "clean <ROOT>/std/process.mt\n"
       },
       "std/queue.mt": {
@@ -2716,11 +2728,11 @@
         "output": "clean <ROOT>/std/raylib.mt\n"
       },
       "std/raylib/audio.mt": {
-        "digest": "658306fe32e26ad429c3a5b3cb7796360f025ecb4a9487554757e46a51588cd3",
+        "digest": "3c38839f55274441849e602f3153288a100a9852a89cbbb4e86709460d097040",
         "output": "clean <ROOT>/std/raylib/audio.mt\n"
       },
       "std/raylib/debug_console.mt": {
-        "digest": "61d30842a8d3bd718f729c483846ada15929ced40314e7da7d3d6b6a8a542dde",
+        "digest": "5346a3204ad0ce954247d7be6e0231026857f8b5a3b3b9465558a20706c4afb7",
         "output": "clean <ROOT>/std/raylib/debug_console.mt\n"
       },
       "std/raylib/easing.mt": {
@@ -2730,10 +2742,6 @@
       "std/raylib/interop.mt": {
         "digest": "d6602cbf7de4f32e542b93102155674d9414994c1662f9baacc0f8100e857d11",
         "output": "clean <ROOT>/std/raylib/interop.mt\n"
-      },
-      "std/raylib/music.mt": {
-        "digest": "2a423e62accb7b9b411b135929138c2baa1f62da81462f782caab64b15f238c4",
-        "output": "clean <ROOT>/std/raylib/music.mt\n"
       },
       "std/raylib/packed_assets.mt": {
         "digest": "bb6210d55df69941fd5ada6e2eb53341abd44ab90a90e2c1202b0a3554be710d",
@@ -2750,74 +2758,6 @@
       "std/raymath.mt": {
         "digest": "0b23a18bb2d6033e12514aa3668e6e42df6ceaf5ce70e51c7a3e420e7679003b",
         "output": "clean <ROOT>/std/raymath.mt\n"
-      },
-      "std/render/atlas.mt": {
-        "digest": "be462ae5cb66bbb8e0cc9bbbc810509cf28bf28e4b2a534c688400a6b4eb8e4c",
-        "output": "clean <ROOT>/std/render/atlas.mt\n"
-      },
-      "std/render/autotile.mt": {
-        "digest": "5969da585da7f25a686d1e12f4ad5935739c08dcb0c409e332fc694120329f89",
-        "output": "clean <ROOT>/std/render/autotile.mt\n"
-      },
-      "std/render/camera.mt": {
-        "digest": "af3b8cf3cf3ff461c33481487a99942e4fa5418bfa85b30dae5cb4f93c4e714f",
-        "output": "clean <ROOT>/std/render/camera.mt\n"
-      },
-      "std/render/draw_list.mt": {
-        "digest": "2958b5670357df573df7cd49403be79dde49b8955123c4c688c501de7a613ee7",
-        "output": "clean <ROOT>/std/render/draw_list.mt\n"
-      },
-      "std/render/light2d.mt": {
-        "digest": "5da7a968b76a310f28c526d8f663269189019715c25ea7b5b7eb9f73650b8e9e",
-        "output": "clean <ROOT>/std/render/light2d.mt\n"
-      },
-      "std/render/material.mt": {
-        "digest": "9f96f36c1ad73f59d272c87243b904cf63a961d87efdda129e1e308e76c60cd0",
-        "output": "clean <ROOT>/std/render/material.mt\n"
-      },
-      "std/render/menu.mt": {
-        "digest": "726fdc30d47bb8f8520bd7a7987b2737a3996f355491521c91efc7498a9db397",
-        "output": "clean <ROOT>/std/render/menu.mt\n"
-      },
-      "std/render/nine_slice.mt": {
-        "digest": "7416aa08fcb7db9782d909a96ced9a9cf80155a08a3988c03118e6d66e780426",
-        "output": "clean <ROOT>/std/render/nine_slice.mt\n"
-      },
-      "std/render/particles.mt": {
-        "digest": "e2f593b84eef50251a2ca8c96a154a9631e0c88fe53af23e42cf2d709394c571",
-        "output": "clean <ROOT>/std/render/particles.mt\n"
-      },
-      "std/render/sprite.mt": {
-        "digest": "99e9c7271f24ca03e9a84a3fd858f091079000e1d0d4f04e19e4b367ce562e3f",
-        "output": "clean <ROOT>/std/render/sprite.mt\n"
-      },
-      "std/render/surface.mt": {
-        "digest": "236e4c194d7704dc8eef59d138f1a098a96ce5165684d6069e80e78a59ca06f2",
-        "output": "clean <ROOT>/std/render/surface.mt\n"
-      },
-      "std/render/text.mt": {
-        "digest": "4a5f0405942ac84a68b5439a0da9cacc03d93bbe1a49e61c3eb38afd8c6027c3",
-        "output": "clean <ROOT>/std/render/text.mt\n"
-      },
-      "std/render/text_field.mt": {
-        "digest": "f87a2d7ee6e371d67ed1a9bcdfdcd034309e31765c8908d646ba46504f09b053",
-        "output": "clean <ROOT>/std/render/text_field.mt\n"
-      },
-      "std/render/tilemap.mt": {
-        "digest": "27763d914f346cbcc994820abc7243f67ef0056433f5f8f774291b6aae6b1966",
-        "output": "clean <ROOT>/std/render/tilemap.mt\n"
-      },
-      "std/render/ui.mt": {
-        "digest": "4b894cc06ba51fd44891bf8f1c0a280ace1150ac70af81069032e83d08d79846",
-        "output": "clean <ROOT>/std/render/ui.mt\n"
-      },
-      "std/render/viewport.mt": {
-        "digest": "0cdf7fab2b3fa99f566c6907261de1f6195e46e62d40487c09b01ebbb935504c",
-        "output": "clean <ROOT>/std/render/viewport.mt\n"
-      },
-      "std/replay.mt": {
-        "digest": "319c3cee2530538c5b40565d1bb65543ee7691b911c09082ad08ab6f32d38641",
-        "output": "clean <ROOT>/std/replay.mt\n"
       },
       "std/result.mt": {
         "digest": "a8a6387d72dc8f0fb52db0ac4c6ee1cb910ce6136f52dfb2692c8d474f23cdaf",
@@ -2838,10 +2778,6 @@
       "std/rres.mt": {
         "digest": "b03436736a5f9cd15229e6e2cd84610a827825251e2809f5a6fddd25ef2d0df0",
         "output": "clean <ROOT>/std/rres.mt\n"
-      },
-      "std/screen.mt": {
-        "digest": "3ce73c54a9b6020ecf8a4f7e69631b8abd11f6e74e41dac59ac6feafa7948df4",
-        "output": "clean <ROOT>/std/screen.mt\n"
       },
       "std/sdl3.mt": {
         "digest": "17d63ce6f82dbfdb4defa5f298a14427abc374e415ecf51490b8b5af876927fe",
@@ -2878,6 +2814,10 @@
       "std/sqlite3.mt": {
         "digest": "c6dbdb8583a7a6d16c165a5844fbb6ee4de743e8ae5abd78be0958e0ce12bbdf",
         "output": "clean <ROOT>/std/sqlite3.mt\n"
+      },
+      "std/stable_diffusion.mt": {
+        "digest": "5c82e49e04de283307761f0ce2233fb590d20c0a54155aecd43654adb401fc81",
+        "output": "clean <ROOT>/std/stable_diffusion.mt\n"
       },
       "std/stack.mt": {
         "digest": "fd4ff6ed9e1534c04d29f0cd00e480f7426c89ed823b5ae4bff94e795eb0d64c",
@@ -2920,7 +2860,7 @@
         "output": "clean <ROOT>/std/steering.mt\n"
       },
       "std/str.mt": {
-        "digest": "3be974c7653af98320d391c8fff11ac45ac32045ee8602cedfd83dab0caf347b",
+        "digest": "767f004951fbce04a78bdfd01d795c307c7bee68749d884434ea1c17c8a39edf",
         "output": "clean <ROOT>/std/str.mt\n"
       },
       "std/string.mt": {
@@ -2939,10 +2879,6 @@
         "digest": "f406165b8c3cf029c8576cf778a72b067ea338f2784ae76a27ed11516cbad5a1",
         "output": "clean <ROOT>/std/terminal.mt\n"
       },
-      "std/text/locale.mt": {
-        "digest": "b6d5a7d44dc1f6e6856af8aaed5ca6e9f474877d2b4e9047e9df4bd4628ae316",
-        "output": "clean <ROOT>/std/text/locale.mt\n"
-      },
       "std/thread.mt": {
         "digest": "78f9ea146208af020a4e854f59bc316ac4c295caf0781c04d501d589fd87f1d5",
         "output": "clean <ROOT>/std/thread.mt\n"
@@ -2956,7 +2892,7 @@
         "output": "clean <ROOT>/std/timer.mt\n"
       },
       "std/tls.mt": {
-        "digest": "bc0df8ce67a14733b7b04e579691118463a086009c0f20aba3aff2bdda126491",
+        "digest": "cc80992830ab5d6e17d28fb7f142bd461e56862333cd1ea2fbec48bf68228432",
         "output": "clean <ROOT>/std/tls.mt\n"
       },
       "std/toml.mt": {
@@ -2968,7 +2904,7 @@
         "output": "clean <ROOT>/std/tracy.mt\n"
       },
       "std/tween.mt": {
-        "digest": "d555cb05272462302a9a482f75c2f791b316bdc3858ac95d81d5852078712709",
+        "digest": "27624b84df902cf9f41d1fe89718d8ac7f8afbe930f3caed5b28e1c1f07be8b6",
         "output": "clean <ROOT>/std/tween.mt\n"
       },
       "std/uri.mt": {
@@ -2984,28 +2920,8 @@
         "output": "clean <ROOT>/std/utility.mt\n"
       },
       "std/vec.mt": {
-        "digest": "10934feb76378f2621275ae37207a8cf625bde7d1e3291ee1bf8f05963f04a41",
+        "digest": "6c209f9882266904ad1b9fbbcb064979afd8374a7579c5447ba85825c2266243",
         "output": "clean <ROOT>/std/vec.mt\n"
-      },
-      "std/world.mt": {
-        "digest": "0cced9f812be8c4786814d49fea4bdbac4ae9f1b6f08e70cca33f14c2dcc3b24",
-        "output": "clean <ROOT>/std/world.mt\n"
-      },
-      "std/world/level.mt": {
-        "digest": "b183c39be954b063b139f0fe2ac4ca0dc1efc299bcfb3954dc9a0a130cb117f8",
-        "output": "clean <ROOT>/std/world/level.mt\n"
-      },
-      "std/world/map_import.mt": {
-        "digest": "c3f990de680220be7f5635bfe0d00247575badca09b43d782563203b52f18d49",
-        "output": "clean <ROOT>/std/world/map_import.mt\n"
-      },
-      "std/world/settings.mt": {
-        "digest": "31b57716c063a250966cc76c904ae66231ac9abf9b55ee972a72dfc81cd9b1c1",
-        "output": "clean <ROOT>/std/world/settings.mt\n"
-      },
-      "std/world/spawn.mt": {
-        "digest": "0af9a6cf9180249e1485116f019204991e6bc7653a157f642dc1b52f17973da3",
-        "output": "clean <ROOT>/std/world/spawn.mt\n"
       },
       "std/zstd.mt": {
         "digest": "74e43d067a70b21e6ed158998c2874d87435801dff7d17d856b47264e74d3bf9",

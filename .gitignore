@@ -89,8 +89,5 @@ core
 core.*
 .commandcode/
 
-# Generated at runtime by the showcase save tier.
-projects/showcase/tmp/
-
 # Cooked asset packs are build output; `mtc assets` regenerates them.
 *.mtpack

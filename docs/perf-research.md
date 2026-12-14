@@ -209,8 +209,8 @@ The self suite's worker peak is ~1.8 GiB, so `--jobs 4` is the documented cap.
 Delivered, in commit order:
 
 1. `build:` split builds pass `*_IMPLEMENTATION` defines to the data unit only
-   and key that unit on them; the showcase smoke split-builds and runs the
-   raygui game.
+   and key that unit on them; the split-build gate exercised them through the
+   raygui showcase (the showcase was removed in session 283; the gate remains).
 2. `test:` real `--jobs N` shards with an internal worker manifest; golden CLI
    cases prove serial/parallel byte equality for human, TAP and JUnit.
 3. `bootstrap:` three builds (C always kept, duplicate `stage2-self` removed),

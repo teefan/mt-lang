@@ -80,10 +80,9 @@ infer_area() {
     case "$f" in
         projects/mtc/src/mtc/semantic/*)          echo analyzer ;;
         projects/tetris/*)                       echo examples ;;
-        projects/bounce/*)                       echo examples ;;
-        projects/arena/*)                        echo examples ;;
-        projects/collect/*)                      echo examples ;;
-        projects/showcase/*)                     echo examples ;;
+        ## Deleted framework projects (session 283): the paths only appear in the
+        ## removal diff, which needs no gate of its own.
+        projects/arena/*|projects/bounce/*|projects/collect/*|projects/showcase/*) echo removed ;;
         projects/mtc/src/mtc/linter/*)            echo linter ;;
         projects/mtc/src/mtc/lsp/*)               echo lsp ;;
         projects/mtc/src/mtc/lowering/*|projects/mtc/src/mtc/c_backend/*|projects/mtc/src/mtc/c_naming.mt|projects/mtc/src/mtc/pretty_printer/*) echo codegen ;;
@@ -150,7 +149,7 @@ fi
 
 gate_kind() {
     case "$1" in
-        bootstrap|test_mt|dev_build|dev_tests|dap|tools_check|bindings|wasm_smoke|docs_smoke|refactor_guard|guard_tests|golden_cli|golden_diag|golden_lint|golden_format|examples|format_lint|strict_c|box2d_smoke|sdcpp_smoke|async_smoke|tetris_smoke|bounce_smoke|arena_smoke|collect_smoke|showcase_smoke|packed_assets_smoke|hot_reload_smoke|audio_bank_smoke|assets_cook|ecs_audio_assets_smoke|lsp_conformance|strict_types|conformance|split_build|watch_smoke) echo hard ;;
+        bootstrap|test_mt|dev_build|dev_tests|dap|tools_check|bindings|wasm_smoke|docs_smoke|refactor_guard|guard_tests|golden_cli|golden_diag|golden_lint|golden_format|examples|format_lint|strict_c|box2d_smoke|sdcpp_smoke|async_smoke|tetris_smoke|packed_assets_smoke|hot_reload_smoke|audio_bank_smoke|assets_cook|ecs_audio_assets_smoke|lsp_conformance|strict_types|conformance|split_build|watch_smoke) echo hard ;;
         *) echo meter ;;
     esac
 }
@@ -168,12 +167,12 @@ gate_label() {
         dev_build)      echo "dev build + IR verify to tmp/mtc-dev from the seed (~1 min)" ;;
         dev_tests)      echo "self-host suite, one process per file (~1 min)" ;;
         bootstrap)      echo "bootstrap --fast: 3 stage builds + fixed point (~2 min)" ;;
-        test_mt)        echo "test/mt under stage2 (225 files / 0 failed, 4 workers)" ;;
+        test_mt)        echo "test/mt under stage2 (199 files / 0 failed, 4 workers)" ;;
         golden_cli)     echo "recorded CLI oracle (265 cases)" ;;
         golden_diag)    echo "recorded diagnostics oracle (std+examples)" ;;
         golden_lint)    echo "recorded lint oracle (corpus)" ;;
         golden_format)  echo "recorded formatter oracle (all modes)" ;;
-        format_lint)    echo "repository format + default-lint hygiene (917 files)" ;;
+        format_lint)    echo "repository format + default-lint hygiene (878 files)" ;;
         strict_c)       echo "compiler self-build under cc -Werror (zero default C warnings)" ;;
         wasm_smoke)     echo "wasm preview end-to-end (HTTP/signal smoke)" ;;
         docs_smoke)     echo "docs server end-to-end (routes/SIGINT smoke)" ;;
@@ -188,10 +187,6 @@ gate_label() {
         sdcpp_smoke)    echo "stable-diffusion.cpp headless binding smoke (build + run)" ;;
         async_smoke)    echo "async example run smoke (CPS resume + loop guard)" ;;
         tetris_smoke)   echo "tetris runtime smoke under Xvfb (build + 5 frames)" ;;
-        bounce_smoke)   echo "bounce 2D game smoke under Xvfb (120 + 1800 frames, sim advances)" ;;
-        arena_smoke)    echo "arena 2D game smoke under Xvfb (y-sorted draw list, 120 + 1800 frames)" ;;
-        collect_smoke)  echo "collect 2D game smoke under Xvfb (textures + std.input + alpha, 120 + 1800)" ;;
-        showcase_smoke) echo "showcase game smoke: every framework module (world/ecs/app/screen/render/motion/replay/settings)" ;;
         packed_assets_smoke) echo "packed font/shader load smoke under Xvfb" ;;
         hot_reload_smoke) echo "shared plugin build/load/call smoke" ;;
         audio_bank_smoke) echo "raylib sound bank runtime smoke" ;;
@@ -224,10 +219,6 @@ gate_cmd() {
         box2d_smoke)   echo "gates_box2d_smoke" ;;
         sdcpp_smoke)   echo "gates_sdcpp_smoke" ;;
         async_smoke)   echo "gates_async_smoke" ;;
-        bounce_smoke)  echo "gates_bounce_smoke" ;;
-        arena_smoke)   echo "gates_arena_smoke" ;;
-        collect_smoke) echo "gates_collect_smoke" ;;
-        showcase_smoke) echo "gates_showcase_smoke" ;;
         assets_cook)   echo "gates_assets_cook" ;;
         tetris_smoke)  echo "gates_tetris_smoke" ;;
         packed_assets_smoke) echo "gates_packed_assets_smoke" ;;
@@ -269,10 +260,6 @@ gate_summary() {
         assets_cook)    echo "^assets cook:" ;;
         ecs_audio_assets_smoke) echo "^ecs audio assets smoke:" ;;
         tetris_smoke)   echo "^tetris smoke:" ;;
-        bounce_smoke)   echo "^bounce smoke:" ;;
-        arena_smoke)    echo "^arena smoke:" ;;
-        collect_smoke)  echo "^collect smoke:" ;;
-        showcase_smoke) echo "^showcase smoke:" ;;
         packed_assets_smoke) echo "^packed assets smoke:" ;;
         hot_reload_smoke) echo "^hot reload smoke:" ;;
         audio_bank_smoke) echo "^audio bank smoke:" ;;
@@ -514,219 +501,6 @@ gates_tetris_smoke() {
 # enough to write a playable game.  Two runs: a short one that proves it starts
 # and draws, and a long one that proves the simulation actually advances (the
 # game returns 1 if no brick was reached after 1800 fixed steps).
-gates_bounce_smoke() {
-    local bin="$ROOT/tmp/bounce-smoke"
-    local build_log="$ROOT/tmp/bounce-smoke-build.log"
-    local out run_rc
-    if ! command -v xvfb-run >/dev/null 2>&1; then
-        echo "bounce smoke: xvfb-run is required"
-        return 1
-    fi
-    if ! timeout 300 build/stage2/mtc build projects/bounce -I . -o "$bin" >"$build_log" 2>&1; then
-        echo "bounce smoke: FAIL build"
-        tail -5 "$build_log"
-        return 1
-    fi
-    out="$(cd "$ROOT/projects/bounce" && MT_BOUNCE_SMOKE_FRAMES=120 timeout 90 xvfb-run -a "$bin" 2>&1)"
-    run_rc=$?
-    if [ "$run_rc" -ne 0 ]; then
-        echo "bounce smoke: FAIL short run (rc=$run_rc)"
-        printf '%s\n' "$out" | tail -8
-        return 1
-    fi
-    out="$(cd "$ROOT/projects/bounce" && MT_BOUNCE_SMOKE_FRAMES=1800 timeout 120 xvfb-run -a "$bin" 2>&1)"
-    run_rc=$?
-    if [ "$run_rc" -ne 0 ]; then
-        echo "bounce smoke: FAIL simulation (rc=$run_rc) -- the ball never reached a brick"
-        printf '%s\n' "$out" | tail -8
-        return 1
-    fi
-    echo "bounce smoke: ok (120 + 1800 frames, bricks broken)"
-}
-
-gates_arena_smoke() {
-    local bin="$ROOT/tmp/arena-smoke"
-    local build_log="$ROOT/tmp/arena-smoke-build.log"
-    local out run_rc
-    if ! command -v xvfb-run >/dev/null 2>&1; then
-        echo "arena smoke: xvfb-run is required"
-        return 1
-    fi
-    if ! timeout 300 build/stage2/mtc build projects/arena -I . -o "$bin" >"$build_log" 2>&1; then
-        echo "arena smoke: FAIL build"
-        tail -5 "$build_log"
-        return 1
-    fi
-    out="$(cd "$ROOT/projects/arena" && MT_ARENA_SMOKE_FRAMES=120 timeout 90 xvfb-run -a "$bin" 2>&1)"
-    run_rc=$?
-    if [ "$run_rc" -ne 0 ]; then
-        echo "arena smoke: FAIL short run (rc=$run_rc)"
-        printf '%s\n' "$out" | tail -8
-        return 1
-    fi
-    out="$(cd "$ROOT/projects/arena" && MT_ARENA_SMOKE_FRAMES=1800 timeout 120 xvfb-run -a "$bin" 2>&1)"
-    run_rc=$?
-    if [ "$run_rc" -ne 0 ]; then
-        echo "arena smoke: FAIL simulation (rc=$run_rc) -- a bullet never hit an enemy"
-        printf '%s\n' "$out" | tail -8
-        return 1
-    fi
-    echo "arena smoke: ok (120 + 1800 frames, y-sorted draw, bullets scored)"
-}
-
-gates_collect_smoke() {
-    local bin="$ROOT/tmp/collect-smoke"
-    local build_log="$ROOT/tmp/collect-smoke-build.log"
-    local out run_rc
-    if ! command -v xvfb-run >/dev/null 2>&1; then
-        echo "collect smoke: xvfb-run is required"
-        return 1
-    fi
-    if ! timeout 300 build/stage2/mtc build projects/collect -I . -o "$bin" >"$build_log" 2>&1; then
-        echo "collect smoke: FAIL build"
-        tail -5 "$build_log"
-        return 1
-    fi
-    out="$(cd "$ROOT/projects/collect" && MT_COLLECT_SMOKE_FRAMES=120 timeout 90 xvfb-run -a "$bin" 2>&1)"
-    run_rc=$?
-    if [ "$run_rc" -ne 0 ]; then
-        echo "collect smoke: FAIL short run (rc=$run_rc)"
-        printf '%s\n' "$out" | tail -8
-        return 1
-    fi
-    out="$(cd "$ROOT/projects/collect" && MT_COLLECT_SMOKE_FRAMES=1800 timeout 120 xvfb-run -a "$bin" 2>&1)"
-    run_rc=$?
-    if [ "$run_rc" -ne 0 ]; then
-        echo "collect smoke: FAIL simulation (rc=$run_rc) -- no gem was collected"
-        printf '%s\n' "$out" | tail -8
-        return 1
-    fi
-    echo "collect smoke: ok (120 + 1800 frames, textured sprites, std.input, gem collection)"
-}
-
-gates_showcase_smoke() {
-    local bin="$ROOT/tmp/showcase-smoke"
-    local build_log="$ROOT/tmp/showcase-smoke-build.log"
-    local out run_rc
-    if ! command -v xvfb-run >/dev/null 2>&1; then
-        echo "showcase smoke: xvfb-run is required"
-        return 1
-    fi
-    # Cook the pack first: the game loads its wall sheet and frame table from it,
-    # and the gate requires that path (exit 20 otherwise).  A build step that is not
-    # run here would make the smoke test the fallback.
-    if ! timeout 180 build/stage2/mtc assets projects/showcase -o "$ROOT/projects/showcase/assets.mtpack" >"$build_log" 2>&1; then
-        echo "showcase smoke: FAIL asset cook"
-        tail -5 "$build_log"
-        return 1
-    fi
-    if ! timeout 300 build/stage2/mtc build projects/showcase -I . -o "$bin" >>"$build_log" 2>&1; then
-        echo "showcase smoke: FAIL build"
-        tail -5 "$build_log"
-        return 1
-    fi
-    # `--split` must compile and link a raygui app.  The shared header includes
-    # `raygui.h`, so the `-DRAYGUI_IMPLEMENTATION` define has to reach exactly
-    # one unit; when it reached every unit, every object defined every raygui
-    # function and the link failed.  Run one short frame set to prove the split
-    # binary works, not merely that it links.
-    local split_bin="$ROOT/tmp/showcase-smoke-split"
-    if ! timeout 300 build/stage2/mtc build --split projects/showcase -I . -o "$split_bin" >>"$build_log" 2>&1; then
-        echo "showcase smoke: FAIL split build"
-        tail -5 "$build_log"
-        return 1
-    fi
-    out="$(cd "$ROOT/projects/showcase" && MT_SMOKE_FRAMES=120 timeout 90 xvfb-run -a "$split_bin" 2>&1)"
-    run_rc=$?
-    if [ "$run_rc" -ne 0 ]; then
-        echo "showcase smoke: FAIL split short run (rc=$run_rc)"
-        printf '%s\n' "$out" | tail -8
-        return 1
-    fi
-    # Settings persistence is a cross-tier contract: the 1800 run writes and the
-    # 3600 run reads.  Start from a clean file so the writer's values are known.
-    local settings_file="$ROOT/projects/showcase/tmp/showcase-settings.save"
-    local replay_file="$ROOT/projects/showcase/tmp/showcase-replay.bin"
-    rm -f "$settings_file" "$settings_file.tmp" "$replay_file"
-    out="$(cd "$ROOT/projects/showcase" && MT_SMOKE_FRAMES=120 timeout 90 xvfb-run -a "$bin" 2>&1)"
-    run_rc=$?
-    if [ "$run_rc" -ne 0 ]; then
-        echo "showcase smoke: FAIL short run (rc=$run_rc)"
-        printf '%s\n' "$out" | tail -8
-        return 1
-    fi
-    out="$(cd "$ROOT/projects/showcase" && MT_SMOKE_FRAMES=1800 timeout 120 xvfb-run -a "$bin" 2>&1)"
-    run_rc=$?
-    if [ "$run_rc" -ne 0 ]; then
-        echo "showcase smoke: FAIL simulation (rc=$run_rc) -- no gem collected, camera did not follow, the draw list lost its order, a physics body never fell (7), the jointed plank never swung (8), the ramp was never used (9), the plank was never stood on (10), the minimap was never presented (11), it presented without the player's dot (12), the coin cues never varied in pitch (13), no wall was drawn through a terrain mask (14), every wall used one variant (15), the level data held no gems (16), the spawn pass did not create one entity per record (17), the level did not come from the map file (18), the map did not translate every cell (19), the wall art did not come from the cooked pack (20), the light map had no light (21), it had no gradient (22), the palette material did not resolve (23), it did not grade the frame (24), the locale tables did not load (25), the HUD label was not translated (26), a localized lookup missed every locale (27), the focus chain never wrapped (28), the settings list never scrolled (29), the text field took no typed input (30), the settings name row drew its catalogue key instead of its translation (31), the viewport fit was not applied on resize (39), the letterbox was not painted (40), the settings panel did not decompose into nine pieces (41), the help paragraph did not wrap (42), the outlined/markup text did not run (43), or the AI guard never chased (44)"
-        printf '%s\n' "$out" | tail -8
-        return 1
-    fi
-    out="$(cd "$ROOT/projects/showcase" && MT_SMOKE_FRAMES=3600 timeout 180 xvfb-run -a "$bin" 2>&1)"
-    run_rc=$?
-    if [ "$run_rc" -ne 0 ]; then
-        echo "showcase smoke: FAIL long run (rc=$run_rc) -- settings were not restored (32), the restored volume was not applied (33), the restored shake setting was ignored (34), the save round-trip was not byte-identical (2), nav pathing failed (36-38), or an 1800-tier Phase E/AI check failed (39-44)"
-        printf '%s\n' "$out" | tail -8
-        return 1
-    fi
-    # Replay pair: 1200 frames reach the scripted jump and the settings demo.
-    # Both runs start from a clean settings file so they see the same defaults.
-    rm -f "$settings_file" "$settings_file.tmp" "$replay_file"
-    out="$(cd "$ROOT/projects/showcase" && MT_SMOKE_FRAMES=1200 MT_SHOWCASE_REPLAY_RECORD=tmp/showcase-replay.bin timeout 150 xvfb-run -a "$bin" 2>&1)"
-    run_rc=$?
-    if [ "$run_rc" -ne 0 ] || [ ! -f "$replay_file" ]; then
-        echo "showcase smoke: FAIL replay record (rc=$run_rc)"
-        printf '%s\n' "$out" | tail -8
-        return 1
-    fi
-    rm -f "$settings_file" "$settings_file.tmp"
-    out="$(cd "$ROOT/projects/showcase" && MT_SMOKE_FRAMES=1200 MT_SHOWCASE_REPLAY_PLAY=tmp/showcase-replay.bin timeout 150 xvfb-run -a "$bin" 2>&1)"
-    run_rc=$?
-    if [ "$run_rc" -ne 0 ]; then
-        echo "showcase smoke: FAIL replay playback (rc=$run_rc)"
-        printf '%s\n' "$out" | tail -8
-        return 1
-    fi
-    # Sabotage: zero the whole input payload of the first frame with a nonzero
-    # key byte.  The entry layout is digest-then-input; keys are the first 512
-    # bytes of the input, so pointer/axis noise cannot be mistaken for input.
-    if ! ruby -e '
-path = ARGV[0]
-d = File.binread(path)
-magic, version, count, input_size = d.unpack("V4")
-abort "bad header" unless magic == 0x5052544D && version == 1 && input_size > 0
-entry = 4 + input_size
-target = nil
-count.times do |i|
-  off = 16 + i * entry
-  keys = d.byteslice(off + 4, 512)
-  if keys && keys.bytes.any? { |b| b != 0 }
-    target = i
-    d[off + 4, input_size] = "\0".b * input_size
-    break
-  end
-end
-abort "no key input found" if target.nil?
-File.binwrite(path, d)
-' "$replay_file"; then
-        echo "showcase smoke: FAIL replay sabotage setup"
-        return 1
-    fi
-    rm -f "$settings_file" "$settings_file.tmp"
-    out="$(cd "$ROOT/projects/showcase" && MT_SMOKE_FRAMES=1200 MT_SHOWCASE_REPLAY_PLAY=tmp/showcase-replay.bin timeout 150 xvfb-run -a "$bin" 2>&1)"
-    run_rc=$?
-    if [ "$run_rc" -ne 35 ]; then
-        echo "showcase smoke: FAIL replay sabotage (rc=$run_rc, expected 35)"
-        printf '%s\n' "$out" | tail -8
-        return 1
-    fi
-    rm -f "$replay_file"
-    rm -f "$settings_file" "$settings_file.tmp"
-    echo "showcase smoke: ok (120 + 1800 + 3600 + replay 1200 record/play/sabotage, screens + camera + particles + atlas + input + save + settings persist/apply + input replay + nav pathing + viewport + nine-slice + text wrappers + fsm/blackboard/steering guard + physics+bodies+joint + controller + minimap + voice pitch + autotile + spawn data + map import + atlas pack + lighting + material + locale + settings UI)"
-}
-
-# Packed fonts and shaders need a real GPU context.  Build the smoke, run it
-# under Xvfb, and fail if either loader rejects the vendored font/shader.
 gates_packed_assets_smoke() {
     local bin="$ROOT/tmp/packed-assets-smoke"
     local build_log="$ROOT/tmp/packed-assets-build.log"
@@ -918,7 +692,7 @@ gates_for_area() {
         bindings)  echo "dev_tests refactor_guard bootstrap bindings box2d_smoke sdcpp_smoke" ;;
         dap)       echo "dev_tests refactor_guard bootstrap dap" ;;
         std)       echo "strict_c examples golden_lint format_lint box2d_smoke" ;;
-        examples)  echo "examples format_lint box2d_smoke sdcpp_smoke async_smoke tetris_smoke bounce_smoke arena_smoke collect_smoke showcase_smoke packed_assets_smoke hot_reload_smoke audio_bank_smoke assets_cook ecs_audio_assets_smoke" ;;
+        examples)  echo "examples format_lint box2d_smoke sdcpp_smoke async_smoke tetris_smoke packed_assets_smoke hot_reload_smoke audio_bank_smoke assets_cook ecs_audio_assets_smoke" ;;
         tests)     echo "dev_build dev_tests refactor_guard format_lint" ;;
         wasm)      echo "dev_tests refactor_guard bootstrap test_mt golden_cli wasm_smoke" ;;
         docs_cli)  echo "dev_tests refactor_guard bootstrap test_mt golden_cli docs_smoke" ;;
@@ -928,7 +702,7 @@ gates_for_area() {
         oracles)   echo "tools_check golden_cli golden_diag golden_lint golden_format" ;;
         refactor_tools) echo "tools_check guard_tests refactor_guard" ;;
         refactor)  echo "dev_tests refactor_guard test_mt golden_cli" ;;
-        docs|other) echo "" ;;
+        docs|other|removed) echo "" ;;
         *)         echo "bootstrap test_mt" ;;
     esac
 }

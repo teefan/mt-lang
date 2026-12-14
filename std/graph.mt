@@ -587,7 +587,7 @@ extending DenseGraph[T]:
     public function astar(
         source: ptr_uint,
         target: ptr_uint,
-        heuristic: proc(node: ptr_uint) -> float,
+        heuristic: fn(node: ptr_uint) -> float,
     ) -> vec.Vec[ptr_uint]:
         var path = vec.Vec[ptr_uint].create()
         let n = this.node_count()

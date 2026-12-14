@@ -53,10 +53,11 @@ function imported_callable_c_name(
         Option.none:
             pass
     # A plain imported Milk Tea function referenced as a *value* — passed as a
-    # callback (`app.run(..., app.latch_input, ...)`) rather than called.  The
+    # callback (`run(..., handler, ...)`) rather than called.  The
     # call path goes through the same resolution, but a value reference fell
-    # through to the bare-member fallback and emitted `app.latch_input` into the
-    # C, which is not a C symbol.  Same defect class as the foreign-function fix,
+    # through to the bare-member fallback and emitted the source-qualified name
+    # into the C, which is not a C symbol.  Same defect class as the
+    # foreign-function fix,
     # one layer up: that covered `rl.is_key_down`, this covers a function the
     # importing module itself owns.
     #
