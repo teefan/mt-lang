@@ -111,6 +111,14 @@ mkdir -p "$STAGE/bin"
 cp "$BIN" "$STAGE/bin/mtc"
 cp -R std "$STAGE/std"
 cp -R config "$STAGE/config"
+# std.image compiles against the pinned stb headers.  The installed compiler
+# resolves vendored trees from its data root, so the archive must carry them.
+if [ ! -d third_party/stb-upstream ]; then
+    echo "error: third_party/stb-upstream is missing; run 'mtc toolchain bootstrap'" >&2
+    exit 1
+fi
+mkdir -p "$STAGE/third_party"
+cp -R third_party/stb-upstream "$STAGE/third_party/stb-upstream"
 cp -R docs "$STAGE/docs"
 mkdir -p "$STAGE/docs/examples"
 cp examples/language_baseline.mt "$STAGE/docs/examples/language_baseline.mt"

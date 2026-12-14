@@ -156,6 +156,26 @@ function main() -> int:
         return fail("progress relay")
     defer: relay.release()
 
+    # Exercise the callback with no pending cancel: the empty Option.none branch
+    # must return to the caller instead of falling into unreachable code.
+    var executing = sd.generation_progress_t(
+        stage = c"executing",
+        detail = c"",
+        unit = c"",
+        completed = ptr_int<-0,
+        total = ptr_int<-0,
+        stage_data = zero[const_ptr[void]],
+    )
+    gen.progress_callback(
+        unsafe: const_ptr[sd.generation_progress_t]<-ptr_of(executing),
+        relay.handle(),
+    )
+    var callback_snapshot = relay.snapshot()
+    let callback_ok = callback_snapshot.stage == progress.Stage.executing
+    callback_snapshot.release()
+    if not callback_ok:
+        return fail("progress callback with no pending cancel")
+
     match gen.load_with(components, options):
         Result.failure as failure:
             var error = failure.error

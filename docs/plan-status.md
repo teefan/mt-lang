@@ -1,7 +1,7 @@
 # Planning Status
 
-Current project line: **0.34.0, released** (`main`).  The newest tag is
-`v0.34.0`; the archive and checksum are published on GitHub.  The affine, drop-hook and owned-teardown work is archived on
+Current project line: **0.34.1, released** (`main`).  The newest tag is
+`v0.34.1`; the archive and checksum are published on GitHub.  The affine, drop-hook and owned-teardown work is archived on
 `archive/post-0.18`.
 
 ## Authoritative documents
@@ -18,6 +18,14 @@ Current project line: **0.34.0, released** (`main`).  The newest tag is
 
 ## Active work
 
+- **0.34.1 (session 291)**: patch release for the 0.34.0 dogfood findings.  The
+  progress callback now handles the no-pending-cancel `Option.none` branch (the
+  first `--progress` event previously hit `__builtin_unreachable` and aborted),
+  the editor probe calls the callback with a synthetic event as a regression,
+  and the release archive carries the pinned stb headers so `std.image` builds
+  from an installed compiler.  The release smoke now builds and runs a
+  `std.image` program.  ImageTea pins 0.34.1 and has the model browser and CLI
+  progress; the editor shell remains the next milestone.
 - **0.34.0 (session 290)**: built and installed locally the image I/O layer
   (`std.image`), the typed generative-image progress/preview/cancel relay
   (`std.ml.image_progress`), the GGUF header reader (`std.ml.gguf`), the model

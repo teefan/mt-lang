@@ -759,7 +759,9 @@ public function progress_event_from_raw(info: const_ptr[sd.generation_progress_t
     return update
 
 
-function progress_callback(info: const_ptr[sd.generation_progress_t], userdata: ptr[void]) -> void:
+## Engine callback entry point.  Exposed so the probe can exercise the
+## publish/cancel paths without model weights.
+public function progress_callback(info: const_ptr[sd.generation_progress_t], userdata: ptr[void]) -> void:
     let update = progress_event_from_raw(info)
     progress.publish_event(userdata, update)
 
@@ -770,6 +772,8 @@ function progress_callback(info: const_ptr[sd.generation_progress_t], userdata: 
                     cancel_with(unsafe: ptr[sd.ctx_t]<-context.value, mode.value)
                 Option.none:
                     pass
+        Option.none:
+            pass
 
 
 function cancel_with(ctx: ptr[sd.ctx_t], mode: progress.CancelMode) -> void:

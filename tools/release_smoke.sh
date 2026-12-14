@@ -85,6 +85,34 @@ if [ "$OUTPUT" != "release ok" ]; then
     fail "hello output '$OUTPUT'"
 fi
 
+# std.image needs the pinned stb headers from the installed data root.
+cat > "$APP/image.mt" <<'MT'
+import std.bytes as bytes
+import std.image as image
+
+function main() -> int:
+    var pixels = array[ubyte, 4](10, 20, 30, 255)
+    var source = image.Image(
+        width = 1,
+        height = 1,
+        channels = 4,
+        pixels = bytes.Bytes.copy(unsafe: const_span[ubyte](
+            data = const_ptr[ubyte]<-ptr_of(pixels[0]),
+            len = 4,
+        )),
+    )
+    let valid = source.is_valid()
+    source.release()
+    if valid:
+        return 0
+    return 1
+MT
+if ! (cd "$APP" && env -u MILK_TEA_MODULE_ROOT -u MILK_TEA_STD_ROOT "$MTC" build image.mt -o image >image-build.log 2>&1); then
+    cat "$APP/image-build.log" >&2
+    fail "build image.mt (std.image/stb headers)"
+fi
+(cd "$APP" && ./image) || fail "image program"
+
 (cd "$APP" && env -u MILK_TEA_MODULE_ROOT -u MILK_TEA_STD_ROOT "$MTC" check --format json hello.mt) \
     | grep -q '"schema":"mtc.check.v1"' || fail "check --format json"
 

@@ -9926,3 +9926,54 @@ GitHub release carries `mtc-0.34.0-linux-x86_64.tar.gz` and its `.sha256`.
 `install.sh latest` now resolves 0.34.0.  The ImageTea app still pins 0.33.0;
 its next change should point `toolchain.env` at 0.34.0 (or
 `MTC_BIN=~/.local/opt/mtc/current/bin/mtc`) and add the model-library wrapper.
+
+### Session 291 — mtc 0.34.1: progress callback and std.image archive
+
+ImageTea's first 0.34.0 dogfood pass found two defects:
+
+1. **Progress callback aborted on the first event.**  The outer
+   `match take_cancel_request(...)` in `std.ml.generative_image` had only an
+   `Option.some` branch.  The compiler did not reject the non-exhaustive match
+   and emitted `default: __builtin_unreachable()`; the first `executing` event
+   had no pending cancel, so every `--progress` run died with
+   `stack smashing detected`.  Restored `Option.none: pass`, made
+   `progress_callback` public, and extended `generative_editor_probe` to call it
+   with a synthetic event and no pending cancel.  Removing the branch again
+   makes the probe abort, so the hard gate covers the regression.
+2. **The release archive lacked stb.**  `std.image` includes
+   `stb_image.h`, `stb_image_write.h`, and `deprecated/stb_image_resize2.h`;
+   an installed compiler resolves vendored headers from its data root, but the
+   0.34.0 archive did not carry `third_party/stb-upstream`, so an app build
+   failed even with the tree in the app's own `third_party/`.  `tools/release.sh`
+   now ships the pinned stb tree in the archive, and `release_smoke.sh` builds
+   and runs a `std.image` program from the installed archive.  ImageTea also
+   gained `scripts/fetch-stb.sh` (called by `fetch-sdcpp.sh`) and a
+   `check-toolchain.sh` header check.
+
+Version **0.34.1**; artifact `dist/mtc-0.34.1-linux-x86_64.tar.gz`
+(`d098bd4b80e7e4242e0935d533f7a9ac66bbb3bb86b8ce32b7f0b359ff83cc77`), the
+bootstrap seed refreshed, and the archive installed locally.  The release
+smoke passed (hello, `std.image`, LSP, docs/assets).  Published as v0.34.1 with
+the archive and checksum.
+
+Oracles: `golden_cli` re-recorded the 19 version rows; the formatter and linter
+rows changed only for `cli_help.mt` (format `files=956 changed=5
+unrecorded=12 differ=0`, lint `files=727 changed=4 unrecorded=7 differ=0`).
+
+Verification: bootstrap fixed point with the 0.34.1 seed, compiler suite
+**25/0**; `test/mt` **204/0**; `golden_cli` **265/265**; `strict_c`,
+`strict_types` (0 warnings), `format_lint`, `docs_smoke`, and
+`refactor_guard --check --strict --ratchet` green (`total_code` **157320**);
+examples **320/0**; `gen_editor_smoke` green (and red when the fixed branch is
+removed).
+
+ImageTea (pinned 0.34.1): `check-toolchain.sh` green (check/lint/format, 2 test
+files with 8 cases, build, empty-root model-browser smoke, no-weights probe);
+a real CyberRealistic-Pony 512²/2-step run with `--progress --preview proj`
+printed loading/sampling/ETA and 64×64 previews and exited 0; `models` scanned
+the 28-file ComfyUI root (checkpoints, Flux/Qwen 2.1/Z-Image/SDXL diffusion
+models, both VAEs, CLIP/T5/Qwen LLMs, mmproj, LoRA, ControlNet, upscaler), and
+`suggest` produced complete Flux, Qwen 2.1, Z-Image, and SDXL-checkpoint
+bundles plus an incomplete SDXL-UNet bundle with the missing-slot notes.  The
+app also has `--json` browser output and the progress reporter; the raylib
+shell is next.
