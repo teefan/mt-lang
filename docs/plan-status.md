@@ -1,7 +1,7 @@
 # Planning Status
 
-Current project line: **0.34.1, released** (`main`).  The newest tag is
-`v0.34.1`; the archive and checksum are published on GitHub.  The affine, drop-hook and owned-teardown work is archived on
+Current project line: **0.34.2, released** (`main`).  The newest tag is
+`v0.34.2`; the archive and checksum are published on GitHub.  The affine, drop-hook and owned-teardown work is archived on
 `archive/post-0.18`.
 
 ## Authoritative documents
@@ -18,6 +18,15 @@ Current project line: **0.34.1, released** (`main`).  The newest tag is
 
 ## Active work
 
+- **0.34.2 (sessions 292–293)**: patch release for the ImageTea and
+  Mint/Sift/Pulse dogfood findings.  Generic match scrutinees (`Option[T]`)
+  now go through exhaustiveness checking; guard-bound pointer method calls
+  resolve through the narrowed visible type instead of the `mt_` fallback;
+  `raygui.list_view_ex`/`tab_bar_ex` take `span[cstr]`; and the CLI records the
+  `mtc run -- ARGS...` handoff, accepts `std.`-prefixed `std show`/`doc`
+  modules, hints `read(name)` for ref writes, and reports test failures under
+  the user's test file.  The owned-copy read rule is documented.  ImageTea
+  can pin 0.34.2 after the release.
 - **0.34.1 (session 291)**: patch release for the 0.34.0 dogfood findings.  The
   progress callback now handles the no-pending-cancel `Option.none` branch (the
   first `--progress` event previously hit `__builtin_unreachable` and aborted),

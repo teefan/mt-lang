@@ -10080,3 +10080,32 @@ repo-layout dev binary.)
 Reviewed ratchet refresh: total_code 157404, duplicated lines 8788, 11 new
 fingerprints (7 replaced), five touched compiler files.  No release; the tree
 remains 0.34.1 pending 0.34.2.
+
+### Session 294 — mtc 0.34.2 release
+
+Patch release bundling the session 292 compiler fixes (`6b9991fb`) and the
+session 293 dogfood CLI fixes (`bbd093a0`):
+
+- generic `Option[T]` match exhaustiveness, guard-bound pointer method
+  dispatch via the visible narrowed type, and `raygui.list_view_ex`/
+  `tab_bar_ex` `span[cstr]` wrappers;
+- `mtc run -- ARGS` help, `std.`-prefixed `std show`/`doc` names, the `read`
+  hint for reference writes, test-failure paths rewritten to the user's test
+  file, and the owned-copy read documentation.
+
+Version **0.34.2**; docs and plan status updated; CLI oracle re-recorded (19
+version rows), formatter/linter `cli_help.mt` rows refreshed, and the bootstrap
+seed replaced with the release compiler.  Artifact
+`dist/mtc-0.34.2-linux-x86_64.tar.gz`
+(13,306,441 bytes, sha256
+`4ea8e73e8bf7ff32e3189e9e75b73493ea45f52b7a67dc9ff76e88f3a0d65617`), clean-path
+release smoke green (installer, std/hello, std.image/stb, check JSON, LSP
+initialize, docs/help/std commands).
+
+Verification: bootstrap fixed point with the 0.34.1 seed; compiler suite
+**25/0**; `test/mt` **204/0**; `strict_c`; `strict_types` 0; `conformance`
+83/0; `golden_cli` 265/265; `golden_format` differ=0; `golden_lint`
+differ=0; `golden_diag` differ=0; `format_lint`; `docs_smoke`; examples
+320/0; `refactor_guard`; Mint/Sift/Pulse full gates against the final
+compiler.  Published as **v0.34.2** with the archive and checksum; installed
+locally via `install.sh latest`.
