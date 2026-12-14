@@ -9888,3 +9888,41 @@ locally; the 0.33.0 + progress relay + model library work is on `main` and in
 `build/stage2/mtc` / `tmp/mtc-dev`, not published.  A 0.34.0 version bump and
 release is the next packaging step once approved; the ImageTea app still needs
 its model-library wrapper and browser UI.
+
+### Session 290 — mtc 0.34.0 local release
+
+Bumped `cli_help.VERSION` and the general help banner to **0.34.0**, and
+updated `docs/index.html`, the language manual, the LSP plan, `plan-status`,
+and the README JSON example.  Built the release with
+`tools/release.sh --refresh-seed --install`:
+
+- stage1/stage2 release build, artifact
+  `dist/mtc-0.34.0-linux-x86_64.tar.gz`
+  (`c380874bb72cf5b688ab3d5a586befd388b6e15275baee7d1ffc16eb09fe3ef7`);
+- `release_smoke` green (installed the archive to a clean temporary prefix,
+  built and ran a std program, LSP initialize, docs assets/404);
+- the bootstrap seed is refreshed to 0.34.0
+  (`vendor/bootstrap/linux-x86_64/mtc`), so the next bootstrap starts from the
+  new compiler;
+- installed locally to `~/.local/opt/mtc/0.34.0`, `current` relinked, and
+  `~/.local/bin/mtc version` reports **mtc 0.34.0**; the installed archive's
+  `std list` includes `ml.gguf`, `ml.model_library`, and
+  `ml.image_progress`.  The archive's bundled installer exercised the new
+  target-aware `install.sh` in archive mode.
+
+Oracles: `golden_cli` was re-recorded for the version rows and the two
+`std-list` rows (42 lines).  The formatter and lint oracles changed only the
+`cli_help.mt` row (the corpus-wide record was discarded to keep the release
+diff scoped): format replay `files=956 changed=5 unrecorded=12 differ=0`, lint
+`files=727 changed=4 unrecorded=7 differ=0`.
+
+Verification: bootstrap fixed point with the 0.34.0 seed, compiler suite
+**25/0**; `test/mt` **204/0**; `golden_cli` **265/265**; `strict_c`,
+`docs_smoke`, `format_lint`, and `refactor_guard --check --strict --ratchet`
+green (`total_code` **157320**); examples **320/0**; `gen_editor_smoke` green.
+
+Published as **v0.34.0**: the release commit and tag were pushed and the
+GitHub release carries `mtc-0.34.0-linux-x86_64.tar.gz` and its `.sha256`.
+`install.sh latest` now resolves 0.34.0.  The ImageTea app still pins 0.33.0;
+its next change should point `toolchain.env` at 0.34.0 (or
+`MTC_BIN=~/.local/opt/mtc/current/bin/mtc`) and add the model-library wrapper.
