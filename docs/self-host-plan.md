@@ -5,7 +5,7 @@ originally implemented the language is archived at `archive/host-ruby-0.4.26`.
 In the historical records below, "parity" means byte-identical against that
 archived reference and "better" a documented deliberate extension.
 
-**Start here:** read the *0.32.1 (released)*, *0.32.0 (released)*, *0.31.1
+**Start here:** read the *0.33.0 (released)*, *0.32.1 (released)*, *0.32.0 (released)*, *0.31.1
 (released)*, *0.31.0
 (released)*, *0.30.3 (released)*, *0.30.2
 (released)*, *0.30.1 (released)*, *0.30.0 (released)*, *0.29.9*,
@@ -16,6 +16,36 @@ pre-compaction version of this file —
 with the full session-by-session records (§0a–§0k, §1–§7) — is at commit
 `d8a199c7`; use `git show d8a199c7:docs/self-host-plan.md` when you need the
 history.
+
+## 0.33.0 (released) — remove the 2D framework from `std`
+
+The 2026-12-06..10 2D framework work was removed from `std`; the four games,
+their gates/tests and the two design documents are gone, and the pre-period
+`std` modules/tests are restored.  The full manifest and rationale are in
+*Session 283* below.
+
+- Deleted 31 framework modules, the four game projects, 29 tests, four gates,
+  the `[build.atlas]` cook, and `docs/game-framework.md` /
+  `docs/game-api-parity.md`.
+- Restored `ecs`/`component_table`/`input`/`tween`/`graph`/`raylib/audio`/
+  `raylib/debug_console` to the pre-period API and restored
+  `goap`/`htn`/`behavior_tree` with their tests and catalog entries.  The
+  compiler fixes, `ComponentTable.release` and `input.any_down` are kept; the
+  framework remains available in git history at `v0.28.0`.  `projects/tetris`
+  is the retained demo.
+
+Verification: bootstrap fixed point; dev 25/0; `test/mt` 199/0; `strict_c`
+clean; conformance 83/83; strict-types 0; examples 319/0; `golden_cli` 265/265
+(19 version rows plus the two `std-list` rows); `golden_diag` 528 files,
+`golden_lint` 731, `golden_format` 961 x 3, all 0 differ; `format_lint` 878
+files clean; tetris/packed_assets/hot_reload/audio_bank/assets_cook/
+ecs_audio_assets/box2d smokes green; release_smoke and container smoke ok.
+
+Release: tag `v0.33.0`; artifact `dist/mtc-0.33.0-linux-x86_64.tar.gz`
+(4,288,527 B, sha256
+`7592a6fa10978aa6d894bf828f16b173f8133858d020a605d8be916fe3de689d`); seed
+refreshed at `vendor/bootstrap/linux-x86_64/mtc` (7,986,384 B, sha256
+`08bc56bf81b99808dfd829aa9a9cf50433cdd2c18b933d1f067c39cdc7d7dad2`).
 
 ## 0.32.1 (released) — post-release review fixes
 
@@ -9535,4 +9565,4 @@ Verification: bootstrap fixed point; dev suite 25/0; `test/mt` **199/0**;
 files clean; `tetris_smoke`, `packed_assets_smoke`, `hot_reload_smoke`,
 `audio_bank_smoke`, `assets_cook`, `ecs_audio_assets_smoke` and `box2d_smoke`
 green.  `std list` is **131** hand-written modules (159 - 31 removed + 3
-restored AI).  Not released; `0.32.1` remains the current version.
+restored AI).  Released as **0.33.0**; see the 0.33.0 section for the artifact and seed.

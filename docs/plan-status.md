@@ -1,7 +1,7 @@
 # Planning Status
 
-Current project line: **0.32.1, released** (`main`).  The newest tag is
-`v0.32.1`.  The affine, drop-hook and owned-teardown work is archived on
+Current project line: **0.33.0, released** (`main`).  The newest tag is
+`v0.33.0`.  The affine, drop-hook and owned-teardown work is archived on
 `archive/post-0.18`.
 
 ## Authoritative documents
@@ -10,7 +10,7 @@ Current project line: **0.32.1, released** (`main`).  The newest tag is
 - `docs/language-design.md` — design direction and non-goals.
 - `docs/self-host-plan.md` — compiler status, gates and session ledger; its
   “Status at a glance” table, the 0.26.4 sections, and the 0.28.0 handoff are
-  historical; the 0.32.1 section is current.
+  historical; the 0.33.0 section is current.
 - `docs/refactoring.md` — structural protocol and current baseline.
 - `docs/language-audit.md` — historical 0.7.2 audit plus the 0.26.4 update.
 - `docs/lsp-enhancement-plan.md` — LSP scope and deliberate skips.
@@ -18,7 +18,7 @@ Current project line: **0.32.1, released** (`main`).  The newest tag is
 
 ## Active work
 
-- **2D framework removed (session 283)**: the framework modules, the four game
+- **2D framework removed and released in 0.33.0 (session 283)**: the framework modules, the four game
   projects, their gates, tests and design docs were removed from the tree.  The
   design record is in git history; `docs/self-host-plan.md` session 283 is the
   removal record.  The pre-period demos (`tetris`, `mtop`, `stress`) and general
