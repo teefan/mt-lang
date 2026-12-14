@@ -4158,3 +4158,21 @@ function test_type_arguments_on_a_real_generic_are_still_clean() -> void:
             return identity[int](1)
     SRC
     expect_clean(source)
+
+
+@[test]
+function test_ref_assignment_suggests_read() -> void:
+    let source = <<-SRC
+        function bump(index: ref[ptr_uint]) -> void:
+            index += 1
+    SRC
+    expect(has_diagnostic_containing(source, "read(index) ="))
+
+
+@[test]
+function test_ref_assignment_through_read_is_clean() -> void:
+    let source = <<-SRC
+        function bump(index: ref[ptr_uint]) -> void:
+            read(index) = read(index) + 1
+    SRC
+    expect_clean(source)

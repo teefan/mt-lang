@@ -1921,6 +1921,36 @@ function remove_test_runner(runner_source: str, runner_binary: str) -> void:
     let _map = fs.remove(sidecar.as_str())
 
 
+## The generated runner source is the test file followed by a synthetic main, so
+## its line numbers already match the original.  Compiler/assertion diagnostics
+## name the runner file; rewrite that basename back to the user's test file.
+function rewrite_runner_source_name(
+    line: str,
+    runner_path: str,
+    file_path: str,
+) -> string.String:
+    let runner_name = path_ops.basename(runner_path)
+    let source_name = path_ops.basename(file_path)
+    var result = string.String.create()
+    if runner_name.len == 0 or source_name.len == 0 or runner_name == source_name:
+        result.append(line)
+        return result
+    var start: ptr_uint = 0
+    var pos: ptr_uint = 0
+    while pos + runner_name.len <= line.len:
+        if line.slice(pos, runner_name.len) == runner_name:
+            if pos > start:
+                result.append(line.slice(start, pos - start))
+            result.append(source_name)
+            pos += runner_name.len
+            start = pos
+        else:
+            pos += 1
+    if start < line.len:
+        result.append(line.slice(start, line.len - start))
+    return result
+
+
 ## The first non-blank line of `text`, trimmed (the host's `first_fail_message`).
 ## The `timeout` wrapper's core-dump notice is not the child's output and is
 ## skipped: this coreutils ships no `--quiet`, and the host's direct spawn has
@@ -2019,7 +2049,11 @@ function run_normal_test_runner(
     match build_runner_file(runner_path_str.as_str(), options, runner_bin_str.as_str()):
         Result.failure as build_err:
             var message = build_err.error
-            report_runner_build_error(file_path, message.as_str(), options, directory, results)
+            var mapped = rewrite_runner_source_name(
+                message.as_str(), runner_path_str.as_str(), file_path
+            )
+            report_runner_build_error(file_path, mapped.as_str(), options, directory, results)
+            mapped.release()
             message.release()
             remove_test_runner(runner_path_str.as_str(), runner_bin_str.as_str())
             return TestFileOutcome.build_error
@@ -2063,7 +2097,11 @@ function run_normal_test_runner(
                             Option.some as et:
                                 let line = first_nonblank_line(et.value)
                                 if line.len > 0:
-                                    detail.append(line)
+                                    var mapped = rewrite_runner_source_name(
+                                        line, runner_path_str.as_str(), file_path
+                                    )
+                                    detail.append(mapped.as_str())
+                                    mapped.release()
                             Option.none:
                                 pass
                         if detail.len() == 0:
@@ -2071,7 +2109,11 @@ function run_normal_test_runner(
                                 Option.some as ot:
                                     let line = first_nonblank_line(ot.value)
                                     if line.len > 0:
-                                        detail.append(line)
+                                        var mapped = rewrite_runner_source_name(
+                                            line, runner_path_str.as_str(), file_path
+                                        )
+                                        detail.append(mapped.as_str())
+                                        mapped.release()
                                 Option.none:
                                     pass
                         if detail.len() == 0:
@@ -2148,7 +2190,11 @@ function run_death_test(
     match build_runner_file(runner_path_str.as_str(), options, runner_bin_str.as_str()):
         Result.failure as build_err:
             var message = build_err.error
-            report_runner_build_error(file_path, message.as_str(), options, directory, results)
+            var mapped = rewrite_runner_source_name(
+                message.as_str(), runner_path_str.as_str(), file_path
+            )
+            report_runner_build_error(file_path, mapped.as_str(), options, directory, results)
+            mapped.release()
             message.release()
             remove_test_runner(runner_path_str.as_str(), runner_bin_str.as_str())
             return TestFileOutcome.build_error

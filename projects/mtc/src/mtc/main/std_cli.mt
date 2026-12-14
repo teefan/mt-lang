@@ -131,14 +131,20 @@ function std_module_not_found(name: str) -> void:
 
 
 ## Resolve `a.b.c` to `<root>/a/b/c.linux.mt` or `<root>/a/b/c.mt`.
-function std_resolve_module(root: str, name: str) -> Option[string.String]:
-    if name.len == 0 or name.contains_substring(".."):
+## Module names are relative to `<root>`, so both `mem.arena` and the import
+## spelling `std.mem.arena` are accepted; the optional `std.`/`std/` prefix is
+## stripped before resolution.
+public function std_resolve_module(root: str, name: str) -> Option[string.String]:
+    var module_name = name
+    if name.starts_with("std.") or name.starts_with("std/"):
+        module_name = name.slice(4, name.len - 4)
+    if module_name.len == 0 or module_name.contains_substring(".."):
         return Option[string.String].none
     var relative = string.String.create()
     defer: relative.release()
     var i: ptr_uint = 0
-    while i < name.len:
-        let b = name.byte_at(i)
+    while i < module_name.len:
+        let b = module_name.byte_at(i)
         if b == '.':
             relative.push_byte('/')
         else:

@@ -1,6 +1,7 @@
 ## In-language tests for the agent-facing `mtc docs` and `mtc examples`
 ## retrieval surface.  Run with `mtc test projects/mtc`.
 
+import std.path as path_ops
 import std.string as string
 import std.vec as vec
 
@@ -221,3 +222,20 @@ function test_declaration_signature_includes_multiline_parameters() -> void:
     expect(signature.as_str().contains_substring("comparator: proc("))
     expect(signature.as_str().contains_substring(") -> Option[ptr_uint]:"))
     expect(not signature.as_str().contains_substring("return"))
+
+
+@[test]
+function test_std_resolve_accepts_std_prefix() -> void:
+    # Show/doc names are relative to std/, but imports spell the package prefix;
+    # accept both `vec` and `std.vec` / `std/vec`.
+    var dotted = std_cli.std_resolve_module("std", "std.vec").unwrap()
+    defer: dotted.release()
+    expect_eq(path_ops.basename(dotted.as_str()), "vec.mt")
+
+    var slashed = std_cli.std_resolve_module("std", "std/vec").unwrap()
+    defer: slashed.release()
+    expect_eq(path_ops.basename(slashed.as_str()), "vec.mt")
+
+    var plain = std_cli.std_resolve_module("std", "vec").unwrap()
+    defer: plain.release()
+    expect_eq(path_ops.basename(plain.as_str()), "vec.mt")

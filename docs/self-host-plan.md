@@ -10029,3 +10029,54 @@ passes `mtc check src tests -Werror`, 5 test files, and `mtc build` with
 
 Oracles: the changed std/raygui text and the new compiler sources are
 digest-keyed changes only; no reviewed behavior rows needed re-recording.
+
+### Session 293 — Mint/Sift/Pulse dogfood: CLI help, std prefixes, ref hints, runner paths
+
+Reviewed the `DOGFOODING-mint-sift-pulse.md` findings against 0.34.1.  All
+three project gates pass on the pinned compiler and on this tree.
+
+1. **`mtc run -- ARGS` already worked; the help omitted it.**  `mtc run . --
+   --eval "1 + 2 * 3"` forwards the arguments (the shared parser handles `--`
+   in run mode), but `mtc run --help` and the command usage did not say so.
+   The short usage and full help now show `[-- ARGS...]` and the forwarding
+   rule.  The CLI oracle was re-recorded: 51 rows changed, all only the
+   `mtc run` usage line.
+2. **`std show`/`std doc` rejected the import spelling.**  Names are relative
+   to `std/`; `std.vec` resolved to `<root>/std/vec`.  `std_resolve_module`
+   now strips an optional leading `std.`/`std/` before resolving.  Covered by
+   `test_std_resolve_accepts_std_prefix`.
+3. **Reference assignment diagnostics lacked the write hint.**  A `ref[T]`
+   binding is immutable, but its target is writable through `read`; the
+   `cannot assign to immutable <name>` message now appends
+   `write through it with read(<name>) = ...`, narrowed to `ref[T]`/`ptr[T]`
+   (not owned/const pointers).  Covered by the hint and clean-form semantic
+   tests.
+4. **Test failure paths named the generated runner.**  The runner source is
+   the test file followed by a synthetic `main`, so line numbers already match
+   the original; only the filename was generated.  `mtc test` now rewrites the
+   runner basename to the user's test file in assertion and build-error
+   details.  Verified with a failing fixture (`fail_test.mt:3`).
+5. **Owned-copy read documented.**  A blanket warning would fire on every
+   shallow `read(ptr)` of the many Vec/Value aggregates in Mint/Sift/Pulse and
+   std; `read` is already the unsafe pointer-read surface.  The language
+   manual now states that a read of an aggregate with owned fields aliases
+   that storage and must not be released or used after the owner.
+
+Guard-vs-match binding shapes and nullable-pointer match scrutinees are
+already documented/intentional; no code changes.  Lint/formatter notes were
+confirmed by the full project gates.
+
+Verification: compiler suite **25/0**; bootstrap fixed point; `test/mt`
+**204/0**; `strict_c`; `strict_types` 0; `conformance` 83/0; `golden_cli`
+265/265 after the reviewed help re-record; `golden_diag` 525 files
+changed=3 unrecorded=7 differ=0; `golden_lint` 720 files changed=11
+unrecorded=7 differ=0; `format_lint` 890 files clean; `docs_smoke`; examples
+320/0; `split_build`; refactor guard green.  Mint, Sift, and Pulse pass their
+full `test.sh` gates against the final dev compiler.  (The build-tree
+`build/stage2/mtc` binary lacks the installed `bin/mtc`+`std/` layout their
+check scripts assume; run project gates with the installed compiler or the
+repo-layout dev binary.)
+
+Reviewed ratchet refresh: total_code 157404, duplicated lines 8788, 11 new
+fingerprints (7 replaced), five touched compiler files.  No release; the tree
+remains 0.34.1 pending 0.34.2.

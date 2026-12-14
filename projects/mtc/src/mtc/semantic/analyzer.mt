@@ -6629,7 +6629,24 @@ function check_assign_target_immutable(
                         report_at(ctx, line, column, root.value.name.len, diag.assign_to_const_message(root.value.name))
                     Option.none:
                         if scope_is_let(scope, id.name):
-                            report_at(ctx, line, column, id.name.len, assign_to_let_message(id.name))
+                            # A reference-like binding is immutable as a value but
+                            # its target is writable through `read(name)`; say so
+                            # instead of only rejecting the rebinding.
+                            var reference_like = false
+                            let type_ptr = scope_get(scope, id.name)
+                            if type_ptr != null:
+                                let declared = read(type_ptr)
+                                let ty = if types.is_nullable_type(declared): types.unwrap_nullable(declared) else: declared
+                                if types.is_ref_type(ty):
+                                    reference_like = true
+                                if is_generic_type_named(ty, "ref"):
+                                    reference_like = true
+                                if is_generic_type_named(ty, "ptr"):
+                                    reference_like = true
+                            if reference_like:
+                                report_at(ctx, line, column, id.name.len, assign_to_reference_message(id.name))
+                            else:
+                                report_at(ctx, line, column, id.name.len, assign_to_let_message(id.name))
             ast.Expr.expr_member_access as m:
                 check_lvalue_receiver_immutable(ctx, scope, m.receiver, line, column)
             ast.Expr.expr_index_access as ix:
@@ -12973,6 +12990,10 @@ function assign_message(target: types.Type, value: types.Type) -> str:
 
 function assign_to_let_message(name: str) -> str:
     return diag.assign_to_let_message(name)
+
+
+function assign_to_reference_message(name: str) -> str:
+    return diag.assign_to_reference_message(name)
 
 
 function editable_on_immutable_message(name: str, method: str) -> str:

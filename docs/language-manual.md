@@ -1242,6 +1242,13 @@ Special recognized callables:
 - `const_ptr_of(x)`
 - `read(r)`
 - `read(p)`
+
+`read(p)` and `read(r)` copy the referent value.  When that value is an
+aggregate with owned fields (`own[T]`, `Vec[T]`, `String`, …), the copy aliases
+the owned storage; it is a borrow-like read, not a deep clone.  Do not release
+owned fields through the copy, and do not use the copy after the original owner
+is released or its storage is reallocated.  Mutate through the pointer/field
+path (`unsafe: read(p).field.method(...)`) instead of copying the aggregate.
 - `ptr_of(x)`
 - `move_value(value)` — container-author intrinsic: transfer a value into storage without retaining the source cleanup
 - `T<-value` — explicit conversion. It is target-first by design (the type appears where the result's type would be written); `as` is reserved for match bindings and foreign boundaries.

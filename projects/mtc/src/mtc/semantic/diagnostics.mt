@@ -117,6 +117,18 @@ public function assign_to_let_message(name: str) -> str:
     return buf.as_str()
 
 
+## `cannot assign to immutable <name>` for a reference-like binding: the value
+## must be written through `read(name)`, not rebound.
+public function assign_to_reference_message(name: str) -> str:
+    var buf = string.String.create()
+    buf.append("cannot assign to immutable ")
+    buf.append(name)
+    buf.append("; write through it with read(")
+    buf.append(name)
+    buf.append(") = ...")
+    return buf.as_str()
+
+
 ## A direct write to a module `const` binding (`N = 6`).
 public function assign_to_const_message(name: str) -> str:
     var buf = string.String.create()

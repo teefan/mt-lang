@@ -129,7 +129,7 @@ public function usage_at(index: ptr_uint) -> UsageEntry:
     if index == 11:
         return UsageEntry(
             command = "run",
-            text = "       mtc run [PATH_OR_PACKAGE] [-o OUTPUT] [--cc COMPILER] [--keep-c C_PATH] [--profile debug|release] [--platform linux|windows|wasm] [--locked] [--frozen] [--strict-types|--permissive-types] [--split] [--jobs N] [--verify-ir] [-I PATH] [--debug-guards|--no-debug-guards]",
+            text = "       mtc run [PATH_OR_PACKAGE] [-o OUTPUT] [--cc COMPILER] [--keep-c C_PATH] [--profile debug|release] [--platform linux|windows|wasm] [--locked] [--frozen] [--strict-types|--permissive-types] [--split] [--jobs N] [--verify-ir] [-I PATH] [--debug-guards|--no-debug-guards] [-- ARGS...]",
         )
     if index == 12:
         return UsageEntry(
@@ -360,12 +360,13 @@ function print_cli_command_help(command: str, to_err: bool) -> bool:
             let _ = terminal.flush_stderr()
         return true
     if command == "run":
-        emit_line(to_err, "Usage: mtc run [PATH_OR_PACKAGE] [OPTIONS]")
+        emit_line(to_err, "Usage: mtc run [PATH_OR_PACKAGE] [OPTIONS] [-- ARGS...]")
         emit_line(to_err, "")
         emit_line(to_err, "  Build and execute an executable target. For wasm targets this starts a")
         emit_line(to_err, "  local preview server, opens the generated HTML in your browser, and")
         emit_line(to_err, "  keeps serving until you press Ctrl-C.")
         emit_line(to_err, "  Defaults to current directory if a package.toml is present.")
+        emit_line(to_err, "  Arguments after -- are forwarded to the program as-is.")
         emit_line(to_err, "")
         emit_line(to_err, "  Options:")
         emit_line(to_err, "    -o, --output OUTPUT          Output path for the compiled binary.")
