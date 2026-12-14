@@ -278,9 +278,21 @@ public function std_registry_lookup(name: str) -> Option[StdEntryInfo]:
         category = "AI & Behavior",
         description = "Loaded stable-diffusion.cpp sessions: split or single-file components, typed sampling, and PNG output.",
     ))
+    if name == "ml.gguf": return Option[StdEntryInfo].some(value = StdEntryInfo(
+        category = "Data & Serialization",
+        description = "GGUF metadata and tensor-descriptor reader: architecture, quantization, and tensor names without loading weights.",
+    ))
     if name == "ml.image_model": return Option[StdEntryInfo].some(value = StdEntryInfo(
         category = "AI & Behavior",
         description = "Image-model families, component paths, and sampling presets for SD1/SDXL, Flux, Qwen Image 2.1, and Z-Image.",
+    ))
+    if name == "ml.image_progress": return Option[StdEntryInfo].some(value = StdEntryInfo(
+        category = "AI & Behavior",
+        description = "Thread-safe progress, preview, and cancellation relay for image generation.",
+    ))
+    if name == "ml.model_library": return Option[StdEntryInfo].some(value = StdEntryInfo(
+        category = "AI & Behavior",
+        description = "Model-root scanner: component classification and engine bundle suggestions.",
     ))
     if name == "ml.safetensors": return Option[StdEntryInfo].some(value = StdEntryInfo(
         category = "Data & Serialization",

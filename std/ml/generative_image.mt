@@ -11,6 +11,7 @@ import std.bytes as bytes
 import std.image as image
 import std.mem.arena as arena
 import std.ml.image_model as model
+import std.ml.image_progress as progress
 import std.stable_diffusion as sd
 import std.str as text
 import std.string as string
@@ -90,6 +91,17 @@ function take_image_error(raw: image.Error) -> Error:
     var owned = raw
     owned.release()
     return Error(code = code, message = message)
+
+
+public function create_progress_relay() -> Result[progress.ProgressRelay, Error]:
+    match progress.create():
+        Result.failure as failure:
+            let code = failure.error.code
+            var message = string.String.from_str(failure.error.message.as_str())
+            failure.error.release()
+            return Result[progress.ProgressRelay, Error].failure(error = Error(code = code, message = message))
+        Result.success as created:
+            return Result[progress.ProgressRelay, Error].success(value = created.value)
 
 
 function set_string(opts: ptr[sd.opt_t], key: str, value: str) -> Option[Error]:
@@ -473,14 +485,83 @@ extending Images:
 ## reference counted, so do not copy the value.
 public struct Session:
     ctx: ptr[sd.ctx_t]?
+    progress_handle: ptr[void]?
 
 
 extending Session:
     public editable function close() -> void:
+        detach_progress(this.progress_handle)
+        this.progress_handle = null
         let ctx = this.ctx else:
             return
         sd.ctx_free(ctx)
         this.ctx = null
+
+    ## Register a relay before generation.  The engine context must be idle, so
+    ## call this before starting the worker that runs `generate_with`; the relay
+    ## must outlive the session.
+    public editable function enable_progress(
+        relay: ref[progress.ProgressRelay],
+        options: progress.ProgressOptions,
+    ) -> Result[bool, Error]:
+        let ctx = this.ctx else:
+            return Result[bool, Error].failure(error = error_message(1, "session is closed"))
+        detach_progress(this.progress_handle)
+        this.progress_handle = null
+
+        let preview = sd.preview_options_t(
+            mode = preview_mode_name(options.preview.mode),
+            interval = options.preview.interval,
+            denoised = options.preview.denoised,
+            noisy = options.preview.noisy,
+        )
+        let raw_options = sd.progress_options_t(console_progress = options.console, preview = preview)
+        let handle = relay.handle()
+        let status = sd.ctx_set_progress_callback(
+            ctx,
+            progress_callback,
+            handle,
+            unsafe: const_ptr[sd.progress_options_t]<-ptr_of(raw_options),
+        )
+        if int<-status != STATUS_OK:
+            return Result[bool, Error].failure(error = status_error(status))
+
+        relay.start(unsafe: ptr[void]<-ctx)
+        this.progress_handle = handle
+        return Result[bool, Error].success(value = true)
+
+    ## Clear the engine callback.  The relay keeps its last snapshot; its
+    ## cancellation context is detached.
+    public editable function disable_progress(relay: ref[progress.ProgressRelay]) -> Result[bool, Error]:
+        let ctx = this.ctx else:
+            detach_progress(this.progress_handle)
+            this.progress_handle = null
+            clear_relay_context(relay)
+            return Result[bool, Error].success(value = true)
+
+        let preview = sd.preview_options_t(mode = c"none", interval = 0, denoised = false, noisy = false)
+        let raw_options = sd.progress_options_t(console_progress = true, preview = preview)
+        var no_userdata: ptr[void]?= null
+        let status = sd.ctx_set_progress_callback(
+            ctx,
+            ignore_progress_callback,
+            unsafe: ptr[void]<-no_userdata,
+            unsafe: const_ptr[sd.progress_options_t]<-ptr_of(raw_options),
+        )
+        if int<-status != STATUS_OK:
+            return Result[bool, Error].failure(error = status_error(status))
+
+        detach_progress(this.progress_handle)
+        this.progress_handle = null
+        clear_relay_context(relay)
+        return Result[bool, Error].success(value = true)
+
+    ## Cancel from the thread that owns the session.  A UI thread should use
+    ## `ProgressRelay.request_cancel`, which the progress callback forwards.
+    public function cancel(mode: progress.CancelMode) -> void:
+        let ctx = this.ctx else:
+            return
+        cancel_with(ctx, mode)
 
     public function generate(sampling: model.Sampling) -> Result[Images, Error]:
         return this.generate_with(sampling, no_inputs())
@@ -533,6 +614,14 @@ extending Session:
 
 function read_image(result: ptr[sd.result_t], index: ptr_uint) -> Result[Image, Error]:
     let tensor = sd.result_get_image(result, index) else:
+        return Result[Image, Error].failure(error = error_message(1, "image tensor is missing"))
+    return image_from_tensor(tensor)
+
+
+## Copy a borrowed engine image tensor (U8, `[channels, width, height]`) into an
+## owned `std.image.Image`.  The engine may release the tensor after the call.
+public function image_from_tensor(tensor: const_ptr[sd.tensor_t]) -> Result[Image, Error]:
+    if tensor == zero[const_ptr[sd.tensor_t]]:
         return Result[Image, Error].failure(error = error_message(1, "image tensor is missing"))
     if int<-sd.tensor_type(tensor) != sd.TENSOR_U8:
         return Result[Image, Error].failure(error = error_message(1, "image tensor is not U8"))
@@ -601,4 +690,96 @@ public function load_with(components: model.Components, options: model.LoadOptio
         return Result[Session, Error].failure(error = status_error(status))
     let actual = ctx else:
         return Result[Session, Error].failure(error = error_message(1, "stable-diffusion returned no context"))
-    return Result[Session, Error].success(value = Session(ctx = actual))
+    return Result[Session, Error].success(value = Session(ctx = actual, progress_handle = null))
+
+
+function detach_progress(handle: ptr[void]?) -> void:
+    let live = handle else:
+        return
+    var no_context: ptr[void]?= null
+    progress.set_context(live, no_context)
+
+
+function clear_relay_context(relay: ref[progress.ProgressRelay]) -> void:
+    var no_context: ptr[void]?= null
+    progress.set_context(relay.handle(), no_context)
+
+
+function preview_mode_name(mode: progress.PreviewMode) -> cstr:
+    if mode == progress.PreviewMode.proj:
+        return c"proj"
+    if mode == progress.PreviewMode.tae:
+        return c"tae"
+    if mode == progress.PreviewMode.vae:
+        return c"vae"
+    return c"none"
+
+
+## The engine emits a frame array for batch previews; the editor preview shows
+## the first frame and the result batch supplies the rest.
+function first_preview(frames: sd.progress_frames_t) -> Option[Image]:
+    if frames.frame_count <= 0:
+        return Option[Image].none
+    if frames.frames == zero[const_ptr[const_ptr[sd.tensor_t]]]:
+        return Option[Image].none
+    let tensor = unsafe: read(frames.frames)
+    match image_from_tensor(tensor):
+        Result.success as success:
+            return Option[Image].some(value = success.value)
+        Result.failure as failure:
+            var error = failure.error
+            error.release()
+            return Option[Image].none
+
+
+## Convert one engine progress event into the typed relay event.  The preview
+## tensors are copied; `info` and its `stage_data` stay borrowed.  Exposed so
+## the mapping and preview handoff can be tested without model weights.
+public function progress_event_from_raw(info: const_ptr[sd.generation_progress_t]) -> progress.ProgressEvent:
+    let raw = unsafe: read(info)
+    var update = progress.empty_progress_event(progress.Stage.other)
+    match text.nullable_cstr_as_str(raw.stage):
+        Option.some as name:
+            update.stage = progress.stage_from_name(name.value)
+        Option.none:
+            pass
+    update.completed = long<-raw.completed
+    update.total = long<-raw.total
+    if raw.stage_data != zero[const_ptr[void]]:
+        if update.stage == progress.Stage.sampling:
+            let sampling = unsafe: read(const_ptr[sd.sampling_progress_t]<-raw.stage_data)
+            update.sample_pass = sampling.sample_pass
+            update.step_seconds = sampling.step_seconds
+            update.denoised = first_preview(sampling.denoised)
+            update.noisy = first_preview(sampling.noisy)
+        else if update.stage == progress.Stage.loading:
+            let loading = unsafe: read(const_ptr[sd.loading_progress_t]<-raw.stage_data)
+            update.loading_bytes = loading.bytes_processed
+            update.elapsed_seconds = loading.elapsed_seconds
+    return update
+
+
+function progress_callback(info: const_ptr[sd.generation_progress_t], userdata: ptr[void]) -> void:
+    let update = progress_event_from_raw(info)
+    progress.publish_event(userdata, update)
+
+    match progress.take_cancel_request(userdata):
+        Option.some as mode:
+            match progress.cancel_context(userdata):
+                Option.some as context:
+                    cancel_with(unsafe: ptr[sd.ctx_t]<-context.value, mode.value)
+                Option.none:
+                    pass
+
+
+function cancel_with(ctx: ptr[sd.ctx_t], mode: progress.CancelMode) -> void:
+    if mode == progress.CancelMode.after_current:
+        sd.cancel_generation(ctx, sd.cancel_mode_t.SD_CANCEL_NEW_LATENTS)
+    else if mode == progress.CancelMode.reset:
+        sd.cancel_generation(ctx, sd.cancel_mode_t.SD_CANCEL_RESET)
+    else:
+        sd.cancel_generation(ctx, sd.cancel_mode_t.SD_CANCEL_ALL)
+
+
+function ignore_progress_callback(info: const_ptr[sd.generation_progress_t], userdata: ptr[void]) -> void:
+    pass

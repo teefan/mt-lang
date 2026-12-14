@@ -9748,5 +9748,143 @@ scope, and the open questions for the next session.
 
 Verification: ImageTea `check-toolchain.sh` green after the rename; compiler
 code is unchanged from session 285, so its gates remain the latest proof; the
-new docs pass `docs_smoke` and the probe still formats clean.  Next: research
-and implement Qt6 Widgets in `std`, starting with the offscreen shim proof.
+new docs pass `docs_smoke` and the probe still formats clean.  Session 288
+shelved the Qt6 direction and removed the handoff.
+
+### Session 288 — progress relay and the Qt6 decision
+
+**Decision:** ImageTea's editor shell stays on **raylib + raygui**, and Qt6
+Widgets is shelved.  Qt has no C ABI, so `std` support would need a
+hand-maintained C++ shim, the first non-vendored pkg-config dependency, widget
+tests, and LGPL deployment notes — a toolkit surface owned by the compiler repo
+for one application.  Raylib 6.2/raygui 5.0 are already vendored, bound, typed,
+and covered by the example suite; raylib is the canvas/texture/mask path and
+raygui covers the editor controls.  The remaining product risk is IME text
+input: the vendored GLFW has no Wayland text-input protocol (X11 uses XIM), so
+Vietnamese prompt entry needs XWayland or a different toolkit.  If that becomes
+a hard requirement, the escape hatch is an app-owned Qt shim linked through the
+existing `compiler_flag`/`link` raw-module surface (session 278) or SDL3 +
+cimgui, not a `std` commitment.  `docs/handoff-2026-12-14-qt6.md` was removed.
+
+**Progress relay.**  New `std/ml/image_progress.mt` (no engine link):
+`Stage`, `CancelMode` (`immediate`, `after_current`, `reset`), `PreviewMode`
+(`none`, `proj`, `tae`, `vae`), `PreviewOptions`, `ProgressOptions`,
+`ProgressEvent`, `ProgressSnapshot`, and a heap-backed `ProgressRelay` with a
+mutex, a stale-tolerant latest-preview handoff, sequence numbers, stage/step
+fields, loading bytes/elapsed, `fraction()`, and sampling-only `eta_seconds()`.
+`request_cancel` records a pending mode that the generation callback consumes;
+`handle()` exposes an opaque pointer for the engine callback.
+
+`std.ml.generative_image` now registers the relay:
+
+- `Session.enable_progress(relay, options)` (idle context),
+  `Session.disable_progress(relay)` (restores console progress with a no-op
+  callback), and `Session.cancel(mode)`.
+- The engine callback maps stage strings, reads
+  `sd_sampling_progress_t`/`sd_loading_progress_t`, copies the first preview
+  frame through the now-public `image_from_tensor`, publishes, then forwards a
+  pending cancellation to `sd_cancel_generation` outside the relay lock.
+- `image_from_tensor` is shared by result batches and preview frames; it copies
+  borrowed U8 tensors before the engine releases them.
+- `Session` owns the relay handle and detaches it on close; the relay must
+  outlive the session.
+
+Sessions 284–287 had left the raw callback untyped; the typed relay is the
+prerequisite the editor's worker/UI split was waiting on.
+
+**Surface and tests.**  `std list` is **135** hand-written modules (161 entries);
+only the `std-list`/`std-list-json` CLI goldens changed.  New
+`test/mt/image_progress_test.mt` covers stage mapping, loading snapshots,
+preview handoff/keep, ETA, cancellation round-trips, and begin/reset/context.
+`examples/generative_editor_probe.mt` now also checks the tensor→image
+round-trip, the raw `sd_generation_progress_t`→`ProgressEvent` mapping (stage,
+step time, preview tensor), relay registration/snapshot/cancel/disable, and
+keeps the expected engine missing-model error.  `docs/generative-image.md`
+documents the relay and the editor doc records the toolkit decision.
+
+Verification: bootstrap fixed point, compiler suite **25/0**; `test/mt`
+**202/0**; `golden_cli` **265/265** after re-recording only the `std-list` rows;
+`strict_c`, `strict_types` (0 warnings), `format_lint`, and `docs_smoke` green;
+examples **320/0**; `gen_editor_smoke` and `sdcpp_smoke` green; split build of
+the probe compiled 12 objects and ran; `golden_lint` changed 4, unrecorded 5,
+differ 0; `refactor_guard --check --strict --ratchet` green after the reviewed
+`total_code` refresh (**157312**).  No real-weight run this session; the model
+browser is the next std milestone, and Qt6 stays shelved.
+
+### Session 289 — installer `latest`, GGUF reader, and the model library
+
+**Installer.**  `tools/install.sh` now accepts an optional target:
+`./install.sh latest` resolves the newest published GitHub release,
+`./install.sh X.Y.Z` installs that release, and no target keeps the old
+behavior (an archive installs its bundled version; a source checkout installs
+the latest published release).  Fetched archives are downloaded with
+`curl`/`wget`, verified against the published `.sha256`, extracted, and
+installed by their bundled `install.sh`; `--uninstall` accepts the same targets
+without downloading.  `latest` on this host resolves `0.33.0`, confirms the
+existing `~/.local/opt/mtc/0.33.0` install, and re-links `current`;
+`./install.sh 0.33.0 --prefix <temp> --force` was used to prove the download,
+checksum, extract, inner-install, and version-verification path.  README and
+the build guide document the target syntax.
+
+**GGUF reader.**  New `std/ml/gguf.mt` reads only the metadata and tensor
+descriptors of a GGUF file: magic/version/counts, every metadata scalar or
+string (arrays are recorded by element type and count; values are skipped),
+tensor names/dims/type/offset, `general.alignment`, and the aligned data start.
+It uses a 64 KiB buffered `fs.read_range` reader, caps counts and strings, and
+supports GGUF v2/v3.  `tensor_type_name` maps F32/F16/Q4_0...Q8_K/IQ*/BF16/
+TQ*/MXFP4/NVFP4/F8 to their ggml names.  It was validated against the host's
+real Qwen Image 2.1 Turbo, Z-Image Turbo, Flux.1-schnell, SDXL UNet, and
+Qwen3-4B GGUF files (including metadata-free Z-Image/Flux files and a 1680-
+tensor SDXL UNet).
+
+**Model library.**  New `std/ml/model_library.mt`:
+
+- `scan(root)` walks `.safetensors`/`.gguf` files, records malformed files in
+  `issues`, and never fails on one bad file.
+- `ModelInfo` carries path, format, kind (`checkpoint`, `diffusion_model`,
+  `vae`, `text_encoder`, `vision_projector`, `tae`, `lora`, `control_net`),
+  text-encoder role (`clip_l`, `clip_g`, `t5`, `llm`, `vision`), confirmed
+  family, filename hint, raw GGUF architecture, quantization label, tensor
+  count, and file size.
+- Signatures cover SD1/SDXL/Pony/Illustrious checkpoints and UNets, Flux
+  `double_blocks`, Qwen `transformer_blocks`/`txt_in`, Z-Image
+  `cap_embedder`/`x_pad_token`, Qwen/FLUX VAEs (`conv1`/`conv2`/`decoder.conv1`/
+  `decoder.conv_in`/`encoder.middle`/`quant_conv`), TAE `decoder.layers`, LoRA
+  up/down pairs, ControlNet `controlnet_cond_embedding`/`zero_convs`, CLIP/T5/
+  Qwen LLMs, and mmproj vision projectors.  `model.diffusion_model.` and
+  `diffusion_model.` prefixes are normalized; GGUF `general.architecture`
+  supplies `sdxl`/`flux`/`qwen_image`/`z_image` where present.
+- `suggest(library, selected)` fills engine `Components` for a checkpoint or
+  split diffusion model, picks the matching VAE (FLUX VAE shared by Flux and
+  Z-Image; the 2.1 VAE for Qwen 2.1), text encoders by role/family, optional
+  vision projector and TAE, and records every guess or missing slot in
+  `Bundle.notes`.  `complete` reflects the family-required slots.  Components
+  borrow the library's paths, so the `Library` must outlive the bundle.
+- `std.ml.image_model` gained `family_name` for UI labels.
+
+**Surface and tests.**  `std list` is **137** hand-written modules (163 entries);
+only the `std-list`/`std-list-json` CLI goldens changed.  New
+`test/mt/gguf_test.mt` covers metadata/tensor descriptors, v2/v3, alignment,
+and rejection; new `test/mt/model_library_test.mt` covers 17 classified fixture
+models, one malformed issue, and bundle suggestions for Flux, Qwen 2.1,
+Z-Image, SDXL checkpoints, and an SDXL UNet with missing components.
+`docs/generative-image.md` documents the model library and GGUF reader; the
+editor doc records that the std model-browser layer is done and the app wrapper
+and shell remain.
+
+Verification: bootstrap fixed point, compiler suite **25/0**; `test/mt`
+**204/0**; `golden_cli` **265/265** after re-recording only the `std-list` rows;
+`strict_c`, `strict_types` (0 warnings), `format_lint`, and `docs_smoke` green;
+examples **320/0**; `gen_editor_smoke` green; split build of the model-library
+probe compiled 15 objects and classified all 28 real host model files; a
+real-root classification pass resolved SDXL/Pony/Illustrious checkpoints, Flux/
+Qwen 2.1/Z-Image/SDXL diffusion models, both VAEs, CLIP-L/G, T5, Qwen3/Qwen3-VL
+LLMs, mmproj, LoRA, ControlNet, and the upscaler unknown; `golden_lint` changed
+4, unrecorded 7, differ 0; `refactor_guard --check --strict --ratchet` green
+after the reviewed `total_code` refresh (**157320**).
+
+Still open: the published latest remains **0.33.0**, which is installed
+locally; the 0.33.0 + progress relay + model library work is on `main` and in
+`build/stage2/mtc` / `tmp/mtc-dev`, not published.  A 0.34.0 version bump and
+release is the next packaging step once approved; the ImageTea app still needs
+its model-library wrapper and browser UI.

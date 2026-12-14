@@ -26,8 +26,33 @@ app-side fixes from that pass were complete sidecar metadata,
 `--control-type`/`--control-strength`, and serializing one generation per GPU.
 The matrix is in the ImageTea repository's `docs/real-model-matrix.md`.
 
-The raylib/raygui shell, progress relay, and model browser are the next
-milestones.
+The raylib/raygui shell is the remaining milestone.  The typed progress relay
+exists in `std.ml.image_progress`: stage, completed/total, step time, ETA,
+latest denoised/noisy preview, and cancellation modes, polled by the UI thread
+while generation runs on a worker.  `std.ml.generative_image` registers it on an
+idle session.  The model browser layer exists in `std.ml.gguf` (header-only GGUF
+metadata and tensor descriptors) and `std.ml.model_library` (recursive scan,
+component classification, quantization/family hints, and engine bundle
+suggestions with notes).  The app still needs its thin `src/model_library.mt`
+wrapper and browser UI.
+
+## UI toolkit decision
+
+ImageTea's editor shell uses **raylib + raygui**.  Qt6 Widgets was evaluated and
+shelved: it is a C++ class library with no C ABI, so supporting it in `std`
+would require a hand-maintained C++ shim (opaque handles, callbacks, string
+marshalling), the first non-vendored pkg-config system dependency, moc/widget
+tests, and LGPL deployment notes — a toolkit surface owned by the compiler repo
+for a single application.  Raylib 6.2 and raygui 5.0 are already vendored,
+bound, typed, and exercised by the example suite; raylib covers the canvas,
+textures, and mask painting, and raygui covers the editor controls.
+
+The one open risk is text input: the vendored GLFW has no IME on Wayland (X11
+uses XIM), so Vietnamese prompt entry through an IME needs XWayland or a
+different toolkit.  If that becomes a hard product requirement, the cheapest
+escape hatches are an app-owned Qt shim linked through the existing
+`compiler_flag`/`link` raw-module surface (see session 278) or SDL3 + cimgui.
+Neither is a `std` commitment until a second consumer exists.
 
 ## Repository layout
 
@@ -67,9 +92,12 @@ this tree; the installed compiler's cache is not enough.  The app's
 
 ## Next std work
 
-1. Typed progress relay: stage, completed/total, step time, ETA, preview frames,
-   and cancellation modes.
-2. Model browser: safetensors and GGUF metadata, component classification,
-   bundle suggestions, manual slot override.
-3. Editor shell integration: worker thread, canvas/mask painting, gallery,
-   settings, and VRAM/offload panels.
+1. Editor shell integration: worker thread, canvas/mask painting, gallery,
+   settings, and VRAM/offload panels on raylib/raygui.
+
+The typed progress relay (stage, completed/total, step time, ETA, preview
+frames, cancellation modes) is done in `std.ml.image_progress`; the model
+browser layer (GGUF/safetensors metadata, component classification, bundle
+suggestions, manual slot override) is done in `std.ml.gguf` and
+`std.ml.model_library`.  The remaining app-side work is the thin model-library
+wrapper, browser UI, and the worker/snapshot wiring.

@@ -21,7 +21,10 @@ Building the toolchain from source needs the same libraries — see
 points `~/.local/opt/mtc/current` at it, and links `~/.local/bin/mtc`. Use
 `--prefix`/`--bin-dir` to change the locations and `--uninstall` to remove the
 version; it prints a PATH line when needed and never edits shell startup files.
-The `mt-lang` gem is retired; the native archives are the only distribution.
+From a source checkout or an older archive, `./install.sh latest` resolves the
+newest published release and installs it, and `./install.sh X.Y.Z` installs that
+release; downloads are checksum-verified. The `mt-lang` gem is retired; the
+native archives are the only distribution.
 
 [VS Code extension](https://marketplace.visualstudio.com/items?itemName=teefan.milk-tea-lang) &mdash; syntax highlighting, IntelliSense, debugging
 

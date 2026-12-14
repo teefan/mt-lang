@@ -593,6 +593,14 @@ links.  The installer prints a PATH line when needed and never edits shell
 startup files; it refuses a symlink `--prefix` so an existing manual layout is
 not nested into.
 
+The installer also accepts a target: `./install.sh latest` resolves the newest
+published release from GitHub, and `./install.sh X.Y.Z` installs that release.
+A fetched archive is downloaded with `curl` or `wget`, verified against its
+published `.sha256`, extracted, and installed by its bundled `install.sh`.  With
+no target, an extracted archive installs its bundled version and a source
+checkout installs the latest published release.  `--uninstall` accepts the same
+targets and never downloads.
+
 The whole tree must stay together: the compiler locates `std/` and the docs
 root from the binary's own path (`/proc/self/exe`), so the archive can live
 outside any checkout (a `bin/mtc` symlink is fine). `MILK_TEA_MODULE_ROOT` and

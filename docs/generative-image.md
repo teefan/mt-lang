@@ -1,7 +1,7 @@
 # Generative image models
 
 The stable-diffusion.cpp binding is the inference path for image models.  The
-typed layer is split into three modules:
+typed layer is split into six modules:
 
 - `std.image` — owned interleaved U8 images: PNG/JPEG decode and encode, resize,
   crop, flip, channel conversion, grayscale, and masks.  It does not link the
@@ -9,9 +9,16 @@ typed layer is split into three modules:
 - `std.ml.image_model` — model families, component paths, load options, LoRA and
   embedding values, and sampling presets.  Pure metadata; importing it does not
   link the engine.
+- `std.ml.image_progress` — a thread-safe progress/preview/cancellation relay
+  with stage, step, ETA, and cancel modes.  Pure sync/image state; importing it
+  does not link the engine.
+- `std.ml.gguf` — GGUF metadata and tensor descriptors: architecture,
+  quantization hints, and tensor names.  It reads headers only, never weights.
+- `std.ml.model_library` — scans a model root, classifies files, and suggests
+  engine components.  It builds on `std.ml.gguf` and `std.ml.safetensors`.
 - `std.ml.generative_image` — loads a `Components` value into a session,
   converts input images to engine tensors, generates batches, and saves PNG or
-  JPEG.
+  JPEG.  It also registers the relay with the engine context.
 
 `std.c.stable_diffusion` remains the raw ABI and `std.stable_diffusion` the
 mechanical prefix-stripped wrapper.  Use them directly only when a setting is
@@ -104,7 +111,8 @@ Constructors: `no_inputs()`, `reference_images(images)`, `img2img(init)`, and
 `inpaint(init, mask)`.  The caller owns the images; generation borrows them.
 `generate(sampling)` is the text-to-image shorthand.  `tensor_from_image` is
 public for callers that need a raw `sd_tensor_t` (free it with
-`sd.tensor_free`).
+`sd.tensor_free`); `image_from_tensor` copies a borrowed engine tensor into an
+owned `Image` (used for result batches and preview frames).
 
 ### LoRAs and embeddings
 
@@ -205,23 +213,134 @@ For Qwen reference editing, load RGB reference images into an array/vector and
 use `gen.reference_images(refs.as_span())`; set `Components.llm_vision` to the
 matching mmproj when the text encoder is GGUF.
 
+## Model library
+
+`std.ml.model_library` scans a directory tree for `.safetensors` and `.gguf`
+files, reads only their headers, and classifies each file:
+
+| Kind | Slot | Signals |
+| --- | --- | --- |
+| `checkpoint` | `model` | UNet plus VAE, usually with text encoders (SD1/SDXL/Pony/Illustrious) |
+| `diffusion_model` | `diffusion_model` | UNet, Flux `double_blocks`, Qwen `transformer_blocks`/`txt_in`, or Z-Image `cap_embedder`/`x_pad_token` |
+| `vae` | `vae` | `decoder.conv_in`/`encoder.mid`/`quant_conv`, or Qwen `conv1`/`decoder.conv1`/`encoder.middle` |
+| `text_encoder` | `clip_l`, `clip_g`, `t5xxl`, or `llm` | CLIP `text_model`, T5 `encoder.block`, or LLM `model.layers`/`blk`; role from tensor names and filename |
+| `vision_projector` | `llm_vision` | `mmproj`/`vision_model`/`multi_modal_projector` |
+| `tae` | `taesd` | `decoder.layers` or `taesd` naming |
+| `lora` | (sampling) | `lora_up`/`lora_down`/`lora_A`/`lora_B` |
+| `control_net` | `control_net` | `controlnet`/`control_model`/`zero_convs`/`input_hint_block` |
+
+Each `ModelInfo` carries the confirmed `family` (checkpoints and diffusion
+models only), a filename `hint`, raw GGUF `architecture`, quantization label,
+tensor count, and file size.  Malformed files are recorded in `Library.issues`
+instead of failing the scan.
+
+```mt
+import std.ml.generative_image as gen
+import std.ml.model_library as library
+
+var models = (try library.scan("models"))
+defer: models.release()
+
+let item = models.get(0) else:
+    return 1
+var bundle = library.suggest(ref_of(models), item)
+defer: bundle.release()
+
+if bundle.complete:
+    var session = gen.load(bundle.components)
+    defer: session.close()
+```
+
+`suggest` fills the engine `Components` for a selected checkpoint or diffusion
+model.  Split families pick a VAE by family hint (the FLUX VAE is shared by
+Flux and Z-Image), the text encoders by role (CLIP-L/T5, CLIP-L/CLIP-G, Qwen
+LLM, or Qwen3-4B for Z-Image), and an optional vision projector and TAE.
+Every guess adds a note such as "slot matched by kind; verify the family",
+"missing VAE", or "Qwen Image 2.1 needs the matching 2.1 VAE"; the UI should
+show the notes and let the user override a slot.
+
+`Components` borrows the library's path strings, so keep the `Library` alive
+while the session or bundle uses it.  Classification is best-effort: the engine
+remains the authority on whether a component actually loads.  Filename hints
+are used only for bundle matching and are reported; they never replace a
+confirmed signature.
+
+`std.ml.gguf` is also useful on its own: `open` returns `version`,
+`metadata`, `tensors`, `alignment`, and `data_start` without reading weights.
+`architecture()` reads `general.architecture`; `metadata_string/uint/int/float/
+bool` cover the common scalars; `tensor_type_name` maps ggml type codes
+(`Q4_K`, `BF16`, ...).  Metadata arrays are recorded by element type and length
+without copying their values.
+
 ## ImageTea
 
 The downstream **ImageTea** editor is the first consumer of this layer.  Its
 headless milestone covers all target families, img2img/inpainting, reference
 images, LoRAs/embeddings, VRAM/offload options, PNG/JPEG output, and JSON
-sidecars.  The raylib editor shell, progress relay, and model browser are the
-next milestones.  Compiler/std defects found there are fixed here with
-regressions; see its `docs/mtc-feedback.md` and
-`docs/generative-image-editor.md` in this repository.
+sidecars.  The editor shell uses raylib + raygui; Qt Widgets was evaluated and
+shelved so the shell does not add a hand-maintained C++ toolkit binding to
+`std`.  The remaining milestones are the model browser and the shell itself.
+Compiler/std defects found there are fixed here with regressions; see its
+`docs/mtc-feedback.md` and `docs/generative-image-editor.md` in this repository.
 
 ## Progress and cancellation
 
-Progress previews and cancellation are exposed by the raw
-`std.stable_diffusion` binding (`ctx_set_progress_callback`,
-`cancel_generation`) but are not yet wrapped in a typed relay.  The editor
-needs stage/step/ETA snapshots, preview frames, and cancel modes; that is the
-next std expansion.
+`std.ml.image_progress` is the typed relay.  Create it, register it on an idle
+session, run generation on a worker thread, and poll snapshots from the UI:
+
+```mt
+import std.ml.generative_image as gen
+import std.ml.image_progress as progress
+
+var relay = (try gen.create_progress_relay())
+defer: relay.release()
+
+var options = progress.default_progress_options()
+options.preview.mode = progress.PreviewMode.proj
+options.preview.interval = 1
+options.preview.denoised = true
+let _ = (try session.enable_progress(ref_of(relay), options))
+defer: session.close()
+```
+
+`session.enable_progress` must run while the context is idle, before the worker
+starts `generate_with`.  `session.disable_progress` clears the callback after the
+worker joins; `session.close` also detaches the relay.  Close the session before
+releasing the relay.
+
+The engine calls the relay on the generation thread.  The UI never touches engine
+objects; it takes the latest snapshot:
+
+```mt
+var snapshot = relay.snapshot()
+if snapshot.sequence != last_sequence:
+    last_sequence = snapshot.sequence
+    let label = snapshot.stage
+    let done = snapshot.fraction()
+    let eta = snapshot.eta_seconds()
+    if snapshot.denoised.is_some():
+        // upload the preview to the canvas
+snapshot.release()
+```
+
+- `snapshot` takes the latest preview images; the caller owns them and must call
+  `release`.  A step without a frame keeps the previous preview.
+- `denoised` / `noisy` expose the first frame of a batch preview; the result
+  batch supplies the full set.
+- `fraction()` is `completed / total`; `eta_seconds()` is the last sampling step
+  time times the remaining steps and is zero outside `Stage.sampling`.
+- `stage_from_name` maps the engine's stage strings; unknown stages become
+  `Stage.other`.
+- `session.cancel(mode)` cancels from the thread that owns the session.
+  A UI thread calls `relay.request_cancel(mode)`: the request is consumed by the
+  next progress callback, which calls the engine's cancellation entry point.
+  `CancelMode.immediate` stops as soon as possible; `after_current` finishes the
+  in-flight image and returns completed batch items; `reset` clears a pending
+  request.  The snapshot reports `cancel_requested` and `cancel_mode`.
+
+The raw engine contract is still available in `std.stable_diffusion`
+(`ctx_set_progress_callback`, `cancel_generation`) when an application needs an
+event the typed relay does not expose.
 
 ## Pixel format
 
@@ -245,13 +364,19 @@ rules.
 lazy session through `std.ml.generative_image`, checks the Qwen 2.1 Turbo and
 Z-Image Turbo presets, and writes a synthetic PNG.
 `tools/gates.sh --only gen_editor_smoke --run` runs the downstream editor
-surface probe: synthetic image tensors, every load/generation option, LoRAs and
-embeddings, and the expected engine missing-model error.
+surface probe: synthetic image tensors and the tensor→image round-trip, every
+load/generation option, LoRAs and embeddings, the progress relay (registration,
+snapshot, previews, cancel flags, disable), and the expected engine missing-model
+error.
 
 `test/mt/image_test` covers PNG/JPEG round-trips, alpha, resize, crop, flip,
 channel conversion, thresholds, and in-memory decode.
 `test/mt/image_model_test` covers the presets, component paths, and load
-options.  `test/mt/safetensors_test` covers Qwen Image, Qwen Image 2.1, and
+options.  `test/mt/image_progress_test` covers stage mapping, snapshots, preview
+handoff, ETA, reset, and cancellation.  `test/mt/gguf_test` covers GGUF
+metadata, tensor descriptors, alignment, and rejection; `test/mt/model_library_test`
+covers scanning, component classification, quantization hints, and bundle
+suggestions.  `test/mt/safetensors_test` covers Qwen Image, Qwen Image 2.1, and
 Z-Image header detection.  The ImageTea repository adds its own CLI tests and a
 toolchain check.
 

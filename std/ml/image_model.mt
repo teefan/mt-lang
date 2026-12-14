@@ -18,6 +18,32 @@ public enum Family: ubyte
     z_image = 9
     z_image_turbo = 10
 
+
+public function family_name(family: Family) -> str:
+    match family:
+        Family.sd1:
+            return "sd1"
+        Family.sdxl:
+            return "sdxl"
+        Family.pony_v6:
+            return "pony_v6"
+        Family.illustrious:
+            return "illustrious"
+        Family.flux:
+            return "flux"
+        Family.qwen_image:
+            return "qwen_image"
+        Family.qwen_image_2_1:
+            return "qwen_image_2_1"
+        Family.qwen_image_2_1_turbo:
+            return "qwen_image_2_1_turbo"
+        Family.z_image:
+            return "z_image"
+        Family.z_image_turbo:
+            return "z_image_turbo"
+        _:
+            return "unknown"
+
 public enum Component: ubyte
     model = 0
     diffusion_model = 1
