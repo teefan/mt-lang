@@ -69,7 +69,9 @@ function compile_to_c(source: str) -> string.String:
     var main_path = path_ops.join(root.as_str(), "main.mt")
     defer: main_path.release()
 
-    let roots = array[str, 1](root.as_str())
+    # The temp root holds the fixture; "." makes the repo's std package
+    # importable for tests that exercise std wrappers.
+    let roots = array[str, 2](root.as_str(), ".")
     var program = loader.check_program(main_path.as_str(), roots.as_span(), resolver.Platform.linux)
     defer: program.release()
 
@@ -118,7 +120,9 @@ function compile_imports_to_c(main_source: str, import_name: str, import_source:
     var main_path = path_ops.join(root.as_str(), "main.mt")
     defer: main_path.release()
 
-    let roots = array[str, 1](root.as_str())
+    # The temp root holds the fixture; "." makes the repo's std package
+    # importable for tests that exercise std wrappers.
+    let roots = array[str, 2](root.as_str(), ".")
     var program = loader.check_program(main_path.as_str(), roots.as_span(), resolver.Platform.linux)
     defer: program.release()
 
@@ -964,3 +968,68 @@ function test_external_function_in_ordinary_module_resolves_return_type() -> voi
     defer: c.release()
     let text = c.as_str()
     expect_contains(text, "uintptr_t n = strlen(\"hey\")")
+
+
+@[test]
+function test_let_else_pointer_method_call_resolves() -> void:
+    # A guard (`let x = nullable else:`) binds the *unwrapped* pointer type.
+    # Before the projection was retyped, method resolution saw the nullable
+    # storage type and fell back to a module-local `main_mt_get` call.
+    let source = <<-SRC
+        struct Box:
+            value: int
+
+        extending Box:
+            function get() -> int:
+                return this.value
+
+        function maybe(flag: bool) -> ptr[Box]?:
+            var box = Box(value = 7)
+            if flag:
+                return ptr_of(box)
+            return null
+
+        function main() -> int:
+            let box = maybe(true) else:
+                return 1
+            return box.get()
+    SRC
+    var c = compile_to_c(source)
+    defer: c.release()
+    expect_contains(c.as_str(), "main_Box_get")
+    expect(
+        not c.as_str().contains_substring("main_mt_get"),
+        "guard method call fell back to main_mt_get",
+    )
+
+
+@[test]
+function test_raygui_list_view_ex_uses_cstr_span() -> void:
+    # raygui's C signature is `char **`; a `span[str]` used to pass `mt_str*`.
+    # The wrapper now takes `span[cstr]` and casts the data to `char**`.
+    let source = <<-SRC
+        import std.raygui as gui
+        import std.raylib as rl
+
+        function main() -> int:
+            let names = array[cstr, 2](c"one", c"two")
+            var scroll = 0
+            var active = 0
+            var focus = 0
+            gui.list_view_ex(
+                rl.Rectangle(x = 0.0, y = 0.0, width = 100.0, height = 100.0),
+                names.as_span(),
+                scroll,
+                active,
+                focus,
+            )
+            return 0
+    SRC
+    var c = compile_to_c(source)
+    defer: c.release()
+    expect_contains(c.as_str(), "GuiListViewEx")
+    expect_contains(c.as_str(), "(char**)")
+    expect(
+        not c.as_str().contains_substring("mt_str *"),
+        "list_view_ex still passes mt_str pointers",
+    )

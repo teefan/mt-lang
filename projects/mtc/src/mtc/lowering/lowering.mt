@@ -2491,6 +2491,7 @@ public function guard_success_projection(
         if types.is_nullable_type(storage_ty) and not is_nullable_pointer_like(storage_ty):
             return alloc_expr(ir.Expr.expr_member(receiver = storage_ref, member = "value", ty = success_ty))
         return storage_ref
+
     let outer_c = variant_base_c_name(storage_ty, ctx.module_name)
     let success_arm = if kind == "result": "success" else: "some"
     let (decl_name, decl_module) = match_mod.variant_declared_identity(storage_ty, ctx.module_name)
@@ -10840,6 +10841,23 @@ function find_struct_field_tref(sf: ast.SourceFile, struct_name: str, member: st
 ## lowered IR type resolves fields in their owner module's context
 ## (`imported_field_type`), so prefer it; fall back to `expr_type` otherwise.
 public function method_receiver_type(ctx: ref[LoweringContext], receiver: ptr[ast.Expr]) -> types.Type:
+    # The host infers a method receiver like any expression; for an identifier
+    # that is the flow-refined `lookup_value` type.  A guard binding lowers to
+    # its nullable storage while its visible type is the unwrapped success
+    # (`let p = maybe() else: …; p.get()`), so resolve against the visible type
+    # instead of letting the call fall to the `<module>_mt_<method>` fallback.
+    unsafe:
+        match read(receiver):
+            ast.Expr.expr_identifier as id:
+                match type_helpers.visible_local_type(ctx, id.name):
+                    Option.some as visible:
+                        let visible_ty = visible.value
+                        if not types.is_error(visible_ty) and types.type_to_string(visible_ty) != "void":
+                            return visible_ty
+                    Option.none:
+                        pass
+            _:
+                pass
     var side_effect_free = false
     unsafe:
         match read(receiver):

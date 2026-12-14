@@ -87,9 +87,16 @@ public foreign function status_bar(bounds: Rectangle, text: str as cstr) -> int 
 public foreign function dummy_rec(bounds: Rectangle, text: str as cstr) -> int = c.GuiDummyRec
 public foreign function grid(bounds: Rectangle, text: str as cstr, spacing: float, subdivs: int, out mouse_cell: Vector2) -> int = c.GuiGrid
 public foreign function list_view(bounds: Rectangle, text: str as cstr, inout scroll_index: int, inout active: int) -> int = c.GuiListView
-public foreign function list_view_ex(bounds: Rectangle, text: span[str] as span[ptr[char]], inout scroll_index: int, inout active: int, inout focus: int) -> int = c.GuiListViewEx(bounds, text.data, int<-text.len, scroll_index, active, focus)
+
+
+## `text` is an array of NUL-terminated C strings (`span[cstr]`), e.g. built
+## with `std.str.to_cstr` and an arena; raygui writes a `char*` per item.
+public foreign function list_view_ex(bounds: Rectangle, text: span[cstr], inout scroll_index: int, inout active: int, inout focus: int) -> int = c.GuiListViewEx(bounds, unsafe: ptr[ptr[char]]<-text.data, int<-text.len, scroll_index, active, focus)
 public foreign function tab_bar(bounds: Rectangle, text: str as cstr, inout hscroll: int, inout active: int) -> int = c.GuiTabBar
-public foreign function tab_bar_ex(bounds: Rectangle, text: span[str] as span[ptr[char]], inout hscroll: int, inout active: int, inout focus: int) -> int = c.GuiTabBarEx(bounds, text.data, int<-text.len, hscroll, active, focus)
+
+
+## Same `span[cstr]` contract as `list_view_ex`.
+public foreign function tab_bar_ex(bounds: Rectangle, text: span[cstr], inout hscroll: int, inout active: int, inout focus: int) -> int = c.GuiTabBarEx(bounds, unsafe: ptr[ptr[char]]<-text.data, int<-text.len, hscroll, active, focus)
 public foreign function message_box(bounds: Rectangle, title: str as cstr, message: str as cstr, buttons: str as cstr, out btn_active: int) -> int = c.GuiMessageBox
 public foreign function text_input_box[N](bounds: Rectangle, title: str as cstr, message: str as cstr, buttons: str as cstr, text: str_buffer[N] as ptr[char], out btn_active: int, inout secret_view_active: bool) -> int = c.GuiTextInputBox(bounds, title, message, buttons, text, int<-(text_public.capacity() + 1), btn_active, secret_view_active)
 public foreign function color_picker(bounds: Rectangle, text: str as cstr, inout color: Color) -> int = c.GuiColorPicker

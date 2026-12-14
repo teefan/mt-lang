@@ -5799,6 +5799,9 @@ function scrutinee_type_name(t: types.Type) -> Option[str]:
         types.Type.ty_imported as im:
             let im_bp = unsafe: read(im.payload)
             return Option[str].some(value = im_bp.name)
+        types.Type.ty_generic as g:
+            let g_bp = unsafe: read(g.payload)
+            return Option[str].some(value = g_bp.name)
         _:
             return Option[str].none
 

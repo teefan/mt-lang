@@ -1103,6 +1103,31 @@ function test_variant_match_non_exhaustive_is_flagged() -> void:
 
 
 @[test]
+function test_generic_option_match_non_exhaustive_is_flagged() -> void:
+    let source = <<-SRC
+        function f(value: Option[int]) -> int:
+            match value:
+                Option.some as payload:
+                    return payload.value
+            return 0
+    SRC
+    expect_flagged(source)
+
+
+@[test]
+function test_generic_option_match_exhaustive_is_clean() -> void:
+    let source = <<-SRC
+        function f(value: Option[int]) -> int:
+            match value:
+                Option.some as payload:
+                    return payload.value
+                Option.none:
+                    return 0
+    SRC
+    expect_clean(source)
+
+
+@[test]
 function test_variant_match_exhaustive_is_clean() -> void:
     let source = <<-SRC
         variant Tok:

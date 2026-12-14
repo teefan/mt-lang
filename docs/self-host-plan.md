@@ -9977,3 +9977,55 @@ models, both VAEs, CLIP/T5/Qwen LLMs, mmproj, LoRA, ControlNet, upscaler), and
 bundles plus an incomplete SDXL-UNet bundle with the missing-slot notes.  The
 app also has `--json` browser output and the progress reporter; the raylib
 shell is next.
+
+### Session 292 — ImageTea findings: generic match exhaustiveness, guarded-pointer method calls, raygui list spans
+
+Verifying the three open ImageTea editor-shell findings found all three real;
+two are compiler fixes and one is a std wrapper fix.  No release was cut; the
+tree stays at **0.34.1** and ImageTea still pins it until the next patch.
+
+1. **Generic scrutinees skipped exhaustiveness.**  `check_match_patterns`
+   extracted a case table only for `ty_named`/`ty_imported`; `Option[T]` (and
+   every generic variant) is `ty_generic`, so a match with only
+   `Option.some` was accepted and codegen emitted `default:
+   __builtin_unreachable()`.  This is the compiler-side hole behind the
+   0.34.0 progress-callback crash.  `scrutinee_type_name` now also returns
+   `ty_generic` names, so the existing prelude arm table diagnoses
+   `match on Option is missing cases: none`.  Tests:
+   `test_generic_option_match_non_exhaustive_is_flagged` and the exhaustive
+   clean counterpart in `semantic_test.mt`.
+2. **Guard-bound pointer method calls fell to the `mt_` fallback.**  A guard
+   binds the unwrapped success type, but its read keeps the nullable storage
+   IR type (host parity; the lowering tests pin this).  Method dispatch used
+   that lowered type and emitted `main_mt_get_array(...)`; C rejected it.
+   `method_receiver_type` now returns the flow-refined visible type for an
+   identifier, matching the host's `infer_expression_type` and the
+   `let_else_compare` repro.  The guard-read IR is unchanged, so the
+   `test_guards_inside_statements_*`, `test_unannotated_local_*`, and
+   `test_iterator_loop_binding_*` lowering oracles still pass.
+   Regression: `test_let_else_pointer_method_call_resolves` asserts
+   `main_Box_get` and the absence of `main_mt_get`.
+3. **`raygui.list_view_ex`/`tab_bar_ex` passed `mt_str*` to `char**`.**  The
+   wrappers declared `span[str] as span[ptr[char]]`, which is not a boundary
+   conversion.  They now take `span[cstr]` (callers build NUL-terminated
+   strings) and cast `.data` to `ptr[ptr[char]]` explicitly.
+   Regression: `test_raygui_list_view_ex_uses_cstr_span` asserts the
+   `GuiListViewEx` call and `(char**)` cast, and the C backend test loader now
+   includes `.` so std imports resolve.
+
+Reviewed baseline refresh: `total_code` 157335 (+15) and duplicated lines
+8780 (+24, one new fingerprint); `build.mt`'s unrelated recorded drift was
+left untouched.
+
+Verification: compiler suite **25/0**; bootstrap fixed point with the 0.34.1
+seed; `test/mt` **204/0**; `strict_c`; `strict_types` 0 warnings/0 pairs;
+`conformance` 83/0; `golden_cli` 265/265; `golden_diag` files=525 changed=3
+unrecorded=7 differ=0; `golden_lint` files=724 changed=7 unrecorded=7
+differ=0; `format_lint` clean; `refactor_guard --check --strict --ratchet`
+green; examples 320/0; `split_build` full; `gen_editor_smoke`; LSP valgrind;
+box2d; watch soak; headless Neovim.  ImageTea (checked out with the fixes)
+passes `mtc check src tests -Werror`, 5 test files, and `mtc build` with
+`tmp/mtc-dev`.
+
+Oracles: the changed std/raygui text and the new compiler sources are
+digest-keyed changes only; no reviewed behavior rows needed re-recording.
