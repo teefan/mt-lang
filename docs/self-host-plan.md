@@ -10284,3 +10284,37 @@ Verification: bootstrap fixed point; compiler suite 26/0; `test/mt` 207/0;
 strict-types 0; conformance 83/83; golden CLI 272/272; golden diag/lint/format
 differ=0; format_lint; examples 320/0; refactor guard and guard tests; docs
 smoke; release split build and release smoke.
+
+### Session 301 — mtc 0.34.6 release
+
+Patch release for the three open 0.34.4 tea-suite dogfooding defects
+(SubTea and DiskTea):
+
+- **`match` on named integer constants (`lowering/match.mt`):** integer match
+  patterns fold named constants (`ubyte`/`uint`/`int`, local or imported) to
+  literal C case labels instead of emitting `static const` variables, and match
+  expressions route integer patterns through the same folding path.
+- **Mutable `str_buffer[N]` foreign arguments (`lowering/foreign.mt`):** inline
+  mapping public aliases resolve to the original addressable lvalue storage
+  when a `str_buffer[N] as ptr[char]` argument is a struct field behind
+  `ref[T]`, and the direct/simple mapping path applies the same
+  `mt_str_buffer_prepare_write` lowering in place instead of passing a
+  discarded temporary copy.
+- **Literal-brace f-strings (`lexer/lexer.mt`, `ast_formatter.mt`):** the
+  format-string scanner opens interpolation only on `#{`, treating literal
+  `{`/`}` as text; canonical formatting escapes literal `#{` sequences in
+  format text so reformatting cannot create an interpolation.
+- Regression coverage: `test/mt/match_const_test.mt` (with
+  `test/mt/fixtures/match_consts.mt`), `test/mt/str_buffer_foreign_test.mt`,
+  and compiler tests in `lexer_test.mt`, `c_backend_test.mt`,
+  `ast_formatter_test.mt`, and `tidy_formatter_test.mt`.
+- Version **0.34.6**; docs, plan status, CLI oracle, formatter/linter oracle
+  rows for changed sources, refactor baseline, and bootstrap seed updated.
+  Artifact `dist/mtc-0.34.6-linux-x86_64.tar.gz` (13,335,546 bytes, sha256
+  `767db2b8c5ab9d5288c6ab6e789106f30a89ed879291889802e4b1086b33f6ec`), clean
+  path release smoke green; published as **v0.34.6** with the archive and
+  checksum.
+
+Verification: bootstrap fixed point; compiler suite 26/0; `test/mt` 209/0;
+golden CLI 272/272; golden format/lint/diag differ=0; format_lint; refactor
+guard strict ratchet; release split build and release smoke.

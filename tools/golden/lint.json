@@ -1364,7 +1364,7 @@
         "output": "clean <ROOT>/projects/mtc/src/mtc/c_naming.mt\n"
       },
       "projects/mtc/src/mtc/cli_help.mt": {
-        "digest": "7bec7644fbadf22fc01a7fff6117189c26c21ca990cff07f1f241c69ce50d69d",
+        "digest": "bc25bed86d56cb784652771e352bdc96d92e4fee009aa81cc403b3cc7774bae3",
         "output": "clean <ROOT>/projects/mtc/src/mtc/cli_help.mt\n"
       },
       "projects/mtc/src/mtc/dap/handlers.mt": {
@@ -1472,7 +1472,7 @@
         "output": "clean <ROOT>/projects/mtc/src/mtc/lexer/keywords.mt\n"
       },
       "projects/mtc/src/mtc/lexer/lexer.mt": {
-        "digest": "3ddbf996f406c91194a9d1476ac3209478e11eb4ee8037e0449eb6b4c6c05dce",
+        "digest": "72f650210ebc314ce459c1f093fb1daaff39cc821c987d6f710d11b89b611322",
         "output": "clean <ROOT>/projects/mtc/src/mtc/lexer/lexer.mt\n"
       },
       "projects/mtc/src/mtc/lexer/token.mt": {
@@ -1608,7 +1608,7 @@
         "output": "clean <ROOT>/projects/mtc/src/mtc/lowering/expressions.mt\n"
       },
       "projects/mtc/src/mtc/lowering/foreign.mt": {
-        "digest": "a666d720819d35dbe7d4cde22b7f0746547550b58bf222d548ac2f0d3a42a52a",
+        "digest": "4251dcb5d5d04a5a025615d65675362a1c0d985414e84a573188a8b06ff9be8a",
         "output": "clean <ROOT>/projects/mtc/src/mtc/lowering/foreign.mt\n"
       },
       "projects/mtc/src/mtc/lowering/format.mt": {
@@ -1632,11 +1632,11 @@
         "output": "clean <ROOT>/projects/mtc/src/mtc/lowering/layout.mt\n"
       },
       "projects/mtc/src/mtc/lowering/lowering.mt": {
-        "digest": "0801b2475584bb1d7e60331b4e670d74c5cc8cd88f1742db7b9eb01f096435ba",
+        "digest": "3ac324c9ff37de9eb04fc0d8394e053102a6bcf43c2f43612e6d24e0536b167f",
         "output": "clean <ROOT>/projects/mtc/src/mtc/lowering/lowering.mt\n"
       },
       "projects/mtc/src/mtc/lowering/match.mt": {
-        "digest": "4b30c326692587e87ed305f519d8a783b11d5ca0b88b64b1e0899fa4900b9a92",
+        "digest": "f56f4c9b6886deb972e4947f0454e9a4dd1721890e0694bf9346644a36d7b451",
         "output": "clean <ROOT>/projects/mtc/src/mtc/lowering/match.mt\n"
       },
       "projects/mtc/src/mtc/lowering/member_access.mt": {
@@ -1992,7 +1992,7 @@
         "output": "clean <ROOT>/projects/mtc/src/mtc/parser/token_stream.mt\n"
       },
       "projects/mtc/src/mtc/pretty_printer/ast_formatter.mt": {
-        "digest": "e1163d8bcda7d7e88c31cc8a938471951ca7bf7e1539ec5c13af548ea638c8ac",
+        "digest": "18a4629b3feb2d7be59dd13003b7d389a8223dfe661283a2fefdad524d7a86e5",
         "output": "clean <ROOT>/projects/mtc/src/mtc/pretty_printer/ast_formatter.mt\n"
       },
       "projects/mtc/src/mtc/pretty_printer/ir_formatter.mt": {

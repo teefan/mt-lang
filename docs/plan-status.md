@@ -1,7 +1,7 @@
 # Planning Status
 
-Current project line: **0.34.5, released** (`main`).  The newest tag is
-`v0.34.5`; the archive and checksum are published on GitHub.  The affine, drop-hook and owned-teardown work is archived on
+Current project line: **0.34.6, released** (`main`).  The newest tag is
+`v0.34.6`; the archive and checksum are published on GitHub.  The affine, drop-hook and owned-teardown work is archived on
 `archive/post-0.18`.
 
 ## Authoritative documents
@@ -18,6 +18,16 @@ Current project line: **0.34.5, released** (`main`).  The newest tag is
 
 ## Active work
 
+- **0.34.6 (session 301)**: patch release for the three open 0.34.4 tea-suite
+  dogfooding defects.  Integer `match` arms using named constants fold to
+  literal C case labels, mutable `str_buffer[N] as ptr[char]` foreign arguments
+  keep writing through struct fields reached via `ref[T]`, and f-string
+  scanning/formatting preserves literal braces and literal `#{` text.
+  Regression tests cover compiler codegen, runtime matches, foreign buffer
+  writes, lexer scanning, and formatter round-trips.  Artifact
+  `mtc-0.34.6-linux-x86_64.tar.gz` (13,335,546 bytes, sha256
+  `767db2b8c5ab9d5288c6ab6e789106f30a89ed879291889802e4b1086b33f6ec`)
+  passed release smoke and is published as **v0.34.6**.
 - **0.34.5 (session 300)**: patch release for the raylib vendored build and
   newcomer onboarding.  `mtc build` compiles raylib's bundled GLFW (`rglfw.c`)
   with the bundled headers and `-D_GLFW_X11` into the vendored `libraylib.a`,
