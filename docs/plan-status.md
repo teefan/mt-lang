@@ -1,7 +1,7 @@
 # Planning Status
 
-Current project line: **0.34.2, released** (`main`).  The newest tag is
-`v0.34.2`; the archive and checksum are published on GitHub.  The affine, drop-hook and owned-teardown work is archived on
+Current project line: **0.34.3, released** (`main`).  The newest tag is
+`v0.34.3`; the archive and checksum are published on GitHub.  The affine, drop-hook and owned-teardown work is archived on
 `archive/post-0.18`.
 
 ## Authoritative documents
@@ -18,6 +18,13 @@ Current project line: **0.34.2, released** (`main`).  The newest tag is
 
 ## Active work
 
+- **0.34.3 (sessions 296–297)**: patch release for the 0.34.2 dogfooding and
+  review findings.  Fixes `mtc test` isolation and package/parse-error
+  handling, proc pointer codegen, async `Task`-root specialization, type-valued
+  const export and compile-time folding, transparent match destructuring,
+  top-level visibility enforcement, stdlib crypto/stdio safety, read-only
+  toolchain doctor, and the parenthesized-string/reinterpret/asset-pack
+  defects found by KVTea, PackTea, and BundleTea.
 - **0.34.2 (sessions 292–293)**: patch release for the ImageTea and
   Mint/Sift/Pulse dogfood findings.  Generic match scrutinees (`Option[T]`)
   now go through exhaustiveness checking; guard-bound pointer method calls

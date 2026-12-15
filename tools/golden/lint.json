@@ -1364,7 +1364,7 @@
         "output": "clean <ROOT>/projects/mtc/src/mtc/c_naming.mt\n"
       },
       "projects/mtc/src/mtc/cli_help.mt": {
-        "digest": "c316e495e53be7faf4143ee737fc43aef220faecde65ed7bb0238927593b4bd3",
+        "digest": "78e8fc7d2a855e7497e14a1016249efb878c01d483c1dcdeb14d5a9201e4e915",
         "output": "clean <ROOT>/projects/mtc/src/mtc/cli_help.mt\n"
       },
       "projects/mtc/src/mtc/dap/handlers.mt": {

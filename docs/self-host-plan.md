@@ -10177,3 +10177,29 @@ smoke.  `tools/gates.sh` now targets the repository's own
 `examples/language_baseline.mt`; the gate still prints the hover probe output
 and exits cleanly.  MTop/Veil were renamed to TopTea/PeekTea with matching
 GitHub repositories; SilentContact and Pearl remain.
+
+### Session 297 — mtc 0.34.3 release
+
+Patch release bundling the Session 296 dogfooding and review fixes
+(`3e9622f9`): the 20 primary compiler/CLI/stdlib findings plus the six Session
+296 polish gaps (scoped `dynamic-format-string`, cross-module type consts,
+top-level `attribute_arg` validation, `std doc` formatting/visibility, cleanup
+error releases) and three upstream defects (parenthesized adjacent strings,
+function-pointer `reinterpret` declarators, `assets.mtpack` mode 0644).
+
+Version **0.34.3**; docs and plan status updated; CLI oracle re-recorded (272
+rows with version-bearing output updated), formatter/linter `cli_help.mt` rows
+refreshed, and the bootstrap seed replaced with the release compiler.  Artifact
+`dist/mtc-0.34.3-linux-x86_64.tar.gz`
+(13,331,483 bytes, sha256
+`f4a2139949340e24488d040592fce6c6573ff12591cfee872b0ddb74559a1039`), clean-path
+release smoke green (installer, std/hello, std.image/stb, check JSON, LSP
+initialize, docs/help/std commands).
+
+Verification: bootstrap fixed point with the 0.34.2 seed; compiler suite
+**26/0**; `test/mt` **205/0**; `strict_c`; `strict_types` 0; `conformance`
+83/83; `golden_cli` 272/272; `golden_diag` differ=0; `golden_lint` differ=0;
+`golden_format` differ=0; `format_lint`; `docs_smoke`; examples 320/0;
+`refactor_guard`; release split build and release smoke.  Published as
+**v0.34.3** with the archive and checksum; installed locally via
+`install.sh latest`.
