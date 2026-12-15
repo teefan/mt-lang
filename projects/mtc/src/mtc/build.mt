@@ -2418,7 +2418,11 @@ function prepare_vendored_raylib(roots: span[str]) -> Result[bool, string.String
     defer: build_dir.release()
     var archive = path_ops.join(build_dir.as_str(), "libraylib.a")
     defer: archive.release()
-    if fs.is_file(archive.as_str()):
+    # A stale archive built before rglfw.c joined the object set lacks the
+    # bundled GLFW symbols; require its object marker before reusing one.
+    var rglfw_object = path_ops.join(build_dir.as_str(), "rglfw.c.o")
+    defer: rglfw_object.release()
+    if fs.is_file(archive.as_str()) and fs.is_file(rglfw_object.as_str()):
         return Result[bool, string.String].success(value = true)
 
     match fs.create_directories(build_dir.as_str()):
@@ -2436,8 +2440,21 @@ function prepare_vendored_raylib(roots: span[str]) -> Result[bool, string.String
     var include_flag = string.String.from_str("-I")
     include_flag.append(src_dir.as_str())
     defer: include_flag.release()
+    var glfw_include_dir = path_ops.join(src_dir.as_str(), "external/glfw/include")
+    defer: glfw_include_dir.release()
+    var glfw_include_flag = string.String.from_str("-I")
+    glfw_include_flag.append(glfw_include_dir.as_str())
+    defer: glfw_include_flag.release()
 
-    let sources = array[str, 6]("rcore.c", "rshapes.c", "rtextures.c", "rtext.c", "rmodels.c", "raudio.c")
+    let sources = array[str, 7](
+        "rcore.c",
+        "rshapes.c",
+        "rtextures.c",
+        "rtext.c",
+        "rmodels.c",
+        "raudio.c",
+        "rglfw.c",
+    )
 
     var ar_cmd = vec.Vec[str].create()
     defer: ar_cmd.release()
@@ -2446,7 +2463,7 @@ function prepare_vendored_raylib(roots: span[str]) -> Result[bool, string.String
     ar_cmd.push(archive.as_str())
 
     var si: ptr_uint = 0
-    while si < 6:
+    while si < 7:
         let source_name = sources[si]
         let source_file = strings.join_two(src_dir.as_str(), strings.join_two("/", source_name))
         let object_file = strings.join_two(
@@ -2460,6 +2477,11 @@ function prepare_vendored_raylib(roots: span[str]) -> Result[bool, string.String
         compile.push("-c")
         compile.push(source_file)
         compile.push(include_flag.as_str())
+        compile.push(glfw_include_flag.as_str())
+        # raylib's rglfw.c compiles its bundled GLFW into the archive, so no
+        # system GLFW headers or shared library are needed.  _GLFW_X11 selects
+        # the X11 backend, matching raylib's default desktop GLFW build.
+        compile.push("-D_GLFW_X11")
         compile.push("-DPLATFORM_DESKTOP_GLFW")
         compile.push("-DGRAPHICS_API_OPENGL_43")
         # raylib's config.h disables several image decoders by default.  The
@@ -3331,11 +3353,11 @@ function collect_vendored_link_flags(program: loader.Program, roots: span[str]) 
     var result = vec.Vec[string.String].create()
 
     # `-lraylib` (from the bindings' `link "raylib"` directive) must resolve to
-    # the vendored static archive, not the system libraylib.so: the system
-    # package embeds an X11-only GLFW whose GLX context creation fails on
-    # Wayland sessions, while the vendored build links the system libglfw.so
-    # (Wayland-capable).  These are the DESKTOP_SYSTEM_LINK_FLAGS of Ruby's
-    # VendoredRaylib.
+    # the vendored static archive, not the system libraylib.so.  The archive
+    # includes raylib's bundled GLFW (rglfw.c), so no system libglfw is linked;
+    # only the Linux desktop X11 dependencies remain.  GLX entry points are
+    # loaded at runtime by GLFW, matching how the `std.c.gl` helper resolves
+    # OpenGL without `-lGL`.
     if uses_vendored_raylib(program):
         match vendored_source_root(roots, "raylib-upstream"):
             Option.some as raylib_root:
@@ -3344,7 +3366,6 @@ function collect_vendored_link_flags(program: loader.Program, roots: span[str]) 
                 search_flag.append(lib_dir.as_str())
                 lib_dir.release()
                 result.push(search_flag)
-                result.push(string.String.from_str("-lglfw"))
                 result.push(string.String.from_str("-lm"))
                 result.push(string.String.from_str("-ldl"))
                 result.push(string.String.from_str("-lpthread"))

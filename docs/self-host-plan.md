@@ -10251,3 +10251,36 @@ Verification: bootstrap fixed point; compiler suite 26/0; `test/mt` 207/0;
 strict-types 0; conformance 83/83; golden CLI 272/272; golden diag/lint/format
 differ=0; format_lint; examples 320/0; refactor guard; release split build and
 release smoke.  Streaming crypto and file tests also pass under ASan/UBSan.
+
+### Session 300 — mtc 0.34.5 release
+
+Patch release for the raylib vendored build and newcomer onboarding:
+
+- **Bundled GLFW for vendored raylib (`build.mt`):** `prepare_vendored_raylib`
+  compiles raylib's bundled `rglfw.c` with the vendored
+  `src/external/glfw/include` headers and `-D_GLFW_X11` into `libraylib.a`;
+  stale archives without `rglfw.c.o` are rebuilt, and
+  `collect_vendored_link_flags` drops `-lglfw` so a Linux raylib build links
+  only `-lm -ldl -lpthread -lrt -lX11` with no system GLFW package.
+- **Newcomer Docker image and smoke:** `docker/Dockerfile` (Ubuntu 24.04,
+  release installed through `install.sh`, X11/OpenGL development headers),
+  `docker/README.md`, and `tools/docker_smoke.sh` cover the documented
+  onboarding path plus an optional `--with-raylib` build;
+  `docs/build-guide.md` documents the image and Linux raylib prerequisites.
+- **Release container smoke:** `tools/release_container_smoke.sh` installs
+  `git` and the X11/OpenGL development headers on Ubuntu 24.04 and Arch and
+  builds a `std.raylib` package against the on-demand vendored tree.
+- Version **0.34.5**; docs and plan status updated; CLI oracle re-recorded
+  (version-bearing rows), changed `build.mt`/`cli_help.mt` formatter and
+  linter rows refreshed, refactor baseline refreshed for the raylib build
+  growth, and the bootstrap seed replaced with the release compiler.  Artifact
+  `dist/mtc-0.34.5-linux-x86_64.tar.gz` (13,333,604 bytes, sha256
+  `6574b4c8a236756566ac4cd1bb263c15e0a5dd23c055a93890443b94e93013e1`),
+  clean-path release smoke green; published as **v0.34.5** with the archive
+  and checksum; clean-container smoke passed on Ubuntu 24.04 and Arch
+  including the raylib build.
+
+Verification: bootstrap fixed point; compiler suite 26/0; `test/mt` 207/0;
+strict-types 0; conformance 83/83; golden CLI 272/272; golden diag/lint/format
+differ=0; format_lint; examples 320/0; refactor guard and guard tests; docs
+smoke; release split build and release smoke.

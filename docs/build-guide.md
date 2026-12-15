@@ -616,10 +616,18 @@ must be on `PATH` to compile programs.
 
 `tools/release_container_smoke.sh PACKAGE.tar.gz VERSION` extracts the archive
 in a clean Ubuntu 24.04 container, installs only those runtime libraries plus
-`gcc`/`libc6-dev`, and checks `mtc version`, a `std.stdio` build/run, and
-`mtc check`.  It then repeats the run in an Arch Linux image with `openssl-3`
-installed explicitly, so the documented compatibility path is tested rather
-than the image's OpenSSL default.
+`gcc`/`libc6-dev` and the X11/OpenGL development headers (and `git`), and
+checks `mtc version`, a `std.stdio` build/run, `mtc check`, and a `std.raylib`
+build with its on-demand vendored tree and bundled GLFW.  It then repeats the
+run in an Arch Linux image with `openssl-3` installed explicitly, so the
+documented compatibility path is tested rather than the image's OpenSSL
+default.
+
+The newcomer development image lives in `docker/Dockerfile`: it installs the
+published release archive through its own `install.sh` on Ubuntu 24.04.  Build
+it with `docker build -t milk-tea:<version> docker/`; `tools/docker_smoke.sh`
+builds the image and runs the newcomer path (`mtc new`, run, check, lint,
+format, test, build, docs), and `--with-raylib` adds a `std.raylib` build.
 
 Build the archive with:
 
@@ -688,6 +696,11 @@ that binding needs, into the compiler's own data root — so a release install
 needs no separate bootstrap step, and `toolchain bootstrap` remains the way to
 fetch everything up front.  A failed clone reports the URL, the destination and
 the git error, and names `mtc toolchain bootstrap` as the manual fallback.
+On Linux desktop a raylib build compiles raylib's bundled GLFW (`rglfw.c`), so
+it needs no system GLFW package, only the X11 and OpenGL development headers
+(Ubuntu: `libx11-dev libxext-dev libxcursor-dev libxrandr-dev libxinerama-dev
+libxi-dev libgl-dev`; Arch: `libx11 libxext libxcursor libxrandr libxinerama
+libxi mesa`).
 
 ### Vendored stable-diffusion.cpp
 

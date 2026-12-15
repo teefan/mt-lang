@@ -1729,7 +1729,7 @@
     ]
   },
   "sizes": {
-    "total_code": 159056,
+    "total_code": 159072,
     "functions_over_limit": 46,
     "files_over_limit": 16,
     "files": {
@@ -1776,8 +1776,8 @@
         "max_function": 18
       },
       "projects/mtc/src/mtc/build.mt": {
-        "lines": 3526,
-        "code": 2897,
+        "lines": 3547,
+        "code": 2913,
         "max_line": 121,
         "max_function": 259
       },
@@ -2956,6 +2956,6 @@
   "markers": [],
   "tests": {
     "projects": 26,
-    "test_mt": 208
+    "test_mt": 210
   }
 }

@@ -1308,7 +1308,7 @@
         "output": "clean <ROOT>/projects/mtc/src/mtc/browser.mt\n"
       },
       "projects/mtc/src/mtc/build.mt": {
-        "digest": "c727c832819a00aae469905659b2372d3c6ce5926019f31c8e2a4e4d78378719",
+        "digest": "8c76fc829c7b209cf48781894eebe5fbb76f7799cfd3533b8f379ecd82dab5b2",
         "output": "clean <ROOT>/projects/mtc/src/mtc/build.mt\n"
       },
       "projects/mtc/src/mtc/build_cache.mt": {
@@ -1364,7 +1364,7 @@
         "output": "clean <ROOT>/projects/mtc/src/mtc/c_naming.mt\n"
       },
       "projects/mtc/src/mtc/cli_help.mt": {
-        "digest": "fbc7055be894014365c083d2be4a7fe0da53a10315250fdb42c989e07d0abb96",
+        "digest": "7bec7644fbadf22fc01a7fff6117189c26c21ca990cff07f1f241c69ce50d69d",
         "output": "clean <ROOT>/projects/mtc/src/mtc/cli_help.mt\n"
       },
       "projects/mtc/src/mtc/dap/handlers.mt": {

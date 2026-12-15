@@ -1,7 +1,7 @@
 # Planning Status
 
-Current project line: **0.34.4, released** (`main`).  The newest tag is
-`v0.34.4`; the archive and checksum are published on GitHub.  The affine, drop-hook and owned-teardown work is archived on
+Current project line: **0.34.5, released** (`main`).  The newest tag is
+`v0.34.5`; the archive and checksum are published on GitHub.  The affine, drop-hook and owned-teardown work is archived on
 `archive/post-0.18`.
 
 ## Authoritative documents
@@ -18,6 +18,17 @@ Current project line: **0.34.4, released** (`main`).  The newest tag is
 
 ## Active work
 
+- **0.34.5 (session 300)**: patch release for the raylib vendored build and
+  newcomer onboarding.  `mtc build` compiles raylib's bundled GLFW (`rglfw.c`)
+  with the bundled headers and `-D_GLFW_X11` into the vendored `libraylib.a`,
+  links only the Linux X11 desktop dependencies (no system GLFW package), and
+  rebuilds stale archives that lack `rglfw.c.o`.  Adds the `docker/` newcomer
+  image and `tools/docker_smoke.sh`, extends
+  `tools/release_container_smoke.sh` with a `std.raylib` build on Ubuntu 24.04
+  and Arch, and documents the Linux X11/OpenGL development prerequisites.
+  Artifact `mtc-0.34.5-linux-x86_64.tar.gz` (13,333,604 bytes, sha256
+  `6574b4c8a236756566ac4cd1bb263c15e0a5dd23c055a93890443b94e93013e1`)
+  passed release smoke and is published as **v0.34.5**.
 - **0.34.4 (session 299)**: patch release for the DiskTea v0.2 dogfooding
   findings.  `std.crypto` gains an incremental `Sha256` hasher (OpenSSL EVP
   context create/update/final/free) so files can be hashed in bounded chunks,

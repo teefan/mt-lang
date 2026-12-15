@@ -16,7 +16,9 @@
 #
 #   * `mtc version` starts the binary with only libc/libssl/libz installed;
 #   * a program importing `std.stdio` builds and runs (a C compiler is present);
-#   * `mtc check` resolves the packaged standard library.
+#   * `mtc check` resolves the packaged standard library;
+#   * a program importing `std.raylib` fetches the vendored raylib tree and
+#     builds with its bundled GLFW (X11/OpenGL development headers present).
 #
 # Docker or Podman is required.  Set CONTAINER_ENGINE to force one, or
 # REQUIRE_CONTAINER=1 to fail instead of skipping when neither is installed.
@@ -83,16 +85,41 @@ MT
             "$PKG/bin/mtc" build hello.mt -o hello
             test "$(./hello)" = "container ok"
             "$PKG/bin/mtc" check hello.mt
+
+            mkdir -p game/src
+            cat > game/package.toml <<"TOML"
+[package]
+name = "game"
+version = "0.1.0"
+source_root = "src"
+
+[build]
+entry = "src/main.mt"
+TOML
+            cat > game/src/main.mt <<"MT"
+import std.raylib as rl
+
+function main() -> int:
+    rl.init_window(320, 200, "container smoke")
+    rl.close_window()
+    return 0
+MT
+            if ! (cd game && "$PKG/bin/mtc" build . >build.log 2>&1); then
+                cat game/build.log >&2
+                echo "release_container_smoke: FAIL: raylib build" >&2
+                exit 1
+            fi
+            test -x game/build/bin/linux/debug/game
             echo "release_container_smoke: ok ($REPORTED)"
         '
 }
 
 run_smoke \
     "${CONTAINER_IMAGE:-ubuntu:24.04}" \
-    'apt-get update -qq && apt-get install -y -qq --no-install-recommends ca-certificates gcc libc6-dev libssl3t64 zlib1g tar >/dev/null' \
+    'apt-get update -qq && apt-get install -y -qq --no-install-recommends ca-certificates gcc git libc6-dev libssl3t64 zlib1g tar libx11-dev libxext-dev libxcursor-dev libxrandr-dev libxinerama-dev libxi-dev libgl-dev >/dev/null' \
     'OpenSSL 3 default'
 
 run_smoke \
     "${CONTAINER_IMAGE_ARCH:-archlinux:latest}" \
-    'pacman -Syu --noconfirm --needed bash ca-certificates gcc gzip openssl-3 tar zlib >/dev/null' \
+    'pacman -Syu --noconfirm --needed bash ca-certificates gcc git gzip openssl-3 tar zlib libx11 libxext libxcursor libxrandr libxinerama libxi mesa >/dev/null' \
     'OpenSSL 4 default, openssl-3 compat package'
