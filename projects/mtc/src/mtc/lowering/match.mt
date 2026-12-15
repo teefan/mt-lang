@@ -18,6 +18,7 @@ import mtc.semantic.types as types
 import mtc.c_naming as naming
 
 import mtc.lowering.async_cps as async_cps
+import mtc.lowering.const_eval as const_eval
 import mtc.lowering.lowering as lowering
 import mtc.lowering.type_helpers as type_helpers
 import mtc.lowering.utils as utils
@@ -253,14 +254,36 @@ function lower_scalar_match(
         if pattern == null:
             cases.push(ir.SwitchCase(is_default = true, value = null, body = body))
         else:
-            # A literal case value takes the scrutinee's type (the host's
-            # `lower_pattern_expression`): `match b { 80: … }` on a `ubyte`
-            # carries a `ubyte` literal, not `int`.
-            var case_value = lowering.lower_expr(ctx, pattern)
-            case_value = lowering.literal_value_to_context_type(ctx, pattern, scrutinee_ty, case_value)
+            let case_value = lower_scalar_pattern_value(ctx, pattern, scrutinee_ty)
             cases.push(ir.SwitchCase(is_default = false, value = case_value, body = body))
         i += 1
     output.push(ir.Stmt.stmt_switch(expression = scrutinee_expr, cases = cases.as_span(), exhaustive = true))
+
+
+## Lower an integer/char match pattern to a `case`-valid value.  A literal takes
+## the scrutinee's type (the host's `lower_pattern_expression`); a named integer
+## constant folds to its literal value because module constants emit as
+## `static const` C variables, which are not C integer constant expressions.
+function lower_scalar_pattern_value(
+    ctx: ref[lowering.LoweringContext],
+    pattern: ptr[ast.Expr],
+    scrutinee_ty: types.Type,
+) -> ptr[ir.Expr]:
+    var empty_env = map_mod.Map[str, ptr[ir.Expr]].create()
+    match const_eval.try_const_value_ir(ctx, pattern, ref_of(empty_env)):
+        Option.some as folded:
+            let folded_expr = unsafe: read(folded.value)
+            match folded_expr:
+                ir.Expr.expr_integer_literal:
+                    return lowering.alloc_expr(const_eval.coerce_const_value(ctx, folded_expr, scrutinee_ty))
+                ir.Expr.expr_unsigned_integer_literal:
+                    return lowering.alloc_expr(const_eval.coerce_const_value(ctx, folded_expr, scrutinee_ty))
+                _:
+                    pass
+        Option.none:
+            pass
+    var case_value = lowering.lower_expr(ctx, pattern)
+    return lowering.literal_value_to_context_type(ctx, pattern, scrutinee_ty, case_value)
 
 
 ## Lower an integer match containing range patterns to an if / else-if chain.
@@ -918,31 +941,30 @@ function lower_enum_match_expr(
         if pattern == null:
             cases.push(ir.SwitchCase(is_default = true, value = null, body = body.as_span()))
         else:
-            let member = match_member_name(pattern) else:
-                # Non-enum pattern (integer literal, char literal, etc.): the
-                # literal takes the scrutinee's type, as `lower_pattern_expression`
-                # does on the host.
-                var lowered_pat = lowering.lower_expr(ctx, pattern)
-                lowered_pat = lowering.literal_value_to_context_type(
-                    ctx,
-                    pattern,
-                    lowering.ir_expr_type(scrutinee_expr),
-                    lowered_pat,
-                )
-                cases.push(ir.SwitchCase(is_default = false, value = lowered_pat, body = body.as_span()))
-                i += 1
-                continue
+            var enum_name = ""
+            var member_opt = Option[str].none
             match type_name:
                 Option.some as tn:
+                    enum_name = tn.value
+                    member_opt = match_member_name(pattern)
+                Option.none:
+                    pass
+            match member_opt:
+                Option.some as member:
                     let value = lowering.alloc_expr(ir.Expr.expr_name(
-                        name = enum_member_reference_c_name(ctx, enum_module, tn.value, member),
+                        name = enum_member_reference_c_name(ctx, enum_module, enum_name, member.value),
                         ty = lowering.ir_expr_type(scrutinee_expr),
                         pointer = Option[bool].some(value = false),
                     ))
                     cases.push(ir.SwitchCase(is_default = false, value = value, body = body.as_span()))
                 Option.none:
-                    lowering.fail_lowering_cstr(ctx, c"lowering: match expression on non-enum scrutinee")
-                    return
+                    # Non-enum pattern (integer literal, char literal, named
+                    # integer constant, etc.): take the scrutinee's type and
+                    # fold named constants to case-valid literals.
+                    let lowered_pat = lower_scalar_pattern_value(
+                        ctx, pattern, lowering.ir_expr_type(scrutinee_expr)
+                    )
+                    cases.push(ir.SwitchCase(is_default = false, value = lowered_pat, body = body.as_span()))
         i += 1
 
     output.push(ir.Stmt.stmt_switch(expression = scrutinee_expr, cases = cases.as_span(), exhaustive = true))

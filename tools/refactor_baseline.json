@@ -1729,7 +1729,7 @@
     ]
   },
   "sizes": {
-    "total_code": 159072,
+    "total_code": 159130,
     "functions_over_limit": 46,
     "files_over_limit": 16,
     "files": {
@@ -2022,8 +2022,8 @@
         "max_function": 76
       },
       "projects/mtc/src/mtc/lexer/lexer.mt": {
-        "lines": 1362,
-        "code": 1067,
+        "lines": 1384,
+        "code": 1082,
         "max_line": 121,
         "max_function": 195
       },
@@ -2226,10 +2226,10 @@
         "max_function": 250
       },
       "projects/mtc/src/mtc/lowering/foreign.mt": {
-        "lines": 1593,
-        "code": 1250,
+        "lines": 1622,
+        "code": 1272,
         "max_line": 156,
-        "max_function": 187
+        "max_function": 143
       },
       "projects/mtc/src/mtc/lowering/format.mt": {
         "lines": 1669,
@@ -2268,8 +2268,8 @@
         "max_function": 179
       },
       "projects/mtc/src/mtc/lowering/match.mt": {
-        "lines": 2773,
-        "code": 2310,
+        "lines": 2795,
+        "code": 2329,
         "max_line": 119,
         "max_function": 275
       },
@@ -2802,8 +2802,8 @@
         "max_function": 10
       },
       "projects/mtc/src/mtc/pretty_printer/ast_formatter.mt": {
-        "lines": 1935,
-        "code": 1644,
+        "lines": 1939,
+        "code": 1646,
         "max_line": 119,
         "max_function": 185
       },
@@ -2956,6 +2956,6 @@
   "markers": [],
   "tests": {
     "projects": 26,
-    "test_mt": 210
+    "test_mt": 213
   }
 }

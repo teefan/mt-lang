@@ -135,11 +135,16 @@ public function lower_foreign_call_direct(
             # not addressable storage gets a `foreign_in` temp before the
             # boundary projection wraps its address.
             let prepared = lowering.prepare_foreign_in_argument_mt(ctx, info, param, arg, ref_of(setup))
-            lowered = lowering.materialize_foreign_address_arg(
-                ctx,
-                lower_foreign_arg(ctx, info, param, prepared.arg_value),
-                ref_of(setup),
-            )
+            if lowering.is_str_buffer_char_ptr_boundary(param):
+                lowered = lowering.lower_str_buffer_char_ptr_argument(
+                    ctx, param, prepared, ref_of(setup)
+                )
+            else:
+                lowered = lowering.materialize_foreign_address_arg(
+                    ctx,
+                    lower_foreign_arg(ctx, info, param, prepared.arg_value),
+                    ref_of(setup),
+                )
         else:
             # A variadic slot has no declared type; the host still converts a
             # `str` value at the raw C boundary (`TextFormat("%s", value)`).
@@ -202,30 +207,22 @@ public function lower_foreign_call_direct(
     let call = lowering.alloc_expr(ir.Expr.expr_call(callee = info.c_name, arguments = ir_args.as_span(), ty = call_ty))
     return wrap_foreign_cstr_frees(ctx, ref_of(setup), call, ret_ty, ref_of(cstr_temps), call_ep)
 
-## The host's consuming-argument rule (`consuming_foreign_release_assignments`):
-## after a statement-position foreign call, each bare nullable local passed to a
-## `consuming` parameter is nulled and refined to null for later statements.
 
-public function lower_inline_foreign_mapping(
+## Pass 1 of inline foreign mapping lowering: bind each `as` boundary's
+## `<name>_public` alias.  A value that already is a Name (the buffer/local
+## itself) is bound to that name; anything else gets the host's
+## `foreign_arg_public` temp before any parameter value is evaluated.  A mutable
+## `str_buffer[N] as ptr[char]` boundary is the exception when its argument is
+## an addressable lvalue (a struct field through `ref[T]`): the foreign call
+## must write into the original storage, so the alias resolves to the same
+## lvalue instead of a value copy.
+function bind_foreign_public_aliases(
     ctx: ref[lowering.LoweringContext],
     info: lowering.ForeignInfo,
     args: span[ast.Argument],
-    call_ep: ptr[ast.Expr],
-) -> ptr[ir.Expr]:
-    let mapping = info.mapping else:
-        fatal(c"lowering: inline foreign mapping missing expression")
-
-    var setup = vec.Vec[ir.Stmt].create()
-    var cstr_temps = vec.Vec[str].create()
-    let saved_locals_len = ctx.locals.len()
-    # The mapping's substitutions never leak into an argument's lowering (the
-    # host lowers the values in the caller's env); start from an empty map.
-    let saved_replacements = ctx.mapping_replacements
-    ctx.mapping_replacements = map_mod.Map[str, ptr[ir.Expr]].create()
-
-    # Pass 1: the `as` boundary's public alias.  A value that already is a Name
-    # (the buffer/local itself) is bound to that name; anything else gets the
-    # host's `foreign_arg_public` temp before any parameter value is evaluated.
+    mapping: ptr[ast.Expr],
+    setup: ref[vec.Vec[ir.Stmt]],
+) -> void:
     var i: ptr_uint = 0
     while i < info.params.len and i < args.len:
         var param: ast.ForeignParam
@@ -253,26 +250,58 @@ public function lower_inline_foreign_mapping(
                             pointer = Option[bool].some(value = false),
                         ))
                     _:
-                        let tcp = lowering.fresh_c_temp_name(ctx, "foreign_arg_public")
-                        setup.push(ir.Stmt.stmt_local(
-                            name = tcp,
-                            linkage_name = tcp,
-                            ty = declared_ty,
-                            value = public_ir,
-                            line = 0,
-                            source_path = "",
-                        ))
-                        ctx.locals.push(lowering.LocalBinding(
-                            name = pub_alias,
-                            c_name = tcp,
-                            ty = declared_ty,
-                            pointer = Option[bool].some(value = false),
-                        ))
+                        if lowering.is_str_buffer_char_ptr_boundary(param) and lowering.ir_is_addressable(public_ir):
+                            ctx.mapping_replacements.set(pub_alias, public_ir)
+                            ctx.locals.push(lowering.LocalBinding(
+                                name = pub_alias,
+                                c_name = pub_alias,
+                                ty = declared_ty,
+                                pointer = Option[bool].some(value = false),
+                            ))
+                        else:
+                            let tcp = lowering.fresh_c_temp_name(ctx, "foreign_arg_public")
+                            setup.push(ir.Stmt.stmt_local(
+                                name = tcp,
+                                linkage_name = tcp,
+                                ty = declared_ty,
+                                value = public_ir,
+                                line = 0,
+                                source_path = "",
+                            ))
+                            ctx.locals.push(lowering.LocalBinding(
+                                name = pub_alias,
+                                c_name = tcp,
+                                ty = declared_ty,
+                                pointer = Option[bool].some(value = false),
+                            ))
         i += 1
+
+## The host's consuming-argument rule (`consuming_foreign_release_assignments`):
+## after a statement-position foreign call, each bare nullable local passed to a
+## `consuming` parameter is nulled and refined to null for later statements.
+
+public function lower_inline_foreign_mapping(
+    ctx: ref[lowering.LoweringContext],
+    info: lowering.ForeignInfo,
+    args: span[ast.Argument],
+    call_ep: ptr[ast.Expr],
+) -> ptr[ir.Expr]:
+    let mapping = info.mapping else:
+        fatal(c"lowering: inline foreign mapping missing expression")
+
+    var setup = vec.Vec[ir.Stmt].create()
+    var cstr_temps = vec.Vec[str].create()
+    let saved_locals_len = ctx.locals.len()
+    # The mapping's substitutions never leak into an argument's lowering (the
+    # host lowers the values in the caller's env); start from an empty map.
+    let saved_replacements = ctx.mapping_replacements
+    ctx.mapping_replacements = map_mod.Map[str, ptr[ir.Expr]].create()
+
+    bind_foreign_public_aliases(ctx, info, args, mapping, ref_of(setup))
 
     # Pass 2: lower every referenced parameter's value in declaration order.
     var values = map_mod.Map[str, ptr[ir.Expr]].create()
-    i = 0
+    var i: ptr_uint = 0
     while i < info.params.len and i < args.len:
         var param2: ast.ForeignParam
         var arg2: ast.Argument

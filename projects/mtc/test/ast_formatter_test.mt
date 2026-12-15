@@ -255,3 +255,47 @@ function test_renders_format_specs() -> void:
     var formatted = format_source(source)
     defer: formatted.release()
     expect_contains(formatted.as_str(), "f\"v=#{v:.2} h=#{v:x} H=#{v:X}\"")
+
+
+@[test]
+function test_round_trips_literal_brace_format_string_with_escaped_quotes() -> void:
+    ## A JSON builder's literal-brace f-string inside a loop used to fail lexing
+    ## and corrupt `mtc format --write`; the canonical formatter must preserve
+    ## it verbatim and be idempotent.
+    let source = <<-SRC
+        function render(size: int, wasted: int) -> str:
+            var text = ""
+            var index = 0
+            while index < 2:
+                text = text + f"{{\"bytes\":#{size},\"wasted\":#{wasted},\"hash\":"
+                index += 1
+            return text
+    SRC
+    var once = format_source(source)
+    defer: once.release()
+    let text = once.as_str()
+    expect_contains(text, "f\"{{\\\"bytes\\\":#{size},\\\"wasted\\\":#{wasted},\\\"hash\\\":\"")
+    var twice = format_source(text)
+    defer: twice.release()
+    expect_eq(twice.as_str(), text)
+
+
+@[test]
+function test_round_trips_single_literal_braces_in_format_string() -> void:
+    let source = "function demo() -> str:\n    return f\"open { and } literal\"\n"
+    var formatted = format_source(source)
+    defer: formatted.release()
+    expect_eq(formatted.as_str(), source)
+
+
+@[test]
+function test_escapes_literal_interpolation_marker_in_format_text() -> void:
+    ## Literal `#{` in format text must stay literal after canonical
+    ## formatting; emitting it unescaped turned it into an interpolation.
+    let source = "function demo(x: int) -> str:\n    return f\"\\#{x}\"\n"
+    var once = format_source(source)
+    defer: once.release()
+    expect_eq(once.as_str(), source)
+    var twice = format_source(once.as_str())
+    defer: twice.release()
+    expect_eq(twice.as_str(), once.as_str())

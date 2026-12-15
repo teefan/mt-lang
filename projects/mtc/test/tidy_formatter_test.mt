@@ -293,6 +293,24 @@ function test_tidy_wraps_chain_of_equal_width_groups() -> void:
 
 
 @[test]
+function test_tidy_preserves_literal_brace_format_string() -> void:
+    ## Tidy must keep a multi-line literal-brace f-string with escaped quotes
+    ## intact and stable across a second pass.
+    var source = string.String.from_str(
+        "function render(size: int, wasted: int) -> str:\n    var text = \"\"\n    var index = 0\n    while index < 2:\n        text = text + f\"{{\\\"bytes\\\":#{size},\\\"wasted\\\":#{wasted},\\\"hash\\\":\"\n        index += 1\n    return text\n"
+    )
+    defer: source.release()
+
+    var first = format_tidy(source.as_str())
+    defer: first.release()
+    expect(first.as_str().contains_substring("f\"{{\\\"bytes\\\":#{size},\\\"wasted\\\":#{wasted},\\\"hash\\\":\""))
+    expect(not first.as_str().contains_substring("FAIL: tidy refused to format"))
+    var second = format_tidy(first.as_str())
+    defer: second.release()
+    expect_eq(second.as_str(), first.as_str())
+
+
+@[test]
 function test_tidy_preserves_heredoc_literal() -> void:
     ## A heredoc is one multi-line token, not layout.  Its body must be copied
     ## verbatim: the blank-line pass used to see its `function` line as a

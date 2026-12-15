@@ -1233,30 +1233,49 @@ function scan_format_string(
     while pos < session.src_len:
         let b = unsafe: ubyte<-read(source.data + pos)
 
-        if b == DOUBLE_QUOTE and depth == 0:
-            pos += 1
-            let tok = token_mod.Token(
-                kind = tk.TokenKind.fstring,
-                start_offset = start,
-                end_offset = pos,
-                line = line_number,
-                column = start - line_start + 1,
-            )
-            session.tokens.push(tok)
-            return pos
+        # Literal text (outside `#{...}`): only `#{` opens an interpolation;
+        # braces are ordinary text (there is no `{{`/`}}` escape).  Backslash
+        # escapes keep `\"` from ending the token.
+        if depth == 0:
+            if b == DOUBLE_QUOTE:
+                pos += 1
+                let tok = token_mod.Token(
+                    kind = tk.TokenKind.fstring,
+                    start_offset = start,
+                    end_offset = pos,
+                    line = line_number,
+                    column = start - line_start + 1,
+                )
+                session.tokens.push(tok)
+                return pos
 
-        if b == '{':
-            depth += 1
+            if b == BACKSLASH:
+                if pos + 1 >= session.src_len:
+                    session_fatal(
+                        session,
+                        c"unterminated format string literal",
+                        line_number,
+                        start - line_start + 1,
+                    )
+                    return pos
+                pos += 2
+                continue
+
+            if (
+                b == HASH_BYTE
+                and pos + 1 < session.src_len
+                and unsafe: ubyte<-read(source.data + pos + 1) == '{'
+            ):
+                depth = 1
+                pos += 2
+                continue
+
             pos += 1
             continue
 
-        if b == '}':
-            if depth > 0:
-                depth -= 1
-            pos += 1
-            continue
-
-        if b == DOUBLE_QUOTE and depth > 0:
+        # Inside an interpolation expression: track nested braces and skip
+        # nested string literals, mirroring `fmt_scan_interp_end`.
+        if b == DOUBLE_QUOTE:
             pos += 1
             while pos < session.src_len:
                 let inner_b = unsafe: ubyte<-read(source.data + pos)
@@ -1269,11 +1288,14 @@ function scan_format_string(
                     pos += 1
             continue
 
-        if b == BACKSLASH:
-            if pos + 1 >= session.src_len:
-                session_fatal(session, c"unterminated format string literal", line_number, start - line_start + 1)
-                return pos
-            pos += 2
+        if b == '{':
+            depth += 1
+            pos += 1
+            continue
+
+        if b == '}':
+            depth -= 1
+            pos += 1
             continue
 
         pos += 1

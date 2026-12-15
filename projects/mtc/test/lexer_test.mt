@@ -212,6 +212,29 @@ function test_format_string_with_nested_braces() -> void:
 
 
 @[test]
+function test_format_string_literal_braces_and_escaped_quotes() -> void:
+    ## Braces in literal text are ordinary characters: only `#{` opens an
+    ## interpolation.  Unbalanced literal braces must not swallow the closing
+    ## quote or the following lines.
+    let source = <<-SRC
+        const line = f"{{\"bytes\":#{size},\"wasted\":#{wasted},\"hash\":"
+    SRC
+    var tokens = lexer.lex(source)
+    expect(count_by_kind(ref_of(tokens), tk.TokenKind.fstring) == 1, "literal-brace fstring should lex as one token")
+
+
+@[test]
+function test_format_string_single_literal_braces() -> void:
+    let source = <<-SRC
+        const a = f"open { brace"
+        const b = f"close } brace"
+        const c = f"literal {{ and }} #{value}"
+    SRC
+    var tokens = lexer.lex(source)
+    expect(count_by_kind(ref_of(tokens), tk.TokenKind.fstring) == 3, "literal brace fstrings should lex")
+
+
+@[test]
 function test_cstring_literal() -> void:
     let source = <<-SRC
         c"hello"

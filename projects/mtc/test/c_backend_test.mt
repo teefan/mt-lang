@@ -340,6 +340,43 @@ function test_enum_match_lowers_to_switch() -> void:
     expect_contains(text, "case main_Color_red:")
     expect_contains(text, "case main_Color_green:")
 
+
+@[test]
+function test_named_integer_constant_match_emits_case_literals() -> void:
+    ## Module constants emit as `static const` C variables, which are not C
+    ## integer constant expressions; integer match patterns must fold to
+    ## literals in `case` labels.
+    let source = <<-SRC
+        const KIND_A: ubyte = 1
+        const KIND_B: ubyte = 2
+
+        function classify(kind: ubyte) -> int:
+            match kind:
+                KIND_A:
+                    return 10
+                KIND_B:
+                    return 20
+                _:
+                    return 0
+
+        function main() -> int:
+            return classify(KIND_A)
+    SRC
+    var c = compile_to_c(source)
+    defer: c.release()
+    let text = c.as_str()
+    expect_contains(text, "switch (kind)")
+    expect_contains(text, "case 1:")
+    expect_contains(text, "case 2:")
+    expect(
+        not text.contains_substring("case main_KIND_A:"),
+        "constant pattern emitted as a C variable case label",
+    )
+    expect(
+        not text.contains_substring("case main_KIND_B:"),
+        "constant pattern emitted as a C variable case label",
+    )
+
 # =============================================================================
 #  Variants -> tagged unions
 # =============================================================================
@@ -654,6 +691,50 @@ function test_emits_the_str_buffer_struct_from_the_backend() -> void:
     let text = c.as_str()
     expect(text.contains_substring("typedef struct mt_str_buffer_256 mt_str_buffer_256;"))
     expect(text.contains_substring("struct mt_str_buffer_256 {"))
+
+
+@[test]
+function test_str_buffer_field_through_ref_foreign_argument_writes_in_place() -> void:
+    ## A mutable `str_buffer[N] as ptr[char]` boundary must receive the address
+    ## of the original field storage, not a discarded temporary copy.
+    let source = <<-SRC
+        import std.c.string as cstring
+        import std.libc as libc
+
+        public foreign function fill_a[N](buffer: str_buffer[N] as ptr[char]) -> ptr[void] = cstring.mt_string_memset(buffer, 65, buffer_public.capacity() - 1)
+
+        public foreign function fill_simple[N](buffer: str_buffer[N] as ptr[char], value: int, size: ptr_uint) -> ptr[void] = cstring.mt_string_memset
+
+        struct State:
+            buf: str_buffer[16]
+            other: str_buffer[64]
+            flag: bool
+
+        function fill_inline(state: ref[State]) -> void:
+            let _ = fill_a(state.buf)
+
+        function fill_direct(state: ref[State]) -> void:
+            let _ = fill_simple(state.buf, 66, 15)
+
+        function resolve(state: ref[State]) -> void:
+            let _ = libc.resolve_path("/tmp", state.other)
+
+        function main() -> int:
+            var state = zero[State]
+            fill_inline(ref_of(state))
+            fill_direct(ref_of(state))
+            resolve(ref_of(state))
+            return 0
+    SRC
+    var c = compile_to_c(source)
+    defer: c.release()
+    let text = c.as_str()
+    expect_contains(text, "mt_str_buffer_prepare_write(&state->buf.data[0], 16, &state->buf.dirty)")
+    expect_contains(text, "mt_str_buffer_prepare_write(&state->other.data[0], 64, &state->other.dirty)")
+    expect(
+        not text.contains_substring("__mt_foreign_arg_public"),
+        "str_buffer field argument was copied into a temporary",
+    )
 
 
 @[test]

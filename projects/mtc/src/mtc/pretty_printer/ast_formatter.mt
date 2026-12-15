@@ -1708,6 +1708,10 @@ function escape_format_text(value: str) -> str:
             buf.append("\\\\")
         else if b == '"':
             buf.append("\\\"")
+        else if b == '#' and i + 1 < value.len and value.byte_at(i + 1) == '{':
+            # A literal `#{` in format text would otherwise become an
+            # interpolation when the rendered f-string is parsed again.
+            buf.append("\\#")
         else if b == 10:
             buf.append("\\n")
         else if b == 13:

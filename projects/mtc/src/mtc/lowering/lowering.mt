@@ -10072,7 +10072,7 @@ public function materialize_foreign_address_arg(
 ## directly (a name, field/element access, or pointer dereference).  Literals,
 ## casts, calls, and arithmetic are not addressable and must be materialized
 ## into a temporary first.
-function ir_is_addressable(ep: ptr[ir.Expr]) -> bool:
+public function ir_is_addressable(ep: ptr[ir.Expr]) -> bool:
     unsafe:
         match read(ep):
             ir.Expr.expr_name:
