@@ -328,7 +328,7 @@ function test_incomplete_dot_records_non_text_receiver_type() -> void:
                 types.Type.ty_named as named:
                     let named_np = unsafe: read(named.payload)
                     expect_eq(named_np.name, "P")
-                    let items = comp.typed_receiver_completions(
+                    var items = comp.typed_receiver_completions(
                         ref_of(analysis), ast_file, ty.value, "", "file:///probe.mt")
                     defer: items.release()
                     let rendered = items.as_str()

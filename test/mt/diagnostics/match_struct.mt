@@ -1,6 +1,7 @@
-# expect-error: match requires an enum, variant, or integer scrutinee, got Point
+# expect-error: match requires an enum, variant, integer, str, or tuple scrutinee, got Point
 struct Point:
     x: int
+
 
 function main() -> int:
     let point = Point(x = 1)

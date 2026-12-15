@@ -196,3 +196,26 @@ function test_lock_round_trip_and_check() -> void:
     var locked_graph = lock.load_graph(dir.as_str(), ref_of(resolver)).expect("locked graph")
     defer: locked_graph.release()
     expect(graph.node_count(ref_of(locked_graph)) == 1)
+
+
+@[test]
+function test_manifest_resolves_ancestor_for_directory_operand() -> void:
+    var dir = make_temp("mt-pkg-ancestor-")
+    defer: remove_temp(ref_of(dir))
+    var toml = path_ops.join(dir.as_str(), "package.toml")
+    write_file(
+        toml.as_str(),
+        "[package]\nname = \"demo\"\nversion = \"0.1.0\"\nsource_root = \"src\"\n",
+    )
+    toml.release()
+    var tests_dir = path_ops.join(dir.as_str(), "tests")
+    fs.create_directories(tests_dir.as_str()).expect("tests dir")
+
+    var location = manifest.resolve_manifest_path(tests_dir.as_str()).expect("ancestor manifest")
+    defer: location.manifest_path.release()
+    defer: location.root_dir.release()
+    var expected_manifest = path_ops.join(dir.as_str(), "package.toml")
+    defer: expected_manifest.release()
+    expect(location.manifest_path.as_str().equal(expected_manifest.as_str()))
+    expect(location.root_dir.as_str().equal(dir.as_str()))
+    tests_dir.release()

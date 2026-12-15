@@ -563,14 +563,22 @@ public function lower_plain_local_stmt(
                                 value_expr = lowering.nullable_some_literal(ty, value_expr)
                 let decl_line = if ctx.async_nonawait_body: 0z else: loc.line
                 let decl_path = if ctx.async_nonawait_body: "" else: ctx.analysis.source_path
-                output.push(ir.Stmt.stmt_local(
-                    name = loc.name,
-                    linkage_name = c_name,
-                    ty = ty,
-                    value = value_expr,
-                    line = decl_line,
-                    source_path = decl_path,
-                ))
+                if types.is_void(ty):
+                    if init != null:
+                        output.push(ir.Stmt.stmt_expression(
+                            expression = value_expr,
+                            line = decl_line,
+                            source_path = decl_path,
+                        ))
+                else:
+                    output.push(ir.Stmt.stmt_local(
+                        name = loc.name,
+                        linkage_name = c_name,
+                        ty = ty,
+                        value = value_expr,
+                        line = decl_line,
+                        source_path = decl_path,
+                    ))
                 let hoist_collected = lowering.collect_stmt_setup(ctx, hoist_saved)
                 lowering.emit_hoist_setup(output, hoist_base, hoist_collected)
                 # A `str`/`cstr` local (or one holding such a field) owns a
@@ -587,34 +595,35 @@ public function lower_plain_local_stmt(
                     ):
                         local_cleanups = format.drop_format_release_cleanups(hoist_collected)
                 lowering.record_or_emit_local_cleanups(ctx, output, local_cleanups.cleanups)
-                ctx.locals.push(lowering.LocalBinding(
-                    name = loc.name,
-                    c_name = c_name,
-                    ty = ty,
-                    pointer = Option[bool].some(value = false),
-                ))
-                if format.cstr_backed_binding(ctx, ty, init, value_expr):
-                    ctx.format_state.cstr_backed.set(c_name, true)
-                # A proc-containing local owns a reference: its release runs as a
-                # defer at every scope exit (guarded, for a zero-initialized var
-                # too), and a non-fresh initializer is retained for the new owner
-                # (the host's `local_defers` + selective retain, `block.rb:824-830`).
-                if proc_mod.contains_proc_storage_type(ctx, ty):
-                    let proc_local_ref = lowering.alloc_expr(ir.Expr.expr_name(
-                        name = c_name,
+                if not types.is_void(ty):
+                    ctx.locals.push(lowering.LocalBinding(
+                        name = loc.name,
+                        c_name = c_name,
                         ty = ty,
                         pointer = Option[bool].some(value = false),
                     ))
-                    var proc_release_body = vec.Vec[ir.Stmt].create()
-                    proc_mod.proc_nullable_release_stmts(ctx, proc_local_ref, ty, ref_of(proc_release_body))
-                    lowering.record_defer(ctx, proc_release_body.as_span())
-                    if init != null and not proc_mod.proc_expr_contains_proc_expr(init):
-                        proc_mod.proc_contained_retain_stmts(ctx, proc_local_ref, ty, output)
+                    if format.cstr_backed_binding(ctx, ty, init, value_expr):
+                        ctx.format_state.cstr_backed.set(c_name, true)
+                    # A proc-containing local owns a reference: its release runs as a
+                    # defer at every scope exit (guarded, for a zero-initialized var
+                    # too), and a non-fresh initializer is retained for the new owner
+                    # (the host's `local_defers` + selective retain, `block.rb:824-830`).
+                    if proc_mod.contains_proc_storage_type(ctx, ty):
+                        let proc_local_ref = lowering.alloc_expr(ir.Expr.expr_name(
+                            name = c_name,
+                            ty = ty,
+                            pointer = Option[bool].some(value = false),
+                        ))
+                        var proc_release_body = vec.Vec[ir.Stmt].create()
+                        proc_mod.proc_nullable_release_stmts(ctx, proc_local_ref, ty, ref_of(proc_release_body))
+                        lowering.record_defer(ctx, proc_release_body.as_span())
+                        if init != null and not proc_mod.proc_expr_contains_proc_expr(init):
+                            proc_mod.proc_contained_retain_stmts(ctx, proc_local_ref, ty, output)
             _:
                 pass
 
 
-function lower_assignment_stmt(
+public function lower_assignment_stmt(
     ctx: ref[lowering.LoweringContext],
     output: ref[vec.Vec[ir.Stmt]],
     sp: ptr[ast.Stmt],
@@ -825,7 +834,11 @@ function lower_assignment_stmt(
                 pass
 
 
-function lower_while_stmt(ctx: ref[lowering.LoweringContext], output: ref[vec.Vec[ir.Stmt]], sp: ptr[ast.Stmt]) -> void:
+public function lower_while_stmt(
+    ctx: ref[lowering.LoweringContext],
+    output: ref[vec.Vec[ir.Stmt]],
+    sp: ptr[ast.Stmt],
+) -> void:
     unsafe:
         match read(sp):
             ast.Stmt.stmt_while as w:
@@ -998,7 +1011,11 @@ function lower_while_stmt(ctx: ref[lowering.LoweringContext], output: ref[vec.Ve
                 pass
 
 
-function lower_for_stmt(ctx: ref[lowering.LoweringContext], output: ref[vec.Vec[ir.Stmt]], sp: ptr[ast.Stmt]) -> void:
+public function lower_for_stmt(
+    ctx: ref[lowering.LoweringContext],
+    output: ref[vec.Vec[ir.Stmt]],
+    sp: ptr[ast.Stmt],
+) -> void:
     unsafe:
         match read(sp):
             ast.Stmt.stmt_for as f:
@@ -1018,7 +1035,7 @@ function lower_for_stmt(ctx: ref[lowering.LoweringContext], output: ref[vec.Vec[
                 pass
 
 
-function lower_expression_stmt(
+public function lower_expression_stmt(
     ctx: ref[lowering.LoweringContext],
     output: ref[vec.Vec[ir.Stmt]],
     sp: ptr[ast.Stmt],
@@ -1103,7 +1120,11 @@ function lower_expression_stmt(
                 pass
 
 
-function lower_when_stmt(ctx: ref[lowering.LoweringContext], output: ref[vec.Vec[ir.Stmt]], sp: ptr[ast.Stmt]) -> void:
+public function lower_when_stmt(
+    ctx: ref[lowering.LoweringContext],
+    output: ref[vec.Vec[ir.Stmt]],
+    sp: ptr[ast.Stmt],
+) -> void:
     unsafe:
         match read(sp):
             ast.Stmt.stmt_when as wn:
@@ -1112,7 +1133,7 @@ function lower_when_stmt(ctx: ref[lowering.LoweringContext], output: ref[vec.Vec
                 pass
 
 
-function lower_parallel_block_stmt(
+public function lower_parallel_block_stmt(
     ctx: ref[lowering.LoweringContext],
     output: ref[vec.Vec[ir.Stmt]],
     sp: ptr[ast.Stmt],
@@ -1125,7 +1146,7 @@ function lower_parallel_block_stmt(
                 pass
 
 
-function lower_gather_stmt(
+public function lower_gather_stmt(
     ctx: ref[lowering.LoweringContext],
     output: ref[vec.Vec[ir.Stmt]],
     sp: ptr[ast.Stmt],
@@ -1138,7 +1159,11 @@ function lower_gather_stmt(
                 pass
 
 
-function lower_pass_stmt(ctx: ref[lowering.LoweringContext], output: ref[vec.Vec[ir.Stmt]], sp: ptr[ast.Stmt]) -> void:
+public function lower_pass_stmt(
+    ctx: ref[lowering.LoweringContext],
+    output: ref[vec.Vec[ir.Stmt]],
+    sp: ptr[ast.Stmt],
+) -> void:
     unsafe:
         match read(sp):
             ast.Stmt.stmt_pass:
@@ -1147,7 +1172,11 @@ function lower_pass_stmt(ctx: ref[lowering.LoweringContext], output: ref[vec.Vec
                 pass
 
 
-function lower_if_stmt(ctx: ref[lowering.LoweringContext], output: ref[vec.Vec[ir.Stmt]], sp: ptr[ast.Stmt]) -> void:
+public function lower_if_stmt(
+    ctx: ref[lowering.LoweringContext],
+    output: ref[vec.Vec[ir.Stmt]],
+    sp: ptr[ast.Stmt],
+) -> void:
     unsafe:
         match read(sp):
             ast.Stmt.stmt_if as iff:
@@ -1189,7 +1218,11 @@ function lower_if_stmt(ctx: ref[lowering.LoweringContext], output: ref[vec.Vec[i
                 pass
 
 
-function lower_match_stmt(ctx: ref[lowering.LoweringContext], output: ref[vec.Vec[ir.Stmt]], sp: ptr[ast.Stmt]) -> void:
+public function lower_match_stmt(
+    ctx: ref[lowering.LoweringContext],
+    output: ref[vec.Vec[ir.Stmt]],
+    sp: ptr[ast.Stmt],
+) -> void:
     unsafe:
         match read(sp):
             ast.Stmt.stmt_match as m:
@@ -1205,7 +1238,11 @@ function lower_match_stmt(ctx: ref[lowering.LoweringContext], output: ref[vec.Ve
                 pass
 
 
-function lower_break_stmt(ctx: ref[lowering.LoweringContext], output: ref[vec.Vec[ir.Stmt]], sp: ptr[ast.Stmt]) -> void:
+public function lower_break_stmt(
+    ctx: ref[lowering.LoweringContext],
+    output: ref[vec.Vec[ir.Stmt]],
+    sp: ptr[ast.Stmt],
+) -> void:
     unsafe:
         match read(sp):
             ast.Stmt.stmt_break:
@@ -1224,7 +1261,7 @@ function lower_break_stmt(ctx: ref[lowering.LoweringContext], output: ref[vec.Ve
                 pass
 
 
-function lower_continue_stmt(
+public function lower_continue_stmt(
     ctx: ref[lowering.LoweringContext],
     output: ref[vec.Vec[ir.Stmt]],
     sp: ptr[ast.Stmt],
@@ -1245,7 +1282,7 @@ function lower_continue_stmt(
                 pass
 
 
-function lower_static_assert_stmt(
+public function lower_static_assert_stmt(
     ctx: ref[lowering.LoweringContext],
     output: ref[vec.Vec[ir.Stmt]],
     sp: ptr[ast.Stmt],
@@ -1259,7 +1296,7 @@ function lower_static_assert_stmt(
                 pass
 
 
-function lower_unsafe_stmt(
+public function lower_unsafe_stmt(
     ctx: ref[lowering.LoweringContext],
     output: ref[vec.Vec[ir.Stmt]],
     sp: ptr[ast.Stmt],
@@ -1304,7 +1341,11 @@ function lower_unsafe_stmt(
                 pass
 
 
-function lower_block_stmt(ctx: ref[lowering.LoweringContext], output: ref[vec.Vec[ir.Stmt]], sp: ptr[ast.Stmt]) -> void:
+public function lower_block_stmt(
+    ctx: ref[lowering.LoweringContext],
+    output: ref[vec.Vec[ir.Stmt]],
+    sp: ptr[ast.Stmt],
+) -> void:
     unsafe:
         match read(sp):
             ast.Stmt.stmt_block as blk:
@@ -1323,7 +1364,11 @@ function lower_block_stmt(ctx: ref[lowering.LoweringContext], output: ref[vec.Ve
                 pass
 
 
-function lower_defer_stmt(ctx: ref[lowering.LoweringContext], output: ref[vec.Vec[ir.Stmt]], sp: ptr[ast.Stmt]) -> void:
+public function lower_defer_stmt(
+    ctx: ref[lowering.LoweringContext],
+    output: ref[vec.Vec[ir.Stmt]],
+    sp: ptr[ast.Stmt],
+) -> void:
     unsafe:
         match read(sp):
             ast.Stmt.stmt_defer as d:
@@ -1352,7 +1397,11 @@ function lower_defer_stmt(ctx: ref[lowering.LoweringContext], output: ref[vec.Ve
                 pass
 
 
-function lower_emit_stmt(ctx: ref[lowering.LoweringContext], output: ref[vec.Vec[ir.Stmt]], sp: ptr[ast.Stmt]) -> void:
+public function lower_emit_stmt(
+    ctx: ref[lowering.LoweringContext],
+    output: ref[vec.Vec[ir.Stmt]],
+    sp: ptr[ast.Stmt],
+) -> void:
     unsafe:
         match read(sp):
             ast.Stmt.stmt_emit as em:
@@ -1369,7 +1418,11 @@ function lower_emit_stmt(ctx: ref[lowering.LoweringContext], output: ref[vec.Vec
                 pass
 
 
-function lower_local_stmt(ctx: ref[lowering.LoweringContext], output: ref[vec.Vec[ir.Stmt]], sp: ptr[ast.Stmt]) -> void:
+public function lower_local_stmt(
+    ctx: ref[lowering.LoweringContext],
+    output: ref[vec.Vec[ir.Stmt]],
+    sp: ptr[ast.Stmt],
+) -> void:
     unsafe:
         match read(sp):
             ast.Stmt.stmt_local as loc:

@@ -10,7 +10,7 @@ import mtc.strings
 import mtc.c_backend.c_backend as c_backend
 
 
-function emit_str_equality_helper(e: ref[c_backend.Emitter]) -> void:
+public function emit_str_equality_helper(e: ref[c_backend.Emitter]) -> void:
     c_backend.emit_line(e, "static bool mt_str_equal(mt_str left, mt_str right) {")
     c_backend.emit_line(e, "  if (left.len != right.len) return false;")
     c_backend.emit_line(e, "  for (uintptr_t index = 0; index < left.len; index++) {")
@@ -360,7 +360,8 @@ function register_equality_type(e: ref[c_backend.Emitter], ty: types.Type, progr
                 var ai: ptr_uint = 0
                 while ai < vd.value.arms.len:
                     var arm: ir.VariantArm
-                    arm = read(vd.value.arms.data + ai)
+                    unsafe:
+                        arm = read(vd.value.arms.data + ai)
                     var fi: ptr_uint = 0
                     while fi < arm.fields.len:
                         register_equality_type(e, unsafe: read(arm.fields.data + fi).ty, program)
@@ -426,7 +427,8 @@ public function equality_helpers_need_str(e: ref[c_backend.Emitter], program: ir
                 var ai: ptr_uint = 0
                 while ai < vd.value.arms.len:
                     var arm: ir.VariantArm
-                    arm = read(vd.value.arms.data + ai)
+                    unsafe:
+                        arm = read(vd.value.arms.data + ai)
                     var fi: ptr_uint = 0
                     while fi < arm.fields.len:
                         if equality_type_needs_str(unsafe: read(arm.fields.data + fi).ty):

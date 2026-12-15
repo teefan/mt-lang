@@ -488,6 +488,7 @@ enum TestFileKind: ubyte
     test = 1
     compile_fail = 2
     lex_error = 3
+    parse_error = 4
 
 
 ## Test-limit flags extracted before the build-option pass.
@@ -1425,7 +1426,7 @@ function run_test_directory(directory: str, options: TestRunOptions) -> int:
                                     var source = content.value
                                     let kind = classify_test_file(entry_name, source.as_str(), options.name_filter)
                                     source.release()
-                                    if kind == TestFileKind.lex_error:
+                                    if kind == TestFileKind.lex_error or kind == TestFileKind.parse_error:
                                         return 1
                                     if kind != TestFileKind.none:
                                         discovered.push(index)
@@ -1528,8 +1529,7 @@ function run_test_manifest(manifest_path: str, options: TestRunOptions) -> int:
 
 ## The host's `classify_test_file`: a `# expect-error:` fixture (basename
 ## matches the filter) or a parseable file declaring a matching @[test]
-## function.  Lex errors are printed and abort the run (the host's discovery
-## rescues only ParseError).
+## function.  Lex and parse errors are printed and abort the run.
 function classify_test_file(path: str, source: str, name_filter: Option[str]) -> TestFileKind:
     if is_compile_fail_fixture(source):
         if matches_name_filter(basename_without_mt(path), name_filter):
@@ -1547,7 +1547,8 @@ function classify_test_file(path: str, source: str, name_filter: Option[str]) ->
     defer: diags.release()
     let file = parser.parse_source(source, ref_of(diags))
     if diags.len() > 0:
-        return TestFileKind.none
+        main.print_parse_diagnostics(path, source, diags.as_span())
+        return TestFileKind.parse_error
 
     var di: ptr_uint = 0
     while di < file.declarations.len:
@@ -1777,6 +1778,28 @@ function count_tests_in_file(file_path: str) -> int:
             return 0
 
 
+function compiler_module_root_env() -> string.String:
+    var joined = string.String.create()
+    var candidates = resolver.compiler_root_candidates()
+    defer:
+        var ri: ptr_uint = 0
+        while ri < candidates.len():
+            let entry = candidates.get(ri) else:
+                break
+            unsafe: read(entry).release()
+            ri += 1
+        candidates.release()
+    var i: ptr_uint = 0
+    while i < candidates.len():
+        let entry = candidates.get(i) else:
+            break
+        if i > 0:
+            joined.push_byte(':')
+        joined.append(unsafe: read(entry).as_str())
+        i += 1
+    return joined
+
+
 ## Run `binary_path` under a sandbox: `timeout <sec> bash -c 'ulimit -v <kb>;
 ## exec "$@"'`, capturing output.  `timeout` reports exit 124 on expiry and the
 ## `ulimit -v` cap bounds virtual memory so a hung/runaway binary cannot stall
@@ -1813,15 +1836,31 @@ function run_sandboxed(
             run_cmd.push(extra.value)
         Option.none:
             pass
-    return process.capture(run_cmd.as_span())
+    var module_roots = compiler_module_root_env()
+    defer: module_roots.release()
+    var env_entries = vec.Vec[process.EnvironmentEntry].create()
+    defer: env_entries.release()
+    if module_roots.len() > 0:
+        env_entries.push(process.EnvironmentEntry(
+            name = "MILK_TEA_MODULE_ROOT",
+            value = module_roots.as_str(),
+        ))
+    return process.capture_inheriting_env(run_cmd.as_span(), Option[str].none, env_entries.as_span())
 
 
 ## Build a runner .mt source file in-process using the self-host compiler.
 ## Module roots mirror the host's `module_roots_for` for the test source: the
 ## explicit `-I` roots, the discovered project root, the enclosing package's
 ## source root and the compiler's own roots, plus the cwd's ambient roots.
+## `origin_path` is the user's test file (for module/package roots);
+## `runner_source_path` is the synthesized runner in its temp directory.
 ## A build failure returns the host's single diagnostic line.
-function build_runner_file(source_path: str, options: TestRunOptions, output_path: str) -> Result[bool, string.String]:
+function build_runner_file(
+    origin_path: str,
+    runner_source_path: str,
+    options: TestRunOptions,
+    output_path: str,
+) -> Result[bool, string.String]:
     var runner_roots = vec.Vec[str].create()
     defer: runner_roots.release()
     var owned_roots = vec.Vec[string.String].create()
@@ -1832,7 +1871,7 @@ function build_runner_file(source_path: str, options: TestRunOptions, output_pat
             runner_roots.push(read(options.roots.data + ri))
         ri += 1
 
-    main.add_module_roots(source_path, ref_of(runner_roots), ref_of(owned_roots))
+    main.add_module_roots(origin_path, ref_of(runner_roots), ref_of(owned_roots))
     match fs.current_directory():
         Result.success as cwd_payload:
             var cwd = cwd_payload.value
@@ -1843,14 +1882,16 @@ function build_runner_file(source_path: str, options: TestRunOptions, output_pat
             cwd_error.release()
 
     # The host resolves the package graph per test file (`module_roots_for` +
-    # `package_graph_for` with the run's `locked` flag), so a lock failure is
-    # that file's build error rather than a command-level message.
-    if options.locked:
-        match main.apply_package_resolution_result(source_path, true, false, ref_of(runner_roots), ref_of(owned_roots)):
-            Result.failure as resolution_failure:
-                return Result[bool, string.String].failure(error = resolution_failure.error)
-            Result.success:
-                pass
+    # `package_graph_for`), so a dependency or lock failure is that file's
+    # build error rather than a command-level message.  Resolve unconditionally
+    # so a directory operand inside a package resolves its `[dependencies]`.
+    match main.apply_package_resolution_result(
+        origin_path, options.locked, false, ref_of(runner_roots), ref_of(owned_roots)
+    ):
+        Result.failure as resolution_failure:
+            return Result[bool, string.String].failure(error = resolution_failure.error)
+        Result.success:
+            pass
 
     # Compile the runner inside a heap region: the parser/AST, analyzer,
     # lowering IR, and C backend allocations for this one runner are reclaimed
@@ -1858,7 +1899,7 @@ function build_runner_file(source_path: str, options: TestRunOptions, output_pat
     # analysis, and IR until process exit (measured ~0.4-0.7 GB per file).
     var build_region = heap_mod.create_region()
     let previous_region = heap_mod.begin_region(ptr_of(build_region))
-    var program = loader.check_program(source_path, runner_roots.as_span(), options.platform)
+    var program = loader.check_program(runner_source_path, runner_roots.as_span(), options.platform)
 
     if program.diagnostic_error_count() > 0:
         let first = main.first_error_line(ref_of(program))
@@ -1910,6 +1951,16 @@ function test_runner_path(dirname: str, suffix: str) -> string.String:
     return path
 
 
+function create_test_runner_dir() -> Option[string.String]:
+    match fs.create_temporary_directory_in_system_temp("mtc-test-runner-"):
+        Result.success as dir_payload:
+            return Option[string.String].some(value = dir_payload.value)
+        Result.failure as failure:
+            var err = failure.error
+            err.release()
+            return Option[string.String].none
+
+
 ## Remove a runner's source, binary and debug-map sidecar.  The build writes a
 ## `<binary>.mtdbg.json` next to the binary; without removing it every test file
 ## left one behind (they piled up untracked in the source tree).
@@ -1923,27 +1974,51 @@ function remove_test_runner(runner_source: str, runner_binary: str) -> void:
 
 ## The generated runner source is the test file followed by a synthetic main, so
 ## its line numbers already match the original.  Compiler/assertion diagnostics
-## name the runner file; rewrite that basename back to the user's test file.
-function rewrite_runner_source_name(
+## name the runner file; rewrite that path back to the user's test file.
+public function rewrite_runner_source_name(
     line: str,
     runner_path: str,
     file_path: str,
 ) -> string.String:
     let runner_name = path_ops.basename(runner_path)
     let source_name = path_ops.basename(file_path)
-    var result = string.String.create()
+    if runner_path.len == 0 or file_path.len == 0:
+        return string.String.from_str(line)
+    var absolute_file = loader.absolute_path(file_path)
+    defer: absolute_file.release()
+    var full_changed = false
+    var rewritten = rewrite_name_occurrences(
+        line,
+        runner_path,
+        absolute_file.as_str(),
+        ref_of(full_changed),
+    )
+    if full_changed:
+        return rewritten
+    rewritten.release()
     if runner_name.len == 0 or source_name.len == 0 or runner_name == source_name:
-        result.append(line)
-        return result
+        return string.String.from_str(line)
+    var base_changed = false
+    return rewrite_name_occurrences(line, runner_name, source_name, ref_of(base_changed))
+
+
+function rewrite_name_occurrences(
+    line: str,
+    needle: str,
+    replacement: str,
+    changed: ref[bool],
+) -> string.String:
+    var result = string.String.create()
     var start: ptr_uint = 0
     var pos: ptr_uint = 0
-    while pos + runner_name.len <= line.len:
-        if line.slice(pos, runner_name.len) == runner_name:
+    while pos + needle.len <= line.len:
+        if line.starts_with_at(pos, needle):
             if pos > start:
                 result.append(line.slice(start, pos - start))
-            result.append(source_name)
-            pos += runner_name.len
+            result.append(replacement)
+            pos += needle.len
             start = pos
+            read(changed) = true
         else:
             pos += 1
     if start < line.len:
@@ -2033,8 +2108,17 @@ function run_normal_test_runner(
     runner_source.append("        _:\n            return 2\n")
     runner_source.append("    return 0\n")
 
-    let dirname = path_ops.dirname(file_path)
-    var runner_path_str = test_runner_path(dirname, ".mt")
+    var runner_dir = create_test_runner_dir() else:
+        return TestFileOutcome.build_error
+    defer: runner_dir.release()
+    defer:
+        match fs.remove_tree(runner_dir.as_str()):
+            Result.success:
+                pass
+            Result.failure as tree_failure:
+                var tree_error = tree_failure.error
+                tree_error.release()
+    var runner_path_str = test_runner_path(runner_dir.as_str(), ".mt")
     defer: runner_path_str.release()
 
     match fs.write_text(runner_path_str.as_str(), runner_source.as_str()):
@@ -2043,10 +2127,10 @@ function run_normal_test_runner(
         Result.failure:
             return TestFileOutcome.build_error
 
-    var runner_bin_str = test_runner_path(dirname, "")
+    var runner_bin_str = test_runner_path(runner_dir.as_str(), "")
     defer: runner_bin_str.release()
 
-    match build_runner_file(runner_path_str.as_str(), options, runner_bin_str.as_str()):
+    match build_runner_file(file_path, runner_path_str.as_str(), options, runner_bin_str.as_str()):
         Result.failure as build_err:
             var message = build_err.error
             var mapped = rewrite_runner_source_name(
@@ -2174,8 +2258,17 @@ function run_death_test(
     runner_source.append(test_name)
     runner_source.append("()\n    return 0\n")
 
-    let dirname = path_ops.dirname(file_path)
-    var runner_path_str = test_runner_path(dirname, ".mt")
+    var runner_dir = create_test_runner_dir() else:
+        return TestFileOutcome.build_error
+    defer: runner_dir.release()
+    defer:
+        match fs.remove_tree(runner_dir.as_str()):
+            Result.success:
+                pass
+            Result.failure as tree_failure:
+                var tree_error = tree_failure.error
+                tree_error.release()
+    var runner_path_str = test_runner_path(runner_dir.as_str(), ".mt")
     defer: runner_path_str.release()
 
     match fs.write_text(runner_path_str.as_str(), runner_source.as_str()):
@@ -2184,10 +2277,10 @@ function run_death_test(
         Result.failure:
             return TestFileOutcome.build_error
 
-    var runner_bin_str = test_runner_path(dirname, "")
+    var runner_bin_str = test_runner_path(runner_dir.as_str(), "")
     defer: runner_bin_str.release()
 
-    match build_runner_file(runner_path_str.as_str(), options, runner_bin_str.as_str()):
+    match build_runner_file(file_path, runner_path_str.as_str(), options, runner_bin_str.as_str()):
         Result.failure as build_err:
             var message = build_err.error
             var mapped = rewrite_runner_source_name(

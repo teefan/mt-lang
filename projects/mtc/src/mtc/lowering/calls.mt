@@ -687,22 +687,25 @@ public function lower_specialization_call(
                                 return lowering.lower_static_call_args(ctx, smi.value, call_args)
                         Option.none:
                             pass
+                if id.name == "attribute_arg" and type_args.len >= 1:
+                    # `attribute_arg[T](attribute_of(field_of(Type, field), attr),
+                    # name)` folds to the attribute's argument literal.  There is
+                    # no runtime fallback: an unusable shape is an error rather
+                    # than a silent `{ 0 }`.
+                    var attr_env = map_mod.Map[str, ptr[ir.Expr]].create()
+                    match const_eval.try_const_attribute_arg_ir(ctx, type_args, call_args, ref_of(attr_env)):
+                        Option.some as attr_val:
+                            return attr_val.value
+                        Option.none:
+                            lowering.fail_lowering_cstr(ctx, c"lowering: cannot fold attribute_arg")
+                            return lowering.poison_expr()
                 if (
-                    id.name == "attribute_arg" or id.name == "attribute_of"
+                    id.name == "attribute_of"
                     or id.name == "field_of" or id.name == "callable_of"
                     or id.name == "fields_of" or id.name == "members_of"
                     or id.name == "attributes_of" or id.name == "has_attribute"
                     or id.name == "adapt"
                 ) and type_args.len >= 1:
-                    # `attribute_arg[T](attribute_of(field_of(Type, field), attr),
-                    # name)` folds to the attribute's argument literal.
-                    if id.name == "attribute_arg":
-                        var attr_env = map_mod.Map[str, ptr[ir.Expr]].create()
-                        match const_eval.try_const_attribute_arg_ir(ctx, type_args, call_args, ref_of(attr_env)):
-                            Option.some as attr_val:
-                                return attr_val.value
-                            Option.none:
-                                pass
                     let z_ty = lowering.qualify_type(
                         ctx, lowering.resolve_type_ref(ctx, read(type_args.data + 0).value)
                     )

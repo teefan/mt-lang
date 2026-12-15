@@ -948,6 +948,13 @@ function stmt_contains_name(stmt: ptr[ast.Stmt], name: str) -> bool:
                 return expr_contains_name(ex.expression, name)
             ast.Stmt.stmt_unsafe as un:
                 return body_uses_name(un.body, name)
+            ast.Stmt.stmt_parallel_block as pb:
+                var pi: ptr_uint = 0
+                while pi < pb.bodies.len:
+                    if stmt_contains_name(pb.bodies.data + pi, name):
+                        return true
+                    pi += 1
+                return false
             _:
                 return false
 

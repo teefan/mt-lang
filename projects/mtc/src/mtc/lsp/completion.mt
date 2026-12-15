@@ -277,7 +277,7 @@ function dot_member_column(source: str, line: ptr_uint, character: ptr_uint) -> 
 
 ## Complete a receiver whose type is already known: imported members first,
 ## then the local value's fields and methods, then the file's method list.
-function typed_receiver_completions(
+public function typed_receiver_completions(
     analysis: ref[analyzer.Analysis],
     ast_file: ast.SourceFile,
     receiver_ty: types.Type,

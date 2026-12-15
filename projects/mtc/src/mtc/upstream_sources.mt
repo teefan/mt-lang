@@ -367,7 +367,9 @@ function init_submodule(
             return false
 
 
-## Remove an incomplete checkout, clone the pinned revision, and verify.
+## Clone the pinned revision into a staging directory, verify it, then replace
+## any existing checkout atomically so an interrupted bootstrap never leaves a
+## partial tree at the destination.
 public function bootstrap_source(
     checkout: str,
     url: str,
@@ -376,16 +378,6 @@ public function bootstrap_source(
     overrides: ref[vec.Vec[SourceOverride]],
     failure_message: ref[string.String],
 ) -> bool:
-    if fs.exists(checkout):
-        match fs.remove_tree(checkout):
-            Result.failure as remove_failure:
-                var remove_error = remove_failure.error
-                failure_message.assign(remove_error.message.as_str())
-                remove_error.release()
-                return false
-            Result.success:
-                pass
-
     let parent = path_ops.dirname(checkout)
     match fs.create_directories(parent):
         Result.failure as dir_failure:
@@ -396,12 +388,32 @@ public function bootstrap_source(
         Result.success:
             pass
 
+    var staging = string.String.create()
+    match fs.create_temporary_directory(parent, "mtc-bootstrap-"):
+        Result.failure as dir_failure:
+            var dir_error = dir_failure.error
+            failure_message.assign(dir_error.message.as_str())
+            dir_error.release()
+            staging.release()
+            return false
+        Result.success as dir_payload:
+            staging.release()
+            staging = dir_payload.value
+    defer: staging.release()
+    defer:
+        match fs.remove_tree(staging.as_str()):
+            Result.success:
+                pass
+            Result.failure as tree_failure:
+                var tree_error = tree_failure.error
+                tree_error.release()
+
     var clone_cmd = vec.Vec[str].create()
     defer: clone_cmd.release()
     clone_cmd.push("git")
     clone_cmd.push("clone")
     clone_cmd.push(url)
-    clone_cmd.push(checkout)
+    clone_cmd.push(staging.as_str())
     match run_command(clone_cmd.as_span()):
         Result.failure as failure:
             var error = failure.error
@@ -418,7 +430,7 @@ public function bootstrap_source(
     defer: checkout_cmd.release()
     checkout_cmd.push("git")
     checkout_cmd.push("-C")
-    checkout_cmd.push(checkout)
+    checkout_cmd.push(staging.as_str())
     checkout_cmd.push("checkout")
     checkout_cmd.push("--detach")
     checkout_cmd.push(revision)
@@ -442,22 +454,43 @@ public function bootstrap_source(
         var submodules = array[str, 1]("ggml")
         var si: ptr_uint = 0
         while si < 1:
-            if not init_submodule(checkout, submodules[si], src.name, failure_message):
+            if not init_submodule(staging.as_str(), submodules[si], src.name, failure_message):
                 return false
             si += 1
 
-    if not source_complete(checkout, src, overrides):
+    if not source_complete(staging.as_str(), src, overrides):
         failure_message.assign("bootstrapped ")
         failure_message.append(src.name)
         failure_message.append(" but required files are still missing under ")
-        failure_message.append(checkout)
+        failure_message.append(staging.as_str())
         return false
-    if not write_revision_stamp(checkout, revision):
+    if not write_revision_stamp(staging.as_str(), revision):
         failure_message.assign("bootstrapped ")
         failure_message.append(src.name)
         failure_message.append(" but could not record its revision under ")
-        failure_message.append(checkout)
+        failure_message.append(staging.as_str())
         return false
+
+    if fs.exists(checkout):
+        match fs.remove_tree(checkout):
+            Result.failure as remove_failure:
+                var remove_error = remove_failure.error
+                failure_message.assign(remove_error.message.as_str())
+                remove_error.release()
+                return false
+            Result.success:
+                pass
+    match fs.rename(staging.as_str(), checkout):
+        Result.failure as rename_failure:
+            var rename_error = rename_failure.error
+            failure_message.assign("failed to install ")
+            failure_message.append(src.name)
+            failure_message.append(" checkout:\n")
+            failure_message.append(rename_error.message.as_str())
+            rename_error.release()
+            return false
+        Result.success:
+            pass
     return true
 
 

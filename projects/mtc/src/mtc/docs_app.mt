@@ -37,6 +37,7 @@ public struct Declaration:
     has_doc: bool
     start_byte: ptr_uint
     start_line: ptr_uint
+    is_public: bool
 
 
 extending DocModule:
@@ -359,7 +360,15 @@ async function serve_stdlib_index(connection: net.TcpStream, root_dir: str, head
                 defer: doc.release()
                 append_first_line(ref_of(doc_line), doc.as_str())
                 var decls = extract_declarations(source.as_str())
-                count = decls.len()
+                var public_count: ptr_uint = 0
+                var di: ptr_uint = 0
+                while di < decls.len():
+                    let dp = decls.get(di) else:
+                        break
+                    if unsafe: read(dp).is_public:
+                        public_count += 1
+                    di += 1
+                count = public_count
                 release_declarations(ref_of(decls))
             Result.failure:
                 pass
@@ -478,12 +487,17 @@ async function serve_module(
             let decl_ptr = decls.get(decl_index) else:
                 break
             let decl = unsafe: read(decl_ptr)
+            if not decl.is_public:
+                decl_index += 1
+                continue
             body.append("<tr><td><span class=\"kind-badge\">")
             append_html_escaped(ref_of(body), decl.kind.as_str())
             body.append("</span></td><td><code>")
             append_html_escaped(ref_of(body), decl.name.as_str())
             body.append("</code></td><td><code class=\"code-inline\">")
-            append_html_escaped(ref_of(body), decl.line.as_str())
+            var display = declaration_display(source.as_str(), decl)
+            defer: display.release()
+            append_html_escaped(ref_of(body), display.as_str())
             body.append("</code>")
             if decl.has_doc:
                 body.append("<div class=\"decl-doc\">")
@@ -831,7 +845,8 @@ public function extract_declarations(source: str) -> vec.Vec[Declaration]:
 
             var kind = string.String.create()
             var name = string.String.create()
-            let classified = classify_decl(stripped, ref_of(kind), ref_of(name))
+            var is_public = false
+            let classified = classify_decl(stripped, ref_of(kind), ref_of(name), ref_of(is_public))
             if not classified:
                 kind.release()
                 name.release()
@@ -872,10 +887,43 @@ public function extract_declarations(source: str) -> vec.Vec[Declaration]:
                 has_doc = has_doc,
                 start_byte = start,
                 start_line = current_line,
+                is_public = is_public,
             ))
             start = pos + 1
         pos += 1
+    var di: ptr_uint = 0
+    while di < result.len():
+        let dp = result.get(di) else:
+            break
+        var declaration = unsafe: read(dp)
+        if declaration.kind.as_str() == "method":
+            let qualified = declaration.name.as_str()
+            let dot = http_util.find_byte(qualified, 46)
+            if dot < qualified.len:
+                let owner = qualified.slice(0, dot)
+                if declaration_owner_is_private(result.as_span(), owner):
+                    declaration.is_public = false
+                    unsafe:
+                        read(dp) = declaration
+        di += 1
     return result
+
+
+function declaration_owner_is_private(declarations: span[Declaration], owner: str) -> bool:
+    var i: ptr_uint = 0
+    while i < declarations.len:
+        let declaration = unsafe: read(declarations.data + i)
+        if declaration.name.as_str() == owner and is_type_declaration_kind(declaration.kind.as_str()):
+            return not declaration.is_public
+        i += 1
+    return false
+
+
+function is_type_declaration_kind(kind: str) -> bool:
+    return (
+        kind == "struct" or kind == "union" or kind == "variant" or kind == "enum"
+        or kind == "flags" or kind == "interface" or kind == "type" or kind == "opaque"
+    )
 
 
 struct DeclarationKeyword:
@@ -883,7 +931,14 @@ struct DeclarationKeyword:
     kind: str
 
 
-function classify_decl(stripped: str, kind: ref[string.String], name: ref[string.String]) -> bool:
+function classify_decl(
+    stripped: str,
+    kind: ref[string.String],
+    name: ref[string.String],
+    is_public: ref[bool],
+) -> bool:
+    unsafe:
+        read(is_public) = false
     if stripped.starts_with("extending "):
         let rest = stripped.slice(10, stripped.len - 10)
         let end = declaration_name_end(rest)
@@ -905,8 +960,13 @@ function classify_decl(stripped: str, kind: ref[string.String], name: ref[string
         return false
 
     var rest = stripped
+    var public_found = false
     while rest.starts_with("public "):
+        public_found = true
         rest = rest.slice(7, rest.len - 7)
+    while rest.starts_with("private "):
+        public_found = false
+        rest = rest.slice(8, rest.len - 8)
 
     let modifier_list = modifiers()
     var stripped_modifier = true
@@ -932,6 +992,8 @@ function classify_decl(stripped: str, kind: ref[string.String], name: ref[string
                 return false
             kind.assign(entry.kind)
             name.assign(tail.slice(0, end))
+            unsafe:
+                read(is_public) = public_found
             return true
         index += 1
     return false
@@ -972,6 +1034,98 @@ function leading_spaces(line: str) -> ptr_uint:
     while index < line.len and line.byte_at(index) == 32:
         index += 1
     return index
+
+
+public function declaration_display(source: str, declaration: Declaration) -> string.String:
+    var result = string.String.from_str(declaration.line.as_str())
+    let first = declaration.line.as_str()
+    let base_indent = leading_spaces(source_line_at(source, declaration.start_byte))
+    var first_line_end = declaration.start_byte
+    while first_line_end < source.len and source.byte_at(first_line_end) != 10:
+        first_line_end += 1
+    var next_pos = if first_line_end < source.len: first_line_end + 1 else: source.len
+
+    let kind = declaration.kind.as_str()
+    let is_type_like = (
+        kind == "struct" or kind == "union" or kind == "variant" or kind == "enum"
+        or kind == "flags" or kind == "interface"
+    )
+    if is_type_like:
+        var gathered: ptr_uint = 0
+        var pos = next_pos
+        while pos < source.len and gathered < 200:
+            let line = source_line_at(source, pos)
+            let trimmed = line.trim_ascii_whitespace()
+            if trimmed.len == 0:
+                var blank_next = pos
+                while blank_next < source.len and source.byte_at(blank_next) != 10:
+                    blank_next += 1
+                pos = if blank_next < source.len: blank_next + 1 else: source.len
+                continue
+            if leading_spaces(line) <= base_indent:
+                break
+            result.push_byte(10)
+            result.append(strip_indent(line, base_indent))
+            gathered += 1
+            var line_end = pos
+            while line_end < source.len and source.byte_at(line_end) != 10:
+                line_end += 1
+            pos = if line_end < source.len: line_end + 1 else: source.len
+        return result
+
+    var depth = bracket_delta(first)
+    if depth <= 0 and not first.ends_with("->") and not first.ends_with(","):
+        return result
+
+    var pos = next_pos
+    var gathered: ptr_uint = 0
+    while pos < source.len and gathered < 16:
+        let line = strip_indent(source_line_at(source, pos), base_indent)
+        let trimmed = line.trim_ascii_whitespace()
+        if trimmed.len > 0:
+            result.push_byte(10)
+            result.append(line)
+            depth += bracket_delta(line)
+            gathered += 1
+            if depth <= 0 and trimmed.ends_with(":"):
+                break
+        var next = pos
+        while next < source.len and source.byte_at(next) != 10:
+            next += 1
+        if next < source.len:
+            pos = next + 1
+        else:
+            pos = source.len
+    return result
+
+
+function source_line_at(source: str, start: ptr_uint) -> str:
+    if start >= source.len:
+        return ""
+    var end = start
+    while end < source.len and source.byte_at(end) != 10:
+        end += 1
+    return source.slice(start, end - start)
+
+
+function strip_indent(line: str, count: ptr_uint) -> str:
+    var removed: ptr_uint = 0
+    while removed < count and removed < line.len and line.byte_at(removed) == 32:
+        removed += 1
+    return line.slice(removed, line.len - removed)
+
+
+function bracket_delta(line: str) -> int:
+    var depth: int = 0
+    var index: ptr_uint = 0
+    while index < line.len:
+        let current = line.byte_at(index)
+        if current == 40 or current == 91:
+            depth += 1
+        else if current == 41 or current == 93:
+            depth -= 1
+        index += 1
+    return depth
 
 
 function append_first_line(target: ref[string.String], value: str) -> void:

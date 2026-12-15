@@ -69,6 +69,15 @@ function test_pack_round_trip_and_missing_entry() -> void:
     let published = pack.write(pack_path.as_str(), sources.as_span()).unwrap()
     expect(published, "pack written")
 
+    match fs.metadata(pack_path.as_str()):
+        Result.success as metadata_payload:
+            let metadata = metadata_payload.value
+            expect_eq(metadata.mode & 511, 420)
+        Result.failure as metadata_failure:
+            var metadata_error = metadata_failure.error
+            metadata_error.release()
+            expect(false, "pack metadata")
+
     var reader = pack.open(pack_path.as_str()).unwrap()
     defer: reader.close()
 

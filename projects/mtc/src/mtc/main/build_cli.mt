@@ -1671,7 +1671,9 @@ public function run_command(args: span[str]) -> int:
 function execute_binary(binary_path: str, program_args: ref[vec.Vec[str]]) -> int:
     var cmd = vec.Vec[str].create()
     defer: cmd.release()
-    cmd.push(binary_path)
+    var resolved_binary = loader.absolute_path(binary_path)
+    defer: resolved_binary.release()
+    cmd.push(resolved_binary.as_str())
     var pai: ptr_uint = 0
     while pai < program_args.len():
         let pa_ptr = program_args.get(pai) else:

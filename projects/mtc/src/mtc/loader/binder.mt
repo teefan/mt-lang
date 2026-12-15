@@ -45,6 +45,8 @@ public function bind_module(analysis: analyzer.Analysis) -> analyzer.ModuleBindi
     var static_member_types = map_mod.Map[str, bool].create()
     var type_aliases = map_mod.Map[str, bool].create()
     var type_alias_types = map_mod.Map[str, types.Type].create()
+    var type_const_values = map_mod.Map[str, types.Type].create()
+    var private_type_const_values = map_mod.Map[str, types.Type].create()
     var member_keys = map_mod.Map[str, bool].create()
     var method_sigs = map_mod.Map[str, analyzer.FnSig].create()
     var method_order = vec.Vec[str].create()
@@ -117,6 +119,13 @@ public function bind_module(analysis: analyzer.Analysis) -> analyzer.ModuleBindi
                         const_names.set(c.name, true)
                     else:
                         private_value_types.set(c.name, ty)
+                let type_const_ptr = analysis.type_const_values.get(c.name)
+                if type_const_ptr != null:
+                    let type_const_ty = unsafe: read(type_const_ptr)
+                    if exports_all or c.visibility:
+                        type_const_values.set(c.name, type_const_ty)
+                    else:
+                        private_type_const_values.set(c.name, type_const_ty)
             ast.Decl.decl_var as v:
                 let type_ptr = analysis.value_types.get(v.name)
                 if type_ptr != null:
@@ -208,6 +217,7 @@ public function bind_module(analysis: analyzer.Analysis) -> analyzer.ModuleBindi
         const_names = const_names,
         type_aliases = type_aliases,
         type_alias_types = type_alias_types,
+        type_const_values = type_const_values,
         static_member_types = static_member_types,
         member_keys = member_keys,
         method_sigs = method_sigs,
@@ -222,6 +232,7 @@ public function bind_module(analysis: analyzer.Analysis) -> analyzer.ModuleBindi
         private_unions = private_unions,
         private_value_types = private_value_types,
         private_type_aliases = private_type_aliases,
+        private_type_const_values = private_type_const_values,
         private_static_member_types = private_static_member_types,
         private_member_keys = private_member_keys,
         private_method_sigs = private_method_sigs,
@@ -305,6 +316,7 @@ public function bind_forward_module(file: ast.SourceFile) -> analyzer.ModuleBind
         const_names = const_names,
         type_aliases = map_mod.Map[str, bool].create(),
         type_alias_types = map_mod.Map[str, types.Type].create(),
+        type_const_values = map_mod.Map[str, types.Type].create(),
         static_member_types = static_member_types,
         member_keys = map_mod.Map[str, bool].create(),
         method_sigs = map_mod.Map[str, analyzer.FnSig].create(),
@@ -319,6 +331,7 @@ public function bind_forward_module(file: ast.SourceFile) -> analyzer.ModuleBind
         private_unions = private_unions,
         private_value_types = map_mod.Map[str, types.Type].create(),
         private_type_aliases = map_mod.Map[str, bool].create(),
+        private_type_const_values = map_mod.Map[str, types.Type].create(),
         private_static_member_types = private_static_member_types,
         private_member_keys = map_mod.Map[str, bool].create(),
         private_method_sigs = map_mod.Map[str, analyzer.FnSig].create(),

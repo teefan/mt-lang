@@ -121,9 +121,21 @@ public function qualify_type(ctx: ref[lowering.LoweringContext], t: types.Type) 
                 resolved_args = args_vec.as_span()
             # Prelude variants (Option/Result) have global, un-prefixed C names
             # (Option_str, not <module>_Option_str) and are emitted as generic
-            # variants, so keep them in generic form rather than monomorphizing a
-            # module-qualified struct.
+            # variants.  Keep them in their canonical imported form so
+            # re-qualifying is idempotent (and so proc signatures/names agree
+            # across generic specializations).
             if match_mod.is_prelude_variant_name(im_bp.name):
+                var has_unresolved = false
+                var ui2: ptr_uint = 0
+                while ui2 < resolved_args.len:
+                    unsafe:
+                        if lowering.type_contains_type_var(read(resolved_args.data + ui2)):
+                            has_unresolved = true
+                    ui2 += 1
+                if not has_unresolved:
+                    let resolved_variant = lowering.try_monomorphize_generic(ctx, im_bp.name, resolved_args)
+                    if not types.is_error(resolved_variant):
+                        return resolved_variant
                 return types.generic_type(name = im_bp.name, args = resolved_args)
             if resolved_args.len > 0:
                 var has_unresolved = false
@@ -205,11 +217,32 @@ public function qualify_type(ctx: ref[lowering.LoweringContext], t: types.Type) 
         types.Type.ty_function as fnt:
             let fnt_ft = unsafe: read(fnt.payload)
             if fnt_ft.is_proc:
+                # Qualify nested parameter/return types so a proc's signature
+                # carries the same canonical type spellings (notably prelude
+                # Result/Option) wherever it is re-qualified.
+                var qparams = vec.Vec[types.Type].with_capacity_exact(fnt_ft.params.len)
+                var qpi: ptr_uint = 0
+                while qpi < fnt_ft.params.len:
+                    unsafe:
+                        qparams.push(qualify_type(ctx, read(fnt_ft.params.data + qpi)))
+                    qpi += 1
+                let qret = qualify_type(ctx, unsafe: read(fnt_ft.return_type))
+                let qualified_fn = types.function_type(
+                    name = fnt_ft.name,
+                    params = qparams.as_span(),
+                    return_type = types.alloc_type(qret),
+                    variadic = fnt_ft.variadic,
+                    is_proc = true,
+                    param_names = fnt_ft.param_names,
+                )
                 # A proc value's IR type is the closure's own function type (the
                 # host's `Types::Proc`); the `mt_proc_*` C struct is synthesized
                 # from it by the backend.  Register the struct declaration and
                 # carry the type itself.
-                let _registered = lowering.proc_ensure_struct_decl(ctx, naming.proc_type_c_name(t), t)
+                let _registered = lowering.proc_ensure_struct_decl(
+                    ctx, naming.proc_type_c_name(qualified_fn), qualified_fn
+                )
+                return qualified_fn
             return t
         _:
             return t

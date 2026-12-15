@@ -922,7 +922,7 @@ A `field_handle`'s `.type` is usable directly **in type position** within a comp
 
 ### Standard library
 
-The authoritative module catalog is `mtc std list [--json]`; it discovers every hand-written module shipped in `std/` with its category, description, and path. Generated binding modules (`std/c/*` and imported-binding wrappers such as `raylib` or `zstd`) are excluded from `list` but stay viewable with `mtc std show`.
+The authoritative module catalog is `mtc std list [--json]`; it discovers the standard library modules shipped in `std/` (including the imported-binding wrapper modules such as `raylib` or `zstd`) with their category, description, and path. Raw `std/c/*` binding files are excluded from `list` but stay viewable with `mtc std show`.
 
 Core modules in `std/`:
 

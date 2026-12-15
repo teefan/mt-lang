@@ -239,3 +239,100 @@ function test_std_resolve_accepts_std_prefix() -> void:
     var plain = std_cli.std_resolve_module("std", "vec").unwrap()
     defer: plain.release()
     expect_eq(path_ops.basename(plain.as_str()), "vec.mt")
+
+
+@[test]
+function test_doc_declarations_record_visibility_and_include_struct_fields() -> void:
+    let actual_source = <<-MT
+        public struct Exit:
+            code: int
+            reason: str
+
+        private struct Hidden:
+            value: int
+
+        function helper() -> int:
+            return 1
+
+        public function visible() -> int:
+            return 2
+    MT
+    var declarations = docs_app.extract_declarations(actual_source)
+    defer: docs_app.release_declarations(ref_of(declarations))
+    expect_eq(int<-declarations.len(), 4)
+
+    var found_exit = false
+    var found_hidden = false
+    var found_helper = false
+    var found_visible = false
+    var i: ptr_uint = 0
+    while i < declarations.len():
+        let entry = declarations.get(i) else:
+            break
+        let declaration = unsafe: read(entry)
+        if declaration.name.as_str() == "Exit":
+            found_exit = true
+            expect(declaration.is_public)
+            var signature = std_cli.declaration_signature(actual_source, declaration)
+            defer: signature.release()
+            expect(signature.as_str().contains_substring("    code: int"))
+            expect(signature.as_str().contains_substring("    reason: str"))
+        else if declaration.name.as_str() == "Hidden":
+            found_hidden = true
+            expect(not declaration.is_public)
+        else if declaration.name.as_str() == "helper":
+            found_helper = true
+            expect(not declaration.is_public)
+        else if declaration.name.as_str() == "visible":
+            found_visible = true
+            expect(declaration.is_public)
+        i += 1
+    expect(found_exit)
+    expect(found_hidden)
+    expect(found_helper)
+    expect(found_visible)
+
+
+@[test]
+function test_doc_declarations_include_enum_members_and_hide_private_methods() -> void:
+    let source = <<-MT
+        private struct Hidden:
+            x: int
+
+        extending Hidden:
+            public editable function release() -> void:
+                let _ = this
+
+        public enum Mode: ubyte
+            low = 0
+            high = 1
+    MT
+    var declarations = docs_app.extract_declarations(source)
+    defer: docs_app.release_declarations(ref_of(declarations))
+    expect_eq(int<-declarations.len(), 3)
+
+    var found_struct = false
+    var found_method = false
+    var found_enum = false
+    var i: ptr_uint = 0
+    while i < declarations.len():
+        let entry = declarations.get(i) else:
+            break
+        let declaration = unsafe: read(entry)
+        if declaration.name.as_str() == "Hidden":
+            found_struct = true
+            expect(not declaration.is_public)
+        else if declaration.name.as_str() == "Hidden.release":
+            found_method = true
+            expect(not declaration.is_public)
+        else if declaration.name.as_str() == "Mode":
+            found_enum = true
+            expect(declaration.is_public)
+            var signature = std_cli.declaration_signature(source, declaration)
+            defer: signature.release()
+            expect(signature.as_str().contains_substring("    low = 0"))
+            expect(signature.as_str().contains_substring("    high = 1"))
+        i += 1
+    expect(found_struct)
+    expect(found_method)
+    expect(found_enum)

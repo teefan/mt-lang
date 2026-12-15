@@ -15,7 +15,7 @@ import mtc.c_backend.slice as slice_emitter
 import mtc.c_backend.task as task_emitter
 
 
-function emit_program_types(
+public function emit_program_types(
     e: ref[c_backend.Emitter],
     program: ir.Program,
     span_types: vec.Vec[types.Type],
@@ -225,7 +225,7 @@ function emit_program_types(
         c_backend.emit_enums_block(e, program)
 
 
-function emit_program_bodies(
+public function emit_program_bodies(
     e: ref[c_backend.Emitter],
     program: ir.Program,
     funcs: span[ir.Function],

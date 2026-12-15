@@ -1734,28 +1734,125 @@ function pattern_is_alias_only(pattern: ptr[ast.Expr]) -> bool:
                 return false
 
 
+## A struct-pattern field resolved against a variant arm payload: either the
+## payload's own field (`inner == ""`) or a field reached through a sole
+## single-field struct payload (`Entity.positioned(x, y)` -> `payload.loc.x`).
+struct VariantPatternField:
+    ty: types.Type
+    outer_ty: types.Type
+    outer: str
+    inner: str
+
+
+function variant_pattern_references_field(pattern: ptr[ast.Expr], field_name: str) -> bool:
+    unsafe:
+        match read(pattern):
+            ast.Expr.expr_call as cl:
+                var i: ptr_uint = 0
+                while i < cl.args.len:
+                    var arg: ast.Argument = read(cl.args.data + i)
+                    match arg.arg_name:
+                        Option.some as an:
+                            if an.value == field_name:
+                                return true
+                        Option.none:
+                            pass
+                    match read(arg.arg_value):
+                        ast.Expr.expr_identifier as id:
+                            if id.name == field_name:
+                                return true
+                        ast.Expr.expr_binary_op as bin:
+                            match read(bin.left):
+                                ast.Expr.expr_identifier as lid:
+                                    if lid.name == field_name:
+                                        return true
+                                _:
+                                    pass
+                        _:
+                            pass
+                    i += 1
+            _:
+                pass
+    return false
+
+
+function resolve_variant_pattern_field(
+    ctx: ref[lowering.LoweringContext],
+    arm_info: lowering.VariantArmInfo,
+    pattern: ptr[ast.Expr],
+    field_name: str,
+) -> VariantPatternField:
+    var i: ptr_uint = 0
+    while i < arm_info.field_names.len:
+        unsafe:
+            if read(arm_info.field_names.data + i) == field_name:
+                let ft = read(arm_info.field_types.data + i)
+                return VariantPatternField(ty = ft, outer_ty = ft, outer = field_name, inner = "")
+        i += 1
+    if arm_info.field_names.len == 1:
+        let sole_name = unsafe: read(arm_info.field_names.data + 0)
+        if sole_name != field_name and not variant_pattern_references_field(pattern, sole_name):
+            let sole_ty = unsafe: read(arm_info.field_types.data + 0)
+            match lowering.struct_fields_of(ctx, sole_ty):
+                Option.some as fields:
+                    var fi: ptr_uint = 0
+                    while fi < fields.value.len:
+                        let f = unsafe: read(fields.value.data + fi)
+                        if f.name == field_name:
+                            return VariantPatternField(
+                                ty = f.ty,
+                                outer_ty = sole_ty,
+                                outer = sole_name,
+                                inner = field_name,
+                            )
+                        fi += 1
+                Option.none:
+                    pass
+    return VariantPatternField(
+        ty = types.Type.ty_error,
+        outer_ty = types.Type.ty_error,
+        outer = field_name,
+        inner = "",
+    )
+
+
+function variant_pattern_member(
+    payload_ref: ptr[ir.Expr],
+    field: VariantPatternField,
+) -> ptr[ir.Expr]:
+    var expr = lowering.alloc_expr(ir.Expr.expr_member(
+        receiver = payload_ref,
+        member = field.outer,
+        ty = field.outer_ty,
+    ))
+    if field.inner.len > 0:
+        expr = lowering.alloc_expr(ir.Expr.expr_member(
+            receiver = expr,
+            member = field.inner,
+            ty = field.ty,
+        ))
+    return expr
+
+
 function emit_equality_guard(
     ctx: ref[lowering.LoweringContext],
     blk: ref[vec.Vec[ir.Stmt]],
     payload_c: str,
     payload_ty: types.Type,
+    pattern: ptr[ast.Expr],
     arg: ast.Argument,
     arm_info: lowering.VariantArmInfo,
     next_arm_label: str,
 ) -> void:
     let eq_name = arg.arg_name else:
         return
-    let field_ty = variant_arm_field_type(arm_info, eq_name)
+    let resolved = resolve_variant_pattern_field(ctx, arm_info, pattern, eq_name)
     let payload_ref = lowering.alloc_expr(ir.Expr.expr_name(
         name = payload_c,
         ty = payload_ty,
         pointer = Option[bool].some(value = false),
     ))
-    let left = lowering.alloc_expr(ir.Expr.expr_member(
-        receiver = payload_ref,
-        member = eq_name,
-        ty = field_ty,
-    ))
+    let left = variant_pattern_member(payload_ref, resolved)
     let right = lowering.lower_expr(ctx, arg.arg_value)
     let cond = lowering.alloc_expr(ir.Expr.expr_binary(
         operator = "!=",
@@ -1777,6 +1874,7 @@ function emit_binary_guard(
     blk: ref[vec.Vec[ir.Stmt]],
     payload_c: str,
     payload_ty: types.Type,
+    pattern: ptr[ast.Expr],
     left: ptr[ast.Expr],
     operator: str,
     right: ptr[ast.Expr],
@@ -1792,17 +1890,13 @@ function emit_binary_guard(
                 pass
     if left_name == "":
         return
-    let field_ty = variant_arm_field_type(arm_info, left_name)
+    let resolved = resolve_variant_pattern_field(ctx, arm_info, pattern, left_name)
     let payload_ref = lowering.alloc_expr(ir.Expr.expr_name(
         name = payload_c,
         ty = payload_ty,
         pointer = Option[bool].some(value = false),
     ))
-    let left_expr = lowering.alloc_expr(ir.Expr.expr_member(
-        receiver = payload_ref,
-        member = left_name,
-        ty = field_ty,
-    ))
+    let left_expr = variant_pattern_member(payload_ref, resolved)
     let right_expr = lowering.lower_expr(ctx, right)
     let cond = lowering.alloc_expr(ir.Expr.expr_binary(
         operator = operator,
@@ -1845,7 +1939,7 @@ function lower_variant_field_bindings(
                 while gi < cl.args.len:
                     var guard_arg: ast.Argument
                     guard_arg = read(cl.args.data + gi)
-                    emit_equality_guard(ctx, blk, payload_c, payload_ty, guard_arg, arm_info, next_arm_label)
+                    emit_equality_guard(ctx, blk, payload_c, payload_ty, pattern, guard_arg, arm_info, next_arm_label)
                     match read(guard_arg.arg_value):
                         ast.Expr.expr_binary_op as guard_binary:
                             emit_binary_guard(
@@ -1853,6 +1947,7 @@ function lower_variant_field_bindings(
                                 blk,
                                 payload_c,
                                 payload_ty,
+                                pattern,
                                 guard_binary.left,
                                 guard_binary.operator,
                                 guard_binary.right,
@@ -1957,18 +2052,15 @@ function lower_variant_field_bindings(
                                 i += 1
                                 continue
                             if not id.name == "_":
-                                let field_ty = variant_arm_field_type(arm_info, id.name)
+                                let resolved = resolve_variant_pattern_field(ctx, arm_info, pattern, id.name)
+                                let field_ty = resolved.ty
                                 let bc = utils.c_local_name(id.name)
                                 let payload_ref = lowering.alloc_expr(ir.Expr.expr_name(
                                     name = payload_ref_name,
                                     ty = payload_ty,
                                     pointer = Option[bool].some(value = false),
                                 ))
-                                var field_expr = lowering.alloc_expr(ir.Expr.expr_member(
-                                    receiver = payload_ref,
-                                    member = id.name,
-                                    ty = field_ty,
-                                ))
+                                var field_expr = variant_pattern_member(payload_ref, resolved)
                                 # Auto-dereference recursive variant fields.
                                 match payload_ty:
                                     types.Type.ty_named as pn:
@@ -2025,11 +2117,7 @@ function lower_variant_field_bindings(
                                             ty = payload_ty,
                                             pointer = Option[bool].some(value = false),
                                         ))
-                                        let payload_field = lowering.alloc_expr(ir.Expr.expr_member(
-                                            receiver = payload_ref_owned,
-                                            member = id.name,
-                                            ty = field_ty,
-                                        ))
+                                        let payload_field = variant_pattern_member(payload_ref_owned, resolved)
                                         blk.push(ir.Stmt.stmt_assignment(
                                             target = payload_field,
                                             operator = "=",
@@ -2045,11 +2133,7 @@ function lower_variant_field_bindings(
                                             member = arm_name,
                                             ty = payload_ty,
                                         ))
-                                        let source_field = lowering.alloc_expr(ir.Expr.expr_member(
-                                            receiver = source_arm,
-                                            member = id.name,
-                                            ty = field_ty,
-                                        ))
+                                        let source_field = variant_pattern_member(source_arm, resolved)
                                         blk.push(ir.Stmt.stmt_assignment(
                                             target = source_field,
                                             operator = "=",
@@ -2081,11 +2165,7 @@ function lower_variant_field_bindings(
                                             ty = payload_ty,
                                             pointer = Option[bool].some(value = false),
                                         ))
-                                        let payload_field = lowering.alloc_expr(ir.Expr.expr_member(
-                                            receiver = payload_ref_owned,
-                                            member = id.name,
-                                            ty = field_ty,
-                                        ))
+                                        let payload_field = variant_pattern_member(payload_ref_owned, resolved)
                                         blk.push(ir.Stmt.stmt_assignment(
                                             target = payload_field,
                                             operator = "=",
@@ -2101,11 +2181,7 @@ function lower_variant_field_bindings(
                                             member = arm_name,
                                             ty = payload_ty,
                                         ))
-                                        let source_field = lowering.alloc_expr(ir.Expr.expr_member(
-                                            receiver = source_arm,
-                                            member = id.name,
-                                            ty = field_ty,
-                                        ))
+                                        let source_field = variant_pattern_member(source_arm, resolved)
                                         blk.push(ir.Stmt.stmt_assignment(
                                             target = source_field,
                                             operator = "=",

@@ -283,7 +283,7 @@ type Callback = fn(level: int, message: cstr) -> void
 Callable and `ref[...]` rules:
 
 - Plain stored `ref[T]` values are rejected in constants, module variables, and nested local storage such as arrays or other generic containers.
-- Struct and union fields are public by default. `private` before a field makes it accessible only inside its declaring module; private fields do not appear in imported construction or member access. Methods are module-local by default; `public` exports them. `private` is also accepted as an explicit spelling for non-exported methods and top-level declarations.
+- Struct and union fields are public by default. `private` before a field makes it accessible only inside its declaring module; private fields do not appear in imported construction or member access. Methods are module-local by default; `public` exports them. Top-level declarations (functions, structs, variants, enums, constants, types) are module-private unless marked `public`; importing modules cannot name, construct, or call non-public declarations. `private` is also accepted as an explicit spelling for non-exported methods and top-level declarations.
 - In struct or union fields, bare `ref[T]` auto-generates an implicit lifetime parameter. The struct becomes non-owning and inherits ref-like restrictions: allowed as function params and local `let` variables, rejected as returns and module storage. Explicit lifetimes (`ref[@a, T]`) are still supported when the lifetime needs to be shared across fields.
 - Ordinary local bindings may still hold a direct `ref[T]` value, for example `let handle = ref_of(counter)`.
 - `fn(...)` and `proc(...)` parameter types may use `ref[...]` directly in parameter position.
@@ -793,7 +793,7 @@ Rules for struct patterns:
 
 - Each field name must appear at most once per arm. `_` may appear any number of times as a positional discard.
 - Guards and equality patterns are refutable: they do not count toward exhaustiveness. Exception: when equality patterns for an enum-typed field collectively cover every member of the enum, the arm is considered exhaustive. An arm with only bindings and no guards counts as exhaustive.
-- Struct patterns compose with `as name` bindings: `Entity.player(hp > 0) as p` binds both `hp` (guard-checked) and `p` (the full payload struct).
+- Struct patterns compose with `as name` bindings: `Entity.player(hp > 0) as p` guard-checks `hp` and binds `p` to the full payload struct; `hp` itself is not bound in the arm body (read it as `p.hp`).
 - Struct patterns do not apply to enum or integer match scrutinees.
 - When a variant arm has exactly one payload field of struct type, and no pattern argument references that field name, the struct's own fields are transparently destructured. For example, `Entity.positioned(x, y)` where `positioned(loc: Pos)` destructures through `Pos` to bind `x` and `y`.
 
@@ -1268,6 +1268,8 @@ path (`unsafe: read(p).field.method(...)`) instead of copying the aggregate.
 
 `default[T]` requires an accessible zero-argument associated function `T.default()` that returns `T`.
 
+For console output, `std.stdio.print(text)`, `print_err(text)`, and `print_err_line(text)` write arbitrary text without printf format parsing. Prefer them (or a fixed string literal format with `print_format`) for dynamic or untrusted text; the `dynamic-format-string` lint rule warns when a printf-family call through a `std.stdio` or `std.c.stdio` import alias receives an interpolated or non-literal format string.
+
 `hash[T](value)` lowers to `T.hash(value: const_ptr[T]) -> uint`, `equal[T](left, right)` lowers to `T.equal(left: const_ptr[T], right: const_ptr[T]) -> bool`, and `order[T](left, right)` lowers to `T.order(left: const_ptr[T], right: const_ptr[T]) -> int`. Each argument must already be a `ref[T]`, `ptr[T]`, or `const_ptr[T]`, or be a safe stored `T` lvalue that can be borrowed implicitly.
 
 `T.order(...) -> int` returns a negative value when `left < right`, `0` when the values compare equal, and a positive value when `left > right`.
@@ -1574,6 +1576,7 @@ The auto-fix column corresponds to `mtc lint --fix`. `unused-import` is intentio
 | `constant-condition` | warning | — | Branch or loop condition is provably always `true` or always `false` |
 | `dead-assignment` | warning | — | Assigned value is overwritten before any read |
 | `duplicate-if-condition` | warning | — | `if`/`else if` branch repeats a previous condition and is unreachable |
+| `dynamic-format-string` | warning | — | A printf-family call through a `std.stdio`/`std.c.stdio` import alias receives an interpolated or non-literal format string that may contain directives |
 | `directional-ffi-arg` | hint | — | Legacy `ptr_of` / `ref_of` / `out` call-site wrapper is redundant for directional FFI parameters |
 | `doc-tag` | hint | — | `##` documentation comment tag (`@param`, `@return`, `@throws`, `@see`) is invalid or inconsistent with the declaration |
 | `event-capacity` | warning | — | Event capacity may copy too many listeners to stack on emit |

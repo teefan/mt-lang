@@ -67,22 +67,32 @@ public function resolve_type_ref(ctx: ref[lowering.LoweringContext], tp: ptr[ast
             let mod_ptr = ctx.analysis.imports.get(alias)
             if mod_ptr != null:
                 let target_module = unsafe: read(mod_ptr)
-                # If the imported module re-exports the type as an alias
-                # (e.g. `type CameraMode = c.CameraMode`), follow the chain
-                # so the C name comes from the originating `std.c.*` module.
-                if lowering.find_imported_opaque_decl(ctx, target_module, type_name):
-                    resolved = types.opaque_type(module_name = target_module, name = type_name)
-                else:
-                    let opt_alias = resolve_single_imported_type(ctx, target_module, type_name)
-                    match opt_alias:
-                        Option.some as alias_ty:
-                            resolved = proc_mod.proc_alias_struct_type(ctx, alias_ty.value)
-                        Option.none:
-                            resolved = types.imported_type(
-                                module_name = target_module,
-                                name = type_name,
-                                args = span[types.Type](),
-                            )
+                var resolved_type_const = false
+                match lowering.find_imported_analysis(ctx, target_module):
+                    Option.some as imported:
+                        let type_const_ptr = imported.value.type_const_values.get(type_name)
+                        if type_const_ptr != null:
+                            resolved = unsafe: read(type_const_ptr)
+                            resolved_type_const = true
+                    Option.none:
+                        pass
+                if not resolved_type_const:
+                    # If the imported module re-exports the type as an alias
+                    # (e.g. `type CameraMode = c.CameraMode`), follow the chain
+                    # so the C name comes from the originating `std.c.*` module.
+                    if lowering.find_imported_opaque_decl(ctx, target_module, type_name):
+                        resolved = types.opaque_type(module_name = target_module, name = type_name)
+                    else:
+                        let opt_alias = resolve_single_imported_type(ctx, target_module, type_name)
+                        match opt_alias:
+                            Option.some as alias_ty:
+                                resolved = proc_mod.proc_alias_struct_type(ctx, alias_ty.value)
+                            Option.none:
+                                resolved = types.imported_type(
+                                    module_name = target_module,
+                                    name = type_name,
+                                    args = span[types.Type](),
+                                )
             else:
                 # Not an import alias: may be a nested struct, e.g.
                 # `Rectangle.Edge` or `Level1.Level2.Level3`.  Its type carries
@@ -113,6 +123,10 @@ public function resolve_type_ref(ctx: ref[lowering.LoweringContext], tp: ptr[ast
                 resolved = types.Type.ty_type_meta
             else if lowering.is_builtin_type_name(name):
                 resolved = types.primitive(name)
+            else if ctx.analysis.type_const_values.contains(name):
+                let type_const_ptr = ctx.analysis.type_const_values.get(name)
+                if type_const_ptr != null:
+                    resolved = unsafe: read(type_const_ptr)
             else if ctx.analysis.type_names.contains(name):
                 if lowering.find_imported_opaque_decl(ctx, ctx.module_name, name):
                     # A declared `opaque X` (optionally with a C backing name) is

@@ -19,8 +19,7 @@ import std.vec as v
 
 ## ── Core Iter type ───────────────────────────────────────────────────
 
-
-struct Iter[T]:
+public struct Iter[T]:
     state: ptr[void]
     next_fn: fn(state: ptr[void]) -> ptr[T]?
     release_fn: fn(state: ptr[void]) -> void
@@ -215,8 +214,7 @@ public function iter_skip[T](iter: Iter[T], n: int) -> Iter[T]:
 
 ## ── Adaptor: Enumerate ────────────────────────────────────────────────
 
-
-struct Enumerated[T]:
+public struct Enumerated[T]:
     index: ptr_uint
     value: T
 

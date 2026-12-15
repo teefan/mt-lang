@@ -397,6 +397,18 @@ public function unknown_module_member_message(alias: str, member: str) -> str:
     return buf.as_str()
 
 
+## `alias.member` where the member exists but is not exported (`private` or
+## omitted `public`).
+public function private_module_member_message(alias: str, member: str) -> str:
+    var buf = string.String.create()
+    buf.append("member ")
+    buf.append(member)
+    buf.append(" on module ")
+    buf.append(alias)
+    buf.append(" is private")
+    return buf.as_str()
+
+
 ## `array[T, N].len`.  The length of a fixed array is its compile-time `N`;
 ## there is no `len` field to read, and the lowering has none to emit.  A
 ## `const` array cannot form a span, so only mutable storage has `as_span()`.

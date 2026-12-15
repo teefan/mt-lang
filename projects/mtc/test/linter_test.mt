@@ -1842,3 +1842,57 @@ function test_scope_stack_keeps_every_binding_past_128() -> void:
                 expect_ne(w.message, "unused local ''")
                 expect(w.line > 0, "an unused-local warning must carry its line")
         i += 1
+
+
+@[test]
+function test_prefer_let_parallel_block_mutation_is_recognized() -> void:
+    let source = <<-SRC
+        function main() -> int:
+            var a: int = 0
+            var b: int = 0
+            parallel:
+                a = 10 + 5
+                b = 20 + 7
+            return a + b - 42
+    SRC
+    expect_none(source, "prefer-let")
+
+
+@[test]
+function test_dynamic_format_string_is_flagged() -> void:
+    let source = <<-SRC
+        import std.stdio as io
+
+        function main() -> int:
+            let user_input = "progress: 100% %x"
+            io.print_format(f"msg=#{user_input}\n")
+            return 0
+    SRC
+    expect_one(source, "dynamic-format-string")
+
+    let clean = <<-SRC
+        import std.stdio as io
+
+        function main() -> int:
+            io.print_format(c"value=%d\n", 3)
+            return 0
+    SRC
+    expect_none(clean, "dynamic-format-string")
+
+
+@[test]
+function test_dynamic_format_string_ignores_user_methods() -> void:
+    let source = <<-SRC
+        struct MyLogger:
+            prefix: str
+
+        extending MyLogger:
+            function print_format(msg: str) -> int:
+                return int<-msg.len
+
+        function main() -> int:
+            let lg = MyLogger(prefix = "app")
+            let dynamic_msg = f"hello #{lg.prefix}"
+            return lg.print_format(dynamic_msg) - 9
+    SRC
+    expect_none(source, "dynamic-format-string")

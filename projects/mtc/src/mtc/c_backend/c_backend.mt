@@ -407,7 +407,7 @@ public function emit_line(e: ref[Emitter], text: str) -> void:
 
 
 ## Append raw text to the active split target, or to the single-file buffer.
-function emit_append(e: ref[Emitter], text: str) -> void:
+public function emit_append(e: ref[Emitter], text: str) -> void:
     if not e.split_mode:
         e.buffer.append(text)
         return
@@ -424,7 +424,7 @@ function emit_append(e: ref[Emitter], text: str) -> void:
             e.buffer.append(text)
 
 
-function emit_newline(e: ref[Emitter]) -> void:
+public function emit_newline(e: ref[Emitter]) -> void:
     emit_append(e, "\n")
 
 
@@ -513,13 +513,13 @@ public function indent_c(level: ptr_uint) -> str:
     return buf.as_str()
 
 
-function long_to_str(value: long) -> str:
+public function long_to_str(value: long) -> str:
     var buf = string.String.create()
     fmt.append_long(ref_of(buf), value)
     return buf.as_str()
 
 
-function float_literal_needs_decimal(s: str) -> bool:
+public function float_literal_needs_decimal(s: str) -> bool:
     var i: ptr_uint = 0
     while i < s.len:
         let c = s.byte_at(i)
@@ -529,7 +529,7 @@ function float_literal_needs_decimal(s: str) -> bool:
     return true
 
 
-function ptr_uint_to_str(value: ptr_uint) -> str:
+public function ptr_uint_to_str(value: ptr_uint) -> str:
     var buf = string.String.create()
     fmt.append_ptr_uint(ref_of(buf), value)
     return buf.as_str()
@@ -545,7 +545,7 @@ function emit_string_type(e: ref[Emitter]) -> void:
     emit_line(e, "} mt_str;")
 
 
-function emit_str_concat_helper(e: ref[Emitter]) -> void:
+public function emit_str_concat_helper(e: ref[Emitter]) -> void:
     emit_line(e, "#define MT_STR_CONCAT_BUF_SIZE (256 * 1024)")
     emit_line(e, "")
     emit_line(e, "static _Thread_local char mt_str_concat_buf[MT_STR_CONCAT_BUF_SIZE];")
@@ -570,7 +570,7 @@ function emit_str_concat_helper(e: ref[Emitter]) -> void:
     emit_line(e, "")
 
 
-function emit_str_index_helper(e: ref[Emitter]) -> void:
+public function emit_str_index_helper(e: ref[Emitter]) -> void:
     emit_line(e, "static uint8_t mt_str_index(mt_str text, uintptr_t index) {")
     emit_line(e, "  if (index >= text.len) mt_fatal(\"str index out of bounds\");")
     emit_line(e, "  return (uint8_t)text.data[index];")
@@ -614,7 +614,7 @@ public function render_str_literal_constant(value: str, index: ptr_uint) -> str:
 ## A C double-quoted string literal for `value`, escaping the C-significant
 ## bytes.  UTF-8 text bytes (>= 0x80) pass through unescaped, matching Ruby's
 ## String#inspect for ordinary text.
-function c_string_literal(value: str) -> str:
+public function c_string_literal(value: str) -> str:
     var buf = string.String.create()
     buf.append("\"")
     var i: ptr_uint = 0
@@ -1406,32 +1406,40 @@ public function generic_c_type(name: str, args: span[types.Type]) -> str:
     if name == "ptr" and args.len == 1:
         let inner = unsafe: read(args.data + 0)
         match inner:
-            types.Type.ty_function:
-                return c_type(inner)
+            types.Type.ty_function as fnt:
+                let fnt_ft = unsafe: read(fnt.payload)
+                if not fnt_ft.is_proc:
+                    return c_type(inner)
             _:
                 pass
         return strings.join_two(c_type(inner), "*")
     if name == "const_ptr" and args.len == 1:
         let inner = unsafe: read(args.data + 0)
         match inner:
-            types.Type.ty_function:
-                return c_type(inner)
+            types.Type.ty_function as fnt:
+                let fnt_ft = unsafe: read(fnt.payload)
+                if not fnt_ft.is_proc:
+                    return c_type(inner)
             _:
                 pass
         return strings.join_three("const ", c_type(inner), "*")
     if name == "own" and args.len == 1:
         let inner = unsafe: read(args.data + 0)
         match inner:
-            types.Type.ty_function:
-                return c_type(inner)
+            types.Type.ty_function as fnt:
+                let fnt_ft = unsafe: read(fnt.payload)
+                if not fnt_ft.is_proc:
+                    return c_type(inner)
             _:
                 pass
         return strings.join_two(c_type(inner), "*")
     if name == "ref" and args.len >= 1:
         let inner = unsafe: read(args.data + (args.len - 1))
         match inner:
-            types.Type.ty_function:
-                return c_type(inner)
+            types.Type.ty_function as fnt:
+                let fnt_ft = unsafe: read(fnt.payload)
+                if not fnt_ft.is_proc:
+                    return c_type(inner)
             _:
                 pass
         return strings.join_two(c_type(inner), "*")
@@ -2278,7 +2286,7 @@ public function array_length(t: types.Type) -> long:
             return 0
 
 
-function is_str_type(t: types.Type) -> bool:
+public function is_str_type(t: types.Type) -> bool:
     match t:
         types.Type.ty_str:
             return true
@@ -2336,7 +2344,7 @@ function primitive_c_type(name: str) -> str:
 ## Render a function-pointer declarator: `ret_type (*noname)(int32_t, int32_t)` or
 ## `ret_type (*name)(int32_t, int32_t)`.  When `name` is empty, produces the
 ## "type only" form used by `c_type`; otherwise produces the full declaration.
-function c_fn_ptr_declarator(t: types.Type, name: str) -> str:
+public function c_fn_ptr_declarator(t: types.Type, name: str) -> str:
     match t:
         types.Type.ty_function as fnt:
             let fnt_ft = unsafe: read(fnt.payload)
@@ -2427,11 +2435,14 @@ public function c_decl(t: types.Type, name: str) -> str:
         types.Type.ty_nullable as nl:
             # A nullable function pointer (`fn(...)?`) lowers to a plain function
             # pointer, which needs declarator syntax `ret (*name)(...)` — the
-            # generic fallthrough would wrongly emit `ret (*)(...) name`.
+            # generic fallthrough would wrongly emit `ret (*)(...) name`.  A proc
+            # value is a struct and takes the ordinary value-optional path.
             let nbase = unsafe: read(nl.base)
             match nbase:
-                types.Type.ty_function:
-                    return c_fn_ptr_declarator(nbase, name)
+                types.Type.ty_function as nf:
+                    let nf_payload = unsafe: read(nf.payload)
+                    if not nf_payload.is_proc:
+                        return c_fn_ptr_declarator(nbase, name)
                 _:
                     pass
         types.Type.ty_generic as g:
@@ -3600,7 +3611,7 @@ function hoist_array_call_to_temp(e: ref[Emitter], ep: ptr[ir.Expr], level: ptr_
 
 ## True when a statement sequence always transfers control (mirrors
 ## control_flow_emission.rb body_terminates? / statement_terminates?).
-function body_terminates(body: span[ir.Stmt]) -> bool:
+public function body_terminates(body: span[ir.Stmt]) -> bool:
     if body.len == 0:
         return false
     unsafe:
@@ -3694,7 +3705,7 @@ public function render_static_assert(e: ref[Emitter], condition: ptr[ir.Expr], m
     return strings.join_five("_Static_assert(", render_expr(e, condition), ", ", message_text.as_str(), ");")
 
 
-function render_stmt_expr_stmt(e: ref[Emitter], sp: ptr[ir.Stmt]) -> str:
+public function render_stmt_expr_stmt(e: ref[Emitter], sp: ptr[ir.Stmt]) -> str:
     unsafe:
         match read(sp):
             ir.Stmt.stmt_local as loc:
@@ -3714,7 +3725,7 @@ function render_stmt_expr_stmt(e: ref[Emitter], sp: ptr[ir.Stmt]) -> str:
                 fatal(c"c_backend: statement-expression supports only local/assignment/expression statements")
 
 
-function render_address_of_operand(e: ref[Emitter], ep: ptr[ir.Expr]) -> str:
+public function render_address_of_operand(e: ref[Emitter], ep: ptr[ir.Expr]) -> str:
     return strings.join_two("&", wrap_member_receiver(e, ep))
 
 ## One checked-index helper to emit: the receiver's array type and whether the
@@ -3879,7 +3890,7 @@ function checked_from_expr(
 
 
 ## The bounds line of a checked/nullable index helper: abort or return NULL.
-function index_bounds_body(n: str, nullable: bool) -> str:
+public function index_bounds_body(n: str, nullable: bool) -> str:
     var buf = string.String.create()
     buf.append("  if (index >= ")
     buf.append(n)
@@ -3891,7 +3902,7 @@ function index_bounds_body(n: str, nullable: bool) -> str:
     return buf.as_str()
 
 
-function span_index_bounds_body(nullable: bool) -> str:
+public function span_index_bounds_body(nullable: bool) -> str:
     if nullable:
         return "  if (index >= span.len) return NULL;"
     return "  if (index >= span.len) mt_fatal(\"span index out of bounds\");"
@@ -4128,7 +4139,7 @@ public function render_variant_initializer(
 
 ## The zero value of a type in initializer position (mirrors
 ## c_backend/expressions.rb render_zero_initializer).
-function render_zero_initializer(t: types.Type) -> str:
+public function render_zero_initializer(t: types.Type) -> str:
     match t:
         types.Type.ty_str:
             return "{ 0 }"
@@ -4161,8 +4172,11 @@ function render_zero_initializer(t: types.Type) -> str:
             ):
                 return "0"
             return "{ 0 }"
-        types.Type.ty_function:
-            return "NULL"
+        types.Type.ty_function as fnt:
+            let fnt_ft = unsafe: read(fnt.payload)
+            # A proc value is a synthesized closure struct: aggregate zero init.
+            # A raw function type renders as a pointer.
+            return if fnt_ft.is_proc: "{ 0 }" else: "NULL"
         _:
             return "{ 0 }"
 
@@ -4186,7 +4200,7 @@ function is_void_value_expr(ep: ptr[ir.Expr]) -> bool:
                 return false
 
 
-function render_aggregate_initializer(e: ref[Emitter], fields: span[ir.AggregateField]) -> str:
+public function render_aggregate_initializer(e: ref[Emitter], fields: span[ir.AggregateField]) -> str:
     var buf = string.String.create()
     buf.append("{ ")
     # Detect positional fields (auto-generated names like _0, _1, ...) and render
@@ -4314,7 +4328,7 @@ public function emit_aggregate_with_array_fills(
 ## The C type for an array literal's compound-literal cast, e.g.
 ## `array[array[float, 2], 6]` -> `float[6][2]`.  `c_type` alone emits
 ## `float[2][6]` (inner dimensions first), which is invalid in a cast.
-function array_literal_cast_type(ty: types.Type, length: long) -> str:
+public function array_literal_cast_type(ty: types.Type, length: long) -> str:
     var dims = string.String.create()
     dims.append(long_to_str(length))
     var base = array_element_type(ty)
@@ -4330,7 +4344,7 @@ function array_literal_cast_type(ty: types.Type, length: long) -> str:
     return result.as_str()
 
 
-function render_array_literal_initializer(e: ref[Emitter], elements: span[ir.Expr]) -> str:
+public function render_array_literal_initializer(e: ref[Emitter], elements: span[ir.Expr]) -> str:
     if elements.len == 0:
         return "{ 0 }"
     var buf = string.String.create()
@@ -4354,7 +4368,7 @@ public function wrap_member_receiver(e: ref[Emitter], ep: ptr[ir.Expr]) -> str:
     return strings.join_three("(", render_expr(e, ep), ")")
 
 
-function is_postfix_expr(ep: ptr[ir.Expr]) -> bool:
+public function is_postfix_expr(ep: ptr[ir.Expr]) -> bool:
     unsafe:
         match read(ep):
             ir.Expr.expr_name:
@@ -4369,7 +4383,7 @@ function is_postfix_expr(ep: ptr[ir.Expr]) -> bool:
                 return false
 
 
-function is_ptr_type(t: types.Type) -> bool:
+public function is_ptr_type(t: types.Type) -> bool:
     match t:
         types.Type.ty_nullable as nl:
             # A pointer-like nullable is a bare C pointer (`T*`), so members are
@@ -4391,7 +4405,7 @@ function is_ptr_type(t: types.Type) -> bool:
 ## empty string otherwise.  Uses the same `c_type` path as variant struct
 ## emission, but only for nominally-named types: a literal's type (`null[T]`, a
 ## primitive, `str`) names no C struct and `c_type` rejects several of them.
-function variant_c_name_for_type(ty: types.Type) -> str:
+public function variant_c_name_for_type(ty: types.Type) -> str:
     match ty:
         types.Type.ty_named:
             pass
@@ -4424,7 +4438,7 @@ public function is_nullable_null_comparison(operator: str, left: ptr[ir.Expr], r
     )
 
 
-function is_null_literal_expr(ep: ptr[ir.Expr]) -> bool:
+public function is_null_literal_expr(ep: ptr[ir.Expr]) -> bool:
     unsafe:
         match read(ep):
             ir.Expr.expr_null_literal:
@@ -4435,7 +4449,12 @@ function is_null_literal_expr(ep: ptr[ir.Expr]) -> bool:
 
 ## Emit a comparison check for one variant payload field.  Recursively handles
 ## nested variant types by calling their own equality helpers.
-function emit_variant_field_compare(e: ref[Emitter], left_expr: str, right_expr: str, field_ty: types.Type) -> void:
+public function emit_variant_field_compare(
+    e: ref[Emitter],
+    left_expr: str,
+    right_expr: str,
+    field_ty: types.Type,
+) -> void:
     # Variant-arm fields use the same guard logic as struct fields (str,
     # nested struct/variant helpers, value nullables, arrays).
     equality.emit_eq_field_guard(e, left_expr, right_expr, field_ty, 3)
@@ -4444,7 +4463,7 @@ function emit_variant_field_compare(e: ref[Emitter], left_expr: str, right_expr:
 ## The field layout `type` maps to, recorded by the lowering in
 ## `Program.external_structs` and keyed by `naming.type_c_key` (the same key the
 ## lowering used to register it).
-function external_struct_layout_for_type(program: ir.Program, ty: types.Type) -> Option[ir.ExternalStructLayout]:
+public function external_struct_layout_for_type(program: ir.Program, ty: types.Type) -> Option[ir.ExternalStructLayout]:
     let key = naming.type_c_key(ty)
     var i: ptr_uint = 0
     while i < program.external_structs.len:
@@ -4460,13 +4479,13 @@ function external_struct_layout_for_type(program: ir.Program, ty: types.Type) ->
 ## `variant_decl_by_name` map (built once in `generate_c`).  It covers
 ## `program.variants` and the concretely-instantiated `Option`/`Result` instances
 ## lowering keeps outside the IR's `:variants` section.
-function find_variant_decl_by_c_name(e: ref[Emitter], cname: str) -> Option[ir.VariantDecl]:
+public function find_variant_decl_by_c_name(e: ref[Emitter], cname: str) -> Option[ir.VariantDecl]:
     let vd_ptr = e.variant_decl_by_name.get(cname) else:
         return Option[ir.VariantDecl].none
     return Option[ir.VariantDecl].some(value = unsafe: read(vd_ptr))
 
 
-function find_struct_decl_by_c_name(program: ir.Program, cname: str) -> Option[ir.StructDecl]:
+public function find_struct_decl_by_c_name(program: ir.Program, cname: str) -> Option[ir.StructDecl]:
     var i: ptr_uint = 0
     while i < program.structs.len:
         unsafe:
@@ -4492,15 +4511,18 @@ function is_primitive_name_from_str(name: str) -> bool:
 ## True when the type is pointer-like for nullable purposes: ptr, const_ptr, cstr,
 ## function types, procs, and opaque types.  Value nullable types become mt_opt_*
 ## structs; pointer-like nullable types stay as-is (null is the null pointer).
-function is_pointer_like_for_nullable(t: types.Type) -> bool:
+public function is_pointer_like_for_nullable(t: types.Type) -> bool:
     match t:
         types.Type.ty_generic as g:
             let g_bp = unsafe: read(g.payload)
             return g_bp.name == "ptr" or g_bp.name == "const_ptr" or g_bp.name == "own" or g_bp.name == "ref"
         types.Type.ty_primitive as p:
             return p.name == "cstr"
-        types.Type.ty_function:
-            return true
+        types.Type.ty_function as fnt:
+            let fnt_ft = unsafe: read(fnt.payload)
+            # A proc value is a closure struct, not a pointer, so it is not
+            # pointer-like for nullable collapse (it becomes mt_opt_*).
+            return not fnt_ft.is_proc
         types.Type.ty_opaque:
             return true
         _:
@@ -4517,7 +4539,7 @@ public function is_value_nullable(t: types.Type) -> bool:
             return false
 
 
-function render_binary_operand(e: ref[Emitter], ep: ptr[ir.Expr], parent_precedence: int, is_right: bool) -> str:
+public function render_binary_operand(e: ref[Emitter], ep: ptr[ir.Expr], parent_precedence: int, is_right: bool) -> str:
     let text = render_expr(e, ep)
     unsafe:
         match read(ep):
@@ -4581,7 +4603,7 @@ public function emit_cast_operand(e: ref[Emitter], ep: ptr[ir.Expr]) -> str:
                 return text
 
 
-function c_operator(operator: str) -> str:
+public function c_operator(operator: str) -> str:
     if operator == "and":
         return "&&"
     if operator == "or":
@@ -4589,7 +4611,7 @@ function c_operator(operator: str) -> str:
     return operator
 
 
-function binary_precedence(operator: str) -> int:
+public function binary_precedence(operator: str) -> int:
     if operator == "or":
         return 1
     if operator == "and":
@@ -4879,7 +4901,7 @@ function emit_format_string_helpers(e: ref[Emitter]) -> void:
     format_string.emit_format_string_append_helpers(e)
 
 
-function is_vec_math_name(name: str) -> bool:
+public function is_vec_math_name(name: str) -> bool:
     return (
         name == "vec2" or name == "vec3" or name == "vec4"
         or name == "ivec2" or name == "ivec3" or name == "ivec4"
@@ -4898,7 +4920,7 @@ public function is_builtin_aggregate_type(t: types.Type) -> bool:
             return false
 
 
-function is_void_type(t: types.Type) -> bool:
+public function is_void_type(t: types.Type) -> bool:
     match t:
         types.Type.ty_primitive as p:
             return p.name == "void"

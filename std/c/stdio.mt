@@ -1,6 +1,11 @@
 external
 
 include "stdio.h"
+include "stdio_support.h"
+
+
+external function mt_stdio_write_stdout(buffer: const_ptr[ubyte]?, len: ptr_uint) -> int
+external function mt_stdio_write_stderr(buffer: const_ptr[ubyte]?, len: ptr_uint) -> int
 
 
 opaque FILE = c"FILE"

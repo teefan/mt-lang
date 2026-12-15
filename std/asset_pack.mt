@@ -521,6 +521,15 @@ public function write(output_path: str, source_paths: span[string.String]) -> Re
     stdio.file_flush(file)
     stdio.file_close(file)
 
+    match fs.set_permissions(temp_owner.as_str(), 420):
+        Result.failure as permission_failure:
+            var permission_error = permission_failure.error
+            let message = string.String.from_str(permission_error.message.as_str())
+            permission_error.release()
+            return Result[bool, string.String].failure(error = message)
+        Result.success:
+            pass
+
     if fs.exists(output_path):
         match fs.remove(output_path):
             Result.failure:

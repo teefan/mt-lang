@@ -73,6 +73,7 @@ public function known_rule_codes() -> vec.Vec[str]:
     codes.push("directional-ffi-arg")
     codes.push("doc-tag")
     codes.push("duplicate-if-condition")
+    codes.push("dynamic-format-string")
     codes.push("event-capacity")
     codes.push("line-too-long")
     codes.push("loop-single-iteration")
@@ -249,6 +250,10 @@ public function lint_source_with(
     defer: source_lines.release()
     split_source_lines(source, ref_of(source_lines))
     lint_source_lines = ptr_of(source_lines)
+    var stdio_aliases = vec.Vec[str].create()
+    defer: stdio_aliases.release()
+    collect_stdio_import_aliases(file, ref_of(stdio_aliases))
+    lint_stdio_aliases = ptr_of(stdio_aliases)
 
     lint_loop_depth = 0
     lint_generic_depth = 0
@@ -337,6 +342,7 @@ public function lint_source_with(
     lint_ptr_state = null
     lint_cast_ctx = null
     lint_source_lines = null
+    lint_stdio_aliases = null
     lint_reserved_fixes = null
     lint_reserved_module_fix = null
     reserved_module_fix.release()
@@ -646,6 +652,10 @@ var lint_owning_type_names: span[str] = span[str]()
 ## The file's source lines (the host's `@source_lines`), for the source-line
 ## spans the rules anchor on.  `null` outside a lint pass.
 var lint_source_lines: ptr[vec.Vec[str]]?= null
+
+## Aliases bound to `std.stdio` / `std.c.stdio` in the file being linted, so
+## the dynamic-format-string rule only fires on the real stdio wrappers.
+var lint_stdio_aliases: ptr[vec.Vec[str]]?= null
 
 ## The `--timings` profile a lint pass records into (the caller's
 ## `LintOptions.profile`); null outside a profiled pass.
@@ -2372,6 +2382,13 @@ function visit_stmt(stmt: ptr[ast.Stmt], path: str, warnings: ref[vec.Vec[Warnin
                 while gi < g.handles.len:
                     visit_expr(g.handles.data + gi, path, warnings)
                     gi += 1
+            ast.Stmt.stmt_parallel_block as pb:
+                # `parallel:` arms share the enclosing scope; assignments in an
+                # arm mutate outer locals just like ordinary statements.
+                var pi: ptr_uint = 0
+                while pi < pb.bodies.len:
+                    visit_stmt(pb.bodies.data + pi, path, warnings)
+                    pi += 1
             _:
                 pass
 
@@ -2408,6 +2425,7 @@ function visit_expr(expr: ptr[ast.Expr], path: str, warnings: ref[vec.Vec[Warnin
                 scope_mark_editable_receiver(expr)
                 scope_mark_mutating_args(expr)
                 lint_directional_ffi(call.callee, path, warnings)
+                lint_dynamic_format_string(call.callee, call.args, path, warnings)
             ast.Expr.expr_index_access as ix:
                 visit_expr(ix.receiver, path, warnings)
                 visit_expr(ix.index, path, warnings)
@@ -3948,6 +3966,128 @@ function prefer_struct_with_source_name(expr: ptr[ast.Expr]) -> str:
 
 function uint_to_str(n: ptr_uint) -> str:
     return analyzer.uint_to_str(n)
+
+
+## The member name of a module-qualified call (`io.print_format` ->
+## `print_format`), or none for anything else.
+function stdio_format_call_name(callee: ptr[ast.Expr]) -> Option[str]:
+    unsafe:
+        match read(callee):
+            ast.Expr.expr_member_access as ma:
+                match read(ma.receiver):
+                    ast.Expr.expr_identifier as receiver:
+                        if is_stdio_import_alias(receiver.name):
+                            return Option[str].some(value = ma.member_name)
+                    _:
+                        pass
+            _:
+                pass
+    return Option[str].none
+
+
+## True when `path` names `std.stdio` or `std.c.stdio`.
+function import_path_is_stdio(path: ast.QualifiedName) -> bool:
+    if path.parts.len == 2:
+        unsafe:
+            return read(path.parts.data + 0) == "std" and read(path.parts.data + 1) == "stdio"
+    if path.parts.len == 3:
+        unsafe:
+            return (
+                read(path.parts.data + 0) == "std"
+                and read(path.parts.data + 1) == "c"
+                and read(path.parts.data + 2) == "stdio"
+            )
+    return false
+
+
+## Collect the local aliases for `std.stdio` / `std.c.stdio` imports in `file`.
+function collect_stdio_import_aliases(file: ast.SourceFile, aliases: ref[vec.Vec[str]]) -> void:
+    var i: ptr_uint = 0
+    while i < file.imports.len:
+        unsafe:
+            match read(file.imports.data + i):
+                ast.Decl.decl_import as imp:
+                    if import_path_is_stdio(imp.path):
+                        match imp.alias_name:
+                            Option.some as given:
+                                aliases.push(given.value)
+                            Option.none:
+                                if imp.path.parts.len > 0:
+                                    aliases.push(read(imp.path.parts.data + (imp.path.parts.len - 1)))
+                _:
+                    pass
+        i += 1
+
+
+## True when `name` is an in-scope alias of `std.stdio`/`std.c.stdio`.
+function is_stdio_import_alias(name: str) -> bool:
+    let aliases_ptr = lint_stdio_aliases else:
+        return false
+    let aliases = unsafe: read(aliases_ptr)
+    var i: ptr_uint = 0
+    while i < aliases.len():
+        let alias = aliases.get(i) else:
+            break
+        if unsafe: read(alias) == name:
+            return true
+        i += 1
+    return false
+
+
+## The index of the format-string argument for a printf-family wrapper, or none
+## when `name` is not one of the recognized std.stdio format functions.
+function printf_format_arg_index(name: str) -> Option[ptr_uint]:
+    if name == "print_format" or name == "print_format_args":
+        return Option[ptr_uint].some(value = 0)
+    if name == "file_print" or name == "file_print_args":
+        return Option[ptr_uint].some(value = 1)
+    if name == "str_format" or name == "str_format_args" or name == "str_parse" or name == "str_parse_args":
+        return Option[ptr_uint].some(value = 1)
+    if name == "str_format_bounded" or name == "str_format_bounded_args":
+        return Option[ptr_uint].some(value = 2)
+    if name == "read_format" or name == "read_format_args":
+        return Option[ptr_uint].some(value = 0)
+    if name == "file_read_format" or name == "file_read_format_args":
+        return Option[ptr_uint].some(value = 1)
+    return Option[ptr_uint].none
+
+
+## True when `format_arg` is a plain string literal (safe as a printf format).
+function is_plain_format_literal(format_arg: ptr[ast.Expr]) -> bool:
+    unsafe:
+        match read(format_arg):
+            ast.Expr.expr_string_literal:
+                return true
+            _:
+                return false
+
+
+## Warn when a printf-family call receives a dynamic or interpolated format
+## string: interpolated data can contain `%` directives, so the format must be
+## an authored literal (use std.stdio.print/print_err for dynamic text).
+function lint_dynamic_format_string(
+    callee: ptr[ast.Expr],
+    args: span[ast.Argument],
+    path: str,
+    warnings: ref[vec.Vec[Warning]],
+) -> void:
+    let name = stdio_format_call_name(callee) else:
+        return
+    let index = printf_format_arg_index(name) else:
+        return
+    if index >= args.len:
+        return
+    let format_arg = unsafe: read(args.data + index).arg_value
+    if is_plain_format_literal(format_arg):
+        return
+    push_warning_expr(
+        warnings,
+        path,
+        callee,
+        "dynamic-format-string",
+        "format string must be a string literal; interpolated or variable text can contain printf directives",
+        "warning",
+    )
 
 # =============================================================================
 #  line-too-long — source-level check for lines exceeding the max length.

@@ -216,6 +216,7 @@ public struct ModuleBinding:
     const_names: map_mod.Map[str, bool]
     type_aliases: map_mod.Map[str, bool]
     type_alias_types: map_mod.Map[str, types.Type]
+    type_const_values: map_mod.Map[str, types.Type]
     static_member_types: map_mod.Map[str, bool]
     member_keys: map_mod.Map[str, bool]
     method_sigs: map_mod.Map[str, FnSig]
@@ -237,6 +238,7 @@ public struct ModuleBinding:
     private_unions: map_mod.Map[str, span[FieldEntry]]
     private_value_types: map_mod.Map[str, types.Type]
     private_type_aliases: map_mod.Map[str, bool]
+    private_type_const_values: map_mod.Map[str, types.Type]
     private_static_member_types: map_mod.Map[str, bool]
     private_member_keys: map_mod.Map[str, bool]
     private_method_sigs: map_mod.Map[str, FnSig]
@@ -305,6 +307,7 @@ public struct Context:
     type_names: map_mod.Map[str, bool]
     type_aliases: map_mod.Map[str, ptr[ast.TypeRef]]
     type_alias_types: map_mod.Map[str, types.Type]
+    type_const_values: map_mod.Map[str, types.Type]
     alias_types: map_mod.Map[str, types.Type]
     structs: map_mod.Map[str, span[FieldEntry]]
     unions: map_mod.Map[str, span[FieldEntry]]
@@ -488,6 +491,7 @@ public struct Context:
     const_names: map_mod.Map[str, bool]
     const_values: map_mod.Map[str, ptr[ast.Expr]]
     declared_attributes: map_mod.Map[str, span[str]]
+    declared_attribute_params: map_mod.Map[str, span[str]]
     diagnostics: vec.Vec[SemanticDiagnostic]
     uses_parallel_for: bool
     event_types: map_mod.Map[str, EventInfo]
@@ -614,6 +618,7 @@ public struct Analysis:
     imported_type_members: map_mod.Map[str, ImportedTypeMembers]
     uses_parallel_for: bool
     declared_attributes: map_mod.Map[str, span[str]]
+    declared_attribute_params: map_mod.Map[str, span[str]]
     imports: map_mod.Map[str, str]
     implemented_interfaces: map_mod.Map[str, span[ast.QualifiedName]]
     directives: span[ast.Decl]
@@ -622,6 +627,7 @@ public struct Analysis:
     field_attribute_applications: map_mod.Map[str, span[ast.AttributeApplication]]
     events: map_mod.Map[str, EventInfo]
     type_alias_types: map_mod.Map[str, types.Type]
+    type_const_values: map_mod.Map[str, types.Type]
     ## See `Context.type_aliases`: alias target declarations, so a re-check
     ## resolves an alias in a generic body the same way the module did.
     type_aliases: map_mod.Map[str, ptr[ast.TypeRef]]
@@ -738,6 +744,7 @@ function prepare_module_declarations(ctx: ref[Context], file: ast.SourceFile) ->
     # folds it from `const_values`.
     declare_values_and_functions(ctx, source)
     declare_values_and_functions_extra(ctx, when_extra)
+    collect_type_const_values(ctx, source.declarations, when_extra)
     collect_struct_fields(ctx, source)
     collect_struct_fields_extra(ctx, when_extra)
     collect_variant_arm_fields(ctx, source.declarations)
@@ -749,6 +756,475 @@ function prepare_module_declarations(ctx: ref[Context], file: ast.SourceFile) ->
     register_event_methods(ctx)
     register_task_methods(ctx)
     return (source, when_extra)
+
+
+## Compile-time integer evaluation for `-> type` function bodies (value
+## parameters and block-bodied consts).
+function eval_type_const_int(
+    ctx: ref[Context],
+    values: ref[map_mod.Map[str, long]],
+    ep: ptr[ast.Expr],
+    depth: int,
+) -> Option[long]:
+    if depth > 64:
+        return Option[long].none
+    unsafe:
+        match read(ep):
+            ast.Expr.expr_integer_literal as lit:
+                return Option[long].some(value = lit.value)
+            ast.Expr.expr_char_literal as ch:
+                return Option[long].some(value = long<-ch.value)
+            ast.Expr.expr_identifier as id:
+                let value_ptr = values.get(id.name)
+                if value_ptr != null:
+                    return Option[long].some(value = unsafe: read(value_ptr))
+                let chain = ctx.const_values.get(id.name)
+                if chain != null:
+                    return const_eval_int(ref_of(ctx.const_values), unsafe: read(chain))
+                return Option[long].none
+            ast.Expr.expr_unary_op as un:
+                let value = eval_type_const_int(ctx, values, un.operand, depth + 1) else:
+                    return Option[long].none
+                if un.operator == "-":
+                    return Option[long].some(value = -value)
+                if un.operator == "~":
+                    return Option[long].some(value = ~value)
+                return Option[long].none
+            ast.Expr.expr_binary_op as bin:
+                let left = eval_type_const_int(ctx, values, bin.left, depth + 1) else:
+                    return Option[long].none
+                let right = eval_type_const_int(ctx, values, bin.right, depth + 1) else:
+                    return Option[long].none
+                if bin.operator == "+":
+                    return Option[long].some(value = left + right)
+                if bin.operator == "-":
+                    return Option[long].some(value = left - right)
+                if bin.operator == "*":
+                    return Option[long].some(value = left * right)
+                if bin.operator == "/":
+                    if right == 0:
+                        return Option[long].none
+                    return Option[long].some(value = left / right)
+                if bin.operator == "%":
+                    if right == 0:
+                        return Option[long].none
+                    return Option[long].some(value = left % right)
+                if bin.operator == "<<":
+                    return Option[long].some(value = left << right)
+                if bin.operator == ">>":
+                    return Option[long].some(value = left >> right)
+                if bin.operator == "|":
+                    return Option[long].some(value = left | right)
+                if bin.operator == "&":
+                    return Option[long].some(value = left & right)
+                if bin.operator == "^":
+                    return Option[long].some(value = left ^ right)
+                return Option[long].none
+            _:
+                return Option[long].none
+
+
+function eval_type_const_bool(
+    ctx: ref[Context],
+    values: ref[map_mod.Map[str, long]],
+    ep: ptr[ast.Expr],
+    depth: int,
+) -> Option[bool]:
+    if depth > 64:
+        return Option[bool].none
+    unsafe:
+        match read(ep):
+            ast.Expr.expr_bool_literal as b:
+                return Option[bool].some(value = b.value)
+            ast.Expr.expr_unary_op as un:
+                if un.operator == "not":
+                    let inner = eval_type_const_bool(ctx, values, un.operand, depth + 1) else:
+                        return Option[bool].none
+                    return Option[bool].some(value = not inner)
+                return Option[bool].none
+            ast.Expr.expr_binary_op as bin:
+                if bin.operator == "and" or bin.operator == "or":
+                    let left = eval_type_const_bool(ctx, values, bin.left, depth + 1) else:
+                        return Option[bool].none
+                    let right = eval_type_const_bool(ctx, values, bin.right, depth + 1) else:
+                        return Option[bool].none
+                    if bin.operator == "and":
+                        return Option[bool].some(value = left and right)
+                    return Option[bool].some(value = left or right)
+                let left = eval_type_const_int(ctx, values, bin.left, depth + 1) else:
+                    return Option[bool].none
+                let right = eval_type_const_int(ctx, values, bin.right, depth + 1) else:
+                    return Option[bool].none
+                if bin.operator == "==":
+                    return Option[bool].some(value = left == right)
+                if bin.operator == "!=":
+                    return Option[bool].some(value = left != right)
+                if bin.operator == "<":
+                    return Option[bool].some(value = left < right)
+                if bin.operator == "<=":
+                    return Option[bool].some(value = left <= right)
+                if bin.operator == ">":
+                    return Option[bool].some(value = left > right)
+                if bin.operator == ">=":
+                    return Option[bool].some(value = left >= right)
+                return Option[bool].none
+            _:
+                return Option[bool].none
+
+
+## Find a declared function returning `type` in the module's declarations or
+## when-branch declarations.
+function find_type_function_decl(
+    ctx: ref[Context],
+    decls: span[ast.Decl],
+    extra: span[ast.Decl],
+    name: str,
+) -> Option[ast.Decl]:
+    let sig_ptr = ctx.functions.get(name) else:
+        return Option[ast.Decl].none
+    match unsafe: read(sig_ptr).return_type:
+        types.Type.ty_type_meta:
+            pass
+        _:
+            return Option[ast.Decl].none
+    var i: ptr_uint = 0
+    while i < decls.len:
+        var d: ast.Decl
+        unsafe:
+            d = read(decls.data + i)
+        match d:
+            ast.Decl.decl_function as f:
+                if f.name == name:
+                    return Option[ast.Decl].some(value = d)
+            _:
+                pass
+        i += 1
+    i = 0
+    while i < extra.len:
+        var d: ast.Decl
+        unsafe:
+            d = read(extra.data + i)
+        match d:
+            ast.Decl.decl_function as f:
+                if f.name == name:
+                    return Option[ast.Decl].some(value = d)
+            _:
+                pass
+        i += 1
+    return Option[ast.Decl].none
+
+
+## A compile-time value expression: a type name, a type-constructor
+## specialization (`ptr[T]`), or a call/specialization of a `-> type` function
+## (`int_with_bits[64]`, `fn[N]()`).
+function eval_type_const_expr(
+    ctx: ref[Context],
+    decls: span[ast.Decl],
+    extra: span[ast.Decl],
+    ep: ptr[ast.Expr],
+    type_env: ref[map_mod.Map[str, types.Type]],
+    value_env: ref[map_mod.Map[str, long]],
+    depth: int,
+) -> Option[types.Type]:
+    if depth > 64:
+        return Option[types.Type].none
+    unsafe:
+        match read(ep):
+            ast.Expr.expr_identifier as id:
+                let env_ty = type_env.get(id.name)
+                if env_ty != null:
+                    return Option[types.Type].some(value = unsafe: read(env_ty))
+                let const_ty = ctx.type_const_values.get(id.name)
+                if const_ty != null:
+                    return Option[types.Type].some(value = unsafe: read(const_ty))
+                if id.name == "str":
+                    return Option[types.Type].some(value = types.Type.ty_str)
+                if is_primitive_type_name(id.name):
+                    return Option[types.Type].some(value = types.primitive(id.name))
+                if ctx.type_names.contains(id.name) or ctx.type_aliases.contains(id.name):
+                    return Option[types.Type].some(value = resolve_named(
+                        ctx,
+                        id.name,
+                        span[ast.TypeRef](),
+                        Option[str].none,
+                        depth + 1,
+                        id.line,
+                        id.column,
+                    ))
+                return Option[types.Type].none
+            ast.Expr.expr_if as iff:
+                match eval_type_const_bool(ctx, value_env, iff.condition, depth + 1):
+                    Option.some as cond:
+                        if cond.value:
+                            return eval_type_const_expr(
+                                ctx, decls, extra, iff.then_expr, type_env, value_env, depth + 1
+                            )
+                        return eval_type_const_expr(ctx, decls, extra, iff.else_expr, type_env, value_env, depth + 1)
+                    Option.none:
+                        return Option[types.Type].none
+            ast.Expr.expr_specialization as sp:
+                match read(sp.callee):
+                    ast.Expr.expr_identifier as id:
+                        match find_type_function_decl(ctx, decls, extra, id.name):
+                            Option.some:
+                                return eval_type_function_body(ctx, decls, extra, id.name, sp.arguments, depth + 1)
+                            Option.none:
+                                pass
+                        var args = vec.Vec[types.Type].create()
+                        var ai: ptr_uint = 0
+                        while ai < sp.arguments.len:
+                            let arg = unsafe: read(sp.arguments.data + ai)
+                            args.push(resolve_type_at(ctx, unsafe: read(arg.value), depth + 1))
+                            ai += 1
+                        return Option[types.Type].some(value = types.generic_type(
+                            name = id.name,
+                            args = args.as_span(),
+                        ))
+                    _:
+                        return Option[types.Type].none
+            ast.Expr.expr_call as call:
+                var fn_name = ""
+                var type_args = span[ast.TypeArgument]()
+                match read(call.callee):
+                    ast.Expr.expr_identifier as id:
+                        fn_name = id.name
+                    ast.Expr.expr_specialization as sp:
+                        match read(sp.callee):
+                            ast.Expr.expr_identifier as id:
+                                fn_name = id.name
+                                type_args = sp.arguments
+                            _:
+                                pass
+                    _:
+                        pass
+                if fn_name.len > 0:
+                    match find_type_function_decl(ctx, decls, extra, fn_name):
+                        Option.some:
+                            return eval_type_function_body(ctx, decls, extra, fn_name, type_args, depth + 1)
+                        Option.none:
+                            pass
+                return Option[types.Type].none
+            ast.Expr.expr_unsafe as un:
+                return eval_type_const_expr(ctx, decls, extra, un.expression, type_env, value_env, depth + 1)
+            ast.Expr.expr_index_access as ix:
+                # `ptr[NARROW]`: the parser may classify a generic type
+                # constructor applied to a type-valued constant as index access
+                # because the constant name is not a known type-like name at
+                # parse time.
+                match read(ix.receiver):
+                    ast.Expr.expr_identifier as id:
+                        match eval_type_const_expr(ctx, decls, extra, ix.index, type_env, value_env, depth + 1):
+                            Option.some as arg_ty:
+                                var args = vec.Vec[types.Type].create()
+                                args.push(arg_ty.value)
+                                return Option[types.Type].some(value = types.generic_type(
+                                    name = id.name,
+                                    args = args.as_span(),
+                                ))
+                            Option.none:
+                                return Option[types.Type].none
+                    _:
+                        return Option[types.Type].none
+            _:
+                return Option[types.Type].none
+
+
+## Evaluate a `-> type` function body with its type/value parameters bound.
+function eval_type_function_body(
+    ctx: ref[Context],
+    decls: span[ast.Decl],
+    extra: span[ast.Decl],
+    name: str,
+    type_args: span[ast.TypeArgument],
+    depth: int,
+) -> Option[types.Type]:
+    let decl_opt = find_type_function_decl(ctx, decls, extra, name) else:
+        return Option[types.Type].none
+    match decl_opt:
+        ast.Decl.decl_function as f:
+            var type_env = map_mod.Map[str, types.Type].create()
+            var value_env = map_mod.Map[str, long].create()
+            var ti: ptr_uint = 0
+            while ti < f.type_params.len and ti < type_args.len:
+                var tp: ast.TypeParam = unsafe: read(f.type_params.data + ti)
+                let arg = unsafe: read(type_args.data + ti)
+                let arg_ty = resolve_type_at(ctx, unsafe: read(arg.value), depth + 1)
+                if tp.is_value:
+                    match arg_ty:
+                        types.Type.ty_literal_int as lit:
+                            value_env.set(tp.name, lit.value)
+                        _:
+                            pass
+                else if not tp.is_lifetime:
+                    type_env.set(tp.name, arg_ty)
+                ti += 1
+            let body = f.body else:
+                return Option[types.Type].none
+            return eval_type_const_stmt(
+                ctx,
+                decls,
+                extra,
+                body,
+                ref_of(type_env),
+                ref_of(value_env),
+                depth + 1,
+            )
+        _:
+            return Option[types.Type].none
+
+
+function eval_type_const_stmts(
+    ctx: ref[Context],
+    decls: span[ast.Decl],
+    extra: span[ast.Decl],
+    stmts: span[ast.Stmt],
+    type_env: ref[map_mod.Map[str, types.Type]],
+    value_env: ref[map_mod.Map[str, long]],
+    depth: int,
+) -> Option[types.Type]:
+    var i: ptr_uint = 0
+    while i < stmts.len:
+        unsafe:
+            match eval_type_const_stmt(ctx, decls, extra, stmts.data + i, type_env, value_env, depth):
+                Option.some as result:
+                    return Option[types.Type].some(value = result.value)
+                Option.none:
+                    pass
+        i += 1
+    return Option[types.Type].none
+
+
+function eval_type_const_stmt(
+    ctx: ref[Context],
+    decls: span[ast.Decl],
+    extra: span[ast.Decl],
+    stp: ptr[ast.Stmt],
+    type_env: ref[map_mod.Map[str, types.Type]],
+    value_env: ref[map_mod.Map[str, long]],
+    depth: int,
+) -> Option[types.Type]:
+    if depth > 64:
+        return Option[types.Type].none
+    unsafe:
+        match read(stp):
+            ast.Stmt.stmt_block as blk:
+                return eval_type_const_stmts(ctx, decls, extra, blk.statements, type_env, value_env, depth + 1)
+            ast.Stmt.stmt_ret as r:
+                let value = r.value else:
+                    return Option[types.Type].none
+                return eval_type_const_expr(ctx, decls, extra, value, type_env, value_env, depth + 1)
+            ast.Stmt.stmt_if as ifs:
+                var bi: ptr_uint = 0
+                while bi < ifs.branches.len:
+                    let br = unsafe: read(ifs.branches.data + bi)
+                    match eval_type_const_bool(ctx, value_env, br.condition, depth + 1):
+                        Option.some as cond:
+                            if cond.value:
+                                return eval_type_const_stmt(ctx, decls, extra, br.body, type_env, value_env, depth + 1)
+                        Option.none:
+                            pass
+                    bi += 1
+                if ifs.else_body != null:
+                    let else_body = ifs.else_body
+                    return eval_type_const_stmt(
+                        ctx, decls, extra, unsafe: ptr[ast.Stmt]<-else_body, type_env, value_env, depth + 1
+                    )
+                return Option[types.Type].none
+            ast.Stmt.stmt_local as loc:
+                let value = loc.value else:
+                    return Option[types.Type].none
+                var is_type_local = false
+                let stmt_type = loc.stmt_type
+                if stmt_type != null:
+                    match resolve_type(ctx, unsafe: ptr[ast.TypeRef]<-stmt_type):
+                        types.Type.ty_type_meta:
+                            is_type_local = true
+                        _:
+                            pass
+                if is_type_local:
+                    match eval_type_const_expr(ctx, decls, extra, value, type_env, value_env, depth + 1):
+                        Option.some as ty:
+                            type_env.set(loc.name, ty.value)
+                        Option.none:
+                            pass
+                else:
+                    match eval_type_const_int(ctx, value_env, value, depth + 1):
+                        Option.some as value_int:
+                            value_env.set(loc.name, value_int.value)
+                        Option.none:
+                            pass
+                return Option[types.Type].none
+            ast.Stmt.stmt_unsafe as un:
+                let body = un.body else:
+                    return Option[types.Type].none
+                return eval_type_const_stmt(
+                    ctx, decls, extra, unsafe: ptr[ast.Stmt]<-body, type_env, value_env, depth + 1
+                )
+            _:
+                return Option[types.Type].none
+
+
+## Evaluate every `const NAME: type = ...` in declaration order into
+## `ctx.type_const_values`, so a later annotation, `size_of`, or type
+## constructor can use it.
+function collect_type_const_values(ctx: ref[Context], decls: span[ast.Decl], extra: span[ast.Decl]) -> void:
+    collect_type_consts_in(ctx, decls, decls, extra)
+    collect_type_consts_in(ctx, extra, decls, extra)
+
+
+function collect_type_consts_in(
+    ctx: ref[Context],
+    scan: span[ast.Decl],
+    decls: span[ast.Decl],
+    extra: span[ast.Decl],
+) -> void:
+    var i: ptr_uint = 0
+    while i < scan.len:
+        var d: ast.Decl
+        unsafe:
+            d = read(scan.data + i)
+        match d:
+            ast.Decl.decl_const as c:
+                let type_ptr = ctx.value_types.get(c.name)
+                if type_ptr != null:
+                    match unsafe: read(type_ptr):
+                        types.Type.ty_type_meta:
+                            if not ctx.type_const_values.contains(c.name):
+                                var type_env = map_mod.Map[str, types.Type].create()
+                                var value_env = map_mod.Map[str, long].create()
+                                var result = Option[types.Type].none
+                                if c.value != null:
+                                    let value = unsafe: ptr[ast.Expr]<-c.value
+                                    result = eval_type_const_expr(
+                                        ctx,
+                                        decls,
+                                        extra,
+                                        value,
+                                        ref_of(type_env),
+                                        ref_of(value_env),
+                                        0,
+                                    )
+                                else if c.block_body != null:
+                                    let body = unsafe: ptr[ast.Stmt]<-c.block_body
+                                    result = eval_type_const_stmt(
+                                        ctx,
+                                        decls,
+                                        extra,
+                                        body,
+                                        ref_of(type_env),
+                                        ref_of(value_env),
+                                        0,
+                                    )
+                                match result:
+                                    Option.some as resolved:
+                                        ctx.type_const_values.set(c.name, resolved.value)
+                                    Option.none:
+                                        pass
+                        _:
+                            pass
+            _:
+                pass
+        i += 1
 
 
 ## Bind a declaration's type parameters to a request's concrete arguments.
@@ -956,6 +1432,7 @@ function create_specialization_context(analysis: Analysis) -> Context:
     ctx.type_names = analysis.type_names
     ctx.type_aliases = analysis.type_aliases
     ctx.type_alias_types = analysis.type_alias_types
+    ctx.type_const_values = analysis.type_const_values
     ctx.structs = analysis.structs
     ctx.unions = analysis.unions
     ctx.method_keys = analysis.method_keys
@@ -980,6 +1457,7 @@ function create_specialization_context(analysis: Analysis) -> Context:
     ctx.import_order = analysis.import_order
     ctx.types = analysis.types
     ctx.declared_attributes = analysis.declared_attributes
+    ctx.declared_attribute_params = analysis.declared_attribute_params
     ctx.arm_payload_field_types = analysis.arm_payload_field_types
     ctx.declared_const_values = analysis.declared_const_values
     ctx.const_names = analysis.const_names
@@ -1031,6 +1509,7 @@ public function check_module_opts(
     # (`declare_top_level_values`) then function/method parameters
     # (`declare_functions`) — before any body is checked.
     allocate_declaration_binding_ids(ref_of(ctx), source.declarations, when_extra)
+    check_top_level_const_initializers(ref_of(ctx), source.declarations, when_extra)
     check_functions(ref_of(ctx), source)
     check_extending_methods(ref_of(ctx), source)
     check_interface_conformances(ref_of(ctx), source)
@@ -1086,6 +1565,7 @@ public function check_module_opts(
         ].create(),
         uses_parallel_for = ctx.uses_parallel_for,
         declared_attributes = ctx.declared_attributes,
+        declared_attribute_params = ctx.declared_attribute_params,
         imports = ctx.import_aliases,
         implemented_interfaces = ctx.implemented,
         directives = file.directives,
@@ -1094,6 +1574,7 @@ public function check_module_opts(
         field_attribute_applications = build_field_attr_app_spans(ref_of(ctx)),
         events = ctx.event_types,
         type_alias_types = ctx.type_alias_types,
+        type_const_values = ctx.type_const_values,
         type_aliases = ctx.type_aliases,
         extending_canonical_names = ctx.extending_canonical_names,
         type_param_names = ctx.type_param_names,
@@ -1132,6 +1613,7 @@ function create_context(
         type_names = map_mod.Map[str, bool].create(),
         type_aliases = map_mod.Map[str, ptr[ast.TypeRef]].create(),
         type_alias_types = map_mod.Map[str, types.Type].create(),
+        type_const_values = map_mod.Map[str, types.Type].create(),
         alias_types = map_mod.Map[str, types.Type].create(),
         structs = map_mod.Map[str, span[FieldEntry]].create(),
         unions = map_mod.Map[str, span[FieldEntry]].create(),
@@ -1206,6 +1688,7 @@ function create_context(
         const_names = map_mod.Map[str, bool].create(),
         const_values = map_mod.Map[str, ptr[ast.Expr]].create(),
         declared_attributes = map_mod.Map[str, span[str]].create(),
+        declared_attribute_params = map_mod.Map[str, span[str]].create(),
         diagnostics = vec.Vec[SemanticDiagnostic].create(),
         uses_parallel_for = false,
         event_types = map_mod.Map[str, EventInfo].create(),
@@ -2721,6 +3204,15 @@ function declare_attributes(ctx: ref[Context], file: ast.SourceFile) -> void:
         match d:
             ast.Decl.decl_attribute as a:
                 ctx.declared_attributes.set(a.name, a.targets)
+                var names = vec.Vec[str].create()
+                var pi: ptr_uint = 0
+                while pi < a.attr_params.len:
+                    var p: ast.Param
+                    unsafe:
+                        p = read(a.attr_params.data + pi)
+                    names.push(p.name)
+                    pi += 1
+                ctx.declared_attribute_params.set(a.name, names.as_span())
             _:
                 pass
         i += 1
@@ -3358,6 +3850,10 @@ function resolve_imported_type(ctx: ref[Context], name: ast.QualifiedName) -> Op
         return Option[types.Type].none
     unsafe:
         let binding = read(binding_ptr)
+        if binding.type_const_values.contains(type_name):
+            let type_const_ptr = binding.type_const_values.get(type_name)
+            if type_const_ptr != null:
+                return Option[types.Type].some(value = unsafe: read(type_const_ptr))
         if binding.type_alias_types.contains(type_name):
             let val_ptr = binding.type_alias_types.get(type_name)
             if val_ptr != null:
@@ -3435,6 +3931,9 @@ function resolve_named(
     # Type aliases resolve to their (transitively resolved) target.
     if ctx.type_aliases.contains(name):
         return resolve_alias(ctx, name, depth)
+    let type_const_ptr = ctx.type_const_values.get(name)
+    if type_const_ptr != null:
+        return unsafe: read(type_const_ptr)
     if name == "str":
         return types.Type.ty_str
     if is_primitive_type_name(name):
@@ -3519,15 +4018,27 @@ function resolve_named(
                     let target_module = unsafe: read(module_ptr)
                     let binding_ptr = find_binding(ctx, target_module)
                     if binding_ptr != null:
-                        # A `private` type declared in the same package is
-                        # reachable across files (`lowering.SimpleCallee` from
-                        # `foreign.mt`) and is registered in `private_structs`
-                        # rather than `structs`.  Check that before reporting,
-                        # or the compiler's own modules become false positives.
                         let binding = unsafe: read(binding_ptr)
-                        let declared = binding.private_structs.contains(member) or binding.types.contains(member) or binding.structs.contains(member)
-                        if not declared:
-                            report(ctx, line, column, qualified_type_message(ctx, name))
+                        let public_declared = (
+                            binding.structs.contains(member) or binding.unions.contains(member)
+                            or binding.types.contains(member) or binding.type_aliases.contains(member)
+                            or binding.type_alias_types.contains(member)
+                            or binding.type_const_values.contains(member)
+                            or binding.static_member_types.contains(member)
+                            or binding.variant_arm_fields.contains(member)
+                        )
+                        if not public_declared:
+                            let private_declared = (
+                                binding.private_structs.contains(member)
+                                or binding.private_unions.contains(member)
+                                or binding.private_type_aliases.contains(member)
+                                or binding.private_type_const_values.contains(member)
+                                or binding.private_static_member_types.contains(member)
+                            )
+                            if private_declared:
+                                report(ctx, line, column, diag.private_module_member_message(alias, member))
+                            else:
+                                report(ctx, line, column, qualified_type_message(ctx, name))
                 else if not reflection_binding_is_meta(ctx, alias):
                     report(ctx, line, column, qualified_type_message(ctx, name))
             Option.none:
@@ -3971,6 +4482,105 @@ function check_top_level_static_asserts(ctx: ref[Context], file: ast.SourceFile)
             _:
                 pass
         i += 1
+
+
+## Validate compile-time `attribute_arg` calls in top-level `const`
+## initializers.  Their initializers are folded during lowering rather than
+## checked as function bodies, so without this pass a bogus parameter name
+## only surfaced as a lowering failure.
+function check_top_level_const_initializers(
+    ctx: ref[Context],
+    decls: span[ast.Decl],
+    extra: span[ast.Decl],
+) -> void:
+    var empty_scope = scope_create()
+    scope_enter(ref_of(empty_scope))
+    check_const_attribute_args_in_decls(ctx, ref_of(empty_scope), decls)
+    check_const_attribute_args_in_decls(ctx, ref_of(empty_scope), extra)
+    scope_leave(ref_of(empty_scope))
+
+
+function check_const_attribute_args_in_decls(
+    ctx: ref[Context],
+    scope: ref[sscope.Scope],
+    decls: span[ast.Decl],
+) -> void:
+    var i: ptr_uint = 0
+    while i < decls.len:
+        var d: ast.Decl
+        unsafe:
+            d = read(decls.data + i)
+        match d:
+            ast.Decl.decl_const as c:
+                if c.value != null:
+                    let value_ptr = unsafe: ptr[ast.Expr]<-c.value
+                    check_const_attribute_arg_expr(ctx, scope, value_ptr)
+            _:
+                pass
+        i += 1
+
+
+function check_const_attribute_arg_expr(
+    ctx: ref[Context],
+    scope: ref[sscope.Scope],
+    ep: ptr[ast.Expr],
+) -> void:
+    unsafe:
+        match read(ep):
+            ast.Expr.expr_call as call:
+                match specialization_callee_name(call.callee):
+                    Option.some as spec_name:
+                        if (
+                            spec_name.value == "attribute_arg"
+                            and not ctx.functions.contains("attribute_arg")
+                            and scope_get(scope, "attribute_arg") == null
+                        ):
+                            let _ = check_attribute_arg_call(ctx, scope, call.callee, call.args)
+                            return
+                    Option.none:
+                        pass
+                check_const_attribute_arg_expr(ctx, scope, call.callee)
+                var ai: ptr_uint = 0
+                while ai < call.args.len:
+                    let arg = read(call.args.data + ai)
+                    check_const_attribute_arg_expr(ctx, scope, arg.arg_value)
+                    ai += 1
+            ast.Expr.expr_binary_op as bin:
+                check_const_attribute_arg_expr(ctx, scope, bin.left)
+                check_const_attribute_arg_expr(ctx, scope, bin.right)
+            ast.Expr.expr_unary_op as un:
+                check_const_attribute_arg_expr(ctx, scope, un.operand)
+            ast.Expr.expr_member_access as ma:
+                check_const_attribute_arg_expr(ctx, scope, ma.receiver)
+            ast.Expr.expr_index_access as ix:
+                check_const_attribute_arg_expr(ctx, scope, ix.receiver)
+                check_const_attribute_arg_expr(ctx, scope, ix.index)
+            ast.Expr.expr_specialization as sp:
+                check_const_attribute_arg_expr(ctx, scope, sp.callee)
+            ast.Expr.expr_if as iff:
+                check_const_attribute_arg_expr(ctx, scope, iff.condition)
+                check_const_attribute_arg_expr(ctx, scope, iff.then_expr)
+                check_const_attribute_arg_expr(ctx, scope, iff.else_expr)
+            ast.Expr.expr_await as aw:
+                check_const_attribute_arg_expr(ctx, scope, aw.expression)
+            ast.Expr.expr_detach as de:
+                check_const_attribute_arg_expr(ctx, scope, de.expression)
+            ast.Expr.expr_expression_list as el:
+                var ei: ptr_uint = 0
+                while ei < el.elements.len:
+                    check_const_attribute_arg_expr(ctx, scope, el.elements.data + ei)
+                    ei += 1
+            ast.Expr.expr_named as nm:
+                check_const_attribute_arg_expr(ctx, scope, nm.value)
+            ast.Expr.expr_range as rg:
+                check_const_attribute_arg_expr(ctx, scope, rg.start_expr)
+                check_const_attribute_arg_expr(ctx, scope, rg.end_expr)
+            ast.Expr.expr_prefix_cast as pc:
+                check_const_attribute_arg_expr(ctx, scope, pc.expression)
+            ast.Expr.expr_unsafe as un:
+                check_const_attribute_arg_expr(ctx, scope, un.expression)
+            _:
+                pass
 
 
 function infer_expr_noscope(ctx: ref[Context], ep: ptr[ast.Expr]) -> types.Type:
@@ -5902,7 +6512,7 @@ function match_scrutinee_text(t: types.Type) -> str:
 
 function match_scrutinee_message(t: types.Type) -> str:
     var buf = string.String.create()
-    buf.append("match requires an enum, variant, or integer scrutinee, got ")
+    buf.append("match requires an enum, variant, integer, str, or tuple scrutinee, got ")
     buf.append(match_scrutinee_text(t))
     return buf.as_str()
 
@@ -6506,6 +7116,12 @@ function is_handle_builtin_callee(callee: ptr[ast.Expr]) -> bool:
         match read(callee):
             ast.Expr.expr_identifier as id:
                 return is_handle_builtin_name(id.name)
+            ast.Expr.expr_specialization as sp:
+                match read(sp.callee):
+                    ast.Expr.expr_identifier as id:
+                        return is_handle_builtin_name(id.name)
+                    _:
+                        return false
             _:
                 return false
 
@@ -6718,6 +7334,7 @@ function check_local(
 
     var declared: types.Type = types.Type.ty_error
     var has_declared = false
+    var void_reported = false
     let lt = stmt_type
     if lt != null:
         declared = resolve_type(ctx, lt)
@@ -6727,6 +7344,7 @@ function check_local(
         # its `T = void` re-check.
         if types.is_void(declared):
             report(ctx, line, column, "void cannot be used as a local's type")
+            void_reported = true
         if ctx.tooling_facts:
             ctx.local_decl_types.set(line, declared)
 
@@ -6772,6 +7390,11 @@ function check_local(
         final_ty = declared
     else if has_value:
         final_ty = if has_guard: narrowed else: value_type
+    if (
+        not void_reported and has_value and types.is_void(final_ty) and not types.contains_error(final_ty)
+        and not (has_guard and name.equal("_"))
+    ):
+        report(ctx, line, column, "void cannot be used as a local's type")
     scope_set(scope, name, final_ty)
     let storage_ty = if has_guard and is_let: value_type else: final_ty
     scope_set_storage(scope, name, storage_ty)
@@ -7133,11 +7756,14 @@ function infer_expr_inner(ctx: ref[Context], scope: ref[sscope.Scope], ep: ptr[a
                 return infer_match_expr_type(ctx, scope, me.scrutinee, me.arms, me.line, me.column)
             ast.Expr.expr_detach as det:
                 return infer_detach_type(ctx, det.expression, det.line, det.column)
-            ast.Expr.expr_sizeof:
+            ast.Expr.expr_sizeof as sz:
+                let _resolved_target = resolve_type(ctx, sz.target_type)
                 return types.primitive("ptr_uint")
-            ast.Expr.expr_alignof:
+            ast.Expr.expr_alignof as al:
+                let _resolved_target = resolve_type(ctx, al.target_type)
                 return types.primitive("ptr_uint")
-            ast.Expr.expr_offsetof:
+            ast.Expr.expr_offsetof as off:
+                let _resolved_target = resolve_type(ctx, off.target_type)
                 return types.primitive("ptr_uint")
             ast.Expr.expr_expression_list:
                 return infer_tuple_literal(ctx, scope, ep)
@@ -7668,6 +8294,16 @@ function bind_match_arm_names(
     unsafe:
         match read(p):
             ast.Expr.expr_call as cl:
+                var payload_fields: span[types.PayloadField] = span[types.PayloadField]()
+                match match_arm_payload_type(ctx, scrutinee_ty, pattern):
+                    Option.some as payload_ty:
+                        match payload_ty.value:
+                            types.Type.ty_variant_arm_payload as ap:
+                                payload_fields = unsafe: read(ap.payload).fields
+                            _:
+                                pass
+                    Option.none:
+                        pass
                 var i: ptr_uint = 0
                 while i < cl.args.len:
                     var arg: ast.Argument
@@ -7686,22 +8322,20 @@ function bind_match_arm_names(
                                     binding_key(id.line, id.column),
                                 )
                                 var field_ty: types.Type = types.Type.ty_error
-                                match match_arm_payload_type(ctx, scrutinee_ty, pattern):
-                                    Option.some as payload_ty:
-                                        match payload_ty.value:
-                                            types.Type.ty_variant_arm_payload as ap:
-                                                let fields = unsafe: read(ap.payload).fields
-                                                var fi: ptr_uint = 0
-                                                while fi < fields.len:
-                                                    let field = unsafe: read(fields.data + fi)
-                                                    if field.name.equal(id.name):
-                                                        field_ty = field.ty
-                                                        break
-                                                    fi += 1
-                                            _:
-                                                pass
-                                    Option.none:
-                                        pass
+                                var fi: ptr_uint = 0
+                                while fi < payload_fields.len:
+                                    let field = unsafe: read(payload_fields.data + fi)
+                                    if field.name.equal(id.name):
+                                        field_ty = field.ty
+                                        break
+                                    fi += 1
+                                if types.is_error(field_ty) and payload_fields.len == 1:
+                                    let sole = unsafe: read(payload_fields.data + 0)
+                                    if not sole.name.equal(id.name) and not match_pattern_references_field(
+                                        cl.args,
+                                        sole.name,
+                                    ):
+                                        field_ty = struct_field_type_for_match_payload(ctx, sole.ty, id.name)
                                 scope_set(scope, id.name, field_ty)
                                 scope_set_storage(scope, id.name, field_ty)
                                 if not arg_named:
@@ -7712,6 +8346,89 @@ function bind_match_arm_names(
                     i += 1
             _:
                 pass
+
+
+## True when a struct-pattern argument list names `field_name` (as a binding,
+## guard target, or equality target).
+function match_pattern_references_field(pattern_args: span[ast.Argument], field_name: str) -> bool:
+    var i: ptr_uint = 0
+    while i < pattern_args.len:
+        var arg: ast.Argument
+        unsafe:
+            arg = read(pattern_args.data + i)
+        match arg.arg_name:
+            Option.some as an:
+                if an.value.equal(field_name):
+                    return true
+            Option.none:
+                pass
+        unsafe:
+            match read(arg.arg_value):
+                ast.Expr.expr_identifier as id:
+                    if id.name.equal(field_name):
+                        return true
+                ast.Expr.expr_binary_op as bin:
+                    match read(bin.left):
+                        ast.Expr.expr_identifier as lid:
+                            if lid.name.equal(field_name):
+                                return true
+                        _:
+                            pass
+                _:
+                    pass
+        i += 1
+    return false
+
+
+## Resolve a field of a struct payload type used by transparent single-field
+## variant destructuring (`Entity.positioned(x, y)` through `loc: Pos`).
+function struct_field_type_for_match_payload(
+    ctx: ref[Context],
+    payload_ty: types.Type,
+    field_name: str,
+) -> types.Type:
+    var module_name = ""
+    var struct_name = ""
+    match payload_ty:
+        types.Type.ty_named as n:
+            let n_np = unsafe: read(n.payload)
+            module_name = if n_np.module_name.len > 0: n_np.module_name else: ctx.module_name
+            struct_name = n_np.name
+        types.Type.ty_imported as im:
+            let im_bp = unsafe: read(im.payload)
+            module_name = im_bp.module_name
+            struct_name = im_bp.name
+        _:
+            return types.Type.ty_error
+    if struct_name.len == 0:
+        return types.Type.ty_error
+    if module_name.equal(ctx.module_name):
+        let fields_ptr = ctx.structs.get(struct_name) else:
+            return types.Type.ty_error
+        let fields = unsafe: read(fields_ptr)
+        var i: ptr_uint = 0
+        while i < fields.len:
+            let f = unsafe: read(fields.data + i)
+            if f.name.equal(field_name):
+                return f.ty
+            i += 1
+        return types.Type.ty_error
+    let binding_ptr = find_binding(ctx, module_name) else:
+        return types.Type.ty_error
+    let binding = unsafe: read(binding_ptr)
+    var fields_ptr = binding.structs.get(struct_name)
+    if fields_ptr == null:
+        fields_ptr = binding.private_structs.get(struct_name)
+    let fp = fields_ptr else:
+        return types.Type.ty_error
+    let fields = unsafe: read(fp)
+    var j: ptr_uint = 0
+    while j < fields.len:
+        let f = unsafe: read(fields.data + j)
+        if f.name.equal(field_name):
+            return f.ty
+        j += 1
+    return types.Type.ty_error
 
 
 ## The immediate arm name a match pattern names (`Option.some` -> `some`,
@@ -8757,6 +9474,19 @@ function infer_and_check_call(
     var effective_args = args
     if has_canonical:
         effective_args = canonical_args.as_span()
+    # `attribute_arg[T](handle, param_name)` takes a compile-time attribute
+    # parameter name, not a runtime value.  Check it before the generic argument
+    # inference loop (which would report the name as `unknown name`).
+    match specialization_callee_name(callee):
+        Option.some as spec_name:
+            if (
+                spec_name.value == "attribute_arg"
+                and not ctx.functions.contains("attribute_arg")
+                and scope_get(scope, "attribute_arg") == null
+            ):
+                return check_attribute_arg_call(ctx, scope, callee, effective_args)
+        Option.none:
+            pass
     var expected = call_arguments.call_argument_expected_types(ctx, scope, callee, effective_args)
     defer: expected.release()
     var arg_types = vec.Vec[types.Type].with_capacity_exact(effective_args.len)
@@ -8853,6 +9583,134 @@ function infer_and_check_call(
                                 return unsafe: read(ft_ft.return_type)
                             _:
                                 return types.Type.ty_error
+
+
+## Extract the identifier name of a specialization callee (`attribute_arg[T]` ->
+## `"attribute_arg"`), or none for any other callee shape.
+function specialization_callee_name(callee: ptr[ast.Expr]) -> Option[str]:
+    unsafe:
+        match read(callee):
+            ast.Expr.expr_specialization as sp:
+                match read(sp.callee):
+                    ast.Expr.expr_identifier as id:
+                        return Option[str].some(value = id.name)
+                    _:
+                        return Option[str].none
+            _:
+                return Option[str].none
+
+
+function call_identifier_name(callee: ptr[ast.Expr]) -> str:
+    unsafe:
+        match read(callee):
+            ast.Expr.expr_identifier as id:
+                return id.name
+            _:
+                return ""
+
+
+## The attribute name referenced by an `attribute_of(field_of(T, f), attr)`
+## handle expression.
+function attribute_handle_name(ep: ptr[ast.Expr]) -> str:
+    unsafe:
+        match read(ep):
+            ast.Expr.expr_call as call:
+                if call_identifier_name(call.callee) == "attribute_of" and call.args.len >= 2:
+                    var arg: ast.Argument = read(call.args.data + 1)
+                    match read(arg.arg_value):
+                        ast.Expr.expr_identifier as id:
+                            return id.name
+                        ast.Expr.expr_string_literal as s:
+                            return s.value
+                        _:
+                            pass
+            _:
+                pass
+    return ""
+
+
+## Whether attribute `attr_name` declares a parameter `param_name`; reports the
+## lookup outcome so an unresolved attribute name stays permissive.
+function attribute_decl_has_param(
+    ctx: ref[Context],
+    attr_name: str,
+    param_name: str,
+) -> Option[bool]:
+    let params_ptr = ctx.declared_attribute_params.get(attr_name) else:
+        return Option[bool].none
+    let params = unsafe: read(params_ptr)
+    var pi: ptr_uint = 0
+    while pi < params.len:
+        if unsafe: read(params.data + pi) == param_name:
+            return Option[bool].some(value = true)
+        pi += 1
+    return Option[bool].some(value = false)
+
+
+## Semantic check for `attribute_arg[T](handle, param_name)`.
+function check_attribute_arg_call(
+    ctx: ref[Context],
+    scope: ref[sscope.Scope],
+    callee: ptr[ast.Expr],
+    args: span[ast.Argument],
+) -> types.Type:
+    var type_args = span[ast.TypeArgument]()
+    var line: ptr_uint = 0
+    var column: ptr_uint = 0
+    unsafe:
+        match read(callee):
+            ast.Expr.expr_specialization as sp:
+                type_args = sp.arguments
+                match read(sp.callee):
+                    ast.Expr.expr_identifier as id:
+                        line = id.line
+                        column = id.column
+                    _:
+                        pass
+            _:
+                pass
+    var result_ty: types.Type = types.Type.ty_error
+    if type_args.len != 1:
+        report(ctx, line, column, "attribute_arg expects one type argument")
+    else:
+        result_ty = resolve_type(ctx, unsafe: read(type_args.data + 0).value)
+    if args.len != 2:
+        report(ctx, line, column, arity_message("attribute_arg", 2, args.len))
+    if args.len >= 1:
+        let handle_arg = unsafe: read(args.data + 0)
+        ctx.callable_site_suppression += 1
+        let _handle_ty = infer_expr(ctx, scope, handle_arg.arg_value)
+        ctx.callable_site_suppression -= 1
+    if args.len >= 2:
+        let param_arg = unsafe: read(args.data + 1)
+        var param_name = ""
+        unsafe:
+            match read(param_arg.arg_value):
+                ast.Expr.expr_identifier as id:
+                    param_name = id.name
+                ast.Expr.expr_string_literal as s:
+                    param_name = s.value
+                _:
+                    pass
+        if param_name.len == 0:
+            report(ctx, line, column, "attribute_arg parameter name must be an identifier")
+        else:
+            let handle_arg = unsafe: read(args.data + 0)
+            let attr_name = attribute_handle_name(handle_arg.arg_value)
+            if attr_name.len > 0:
+                match attribute_decl_has_param(ctx, attr_name, param_name):
+                    Option.some as has_param:
+                        if not has_param.value:
+                            var msg = string.String.create()
+                            msg.append("attribute '")
+                            msg.append(attr_name)
+                            msg.append("' has no parameter '")
+                            msg.append(param_name)
+                            msg.append("'")
+                            report(ctx, line, column, msg.as_str())
+                    Option.none:
+                        pass
+    return result_ty
 
 
 ## Positional argument checking for an explicitly specialized generic function:
@@ -10177,7 +11035,7 @@ function substitute_type_span(args: span[types.Type], subs: ref[map_mod.Map[str,
 
 ## Validate constraints against an inferred substitution map (from a bare
 ## `foo(...)` call).  A type parameter with no inferred binding is skipped.
-function validate_inferred_type_args(
+public function validate_inferred_type_args(
     ctx: ref[Context],
     type_params: span[ast.TypeParam],
     subs: ref[map_mod.Map[str, types.Type]],
@@ -10324,7 +11182,7 @@ function all_plain_type_params(type_params: span[ast.TypeParam]) -> bool:
 ## Best-effort unification of a call's parameter patterns against its argument
 ## types, recording type-variable bindings.  Never fails: unresolvable positions
 ## simply leave a type parameter unbound (and thus unchecked).
-function unify_call_args(
+public function unify_call_args(
     params: span[ParamEntry],
     arg_types: span[types.Type],
     subs: ref[map_mod.Map[str, types.Type]],
@@ -10561,10 +11419,9 @@ function module_exports_type(binding: ModuleBinding, member: str) -> bool:
     return (
         binding.structs.contains(member) or binding.unions.contains(member)
         or binding.types.contains(member) or binding.type_aliases.contains(member)
-        or binding.type_alias_types.contains(member) or binding.interfaces.contains(member)
+        or binding.type_alias_types.contains(member) or binding.type_const_values.contains(member)
+        or binding.interfaces.contains(member)
         or binding.static_member_types.contains(member) or binding.variant_arm_fields.contains(member)
-        or binding.private_structs.contains(member) or binding.private_unions.contains(member)
-        or binding.private_type_aliases.contains(member)
     )
 
 
@@ -10589,16 +11446,27 @@ function report_module_member(
     if (
         binding.functions.contains(member) or binding.structs.contains(member)
         or binding.unions.contains(member) or binding.value_types.contains(member)
-        or binding.const_values.contains(member) or binding.type_aliases.contains(member)
-        or binding.type_alias_types.contains(member) or binding.static_member_types.contains(member)
+        or binding.type_aliases.contains(member)
+        or binding.type_alias_types.contains(member) or binding.type_const_values.contains(member)
+        or binding.static_member_types.contains(member)
         or binding.types.contains(member) or binding.member_names.contains(member)
         or binding.match_case_names.contains(member) or binding.variant_arm_fields.contains(member)
-        or binding.interfaces.contains(member) or binding.private_functions.contains(member)
-        or binding.private_structs.contains(member) or binding.private_unions.contains(member)
-        or binding.private_value_types.contains(member) or binding.private_type_aliases.contains(member)
-        or binding.private_static_member_types.contains(member)
+        or binding.interfaces.contains(member)
         or binding.member_keys.contains(method_key(alias, member))
     ):
+        return
+    let private_declared = (
+        binding.private_functions.contains(member)
+        or binding.private_structs.contains(member) or binding.private_unions.contains(member)
+        or binding.private_value_types.contains(member) or binding.private_type_aliases.contains(member)
+        or binding.private_type_const_values.contains(member)
+        or binding.private_static_member_types.contains(member)
+        or binding.private_interfaces.contains(member)
+        or binding.private_member_keys.contains(method_key(alias, member))
+        or binding.private_method_sigs.contains(method_key(alias, member))
+    )
+    if private_declared:
+        report(ctx, line, column, diag.private_module_member_message(alias, member))
         return
     report(ctx, line, column, diag.unknown_module_member_message(alias, member))
 
@@ -13072,7 +13940,7 @@ function argument_message(param_name: str, fn_name: str, expected: types.Type, g
     return diag.argument_message(param_name, fn_name, expected, got)
 
 
-function uint_to_str(value: ptr_uint) -> str:
+public function uint_to_str(value: ptr_uint) -> str:
     return diag.uint_to_str(value)
 
 

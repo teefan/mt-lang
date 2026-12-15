@@ -135,14 +135,22 @@ public function proc_type_c_name(t: types.Type) -> str:
                 if i > 0:
                     raw.append(", ")
                 unsafe:
-                    raw.append(type_to_s_qualified(read(fnt_ft.params.data + i)))
+                    raw.append(type_to_s_proc_qualified(read(fnt_ft.params.data + i)))
                 i += 1
             raw.append(") -> ")
             unsafe:
-                raw.append(type_to_s_qualified(read(fnt_ft.return_type)))
+                raw.append(type_to_s_proc_qualified(read(fnt_ft.return_type)))
         _:
-            raw.append(type_to_s_qualified(t))
+            raw.append(type_to_s_proc_qualified(t))
     return strings.join_two("mt_proc_", sanitize_c_identifier(raw.as_str()))
+
+
+## Canonical qualified rendering for proc struct names: prelude Option/Result
+## render with their defining module (`std.option.Option`/`std.result.Result`)
+## in both generic and imported spellings, so `proc() -> Task[Result[int,str]]`
+## has one C name regardless of how the type was built.
+function type_to_s_proc_qualified(t: types.Type) -> str:
+    return type_to_s_qualified_impl(t, true)
 
 
 ## The C identifier prefix for a module (`std.str` -> `std_str`).
@@ -315,6 +323,10 @@ public function type_c_key(t: types.Type) -> str:
 ## module-qualified.  This is distinct from `types.type_to_string`, whose
 ## unqualified rendering the diagnostics and hovers use.
 public function type_to_s_qualified(t: types.Type) -> str:
+    return type_to_s_qualified_impl(t, false)
+
+
+function type_to_s_qualified_impl(t: types.Type, canonical_prelude: bool) -> str:
     match t:
         types.Type.ty_named as n:
             let n_np = unsafe: read(n.payload)
@@ -335,13 +347,17 @@ public function type_to_s_qualified(t: types.Type) -> str:
                 if i > 0:
                     buf.append(", ")
                 unsafe:
-                    buf.append(type_to_s_qualified(read(im_bp.args.data + i)))
+                    buf.append(type_to_s_qualified_impl(read(im_bp.args.data + i), canonical_prelude))
                 i += 1
             buf.append("]")
             return buf.as_str()
         types.Type.ty_generic as g:
             let g_bp = unsafe: read(g.payload)
             var buf = string.String.create()
+            if canonical_prelude and g_bp.name == "Option":
+                buf.append("std.option.")
+            else if canonical_prelude and g_bp.name == "Result":
+                buf.append("std.result.")
             buf.append(g_bp.name)
             buf.append("[")
             var i: ptr_uint = 0
@@ -349,14 +365,14 @@ public function type_to_s_qualified(t: types.Type) -> str:
                 if i > 0:
                     buf.append(", ")
                 unsafe:
-                    buf.append(type_to_s_qualified(read(g_bp.args.data + i)))
+                    buf.append(type_to_s_qualified_impl(read(g_bp.args.data + i), canonical_prelude))
                 i += 1
             buf.append("]")
             return buf.as_str()
         types.Type.ty_nullable as nl:
             var buf = string.String.create()
             unsafe:
-                buf.append(type_to_s_qualified(read(nl.base)))
+                buf.append(type_to_s_qualified_impl(read(nl.base), canonical_prelude))
             buf.append("?")
             return buf.as_str()
         types.Type.ty_tuple as tup:
@@ -385,7 +401,7 @@ public function type_to_s_qualified(t: types.Type) -> str:
                         Option.none:
                             pass
                 unsafe:
-                    buf.append(type_to_s_qualified(read(tup_bp.elements.data + i)))
+                    buf.append(type_to_s_qualified_impl(read(tup_bp.elements.data + i), canonical_prelude))
                 i += 1
             buf.append(")")
             return buf.as_str()

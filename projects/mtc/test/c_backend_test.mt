@@ -1033,3 +1033,30 @@ function test_raygui_list_view_ex_uses_cstr_span() -> void:
         not c.as_str().contains_substring("mt_str *"),
         "list_view_ex still passes mt_str pointers",
     )
+
+
+@[test]
+function test_ptr_and_own_of_proc_keep_the_pointer_star() -> void:
+    let source = <<-SRC
+        struct Holder:
+            cb: ptr[proc(x: int) -> int]
+            owned: own[proc(x: int) -> int]
+            maybe: own[proc(x: int) -> int]?
+
+        function make() -> Holder:
+            return zero[Holder]
+
+        function main() -> int:
+            let h = make()
+            return 0
+    SRC
+    var c = compile_to_c(source)
+    defer: c.release()
+    let text = c.as_str()
+    expect_contains(text, "mt_proc_proc_int_int *cb;")
+    expect_contains(text, "mt_proc_proc_int_int *owned;")
+    expect_contains(text, "mt_proc_proc_int_int* maybe;")
+    expect(
+        not text.contains_substring("mt_proc_proc_int_int cb;"),
+        "ptr[proc] lost its pointer star",
+    )

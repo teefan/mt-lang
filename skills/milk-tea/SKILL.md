@@ -18,7 +18,7 @@ mtc docs --search "ownership"   # matching topics + first snippet
 mtc docs --print match          # one topic; slug or section number
 mtc docs --all                  # whole manual (~20k tokens; use deliberately)
 
-mtc std list                    # hand-written std modules by category
+mtc std list                    # std modules by category
 mtc std search push             # declarations, signatures, doc comments
 mtc std doc vec                 # signatures + docs, no bodies
 mtc std doc vec push            # one symbol (suffix matches Vec.push)

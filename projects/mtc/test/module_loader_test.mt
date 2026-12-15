@@ -862,18 +862,18 @@ function test_cross_module_return_type_flows_to_caller() -> void:
 
 
 @[test]
-function test_cross_module_call_to_private_is_permissive() -> void:
+function test_cross_module_call_to_private_is_flagged() -> void:
     var root = fs.create_temporary_directory_in_system_temp("mtc_l3_") else:
         expect(false, "could not create temp dir")
     defer: cleanup_dir(ref_of(root))
 
-    # `secret` is not public, so it is not exported: the mismatched-arity call
-    # must stay permissive rather than be flagged.
+    # `secret` is not public, so calling it from another module is a private
+    # member access.
     var program = load_lib_and_main(ref_of(root), LIB_SECRET, MAIN_SECRET_ARITY) else:
         expect(false, "could not load program")
     defer: program.release()
 
-    expect_eq(int<-program.diagnostic_count(), 0)
+    expect(program.has_diagnostic_containing("is private"))
 
 
 @[test]
@@ -929,18 +929,18 @@ function test_cross_module_value_correct_type_is_clean() -> void:
 
 
 @[test]
-function test_cross_module_private_value_is_permissive() -> void:
+function test_cross_module_private_value_is_flagged() -> void:
     var root = fs.create_temporary_directory_in_system_temp("mtc_l3_") else:
         expect(false, "could not create temp dir")
     defer: cleanup_dir(ref_of(root))
 
-    # SECRET is not public, so it is not exported: a mismatched assignment from
-    # it must stay permissive rather than be flagged.
+    # SECRET is not public, so reading it from another module is a private
+    # member access.
     var program = load_lib_and_main(ref_of(root), LIB_SECRET_CONST, MAIN_SECRET_CONST_BOOL) else:
         expect(false, "could not load program")
     defer: program.release()
 
-    expect_eq(int<-program.diagnostic_count(), 0)
+    expect(program.has_diagnostic_containing("is private"))
 
 
 @[test]
@@ -996,18 +996,18 @@ function test_cross_module_variant_unknown_arm_is_flagged() -> void:
 
 
 @[test]
-function test_cross_module_private_enum_member_is_permissive() -> void:
+function test_cross_module_private_enum_member_is_flagged() -> void:
     var root = fs.create_temporary_directory_in_system_temp("mtc_l3_") else:
         expect(false, "could not create temp dir")
     defer: cleanup_dir(ref_of(root))
 
-    # Color is not public, so its members are not exported: unknown-member access
-    # must stay permissive rather than be flagged.
+    # Color is not public, so naming it from another module is a private
+    # member access.
     var program = load_lib_and_main(ref_of(root), LIB_COLOR_PRIVATE, MAIN_COLOR_BAD) else:
         expect(false, "could not load program")
     defer: program.release()
 
-    expect_eq(int<-program.diagnostic_count(), 0)
+    expect(program.has_diagnostic_containing("is private"))
 
 # =============================================================================
 #  Imported methods and imported-typed field access
@@ -1227,6 +1227,42 @@ function test_cross_module_interface_missing_method_is_flagged() -> void:
     defer: program.release()
 
     expect(program.has_diagnostic_containing("does not implement"))
+
+
+@[test]
+function test_cross_module_public_type_const_resolves() -> void:
+    var root = fs.create_temporary_directory_in_system_temp("mtc_l3_") else:
+        expect(false, "could not create temp dir")
+    defer: cleanup_dir(ref_of(root))
+
+    let lib_src = <<-SRC
+        function int_of_bits[N: int]() -> type:
+            if N == 16:
+                return short
+            return int
+
+        public const NARROW: type = int_of_bits[16]
+    SRC
+    let main_src = <<-SRC
+        import lib as tm
+
+        struct Holder:
+            val: tm.NARROW
+
+        function echo_narrow(x: tm.NARROW) -> tm.NARROW:
+            return x
+
+        function main() -> int:
+            let h = Holder(val = echo_narrow(123))
+            if size_of(tm.NARROW) != 2 or align_of(tm.NARROW) != 2:
+                return 1
+            return int<-h.val - 123
+    SRC
+    var program = load_lib_and_main(ref_of(root), lib_src, main_src) else:
+        expect(false, "could not load program")
+    defer: program.release()
+
+    expect_eq(int<-program.diagnostic_count(), 0)
 
 # =============================================================================
 #  S3b-1: str / primitive method resolution across all reachable bindings.

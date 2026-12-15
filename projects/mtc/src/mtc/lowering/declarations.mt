@@ -357,7 +357,8 @@ public function lower_specialized_method(
     var pi: ptr_uint = 0
     while pi < m.method_params.len:
         var p: ast.Param
-        p = read(m.method_params.data + pi)
+        unsafe:
+            p = read(m.method_params.data + pi)
         let p_ty = lowering.qualify_type(
             ctx,
             monomorphized.substitute_type_params(ctx, lowering.resolve_field_type_ref(ctx, p.param_type), sub),

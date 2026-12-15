@@ -2141,6 +2141,13 @@ public function lower_async_local(
         else:
             let value_ir = lowering.lower_expr(ctx, dv)
             let value_ty = lowering.ir_expr_type(value_ir)
+            if types.is_void(value_ty):
+                output.push(ir.Stmt.stmt_expression(
+                    expression = value_ir,
+                    line = line,
+                    source_path = ctx.analysis.source_path,
+                ))
+                return
             async_register_unused_field(ctx, field_name, value_ty)
             output.push(ir.Stmt.stmt_assignment(
                 target = lowering.alloc_expr(ir.Expr.expr_member(

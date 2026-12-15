@@ -10110,6 +10110,65 @@ differ=0; `golden_diag` differ=0; `format_lint`; `docs_smoke`; examples
 compiler.  Published as **v0.34.2** with the archive and checksum; installed
 locally via `install.sh latest`.
 
+### Session 296 — mtc 0.34.2 dogfooding findings (20 fixes)
+
+Addressed the 20 defects in the 0.34.2 dogfooding report:
+
+- **`mtc test`:** synthesized runners now live in a system-temp directory
+  cleaned up on every outcome, with compiler roots passed via
+  `MILK_TEA_MODULE_ROOT`; runner-name rewriting is UTF-8-safe and maps the
+  full temp path back to the original file; directory operands resolve an
+  ancestor `package.toml` and apply package resolution even without `--locked`;
+  test-file parse errors are reported and fail the directory run.
+- **Codegen/sema:** proc values keep pointer semantics under `ptr`/`own`/`ref`
+  (including generic containers and nullable declarations); `Task`-root proc
+  unification handles generic async results, proc specialization naming is
+  canonical for prelude `Result`/`Option`, and explicit type arguments go
+  through the same coercion path as inferred calls; `static_assert` and
+  inline-for `field.type` guards fold through the unified compile-time
+  evaluator (const functions, block consts, `sizeof`/`alignof`/`offsetof`);
+  type-valued consts are evaluated and usable in annotations and `size_of`;
+  single-field struct variant payloads destructure transparently in match;
+  `let _ = void_call()` is diagnosed (while discarded guard bindings remain
+  legal); `attribute_arg` checks arity/type args and attribute parameter names
+  without value inference; top-level non-`public` declarations are enforced
+  across module imports, with stdlib/compiler boundary declarations marked
+  `public`; `prefer-let` follows `parallel:` bodies; `wrap_const_integer` no
+  longer relies on 32-bit-unsafe constant shifts.
+- **Stdlib/CLI:** `std.crypto` fixes failure-path leaks and guards
+  `sha256_to_str`; `std.stdio.print`/`print_err`/`print_err_line` write
+  length-delimited text safely and a `dynamic-format-string` lint rule warns on
+  non-literal printf-family formats; `mtc toolchain doctor` is read-only with
+  bootstrap hints and `bootstrap_source` stages/verifies before installing;
+  relative bare `mtc run -o NAME` resolves `./NAME`; `std list`/`search`
+  include generated imported-binding wrappers, and `std doc`/`search`/web docs
+  show public declarations only and include type-body fields; help usage
+  spacing and the match-scrutinee diagnostic were corrected; manual, testing
+  docs, README and skill notes updated.
+
+Verification: bootstrap fixed point; compiler suite **26/0**; `test/mt`
+**205/0**; `strict_c`; `strict_types` 0; `conformance` 83/83; `golden_cli`
+272/272; `golden_diag` differ=0; `golden_lint` differ=0; `golden_format`
+differ=0; `format_lint`; `docs_smoke`; examples **320/0**; `split_build` full;
+refactor guard green with reviewed baseline refresh.
+
+Review follow-up (2026-12-15): fixed the six Session 296 polish gaps —
+`dynamic-format-string` now fires only through a resolved `std.stdio` /
+`std.c.stdio` import alias; `public const T: type` exports through caller
+bindings and lowering; top-level `const` initializers validate `attribute_arg`;
+`std doc` keeps body indentation, renders enum members, and hides methods of
+private types; cleanup defers release `fs.Error`; and the redundant cast at the
+runner-name rewriter was removed. Fixed three upstream dogfooding bugs found by
+KVTea/PackTea/BundleTea: parenthesized adjacent string literals concatenate
+every token, `reinterpret` uses `c_decl` declarators for function-pointer union
+members, and cooked `assets.mtpack` files are chmod 0644 before install.
+Regression coverage added in `semantic_test`, `module_loader_test`,
+`linter_test`, `docs_cli_test`, `asset_pack_test`, and `dogfood_fixes_test`;
+CLI `std-doc-struct-fields` golden re-recorded for indentation. Re-verified:
+bootstrap fixed point; compiler suite 26/0; `test/mt` 205/0; strict C;
+strict-types 0; conformance 83/83; golden CLI 272/272; diag/lint/format
+differ=0; `format_lint`; docs smoke; examples 320/0; refactor guard green.
+
 ### Session 295 — workspace cleanup: Neovim gate target
 
 The local `SimpleGame` scaffold (10 files, no product surface) was retired from

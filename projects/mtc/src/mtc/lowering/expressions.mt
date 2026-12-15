@@ -852,7 +852,7 @@ function lower_proc_expr(
     return lower_proc_expression_typed(ctx, method_params, ret_ty, body_ptr, proc_ty)
 
 
-function lower_proc_expression_typed(
+public function lower_proc_expression_typed(
     ctx: ref[lowering.LoweringContext],
     method_params: span[ast.Param],
     ret_ty: types.Type,

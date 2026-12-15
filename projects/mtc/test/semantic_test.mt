@@ -3807,7 +3807,7 @@ function test_match_on_arm_payload_is_flagged() -> void:
         return
     let diag = unsafe: read(dp)
     expect(
-        diag.message == "match requires an enum, variant, or integer scrutinee, got Outer.some payload",
+        diag.message == "match requires an enum, variant, integer, str, or tuple scrutinee, got Outer.some payload",
         "match scrutinee message",
     )
     expect_eq(int<-diag.line, 12)
@@ -4174,5 +4174,133 @@ function test_ref_assignment_through_read_is_clean() -> void:
     let source = <<-SRC
         function bump(index: ref[ptr_uint]) -> void:
             read(index) = read(index) + 1
+    SRC
+    expect_clean(source)
+
+
+@[test]
+function test_void_local_binding_is_flagged() -> void:
+    let source = <<-SRC
+        function noop() -> void:
+            pass
+        function main() -> int:
+            let _ = noop()
+            let x = noop()
+            return 0
+    SRC
+    expect(has_diagnostic_containing(source, "void cannot be used as a local's type"))
+
+    let clean = <<-SRC
+        function noop() -> void:
+            pass
+        function main() -> int:
+            noop()
+            return 0
+    SRC
+    expect_clean(clean)
+
+
+@[test]
+function test_attribute_arg_requires_two_arguments() -> void:
+    let source = <<-SRC
+        attribute[field] label(text: str)
+
+        struct Point:
+            @[label("x")]
+            x: int
+
+        function main() -> int:
+            let a = attribute_arg[str](attribute_of(field_of(Point, x), label))
+            return a.len
+    SRC
+    expect(has_diagnostic_containing(source, "attribute_arg expects 2 arguments"))
+
+
+@[test]
+function test_attribute_arg_param_name_is_checked_and_in_scope() -> void:
+    let bad = <<-SRC
+        attribute[field] label(text: str)
+
+        struct Point:
+            @[label("x")]
+            x: int
+
+        function main() -> int:
+            let a = attribute_arg[str](attribute_of(field_of(Point, x), label), nope)
+            return a.len
+    SRC
+    expect(has_diagnostic_containing(bad, "has no parameter 'nope'"))
+
+    let clean = <<-SRC
+        attribute[field] label(text: str)
+
+        struct Point:
+            @[label("x")]
+            x: int
+
+        function main() -> int:
+            let a = attribute_arg[str](attribute_of(field_of(Point, x), label), text)
+            return int<-a.len - 1
+    SRC
+    expect_clean(clean)
+
+
+@[test]
+function test_sizeof_unknown_type_is_flagged() -> void:
+    let source = <<-SRC
+        function main() -> int:
+            return int<-size_of(MissingType)
+    SRC
+    expect(has_diagnostic_containing(source, "unknown type MissingType"))
+
+
+@[test]
+function test_const_type_in_annotation_and_sizeof_is_clean() -> void:
+    let source = <<-SRC
+        function int_of_bits[N: int]() -> type:
+            if N == 16:
+                return short
+            return int
+
+        const NARROW: type = int_of_bits[16]
+
+        function main() -> int:
+            let x: NARROW = 100
+            let sz = size_of(NARROW)
+            return int<-sz + int<-x
+    SRC
+    expect_clean(source)
+
+
+@[test]
+function test_top_level_const_attribute_arg_bogus_param_is_flagged() -> void:
+    let source = <<-SRC
+        attribute[field] label(text: str)
+
+        struct Pt:
+            @[label("ok")]
+            x: int
+
+        const BAD: str = attribute_arg[str](attribute_of(field_of(Pt, x), label), bogus)
+
+        function main() -> int:
+            return int<-BAD.len
+    SRC
+    expect(has_diagnostic_containing(source, "has no parameter 'bogus'"))
+
+
+@[test]
+function test_top_level_const_attribute_arg_valid_is_clean() -> void:
+    let source = <<-SRC
+        attribute[field] label(text: str)
+
+        struct Pt:
+            @[label("ok")]
+            x: int
+
+        const GOOD: str = attribute_arg[str](attribute_of(field_of(Pt, x), label), text)
+
+        function main() -> int:
+            return int<-GOOD.len
     SRC
     expect_clean(source)

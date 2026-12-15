@@ -71,6 +71,25 @@ public foreign function read_char() -> int = c.getchar
 public foreign function stream_write_char(ch: int, stream: File?) -> int = c.putc
 public foreign function print_char(ch: int) -> int = c.putchar
 public foreign function print_line(text: str as cstr) -> int = c.puts
+
+
+public function print(text: str) -> void:
+    if text.len == 0:
+        return
+    let _ = c.mt_stdio_write_stdout(unsafe: const_ptr[ubyte]<-text.data, text.len)
+
+
+public function print_err(text: str) -> void:
+    if text.len == 0:
+        return
+    let _ = c.mt_stdio_write_stderr(unsafe: const_ptr[ubyte]<-text.data, text.len)
+
+
+public function print_err_line(text: str) -> void:
+    print_err(text)
+    print_err("\n")
+
+
 public foreign function unget_char(ch: int, stream: File?) -> int = c.ungetc
 
 # Direct/Binary Input & Output

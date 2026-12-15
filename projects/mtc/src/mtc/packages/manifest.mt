@@ -48,8 +48,7 @@ public struct PackageManifest:
     html_template_path: Option[string.String]
     dependencies: vec.Vec[PackageDependency]
 
-
-struct ManifestLocation:
+public struct ManifestLocation:
     manifest_path: string.String
     root_dir: string.String
 
@@ -286,21 +285,7 @@ function invalid_manifest_prefix(manifest_path: str) -> string.String:
 #  Manifest discovery
 # =============================================================================
 
-function resolve_manifest_path(path: str) -> Result[ManifestLocation, string.String]:
-    if fs.is_directory(path):
-        var manifest_path = path_ops.join(path, "package.toml")
-        if not fs.is_file(manifest_path.as_str()):
-            var message = string.String.from_str("package manifest not found: ")
-            message.append(manifest_path.as_str())
-            manifest_path.release()
-            return location_failure(message)
-        return Result[ManifestLocation, string.String].success(
-            value = ManifestLocation(
-                manifest_path = manifest_path,
-                root_dir = string.String.from_str(path),
-            ),
-        )
-
+public function resolve_manifest_path(path: str) -> Result[ManifestLocation, string.String]:
     if path_ops.basename(path).equal("package.toml"):
         if not fs.is_file(path):
             var message = string.String.from_str("package manifest not found: ")
@@ -314,7 +299,8 @@ function resolve_manifest_path(path: str) -> Result[ManifestLocation, string.Str
             ),
         )
 
-    var current = string.String.from_str(path_ops.dirname(path))
+    let start_dir = if fs.is_directory(path): path else: path_ops.dirname(path)
+    var current = string.String.from_str(start_dir)
     defer: current.release()
     while true:
         var candidate = path_ops.join(current.as_str(), "package.toml")

@@ -198,7 +198,7 @@ function synchronize_to_top_level_boundary(s: ref[pstate.ParserState]) -> void:
 ## unwinding, emulated: the recovery points below then synchronize from the
 ## error's own position, exactly as `synchronize_to_*_boundary` would after a
 ## raised ParseError.
-function rewind_to_panic(s: ref[pstate.ParserState]) -> void:
+public function rewind_to_panic(s: ref[pstate.ParserState]) -> void:
     s.stream.current = s.panic_index
     s.panic = false
 

@@ -542,4 +542,124 @@ public function std_registry_lookup(name: str) -> Option[StdEntryInfo]:
         category = "Collections",
         description = "Growable contiguous array Vec[T], the default dynamic sequence.",
     ))
+    if name == "box2d": return Option[StdEntryInfo].some(value = StdEntryInfo(
+        category = "Game & Graphics",
+        description = "Box2D 2D physics engine bindings.",
+    ))
+    if name == "box3d": return Option[StdEntryInfo].some(value = StdEntryInfo(
+        category = "Game & Graphics",
+        description = "Box3D 3D physics engine bindings.",
+    ))
+    if name == "cgltf": return Option[StdEntryInfo].some(value = StdEntryInfo(
+        category = "Data & Serialization",
+        description = "cgltf glTF asset loader bindings.",
+    ))
+    if name == "cjson": return Option[StdEntryInfo].some(value = StdEntryInfo(
+        category = "Data & Serialization",
+        description = "cJSON lightweight JSON parser and writer bindings.",
+    ))
+    if name == "curl": return Option[StdEntryInfo].some(value = StdEntryInfo(
+        category = "Network",
+        description = "libcurl HTTP and URL transfer bindings.",
+    ))
+    if name == "enet": return Option[StdEntryInfo].some(value = StdEntryInfo(
+        category = "Network",
+        description = "ENet reliable UDP networking bindings.",
+    ))
+    if name == "flecs": return Option[StdEntryInfo].some(value = StdEntryInfo(
+        category = "Game & Graphics",
+        description = "Flecs entity-component-system (ECS) bindings.",
+    ))
+    if name == "gl": return Option[StdEntryInfo].some(value = StdEntryInfo(
+        category = "Game & Graphics",
+        description = "OpenGL function bindings.",
+    ))
+    if name == "glfw": return Option[StdEntryInfo].some(value = StdEntryInfo(
+        category = "Game & Graphics",
+        description = "GLFW window and input management bindings.",
+    ))
+    if name == "libuv": return Option[StdEntryInfo].some(value = StdEntryInfo(
+        category = "Concurrency & Time",
+        description = "Libuv event-loop and platform bindings.",
+    ))
+    if name == "miniaudio": return Option[StdEntryInfo].some(value = StdEntryInfo(
+        category = "Game & Graphics",
+        description = "miniaudio audio playback and capture bindings.",
+    ))
+    if name == "pcre2": return Option[StdEntryInfo].some(value = StdEntryInfo(
+        category = "Text & Formatting",
+        description = "PCRE2 regular-expression bindings.",
+    ))
+    if name == "raygui": return Option[StdEntryInfo].some(value = StdEntryInfo(
+        category = "Game & Graphics",
+        description = "Immediate-mode GUI controls built on Raylib.",
+    ))
+    if name == "raylib": return Option[StdEntryInfo].some(value = StdEntryInfo(
+        category = "Game & Graphics",
+        description = "Raylib game programming library bindings (graphics, audio, input, windowing).",
+    ))
+    if name == "raymath": return Option[StdEntryInfo].some(value = StdEntryInfo(
+        category = "Game & Graphics",
+        description = "Raylib vector, matrix, and quaternion math helpers.",
+    ))
+    if name == "rlgl": return Option[StdEntryInfo].some(value = StdEntryInfo(
+        category = "Game & Graphics",
+        description = "Raylib low-level OpenGL abstraction layer bindings.",
+    ))
+    if name == "rpng": return Option[StdEntryInfo].some(value = StdEntryInfo(
+        category = "Game & Graphics",
+        description = "rpng PNG image codec bindings.",
+    ))
+    if name == "rres": return Option[StdEntryInfo].some(value = StdEntryInfo(
+        category = "Data & Serialization",
+        description = "rres resource packaging format bindings.",
+    ))
+    if name == "sdl3": return Option[StdEntryInfo].some(value = StdEntryInfo(
+        category = "Game & Graphics",
+        description = "SDL3 cross-platform windowing, input, audio, and event bindings.",
+    ))
+    if name == "sqlite3": return Option[StdEntryInfo].some(value = StdEntryInfo(
+        category = "Data & Serialization",
+        description = "SQLite3 embedded SQL database bindings.",
+    ))
+    if name == "stable_diffusion": return Option[StdEntryInfo].some(value = StdEntryInfo(
+        category = "AI & Behavior",
+        description = "stable-diffusion.cpp image generation bindings.",
+    ))
+    if name == "steamworks": return Option[StdEntryInfo].some(value = StdEntryInfo(
+        category = "Network",
+        description = "Steamworks SDK bindings.",
+    ))
+    if name == "stb_image": return Option[StdEntryInfo].some(value = StdEntryInfo(
+        category = "Game & Graphics",
+        description = "stb_image image decoding bindings.",
+    ))
+    if name == "stb_image_resize2": return Option[StdEntryInfo].some(value = StdEntryInfo(
+        category = "Game & Graphics",
+        description = "stb_image_resize2 image resizing bindings.",
+    ))
+    if name == "stb_image_write": return Option[StdEntryInfo].some(value = StdEntryInfo(
+        category = "Game & Graphics",
+        description = "stb_image_write image encoding bindings.",
+    ))
+    if name == "stb_rect_pack": return Option[StdEntryInfo].some(value = StdEntryInfo(
+        category = "Game & Graphics",
+        description = "stb_rect_pack rectangle packing bindings.",
+    ))
+    if name == "stb_truetype": return Option[StdEntryInfo].some(value = StdEntryInfo(
+        category = "Game & Graphics",
+        description = "stb_truetype font rasterization bindings.",
+    ))
+    if name == "stb_vorbis": return Option[StdEntryInfo].some(value = StdEntryInfo(
+        category = "Game & Graphics",
+        description = "stb_vorbis Ogg Vorbis audio decoding bindings.",
+    ))
+    if name == "tracy": return Option[StdEntryInfo].some(value = StdEntryInfo(
+        category = "Game & Graphics",
+        description = "Tracy frame profiler and telemetry bindings.",
+    ))
+    if name == "zstd": return Option[StdEntryInfo].some(value = StdEntryInfo(
+        category = "Data & Serialization",
+        description = "Zstandard compression bindings.",
+    ))
     return Option[StdEntryInfo].none

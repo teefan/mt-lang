@@ -4,6 +4,7 @@
 
 import std.mem.heap as heap
 import std.str
+import std.string as string
 import std.vec as vec
 
 import mtc.lexer.token_kinds as tk
@@ -349,15 +350,39 @@ public function parse_primary(s: ref[pstate.ParserState]) -> ptr[ast.Expr]:
 
 
 ## Adjacent string/cstring tokens form one literal; `is_cstring` selects the
-## escape policy and the AST flag.
+## escape policy and the AST flag.  Consecutive tokens are parsed individually
+## and concatenated, because the lexer only merges indented continuations (an
+## adjacent literal inside `(...)` arrives as separate tokens).
 function parse_string_primary(s: ref[pstate.ParserState], is_cstring: bool) -> ptr[ast.Expr]:
     let first_tok = pstate.previous_token(s)
-    var all_lexeme: str
+    var first_lexeme: str
+    var first_start: ptr_uint = 0
+    var first_end: ptr_uint = 0
     unsafe:
-        all_lexeme = token_mod.token_lexeme(read(first_tok), s.source)
+        let tok = read(first_tok)
+        first_lexeme = token_mod.token_lexeme(tok, s.source)
+        first_start = tok.start_offset
+        first_end = tok.end_offset
+    var content = string.String.create()
+    content.append(parser.parse_string_content(first_lexeme, is_cstring))
+    var last_end = first_end
     while pstate.check(s, tk.TokenKind.string) or pstate.check(s, tk.TokenKind.cstring):
+        let next_is_cstring = pstate.check(s, tk.TokenKind.cstring)
         pstate.advance(s)
-    let val = parser.parse_string_content(all_lexeme, is_cstring)
+        let next_tok = pstate.previous_token(s)
+        var next_lexeme: str
+        var next_end: ptr_uint = 0
+        unsafe:
+            let token = read(next_tok)
+            next_lexeme = token_mod.token_lexeme(token, s.source)
+            next_end = token.end_offset
+        content.append(parser.parse_string_content(next_lexeme, next_is_cstring))
+        last_end = next_end
+    let all_lexeme = if last_end > first_end:
+        s.source.slice(first_start, last_end - first_start)
+    else:
+        first_lexeme
+    let val = content.as_str()
     let node = parser.alloc_expr(s)
     read(node) = ast.Expr.expr_string_literal(lexeme = all_lexeme, value = val, is_cstring = is_cstring)
     return node

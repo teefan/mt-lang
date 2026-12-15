@@ -281,7 +281,8 @@ public function iface_method_return_type(
                     var mi: ptr_uint = 0
                     while mi < ia.value.methods.len:
                         var m: ast.InterfaceMethod
-                        m = read(ia.value.methods.data + mi)
+                        unsafe:
+                            m = read(ia.value.methods.data + mi)
                         if m.name == method_name:
                             let ret = m.return_type else:
                                 return ctx.void_ty

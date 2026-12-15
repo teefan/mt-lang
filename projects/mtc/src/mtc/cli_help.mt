@@ -85,7 +85,7 @@ public function usage_count() -> ptr_uint:
 
 public function usage_at(index: ptr_uint) -> UsageEntry:
     if index == 0:
-        return UsageEntry(command = "lex", text = "Usage: mtc lex PATH")
+        return UsageEntry(command = "lex", text = "       mtc lex PATH")
     if index == 1:
         return UsageEntry(
             command = "parse", text = "       mtc parse PATH|DIR [PATH|DIR ...] [--locked] [--frozen] [-I PATH]"
@@ -691,20 +691,21 @@ function print_server_command_help(command: str, to_err: bool) -> bool:
         emit_line(to_err, "")
         emit_line(to_err, "  Inspect the Milk Tea standard library shipped in std/.")
         emit_line(to_err, "")
-        emit_line(to_err, "  list    Print every hand-written standard library module with a short")
-        emit_line(to_err, "          description and its path on disk, grouped by category.")
-        emit_line(to_err, "          Generated binding modules (std/c/* and imported-binding")
-        emit_line(to_err, "          wrappers such as raylib or zstd) are not listed.")
+        emit_line(to_err, "  list    Print every standard library module shipped in std/ with a short")
+        emit_line(to_err, "          description and its path on disk, grouped by category, including")
+        emit_line(to_err, "          imported-binding wrappers such as raylib or zstd. Raw std/c/*")
+        emit_line(to_err, "          binding files are not listed.")
         emit_line(to_err, "  show    Print the source of a module. Accepts dotted or slashed names")
         emit_line(to_err, "          (mem.arena, mem/arena) and resolves platform variants such as")
         emit_line(to_err, "          fs to the active platform file. Generated modules stay")
         emit_line(to_err, "          viewable here (for example c.cjson or raylib).")
-        emit_line(to_err, "  doc     Print declaration signatures and `##` doc comments only, without")
-        emit_line(to_err, "          function bodies. SYMBOL limits the output to matching names;")
-        emit_line(to_err, "          `push` also matches methods such as `Vec.push`.")
-        emit_line(to_err, "  search  Search hand-written module names, descriptions, declaration")
-        emit_line(to_err, "          names, signatures, and doc comments. Symbol matches win over")
-        emit_line(to_err, "          prose matches within a module; cap at 20 modules / 8 matches.")
+        emit_line(to_err, "  doc     Print public declaration signatures and `##` doc comments only,")
+        emit_line(to_err, "          without function bodies; type declarations include their fields.")
+        emit_line(to_err, "          SYMBOL limits the output to matching names; `push` also matches")
+        emit_line(to_err, "          methods such as `Vec.push`.")
+        emit_line(to_err, "  search  Search module names, descriptions, and public declaration names,")
+        emit_line(to_err, "          signatures, and doc comments. Symbol matches win over prose")
+        emit_line(to_err, "          matches within a module; cap at 20 modules / 8 matches.")
         emit_line(to_err, "")
         emit_line(to_err, "  Options:")
         emit_line(to_err, "    --json    Emit list, doc, or search output as JSON.")

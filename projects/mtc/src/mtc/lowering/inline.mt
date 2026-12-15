@@ -259,11 +259,11 @@ public function inline_for_member_subst(
                         match read(receiver):
                             ast.Expr.expr_identifier as id:
                                 if member == "type":
-                                    return Option[ptr[ir.Expr]].some(value = lowering.alloc_expr(ir.Expr.expr_name(
-                                        name = "sizeof_hint",
-                                        ty = f.field_type,
-                                        pointer = Option[bool].some(value = false),
-                                    )))
+                                    lowering.fail_lowering_cstr(
+                                        ctx,
+                                        c"lowering: field.type is compile-time only",
+                                    )
+                                    return Option[ptr[ir.Expr]].some(value = lowering.poison_expr())
                                 if member == "name":
                                     return Option[ptr[ir.Expr]].some(value = lowering.alloc_expr(ir.Expr.expr_string_literal(
                                         value = f.name,

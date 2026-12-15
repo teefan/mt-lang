@@ -1544,6 +1544,66 @@ function find_enum_member_value(members: span[ast.EnumMember], name: str) -> lon
     return -1
 
 
+## Convert an IR literal expression produced by const evaluation to a
+## `ConstValue` for the scalar compile-time evaluator.
+function const_value_from_ir(e: ir.Expr) -> Option[comptime_types.ConstValue]:
+    match e:
+        ir.Expr.expr_integer_literal as lit:
+            return Option[comptime_types.ConstValue].some(value = comptime_types.ConstValue.cv_int(value = lit.value))
+        ir.Expr.expr_unsigned_integer_literal as lit:
+            return Option[comptime_types.ConstValue].some(value = comptime_types.ConstValue.cv_int(value = long<-lit.value))
+        ir.Expr.expr_boolean_literal as b:
+            return Option[comptime_types.ConstValue].some(value = comptime_types.ConstValue.cv_bool(value = b.value))
+        ir.Expr.expr_string_literal as s:
+            return Option[comptime_types.ConstValue].some(value = comptime_types.ConstValue.cv_str(value = s.value))
+        _:
+            return Option[comptime_types.ConstValue].none
+
+
+## Evaluate a module constant declaration (expression or block body) in the
+## current module context to an IR constant expression.
+function try_const_decl_value_ir(ctx: ref[lowering.LoweringContext], name: str) -> Option[ptr[ir.Expr]]:
+    let decls = ctx.analysis.source_file.declarations
+    var i: ptr_uint = 0
+    while i < decls.len:
+        unsafe:
+            match read(decls.data + i):
+                ast.Decl.decl_const as c:
+                    if c.name == name:
+                        var empty_env = map_mod.Map[str, ptr[ir.Expr]].create()
+                        if c.value != null:
+                            let vp = unsafe: ptr[ast.Expr]<-c.value
+                            match comptime.const_decl_type(ctx, name):
+                                Option.some as dt:
+                                    return try_const_typed_value_ir(ctx, vp, ref_of(empty_env), dt.value)
+                                Option.none:
+                                    return try_const_value_ir(ctx, vp, ref_of(empty_env))
+                        if c.block_body != null:
+                            return try_const_value_body(ctx, c.block_body, ref_of(empty_env))
+                        return Option[ptr[ir.Expr]].none
+                _:
+                    pass
+        i += 1
+    return Option[ptr[ir.Expr]].none
+
+
+## Evaluate a boolean compile-time expression (static_assert condition, inline-for
+## assertion): convenience wrapper over `try_evaluate_const_expr`.
+public function try_evaluate_const_bool(
+    ctx: ref[lowering.LoweringContext],
+    ep: ptr[ast.Expr],
+) -> Option[bool]:
+    match try_evaluate_const_expr(ctx, ep):
+        Option.some as cv:
+            match cv.value:
+                comptime_types.ConstValue.cv_bool as b:
+                    return Option[bool].some(value = b.value)
+                _:
+                    return Option[bool].none
+        Option.none:
+            return Option[bool].none
+
+
 ## Try to evaluate an AST expression at compile time, returning the constant
 ## value when the expression can be resolved.
 public function try_evaluate_const_expr(
@@ -1578,6 +1638,15 @@ public function try_evaluate_const_expr(
                 match comptime.comptime_identifier_type(ctx, id.name):
                     Option.some as tv:
                         return Option[comptime_types.ConstValue].some(value = comptime_types.ConstValue.cv_type(ty = tv.value))
+                    Option.none:
+                        pass
+                match try_const_decl_value_ir(ctx, id.name):
+                    Option.some as ir_val:
+                        match const_value_from_ir(read(ir_val.value)):
+                            Option.some as cv:
+                                return Option[comptime_types.ConstValue].some(value = cv.value)
+                            Option.none:
+                                pass
                     Option.none:
                         pass
                 return Option[comptime_types.ConstValue].none
@@ -1617,6 +1686,16 @@ public function try_evaluate_const_expr(
                                     let chain = ctx.analysis.const_values.get(ma.member_name)
                                     if chain != null:
                                         imported_cv = try_evaluate_const_expr(ctx, unsafe: read(chain))
+                                    if imported_cv.is_none():
+                                        match try_const_decl_value_ir(ctx, ma.member_name):
+                                            Option.some as ir_val:
+                                                match const_value_from_ir(read(ir_val.value)):
+                                                    Option.some as cv2:
+                                                        imported_cv = Option[comptime_types.ConstValue].some(value = cv2.value)
+                                                    Option.none:
+                                                        pass
+                                            Option.none:
+                                                pass
                                     ctx.module_name = saved_module
                                     ctx.analysis = saved_analysis
                                     match imported_cv:
@@ -1653,7 +1732,44 @@ public function try_evaluate_const_expr(
                                     pass
                     _:
                         pass
+                var call_env = map_mod.Map[str, ptr[ir.Expr]].create()
+                match try_const_call_ir(ctx, call.callee, call.args, ref_of(call_env)):
+                    Option.some as ir_val:
+                        match const_value_from_ir(read(ir_val.value)):
+                            Option.some as cv:
+                                return Option[comptime_types.ConstValue].some(value = cv.value)
+                            Option.none:
+                                pass
+                    Option.none:
+                        pass
                 return Option[comptime_types.ConstValue].none
+            ast.Expr.expr_sizeof as sz:
+                let target = lowering.resolve_type_ref(ctx, sz.target_type)
+                match layout_mod.layout_size(ctx, target):
+                    Option.some as v:
+                        return Option[comptime_types.ConstValue].some(
+                            value = comptime_types.ConstValue.cv_int(value = v.value)
+                        )
+                    Option.none:
+                        return Option[comptime_types.ConstValue].none
+            ast.Expr.expr_alignof as al:
+                let target = lowering.resolve_type_ref(ctx, al.target_type)
+                match layout_mod.layout_alignment(ctx, target):
+                    Option.some as v:
+                        return Option[comptime_types.ConstValue].some(
+                            value = comptime_types.ConstValue.cv_int(value = v.value)
+                        )
+                    Option.none:
+                        return Option[comptime_types.ConstValue].none
+            ast.Expr.expr_offsetof as off:
+                let target = lowering.resolve_type_ref(ctx, off.target_type)
+                match layout_mod.layout_offset_of(ctx, target, off.field):
+                    Option.some as v:
+                        return Option[comptime_types.ConstValue].some(
+                            value = comptime_types.ConstValue.cv_int(value = v.value)
+                        )
+                    Option.none:
+                        return Option[comptime_types.ConstValue].none
             _:
                 return Option[comptime_types.ConstValue].none
 
@@ -1709,13 +1825,18 @@ function evaluate_const_prefix_cast(
 function wrap_const_integer(value: long, width: int, signed: bool) -> long:
     if width >= 64:
         return value
-    let wide_width = long<-width
-    let mask = (1l << wide_width) - 1
+    if width <= 0:
+        return value
+    var mask: long = 0
+    var bit: int = 0
+    while bit < width:
+        mask = (mask << 1) | 1
+        bit += 1
     var wrapped = value & mask
     if signed:
-        let half = 1l << (wide_width - 1)
+        let half = (mask >> 1) + 1
         if wrapped >= half:
-            wrapped -= 1l << wide_width
+            wrapped = wrapped - mask - 1
     return wrapped
 
 

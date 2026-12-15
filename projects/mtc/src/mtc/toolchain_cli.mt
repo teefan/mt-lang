@@ -439,19 +439,28 @@ function doctor_command(quiet: bool) -> int:
         var row_name = string.String.create()
         row_name.append("source/")
         row_name.append(src.name)
-        let missing = upstream_sources.first_missing_sentinel(checkout.as_str(), src, ref_of(overrides))
-        if missing.is_none():
+        let revision = upstream_sources.revision_for(src, ref_of(overrides))
+        if upstream_sources.checkout_is_current(checkout.as_str(), src, revision, ref_of(overrides)):
             push_check(ref_of(checks), row_name.as_str(), true, checkout.as_str())
         else:
             var detail = string.String.create()
-            match missing:
-                Option.some as relative:
-                    detail.append("missing ")
-                    detail.append(relative.value)
-                    detail.append(" under ")
-                    detail.append(checkout.as_str())
-                Option.none:
-                    pass
+            if not fs.is_directory(checkout.as_str()):
+                detail.append("missing source tree under ")
+                detail.append(checkout.as_str())
+            else:
+                let missing = upstream_sources.first_missing_sentinel(checkout.as_str(), src, ref_of(overrides))
+                match missing:
+                    Option.some as relative:
+                        detail.append("missing ")
+                        detail.append(relative.value)
+                        detail.append(" under ")
+                        detail.append(checkout.as_str())
+                    Option.none:
+                        detail.append("checkout revision does not match pinned ")
+                        detail.append(revision)
+                        detail.append(" under ")
+                        detail.append(checkout.as_str())
+            detail.append("; run `mtc toolchain bootstrap`")
             push_check(ref_of(checks), row_name.as_str(), false, detail.as_str())
             detail.release()
         row_name.release()
@@ -481,24 +490,9 @@ function doctor_command(quiet: bool) -> int:
                 if not cc_ok:
                     detail.append("skipped (missing C compiler)")
                 else:
-                    var prepared = false
+                    append_header_missing_message(ref_of(detail), binding)
                     if binding.prepare_source >= 0:
-                        prepared = prepare_binding_source(
-                            binding, data_root.as_str(), ref_of(overrides)
-                        )
-                    if prepared:
-                        match resolve_binding_header(binding, data_root.as_str()):
-                            Option.some as retried:
-                                var header_path = retried.value
-                                ok = true
-                                detail.append(binding.module_name)
-                                detail.append(" -> ")
-                                detail.append(header_path.as_str())
-                                header_path.release()
-                            Option.none:
-                                append_header_missing_message(ref_of(detail), binding)
-                    else:
-                        append_header_missing_message(ref_of(detail), binding)
+                        detail.append("; run `mtc toolchain bootstrap`")
 
         insert_binding_check(ref_of(checks), binding_start, row_name.as_str(), ok, detail)
         row_name.release()
@@ -658,25 +652,3 @@ function append_header_missing_message(
         detail.append(" or install ")
         detail.append(binding.header_label)
         detail.append(" headers")
-
-
-## Best-effort `prepare!` for a missing vendored header: bootstrap the source
-## the host's prepare lambda/vendored library would materialize.
-function prepare_binding_source(
-    binding: raw_bindings.RawBinding,
-    data_root: str,
-    overrides: ref[vec.Vec[upstream_sources.SourceOverride]],
-) -> bool:
-    let src = upstream_sources.source_at(ptr_uint<-binding.prepare_source)
-    var checkout = path_ops.join(data_root, src.dir)
-    defer: checkout.release()
-
-    let revision = upstream_sources.revision_for(src, overrides)
-    if upstream_sources.checkout_is_current(checkout.as_str(), src, revision, overrides):
-        return true
-
-    var failure_message = string.String.create()
-    defer: failure_message.release()
-    return upstream_sources.bootstrap_source(
-        checkout.as_str(), src.url, revision, src, overrides, ref_of(failure_message)
-    )

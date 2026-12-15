@@ -128,6 +128,23 @@ FIXTURES = {
   TOML
   "broken/src/main.mt" => "function main() -> int:\n    return 0\n",
 
+  # A package whose tests/ subdirectory must resolve the enclosing package
+  # manifest and source root (`mtc test tests`).
+  "pkgtests/package.toml" => <<~TOML,
+    [package]
+    name = "pkgtests"
+    version = "0.1.0"
+    source_root = "src"
+  TOML
+  "pkgtests/src/calc.mt" => "public function triple(x: int) -> int:\n    return x * 3\n",
+  "pkgtests/tests/nested_test.mt" => <<~'MT',
+    import calc
+
+    @[test]
+    function test_nested_uses_package_source() -> void:
+        expect_eq(calc.triple(4), 12)
+    MT
+
   # A library package (no entry point).
   "libpkg/package.toml" => <<~TOML,
     [package]
@@ -195,7 +212,7 @@ FIXTURES = {
 
   # `mtc test` fixtures: passing/failing tests, a compile-fail fixture, death
   # tests (one aborts, one returns and must fail), the validation-error shapes,
-  # a helper-only file and a file that does not parse (silently skipped).
+  # and a helper-only file.
   "testtree/pass.mt" => <<~'MT',
     @[test]
     function test_add() -> void:
@@ -250,7 +267,17 @@ FIXTURES = {
         expect(x == 0)
     MT
   "testtree/helper.mt" => "public function helper() -> int:\n    return 1\n",
-  "testtree/parse_error.mt" => "function broken() -> int:\n    let x = 1 +\n    return 0\n",
+  "parseerr/good.mt" => <<~'MT',
+    @[test]
+    function test_ok() -> void:
+        expect(true)
+    MT
+  "parseerr/bad.mt" => <<~'MT',
+    function broken(x: int) -> int:
+        match x:
+            1:
+        return 0
+    MT
   "testjobs/alpha.mt" => <<~'MT',
     @[test]
     function test_alpha() -> void:
@@ -430,6 +457,11 @@ def build_cases
   add.call("build-wasm", ["build", "pkg", "-I", FIXROOT, "--platform", "wasm", "--no-cache"])
   add.call("run-package", ["run", "pkg", "-I", FIXROOT, "--no-cache"])
   add.call("run-standalone", ["run", "standalone/clean.mt", "-I", FIXROOT, "--no-cache"])
+  add.call(
+    "run-output-bare-name",
+    ["run", "pkg", "-I", FIXROOT, "-o", "bare_run_probe", "--no-cache"],
+    isolate: true
+  )
   add.call("run-no-operand-no-package", ["run"], cwd: FIXROOT)
   add.call("run-no-operand-package", ["run", "-I", FIXROOT], cwd: File.join(FIXROOT, "pkg"))
   add.call("run-no-operand-bare-package", ["run"], cwd: File.join(FIXROOT, "pkg"))
@@ -469,6 +501,8 @@ def build_cases
   add.call("test-dir-filter-compile-fail", ["test", "testtree", "-n", "compile_fail"])
   add.call("test-lex-error-dir", ["test", "badlex"])
   add.call("test-lex-error-dir-tap", ["test", "badlex", "--format", "tap"])
+  add.call("test-parse-error-dir", ["test", "parseerr"])
+  add.call("test-parse-error-dir-tap", ["test", "parseerr", "--format", "tap"])
   add.call("test-jobs-two", ["test", "testjobs", "--jobs", "2"])
   add.call("test-jobs-two-tap", ["test", "testjobs", "--jobs", "2", "--format", "tap"])
   add.call("test-jobs-two-junit", ["test", "testjobs", "--jobs", "2", "--format", "junit"])
@@ -490,7 +524,11 @@ def build_cases
   add.call("test-frozen-package", ["test", "--frozen"], cwd: pkg)
   add.call("test-locked-package", ["test", "--locked"], cwd: pkg)
   add.call("test-package-no-operand", ["test"], cwd: pkg)
+  add.call("test-tests-dir-package", ["test", "tests"], cwd: File.join(FIXROOT, "pkgtests"))
   add.call("std-list", ["std", "list"])
+  add.call("std-search-wrapped", ["std", "search", "init_window"])
+  add.call("std-doc-private-symbol", ["std", "doc", "base64", "lookup"])
+  add.call("std-doc-struct-fields", ["std", "doc", "process", "ExitStatus"])
   add.call("std-show-missing", ["std", "show", "no.such.module"])
   add.call("std-unknown-sub", ["std", "bogus"])
   add.call("cache-status", ["cache", "status"])

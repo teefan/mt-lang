@@ -446,7 +446,11 @@ public function unify(pattern: types.Type, actual: types.Type, subs: ref[map_mod
                         unsafe:
                             unify(read(pf_ft.return_type), read(af_ft.return_type), subs)
                 _:
-                    pass
+                    # Task-root-proc bridge: a direct `Task[X]` argument matches a
+                    # `proc() -> Task[T]` parameter (e.g. `std.async.wait(
+                    # async_res(41))`), so T binds to X at check time too.
+                    if pf_ft.is_proc:
+                        unify_task_root_return(unsafe: read(pf_ft.return_type), actual, subs)
         types.Type.ty_tuple as pt:
             let pt_bp = unsafe: read(pt.payload)
             match actual:
@@ -462,3 +466,47 @@ public function unify(pattern: types.Type, actual: types.Type, subs: ref[map_mod
                     pass
         _:
             pass
+
+
+## Match a callable's return constructor (`Task[T]`) against a direct value
+## argument (`Task[Result[int, str]]`), binding the type parameters positionally.
+function unify_task_root_return(
+    pattern_ret: types.Type,
+    actual: types.Type,
+    subs: ref[map_mod.Map[str, types.Type]],
+) -> void:
+    var pattern_name = ""
+    var pattern_args = span[types.Type]()
+    match pattern_ret:
+        types.Type.ty_generic as pg:
+            let pg_bp = unsafe: read(pg.payload)
+            pattern_name = pg_bp.name
+            pattern_args = pg_bp.args
+        types.Type.ty_imported as pi:
+            let pi_bp = unsafe: read(pi.payload)
+            pattern_name = pi_bp.name
+            pattern_args = pi_bp.args
+        _:
+            return
+    if pattern_name.len == 0 or pattern_args.len == 0:
+        return
+    var actual_name = ""
+    var actual_args = span[types.Type]()
+    match actual:
+        types.Type.ty_generic as ag:
+            let ag_bp = unsafe: read(ag.payload)
+            actual_name = ag_bp.name
+            actual_args = ag_bp.args
+        types.Type.ty_imported as ai:
+            let ai_bp = unsafe: read(ai.payload)
+            actual_name = ai_bp.name
+            actual_args = ai_bp.args
+        _:
+            return
+    if pattern_name != actual_name or actual_args.len != pattern_args.len:
+        return
+    var i: ptr_uint = 0
+    while i < pattern_args.len:
+        unsafe:
+            unify(read(pattern_args.data + i), read(actual_args.data + i), subs)
+        i += 1
