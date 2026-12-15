@@ -10203,3 +10203,22 @@ Verification: bootstrap fixed point with the 0.34.2 seed; compiler suite
 `refactor_guard`; release split build and release smoke.  Published as
 **v0.34.3** with the archive and checksum; installed locally via
 `install.sh latest`.
+
+### Session 298 — CI repair after 0.34.3
+
+Two CI failures on `main` fixed:
+
+- **Imported bindings:** the 0.34.2 `raygui.list_view_ex`/`tab_bar_ex` fix had
+  edited generated `std/raygui.mt` directly.  Updated
+  `bindings/imported/raygui.binding.json` to express the `span[cstr]`
+  parameters and `unsafe: ptr[ptr[char]]<-text.data` mappings, then regenerated
+  `std/raygui.mt` so `imported-bindings --all --check` verifies all 30 wrappers.
+- **Split build:** the split-built compiler lives in a temp directory with no
+  sibling `std/`, so its `mtc test` runners had no `MILK_TEA_MODULE_ROOT` and
+  `module_roots_test` failed.  `tools/split_build.rb` now passes `ROOT` via
+  `MILK_TEA_MODULE_ROOT` to child processes, matching the repo-layout compiler
+  root.
+
+Verification: `split_build` full ok; `imported-bindings --all --check` 30/30;
+`watch_smoke` with 100-cycle soak; CLI oracle 267/267; diag/lint/format oracles
+differ=0; LSP conformance 39/39; docs smoke; `strict_types` 0; refactor guard.

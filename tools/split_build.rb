@@ -56,7 +56,7 @@ end
 failures = []
 
 def capture(*argv)
-  Open3.capture3(*argv, chdir: ROOT)
+  Open3.capture3({ "MILK_TEA_MODULE_ROOT" => ROOT }, *argv, chdir: ROOT)
 end
 
 def report_failure(failures, name, message)

@@ -243,8 +243,7 @@
           },
           {
             "name": "text",
-            "type": "span[str]",
-            "boundary_type": "span[ptr[char]]"
+            "type": "span[cstr]"
           },
           {
             "name": "hscroll",
@@ -262,7 +261,7 @@
             "mode": "inout"
           }
         ],
-        "mapping": "c.GuiTabBarEx(bounds, text.data, int<-text.len, hscroll, active, focus)"
+        "mapping": "c.GuiTabBarEx(bounds, unsafe: ptr[ptr[char]]<-text.data, int<-text.len, hscroll, active, focus)"
       },
       {
         "raw": "GuiScrollPanel",
@@ -797,8 +796,7 @@
           },
           {
             "name": "text",
-            "type": "span[str]",
-            "boundary_type": "span[ptr[char]]"
+            "type": "span[cstr]"
           },
           {
             "name": "scroll_index",
@@ -816,7 +814,7 @@
             "mode": "inout"
           }
         ],
-        "mapping": "c.GuiListViewEx(bounds, text.data, int<-text.len, scroll_index, active, focus)"
+        "mapping": "c.GuiListViewEx(bounds, unsafe: ptr[ptr[char]]<-text.data, int<-text.len, scroll_index, active, focus)"
       },
       {
         "raw": "GuiMessageBox",
