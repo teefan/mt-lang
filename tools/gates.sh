@@ -653,7 +653,7 @@ gates_ecs_audio_assets_smoke() {
 
 gates_neovim() {
     local script="tmp/nvim_hover_smoke.lua"
-    local target="${NEOVIM_TARGET:-$HOME/Projects/MilkTea/SimpleGame/docs/language_baseline.mt}"
+    local target="${NEOVIM_TARGET:-$ROOT/examples/language_baseline.mt}"
     if [ ! -f "$script" ]; then echo "skipped: no tmp/nvim_hover_smoke.lua (session-local)"; return 0; fi
     if [ ! -f "$target" ]; then echo "skipped: no $target (set NEOVIM_TARGET)"; return 0; fi
     nvim --headless -u NONE -l "$script" build/stage2/mtc "$target" "${NEOVIM_LINE:-1586}" "${NEOVIM_COL:-15}"

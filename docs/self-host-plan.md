@@ -10109,3 +10109,12 @@ differ=0; `golden_diag` differ=0; `format_lint`; `docs_smoke`; examples
 320/0; `refactor_guard`; Mint/Sift/Pulse full gates against the final
 compiler.  Published as **v0.34.2** with the archive and checksum; installed
 locally via `install.sh latest`.
+
+### Session 295 — workspace cleanup: Neovim gate target
+
+The local `SimpleGame` scaffold (10 files, no product surface) was retired from
+the MilkTea projects folder; it was also the default target of the Neovim hover
+smoke.  `tools/gates.sh` now targets the repository's own
+`examples/language_baseline.mt`; the gate still prints the hover probe output
+and exits cleanly.  MTop/Veil were renamed to TopTea/PeekTea with matching
+GitHub repositories; SilentContact and Pearl remain.
