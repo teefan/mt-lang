@@ -35,6 +35,12 @@ public struct Metadata:
     modified_seconds: ptr_int
     modified_nanoseconds: ptr_int
 
+## Sequential read handle returned by `fs.open`.  Callers own the descriptor
+## and must close it with `release` or `close`.
+public struct File:
+    is_open: bool
+    descriptor: int
+
 
 function take_owned_string(data: ptr[char]?, len: ptr_uint) -> string.String:
     if data == null:
@@ -154,6 +160,55 @@ extending Metadata:
         return this.kind == MetadataKind.other
 
 
+extending File:
+    ## Read up to `buffer.len` bytes at the current offset.  A zero return
+    ## means end of file; an empty buffer performs no read.
+    public editable function read_into(buffer: span[ubyte]) -> Result[ptr_uint, Error]:
+        if not this.is_open:
+            return Result[ptr_uint, Error].failure(error = Error(
+                code = -1,
+                message = string.String.from_str("fs file is closed"),
+            ))
+
+        var data: ptr[ubyte]?= null
+        if buffer.len != 0:
+            data = buffer.data
+
+        var raw_read: ptr_uint = 0
+        var raw_error = zero[c.mt_fs_error]
+        let status_code = c.mt_fs_file_read(
+            this.descriptor,
+            data,
+            buffer.len,
+            raw_read,
+            raw_error,
+        )
+        if status_code != 0:
+            return Result[ptr_uint, Error].failure(error = take_error(raw_error, "fs read failed"))
+
+        return Result[ptr_uint, Error].success(value = raw_read)
+
+    public editable function close() -> Result[bool, Error]:
+        if not this.is_open:
+            return Result[bool, Error].success(value = true)
+
+        this.is_open = false
+        var raw_error = zero[c.mt_fs_error]
+        let status_code = c.mt_fs_file_close(this.descriptor, raw_error)
+        if status_code != 0:
+            return Result[bool, Error].failure(error = take_error(raw_error, "fs close failed"))
+
+        return Result[bool, Error].success(value = true)
+
+    public editable function release() -> void:
+        match this.close():
+            Result.failure as failure:
+                var error = failure.error
+                error.release()
+            Result.success:
+                pass
+
+
 public function exists(path: str) -> bool:
     return path_kind(path) != path_kind_none
 
@@ -251,6 +306,20 @@ public function read_prefix(path: str, max_bytes: ptr_uint) -> Result[bytes.Byte
 
             let length = if payload.value.size < max_bytes: payload.value.size else: max_bytes
             return read_range(path, 0, length)
+
+
+## Open a regular file for sequential chunked reads.
+public function open(path: str) -> Result[File, Error]:
+    var storage = arena.create(path.len + 1)
+    defer: storage.release()
+
+    var descriptor: int = -1
+    var raw_error = zero[c.mt_fs_error]
+    let status_code = c.mt_fs_open(storage.to_cstr(path), descriptor, raw_error)
+    if status_code != 0:
+        return Result[File, Error].failure(error = take_error(raw_error, "fs open failed"))
+
+    return Result[File, Error].success(value = File(is_open = true, descriptor = descriptor))
 
 
 public function metadata(path: str) -> Result[Metadata, Error]:

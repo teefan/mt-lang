@@ -10222,3 +10222,32 @@ Two CI failures on `main` fixed:
 Verification: `split_build` full ok; `imported-bindings --all --check` 30/30;
 `watch_smoke` with 100-cycle soak; CLI oracle 267/267; diag/lint/format oracles
 differ=0; LSP conformance 39/39; docs smoke; `strict_types` 0; refactor guard.
+
+### Session 299 — mtc 0.34.4 release
+
+Patch release for the DiskTea v0.2 dogfooding findings:
+
+- **Streaming SHA-256 (`std.crypto`):** added `Sha256` with
+  `create`/`is_valid`/`update`/`finalize`/`finalize_str`/`release`, backed by
+  OpenSSL `EVP_MD_CTX` create/update/final/free helpers in
+  `std/c/crypto_support.h` and `std/c/crypto.mt`.  `sha256_to_str` now shares
+  the hex formatter.  `test/mt/crypto_stream_test.mt` pins chunked vs one-shot
+  digests, empty updates, block-spanning input, and idempotent release.
+- **Sequential file reads (`std.fs`):** added `File` (`is_open`, `descriptor`)
+  with `fs.open`, `read_into`, `close`, and `release`, backed by libuv
+  `uv_fs_open`/`uv_fs_read`/`uv_fs_close` helpers in `std/c/fs_support.h` and
+  matching Linux/Windows wrappers.  `test/mt/fs_stream_test.mt` covers chunked
+  reads, EOF, empty buffers, close idempotence, and missing files.
+- Version **0.34.4**; docs and plan status updated; CLI oracle re-recorded
+  (version-bearing rows), changed `std` and `cli_help.mt` formatter/linter rows
+  refreshed, and the bootstrap seed replaced with the release compiler.
+  Artifact `dist/mtc-0.34.4-linux-x86_64.tar.gz` (13,333,420 bytes, sha256
+  `a324ab480eaad8d8ded863810a614bafa25d909593d54148aa1dceb8307f9165`), clean-path
+  release smoke green (installer, std/hello, std.image/stb, check JSON, LSP
+  initialize, docs/help/std commands).  Published as **v0.34.4** with the
+  archive and checksum; installed locally via `install.sh`.
+
+Verification: bootstrap fixed point; compiler suite 26/0; `test/mt` 207/0;
+strict-types 0; conformance 83/83; golden CLI 272/272; golden diag/lint/format
+differ=0; format_lint; examples 320/0; refactor guard; release split build and
+release smoke.  Streaming crypto and file tests also pass under ASan/UBSan.

@@ -1,7 +1,7 @@
 # Planning Status
 
-Current project line: **0.34.3, released** (`main`).  The newest tag is
-`v0.34.3`; the archive and checksum are published on GitHub.  The affine, drop-hook and owned-teardown work is archived on
+Current project line: **0.34.4, released** (`main`).  The newest tag is
+`v0.34.4`; the archive and checksum are published on GitHub.  The affine, drop-hook and owned-teardown work is archived on
 `archive/post-0.18`.
 
 ## Authoritative documents
@@ -18,6 +18,15 @@ Current project line: **0.34.3, released** (`main`).  The newest tag is
 
 ## Active work
 
+- **0.34.4 (session 299)**: patch release for the DiskTea v0.2 dogfooding
+  findings.  `std.crypto` gains an incremental `Sha256` hasher (OpenSSL EVP
+  context create/update/final/free) so files can be hashed in bounded chunks,
+  and `std.fs` gains a sequential `File` handle (`fs.open`, `File.read_into`,
+  `close`, `release`) over libuv on Linux and Windows.  Tests cover chunked
+  digests and file streaming.  DiskTea pins 0.34.4.  Artifact
+  `mtc-0.34.4-linux-x86_64.tar.gz` (sha256
+  `a324ab480eaad8d8ded863810a614bafa25d909593d54148aa1dceb8307f9165`)
+  passed release smoke and is published as **v0.34.4**.
 - **0.34.3 (sessions 296–297)**: patch release for the 0.34.2 dogfooding and
   review findings.  Fixes `mtc test` isolation and package/parse-error
   handling, proc pointer codegen, async `Task`-root specialization, type-valued

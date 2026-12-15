@@ -31,6 +31,9 @@ struct mt_fs_metadata = c"mt_fs_metadata":
 
 
 external function mt_fs_path_kind(path: cstr) -> int
+external function mt_fs_open(path: cstr, out out_file: int, out out_error: mt_fs_error) -> int
+external function mt_fs_file_read(file: int, buffer: ptr[ubyte]?, max_bytes: ptr_uint, out out_read: ptr_uint, out out_error: mt_fs_error) -> int
+external function mt_fs_file_close(file: int, out out_error: mt_fs_error) -> int
 external function mt_fs_get_metadata(path: cstr, out out_metadata: mt_fs_metadata, out out_error: mt_fs_error) -> int
 external function mt_fs_read_text(path: cstr, out out_text: mt_fs_string, out out_error: mt_fs_error) -> int
 external function mt_fs_read_bytes(path: cstr, out out_bytes: mt_fs_string, out out_error: mt_fs_error) -> int

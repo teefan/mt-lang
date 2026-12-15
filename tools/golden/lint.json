@@ -1364,7 +1364,7 @@
         "output": "clean <ROOT>/projects/mtc/src/mtc/c_naming.mt\n"
       },
       "projects/mtc/src/mtc/cli_help.mt": {
-        "digest": "78e8fc7d2a855e7497e14a1016249efb878c01d483c1dcdeb14d5a9201e4e915",
+        "digest": "fbc7055be894014365c083d2be4a7fe0da53a10315250fdb42c989e07d0abb96",
         "output": "clean <ROOT>/projects/mtc/src/mtc/cli_help.mt\n"
       },
       "projects/mtc/src/mtc/dap/handlers.mt": {
@@ -2188,7 +2188,7 @@
         "output": "clean <ROOT>/std/c/cjson.mt\n"
       },
       "std/c/crypto.mt": {
-        "digest": "b663614e8987be20738184a605284f77891bc2c35e692fd0b8de5a0736d3417d",
+        "digest": "a64e2405a908d4268132b94987b4c0b66e173cb4e3d1ffa7fb622e8b09e6dc25",
         "output": "clean <ROOT>/std/c/crypto.mt\n"
       },
       "std/c/ctype.mt": {
@@ -2212,11 +2212,11 @@
         "output": "clean <ROOT>/std/c/flecs.mt\n"
       },
       "std/c/fs.linux.mt": {
-        "digest": "2aed6dcd050e3961d6707c56679e24e9cbe0a7b7d6d98c8f6e6152b9a1617cf9",
+        "digest": "8ae283f3da50581e62a99268afdd7e34772c8b81424e946e8bce186bb75535d1",
         "output": "clean <ROOT>/std/c/fs.linux.mt\n"
       },
       "std/c/fs.windows.mt": {
-        "digest": "2aed6dcd050e3961d6707c56679e24e9cbe0a7b7d6d98c8f6e6152b9a1617cf9",
+        "digest": "8ae283f3da50581e62a99268afdd7e34772c8b81424e946e8bce186bb75535d1",
         "output": "clean <ROOT>/std/c/fs.windows.mt\n"
       },
       "std/c/gl.mt": {
@@ -2392,7 +2392,7 @@
         "output": "clean <ROOT>/std/counter.mt\n"
       },
       "std/crypto.mt": {
-        "digest": "041c8043d6c2212354deca8e6a147d97907e3ef3ce8bc1d7a467a8ebdeea6f65",
+        "digest": "c32da22fcf86ab9437598bec748d371ca71afb72bdf69ba892d0d0fae6a3d28b",
         "output": "clean <ROOT>/std/crypto.mt\n"
       },
       "std/cstring.mt": {
@@ -2452,11 +2452,11 @@
         "output": "clean <ROOT>/std/fmt.mt\n"
       },
       "std/fs.linux.mt": {
-        "digest": "5c290ddf0240d73b46e2f19bf5365169211d477a80e281a4111b0cf93d201a35",
+        "digest": "bbcab2a47cc35dca17fe6405c05f84dcd70952b3749480a71b9dd8b4d952d95e",
         "output": "clean <ROOT>/std/fs.linux.mt\n"
       },
       "std/fs.windows.mt": {
-        "digest": "77d48accee050bc88fc91ee7bb10ae31a6efa10c127bf9fa2ed6d8afd0fcf2db",
+        "digest": "45cd1be93fe461b0edd83cc7226e2fbee155e75c30e783a8d02535ba61b18556",
         "output": "clean <ROOT>/std/fs.windows.mt\n"
       },
       "std/fsm.mt": {

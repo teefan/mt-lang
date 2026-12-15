@@ -11,6 +11,7 @@
 
 #include <errno.h>
 #include <fcntl.h>
+#include <limits.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -189,6 +190,78 @@ static inline int mt_fs_close_file(uv_file descriptor, mt_fs_error* out_error, c
   }
   uv_fs_req_cleanup(&close_req);
   return 0;
+}
+
+static inline int mt_fs_open(const char* path, int* out_file, mt_fs_error* out_error) {
+  if (out_file != NULL) {
+    *out_file = -1;
+  }
+  mt_fs_reset_error(out_error);
+
+  if (out_file == NULL) {
+    return mt_fs_set_message(out_error, -1, "fs open failed", "missing output descriptor");
+  }
+  if (path == NULL || path[0] == '\0') {
+    return mt_fs_set_message(out_error, -1, "fs open failed", "path cannot be empty");
+  }
+
+  uv_fs_t open_req;
+  int open_status = uv_fs_open(NULL, &open_req, path, O_RDONLY, 0, NULL);
+  if (open_status < 0) {
+    int result = mt_fs_set_uv_error(out_error, &open_req, open_status, "fs open failed");
+    uv_fs_req_cleanup(&open_req);
+    return result;
+  }
+
+  uv_fs_req_cleanup(&open_req);
+  *out_file = open_status;
+  return 0;
+}
+
+static inline int mt_fs_file_read(
+    int file,
+    uint8_t* buffer,
+    uintptr_t max_bytes,
+    uintptr_t* out_read,
+    mt_fs_error* out_error) {
+  if (out_read != NULL) {
+    *out_read = 0;
+  }
+  mt_fs_reset_error(out_error);
+
+  if (out_read == NULL) {
+    return mt_fs_set_message(out_error, -1, "fs read failed", "missing output count");
+  }
+  if (file < 0) {
+    return mt_fs_set_message(out_error, EBADF, "fs read failed", "file is closed");
+  }
+  if (max_bytes == 0 || buffer == NULL) {
+    return 0;
+  }
+
+  unsigned int wanted = max_bytes > (uintptr_t) UINT_MAX
+    ? UINT_MAX
+    : (unsigned int) max_bytes;
+  uv_buf_t read_buffer = uv_buf_init((char*) buffer, wanted);
+  uv_fs_t read_req;
+  int read_status = uv_fs_read(NULL, &read_req, (uv_file) file, &read_buffer, 1, -1, NULL);
+  if (read_status < 0) {
+    int result = mt_fs_set_uv_error(out_error, &read_req, read_status, "fs read failed");
+    uv_fs_req_cleanup(&read_req);
+    return result;
+  }
+
+  uv_fs_req_cleanup(&read_req);
+  *out_read = read_status > 0 ? (uintptr_t) read_status : 0;
+  return 0;
+}
+
+static inline int mt_fs_file_close(int file, mt_fs_error* out_error) {
+  mt_fs_reset_error(out_error);
+  if (file < 0) {
+    return 0;
+  }
+  return mt_fs_close_file((uv_file) file, out_error, "fs close failed");
 }
 
 static inline int mt_fs_path_kind(const char* path) {
