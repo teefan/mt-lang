@@ -10551,3 +10551,33 @@ fault path; golden CLI/format/lint refreshed for the new `--target` help and
 changed sources. Clean feature-tree verification: bootstrap fixed point;
 compiler suite 26/0; `test/mt` 212/0; format_lint 899 files clean; refactor
 guard strict ratchet.
+
+### Session 315 — mtc 0.34.8 release
+
+Second OS/kernel support release, bundling the session 314 target/export/runtime
+work on top of 0.34.7:
+
+- **Target and symbol surface:** `--target x86_64-unknown-none` and
+  `[build] target` bare-metal profile, `@[export]` / `@[link_name("...")]`
+  top-level function attributes with validation and reachability seeding, and
+  documented C ABI/linkage behavior.
+- **Libc-free freestanding codegen:** trap-only `mt_fatal` helpers when no
+  `@[panic_handler]` is declared, explicit runtime memory-symbol prototypes
+  instead of `<string.h>`, and `-fno-builtin` in freestanding compile flags.
+- **Standard-library shims:** `std.rt` (pure MilkTea `memcpy`/`memmove`/`memset`/
+  `memcmp`/`strlen`) and `std.arch.x86_64` + `std.c.x86_64`/
+  `std/c/x86_64_support.h` (port I/O, `cli`/`sti`/`hlt`/`pause`,
+  `lidt`/`lgdt`/`ltr`, IDT installation, CR3, MSR, `rdtsc`, I/O wait).  The
+  QEMU smoke kernel uses only `boot.S` and `src/main.mt` with no package
+  `shim.c`, zero undefined symbols, and passes Clang/GCC release, split,
+  debug, strict, and default-trap panic builds.
+- Version **0.34.8**; docs, plan status, CLI oracle (272 cases), changed
+  formatter/linter oracle rows, refactor guard, and bootstrap seed updated.
+  Artifact `dist/mtc-0.34.8-linux-x86_64.tar.gz` (13,377,467 bytes, sha256
+  `e305821976552ad1686814c901a1ca4471db29ddcb7381a3efbbd84096299ea7`), clean
+  path release smoke green; installed locally and tagged as **v0.34.8**.
+
+Verification: bootstrap fixed point; compiler suite 26/0; clean feature-tree
+`test/mt` 212/0; `test/mt/rt_test.mt` under GCC/Clang; `format_lint` 899 files
+clean; golden CLI 272/272; format/lint/diag differ=0; refactor guard strict
+ratchet; release split build and release smoke.

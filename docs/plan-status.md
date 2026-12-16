@@ -1,7 +1,7 @@
 # Planning Status
 
-Current project line: **0.34.7, released** (`main`).  The newest tag is
-`v0.34.7`; the release archive and checksum are in `dist/`.  The affine, drop-hook and owned-teardown work is archived on
+Current project line: **0.34.8, released** (`main`).  The newest tag is
+`v0.34.8`; the release archive and checksum are in `dist/`.  The affine, drop-hook and owned-teardown work is archived on
 `archive/post-0.18`.
 
 ## Authoritative documents
@@ -18,6 +18,23 @@ Current project line: **0.34.7, released** (`main`).  The newest tag is
 
 ## Active work
 
+- **0.34.8 (session 315)**: second OS/kernel support release from session 314.
+  Adds the `x86_64-unknown-none` target profile (`--target TARGET` and
+  package.toml `[build] target`, implying freestanding and `-mno-red-zone`),
+  exported C symbol attributes `@[export]` and `@[link_name("...")]` for
+  top-level functions, and freestanding C generation defaults (trap-only
+  `mt_fatal` without `@[panic_handler]`/libc headers, explicit memory-symbol
+  prototypes instead of `<string.h>`, and `-fno-builtin`).  Adds pure-MilkTea
+  `std.rt` C ABI runtime symbols (`memcpy`/`memmove`/`memset`/`memcmp`/
+  `strlen`) plus `std.arch.x86_64` port I/O, interrupt/descriptor-table,
+  CR3/MSR/TSC helpers backed by `std/c/x86_64_support.h`.  The QEMU/KVM smoke
+  kernel is now shimless (`boot.S` + `src/main.mt` only) and links with zero
+  undefined symbols under Clang and GCC, including a default-trap panic build
+  without libc.  Artifact `dist/mtc-0.34.8-linux-x86_64.tar.gz`
+  (13,377,467 bytes, sha256
+  `e305821976552ad1686814c901a1ca4471db29ddcb7381a3efbbd84096299ea7`)
+  passed release smoke and is tagged as **v0.34.8**.  Version 0.34.8; docs,
+  CLI/format/lint oracles, refactor guard, and bootstrap seed updated.
 - **0.34.7 (session 313)**: first OS/kernel support release, bundling the
   OS-readiness fixes (session 309), low-level language hooks and freestanding
   builds (session 311), and booted QEMU/KVM dogfooding plus ASM heredoc
