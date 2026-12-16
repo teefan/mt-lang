@@ -4304,3 +4304,152 @@ function test_top_level_const_attribute_arg_valid_is_clean() -> void:
             return int<-GOOD.len
     SRC
     expect_clean(source)
+
+# =============================================================================
+#  volatile_read / volatile_write
+# =============================================================================
+
+
+@[test]
+function test_volatile_access_requires_unsafe() -> void:
+    let read_source = <<-SRC
+        function main() -> int:
+            var x: uint = 0
+            let p = ptr_of(x)
+            let v = volatile_read(p)
+            return int<-v
+    SRC
+    expect(has_diagnostic_containing(read_source, "volatile pointer access requires unsafe"))
+    let write_source = <<-SRC
+        function main() -> int:
+            var x: uint = 0
+            let p = ptr_of(x)
+            volatile_write(p, 1)
+            return 0
+    SRC
+    expect(has_diagnostic_containing(write_source, "volatile pointer access requires unsafe"))
+
+
+@[test]
+function test_volatile_pointer_and_value_type_rules() -> void:
+    let const_write = <<-SRC
+        function main() -> int:
+            var x: uint = 0
+            let p = const_ptr_of(x)
+            unsafe: volatile_write(p, 1)
+            return 0
+    SRC
+    expect(has_diagnostic_containing(const_write, "volatile_write expects a mutable raw pointer"))
+    let bad_read = <<-SRC
+        function main() -> int:
+            let n: uint = 1
+            let v = unsafe: volatile_read(n)
+            return int<-v
+    SRC
+    expect(has_diagnostic_containing(bad_read, "volatile_read expects a raw pointer"))
+    let bad_value = <<-SRC
+        function main() -> int:
+            var x: uint = 0
+            let p = ptr_of(x)
+            unsafe: volatile_write(p, true)
+            return 0
+    SRC
+    expect(has_diagnostic_containing(bad_value, "volatile_write value type does not match"))
+
+# =============================================================================
+#  Low-level attributes, panic handler, and inline asm
+# =============================================================================
+
+
+@[test]
+function test_low_level_attributes_accept_valid_shapes() -> void:
+    let source = <<-SRC
+        @[panic_handler]
+        function panic(message: str) -> void:
+            let _ = message.len
+
+        @[naked]
+        @[section(".text.stub")]
+        @[align(16)]
+        function stub() -> void:
+            unsafe: asm("ret")
+
+        @[interrupt]
+        function isr(frame: ptr[void]) -> void:
+            unsafe: asm("nop")
+
+        function main() -> int:
+            unsafe: asm("nop")
+            return 0
+    SRC
+    expect_clean(source)
+
+
+@[test]
+function test_low_level_attribute_validation_diagnostics() -> void:
+    let bad_panic = <<-SRC
+        @[panic_handler]
+        function bad_panic(message: int) -> void:
+            return
+    SRC
+    expect(has_diagnostic_containing(bad_panic, "@[panic_handler] function must be"))
+    let duplicate_panic = <<-SRC
+        @[panic_handler]
+        function first(message: str) -> void:
+            return
+
+        @[panic_handler]
+        function second(message: str) -> void:
+            return
+    SRC
+    expect(has_diagnostic_containing(duplicate_panic, "only one @[panic_handler]"))
+    let bad_section = <<-SRC
+        @[section(123)]
+        function entry() -> void:
+            return
+    SRC
+    expect(has_diagnostic_containing(bad_section, "attribute @[section] expects one non-empty string literal"))
+    let bad_align = <<-SRC
+        @[align(3)]
+        function entry() -> void:
+            return
+    SRC
+    expect(has_diagnostic_containing(bad_align, "attribute @[align] expects one positive power-of-two integer"))
+    let bad_naked = <<-SRC
+        @[naked(1)]
+        function stub() -> void:
+            return
+    SRC
+    expect(has_diagnostic_containing(bad_naked, "attribute @[naked] takes no arguments"))
+    let method_attr = <<-SRC
+        struct Box:
+            value: int
+
+        extending Box:
+            @[naked]
+            function stub() -> void:
+                return
+    SRC
+    expect(has_diagnostic_containing(method_attr, "only supported on top-level functions"))
+    let generic_attr = <<-SRC
+        @[naked]
+        function stub[T](x: T) -> void:
+            return
+    SRC
+    expect(has_diagnostic_containing(generic_attr, "requires a non-generic, non-async function"))
+
+
+@[test]
+function test_inline_asm_validation_diagnostics() -> void:
+    let unsafe_required = <<-SRC
+        function main() -> int:
+            asm("nop")
+            return 0
+    SRC
+    expect(has_diagnostic_containing(unsafe_required, "inline assembly requires unsafe"))
+    let literal_required = <<-SRC
+        function main() -> int:
+            unsafe: asm(123)
+            return 0
+    SRC
+    expect(has_diagnostic_containing(literal_required, "asm expects a string literal argument"))

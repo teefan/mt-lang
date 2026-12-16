@@ -403,7 +403,7 @@ function is_default_library_type_name(name: str) -> bool:
 ## Builtin functions the host marks `defaultLibrary`
 ## (`BUILTIN_FUNCTION_NAMES`, lib/milk_tea/lsp/server.rb:59-61).
 function is_default_library_function_name(name: str) -> bool:
-    return name.equal("ref_of") or name.equal("const_ptr_of") or name.equal("ptr_of") or name.equal("read") or name.equal("fatal") or name.equal("reinterpret") or name.equal("array") or name.equal("span") or name.equal("zero") or name.equal("default") or name.equal("adapt") or name.equal("get") or name.equal("field_of") or name.equal("callable_of") or name.equal("has_attribute") or name.equal("attribute_of") or name.equal("attribute_arg") or name.equal("fields_of") or name.equal("members_of") or name.equal("attributes_of")
+    return name.equal("ref_of") or name.equal("const_ptr_of") or name.equal("ptr_of") or name.equal("read") or name.equal("volatile_read") or name.equal("volatile_write") or name.equal("asm") or name.equal("fatal") or name.equal("reinterpret") or name.equal("array") or name.equal("span") or name.equal("zero") or name.equal("default") or name.equal("adapt") or name.equal("get") or name.equal("field_of") or name.equal("callable_of") or name.equal("has_attribute") or name.equal("attribute_of") or name.equal("attribute_arg") or name.equal("fields_of") or name.equal("members_of") or name.equal("attributes_of")
 
 
 function scan_is_trivia(kind: tk.TokenKind) -> bool:
@@ -2185,7 +2185,7 @@ function scan_heredoc_embedded_tag(lexeme: str) -> bool:
     while end < lexeme.len and not scan_is_heredoc_tag_end(lexeme.byte_at(end)):
         end += 1
     let tag = lexeme.slice(start, end - start)
-    return tag.equal("GLSL") or tag.equal("VERT") or tag.equal("FRAG") or tag.equal("COMP") or tag.equal("JSON") or tag.equal("JSONC") or tag.equal("SQL") or tag.equal("HTML") or tag.equal("MT")
+    return tag.equal("GLSL") or tag.equal("VERT") or tag.equal("FRAG") or tag.equal("COMP") or tag.equal("JSON") or tag.equal("JSONC") or tag.equal("SQL") or tag.equal("HTML") or tag.equal("ASM") or tag.equal("MT")
 
 
 function scan_is_heredoc_tag_end(b: ubyte) -> bool:

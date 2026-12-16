@@ -243,6 +243,18 @@ public function emit_program_bodies(
     if e.split_mode:
         e.split_target = 1
     var i: ptr_uint = 0
+    if program.external_functions.len > 0:
+        while i < program.external_functions.len:
+            unsafe:
+                c_backend.emit_line(
+                    e,
+                    strings.join_two(
+                        c_backend.external_function_signature(read(program.external_functions.data + i)),
+                        ";",
+                    ),
+                )
+            i += 1
+        c_backend.emit_line(e, "")
     if funcs.len > 0:
         i = 0
         while i < funcs.len:
@@ -386,7 +398,13 @@ public function emit_program_bodies(
                 if module_name.len == 0:
                     module_name = "program"
                 e.split_unit_index = c_backend.split_unit_index_for(e, module_name)
-            c_backend.emit_function(e, f, export_public, e.split_mode)
+            c_backend.emit_function(
+                e,
+                f,
+                export_public,
+                e.split_mode,
+                c_backend.find_function_attributes(program, f.linkage_name),
+            )
         if i < funcs.len - 1:
             c_backend.emit_line(e, "")
         i += 1

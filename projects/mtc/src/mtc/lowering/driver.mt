@@ -102,6 +102,12 @@ public function lower_checked(program: loader.Program) -> lowering.LoweringOutco
     var pending_synthetic_structs = vec.Vec[ir.StructDecl].create()
     var external_structs = vec.Vec[ir.ExternalStructLayout].create()
     var seen_external_structs = map_mod.Map[str, bool].create()
+    var external_functions = vec.Vec[ir.ExternalFunction].create()
+    var seen_external_functions = map_mod.Map[str, bool].create()
+    var function_attributes = vec.Vec[ir.FunctionAttributes].create()
+    var seen_function_attributes = map_mod.Map[str, bool].create()
+    var panic_handler: Option[str] = Option[str].none
+    var duplicate_panic_handler = false
     var spec_infos = map_mod.Map[str, lowering.SpecInfo].create()
     # Each module's declaration list with module-level `when` blocks expanded in
     # place.  Lowering and the placement pass must share it: the host's
@@ -190,6 +196,29 @@ public function lower_checked(program: loader.Program) -> lowering.LoweringOutco
                 seen_external_structs.set(layout.key, true)
                 external_structs.push(layout)
             efx += 1
+        var exf: ptr_uint = 0
+        while exf < fragment.external_functions.len:
+            let ext_fn = unsafe: read(fragment.external_functions.data + exf)
+            if not seen_external_functions.contains(ext_fn.c_name):
+                seen_external_functions.set(ext_fn.c_name, true)
+                external_functions.push(ext_fn)
+            exf += 1
+        var fai: ptr_uint = 0
+        while fai < fragment.function_attributes.len:
+            let fa = unsafe: read(fragment.function_attributes.data + fai)
+            if not seen_function_attributes.contains(fa.linkage_name):
+                seen_function_attributes.set(fa.linkage_name, true)
+                function_attributes.push(fa)
+            fai += 1
+        match fragment.panic_handler:
+            Option.some as handler:
+                match panic_handler:
+                    Option.some:
+                        duplicate_panic_handler = true
+                    Option.none:
+                        panic_handler = Option[str].some(value = handler.value)
+            Option.none:
+                pass
         # Functions are appended after the loop, reordered per module.
         i += 1
 
@@ -252,6 +281,18 @@ public function lower_checked(program: loader.Program) -> lowering.LoweringOutco
         constants.push(unsafe: read(emc_ptr))
         emc_i += 1
 
+    if duplicate_panic_handler:
+        return lowering.LoweringOutcome(
+            program = ir.empty_program("(lowering failed)", ""),
+            failed = true,
+            error = lowering.LoweringError(
+                message = "multiple @[panic_handler] functions declared in the program",
+                line = 0,
+                column = 0,
+                path = "",
+            ),
+        )
+
     # Collect type aliases from all non-raw modules; raw modules define C-level
     # types that already exist, and `std.c.*` targets get a typedef only when
     # they resolve to a known C name.
@@ -269,6 +310,9 @@ public function lower_checked(program: loader.Program) -> lowering.LoweringOutco
         variants = variants.as_span(),
         static_asserts = static_asserts.as_span(),
         functions = functions.as_span(),
+        external_functions = external_functions.as_span(),
+        function_attributes = function_attributes.as_span(),
+        panic_handler = panic_handler,
         type_aliases = type_aliases.as_span(),
         source_path = root.source_path,
         raw_modules = raw_modules.as_span(),

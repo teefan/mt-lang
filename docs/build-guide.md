@@ -47,6 +47,10 @@ Relevant build keys:
 - `build.output`: optional explicit output path.
 - `build.assets`: optional runtime asset path or array of paths. Each entry may be a file or directory. wasm builds preload each entry into the virtual filesystem; native builds either stage each entry beside the executable or pack them into `assets.mtpack` for bundle/archive outputs.
 - `build.html_template`: optional HTML shell template for wasm builds.
+- `build.freestanding`: optional boolean. When `true`, native builds compile and link without a hosted C runtime (`-ffreestanding -fno-stack-protector -fno-pie -fno-pic -fno-asynchronous-unwind-tables`, and `-nostdlib -nostartfiles -no-pie` at link).
+- `build.linker_script`: optional path to a linker script (resolved relative to the package root and passed as `-Wl,-T,<path>`).
+- `build.sources`: optional path or array of paths to extra `.c`/`.S` (or other C-compiler input) files compiled and linked alongside the generated C. These are the first-class replacement for passing precompiled objects through `compiler_flag`.
+- `build.compiler_flags`: optional string or array of extra C compiler/linker flags. Flags starting with `-L`, `-l`, or `-Wl,` are treated as link-only; all others are passed to every compile and to the link.
 - `profile.default`: default profile when the CLI does not receive `--profile`.
 - `platform.default`: default platform when the CLI does not receive `--platform`.
 
@@ -352,6 +356,8 @@ Common options:
 - `--cc COMPILER`
 - `-o OUTPUT`
 - `--keep-c PATH`
+- `--freestanding` — compile and link without a hosted C runtime (implies `-ffreestanding -nostdlib -nostartfiles -no-pie`; rejected for wasm)
+- `--linker-script PATH` — link with a custom linker script (overrides `build.linker_script` from `package.toml`)
 - `--split` — emit one C unit per module and compile per-TU objects; `--jobs N` bounds the parallel compile (default: CPU count, up to 8), and the object cache reuses unchanged units unless `--no-cache` is given.  The cache keeps one compact key per unit and one shared base blob under the cache root.
 - `--no-cache` — skip the build cache, force a full rebuild from source
 - `--bundle` for native package builds when you want a distributable app directory instead of a bare executable
@@ -363,6 +369,81 @@ Debug profile builds enable runtime debug guards:
 - Every unconditionally-evaluated raw pointer dereference — pointer field access, pointer indexing, and `read(ptr)` in `unsafe` — is preceded by a null trap that calls `mt_fatal("null pointer dereferenced in <function>")` instead of segfaulting. This catches a NULL that crossed a non-nullable FFI declaration at the source line. Derefs guarded only by flow (inside `and`/`or` right sides or `?:` branches) and `ref[T]` receivers are not trapped: conditional derefs may never execute, and refs are non-null by the type system.
 
 The wasm platform also accepts the aliases `web`, `html5`, and `browser`.
+
+### Freestanding OS / kernel builds
+
+For a kernel or bare-metal image, put the build settings in `package.toml`
+instead of smuggling flags and precompiled shim objects through
+`compiler_flag`:
+
+```toml
+[package]
+name = "myos"
+source_root = "src"
+
+[build]
+entry = "src/main.mt"
+freestanding = true
+linker_script = "linker.ld"
+sources = ["boot.S", "shim.c"]
+compiler_flags = ["-mno-red-zone"]
+```
+
+With this configuration `mtc build . --profile release --cc clang`:
+
+- emits generated C that uses only freestanding headers (`<stdbool.h>`,
+  `<stdint.h>`, `<stddef.h>`) unless hosted helpers (format strings, stdio
+  bindings, etc.) are actually used;
+- compiles `src/main.mt` and each entry of `build.sources` with `-ffreestanding -fno-stack-protector -fno-pie -fno-pic -fno-asynchronous-unwind-tables`, and links with `-nostdlib -nostartfiles -no-pie -Wl,-T,<linker_script>`;
+- works the same way with `--split` (the split link compiles the extra sources
+  too).
+
+Use `@[panic_handler]` on one top-level `function name(message: str) -> void`
+so bounds checks and generated `mt_fatal` helpers call your handler and trap
+instead of referencing libc `stderr`/`abort`. Use `asm("...")` or an
+`asm(<<-ASM ... ASM)` heredoc (editor-highlighted as x86 assembly) for short
+privileged instructions, and `@[naked]`/`@[interrupt]`/`@[section("...")]`/
+`@[align(N)]` to shape entry and interrupt stubs:
+
+```mt
+@[panic_handler]
+function kernel_panic(message: str) -> void:
+    while true:
+        unsafe: asm("hlt")
+
+@[naked]
+@[section(".text.stub")]
+@[align(16)]
+function isr_stub() -> void:
+    unsafe: asm(<<-ASM
+        iretq
+    ASM
+    )
+```
+
+`%` is a literal register prefix in the template (`%eax`, `%cr3`, ...); the
+backend escapes it for C extended inline asm.  For a normal (non-naked)
+function, use `@[section]`/`@[align]` only for placement and let the compiler
+emit the prologue/epilogue — putting `ret`/`iretq` in `asm` is for `@[naked]`
+functions.
+
+x86_64 notes: add `-mno-red-zone` via `build.compiler_flags` (or an `external`
+module `compiler_flag`) for interrupt-safe kernels.  `@[interrupt]` handlers
+must follow the C compiler's x86 interrupt ABI (for example
+`function timer_isr(frame: ptr[void]) -> void`); compile them with
+`-mgeneral-regs-only` in `build.compiler_flags` (required by GCC and also
+silences Clang's `-Wexcessive-regsave` when a handler makes calls).  A minimal
+boot shim defines `_start`, calls the Milk Tea `main` symbol, and provides
+`memcpy`/`memset`/`memcmp`/`strlen` when needed; `build.sources` compiles it
+alongside the generated C.
+
+QEMU's `-kernel` Multiboot loader accepts only ELF32/`EM_386`, while the native
+build emits ELF64.  To boot a 64-bit kernel directly under QEMU, add a 32-bit
+`.code32` entry stub in `build.sources` that builds identity page tables,
+enables PAE/long mode, and jumps to a `.code64` label that calls `main`, then
+convert the linked ELF64 with `objcopy -O elf32-i386 kernel.elf kernel32.elf`
+before passing it to `qemu-system-x86_64 -kernel kernel32.elf` (or boot the
+ELF64 via GRUB2 instead).
 
 For editor tooling, the Milk Tea VS Code extension also accepts `milkTea.lsp.platform = auto|linux|windows|wasm`.
 

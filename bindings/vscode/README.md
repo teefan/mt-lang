@@ -4,7 +4,7 @@ Syntax highlighting, IntelliSense, and debugging for the [Milk Tea](https://teef
 
 ## Features
 
-- **Syntax highlighting** for `.mt` files with embedded GLSL, JSON, JSONC, and SQL heredocs
+- **Syntax highlighting** for `.mt` files with embedded GLSL, JSON, JSONC, SQL, HTML, and ASM heredocs
 - **Language server** — diagnostics, hover, completion, go-to-definition, semantic tokens, document symbols, formatting
 - **Debugger** — launch and attach via lldb-dap with breakpoints, stepping, variable inspection, and LLDB command hooks
 - **Formatter** — format-on-save with configurable mode (tidy, preserve, safe/canonical)

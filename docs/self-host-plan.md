@@ -10318,3 +10318,148 @@ Patch release for the three open 0.34.4 tea-suite dogfooding defects
 Verification: bootstrap fixed point; compiler suite 26/0; `test/mt` 209/0;
 golden CLI 272/272; golden format/lint/diag differ=0; format_lint; refactor
 guard strict ratchet; release split build and release smoke.
+
+### Session 309 — OS-readiness verification and upstream fixes
+
+Confirmed and fixed OS-development findings from the 0.34.6 evaluation:
+
+- **Atomics:** `atomic[T]` now lowers to plain C `T` with `__atomic_*` builtins
+  (Clang rejects `_Atomic T*` address arguments and braced initializers); the
+  `compare_exchange(expected: ref[T], desired)` lowering now coerces an
+  implicit call-site borrow to `&expected` via `coerce_arg_to_ref_bridge`.
+  Added implicit-borrow, bool, and global atomic tests; `atomic_test.mt` passes
+  under both GCC and Clang.
+- **Ordinary-module `external function`:** lowered declarations are collected
+  into `ir.ExternalFunction` and emitted as `extern` prototypes in generated C,
+  so header-less ABI bridges compile under C11 without implicit declarations.
+- **Include hygiene:** removed the prelude-wide `fatal` scan that pulled
+  `<stdio.h>` into every program and the unconditional `<string.h>` base
+  include; the C backend now emits `<stdio.h>`/`<stdlib.h>`/`<string.h>` only
+  when generated helpers need them (release `main() -> int { return 42 }`
+  emits only `<stdbool.h>`/`<stdint.h>`). Re-recorded the three `golden_cli`
+  cases whose emit-c/lower output changed (`cases=272 differ=0`).
+- **Volatile MMIO access:** added built-in `volatile_read(p)` and
+  `volatile_write(p, value)` (unsafe; non-null `ptr[T]`/`const_ptr[T]` for
+  reads, `ptr[T]` for writes). Lowering emits `__mt_volatile_read/_write`
+  calls that the C backend renders as `*(volatile T *)p` loads/stores; docs,
+  hover docs, semantic-token highlighting, semantic/lowering/C-backend tests,
+  and `test/mt/volatile_test.mt` cover them.
+- **Debug null traps restored:** the self-host port had dropped the Ruby
+  host's debug-profile `if (p == NULL) mt_fatal("null pointer dereferenced in
+  <fn>")` guards. Ported the receiver collection (side-effect-free, non-ref,
+  skipping conditional subtrees and call receivers) and added the seven
+  archived guard tests to `c_backend_test.mt`.
+- **Build split/link:** split builds now pass compile flags (`-nostdlib`,
+  `-no-pie`, ...) to the final link driver call like single-unit builds; a
+  split freestanding x86_64 kernel now links statically with `--cc clang`.
+  `--keep-c` for `--kind static` preserves public symbol linkage.
+
+Verification: dev build; bootstrap stage1→stage2→stage3 fixed point holds;
+compiler suite 26 files/0 failed; `test/mt` 219 files/0 failed; atomic tests
+under GCC and Clang; freestanding x86_64 kernel builds with only
+`<stdbool.h>`/`<stdint.h>` and no undefined symbols (volatile polling loop and
+`lock` atomic retained in disassembly); `strict_c` `-Werror` self-build,
+`strict_types`, conformance 83/83, `split_build`, `docs_smoke`,
+`lsp_conformance` 39/39, `format_lint`, `golden_cli` 272/272, `golden_diag`
+differ=0, `golden_lint` differ=0, `golden_format` differ=0, and
+`refactor_guard --check --strict --ratchet` ok (baseline refreshed for this
+reviewed structural growth).
+
+### Session 311 — low-level language hooks and first-class freestanding builds
+
+Closed the remaining OS-development gaps:
+
+- **Inline asm:** added the unsafe `asm(code)` builtin (string literal only),
+  lowered to `__mt_inline_asm` and rendered as
+  `__asm__ volatile ("..." ::: "memory")`.  Added semantic/C-backend tests and
+  `test/mt/inline_asm_test.mt` (passes under GCC and Clang).
+- **Low-level function attributes:** added built-in `@[naked]`, `@[interrupt]`,
+  `@[section("name")]`, function `@[align(N)]`, and `@[panic_handler]` with
+  analyzer target/argument/signature validation, method-target rejection, and
+  duplicate `panic_handler` diagnostics (module-local and cross-module lowering
+  error).  The lowering records attributes in `ir.FunctionAttributes` on
+  `Program`; the C backend emits GCC/Clang prefix attributes including
+  `noinline`/`used` for section/align placement so definitions are not inlined or
+  dropped.  Attribute-bearing functions are seeded into reachability so ISR/boot
+  stubs survive even when only reached by hardware or linker entry.
+- **Panic handler:** `Program.panic_handler` replaces libc `mt_fatal`/
+  `mt_fatal_str` bodies with calls to the user handler followed by
+  `__builtin_trap()`, suppresses `<stdio.h>`/`<stdlib.h>` for those helpers, and
+  is seeded into reachability.  Generated C for a panic-handler program with
+  bounds checks uses only `<stdbool.h>`/`<stdint.h>`/`<stddef.h>`.
+- **Freestanding build support:** `--freestanding` and `--linker-script PATH`
+  CLI flags plus `package.toml` `[build]` keys `freestanding`,
+  `linker_script`, `sources` (extra `.c`/`.S` inputs), and `compiler_flags`
+  (compile vs `-L`/`-l`/`-Wl,` link classification).  Single-unit and `--split`
+  builds both apply `-ffreestanding -fno-stack-protector -fno-pie -fno-pic
+  -fno-asynchronous-unwind-tables` and `-nostdlib -nostartfiles -no-pie`, link
+  extra sources and `-Wl,-T,<script>`; split object cache keys include the
+  freestanding flag and binary cache is disabled for customized native options.
+  `<stddef.h>` is now a base generated include (freestanding compiler header)
+  fixing `NULL`/`size_t` in generated helpers without hosted headers.  CLI help
+  and `docs/build-guide.md`/language docs updated; `golden_cli` re-recorded.
+- **Tests:** added validation/codegen/package-manifest tests, inline-asm test,
+  and updated CLI golden expectations.  Noted limitations in docs: `asm` is a
+  raw template without operand constraints (use `.S` sources or naked stubs for
+  complex sequences), section/align attributes target top-level functions (not
+  module globals), and x86_64 `@[interrupt]` requires the compiler handler ABI
+  (GCC additionally needs `-mgeneral-regs-only`).
+
+Verification: bootstrap fixed point holds; compiler suite 26/0; `test/mt`
+220/0; a package with `freestanding = true`, `linker_script`, `sources =
+["boot.S", "shim.c"]`, `compiler_flags = ["-mno-red-zone"]`, `asm`, `@[naked]`,
+`@[section]`, `@[align]`, `@[panic_handler]`, atomics, volatile MMIO and bounds
+checks built statically with zero undefined symbols under Clang and GCC,
+release/debug/`--split`/`--verify-ir`, and object inspection showed `.text.boot`
+and `.text.stub` placement; `strict_c` `-Werror`, `strict_types`, conformance
+83/83, `split_build`, `lsp_conformance` 39/39, `docs_smoke`, `format_lint`,
+`golden_cli` 272/272, `golden_diag`/`golden_lint`/`golden_format` differ=0, and
+`refactor_guard --check --strict --ratchet` ok (baseline refreshed for reviewed
+structural growth).
+
+### Session 312 — booted OS dogfooding and ASM heredoc highlighting
+
+VT-x/KVM became available on the host (QEMU 11.1.3, `/dev/kvm`, EPT `Y`), so
+the freestanding osproj kernel was booted rather than only statically linked:
+
+- **Multiboot boot route:** QEMU's `-kernel` Multiboot loader accepts only
+  ELF32/EM_386, while the package links ELF64. Added a `.code32` entry stub to
+  `boot.S` that builds 8-byte-entry identity page tables (first 2 MiB), enables
+  PAE/long mode, and jumps to `.code64` calling `main`; linked ELF64 is
+  converted with `objcopy -O elf32-i386` before booting. Noted in
+  `docs/build-guide.md` alongside the GRUB2 alternative.
+- **Runtime smoke coverage (Clang + GCC):** with `freestanding = true`,
+  linker script, `sources = ["boot.S", "shim.c"]`, and
+  `compiler_flags = ["-mno-red-zone", "-mgeneral-regs-only"]`, the kernel
+  printed `BOOT` / `TESTS OK` over COM1 and exercised atomic
+  store/load/add/compare_exchange, volatile global and VGA MMIO accesses,
+  heredoc inline asm and `@[naked]`, `@[panic_handler]`, bounds-checked array
+  access, `@[interrupt]` via an IDT software `int $0x21`, and packed structs.
+  Passed release, `--profile debug --debug-guards`, `--split`, and strict
+  Clang `-Werror`. A panic build triggered a bounds check and printed
+  `PANIC:array index out of bounds` through the user panic handler.
+- **Inline asm percent escaping fix:** writing natural GAS registers
+  (`%edi`, `%eax`) in `asm(...)` failed C compilation because extended asm
+  parsed `%e` as an operand. Added `c_inline_asm_literal`/`c_string_literal_impl`
+  so Milk Tea's raw template escapes literal `%` to `%%` when emitting C; `%`
+  has no placeholder meaning because the syntax has no operand constraints.
+  Extended `c_backend_test` (also covers the heredoc form) and
+  `test/mt/inline_asm_test.mt`.
+- **ASM heredoc highlighting:** added vendored x86-64 grammar
+  `bindings/vscode/syntaxes/asm.tmLanguage.json` (`source.x86asm`), VS Code
+  package language `milk-tea-asm`, `<<-ASM` / `c<<-ASM` heredoc rules in
+  `milk-tea.tmLanguage.json`, snapshot/compare grammar maps, and `ASM` in the
+  LSP `scan_heredoc_embedded_tag` list. Verified TextMate tokenization emits
+  `meta.embedded.block.asm.milk-tea` with register/mnemonic/comment scopes.
+  Updated README, language manual/design, build guide, VS Code README, and
+  `asm` hover docs; documented `-mgeneral-regs-only` for both GCC and Clang
+  (`-Wexcessive-regsave` on handlers that call helpers) and warned not to put
+  `ret`/`iretq` in `asm` inside non-naked functions (caught by the debug build
+  of the smoke kernel when a `@[section]` helper wrongly included `ret`).
+
+Verification: bootstrap fixed point (`stage2.c == stage3.c`) with compiler
+tests 26/0 and `test/mt` 220/0; `inline_asm_test`/`atomic_test`/`volatile_test`
+pass under GCC and Clang; `lsp_conformance` 39/39; `strict_types` 0 warnings;
+`docs_smoke` ok;
+`golden_cli` 272/272 (differ=0); `golden_diag`/`golden_lint`/`golden_format`
+differ=0; `format_lint` 897 files clean; `refactor_guard` baseline refreshed.

@@ -1919,9 +1919,15 @@ function build_runner_file(
 
     # The host forces guards off for synthesized test runners, regardless of
     # the debug profile.
+    let native_options = build_driver.NativeBuildOptions(
+        freestanding = false,
+        linker_script = Option[str].none,
+        extra_sources = span[string.String](),
+        compiler_flags = span[string.String](),
+    )
     match build_driver.build(
         program, ir_program, output_path, options.cc, runner_roots.as_span(), options.sanitize, options.profile,
-        Option[bool].some(value = false), build_driver.BuildKind.executable, options.platform,
+        Option[bool].some(value = false), build_driver.BuildKind.executable, options.platform, native_options,
         Option[str].none, span[string.String](), Option[str].none, false, false, 0,
     ):
         Result.success:

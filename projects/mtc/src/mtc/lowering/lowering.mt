@@ -8434,7 +8434,13 @@ public function lower_atomic_method(
             ty = elem_ty,
         ))
     if method_name == "compare_exchange":
-        let expected_ir = lower_expr(ctx, unsafe: read(args.data + 0).arg_value)
+        var expected_ir = lower_expr(ctx, unsafe: read(args.data + 0).arg_value)
+        # The parameter is `ref[T]`: a caller may pass explicit `ref_of(x)` or
+        # rely on the call-site implicit borrow of an addressable value.  The
+        # latter must be lowered to `&x` here, just like an ordinary call's
+        # ref-parameter coercion.
+        let expected_param_ty = types.generic_type(name = "ref", args = sp_type(elem_ty))
+        expected_ir = coerce_arg_to_ref_bridge(expected_param_ty, expected_ir)
         let desired_ir = lower_expr(ctx, unsafe: read(args.data + 1).arg_value)
         let bool_ty = types.primitive("bool")
         let false_lit = alloc_expr(ir.Expr.expr_boolean_literal(value = false, ty = bool_ty))

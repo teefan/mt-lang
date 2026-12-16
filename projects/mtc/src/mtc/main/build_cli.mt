@@ -64,6 +64,8 @@ struct BuildOptions:
     split: bool
     verify_ir: bool
     jobs: ptr_uint
+    freestanding: bool
+    linker_script: Option[str]
 
 
 ## The post-load build inputs shared by the one-shot path and the watch fork.
@@ -80,6 +82,53 @@ struct BuildRun:
     output_dir: str
     cache_enabled: bool
     cache_key: str
+
+
+## Resolve the effective native link/freestanding configuration: CLI flags
+## override package.toml values, while package `sources` are always included.
+function native_build_options(
+    options: BuildOptions,
+    package_opt: Option[package_manifest.PackageBuild],
+) -> build_driver.NativeBuildOptions:
+    var freestanding = options.freestanding
+    var linker_script = options.linker_script
+    var extra_sources = span[string.String]()
+    var compiler_flags = span[string.String]()
+    match package_opt:
+        Option.some as package_ref:
+            let pkg = package_ref.value
+            if pkg.freestanding:
+                freestanding = true
+            match linker_script:
+                Option.some:
+                    pass
+                Option.none:
+                    match pkg.linker_script:
+                        Option.some as script:
+                            linker_script = Option[str].some(value = script.value.as_str())
+                        Option.none:
+                            pass
+            extra_sources = pkg.sources.as_span()
+            compiler_flags = pkg.compiler_flags.as_span()
+        Option.none:
+            pass
+    return build_driver.NativeBuildOptions(
+        freestanding = freestanding,
+        linker_script = linker_script,
+        extra_sources = extra_sources,
+        compiler_flags = compiler_flags,
+    )
+
+
+function native_options_customized(
+    options: BuildOptions,
+    package_opt: Option[package_manifest.PackageBuild],
+) -> bool:
+    let native = native_build_options(options, package_opt)
+    return (
+        native.freestanding or native.linker_script.is_some() or native.extra_sources.len > 0
+        or native.compiler_flags.len > 0
+    )
 
 
 ## Parse the shared `build`/`run` flag set into [[BuildOptions]], appending
@@ -115,6 +164,8 @@ function parse_command_options(
         split = false,
         verify_ir = false,
         jobs = 0,
+        freestanding = false,
+        linker_script = Option[str].none,
     )
     read(filtered).push(command_name)
     var ai: ptr_uint = 1
@@ -255,6 +306,17 @@ function parse_command_options(
         if arg == "--verify-ir":
             options.verify_ir = true
             ai += 1
+            continue
+        if arg == "--freestanding":
+            options.freestanding = true
+            ai += 1
+            continue
+        if arg == "--linker-script":
+            if ai + 1 >= args.len:
+                test_cli.eprint_missing_option_value(arg)
+                return Option[BuildOptions].none
+            options.linker_script = Option[str].some(value = args[ai + 1])
+            ai += 2
             continue
         if arg == "--locked":
             options.locked_flag = true
@@ -441,7 +503,10 @@ function build_command_impl(args: span[str], watch_cache: ptr[loader.ModuleCache
     # are re-run on a hit, as the host's `build_cached` does.
     # The cache stores a single executable; emcc's `.js`/`.wasm`/`.data`
     # sidecars are not cached, so wasm builds always recompile.
-    let cache_enabled = options.use_cache and not options.split and options.keep_c_path.is_none() and options.kind == build_driver.BuildKind.executable and options.platform != resolver.Platform.wasm
+    let cache_enabled = options.use_cache and not options.split and options.keep_c_path.is_none() and options.kind == build_driver.BuildKind.executable and options.platform != resolver.Platform.wasm and not native_options_customized(
+        options,
+        package_opt,
+    )
     var cache_key = string.String.create()
     defer: cache_key.release()
     if cache_enabled:
@@ -518,9 +583,11 @@ function finish_build(program: loader.Program, run: BuildRun) -> int:
     if run.options.kind == build_driver.BuildKind.executable and main.reject_missing_entrypoint(program, ir_program):
         return 1
 
+    let native_options = native_build_options(run.options, run.package_opt)
     match build_driver.build(
         program, ir_program, run.output_owner, run.options.c_compiler, run.roots, run.options.sanitize,
-        run.options.profile_name, run.options.debug_guards, run.options.kind, run.options.platform, run.build_template, run.build_assets,
+        run.options.profile_name, run.options.debug_guards, run.options.kind, run.options.platform, native_options,
+        run.build_template, run.build_assets,
         run.options.keep_c_path, run.options.split, run.options.use_cache, run.options.jobs,
     ):
         Result.success as built:
@@ -1598,7 +1665,10 @@ public function run_command(args: span[str]) -> int:
 
     # Binary cache: reuse the previously built binary when nothing changed.
     # --keep-c always rebuilds so the saved C matches the produced binary.
-    let run_cache_enabled = options.use_cache and options.keep_c_path.is_none() and options.platform != resolver.Platform.wasm
+    let run_cache_enabled = options.use_cache and options.keep_c_path.is_none() and options.platform != resolver.Platform.wasm and not native_options_customized(
+        options,
+        package_opt,
+    )
     var cache_key = string.String.create()
     defer: cache_key.release()
     if run_cache_enabled:
@@ -1630,10 +1700,12 @@ public function run_command(args: span[str]) -> int:
     if main.reject_missing_entrypoint(program, ir_program):
         return 1
 
+    let run_native_options = native_build_options(options, package_opt)
     match build_driver.build(
         program, ir_program, output_path.as_str(), options.c_compiler, roots.as_span(), options.sanitize,
         options.profile_name, options.debug_guards, build_driver.BuildKind.executable, options.platform,
-        run_template, run_assets, options.keep_c_path, options.split, options.use_cache, options.jobs,
+        run_native_options, run_template, run_assets, options.keep_c_path, options.split, options.use_cache,
+        options.jobs,
     ):
         Result.success as built:
             var built_path = built.value

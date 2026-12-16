@@ -22,6 +22,7 @@ import mtc.lowering.const_eval as const_eval
 import mtc.lowering.include_scan as include_scan
 import mtc.lowering.events as events_mod
 import mtc.lowering.declarations as decl_mod
+import mtc.lowering.foreign as foreign_mod
 import mtc.lowering.lowering as lowering
 import mtc.lowering.driver as driver_mod
 import mtc.lowering.tasks as tasks
@@ -1119,6 +1120,9 @@ public function lower_module(
     lowering.collect_variants(ref_of(ctx), analysis.source_file.declarations)
     lowering.install_prelude_variants(ref_of(ctx))
     var functions = vec.Vec[ir.Function].create()
+    var external_functions = vec.Vec[ir.ExternalFunction].create()
+    var function_attributes = vec.Vec[ir.FunctionAttributes].create()
+    var panic_handler: Option[str] = Option[str].none
     var enums = vec.Vec[ir.EnumDecl].create()
     var structs = vec.Vec[ir.StructDecl].create()
     var unions = vec.Vec[ir.UnionDecl].create()
@@ -1142,6 +1146,57 @@ public function lower_module(
                 decls.push(wd)
         wi += 1
     expanded_decls.set(analysis.module_name, decls.as_span())
+
+    # Ordinary-module `external function` declarations: emit an `extern`
+    # prototype in the generated C (raw modules get theirs from header
+    # `include` directives instead).
+    var exi: ptr_uint = 0
+    while exi < decls.len():
+        let ex_ptr = decls.get(exi) else:
+            break
+        match unsafe: read(ex_ptr):
+            ast.Decl.decl_extern_function as ext:
+                if ext.type_params.len == 0:
+                    var ext_params = vec.Vec[ir.Param].create()
+                    var epi: ptr_uint = 0
+                    while epi < ext.extern_params.len:
+                        let fp = unsafe: read(ext.extern_params.data + epi)
+                        let pty = type_helpers.resolve_param_type(
+                            ref_of(ctx), Option[analyzer.FnSig].none, epi, fp.param_type
+                        )
+                        let pname = utils.c_local_name(fp.name)
+                        ext_params.push(ir.Param(
+                            name = fp.name,
+                            linkage_name = pname,
+                            ty = pty,
+                            pointer = Option[bool].some(value = false),
+                        ))
+                        epi += 1
+                    var ext_ret = types.primitive("void")
+                    if ext.return_type != null:
+                        ext_ret = type_helpers.resolve_return_type(
+                            ref_of(ctx), Option[analyzer.FnSig].none, ext.return_type
+                        )
+                    external_functions.push(ir.ExternalFunction(
+                        c_name = foreign_mod.extern_c_name(ext.name, ext.mapping),
+                        params = ext_params.as_span(),
+                        return_type = ext_ret,
+                        variadic = ext.variadic,
+                    ))
+            ast.Decl.decl_function as fun:
+                if not fun.is_async and fun.type_params.len == 0:
+                    let linkage = naming.qualified_c_name(analysis.module_name, fun.name)
+                    match collect_function_attributes(fun.attributes, linkage):
+                        Option.some as attrs_value:
+                            function_attributes.push(attrs_value.value)
+                        Option.none:
+                            pass
+                    if function_attrs_have_panic_handler(fun.attributes):
+                        if panic_handler.is_none():
+                            panic_handler = Option[str].some(value = linkage)
+            _:
+                pass
+        exi += 1
 
     # The host's `lower_globals` ensures every module-level event's runtime
     # before any struct declaration lowers, so the synthetic structs' creation
@@ -1302,11 +1357,78 @@ public function lower_module(
         variants = variants.as_span(),
         static_asserts = module_static_asserts.as_span(),
         functions = functions.as_span(),
+        external_functions = external_functions.as_span(),
+        function_attributes = function_attributes.as_span(),
+        panic_handler = panic_handler,
         type_aliases = span[ir.TypeAlias](),
         source_path = "",
         external_structs = ctx.pending_external_structs.as_span(),
         arena = null,
     )
+
+
+function attr_simple_name(attr: ast.AttributeApplication) -> str:
+    unsafe:
+        if attr.name.parts.len == 1:
+            return read(attr.name.parts.data + 0)
+    return ""
+
+
+function collect_function_attributes(
+    attrs: span[ast.AttributeApplication],
+    linkage_name: str,
+) -> Option[ir.FunctionAttributes]:
+    var naked = false
+    var interrupt = false
+    var section = ""
+    var alignment: ptr_uint = 0
+    var any = false
+    var ai: ptr_uint = 0
+    while ai < attrs.len:
+        let a = unsafe: read(attrs.data + ai)
+        let an = attr_simple_name(a)
+        if an == "naked":
+            naked = true
+            any = true
+        else if an == "interrupt":
+            interrupt = true
+            any = true
+        else if an == "section":
+            any = true
+            if a.arguments.len >= 1:
+                match unsafe: read(unsafe: read(a.arguments.data + 0).arg_value):
+                    ast.Expr.expr_string_literal as s:
+                        section = s.value
+                    _:
+                        pass
+        else if an == "align":
+            any = true
+            if a.arguments.len >= 1:
+                match unsafe: read(unsafe: read(a.arguments.data + 0).arg_value):
+                    ast.Expr.expr_integer_literal as lit:
+                        if lit.value > 0:
+                            alignment = ptr_uint<-lit.value
+                    _:
+                        pass
+        ai += 1
+    if not any:
+        return Option[ir.FunctionAttributes].none
+    return Option[ir.FunctionAttributes].some(value = ir.FunctionAttributes(
+        linkage_name = linkage_name,
+        naked = naked,
+        interrupt = interrupt,
+        section = section,
+        alignment = alignment,
+    ))
+
+
+function function_attrs_have_panic_handler(attrs: span[ast.AttributeApplication]) -> bool:
+    var ai: ptr_uint = 0
+    while ai < attrs.len:
+        if attr_simple_name(unsafe: read(attrs.data + ai)) == "panic_handler":
+            return true
+        ai += 1
+    return false
 
 
 ## Returns true for functions that can be lowered directly (non-generic and

@@ -164,6 +164,66 @@ public function lower_identifier_call(
                             operand = inner,
                             ty = lowering.qualify_type(ctx, elem_ty),
                         ))
+                # Volatile raw-memory accesses (MMIO / device registers): the C
+                # backend renders these as `*(volatile T*)p` loads/stores, so the
+                # optimizer cannot cache, hoist, or delete the access.
+                if id.name == "volatile_read":
+                    if args.len == 1:
+                        let ptr_ir = lowering.lower_expr(ctx, read(args.data + 0).arg_value)
+                        var elem_ty = types.pointer_element(lowering.ir_expr_type(ptr_ir))
+                        if types.is_error(elem_ty) or types.is_void(elem_ty):
+                            elem_ty = type_helpers.expr_type(ctx, call_ep)
+                        var vr_args = vec.Vec[ir.Expr].create()
+                        unsafe:
+                            vr_args.push(read(ptr_ir))
+                        return lowering.alloc_expr(ir.Expr.expr_call(
+                            callee = "__mt_volatile_read",
+                            arguments = vr_args.as_span(),
+                            ty = lowering.qualify_type(ctx, elem_ty),
+                        ))
+                if id.name == "volatile_write":
+                    if args.len == 2:
+                        let ptr_ir = lowering.lower_expr(ctx, read(args.data + 0).arg_value)
+                        let elem_ty = lowering.qualify_type(
+                            ctx, types.pointer_element(lowering.ir_expr_type(ptr_ir))
+                        )
+                        let value_ast = read(args.data + 1).arg_value
+                        var value_ir = lowering.lower_expr_expected(ctx, value_ast, elem_ty)
+                        value_ir = lowering.literal_value_to_context_type(ctx, value_ast, elem_ty, value_ir)
+                        var vw_args = vec.Vec[ir.Expr].create()
+                        unsafe:
+                            vw_args.push(read(ptr_ir))
+                            vw_args.push(read(value_ir))
+                        return lowering.alloc_expr(ir.Expr.expr_call(
+                            callee = "__mt_volatile_write",
+                            arguments = vw_args.as_span(),
+                            ty = elem_ty,
+                        ))
+                if id.name == "asm":
+                    if args.len == 1:
+                        var asm_string = ""
+                        var have_string = false
+                        unsafe:
+                            match read(read(args.data + 0).arg_value):
+                                ast.Expr.expr_string_literal as s:
+                                    asm_string = s.value
+                                    have_string = true
+                                _:
+                                    pass
+                        if have_string:
+                            let lit = lowering.alloc_expr(ir.Expr.expr_string_literal(
+                                value = asm_string,
+                                ty = types.primitive("cstr"),
+                                cstring = true,
+                            ))
+                            var asm_args = vec.Vec[ir.Expr].create()
+                            unsafe:
+                                asm_args.push(read(lit))
+                            return lowering.alloc_expr(ir.Expr.expr_call(
+                                callee = "__mt_inline_asm",
+                                arguments = asm_args.as_span(),
+                                ty = ctx.void_ty,
+                            ))
                 # `get(coll, index)` → recoverable array/span indexing returning
                 # `ptr[T]?` — null on out-of-bounds instead of aborting.
                 # Maps to IR checked_index / checked_span_index, mirroring Ruby.

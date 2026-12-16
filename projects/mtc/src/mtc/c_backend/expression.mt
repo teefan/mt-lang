@@ -70,6 +70,10 @@ public function render_expr(e: ref[c_backend.Emitter], ep: ptr[ir.Expr]) -> str:
                     return render_nullable_null_comparison(e, bin.operator, bin.left, bin.right)
                 return render_binary(e, bin.operator, bin.left, bin.right)
             ir.Expr.expr_call as call:
+                if call.callee == "__mt_volatile_read" or call.callee == "__mt_volatile_write":
+                    return render_volatile_access(e, call.callee, call.arguments, call.ty)
+                if call.callee == "__mt_inline_asm":
+                    return render_inline_asm(e, call.arguments)
                 return render_call(e, call.callee, call.arguments)
             ir.Expr.expr_call_indirect as call:
                 return render_indirect_call(e, call.callee, call.arguments)
@@ -225,6 +229,52 @@ public function render_binary(e: ref[c_backend.Emitter], operator: str, left: pt
     let left_text = c_backend.render_binary_operand(e, left, parent, false)
     let right_text = c_backend.render_binary_operand(e, right, parent, true)
     return strings.join_five(left_text, " ", c_backend.c_operator(operator), " ", right_text)
+
+
+## Render the volatile builtins lowered to `__mt_volatile_read`/`_write`:
+## `(*(volatile T *)(p))` and `(*(volatile T *)(p) = value)`.  The explicit
+## volatile qualifier is what keeps the C compiler from eliding MMIO accesses.
+function render_volatile_access(
+    e: ref[c_backend.Emitter],
+    callee: str,
+    arguments: span[ir.Expr],
+    ty: types.Type,
+) -> str:
+    if arguments.len == 0:
+        return "0"
+    var buf = string.String.create()
+    buf.append("(*(volatile ")
+    buf.append(c_backend.c_type(ty))
+    buf.append(" *)(")
+    unsafe:
+        buf.append(c_backend.render_expr(e, arguments.data + 0))
+    buf.append(")")
+    if callee == "__mt_volatile_write":
+        if arguments.len >= 2:
+            buf.append(" = ")
+            unsafe:
+                buf.append(c_backend.render_expr(e, arguments.data + 1))
+    buf.append(")")
+    return buf.as_str()
+
+
+## Render the `asm("...")` builtin lowered to `__mt_inline_asm`: a GCC/Clang
+## extended asm statement expression with a compiler memory barrier.  The
+## template is emitted with C inline-asm escaping (literal `%` becomes `%%`).
+function render_inline_asm(e: ref[c_backend.Emitter], arguments: span[ir.Expr]) -> str:
+    var buf = string.String.create()
+    buf.append("__asm__ volatile (")
+    if arguments.len >= 1:
+        unsafe:
+            match read(arguments.data + 0):
+                ir.Expr.expr_string_literal as lit:
+                    buf.append(c_backend.c_inline_asm_literal(lit.value))
+                _:
+                    buf.append(c_backend.render_expr(e, arguments.data + 0))
+    else:
+        buf.append("\"\"")
+    buf.append(" ::: \"memory\")")
+    return buf.as_str()
 
 
 public function render_call(e: ref[c_backend.Emitter], callee: str, arguments: span[ir.Expr]) -> str:

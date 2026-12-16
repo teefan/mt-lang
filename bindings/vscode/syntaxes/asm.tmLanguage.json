@@ -1,0 +1,94 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "Vendored x86-64 Assembly",
+  "scopeName": "source.x86asm",
+  "patterns": [
+    { "include": "#comments" },
+    { "include": "#strings" },
+    { "include": "#numbers" },
+    { "include": "#directives" },
+    { "include": "#labels" },
+    { "include": "#registers" },
+    { "include": "#size-keywords" },
+    { "include": "#mnemonics" },
+    { "include": "#immediate-prefix" },
+    { "include": "#operators" },
+    { "include": "#punctuation" }
+  ],
+  "repository": {
+    "comments": {
+      "patterns": [
+        { "name": "comment.line.double-slash.x86asm", "match": "//.*$" },
+        { "name": "comment.line.number-sign.x86asm", "match": "#.*$" },
+        { "name": "comment.line.semicolon.x86asm", "match": ";.*$" }
+      ]
+    },
+    "strings": {
+      "patterns": [
+        {
+          "name": "string.quoted.double.x86asm",
+          "begin": "\"",
+          "end": "\"",
+          "patterns": [
+            { "name": "constant.character.escape.x86asm", "match": "\\\\." }
+          ]
+        },
+        {
+          "name": "string.quoted.single.x86asm",
+          "begin": "'",
+          "end": "'",
+          "patterns": [
+            { "name": "constant.character.escape.x86asm", "match": "\\\\." }
+          ]
+        }
+      ]
+    },
+    "numbers": {
+      "patterns": [
+        { "name": "constant.numeric.hex.x86asm", "match": "\\b0[xX][0-9a-fA-F]+\\b" },
+        { "name": "constant.numeric.binary.x86asm", "match": "\\b0[bB][01]+\\b" },
+        { "name": "constant.numeric.decimal.x86asm", "match": "\\b[0-9]+\\b" }
+      ]
+    },
+    "directives": {
+      "name": "keyword.other.directive.x86asm",
+      "match": "^\\s*\\.[A-Za-z_][A-Za-z0-9_.]*"
+    },
+    "labels": {
+      "name": "entity.name.label.x86asm",
+      "match": "\\b[A-Za-z_.$][A-Za-z0-9_.$]*:"
+    },
+    "registers": {
+      "name": "variable.language.register.x86asm",
+      "match": "%?\\b(?:r(?:1[0-5]|[0-9])[bwd]?|e(?:ax|bx|cx|dx|si|di|bp|sp|ip)|(?:ax|bx|cx|dx|si|di|bp|sp)|[abcd][lh]|spl|bpl|sil|dil|rip|eip|cs|ds|es|fs|gs|ss|[xyz]mm(?:[0-9]|[12][0-9]|3[01])|cr[0-8]|dr[0-7])\\b"
+    },
+    "size-keywords": {
+      "patterns": [
+        {
+          "name": "storage.type.size.x86asm",
+          "match": "\\b(?:byte|word|dword|qword|tbyte|oword|xmmword|ymmword|zmmword|ptr|offset|near|far)\\b"
+        },
+        {
+          "name": "keyword.control.prefix.x86asm",
+          "match": "\\b(?:lock|rep|repe|repne|repz|repnz|data16|addr32|rex|rex64)\\b"
+        }
+      ]
+    },
+    "mnemonics": {
+      "name": "keyword.mnemonic.x86asm",
+      "match": "\\b(?:mov|movabs|movzx|movsx|movsxd|lea|push|pop|pushfq|popfq|xchg|cmpxchg|cmpxchg8b|cmpxchg16b|xadd|bswap|add|sub|adc|sbb|mul|imul|div|idiv|inc|dec|neg|not|and|or|xor|shl|shr|sar|sal|rol|ror|rcl|rcr|bt|btc|btr|bts|bsf|bsr|popcnt|lzcnt|tzcnt|cmp|test|jmp|je|jne|jz|jnz|jg|jge|jl|jle|ja|jae|jb|jbe|jc|jnc|jo|jno|js|jns|jp|jnp|jcxz|jecxz|jrcxz|loop|loope|loopne|call|callq|ret|retq|iret|iretq|sysret|sysretq|syscall|sysenter|sysexit|int|int3|into|cli|sti|hlt|nop|in|out|insb|insw|insl|outsb|outsw|outsl|rdmsr|wrmsr|rdpmc|rdtsc|rdtscp|cpuid|lgdt|lidt|lldt|ltr|sgdt|sidt|sldt|str|invd|wbinvd|invlpg|clts|lar|lsl|verr|verw|set[a-z]+|cmov[a-z]+|movsb|movsw|movsd|movsq|stosb|stosw|stosd|stosq|cmpsb|cmpsw|cmpsd|cmpsq|scasb|scasw|scasd|scasq|lodsb|lodsw|lodsd|lodsq|fxsave|fxrstor|clc|stc|cmc|cld|std|sahf|lahf|swapgs|endbr64|endbr32|lfence|sfence|mfence|clflush|clflushopt|prefetchw|prefetchnta|prefetcht0|prefetcht1|prefetcht2|ud2|blsi|blsr|blsmsk|andn|bextr|bzhi|mulx|pdep|pext|rorx|sarx|shlx|shrx)\\b"
+    },
+    "immediate-prefix": {
+      "name": "keyword.operator.immediate.x86asm",
+      "match": "\\$"
+    },
+    "operators": {
+      "name": "keyword.operator.x86asm",
+      "match": "[+*<>|&~^]"
+    },
+    "punctuation": {
+      "name": "punctuation.x86asm",
+      "match": "[(),:\\[\\]\\-]"
+    }
+  }
+}

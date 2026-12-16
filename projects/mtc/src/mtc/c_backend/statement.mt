@@ -36,6 +36,8 @@ public function emit_statement(e: ref[c_backend.Emitter], sp: ptr[ir.Stmt], leve
                 return
             _:
                 pass
+    if e.debug_guards:
+        emit_debug_null_guards(e, sp, indent)
     unsafe:
         match read(sp):
             ir.Stmt.stmt_return as r:
@@ -255,6 +257,294 @@ public function emit_statement(e: ref[c_backend.Emitter], sp: ptr[ir.Stmt], leve
                 c_backend.emit_indented(e, indent, "continue;")
             _:
                 fatal(c"c_backend: unsupported statement")
+
+# ── Debug null traps ────────────────────────────────────────────────────────
+# Debug builds insert `if (ptr == NULL) mt_fatal(...)` before every
+# unconditionally-evaluated raw pointer dereference (pointer field access,
+# pointer indexing, read(ptr)) so a NULL that crossed the type system's
+# non-null contract fatales with a function name instead of segfaulting.
+# Receivers are duplicated into the guard, so only side-effect-free receivers
+# qualify; conditional subtrees (and/or right sides, ?: branches) are skipped
+# so derefs that would never execute are not reported.  ref[T] receivers and
+# pointer-lowered `this` parameters are excluded.
+
+function emit_debug_null_guards(e: ref[c_backend.Emitter], sp: ptr[ir.Stmt], indent: str) -> void:
+    var receivers = vec.Vec[ptr[ir.Expr]].create()
+    defer: receivers.release()
+    collect_debug_null_guards_for_statement(sp, ref_of(receivers))
+    var i: ptr_uint = 0
+    while i < receivers.len():
+        let receiver_ptr = receivers.get(i) else:
+            break
+        let receiver = unsafe: read(receiver_ptr)
+        let receiver_text = c_backend.render_expr(e, receiver)
+        var line = string.String.create()
+        defer: line.release()
+        line.append(indent)
+        line.append("if (")
+        line.append(receiver_text)
+        line.append(" == NULL) mt_fatal(\"null pointer dereferenced in ")
+        line.append(e.current_fn_linkage)
+        line.append("\");")
+        c_backend.emit_line(e, line.as_str())
+        i += 1
+
+
+function collect_debug_null_guards_for_statement(
+    sp: ptr[ir.Stmt],
+    receivers: ref[vec.Vec[ptr[ir.Expr]]],
+) -> void:
+    unsafe:
+        match read(sp):
+            ir.Stmt.stmt_local as loc:
+                collect_debug_null_guard_receivers(loc.value, receivers)
+            ir.Stmt.stmt_assignment as asg:
+                collect_debug_null_guard_receivers(asg.target, receivers)
+                collect_debug_null_guard_receivers(asg.value, receivers)
+            ir.Stmt.stmt_expression as ex:
+                collect_debug_null_guard_receivers(ex.expression, receivers)
+            ir.Stmt.stmt_return as r:
+                let value = r.value else:
+                    return
+                collect_debug_null_guard_receivers(value, receivers)
+            ir.Stmt.stmt_if as iff:
+                collect_debug_null_guard_receivers(iff.condition, receivers)
+            ir.Stmt.stmt_while as w:
+                collect_debug_null_guard_receivers(w.condition, receivers)
+            ir.Stmt.stmt_for as f:
+                collect_debug_null_guards_for_for_clause(f.init, receivers)
+                collect_debug_null_guard_receivers(f.condition, receivers)
+                collect_debug_null_guards_for_for_clause(f.post, receivers)
+            ir.Stmt.stmt_switch as sw:
+                collect_debug_null_guard_receivers(sw.expression, receivers)
+            _:
+                pass
+
+
+function collect_debug_null_guards_for_for_clause(
+    sp: ptr[ir.Stmt],
+    receivers: ref[vec.Vec[ptr[ir.Expr]]],
+) -> void:
+    unsafe:
+        match read(sp):
+            ir.Stmt.stmt_local as loc:
+                collect_debug_null_guard_receivers(loc.value, receivers)
+            ir.Stmt.stmt_assignment as asg:
+                collect_debug_null_guard_receivers(asg.target, receivers)
+                collect_debug_null_guard_receivers(asg.value, receivers)
+            ir.Stmt.stmt_expression as ex:
+                collect_debug_null_guard_receivers(ex.expression, receivers)
+            _:
+                pass
+
+
+function collect_debug_null_guard_receivers(
+    ep: ptr[ir.Expr],
+    receivers: ref[vec.Vec[ptr[ir.Expr]]],
+) -> void:
+    unsafe:
+        match read(ep):
+            ir.Expr.expr_member as member:
+                collect_debug_null_guard_receivers(member.receiver, receivers)
+                add_debug_null_guard_receiver(receivers, member.receiver)
+            ir.Expr.expr_index as index:
+                collect_debug_null_guard_receivers(index.receiver, receivers)
+                collect_debug_null_guard_receivers(index.index, receivers)
+                add_debug_null_guard_receiver(receivers, index.receiver)
+            ir.Expr.expr_checked_index as index:
+                collect_debug_null_guard_receivers(index.receiver, receivers)
+                collect_debug_null_guard_receivers(index.index, receivers)
+                add_debug_null_guard_receiver(receivers, index.receiver)
+            ir.Expr.expr_checked_span_index as index:
+                collect_debug_null_guard_receivers(index.receiver, receivers)
+                collect_debug_null_guard_receivers(index.index, receivers)
+                add_debug_null_guard_receiver(receivers, index.receiver)
+            ir.Expr.expr_nullable_index as index:
+                collect_debug_null_guard_receivers(index.receiver, receivers)
+                collect_debug_null_guard_receivers(index.index, receivers)
+                add_debug_null_guard_receiver(receivers, index.receiver)
+            ir.Expr.expr_nullable_span_index as index:
+                collect_debug_null_guard_receivers(index.receiver, receivers)
+                collect_debug_null_guard_receivers(index.index, receivers)
+                add_debug_null_guard_receiver(receivers, index.receiver)
+            ir.Expr.expr_unary as un:
+                collect_debug_null_guard_receivers(un.operand, receivers)
+                if un.operator == "*":
+                    add_debug_null_guard_receiver(receivers, un.operand)
+            ir.Expr.expr_call as call:
+                var ai: ptr_uint = 0
+                while ai < call.arguments.len:
+                    collect_debug_null_guard_receivers(call.arguments.data + ai, receivers)
+                    ai += 1
+            ir.Expr.expr_call_indirect as call:
+                collect_debug_null_guard_receivers(call.callee, receivers)
+                var bi: ptr_uint = 0
+                while bi < call.arguments.len:
+                    collect_debug_null_guard_receivers(call.arguments.data + bi, receivers)
+                    bi += 1
+            ir.Expr.expr_binary as bin:
+                collect_debug_null_guard_receivers(bin.left, receivers)
+                if bin.operator == "and" or bin.operator == "or":
+                    return
+                collect_debug_null_guard_receivers(bin.right, receivers)
+            ir.Expr.expr_conditional as cond:
+                collect_debug_null_guard_receivers(cond.condition, receivers)
+            ir.Expr.expr_address_of as addr:
+                collect_debug_null_guard_receivers(addr.expression, receivers)
+            ir.Expr.expr_cast as cast:
+                collect_debug_null_guard_receivers(cast.expression, receivers)
+            ir.Expr.expr_reinterpret as rin:
+                collect_debug_null_guard_receivers(read(rin.payload).expression, receivers)
+            ir.Expr.expr_aggregate_literal as agg:
+                var fi: ptr_uint = 0
+                while fi < agg.fields.len:
+                    collect_debug_null_guard_receivers(read(agg.fields.data + fi).value, receivers)
+                    fi += 1
+            ir.Expr.expr_variant_literal as vl:
+                var vi: ptr_uint = 0
+                while vi < vl.fields.len:
+                    collect_debug_null_guard_receivers(read(vl.fields.data + vi).value, receivers)
+                    vi += 1
+            ir.Expr.expr_array_literal as arr:
+                var ei: ptr_uint = 0
+                while ei < arr.elements.len:
+                    collect_debug_null_guard_receivers(arr.elements.data + ei, receivers)
+                    ei += 1
+            ir.Expr.expr_simd_lane_with as lw:
+                collect_debug_null_guard_receivers(lw.src, receivers)
+                collect_debug_null_guard_receivers(lw.value, receivers)
+            ir.Expr.expr_assignment as asg:
+                collect_debug_null_guard_receivers(asg.target, receivers)
+                collect_debug_null_guard_receivers(asg.value, receivers)
+            ir.Expr.expr_stmt_expr as se:
+                var si: ptr_uint = 0
+                while si < se.setup.len:
+                    collect_debug_null_guards_for_statement(se.setup.data + si, receivers)
+                    si += 1
+                collect_debug_null_guard_receivers(se.result, receivers)
+            _:
+                pass
+
+
+function add_debug_null_guard_receiver(
+    receivers: ref[vec.Vec[ptr[ir.Expr]]],
+    receiver: ptr[ir.Expr],
+) -> void:
+    if not debug_null_guardable_receiver(receiver):
+        return
+    var i: ptr_uint = 0
+    while i < receivers.len():
+        let existing_ptr = receivers.get(i) else:
+            break
+        let existing = unsafe: read(existing_ptr)
+        if existing == receiver:
+            return
+        i += 1
+    receivers.push(receiver)
+
+
+function debug_null_guardable_receiver(ep: ptr[ir.Expr]) -> bool:
+    unsafe:
+        match read(ep):
+            ir.Expr.expr_name as name:
+                if name.pointer.unwrap_or(false):
+                    return false
+            _:
+                pass
+    let ty = c_backend.expr_result_type(ep)
+    if types.is_error(ty) or types.is_void(ty):
+        return false
+    if types.is_ref_type(ty):
+        return false
+    if not debug_guard_side_effect_free(ep):
+        return false
+    if types.is_raw_pointer(ty) or types.is_own_type(ty):
+        return true
+    if types.is_nullable_type(ty):
+        let base = types.unwrap_nullable(ty)
+        if types.is_ref_type(base):
+            return false
+        if c_backend.is_pointer_like_for_nullable(base):
+            return true
+    return false
+
+
+function debug_guard_side_effect_free(ep: ptr[ir.Expr]) -> bool:
+    unsafe:
+        match read(ep):
+            ir.Expr.expr_name:
+                return true
+            ir.Expr.expr_integer_literal:
+                return true
+            ir.Expr.expr_unsigned_integer_literal:
+                return true
+            ir.Expr.expr_float_literal:
+                return true
+            ir.Expr.expr_string_literal:
+                return true
+            ir.Expr.expr_boolean_literal:
+                return true
+            ir.Expr.expr_null_literal:
+                return true
+            ir.Expr.expr_zero_init:
+                return true
+            ir.Expr.expr_sizeof:
+                return true
+            ir.Expr.expr_alignof:
+                return true
+            ir.Expr.expr_offsetof:
+                return true
+            ir.Expr.expr_member as member:
+                return debug_guard_side_effect_free(member.receiver)
+            ir.Expr.expr_index as index:
+                return debug_guard_side_effect_free(index.receiver) and debug_guard_side_effect_free(index.index)
+            ir.Expr.expr_checked_index as index:
+                return debug_guard_side_effect_free(index.receiver) and debug_guard_side_effect_free(index.index)
+            ir.Expr.expr_checked_span_index as index:
+                return debug_guard_side_effect_free(index.receiver) and debug_guard_side_effect_free(index.index)
+            ir.Expr.expr_nullable_index as index:
+                return debug_guard_side_effect_free(index.receiver) and debug_guard_side_effect_free(index.index)
+            ir.Expr.expr_nullable_span_index as index:
+                return debug_guard_side_effect_free(index.receiver) and debug_guard_side_effect_free(index.index)
+            ir.Expr.expr_unary as un:
+                return debug_guard_side_effect_free(un.operand)
+            ir.Expr.expr_binary as bin:
+                return debug_guard_side_effect_free(bin.left) and debug_guard_side_effect_free(bin.right)
+            ir.Expr.expr_conditional as cond:
+                return (
+                    debug_guard_side_effect_free(cond.condition)
+                    and debug_guard_side_effect_free(cond.then_expression)
+                    and debug_guard_side_effect_free(cond.else_expression)
+                )
+            ir.Expr.expr_address_of as addr:
+                return debug_guard_side_effect_free(addr.expression)
+            ir.Expr.expr_cast as cast:
+                return debug_guard_side_effect_free(cast.expression)
+            ir.Expr.expr_reinterpret as rin:
+                return debug_guard_side_effect_free(read(rin.payload).expression)
+            ir.Expr.expr_aggregate_literal as agg:
+                var fi: ptr_uint = 0
+                while fi < agg.fields.len:
+                    if not debug_guard_side_effect_free(read(agg.fields.data + fi).value):
+                        return false
+                    fi += 1
+                return true
+            ir.Expr.expr_variant_literal as vl:
+                var vi: ptr_uint = 0
+                while vi < vl.fields.len:
+                    if not debug_guard_side_effect_free(read(vl.fields.data + vi).value):
+                        return false
+                    vi += 1
+                return true
+            ir.Expr.expr_array_literal as arr:
+                var ei: ptr_uint = 0
+                while ei < arr.elements.len:
+                    if not debug_guard_side_effect_free(arr.elements.data + ei):
+                        return false
+                    ei += 1
+                return true
+            _:
+                return false
 
 
 public function emit_stmts(e: ref[c_backend.Emitter], body: span[ir.Stmt], level: ptr_uint) -> void:

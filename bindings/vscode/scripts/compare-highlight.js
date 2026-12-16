@@ -15,6 +15,7 @@ const GRAMMAR_MAP = {
   "source.json": "json.tmLanguage.json",
   "source.jsonc": "jsonc.tmLanguage.json",
   "source.sql": "sql.tmLanguage.json",
+  "source.x86asm": "asm.tmLanguage.json",
 };
 
 // ---- Theme resolution (copied from snapshot.js) ----

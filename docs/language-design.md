@@ -155,7 +155,7 @@ Milk Tea should use a deliberately small punctuation set. The only everyday symb
 
 Everything else should prefer words over symbols.
 
-Address formation and dereference stay as word forms: `ref_of(expr)`, `const_ptr_of(expr)`, `ptr_of(expr)`, `read(ref_value)`, and `read(ptr_value)`.
+Address formation and dereference stay as word forms: `ref_of(expr)`, `const_ptr_of(expr)`, `ptr_of(expr)`, `read(ref_value)`, and `read(ptr_value)`. Memory-mapped I/O uses the unsafe word forms `volatile_read(ptr)` and `volatile_write(ptr, value)`, which emit `*(volatile T *)p` accesses so the C backend cannot elide or reorder device accesses. Privileged instructions use the unsafe `asm("...")` builtin, emitted as `__asm__ volatile ("..." ::: "memory")`; the template is taken literally (`%` becomes `%%` in the emitted C extended asm, so `%eax` is written naturally), and `asm(<<-ASM ... ASM)` heredocs provide multiline assembly with editor highlighting. Verbatim entry/exit stubs are `@[naked]` functions whose bodies contain only `asm(...)`. `@[section("name")]` and `@[align(N)]` preserve placement via `section`/`aligned` plus `noinline`/`used`, and `@[panic_handler]` names the single user panic hook used by generated `mt_fatal` helpers instead of libc.
 
 ### Declarations
 
@@ -507,7 +507,7 @@ Design choices:
 
 #### Atomics: `atomic[T]`
 
-`atomic[T]` is a built-in type constructor for lock-free concurrent access to integer values. It lowers to C11 `_Atomic T` with `__atomic_*` builtins (GCC/Clang). All operations use sequential consistency.
+`atomic[T]` is a built-in type constructor for lock-free concurrent access to integer values. It lowers to a plain C `T` accessed through `__atomic_*` builtins (GCC/Clang). All operations use sequential consistency.
 
 ```mt
 var counter: atomic[int]
@@ -556,7 +556,7 @@ Notes:
 - `c"hello"` produces `cstr` with static storage for raw ABI work and low-level interop.
 - `<<-TAG ... TAG` produces `str` and `c<<-TAG ... TAG` produces `cstr` for multiline block text. The content is dedented by the shared leading spaces of nonblank lines, and the newline before the terminator is preserved.
 - Whitespace-adjacent `"..."` / `c"..."` literal segments concatenate exactly with no implicit separator, so long text can wrap (or be split on one line) without introducing another literal form.
-- The VS Code extension may attach embedded grammars to specific heredoc tags such as `GLSL`, `VERT`, `FRAG`, `COMP`, `JSON`, `JSONC`, `SQL`, `HTML`, and `MT`, but that is editor-only highlighting. The `MT` tag recursively applies Milk Tea syntax highlighting to the heredoc content. It does not change runtime semantics, and SQL values should still use bound parameters rather than text interpolation.
+- The VS Code extension may attach embedded grammars to specific heredoc tags such as `GLSL`, `VERT`, `FRAG`, `COMP`, `JSON`, `JSONC`, `SQL`, `HTML`, `ASM`, and `MT`, but that is editor-only highlighting. The `MT` tag recursively applies Milk Tea syntax highlighting to the heredoc content. It does not change runtime semantics, and SQL values should still use bound parameters rather than text interpolation.
 - There is no first-party runtime JSONC normalization layer; editor JSONC highlighting remains separate from runtime parsing.
 
 ### Composite types
@@ -1462,7 +1462,8 @@ struct Mat4:
 Required controls:
 
 - `@[packed]`
-- `@[align(n)]`
+- `@[align(n)]` (structs; also top-level functions for code alignment)
+- `@[panic_handler]`, `@[naked]`, `@[interrupt]`, `@[section("name")]` (low-level top-level function attributes targeting the C backend)
 - `attribute[target, ...]`
 - `size_of(T)`
 - `align_of(T)`

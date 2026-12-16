@@ -456,7 +456,7 @@ public function builtin_type(name: str) -> Option[HoverDoc]:
     if name.equal("atomic"):
         return Option[HoverDoc].some(value = HoverDoc(
             signature = "type atomic",
-            docs = "Atomic value for lock-free concurrent access: `atomic[T]`. `T` must be a primitive integer or `bool`. Methods: `load`, `store`, `add`, `sub`, `exchange`. Uses C11 `_Atomic`.",
+            docs = "Atomic value for lock-free concurrent access: `atomic[T]`. `T` must be a primitive integer or `bool`. Methods: `load`, `store`, `add`, `sub`, `exchange`. Uses GCC/Clang `__atomic_*` builtins.",
         ))
     if name.equal("Task"):
         return Option[HoverDoc].some(value = HoverDoc(
@@ -547,6 +547,21 @@ public function builtin_call(name: str) -> Option[HoverDoc]:
         return Option[HoverDoc].some(value = HoverDoc(
             signature = "builtin read(value) -> T",
             docs = "`read(value)` projects a `ref[T]` or pointer-like value to its referent.",
+        ))
+    if name.equal("volatile_read"):
+        return Option[HoverDoc].some(value = HoverDoc(
+            signature = "builtin volatile_read(p: ptr[T] | const_ptr[T]) -> T",
+            docs = "`volatile_read(p)` performs a volatile read of `T` through a non-null raw pointer. Requires `unsafe`; emits `*(volatile T *)p` for MMIO/device registers.",
+        ))
+    if name.equal("volatile_write"):
+        return Option[HoverDoc].some(value = HoverDoc(
+            signature = "builtin volatile_write(p: ptr[T], value: T)",
+            docs = "`volatile_write(p, value)` performs a volatile write through a non-null mutable raw pointer. Requires `unsafe`; emits `*(volatile T *)p = value` for MMIO/device registers.",
+        ))
+    if name.equal("asm"):
+        return Option[HoverDoc].some(value = HoverDoc(
+            signature = "builtin asm(code: str)",
+            docs = "`asm(\"...\")` or `asm(<<-ASM ... ASM)` emits a GCC/Clang `__asm__ volatile` statement with a memory clobber; `%` is a literal register prefix. Requires `unsafe` and a string literal/heredoc.",
         ))
     if name.equal("adapt"):
         return Option[HoverDoc].some(value = HoverDoc(

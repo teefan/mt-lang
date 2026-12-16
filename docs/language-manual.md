@@ -388,6 +388,37 @@ struct Mat4:
 
 `align(...)` must be a positive power of two.
 
+Low-level function attributes target non-generic, non-async top-level
+functions and lower to GCC/Clang function attributes:
+
+- `@[panic_handler]` — marks the program's single panic handler, a
+  `function name(message: str) -> void`.  Generated `mt_fatal`/`mt_fatal_str`
+  helpers call this function and then trap instead of using libc `stderr`/
+  `abort`; this is what lets a freestanding build panic without a C runtime.
+- `@[naked]` — emits `__attribute__((naked))`; the body should contain only
+  `asm(...)` statements.
+- `@[interrupt]` — emits `__attribute__((interrupt))`.  On x86_64 the compiler
+  requires a handler signature such as `(frame: ptr[void]) -> void`; build
+  interrupt handlers with `-mgeneral-regs-only` (required by GCC and also
+  silences Clang's `-Wexcessive-regsave` when the handler makes calls).
+- `@[section("name")]` — emits `__attribute__((section("name")))` and keeps the
+  function out-of-line (`noinline`) and present (`used`).
+- `@[align(N)]` on a function — emits `__attribute__((aligned(N)))` with the
+  same `noinline`/`used` guarantees.
+
+```mt
+@[naked]
+@[section(".text.stub")]
+@[align(16)]
+function isr_stub() -> void:
+    unsafe: asm("iretq")
+
+@[panic_handler]
+function kernel_panic(message: str) -> void:
+    while true:
+        pass
+```
+
 Compile-time reflection over validated attributes uses `has_attribute`, `attribute_of`, `attribute_arg[T]`, `field_of`, and `callable_of`.
 
 The current C backend lowers `packed` / `align(...)` attributes with GNU-style `__attribute__((...))`, so these layout controls currently require a Clang/GCC-family compiler. On Windows that means Clang or GCC-family toolchains such as MinGW; `cl.exe` is not a supported backend for these attributes today. On wasm/browser targets the same feature works through Emscripten `emcc`, which is Clang-based.
@@ -1166,7 +1197,7 @@ let q = quat(x = 0.0, y = 0.0, z = 0.0, w = 1.0)
 - `SoA[T, N]` — Structure-of-Arrays: transforms `T`'s fields into separate arrays of length `N`; access as `soa[i].field`
 - `simd[T, N]` — SIMD vector: fixed-width vector of `N` numeric lanes. Constructed with `simd[T, N](lane0, lane1, ...)`. Supports component-wise `+` `-` `*` `/` (and `%` for integer lanes), bitwise `&` `|` `^` `~`, shift `<<` `>>`, unary `-` `~`, and compound assignment. Lane access via compile-time constant `[i]`. Total width must be 128 or 256 bits. Lowers to GCC/Clang vector extensions.
 - `dyn[InterfaceName]` — runtime interface value (fat pointer: data + vtable). Constructed via `adapt[Interface](value: ref[T])`. @see §3.5.
-- `atomic[T]` — atomic value for lock-free concurrent access. `T` must be a primitive integer or `bool`. Methods: `load() -> T`, `store(value: T)`, `add(value: T) -> T`, `sub(value: T) -> T`, `exchange(value: T) -> T`, and `compare_exchange(expected: ref[T], desired: T) -> bool`. All operations use sequential consistency. `compare_exchange` writes the observed value back through `expected` when it fails. Lowers to C11 `_Atomic T` with `__atomic_*` builtins. `atomic[T]` is zero-initializable and sendable.
+- `atomic[T]` — atomic value for lock-free concurrent access. `T` must be a primitive integer or `bool`. Methods: `load() -> T`, `store(value: T)`, `add(value: T) -> T`, `sub(value: T) -> T`, `exchange(value: T) -> T`, and `compare_exchange(expected: ref[T], desired: T) -> bool`. All operations use sequential consistency. `compare_exchange` writes the observed value back through `expected` when it fails. Lowers to a plain C `T` accessed through GCC/Clang `__atomic_*` builtins. `atomic[T]` is zero-initializable and sendable.
 - `(T, U)` — tuple type. Positional fields auto-named `_0`, `_1`. Named fields use `(x = T, y = U)`; a tuple type names every field or none. Field labels are part of the type: a named tuple and a positional tuple (or two named tuples with different labels) are different types and are not assignable to each other.
 - Tuple member access is strict: `.x` reads a named field, `._0` reads a positional field. A positional tuple has no `.x`, and a named tuple has no `._0`.
 - Copy by value, returns supported. Tuples have no `==`/`!=` (or ordering) operator; compare fields individually.
@@ -1242,6 +1273,35 @@ Special recognized callables:
 - `const_ptr_of(x)`
 - `read(r)`
 - `read(p)`
+- `volatile_read(p)` — volatile read of `T` through a non-null `ptr[T]`/`const_ptr[T]` (requires `unsafe`)
+- `volatile_write(p, value)` — volatile write of `value` through a non-null `ptr[T]` (requires `unsafe`)
+- `asm(code)` — emit a GCC/Clang `__asm__ volatile` statement with a compiler memory barrier (requires `unsafe`; `code` must be a string literal or `<<-ASM ... ASM` heredoc)
+
+`asm("...")` lowers to `__asm__ volatile ("..." ::: "memory")`, for privileged
+instructions and inline assembly too small for a separate `.S` file.  `%` in the
+template is a literal assembly register prefix (`%eax`, `%cr3`, ...); the C
+backend escapes it for extended inline asm, so `asm("mov %edi, %eax")` works as
+written.  Multiline assembly can use an `ASM` heredoc:
+
+```mt
+unsafe: asm(<<-ASM
+    mov %edi, %eax
+    add %esi, %eax
+    ret
+ASM
+)
+```
+
+For a sequence that must be emitted verbatim without a C prologue/epilogue, put
+it in a `@[naked]` function whose body is only `unsafe: asm(...)` statements.
+Do not put `ret`/`iretq` inside a non-naked function; let the compiler emit the
+normal epilogue there.
+
+`volatile_read(p)` and `volatile_write(p, value)` emit volatile-qualified C
+accesses (`*(volatile T *)p`), so the backend compiler cannot cache, hoist, or
+delete device/MMIO register accesses. Both require `unsafe`; use them instead
+of `read(p)`/writes for memory-mapped hardware. They are not atomic: use
+`atomic[T]` for concurrent memory shared between threads.
 
 `read(p)` and `read(r)` copy the referent value.  When that value is an
 aggregate with owned fields (`own[T]`, `Vec[T]`, `String`, …), the copy aliases
@@ -1410,7 +1470,7 @@ GLSL
 
 Ordinary `"..."` and `c"..."` literals may continue across following indented lines when each continued line starts with the same literal kind and contains nothing else. The segments concatenate exactly with no inserted separator, so any spaces or punctuation between pieces must be written explicitly.
 
-In the VS Code extension, specific heredoc tags opt into embedded highlighting without changing the Milk Tea type: `GLSL`, `VERT`, `FRAG`, `COMP`, `JSON`, `JSONC`, `SQL`, `HTML`, and `MT`. `MT` recursively applies Milk Tea syntax highlighting to the heredoc content.
+In the VS Code extension, specific heredoc tags opt into embedded highlighting without changing the Milk Tea type: `GLSL`, `VERT`, `FRAG`, `COMP`, `JSON`, `JSONC`, `SQL`, `HTML`, `ASM`, and `MT`. `ASM` gives x86 assembly (including registers, mnemonics, directives, and comments) syntax highlighting for `asm(<<-ASM ... ASM)`; `MT` recursively applies Milk Tea syntax highlighting to the heredoc content.
 
 Format strings have type `str` and are valid anywhere a `str` value is accepted. Interpolated expressions must be one of: `str`, `cstr`, `bool`, a numeric primitive, an integer-backed enum or flags type, or a type implementing both `format_len() -> ptr_uint` and `append_format(output: ref[std.string.String]) -> void`. A precision specifier `:.N` is allowed on `float` and `double` interpolations. Integer-base specifiers `:x` / `:X` (hex), `:o` / `:O` (octal), and `:b` / `:B` (binary) are allowed on integer primitives and integer-backed enum/flags interpolations.
 
@@ -1455,6 +1515,8 @@ Custom formatting hook notes:
 - use `get(arr, i)` for recoverable indexing that returns `ptr[T]?` (null on out-of-bounds) instead of aborting
 - pointer indexing requires `unsafe`
 - `read(...)` of raw pointer requires `unsafe`
+- `volatile_read(...)` and `volatile_write(...)` require `unsafe`
+- `asm(...)` requires `unsafe` and a string literal argument
 - pointer casts require `unsafe`
 - `reinterpret[...]` requires `unsafe`, non-array concrete sized types, and equal-size source and target types.
 - struct and variant types support `==` and `!=` (generates a per-type comparison helper; see §3.4b)
@@ -1703,6 +1765,8 @@ The compiler intentionally rejects the following patterns. These are design cons
 ### 13.5 Pointer and safety restrictions
 
 - pointer indexing, raw pointer dereference, pointer arithmetic, and pointer casts require `unsafe`
+- `volatile_read` and `volatile_write` require `unsafe` and a non-null raw pointer (`ptr[T]` for writes)
+- `asm` requires `unsafe` and a string literal argument
 - `reinterpret[T]` requires `unsafe` and non-array concrete sized types
 - `ptr_of`, `const_ptr_of`, and `ref_of` require an addressable source expression
 - safe array indexing requires an addressable array value; `get(arr, i)` provides recoverable bounds-checked access
@@ -1726,6 +1790,8 @@ The compiler intentionally rejects the following patterns. These are design cons
 - `str` views are immutable borrowed text; index and range-index results cannot be assigned through
 - a free function name is only usable as a callable value where an expected `fn(...)` or `proc(...)` type supplies the coercion (annotated local, argument, return, or field initializer); an unannotated `let f = some_function` is rejected. Method names and unspecialized generic functions must be called. No-payload variant arms are values; payload arms are constructors and must be called.
 - `read(...)` of a raw pointer requires `unsafe`
+- `volatile_read(...)` and `volatile_write(...)` require `unsafe`
+- `asm(...)` requires `unsafe` and a string literal argument
 
 ### 13.8 Control flow restrictions
 

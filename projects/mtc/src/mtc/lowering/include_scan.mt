@@ -16,23 +16,16 @@ import mtc.lowering.lowering as lowering
 import mtc.strings
 
 ## Which built-in the include scan looks for (host scans.rb).
-const SCAN_FATAL: int = 0
 const SCAN_OFFSETOF: int = 1
 
 
-## True when an expression is a `fatal(...)` call (mode 0) or an `offsetof`
-## expression (mode 1).
+## True when an expression is an `offsetof` expression.  Generated `mt_fatal`
+## helpers now determine their own `<stdio.h>`/`<stdlib.h>` needs in the C
+## backend, so scanning for `fatal` calls here only pulled hosted headers into
+## every program (including via the seeded prelude modules).
 function expr_matches_scan(ep: ptr[ast.Expr], mode: int) -> bool:
     unsafe:
         match read(ep):
-            ast.Expr.expr_call as c:
-                if mode == SCAN_FATAL:
-                    match read(c.callee):
-                        ast.Expr.expr_identifier as id:
-                            if id.name == "fatal":
-                                return true
-                        _:
-                            pass
             ast.Expr.expr_offsetof:
                 if mode == SCAN_OFFSETOF:
                     return true
@@ -220,17 +213,13 @@ public function collect_includes(program: loader.Program) -> span[ir.Include]:
     var seen = map_mod.Map[str, bool].create()
     includes.push(ir.Include(header = "<stdbool.h>"))
     includes.push(ir.Include(header = "<stdint.h>"))
-    includes.push(ir.Include(header = "<string.h>"))
+    # <stddef.h> is a C freestanding header (GCC/Clang provide it even with
+    # -ffreestanding -nostdlib) and supplies size_t, ptrdiff_t, NULL, and
+    # offsetof used by generated helpers.
+    includes.push(ir.Include(header = "<stddef.h>"))
     seen.set("<stdbool.h>", true)
     seen.set("<stdint.h>", true)
-    seen.set("<string.h>", true)
-
-    if program_uses_scan(program, SCAN_OFFSETOF):
-        includes.push(ir.Include(header = "<stddef.h>"))
-        seen.set("<stddef.h>", true)
-    if program_uses_scan(program, SCAN_FATAL):
-        includes.push(ir.Include(header = "<stdio.h>"))
-        seen.set("<stdio.h>", true)
+    seen.set("<stddef.h>", true)
 
     # External-binding headers follow the host's analysis-cache insertion
     # order: its loader checks each module's imports on demand (in declaration

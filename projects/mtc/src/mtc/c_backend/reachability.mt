@@ -265,6 +265,24 @@ public function emitted_functions(program: ir.Program) -> vec.Vec[ir.Function]:
                     worklist.push(f.linkage_name)
             i += 1
 
+    # A panic handler is called only from generated mt_fatal helpers, not from
+    # MilkTea IR calls, so seed it explicitly or reachability pruning would drop
+    # the definition the helpers reference.
+    match program.panic_handler:
+        Option.some as handler:
+            worklist.push(handler.value)
+        Option.none:
+            pass
+
+    # Functions carrying low-level attributes (naked/interrupt/section/aligned)
+    # are entry points reached by hardware, boot code, or linker placement rather
+    # than by ordinary MilkTea calls; keep their definitions.
+    var fai: ptr_uint = 0
+    while fai < program.function_attributes.len:
+        unsafe:
+            worklist.push(read(program.function_attributes.data + fai).linkage_name)
+        fai += 1
+
     # Seed reachability from global vtable constants: they hold function pointers
     # (expr_name references) to wrapper functions that are otherwise unreachable.
     var ci: ptr_uint = 0

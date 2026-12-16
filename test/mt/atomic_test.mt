@@ -31,3 +31,29 @@ function test_atomic_compare_exchange_success_and_failure() -> void:
     expect(not failed, "compare_exchange fails on a mismatched expected value")
     expect_eq(value.load(), 9)
     expect_eq(expected, 9)
+
+
+@[test]
+function test_atomic_compare_exchange_implicit_borrow() -> void:
+    var value: atomic[int]
+    value.store(12)
+
+    var expected: int = 12
+    let succeeded = value.compare_exchange(expected, 21)
+    expect(succeeded, "implicitly borrowed expected succeeds on a match")
+    expect_eq(value.load(), 21)
+
+    expected = 3
+    let failed = value.compare_exchange(expected, 33)
+    expect(not failed, "implicitly borrowed expected fails on a mismatch")
+    expect_eq(value.load(), 21)
+    expect_eq(expected, 21)
+
+
+@[test]
+function test_atomic_bool_and_global() -> void:
+    var flag: atomic[bool]
+    flag.store(false)
+    expect(not flag.load(), "atomic bool starts false")
+    expect(not flag.exchange(true), "exchange returns the previous value")
+    expect(flag.load(), "atomic bool stores the new value")

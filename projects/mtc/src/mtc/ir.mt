@@ -32,6 +32,26 @@ public struct Param:
     # `some(true)` for a pointer-lowered parameter (an editable receiver).
     pointer: Option[bool]
 
+## An `external function` declaration from an ordinary (non-raw) module.
+## The C backend emits an `extern` prototype for it so the generated C compiles
+## under C11's no-implicit-declaration rule even without a header `include`.
+public struct ExternalFunction:
+    c_name: str
+    params: span[Param]
+    return_type: types.Type
+    variadic: bool
+
+## Low-level C attributes carried by a top-level function: `@[naked]`,
+## `@[interrupt]`, `@[section("...")]`, and `@[align(N)]`.  Kept in a side table
+## on Program keyed by linkage name so the many synthetic Function constructors
+## do not have to thread attribute fields through.
+public struct FunctionAttributes:
+    linkage_name: str
+    naked: bool
+    interrupt: bool
+    section: str
+    alignment: ptr_uint
+
 public struct EnumMember:
     name: str
     linkage_name: str
@@ -226,6 +246,9 @@ public struct Program:
     variants: span[VariantDecl]
     static_asserts: span[StaticAssert]
     functions: span[Function]
+    external_functions: span[ExternalFunction]
+    function_attributes: span[FunctionAttributes]
+    panic_handler: Option[str]
     type_aliases: span[TypeAlias]
     source_path: str
     ## Every raw (`external`) module in the program.  The C backend uses this
@@ -295,6 +318,9 @@ public function empty_program(module_name: str, source_path: str) -> Program:
         variants = span[VariantDecl](),
         static_asserts = span[StaticAssert](),
         functions = span[Function](),
+        external_functions = span[ExternalFunction](),
+        function_attributes = span[FunctionAttributes](),
+        panic_handler = Option[str].none,
         source_path = source_path,
         raw_modules = span[str](),
         external_type_backings = span[ExternalTypeBacking](),

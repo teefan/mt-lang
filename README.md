@@ -338,7 +338,7 @@ Rules:
 - Struct fields are public by default; `private` makes a field module-local. Private fields are excluded from imported construction and member access. Methods without `public` are module-local; `public` exports them.
 - Methods are declared in `extending` blocks; inline method declarations inside struct bodies are rejected.
 - `attribute[target, ...]` declares reusable declaration attributes for `struct`, `field`, `callable`, `const`, `event`, `enum`, `flags`, `union`, and `variant` targets.
-- Attributes are applied with one or more leading `@[name(...)]` blocks. Built-in `packed`, `align(bytes)`, and `deprecated(message)` are predefined attributes.
+- Attributes are applied with one or more leading `@[name(...)]` blocks. Built-in `packed`, `align(bytes)`, and `deprecated(message)` are predefined attributes, plus the low-level top-level function attributes `@[panic_handler]`, `@[naked]`, `@[interrupt]`, `@[section("name")]`, and function `@[align(N)]` (see the language manual's attributes section).
 - `variant` arms may carry named payload fields.
 - Payload arm construction uses named fields: `Token.ident(text = "hello")`.
 - No-payload arms are bare member expressions: `Token.eof`.
@@ -836,7 +836,7 @@ Type constructors:
 - `SoA[T, N]` — Structure-of-Arrays: each struct field becomes a separate array of length `N`; access `soa[i].field` reads from column `field` at row `i`
 - `simd[T, N]` — SIMD vector of `N` numeric lanes (128 or 256 bits); component-wise `+` `-` `*` `/` `%` `&` `|` `^` `~` `<<` `>>`; lane access via `[i]`. Lowers to GCC/Clang vector extensions.
 - `dyn[InterfaceName]` — runtime interface value (fat pointer: `{ void* data, void* vtable }`). Constructed via `adapt[Interface](value: ref[T])`. @see §6.
-- `atomic[T]` — lock-free atomic value (`T` = primitive integer or `bool`) with `load`/`store`/`add`/`sub`/`exchange`/`compare_exchange`; sequential consistency. `compare_exchange(expected: ref[T], desired: T) -> bool` writes the observed value back through `expected` on failure. Lowers to C11 `_Atomic T`.
+- `atomic[T]` — lock-free atomic value (`T` = primitive integer or `bool`) with `load`/`store`/`add`/`sub`/`exchange`/`compare_exchange`; sequential consistency. `compare_exchange(expected: ref[T], desired: T) -> bool` writes the observed value back through `expected` on failure. Lowers to a plain C `T` accessed through GCC/Clang `__atomic_*` builtins.
 - `(T, U)` — tuple type. Positional fields auto-named `_0`, `_1`. Named fields use `(x = T, y = U)`. Copy by value, returns supported.
 
 When a `span[T]` or `const_span[T]` is expected, an addressable `array[T, N]` value may be passed directly via implicit boundary coercion. For explicit conversion, `array.as_span()` returns `span[T]` for mutable storage and `const_span[T]` for `const` storage without requiring a boundary context. A writable `span[T]` widens to `const_span[T]`; the reverse conversion is rejected. An `array[T, N]` has no members of its own — its length is the compile-time `N` — so `a.len` is rejected; use `N` directly, or `a.as_span().len`.
@@ -878,6 +878,9 @@ Special recognized callables:
 - `const_ptr_of(x)`
 - `read(r)`
 - `read(p)`
+- `volatile_read(p)` — volatile read of `T` through a non-null `ptr[T]`/`const_ptr[T]` (requires `unsafe`)
+- `volatile_write(p, value)` — volatile write of `value` through a non-null `ptr[T]` (requires `unsafe`)
+- `asm(code)` — emit a GCC/Clang `__asm__ volatile ("..." ::: "memory")` statement (requires `unsafe`; `code` must be a string literal or `<<-ASM ... ASM` heredoc)
 - `ptr_of(x)`
 - `T<-value` — explicit, target-first conversion; `as` is reserved for match bindings and foreign boundaries
 - `reinterpret[T](value)`
@@ -897,6 +900,8 @@ Special recognized callables:
 Reference and pointer notes:
 
 - `read(ref_value)` explicitly projects the referent value. Use `read(handle) = value` to write through a bare `ref[T]` value.
+- `volatile_read(p)`/`volatile_write(p, value)` emit `*(volatile T *)p` accesses for MMIO and device registers so the C compiler cannot cache, hoist, or delete them. They require `unsafe` and a non-null raw pointer (`ptr[T]` for writes); they are not a substitute for atomics across threads.
+- `asm("...")` emits a GCC/Clang volatile inline-assembly statement with a memory clobber. It requires `unsafe` and a string literal; `<<-ASM ... ASM` heredocs give multiline assembly with editor highlighting, and `%` is a literal register prefix (`%eax`, `%cr3`, ...) that the backend escapes for C inline asm. Put verbatim entry/exit sequences in a `@[naked]` function.
 - Member access and method calls auto-dereference `ref[T]` receivers. For mutable field access through `ref[Struct]`, use `handle.field += x` directly — no `read()` needed.
 - Passing a mutable addressable `T` to a parameter of type `ref[T]` implicitly borrows it.
 - `hash[T](value)`, `equal[T](left, right)`, and `order[T](left, right)` lower to `T.hash(...)`, `T.equal(...)`, and `T.order(...)` associated functions. Each argument must be a safe stored `T` lvalue that can be borrowed, or an existing `ref[T]`, `ptr[T]`, or `const_ptr[T]`.
@@ -1017,6 +1022,8 @@ Heredoc notes:
 - Use `get(arr, i)` for recoverable indexing that returns `ptr[T]?` (null on out-of-bounds) instead of aborting.
 - Pointer indexing requires `unsafe`.
 - `read(ptr)` requires `unsafe`.
+- `volatile_read(ptr)` and `volatile_write(ptr, value)` require `unsafe`.
+- `asm("...")` requires `unsafe` and a string literal.
 - Pointer casts require `unsafe`.
 - `reinterpret[...]` requires `unsafe`, non-array concrete sized types, and equal-size source and target types.
 
@@ -1177,6 +1184,8 @@ Current compiler rejects:
 - `str` is an immutable borrowed view: index and range-index results cannot be assigned through
 - a free function name is only usable as a callable value where an expected `fn(...)` or `proc(...)` type supplies the coercion (annotated local, argument, return, or field initializer); an unannotated `let f = some_function` is rejected. Method names and unspecialized generic functions must be called. No-payload variant arms are values; payload arms are constructors and must be called.
 - `read(...)` of a raw pointer requires `unsafe`
+- `volatile_read(...)` of a raw pointer and `volatile_write(...)` require `unsafe`
+- `asm(...)` requires `unsafe` and a string literal argument
 - a statement cannot begin with a binary operator (including `+`, `-`, `and`, `or`, `is`, `..`); continuation requires ending the previous line with the operator or wrapping in `()` (the exception is a match-arm or-pattern continuing with `|` at the arm's indentation)
 
 ### Control flow restrictions

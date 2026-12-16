@@ -45,6 +45,9 @@ function merge_program_structs(input_program: ir.Program) -> ir.Program:
             variants = program.variants,
             static_asserts = program.static_asserts,
             functions = program.functions,
+            external_functions = program.external_functions,
+            function_attributes = program.function_attributes,
+            panic_handler = program.panic_handler,
             type_aliases = program.type_aliases,
             source_path = program.source_path,
             raw_modules = program.raw_modules,
@@ -210,6 +213,10 @@ public function generate_c_impl(
         has_str_literals,
     ) or use_fatal or use_fatal_str or c_backend.aggregates_use_str(program) or c_backend.gen_variants_have_str(ref_of(gen_variants)) or use_entry_argv or slice_has_str or slice_has_str_index or slice_has_str_concat
     let use_str_equality = equality.uses_str_equality(funcs) or equality.equality_helpers_need_str(ref_of(e), program)
+    let use_string_h = (
+        use_entry_argv or slice_has_str_concat or c_backend.uses_format_helpers(program)
+        or c_backend.has_str_buffer_structs(program) or c_backend.program_uses_array_memcpy(program)
+    )
     var simd_types = c_backend.collect_simd_types(funcs, program)
     if e.split_mode:
         e.split_target = 1
@@ -217,8 +224,8 @@ public function generate_c_impl(
     # Feature-test macros, includes, forward declarations, and the fixed helper
     # types/emitters that precede the program's own declarations.
     c_backend.emit_preamble(
-        ref_of(e), program, funcs, use_fatal, use_fatal_str, use_entry_argv, use_string_view,
-        use_str_equality, slice_has_str_concat, simd_types,
+        ref_of(e), program, funcs, export_public, use_fatal, use_fatal_str, use_entry_argv, use_string_view,
+        use_str_equality, slice_has_str_concat, use_string_h, simd_types,
     )
 
     # Span types are collected over *all* lowered functions, matching the

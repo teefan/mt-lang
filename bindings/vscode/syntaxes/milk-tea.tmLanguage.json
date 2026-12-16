@@ -65,6 +65,8 @@
         { "include": "#heredoc-format" },
         { "include": "#heredoc-glsl-cstr" },
         { "include": "#heredoc-glsl" },
+        { "include": "#heredoc-asm-cstr" },
+        { "include": "#heredoc-asm" },
         { "include": "#heredoc-mt-cstr" },
         { "include": "#heredoc-mt" },
         { "include": "#heredoc-jsonc-cstr" },
@@ -215,6 +217,40 @@
       },
       "patterns": [
         { "include": "source.glsl" }
+      ]
+    },
+
+    "heredoc-asm-cstr": {
+      "name": "meta.embedded.block.asm.milk-tea",
+      "begin": "\\b(c<<-)(ASM)\\s*$",
+      "beginCaptures": {
+        "1": { "name": "punctuation.definition.string.begin.milk-tea" },
+        "2": { "name": "punctuation.definition.string.begin.milk-tea" }
+      },
+      "contentName": "meta.embedded.block.asm.milk-tea",
+      "end": "^\\s*\\2\\s*$",
+      "endCaptures": {
+        "0": { "name": "punctuation.definition.string.end.milk-tea" }
+      },
+      "patterns": [
+        { "include": "source.x86asm" }
+      ]
+    },
+
+    "heredoc-asm": {
+      "name": "meta.embedded.block.asm.milk-tea",
+      "begin": "(?<![A-Za-z0-9_])(<<-)(ASM)\\s*$",
+      "beginCaptures": {
+        "1": { "name": "punctuation.definition.string.begin.milk-tea" },
+        "2": { "name": "punctuation.definition.string.begin.milk-tea" }
+      },
+      "contentName": "meta.embedded.block.asm.milk-tea",
+      "end": "^\\s*\\2\\s*$",
+      "endCaptures": {
+        "0": { "name": "punctuation.definition.string.end.milk-tea" }
+      },
+      "patterns": [
+        { "include": "source.x86asm" }
       ]
     },
 

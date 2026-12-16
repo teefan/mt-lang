@@ -36,6 +36,15 @@ public enum BuildKind: ubyte
     kind_static = 1
     kind_shared = 2
 
+## Native link/freestanding configuration resolved from package.toml and CLI
+## overrides.  `extra_sources` are absolute paths to additional .c/.S files
+## compiled and linked alongside the generated C.
+public struct NativeBuildOptions:
+    freestanding: bool
+    linker_script: Option[str]
+    extra_sources: span[string.String]
+    compiler_flags: span[string.String]
+
 
 ## Build a checked program to `output_path` using `c_compiler`.  `roots` are the
 ## module search roots (as passed on the CLI): the one containing `std/c` supplies
@@ -55,6 +64,7 @@ public function build(
     debug_guards: Option[bool],
     kind: BuildKind,
     platform: resolver.Platform,
+    native: NativeBuildOptions,
     html_template: Option[str],
     assets: span[string.String],
     keep_c_path: Option[str],
@@ -63,6 +73,14 @@ public function build(
     jobs: ptr_uint,
 ) -> Result[string.String, string.String]:
     let is_wasm = platform == resolver.Platform.wasm
+    if is_wasm and native.freestanding:
+        return Result[string.String, string.String].failure(
+            error = string.String.from_str("freestanding builds are not supported for the wasm platform")
+        )
+    if kind == BuildKind.kind_static and (native.linker_script.is_some() or native.extra_sources.len > 0):
+        return Result[string.String, string.String].failure(
+            error = string.String.from_str("linker_script and extra_sources are not supported with --kind static")
+        )
     let toolchain = prepare_build_toolchain(program, roots, c_compiler, output_path, platform, kind)
     var compiler: str = ""
     match toolchain:
@@ -153,6 +171,16 @@ public function build(
     var compiler_link_flags = vec.Vec[string.String].create()
     defer: release_owned_strings(ref_of(compiler_link_flags))
     collect_compiler_flags(program, ref_of(compiler_flags), ref_of(compiler_link_flags))
+    var nfi: ptr_uint = 0
+    while nfi < native.compiler_flags.len:
+        let raw_flag = unsafe: read(native.compiler_flags.data + nfi).as_str()
+        if compiler_flag_is_link_only(raw_flag):
+            if not owned_flag_seen(ref_of(compiler_link_flags), raw_flag):
+                compiler_link_flags.push(string.String.from_str(raw_flag))
+        else:
+            if not owned_flag_seen(ref_of(compiler_flags), raw_flag):
+                compiler_flags.push(string.String.from_str(raw_flag))
+        nfi += 1
 
     if split:
         match fs.remove(c_path.as_str()):
@@ -169,6 +197,7 @@ public function build(
             guards,
             sanitize,
             kind,
+            native,
             include_flag.as_str(),
             ref_of(binding_flags),
             ref_of(binding_impl_flags),
@@ -189,7 +218,7 @@ public function build(
     defer: object_path.release()
 
     push_compile_arguments(
-        ref_of(command), compiler, is_wasm, is_debug, sanitize, is_static, kind, include_flag.as_str(),
+        ref_of(command), compiler, is_wasm, is_debug, sanitize, is_static, kind, native, include_flag.as_str(),
         ref_of(binding_flags), ref_of(compiler_flags), ref_of(compiler_link_flags),
         ref_of(link_flags), ref_of(vendored_flags), ref_of(owned_args), assets,
         c_path.as_str(), output_path, shell_path.as_str(), ref_of(object_path),
@@ -289,6 +318,7 @@ function build_split(
     guards: bool,
     sanitize: bool,
     kind: BuildKind,
+    native: NativeBuildOptions,
     include_flag: str,
     binding_flags: ref[vec.Vec[string.String]],
     binding_impl_flags: ref[vec.Vec[string.String]],
@@ -386,6 +416,7 @@ function build_split(
         is_debug,
         sanitize,
         kind,
+        native.freestanding,
         include_flag,
         ref_of(shared_binding_flags),
         compiler_flags,
@@ -425,6 +456,7 @@ function build_split(
             is_debug,
             sanitize,
             kind,
+            native.freestanding,
             include_flag,
             ref_of(binding_flags),
             compiler_flags,
@@ -441,6 +473,8 @@ function build_split(
             Result.success as compiled_count:
                 compiled = compiled_count.value
 
+    var owned_args = vec.Vec[string.String].create()
+    defer: release_owned_strings(ref_of(owned_args))
     var command = vec.Vec[str].create()
     defer: command.release()
     command.push(compiler)
@@ -455,15 +489,24 @@ function build_split(
     if kind == BuildKind.kind_shared:
         command.push("-fPIC")
         command.push("-shared")
+    if native.freestanding:
+        push_freestanding_compile_flags(ref_of(command))
+        push_freestanding_link_flags(ref_of(command))
+    # Compile flags can carry link-affecting options (`-nostdlib`, `-no-pie`,
+    # `-static`, ...).  Single-unit builds pass them on their one compile+link
+    # driver call, so the split link must receive them too.
+    push_owned_flags(ref_of(command), compiler_flags)
     var link_index: ptr_uint = 0
     while link_index < object_paths.len():
         let path_ptr = object_paths.get(link_index) else:
             break
         command.push(unsafe: read(path_ptr).as_str())
         link_index += 1
+    push_extra_sources(ref_of(command), native.extra_sources)
     command.push("-o")
     command.push(output_path)
     push_link_line(ref_of(command), vendored_flags, link_flags)
+    push_linker_script_flag(ref_of(command), ref_of(owned_args), native.linker_script)
     push_owned_flags(ref_of(command), compiler_link_flags)
 
     match process.capture(command.as_span()):
@@ -586,6 +629,7 @@ function compile_split_misses(
     is_debug: bool,
     sanitize: bool,
     kind: BuildKind,
+    freestanding: bool,
     include_flag: str,
     binding_flags: ref[vec.Vec[string.String]],
     compiler_flags: ref[vec.Vec[string.String]],
@@ -626,6 +670,7 @@ function compile_split_misses(
                 is_debug,
                 sanitize,
                 kind,
+                freestanding,
                 include_flag,
                 binding_flags,
                 compiler_flags,
@@ -639,6 +684,7 @@ function compile_split_misses(
                 is_debug,
                 sanitize,
                 kind,
+                freestanding,
                 include_flag,
                 ref_of(shared_flags),
                 compiler_flags,
@@ -701,6 +747,7 @@ function split_object_key_base(
     is_debug: bool,
     sanitize: bool,
     kind: BuildKind,
+    freestanding: bool,
     include_flag: str,
     binding_flags: ref[vec.Vec[string.String]],
     compiler_flags: ref[vec.Vec[string.String]],
@@ -725,6 +772,11 @@ function split_object_key_base(
         key.append("0")
     key.append("\nshared:")
     if kind == BuildKind.kind_shared:
+        key.append("1")
+    else:
+        key.append("0")
+    key.append("\nfreestanding:")
+    if freestanding:
         key.append("1")
     else:
         key.append("0")
@@ -756,6 +808,7 @@ function split_object_command(
     is_debug: bool,
     sanitize: bool,
     kind: BuildKind,
+    freestanding: bool,
     include_flag: str,
     binding_flags: ref[vec.Vec[string.String]],
     compiler_flags: ref[vec.Vec[string.String]],
@@ -766,6 +819,8 @@ function split_object_command(
     command.push("-std=c11")
     command.push("-fwrapv")
     command.push("-D_GNU_SOURCE")
+    if freestanding:
+        push_freestanding_compile_flags(ref_of(command))
     if sanitize:
         command.push("-fsanitize=address,undefined")
         command.push("-fno-sanitize-recover=all")
@@ -977,7 +1032,7 @@ function generate_build_c_source(
     # debug_guards: false)`).
     if keep_c_path.is_some():
         let keep_path = keep_c_path.unwrap()
-        var saved_source = c_backend.generate_c(ir_program, false, false, false)
+        var saved_source = c_backend.generate_c(ir_program, false, false, kind != BuildKind.executable)
         defer: saved_source.release()
         let keep_dir = path_ops.dirname(keep_path)
         match fs.create_directories(keep_dir):
@@ -1099,6 +1154,44 @@ function prepare_wasm_shell(
 
 
 ## Build the compiler command line for the selected target and artifact kind.
+function push_freestanding_compile_flags(command: ref[vec.Vec[str]]) -> void:
+    read(command).push("-ffreestanding")
+    read(command).push("-fno-stack-protector")
+    read(command).push("-fno-pie")
+    read(command).push("-fno-pic")
+    read(command).push("-fno-asynchronous-unwind-tables")
+
+
+function push_freestanding_link_flags(command: ref[vec.Vec[str]]) -> void:
+    read(command).push("-nostdlib")
+    read(command).push("-nostartfiles")
+    read(command).push("-no-pie")
+
+
+function push_extra_sources(command: ref[vec.Vec[str]], extra_sources: span[string.String]) -> void:
+    var i: ptr_uint = 0
+    while i < extra_sources.len:
+        let source = unsafe: read(extra_sources.data + i)
+        read(command).push(source.as_str())
+        i += 1
+
+
+function push_linker_script_flag(
+    command: ref[vec.Vec[str]],
+    owned_args: ref[vec.Vec[string.String]],
+    linker_script: Option[str],
+) -> void:
+    match linker_script:
+        Option.some as script:
+            var flag = string.String.from_str("-Wl,-T,")
+            flag.append(script.value)
+            let flag_text = flag.as_str()
+            owned_args.push(flag)
+            read(command).push(flag_text)
+        Option.none:
+            pass
+
+
 function push_compile_arguments(
     command: ref[vec.Vec[str]],
     compiler: str,
@@ -1107,6 +1200,7 @@ function push_compile_arguments(
     sanitize: bool,
     is_static: bool,
     kind: BuildKind,
+    native: NativeBuildOptions,
     include_flag: str,
     binding_flags: ref[vec.Vec[string.String]],
     compiler_flags: ref[vec.Vec[string.String]],
@@ -1161,6 +1255,8 @@ function push_compile_arguments(
             read(command).push(include_flag)
         push_owned_flags(command, binding_flags)
         push_owned_flags(command, compiler_flags)
+        if native.freestanding:
+            push_freestanding_compile_flags(command)
 
         if is_static:
             read(object_path).append(c_path.slice(0, c_path.len - 2))
@@ -1173,10 +1269,14 @@ function push_compile_arguments(
             if kind == BuildKind.kind_shared:
                 read(command).push("-fPIC")
                 read(command).push("-shared")
+            if native.freestanding:
+                push_freestanding_link_flags(command)
             read(command).push("-o")
             read(command).push(output_path)
             read(command).push(c_path)
+            push_extra_sources(command, native.extra_sources)
             push_link_line(command, vendored_flags, link_flags)
+            push_linker_script_flag(command, owned_args, native.linker_script)
             push_owned_flags(command, compiler_link_flags)
 
 

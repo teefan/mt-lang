@@ -69,6 +69,12 @@
         "aliases": [
           "Milk Tea Embedded SQL"
         ]
+      },
+      {
+        "id": "milk-tea-asm",
+        "aliases": [
+          "Milk Tea Embedded ASM"
+        ]
       }
     ],
     "grammars": [
@@ -80,13 +86,15 @@
           "meta.embedded.block.glsl.milk-tea": "milk-tea-glsl",
           "meta.embedded.block.json.milk-tea": "milk-tea-json",
           "meta.embedded.block.jsonc.milk-tea": "milk-tea-jsonc",
-          "meta.embedded.block.sql.milk-tea": "milk-tea-sql"
+          "meta.embedded.block.sql.milk-tea": "milk-tea-sql",
+          "meta.embedded.block.asm.milk-tea": "milk-tea-asm"
         },
         "tokenTypes": {
           "meta.embedded.block.glsl.milk-tea": "other",
           "meta.embedded.block.json.milk-tea": "other",
           "meta.embedded.block.jsonc.milk-tea": "other",
-          "meta.embedded.block.sql.milk-tea": "other"
+          "meta.embedded.block.sql.milk-tea": "other",
+          "meta.embedded.block.asm.milk-tea": "other"
         }
       },
       {
@@ -108,6 +116,11 @@
         "language": "milk-tea-sql",
         "scopeName": "source.sql",
         "path": "./syntaxes/sql.tmLanguage.json"
+      },
+      {
+        "language": "milk-tea-asm",
+        "scopeName": "source.x86asm",
+        "path": "./syntaxes/asm.tmLanguage.json"
       }
     ],
     "configuration": {

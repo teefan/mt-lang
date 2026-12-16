@@ -1205,6 +1205,22 @@ function test_atomic_compare_exchange_lowers_to_builtin() -> void:
 
 
 @[test]
+function test_atomic_compare_exchange_implicit_borrow_takes_address() -> void:
+    ## An addressable local passed to the ref[T] expected parameter borrows
+    ## implicitly: lower to `&expected`, not the value.
+    let source = <<-SRC
+        function cas_demo() -> bool:
+            var counter: atomic[int]
+            var expected: int = 0
+            return counter.compare_exchange(expected, 7)
+    SRC
+    var ir = lower_source(source)
+    defer: ir.release()
+    let text = ir.as_str()
+    expect(text.contains_substring("__atomic_compare_exchange_n(&counter, &expected, 7, false, 5, 5)"))
+
+
+@[test]
 function test_serialize_guard_rejects_unmarked_type() -> void:
     ## `std.serialize.pack[T]` is opt-in: a type without @[serializable] emits
     ## the C static assertion in its specialized function.

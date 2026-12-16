@@ -8,6 +8,7 @@ import std.vec as vec
 
 import mtc.build as build
 import mtc.loader.module_loader as loader
+import mtc.loader.package_manifest as package_manifest
 import mtc.loader.path_resolver as resolver
 
 
@@ -100,3 +101,72 @@ function test_compiler_flags_split_compile_and_link() -> void:
         expect(false, "missing link flag")
         return
     expect_eq(unsafe: read(link_ptr).as_str(), "-L/tmp/probe-lib")
+
+
+@[test]
+function test_package_manifest_parses_native_freestanding_fields() -> void:
+    var root = fs.create_temporary_directory_in_system_temp("mtc_native_pkg_") else:
+        expect(false, "temp dir")
+        return
+    defer:
+        match fs.remove_tree(root.as_str()):
+            Result.success:
+                pass
+            Result.failure as f:
+                var e = f.error
+                e.release()
+
+    if not write_file(root.as_str(), "src/main.mt", "function main() -> int:\n    return 0\n"):
+        expect(false, "write main")
+        return
+    if not write_file(root.as_str(), "boot.S", ".text\n"):
+        expect(false, "write boot.S")
+        return
+    if not write_file(root.as_str(), "shim.c", "void shim(void) {}\n"):
+        expect(false, "write shim.c")
+        return
+    if not write_file(root.as_str(), "linker.ld", "ENTRY(_start)\n"):
+        expect(false, "write linker.ld")
+        return
+    let manifest_text = <<-SRC
+        [package]
+        name = "native_pkg"
+        source_root = "src"
+
+        [build]
+        entry = "src/main.mt"
+        freestanding = true
+        linker_script = "linker.ld"
+        sources = ["boot.S", "shim.c"]
+        compiler_flags = ["-mno-red-zone", "-Wl,--gc-sections"]
+    SRC
+    if not write_file(root.as_str(), "package.toml", manifest_text):
+        expect(false, "write package.toml")
+        return
+
+    match package_manifest.load_package_for(root.as_str()):
+        Result.success as loaded:
+            match loaded.value:
+                Option.some as package_opt:
+                    var pkg = package_opt.value
+                    defer: pkg.release()
+                    expect(pkg.freestanding, "freestanding flag parsed")
+                    expect_eq(int<-pkg.sources.len(), 2)
+                    expect_eq(int<-pkg.compiler_flags.len(), 2)
+                    match pkg.linker_script:
+                        Option.some as script:
+                            var expected = path_ops.join(root.as_str(), "linker.ld")
+                            defer: expected.release()
+                            expect_eq(script.value.as_str(), expected.as_str())
+                        Option.none:
+                            expect(false, "linker script missing")
+                    let flag_ptr = pkg.compiler_flags.get(0) else:
+                        expect(false, "missing compiler flag")
+                        return
+                    expect_eq(unsafe: read(flag_ptr).as_str(), "-mno-red-zone")
+                Option.none:
+                    expect(false, "package did not load")
+        Result.failure as failure:
+            var message = failure.error
+            defer: message.release()
+            expect(false, message.as_str())

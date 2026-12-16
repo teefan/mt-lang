@@ -3037,7 +3037,40 @@ function register_method_sig(ctx: ref[Context], key: str, sig: FnSig) -> void:
     ctx.method_sigs.set(key, sig)
 
 
+function attr_app_simple_name(a: ast.AttributeApplication) -> str:
+    unsafe:
+        if a.name.parts.len == 1:
+            return read(a.name.parts.data + 0)
+    return ""
+
+
+function type_ref_is_simple_name(t: ast.TypeRef, name: str) -> bool:
+    if t.nullable or t.name.parts.len != 1:
+        return false
+    unsafe:
+        if not read(t.name.parts.data + 0).equal(name):
+            return false
+    return t.arguments.len == 0 and t.name.type_arguments.len == 0
+
+
+function type_ref_is_void(t: ast.TypeRef) -> bool:
+    if t.nullable or t.name.parts.len != 1:
+        return false
+    unsafe:
+        if not read(t.name.parts.data + 0).equal("void"):
+            return false
+    return t.arguments.len == 0
+
+
+function return_type_is_explicit_void(rt: ptr[ast.TypeRef]?) -> bool:
+    if rt == null:
+        return false
+    let t = unsafe: read(rt)
+    return type_ref_is_void(t)
+
+
 function check_attribute_applications(ctx: ref[Context], file: ast.SourceFile) -> void:
+    var panic_handler_count: ptr_uint = 0
     var i: ptr_uint = 0
     while i < file.declarations.len:
         var d: ast.Decl
@@ -3050,7 +3083,107 @@ function check_attribute_applications(ctx: ref[Context], file: ast.SourceFile) -
                 record_field_attr_apps(ctx, s.name, s.struct_fields)
             ast.Decl.decl_function as f:
                 check_attr_span(ctx, f.attributes, "function", f.line, f.column)
+                var ai: ptr_uint = 0
+                while ai < f.attributes.len:
+                    let a = unsafe: read(f.attributes.data + ai)
+                    let an = attr_app_simple_name(a)
+                    if (
+                        an == "naked" or an == "interrupt" or an == "section"
+                        or an == "align" or an == "panic_handler"
+                    ):
+                        if f.type_params.len > 0 or f.is_async:
+                            var unsupported = string.String.from_str("attribute @[")
+                            unsupported.append(an)
+                            unsupported.append("] requires a non-generic, non-async function")
+                            report(ctx, f.line, f.column, unsupported.as_str())
+                        if f.is_const:
+                            var const_msg = string.String.from_str("attribute @[")
+                            const_msg.append(an)
+                            const_msg.append("] is not valid on const functions")
+                            report(ctx, f.line, f.column, const_msg.as_str())
+                        if an == "naked" or an == "interrupt":
+                            if a.arguments.len != 0:
+                                var arg_msg = string.String.from_str("attribute @[")
+                                arg_msg.append(an)
+                                arg_msg.append("] takes no arguments")
+                                report(ctx, f.line, f.column, arg_msg.as_str())
+                        else if an == "section":
+                            var section_ok = a.arguments.len == 1
+                            if section_ok:
+                                let arg0 = unsafe: read(a.arguments.data + 0)
+                                section_ok = false
+                                match unsafe: read(arg0.arg_value):
+                                    ast.Expr.expr_string_literal as s:
+                                        if s.value.len > 0:
+                                            section_ok = true
+                                    _:
+                                        pass
+                            if not section_ok:
+                                report(
+                                    ctx,
+                                    f.line,
+                                    f.column,
+                                    "attribute @[section] expects one non-empty string literal argument",
+                                )
+                        else if an == "align":
+                            var align_ok = false
+                            if a.arguments.len == 1:
+                                let arg0 = unsafe: read(a.arguments.data + 0)
+                                match unsafe: read(arg0.arg_value):
+                                    ast.Expr.expr_integer_literal as lit:
+                                        if lit.value > 0 and (lit.value & (lit.value - 1)) == 0:
+                                            align_ok = true
+                                    _:
+                                        pass
+                            if not align_ok:
+                                report(
+                                    ctx,
+                                    f.line,
+                                    f.column,
+                                    "attribute @[align] expects one positive power-of-two integer argument",
+                                )
+                        else if an == "panic_handler":
+                            panic_handler_count += 1
+                            if panic_handler_count > 1:
+                                report(
+                                    ctx, f.line, f.column, "only one @[panic_handler] function is allowed per module"
+                                )
+                            if a.arguments.len != 0:
+                                report(ctx, f.line, f.column, "attribute @[panic_handler] takes no arguments")
+                            var sig_ok = f.method_params.len == 1
+                            if sig_ok:
+                                let p = unsafe: read(f.method_params.data + 0)
+                                if not type_ref_is_simple_name(p.param_type, "str"):
+                                    sig_ok = false
+                            if not return_type_is_explicit_void(f.return_type):
+                                sig_ok = false
+                            if not sig_ok:
+                                report(
+                                    ctx,
+                                    f.line,
+                                    f.column,
+                                    "@[panic_handler] function must be `function name(message: str) -> void`",
+                                )
+                    ai += 1
                 record_attr_apps(ctx, f.name, f.attributes)
+            ast.Decl.decl_extending_block as ex:
+                var mi: ptr_uint = 0
+                while mi < ex.methods.len:
+                    let m = unsafe: read(ex.methods.data + mi)
+                    var mai: ptr_uint = 0
+                    while mai < m.attributes.len:
+                        let ma = unsafe: read(m.attributes.data + mai)
+                        let man = attr_app_simple_name(ma)
+                        if (
+                            man == "naked" or man == "interrupt" or man == "section"
+                            or man == "align" or man == "panic_handler"
+                        ):
+                            var method_msg = string.String.from_str("attribute @[")
+                            method_msg.append(man)
+                            method_msg.append("] is only supported on top-level functions")
+                            report(ctx, m.line, m.column, method_msg.as_str())
+                        mai += 1
+                    mi += 1
             ast.Decl.decl_const as c:
                 check_attr_span(ctx, c.attributes, "const", c.line, c.column)
                 record_attr_apps(ctx, c.name, c.attributes)
@@ -3146,15 +3279,23 @@ function record_attr_apps(ctx: ref[Context], name: str, attrs: span[ast.Attribut
 ## name is (e.g. as a `has_attribute(...)` reflection argument).  Mirrors the
 ## host's `BUILTIN_ATTRIBUTE_NAMES`.
 function is_builtin_attribute_name(name: str) -> bool:
-    return name == "packed" or name == "align" or name == "deprecated" or name == "test" or name == "expect_fatal"
+    return (
+        name == "packed" or name == "align" or name == "deprecated"
+        or name == "test" or name == "expect_fatal"
+        or name == "panic_handler" or name == "naked" or name == "interrupt" or name == "section"
+    )
 
 
 function is_valid_attr_target(attr_name: str, target: str) -> bool:
-    if attr_name == "packed" or attr_name == "align":
+    if attr_name == "packed":
         return target == "struct"
+    if attr_name == "align":
+        return target == "struct" or target == "function"
     if attr_name == "deprecated":
         return target == "function" or target == "struct" or target == "const" or target == "enum" or target == "flags" or target == "union" or target == "variant" or target == "event"
     if attr_name == "test" or attr_name == "expect_fatal":
+        return target == "function"
+    if attr_name == "panic_handler" or attr_name == "naked" or attr_name == "interrupt" or attr_name == "section":
         return target == "function"
     return true
 
@@ -7142,7 +7283,8 @@ function is_handle_builtin_name(name: str) -> bool:
 ## constructor (the host's named-type branch).
 public function is_callable_builtin_name(name: str) -> bool:
     return (
-        name == "read" or name == "ptr_of" or name == "const_ptr_of"
+        name == "read" or name == "volatile_read" or name == "volatile_write" or name == "asm"
+        or name == "ptr_of" or name == "const_ptr_of"
         or name == "ref_of" or name == "move_value" or name == "get" or name == "fatal"
         or name == "assert" or name == "expect" or name == "expect_eq"
         or name == "expect_ne" or name == "str"
@@ -7533,7 +7675,8 @@ function specialization_kind(ctx: ref[Context], callee: ptr[ast.Expr], type_args
 
 public function is_builtin_call_name(name: str) -> bool:
     return (
-        name == "read" or name == "ptr_of" or name == "const_ptr_of" or name == "ref_of"
+        name == "read" or name == "volatile_read" or name == "volatile_write" or name == "asm"
+        or name == "ptr_of" or name == "const_ptr_of" or name == "ref_of"
         or name == "move_value" or name == "size_of" or name == "align_of" or name == "fatal"
     )
 
@@ -13205,6 +13348,68 @@ function try_builtin_call(
             return Option[types.Type].some(value = types.pointer_element(at))
         report(ctx, line, column, diag.read_operand_message(at))
         return Option[types.Type].some(value = types.Type.ty_error)
+    if callee_name == "volatile_read":
+        if args.len != 1:
+            report(ctx, line, column, "volatile_read expects one argument")
+            return Option[types.Type].some(value = types.Type.ty_error)
+        let arg: ast.Argument = unsafe: read(args.data + 0)
+        let at = infer_expr(ctx, scope, arg.arg_value)
+        if types.contains_error(at):
+            return Option[types.Type].some(value = types.Type.ty_error)
+        if types.is_nullable_type(at):
+            report(ctx, line, column, "volatile_read expects a non-null raw pointer")
+            return Option[types.Type].some(value = types.Type.ty_error)
+        if is_generic_type_named(at, "ptr") or is_generic_type_named(at, "const_ptr"):
+            if not in_generic_body(ctx):
+                if ctx.unsafe_depth == 0:
+                    report(ctx, line, column, "volatile pointer access requires unsafe")
+                else:
+                    mark_required_unsafe(ctx)
+            return Option[types.Type].some(value = types.pointer_element(at))
+        report(ctx, line, column, "volatile_read expects a raw pointer")
+        return Option[types.Type].some(value = types.Type.ty_error)
+    if callee_name == "volatile_write":
+        if args.len != 2:
+            report(ctx, line, column, "volatile_write expects two arguments")
+            return Option[types.Type].some(value = types.Type.ty_error)
+        let ptr_arg: ast.Argument = unsafe: read(args.data + 0)
+        let value_arg: ast.Argument = unsafe: read(args.data + 1)
+        let ptr_ty = infer_expr(ctx, scope, ptr_arg.arg_value)
+        let value_ty = infer_expr(ctx, scope, value_arg.arg_value)
+        if types.contains_error(ptr_ty) or types.contains_error(value_ty):
+            return Option[types.Type].some(value = types.Type.ty_error)
+        if types.is_nullable_type(ptr_ty) or not is_generic_type_named(ptr_ty, "ptr"):
+            report(ctx, line, column, "volatile_write expects a mutable raw pointer")
+            return Option[types.Type].some(value = types.Type.ty_error)
+        if not in_generic_body(ctx):
+            if ctx.unsafe_depth == 0:
+                report(ctx, line, column, "volatile pointer access requires unsafe")
+            else:
+                mark_required_unsafe(ctx)
+        let elem_ty = types.pointer_element(ptr_ty)
+        if incompatible_value_with_consts(ctx, elem_ty, value_ty, value_arg.arg_value, ref_of(ctx.const_values)):
+            report(ctx, line, column, "volatile_write value type does not match the pointer element type")
+        return Option[types.Type].some(value = types.primitive("void"))
+    if callee_name == "asm":
+        if args.len != 1:
+            report(ctx, line, column, "asm expects one string literal argument")
+            return Option[types.Type].some(value = types.Type.ty_error)
+        let arg: ast.Argument = unsafe: read(args.data + 0)
+        var is_string_literal = false
+        unsafe:
+            match read(arg.arg_value):
+                ast.Expr.expr_string_literal:
+                    is_string_literal = true
+                _:
+                    pass
+        if not is_string_literal:
+            report(ctx, line, column, "asm expects a string literal argument")
+        if not in_generic_body(ctx):
+            if ctx.unsafe_depth == 0:
+                report(ctx, line, column, "inline assembly requires unsafe")
+            else:
+                mark_required_unsafe(ctx)
+        return Option[types.Type].some(value = types.primitive("void"))
     if callee_name == "move_value":
         if args.len != 1:
             report(ctx, line, column, "move_value expects one argument")

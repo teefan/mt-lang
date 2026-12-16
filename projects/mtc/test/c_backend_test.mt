@@ -59,6 +59,11 @@ function write_main_file(dir: str, content: str) -> bool:
 ## Create a temp directory, write `source` as `main.mt`, check + lower it, and
 ## return the generated C.  The temp tree is removed before returning.
 function compile_to_c(source: str) -> string.String:
+    return compile_to_c_with_guards(source, false)
+
+
+## Like `compile_to_c`, with the debug-guard flag selectable for guard tests.
+function compile_to_c_with_guards(source: str, guards: bool) -> string.String:
     var root = fs.create_temporary_directory_in_system_temp("mtc_cb_") else:
         return string.String.from_str("FAIL: temp dir")
     defer: cleanup_dir(ref_of(root))
@@ -76,7 +81,7 @@ function compile_to_c(source: str) -> string.String:
     defer: program.release()
 
     let ir_program = lowering.lower(program)
-    return c_backend.generate_c(ir_program, false, false, false)
+    return c_backend.generate_c(ir_program, false, guards, false)
 
 
 ## Write `content` to `dir/file_name`, creating parent directories as needed.
@@ -1048,6 +1053,7 @@ function test_external_function_in_ordinary_module_resolves_return_type() -> voi
     var c = compile_imports_to_c(main_source, "lib", lib_source)
     defer: c.release()
     let text = c.as_str()
+    expect_contains(text, "extern uintptr_t strlen(const char* s);")
     expect_contains(text, "uintptr_t n = strlen(\"hey\")")
 
 
@@ -1141,3 +1147,252 @@ function test_ptr_and_own_of_proc_keep_the_pointer_star() -> void:
         not text.contains_substring("mt_proc_proc_int_int cb;"),
         "ptr[proc] lost its pointer star",
     )
+
+# =============================================================================
+#  Volatile builtins and freestanding include discipline
+# =============================================================================
+
+
+@[test]
+function test_volatile_builtins_emit_volatile_accesses() -> void:
+    let source = <<-SRC
+        function main() -> int:
+            var x: uint = 0
+            let p = ptr_of(x)
+            unsafe: volatile_write(p, 7)
+            let v = unsafe: volatile_read(p)
+            return int<-v
+    SRC
+    var c = compile_to_c(source)
+    defer: c.release()
+    let text = c.as_str()
+    expect_contains(text, "(*(volatile uint32_t *)(p) = 7)")
+    expect_contains(text, "(*(volatile uint32_t *)(p))")
+
+
+@[test]
+function test_release_simple_program_omits_hosted_headers() -> void:
+    let source = <<-SRC
+        function main() -> int:
+            return 0
+    SRC
+    var c = compile_to_c(source)
+    defer: c.release()
+    let text = c.as_str()
+    expect_contains(text, "#include <stdbool.h>")
+    expect_contains(text, "#include <stdint.h>")
+    expect(not text.contains_substring("#include <stdio.h>"), "simple program must not include stdio.h")
+    expect(not text.contains_substring("#include <stdlib.h>"), "simple program must not include stdlib.h")
+    expect(not text.contains_substring("#include <string.h>"), "simple program must not include string.h")
+
+
+@[test]
+function test_array_copy_keeps_string_header() -> void:
+    let source = <<-SRC
+        function main() -> int:
+            var a: array[int, 2] = (1, 2)
+            var b: array[int, 2] = a
+            return b[0]
+    SRC
+    var c = compile_to_c(source)
+    defer: c.release()
+    let text = c.as_str()
+    expect_contains(text, "#include <string.h>")
+    expect_contains(text, "memcpy(")
+
+# =============================================================================
+#  Debug null-pointer traps
+# =============================================================================
+
+
+@[test]
+function test_debug_guards_emit_null_trap_before_pointer_member_deref() -> void:
+    let source = <<-SRC
+        struct Item:
+            value: int
+
+        function read_value(p: ptr[Item]) -> int:
+            unsafe:
+                return p.value
+    SRC
+    var debug_c = compile_to_c_with_guards(source, true)
+    defer: debug_c.release()
+    expect(debug_c.as_str().contains_substring("if (p == NULL) mt_fatal(\"null pointer dereferenced in "))
+    var release_c = compile_to_c_with_guards(source, false)
+    defer: release_c.release()
+    expect(not release_c.as_str().contains_substring("null pointer dereferenced"))
+
+
+@[test]
+function test_debug_guards_emit_null_trap_before_pointer_index_deref() -> void:
+    let source = <<-SRC
+        function read_at(p: ptr[int], i: int) -> int:
+            unsafe:
+                return p[i]
+    SRC
+    var debug_c = compile_to_c_with_guards(source, true)
+    defer: debug_c.release()
+    expect(debug_c.as_str().contains_substring("if (p == NULL) mt_fatal(\"null pointer dereferenced in "))
+
+
+@[test]
+function test_debug_guards_emit_null_trap_before_read_deref() -> void:
+    let source = <<-SRC
+        function load(p: ptr[int]) -> int:
+            unsafe:
+                return read(p)
+    SRC
+    var debug_c = compile_to_c_with_guards(source, true)
+    defer: debug_c.release()
+    expect(debug_c.as_str().contains_substring("if (p == NULL) mt_fatal(\"null pointer dereferenced in "))
+
+
+@[test]
+function test_debug_guards_skip_ref_receivers() -> void:
+    let source = <<-SRC
+        struct Item:
+            value: int
+
+        function bump(target: ref[Item]) -> void:
+            target.value = 1
+    SRC
+    var debug_c = compile_to_c_with_guards(source, true)
+    defer: debug_c.release()
+    expect(not debug_c.as_str().contains_substring("null pointer dereferenced"))
+
+
+@[test]
+function test_debug_guards_skip_conditional_deref_branches() -> void:
+    let source = <<-SRC
+        function pick(ready: bool, p: ptr[int]) -> int:
+            unsafe:
+                if ready and read(p) > 0:
+                    return 1
+            return 0
+    SRC
+    var debug_c = compile_to_c_with_guards(source, true)
+    defer: debug_c.release()
+    expect(not debug_c.as_str().contains_substring("null pointer dereferenced"))
+
+
+@[test]
+function test_debug_guards_guard_chained_pointer_derefs_once_per_receiver() -> void:
+    let source = <<-SRC
+        struct Node:
+            next: ptr[Node]
+            value: int
+
+        function total(head: ptr[Node]) -> int:
+            unsafe:
+                return head.next.value
+    SRC
+    var debug_c = compile_to_c_with_guards(source, true)
+    defer: debug_c.release()
+    let text = debug_c.as_str()
+    expect(text.contains_substring("if (head == NULL) mt_fatal("))
+    expect(text.contains_substring("if (head->next == NULL) mt_fatal("))
+
+
+@[test]
+function test_debug_guards_skip_side_effecting_call_receivers() -> void:
+    let source = <<-SRC
+        struct Item:
+            value: int
+
+        var calls: int = 0
+        var global_item: Item
+
+        function get_item() -> ptr[Item]:
+            calls += 1
+            return ptr_of(global_item)
+
+        function read_value() -> int:
+            unsafe:
+                return read(get_item()).value
+    SRC
+    var debug_c = compile_to_c_with_guards(source, true)
+    defer: debug_c.release()
+    let text = debug_c.as_str()
+    expect(not text.contains_substring("if (get_item() == NULL)"))
+
+# =============================================================================
+#  Inline asm, low-level function attributes, and panic handler
+# =============================================================================
+
+
+@[test]
+function test_inline_asm_emits_volatile_asm() -> void:
+    let source = <<-SRC
+        function main() -> int:
+            unsafe: asm("nop")
+            unsafe: asm(<<-ASM
+                mov %edi, %eax
+            ASM
+            )
+            return 0
+    SRC
+    var c = compile_to_c(source)
+    defer: c.release()
+    let text = c.as_str()
+    expect_contains(text, "__asm__ volatile (\"nop\" ::: \"memory\");")
+    expect_contains(text, "__asm__ volatile (\"mov %%edi, %%eax\\n\" ::: \"memory\");")
+
+
+@[test]
+function test_low_level_function_attributes_emit_c_prefixes() -> void:
+    let source = <<-SRC
+        @[naked]
+        @[section(".text.stub")]
+        @[align(16)]
+        function stub() -> void:
+            unsafe: asm("ret")
+
+        @[section(".text.boot")]
+        function boot_entry() -> void:
+            unsafe: asm("nop")
+
+        @[interrupt]
+        function isr(frame: ptr[void]) -> void:
+            unsafe: asm("nop")
+
+        function main() -> int:
+            return 0
+    SRC
+    var c = compile_to_c(source)
+    defer: c.release()
+    let text = c.as_str()
+    expect_contains(
+        text,
+        "__attribute__((naked, aligned(16), section(\".text.stub\"), noinline, used)) static void main_stub(void)",
+    )
+    expect_contains(
+        text,
+        "__attribute__((section(\".text.boot\"), noinline, used)) static void main_boot_entry(void)",
+    )
+    expect_contains(text, "__attribute__((interrupt, used)) static void main_isr(void *frame)")
+
+
+@[test]
+function test_panic_handler_replaces_libc_fatal_helpers() -> void:
+    let source = <<-SRC
+        @[panic_handler]
+        function kernel_panic(message: str) -> void:
+            let _ = message.len
+
+        function main() -> int:
+            var idx: ptr_uint = 3
+            let arr: array[int, 2] = (1, 2)
+            return arr[idx]
+    SRC
+    var c = compile_to_c(source)
+    defer: c.release()
+    let text = c.as_str()
+    expect_contains(text, "main_kernel_panic(__mt_panic);")
+    expect_contains(text, "main_kernel_panic(message);")
+    expect_contains(text, "__builtin_trap();")
+    expect_contains(text, "#include <stddef.h>")
+    expect(not text.contains_substring("#include <stdio.h>"), "panic handler must avoid stdio.h")
+    expect(not text.contains_substring("#include <stdlib.h>"), "panic handler must avoid stdlib.h")
+    expect(not text.contains_substring("fputs("), "panic handler must avoid libc fatal path")
+    expect(not text.contains_substring("fwrite("), "panic handler must avoid libc fatal path")
+    expect(not text.contains_substring("abort();"), "panic handler must avoid abort()")

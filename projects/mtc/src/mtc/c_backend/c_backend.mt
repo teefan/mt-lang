@@ -302,12 +302,14 @@ public function emit_preamble(
     e: ref[Emitter],
     program: ir.Program,
     funcs: span[ir.Function],
+    export_public: bool,
     use_fatal: bool,
     use_fatal_str: bool,
     use_entry_argv: bool,
     use_string_view: bool,
     use_str_equality: bool,
     slice_has_str_concat: bool,
+    use_string_h: bool,
     simd_types: vec.Vec[types.Type],
 ) -> void:
     # Feature-test macros required by the fs/process/tls support headers and
@@ -339,13 +341,18 @@ public function emit_preamble(
     if use_offsetof and not seen_headers.contains("<stddef.h>"):
         seen_headers.set("<stddef.h>", true)
         emit_line(e, "#include <stddef.h>")
-    if (use_fatal or use_fatal_str or use_entry_argv or uses_format_helpers(program) or uses_foreign_cstr_helper(funcs)) and not seen_headers.contains("<stdlib.h>"):
+    let has_panic_handler = program.panic_handler.is_some()
+    let fatal_needs_libc = (use_fatal or use_fatal_str) and not has_panic_handler
+    if (
+        fatal_needs_libc or use_entry_argv or uses_format_helpers(program)
+        or uses_foreign_cstr_helper(funcs) or uses_async_memory_helpers(program)
+    ) and not seen_headers.contains("<stdlib.h>"):
         seen_headers.set("<stdlib.h>", true)
         emit_line(e, "#include <stdlib.h>")
-    if (use_fatal or use_fatal_str or uses_format_helpers(program)) and not seen_headers.contains("<stdio.h>"):
+    if (fatal_needs_libc or uses_format_helpers(program)) and not seen_headers.contains("<stdio.h>"):
         seen_headers.set("<stdio.h>", true)
         emit_line(e, "#include <stdio.h>")
-    if (use_entry_argv or slice_has_str_concat) and not seen_headers.contains("<string.h>"):
+    if use_string_h and not seen_headers.contains("<string.h>"):
         seen_headers.set("<string.h>", true)
         emit_line(e, "#include <string.h>")
     if task_emitter.uses_parallel_runtime(program) and not seen_headers.contains("\"uv.h\""):
@@ -368,14 +375,30 @@ public function emit_preamble(
     if simd_types.len() > 0:
         emit_simd_typedefs(e, simd_types)
         emit_line(e, "")
+    if use_fatal or use_fatal_str:
+        match program.panic_handler:
+            Option.some as handler:
+                var hi: ptr_uint = 0
+                while hi < funcs.len:
+                    let hf = unsafe: read(funcs.data + hi)
+                    if hf.linkage_name == handler.value:
+                        emit_line(
+                            e,
+                            strings.join_two(function_signature(hf, export_public, e.split_mode), ";"),
+                        )
+                        break
+                    hi += 1
+                emit_line(e, "")
+            Option.none:
+                pass
     if use_fatal:
-        emit_fatal_helper(e)
+        emit_fatal_helper(e, program.panic_handler)
         emit_line(e, "")
     if use_fatal:
-        emit_fatal_str_helper(e)
+        emit_fatal_str_helper(e, program.panic_handler)
         emit_line(e, "")
     else if use_fatal_str:
-        emit_fatal_str_helper(e)
+        emit_fatal_str_helper(e, program.panic_handler)
         emit_line(e, "")
     if use_str_equality:
         equality.emit_str_equality_helper(e)
@@ -578,22 +601,38 @@ public function emit_str_index_helper(e: ref[Emitter]) -> void:
     emit_line(e, "")
 
 
-function emit_fatal_helper(e: ref[Emitter]) -> void:
-    emit_line(e, "static _Noreturn void mt_fatal(const char* message) {")
-    emit_line(e, "  fputs(message, stderr);")
-    emit_line(e, "  fputc('\\n', stderr);")
-    emit_line(e, "  abort();")
-    emit_line(e, "}")
+function emit_fatal_helper(e: ref[Emitter], panic_handler: Option[str]) -> void:
+    match panic_handler:
+        Option.some as handler:
+            emit_line(e, "static _Noreturn void mt_fatal(const char* message) {")
+            emit_line(e, "  mt_str __mt_panic = { .data = (char*)message, .len = 0 };")
+            emit_line(e, "  while (message[__mt_panic.len] != 0) __mt_panic.len++;")
+            emit_line(e, strings.join_three("  ", handler.value, "(__mt_panic);"))
+            emit_line(e, "  __builtin_trap();")
+            emit_line(e, "}")
+        Option.none:
+            emit_line(e, "static _Noreturn void mt_fatal(const char* message) {")
+            emit_line(e, "  fputs(message, stderr);")
+            emit_line(e, "  fputc('\\n', stderr);")
+            emit_line(e, "  abort();")
+            emit_line(e, "}")
 
 
 ## The `str`-argument fatal helper: writes the byte view then aborts.  Mirrors
 ## Ruby's `mt_fatal_str` runtime helper; used for `fatal(str)` calls.
-function emit_fatal_str_helper(e: ref[Emitter]) -> void:
-    emit_line(e, "static _Noreturn void mt_fatal_str(mt_str message) {")
-    emit_line(e, "  fwrite(message.data, 1, message.len, stderr);")
-    emit_line(e, "  fputc('\\n', stderr);")
-    emit_line(e, "  abort();")
-    emit_line(e, "}")
+function emit_fatal_str_helper(e: ref[Emitter], panic_handler: Option[str]) -> void:
+    match panic_handler:
+        Option.some as handler:
+            emit_line(e, "static _Noreturn void mt_fatal_str(mt_str message) {")
+            emit_line(e, strings.join_three("  ", handler.value, "(message);"))
+            emit_line(e, "  __builtin_trap();")
+            emit_line(e, "}")
+        Option.none:
+            emit_line(e, "static _Noreturn void mt_fatal_str(mt_str message) {")
+            emit_line(e, "  fwrite(message.data, 1, message.len, stderr);")
+            emit_line(e, "  fputc('\\n', stderr);")
+            emit_line(e, "  abort();")
+            emit_line(e, "}")
 
 
 public function str_literal_name(index: ptr_uint) -> str:
@@ -615,6 +654,19 @@ public function render_str_literal_constant(value: str, index: ptr_uint) -> str:
 ## bytes.  UTF-8 text bytes (>= 0x80) pass through unescaped, matching Ruby's
 ## String#inspect for ordinary text.
 public function c_string_literal(value: str) -> str:
+    return c_string_literal_impl(value, false)
+
+
+## C double-quoted string literal for an inline-asm template.  Milk Tea's
+## `asm("...")` syntax has no operand constraints, so `%` is always a literal
+## register prefix (for example `%eax`); extended C asm requires it to be
+## doubled to `%%`.  Backslash/quote/newline escaping matches ordinary C
+## strings.
+public function c_inline_asm_literal(value: str) -> str:
+    return c_string_literal_impl(value, true)
+
+
+function c_string_literal_impl(value: str, escape_percent: bool) -> str:
     var buf = string.String.create()
     buf.append("\"")
     var i: ptr_uint = 0
@@ -632,6 +684,8 @@ public function c_string_literal(value: str) -> str:
             buf.append("\\t")
         else if b == 0:
             buf.append("\\0")
+        else if escape_percent and b == 37:
+            buf.append("%%")
         else:
             buf.push_byte(b)
         i += 1
@@ -1446,9 +1500,11 @@ public function generic_c_type(name: str, args: span[types.Type]) -> str:
     # str_buffer[N] → mt_str_buffer_N
     if name == "str_buffer" and args.len >= 1:
         return strings.join_three("mt_str_buffer_", naming.type_c_key(unsafe: read(args.data + 0)), "")
-    # atomic[T] → _Atomic <c_type(T)>
+    # atomic[T] → <c_type(T)> accessed through the __atomic_* builtins.
+    # Keeping the C type plain avoids `_Atomic`-qualified pointers, which Clang
+    # rejects as the address argument of `__atomic_*` and as braced initializers.
     if name == "atomic" and args.len == 1:
-        return strings.join_three("_Atomic ", c_type(unsafe: read(args.data + 0)), "")
+        return c_type(unsafe: read(args.data + 0))
     # Task[T] → mt_task_<T>
     if name == "Task" and args.len == 1:
         return strings.join_three("mt_task_", naming.type_c_key(unsafe: read(args.data + 0)), "")
@@ -3294,6 +3350,32 @@ public function function_signature(func: ir.Function, export_public: bool, force
     return buf.as_str()
 
 
+## Prototype for an ordinary-module `external function` declaration.
+public function external_function_signature(ext: ir.ExternalFunction) -> str:
+    var buf = string.String.create()
+    buf.append("extern ")
+    buf.append(c_type(ext.return_type))
+    buf.append(" ")
+    buf.append(ext.c_name)
+    buf.append("(")
+    var i: ptr_uint = 0
+    while i < ext.params.len:
+        if i > 0:
+            buf.append(", ")
+        unsafe:
+            let p = read(ext.params.data + i)
+            buf.append(c_decl(p.ty, p.linkage_name))
+        i += 1
+    if ext.variadic:
+        if ext.params.len > 0:
+            buf.append(", ")
+        buf.append("...")
+    else if ext.params.len == 0:
+        buf.append("void")
+    buf.append(")")
+    return buf.as_str()
+
+
 ## True when an array's element tree reaches a function/proc leaf.  Such an
 ## array needs the `const` inside the declarator (`RET (* const name[N])(…)`),
 ## which `c_decl` does not build, so array-parameter and checked-index helpers
@@ -3355,13 +3437,88 @@ function array_out_param_decl(t: types.Type, name: str) -> str:
     return c_decl(t, strings.join_three("(*", name, ")"))
 
 
-public function emit_function(e: ref[Emitter], func: ir.Function, export_public: bool, force_external: bool) -> void:
+## Low-level C attributes recorded for a top-level function, if any.
+public function find_function_attributes(program: ir.Program, linkage_name: str) -> Option[ir.FunctionAttributes]:
+    var i: ptr_uint = 0
+    while i < program.function_attributes.len:
+        unsafe:
+            let attrs = read(program.function_attributes.data + i)
+            if attrs.linkage_name == linkage_name:
+                return Option[ir.FunctionAttributes].some(value = attrs)
+        i += 1
+    return Option[ir.FunctionAttributes].none
+
+
+function function_attribute_suffix(attrs: Option[ir.FunctionAttributes]) -> str:
+    match attrs:
+        Option.some as a:
+            var parts = vec.Vec[string.String].create()
+            if a.value.naked:
+                parts.push(string.String.from_str("naked"))
+            if a.value.interrupt:
+                parts.push(string.String.from_str("interrupt"))
+            if a.value.alignment > 0:
+                var aligned = string.String.from_str("aligned(")
+                aligned.append(ptr_uint_to_str(a.value.alignment))
+                aligned.append(")")
+                parts.push(aligned)
+            if a.value.section.len > 0:
+                var section = string.String.from_str("section(")
+                section.append(c_string_literal(a.value.section))
+                section.append(")")
+                parts.push(section)
+            if a.value.section.len > 0 or a.value.alignment > 0:
+                # Keep the definition out-of-line and present so section/aligned
+                # placement is honored instead of being inlined into a caller.
+                parts.push(string.String.from_str("noinline"))
+            parts.push(string.String.from_str("used"))
+            if parts.len() == 0:
+                parts.release()
+                return ""
+            var buf = string.String.create()
+            buf.append("__attribute__((")
+            var i: ptr_uint = 0
+            while i < parts.len():
+                if i > 0:
+                    buf.append(", ")
+                let part = parts.get(i) else:
+                    break
+                buf.append(unsafe: read(part).as_str())
+                i += 1
+            buf.append(")) ")
+            var ri: ptr_uint = 0
+            while ri < parts.len():
+                let part = parts.get(ri) else:
+                    break
+                unsafe:
+                    read(part).release()
+                ri += 1
+            parts.release()
+            return buf.as_str()
+        Option.none:
+            return ""
+
+
+public function emit_function(
+    e: ref[Emitter],
+    func: ir.Function,
+    export_public: bool,
+    force_external: bool,
+    attrs: Option[ir.FunctionAttributes],
+) -> void:
     e.used_labels.clear()
     collect_used_labels(func.body, ref_of(e.used_labels))
     e.current_fn_return_type = func.return_type
     e.current_fn_linkage = func.linkage_name
     e.array_call_temps = map_mod.Map[ptr_uint, str].create()
-    emit_line(e, strings.join_two(function_signature(func, export_public, force_external), " {"))
+    let attr_prefix = function_attribute_suffix(attrs)
+    if attr_prefix.len > 0:
+        var def_line = string.String.from_str(attr_prefix)
+        def_line.append(function_signature(func, export_public, force_external))
+        def_line.append(" {")
+        emit_line(e, def_line.as_str())
+    else:
+        emit_line(e, strings.join_two(function_signature(func, export_public, force_external), " {"))
     # Debug profile: reserve one guard counter per loop and declare them all at
     # function scope, before any statement.  They must NOT be declared around
     # each loop: a CPS-async resume jumps into the loop body through a label,
@@ -4779,6 +4936,155 @@ public function has_str_buffer_structs(program: ir.Program) -> bool:
     return false
 
 
+## True when any generated function emits a `memcpy` for array storage:
+## array-valued locals, assignments, returns, or aggregate fields pasted in
+## after initialization.  Drives `<string.h>` inclusion when present.
+public function program_uses_array_memcpy(program: ir.Program) -> bool:
+    var i: ptr_uint = 0
+    while i < program.functions.len:
+        unsafe:
+            let f = read(program.functions.data + i)
+            if is_array_type(f.return_type):
+                return true
+            if stmts_use_array_memcpy(f.body):
+                return true
+        i += 1
+    return false
+
+
+function stmts_use_array_memcpy(body: span[ir.Stmt]) -> bool:
+    var i: ptr_uint = 0
+    while i < body.len:
+        unsafe:
+            if stmt_uses_array_memcpy(body.data + i):
+                return true
+        i += 1
+    return false
+
+
+function stmt_uses_array_memcpy(sp: ptr[ir.Stmt]) -> bool:
+    unsafe:
+        match read(sp):
+            ir.Stmt.stmt_local as loc:
+                if is_array_type(loc.ty) and not array_direct_initializer(loc.value):
+                    return true
+                return expr_uses_array_memcpy(loc.value)
+            ir.Stmt.stmt_assignment as asg:
+                if is_array_type(expr_result_type(asg.target)):
+                    return true
+                return expr_uses_array_memcpy(asg.target) or expr_uses_array_memcpy(asg.value)
+            ir.Stmt.stmt_expression as ex:
+                return expr_uses_array_memcpy(ex.expression)
+            ir.Stmt.stmt_return as r:
+                let rv = r.value
+                if rv != null:
+                    return expr_uses_array_memcpy(rv)
+                return false
+            ir.Stmt.stmt_block as blk:
+                return stmts_use_array_memcpy(blk.body)
+            ir.Stmt.stmt_if as iff:
+                if expr_uses_array_memcpy(iff.condition) or stmts_use_array_memcpy(iff.then_body):
+                    return true
+                return stmts_use_array_memcpy(else_stmts_or_empty(iff.else_body))
+            ir.Stmt.stmt_while as w:
+                return expr_uses_array_memcpy(w.condition) or stmts_use_array_memcpy(w.body)
+            ir.Stmt.stmt_for as f:
+                if stmt_uses_array_memcpy(f.init) or expr_uses_array_memcpy(f.condition):
+                    return true
+                if stmt_uses_array_memcpy(f.post):
+                    return true
+                return stmts_use_array_memcpy(f.body)
+            ir.Stmt.stmt_switch as sw:
+                if expr_uses_array_memcpy(sw.expression):
+                    return true
+                var ci: ptr_uint = 0
+                while ci < sw.cases.len:
+                    if stmts_use_array_memcpy(read(sw.cases.data + ci).body):
+                        return true
+                    ci += 1
+                return false
+            _:
+                return false
+
+
+function expr_uses_array_memcpy(ep: ptr[ir.Expr]) -> bool:
+    unsafe:
+        match read(ep):
+            ir.Expr.expr_aggregate_literal as agg:
+                if fields_have_array_fill(agg.fields):
+                    return true
+                var fi: ptr_uint = 0
+                while fi < agg.fields.len:
+                    if expr_uses_array_memcpy(read(agg.fields.data + fi).value):
+                        return true
+                    fi += 1
+                return false
+            ir.Expr.expr_variant_literal as vl:
+                var vi: ptr_uint = 0
+                while vi < vl.fields.len:
+                    if expr_uses_array_memcpy(read(vl.fields.data + vi).value):
+                        return true
+                    vi += 1
+                return false
+            ir.Expr.expr_array_literal as arr:
+                var ei: ptr_uint = 0
+                while ei < arr.elements.len:
+                    if expr_uses_array_memcpy(arr.elements.data + ei):
+                        return true
+                    ei += 1
+                return false
+            ir.Expr.expr_call as call:
+                var ai: ptr_uint = 0
+                while ai < call.arguments.len:
+                    if expr_uses_array_memcpy(call.arguments.data + ai):
+                        return true
+                    ai += 1
+                return false
+            ir.Expr.expr_call_indirect as call:
+                if expr_uses_array_memcpy(call.callee):
+                    return true
+                var bi: ptr_uint = 0
+                while bi < call.arguments.len:
+                    if expr_uses_array_memcpy(call.arguments.data + bi):
+                        return true
+                    bi += 1
+                return false
+            ir.Expr.expr_unary as un:
+                return expr_uses_array_memcpy(un.operand)
+            ir.Expr.expr_binary as bin:
+                return expr_uses_array_memcpy(bin.left) or expr_uses_array_memcpy(bin.right)
+            ir.Expr.expr_conditional as cond:
+                if expr_uses_array_memcpy(cond.condition) or expr_uses_array_memcpy(cond.then_expression):
+                    return true
+                return expr_uses_array_memcpy(cond.else_expression)
+            ir.Expr.expr_member as member:
+                return expr_uses_array_memcpy(member.receiver)
+            ir.Expr.expr_index as ix:
+                return expr_uses_array_memcpy(ix.receiver) or expr_uses_array_memcpy(ix.index)
+            ir.Expr.expr_checked_index as ix:
+                return expr_uses_array_memcpy(ix.receiver) or expr_uses_array_memcpy(ix.index)
+            ir.Expr.expr_checked_span_index as ix:
+                return expr_uses_array_memcpy(ix.receiver) or expr_uses_array_memcpy(ix.index)
+            ir.Expr.expr_nullable_index as ix:
+                return expr_uses_array_memcpy(ix.receiver) or expr_uses_array_memcpy(ix.index)
+            ir.Expr.expr_nullable_span_index as ix:
+                return expr_uses_array_memcpy(ix.receiver) or expr_uses_array_memcpy(ix.index)
+            ir.Expr.expr_cast as cast:
+                return expr_uses_array_memcpy(cast.expression)
+            ir.Expr.expr_address_of as addr:
+                return expr_uses_array_memcpy(addr.expression)
+            ir.Expr.expr_reinterpret as rin:
+                return expr_uses_array_memcpy(read(rin.payload).expression)
+            ir.Expr.expr_stmt_expr as se:
+                return stmts_use_array_memcpy(se.setup) or expr_uses_array_memcpy(se.result)
+            ir.Expr.expr_assignment as asg:
+                return expr_uses_array_memcpy(asg.target) or expr_uses_array_memcpy(asg.value)
+            ir.Expr.expr_simd_lane_with as lw:
+                return expr_uses_array_memcpy(lw.src) or expr_uses_array_memcpy(lw.value)
+            _:
+                return false
+
+
 public function emit_str_buffer_helpers(e: ref[Emitter]) -> void:
     emit_line(e, "static uintptr_t mt_str_buffer_len(char* data, uintptr_t cap, uintptr_t* len, bool* dirty) {")
     emit_line(e, "  if (*dirty) {")
@@ -5662,7 +5968,7 @@ function expr_uses_offsetof(ep: ptr[ir.Expr]) -> bool:
 
 ## True when any function allocates or frees an async frame/env through the
 ## host's refcounted allocator (`feature_detection.rb:161`).
-function uses_async_memory_helpers(program: ir.Program) -> bool:
+public function uses_async_memory_helpers(program: ir.Program) -> bool:
     var i: ptr_uint = 0
     while i < program.functions.len:
         unsafe:

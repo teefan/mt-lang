@@ -100,6 +100,14 @@ public struct PackageBuild:
     ## Absolute `build.assets` paths, in manifest order.
     assets: vec.Vec[string.String]
     html_template: Option[string.String]
+    ## True for `build.freestanding = true`.
+    freestanding: bool
+    ## Absolute `build.linker_script` path when configured.
+    linker_script: Option[string.String]
+    ## Absolute `build.sources` paths, in manifest order.
+    sources: vec.Vec[string.String]
+    ## Extra C compiler/linker flags from `build.compiler_flags`, in order.
+    compiler_flags: vec.Vec[string.String]
 
 
 extending PackageBuild:
@@ -123,6 +131,11 @@ extending PackageBuild:
                 template.value.release()
             Option.none:
                 pass
+        match this.linker_script:
+            Option.some as link_script:
+                link_script.value.release()
+            Option.none:
+                pass
         var i: ptr_uint = 0
         while i < this.assets.len():
             let asset = this.assets.get(i) else:
@@ -131,6 +144,22 @@ extending PackageBuild:
                 read(asset).release()
             i += 1
         this.assets.release()
+        i = 0
+        while i < this.sources.len():
+            let source = this.sources.get(i) else:
+                break
+            unsafe:
+                read(source).release()
+            i += 1
+        this.sources.release()
+        i = 0
+        while i < this.compiler_flags.len():
+            let flag = this.compiler_flags.get(i) else:
+                break
+            unsafe:
+                read(flag).release()
+            i += 1
+        this.compiler_flags.release()
 
 
 ## Load the manifest governing `path` (absolute): a directory operand uses its
@@ -197,6 +226,13 @@ function table_array(table: ptr[toml.Table]?, key: str) -> ptr[toml.Array]?:
         return null
     unsafe:
         return read(table).entries.get_array(key)
+
+
+function table_bool(table: ptr[toml.Table]?, key: str) -> Option[bool]:
+    if table == null:
+        return Option[bool].none
+    unsafe:
+        return read(table).entries.get_boolean(key)
 
 
 ## `File.expand_path(value, root)`: absolute values stand, relative ones join.
@@ -401,9 +437,18 @@ function parse_package_manifest(operand: str, root: str, manifest: str) -> Resul
             return Result[Option[PackageBuild], string.String].failure(error = failure.error)
 
 
-## Resolve the optional output/assets/template and build the PackageBuild.  The
-## name/source-root/source-path values transfer to the result on success; the
-## caller releases them on failure.
+## Release an owned optional string held by a failed package-build parse.
+function release_optional_string(opt: ref[Option[string.String]]) -> void:
+    match read(opt):
+        Option.some as owned:
+            owned.value.release()
+        Option.none:
+            pass
+
+
+## Resolve the optional output/assets/template/linker script/sources and build
+## the PackageBuild.  The name/source-root/source-path values transfer to the
+## result on success; the caller releases them on failure.
 function finish_package_build(
     root: str,
     manifest: str,
@@ -423,17 +468,34 @@ function finish_package_build(
             pass
 
     var assets = vec.Vec[string.String].create()
-    let assets_ok = collect_assets(build_table, root, ref_of(assets))
-    match assets_ok:
+    match collect_assets(build_table, root, ref_of(assets)):
         Result.failure as asset_failure:
             let asset_error = asset_failure.error
-            match output_path:
-                Option.some as owned_output:
-                    owned_output.value.release()
-                Option.none:
-                    pass
+            release_optional_string(ref_of(output_path))
             release_asset_paths(ref_of(assets))
             return Result[Option[PackageBuild], string.String].failure(error = asset_error)
+        Result.success:
+            pass
+
+    var sources = vec.Vec[string.String].create()
+    match collect_sources(build_table, root, ref_of(sources)):
+        Result.failure as source_failure:
+            let source_error = source_failure.error
+            release_optional_string(ref_of(output_path))
+            release_asset_paths(ref_of(assets))
+            release_asset_paths(ref_of(sources))
+            return Result[Option[PackageBuild], string.String].failure(error = source_error)
+        Result.success:
+            pass
+
+    var compiler_flags = vec.Vec[string.String].create()
+    match collect_compiler_flags_list(build_table, ref_of(compiler_flags)):
+        Result.failure as flags_failure:
+            let flags_error = flags_failure.error
+            release_optional_string(ref_of(output_path))
+            release_asset_paths(ref_of(assets))
+            release_asset_paths(ref_of(sources))
+            return Result[Option[PackageBuild], string.String].failure(error = flags_error)
         Result.success:
             pass
 
@@ -448,14 +510,40 @@ function finish_package_build(
                 message.append(template_abs.as_str())
                 message.append(")")
                 template_abs.release()
-                match output_path:
-                    Option.some as owned_output:
-                        owned_output.value.release()
-                    Option.none:
-                        pass
+                release_optional_string(ref_of(output_path))
                 release_asset_paths(ref_of(assets))
+                release_asset_paths(ref_of(sources))
+                release_asset_paths(ref_of(compiler_flags))
                 return Result[Option[PackageBuild], string.String].failure(error = message)
             html_template = Option[string.String].some(value = template_abs)
+        Option.none:
+            pass
+
+    var linker_script: Option[string.String] = Option[string.String].none
+    match table_string(build_table, "linker_script"):
+        Option.some as declared_script:
+            var script_abs = resolve_under(root, declared_script.value)
+            if not fs.is_file(script_abs.as_str()):
+                var message = string.String.from_str("build.linker_script not found: ")
+                message.append(declared_script.value)
+                message.append(" (resolved to ")
+                message.append(script_abs.as_str())
+                message.append(")")
+                script_abs.release()
+                release_optional_string(ref_of(output_path))
+                release_optional_string(ref_of(html_template))
+                release_asset_paths(ref_of(assets))
+                release_asset_paths(ref_of(sources))
+                release_asset_paths(ref_of(compiler_flags))
+                return Result[Option[PackageBuild], string.String].failure(error = message)
+            linker_script = Option[string.String].some(value = script_abs)
+        Option.none:
+            pass
+
+    var freestanding = false
+    match table_bool(build_table, "freestanding"):
+        Option.some as declared_freestanding:
+            freestanding = declared_freestanding.value
         Option.none:
             pass
 
@@ -471,7 +559,83 @@ function finish_package_build(
         output_path = output_path,
         assets = assets,
         html_template = html_template,
+        freestanding = freestanding,
+        linker_script = linker_script,
+        sources = sources,
+        compiler_flags = compiler_flags,
     )))
+
+
+function collect_compiler_flags_list(
+    build_table: ptr[toml.Table]?,
+    flag_list: ref[vec.Vec[string.String]],
+) -> Result[bool, string.String]:
+    let flag_array = table_array(build_table, "compiler_flags")
+    if flag_array != null:
+        let values = unsafe: read(flag_array)
+        var i: ptr_uint = 0
+        while i < values.len():
+            match values.get_string(i):
+                Option.some as raw:
+                    flag_list.push(string.String.from_str(raw.value))
+                Option.none:
+                    var message = string.String.from_str("build.compiler_flags entries must be strings")
+                    release_asset_paths(flag_list)
+                    return Result[bool, string.String].failure(error = message)
+            i += 1
+    else:
+        match table_string(build_table, "compiler_flags"):
+            Option.some as raw:
+                flag_list.push(string.String.from_str(raw.value))
+            Option.none:
+                pass
+    return Result[bool, string.String].success(value = true)
+
+
+function collect_sources(
+    build_table: ptr[toml.Table]?,
+    root: str,
+    sources: ref[vec.Vec[string.String]],
+) -> Result[bool, string.String]:
+    var raws = vec.Vec[str].create()
+    defer: raws.release()
+
+    let source_array = table_array(build_table, "sources")
+    if source_array != null:
+        let values = unsafe: read(source_array)
+        var i: ptr_uint = 0
+        while i < values.len():
+            match values.get_string(i):
+                Option.some as raw:
+                    raws.push(raw.value)
+                Option.none:
+                    pass
+            i += 1
+    else:
+        match table_string(build_table, "sources"):
+            Option.some as raw:
+                raws.push(raw.value)
+            Option.none:
+                pass
+
+    var i: ptr_uint = 0
+    while i < raws.len():
+        let raw_ptr = raws.get(i) else:
+            break
+        let raw = unsafe: read(raw_ptr)
+        var resolved = resolve_under(root, raw)
+        if not fs.is_file(resolved.as_str()):
+            var message = string.String.from_str("build.sources not found: ")
+            message.append(raw)
+            message.append(" (resolved to ")
+            message.append(resolved.as_str())
+            message.append(")")
+            resolved.release()
+            release_asset_paths(sources)
+            return Result[bool, string.String].failure(error = message)
+        sources.push(resolved)
+        i += 1
+    return Result[bool, string.String].success(value = true)
 
 
 function collect_assets(
