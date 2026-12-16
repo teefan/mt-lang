@@ -51,6 +51,8 @@ public struct FunctionAttributes:
     interrupt: bool
     section: str
     alignment: ptr_uint
+    exported: bool
+    link_name: str
 
 public struct EnumMember:
     name: str

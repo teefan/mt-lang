@@ -405,6 +405,15 @@ functions and lower to GCC/Clang function attributes:
   function out-of-line (`noinline`) and present (`used`).
 - `@[align(N)]` on a function — emits `__attribute__((aligned(N)))` with the
   same `noinline`/`used` guarantees.
+- `@[export]` — keeps the function definition externally visible with its
+  normal module-prefixed C linkage name and seeds reachability so linker code,
+  boot assembly, or other translation units can call it.  Works with
+  `@[naked]` and `@[interrupt]` when the symbol itself must carry the
+  attribute.
+- `@[link_name("name")]` — exports a C-ABI forwarding wrapper named `name`
+  that calls the normal module-local Milk Tea function.  Useful for defining
+  standard runtime ABI symbols or a kernel entrypoint.  It cannot be combined
+  with `@[naked]` or `@[interrupt]` (use `@[export]` for those).
 
 ```mt
 @[naked]

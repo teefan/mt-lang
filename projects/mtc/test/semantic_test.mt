@@ -4378,6 +4378,14 @@ function test_low_level_attributes_accept_valid_shapes() -> void:
         function isr(frame: ptr[void]) -> void:
             unsafe: asm("nop")
 
+        @[export]
+        function exported_helper() -> void:
+            return
+
+        @[link_name("exported_entry")]
+        function entry() -> void:
+            return
+
         function main() -> int:
             unsafe: asm("nop")
             return 0
@@ -4437,6 +4445,35 @@ function test_low_level_attribute_validation_diagnostics() -> void:
             return
     SRC
     expect(has_diagnostic_containing(generic_attr, "requires a non-generic, non-async function"))
+    let export_arg = <<-SRC
+        @[export(1)]
+        function entry() -> void:
+            return
+    SRC
+    expect(has_diagnostic_containing(export_arg, "attribute @[export] takes no arguments"))
+    let bad_link_name = <<-SRC
+        @[link_name(123)]
+        function entry() -> void:
+            return
+    SRC
+    expect(has_diagnostic_containing(bad_link_name, "attribute @[link_name] expects one non-empty string literal"))
+    let link_method = <<-SRC
+        struct Box:
+            value: int
+
+        extending Box:
+            @[link_name("box_entry")]
+            function entry() -> void:
+                return
+    SRC
+    expect(has_diagnostic_containing(link_method, "only supported on top-level functions"))
+    let link_naked = <<-SRC
+        @[link_name("stub")]
+        @[naked]
+        function stub() -> void:
+            return
+    SRC
+    expect(has_diagnostic_containing(link_naked, "@[link_name] cannot be combined with @[naked] or @[interrupt]"))
 
 
 @[test]

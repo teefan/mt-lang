@@ -3090,6 +3090,7 @@ function check_attribute_applications(ctx: ref[Context], file: ast.SourceFile) -
                     if (
                         an == "naked" or an == "interrupt" or an == "section"
                         or an == "align" or an == "panic_handler"
+                        or an == "export" or an == "link_name"
                     ):
                         if f.type_params.len > 0 or f.is_async:
                             var unsupported = string.String.from_str("attribute @[")
@@ -3101,12 +3102,30 @@ function check_attribute_applications(ctx: ref[Context], file: ast.SourceFile) -
                             const_msg.append(an)
                             const_msg.append("] is not valid on const functions")
                             report(ctx, f.line, f.column, const_msg.as_str())
-                        if an == "naked" or an == "interrupt":
+                        if an == "naked" or an == "interrupt" or an == "export":
                             if a.arguments.len != 0:
                                 var arg_msg = string.String.from_str("attribute @[")
                                 arg_msg.append(an)
                                 arg_msg.append("] takes no arguments")
                                 report(ctx, f.line, f.column, arg_msg.as_str())
+                        else if an == "link_name":
+                            var link_ok = a.arguments.len == 1
+                            if link_ok:
+                                let arg0 = unsafe: read(a.arguments.data + 0)
+                                link_ok = false
+                                match unsafe: read(arg0.arg_value):
+                                    ast.Expr.expr_string_literal as s:
+                                        if s.value.len > 0:
+                                            link_ok = true
+                                    _:
+                                        pass
+                            if not link_ok:
+                                report(
+                                    ctx,
+                                    f.line,
+                                    f.column,
+                                    "attribute @[link_name] expects one non-empty string literal argument",
+                                )
                         else if an == "section":
                             var section_ok = a.arguments.len == 1
                             if section_ok:
@@ -3165,6 +3184,27 @@ function check_attribute_applications(ctx: ref[Context], file: ast.SourceFile) -
                                     "@[panic_handler] function must be `function name(message: str) -> void`",
                                 )
                     ai += 1
+                # `@[link_name]` emits a C-ABI forwarding wrapper; that cannot
+                # preserve naked/interrupt bodies, so require `@[export]` there.
+                if f.attributes.len > 1:
+                    var has_link_name = false
+                    var has_naked_or_interrupt = false
+                    var hi: ptr_uint = 0
+                    while hi < f.attributes.len:
+                        let ha = unsafe: read(f.attributes.data + hi)
+                        let han = attr_app_simple_name(ha)
+                        if han == "link_name":
+                            has_link_name = true
+                        if han == "naked" or han == "interrupt":
+                            has_naked_or_interrupt = true
+                        hi += 1
+                    if has_link_name and has_naked_or_interrupt:
+                        report(
+                            ctx,
+                            f.line,
+                            f.column,
+                            "@[link_name] cannot be combined with @[naked] or @[interrupt]; use @[export] instead",
+                        )
                 record_attr_apps(ctx, f.name, f.attributes)
             ast.Decl.decl_extending_block as ex:
                 var mi: ptr_uint = 0
@@ -3177,6 +3217,7 @@ function check_attribute_applications(ctx: ref[Context], file: ast.SourceFile) -
                         if (
                             man == "naked" or man == "interrupt" or man == "section"
                             or man == "align" or man == "panic_handler"
+                            or man == "export" or man == "link_name"
                         ):
                             var method_msg = string.String.from_str("attribute @[")
                             method_msg.append(man)
@@ -3283,6 +3324,7 @@ function is_builtin_attribute_name(name: str) -> bool:
         name == "packed" or name == "align" or name == "deprecated"
         or name == "test" or name == "expect_fatal"
         or name == "panic_handler" or name == "naked" or name == "interrupt" or name == "section"
+        or name == "export" or name == "link_name"
     )
 
 
@@ -3295,7 +3337,10 @@ function is_valid_attr_target(attr_name: str, target: str) -> bool:
         return target == "function" or target == "struct" or target == "const" or target == "enum" or target == "flags" or target == "union" or target == "variant" or target == "event"
     if attr_name == "test" or attr_name == "expect_fatal":
         return target == "function"
-    if attr_name == "panic_handler" or attr_name == "naked" or attr_name == "interrupt" or attr_name == "section":
+    if (
+        attr_name == "panic_handler" or attr_name == "naked" or attr_name == "interrupt"
+        or attr_name == "section" or attr_name == "export" or attr_name == "link_name"
+    ):
         return target == "function"
     return true
 

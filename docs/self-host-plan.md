@@ -10507,3 +10507,47 @@ Verification: bootstrap fixed point with feature commit; compiler suite 26/0;
 lsp_conformance 39/39; strict_types 0 warnings; docs_smoke ok; golden CLI
 272/272; golden format/lint/diag differ=0; format_lint clean; refactor guard
 strict ratchet; release split build and release smoke.
+
+### Session 314 — target profile, exported symbols, and std freestanding shims
+
+Second OS-support slice on top of 0.34.7:
+
+- **Target profile:** added `projects/mtc/src/mtc/target.mt` and the
+  `x86_64-unknown-none` target profile via CLI `--target TARGET` and
+  package.toml `[build] target`.  The profile implies freestanding, adds
+  `-mno-red-zone` through the shared compiler-flag vector (so single-unit,
+  `--split`, and object-cache keys agree), and is rejected for wasm.  Unknown
+  target names are rejected by the CLI and manifest parser.
+- **Exported C symbols:** added top-level function attributes `@[export]`
+  (external C linkage using the normal module-prefixed symbol) and
+  `@[link_name("name")]` (external C-ABI forwarding wrapper with the requested
+  symbol name).  Both are validated, seeded in reachability, and documented;
+  `@[link_name]` rejects methods/generics and combination with
+  `@[naked]`/`@[interrupt]` (use `@[export]` there).
+- **Freestanding C backend runtime:** threaded a freestanding generation mode
+  into the C backend.  Without `@[panic_handler]`, `mt_fatal`/`mt_fatal_str`
+  now emit trap-only helpers with no `<stdio.h>`/`<stdlib.h>`/libc references;
+  `<string.h>` is replaced by explicit prototypes for the C ABI memory symbols;
+  freestanding builds pass `-fno-builtin`.  `--freestanding` / target builds now
+  link with zero undefined symbols without a panic handler or C shim.
+- **stdlib shims (`std.rt`, `std.arch.x86_64`):** added pure-MilkTea
+  `std.rt` exporting standard C ABI symbols (`memcpy`, `memmove`, `memset`,
+  `memcmp`, `strlen`) via `@[link_name]`, plus `std.c.x86_64` +
+  `std/c/x86_64_support.h` and the `std.arch.x86_64` wrapper for port I/O,
+  `cli`/`sti`/`hlt`/`pause`, `lidt`/`lgdt`/`ltr`, IDT installation, CR3,
+  RDMSR/WRMSR, `rdtsc`, and I/O wait.  The QEMU smoke kernel now uses only
+  `boot.S` + `src/main.mt` (no package `shim.c`), imports `std.rt` and
+  `std.arch.x86_64`, exports `kernel_main` via `@[link_name]`, and still
+  exercises atomics, volatile VGA MMIO, heredoc asm, `@[interrupt]`, bounds
+  checks, and panic handling under Clang and GCC release/split/debug/strict
+  builds with zero undefined symbols and only freestanding headers + the std
+  x86_64 support header in generated C.
+
+Verification: bootstrap fixed point; compiler suite includes new
+export/link_name, freestanding codegen, and manifest-target tests; `test/mt/rt_test.mt` passes under GCC and Clang;
+shimless QEMU/KVM kernel boots (`BOOT` / `TESTS OK`) under Clang and GCC and
+with `--split`; default trap panic build links without libc and exits via the
+fault path; golden CLI/format/lint refreshed for the new `--target` help and
+changed sources. Clean feature-tree verification: bootstrap fixed point;
+compiler suite 26/0; `test/mt` 212/0; format_lint 899 files clean; refactor
+guard strict ratchet.

@@ -136,6 +136,7 @@ function test_package_manifest_parses_native_freestanding_fields() -> void:
         [build]
         entry = "src/main.mt"
         freestanding = true
+        target = "x86_64-unknown-none"
         linker_script = "linker.ld"
         sources = ["boot.S", "shim.c"]
         compiler_flags = ["-mno-red-zone", "-Wl,--gc-sections"]
@@ -151,6 +152,11 @@ function test_package_manifest_parses_native_freestanding_fields() -> void:
                     var pkg = package_opt.value
                     defer: pkg.release()
                     expect(pkg.freestanding, "freestanding flag parsed")
+                    match pkg.target:
+                        Option.some as target_name:
+                            expect_eq(target_name.value.as_str(), "x86_64-unknown-none")
+                        Option.none:
+                            expect(false, "target missing")
                     expect_eq(int<-pkg.sources.len(), 2)
                     expect_eq(int<-pkg.compiler_flags.len(), 2)
                     match pkg.linker_script:
@@ -170,3 +176,41 @@ function test_package_manifest_parses_native_freestanding_fields() -> void:
             var message = failure.error
             defer: message.release()
             expect(false, message.as_str())
+
+
+@[test]
+function test_package_manifest_rejects_unknown_target() -> void:
+    var root = fs.create_temporary_directory_in_system_temp("mtc_bad_target_") else:
+        expect(false, "temp dir")
+        return
+    defer:
+        match fs.remove_tree(root.as_str()):
+            Result.success:
+                pass
+            Result.failure as f:
+                var e = f.error
+                e.release()
+
+    if not write_file(root.as_str(), "src/main.mt", "function main() -> int:\n    return 0\n"):
+        expect(false, "write main")
+        return
+    let manifest_text = <<-SRC
+        [package]
+        name = "bad_target"
+        source_root = "src"
+
+        [build]
+        entry = "src/main.mt"
+        target = "bogus-unknown-none"
+    SRC
+    if not write_file(root.as_str(), "package.toml", manifest_text):
+        expect(false, "write package.toml")
+        return
+
+    match package_manifest.load_package_for(root.as_str()):
+        Result.success:
+            expect(false, "unknown target should be rejected")
+        Result.failure as failure:
+            var message = failure.error
+            defer: message.release()
+            expect(message.as_str().contains_substring("unknown build.target bogus-unknown-none"))

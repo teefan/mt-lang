@@ -1921,6 +1921,7 @@ function build_runner_file(
     # the debug profile.
     let native_options = build_driver.NativeBuildOptions(
         freestanding = false,
+        target = Option[str].none,
         linker_script = Option[str].none,
         extra_sources = span[string.String](),
         compiler_flags = span[string.String](),

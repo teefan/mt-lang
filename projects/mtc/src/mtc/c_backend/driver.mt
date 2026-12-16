@@ -69,6 +69,7 @@ function create_emitter(
     split: ptr[c_backend.SplitOutput]?,
     emit_line_directives: bool,
     debug_guards: bool,
+    freestanding: bool,
 ) -> c_backend.Emitter:
     var e = c_backend.Emitter(
         buffer = string.String.create(),
@@ -109,6 +110,7 @@ function create_emitter(
     e.current_fn_return_type = types.primitive("void")
     e.emit_line_directives = emit_line_directives
     e.debug_guards = debug_guards
+    e.freestanding = freestanding
     e.loop_guard_id = 0
     e.loop_guards = map_mod.Map[ptr_uint, str].create()
     e.current_fn_linkage = ""
@@ -122,10 +124,11 @@ public function generate_c_impl(
     emit_line_directives: bool,
     debug_guards: bool,
     export_public: bool,
+    freestanding: bool,
     split: ptr[c_backend.SplitOutput]?,
 ) -> string.String:
     let program = merge_program_structs(input_program)
-    var e = create_emitter(program, split, emit_line_directives, debug_guards)
+    var e = create_emitter(program, split, emit_line_directives, debug_guards, freestanding)
     var opaques = map_mod.Map[str, bool].create()
     var oi: ptr_uint = 0
     while oi < program.opaques.len:

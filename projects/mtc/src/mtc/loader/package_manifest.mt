@@ -13,6 +13,8 @@ import std.string as string
 import std.toml as toml
 import std.vec as vec
 
+import mtc.target as target_mod
+
 const DEFAULT_SOURCE_ROOT: str = "src"
 
 
@@ -102,6 +104,8 @@ public struct PackageBuild:
     html_template: Option[string.String]
     ## True for `build.freestanding = true`.
     freestanding: bool
+    ## `build.target` triple/profile when configured.
+    target: Option[string.String]
     ## Absolute `build.linker_script` path when configured.
     linker_script: Option[string.String]
     ## Absolute `build.sources` paths, in manifest order.
@@ -129,6 +133,11 @@ extending PackageBuild:
         match this.html_template:
             Option.some as template:
                 template.value.release()
+            Option.none:
+                pass
+        match this.target:
+            Option.some as target_name:
+                target_name.value.release()
             Option.none:
                 pass
         match this.linker_script:
@@ -547,6 +556,25 @@ function finish_package_build(
         Option.none:
             pass
 
+    var target: Option[string.String] = Option[string.String].none
+    match table_string(build_table, "target"):
+        Option.some as declared_target:
+            if not target_mod.is_known(declared_target.value):
+                var message = string.String.from_str("unknown build.target ")
+                message.append(declared_target.value)
+                message.append("; supported: ")
+                message.append(target_mod.supported_text())
+                release_optional_string(ref_of(output_path))
+                release_optional_string(ref_of(html_template))
+                release_asset_paths(ref_of(assets))
+                release_asset_paths(ref_of(sources))
+                release_asset_paths(ref_of(compiler_flags))
+                release_optional_string(ref_of(linker_script))
+                return Result[Option[PackageBuild], string.String].failure(error = message)
+            target = Option[string.String].some(value = string.String.from_str(declared_target.value))
+        Option.none:
+            pass
+
     return Result[Option[PackageBuild], string.String].success(value = Option[PackageBuild].some(value = PackageBuild(
         root_dir = string.String.from_str(root),
         manifest_path = string.String.from_str(manifest),
@@ -560,6 +588,7 @@ function finish_package_build(
         assets = assets,
         html_template = html_template,
         freestanding = freestanding,
+        target = target,
         linker_script = linker_script,
         sources = sources,
         compiler_flags = compiler_flags,

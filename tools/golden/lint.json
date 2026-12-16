@@ -1308,7 +1308,7 @@
         "output": "clean <ROOT>/projects/mtc/src/mtc/browser.mt\n"
       },
       "projects/mtc/src/mtc/build.mt": {
-        "digest": "91292788ab287492379fd8ed082aaf8cc798ecc29b511634e800abb22600de6c",
+        "digest": "9fd31ace06ae1c128794f74a3a71b7a4a03410b7369f3bf0cdfd4317f04097a6",
         "output": "clean <ROOT>/projects/mtc/src/mtc/build.mt\n"
       },
       "projects/mtc/src/mtc/build_cache.mt": {
@@ -1316,11 +1316,11 @@
         "output": "clean <ROOT>/projects/mtc/src/mtc/build_cache.mt\n"
       },
       "projects/mtc/src/mtc/c_backend/c_backend.mt": {
-        "digest": "8557a7f01648dc5973b8bc6544853fb56196990f13566844dcfe33f0b93ac6de",
+        "digest": "bc42e661a470b95879c9fc08698de0ae22a2c5a48bfbd999a5aa0ceb8aabcbca",
         "output": "clean <ROOT>/projects/mtc/src/mtc/c_backend/c_backend.mt\n"
       },
       "projects/mtc/src/mtc/c_backend/driver.mt": {
-        "digest": "3d205301e84b8509948fac455b04f5f2a57c254f614b40fc83786b7df6b27154",
+        "digest": "57a72e7fa4b12d69f097075ba12113b965be0904a2b3b94223624d775b335afd",
         "output": "clean <ROOT>/projects/mtc/src/mtc/c_backend/driver.mt\n"
       },
       "projects/mtc/src/mtc/c_backend/equality.mt": {
@@ -1340,7 +1340,7 @@
         "output": "clean <ROOT>/projects/mtc/src/mtc/c_backend/index_helpers.mt\n"
       },
       "projects/mtc/src/mtc/c_backend/program.mt": {
-        "digest": "068633778c1b3381f183ce3a15b42698235a6156b949600ba0a3b0cc07bcf33b",
+        "digest": "007943b5ea0a4c1eb25a03ff6f1e16ca6fa929e3c7f5af7ae44e4589bb51991a",
         "output": "clean <ROOT>/projects/mtc/src/mtc/c_backend/program.mt\n"
       },
       "projects/mtc/src/mtc/c_backend/reachability.mt": {
@@ -1364,7 +1364,7 @@
         "output": "clean <ROOT>/projects/mtc/src/mtc/c_naming.mt\n"
       },
       "projects/mtc/src/mtc/cli_help.mt": {
-        "digest": "29ca553cb96bd3dded0b7521247c337aabd643dc21d7869032d69383e5b5fd37",
+        "digest": "98750542b9336976980a50d30685153e5efe15da3c999f3653a882cb523ea725",
         "output": "clean <ROOT>/projects/mtc/src/mtc/cli_help.mt\n"
       },
       "projects/mtc/src/mtc/dap/handlers.mt": {
@@ -1460,7 +1460,7 @@
         "output": "clean <ROOT>/projects/mtc/src/mtc/imported_bindings/registry.mt\n"
       },
       "projects/mtc/src/mtc/ir.mt": {
-        "digest": "920820e2f8b7f1914c7733d0db2f9ab090a55df4ab042bd8493081136e6ad2e0",
+        "digest": "2f87b7555f281d8e92ac51c0dc8b6ed28568c98a853c1027b5dfe77ad3a9a947",
         "output": "clean <ROOT>/projects/mtc/src/mtc/ir.mt\n"
       },
       "projects/mtc/src/mtc/ir_verify.mt": {
@@ -1552,7 +1552,7 @@
         "output": "clean <ROOT>/projects/mtc/src/mtc/loader/module_loader.mt\n"
       },
       "projects/mtc/src/mtc/loader/package_manifest.mt": {
-        "digest": "d2f18de7fba2b7132a9f73abb4ee10aa2cbc64d3a4288a3d5ca25c5506f02ea7",
+        "digest": "ba86efffc07d59339e7f4853efce1036e2c41c2bca7ecd9c269fb573cbc04c63",
         "output": "clean <ROOT>/projects/mtc/src/mtc/loader/package_manifest.mt\n"
       },
       "projects/mtc/src/mtc/loader/path_resolver.mt": {
@@ -1644,7 +1644,7 @@
         "output": "clean <ROOT>/projects/mtc/src/mtc/lowering/member_access.mt\n"
       },
       "projects/mtc/src/mtc/lowering/monomorphized.mt": {
-        "digest": "730ca60c573a9ea41ce8325d5e5846402fe3eec24c986cc04357247d62709903",
+        "digest": "34f67d33e4f75af01f0b45f3cc2aebbc793117f11731166879625317a4c55e1e",
         "output": "clean <ROOT>/projects/mtc/src/mtc/lowering/monomorphized.mt\n"
       },
       "projects/mtc/src/mtc/lowering/parallel.mt": {
@@ -1872,7 +1872,7 @@
         "output": "clean <ROOT>/projects/mtc/src/mtc/main/bindings_cli.mt\n"
       },
       "projects/mtc/src/mtc/main/build_cli.mt": {
-        "digest": "9c93b5a049d297672ae655cfe85b23567efd86f81b494fc43792c4c379ef6dbc",
+        "digest": "fdc19b113ee2949e245ad12a2994ccd4f531f076c8e0747f4a596864e59378c6",
         "output": "clean <ROOT>/projects/mtc/src/mtc/main/build_cli.mt\n"
       },
       "projects/mtc/src/mtc/main/check_report.mt": {
@@ -1896,7 +1896,7 @@
         "output": "clean <ROOT>/projects/mtc/src/mtc/main/std_cli.mt\n"
       },
       "projects/mtc/src/mtc/main/test_cli.mt": {
-        "digest": "ffcd14d0c84697c10973fa2f393775f8f1fa70abe81045e2de1771db2ae184fd",
+        "digest": "9bce402b17311bd93112979789a2d4b470cd2414d73bfb1b95a447231234afd8",
         "output": "clean <ROOT>/projects/mtc/src/mtc/main/test_cli.mt\n"
       },
       "projects/mtc/src/mtc/main/watch_cli.mt": {
@@ -2004,7 +2004,7 @@
         "output": "clean <ROOT>/projects/mtc/src/mtc/profile.mt\n"
       },
       "projects/mtc/src/mtc/semantic/analyzer.mt": {
-        "digest": "f7c0b658ea6afd5102f241c65fa4880015bb7d1658ebc08c746e7e03383d35df",
+        "digest": "2fd0fc6213f6eda673757b4676064bc6dab013a16059228b5ce12b05e5b8ca2a",
         "output": "clean <ROOT>/projects/mtc/src/mtc/semantic/analyzer.mt\n"
       },
       "projects/mtc/src/mtc/semantic/call_arguments.mt": {

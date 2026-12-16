@@ -21,6 +21,7 @@ import mtc.build_cache as build_cache
 import mtc.loader.module_loader as loader
 import mtc.loader.path_resolver as resolver
 import mtc.ir as ir
+import mtc.target as target_mod
 import mtc.upstream_sources as upstream_sources
 import mtc.c_backend.c_backend as c_backend
 import mtc.parser.ast as ast
@@ -41,6 +42,7 @@ public enum BuildKind: ubyte
 ## compiled and linked alongside the generated C.
 public struct NativeBuildOptions:
     freestanding: bool
+    target: Option[str]
     linker_script: Option[str]
     extra_sources: span[string.String]
     compiler_flags: span[string.String]
@@ -73,11 +75,27 @@ public function build(
     jobs: ptr_uint,
 ) -> Result[string.String, string.String]:
     let is_wasm = platform == resolver.Platform.wasm
-    if is_wasm and native.freestanding:
+    var effective_native = native
+    match native.target:
+        Option.some as target_name:
+            if not target_mod.is_known(target_name.value):
+                var message = string.String.from_str("unknown target ")
+                message.append(target_name.value)
+                message.append("; supported: ")
+                message.append(target_mod.supported_text())
+                return Result[string.String, string.String].failure(error = message)
+            if target_mod.is_freestanding(target_name.value):
+                effective_native.freestanding = true
+        Option.none:
+            pass
+    if is_wasm and effective_native.freestanding:
         return Result[string.String, string.String].failure(
             error = string.String.from_str("freestanding builds are not supported for the wasm platform")
         )
-    if kind == BuildKind.kind_static and (native.linker_script.is_some() or native.extra_sources.len > 0):
+    if (
+        kind == BuildKind.kind_static
+        and (effective_native.linker_script.is_some() or effective_native.extra_sources.len > 0)
+    ):
         return Result[string.String, string.String].failure(
             error = string.String.from_str("linker_script and extra_sources are not supported with --kind static")
         )
@@ -106,7 +124,7 @@ public function build(
     var single_keep_c = keep_c_path
     if split:
         single_keep_c = Option[str].none
-    match generate_build_c_source(ir_program, is_debug, guards, kind, single_keep_c):
+    match generate_build_c_source(ir_program, is_debug, guards, kind, effective_native.freestanding, single_keep_c):
         Result.success as generated:
             c_source.release()
             c_source = generated.value
@@ -172,8 +190,8 @@ public function build(
     defer: release_owned_strings(ref_of(compiler_link_flags))
     collect_compiler_flags(program, ref_of(compiler_flags), ref_of(compiler_link_flags))
     var nfi: ptr_uint = 0
-    while nfi < native.compiler_flags.len:
-        let raw_flag = unsafe: read(native.compiler_flags.data + nfi).as_str()
+    while nfi < effective_native.compiler_flags.len:
+        let raw_flag = unsafe: read(effective_native.compiler_flags.data + nfi).as_str()
         if compiler_flag_is_link_only(raw_flag):
             if not owned_flag_seen(ref_of(compiler_link_flags), raw_flag):
                 compiler_link_flags.push(string.String.from_str(raw_flag))
@@ -181,6 +199,7 @@ public function build(
             if not owned_flag_seen(ref_of(compiler_flags), raw_flag):
                 compiler_flags.push(string.String.from_str(raw_flag))
         nfi += 1
+    push_target_compiler_flags(effective_native, ref_of(compiler_flags))
 
     if split:
         match fs.remove(c_path.as_str()):
@@ -197,7 +216,7 @@ public function build(
             guards,
             sanitize,
             kind,
-            native,
+            effective_native,
             include_flag.as_str(),
             ref_of(binding_flags),
             ref_of(binding_impl_flags),
@@ -218,7 +237,7 @@ public function build(
     defer: object_path.release()
 
     push_compile_arguments(
-        ref_of(command), compiler, is_wasm, is_debug, sanitize, is_static, kind, native, include_flag.as_str(),
+        ref_of(command), compiler, is_wasm, is_debug, sanitize, is_static, kind, effective_native, include_flag.as_str(),
         ref_of(binding_flags), ref_of(compiler_flags), ref_of(compiler_link_flags),
         ref_of(link_flags), ref_of(vendored_flags), ref_of(owned_args), assets,
         c_path.as_str(), output_path, shell_path.as_str(), ref_of(object_path),
@@ -341,11 +360,12 @@ function build_split(
 
     var output = c_backend.create_split_output()
     defer: c_backend.release_split_output(ref_of(output))
-    c_backend.generate_c_split(
+    c_backend.generate_c_split_with_options(
         ir_program,
         is_debug,
         guards,
         kind != BuildKind.executable,
+        native.freestanding,
         ref_of(output),
     )
 
@@ -1022,9 +1042,12 @@ function generate_build_c_source(
     is_debug: bool,
     guards: bool,
     kind: BuildKind,
+    freestanding: bool,
     keep_c_path: Option[str],
 ) -> Result[string.String, string.String]:
-    var c_source = c_backend.generate_c(ir_program, is_debug, guards, kind != BuildKind.executable)
+    var c_source = c_backend.generate_c_with_options(
+        ir_program, is_debug, guards, kind != BuildKind.executable, freestanding
+    )
 
     # `--keep-c` saves the host's inspectable rendering: no `#line` directives
     # and no debug loop guards, while the compiled source is the profile's
@@ -1032,7 +1055,9 @@ function generate_build_c_source(
     # debug_guards: false)`).
     if keep_c_path.is_some():
         let keep_path = keep_c_path.unwrap()
-        var saved_source = c_backend.generate_c(ir_program, false, false, kind != BuildKind.executable)
+        var saved_source = c_backend.generate_c_with_options(
+            ir_program, false, false, kind != BuildKind.executable, freestanding
+        )
         defer: saved_source.release()
         let keep_dir = path_ops.dirname(keep_path)
         match fs.create_directories(keep_dir):
@@ -1153,9 +1178,22 @@ function prepare_wasm_shell(
     return Result[string.String, string.String].success(value = shell_path)
 
 
+## Add target-profile defaults to the compiler flag set.  Flags land in the
+## shared compile vector so single-unit, split, and object-cache keys all agree.
+function push_target_compiler_flags(native: NativeBuildOptions, compiler_flags: ref[vec.Vec[string.String]]) -> void:
+    match native.target:
+        Option.some as target_name:
+            if target_name.value == target_mod.X86_64_UNKNOWN_NONE:
+                if not owned_flag_seen(compiler_flags, "-mno-red-zone"):
+                    compiler_flags.push(string.String.from_str("-mno-red-zone"))
+        Option.none:
+            pass
+
+
 ## Build the compiler command line for the selected target and artifact kind.
 function push_freestanding_compile_flags(command: ref[vec.Vec[str]]) -> void:
     read(command).push("-ffreestanding")
+    read(command).push("-fno-builtin")
     read(command).push("-fno-stack-protector")
     read(command).push("-fno-pie")
     read(command).push("-fno-pic")

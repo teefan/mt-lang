@@ -259,10 +259,14 @@ public function emit_program_bodies(
         i = 0
         while i < funcs.len:
             unsafe:
+                let f = read(funcs.data + i)
+                let force_external = e.split_mode or c_backend.function_attributes_force_external(
+                    c_backend.find_function_attributes(program, f.linkage_name)
+                )
                 c_backend.emit_line(
                     e,
                     strings.join_two(
-                        c_backend.function_signature(read(funcs.data + i), export_public, e.split_mode),
+                        c_backend.function_signature(f, export_public, force_external),
                         ";",
                     ),
                 )
@@ -398,13 +402,22 @@ public function emit_program_bodies(
                 if module_name.len == 0:
                     module_name = "program"
                 e.split_unit_index = c_backend.split_unit_index_for(e, module_name)
+            let attrs = c_backend.find_function_attributes(program, f.linkage_name)
+            let force_external = e.split_mode or c_backend.function_attributes_force_external(attrs)
             c_backend.emit_function(
                 e,
                 f,
                 export_public,
-                e.split_mode,
-                c_backend.find_function_attributes(program, f.linkage_name),
+                force_external,
+                attrs,
             )
+            match attrs:
+                Option.some as attrs_value:
+                    if attrs_value.value.link_name.len > 0:
+                        c_backend.emit_line(e, "")
+                        c_backend.emit_link_name_wrapper(e, f, attrs_value.value.link_name)
+                Option.none:
+                    pass
         if i < funcs.len - 1:
             c_backend.emit_line(e, "")
         i += 1

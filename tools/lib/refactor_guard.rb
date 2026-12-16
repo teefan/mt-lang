@@ -46,6 +46,7 @@ module MilkTea
       "strings" => 0,
       "profile" => 0,
       "version_info" => 0,
+      "target" => 0,
       "cli_help" => 0,
       "std_catalog" => 0,
       "browser" => 0,

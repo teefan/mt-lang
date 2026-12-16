@@ -79,6 +79,10 @@ public struct Emitter:
     # Debug profile: inject a per-loop iteration counter that aborts after
     # `LOOP_GUARD_MAX_ITERATIONS` iterations (mirrors Ruby's `debug_guards`).
     debug_guards: bool
+    ## True for bare-metal/freestanding builds: panic helpers never reference
+    ## hosted stdio/stdlib, and `<string.h>` is replaced by explicit prototypes
+    ## for the runtime symbols provided by `std.rt`.
+    freestanding: bool
     loop_guard_id: ptr_uint
     # Loop statement (by pointer identity) -> its guard counter's C name.  The
     # counters are declared at *function* scope, not around the loop, because a
@@ -228,7 +232,17 @@ public function generate_c(
     debug_guards: bool,
     export_public: bool,
 ) -> string.String:
-    return driver.generate_c_impl(input_program, emit_line_directives, debug_guards, export_public, null)
+    return generate_c_with_options(input_program, emit_line_directives, debug_guards, export_public, false)
+
+
+public function generate_c_with_options(
+    input_program: ir.Program,
+    emit_line_directives: bool,
+    debug_guards: bool,
+    export_public: bool,
+    freestanding: bool,
+) -> string.String:
+    return driver.generate_c_impl(input_program, emit_line_directives, debug_guards, export_public, freestanding, null)
 
 
 public function generate_c_split(
@@ -238,11 +252,23 @@ public function generate_c_split(
     export_public: bool,
     output: ref[SplitOutput],
 ) -> void:
+    generate_c_split_with_options(input_program, emit_line_directives, debug_guards, export_public, false, output)
+
+
+public function generate_c_split_with_options(
+    input_program: ir.Program,
+    emit_line_directives: bool,
+    debug_guards: bool,
+    export_public: bool,
+    freestanding: bool,
+    output: ref[SplitOutput],
+) -> void:
     var ignored = driver.generate_c_impl(
         input_program,
         emit_line_directives,
         debug_guards,
         export_public,
+        freestanding,
         ptr_of(output),
     )
     ignored.release()
@@ -342,7 +368,7 @@ public function emit_preamble(
         seen_headers.set("<stddef.h>", true)
         emit_line(e, "#include <stddef.h>")
     let has_panic_handler = program.panic_handler.is_some()
-    let fatal_needs_libc = (use_fatal or use_fatal_str) and not has_panic_handler
+    let fatal_needs_libc = (use_fatal or use_fatal_str) and not has_panic_handler and not e.freestanding
     if (
         fatal_needs_libc or use_entry_argv or uses_format_helpers(program)
         or uses_foreign_cstr_helper(funcs) or uses_async_memory_helpers(program)
@@ -352,7 +378,15 @@ public function emit_preamble(
     if (fatal_needs_libc or uses_format_helpers(program)) and not seen_headers.contains("<stdio.h>"):
         seen_headers.set("<stdio.h>", true)
         emit_line(e, "#include <stdio.h>")
-    if use_string_h and not seen_headers.contains("<string.h>"):
+    if use_string_h and e.freestanding:
+        # Freestanding programs provide these C ABI symbols from `std.rt`
+        # instead of including the hosted `<string.h>` header.
+        emit_line(e, "void *memcpy(void *, const void *, size_t);")
+        emit_line(e, "void *memmove(void *, const void *, size_t);")
+        emit_line(e, "void *memset(void *, int, size_t);")
+        emit_line(e, "int memcmp(const void *, const void *, size_t);")
+        emit_line(e, "size_t strlen(const char *);")
+    else if use_string_h and not seen_headers.contains("<string.h>"):
         seen_headers.set("<string.h>", true)
         emit_line(e, "#include <string.h>")
     if task_emitter.uses_parallel_runtime(program) and not seen_headers.contains("\"uv.h\""):
@@ -611,11 +645,17 @@ function emit_fatal_helper(e: ref[Emitter], panic_handler: Option[str]) -> void:
             emit_line(e, "  __builtin_trap();")
             emit_line(e, "}")
         Option.none:
-            emit_line(e, "static _Noreturn void mt_fatal(const char* message) {")
-            emit_line(e, "  fputs(message, stderr);")
-            emit_line(e, "  fputc('\\n', stderr);")
-            emit_line(e, "  abort();")
-            emit_line(e, "}")
+            if e.freestanding:
+                emit_line(e, "static _Noreturn void mt_fatal(const char* message) {")
+                emit_line(e, "  (void)message;")
+                emit_line(e, "  __builtin_trap();")
+                emit_line(e, "}")
+            else:
+                emit_line(e, "static _Noreturn void mt_fatal(const char* message) {")
+                emit_line(e, "  fputs(message, stderr);")
+                emit_line(e, "  fputc('\\n', stderr);")
+                emit_line(e, "  abort();")
+                emit_line(e, "}")
 
 
 ## The `str`-argument fatal helper: writes the byte view then aborts.  Mirrors
@@ -628,11 +668,17 @@ function emit_fatal_str_helper(e: ref[Emitter], panic_handler: Option[str]) -> v
             emit_line(e, "  __builtin_trap();")
             emit_line(e, "}")
         Option.none:
-            emit_line(e, "static _Noreturn void mt_fatal_str(mt_str message) {")
-            emit_line(e, "  fwrite(message.data, 1, message.len, stderr);")
-            emit_line(e, "  fputc('\\n', stderr);")
-            emit_line(e, "  abort();")
-            emit_line(e, "}")
+            if e.freestanding:
+                emit_line(e, "static _Noreturn void mt_fatal_str(mt_str message) {")
+                emit_line(e, "  (void)message;")
+                emit_line(e, "  __builtin_trap();")
+                emit_line(e, "}")
+            else:
+                emit_line(e, "static _Noreturn void mt_fatal_str(mt_str message) {")
+                emit_line(e, "  fwrite(message.data, 1, message.len, stderr);")
+                emit_line(e, "  fputc('\\n', stderr);")
+                emit_line(e, "  abort();")
+                emit_line(e, "}")
 
 
 public function str_literal_name(index: ptr_uint) -> str:
@@ -3447,6 +3493,56 @@ public function find_function_attributes(program: ir.Program, linkage_name: str)
                 return Option[ir.FunctionAttributes].some(value = attrs)
         i += 1
     return Option[ir.FunctionAttributes].none
+
+
+## True when an attribute-bearing function or its `@[link_name]` wrapper must
+## have external C linkage instead of `static`.
+public function function_attributes_force_external(attrs: Option[ir.FunctionAttributes]) -> bool:
+    match attrs:
+        Option.some as a:
+            return a.value.exported or a.value.link_name.len > 0
+        Option.none:
+            return false
+
+
+## Emit the exported forwarding wrapper for `@[link_name("...")]`.  The normal
+## definition keeps its module-prefixed name for Milk Tea calls; the wrapper is
+## the exact C ABI symbol requested by the user (boot assembly, runtime ABI
+## shims, linker scripts).
+public function emit_link_name_wrapper(
+    e: ref[Emitter],
+    func: ir.Function,
+    wrapper_name: str,
+) -> void:
+    var wrapper = func
+    wrapper.linkage_name = wrapper_name
+    wrapper.entry_point = false
+    wrapper.public_export = false
+    var sig = function_signature(wrapper, false, true)
+    emit_line(e, strings.join_three("__attribute__((used)) ", sig, " {"))
+    var call = string.String.create()
+    call.append(func.linkage_name)
+    call.append("(")
+    var first = true
+    if is_array_type(func.return_type):
+        call.append("__mt_out")
+        first = false
+    var pi: ptr_uint = 0
+    while pi < func.params.len:
+        unsafe:
+            let p = read(func.params.data + pi)
+            if not first:
+                call.append(", ")
+            call.append(p.linkage_name)
+        first = false
+        pi += 1
+    call.append(")")
+    if is_array_type(func.return_type) or types.is_void(func.return_type):
+        emit_line(e, strings.join_three("  ", call.as_str(), ";"))
+    else:
+        emit_line(e, strings.join_three("  return ", call.as_str(), ";"))
+    call.release()
+    emit_line(e, "}")
 
 
 function function_attribute_suffix(attrs: Option[ir.FunctionAttributes]) -> str:

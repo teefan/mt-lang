@@ -1382,6 +1382,8 @@ function collect_function_attributes(
     var interrupt = false
     var section = ""
     var alignment: ptr_uint = 0
+    var exported = false
+    var link_name = ""
     var any = false
     var ai: ptr_uint = 0
     while ai < attrs.len:
@@ -1393,6 +1395,18 @@ function collect_function_attributes(
         else if an == "interrupt":
             interrupt = true
             any = true
+        else if an == "export":
+            exported = true
+            any = true
+        else if an == "link_name":
+            exported = true
+            any = true
+            if a.arguments.len >= 1:
+                match unsafe: read(unsafe: read(a.arguments.data + 0).arg_value):
+                    ast.Expr.expr_string_literal as s:
+                        link_name = s.value
+                    _:
+                        pass
         else if an == "section":
             any = true
             if a.arguments.len >= 1:
@@ -1419,6 +1433,8 @@ function collect_function_attributes(
         interrupt = interrupt,
         section = section,
         alignment = alignment,
+        exported = exported,
+        link_name = link_name,
     ))
 
 

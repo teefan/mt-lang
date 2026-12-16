@@ -64,6 +64,11 @@ function compile_to_c(source: str) -> string.String:
 
 ## Like `compile_to_c`, with the debug-guard flag selectable for guard tests.
 function compile_to_c_with_guards(source: str, guards: bool) -> string.String:
+    return compile_to_c_full(source, guards, false)
+
+
+## Compile a fixture to C with debug-guard and freestanding generation modes.
+function compile_to_c_full(source: str, guards: bool, freestanding: bool) -> string.String:
     var root = fs.create_temporary_directory_in_system_temp("mtc_cb_") else:
         return string.String.from_str("FAIL: temp dir")
     defer: cleanup_dir(ref_of(root))
@@ -81,7 +86,7 @@ function compile_to_c_with_guards(source: str, guards: bool) -> string.String:
     defer: program.release()
 
     let ir_program = lowering.lower(program)
-    return c_backend.generate_c(ir_program, false, guards, false)
+    return c_backend.generate_c_with_options(ir_program, false, guards, false, freestanding)
 
 
 ## Write `content` to `dir/file_name`, creating parent directories as needed.
@@ -1396,3 +1401,66 @@ function test_panic_handler_replaces_libc_fatal_helpers() -> void:
     expect(not text.contains_substring("fputs("), "panic handler must avoid libc fatal path")
     expect(not text.contains_substring("fwrite("), "panic handler must avoid libc fatal path")
     expect(not text.contains_substring("abort();"), "panic handler must avoid abort()")
+
+# =============================================================================
+#  Export/link_name attributes and freestanding C generation
+# =============================================================================
+
+
+@[test]
+function test_export_and_link_name_attributes_emit_c_symbols() -> void:
+    let source = <<-SRC
+        @[export]
+        function exported_helper() -> void:
+            return
+
+        @[link_name("my_entry")]
+        function entry(x: int) -> int:
+            return x + 1
+
+        function main() -> int:
+            exported_helper()
+            return entry(0) - 1
+    SRC
+    var c = compile_to_c(source)
+    defer: c.release()
+    let text = c.as_str()
+    expect_contains(text, "__attribute__((used)) void main_exported_helper(void) {")
+    expect_contains(text, "__attribute__((used)) int32_t main_entry(int32_t x) {")
+    expect_contains(text, "__attribute__((used)) int32_t my_entry(int32_t x) {")
+    expect_contains(text, "return main_entry(x);")
+
+
+@[test]
+function test_freestanding_default_panic_traps_without_libc() -> void:
+    let source = <<-SRC
+        function main() -> int:
+            var idx: ptr_uint = 3
+            let arr: array[int, 2] = (1, 2)
+            return arr[idx]
+    SRC
+    var c = compile_to_c_full(source, false, true)
+    defer: c.release()
+    let text = c.as_str()
+    expect_contains(text, "static _Noreturn void mt_fatal(const char* message) {")
+    expect_contains(text, "__builtin_trap();")
+    expect(not text.contains_substring("#include <stdio.h>"), "freestanding fatal must avoid stdio.h")
+    expect(not text.contains_substring("#include <stdlib.h>"), "freestanding fatal must avoid stdlib.h")
+    expect(not text.contains_substring("fputs("), "freestanding fatal must avoid libc path")
+    expect(not text.contains_substring("abort();"), "freestanding fatal must avoid abort()")
+
+
+@[test]
+function test_freestanding_array_copy_uses_runtime_prototypes() -> void:
+    let source = <<-SRC
+        function main() -> int:
+            var a: array[int, 2] = (1, 2)
+            var b: array[int, 2] = a
+            return b[0]
+    SRC
+    var c = compile_to_c_full(source, false, true)
+    defer: c.release()
+    let text = c.as_str()
+    expect_contains(text, "void *memcpy(void *, const void *, size_t);")
+    expect_contains(text, "memcpy(")
+    expect(not text.contains_substring("#include <string.h>"), "freestanding runtime uses std.rt prototypes")

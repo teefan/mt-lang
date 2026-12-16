@@ -47,7 +47,8 @@ Relevant build keys:
 - `build.output`: optional explicit output path.
 - `build.assets`: optional runtime asset path or array of paths. Each entry may be a file or directory. wasm builds preload each entry into the virtual filesystem; native builds either stage each entry beside the executable or pack them into `assets.mtpack` for bundle/archive outputs.
 - `build.html_template`: optional HTML shell template for wasm builds.
-- `build.freestanding`: optional boolean. When `true`, native builds compile and link without a hosted C runtime (`-ffreestanding -fno-stack-protector -fno-pie -fno-pic -fno-asynchronous-unwind-tables`, and `-nostdlib -nostartfiles -no-pie` at link).
+- `build.freestanding`: optional boolean. When `true`, native builds compile and link without a hosted C runtime (`-ffreestanding -fno-builtin -fno-stack-protector -fno-pie -fno-pic -fno-asynchronous-unwind-tables`, and `-nostdlib -nostartfiles -no-pie` at link).
+- `build.target`: optional target triple/profile. `x86_64-unknown-none` is a bare-metal freestanding x86_64 profile; it implies `freestanding` and adds kernel-safe defaults such as `-mno-red-zone`.
 - `build.linker_script`: optional path to a linker script (resolved relative to the package root and passed as `-Wl,-T,<path>`).
 - `build.sources`: optional path or array of paths to extra `.c`/`.S` (or other C-compiler input) files compiled and linked alongside the generated C. These are the first-class replacement for passing precompiled objects through `compiler_flag`.
 - `build.compiler_flags`: optional string or array of extra C compiler/linker flags. Flags starting with `-L`, `-l`, or `-Wl,` are treated as link-only; all others are passed to every compile and to the link.
@@ -356,7 +357,8 @@ Common options:
 - `--cc COMPILER`
 - `-o OUTPUT`
 - `--keep-c PATH`
-- `--freestanding` — compile and link without a hosted C runtime (implies `-ffreestanding -nostdlib -nostartfiles -no-pie`; rejected for wasm)
+- `--target TARGET` — select a target profile; currently `x86_64-unknown-none` (implies freestanding, adds `-mno-red-zone`)
+- `--freestanding` — compile and link without a hosted C runtime (implies `-ffreestanding -fno-builtin -nostdlib -nostartfiles -no-pie`; rejected for wasm)
 - `--linker-script PATH` — link with a custom linker script (overrides `build.linker_script` from `package.toml`)
 - `--split` — emit one C unit per module and compile per-TU objects; `--jobs N` bounds the parallel compile (default: CPU count, up to 8), and the object cache reuses unchanged units unless `--no-cache` is given.  The cache keeps one compact key per unit and one shared base blob under the cache root.
 - `--no-cache` — skip the build cache, force a full rebuild from source
@@ -383,20 +385,48 @@ source_root = "src"
 
 [build]
 entry = "src/main.mt"
-freestanding = true
+target = "x86_64-unknown-none"
 linker_script = "linker.ld"
-sources = ["boot.S", "shim.c"]
-compiler_flags = ["-mno-red-zone"]
+sources = ["boot.S"]
+compiler_flags = ["-mgeneral-regs-only"]
 ```
 
-With this configuration `mtc build . --profile release --cc clang`:
+With this configuration `mtc build . --profile release --cc clang` (or
+`--target x86_64-unknown-none` to override the manifest) :
 
 - emits generated C that uses only freestanding headers (`<stdbool.h>`,
   `<stdint.h>`, `<stddef.h>`) unless hosted helpers (format strings, stdio
   bindings, etc.) are actually used;
-- compiles `src/main.mt` and each entry of `build.sources` with `-ffreestanding -fno-stack-protector -fno-pie -fno-pic -fno-asynchronous-unwind-tables`, and links with `-nostdlib -nostartfiles -no-pie -Wl,-T,<linker_script>`;
+- compiles `src/main.mt` and each entry of `build.sources` with `-ffreestanding -fno-builtin -fno-stack-protector -fno-pie -fno-pic -fno-asynchronous-unwind-tables` plus target defaults (`-mno-red-zone` for `x86_64-unknown-none`), and links with `-nostdlib -nostartfiles -no-pie -Wl,-T,<linker_script>`;
 - works the same way with `--split` (the split link compiles the extra sources
   too).
+
+A freestanding kernel does not need a package-local C runtime shim.  Import
+`std.rt` for the standard C ABI memory symbols (`memcpy`, `memmove`, `memset`,
+`memcmp`, `strlen`) implemented in Milk Tea, and import `std.arch.x86_64` for
+x86_64 privileged helpers (port I/O, `cli`/`sti`/`hlt`, `lidt`/`lgdt`/`ltr`,
+IDT installation, CR3/MSR access, and `rdtsc`).  Export the boot entry with
+`@[link_name("kernel_main")]` (or export helpers with `@[export]` so assembly
+can reference their module-prefixed C names).  If no `@[panic_handler]` is
+declared, freestanding builds emit a trap-only `mt_fatal` that references no
+libc symbols; a custom handler still lets you log a message:
+
+```mt
+import std.arch.x86_64 as x86
+import std.rt as rt
+
+@[panic_handler]
+function kernel_panic(message: str) -> void:
+    while true:
+        x86.halt()
+
+@[link_name("kernel_main")]
+function main() -> int:
+    let _ = rt.memcpy(...)
+    while true:
+        x86.halt()
+    return 0
+```
 
 Use `@[panic_handler]` on one top-level `function name(message: str) -> void`
 so bounds checks and generated `mt_fatal` helpers call your handler and trap
@@ -427,15 +457,15 @@ function, use `@[section]`/`@[align]` only for placement and let the compiler
 emit the prologue/epilogue — putting `ret`/`iretq` in `asm` is for `@[naked]`
 functions.
 
-x86_64 notes: add `-mno-red-zone` via `build.compiler_flags` (or an `external`
-module `compiler_flag`) for interrupt-safe kernels.  `@[interrupt]` handlers
-must follow the C compiler's x86 interrupt ABI (for example
+x86_64 notes: `x86_64-unknown-none` adds `-mno-red-zone`; you can still add
+extra flags via `build.compiler_flags`.  `@[interrupt]` handlers must follow
+the C compiler's x86 interrupt ABI (for example
 `function timer_isr(frame: ptr[void]) -> void`); compile them with
 `-mgeneral-regs-only` in `build.compiler_flags` (required by GCC and also
-silences Clang's `-Wexcessive-regsave` when a handler makes calls).  A minimal
-boot shim defines `_start`, calls the Milk Tea `main` symbol, and provides
-`memcpy`/`memset`/`memcmp`/`strlen` when needed; `build.sources` compiles it
-alongside the generated C.
+silences Clang's `-Wexcessive-regsave` when a handler makes calls).
+`build.sources` still supports extra `.c`/`.S` files for boot assembly or
+legacy shims; with `std.rt` and `std.arch.x86_64`, a typical PC kernel package
+only needs its `boot.S` entry trampoline.
 
 QEMU's `-kernel` Multiboot loader accepts only ELF32/`EM_386`, while the native
 build emits ELF64.  To boot a 64-bit kernel directly under QEMU, add a 32-bit

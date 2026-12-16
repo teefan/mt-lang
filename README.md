@@ -338,7 +338,7 @@ Rules:
 - Struct fields are public by default; `private` makes a field module-local. Private fields are excluded from imported construction and member access. Methods without `public` are module-local; `public` exports them.
 - Methods are declared in `extending` blocks; inline method declarations inside struct bodies are rejected.
 - `attribute[target, ...]` declares reusable declaration attributes for `struct`, `field`, `callable`, `const`, `event`, `enum`, `flags`, `union`, and `variant` targets.
-- Attributes are applied with one or more leading `@[name(...)]` blocks. Built-in `packed`, `align(bytes)`, and `deprecated(message)` are predefined attributes, plus the low-level top-level function attributes `@[panic_handler]`, `@[naked]`, `@[interrupt]`, `@[section("name")]`, and function `@[align(N)]` (see the language manual's attributes section).
+- Attributes are applied with one or more leading `@[name(...)]` blocks. Built-in `packed`, `align(bytes)`, and `deprecated(message)` are predefined attributes, plus the low-level top-level function attributes `@[panic_handler]`, `@[naked]`, `@[interrupt]`, `@[section("name")]`, function `@[align(N)]`, `@[export]`, and `@[link_name("name")]` (see the language manual's attributes section).
 - `variant` arms may carry named payload fields.
 - Payload arm construction uses named fields: `Token.ident(text = "hello")`.
 - No-payload arms are bare member expressions: `Token.eof`.

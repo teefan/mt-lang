@@ -23,6 +23,7 @@ import mtc.loader.module_loader as loader
 import mtc.semantic.analyzer as analyzer
 import mtc.loader.package_manifest as package_manifest
 import mtc.loader.path_resolver as resolver
+import mtc.target as target_mod
 import mtc.build as build_driver
 import mtc.build_cache as build_cache
 import mtc.ir_verify as ir_verify
@@ -65,6 +66,7 @@ struct BuildOptions:
     verify_ir: bool
     jobs: ptr_uint
     freestanding: bool
+    target: Option[str]
     linker_script: Option[str]
 
 
@@ -91,6 +93,7 @@ function native_build_options(
     package_opt: Option[package_manifest.PackageBuild],
 ) -> build_driver.NativeBuildOptions:
     var freestanding = options.freestanding
+    var target = options.target
     var linker_script = options.linker_script
     var extra_sources = span[string.String]()
     var compiler_flags = span[string.String]()
@@ -99,6 +102,15 @@ function native_build_options(
             let pkg = package_ref.value
             if pkg.freestanding:
                 freestanding = true
+            match target:
+                Option.some:
+                    pass
+                Option.none:
+                    match pkg.target:
+                        Option.some as pkg_target:
+                            target = Option[str].some(value = pkg_target.value.as_str())
+                        Option.none:
+                            pass
             match linker_script:
                 Option.some:
                     pass
@@ -112,8 +124,15 @@ function native_build_options(
             compiler_flags = pkg.compiler_flags.as_span()
         Option.none:
             pass
+    match target:
+        Option.some as target_name:
+            if target_mod.is_freestanding(target_name.value):
+                freestanding = true
+        Option.none:
+            pass
     return build_driver.NativeBuildOptions(
         freestanding = freestanding,
+        target = target,
         linker_script = linker_script,
         extra_sources = extra_sources,
         compiler_flags = compiler_flags,
@@ -126,8 +145,8 @@ function native_options_customized(
 ) -> bool:
     let native = native_build_options(options, package_opt)
     return (
-        native.freestanding or native.linker_script.is_some() or native.extra_sources.len > 0
-        or native.compiler_flags.len > 0
+        native.freestanding or native.target.is_some() or native.linker_script.is_some()
+        or native.extra_sources.len > 0 or native.compiler_flags.len > 0
     )
 
 
@@ -165,6 +184,7 @@ function parse_command_options(
         verify_ir = false,
         jobs = 0,
         freestanding = false,
+        target = Option[str].none,
         linker_script = Option[str].none,
     )
     read(filtered).push(command_name)
@@ -310,6 +330,23 @@ function parse_command_options(
         if arg == "--freestanding":
             options.freestanding = true
             ai += 1
+            continue
+        if arg == "--target":
+            if ai + 1 >= args.len:
+                test_cli.eprint_missing_option_value(arg)
+                return Option[BuildOptions].none
+            let target_name = args[ai + 1]
+            if not target_mod.is_known(target_name):
+                var message = string.String.create()
+                defer: message.release()
+                message.append("unknown target ")
+                message.append(target_name)
+                message.append("; supported: ")
+                message.append(target_mod.supported_text())
+                main.eprint_line(message.as_str())
+                return Option[BuildOptions].none
+            options.target = Option[str].some(value = target_name)
+            ai += 2
             continue
         if arg == "--linker-script":
             if ai + 1 >= args.len:
