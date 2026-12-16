@@ -155,7 +155,7 @@ Milk Tea should use a deliberately small punctuation set. The only everyday symb
 
 Everything else should prefer words over symbols.
 
-Address formation and dereference stay as word forms: `ref_of(expr)`, `const_ptr_of(expr)`, `ptr_of(expr)`, `read(ref_value)`, and `read(ptr_value)`. Memory-mapped I/O uses the unsafe word forms `volatile_read(ptr)` and `volatile_write(ptr, value)`, which emit `*(volatile T *)p` accesses so the C backend cannot elide or reorder device accesses. Privileged instructions use the unsafe `asm("...")` builtin, emitted as `__asm__ volatile ("..." ::: "memory")`; the template is taken literally (`%` becomes `%%` in the emitted C extended asm, so `%eax` is written naturally), and `asm(<<-ASM ... ASM)` heredocs provide multiline assembly with editor highlighting. Verbatim entry/exit stubs are `@[naked]` functions whose bodies contain only `asm(...)`. `@[section("name")]` and `@[align(N)]` preserve placement via `section`/`aligned` plus `noinline`/`used`, `@[export]`/`@[link_name("name")]` expose C-linkage symbols for boot assembly and runtime ABI shims, and `@[panic_handler]` names the single user panic hook used by generated `mt_fatal` helpers instead of libc. Freestanding builds (`--target x86_64-unknown-none`) emit trap-only panic helpers when no handler is declared and rely on `std.rt`/`std.arch.x86_64` instead of a libc runtime or package-local C shim.
+Address formation and dereference stay as word forms: `ref_of(expr)`, `const_ptr_of(expr)`, `ptr_of(expr)`, `read(ref_value)`, and `read(ptr_value)`. Memory-mapped I/O uses the unsafe word forms `volatile_read(ptr)` and `volatile_write(ptr, value)`, which emit `*(volatile T *)p` accesses so the C backend cannot elide or reorder device accesses. Privileged instructions use the unsafe `asm("...")` builtin, emitted as `__asm__ volatile ("..." ::: "memory")`; the template is taken literally (`%` becomes `%%` in the emitted C extended asm, so `%eax` is written naturally), and `asm(<<-ASM ... ASM)` heredocs provide multiline assembly with editor highlighting. Verbatim entry/exit stubs are `@[naked]` functions whose bodies contain only `asm(...)`. `@[section("name")]` and `@[align(N)]` preserve placement via `section`/`aligned` plus `noinline`/`used` (and on module `var`/`const` definitions via `section`/`aligned`/`used`), `@[used]` retains otherwise unreferenced declarations, `@[export]`/`@[link_name("name")]` expose C-linkage function wrappers or data aliases for boot assembly and runtime ABI shims, `external var` declares external C globals/linker symbols (optionally mapped with `= c"symbol"`), freestanding builds need no hosted C `main`, and `@[panic_handler]` names the single user panic hook used by generated `mt_fatal` helpers instead of libc. Freestanding builds (`--target x86_64-unknown-none`) emit trap-only panic helpers when no handler is declared and rely on `std.rt`/`std.arch.x86_64` instead of a libc runtime or package-local C shim.
 
 ### Declarations
 
@@ -1462,8 +1462,9 @@ struct Mat4:
 Required controls:
 
 - `@[packed]`
-- `@[align(n)]` (structs; also top-level functions for code alignment)
-- `@[panic_handler]`, `@[naked]`, `@[interrupt]`, `@[section("name")]` (low-level top-level function attributes targeting the C backend)
+- `@[align(n)]` (structs; top-level functions for code alignment; module `var`/`const` for data alignment)
+- `@[panic_handler]`, `@[naked]`, `@[interrupt]`, `@[used]`, `@[section("name")]`, `@[export]`, `@[link_name("name")]` (low-level top-level function/data attributes targeting the C backend)
+- `external var name: T [= c"symbol"]` (external C globals and linker symbols)
 - `attribute[target, ...]`
 - `size_of(T)`
 - `align_of(T)`

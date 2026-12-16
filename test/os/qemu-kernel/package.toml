@@ -1,0 +1,10 @@
+[package]
+name = "qemu_smoke_kernel"
+source_root = "src"
+
+[build]
+entry = "src/main.mt"
+target = "x86_64-unknown-none"
+linker_script = "linker.ld"
+sources = ["boot.S"]
+compiler_flags = ["-mgeneral-regs-only"]

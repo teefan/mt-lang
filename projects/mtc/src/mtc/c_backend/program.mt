@@ -255,6 +255,19 @@ public function emit_program_bodies(
                 )
             i += 1
         c_backend.emit_line(e, "")
+    if program.external_globals.len > 0:
+        i = 0
+        while i < program.external_globals.len:
+            unsafe:
+                c_backend.emit_line(
+                    e,
+                    strings.join_two(
+                        c_backend.external_global_signature(read(program.external_globals.data + i)),
+                        ";",
+                    ),
+                )
+            i += 1
+        c_backend.emit_line(e, "")
     if funcs.len > 0:
         i = 0
         while i < funcs.len:
@@ -328,12 +341,64 @@ public function emit_program_bodies(
     if program.constants.len > 0:
         let emitted_consts = reachability.emitted_constants(program, funcs)
         var ci: ptr_uint = 0
-        while ci < emitted_consts.len():
-            let c_ptr = emitted_consts.get(ci) else:
-                break
-            unsafe:
-                c_backend.emit_line(e, c_backend.render_constant(e, read(c_ptr)))
-            ci += 1
+        if e.split_mode:
+            # Plain constants keep their historical static definitions in the
+            # shared header.  Attributed constants (section/align/used/export/
+            # link_name) must live in exactly one translation unit: declare them
+            # extern in the header and define them in the data unit below.
+            e.split_target = 1
+            ci = 0
+            while ci < emitted_consts.len():
+                let c_ptr = emitted_consts.get(ci) else:
+                    break
+                unsafe:
+                    let c = read(c_ptr)
+                    let attrs = c_backend.find_data_attributes(program, c.linkage_name)
+                    match attrs:
+                        Option.some:
+                            c_backend.emit_line(e, c_backend.render_constant_extern(c))
+                        Option.none:
+                            c_backend.emit_line(
+                                e, c_backend.render_constant(e, c, Option[ir.DataAttributes].none, false)
+                            )
+                ci += 1
+            e.split_target = 2
+            ci = 0
+            while ci < emitted_consts.len():
+                let c_ptr = emitted_consts.get(ci) else:
+                    break
+                unsafe:
+                    let c = read(c_ptr)
+                    let attrs = c_backend.find_data_attributes(program, c.linkage_name)
+                    match attrs:
+                        Option.some as da:
+                            c_backend.emit_line(e, c_backend.render_constant(e, c, attrs, true))
+                            if da.value.link_name.len > 0:
+                                c_backend.emit_line(
+                                    e, c_backend.render_data_alias(c.linkage_name, da.value.link_name)
+                                )
+                        Option.none:
+                            pass
+                ci += 1
+            e.split_target = 1
+        else:
+            ci = 0
+            while ci < emitted_consts.len():
+                let c_ptr = emitted_consts.get(ci) else:
+                    break
+                unsafe:
+                    let c = read(c_ptr)
+                    let attrs = c_backend.find_data_attributes(program, c.linkage_name)
+                    c_backend.emit_line(e, c_backend.render_constant(e, c, attrs, false))
+                    match attrs:
+                        Option.some as da:
+                            if da.value.link_name.len > 0:
+                                c_backend.emit_line(
+                                    e, c_backend.render_data_alias(c.linkage_name, da.value.link_name)
+                                )
+                        Option.none:
+                            pass
+                ci += 1
         # A module import can contribute constants that are all pruned; the
         # host emits no separator when nothing was written.
         if emitted_consts.len() > 0:
@@ -350,9 +415,17 @@ public function emit_program_bodies(
             var gd: ptr_uint = 0
             while gd < program.globals.len:
                 unsafe:
-                    c_backend.emit_line(
-                        e, c_backend.render_global_definition(ref_of(e), read(program.globals.data + gd))
-                    )
+                    let g = read(program.globals.data + gd)
+                    let attrs = c_backend.find_data_attributes(program, g.linkage_name)
+                    c_backend.emit_line(e, c_backend.render_global_definition(ref_of(e), g, attrs))
+                    match attrs:
+                        Option.some as da:
+                            if da.value.link_name.len > 0:
+                                c_backend.emit_line(
+                                    e, c_backend.render_data_alias(g.linkage_name, da.value.link_name)
+                                )
+                        Option.none:
+                            pass
                 gd += 1
             e.split_target = 1
         else:
@@ -360,7 +433,16 @@ public function emit_program_bodies(
             while gi < program.globals.len:
                 unsafe:
                     let g = read(program.globals.data + gi)
-                    c_backend.emit_line(e, c_backend.render_global(e, g))
+                    let attrs = c_backend.find_data_attributes(program, g.linkage_name)
+                    c_backend.emit_line(e, c_backend.render_global(e, g, attrs, false))
+                    match attrs:
+                        Option.some as da:
+                            if da.value.link_name.len > 0:
+                                c_backend.emit_line(
+                                    e, c_backend.render_data_alias(g.linkage_name, da.value.link_name)
+                                )
+                        Option.none:
+                            pass
                 gi += 1
         c_backend.emit_line(e, "")
 

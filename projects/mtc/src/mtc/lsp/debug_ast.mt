@@ -1298,10 +1298,18 @@ function render_decl_rest(target: ref[string.String], d: ast.Decl, prefix: str, 
                 last = 1
             if value_ptr != null:
                 last = 2
+            if x.attributes.len > 0:
+                last = 3
+            if x.is_external:
+                last = 4
             if type_ptr != null:
                 render_type_member(target, unsafe: read(type_ptr), prefix + cp, last == 1, "type")
             if value_ptr != null:
                 render_expr_member(target, unsafe: read(value_ptr), prefix + cp, last == 2, "value")
+            if x.attributes.len > 0:
+                render_attr_array(target, x.attributes, prefix + cp, last == 3, "attributes")
+            if x.is_external:
+                render_bool_leaf(target, prefix + cp, last == 4, "external", true)
         ast.Decl.decl_union as x:
             ast_header(target, prefix, is_last, "UnionDecl", true, x.name, x.line, x.column)
             let cp = if is_last: "   " else: "│  "
@@ -2497,6 +2505,9 @@ function count_decl(d: ast.Decl) -> ptr_uint:
             let value_ptr = x.value
             if value_ptr != null:
                 count += count_expr(unsafe: read(value_ptr))
+            count += count_attrs(x.attributes)
+            if x.is_external:
+                count += 1
         ast.Decl.decl_function as x:
             count += count_type_params(x.type_params)
             count += count_params(x.method_params)

@@ -1004,7 +1004,11 @@ function source_file_decl_count(file: ast.SourceFile) -> ptr_uint:
 function parse_source_file(s: ref[pstate.ParserState]) -> ast.SourceFile:
     skip_newlines(s)
 
-    if check(s, tk.TokenKind.tk_external) and not check_next(s, tk.TokenKind.tk_function):
+    if (
+        check(s, tk.TokenKind.tk_external)
+        and not check_next(s, tk.TokenKind.tk_function)
+        and not check_next(s, tk.TokenKind.tk_var)
+    ):
         # The host records the `external` keyword's line as the module line.
         var external_line: ptr_uint = 0
         let etok = peek(s)
@@ -1271,7 +1275,7 @@ public function parse_decl(s: ref[pstate.ParserState]) -> ptr[ast.Decl]:
             return declarations.parse_function_def(s, attrs, visibility, false, true)
         return declarations.parse_const_decl(s, attrs, visibility)
     else if match_kind(s, tk.TokenKind.tk_var):
-        return declarations.parse_var_decl(s, visibility)
+        return declarations.parse_var_decl(s, attrs, visibility)
     else if match_kind(s, tk.TokenKind.tk_function):
         return declarations.parse_function_def(s, attrs, visibility, false, false)
     else if match_kind(s, tk.TokenKind.tk_struct):
@@ -1296,7 +1300,9 @@ public function parse_decl(s: ref[pstate.ParserState]) -> ptr[ast.Decl]:
         consume(s, tk.TokenKind.tk_function, c"expected function after async")
         return declarations.parse_function_def(s, attrs, visibility, true, false)
     else if match_kind(s, tk.TokenKind.tk_external):
-        consume(s, tk.TokenKind.tk_function, c"expected function after external")
+        if match_kind(s, tk.TokenKind.tk_var):
+            return declarations.parse_external_var_decl(s, attrs)
+        consume(s, tk.TokenKind.tk_function, c"expected function or var after external")
         return decl_forms.parse_extern_decl(s, attrs)
     else if match_kind(s, tk.TokenKind.tk_foreign):
         consume(s, tk.TokenKind.tk_function, c"expected function after foreign")

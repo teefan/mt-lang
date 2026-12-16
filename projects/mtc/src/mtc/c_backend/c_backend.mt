@@ -4958,13 +4958,112 @@ public function expr_result_type(ep: ptr[ir.Expr]) -> types.Type:
                 return expr_result_type(x.value)
 
 # =============================================================================
-#  Constant emission
+#  Constant / data emission
 # =============================================================================
 
-## Emit a global constant (vtable, etc.) as a static const variable.
-public function render_constant(e: ref[Emitter], c: ir.Constant) -> str:
+## Low-level C attributes recorded for a module-level global or constant.
+public function find_data_attributes(program: ir.Program, linkage_name: str) -> Option[ir.DataAttributes]:
+    var i: ptr_uint = 0
+    while i < program.data_attributes.len:
+        unsafe:
+            let attrs = read(program.data_attributes.data + i)
+            if attrs.linkage_name == linkage_name:
+                return Option[ir.DataAttributes].some(value = attrs)
+        i += 1
+    return Option[ir.DataAttributes].none
+
+
+## True when a data declaration must have external C linkage instead of
+## `static` (for `@[export]` / `@[link_name]`).
+public function data_attributes_force_external(attrs: Option[ir.DataAttributes]) -> bool:
+    match attrs:
+        Option.some as a:
+            return a.value.exported or a.value.link_name.len > 0
+        Option.none:
+            return false
+
+
+## GCC/Clang prefix attributes for a module-level global or constant:
+## `section(...)`, `aligned(N)`, and `used` (retaining the definition and any
+## `@[link_name]` alias).  Mirrors function_attribute_suffix.
+public function data_attribute_suffix(attrs: Option[ir.DataAttributes]) -> str:
+    match attrs:
+        Option.some as a:
+            var parts = vec.Vec[string.String].create()
+            if a.value.section.len > 0:
+                var section = string.String.from_str("section(")
+                section.append(c_string_literal(a.value.section))
+                section.append(")")
+                parts.push(section)
+            if a.value.alignment > 0:
+                var aligned = string.String.from_str("aligned(")
+                aligned.append(ptr_uint_to_str(a.value.alignment))
+                aligned.append(")")
+                parts.push(aligned)
+            parts.push(string.String.from_str("used"))
+            var buf = string.String.create()
+            buf.append("__attribute__((")
+            var i: ptr_uint = 0
+            while i < parts.len():
+                if i > 0:
+                    buf.append(", ")
+                let part = parts.get(i) else:
+                    break
+                buf.append(unsafe: read(part).as_str())
+                i += 1
+            buf.append(")) ")
+            var ri: ptr_uint = 0
+            while ri < parts.len():
+                let part = parts.get(ri) else:
+                    break
+                unsafe:
+                    read(part).release()
+                ri += 1
+            parts.release()
+            return buf.as_str()
+        Option.none:
+            return ""
+
+
+## Emit the C symbol alias for a data declaration carrying `@[link_name]`.
+## The original module-qualified definition keeps its internal references;
+## this alias exposes the exact symbol requested by boot/runtime assembly.
+public function render_data_alias(linkage_name: str, alias_name: str) -> str:
     var buf = string.String.create()
-    buf.append("static const ")
+    buf.append("extern __typeof__(")
+    buf.append(linkage_name)
+    buf.append(") ")
+    buf.append(alias_name)
+    buf.append(" __attribute__((alias(")
+    buf.append(c_string_literal(linkage_name))
+    buf.append(")));")
+    return buf.as_str()
+
+
+## Split-mode declaration for an attributed constant (the definition belongs to
+## the data unit, so every unit sees one `extern` declaration instead of a copy
+## of the storage in the shared header).
+public function render_constant_extern(c: ir.Constant) -> str:
+    var buf = string.String.create()
+    buf.append("extern const ")
+    buf.append(c_decl(c.ty, c.linkage_name))
+    buf.append(";")
+    return buf.as_str()
+
+
+## Emit a global constant (vtable, etc.) as a static or exported const.
+public function render_constant(
+    e: ref[Emitter],
+    c: ir.Constant,
+    attrs: Option[ir.DataAttributes],
+    force_external: bool,
+) -> str:
+    var buf = string.String.create()
+    buf.append(data_attribute_suffix(attrs))
+    if force_external or data_attributes_force_external(attrs):
+        buf.append("const ")
+    else:
+        buf.append("static const ")
     # Use c_decl so array types get C-native `TYPE NAME[N]` syntax
     # (mirrors Ruby, which does not emit a struct typedef for arrays).
     buf.append(c_decl(c.ty, c.linkage_name))
@@ -4993,9 +5092,22 @@ public function render_global_extern(g: ir.Global) -> str:
     return buf.as_str()
 
 
-## Split-mode definition: the data unit owns the one external definition.
-public function render_global_definition(e: ref[Emitter], g: ir.Global) -> str:
+## Prototype for an ordinary-module `external var` declaration.
+public function external_global_signature(g: ir.ExternalGlobal) -> str:
     var buf = string.String.create()
+    buf.append("extern ")
+    buf.append(c_decl(g.ty, g.c_name))
+    return buf.as_str()
+
+
+## Split-mode definition: the data unit owns the one external definition.
+public function render_global_definition(
+    e: ref[Emitter],
+    g: ir.Global,
+    attrs: Option[ir.DataAttributes],
+) -> str:
+    var buf = string.String.create()
+    buf.append(data_attribute_suffix(attrs))
     buf.append(c_decl(g.ty, g.linkage_name))
     buf.append(" = ")
     buf.append(render_initializer(e, g.value))
@@ -5003,9 +5115,16 @@ public function render_global_definition(e: ref[Emitter], g: ir.Global) -> str:
     return buf.as_str()
 
 
-public function render_global(e: ref[Emitter], g: ir.Global) -> str:
+public function render_global(
+    e: ref[Emitter],
+    g: ir.Global,
+    attrs: Option[ir.DataAttributes],
+    force_external: bool,
+) -> str:
     var buf = string.String.create()
-    buf.append("static ")
+    buf.append(data_attribute_suffix(attrs))
+    if not force_external and not data_attributes_force_external(attrs):
+        buf.append("static ")
     # Use c_decl so array types get C-native `TYPE NAME[N]` syntax
     # rather than the backend-internal `array_elem_N` struct type name (which
     # has no typedef emitted).

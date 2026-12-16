@@ -47,6 +47,8 @@ function merge_program_structs(input_program: ir.Program) -> ir.Program:
             functions = program.functions,
             external_functions = program.external_functions,
             function_attributes = program.function_attributes,
+            data_attributes = program.data_attributes,
+            external_globals = program.external_globals,
             panic_handler = program.panic_handler,
             type_aliases = program.type_aliases,
             source_path = program.source_path,

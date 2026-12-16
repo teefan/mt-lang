@@ -833,7 +833,10 @@ function emit_decl(f: ref[Formatter], d: ast.Decl) -> void:
                 header = strings.join_three(header, ": ", render_type_ptr(c.const_type))
                 emit_line(f, strings.join_three(header, " = ", rx_opt(f, c.value)))
         ast.Decl.decl_var as v:
-            var header = strings.join_three(visibility_prefix(f, v.visibility), "var ", v.name)
+            emit_attribute_applications(f, v.attributes)
+            var header = if v.is_external: strings.join_two("external var ", v.name) else: strings.join_three(
+                visibility_prefix(f, v.visibility), "var ", v.name
+            )
             let vt = v.var_type
             if vt != null:
                 header = strings.join_three(header, ": ", render_type_ptr(vt))

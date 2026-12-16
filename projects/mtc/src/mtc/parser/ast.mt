@@ -364,7 +364,8 @@ public variant Decl:
                attributes: span[AttributeApplication], line: ptr_uint,
                column: ptr_uint)
     decl_var(name: str, var_type: ptr[TypeRef]?, value: ptr[Expr]?,
-             visibility: bool, line: ptr_uint, column: ptr_uint)
+             visibility: bool, attributes: span[AttributeApplication],
+             is_external: bool, line: ptr_uint, column: ptr_uint)
     decl_function(name: str, type_params: span[TypeParam], method_params: span[Param],
                   return_type: ptr[TypeRef]?, body: ptr[Stmt]?, visibility: bool,
                   is_async: bool, is_const: bool,

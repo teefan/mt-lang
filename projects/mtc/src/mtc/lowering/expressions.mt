@@ -411,6 +411,17 @@ function lower_identifier_expr(ctx: ref[lowering.LoweringContext], ep: ptr[ast.E
         Option.some as lb:
             return lowering.lower_binding_read(ctx, lb.value)
         Option.none:
+            let ext_var_ptr = ctx.extern_var_map.get(name)
+            if ext_var_ptr != null:
+                var ev_ty = type_helpers.expr_type(ctx, ep)
+                let declared_ty_ptr = ctx.analysis.value_types.get(name)
+                if declared_ty_ptr != null:
+                    ev_ty = unsafe: read(declared_ty_ptr)
+                return lowering.alloc_expr(ir.Expr.expr_name(
+                    name = unsafe: read(ext_var_ptr),
+                    ty = ev_ty,
+                    pointer = Option[bool].some(value = false),
+                ))
             if ctx.function_returns.contains(name) or ctx.analysis.functions.contains(name):
                 let fn_c_name = naming.qualified_c_name(ctx.module_name, name)
                 var fn_ty = type_helpers.expr_type(ctx, ep)

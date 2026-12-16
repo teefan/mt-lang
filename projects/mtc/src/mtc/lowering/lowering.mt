@@ -316,6 +316,10 @@ public struct LoweringContext:
     counters: LoweringCounters
     foreign_map: map_mod.Map[str, ForeignInfo]
     extern_map: map_mod.Map[str, str]
+    ## Ordinary-module `external var` names mapped to their bare external C /
+    ## linker symbol names.  Populated before function bodies lower so references
+    ## do not fall through to the module-qualified internal name.
+    extern_var_map: map_mod.Map[str, str]
     function_returns: map_mod.Map[str, types.Type]
     inside_async: bool
     # True while lowering an async resume body: `lower_stmt` rewrites `return
@@ -12569,6 +12573,10 @@ public function imported_foreign_call(ctx: ref[LoweringContext], target_module: 
 
 public function imported_extern_call(ctx: ref[LoweringContext], target_module: str, name: str) -> Option[ForeignInfo]:
     return foreign_mod.imported_extern_call(ctx, target_module, name)
+
+
+public function imported_extern_global_c_name(ctx: ref[LoweringContext], target_module: str, name: str) -> Option[str]:
+    return foreign_mod.imported_extern_global_c_name(ctx, target_module, name)
 
 
 public function lower_extern_call(

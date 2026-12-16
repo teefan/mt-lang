@@ -10954,3 +10954,53 @@ Verification: bootstrap fixed point; compiler suite 26/0; clean feature-tree
 `test/mt` 212/0; `test/mt/rt_test.mt` under GCC/Clang; `format_lint` 899 files
 clean; golden CLI 272/272; format/lint/diag differ=0; refactor guard strict
 ratchet; release split build and release smoke.
+
+### Session 316 — data placement, external symbols, and no-main QEMU dogfooding
+
+Third OS compiler slice on top of 0.34.8, closing data/symbol placement and
+entrypoint gaps found in the OS-readiness review:
+
+- **Data declaration attributes:** module-level `var` and storage `const`
+  accept `@[section("...")]`, `@[align(N)]`, `@[used]`, `@[export]`, and
+  `@[link_name("...")]`.  `ir.DataAttributes` (carried in
+  `Program.data_attributes`) drives C emission of `section`/`aligned`/`used`,
+  external linkage for export/link_name, and `__attribute__((alias(...)))`
+  C aliases for exact symbol names; the original module-qualified definition
+  keeps internal references.  In `--split` builds, attributed constants are
+  declared `extern` in the shared header and defined once in the data unit.
+  `@[used]` also applies to top-level functions (retaining definitions and
+  seeding reachability), and attributed constants are seeded through
+  constant pruning.  Analyzer validation covers argument shapes and rejects
+  function-only attributes on data and data attributes on `external var`.
+- **External variables / linker symbols:** added ordinary-module
+  `external var name: T [= c"symbol"]` declarations (`ir.ExternalGlobal`),
+  emitted as `extern` C prototypes with exact/mapped symbol names.  Same-module
+  references, assignment targets, `ptr_of`/`const_ptr_of`, and cross-module
+  `alias.name` reads/writes resolve to the bare/mapped symbol; parser,
+  formatter, sexpr, and debug-AST carry var attributes and the external flag.
+  Freestanding executable builds no longer require a hosted C `main`, so boot
+  assembly can enter directly through `@[link_name]`/`@[export]` symbols.
+- **Committed QEMU dogfooding:** added `test/os/qemu-kernel` (package.toml,
+  boot.S, linker.ld, console/abi/main modules) and `tools/qemu_os_smoke.sh`.
+  The no-main kernel's boot.S enables long mode using Milk Tea-owned page
+  tables and stack (`@[link_name]` aliases to aligned `array` globals in
+  `.bss.page_tables`/`.bss.stack`), then exercises `std.rt`, atomics, volatile
+  VGA MMIO, heredoc asm/`@[naked]`, `@[interrupt]` via IDT, bounds checks,
+  unreferenced `@[used]` rodata/data markers in custom sections verified
+  through linker symbols, exported vars, and same-module plus cross-module
+  `external var` reads/writes (including assembled `.data` symbols).  The
+  script asserts zero undefined symbols, no generated C `main` symbol, and
+  expected status/data symbols, then checks `BOOT` / `TESTS OK` over COM1
+  under QEMU/KVM (or TCG fallback).  It supports GCC/Clang, release/debug
+  profiles, and `--split` (multi-unit kernel + data unit).
+- **Docs/tests:** documented storage attributes, aliases, external vars/linker
+  symbols, and no-main freestanding entrypoints in the language manual,
+  language design, README, and build guide; added parser, semantic, and
+  C-backend tests (including imported `@[used] const`, const aliases, and
+  cross-module mapped external vars).
+
+Verification: bootstrap fixed point; compiler suite 26/0; merged `test/mt`
+221/0; `format_lint` 943 files clean; golden CLI 272/272; format/lint/diag
+differ=0; refactor guard strict ratchet; `-Werror` compiler self-build; QEMU
+smoke passes `BOOT` / `TESTS OK` under GCC/Clang, release/debug, `--split`,
+and KVM/TCG with zero undefined symbols and no generated C `main`.

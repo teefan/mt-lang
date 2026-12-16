@@ -405,6 +405,9 @@ functions and lower to GCC/Clang function attributes:
   function out-of-line (`noinline`) and present (`used`).
 - `@[align(N)]` on a function — emits `__attribute__((aligned(N)))` with the
   same `noinline`/`used` guarantees.
+- `@[used]` — emits `__attribute__((used))` and seeds reachability so an
+  unreferenced top-level function (for example an assembly callback) survives
+  optimization and remains in the object.
 - `@[export]` — keeps the function definition externally visible with its
   normal module-prefixed C linkage name and seeds reachability so linker code,
   boot assembly, or other translation units can call it.  Works with
@@ -414,6 +417,28 @@ functions and lower to GCC/Clang function attributes:
   that calls the normal module-local Milk Tea function.  Useful for defining
   standard runtime ABI symbols or a kernel entrypoint.  It cannot be combined
   with `@[naked]` or `@[interrupt]` (use `@[export]` for those).
+
+Module-level `var` and storage `const` declarations accept the same low-level C
+data attributes:
+
+- `@[section("name")]` — emits `__attribute__((section("name")))` on the data
+  definition (page tables, stacks, boot data).
+- `@[align(N)]` — emits `__attribute__((aligned(N)))`.
+- `@[used]` — emits `__attribute__((used))` and keeps the definition (and any
+  `@[link_name]` alias) in the generated C even when unreferenced; attributed
+  imported constants also survive constant pruning.
+- `@[export]` — gives the definition external C linkage under its normal
+  module-prefixed symbol name.
+- `@[link_name("name")]` — gives the definition external linkage and emits a
+  C alias (`__attribute__((alias(...)))`) with the exact requested symbol name.
+  Boot assembly and linker scripts reference the alias; Milk Tea code keeps
+  using the module-qualified internal name.  In `--split` builds, attributed
+  constants are declared `extern` in the shared header and defined once in the
+  data unit, so there is a single copy in `.rodata`/custom sections.
+
+Data attributes are not valid on `external var` declarations (which only
+declare a symbol owned elsewhere), and function-only attributes (`@[naked]`,
+`@[interrupt]`, `@[panic_handler]`) are rejected on data declarations.
 
 ```mt
 @[naked]
@@ -639,6 +664,31 @@ Rules:
 - cannot take `proc` parameters
 - cannot take or return arrays
 - cannot use a non-pointer value nullable (such as `int?`) as a parameter or return type; only pointer-like `T?` may cross the boundary
+
+### 3.8a External variables and linker symbols
+
+Ordinary modules can declare a C global or linker symbol without defining
+storage:
+
+```mt
+external var boot_magic: ulong
+external var ro_keep_start: uint = c"__rodata_keep_start"
+```
+
+Rules:
+
+- `external var name: T` requires an explicit type and has no initializer.
+- An optional trailing mapping (`= c"symbol"`, identifier, or member) selects
+  the exact C/linker symbol name; without it the bare `name` is used.
+- Generated C emits `extern <T> <symbol>;` for each distinct symbol.  Same-module
+  and `alias.name` cross-module reads, writes, `ptr_of`, and `const_ptr_of`
+  resolve directly to that symbol.
+- Linker-script symbols are addresses rather than storage; take their address
+  with `ptr_of`/`const_ptr_of` (and cast via `reinterpret[ptr_uint]` when an
+  integer address is needed).  External globals from `.S`/`.c` sources can be
+  read and written normally.
+- Low-level data attributes (`@[section]`, `@[align]`, `@[used]`, `@[export]`,
+  `@[link_name]`) are rejected on `external var` declarations.
 
 ### 3.9 Foreign functions
 

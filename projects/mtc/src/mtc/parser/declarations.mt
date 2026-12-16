@@ -48,7 +48,11 @@ public function parse_const_decl(
     return node
 
 
-public function parse_var_decl(s: ref[pstate.ParserState], visibility: bool) -> ptr[ast.Decl]:
+public function parse_var_decl(
+    s: ref[pstate.ParserState],
+    attrs: span[ast.AttributeApplication],
+    visibility: bool,
+) -> ptr[ast.Decl]:
     let tok = pstate.peek(s)
     var ln: ptr_uint = 0
     var cn: ptr_uint = 0
@@ -67,7 +71,35 @@ public function parse_var_decl(s: ref[pstate.ParserState], visibility: bool) -> 
     parser.consume_end_of_statement(s)
     let node = parser.alloc_decl(s)
     read(node) = ast.Decl.decl_var(name = name, var_type = var_type, value = value,
-        visibility = visibility, line = ln, column = cn)
+        visibility = visibility, attributes = attrs, is_external = false, line = ln, column = cn)
+    return node
+
+
+## Parse an ordinary-module `external var name: T [= c"symbol"]` declaration.
+## The optional trailing expression maps the Milk Tea name to an external C or
+## linker symbol, mirroring `external function ... = c"..."`.
+public function parse_external_var_decl(
+    s: ref[pstate.ParserState],
+    attrs: span[ast.AttributeApplication],
+) -> ptr[ast.Decl]:
+    let tok = pstate.peek(s)
+    var ln: ptr_uint = 0
+    var cn: ptr_uint = 0
+    if tok != null:
+        unsafe:
+            ln = read(tok).line
+            cn = read(tok).column
+    parser.consume_name(s, c"expected external variable name")
+    let name = parser.previous_lexeme(s)
+    pstate.consume(s, tk.TokenKind.colon, c"expected ':' after external variable name")
+    let var_type = parse_type_ref(s)
+    var mapping: ptr[ast.Expr]?= null
+    if pstate.match_kind(s, tk.TokenKind.equal):
+        mapping = expressions.parse_expr(s)
+    parser.consume_end_of_statement(s)
+    let node = parser.alloc_decl(s)
+    read(node) = ast.Decl.decl_var(name = name, var_type = var_type, value = mapping,
+        visibility = true, attributes = attrs, is_external = true, line = ln, column = cn)
     return node
 
 

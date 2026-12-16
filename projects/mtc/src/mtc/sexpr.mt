@@ -2980,11 +2980,13 @@ function decl_value(ctx: ref[SexprContext], dp: ptr[ast.Decl], raw: bool) -> Sex
             ast.Decl.decl_const:
                 return decl_value_const(ctx, dp, raw)
             ast.Decl.decl_var as x:
-                return node("AST::VarDecl", fields6(
+                return node("AST::VarDecl", fields8(
                     field_str("name", x.name),
                     opt_type_ref_field(ctx, "type", x.var_type),
                     opt_expr_field(ctx, "value", x.value),
                     visibility_field(raw, x.visibility),
+                    field_value("attributes", attributes_value(ctx, x.attributes)),
+                    field_bool("external", x.is_external),
                     field_line(x.line),
                     len_field("column", x.column),
                 ))
@@ -3156,11 +3158,13 @@ function decl_value(ctx: ref[SexprContext], dp: ptr[ast.Decl], raw: bool) -> Sex
                 ))
     return node(
         "AST::VarDecl",
-        fields6(
+        fields8(
             field_str("name", ""),
             field_nil("type"),
             field_nil("value"),
             field_sym("visibility", "private"),
+            field_nil("attributes"),
+            field_bool("external", false),
             field_nil("line"),
             field_nil("column"),
         ),
@@ -3171,11 +3175,13 @@ function decl_value(ctx: ref[SexprContext], dp: ptr[ast.Decl], raw: bool) -> Sex
 function decl_value_fallback() -> SexprValue:
     return node(
         "AST::VarDecl",
-        fields6(
+        fields8(
             field_str("name", ""),
             field_nil("type"),
             field_nil("value"),
             field_sym("visibility", "private"),
+            field_nil("attributes"),
+            field_bool("external", false),
             field_nil("line"),
             field_nil("column"),
         ),

@@ -301,6 +301,7 @@ function create_lowering_context(
         ),
         foreign_map = map_mod.Map[str, lowering.ForeignInfo].create(),
         extern_map = map_mod.Map[str, str].create(),
+        extern_var_map = map_mod.Map[str, str].create(),
         function_returns = map_mod.Map[str, types.Type].create(),
         variants = map_mod.Map[str, lowering.VariantInfo].create(),
         program_returns = prog_returns,
@@ -1121,7 +1122,9 @@ public function lower_module(
     lowering.install_prelude_variants(ref_of(ctx))
     var functions = vec.Vec[ir.Function].create()
     var external_functions = vec.Vec[ir.ExternalFunction].create()
+    var external_globals = vec.Vec[ir.ExternalGlobal].create()
     var function_attributes = vec.Vec[ir.FunctionAttributes].create()
+    var data_attributes = vec.Vec[ir.DataAttributes].create()
     var panic_handler: Option[str] = Option[str].none
     var enums = vec.Vec[ir.EnumDecl].create()
     var structs = vec.Vec[ir.StructDecl].create()
@@ -1244,9 +1247,11 @@ public function lower_module(
                 ast.Decl.decl_extending_block as ex:
                     decl_mod.lower_extending_block(ctx, ref_of(functions), ex.type_name, ex.methods)
                 ast.Decl.decl_var as v:
-                    lower_module_var_decl(ref_of(ctx), d, ref_of(globals))
+                    lower_module_var_decl(
+                        ref_of(ctx), d, ref_of(globals), ref_of(external_globals), ref_of(data_attributes)
+                    )
                 ast.Decl.decl_const as c:
-                    lower_module_const_decl(ref_of(ctx), d, ref_of(constants))
+                    lower_module_const_decl(ref_of(ctx), d, ref_of(constants), ref_of(data_attributes))
                 ast.Decl.decl_event as ev:
                     lower_module_event_decl(ref_of(ctx), d, ref_of(globals))
                 ast.Decl.decl_when as w:
@@ -1359,6 +1364,8 @@ public function lower_module(
         functions = functions.as_span(),
         external_functions = external_functions.as_span(),
         function_attributes = function_attributes.as_span(),
+        data_attributes = data_attributes.as_span(),
+        external_globals = external_globals.as_span(),
         panic_handler = panic_handler,
         type_aliases = span[ir.TypeAlias](),
         source_path = "",
@@ -1398,6 +1405,8 @@ function collect_function_attributes(
         else if an == "export":
             exported = true
             any = true
+        else if an == "used":
+            any = true
         else if an == "link_name":
             exported = true
             any = true
@@ -1433,6 +1442,65 @@ function collect_function_attributes(
         interrupt = interrupt,
         section = section,
         alignment = alignment,
+        exported = exported,
+        link_name = link_name,
+    ))
+
+
+function collect_data_attributes(
+    attrs: span[ast.AttributeApplication],
+    linkage_name: str,
+) -> Option[ir.DataAttributes]:
+    var section = ""
+    var alignment: ptr_uint = 0
+    var used = false
+    var exported = false
+    var link_name = ""
+    var any = false
+    var ai: ptr_uint = 0
+    while ai < attrs.len:
+        let a = unsafe: read(attrs.data + ai)
+        let an = attr_simple_name(a)
+        if an == "export":
+            exported = true
+            any = true
+        else if an == "used":
+            used = true
+            any = true
+        else if an == "link_name":
+            exported = true
+            any = true
+            if a.arguments.len >= 1:
+                match unsafe: read(unsafe: read(a.arguments.data + 0).arg_value):
+                    ast.Expr.expr_string_literal as s:
+                        link_name = s.value
+                    _:
+                        pass
+        else if an == "section":
+            any = true
+            if a.arguments.len >= 1:
+                match unsafe: read(unsafe: read(a.arguments.data + 0).arg_value):
+                    ast.Expr.expr_string_literal as s:
+                        section = s.value
+                    _:
+                        pass
+        else if an == "align":
+            any = true
+            if a.arguments.len >= 1:
+                match unsafe: read(unsafe: read(a.arguments.data + 0).arg_value):
+                    ast.Expr.expr_integer_literal as lit:
+                        if lit.value > 0:
+                            alignment = ptr_uint<-lit.value
+                    _:
+                        pass
+        ai += 1
+    if not any:
+        return Option[ir.DataAttributes].none
+    return Option[ir.DataAttributes].some(value = ir.DataAttributes(
+        linkage_name = linkage_name,
+        section = section,
+        alignment = alignment,
+        used = used,
         exported = exported,
         link_name = link_name,
     ))
@@ -1533,9 +1601,21 @@ function lower_module_var_decl(
     ctx: ref[lowering.LoweringContext],
     d: ast.Decl,
     globals: ref[vec.Vec[ir.Global]],
+    external_globals: ref[vec.Vec[ir.ExternalGlobal]],
+    data_attributes: ref[vec.Vec[ir.DataAttributes]],
 ) -> void:
     match d:
         ast.Decl.decl_var as v:
+            if v.is_external:
+                var ext_ty = types.primitive("void")
+                if v.var_type != null:
+                    let vt: ptr[ast.TypeRef] = unsafe: ptr[ast.TypeRef]<-v.var_type
+                    ext_ty = lowering.qualify_type(ctx, lowering.resolve_type_ref(ctx, vt))
+                external_globals.push(ir.ExternalGlobal(
+                    c_name = foreign_mod.extern_c_name(v.name, v.value),
+                    ty = ext_ty,
+                ))
+                return
             var g_ty = types.primitive("void")
             if v.var_type != null:
                 let vt: ptr[ast.TypeRef] = unsafe: ptr[ast.TypeRef]<-v.var_type
@@ -1581,10 +1661,16 @@ function lower_module_var_decl(
                         g_val = lowering.float_literal_to_context_type(unsafe: ptr[ast.Expr]<-v.value, g_ty, g_val)
                         g_val = lowering.string_literal_to_context_type(unsafe: ptr[ast.Expr]<-v.value, g_ty, g_val)
                         g_val = lowering.null_literal_to_context_type(unsafe: ptr[ast.Expr]<-v.value, g_ty, g_val)
+            let g_linkage = naming.qualified_c_name(ctx.module_name, v.name)
+            match collect_data_attributes(v.attributes, g_linkage):
+                Option.some as da:
+                    data_attributes.push(da.value)
+                Option.none:
+                    pass
             globals.push(ir.Global(
                 source_module = Option[str].none,
                 name = v.name,
-                linkage_name = naming.qualified_c_name(ctx.module_name, v.name),
+                linkage_name = g_linkage,
                 ty = g_ty,
                 value = g_val,
             ))
@@ -1596,6 +1682,7 @@ function lower_module_const_decl(
     ctx: ref[lowering.LoweringContext],
     d: ast.Decl,
     constants: ref[vec.Vec[ir.Constant]],
+    data_attributes: ref[vec.Vec[ir.DataAttributes]],
 ) -> void:
     match d:
         ast.Decl.decl_const as c:
@@ -1629,6 +1716,14 @@ function lower_module_const_decl(
                     is_type_meta = true
                 _:
                     pass
+            if is_type_meta:
+                pass
+            else:
+                match collect_data_attributes(c.attributes, naming.qualified_c_name(ctx.module_name, c.name)):
+                    Option.some as da:
+                        data_attributes.push(da.value)
+                    Option.none:
+                        pass
             if is_type_meta:
                 pass
             else if val_ptr == null:

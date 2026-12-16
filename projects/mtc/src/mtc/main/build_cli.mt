@@ -617,10 +617,15 @@ function finish_build(program: loader.Program, run: BuildRun) -> int:
             Option.none:
                 pass
 
-    if run.options.kind == build_driver.BuildKind.executable and main.reject_missing_entrypoint(program, ir_program):
-        return 1
-
     let native_options = native_build_options(run.options, run.package_opt)
+    # Bare-metal/freestanding images may enter through a boot assembly stub and
+    # exported `@[link_name]`/`@[export]` symbols without a hosted C `main`.
+    if (
+        run.options.kind == build_driver.BuildKind.executable
+        and not native_options.freestanding
+        and main.reject_missing_entrypoint(program, ir_program)
+    ):
+        return 1
     match build_driver.build(
         program, ir_program, run.output_owner, run.options.c_compiler, run.roots, run.options.sanitize,
         run.options.profile_name, run.options.debug_guards, run.options.kind, run.options.platform, native_options,
@@ -1734,10 +1739,9 @@ public function run_command(args: span[str]) -> int:
             Option.none:
                 pass
 
-    if main.reject_missing_entrypoint(program, ir_program):
-        return 1
-
     let run_native_options = native_build_options(options, package_opt)
+    if not run_native_options.freestanding and main.reject_missing_entrypoint(program, ir_program):
+        return 1
     match build_driver.build(
         program, ir_program, output_path.as_str(), options.c_compiler, roots.as_span(), options.sanitize,
         options.profile_name, options.debug_guards, build_driver.BuildKind.executable, options.platform,

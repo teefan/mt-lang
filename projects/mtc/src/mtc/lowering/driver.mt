@@ -104,8 +104,12 @@ public function lower_checked(program: loader.Program) -> lowering.LoweringOutco
     var seen_external_structs = map_mod.Map[str, bool].create()
     var external_functions = vec.Vec[ir.ExternalFunction].create()
     var seen_external_functions = map_mod.Map[str, bool].create()
+    var external_globals = vec.Vec[ir.ExternalGlobal].create()
+    var seen_external_globals = map_mod.Map[str, bool].create()
     var function_attributes = vec.Vec[ir.FunctionAttributes].create()
     var seen_function_attributes = map_mod.Map[str, bool].create()
+    var data_attributes = vec.Vec[ir.DataAttributes].create()
+    var seen_data_attributes = map_mod.Map[str, bool].create()
     var panic_handler: Option[str] = Option[str].none
     var duplicate_panic_handler = false
     var spec_infos = map_mod.Map[str, lowering.SpecInfo].create()
@@ -210,6 +214,20 @@ public function lower_checked(program: loader.Program) -> lowering.LoweringOutco
                 seen_function_attributes.set(fa.linkage_name, true)
                 function_attributes.push(fa)
             fai += 1
+        var exg: ptr_uint = 0
+        while exg < fragment.external_globals.len:
+            let ext_global = unsafe: read(fragment.external_globals.data + exg)
+            if not seen_external_globals.contains(ext_global.c_name):
+                seen_external_globals.set(ext_global.c_name, true)
+                external_globals.push(ext_global)
+            exg += 1
+        var dai: ptr_uint = 0
+        while dai < fragment.data_attributes.len:
+            let da = unsafe: read(fragment.data_attributes.data + dai)
+            if not seen_data_attributes.contains(da.linkage_name):
+                seen_data_attributes.set(da.linkage_name, true)
+                data_attributes.push(da)
+            dai += 1
         match fragment.panic_handler:
             Option.some as handler:
                 match panic_handler:
@@ -312,6 +330,8 @@ public function lower_checked(program: loader.Program) -> lowering.LoweringOutco
         functions = functions.as_span(),
         external_functions = external_functions.as_span(),
         function_attributes = function_attributes.as_span(),
+        data_attributes = data_attributes.as_span(),
+        external_globals = external_globals.as_span(),
         panic_handler = panic_handler,
         type_aliases = type_aliases.as_span(),
         source_path = root.source_path,

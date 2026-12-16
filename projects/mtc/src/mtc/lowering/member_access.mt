@@ -142,7 +142,12 @@ public function lower_identifier_member(
                                     pointer = Option[bool].some(value = false),
                                 )))
                             if imported.value.value_types.contains(member):
-                                let c_name = lowering.imported_member_c_name(ctx, imported.value, target_module, member)
+                                var c_name = lowering.imported_member_c_name(ctx, imported.value, target_module, member)
+                                match lowering.imported_extern_global_c_name(ctx, target_module, member):
+                                    Option.some as ext_global:
+                                        c_name = ext_global.value
+                                    Option.none:
+                                        pass
                                 return Option[ptr[ir.Expr]].some(value = lowering.alloc_expr(ir.Expr.expr_name(
                                     name = c_name,
                                     ty = type_helpers.expr_type(ctx, ep),

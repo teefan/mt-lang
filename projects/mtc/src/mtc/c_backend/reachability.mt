@@ -35,6 +35,15 @@ public function emitted_constants(program: ir.Program, funcs: span[ir.Function])
             if c.linkage_name.starts_with(root_prefix.as_str()):
                 add_constant_ref(c.linkage_name, ref_of(by_name), ref_of(referenced), program)
         i += 1
+    # Constants carrying low-level data attributes (`@[used]`, section, align,
+    # export, link_name) are kept even when no generated expression references
+    # them by name; boot/linker code may read them through a symbol or section.
+    i = 0
+    while i < program.data_attributes.len:
+        unsafe:
+            let da = read(program.data_attributes.data + i)
+            add_constant_ref(da.linkage_name, ref_of(by_name), ref_of(referenced), program)
+        i += 1
     i = 0
     while i < program.globals.len:
         unsafe:

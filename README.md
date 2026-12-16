@@ -155,6 +155,7 @@ Supported top-level declarations:
 - `function`
 - `async function`
 - `external function`
+- `external var` (ordinary-module C globals / linker symbols)
 - `foreign function`
 - `event`
 - `static_assert(...)`
@@ -338,7 +339,7 @@ Rules:
 - Struct fields are public by default; `private` makes a field module-local. Private fields are excluded from imported construction and member access. Methods without `public` are module-local; `public` exports them.
 - Methods are declared in `extending` blocks; inline method declarations inside struct bodies are rejected.
 - `attribute[target, ...]` declares reusable declaration attributes for `struct`, `field`, `callable`, `const`, `event`, `enum`, `flags`, `union`, and `variant` targets.
-- Attributes are applied with one or more leading `@[name(...)]` blocks. Built-in `packed`, `align(bytes)`, and `deprecated(message)` are predefined attributes, plus the low-level top-level function attributes `@[panic_handler]`, `@[naked]`, `@[interrupt]`, `@[section("name")]`, function `@[align(N)]`, `@[export]`, and `@[link_name("name")]` (see the language manual's attributes section).
+- Attributes are applied with one or more leading `@[name(...)]` blocks. Built-in `packed`, `align(bytes)`, and `deprecated(message)` are predefined attributes, plus the low-level top-level function/storage attributes `@[panic_handler]`, `@[naked]`, `@[interrupt]`, `@[section("name")]`, `@[align(N)]`, `@[used]`, `@[export]`, and `@[link_name("name")]`; storage `var`/`const` declarations accept `@[section]`, `@[align]`, `@[used]`, `@[export]`, and `@[link_name]` (see the language manual's attributes section).
 - `variant` arms may carry named payload fields.
 - Payload arm construction uses named fields: `Token.ident(text = "hello")`.
 - No-payload arms are bare member expressions: `Token.eof`.
@@ -455,6 +456,15 @@ external function printf(format: cstr, ...) -> int
 ```
 
 Raw `std.c.*` modules usually group many `external function` declarations inside an external file, but `external function` is also allowed in ordinary files for small manual ABI bridges.
+
+Ordinary modules may similarly declare external globals or linker symbols without defining storage:
+
+```mt
+external var boot_magic: ulong
+external var ro_keep_start: uint = c"__rodata_keep_start"
+```
+
+An optional `= c"symbol"` (or identifier/member) mapping selects the exact C or linker symbol; `ptr_of`/`const_ptr_of` take the address of linker symbols.  Freestanding executable builds do not require a hosted `main` when boot assembly enters through `@[link_name("...")]`/`@[export]` symbols.
 
 Rules:
 

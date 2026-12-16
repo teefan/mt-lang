@@ -1033,6 +1033,11 @@ function ast_expression_always_aborts(ep: ptr[ast.Expr]) -> bool:
 
 
 public function find_qualified_constant(ctx: ref[lowering.LoweringContext], name: str) -> Option[str]:
+    # Ordinary-module `external var` declarations refer to their bare C/linker
+    # symbol (or explicit mapping) from reads, writes, and assignment targets.
+    let ext_var_ptr = ctx.extern_var_map.get(name)
+    if ext_var_ptr != null:
+        return Option[str].some(value = unsafe: read(ext_var_ptr))
     if ctx.analysis.type_names.contains(name) or ctx.analysis.value_types.contains(name):
         return Option[str].some(value = naming.qualified_c_name(ctx.module_name, name))
     var import_values = ctx.analysis.imports.values()

@@ -54,6 +54,25 @@ public struct FunctionAttributes:
     exported: bool
     link_name: str
 
+## Low-level C attributes carried by a module-level `var` or `const`:
+## `@[section("...")]`, `@[align(N)]`, `@[used]`, `@[export]`, and
+## `@[link_name("...")]`.  Kept in a side table on Program keyed by linkage name
+## so synthetic globals/constants keep the shared constructor shape.
+public struct DataAttributes:
+    linkage_name: str
+    section: str
+    alignment: ptr_uint
+    used: bool
+    exported: bool
+    link_name: str
+
+## An ordinary-module `external var` declaration: a C global or linker symbol
+## provided outside the generated program.  `c_name` is the exact symbol name
+## (the Milk Tea name, or the `= c"..."` mapping).
+public struct ExternalGlobal:
+    c_name: str
+    ty: types.Type
+
 public struct EnumMember:
     name: str
     linkage_name: str
@@ -250,6 +269,8 @@ public struct Program:
     functions: span[Function]
     external_functions: span[ExternalFunction]
     function_attributes: span[FunctionAttributes]
+    data_attributes: span[DataAttributes]
+    external_globals: span[ExternalGlobal]
     panic_handler: Option[str]
     type_aliases: span[TypeAlias]
     source_path: str
@@ -322,6 +343,8 @@ public function empty_program(module_name: str, source_path: str) -> Program:
         functions = span[Function](),
         external_functions = span[ExternalFunction](),
         function_attributes = span[FunctionAttributes](),
+        data_attributes = span[DataAttributes](),
+        external_globals = span[ExternalGlobal](),
         panic_handler = Option[str].none,
         source_path = source_path,
         raw_modules = span[str](),

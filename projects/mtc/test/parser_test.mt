@@ -503,6 +503,33 @@ function test_parses_extern_with_mapping() -> void:
 
 
 @[test]
+function test_parses_external_var_and_data_attributes() -> void:
+    let source = <<-SRC
+        @[section(".bss.stack")]
+        @[align(16)]
+        @[link_name("kernel_stack")]
+        var kernel_stack: array[ubyte, 16]
+
+        @[used]
+        @[section(".rodata.keep")]
+        @[align(32)]
+        const kept_marker: uint = 7
+
+        external var boot_magic: ulong
+        external var mapped_symbol: uint = c"__linker_symbol"
+    SRC
+    check_parse(source)
+
+
+@[test]
+function test_external_var_requires_type() -> void:
+    check_parse_fails(<<-SRC
+        external var symbol
+    SRC
+    )
+
+
+@[test]
 function test_parses_foreign_function() -> void:
     let source = <<-SRC
         foreign function parse_int(input: str as cstr) -> int = atoi

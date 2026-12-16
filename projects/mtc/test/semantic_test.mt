@@ -4394,6 +4394,66 @@ function test_low_level_attributes_accept_valid_shapes() -> void:
 
 
 @[test]
+function test_data_attributes_and_external_vars_accept_valid_shapes() -> void:
+    let source = <<-SRC
+        @[section(".bss.stack")]
+        @[align(4096)]
+        @[link_name("kernel_stack")]
+        var kernel_stack: array[ubyte, 16]
+
+        @[used]
+        @[section(".rodata.keep")]
+        @[align(32)]
+        const kept_marker: uint = 7
+
+        @[export]
+        var exported_global: ulong = 9
+
+        external var boot_magic: ulong
+        external var mapped_symbol: uint = c"__linker_symbol"
+
+        function main() -> int:
+            boot_magic = 1
+            mapped_symbol = 2
+            let _ = kernel_stack[0]
+            let _ = kept_marker
+            return 0
+    SRC
+    expect_clean(source)
+
+
+@[test]
+function test_data_attribute_validation_diagnostics() -> void:
+    let bad_section = <<-SRC
+        @[section(123)]
+        var counter: int = 0
+    SRC
+    expect(has_diagnostic_containing(bad_section, "attribute @[section] expects one non-empty string literal"))
+    let bad_align = <<-SRC
+        @[align(3)]
+        const marker: int = 1
+    SRC
+    expect(has_diagnostic_containing(bad_align, "attribute @[align] expects one positive power-of-two integer"))
+    let used_arg = <<-SRC
+        @[used(1)]
+        var marker: int = 1
+    SRC
+    expect(has_diagnostic_containing(used_arg, "attribute @[used] takes no arguments"))
+    let naked_var = <<-SRC
+        @[naked]
+        var marker: int = 1
+    SRC
+    expect(has_diagnostic_containing(naked_var, "attribute @[naked] is not valid on var declarations"))
+    let section_external = <<-SRC
+        @[section(".data.bad")]
+        external var symbol: uint
+    SRC
+    expect(has_diagnostic_containing(
+        section_external, "attribute @[section] is not valid on external var declarations"
+    ))
+
+
+@[test]
 function test_low_level_attribute_validation_diagnostics() -> void:
     let bad_panic = <<-SRC
         @[panic_handler]

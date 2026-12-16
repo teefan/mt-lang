@@ -3090,7 +3090,7 @@ function check_attribute_applications(ctx: ref[Context], file: ast.SourceFile) -
                     if (
                         an == "naked" or an == "interrupt" or an == "section"
                         or an == "align" or an == "panic_handler"
-                        or an == "export" or an == "link_name"
+                        or an == "export" or an == "link_name" or an == "used"
                     ):
                         if f.type_params.len > 0 or f.is_async:
                             var unsupported = string.String.from_str("attribute @[")
@@ -3102,7 +3102,7 @@ function check_attribute_applications(ctx: ref[Context], file: ast.SourceFile) -
                             const_msg.append(an)
                             const_msg.append("] is not valid on const functions")
                             report(ctx, f.line, f.column, const_msg.as_str())
-                        if an == "naked" or an == "interrupt" or an == "export":
+                        if an == "naked" or an == "interrupt" or an == "export" or an == "used":
                             if a.arguments.len != 0:
                                 var arg_msg = string.String.from_str("attribute @[")
                                 arg_msg.append(an)
@@ -3217,7 +3217,7 @@ function check_attribute_applications(ctx: ref[Context], file: ast.SourceFile) -
                         if (
                             man == "naked" or man == "interrupt" or man == "section"
                             or man == "align" or man == "panic_handler"
-                            or man == "export" or man == "link_name"
+                            or man == "export" or man == "link_name" or man == "used"
                         ):
                             var method_msg = string.String.from_str("attribute @[")
                             method_msg.append(man)
@@ -3227,7 +3227,16 @@ function check_attribute_applications(ctx: ref[Context], file: ast.SourceFile) -
                     mi += 1
             ast.Decl.decl_const as c:
                 check_attr_span(ctx, c.attributes, "const", c.line, c.column)
+                check_data_attribute_args(ctx, c.attributes, c.line, c.column)
                 record_attr_apps(ctx, c.name, c.attributes)
+            ast.Decl.decl_var as v:
+                if v.is_external:
+                    check_attr_span(ctx, v.attributes, "external var", v.line, v.column)
+                    record_attr_apps(ctx, v.name, v.attributes)
+                else:
+                    check_attr_span(ctx, v.attributes, "var", v.line, v.column)
+                    check_data_attribute_args(ctx, v.attributes, v.line, v.column)
+                    record_attr_apps(ctx, v.name, v.attributes)
             ast.Decl.decl_enum as e:
                 check_attr_span(ctx, e.enum_attrs, "enum", e.line, e.column)
                 record_attr_apps(ctx, e.name, e.enum_attrs)
@@ -3246,6 +3255,66 @@ function check_attribute_applications(ctx: ref[Context], file: ast.SourceFile) -
             _:
                 pass
         i += 1
+
+
+## Validate the argument shapes of low-level attributes that are valid on
+## module-level `var`/`const` declarations.  Functions validate the same shapes
+## in the function attribute loop below; this covers storage declarations.
+function check_data_attribute_args(
+    ctx: ref[Context],
+    attrs: span[ast.AttributeApplication],
+    line: ptr_uint,
+    column: ptr_uint,
+) -> void:
+    var ai: ptr_uint = 0
+    while ai < attrs.len:
+        let a = unsafe: read(attrs.data + ai)
+        let an = attr_app_simple_name(a)
+        if an == "used" or an == "export":
+            if a.arguments.len != 0:
+                var arg_msg = string.String.from_str("attribute @[")
+                arg_msg.append(an)
+                arg_msg.append("] takes no arguments")
+                report(ctx, line, column, arg_msg.as_str())
+        else if an == "link_name":
+            var link_ok = a.arguments.len == 1
+            if link_ok:
+                let arg0 = unsafe: read(a.arguments.data + 0)
+                link_ok = false
+                match unsafe: read(arg0.arg_value):
+                    ast.Expr.expr_string_literal as s:
+                        if s.value.len > 0:
+                            link_ok = true
+                    _:
+                        pass
+            if not link_ok:
+                report(ctx, line, column, "attribute @[link_name] expects one non-empty string literal argument")
+        else if an == "section":
+            var section_ok = a.arguments.len == 1
+            if section_ok:
+                let arg0 = unsafe: read(a.arguments.data + 0)
+                section_ok = false
+                match unsafe: read(arg0.arg_value):
+                    ast.Expr.expr_string_literal as s:
+                        if s.value.len > 0:
+                            section_ok = true
+                    _:
+                        pass
+            if not section_ok:
+                report(ctx, line, column, "attribute @[section] expects one non-empty string literal argument")
+        else if an == "align":
+            var align_ok = false
+            if a.arguments.len == 1:
+                let arg0 = unsafe: read(a.arguments.data + 0)
+                match unsafe: read(arg0.arg_value):
+                    ast.Expr.expr_integer_literal as lit:
+                        if lit.value > 0 and (lit.value & (lit.value - 1)) == 0:
+                            align_ok = true
+                    _:
+                        pass
+            if not align_ok:
+                report(ctx, line, column, "attribute @[align] expects one positive power-of-two integer argument")
+        ai += 1
 
 
 function check_attr_span(
@@ -3324,7 +3393,7 @@ function is_builtin_attribute_name(name: str) -> bool:
         name == "packed" or name == "align" or name == "deprecated"
         or name == "test" or name == "expect_fatal"
         or name == "panic_handler" or name == "naked" or name == "interrupt" or name == "section"
-        or name == "export" or name == "link_name"
+        or name == "export" or name == "link_name" or name == "used"
     )
 
 
@@ -3332,15 +3401,17 @@ function is_valid_attr_target(attr_name: str, target: str) -> bool:
     if attr_name == "packed":
         return target == "struct"
     if attr_name == "align":
-        return target == "struct" or target == "function"
+        return target == "struct" or target == "function" or target == "const" or target == "var"
     if attr_name == "deprecated":
-        return target == "function" or target == "struct" or target == "const" or target == "enum" or target == "flags" or target == "union" or target == "variant" or target == "event"
+        return target == "function" or target == "struct" or target == "const" or target == "var" or target == "enum" or target == "flags" or target == "union" or target == "variant" or target == "event"
     if attr_name == "test" or attr_name == "expect_fatal":
         return target == "function"
     if (
-        attr_name == "panic_handler" or attr_name == "naked" or attr_name == "interrupt"
-        or attr_name == "section" or attr_name == "export" or attr_name == "link_name"
+        attr_name == "section" or attr_name == "export" or attr_name == "link_name"
+        or attr_name == "used"
     ):
+        return target == "function" or target == "const" or target == "var"
+    if attr_name == "panic_handler" or attr_name == "naked" or attr_name == "interrupt":
         return target == "function"
     return true
 

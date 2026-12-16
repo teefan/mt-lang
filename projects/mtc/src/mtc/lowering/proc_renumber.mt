@@ -888,6 +888,8 @@ public function renumber_program_procs(program: ir.Program, module_fn_count: ptr
         functions = reordered_fns.as_span(),
         external_functions = program.external_functions,
         function_attributes = program.function_attributes,
+        data_attributes = program.data_attributes,
+        external_globals = program.external_globals,
         panic_handler = program.panic_handler,
         type_aliases = program.type_aliases,
         source_path = program.source_path,

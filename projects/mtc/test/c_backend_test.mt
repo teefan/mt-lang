@@ -1432,6 +1432,112 @@ function test_export_and_link_name_attributes_emit_c_symbols() -> void:
 
 
 @[test]
+function test_data_attributes_and_external_globals_emit_c() -> void:
+    let source = <<-SRC
+        @[section(".bss.stack")]
+        @[align(4096)]
+        @[link_name("kernel_stack")]
+        var kernel_stack: array[ubyte, 16]
+
+        @[used]
+        @[section(".rodata.keep")]
+        @[align(32)]
+        const kept_marker: uint = 7
+
+        @[export]
+        var exported_global: ulong = 9
+
+        @[link_name("kernel_const")]
+        const exported_const: ulong = 11
+
+        external var boot_magic: ulong
+        external var mapped_symbol: uint = c"__linker_symbol"
+
+        function main() -> int:
+            boot_magic = 1
+            mapped_symbol = 2
+            return int<-kept_marker
+    SRC
+    var c = compile_to_c(source)
+    defer: c.release()
+    let text = c.as_str()
+    expect_contains(text, "extern uint64_t boot_magic;")
+    expect_contains(text, "extern uint32_t __linker_symbol;")
+    expect_contains(
+        text,
+        "__attribute__((section(\".rodata.keep\"), aligned(32), used)) static const uint32_t main_kept_marker = 7;",
+    )
+    expect_contains(
+        text,
+        "__attribute__((section(\".bss.stack\"), aligned(4096), used)) uint8_t main_kernel_stack[16] = { 0 };",
+    )
+    expect_contains(
+        text,
+        "extern __typeof__(main_kernel_stack) kernel_stack __attribute__((alias(\"main_kernel_stack\")));",
+    )
+    expect_contains(text, "__attribute__((used)) uint64_t main_exported_global = 9;")
+    expect_contains(text, "__attribute__((used)) const uint64_t main_exported_const = 11;")
+    expect_contains(
+        text,
+        "extern __typeof__(main_exported_const) kernel_const __attribute__((alias(\"main_exported_const\")));",
+    )
+    expect_contains(text, "boot_magic = 1;")
+    expect_contains(text, "__linker_symbol = 2;")
+
+
+@[test]
+function test_imported_used_const_survives_constant_pruning() -> void:
+    let main_source = <<-SRC
+        import lib as l
+
+        function main() -> int:
+            return 0
+    SRC
+    let lib_source = <<-SRC
+        @[used]
+        const kept: uint = 7
+    SRC
+    var c = compile_imports_to_c(main_source, "lib", lib_source)
+    defer: c.release()
+    expect_contains(c.as_str(), "__attribute__((used)) static const uint32_t lib_kept = 7;")
+
+
+@[test]
+function test_cross_module_external_var_resolves_mapped_symbol() -> void:
+    let main_source = <<-SRC
+        import lib as l
+
+        function main() -> int:
+            l.boot_magic = 5
+            return 0
+    SRC
+    let lib_source = <<-SRC
+        external var boot_magic: ulong = c"real_boot_magic"
+    SRC
+    var c = compile_imports_to_c(main_source, "lib", lib_source)
+    defer: c.release()
+    let text = c.as_str()
+    expect_contains(text, "extern uint64_t real_boot_magic;")
+    expect_contains(text, "real_boot_magic = 5;")
+
+
+@[test]
+function test_used_function_attribute_retains_definition() -> void:
+    let source = <<-SRC
+        @[used]
+        function helper() -> void:
+            return
+
+        function main() -> int:
+            return 0
+    SRC
+    var c = compile_to_c(source)
+    defer: c.release()
+    let text = c.as_str()
+    expect_contains(text, "__attribute__((used)) static void main_helper(void) {")
+
+
+@[test]
 function test_freestanding_default_panic_traps_without_libc() -> void:
     let source = <<-SRC
         function main() -> int:

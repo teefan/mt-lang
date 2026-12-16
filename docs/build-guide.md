@@ -399,7 +399,10 @@ With this configuration `mtc build . --profile release --cc clang` (or
   bindings, etc.) are actually used;
 - compiles `src/main.mt` and each entry of `build.sources` with `-ffreestanding -fno-builtin -fno-stack-protector -fno-pie -fno-pic -fno-asynchronous-unwind-tables` plus target defaults (`-mno-red-zone` for `x86_64-unknown-none`), and links with `-nostdlib -nostartfiles -no-pie -Wl,-T,<linker_script>`;
 - works the same way with `--split` (the split link compiles the extra sources
-  too).
+  too);
+- does not require a hosted C `main`: freestanding executable builds may enter
+  from boot assembly through `@[link_name("...")]`/`@[export]` symbols instead
+  (hosted builds still require the usual `main` entrypoint).
 
 A freestanding kernel does not need a package-local C runtime shim.  Import
 `std.rt` for the standard C ABI memory symbols (`memcpy`, `memmove`, `memset`,
@@ -421,11 +424,10 @@ function kernel_panic(message: str) -> void:
         x86.halt()
 
 @[link_name("kernel_main")]
-function main() -> int:
+function kmain() -> void:
     let _ = rt.memcpy(...)
     while true:
         x86.halt()
-    return 0
 ```
 
 Use `@[panic_handler]` on one top-level `function name(message: str) -> void`
@@ -457,6 +459,45 @@ function, use `@[section]`/`@[align]` only for placement and let the compiler
 emit the prologue/epilogue — putting `ret`/`iretq` in `asm` is for `@[naked]`
 functions.
 
+Module-level `var` and `const` declarations accept the same placement/export
+attributes: `@[section("name")]`, `@[align(N)]`, `@[used]`, `@[export]`, and
+`@[link_name("name")]`.  This lets page tables, stacks, IDT/GDT tables, and
+other boot data live in named/aligned sections and survive optimization even
+when only assembly or a linker symbol references them.  `@[link_name]` on
+data keeps the internal module-qualified C definition and emits a global alias
+for the exact symbol; `@[export]` exposes the module-prefixed symbol directly.
+In `--split` builds, attributed constants are declared `extern` in the shared
+header and defined once in the data unit.
+
+```mt
+# C-owned boot data referenced by boot.S through exact symbol aliases.
+@[section(".bss.page_tables")]
+@[align(4096)]
+@[link_name("boot_page_tables")]
+var boot_page_tables: array[ulong, 2048]
+
+@[used]
+@[section(".rodata.keep")]
+@[align(32)]
+const kept_marker: uint = 0xCAFE1234
+
+# Read/write an external C global or linker-script symbol (bare name or map).
+external var asm_boot_magic: ulong
+external var ro_keep_start: uint = c"__rodata_keep_start"
+
+@[link_name("kernel_main")]
+function kmain() -> void:
+    asm_boot_magic = 7
+    let addr = reinterpret[ptr_uint](ptr_of(ro_keep_start))
+    let _ = addr
+```
+
+`external var name: T` (with optional `= c"symbol"` or identifier mapping)
+declares an ordinary-module external global or linker symbol; generated C gets
+an `extern` prototype and references use the bare/mapped symbol.  Linker
+symbols are addresses, so take `ptr_of(symbol)` (or `const_ptr_of`) rather than
+reading the object itself.
+
 x86_64 notes: `x86_64-unknown-none` adds `-mno-red-zone`; you can still add
 extra flags via `build.compiler_flags`.  `@[interrupt]` handlers must follow
 the C compiler's x86 interrupt ABI (for example
@@ -470,10 +511,14 @@ only needs its `boot.S` entry trampoline.
 QEMU's `-kernel` Multiboot loader accepts only ELF32/`EM_386`, while the native
 build emits ELF64.  To boot a 64-bit kernel directly under QEMU, add a 32-bit
 `.code32` entry stub in `build.sources` that builds identity page tables,
-enables PAE/long mode, and jumps to a `.code64` label that calls `main`, then
-convert the linked ELF64 with `objcopy -O elf32-i386 kernel.elf kernel32.elf`
-before passing it to `qemu-system-x86_64 -kernel kernel32.elf` (or boot the
-ELF64 via GRUB2 instead).
+enables PAE/long mode, and jumps to a `.code64` label that calls the exported
+entry symbol, then convert the linked ELF64 with
+`objcopy -O elf32-i386 kernel.elf kernel32.elf` before passing it to
+`qemu-system-x86_64 -kernel kernel32.elf` (or boot the ELF64 via GRUB2
+instead).  The repository's `test/os/qemu-kernel` fixture is a complete
+shimless example: boot.S enters long mode using Milk Tea-owned page tables and
+stack, and `tools/qemu_os_smoke.sh` builds it for GCC or Clang (including
+`--split`/debug profiles) and checks `BOOT` / `TESTS OK` over COM1.
 
 For editor tooling, the Milk Tea VS Code extension also accepts `milkTea.lsp.platform = auto|linux|windows|wasm`.
 

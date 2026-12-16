@@ -984,6 +984,9 @@ public function collect_foreign_functions(ctx: ref[lowering.LoweringContext], de
         match d:
             ast.Decl.decl_extern_function as ef:
                 ctx.extern_map.set(ef.name, extern_c_name(ef.name, ef.mapping))
+            ast.Decl.decl_var as ev:
+                if ev.is_external:
+                    ctx.extern_var_map.set(ev.name, extern_c_name(ev.name, ev.value))
             _:
                 pass
         i += 1
@@ -1130,6 +1133,31 @@ public function imported_extern_c_name(
             ast.Decl.decl_extern_function as ef:
                 if ef.name == name:
                     return Option[str].some(value = extern_c_name(ef.name, ef.mapping))
+            _:
+                pass
+        di += 1
+    return Option[str].none
+
+
+## The C linkage name of an ordinary-module `external var` declared in
+## `target_module`, honoring a trailing `= c"..."` / identifier mapping.  None
+## when `name` is not an external variable of that module.
+public function imported_extern_global_c_name(
+    ctx: ref[lowering.LoweringContext],
+    target_module: str,
+    name: str,
+) -> Option[str]:
+    let owner_a = lowering.find_imported_analysis(ctx, target_module) else:
+        return Option[str].none
+    var di: ptr_uint = 0
+    while di < owner_a.source_file.declarations.len:
+        var d: ast.Decl
+        unsafe:
+            d = read(owner_a.source_file.declarations.data + di)
+        match d:
+            ast.Decl.decl_var as ev:
+                if ev.is_external and ev.name == name:
+                    return Option[str].some(value = extern_c_name(ev.name, ev.value))
             _:
                 pass
         di += 1

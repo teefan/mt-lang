@@ -18,6 +18,16 @@ Current project line: **0.34.8, released** (`main`).  The newest tag is
 
 ## Active work
 
+- **Post-0.34.8 OS compiler work (session 316)**: module `var`/`const`
+  low-level data attributes (`@[section]`, `@[align]`, `@[used]`, `@[export]`,
+  `@[link_name]`) with C aliases and single-copy `--split` attributed
+  constants; `@[used]` on functions; ordinary-module `external var name: T
+  [= c"symbol"]` for C globals and linker symbols (same/cross-module reads,
+  writes, and addresses); freestanding builds no longer require a hosted C
+  `main`; committed `test/os/qemu-kernel` fixture + `tools/qemu_os_smoke.sh`
+  reproducibly boot a no-main 64-bit kernel under QEMU/KVM (or TCG) using Milk
+  Tea-owned page tables/stack and linker symbols, GCC/Clang, release/debug, and
+  `--split`.
 - **0.34.8 (session 315)**: second OS/kernel support release from session 314.
   Adds the `x86_64-unknown-none` target profile (`--target TARGET` and
   package.toml `[build] target`, implying freestanding and `-mno-red-zone`),
