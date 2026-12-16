@@ -330,6 +330,58 @@ def archive_case(failures, bin)
   end
 end
 
+def shared_runtime_case(failures, bin)
+  Dir.mktmpdir("mtc-split-shared-runtime-") do |dir|
+    main = File.join(dir, "main.mt")
+    keep = File.join(dir, "keep")
+    output = File.join(dir, "app")
+    File.write(main, <<~MT)
+      function main() -> int:
+          let s = "abc"
+          var i = 1
+          return int<-s[i] - 97
+    MT
+    out, err, status = capture(
+      bin, "build", main, "-I", dir, "--no-cache", "--shared-runtime",
+      "--keep-c", keep, "-o", output
+    )
+    unless status.success? && File.file?(output)
+      report_failure(failures, "shared-runtime-build", "status=#{status.exitstatus} #{(out + err).lines.last(8).join}")
+      next
+    end
+    _rout, _rerr, run_status = capture(output)
+    unless run_status.exitstatus == 1
+      report_failure(failures, "shared-runtime-run", "exit #{run_status.exitstatus} != 1")
+      next
+    end
+    runtime_c = File.join(keep, "runtime.c")
+    unit_c = File.join(keep, "unit_0.c")
+    unless File.file?(runtime_c) && File.file?(unit_c)
+      report_failure(failures, "shared-runtime-files", "missing runtime.c or unit_0.c")
+      next
+    end
+    runtime_text = File.read(runtime_c)
+    unit_text = File.read(unit_c)
+    unless runtime_text.include?("uint8_t mt_str_index(mt_str text, uintptr_t index) {") &&
+           runtime_text.include?("_Noreturn void mt_fatal(const char* message) {")
+      report_failure(failures, "shared-runtime-definitions", "runtime.c lacks external helper definitions")
+    end
+    if unit_text.include?("uint8_t mt_str_index(mt_str text, uintptr_t index) {") ||
+       unit_text.include?("static _Noreturn void mt_fatal(const char* message) {")
+      report_failure(failures, "shared-runtime-unit-duplicate", "module unit still defines shared helpers")
+    end
+    unless unit_text.include?("uint8_t mt_str_index(mt_str text, uintptr_t index);") &&
+           unit_text.include?("_Noreturn void mt_fatal(const char* message);")
+      report_failure(failures, "shared-runtime-prototypes", "module unit lacks external helper prototypes")
+    end
+    symbols, _serr, sstatus = capture("nm", output)
+    if sstatus.success? && symbols.scan(/ T mt_fatal$/).length != 1
+      report_failure(failures, "shared-runtime-symbol-count", "mt_fatal not emitted exactly once")
+    end
+  end
+end
+
+shared_runtime_case(failures, self_bin)
 run_case(failures, self_bin, "array_to_span", "conformance/memory/array_to_span.mt")
 run_case(failures, self_bin, "string_builder", "conformance/stdlib/string_builder.mt")
 run_case(failures, self_bin, "defer_order", "conformance/control/defer_order.mt")

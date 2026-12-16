@@ -1,14 +1,21 @@
 ## Whole-program lowering driver, extracted from lowering/lowering.mt (Wave 4.2).
 
 import std.map as map_mod
+import std.string as string
+import std.mem.heap as heap
 import std.vec as vec
 
 import mtc.c_naming as naming
 import mtc.ir as ir
 import mtc.parser.ast as ast
+import mtc.parser.state as pstate
+import mtc.lexer.token as token_mod
 import mtc.semantic.analyzer as analyzer
 import mtc.semantic.types as types
 import mtc.loader.module_loader as loader
+import mtc.loader.binder as binder
+import mtc.loader.interface as interface_mod
+import mtc.loader.interface_store as interface_store
 
 import mtc.lowering.include_scan as include_scan
 import mtc.lowering.lowering as lowering
@@ -19,6 +26,363 @@ import mtc.lowering.type_helpers as type_helpers
 
 
 public function lower_checked(program: loader.Program) -> lowering.LoweringOutcome:
+    return lower_checked_impl(program, null, null)
+
+
+## Independent per-module lowering: construct a serialized interface for every
+## module, re-check those interfaces into dependency analysis views, and lower
+## each module with its own full analysis plus interface analyses for every
+## other module.  Shared program-level tables and final fragment assembly keep
+## the observable IR identical to the whole-program driver.
+public function lower_checked_with_interfaces(program: loader.Program) -> lowering.LoweringOutcome:
+    return lower_checked_with_interfaces_mode(program, false)
+
+
+## Independent per-module lowering that also persists the serialized `.mti`
+## interfaces into the build cache (`mtc cache` root/interfaces).
+public function lower_checked_with_interfaces_persist(program: loader.Program) -> lowering.LoweringOutcome:
+    return lower_checked_with_interfaces_mode(program, true)
+
+
+function lower_checked_with_interfaces_mode(
+    program: loader.Program,
+    persist_interfaces: bool,
+) -> lowering.LoweringOutcome:
+    if program.analyses.len() == 0:
+        return lower_checked(program)
+    var interface_analyses = vec.Vec[analyzer.Analysis].create()
+    var interface_modules = vec.Vec[loader.LoadedModule].create()
+    build_interface_analysis_views(
+        program,
+        ref_of(interface_analyses),
+        ref_of(interface_modules),
+        persist_interfaces,
+    )
+    let result = lower_checked_impl(
+        program,
+        ptr_of(interface_analyses),
+        ptr_of(interface_modules),
+    )
+    interface_analyses.release()
+    interface_modules.release()
+    return result
+
+
+function build_interface_analysis_views(
+    program: loader.Program,
+    interface_analyses: ref[vec.Vec[analyzer.Analysis]],
+    interface_modules: ref[vec.Vec[loader.LoadedModule]],
+    persist_interfaces: bool,
+) -> void:
+    let count = program.analyses.len()
+    var digests = map_mod.Map[string.String, string.String].create()
+    var source_hashes = map_mod.Map[string.String, string.String].create()
+    var smi: ptr_uint = 0
+    while smi < program.modules.len():
+        let mp = program.modules.get(smi) else:
+            break
+        let loaded = unsafe: read(mp)
+        var skey = string.String.from_str(loaded.module_name.as_str())
+        source_hashes.set(skey, interface_mod.hash_text(loaded.source.as_str()))
+        smi += 1
+    var ai: ptr_uint = 0
+    while ai < count:
+        var a_ptr = program.analyses.get(ai) else:
+            break
+        var analysis: analyzer.Analysis
+        unsafe:
+            analysis = read(a_ptr)
+        let digest = interface_mod.compute_interface_digest(analysis, program.analyses.as_span())
+        var digest_key = string.String.from_str(analysis.module_name)
+        digests.set(digest_key, digest)
+        interface_analyses.push(analysis)
+        ai += 1
+
+    var parsed_list = vec.Vec[interface_mod.ParsedInterface].create()
+    var ast_list = vec.Vec[ast.SourceFile].create()
+    var has_iface = map_mod.Map[str, bool].create()
+    var synthetic_by_name = map_mod.Map[str, loader.LoadedModule].create()
+    ai = 0
+    while ai < count:
+        var a_ptr = program.analyses.get(ai) else:
+            break
+        var analysis: analyzer.Analysis
+        unsafe:
+            analysis = read(a_ptr)
+        var deps = vec.Vec[interface_mod.InterfaceDependency].create()
+        var seen_dep = map_mod.Map[str, bool].create()
+        var imports_iter = analysis.imports.values()
+        while true:
+            let dep_ptr = imports_iter.next() else:
+                break
+            let dep_name = unsafe: read(dep_ptr)
+            if dep_name != analysis.module_name and not seen_dep.contains(dep_name):
+                seen_dep.set(dep_name, true)
+                var dep_key = string.String.from_str(dep_name)
+                let dig_ptr = digests.get(dep_key)
+                var dep_digest = string.String.from_str("")
+                if dig_ptr != null:
+                    dep_digest.release()
+                    dep_digest = string.String.from_str(unsafe: read(dig_ptr).as_str())
+                deps.push(interface_mod.InterfaceDependency(
+                    module_name = string.String.from_str(dep_name),
+                    digest = dep_digest,
+                ))
+        seen_dep.release()
+        var module_key = string.String.from_str(analysis.module_name)
+        var source_hash = string.String.create()
+        let sh_ptr = source_hashes.get(module_key)
+        if sh_ptr != null:
+            source_hash.release()
+            source_hash = string.String.from_str(unsafe: read(sh_ptr).as_str())
+        else:
+            source_hash.release()
+            source_hash = interface_mod.hash_text(analysis.source_path)
+        var own_digest_ptr = digests.get(module_key)
+        var own_digest = string.String.from_str("")
+        if own_digest_ptr != null:
+            own_digest.release()
+            own_digest = string.String.from_str(unsafe: read(own_digest_ptr).as_str())
+
+        var parsed_opt: Option[interface_mod.ParsedInterface] = Option[interface_mod.ParsedInterface].none
+        var used_cached = false
+        if persist_interfaces:
+            var cached_opt = interface_store.read_cached_interface(analysis.module_name)
+            match cached_opt:
+                Option.some as cached_ref:
+                    if (
+                        cached_ref.value.source_hash.as_str() == source_hash.as_str()
+                        and cached_ref.value.digest.as_str() == own_digest.as_str()
+                    ):
+                        parsed_opt = Option[interface_mod.ParsedInterface].some(value = cached_ref.value)
+                        used_cached = true
+                    else:
+                        interface_mod.release_parsed_interface(ref_of(cached_ref.value))
+                Option.none:
+                    pass
+        if not used_cached:
+            var iface_text = interface_mod.serialize_interface(
+                analysis,
+                analysis.source_path,
+                source_hash.as_str(),
+                deps.as_span(),
+                program.analyses.as_span(),
+            )
+            if persist_interfaces:
+                let _written = interface_store.write_interface_text(
+                    analysis.module_name, iface_text.as_str()
+                )
+            parsed_opt = interface_mod.parse_interface(iface_text.as_str())
+            iface_text.release()
+        own_digest.release()
+        source_hash.release()
+        var di: ptr_uint = 0
+        while di < deps.len():
+            let dp = deps.get(di) else:
+                break
+            unsafe: read(dp).release()
+            di += 1
+        deps.release()
+
+        match parsed_opt:
+            Option.some as parsed_ref:
+                var parsed = parsed_ref.value
+                let iface_file = interface_mod.parse_interface_source(parsed)
+                parsed_list.push(parsed)
+                ast_list.push(iface_file)
+                has_iface.set(parsed.module_name.as_str(), true)
+                var parse_diags = vec.Vec[pstate.ParseDiagnostic].create()
+                var lex_diags = vec.Vec[token_mod.LexDiagnostic].create()
+                var synthetic = loader.LoadedModule(
+                    module_name = string.String.from_str(parsed.module_name.as_str()),
+                    path = string.String.from_str(parsed.path.as_str()),
+                    source = string.String.from_str(parsed.source.as_str()),
+                    source_file = iface_file,
+                    parse_diagnostics = parse_diags,
+                    lex_diagnostics = lex_diags,
+                )
+                synthetic_by_name.set(synthetic.module_name.as_str(), synthetic)
+            Option.none:
+                parsed_list.push(interface_mod.ParsedInterface(
+                    module_name = string.String.create(),
+                    path = string.String.create(),
+                    source_hash = string.String.create(),
+                    digest = string.String.create(),
+                    is_raw = false,
+                    dependencies = vec.Vec[interface_mod.InterfaceDependency].create(),
+                    metadata = string.String.create(),
+                    source = string.String.create(),
+                ))
+                ast_list.push(zero[ast.SourceFile])
+        ai += 1
+
+    var cycle_members = map_mod.Map[str, bool].create()
+    var ci: ptr_uint = 0
+    while ci < program.cycle_module_names.len():
+        let cp = program.cycle_module_names.get(ci) else:
+            break
+        cycle_members.set(unsafe: read(cp), true)
+        ci += 1
+
+    let iface_bindings_ptr = heap.must_alloc[map_mod.Map[str, analyzer.ModuleBinding]](1)
+    read(iface_bindings_ptr) = map_mod.Map[str, analyzer.ModuleBinding].create()
+
+    # Which acyclic interfaces transitively import a cycle member?  Those must
+    # wait until the cycle's two passes are complete; every other acyclic
+    # interface is checked up front so cycle members see complete dependency
+    # bindings (mirrors the loader's collect_cycle_dependencies phase).
+    var depends_on_cycle = map_mod.Map[str, bool].create()
+    var fp_changed = true
+    while fp_changed:
+        fp_changed = false
+        ai = 0
+        while ai < count:
+            let ap = program.analyses.get(ai) else:
+                break
+            var analysis: analyzer.Analysis
+            unsafe:
+                analysis = read(ap)
+            let module_name = analysis.module_name
+            if not cycle_members.contains(module_name) and not depends_on_cycle.contains(module_name):
+                var hit = false
+                var imports_iter = analysis.imports.values()
+                while true:
+                    let dep_ptr = imports_iter.next() else:
+                        break
+                    let dep_name = unsafe: read(dep_ptr)
+                    if dep_name != module_name:
+                        if cycle_members.contains(dep_name) or depends_on_cycle.contains(dep_name):
+                            hit = true
+                if hit:
+                    depends_on_cycle.set(module_name, true)
+                    fp_changed = true
+            ai += 1
+
+    # Phase A: acyclic interfaces that do not depend on any cycle.
+    ai = 0
+    while ai < count:
+        let ap = program.analyses.get(ai) else:
+            break
+        var analysis: analyzer.Analysis
+        unsafe:
+            analysis = read(ap)
+        let module_name = analysis.module_name
+        if (
+            not cycle_members.contains(module_name)
+            and not depends_on_cycle.contains(module_name)
+            and has_iface.contains(module_name)
+        ):
+            let ast_ptr = ast_list.get(ai) else:
+                break
+            let ast_file = unsafe: read(ast_ptr)
+            var iface_analysis = analyzer.check_module(
+                ast_file, iface_bindings_ptr, module_name, analysis.source_path,
+            )
+            let binding = binder.bind_module(iface_analysis)
+            unsafe: read(iface_bindings_ptr).set(module_name, binding)
+            let slot = interface_analyses.get(ai) else:
+                break
+            unsafe:
+                read(slot) = iface_analysis
+        ai += 1
+
+    # Phase B: present forward type bindings for cyclic interface members, then
+    # analyze cycle members twice so cross-cycle signatures stabilize.
+    ai = 0
+    while ai < count:
+        let ap = program.analyses.get(ai) else:
+            break
+        let module_name = unsafe: read(ap).module_name
+        if cycle_members.contains(module_name) and has_iface.contains(module_name):
+            let ast_ptr = ast_list.get(ai) else:
+                break
+            let ast_file = unsafe: read(ast_ptr)
+            let fwd = binder.bind_forward_module(ast_file)
+            unsafe: read(iface_bindings_ptr).set(module_name, fwd)
+        ai += 1
+    var pass_phase = 0
+    while pass_phase < 2:
+        ai = 0
+        while ai < count:
+            let ap = program.analyses.get(ai) else:
+                break
+            var analysis: analyzer.Analysis
+            unsafe:
+                analysis = read(ap)
+            let module_name = analysis.module_name
+            if cycle_members.contains(module_name) and has_iface.contains(module_name):
+                let ast_ptr = ast_list.get(ai) else:
+                    break
+                let ast_file = unsafe: read(ast_ptr)
+                var iface_analysis = analyzer.check_module(
+                    ast_file, iface_bindings_ptr, module_name, analysis.source_path,
+                )
+                let binding = binder.bind_module(iface_analysis)
+                unsafe: read(iface_bindings_ptr).set(module_name, binding)
+                if pass_phase == 1:
+                    let slot = interface_analyses.get(ai) else:
+                        break
+                    unsafe:
+                        read(slot) = iface_analysis
+            ai += 1
+        pass_phase += 1
+
+    # Phase C: acyclic interfaces that depend on cycle members, in canonical
+    # order (their non-cycle dependencies are now bound).
+    ai = 0
+    while ai < count:
+        let ap = program.analyses.get(ai) else:
+            break
+        var analysis: analyzer.Analysis
+        unsafe:
+            analysis = read(ap)
+        let module_name = analysis.module_name
+        if (
+            not cycle_members.contains(module_name)
+            and depends_on_cycle.contains(module_name)
+            and has_iface.contains(module_name)
+        ):
+            let ast_ptr = ast_list.get(ai) else:
+                break
+            let ast_file = unsafe: read(ast_ptr)
+            var iface_analysis = analyzer.check_module(
+                ast_file, iface_bindings_ptr, module_name, analysis.source_path,
+            )
+            let binding = binder.bind_module(iface_analysis)
+            unsafe: read(iface_bindings_ptr).set(module_name, binding)
+            let slot = interface_analyses.get(ai) else:
+                break
+            unsafe:
+                read(slot) = iface_analysis
+        ai += 1
+
+    # Align synthetic loaded modules with the parse-order program.modules span.
+    var mi: ptr_uint = 0
+    while mi < program.modules.len():
+        let mp = program.modules.get(mi) else:
+            break
+        let loaded = unsafe: read(mp)
+        let found = synthetic_by_name.get(loaded.module_name.as_str())
+        if found != null:
+            interface_modules.push(unsafe: read(found))
+        else:
+            interface_modules.push(loaded)
+        mi += 1
+    synthetic_by_name.release()
+    depends_on_cycle.release()
+    cycle_members.release()
+    has_iface.release()
+    ast_list.release()
+    parsed_list.release()
+    source_hashes.release()
+    digests.release()
+
+
+function lower_checked_impl(
+    program: loader.Program,
+    interface_analyses: ptr[vec.Vec[analyzer.Analysis]]?,
+    interface_modules: ptr[vec.Vec[loader.LoadedModule]]?,
+) -> lowering.LoweringOutcome:
     let count = program.analyses.len()
     if count == 0:
         return lowering.LoweringOutcome(
@@ -74,13 +438,23 @@ public function lower_checked(program: loader.Program) -> lowering.LoweringOutco
     # lowering so a `Vec[T]` instance registered while qualifying one module's
     # types is visible to method resolution in every other module.
     var generic_instances = map_mod.Map[str, lowering.GenericReceiver].create()
-    monomorphized.collect_program_returns(
-        program,
-        ref_of(program_returns),
-        ref_of(program_async),
-        ref_of(prelude_arm_field_types),
-        ref_of(generic_instances),
-    )
+    if interface_analyses != null and interface_modules != null:
+        monomorphized.collect_program_returns_for_spans(
+            unsafe: read(interface_analyses).as_span(),
+            unsafe: read(interface_modules).as_span(),
+            ref_of(program_returns),
+            ref_of(program_async),
+            ref_of(prelude_arm_field_types),
+            ref_of(generic_instances),
+        )
+    else:
+        monomorphized.collect_program_returns(
+            program,
+            ref_of(program_returns),
+            ref_of(program_async),
+            ref_of(prelude_arm_field_types),
+            ref_of(generic_instances),
+        )
 
     var constants = vec.Vec[ir.Constant].create()
     var globals = vec.Vec[ir.Global].create()
@@ -138,14 +512,52 @@ public function lower_checked(program: loader.Program) -> lowering.LoweringOutco
             i += 1
             continue
         let is_root = i == program.root_index
+        var active_analyses = program.analyses.as_span()
+        var active_modules = program.modules.as_span()
+        var swapped_analysis = false
+        var swapped_module = false
+        var target_module_index: ptr_uint = 0
+        var saved_analysis = zero[analyzer.Analysis]
+        var saved_module = zero[loader.LoadedModule]
+        if interface_analyses != null:
+            let ia = unsafe: read(interface_analyses)
+            if i < ia.len():
+                let slot = ia.get(i) else:
+                    break
+                unsafe:
+                    saved_analysis = read(slot)
+                    read(slot) = analysis
+                swapped_analysis = true
+                active_analyses = ia.as_span()
+                # Replace the matching parse-order loaded module for this owner.
+                var msi: ptr_uint = 0
+                while msi < program.modules.len():
+                    let mp = program.modules.get(msi) else:
+                        break
+                    if unsafe: read(mp).module_name.as_str() == analysis.module_name:
+                        target_module_index = msi
+                        break
+                    msi += 1
+            if interface_modules != null:
+                let im = unsafe: read(interface_modules)
+                if target_module_index < im.len() and target_module_index < program.modules.len():
+                    let im_slot = im.get(target_module_index) else:
+                        break
+                    let orig_slot = program.modules.get(target_module_index) else:
+                        break
+                    unsafe:
+                        saved_module = read(im_slot)
+                        read(im_slot) = read(orig_slot)
+                    swapped_module = true
+                    active_modules = im.as_span()
         let fragment = monomorphized.lower_module(
             analysis,
             ref_of(program_returns),
             ref_of(program_async),
             ref_of(prelude_arm_field_types),
             is_root,
-            program.analyses.as_span(),
-            program.modules.as_span(),
+            active_analyses,
+            active_modules,
             ref_of(generic_instances),
             ref_of(monomorphized_structs),
             ref_of(monomorphized_variants),
@@ -160,6 +572,18 @@ public function lower_checked(program: loader.Program) -> lowering.LoweringOutco
             ref_of(lowering_error),
             ref_of(lowering_failed),
         )
+        if swapped_analysis and interface_analyses != null:
+            let ia = unsafe: read(interface_analyses)
+            let slot = ia.get(i) else:
+                break
+            unsafe:
+                read(slot) = saved_analysis
+        if swapped_module and interface_modules != null:
+            let im = unsafe: read(interface_modules)
+            let im_slot = im.get(target_module_index) else:
+                break
+            unsafe:
+                read(im_slot) = saved_module
         if lowering_failed:
             return lowering.LoweringOutcome(
                 program = ir.empty_program("(lowering failed)", ""),

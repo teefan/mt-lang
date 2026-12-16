@@ -418,22 +418,39 @@ public function collect_program_returns(
     prelude_arm_field_types: ref[map_mod.Map[str, types.Type]],
     gen_instances: ref[map_mod.Map[str, lowering.GenericReceiver]],
 ) -> void:
+    collect_program_returns_for_spans(
+        program.analyses.as_span(),
+        program.modules.as_span(),
+        ref_of(sink),
+        ref_of(async_sink),
+        ref_of(prelude_arm_field_types),
+        ref_of(gen_instances),
+    )
+
+
+public function collect_program_returns_for_spans(
+    analyses_span: span[analyzer.Analysis],
+    modules_span: span[loader.LoadedModule],
+    sink: ref[map_mod.Map[str, types.Type]],
+    async_sink: ref[map_mod.Map[str, bool]],
+    prelude_arm_field_types: ref[map_mod.Map[str, types.Type]],
+    gen_instances: ref[map_mod.Map[str, lowering.GenericReceiver]],
+) -> void:
     # Specialization metadata is only meaningful for the module fragments the
     # driver assembles; this pass discards it.
     var discarded_spec_infos = map_mod.Map[str, lowering.SpecInfo].create()
     var mi: ptr_uint = 0
-    while mi < program.analyses.len():
-        let a_ptr = program.analyses.get(mi) else:
-            mi += 1
-            continue
-        let analysis = unsafe: read(a_ptr)
+    while mi < analyses_span.len:
+        var analysis: analyzer.Analysis
+        unsafe:
+            analysis = read(analyses_span.data + mi)
         var ctx = create_lowering_context(
             analysis,
             ptr_of(read(sink)),
             ptr_of(read(async_sink)),
             ptr_of(read(prelude_arm_field_types)),
-            program.analyses.as_span(),
-            program.modules.as_span(),
+            analyses_span,
+            modules_span,
             ptr_of(read(gen_instances)),
             ptr_of(discarded_spec_infos),
         )

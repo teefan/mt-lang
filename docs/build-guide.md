@@ -360,9 +360,10 @@ Common options:
 - `--target TARGET` — select a target profile; currently `x86_64-unknown-none` (implies freestanding, adds `-mno-red-zone`)
 - `--freestanding` — compile and link without a hosted C runtime (implies `-ffreestanding -fno-builtin -nostdlib -nostartfiles -no-pie`; rejected for wasm)
 - `--linker-script PATH` — link with a custom linker script (overrides `build.linker_script` from `package.toml`)
-- `--split` — cc-style module compilation and the **default for native builds**: emit one self-contained C translation unit per owning module (root module first, with each unit carrying only its closed set of referenced declarations/types), compile each unit to its own object, and link them (or archive the objects for `--kind static`).  There is no generated shared `mtc.h` or global `data.c`: attributed constants/globals and exported library data are defined once in their owning unit and declared `extern` in consumers.  `--jobs N` bounds parallel compilation (default: CPU count, up to 8), and the per-TU object cache reuses unchanged units unless `--no-cache` is given.  Cache keys are each unit's own generated source plus shared compiler/flags metadata, so an unrelated module edit does not recompile dependents.  Library builds (`--kind static|shared`) retain every `public` function, constant, and variable; shared builds give private helpers hidden visibility so only the public/`@[export]` API is dynamically exported.  WASM builds use single-file emission automatically.
-- `--single-file` — compile one monolithic C translation unit (reference/debug/fixed-point mode).  This is the mode that uses the finished-binary program cache.
-- `--no-cache` — skip the build cache, force a full rebuild from source
+- `--split` — cc-style module compilation and the **default for native and WASM builds**: emit one self-contained C translation unit per owning module (root module first, with each unit carrying only its closed set of referenced declarations/types), compile each unit to its own object (`emcc -c` for wasm), and link them together (or archive the objects for `--kind static`).  There is no generated shared `mtc.h` or global `data.c`: attributed constants/globals and exported library data are defined once in their owning unit and declared `extern` in consumers.  Each module also has a serialized `.mti` interface (ABI signatures, computed sizes/alignments/field offsets, constants, direct dependency hashes, and retained generic/comptime bodies; ordinary runtime bodies are stubbed).  Interfaces are written atomically under `<cache root>/interfaces/<module>.mti`, drive independent per-module lowering (each module is lowered against interface analyses of the other modules rather than one shared lowered context), and their digests invalidate only dependent frontend analyses when the visible interface changes.  `--jobs N` bounds parallel compilation (default: CPU count, up to 8), and the per-TU object cache reuses unchanged units unless `--no-cache` is given.  Cache keys are each unit's own generated source plus shared compiler/flags metadata, so an unrelated module edit does not recompile dependents.  Library builds (`--kind static|shared`) retain every `public` function, constant, and variable; shared builds give private helpers hidden visibility so only the public/`@[export]` API is dynamically exported.
+- `--single-file` — compile one monolithic C translation unit (reference/debug/fixed-point mode).  This is the mode that uses the finished-binary program cache and is passed explicitly by the bootstrap fixed-point stages.
+- `--shared-runtime` — object-mode only; emit the core runtime helpers (`mt_fatal`, `mt_fatal_str`, `mt_str_index`, `mt_str_concat`) once in a generated `runtime.c` / shared runtime object and have module units reference them as external functions, instead of duplicating those helpers in every unit.  Works for native and wasm object builds; not supported with `--single-file` or freestanding builds.
+- `--no-cache` — skip the build cache and interface-cache reads, force a full rebuild from source
 - `--bundle` for native package builds when you want a distributable app directory instead of a bare executable
 - `--archive` for native package builds when you also want a `.tar.gz` archive of the bundle; this implies `--bundle`
 
@@ -400,7 +401,8 @@ With this configuration `mtc build . --profile release --cc clang` (or
   bindings, etc.) are actually used;
 - compiles `src/main.mt` and each entry of `build.sources` with `-ffreestanding -fno-builtin -fno-stack-protector -fno-pie -fno-pic -fno-asynchronous-unwind-tables` plus target defaults (`-mno-red-zone` for `x86_64-unknown-none`), and links with `-nostdlib -nostartfiles -no-pie -Wl,-T,<linker_script>`;
 - works the same way with `--split` (the split link compiles the extra sources
-  too);
+  too); module interfaces carry `@[section]`/`@[align]`/`@[link_name]` and
+  external declarations for cross-module lowering;
 - does not require a hosted C `main`: freestanding executable builds may enter
   from boot assembly through `@[link_name("...")]`/`@[export]` symbols instead
   (hosted builds still require the usual `main` entrypoint).
@@ -697,6 +699,12 @@ Placeholder contract:
 If `build.html_template` is omitted, Milk Tea uses the default template embedded in `projects/mtc/src/mtc/wasm_shell.mt`.
 
 ## 8. Running wasm Targets
+
+Module-object compilation is the default for wasm too: each module unit is
+compiled with `emcc -c` to an object and the objects are linked into the final
+`.html`/`.js`/`.wasm` bundle with the same Emscripten shell, preload, and link
+flags as the single-file path. `--shared-runtime` is supported here as well;
+`--single-file` remains available for reference single-TU wasm builds.
 
 `mtc run` behaves differently for wasm targets than for native binaries.
 

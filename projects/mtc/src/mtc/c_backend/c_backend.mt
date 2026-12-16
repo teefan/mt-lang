@@ -101,6 +101,13 @@ public struct Emitter:
     unit_owner: str
     # Library/static/shared builds retain and export `public` declarations.
     export_public: bool
+    # Optional runtime-helper deduplication: module units reference the core
+    # helpers (`mt_fatal`, `mt_fatal_str`, `mt_str_index`, `mt_str_concat`) as
+    # external functions emitted once by a shared runtime translation unit.
+    shared_runtime_helpers: bool
+    # When emitting that shared runtime unit, definitions carry external
+    # linkage instead of `static`.
+    extern_helpers: bool
 
 ## One module-owned translation unit in a multi-unit render.  `source` is a
 ## complete C translation unit; `is_root` marks the package's root module (the
@@ -114,11 +121,17 @@ public struct SplitUnit:
 ## owning module, with the root module first.
 public struct SplitOutput:
     units: vec.Vec[SplitUnit]
+    ## Optional shared runtime source (`--shared-runtime`) compiled and linked
+    ## once alongside the module units.
+    runtime_source: string.String
+    has_runtime: bool
 
 
 public function create_split_output() -> SplitOutput:
     return SplitOutput(
         units = vec.Vec[SplitUnit].create(),
+        runtime_source = string.String.create(),
+        has_runtime = false,
     )
 
 
@@ -132,6 +145,7 @@ public function release_split_output(output: ref[SplitOutput]) -> void:
             read(unit_ptr).source.release()
         i += 1
     output.units.release()
+    output.runtime_source.release()
 
 
 ## Local variant-arm metadata for prelude type collection (mirrors lowering's
@@ -272,6 +286,26 @@ public function generate_c_split_with_options(
         debug_guards,
         export_public,
         freestanding,
+        false,
+        output,
+    )
+
+
+public function generate_c_split_with_shared_runtime(
+    input_program: ir.Program,
+    emit_line_directives: bool,
+    debug_guards: bool,
+    export_public: bool,
+    freestanding: bool,
+    output: ref[SplitOutput],
+) -> void:
+    driver.generate_c_units_impl(
+        input_program,
+        emit_line_directives,
+        debug_guards,
+        export_public,
+        freestanding,
+        true,
         output,
     )
 
@@ -405,15 +439,22 @@ public function emit_preamble(
                 emit_line(e, "")
             Option.none:
                 pass
-    if use_fatal:
-        emit_fatal_helper(e, program.panic_handler)
-        emit_line(e, "")
-    if use_fatal:
-        emit_fatal_str_helper(e, program.panic_handler)
-        emit_line(e, "")
-    else if use_fatal_str:
-        emit_fatal_str_helper(e, program.panic_handler)
-        emit_line(e, "")
+    if e.shared_runtime_helpers:
+        if use_fatal:
+            emit_line(e, "_Noreturn void mt_fatal(const char* message);")
+        if use_fatal or use_fatal_str:
+            emit_line(e, "_Noreturn void mt_fatal_str(mt_str message);")
+            emit_line(e, "")
+    else:
+        if use_fatal:
+            emit_fatal_helper(e, program.panic_handler)
+            emit_line(e, "")
+        if use_fatal:
+            emit_fatal_str_helper(e, program.panic_handler)
+            emit_line(e, "")
+        else if use_fatal_str:
+            emit_fatal_str_helper(e, program.panic_handler)
+            emit_line(e, "")
     if use_str_equality:
         equality.emit_str_equality_helper(e)
         emit_line(e, "")
@@ -593,13 +634,19 @@ function emit_string_type(e: ref[Emitter]) -> void:
     emit_line(e, "} mt_str;")
 
 
+function helper_storage(e: ref[Emitter]) -> str:
+    if e.extern_helpers:
+        return ""
+    return "static "
+
+
 public function emit_str_concat_helper(e: ref[Emitter]) -> void:
     emit_line(e, "#define MT_STR_CONCAT_BUF_SIZE (256 * 1024)")
     emit_line(e, "")
     emit_line(e, "static _Thread_local char mt_str_concat_buf[MT_STR_CONCAT_BUF_SIZE];")
     emit_line(e, "static _Thread_local uintptr_t mt_str_concat_offset = 0;")
     emit_line(e, "")
-    emit_line(e, "static mt_str mt_str_concat(mt_str a, mt_str b) {")
+    emit_line(e, strings.join_two(helper_storage(ref_of(e)), "mt_str mt_str_concat(mt_str a, mt_str b) {"))
     emit_line(
         e,
         "  if (b.len > MT_STR_CONCAT_BUF_SIZE || a.len > MT_STR_CONCAT_BUF_SIZE - b.len) mt_fatal(\"str concatenation exceeded the 256 KiB per-thread scratch budget; use std.string.String for repeated building\");",
@@ -619,7 +666,7 @@ public function emit_str_concat_helper(e: ref[Emitter]) -> void:
 
 
 public function emit_str_index_helper(e: ref[Emitter]) -> void:
-    emit_line(e, "static uint8_t mt_str_index(mt_str text, uintptr_t index) {")
+    emit_line(e, strings.join_two(helper_storage(ref_of(e)), "uint8_t mt_str_index(mt_str text, uintptr_t index) {"))
     emit_line(e, "  if (index >= text.len) mt_fatal(\"str index out of bounds\");")
     emit_line(e, "  return (uint8_t)text.data[index];")
     emit_line(e, "}")
@@ -627,9 +674,10 @@ public function emit_str_index_helper(e: ref[Emitter]) -> void:
 
 
 function emit_fatal_helper(e: ref[Emitter], panic_handler: Option[str]) -> void:
+    let storage = helper_storage(ref_of(e))
     match panic_handler:
         Option.some as handler:
-            emit_line(e, "static _Noreturn void mt_fatal(const char* message) {")
+            emit_line(e, strings.join_two(storage, "_Noreturn void mt_fatal(const char* message) {"))
             emit_line(e, "  mt_str __mt_panic = { .data = (char*)message, .len = 0 };")
             emit_line(e, "  while (message[__mt_panic.len] != 0) __mt_panic.len++;")
             emit_line(e, strings.join_three("  ", handler.value, "(__mt_panic);"))
@@ -637,12 +685,12 @@ function emit_fatal_helper(e: ref[Emitter], panic_handler: Option[str]) -> void:
             emit_line(e, "}")
         Option.none:
             if e.freestanding:
-                emit_line(e, "static _Noreturn void mt_fatal(const char* message) {")
+                emit_line(e, strings.join_two(storage, "_Noreturn void mt_fatal(const char* message) {"))
                 emit_line(e, "  (void)message;")
                 emit_line(e, "  __builtin_trap();")
                 emit_line(e, "}")
             else:
-                emit_line(e, "static _Noreturn void mt_fatal(const char* message) {")
+                emit_line(e, strings.join_two(storage, "_Noreturn void mt_fatal(const char* message) {"))
                 emit_line(e, "  fputs(message, stderr);")
                 emit_line(e, "  fputc('\\n', stderr);")
                 emit_line(e, "  abort();")
@@ -652,24 +700,74 @@ function emit_fatal_helper(e: ref[Emitter], panic_handler: Option[str]) -> void:
 ## The `str`-argument fatal helper: writes the byte view then aborts.  Mirrors
 ## Ruby's `mt_fatal_str` runtime helper; used for `fatal(str)` calls.
 function emit_fatal_str_helper(e: ref[Emitter], panic_handler: Option[str]) -> void:
+    let storage = helper_storage(ref_of(e))
     match panic_handler:
         Option.some as handler:
-            emit_line(e, "static _Noreturn void mt_fatal_str(mt_str message) {")
+            emit_line(e, strings.join_two(storage, "_Noreturn void mt_fatal_str(mt_str message) {"))
             emit_line(e, strings.join_three("  ", handler.value, "(message);"))
             emit_line(e, "  __builtin_trap();")
             emit_line(e, "}")
         Option.none:
             if e.freestanding:
-                emit_line(e, "static _Noreturn void mt_fatal_str(mt_str message) {")
+                emit_line(e, strings.join_two(storage, "_Noreturn void mt_fatal_str(mt_str message) {"))
                 emit_line(e, "  (void)message;")
                 emit_line(e, "  __builtin_trap();")
                 emit_line(e, "}")
             else:
-                emit_line(e, "static _Noreturn void mt_fatal_str(mt_str message) {")
+                emit_line(e, strings.join_two(storage, "_Noreturn void mt_fatal_str(mt_str message) {"))
                 emit_line(e, "  fwrite(message.data, 1, message.len, stderr);")
                 emit_line(e, "  fputc('\\n', stderr);")
                 emit_line(e, "  abort();")
                 emit_line(e, "}")
+
+
+## Emit the once-linked core runtime helpers for `--shared-runtime`.
+## The caller constructs a standalone emitter (no user declarations); this
+## writes the minimal headers, `mt_str`, the optional panic-handler prototype,
+## and external definitions for `mt_fatal`, `mt_fatal_str`, `mt_str_index`,
+## and `mt_str_concat`.
+public function emit_shared_runtime_definitions(e: ref[Emitter], program: ir.Program) -> void:
+    emit_line(e, "#include <stdint.h>")
+    emit_line(e, "#include <stddef.h>")
+    emit_line(e, "#include <string.h>")
+    match program.panic_handler:
+        Option.some:
+            pass
+        Option.none:
+            emit_line(e, "#include <stdio.h>")
+            emit_line(e, "#include <stdlib.h>")
+    emit_line(e, "")
+    emit_line(e, "typedef struct mt_str {")
+    emit_line(e, "  char* data;")
+    emit_line(e, "  uintptr_t len;")
+    emit_line(e, "} mt_str;")
+    emit_line(e, "")
+    match program.panic_handler:
+        Option.some as handler:
+            var pi: ptr_uint = 0
+            while pi < program.functions.len:
+                let hf = unsafe: read(program.functions.data + pi)
+                if hf.linkage_name == handler.value:
+                    emit_line(
+                        e,
+                        strings.join_two(
+                            function_signature_with_visibility(hf, false, true, false), ";"
+                        ),
+                    )
+                    break
+                pi += 1
+            emit_line(e, "")
+        Option.none:
+            pass
+    e.extern_helpers = true
+    emit_fatal_helper(e, program.panic_handler)
+    emit_line(e, "")
+    emit_fatal_str_helper(e, program.panic_handler)
+    emit_line(e, "")
+    emit_str_index_helper(e)
+    emit_line(e, "")
+    emit_str_concat_helper(e)
+    e.extern_helpers = false
 
 
 public function str_literal_name(index: ptr_uint) -> str:

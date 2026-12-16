@@ -63,6 +63,7 @@ struct BuildOptions:
     strict_types: bool
     strict_inference: bool
     split: bool
+    shared_runtime: bool
     verify_ir: bool
     jobs: ptr_uint
     freestanding: bool
@@ -180,9 +181,10 @@ function parse_command_options(
         frozen_flag = false,
         strict_types = true,
         strict_inference = false,
-        # Native builds default to cc-style module objects; --single-file is
-        # the monolithic reference/fixed-point path.  WASM falls back below.
+        # Native and wasm builds default to cc-style module objects;
+        # --single-file is the monolithic reference/fixed-point path.
         split = true,
+        shared_runtime = false,
         verify_ir = false,
         jobs = 0,
         freestanding = false,
@@ -305,6 +307,10 @@ function parse_command_options(
             continue
         if arg == "--single-file":
             options.split = false
+            ai += 1
+            continue
+        if arg == "--shared-runtime" or arg == "--dedup-runtime":
+            options.shared_runtime = true
             ai += 1
             continue
         if arg == "--jobs":
@@ -500,10 +506,6 @@ function build_command_impl(args: span[str], watch_cache: ptr[loader.ModuleCache
     ) else:
         return 1
     let effective = build_output.effective
-    if options.platform == resolver.Platform.wasm:
-        # Object mode supports native targets only; WASM uses the single-file
-        # Emscripten path automatically.
-        options.split = false
 
     # --clean removes the generated output artifact without compiling.
     if options.clean_mode:
@@ -613,7 +615,14 @@ function build_command_impl(args: span[str], watch_cache: ptr[loader.ModuleCache
 ## watch command calls it in a forked child so lowering/C/link allocations are
 ## released by process exit.
 function finish_build(program: loader.Program, run: BuildRun) -> int:
-    let lowering_outcome = driver_mod.lower_checked(program)
+    var lowering_outcome: lowering.LoweringOutcome
+    if run.options.split:
+        if run.options.use_cache:
+            lowering_outcome = driver_mod.lower_checked_with_interfaces_persist(program)
+        else:
+            lowering_outcome = driver_mod.lower_checked_with_interfaces(program)
+    else:
+        lowering_outcome = driver_mod.lower_checked(program)
     if lowering_outcome.failed:
         lowering.print_lowering_error(lowering_outcome.error)
         return 1
@@ -640,8 +649,8 @@ function finish_build(program: loader.Program, run: BuildRun) -> int:
         program, ir_program, run.output_owner, run.options.c_compiler, run.roots, run.options.sanitize,
         run.options.profile_name, run.options.debug_guards, run.options.kind, run.options.platform, native_options,
         run.build_template, run.build_assets,
-        run.options.keep_c_path, run.options.split, run.options.use_cache, run.options.jobs,
-        not main.cli_is_quiet(),
+        run.options.keep_c_path, run.options.split, run.options.shared_runtime, run.options.use_cache,
+        run.options.jobs, not main.cli_is_quiet(),
     ):
         Result.success as built:
             var output = built.value
@@ -1666,9 +1675,6 @@ public function run_command(args: span[str]) -> int:
             main.eprint_line(message)
             manifest_failure.error.release()
             return 1
-    if options.platform == resolver.Platform.wasm:
-        options.split = false
-
     var run_template: Option[str] = Option[str].none
     var run_assets: span[string.String] = span[string.String]()
     match package_opt:
@@ -1738,7 +1744,14 @@ public function run_command(args: span[str]) -> int:
             Option.none:
                 pass
 
-    let lowering_outcome = driver_mod.lower_checked(program)
+    var lowering_outcome: lowering.LoweringOutcome
+    if options.split:
+        if options.use_cache:
+            lowering_outcome = driver_mod.lower_checked_with_interfaces_persist(program)
+        else:
+            lowering_outcome = driver_mod.lower_checked_with_interfaces(program)
+    else:
+        lowering_outcome = driver_mod.lower_checked(program)
     if lowering_outcome.failed:
         lowering.print_lowering_error(lowering_outcome.error)
         return 1
@@ -1758,8 +1771,8 @@ public function run_command(args: span[str]) -> int:
     match build_driver.build(
         program, ir_program, output_path.as_str(), options.c_compiler, roots.as_span(), options.sanitize,
         options.profile_name, options.debug_guards, build_driver.BuildKind.executable, options.platform,
-        run_native_options, run_template, run_assets, options.keep_c_path, options.split, options.use_cache,
-        options.jobs, false,
+        run_native_options, run_template, run_assets, options.keep_c_path, options.split,
+        options.shared_runtime, options.use_cache, options.jobs, false,
     ):
         Result.success as built:
             var built_path = built.value

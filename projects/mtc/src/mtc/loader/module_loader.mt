@@ -25,6 +25,7 @@ import mtc.parser.state as pstate
 import mtc.semantic.analyzer as analyzer
 import mtc.semantic.specializations as specializations
 import mtc.loader.binder as binder
+import mtc.loader.interface as interface_mod
 import mtc.loader.path_resolver as resolver
 
 ## A parsed module plus the storage its AST borrows from.  `source` and the
@@ -274,6 +275,14 @@ public struct ModuleCacheEntry:
     ## import version forces the module's re-analysis.
     import_paths: vec.Vec[string.String]
     dep_versions: vec.Vec[ptr_uint]
+    ## Digest of the module's serialized interface as of `analysis_ptr`
+    ## (`mtc.loader.interface.compute_interface_digest`).  Dependents snapshot
+    ## each direct import's digest so an implementation-only edit with an
+    ## unchanged interface does not re-analyze them.
+    interface_digest: string.String
+    ## The direct imports' `interface_digest` values when `analysis_ptr` was
+    ## built.  Empty strings in `dep_versions` fall back to version checking.
+    dep_interface_digests: vec.Vec[string.String]
     ## Null between the parse phase and the module's first check in a run; set
     ## once the module has been analyzed and replaced on every re-analysis.
     analysis_ptr: ptr[analyzer.Analysis]?
@@ -412,6 +421,8 @@ function release_module_cache_entry(entry: ref[ModuleCacheEntry], cache: ptr[Mod
     release_paths_vec(entry.import_paths)
     var versions = entry.dep_versions
     versions.release()
+    entry.interface_digest.release()
+    release_paths_vec(entry.dep_interface_digests)
     release_entry_nodes(entry)
 
 
@@ -499,6 +510,8 @@ function module_cache_store_module(
             version = next_version,
             import_paths = vec.Vec[string.String].create(),
             dep_versions = vec.Vec[ptr_uint].create(),
+            interface_digest = string.String.create(),
+            dep_interface_digests = vec.Vec[string.String].create(),
             analysis_ptr = null,
             binding_ptr = null,
             parse_region = parse_region,
@@ -521,6 +534,7 @@ function module_cache_store_analysis(
     analysis_value: analyzer.Analysis,
     binding_value: analyzer.ModuleBinding,
     analysis_region: heap.Region,
+    interface_digest: str,
 ) -> void:
     if cache == null:
         return
@@ -542,6 +556,9 @@ function module_cache_store_analysis(
         release_paths_vec(read(entry_ptr).import_paths)
         var old_versions = read(entry_ptr).dep_versions
         old_versions.release()
+        read(entry_ptr).interface_digest.release()
+        read(entry_ptr).interface_digest = string.String.from_str(interface_digest)
+        release_paths_vec(read(entry_ptr).dep_interface_digests)
         let analysis_mem = heap.must_alloc[analyzer.Analysis](1)
         read(analysis_mem) = analysis_value
         read(entry_ptr).analysis_ptr = analysis_mem
@@ -553,6 +570,7 @@ function module_cache_store_analysis(
         let slot = run.dep_paths.get(module_index)
         if slot != null:
             var versions = vec.Vec[ptr_uint].create()
+            var dep_digests = vec.Vec[string.String].create()
             let dep_list = read(slot)
             var di: ptr_uint = 0
             while di < dep_list.len():
@@ -561,11 +579,14 @@ function module_cache_store_analysis(
                 let dep_entry_ptr = module_cache_entry(cache, read(dep_path_ptr).as_str())
                 if dep_entry_ptr != null:
                     versions.push(read(dep_entry_ptr).version)
+                    dep_digests.push(string.String.from_str(read(dep_entry_ptr).interface_digest.as_str()))
                 else:
                     versions.push(0)
+                    dep_digests.push(string.String.from_str(""))
                 di += 1
             read(entry_ptr).import_paths = read(slot)
             read(entry_ptr).dep_versions = versions
+            read(entry_ptr).dep_interface_digests = dep_digests
             read(slot) = vec.Vec[string.String].create()
         read(cache).analysis_count = read(cache).analysis_count + 1
         read(cache).generation = read(cache).generation + 1
@@ -696,6 +717,17 @@ function module_needs_rebuild(
             unsafe:
                 dep_version = read(dep_entry_ptr).version
                 snapshot_version = read(snapshot_ptr)
+            let digest_snapshot_ptr = entry.dep_interface_digests.get(di)
+            var digest_same = false
+            if digest_snapshot_ptr != null:
+                unsafe:
+                    if read(dep_entry_ptr).interface_digest.len > 0 and read(digest_snapshot_ptr).len > 0:
+                        digest_same = read(dep_entry_ptr).interface_digest.as_str().equal(
+                            read(digest_snapshot_ptr).as_str()
+                        )
+            if digest_same:
+                di += 1
+                continue
             if dep_version != snapshot_version:
                 return true
         di += 1
@@ -1037,6 +1069,12 @@ function check_cyclic_program(
                         region_ptr,
                     )
                     let analysis_region = unsafe: read(region_ptr)
+                    var cycle_context = vec.Vec[analyzer.Analysis].create()
+                    cycle_context.push(analysis)
+                    var cycle_digest = interface_mod.compute_interface_digest(
+                        analysis, cycle_context.as_span()
+                    )
+                    cycle_context.release()
                     module_cache_store_analysis(
                         cache,
                         loaded.path.as_str(),
@@ -1045,7 +1083,9 @@ function check_cyclic_program(
                         analysis,
                         binding,
                         analysis_region,
+                        cycle_digest.as_str(),
                     )
+                    cycle_digest.release()
                     pass2_bindings.set(loaded.module_name.as_str(), binding)
                     final_analyses.set(index, analysis)
                 else:
@@ -2079,7 +2119,19 @@ function check_and_bind_module(
         heap.end_region(previous_region)
         emit_module_diagnostics(loaded, analysis.diagnostics.as_span(), diagnostics)
         # Keep the analysis' diagnostics: the entry owns them and a later run
-        # that reuses this module re-emits them from there.
+        # that reuses this module re-emits them from there.  Digest the
+        # declaration interface now so dependents can decide whether this
+        # analysis change touched their imported facts.
+        var digest_context = vec.Vec[analyzer.Analysis].create()
+        var dci: ptr_uint = 0
+        while dci < analyses.len():
+            let dp = analyses.get(dci) else:
+                break
+            digest_context.push(unsafe: read(dp))
+            dci += 1
+        digest_context.push(analysis)
+        var digest = interface_mod.compute_interface_digest(analysis, digest_context.as_span())
+        digest_context.release()
         module_cache_store_analysis(
             run.cache,
             loaded.path.as_str(),
@@ -2088,7 +2140,9 @@ function check_and_bind_module(
             analysis,
             binding,
             analysis_region,
+            digest.as_str(),
         )
+        digest.release()
         unsafe:
             read(bindings_ptr).set(loaded.module_name.as_str(), binding)
     else:

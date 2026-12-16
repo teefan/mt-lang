@@ -57,7 +57,9 @@ module MilkTea
       # `c_naming` mangles semantic types, so it ranks with `semantic`.
       "c_naming" => 3,
       "semantic" => 3,
-      "loader" => 4,
+      # `loader` formats serialized module interfaces through the AST printer,
+      # so it ranks with the formatting layer.
+      "loader" => 5,
       "packages" => 4,
       # `linter` <-> `formatter.tidy` is a same-rank cycle (formatter consumes
       # lint config/warnings for fix candidates); `pretty_printer` formats the

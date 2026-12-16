@@ -18,6 +18,25 @@ Current project line: **0.34.8, released** (`main`).  The newest tag is
 
 ## Active work
 
+- **cc-style interfaces and per-module lowering (session 319)**: added
+  serialized per-module `.mti` interfaces under the cache root (`interfaces/`)
+  carrying canonical declaration source (ordinary runtime bodies stubbed,
+  generic/comptime bodies retained), ABI signatures, constants, computed
+  struct/union/variant layouts with field offsets, and dependency hashes.
+  `mtc.loader.interface` plus `interface_store` parse/check/write them
+  atomically; build lowering (`lower_checked_with_interfaces`) re-checks the
+  interface sources into dependency views and lowers each module independently
+  against those views (including program-wide returns/async tables from the
+  interface set) while preserving whole-program output.  `ModuleCache` now
+  snapshots dependency interface digests instead of only raw analysis versions,
+  so body-only dependency edits keep dependents cached.  Native and WASM builds
+  default to module objects; WASM compiles every unit with `emcc -c` and links
+  the objects, and `--shared-runtime` optionally moves the core runtime helpers
+  into one shared runtime object.  Added `projects/mtc/test/interface_test.mt`
+  (roundtrip ABI/layout/body checks, digest invalidation, store I/O, standalone
+  interface check, whole-vs-independent lowering parity), extended
+  `tools/split_build.rb` with shared-runtime checks, and re-recorded CLI
+  golden/help for the new flag.
 - **cc-style default object mode and library ABI (session 318)**: native
   `build`/`run`/`watch` now default to module-object compilation (`--split`);
   `--single-file` selects the monolithic fixed-point/reference/WASM path, and

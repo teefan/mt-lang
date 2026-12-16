@@ -11106,3 +11106,59 @@ refactor guard strict ratchet; `-Werror` compiler self-build; full
 (GCC/Clang, release/debug) with `BOOT` / `TESTS OK`, zero undefined symbols,
 and no generated C `main`; packed-assets and hot-reload shared plugin smokes
 build in default object mode.
+
+
+### Session 319 — serialized module interfaces and per-module lowering
+
+Third cc-style slice, closing the frontend/interface gap:
+
+- **Serialized `.mti` interfaces:** new `loader/interface.mt` builds a
+  canonical per-module interface from an analyzed source file: imports,
+  declaration surface with ordinary runtime function/method bodies replaced by
+  `pass` (generic functions, generic-receiver methods, `const` functions, and
+  compile-time `type` bodies stay verbatim), ABI signatures, constants, enum
+  members, and computed aggregate layouts (struct/union/variant sizes,
+  alignments, packed/align metadata, field offsets).  `.mti` files use a
+  line-oriented `MTI 1` header (`module/path/source/digest/kind/dep` + `abi=`,
+  `layout=`, `field=` records) followed by `--source--` and the canonical
+  interface source rendered through the AST formatter's new
+  `format_interface_source_file` (which preserves `private` field markers).
+  `interface_store.mt` writes `<cache root>/interfaces/<module>.mti`
+  atomically and reads them back.
+- **Independent per-module lowering:** `lowering/driver.mt` gained
+  `lower_checked_with_interfaces` / `_persist`.  It serializes every module
+  interface, parses/checks the interface source into dependency analyses (with
+  cycle-aware forward/two-pass checks matching the loader's phases), and
+  lowers each module with its own full analysis plus interface analyses for
+  every other module (swapping the target slot and loaded module per pass).
+  Program-wide return/async/prelude tables are built from the interface
+  analyses; final fragment assembly/order stays shared so whole-program and
+  independent lowering produce identical C.  On cache-enabled builds, matching
+  cached interfaces (source hash + interface digest) are read from disk and
+  reused instead of regenerated; `--no-cache` skips cache reads.
+- **Incremental invalidation:** `ModuleCacheEntry` stores an interface digest
+  and snapshots direct dependencies' interface digests.  `module_needs_rebuild`
+  accepts a kept analysis when dependency interface digests match even if the
+  dependency analysis version moved, so an implementation-only edit
+  re-analyzes just that module while signature/layout/constant/generic-body
+  edits cascade.  Tests cover both body-only reuse and interface-visible
+  constant invalidation.
+- **WASM object linking:** removed the wasm single-file fallback; default wasm
+  builds now compile each unit with `emcc -c` into per-unit objects, reuse the
+  per-TU object cache (key includes `wasm`), and link objects with Emscripten's
+  shell/preload/link flags.  `--single-file` remains the reference wasm path.
+- **Optional runtime-helper deduplication:** added `--shared-runtime`
+  (`--dedup-runtime` alias) for object builds.  `c_backend` gained
+  `shared_runtime_helpers`/`extern_helpers` modes plus
+  `generate_c_split_with_shared_runtime`: units emit external prototypes for
+  `mt_fatal`, `mt_fatal_str`, `mt_str_index`, and `mt_str_concat`, while a
+  generated `runtime.c` provides the single external definitions.  `build.mt`
+  writes/compiles/links the runtime object like a unit (rejected for
+  `--single-file` and freestanding builds).
+- **Tests/tooling/docs:** added `projects/mtc/test/interface_test.mt` (layout,
+  constant, generic-body and stub-body roundtrip; source/digest invalidation;
+  store write/read; standalone interface check; whole-vs-independent lowering
+  C parity); `tools/split_build.rb` adds a `--shared-runtime` keep-c/symbol
+  check; `tools/wasm_smoke.rb` now exercises default object-mode wasm builds;
+  updated help/usage strings and golden CLI for `--shared-runtime`, README,
+  build guide, performance, plan status, and refactor baseline.

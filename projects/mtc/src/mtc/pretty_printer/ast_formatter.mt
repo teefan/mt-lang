@@ -52,6 +52,10 @@ struct Formatter:
     module_kind: ast.ModuleKind
     any_output: bool
     last_blank: bool
+    ## Interface source keeps `private` field markers (ordinary source
+    ## formatting omits them because fields default to public).  Only
+    ## `format_interface_source_file` sets this.
+    preserve_field_visibility: bool
     ## Comments from the lexer's trivia, in source order (host `@comment_map`).
     comments: vec.Vec[CommentEntry]
     ## Lines that were blank in the source (host `@blank_line_set`).
@@ -67,6 +71,7 @@ function create_formatter(file: ast.SourceFile) -> Formatter:
         module_kind = file.module_kind,
         any_output = false,
         last_blank = false,
+        preserve_field_visibility = false,
         comments = vec.Vec[CommentEntry].create(),
         blank_lines = vec.Vec[ptr_uint].create(),
         line_starts = vec.Vec[ptr_uint].create(),
@@ -78,6 +83,18 @@ public function format_source_file(file: ast.SourceFile) -> string.String:
     emit_source_file(ref_of(f), file)
     # The host's pretty printer always ends with a newline, including for an
     # empty file (the CST modes leave an empty file empty).
+    if f.buffer.len == 0:
+        f.buffer.append("\n")
+    return f.buffer
+
+
+## Canonical interface-source rendering.  Unlike `format_source_file`, keeps
+## `private` on struct/union fields so a serialized module interface retains
+## the module's field-visibility boundary.
+public function format_interface_source_file(file: ast.SourceFile) -> string.String:
+    var f = create_formatter(file)
+    f.preserve_field_visibility = true
+    emit_source_file(ref_of(f), file)
     if f.buffer.len == 0:
         f.buffer.append("\n")
     return f.buffer
@@ -880,7 +897,15 @@ function emit_decl(f: ref[Formatter], d: ast.Decl) -> void:
                 var field: ast.Field
                 unsafe:
                     field = read(u.union_fields.data + fi)
-                emit_line(f, strings.join_three(field.name, ": ", render_type(field.field_type)))
+                emit_line(
+                    f,
+                    strings.join_four(
+                        field_visibility_prefix(f, field.visibility),
+                        field.name,
+                        ": ",
+                        render_type(field.field_type),
+                    ),
+                )
                 fi += 1
             f.indent -= 1
         ast.Decl.decl_enum as e:
@@ -1006,6 +1031,12 @@ function emit_decl(f: ref[Formatter], d: ast.Decl) -> void:
 
 
 ## Struct declaration; returns the header line index for inline comments.
+function field_visibility_prefix(f: ref[Formatter], visibility: bool) -> str:
+    if f.preserve_field_visibility and not visibility:
+        return "private "
+    return ""
+
+
 function emit_decl_struct(f: ref[Formatter], d: ast.Decl) -> ptr_uint:
     match d:
         ast.Decl.decl_struct as st:
@@ -1031,7 +1062,15 @@ function emit_decl_struct(f: ref[Formatter], d: ast.Decl) -> ptr_uint:
                 unsafe:
                     field = read(st.struct_fields.data + fi)
                 emit_attribute_applications(f, field.attributes)
-                emit_line(f, strings.join_three(field.name, ": ", render_type(field.field_type)))
+                emit_line(
+                    f,
+                    strings.join_four(
+                        field_visibility_prefix(f, field.visibility),
+                        field.name,
+                        ": ",
+                        render_type(field.field_type),
+                    ),
+                )
                 fi += 1
             var ni: ptr_uint = 0
             while ni < st.nested_types.len:

@@ -71,6 +71,7 @@ public function build(
     assets: span[string.String],
     keep_c_path: Option[str],
     split: bool,
+    shared_runtime: bool,
     object_cache: bool,
     jobs: ptr_uint,
     announce_split: bool,
@@ -202,6 +203,18 @@ public function build(
         nfi += 1
     push_target_compiler_flags(effective_native, ref_of(compiler_flags))
 
+    if split and shared_runtime and is_wasm and not is_emscripten_compiler(compiler):
+        return Result[string.String, string.String].failure(
+            error = string.String.from_str("--shared-runtime requires an Emscripten compiler for wasm")
+        )
+    if not split and shared_runtime:
+        return Result[string.String, string.String].failure(
+            error = string.String.from_str("--shared-runtime requires module object mode (omit --single-file)")
+        )
+    if shared_runtime and effective_native.freestanding:
+        return Result[string.String, string.String].failure(
+            error = string.String.from_str("--shared-runtime is not supported with freestanding builds")
+        )
     if split:
         match fs.remove(c_path.as_str()):
             Result.success:
@@ -213,6 +226,8 @@ public function build(
             output_path,
             compiler,
             is_wasm,
+            shell_path.as_str(),
+            assets,
             is_debug,
             guards,
             sanitize,
@@ -226,6 +241,7 @@ public function build(
             ref_of(link_flags),
             ref_of(vendored_flags),
             keep_c_path,
+            shared_runtime,
             object_cache,
             jobs,
             announce_split,
@@ -335,6 +351,8 @@ function build_split(
     output_path: str,
     compiler: str,
     is_wasm: bool,
+    shell_path: str,
+    assets: span[string.String],
     is_debug: bool,
     guards: bool,
     sanitize: bool,
@@ -348,24 +366,31 @@ function build_split(
     link_flags: ref[vec.Vec[string.String]],
     vendored_flags: ref[vec.Vec[string.String]],
     keep_c_path: Option[str],
+    shared_runtime: bool,
     object_cache: bool,
     jobs: ptr_uint,
     announce_split: bool,
 ) -> Result[string.String, string.String]:
-    if is_wasm:
-        return Result[string.String, string.String].failure(
-            error = string.String.from_str("--split is not supported for wasm")
-        )
     var output = c_backend.create_split_output()
     defer: c_backend.release_split_output(ref_of(output))
-    c_backend.generate_c_split_with_options(
-        ir_program,
-        is_debug,
-        guards,
-        kind != BuildKind.executable,
-        native.freestanding,
-        ref_of(output),
-    )
+    if shared_runtime:
+        c_backend.generate_c_split_with_shared_runtime(
+            ir_program,
+            is_debug,
+            guards,
+            kind != BuildKind.executable,
+            native.freestanding,
+            ref_of(output),
+        )
+    else:
+        c_backend.generate_c_split_with_options(
+            ir_program,
+            is_debug,
+            guards,
+            kind != BuildKind.executable,
+            native.freestanding,
+            ref_of(output),
+        )
 
     var split_dir = string.String.create()
     defer: split_dir.release()
@@ -397,6 +422,19 @@ function build_split(
             pass
         Result.failure as failure:
             return Result[string.String, string.String].failure(error = failure.error)
+
+    if output.has_runtime:
+        var runtime_path = path_ops.join(split_dir.as_str(), "runtime.c")
+        match fs.write_text(runtime_path.as_str(), output.runtime_source.as_str()):
+            Result.failure as failure:
+                var error = failure.error
+                let message = string.String.from_str(error.message.as_str())
+                error.release()
+                runtime_path.release()
+                return Result[string.String, string.String].failure(error = message)
+            Result.success:
+                pass
+        c_paths.push(runtime_path)
 
     var object_dir = path_ops.join(split_dir.as_str(), "obj")
     defer: object_dir.release()
@@ -431,6 +469,7 @@ function build_split(
 
     var key_base = split_object_key_base(
         compiler,
+        is_wasm,
         is_debug,
         sanitize,
         kind,
@@ -470,6 +509,7 @@ function build_split(
     if misses.len() > 0:
         match compile_split_misses(
             compiler,
+            is_wasm,
             is_debug,
             sanitize,
             kind,
@@ -546,34 +586,62 @@ function build_split(
     command.push(compiler)
     command.push("-std=c11")
     command.push("-fwrapv")
-    if sanitize:
-        command.push("-fsanitize=address,undefined")
-        command.push("-fno-sanitize-recover=all")
-        command.push("-fno-omit-frame-pointer")
-    if is_debug:
-        command.push("-g")
-    if kind == BuildKind.kind_shared:
-        command.push("-fPIC")
-        command.push("-shared")
-    if native.freestanding:
-        push_freestanding_compile_flags(ref_of(command))
-        push_freestanding_link_flags(ref_of(command))
-    # Compile flags can carry link-affecting options (`-nostdlib`, `-no-pie`,
-    # `-static`, ...).  Single-unit builds pass them on their one compile+link
-    # driver call, so the split link must receive them too.
-    push_owned_flags(ref_of(command), compiler_flags)
-    var link_index: ptr_uint = 0
-    while link_index < object_paths.len():
-        let path_ptr = object_paths.get(link_index) else:
-            break
-        command.push(unsafe: read(path_ptr).as_str())
-        link_index += 1
-    push_extra_sources(ref_of(command), native.extra_sources)
-    command.push("-o")
-    command.push(output_path)
-    push_link_line(ref_of(command), vendored_flags, link_flags)
-    push_linker_script_flag(ref_of(command), ref_of(owned_args), native.linker_script)
-    push_owned_flags(ref_of(command), compiler_link_flags)
+    if is_wasm:
+        # Emscripten links the per-module objects into one wasm executable with
+        # the same profile/feature flags as the single-file path.
+        if is_debug:
+            command.push("-g")
+            command.push("-O0")
+        else:
+            command.push("-O3")
+            command.push("-DNDEBUG")
+        if include_flag.len > 0:
+            command.push(include_flag)
+        push_owned_flags(ref_of(command), binding_flags)
+        push_owned_flags(ref_of(command), compiler_flags)
+        push_owned_flags(ref_of(command), compiler_link_flags)
+        var wasm_link_index: ptr_uint = 0
+        while wasm_link_index < object_paths.len():
+            let path_ptr = object_paths.get(wasm_link_index) else:
+                break
+            command.push(unsafe: read(path_ptr).as_str())
+            wasm_link_index += 1
+        command.push("-o")
+        command.push(output_path)
+        command.push("--shell-file")
+        command.push(shell_path)
+        command.push("-sINCOMING_MODULE_JS_API=canvas,print,printErr")
+        push_wasm_preloads(ref_of(command), ref_of(owned_args), assets)
+        push_link_line(ref_of(command), vendored_flags, link_flags)
+    else:
+        if sanitize:
+            command.push("-fsanitize=address,undefined")
+            command.push("-fno-sanitize-recover=all")
+            command.push("-fno-omit-frame-pointer")
+        if is_debug:
+            command.push("-g")
+        if kind == BuildKind.kind_shared:
+            command.push("-fPIC")
+            command.push("-shared")
+        if native.freestanding:
+            push_freestanding_compile_flags(ref_of(command))
+            push_freestanding_link_flags(ref_of(command))
+        # Compile flags can carry link-affecting options (`-nostdlib`, `-no-pie`,
+        # `-static`, ...).  Single-unit builds pass them on their one compile+link
+        # driver call, so the split link must receive them too.
+        push_owned_flags(ref_of(command), compiler_flags)
+        var link_index: ptr_uint = 0
+        while link_index < object_paths.len():
+            let path_ptr = object_paths.get(link_index) else:
+                break
+            command.push(unsafe: read(path_ptr).as_str())
+            link_index += 1
+        push_extra_sources(ref_of(command), native.extra_sources)
+        command.push("-o")
+        command.push(output_path)
+        push_link_line(ref_of(command), vendored_flags, link_flags)
+        push_linker_script_flag(ref_of(command), ref_of(owned_args), native.linker_script)
+        push_owned_flags(ref_of(command), compiler_link_flags)
 
     match process.capture(command.as_span()):
         Result.success as captured:
@@ -693,6 +761,7 @@ function prepare_split_objects(
 ## order; successful objects are stored back under their material.
 function compile_split_misses(
     compiler: str,
+    is_wasm: bool,
     is_debug: bool,
     sanitize: bool,
     kind: BuildKind,
@@ -734,6 +803,7 @@ function compile_split_misses(
                 compiler,
                 source_path,
                 object_path,
+                is_wasm,
                 is_debug,
                 sanitize,
                 kind,
@@ -748,6 +818,7 @@ function compile_split_misses(
                 compiler,
                 source_path,
                 object_path,
+                is_wasm,
                 is_debug,
                 sanitize,
                 kind,
@@ -810,6 +881,7 @@ function compile_split_misses(
 ## (`prepare_split_objects`).  The per-source suffix is added by the caller.
 function split_object_key_base(
     compiler: str,
+    is_wasm: bool,
     is_debug: bool,
     sanitize: bool,
     kind: BuildKind,
@@ -825,6 +897,11 @@ function split_object_key_base(
     ccid.release()
     key.append("\ncc:")
     key.append(compiler)
+    key.append("\nwasm:")
+    if is_wasm:
+        key.append("1")
+    else:
+        key.append("0")
     key.append("\nprofile:")
     if is_debug:
         key.append("debug")
@@ -868,6 +945,7 @@ function split_object_command(
     compiler: str,
     source_path: str,
     object_path: str,
+    is_wasm: bool,
     is_debug: bool,
     sanitize: bool,
     kind: BuildKind,
@@ -881,7 +959,8 @@ function split_object_command(
     command.push(compiler)
     command.push("-std=c11")
     command.push("-fwrapv")
-    command.push("-D_GNU_SOURCE")
+    if not is_wasm:
+        command.push("-D_GNU_SOURCE")
     if freestanding:
         push_freestanding_compile_flags(ref_of(command))
     if sanitize:

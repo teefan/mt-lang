@@ -246,9 +246,17 @@ public function emit_slice_helpers(
     if has_str:
         emit_str_slice_helper(e)
     if has_str_index:
-        c_backend.emit_str_index_helper(e)
+        if e.shared_runtime_helpers:
+            c_backend.emit_line(e, "uint8_t mt_str_index(mt_str text, uintptr_t index);")
+            c_backend.emit_line(e, "")
+        else:
+            c_backend.emit_str_index_helper(e)
     if has_str_concat:
-        c_backend.emit_str_concat_helper(e)
+        if e.shared_runtime_helpers:
+            c_backend.emit_line(e, "mt_str mt_str_concat(mt_str a, mt_str b);")
+            c_backend.emit_line(e, "")
+        else:
+            c_backend.emit_str_concat_helper(e)
     var i: ptr_uint = 0
     while i < span_types.len():
         let ty_ptr = span_types.get(i) else:
