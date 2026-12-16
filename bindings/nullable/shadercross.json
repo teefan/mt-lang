@@ -1,0 +1,16 @@
+{
+  "return_types": {
+    "SDL_ShaderCross_TranspileMSLFromSPIRV": "ptr[void]?",
+    "SDL_ShaderCross_TranspileHLSLFromSPIRV": "ptr[void]?",
+    "SDL_ShaderCross_CompileDXBCFromSPIRV": "ptr[void]?",
+    "SDL_ShaderCross_CompileDXILFromSPIRV": "ptr[void]?",
+    "SDL_ShaderCross_CompileGraphicsShaderFromSPIRV": "ptr[sdlc.SDL_GPUShader]?",
+    "SDL_ShaderCross_CompileComputePipelineFromSPIRV": "ptr[sdlc.SDL_GPUComputePipeline]?",
+    "SDL_ShaderCross_ReflectGraphicsSPIRV": "ptr[SDL_ShaderCross_GraphicsShaderMetadata]?",
+    "SDL_ShaderCross_ReflectComputeSPIRV": "ptr[SDL_ShaderCross_ComputePipelineMetadata]?",
+    "SDL_ShaderCross_CompileDXBCFromHLSL": "ptr[void]?",
+    "SDL_ShaderCross_CompileDXILFromHLSL": "ptr[void]?",
+    "SDL_ShaderCross_CompileSPIRVFromHLSL": "ptr[void]?"
+  },
+  "parameters": {}
+}

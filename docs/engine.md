@@ -1,0 +1,159 @@
+# MilkTea Engine (`std.engine`)
+
+`std.engine` is the game-engine architecture built on top of the existing
+standard library: `std.sdl3` for platform/GPU/audio/async I/O, `std.mem.arena`
+for the per-frame scratch arena, native `vec*`/`mat*`/`quat` +
+`std.linear_algebra` for math, `std.input` for action state, `std.audio` for
+deterministic mixer state, `std.image`/`std.asset_pack` for assets, and
+`std.shadercross` for runtime shader compilation.
+
+## Module map
+
+```text
+std/engine.mt                     Tier-A facade, EngineContext lifecycle/loop, active ctx
+std/engine/types.mt               Rect, tint/color helpers, descriptor defaults
+std/engine/handle.mt              Handle[T], SlotMap[T]
+std/engine/clock.mt               Fixed-timestep Clock
+std/engine/context.mt             EngineConfig, EngineContext (owns all engine state)
+std/engine/window.mt              SDL3 window lifecycle, HiDPI/fullscreen/cursors
+std/engine/events.mt              Pull-based Event/EventQueue from sdl.Event
+std/engine/input.mt               Per-frame input state + action queries
+std/engine/gfx/device.mt          SDL_GPU device, swapchain, command buffer, transfer ring
+std/engine/gfx/resources.mt       Texture/Buffer/Sampler/RenderTarget handles
+std/engine/gfx/shaders.mt         Shadercross compile/reflection + built-in shaders
+std/engine/gfx/camera.mt          Camera2D/Camera3D, screen/world transforms
+std/engine/gfx/batch2d.mt         Sort-keyed auto-batching 2D renderer
+std/engine/gfx/text.mt            Embedded 8x8 font layout and metrics
+std/engine/gfx/font8x8.mt         Embedded 8x8 bitmap font data
+std/engine/gfx/renderer3d.mt      Mesh/Material, render targets, compute, blits
+std/engine/audio.mt               SDL_AudioStream device, buses, clips, streams, voices
+std/engine/vfs.mt                 Phase 7 placeholder: virtual filesystem mounts
+std/engine/assets.mt              Phase 7 placeholder: async loading and hot reload
+```
+
+The raw `std.c.shadercross` binding and its wrapper `std.shadercross` are
+vendored and generated from `third_party/sdl3_shadercross-upstream` (pinned in
+`config/upstream_versions.yml`). The vendored build includes SPIRV-Cross and
+DXC so `std.shadercross` can compile HLSL to SPIR-V/DXIL/HLSL and SPIR-V to
+MSL/HLSL/DXIL at runtime.
+
+## API tiers
+
+- **Tier A (prototype):** `std.engine` convenience functions operate on the
+  single thread-local active `EngineContext` created by `init(...)`:
+  `begin_frame`, `step_fixed`, `end_frame`, `dt`, `draw_sprite`, `draw_text`,
+  `key_down`, `play_sound`, etc.
+- **Tier B (production):** explicit `ref[EngineContext]` APIs plus
+  `Camera2D`/`Camera3D`, `RenderTarget`, action maps, audio buses, materials,
+  and fixed-timestep simulation.
+- **Tier C (escape hatch):** raw SDL GPU pointers via `gpu_raw_device()`,
+  `gpu_raw_command_buffer()`/`gpu_raw_cmdbuf()`, and `gpu_raw_render_pass()`
+  for custom passes and compute.
+
+## 3D, render targets, runtime shaders, and compute
+
+- **Render targets:** `Resources.create_render_target` allocates a sampled
+  color texture plus optional depth texture and stores a generational
+  `Handle[RenderTarget]`; `create_render_target_hdr` selects `RGBA16F` color
+  with `DEPTH32F` depth, and `create_render_target_rgba8` covers 8-bit targets.
+  `render_target_color_texture(target)` returns a `Handle[Texture]` that can be
+  sampled like any other texture. `EngineContext.render_target_create(...)`
+  exposes the same API with `FMT_RGBA8`/`FMT_RGBA16F`/`FMT_DEPTH32F` constants;
+  the invalid `SWAPCHAIN` handle targets the window swapchain.
+- **Passes and 3D:** `EngineContext.pass_begin(target, clear_color, clear)` /
+  `pass_end()` begin and end an offscreen or swapchain render pass, clearing
+  color/depth, setting the viewport/scissor, and preparing target-format
+  pipelines lazily. Auto-batched 2D calls made during a pass are folded into
+  that target: `pass_end()` pauses the pass, uploads the instance buffer
+  (with GPU buffer cycling), resumes the pass with color/depth load, draws
+  the sorted 2D batch, and ends the pass. Immediate 3D/fullscreen draws in the
+  same pass therefore submit before its deferred 2D batch; use the
+  `pass_begin` clear color for pass clears. Raw `set_render_target_raw` uses
+  the swapchain color format for its 2D pipelines. `Mesh.create` uploads
+  vertex/index buffers for `MeshVertex` (position/normal/uv, 32 bytes);
+  `Mesh.create_cube` builds a 24-vertex, 36-index cube. `Material` selects the
+  built-in lit or unlit pipeline (`color`, `light_direction`,
+  `light_intensity`; all-zero color/light normalize to defaults) and
+  `draw_mesh(mesh, material, camera, model)` pushes model/view-projection and
+  material uniforms. `camera.mt` also provides
+  `mat4_translation`/`mat4_scale`/`mat4_rotation_x/y/z`.
+- **Runtime shaders:** `ShaderCache.get_or_compile_hlsl` compiles
+  HLSL vertex/fragment source through `std.shadercross`, reflecting
+  uniform/sampler/storage counts from SPIR-V automatically;
+  `compile_hlsl_program_auto` and `compile_spirv_graphics_program` are the
+  uncached forms, and `reflect_hlsl_graphics`/`reflect_graphics_spirv_bytes`
+  expose resource counts plus per-input/per-output metadata (name, location,
+  vector type, vector size; `ShaderIOVar.name_str()`), while
+  `reflect_hlsl_compute` exposes compute counts and threadgroup dimensions.
+  Direct source input is HLSL; GLSL can be supplied as precompiled SPIR-V
+  because the vendored `std.shadercross` entry points compile HLSL and
+  transpile SPIR-V. Built-in sources cover the 2D instanced shader,
+  lit/unlit 3D shaders, and the fullscreen vertex shader;
+  `ShaderCache.invalidate`/`reload_hlsl` and
+  `EngineContext.shader_invalidate`/`shader_reload_hlsl` are the hot-reload
+  hooks. `draw_fullscreen_shader(...)` compiles/uses a custom fragment shader
+  and binds a texture+sampler at slot 0 for post-processing.
+- **Compute and raw access:** `create_compute_pipeline` compiles a compute
+  shader through `SDL_shadercross`; `compute_begin` /
+  `compute_begin_with_buffers` (read-write storage buffers),
+  `compute_bind_pipeline`, `compute_bind_storage_buffers` (read-only),
+  `compute_bind_storage_texture` (read-only storage texture),
+  `compute_push_uniform`, `compute_dispatch`, and `compute_end` expose a
+  complete buffer-dispatch loop. Compute sampler bindings and read-write
+  storage-texture pass bindings are not exposed yet. The raw escape hatch
+  adds `gpu_raw_device()`, `gpu_raw_command_buffer()`/`gpu_raw_cmdbuf()`, and
+  `gpu_raw_render_pass()` on the façade.
+- **Audio and text:** `std.engine.audio` provides semantic buses,
+  clips/streams, voices, pitch/pan, and 2D/3D position panning with linear
+  distance attenuation; `AudioStream` currently stores pre-decoded PCM (true
+  file streaming and MP3 remain future work). `std.engine.gfx.text` uses the
+  embedded ASCII 8x8 bitmap font; `measure` and `draw_text` both skip
+  non-printable/non-ASCII bytes, and TTF/MSDF fonts are not wired yet.
+- **Example:** `examples/engine/render_target.mt` renders a rotating lit cube
+  to an offscreen 640x360 `RGBA16F` `RenderTarget` with depth testing and a
+  2D corner marker flushed into the same pass, then runs a custom
+  Reinhard-tonemap + vignette fragment shader fullscreen over the swapchain
+  sampling the target's color texture.
+
+## Invariants
+
+1. **State in `EngineContext`:** all engine state lives in that heap-owned
+   struct (never copy it; it owns arena/vec/string allocations and is passed by
+   `ref[EngineContext]`). The only global is the Tier-A thread-local active
+   context pointer backed by `std.sdl3`'s TLS id.
+2. **No per-frame heap allocation:** draw commands and transient per-frame
+   data come from pre-sized arenas (`EngineContext.frame_arena` default 4 MiB,
+   reset at `end_frame`; Batch2D owns its command arena). Event queues,
+   action buffers, Batches, and audio voice tables are preallocated (fixed
+   capacity or reserved at init) so steady-state frame/input/audio paths avoid
+   heap growth.
+3. **Generational handles:** GPU/audio/asset resources are referenced by
+   `Handle[T]` (`[index:32 | generation:24 | tag:8]` over `ulong`) through
+   `SlotMap[T]`; stale or tag-mismatched handles return `null`/`None`, never
+   crash.
+4. **Zero-is-default descriptors:** zero-initialized draw/audio descriptors
+   normalize to sensible defaults (scale 0 => 1.0, zero tint => `WHITE` via
+   `resolve_tint`, default alpha-blend mode is 0, zero light direction/intensity
+   normalize in `Material`, pivot 0.0, full UVs, etc.). Because all-zero color
+   means default white, an explicitly invisible alpha-0 tint must use a
+   non-zero RGB channel.
+5. **Strict layering:** `handle`, `types`, `clock`, and pure input state import
+   no SDL; window/events/gfx/audio import `std.sdl3`; only `std.engine`/
+   `context` aggregate subsystems (avoiding import cycles by passing
+   `ref[GpuDevice]`/`ref[Arena]`, never `ref[EngineContext]`, into lower
+   layers).
+
+## Build and verification
+
+- Among the std modules, the compile path is covered by the repo gates:
+  `tools/gates.sh --areas std,examples --run` (strict C compile, example
+  emit-c sweep, lint/format hygiene).
+- Vendored shadercross integration is checked with
+  `tools/gates.sh --areas bindings --run`,
+  `mtc imported-bindings --all --check`, and
+  `tools/rebind_binding.rb shadercross --check`.
+- `examples/engine/*.mt` are compiled by the examples sweep; runtime visual
+  checks require a GPU/window and stay manual/optional (the render-target
+  example has been verified under Xvfb with a captured frame including its
+  2D-in-pass marker, and compute dispatch was verified with a storage-buffer
+  readback probe). Headless unit tests live under `test/mt/engine_*_test.mt`.

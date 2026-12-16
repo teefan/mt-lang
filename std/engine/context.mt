@@ -1,0 +1,522 @@
+## `EngineConfig` and `EngineContext` — the single owner of all engine state
+## (frame arena, clock, input, events, window, GPU device/resources, shaders,
+## 2D renderer, audio, and later assets).
+##
+## `EngineContext.create` builds a headless context (no display, GPU, or audio
+## device required) for deterministic simulation and tests; `create_windowed`
+## adds the SDL window, event pump, GPU device, built-in resources, 2D renderer,
+## and tries to open the default audio playback device (falling back to silent
+## state if unavailable). `EngineContext` owns heap allocations and must not be
+## copied; allocate it with `std.box`/heap and pass it as `ref[EngineContext]`.
+## `EngineConfig.title` is a borrowed `str` view whose storage must outlive the
+## context (string literals are always safe).
+
+import std.engine.audio as audio_mod
+import std.engine.clock as clock_mod
+import std.engine.events as events_mod
+import std.engine.gfx.batch2d as batch2d_mod
+import std.engine.gfx.camera as camera_mod
+import std.engine.gfx.device as device_mod
+import std.engine.gfx.renderer3d as renderer3d_mod
+import std.engine.gfx.resources as resources_mod
+import std.engine.gfx.shaders as shaders_mod
+import std.engine.gfx.text as text_mod
+import std.engine.handle as handle_mod
+import std.engine.input as input_mod
+import std.engine.types as types_mod
+import std.engine.window as window_mod
+import std.mem.arena as arena
+import std.sdl3 as sdl
+
+public const DEFAULT_WIDTH: int = 1280
+public const DEFAULT_HEIGHT: int = 720
+public const DEFAULT_TICK_HZ: double = 60.0
+public const DEFAULT_FRAME_ARENA_BYTES: ptr_uint = 4194304
+
+public struct EngineConfig:
+    title: str
+    width: int
+    height: int
+    tick_hz: double
+    frame_arena_bytes: ptr_uint
+    debug_gpu: bool
+    hot_reload: bool
+    resizable: bool
+    high_dpi: bool
+
+
+extending EngineConfig:
+    public static function create() -> EngineConfig:
+        return EngineConfig(
+            title = "MilkTea Engine",
+            width = DEFAULT_WIDTH,
+            height = DEFAULT_HEIGHT,
+            tick_hz = DEFAULT_TICK_HZ,
+            frame_arena_bytes = DEFAULT_FRAME_ARENA_BYTES,
+            debug_gpu = false,
+            hot_reload = false,
+            resizable = true,
+            high_dpi = true,
+        )
+
+    public function validate() -> void:
+        if this.width <= 0 or this.height <= 0:
+            fatal(c"engine config requires positive window dimensions")
+        if this.tick_hz <= 0.0:
+            fatal(c"engine config requires a positive tick rate")
+
+public struct EngineContext:
+    config: EngineConfig
+    frame_arena: arena.Arena
+    clock: clock_mod.Clock
+    input: input_mod.FrameInput
+    window: window_mod.Window
+    gpu: device_mod.GpuDevice
+    resources: resources_mod.Resources
+    shader_cache: shaders_mod.ShaderCache
+    batch2d: batch2d_mod.Batch2D
+    renderer3d: renderer3d_mod.Renderer3D
+    audio: audio_mod.AudioBackend
+    events: events_mod.EventQueue
+    running: bool
+
+
+extending EngineContext:
+    public static function create(config: EngineConfig) -> EngineContext:
+        config.validate()
+        return EngineContext(
+            config = config,
+            frame_arena = arena.create(config.frame_arena_bytes),
+            clock = clock_mod.Clock.from_tick_hz(config.tick_hz),
+            input = input_mod.FrameInput.create(),
+            window = window_mod.Window.closed(),
+            gpu = device_mod.GpuDevice.closed(),
+            resources = resources_mod.Resources.empty(),
+            shader_cache = shaders_mod.ShaderCache.create(),
+            batch2d = batch2d_mod.Batch2D.closed(),
+            renderer3d = renderer3d_mod.Renderer3D.create(),
+            audio = audio_mod.AudioBackend.empty(),
+            events = events_mod.EventQueue.with_capacity(events_mod.DEFAULT_EVENT_CAPACITY),
+            running = true,
+        )
+
+    public static function create_windowed(config: EngineConfig) -> EngineContext:
+        var context = EngineContext.create(config)
+        context.open_window()
+        context.open_gpu()
+        context.open_audio()
+        return context
+
+    public editable function open_window() -> void:
+        if this.window.is_open():
+            return
+        this.window = window_mod.Window.create(
+            this.config.title,
+            this.config.width,
+            this.config.height,
+            this.config.resizable,
+            this.config.high_dpi,
+        )
+
+    public editable function open_gpu() -> void:
+        if this.gpu.is_open():
+            return
+        if not this.window.is_open():
+            fatal(c"engine.open_gpu requires an open window")
+        this.gpu = device_mod.GpuDevice.create(
+            ref_of(this.window),
+            device_mod.DEFAULT_TRANSFER_BUFFER_BYTES,
+            this.config.debug_gpu,
+        )
+        this.resources = resources_mod.Resources.create(ref_of(this.gpu))
+        this.shader_cache = shaders_mod.ShaderCache.create()
+        this.batch2d = batch2d_mod.Batch2D.create(
+            ref_of(this.gpu),
+            ref_of(this.resources),
+            ref_of(this.shader_cache),
+        )
+        if not this.renderer3d.ready:
+            this.renderer3d = renderer3d_mod.Renderer3D.create()
+
+    public editable function open_audio() -> void:
+        if this.audio.is_attempted():
+            return
+        this.audio.release()
+        this.audio = audio_mod.AudioBackend.create()
+
+    public editable function release() -> void:
+        this.events.release()
+        this.input.release()
+        this.renderer3d.release(ref_of(this.gpu))
+        this.batch2d.release(ref_of(this.gpu))
+        this.shader_cache.release(ref_of(this.gpu))
+        this.resources.release(ref_of(this.gpu))
+        this.gpu.destroy()
+        this.audio.release()
+        this.window.destroy()
+        this.frame_arena.release()
+
+    public editable function reset_frame_arena() -> void:
+        this.frame_arena.reset(0)
+
+    public editable function begin_frame(now_ns: ulong) -> bool:
+        if not this.running:
+            return false
+        this.events.clear()
+        let dt = this.clock.begin_frame(now_ns)
+        this.input.begin_frame(float<-dt)
+        if this.window.is_open():
+            if this.window.pump_events(ref_of(this.events), ref_of(this.frame_arena), ref_of(this.input)):
+                this.running = false
+                return false
+        if this.audio.is_ready():
+            let event_count = this.events.len()
+            var event_index: ptr_uint = 0
+            while event_index < event_count:
+                let maybe_event = this.events.event_at(event_index)
+                match maybe_event:
+                    Option.some as payload:
+                        match payload.value:
+                            events_mod.Event.audio_device as audio_event:
+                                this.audio.handle_audio_device_event(audio_event.value.recording)
+                            _:
+                                pass
+                    Option.none:
+                        pass
+                event_index += 1
+        if this.gpu.is_open():
+            let _ = this.gpu.begin_frame()
+            if this.batch2d.is_ready():
+                this.batch2d.begin_frame()
+        return true
+
+    public editable function step_fixed() -> bool:
+        return this.clock.step_fixed()
+
+    public editable function end_frame() -> void:
+        if this.gpu.is_open():
+            this.pass_end()
+            this.renderer3d.compute_end()
+            if this.batch2d.is_ready():
+                this.batch2d.flush(ref_of(this.gpu), ref_of(this.resources))
+            this.gpu.end_frame()
+        if this.audio.is_ready():
+            this.audio.update(float<-this.clock.dt_sec)
+        this.events.clear()
+        this.reset_frame_arena()
+
+    public editable function clear(color: types_mod.ColorF) -> void:
+        if this.batch2d.is_ready():
+            this.batch2d.clear(color)
+        else:
+            this.gpu.clear(color)
+
+    public function has_swapchain() -> bool:
+        return this.gpu.has_swapchain()
+
+    public function gpu_raw_device() -> ptr[sdl.GPUDevice]?:
+        return this.gpu.raw_device()
+
+    public function gpu_raw_command_buffer() -> ptr[sdl.GPUCommandBuffer]?:
+        return this.gpu.raw_command_buffer()
+
+    public function gpu_raw_render_pass() -> ptr[sdl.GPURenderPass]?:
+        return this.renderer3d.active_pass
+
+    public editable function render_target_create(
+        width: uint,
+        height: uint,
+        color_format: int,
+        with_depth: bool = true,
+        depth_format: int = 60,
+    ) -> handle_mod.Handle[resources_mod.RenderTarget]:
+        return this.resources.create_render_target(
+            ref_of(this.gpu),
+            width,
+            height,
+            color_format,
+            with_depth,
+            depth_format,
+        )
+
+    public editable function render_target_create_hdr(
+        width: uint,
+        height: uint,
+    ) -> handle_mod.Handle[resources_mod.RenderTarget]:
+        return this.resources.create_render_target_hdr(ref_of(this.gpu), width, height)
+
+    public function render_target_color_texture(
+        target: handle_mod.Handle[resources_mod.RenderTarget],
+    ) -> handle_mod.Handle[resources_mod.Texture]:
+        return this.resources.render_target_color_texture(target)
+
+    public editable function pass_begin(
+        target: handle_mod.Handle[resources_mod.RenderTarget],
+        clear_color: types_mod.ColorF,
+        clear: bool = true,
+    ) -> void:
+        if this.renderer3d.active_pass != null:
+            this.pass_end()
+        if this.renderer3d.active_compute_pass != null:
+            this.renderer3d.compute_end()
+        if this.batch2d.is_ready() and (this.batch2d.command_count > 0 or this.batch2d.clear_requested):
+            this.batch2d.flush(ref_of(this.gpu), ref_of(this.resources))
+        this.renderer3d.pass_begin(
+            ref_of(this.gpu),
+            ref_of(this.resources),
+            ref_of(this.shader_cache),
+            target,
+            clear_color,
+            clear,
+        )
+
+    public editable function pass_end() -> void:
+        if not this.gpu.is_open():
+            this.renderer3d.pass_end()
+            return
+        if this.renderer3d.active_pass != null:
+            if this.batch2d.is_ready():
+                if this.batch2d.has_pending_draws():
+                    this.renderer3d.pause_pass()
+                    let uploaded = this.batch2d.upload_instances(
+                        ref_of(this.gpu),
+                        ref_of(this.resources),
+                    )
+                    if uploaded and this.renderer3d.resume_pass():
+                        let render_pass = this.renderer3d.active_pass else:
+                            fatal(c"engine pass_end could not resume render pass")
+                        this.batch2d.draw_instances(
+                            ref_of(this.gpu),
+                            ref_of(this.resources),
+                            render_pass,
+                            this.renderer3d.active_color_format,
+                            if this.renderer3d.active_has_depth:
+                                this.renderer3d.active_depth_format
+                            else:
+                                sdl.GPUTextureFormat.SDL_GPU_TEXTUREFORMAT_INVALID,
+                            this.renderer3d.active_has_depth,
+                            this.renderer3d.active_width,
+                            this.renderer3d.active_height,
+                        )
+                this.batch2d.consume_draws()
+            this.renderer3d.pass_end()
+
+    public editable function shader_invalidate(key: ulong) -> bool:
+        return this.renderer3d.invalidate_shader(ref_of(this.gpu), ref_of(this.shader_cache), key)
+
+    public editable function shader_compile_hlsl(
+        key: ulong,
+        vertex_source: cstr,
+        vertex_entrypoint: cstr,
+        fragment_source: cstr,
+        fragment_entrypoint: cstr,
+    ) -> shaders_mod.ShaderPair:
+        return this.shader_cache.get_or_compile_hlsl(
+            ref_of(this.gpu),
+            key,
+            vertex_source,
+            vertex_entrypoint,
+            fragment_source,
+            fragment_entrypoint,
+        )
+
+    public editable function shader_reload_hlsl(
+        key: ulong,
+        vertex_source: cstr,
+        vertex_entrypoint: cstr,
+        fragment_source: cstr,
+        fragment_entrypoint: cstr,
+    ) -> shaders_mod.ShaderPair:
+        let _ = this.renderer3d.drop_shader_pipelines(ref_of(this.gpu), key)
+        return this.shader_cache.reload_hlsl(
+            ref_of(this.gpu),
+            key,
+            vertex_source,
+            vertex_entrypoint,
+            fragment_source,
+            fragment_entrypoint,
+        )
+
+    public editable function mesh_create(
+        vertices: const_span[renderer3d_mod.MeshVertex],
+        indices: const_span[uint],
+    ) -> renderer3d_mod.Mesh:
+        return renderer3d_mod.Mesh.create(
+            ref_of(this.gpu),
+            ref_of(this.resources),
+            vertices,
+            indices,
+        )
+
+    public editable function mesh_create_cube() -> renderer3d_mod.Mesh:
+        return renderer3d_mod.Mesh.create_cube(ref_of(this.gpu), ref_of(this.resources))
+
+    public editable function draw_mesh(
+        mesh: renderer3d_mod.Mesh,
+        material: renderer3d_mod.Material,
+        camera: camera_mod.Camera3D,
+        model: mat4,
+    ) -> void:
+        this.renderer3d.draw_mesh(
+            ref_of(this.gpu),
+            ref_of(this.resources),
+            ref_of(this.shader_cache),
+            mesh,
+            material,
+            camera,
+            model,
+        )
+
+    public editable function draw_fullscreen_shader(
+        shader_key: ulong,
+        vertex_source: cstr,
+        vertex_entrypoint: cstr,
+        fragment_source: cstr,
+        fragment_entrypoint: cstr,
+        texture: handle_mod.Handle[resources_mod.Texture],
+        sampler: handle_mod.Handle[resources_mod.Sampler],
+    ) -> void:
+        this.renderer3d.draw_fullscreen_shader(
+            ref_of(this.gpu),
+            ref_of(this.resources),
+            ref_of(this.shader_cache),
+            shader_key,
+            vertex_source,
+            vertex_entrypoint,
+            fragment_source,
+            fragment_entrypoint,
+            texture,
+            sampler,
+        )
+
+    public editable function create_compute_pipeline(
+        source: cstr,
+        entrypoint: cstr,
+    ) -> handle_mod.Handle[renderer3d_mod.ComputePipelineResource]:
+        return this.renderer3d.create_compute_pipeline(ref_of(this.gpu), source, entrypoint)
+
+    public editable function compute_begin() -> void:
+        if this.renderer3d.active_pass != null:
+            this.pass_end()
+        this.renderer3d.compute_begin(ref_of(this.gpu))
+
+    public editable function compute_begin_with_buffers(
+        buffers: const_span[handle_mod.Handle[resources_mod.Buffer]],
+    ) -> void:
+        if this.renderer3d.active_pass != null:
+            this.pass_end()
+        this.renderer3d.compute_begin_with_buffers(
+            ref_of(this.gpu),
+            ref_of(this.resources),
+            buffers,
+        )
+
+    public editable function compute_bind_pipeline(
+        pipeline: handle_mod.Handle[renderer3d_mod.ComputePipelineResource],
+    ) -> void:
+        this.renderer3d.compute_bind_pipeline(pipeline)
+
+    public editable function compute_bind_storage_buffers(
+        first_slot: uint,
+        buffers: const_span[handle_mod.Handle[resources_mod.Buffer]],
+    ) -> void:
+        this.renderer3d.compute_bind_storage_buffers(
+            ref_of(this.resources),
+            first_slot,
+            buffers,
+        )
+
+    public editable function compute_bind_storage_texture(
+        first_slot: uint,
+        texture: handle_mod.Handle[resources_mod.Texture],
+    ) -> void:
+        this.renderer3d.compute_bind_storage_texture(ref_of(this.resources), first_slot, texture)
+
+    public function compute_push_uniform(slot: uint, data: const_span[ubyte]) -> void:
+        this.renderer3d.compute_push_uniform(slot, data)
+
+    public function compute_dispatch(x: uint, y: uint, z: uint) -> void:
+        this.renderer3d.compute_dispatch(x, y, z)
+
+    public editable function compute_end() -> void:
+        this.renderer3d.compute_end()
+
+    public editable function set_camera(camera: camera_mod.Camera2D) -> void:
+        this.batch2d.set_camera(camera)
+
+    public editable function use_default_camera() -> void:
+        this.batch2d.use_default_camera()
+
+    public editable function set_scissor(rect: types_mod.Rect) -> void:
+        this.batch2d.set_scissor(rect)
+
+    public editable function clear_scissor() -> void:
+        this.batch2d.clear_scissor()
+
+    public editable function draw_sprite(
+        texture_handle: handle_mod.Handle[resources_mod.Texture],
+        desc: batch2d_mod.SpriteDesc,
+    ) -> void:
+        this.batch2d.draw_sprite(ref_of(this.resources), texture_handle, desc)
+
+    public editable function draw_sprite_scaled(
+        texture_handle: handle_mod.Handle[resources_mod.Texture],
+        x: float,
+        y: float,
+        scale: float,
+        rotation: float,
+        color: types_mod.Color,
+        layer: uint = 0u,
+        order: uint = 0u,
+    ) -> void:
+        if not this.batch2d.is_ready():
+            return
+        let info = this.resources.texture_info(texture_handle) else:
+            return
+        var desc = batch2d_mod.SpriteDesc.create()
+        desc.position = vec2(x = x, y = y)
+        desc.size = vec2(x = float<-info.width * scale, y = float<-info.height * scale)
+        desc.rotation = rotation
+        desc.color = color
+        desc.layer = layer
+        desc.order = order
+        this.batch2d.draw_sprite(ref_of(this.resources), texture_handle, desc)
+
+    public editable function draw_rect(desc: batch2d_mod.RectDesc) -> void:
+        this.batch2d.draw_rect(desc)
+
+    public editable function draw_circle(desc: batch2d_mod.CircleDesc) -> void:
+        this.batch2d.draw_circle(desc)
+
+    public editable function draw_line(desc: batch2d_mod.LineDesc) -> void:
+        this.batch2d.draw_line(desc)
+
+    public editable function draw_text(input_text: str, desc: batch2d_mod.TextDesc) -> void:
+        if this.batch2d.is_ready():
+            this.batch2d.draw_text(this.batch2d.default_font, input_text, desc)
+
+    public editable function draw_text_font(
+        font: text_mod.Font,
+        input_text: str,
+        desc: batch2d_mod.TextDesc,
+    ) -> void:
+        if this.batch2d.is_ready():
+            this.batch2d.draw_text(font, input_text, desc)
+
+    public editable function poll_event() -> Option[events_mod.Event]:
+        return this.events.poll_event()
+
+    public editable function request_quit() -> void:
+        this.running = false
+
+    public function is_running() -> bool:
+        return this.running
+
+    public function dt() -> double:
+        return this.clock.dt_sec
+
+    public function fixed_dt() -> double:
+        return this.clock.fixed_dt_sec
+
+    public function interp_alpha() -> float:
+        return this.clock.interp_alpha

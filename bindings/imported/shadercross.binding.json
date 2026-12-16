@@ -1,0 +1,76 @@
+{
+  "module_name": "std.shadercross",
+  "raw_module_name": "std.c.shadercross",
+  "raw_import_alias": "c",
+  "imports": [
+    {
+      "module_name": "std.sdl3",
+      "alias": "sdl"
+    }
+  ],
+  "types": {
+    "strip_prefix": "SDL_ShaderCross_"
+  },
+  "constants": {
+    "strip_prefix": "SDL_"
+  },
+  "functions": {
+    "strip_prefix": "SDL_ShaderCross_",
+    "overrides": [
+      {
+        "raw": "SDL_ShaderCross_GetSPIRVShaderFormats",
+        "params": [],
+        "return_type": "sdl.GPUShaderFormat"
+      },
+      {
+        "raw": "SDL_ShaderCross_GetHLSLShaderFormats",
+        "params": [],
+        "return_type": "sdl.GPUShaderFormat"
+      },
+      {
+        "raw": "SDL_ShaderCross_CompileGraphicsShaderFromSPIRV",
+        "params": [
+          {
+            "name": "device",
+            "type": "ptr[sdl.GPUDevice]"
+          },
+          {
+            "name": "info",
+            "type": "const_ptr[SPIRV_Info]"
+          },
+          {
+            "name": "resource_info",
+            "type": "const_ptr[GraphicsShaderResourceInfo]"
+          },
+          {
+            "name": "props",
+            "type": "uint"
+          }
+        ],
+        "return_type": "ptr[sdl.GPUShader]?"
+      },
+      {
+        "raw": "SDL_ShaderCross_CompileComputePipelineFromSPIRV",
+        "params": [
+          {
+            "name": "device",
+            "type": "ptr[sdl.GPUDevice]"
+          },
+          {
+            "name": "info",
+            "type": "const_ptr[SPIRV_Info]"
+          },
+          {
+            "name": "metadata",
+            "type": "const_ptr[ComputePipelineMetadata]"
+          },
+          {
+            "name": "props",
+            "type": "uint"
+          }
+        ],
+        "return_type": "ptr[sdl.GPUComputePipeline]?"
+      }
+    ]
+  }
+}

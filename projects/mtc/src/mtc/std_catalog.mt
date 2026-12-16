@@ -138,6 +138,82 @@ public function std_registry_lookup(name: str) -> Option[StdEntryInfo]:
         category = "Text & Formatting",
         description = "UTF-8 validation, codepoint iteration, and encoding helpers.",
     ))
+    if name == "engine": return Option[StdEntryInfo].some(value = StdEntryInfo(
+        category = "Game & Graphics",
+        description = "Tier-A game engine facade, EngineContext lifecycle, and frame loop.",
+    ))
+    if name == "engine.assets": return Option[StdEntryInfo].some(value = StdEntryInfo(
+        category = "Game & Graphics",
+        description = "Async asset manager with placeholder fallbacks and mtime hot reload.",
+    ))
+    if name == "engine.audio": return Option[StdEntryInfo].some(value = StdEntryInfo(
+        category = "Game & Graphics",
+        description = "SDL_AudioStream device, bus mixer, clips, streams, and voices.",
+    ))
+    if name == "engine.clock": return Option[StdEntryInfo].some(value = StdEntryInfo(
+        category = "Game & Graphics",
+        description = "Fixed-timestep accumulator and frame timing.",
+    ))
+    if name == "engine.context": return Option[StdEntryInfo].some(value = StdEntryInfo(
+        category = "Game & Graphics",
+        description = "EngineConfig and EngineContext aggregate state.",
+    ))
+    if name == "engine.events": return Option[StdEntryInfo].some(value = StdEntryInfo(
+        category = "Game & Graphics",
+        description = "Pull-based unified event queue translated from SDL3.",
+    ))
+    if name == "engine.gfx.batch2d": return Option[StdEntryInfo].some(value = StdEntryInfo(
+        category = "Game & Graphics",
+        description = "Sort-keyed auto-batching 2D sprite and shape renderer.",
+    ))
+    if name == "engine.gfx.camera": return Option[StdEntryInfo].some(value = StdEntryInfo(
+        category = "Game & Graphics",
+        description = "Camera2D and Camera3D projection and screen/world helpers.",
+    ))
+    if name == "engine.gfx.device": return Option[StdEntryInfo].some(value = StdEntryInfo(
+        category = "Game & Graphics",
+        description = "SDL_GPU device, swapchain, transfer ring, and clear pass.",
+    ))
+    if name == "engine.gfx.font8x8": return Option[StdEntryInfo].some(value = StdEntryInfo(
+        category = "Game & Graphics",
+        description = "Embedded 8x8 default bitmap font data.",
+    ))
+    if name == "engine.gfx.renderer3d": return Option[StdEntryInfo].some(value = StdEntryInfo(
+        category = "Game & Graphics",
+        description = "3D pipelines, render targets, fullscreen blits, and compute dispatch.",
+    ))
+    if name == "engine.gfx.resources": return Option[StdEntryInfo].some(value = StdEntryInfo(
+        category = "Game & Graphics",
+        description = "GPU resource handles for textures, buffers, shaders, pipelines, and targets.",
+    ))
+    if name == "engine.gfx.shaders": return Option[StdEntryInfo].some(value = StdEntryInfo(
+        category = "Game & Graphics",
+        description = "Shadercross shader compilation and resource reflection.",
+    ))
+    if name == "engine.gfx.text": return Option[StdEntryInfo].some(value = StdEntryInfo(
+        category = "Game & Graphics",
+        description = "Bitmap and TTF text atlas and drawing helpers.",
+    ))
+    if name == "engine.handle": return Option[StdEntryInfo].some(value = StdEntryInfo(
+        category = "Game & Graphics",
+        description = "Generational Handle[T] and SlotMap[T] resource storage.",
+    ))
+    if name == "engine.input": return Option[StdEntryInfo].some(value = StdEntryInfo(
+        category = "Game & Graphics",
+        description = "Per-frame input state and semantic action queries.",
+    ))
+    if name == "engine.types": return Option[StdEntryInfo].some(value = StdEntryInfo(
+        category = "Game & Graphics",
+        description = "Engine Rect, tint, and descriptor default types.",
+    ))
+    if name == "engine.vfs": return Option[StdEntryInfo].some(value = StdEntryInfo(
+        category = "Game & Graphics",
+        description = "Virtual filesystem mounts and assets:// path resolution.",
+    ))
+    if name == "engine.window": return Option[StdEntryInfo].some(value = StdEntryInfo(
+        category = "Game & Graphics",
+        description = "SDL3 window lifecycle, display helpers, and event pumping.",
+    ))
     if name == "env": return Option[StdEntryInfo].some(value = StdEntryInfo(
         category = "Files & System",
         description = "Environment variable access returning Option values.",

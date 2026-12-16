@@ -54,6 +54,34 @@ Current project line: **0.34.8, released** (`main`).  The newest tag is
   `dist/mtc-0.34.7-linux-x86_64.tar.gz` (13,366,786 bytes, sha256
   `16f3f6c0d4ae90d7d84da3fbf34677037354797e087cbb9a9ed3372681647469`)
   passed release smoke and is tagged as **v0.34.7**.
+- **std.engine (sessions 302–308, Phases 0–6; review hardening session 310)**: vendored and bound
+  SDL_shadercross (with SPIRV-Cross, SPIRV-Tools, and DXC) as
+  `std.c.shadercross` / `std.shadercross`, scaffolded the `std.engine` module
+  tree (19 modules registered in `std_catalog`, recursive `mtc std list`
+  discovery, `docs/engine.md`), and landed the headless core (generational
+  `Handle[T]`/`SlotMap[T]`, fixed-timestep `Clock`, `Rect`/color types,
+  `EngineConfig`/`EngineContext` + frame arena, extended `std.input`,
+  `FrameInput`), platform layer (events, SDL3 window/gamepad lifecycle,
+  TLS-backed Tier-A façade, loop), SDL_GPU device/resources layer (swapchain,
+  transfer ring, built-ins), auto-batched 2D renderer (sort-keyed batching,
+  embedded 8x8 font, `Camera2D`/`Camera3D`, Tier-A draw helpers), audio
+  mixer/action layer (semantic bus hierarchy with mute/fade/pitch/pan,
+  WAV/OGG clips and streams, SDL audio device/bus streams with hot-swap
+  refresh, voice handles, Tier-A action and audio APIs), and the 3D pipeline
+  layer (`RenderTarget` color/depth passes, `Mesh`/`Material` lit/unlit
+  pipelines, `Camera3D` model-matrix helpers, fullscreen custom-shader blits,
+  HLSL/SPIR-V shader reflection and cache reload hooks, and compute pipeline
+  dispatch). Review hardening fixed per-frame mouse-delta accumulation/reset,
+  priority-aware voice stealing, minimized-frame cancellation state,
+  GPU transfer/buffer cycling, 2D-in-render-pass batching, fixed-capacity
+  action/voice preallocation, zero-default tint/blend/material normalization,
+  spatial attenuation, expanded shader IO/compute reflection, focus-loss input
+  clearing, and text metric alignment.
+  `examples/engine/window.mt`, `clear.mt`, `sprites.mt` (50k sprites + HUD,
+  ~60 FPS under Xvfb), `audio_actions.mt` (music + pitch-varied `ACT_FIRE`
+  SFX), `render_target.mt` (rotating cube + 2D marker -> offscreen HDR target
+  -> custom post-process shader), and `shadercross_probe.mt` verify the stack.
+  Next: Phase 7 VFS, async assets, and hot reload.
 - **0.34.6 (session 301)**: patch release for the three open 0.34.4 tea-suite
   dogfooding defects.  Integer `match` arms using named constants fold to
   literal C case labels, mutable `str_buffer[N] as ptr[char]` foreign arguments

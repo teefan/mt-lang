@@ -958,6 +958,8 @@ Core modules in `std/`:
 
 **Compression**: `std.gzip`, `std.tar`
 
+**Game engine**: `std.engine` (Tier-A facade and `EngineContext`) with `std.engine.gfx.*`, `std.engine.audio`, `std.engine.events`, `std.engine.input`, `std.engine.vfs`, `std.engine.assets`; `std.shadercross` provides runtime shader compilation; see `docs/engine.md`
+
 **Other**: `std.bytes`, `std.ctype`, `std.asset_pack`, `std.box`
 
 See module source for full method surface. Iterator forms:

@@ -398,8 +398,8 @@
   },
   "duplication": {
     "window": 12,
-    "windows": 1355,
-    "duplicated_lines": 8947,
+    "windows": 1358,
+    "duplicated_lines": 9030,
     "fingerprints": [
       "002fb4df97ff948a6090fcfb44207ade01b6bf50",
       "006a5077acff5cfae81f15cb12a86aa4a2ef5c81",
@@ -621,6 +621,7 @@
       "2acca73e45c44615059bd864d68c56c94f96c298",
       "2b067f20f1119785b54303117c42a19bc9264b2e",
       "2b62d0d726589b084b220ac3b99c1bd06ec54828",
+      "2bca97a32490fbe98eb67d90fd6b19ab77ab0fc7",
       "2bd80bb1a811ddf64a0c220a136fdc0302fa548e",
       "2bdccbc4955c35a9a352555a45d8e5d0bdd47e36",
       "2c398314b7088fbe37fddf6415333072c4201cdb",
@@ -798,6 +799,7 @@
       "4eb58d8de3319a6c2628dc30ae0c075050ce191b",
       "4f22d0e02a5953525a0273f55b1dc5e432017709",
       "4f479c57ea653683ffa2146dd83bd5deace44d7a",
+      "4f488fb93c510fade223824edffb7e820d67c19b",
       "4f4eac7d932c5d537677afe8e18fa0fb098e08ec",
       "4f8213d027add37a2b3ef0ff7aef735e5273a915",
       "4f9c57e5e396915aeee89041b6c267d957cbc045",
@@ -1594,6 +1596,7 @@
       "e1dc0299d73de3ebe00b57673aa021c386444ebc",
       "e1e0795b1e946e33f4d9498052a6c0f3aac59cbb",
       "e1f6177ed725d0c9e1d2264525acc210c88e195d",
+      "e2760baf426df60d6a175cd4e4debc138a83df01",
       "e2a5b59ba9096ab899c3fe5902be7a140f1ec614",
       "e2bc4a5468c7d903e97c4156db6a57ed5bda3974",
       "e34820c66fe57a7163f088f340ec0fa2ff37bc11",
@@ -1759,7 +1762,7 @@
     ]
   },
   "sizes": {
-    "total_code": 160762,
+    "total_code": 161045,
     "functions_over_limit": 47,
     "files_over_limit": 16,
     "files": {
@@ -1806,10 +1809,10 @@
         "max_function": 18
       },
       "projects/mtc/src/mtc/build.mt": {
-        "lines": 3685,
-        "code": 3032,
-        "max_line": 121,
-        "max_function": 267
+        "lines": 3822,
+        "code": 3151,
+        "max_line": 153,
+        "max_function": 268
       },
       "projects/mtc/src/mtc/build_cache.mt": {
         "lines": 826,
@@ -2028,8 +2031,8 @@
         "max_function": 174
       },
       "projects/mtc/src/mtc/imported_bindings/registry.mt": {
-        "lines": 136,
-        "code": 130,
+        "lines": 140,
+        "code": 134,
         "max_line": 95,
         "max_function": 0
       },
@@ -2682,8 +2685,8 @@
         "max_function": 191
       },
       "projects/mtc/src/mtc/main/std_cli.mt": {
-        "lines": 1043,
-        "code": 918,
+        "lines": 1041,
+        "code": 912,
         "max_line": 119,
         "max_function": 119
       },
@@ -2940,10 +2943,10 @@
         "max_function": 208
       },
       "projects/mtc/src/mtc/std_catalog.mt": {
-        "lines": 665,
-        "code": 653,
+        "lines": 741,
+        "code": 729,
         "max_line": 138,
-        "max_function": 622
+        "max_function": 698
       },
       "projects/mtc/src/mtc/strings.mt": {
         "lines": 105,
@@ -2958,10 +2961,10 @@
         "max_function": 2
       },
       "projects/mtc/src/mtc/toolchain_bindings.mt": {
-        "lines": 421,
-        "code": 407,
+        "lines": 434,
+        "code": 420,
         "max_line": 115,
-        "max_function": 396
+        "max_function": 409
       },
       "projects/mtc/src/mtc/toolchain_cli.mt": {
         "lines": 654,
@@ -2970,10 +2973,10 @@
         "max_function": 120
       },
       "projects/mtc/src/mtc/upstream_sources.mt": {
-        "lines": 750,
-        "code": 639,
+        "lines": 843,
+        "code": 716,
         "max_line": 119,
-        "max_function": 193
+        "max_function": 185
       },
       "projects/mtc/src/mtc/wasm_preview.mt": {
         "lines": 239,
@@ -2992,6 +2995,6 @@
   "markers": [],
   "tests": {
     "projects": 26,
-    "test_mt": 216
+    "test_mt": 225
   }
 }

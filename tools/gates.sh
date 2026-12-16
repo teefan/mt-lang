@@ -231,7 +231,7 @@ gate_cmd() {
         valgrind_lsp)  echo "if command -v valgrind >/dev/null; then gates_valgrind; else echo 'skipped: valgrind not installed'; fi" ;;
         neovim)        echo "gates_neovim" ;;
         soak)          echo "ruby tools/lsp_soak.rb --quiet" ;;
-        bindings)      echo "build/stage2/mtc imported-bindings --all --check && tools/rebind_binding.rb stable_diffusion --check --self build/stage2/mtc" ;;
+        bindings)      echo "build/stage2/mtc imported-bindings --all --check && tools/rebind_binding.rb stable_diffusion --check --self build/stage2/mtc && tools/rebind_binding.rb shadercross --check --self build/stage2/mtc" ;;
         dap)           echo "ruby tools/dap_smoke.rb && ruby tools/dap_async_probe.rb" ;;
         wasm_smoke)    echo "ruby tools/wasm_smoke.rb --self build/stage2/mtc" ;;
         docs_smoke)    echo "ruby tools/docs_smoke.rb --self build/stage2/mtc" ;;

@@ -1766,6 +1766,7 @@ function collect_binding_flags(
     var uses_box2d = false
     var uses_box3d = false
     var uses_sdl3 = false
+    var uses_shadercross = false
     var uses_flecs = false
     var uses_pcre2 = false
     var uses_steamworks = false
@@ -1806,6 +1807,8 @@ function collect_binding_flags(
             uses_box3d = true
         if analysis.module_name == "std.c.sdl3":
             uses_sdl3 = true
+        if analysis.module_name == "std.c.shadercross":
+            uses_shadercross = true
         if analysis.module_name == "std.c.flecs":
             uses_flecs = true
         if analysis.module_name == "std.c.pcre2":
@@ -1931,6 +1934,12 @@ function collect_binding_flags(
         if sdl3_include.len() > 0:
             result.push(string.String.from_str(strings.join_two("-I", sdl3_include.as_str())))
         result.push(string.String.from_str("-DSDL_MAIN_HANDLED"))
+
+    if uses_shadercross:
+        var shadercross_include = vendored_tree_path(roots, "sdl3_shadercross-upstream/include")
+        defer: shadercross_include.release()
+        if shadercross_include.len() > 0:
+            result.push(string.String.from_str(strings.join_two("-I", shadercross_include.as_str())))
 
     if uses_flecs:
         var flecs_include = vendored_tree_path(roots, "flecs-upstream/distr")
@@ -2149,8 +2158,8 @@ function vendored_roots(roots: span[str], owned: ref[vec.Vec[string.String]]) ->
 ## Build the vendored static libraries required by the program's raw bindings
 ## when their archives are not already present.  The vendored sources are pinned
 ## trees, so an existing archive is reused as-is.  Supported libraries:
-##   - raylib family, glfw, tracy, cjson, box2d, sdl3, flecs, pcre2, steamworks,
-##     libuv.
+##   - raylib family, glfw, tracy, cjson, box2d, box3d, sdl3, sdl3_shadercross,
+##     flecs, pcre2, steamworks, libuv, stable-diffusion.cpp.
 ## A missing source tree is fetched on demand (`ensure_vendored_source`), so a
 ## release install builds a vendored binding without a manual bootstrap step.
 ## Mirrors Ruby's VendoredCLibrary CMake/Archive `prepare!` flow in minimal form.
@@ -2472,13 +2481,25 @@ function prepare_vendored_libraries(program: loader.Program, program_roots: span
             Result.success:
                 pass
 
-    if uses_binding_module(program, "std.c.sdl3"):
+    if uses_binding_module(program, "std.c.sdl3") or uses_binding_module(program, "std.c.shadercross"):
         match ensure_vendored_source(roots, "sdl3-upstream", "sdl3"):
             Result.failure as missing:
                 return Result[bool, string.String].failure(error = missing.error)
             Result.success:
                 pass
         match prepare_vendored_sdl3(roots):
+            Result.failure as failure:
+                return Result[bool, string.String].failure(error = failure.error)
+            Result.success:
+                pass
+
+    if uses_binding_module(program, "std.c.shadercross"):
+        match ensure_vendored_source(roots, "sdl3_shadercross-upstream", "sdl3_shadercross"):
+            Result.failure as missing:
+                return Result[bool, string.String].failure(error = missing.error)
+            Result.success:
+                pass
+        match prepare_vendored_shadercross(roots):
             Result.failure as failure:
                 return Result[bool, string.String].failure(error = failure.error)
             Result.success:
@@ -3188,6 +3209,97 @@ function prepare_vendored_sdl3(roots: span[str]) -> Result[bool, string.String]:
     return Result[bool, string.String].success(value = true)
 
 
+## Build the vendored SDL_shadercross static library (with vendored SPIRV-Cross
+## and DXC) from third_party/sdl3_shadercross-upstream via CMake + Ninja.
+## Produces tmp/vendored-shadercross-prefix/lib/libSDL3_shadercross.a,
+## libspirv-cross-*.a, and libdxcompiler.so/libdxil.so.
+function prepare_vendored_shadercross(roots: span[str]) -> Result[bool, string.String]:
+    let root = vendored_source_root(roots, "sdl3_shadercross-upstream") else:
+        return Result[bool, string.String].failure(error = string.String.from_str(
+            "vendored SDL_shadercross source not found: the shadercross binding needs third_party/sdl3_shadercross-upstream to build libSDL3_shadercross"
+        ))
+
+    var prefix = path_ops.join(root, "tmp/vendored-shadercross-prefix")
+    defer: prefix.release()
+    var archive = path_ops.join(prefix.as_str(), "lib/libSDL3_shadercross.a")
+    defer: archive.release()
+    var dxcompiler = path_ops.join(prefix.as_str(), "lib/libdxcompiler.so")
+    defer: dxcompiler.release()
+    if fs.is_file(archive.as_str()) and fs.is_file(dxcompiler.as_str()):
+        return Result[bool, string.String].success(value = true)
+
+    let sdl3_root = vendored_source_root(roots, "sdl3-upstream") else:
+        return Result[bool, string.String].failure(error = string.String.from_str(
+            "vendored SDL3 source not found: SDL_shadercross needs third_party/sdl3-upstream headers to build"
+        ))
+    var sdl3_prefix = path_ops.join(sdl3_root, "tmp/vendored-sdl3-prefix")
+    defer: sdl3_prefix.release()
+    var sdl3_prefix_define = string.String.from_str("-DCMAKE_PREFIX_PATH=")
+    sdl3_prefix_define.append(sdl3_prefix.as_str())
+    defer: sdl3_prefix_define.release()
+
+    var source_dir = path_ops.join(root, "third_party/sdl3_shadercross-upstream")
+    defer: source_dir.release()
+    var build_dir = path_ops.join(root, "tmp/vendored-shadercross")
+    defer: build_dir.release()
+    var prefix_define = string.String.from_str("-DCMAKE_INSTALL_PREFIX=")
+    prefix_define.append(prefix.as_str())
+    defer: prefix_define.release()
+
+    var configure = vec.Vec[str].create()
+    defer: configure.release()
+    configure.push("cmake")
+    configure.push("-S")
+    configure.push(source_dir.as_str())
+    configure.push("-B")
+    configure.push(build_dir.as_str())
+    configure.push("-G")
+    configure.push("Ninja")
+    configure.push(prefix_define.as_str())
+    configure.push(sdl3_prefix_define.as_str())
+    configure.push("-DCMAKE_BUILD_TYPE=Release")
+    configure.push("-DCMAKE_POSITION_INDEPENDENT_CODE=ON")
+    configure.push("-DSDLSHADERCROSS_VENDORED=ON")
+    configure.push("-DSDLSHADERCROSS_DXC=ON")
+    configure.push("-DSDLSHADERCROSS_SHARED=OFF")
+    configure.push("-DSDLSHADERCROSS_STATIC=ON")
+    configure.push("-DSDLSHADERCROSS_SPIRVCROSS_SHARED=OFF")
+    configure.push("-DSDLSHADERCROSS_CLI=OFF")
+    configure.push("-DSDLSHADERCROSS_TESTS=OFF")
+    configure.push("-DSDLSHADERCROSS_INSTALL=ON")
+    match run_build_tool(configure.as_span(), "vendored SDL_shadercross cmake configure"):
+        Result.failure as failure:
+            return Result[bool, string.String].failure(error = failure.error)
+        Result.success:
+            pass
+
+    var build_cmd = vec.Vec[str].create()
+    defer: build_cmd.release()
+    build_cmd.push("cmake")
+    build_cmd.push("--build")
+    build_cmd.push(build_dir.as_str())
+    build_cmd.push("--target")
+    build_cmd.push("install")
+    build_cmd.push("--parallel")
+    build_cmd.push("8")
+    match run_build_tool(build_cmd.as_span(), "vendored SDL_shadercross build"):
+        Result.failure as failure:
+            return Result[bool, string.String].failure(error = failure.error)
+        Result.success:
+            pass
+
+    if not fs.is_file(archive.as_str()):
+        return Result[bool, string.String].failure(error = string.String.from_str(
+            "vendored SDL_shadercross build did not produce lib/libSDL3_shadercross.a"
+        ))
+    if not fs.is_file(dxcompiler.as_str()):
+        return Result[bool, string.String].failure(error = string.String.from_str(
+            "vendored SDL_shadercross build did not produce lib/libdxcompiler.so"
+        ))
+
+    return Result[bool, string.String].success(value = true)
+
+
 ## Build the vendored Flecs static library from third_party/flecs-upstream.
 ## Flecs ships a single-source amalgamation in distr/flecs.c.  Produces
 ## tmp/vendored-flecs/libflecs.a.
@@ -3585,6 +3697,31 @@ function collect_vendored_link_flags(program: loader.Program, roots: span[str]) 
                 # build's `sdl3.pc` lists `Libs: -lSDL3 -pthread -lm`).
                 result.push(string.String.from_str("-pthread"))
                 result.push(string.String.from_str("-lm"))
+            Option.none:
+                pass
+
+    if uses_binding_module(program, "std.c.shadercross"):
+        match vendored_source_root(roots, "sdl3_shadercross-upstream"):
+            Option.some as shadercross_root:
+                var lib_dir = path_ops.join(shadercross_root.value, "tmp/vendored-shadercross-prefix/lib")
+                var search_flag = string.String.from_str("-L")
+                search_flag.append(lib_dir.as_str())
+                result.push(search_flag)
+                # libdxcompiler.so is a shared library; keep the vendored prefix
+                # lib directory on the runtime search path (like sdcpp).
+                result.push(string.String.from_str(strings.join_two("-Wl,-rpath,", lib_dir.as_str())))
+                result.push(string.String.from_str("-lSDL3"))
+                result.push(string.String.from_str("-lspirv-cross-c"))
+                result.push(string.String.from_str("-lspirv-cross-hlsl"))
+                result.push(string.String.from_str("-lspirv-cross-msl"))
+                result.push(string.String.from_str("-lspirv-cross-cpp"))
+                result.push(string.String.from_str("-lspirv-cross-glsl"))
+                result.push(string.String.from_str("-lspirv-cross-reflect"))
+                result.push(string.String.from_str("-lspirv-cross-core"))
+                result.push(string.String.from_str("-ldxcompiler"))
+                result.push(string.String.from_str("-lstdc++"))
+                result.push(string.String.from_str("-ldl"))
+                lib_dir.release()
             Option.none:
                 pass
 
