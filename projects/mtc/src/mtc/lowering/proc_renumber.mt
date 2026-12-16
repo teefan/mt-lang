@@ -759,6 +759,7 @@ function rename_struct_decl(s: ir.StructDecl, mapping: ref[map_mod.Map[str, str]
 function rename_constant(c: ir.Constant, mapping: ref[map_mod.Map[str, str]]) -> ir.Constant:
     return ir.Constant(
         source_module = c.source_module,
+        public_export = c.public_export,
         name = rename_proc_str(c.name, mapping),
         linkage_name = rename_proc_str(c.linkage_name, mapping),
         ty = rename_type(c.ty, mapping),
@@ -771,6 +772,7 @@ function rename_constant(c: ir.Constant, mapping: ref[map_mod.Map[str, str]]) ->
 function rename_global(g: ir.Global, mapping: ref[map_mod.Map[str, str]]) -> ir.Global:
     return ir.Global(
         source_module = g.source_module,
+        public_export = g.public_export,
         name = rename_proc_str(g.name, mapping),
         linkage_name = rename_proc_str(g.linkage_name, mapping),
         ty = rename_type(g.ty, mapping),

@@ -121,6 +121,7 @@ struct UnitIndex:
 struct UnitClosure:
     unit: str
     root: str
+    export_public: bool
     index: ref[UnitIndex]
     selected_functions: map_mod.Map[str, bool]
     selected_constants: map_mod.Map[str, bool]
@@ -279,10 +280,16 @@ function release_index(index: ref[UnitIndex]) -> void:
     index.mono_variant_by_name.release()
 
 
-function create_closure(unit: str, root: str, index: ref[UnitIndex]) -> UnitClosure:
+function create_closure(
+    unit: str,
+    root: str,
+    index: ref[UnitIndex],
+    export_public: bool,
+) -> UnitClosure:
     return UnitClosure(
         unit = unit,
         root = root,
+        export_public = export_public,
         index = index,
         selected_functions = map_mod.Map[str, bool].create(),
         selected_constants = map_mod.Map[str, bool].create(),
@@ -505,10 +512,12 @@ function add_constant(ctx: ref[UnitClosure], idx: ptr_uint) -> void:
     add_type(ctx, c.ty)
     let attrs = c_backend.find_data_attributes(ctx.index.program, c.linkage_name)
     let owner = owner_module(c.source_module, ctx.root)
-    # Consumer units only need the extern declaration for attributed constants;
-    # plain constants are copied as TU-local static definitions and need their
-    # initializer dependencies too.
-    if attrs.is_none() or owner == ctx.unit:
+    # Consumer units only need the extern declaration for attributed constants
+    # and exported public library constants; plain constants are copied as
+    # TU-local static definitions and need their initializer dependencies too.
+    if owner == ctx.unit or (
+        attrs.is_none() and not (ctx.export_public and c.public_export)
+    ):
         visit_expr(ctx, c.value)
 
 
@@ -883,9 +892,10 @@ function build_view(
     while i < program.constants.len:
         var c = unsafe: read(program.constants.data + i)
         if ctx.selected_constants.contains(c.linkage_name):
-            if owner_module(c.source_module, ctx.root) != unit_name and has_any_data_attribute(
+            let externally_defined = has_any_data_attribute(
                 program, c.linkage_name
-            ):
+            ) or (ctx.export_public and c.public_export)
+            if owner_module(c.source_module, ctx.root) != unit_name and externally_defined:
                 c.value = dummy_initializer(c.ty)
             constants.push(c)
         i += 1
@@ -1009,6 +1019,7 @@ public function build_module_views(
     program: ir.Program,
     global_funcs: span[ir.Function],
     global_consts: span[ir.Constant],
+    export_public: bool,
 ) -> vec.Vec[UnitView]:
     var index = make_index(program, global_funcs, global_consts)
     var root = program.module_name
@@ -1046,7 +1057,9 @@ public function build_module_views(
     while i < global_consts.len:
         unsafe:
             let c = read(global_consts.data + i)
-            if has_any_data_attribute(program, c.linkage_name):
+            if has_any_data_attribute(program, c.linkage_name) or (
+                export_public and c.public_export
+            ):
                 add_owner(ref_of(owners), ref_of(owner_seen), owner_module(c.source_module, root))
         i += 1
     owner_seen.release()
@@ -1057,7 +1070,7 @@ public function build_module_views(
         let owner_ptr = owners.get(ui) else:
             break
         let unit_name = unsafe: read(owner_ptr).as_str()
-        var ctx = create_closure(unit_name, root, ref_of(index))
+        var ctx = create_closure(unit_name, root, ref_of(index), export_public)
         # Owning-unit seeds.
         i = 0
         while i < global_funcs.len:
@@ -1071,7 +1084,9 @@ public function build_module_views(
             unsafe:
                 let c = read(global_consts.data + i)
                 if owner_module(c.source_module, root) == unit_name:
-                    if ui == 0 or has_any_data_attribute(program, c.linkage_name):
+                    if ui == 0 or has_any_data_attribute(
+                        program, c.linkage_name
+                    ) or (export_public and c.public_export):
                         add_constant(ref_of(ctx), i)
             i += 1
         i = 0

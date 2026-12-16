@@ -160,17 +160,18 @@ Options:
   --fast               Fixed point only (skips the suite)
   --profile PROFILE    Build profile: debug or release (default: debug)
   --split              Build stages with --split --jobs (no fixed point:
-                       pass --no-verify or use --stage 1|2)
+                       pass --no-verify or use --stage 1|2); default stages
+                       explicitly use --single-file for the fixed point
   --jobs N             Split objects and test files in flight
                        (default: CPU count, capped at 4)
   --print-stage0       Resolve and verify stage0, print its path, and exit
 ```
 
-The single-TU stage2/stage3 builds always write their C (`stage2.c`,
-`stage3.c`) because the fixed-point check reads it; there is no separate
-`--keep-c` rebuild.  `--split` is the release and fast dev-driver path and is
-deliberately incompatible with the fixed-point proof, which compares single-TU
-C.
+The single-TU stage2/stage3 builds always pass `--single-file` and write their
+C (`stage2.c`, `stage3.c`) because the fixed-point check reads it; there is no
+separate `--keep-c` rebuild.  `--split` is the release and fast dev-driver path
+and is deliberately incompatible with the fixed-point proof, which compares
+single-TU C.
 
 ### 3.2 Build flow
 
@@ -195,6 +196,7 @@ $MTC_STAGE0 build -I . --profile "$PROFILE" \
 $BUILD_DIR/stage1/mtc build -I . --profile "$PROFILE" \
     --cc "$CC" \
     --no-cache \
+    --single-file \
     -o "$BUILD_DIR/stage2/mtc" \
     --keep-c "$BUILD_DIR/stage2.c" \
     projects/mtc
@@ -207,6 +209,7 @@ fi
 $BUILD_DIR/stage2/mtc build -I . --profile "$PROFILE" \
     --cc "$CC" \
     --no-cache \
+    --single-file \
     -o "$BUILD_DIR/stage3/mtc" \
     --keep-c "$BUILD_DIR/stage3.c" \
     projects/mtc

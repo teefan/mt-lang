@@ -1669,6 +1669,7 @@ function lower_module_var_decl(
                     pass
             globals.push(ir.Global(
                 source_module = Option[str].none,
+                public_export = v.visibility,
                 name = v.name,
                 linkage_name = g_linkage,
                 ty = g_ty,
@@ -1741,6 +1742,7 @@ function lower_module_const_decl(
                             pass
                 constants.push(ir.Constant(
                     source_module = Option[str].none,
+                    public_export = c.visibility,
                     name = c.name,
                     linkage_name = naming.qualified_c_name(ctx.module_name, c.name),
                     ty = c_ty,
@@ -1763,6 +1765,7 @@ function lower_module_const_decl(
                     Option.some as fb:
                         constants.push(ir.Constant(
                             source_module = Option[str].none,
+                            public_export = c.visibility,
                             name = c.name,
                             linkage_name = naming.qualified_c_name(ctx.module_name, c.name),
                             ty = c_ty,
@@ -1817,6 +1820,7 @@ function lower_module_const_decl(
                                     coerced = lowering.alloc_expr(const_eval.retype_const_literal(c_val, c_ty))
                                 constants.push(ir.Constant(
                                     source_module = Option[str].none,
+                                    public_export = c.visibility,
                                     name = c.name,
                                     linkage_name = naming.qualified_c_name(ctx.module_name, c.name),
                                     ty = c_ty,
@@ -1827,6 +1831,7 @@ function lower_module_const_decl(
                             Option.none:
                                 constants.push(ir.Constant(
                                     source_module = Option[str].none,
+                                    public_export = c.visibility,
                                     name = c.name,
                                     linkage_name = naming.qualified_c_name(ctx.module_name, c.name),
                                     ty = c_ty,
@@ -1861,6 +1866,7 @@ function lower_module_event_decl(
             let ev_zero = lowering.alloc_expr(ir.Expr.expr_zero_init(ty = ev_ty))
             globals.push(ir.Global(
                 source_module = Option[str].none,
+                public_export = ev.visibility,
                 name = ev.name,
                 linkage_name = naming.qualified_c_name(ctx.module_name, ev.name),
                 ty = ev_ty,

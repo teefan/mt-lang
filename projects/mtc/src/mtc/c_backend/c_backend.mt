@@ -99,6 +99,8 @@ public struct Emitter:
     # are emitted as extern declarations (or local static constant copies).
     unit_mode: bool
     unit_owner: str
+    # Library/static/shared builds retain and export `public` declarations.
+    export_public: bool
 
 ## One module-owned translation unit in a multi-unit render.  `source` is a
 ## complete C translation unit; `is_root` marks the package's root module (the
@@ -385,9 +387,18 @@ public function emit_preamble(
                 while hi < funcs.len:
                     let hf = unsafe: read(funcs.data + hi)
                     if hf.linkage_name == handler.value:
+                        let hf_attrs = find_function_attributes(program, hf.linkage_name)
+                        let hf_hidden = function_visibility_hidden(
+                            e.unit_mode, export_public, hf.public_export, hf_attrs
+                        )
                         emit_line(
                             e,
-                            strings.join_two(function_signature(hf, export_public, e.unit_mode), ";"),
+                            strings.join_two(
+                                function_signature_with_visibility(
+                                    hf, export_public, e.unit_mode, hf_hidden
+                                ),
+                                ";",
+                            ),
                         )
                         break
                     hi += 1
@@ -3355,12 +3366,45 @@ function topo_visit_type(
     result.push(node)
 
 
+## In multi-unit library builds, non-public module helpers stay hidden from the
+## dynamic symbol table while remaining callable across the package's own
+## translation units.  `@[export]` (and `@[link_name]` wrappers) stay visible.
+public function function_visibility_hidden(
+    unit_mode: bool,
+    export_public: bool,
+    public_export: bool,
+    attrs: Option[ir.FunctionAttributes],
+) -> bool:
+    if not unit_mode or not export_public:
+        return false
+    if public_export:
+        return false
+    match attrs:
+        Option.some as a:
+            return not a.value.exported
+        Option.none:
+            return true
+
+
 ## `export_public` keeps a `public` top-level function's symbol external (the
 ## host's library intent); executables keep every non-entry function `static`.
 public function function_signature(func: ir.Function, export_public: bool, force_external: bool) -> str:
+    return function_signature_with_visibility(func, export_public, force_external, false)
+
+
+## Function declaration with an optional hidden-visibility prefix for
+## multi-unit library builds.
+public function function_signature_with_visibility(
+    func: ir.Function,
+    export_public: bool,
+    force_external: bool,
+    hidden: bool,
+) -> str:
     let prefix = if func.entry_point or force_external or (export_public and func.public_export): "" else: "static "
     var buf = string.String.create()
     buf.append(prefix)
+    if hidden:
+        buf.append("__attribute__((visibility(\"hidden\"))) ")
     # A function returning `array[T, N]` cannot return it by value in C; it is
     # lowered to a `void` function with a leading `T (*__mt_out)[N]` out-param
     # (mirrors Ruby's c_function_declaration / array_out_param_decl).
@@ -3588,13 +3632,19 @@ public function emit_function(
     e.current_fn_linkage = func.linkage_name
     e.array_call_temps = map_mod.Map[ptr_uint, str].create()
     let attr_prefix = function_attribute_suffix(attrs)
+    let hidden = function_visibility_hidden(e.unit_mode, export_public, func.public_export, attrs)
     if attr_prefix.len > 0:
         var def_line = string.String.from_str(attr_prefix)
-        def_line.append(function_signature(func, export_public, force_external))
+        def_line.append(function_signature_with_visibility(func, export_public, force_external, hidden))
         def_line.append(" {")
         emit_line(e, def_line.as_str())
     else:
-        emit_line(e, strings.join_two(function_signature(func, export_public, force_external), " {"))
+        emit_line(
+            e,
+            strings.join_two(
+                function_signature_with_visibility(func, export_public, force_external, hidden), " {"
+            ),
+        )
     # Debug profile: reserve one guard counter per loop and declare them all at
     # function scope, before any statement.  They must NOT be declared around
     # each loop: a CPS-async resume jumps into the loop body through a label,
@@ -4953,6 +5003,16 @@ public function find_data_attributes(program: ir.Program, linkage_name: str) -> 
     return Option[ir.DataAttributes].none
 
 
+## True when data attributes explicitly ask for a public C symbol
+## (`@[export]` or `@[link_name]`); those must not be hidden in shared builds.
+public function data_attributes_explicitly_exposed(attrs: Option[ir.DataAttributes]) -> bool:
+    match attrs:
+        Option.some as a:
+            return a.value.exported or a.value.link_name.len > 0
+        Option.none:
+            return false
+
+
 ## True when a data declaration must have external C linkage instead of
 ## `static` (for `@[export]` / `@[link_name]`).
 public function data_attributes_force_external(attrs: Option[ir.DataAttributes]) -> bool:
@@ -5040,7 +5100,13 @@ public function render_constant(
 ) -> str:
     var buf = string.String.create()
     buf.append(data_attribute_suffix(attrs))
-    if force_external or data_attributes_force_external(attrs):
+    let external_linkage = force_external or data_attributes_force_external(attrs) or (
+        e.export_public and c.public_export
+    )
+    let data_exported = data_attributes_explicitly_exposed(attrs)
+    if e.unit_mode and e.export_public and not c.public_export and not data_exported and external_linkage:
+        buf.append("__attribute__((visibility(\"hidden\"))) ")
+    if external_linkage:
         buf.append("const ")
     else:
         buf.append("static const ")
@@ -5089,6 +5155,9 @@ public function render_global_definition(
 ) -> str:
     var buf = string.String.create()
     buf.append(data_attribute_suffix(attrs))
+    let data_exported = data_attributes_explicitly_exposed(attrs)
+    if e.unit_mode and e.export_public and not g.public_export and not data_exported:
+        buf.append("__attribute__((visibility(\"hidden\"))) ")
     buf.append(c_decl(g.ty, g.linkage_name))
     buf.append(" = ")
     buf.append(render_initializer(e, g.value))
@@ -5104,7 +5173,9 @@ public function render_global(
 ) -> str:
     var buf = string.String.create()
     buf.append(data_attribute_suffix(attrs))
-    if not force_external and not data_attributes_force_external(attrs):
+    if not force_external and not data_attributes_force_external(attrs) and not (
+        e.export_public and g.public_export
+    ):
         buf.append("static ")
     # Use c_decl so array types get C-native `TYPE NAME[N]` syntax
     # rather than the backend-internal `array_elem_N` struct type name (which

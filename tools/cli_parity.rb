@@ -690,6 +690,10 @@ def normalize(text, self_bin:)
   # text, streams and status still compare.
   text = text.gsub(%r{\S*/__mt_test_runner_\d+}, "<RUNNER>")
   text = text.gsub(/^built .*\[cached\]$/, "built <TARGET> [cached]")
+  text = text.gsub(/^split: \d+ object\(s\) reused, \d+ compiled$/, "split: <SPLIT>")
+  # `mtc run` prints a `[cached]` status line on a warm binary cache; whether it
+  # appears depends on prior cases, so keep only the program output.
+  text = text.gsub(/^\[cached\]\n/, "")
   # `cache status` counts depend on earlier cases in the same run (and on the
   # checkout's build history); pin the report shape, not the population.
   text = text.gsub(

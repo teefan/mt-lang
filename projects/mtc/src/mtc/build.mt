@@ -73,6 +73,7 @@ public function build(
     split: bool,
     object_cache: bool,
     jobs: ptr_uint,
+    announce_split: bool,
 ) -> Result[string.String, string.String]:
     let is_wasm = platform == resolver.Platform.wasm
     var effective_native = native
@@ -227,6 +228,7 @@ public function build(
             keep_c_path,
             object_cache,
             jobs,
+            announce_split,
         )
 
     var owned_args = vec.Vec[string.String].create()
@@ -348,6 +350,7 @@ function build_split(
     keep_c_path: Option[str],
     object_cache: bool,
     jobs: ptr_uint,
+    announce_split: bool,
 ) -> Result[string.String, string.String]:
     if is_wasm:
         return Result[string.String, string.String].failure(
@@ -528,11 +531,12 @@ function build_split(
                     message.append(archive_result.stdout.as_str())
                     message.append(archive_result.stderr.as_str())
                     return Result[string.String, string.String].failure(error = message)
-        stdio.print_format(
-            c"split: %zu object(s) reused, %zu compiled\n",
-            reused,
-            compiled,
-        )
+        if announce_split:
+            stdio.print_format(
+                c"split: %zu object(s) reused, %zu compiled\n",
+                reused,
+                compiled,
+            )
         return Result[string.String, string.String].success(value = string.String.from_str(output_path))
 
     var owned_args = vec.Vec[string.String].create()
@@ -590,11 +594,12 @@ function build_split(
                 error = string.String.from_str("C compiler not found: ")
             )
 
-    stdio.print_format(
-        c"split: %zu object(s) reused, %zu compiled\n",
-        reused,
-        compiled,
-    )
+    if announce_split:
+        stdio.print_format(
+            c"split: %zu object(s) reused, %zu compiled\n",
+            reused,
+            compiled,
+        )
     if kind == BuildKind.executable:
         write_debug_map(ir_program, output_path)
     return Result[string.String, string.String].success(value = string.String.from_str(output_path))

@@ -432,10 +432,12 @@ data attributes:
 - `@[link_name("name")]` — gives the definition external linkage and emits a
   C alias (`__attribute__((alias(...)))`) with the exact requested symbol name.
   Boot assembly and linker scripts reference the alias; Milk Tea code keeps
-  using the module-qualified internal name.  In `--split` builds, consumer
+  using the module-qualified internal name.  In object-mode builds, consumer
   module units declare attributed constants `extern` while the owning module
   unit defines them once, so there is a single copy in `.rodata`/custom
-  sections.
+  sections.  In `--kind static|shared` library builds, `public` constants and
+  `var` declarations keep external storage in their owning unit; shared builds
+  hide private module helpers/symbols from the dynamic symbol table.
 
 Data attributes are not valid on `external var` declarations (which only
 declare a symbol owned elsewhere), and function-only attributes (`@[naked]`,

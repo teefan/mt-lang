@@ -11054,3 +11054,55 @@ refactor guard strict ratchet; `-Werror` compiler self-build; full
 archive cases); `watch_smoke`; conformance 83/83; QEMU split boots pass
 GCC/Clang, release/debug, and KVM/TCG with `BOOT` / `TESTS OK`, zero undefined
 symbols, and no generated C `main`.
+
+
+### Session 318 — default object builds and library ABI visibility
+
+Second cc-style slice, making native module-object compilation the default and
+tightening the library symbol boundary while the frontend remains whole-program:
+
+- **Object mode is the default:** `BuildOptions.split` defaults on for native
+  `build`/`run`/`watch`; `--split` remains accepted as the explicit spelling.
+  New `--single-file` selects monolithic C for the fixed-point proof, single-C
+  debugging, and WASM (which automatically falls back to single-file).  Object
+  builds announce `split: ...` unless quiet; `run` suppresses the build line so
+  program stdout stays clean (`build_driver.build` gained `announce_split`).
+- **Bootstrap/cache semantics:** `tools/bootstrap.sh` default fixed-point
+  stages now pass `--single-file` alongside `--keep-c`, while split stage
+  builds still use `--split`; stage 1 remains compatible with the old seed.
+  `--keep-c PATH` writes a module unit tree in object mode and one file with
+  `--single-file`.  Native object builds rely on the per-TU object cache;
+  `--single-file` keeps the finished-binary program cache.
+- **Public data ABI:** `ir.Constant` and `ir.Global` gained `public_export`
+  (populated from AST visibility in lowering and preserved by proc renumbering).
+  Library builds (`export_public`) retain public functions, constants, and
+  variables: public constants/vars get an external definition in their owning
+  unit and `extern`/reference declarations in consumers; executable builds
+  keep TU-local `static const` copies.
+- **Shared-library visibility:** in multi-unit `--kind shared` builds,
+  non-public helper functions, plain private globals, and private attributed
+  constants carry `__attribute__((visibility("hidden")))` in prototypes and
+  definitions; `public` declarations and `@[export]`/`@[link_name]` symbols
+  remain default-visible.  Private helpers no longer leak into `nm -D` output.
+- **CLI/harness/docs:** updated build/run/watch help and usage, re-recorded
+  golden CLI (272 cases; split-stat and `[cached]` run-marker normalization),
+  updated README, build guide, performance, bootstrap design, and language
+  manual.  `tools/split_build.rb` compares explicit `--single-file` against
+  `--split`, asserts public constants/vars/functions in static archives and
+  shared objects, and checks private symbols stay out of `nm -D`;
+  `tools/watch_smoke.rb` and `tools/qemu_os_smoke.sh` now exercise the default
+  object path (QEMU also keeps `--single-file`).
+- **Tests:** added C-backend tests for exported public library constants,
+  private constant/helper/data visibility, consumer `extern` declarations, and
+  absence of hidden attributes in executable builds.  Per-module frontend
+  compilation with serialized `.mti` interfaces remains the next cc-style
+  phase.
+
+Verification: bootstrap fixed point; compiler suite 26/0; `test/mt` 221/0;
+`format_lint` 944 files clean; golden CLI 272/272; format/lint/diag differ=0;
+refactor guard strict ratchet; `-Werror` compiler self-build; full
+`tools/split_build.rb` gate; `watch_smoke` default-object loop; conformance
+83/83; QEMU smoke passes KVM/TCG in default object and `--single-file` modes
+(GCC/Clang, release/debug) with `BOOT` / `TESTS OK`, zero undefined symbols,
+and no generated C `main`; packed-assets and hot-reload shared plugin smokes
+build in default object mode.

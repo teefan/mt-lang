@@ -271,13 +271,17 @@ public function emit_program_bodies(
         while i < funcs.len:
             unsafe:
                 let f = read(funcs.data + i)
-                let force_external = e.unit_mode or c_backend.function_attributes_force_external(
-                    c_backend.find_function_attributes(program, f.linkage_name)
+                let attrs = c_backend.find_function_attributes(program, f.linkage_name)
+                let force_external = e.unit_mode or c_backend.function_attributes_force_external(attrs)
+                let hidden = c_backend.function_visibility_hidden(
+                    e.unit_mode, export_public, f.public_export, attrs
                 )
                 c_backend.emit_line(
                     e,
                     strings.join_two(
-                        c_backend.function_signature(f, export_public, force_external),
+                        c_backend.function_signature_with_visibility(
+                            f, export_public, force_external, hidden
+                        ),
                         ";",
                     ),
                 )
@@ -337,7 +341,7 @@ public function emit_program_bodies(
     if slice_has_str or slice_has_str_index or slice_has_str_concat or slice_span_types.len() > 0:
         slice_emitter.emit_slice_helpers(e, slice_has_str, slice_has_str_index, slice_has_str_concat, slice_span_types)
     if program.constants.len > 0:
-        let emitted_consts = reachability.emitted_constants(program, funcs)
+        let emitted_consts = reachability.emitted_constants(program, funcs, e.export_public)
         var ci: ptr_uint = 0
         while ci < emitted_consts.len():
             let c_ptr = emitted_consts.get(ci) else:
@@ -363,9 +367,19 @@ public function emit_program_bodies(
                             else:
                                 c_backend.emit_line(e, c_backend.render_constant_extern(c))
                         Option.none:
-                            c_backend.emit_line(
-                                e, c_backend.render_constant(e, c, Option[ir.DataAttributes].none, false)
-                            )
+                            if e.export_public and c.public_export:
+                                let owner = c_backend.ir_owner(c.source_module, program.module_name)
+                                if owner == e.unit_owner:
+                                    c_backend.emit_line(
+                                        e, c_backend.render_constant(e, c, attrs, true)
+                                    )
+                                else:
+                                    c_backend.emit_line(e, c_backend.render_constant_extern(c))
+                            else:
+                                c_backend.emit_line(
+                                    e,
+                                    c_backend.render_constant(e, c, Option[ir.DataAttributes].none, false),
+                                )
                 else:
                     c_backend.emit_line(e, c_backend.render_constant(e, c, attrs, false))
                     match attrs:

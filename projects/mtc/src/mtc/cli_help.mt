@@ -122,19 +122,19 @@ public function usage_at(index: ptr_uint) -> UsageEntry:
     if index == 9:
         return UsageEntry(
             command = "build",
-            text = "       mtc build [PATH_OR_PACKAGE] [-o OUTPUT] [--cc COMPILER] [--keep-c C_PATH] [--profile debug|release] [--platform linux|windows|wasm] [--target TARGET] [--freestanding] [--linker-script PATH] [--bundle] [--archive] [--locked] [--frozen] [--no-cache] [--debug-guards|--no-debug-guards] [--strict-types|--permissive-types] [--split] [--jobs N] [--verify-ir] [--clean] [-I PATH]",
+            text = "       mtc build [PATH_OR_PACKAGE] [-o OUTPUT] [--cc COMPILER] [--keep-c C_PATH] [--profile debug|release] [--platform linux|windows|wasm] [--target TARGET] [--freestanding] [--linker-script PATH] [--bundle] [--archive] [--locked] [--frozen] [--no-cache] [--debug-guards|--no-debug-guards] [--strict-types|--permissive-types] [--single-file] [--jobs N] [--verify-ir] [--clean] [-I PATH]",
         )
     if index == 10:
         return UsageEntry(command = "new", text = "       mtc new NAME")
     if index == 11:
         return UsageEntry(
             command = "run",
-            text = "       mtc run [PATH_OR_PACKAGE] [-o OUTPUT] [--cc COMPILER] [--keep-c C_PATH] [--profile debug|release] [--platform linux|windows|wasm] [--target TARGET] [--freestanding] [--linker-script PATH] [--locked] [--frozen] [--strict-types|--permissive-types] [--split] [--jobs N] [--verify-ir] [-I PATH] [--debug-guards|--no-debug-guards] [-- ARGS...]",
+            text = "       mtc run [PATH_OR_PACKAGE] [-o OUTPUT] [--cc COMPILER] [--keep-c C_PATH] [--profile debug|release] [--platform linux|windows|wasm] [--target TARGET] [--freestanding] [--linker-script PATH] [--locked] [--frozen] [--strict-types|--permissive-types] [--single-file] [--jobs N] [--verify-ir] [-I PATH] [--debug-guards|--no-debug-guards] [-- ARGS...]",
         )
     if index == 12:
         return UsageEntry(
             command = "watch",
-            text = "       mtc watch PATH [--run] [--interval MS] [--split] [--jobs N] [-o OUTPUT] [--cc COMPILER] [--profile debug|release] [--platform linux|windows|wasm] [-I PATH]",
+            text = "       mtc watch PATH [--run] [--interval MS] [--single-file] [--jobs N] [-o OUTPUT] [--cc COMPILER] [--profile debug|release] [--platform linux|windows|wasm] [-I PATH]",
         )
     if index == 13:
         return UsageEntry(command = "assets", text = "       mtc assets PATH_OR_PACKAGE [-o OUTPUT]")
@@ -321,7 +321,7 @@ function print_cli_command_help(command: str, to_err: bool) -> bool:
         emit_line(to_err, "    --cc COMPILER                C compiler to use (default: $CC or cc).")
         emit_line(
             to_err,
-            "    --keep-c C_PATH              Write the generated C source (or split tree with --split) to this path.",
+            "    --keep-c PATH                Write generated C to this path: a module unit tree in object mode, or one C file with --single-file.",
         )
         emit_line(to_err, "    --profile PROFILE            debug (default) | release.")
         emit_line(to_err, "    --platform PLATFORM          linux (default) | windows | wasm.")
@@ -359,11 +359,15 @@ function print_cli_command_help(command: str, to_err: bool) -> bool:
         emit_line(to_err, "     --permissive-types           Disable strict assignability warnings.")
         emit_line(
             to_err,
-            "     --split                      Emit one C unit per module and compile them as separate translation units.",
+            "     --split                      Emit one self-contained C unit per module and compile them as separate objects (default).",
         )
         emit_line(
             to_err,
-            "     --jobs N                     Compile this many split objects at once (default: CPU count, up to 8).",
+            "     --single-file                Compile one monolithic C translation unit instead of module objects.",
+        )
+        emit_line(
+            to_err,
+            "     --jobs N                     Compile this many module objects at once (default: CPU count, up to 8).",
         )
         emit_line(to_err, "     --verify-ir                  Verify the lowered IR before C generation.")
         emit_line(to_err, "     --clean                      Remove existing build outputs and exit.")
@@ -385,7 +389,7 @@ function print_cli_command_help(command: str, to_err: bool) -> bool:
         emit_line(to_err, "    --cc COMPILER                C compiler to use (default: $CC or cc).")
         emit_line(
             to_err,
-            "    --keep-c C_PATH              Write the generated C source (or split tree with --split) to this path.",
+            "    --keep-c PATH                Write generated C to this path: a module unit tree in object mode, or one C file with --single-file.",
         )
         emit_line(to_err, "    --profile PROFILE            debug (default) | release.")
         emit_line(to_err, "    --platform PLATFORM          linux (default) | windows | wasm.")
@@ -415,11 +419,15 @@ function print_cli_command_help(command: str, to_err: bool) -> bool:
         emit_line(to_err, "     --permissive-types           Disable strict assignability warnings.")
         emit_line(
             to_err,
-            "     --split                      Emit one C unit per module and compile them as separate translation units.",
+            "     --split                      Emit one self-contained C unit per module and compile them as separate objects (default).",
         )
         emit_line(
             to_err,
-            "     --jobs N                     Compile this many split objects at once (default: CPU count, up to 8).",
+            "     --single-file                Compile one monolithic C translation unit instead of module objects.",
+        )
+        emit_line(
+            to_err,
+            "     --jobs N                     Compile this many module objects at once (default: CPU count, up to 8).",
         )
         emit_line(to_err, "     --verify-ir                  Verify the lowered IR before C generation.")
         emit_line(to_err, "     -I, --include-path PATH      Add an extra module root.")
@@ -434,10 +442,13 @@ function print_cli_command_help(command: str, to_err: bool) -> bool:
         emit_line(to_err, "  Options:")
         emit_line(to_err, "    --run                        Run the rebuilt program after each successful build.")
         emit_line(to_err, "    --interval MS                Poll interval in milliseconds (default: 500).")
-        emit_line(to_err, "    --split                      Use multi-TU emission and the per-TU object cache.")
         emit_line(
             to_err,
-            "    --jobs N                     Compile this many split objects at once (default: CPU count, up to 8).",
+            "    --single-file                Compile one monolithic C translation unit instead of module objects.",
+        )
+        emit_line(
+            to_err,
+            "    --jobs N                     Compile this many module objects at once (default: CPU count, up to 8).",
         )
         emit_line(to_err, "    -o, --output OUTPUT          Output path for the rebuilt binary.")
         emit_line(to_err, "    --cc COMPILER                C compiler to use (default: $CC or cc).")

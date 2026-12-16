@@ -192,6 +192,9 @@ public struct Constant:
     line: ptr_uint
     path: str
     source_module: Option[str]
+    ## True for a `public` top-level constant: library builds retain and export
+    ## its storage instead of emitting only TU-local `static const` copies.
+    public_export: bool
 
 public struct Global:
     name: str
@@ -199,6 +202,8 @@ public struct Global:
     ty: types.Type
     value: ptr[Expr]
     source_module: Option[str]
+    ## True for a `public` top-level var: library builds export its storage.
+    public_export: bool
 
 public struct OpaqueDecl:
     name: str

@@ -17,7 +17,11 @@ import mtc.c_backend.c_backend as c_backend
 ## emitted functions (mirrors Ruby's emitted_constants).  Unreferenced imported
 ## constants are pruned; in particular foreign C macros such as libuv's
 ## UV__EFTYPE, whose helper macro `UV__ERR` is undefined by the end of uv.h.
-public function emitted_constants(program: ir.Program, funcs: span[ir.Function]) -> vec.Vec[ir.Constant]:
+public function emitted_constants(
+    program: ir.Program,
+    funcs: span[ir.Function],
+    retain_public: bool,
+) -> vec.Vec[ir.Constant]:
     var by_name = map_mod.Map[str, ptr_uint].create()
     var i: ptr_uint = 0
     while i < program.constants.len:
@@ -35,6 +39,15 @@ public function emitted_constants(program: ir.Program, funcs: span[ir.Function])
             if c.linkage_name.starts_with(root_prefix.as_str()):
                 add_constant_ref(c.linkage_name, ref_of(by_name), ref_of(referenced), program)
         i += 1
+    # Library builds retain every public constant as part of the module API.
+    if retain_public:
+        i = 0
+        while i < program.constants.len:
+            unsafe:
+                let c = read(program.constants.data + i)
+                if c.public_export:
+                    add_constant_ref(c.linkage_name, ref_of(by_name), ref_of(referenced), program)
+            i += 1
     # Constants carrying low-level data attributes (`@[used]`, section, align,
     # export, link_name) are kept even when no generated expression references
     # them by name; boot/linker code may read them through a symbol or section.

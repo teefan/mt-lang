@@ -2,8 +2,8 @@
 # frozen_string_literal: true
 #
 # watch_smoke — prove the watch loop reuses ModuleCache analysis, compiles only
-# the changed split TU, handles leaf/core/no-op edits, and does not accumulate
-# RSS or descriptors across a 100-cycle soak.
+# the changed module object (default cc-style mode), handles leaf/core/no-op
+# edits, and does not accumulate RSS or descriptors across a 100-cycle soak.
 #
 # Usage:
 #   tools/watch_smoke.rb [--self PATH] [--soak N]
@@ -101,7 +101,7 @@ Dir.mktmpdir("mtc-watch-gate-") do |dir|
   File.write(log_path, "")
 
   pid = Process.spawn(
-    self_bin, "watch", main, "--split", "--interval", "50", "-o", app, "-I", dir,
+    self_bin, "watch", main, "--interval", "50", "-o", app, "-I", dir,
     chdir: ROOT, out: log_path, err: [:child, :out], pgroup: true
   )
 

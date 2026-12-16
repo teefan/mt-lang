@@ -1737,3 +1737,66 @@ function test_split_units_retain_public_library_functions() -> void:
     let lib_c = unit_source(ref_of(library_output), "main")
     expect_contains(lib_c, "int32_t main_keep_api(void) {")
     expect_contains(lib_c, "return 7;")
+
+
+@[test]
+function test_split_library_exports_public_constants_and_hides_private_symbols() -> void:
+    let main_source = <<-SRC
+        import lib
+
+        function main() -> int:
+            return int<-lib.api() + int<-lib.ANSWER + int<-lib.counter
+    SRC
+    let lib_source = <<-SRC
+        public const ANSWER: uint = 42
+
+        const SECRET: uint = 7
+
+        public var counter: uint = 1
+
+        var secret_counter: uint = 2
+
+        function helper() -> uint:
+            return SECRET
+
+        public function api() -> uint:
+            return helper() + ANSWER + secret_counter
+    SRC
+    var output = compile_imports_to_units(main_source, "lib", lib_source, true)
+    defer: c_backend.release_split_output(ref_of(output))
+    let main_c = unit_source(ref_of(output), "main")
+    let lib_c = unit_source(ref_of(output), "lib")
+    expect(main_c.len > 0 and lib_c.len > 0, "missing module unit source")
+    # Public library constants get one external definition in their owner unit
+    # and extern declarations in consumers; private constants stay TU-local.
+    expect_contains(lib_c, "const uint32_t lib_ANSWER = 42;")
+    expect_contains(lib_c, "static const uint32_t lib_SECRET = 7;")
+    expect_contains(main_c, "extern const uint32_t lib_ANSWER;")
+    expect_not_contains(main_c, "const uint32_t lib_ANSWER = 42;")
+    # Private functions/globals are hidden in shared builds; public API and
+    # explicit @[export] symbols remain visible.
+    expect_contains(lib_c, "__attribute__((visibility(\"hidden\"))) uint32_t lib_helper(void) {")
+    expect_contains(lib_c, "__attribute__((visibility(\"hidden\"))) uint32_t lib_helper(void);")
+    expect_contains(lib_c, "int32_t lib_api(void) {")
+    expect_contains(lib_c, "uint32_t lib_counter = 1;")
+    expect_contains(lib_c, "__attribute__((visibility(\"hidden\"))) uint32_t lib_secret_counter = 2;")
+    expect_not_contains(main_c, "lib_helper")
+    expect_not_contains(main_c, "lib_secret_counter")
+    expect_not_contains(main_c, "lib_SECRET")
+    expect_not_contains(lib_c, "visibility(\"hidden\")) int32_t lib_api")
+
+
+@[test]
+function test_split_executable_does_not_mark_internal_symbols_hidden() -> void:
+    let source = <<-SRC
+        function helper() -> int:
+            return 3
+
+        function main() -> int:
+            return helper()
+    SRC
+    var output = compile_to_units(source, false)
+    defer: c_backend.release_split_output(ref_of(output))
+    let text = unit_source(ref_of(output), "main")
+    expect_contains(text, "int32_t main_helper(void) {")
+    expect_not_contains(text, "visibility(\"hidden\")")

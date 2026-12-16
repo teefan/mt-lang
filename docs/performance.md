@@ -48,20 +48,21 @@ own root: `mtc check projects/mtc` re-analyses the import closure 227 times
 graph once (~2.6 s with a release driver).  Directory check is a sweep tool;
 `--jobs` there belongs to `tools/format_lint.sh` and the census.
 
-**Use `--split` for rebuilds.** A warm split rebuild is front-end bound: on the
-debug driver, 20 s total was ~8.5 s analyze, ~12.7 s lower, ~6 s emit/cache
-materialize and 1.1 s link.  There is nothing left to win from the linker or
-from copying objects; the win is the optimized driver and, in the long run,
-incremental analysis.
+**Native builds default to module objects.** A warm object rebuild is
+front-end bound: on the debug driver, 20 s total was ~8.5 s analyze, ~12.7 s
+lower, ~6 s emit/cache materialize and 1.1 s link.  There is nothing left to
+win from the linker or from copying objects; the win is the optimized driver
+and, in the long run, incremental analysis.
 
-**Know what the warm number means.** `--split` reads one key per object and
-links cached objects; it still loads, analyses, lowers and emits unit sources
-for the whole program.  Each unit source contains only its module's declaration
-closure, so a body/private-layout edit recompiles just the owning unit and a
-public signature/layout edit recompiles only units that reference it.  `mtc build` without `--split` stores the finished binary in the
-program cache, so an unchanged program is instant (`[cached]`) but any source
-change recompiles one large `-O3`/`-O0` translation unit.  Use `--no-cache` in
-benchmarks, not in the loop.
+**Know what the warm number means.** Default `--split` builds read one key per
+object and link cached objects; they still load, analyse, lower and emit unit
+sources for the whole program.  Each unit source contains only its module's
+declaration closure, so a body/private-layout edit recompiles just the owning
+unit and a public signature/layout edit recompiles only units that reference
+it.  `--single-file` stores the finished binary in the program cache, so an
+unchanged program is instant (`[cached]`) but any source change recompiles one
+large `-O3`/`-O0` translation unit.  Use `--no-cache` in benchmarks, not in
+the loop.
 
 **Object-cache bounds.** `build_cache.mt` keeps up to 512 objects and 512 MiB of
 objects, plus the newest 8 base blobs.  A debug `projects/mtc` build is ~231 MB
@@ -129,8 +130,9 @@ tools/bootstrap.sh --stage 2 --profile release --split --jobs 16   # release/dev
 ```
 
 `--jobs` defaults to the CPU count capped at 4 (test workers dominate memory).
-`--split` requires `--no-verify` for a stage-3 build; the fixed-point proof is
-always single-TU.  `tools/release.sh` uses the split release path; two cold
+The fixed-point proof is always single-TU; `tools/bootstrap.sh` passes
+`--single-file` for its default stages, and `--split` requires `--no-verify`
+for a stage-3 build.  `tools/release.sh` uses the split release path; two cold
 split release builds of `projects/mtc` were byte-identical (`sha256` checked).
 
 ## 6. Profiling

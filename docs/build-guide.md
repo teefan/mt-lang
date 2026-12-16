@@ -356,11 +356,12 @@ Common options:
 - `--platform linux|windows|wasm`
 - `--cc COMPILER`
 - `-o OUTPUT`
-- `--keep-c PATH`
+- `--keep-c PATH` — write generated C to `PATH`: a module unit tree (`unit_<n>.c` files) in the default object mode, or one monolithic C file when combined with `--single-file`.
 - `--target TARGET` — select a target profile; currently `x86_64-unknown-none` (implies freestanding, adds `-mno-red-zone`)
 - `--freestanding` — compile and link without a hosted C runtime (implies `-ffreestanding -fno-builtin -nostdlib -nostartfiles -no-pie`; rejected for wasm)
 - `--linker-script PATH` — link with a custom linker script (overrides `build.linker_script` from `package.toml`)
-- `--split` — cc-style module compilation: emit one self-contained C translation unit per owning module (root module first, with each unit carrying only its closed set of referenced declarations/types), compile each unit to its own object, and link them (or archive the objects for `--kind static`).  There is no generated shared `mtc.h` or global `data.c`: attributed constants/globals are defined once in their owning unit and declared `extern` in consumers.  `--jobs N` bounds parallel compilation (default: CPU count, up to 8), and the per-TU object cache reuses unchanged units unless `--no-cache` is given.  Cache keys are each unit's own generated source plus shared compiler/flags metadata, so an unrelated module edit does not recompile dependents.  Library builds (`--kind static|shared`) retain every `public` function.  WASM still rejects `--split`.
+- `--split` — cc-style module compilation and the **default for native builds**: emit one self-contained C translation unit per owning module (root module first, with each unit carrying only its closed set of referenced declarations/types), compile each unit to its own object, and link them (or archive the objects for `--kind static`).  There is no generated shared `mtc.h` or global `data.c`: attributed constants/globals and exported library data are defined once in their owning unit and declared `extern` in consumers.  `--jobs N` bounds parallel compilation (default: CPU count, up to 8), and the per-TU object cache reuses unchanged units unless `--no-cache` is given.  Cache keys are each unit's own generated source plus shared compiler/flags metadata, so an unrelated module edit does not recompile dependents.  Library builds (`--kind static|shared`) retain every `public` function, constant, and variable; shared builds give private helpers hidden visibility so only the public/`@[export]` API is dynamically exported.  WASM builds use single-file emission automatically.
+- `--single-file` — compile one monolithic C translation unit (reference/debug/fixed-point mode).  This is the mode that uses the finished-binary program cache.
 - `--no-cache` — skip the build cache, force a full rebuild from source
 - `--bundle` for native package builds when you want a distributable app directory instead of a bare executable
 - `--archive` for native package builds when you also want a `.tar.gz` archive of the bundle; this implies `--bundle`
@@ -466,8 +467,9 @@ other boot data live in named/aligned sections and survive optimization even
 when only assembly or a linker symbol references them.  `@[link_name]` on
 data keeps the internal module-qualified C definition and emits a global alias
 for the exact symbol; `@[export]` exposes the module-prefixed symbol directly.
-In `--split` builds, attributed constants are declared `extern` in consumer
-units and defined once in their owning module unit.
+In object-mode builds, attributed constants and exported library constants are
+declared `extern` in consumer units and defined once in their owning module
+unit.
 
 ```mt
 # C-owned boot data referenced by boot.S through exact symbol aliases.
@@ -842,8 +844,10 @@ tools/bootstrap.sh --stage 2 --profile release --split --jobs 16
 ```
 
 `--split` compiles one self-contained unit per module and links them (or
-archives them for `--kind static`); it cannot run the fixed-point check (which
-compares single-TU C), so use `--stage 2` or `--no-verify`.  See
+archives them for `--kind static`).  Because native builds now default to
+module objects, the fixed-point stages explicitly pass `--single-file`; the
+split path cannot run the fixed-point check (which compares single-TU C), so
+use `--stage 2` or `--no-verify`.  See
 `docs/performance.md` for expected times and the edit-loop recipes.
 
 `mtc build` fetches a missing vendored tree **on demand**: building a program

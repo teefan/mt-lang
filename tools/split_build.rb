@@ -67,7 +67,7 @@ def run_case(failures, bin, name, source)
   Dir.mktmpdir("mtc-split-gate-") do |dir|
     single = File.join(dir, "single")
     split = File.join(dir, "split")
-    out, err, status = capture(bin, "build", source, "-I", ROOT, "-o", single, "--no-cache")
+    out, err, status = capture(bin, "build", "--single-file", source, "-I", ROOT, "-o", single, "--no-cache")
     unless status.success?
       report_failure(failures, "#{name}-single-build", (out + err).lines.last(8).join)
       return
@@ -278,8 +278,19 @@ def archive_case(failures, bin)
     lib = File.join(dir, "libonly.mt")
     archive = File.join(dir, "libonly.a")
     File.write(lib, <<~MT)
+      public const ANSWER: uint = 7
+
+      const SECRET: uint = 3
+
+      public var counter: uint = 1
+
+      var secret_counter: uint = 2
+
+      function private_helper() -> int:
+          return int<-SECRET + int<-secret_counter
+
       public function used() -> int:
-          return 1
+          return private_helper()
 
       public function exported_only() -> int:
           return 42
@@ -297,6 +308,24 @@ def archive_case(failures, bin)
     symbols, _serr, sstatus = capture("nm", archive)
     unless sstatus.success? && symbols.match?(/ T libonly_exported_only$/m) && symbols.match?(/ T libonly_used$/m)
       report_failure(failures, "archive-public-retention", "missing exported public functions in archive")
+      next
+    end
+    unless symbols.match?(/ R libonly_ANSWER$/m)
+      report_failure(failures, "archive-public-const", "missing external public constant in archive")
+    end
+    shared = File.join(dir, "libonly.so")
+    out, err, status = capture(bin, "build", "--split", lib, "-I", dir, "--kind", "shared", "--no-cache", "-o", shared)
+    unless status.success? && File.file?(shared)
+      report_failure(failures, "shared-build", "status=#{status.exitstatus} #{(out + err).lines.last(8).join}")
+      next
+    end
+    dynamic_symbols, _der, dstatus = capture("nm", "-D", "--defined-only", shared)
+    unless dstatus.success? && dynamic_symbols.match?(/ T libonly_exported_only$/m) &&
+           dynamic_symbols.match?(/ R libonly_ANSWER$/m) && dynamic_symbols.match?(/ D libonly_counter$/m)
+      report_failure(failures, "shared-public-api", "missing public symbols in shared object: #{dynamic_symbols.lines.grep(/libonly/).join}")
+    end
+    if dynamic_symbols.match?(/libonly_private_helper|libonly_SECRET|libonly_secret_counter/)
+      report_failure(failures, "shared-hidden-private", "private symbols leaked into shared dynamic table")
     end
   end
 end

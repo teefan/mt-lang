@@ -18,6 +18,16 @@ Current project line: **0.34.8, released** (`main`).  The newest tag is
 
 ## Active work
 
+- **cc-style default object mode and library ABI (session 318)**: native
+  `build`/`run`/`watch` now default to module-object compilation (`--split`);
+  `--single-file` selects the monolithic fixed-point/reference/WASM path, and
+  bootstrap stages pass it explicitly.  `ir.Constant`/`ir.Global` carry
+  `public_export`: library builds retain and externally define public
+  functions, constants, and variables; shared builds hide non-public helpers,
+  data, and attributed private symbols (public and `@[export]` stay visible).
+  `--keep-c` writes a unit tree by default or one C file with `--single-file`.
+  CLI help/golden, bootstrap docs, QEMU/watch/split harnesses, and C-backend
+  tests updated for the new default and shared-library symbol table.
 - **cc-style module units (session 317)**: `--split` now emits one
   self-contained C translation unit per owning module with no shared generated
   header or data unit.  Each unit carries only its closed declaration/type set;

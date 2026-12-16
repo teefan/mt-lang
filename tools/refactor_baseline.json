@@ -399,8 +399,8 @@
   },
   "duplication": {
     "window": 12,
-    "windows": 1394,
-    "duplicated_lines": 9247,
+    "windows": 1389,
+    "duplicated_lines": 9246,
     "fingerprints": [
       "002fb4df97ff948a6090fcfb44207ade01b6bf50",
       "006a5077acff5cfae81f15cb12a86aa4a2ef5c81",
@@ -494,7 +494,6 @@
       "1192110944ae53cc30847df85305295df346b092",
       "126e75597ee2b552b52caddd586ac439ea7f08fb",
       "126f22a9ce95da22cc559ca817b41187a310547a",
-      "12866bb34f231ec3e68b0628cb2cd29e6d3ae220",
       "1299158db2c31abe8205bf13729efa4932544aa8",
       "129a3c828d741a3d322de317f1588a0f1dd1bcf5",
       "12df8b832df656357f9323cc6469e9002e582b0a",
@@ -700,7 +699,6 @@
       "395a0c4dbf939dbe44c316f5e5211c7a576f63d8",
       "39f7cad91a06035881903fd4fe75dff9884e2365",
       "3a138f1d9976d4e691b4617f78b131ff910d1729",
-      "3a9bd06fdedb012e0366509b5336fede335c6c80",
       "3ae09e0b4ad178f17b42cf6dba8805ff997127b5",
       "3b0448fb140be5069044d46a748791cdb185bdd4",
       "3b259e125e3ea3965f2d83817861e07f86a7374a",
@@ -927,7 +925,6 @@
       "63ada7529f8d7689ab5436b49f6644e5c17b32a6",
       "63c22a0336e18216ed9a3debef4b5a89ce396edb",
       "641e2681233ef746b91eb8091d59793abc22c984",
-      "6423fe0e6341fe165ccf159cbdd0304b207c7d6c",
       "643cac432863ad772ceca486a76e7cbcb7f221c1",
       "6442893fd2feef89082d6f048fab0b553165e014",
       "649cd16974eb9c7ada7ce221d2c7ede6f6458833",
@@ -1233,7 +1230,6 @@
       "990e5549e7bafad6a43fec42a134d792c675fe24",
       "993552aa99a6edcc55443821b3545868309ad88f",
       "995ccddfe5c8bf5d0bd3be00b15592682e528518",
-      "99680116815e6181fdd5cd33995ab6448094794e",
       "99716acaf040e1e2003e4fa22b22cd12287a2bf3",
       "99ada1f60a854598a96963b044dbec302a3dcc31",
       "99cbdf435135d11b9df7d13f39361da3ae49bb87",
@@ -1662,7 +1658,6 @@
       "e8c8c82cb84244abf95c5ef996cae1650937ef1e",
       "e8c99b3461439aed1c707783d1e2123824e2b7c2",
       "e8e000897ff616aec3744cd6c7d4394b0f054333",
-      "e8fd837a2afd14f8d0e7e31365c920768fc220a0",
       "e959bd4f5e0e2be9333ae8e5fbb8028e46cdbb71",
       "e9a43b03f57da05f273d3bc73fe54dd296f9f138",
       "e9aad26fbe9b5a03750ccc98aa5be8ddc3e15fe1",
@@ -1799,8 +1794,8 @@
     ]
   },
   "sizes": {
-    "total_code": 162483,
-    "functions_over_limit": 47,
+    "total_code": 162624,
+    "functions_over_limit": 48,
     "files_over_limit": 16,
     "files": {
       "projects/mtc/src/mtc/bindgen.mt": {
@@ -1846,10 +1841,10 @@
         "max_function": 18
       },
       "projects/mtc/src/mtc/build.mt": {
-        "lines": 3838,
-        "code": 3164,
+        "lines": 3843,
+        "code": 3169,
         "max_line": 153,
-        "max_function": 270
+        "max_function": 273
       },
       "projects/mtc/src/mtc/build_cache.mt": {
         "lines": 826,
@@ -1858,16 +1853,16 @@
         "max_function": 78
       },
       "projects/mtc/src/mtc/c_backend/c_backend.mt": {
-        "lines": 6314,
-        "code": 5086,
+        "lines": 6385,
+        "code": 5143,
         "max_line": 215,
-        "max_function": 113
+        "max_function": 122
       },
       "projects/mtc/src/mtc/c_backend/driver.mt": {
-        "lines": 323,
-        "code": 273,
+        "lines": 329,
+        "code": 279,
         "max_line": 257,
-        "max_function": 146
+        "max_function": 148
       },
       "projects/mtc/src/mtc/c_backend/equality.mt": {
         "lines": 754,
@@ -1894,14 +1889,14 @@
         "max_function": 102
       },
       "projects/mtc/src/mtc/c_backend/program.mt": {
-        "lines": 469,
-        "code": 416,
+        "lines": 483,
+        "code": 430,
         "max_line": 119,
-        "max_function": 238
+        "max_function": 252
       },
       "projects/mtc/src/mtc/c_backend/reachability.mt": {
-        "lines": 491,
-        "code": 432,
+        "lines": 504,
+        "code": 444,
         "max_line": 119,
         "max_function": 105
       },
@@ -1924,10 +1919,10 @@
         "max_function": 107
       },
       "projects/mtc/src/mtc/c_backend/units.mt": {
-        "lines": 1115,
-        "code": 1007,
+        "lines": 1130,
+        "code": 1022,
         "max_line": 110,
-        "max_function": 138
+        "max_function": 139
       },
       "projects/mtc/src/mtc/c_naming.mt": {
         "lines": 480,
@@ -1936,10 +1931,10 @@
         "max_function": 84
       },
       "projects/mtc/src/mtc/cli_help.mt": {
-        "lines": 819,
-        "code": 766,
-        "max_line": 402,
-        "max_function": 193
+        "lines": 830,
+        "code": 777,
+        "max_line": 408,
+        "max_function": 204
       },
       "projects/mtc/src/mtc/dap/handlers.mt": {
         "lines": 693,
@@ -2080,8 +2075,8 @@
         "max_function": 0
       },
       "projects/mtc/src/mtc/ir.mt": {
-        "lines": 394,
-        "code": 242,
+        "lines": 399,
+        "code": 244,
         "max_line": 114,
         "max_function": 27
       },
@@ -2338,8 +2333,8 @@
         "max_function": 87
       },
       "projects/mtc/src/mtc/lowering/lowering.mt": {
-        "lines": 12601,
-        "code": 9368,
+        "lines": 12603,
+        "code": 9370,
         "max_line": 121,
         "max_function": 179
       },
@@ -2356,8 +2351,8 @@
         "max_function": 285
       },
       "projects/mtc/src/mtc/lowering/monomorphized.mt": {
-        "lines": 2010,
-        "code": 1690,
+        "lines": 2016,
+        "code": 1696,
         "max_line": 119,
         "max_function": 292
       },
@@ -2374,8 +2369,8 @@
         "max_function": 134
       },
       "projects/mtc/src/mtc/lowering/proc_renumber.mt": {
-        "lines": 903,
-        "code": 809,
+        "lines": 905,
+        "code": 811,
         "max_line": 120,
         "max_function": 156
       },
@@ -2698,10 +2693,10 @@
         "max_function": 142
       },
       "projects/mtc/src/mtc/main/build_cli.mt": {
-        "lines": 1978,
-        "code": 1748,
+        "lines": 1991,
+        "code": 1757,
         "max_line": 233,
-        "max_function": 249
+        "max_function": 255
       },
       "projects/mtc/src/mtc/main/check_report.mt": {
         "lines": 232,

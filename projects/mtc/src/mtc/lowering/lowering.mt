@@ -1850,6 +1850,7 @@ public function lower_emitted_decl(ctx: ref[LoweringContext], decl: ast.Decl) ->
                 c_val = lowered
             push_emitted_constant(ctx, ir.Constant(
                 source_module = Option[str].none,
+                public_export = c.visibility,
                 name = c.name,
                 linkage_name = naming.qualified_c_name(ctx.module_name, c.name),
                 ty = c_ty,
@@ -6766,6 +6767,7 @@ function gen_dyn_vtable_constant(
         mi += 1
     ctx.pending_dyn_constants.push(ir.Constant(
         source_module = Option[str].none,
+        public_export = false,
         name = vtable_c_name,
         linkage_name = vtable_c_name,
         ty = const_ty,

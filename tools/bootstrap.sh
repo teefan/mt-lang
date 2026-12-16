@@ -15,8 +15,9 @@
 #                        compile and link).  Cannot be combined with the
 #                        fixed-point check, which needs single-TU C: pass
 #                        --no-verify or use --stage 1|2.  This is the release
-#                        and fast dev-driver path; the fixed-point proof stays
-#                        on the default single-TU path.
+#                        and fast dev-driver path; the default fixed-point
+#                        stages explicitly pass --single-file because native
+#                        builds default to module objects.
 #   --jobs N             Split objects in flight and test files in flight
 #                        (default: CPU count, capped at 4; each test worker can
 #                        peak ~1-2 GiB on the self suite).
@@ -256,7 +257,7 @@ mkdir -p "$BUILD_DIR/stage2"
 # bootstrap time) for no verification gain.
 STAGE2_FLAGS=("${FLAGS[@]}")
 if [[ "$SPLIT" -eq 0 ]]; then
-    STAGE2_FLAGS+=(--keep-c "$BUILD_DIR/stage2.c")
+    STAGE2_FLAGS+=(--single-file --keep-c "$BUILD_DIR/stage2.c")
 fi
 
 $BUILD_DIR/stage1/mtc build projects/mtc \
@@ -284,7 +285,7 @@ mkdir -p "$BUILD_DIR/stage3"
 
 STAGE3_C_FLAG=()
 if [[ "$SPLIT" -eq 0 ]]; then
-    STAGE3_C_FLAG=(--keep-c "$BUILD_DIR/stage3.c")
+    STAGE3_C_FLAG=(--single-file --keep-c "$BUILD_DIR/stage3.c")
 fi
 
 $BUILD_DIR/stage2/mtc build projects/mtc \

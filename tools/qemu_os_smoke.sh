@@ -10,17 +10,19 @@
 #
 # Usage:
 #   tools/qemu_os_smoke.sh [--mtc PATH] [--cc COMPILER] [--profile debug|release]
-#                          [--split] [--tcg] [--keep DIR]
+#                          [--split] [--single-file] [--tcg] [--keep DIR]
 #
 # Defaults: MTC_BIN env, else build/stage2/mtc, else tmp/mtc-dev, else `mtc`;
-# CC env or `cc`; profile `release`; hardware KVM when /dev/kvm is available.
+# CC env or `cc`; profile `release`; object mode (cc-style module units);
+# hardware KVM when /dev/kvm is available.  --single-file selects the
+# monolithic fixed-point path; --split is accepted as a compatibility alias.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 MTC="${MTC_BIN:-}"
 CC="${CC:-cc}"
 PROFILE="release"
-SPLIT=0
+SPLIT=1
 USE_TCG=0
 KEEP_DIR=""
 
@@ -30,6 +32,7 @@ while [ $# -gt 0 ]; do
         --cc) CC="${2:-}"; shift 2 ;;
         --profile) PROFILE="${2:-}"; shift 2 ;;
         --split) SPLIT=1; shift ;;
+        --single-file) SPLIT=0; shift ;;
         --tcg) USE_TCG=1; shift ;;
         --keep) KEEP_DIR="${2:-}"; shift 2 ;;
         -h|--help) sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
@@ -81,8 +84,8 @@ SERIAL="$WORK/serial.log"
 BUILD_LOG="$WORK/build.log"
 
 build_cmd=("$MTC" build "$ROOT/test/os/qemu-kernel" --cc "$CC" --profile "$PROFILE" --no-cache --verify-ir -o "$KERNEL")
-if [ "$SPLIT" -eq 1 ]; then
-    build_cmd+=(--split)
+if [ "$SPLIT" -eq 0 ]; then
+    build_cmd+=(--single-file)
 fi
 if ! "${build_cmd[@]}" >"$BUILD_LOG" 2>&1; then
     echo "qemu_os_smoke: build failed:" >&2
