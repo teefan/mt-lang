@@ -55,8 +55,10 @@ from copying objects; the win is the optimized driver and, in the long run,
 incremental analysis.
 
 **Know what the warm number means.** `--split` reads one key per object and
-links cached objects; it still loads, analyses, lowers and emits the whole
-program.  `mtc build` without `--split` stores the finished binary in the
+links cached objects; it still loads, analyses, lowers and emits unit sources
+for the whole program.  Each unit source contains only its module's declaration
+closure, so a body/private-layout edit recompiles just the owning unit and a
+public signature/layout edit recompiles only units that reference it.  `mtc build` without `--split` stores the finished binary in the
 program cache, so an unchanged program is instant (`[cached]`) but any source
 change recompiles one large `-O3`/`-O0` translation unit.  Use `--no-cache` in
 benchmarks, not in the loop.

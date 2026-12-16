@@ -93,42 +93,34 @@ public struct Emitter:
     # The linkage name of the function currently being emitted, used in the
     # loop-guard abort message.
     current_fn_linkage: str
-    # Split emission.  `split_target` is 0 (single-file buffer), 1 (header),
-    # 2 (data unit), or 3 (the current module unit).  Every line goes through
-    # `emit_append`, so single-file output is unchanged when split_mode is
-    # false.
-    split_mode: bool
-    split_target: int
-    split_header: string.String
-    split_data: string.String
-    split_unit_names: vec.Vec[string.String]
-    split_unit_sources: vec.Vec[string.String]
-    split_unit_index: ptr_uint
+    # cc-style multi-unit emission: each render is a self-contained C
+    # translation unit for one owning module.  Functions from other modules are
+    # present only as external prototypes; constants/globals from other modules
+    # are emitted as extern declarations (or local static constant copies).
+    unit_mode: bool
+    unit_owner: str
 
-## One module unit in a split render.
+## One module-owned translation unit in a multi-unit render.  `source` is a
+## complete C translation unit; `is_root` marks the package's root module (the
+## unit that receives raw-binding implementation defines during compilation).
 public struct SplitUnit:
     module_name: string.String
     source: string.String
+    is_root: bool
 
-## The three render products: a shared header, a data unit for globals and
-## static assertions, and one C unit per owning module.
+## The multi-unit render product: one self-contained C translation unit per
+## owning module, with the root module first.
 public struct SplitOutput:
-    header: string.String
-    data: string.String
     units: vec.Vec[SplitUnit]
 
 
 public function create_split_output() -> SplitOutput:
     return SplitOutput(
-        header = string.String.create(),
-        data = string.String.create(),
         units = vec.Vec[SplitUnit].create(),
     )
 
 
 public function release_split_output(output: ref[SplitOutput]) -> void:
-    output.header.release()
-    output.data.release()
     var i: ptr_uint = 0
     while i < output.units.len():
         let unit_ptr = output.units.get(i) else:
@@ -188,7 +180,16 @@ public function set_external_type_backings(value: ptr[map_mod.Map[str, str]]?) -
     external_type_backings = value
 
 
-## True when `module_name` is a raw (`external`) module.  Falls back to the
+## The owning module for an IR declaration: its recorded source module, or the
+## program root for synthetic declarations (entry wrappers, lowering-builtins).
+public function ir_owner(source_module: Option[str], root: str) -> str:
+    match source_module:
+        Option.some as owner:
+            return owner.value
+        Option.none:
+            return root
+
+
 ## historical `std.c.` prefix only when the program set is not installed, so
 ## direct helper use keeps its old behavior.
 public function module_is_raw(module_name: str) -> bool:
@@ -242,7 +243,7 @@ public function generate_c_with_options(
     export_public: bool,
     freestanding: bool,
 ) -> string.String:
-    return driver.generate_c_impl(input_program, emit_line_directives, debug_guards, export_public, freestanding, null)
+    return driver.generate_c_impl(input_program, emit_line_directives, debug_guards, export_public, freestanding)
 
 
 public function generate_c_split(
@@ -263,15 +264,14 @@ public function generate_c_split_with_options(
     freestanding: bool,
     output: ref[SplitOutput],
 ) -> void:
-    var ignored = driver.generate_c_impl(
+    driver.generate_c_units_impl(
         input_program,
         emit_line_directives,
         debug_guards,
         export_public,
         freestanding,
-        ptr_of(output),
+        output,
     )
-    ignored.release()
 
 
 ## Rstrip trailing whitespace and append one newline, matching the single-file
@@ -289,37 +289,6 @@ public function trim_string(input: string.String) -> string.String:
     trimmed.append(text.slice(0, end))
     trimmed.push_byte('\n')
     return trimmed
-
-
-## One unit per module that contributes an emitted function.  Synthetic
-## functions without an owner go to the root unit.
-public function prepare_split_units(e: ref[Emitter], funcs: span[ir.Function], root_module: str) -> void:
-    var i: ptr_uint = 0
-    while i < funcs.len:
-        let f = unsafe: read(funcs.data + i)
-        var module_name = root_module
-        match f.source_module:
-            Option.some as owner:
-                module_name = owner.value
-            Option.none:
-                pass
-        if module_name.len == 0:
-            module_name = "program"
-        if split_unit_index_for(e, module_name) >= e.split_unit_names.len():
-            e.split_unit_names.push(string.String.from_str(module_name))
-            e.split_unit_sources.push(string.String.create())
-        i += 1
-
-
-public function split_unit_index_for(e: ref[Emitter], module_name: str) -> ptr_uint:
-    var i: ptr_uint = 0
-    while i < e.split_unit_names.len():
-        let name_ptr = e.split_unit_names.get(i) else:
-            break
-        if unsafe: read(name_ptr).as_str() == module_name:
-            return i
-        i += 1
-    return e.split_unit_names.len()
 
 
 ## Emit the feature-test macros, deduplicated include set, forward
@@ -418,7 +387,7 @@ public function emit_preamble(
                     if hf.linkage_name == handler.value:
                         emit_line(
                             e,
-                            strings.join_two(function_signature(hf, export_public, e.split_mode), ";"),
+                            strings.join_two(function_signature(hf, export_public, e.unit_mode), ";"),
                         )
                         break
                     hi += 1
@@ -463,22 +432,9 @@ public function emit_line(e: ref[Emitter], text: str) -> void:
     emit_newline(e)
 
 
-## Append raw text to the active split target, or to the single-file buffer.
+## Append raw text to the emitter's active output buffer.
 public function emit_append(e: ref[Emitter], text: str) -> void:
-    if not e.split_mode:
-        e.buffer.append(text)
-        return
-    match e.split_target:
-        1:
-            e.split_header.append(text)
-        2:
-            e.split_data.append(text)
-        3:
-            let unit_ptr = e.split_unit_sources.get(e.split_unit_index) else:
-                return
-            unsafe: read(unit_ptr).append(text)
-        _:
-            e.buffer.append(text)
+    e.buffer.append(text)
 
 
 public function emit_newline(e: ref[Emitter]) -> void:
@@ -494,7 +450,59 @@ public function emit_indented(e: ref[Emitter], indent: str, text: str) -> void:
     emit_newline(e)
 
 
-## Free the per-generation lookup tables and the module-level backing-name maps.
+## Install the program-wide C naming tables once for a generation.  Both the
+## single-file emitter and the multi-unit planner consult these maps through
+## `c_type`; unsplit and unit generation must agree on every name.
+public function install_naming_maps(program: ir.Program) -> void:
+    let backing_map = collect_std_c_backing(program)
+    let backing_map_ptr = heap.must_alloc[map_mod.Map[str, str]](1)
+    read(backing_map_ptr) = backing_map
+    set_std_c_backing_names(backing_map_ptr)
+    let opaque_backing_map = collect_opaque_backings(program)
+    let opaque_backing_map_ptr = heap.must_alloc[map_mod.Map[str, str]](1)
+    read(opaque_backing_map_ptr) = opaque_backing_map
+    set_opaque_backing_names(opaque_backing_map_ptr)
+    let raw_module_map = collect_raw_modules(program)
+    let raw_module_map_ptr = heap.must_alloc[map_mod.Map[str, bool]](1)
+    read(raw_module_map_ptr) = raw_module_map
+    set_raw_module_names(raw_module_map_ptr)
+    let external_backing_map = collect_external_type_backings(program)
+    let external_backing_map_ptr = heap.must_alloc[map_mod.Map[str, str]](1)
+    read(external_backing_map_ptr) = external_backing_map
+    set_external_type_backings(external_backing_map_ptr)
+
+
+## Release the generation-wide naming tables installed by
+## `install_naming_maps`.
+public function release_naming_maps() -> void:
+    let std_c_map = std_c_backing_names
+    if std_c_map != null:
+        var owned = unsafe: read(std_c_map)
+        owned.release()
+        heap.release(std_c_map)
+        std_c_backing_names = null
+    let opaque_map = opaque_backing_names
+    if opaque_map != null:
+        var owned = unsafe: read(opaque_map)
+        owned.release()
+        heap.release(opaque_map)
+        opaque_backing_names = null
+    let raw_map = raw_module_names
+    if raw_map != null:
+        var owned = unsafe: read(raw_map)
+        owned.release()
+        heap.release(raw_map)
+        raw_module_names = null
+    let external_map = external_type_backings
+    if external_map != null:
+        var owned = unsafe: read(external_map)
+        owned.release()
+        heap.release(external_map)
+        external_type_backings = null
+
+
+## Free the per-emitter lookup tables.  Program-wide naming maps are owned by
+## the generation (`install_naming_maps`/`release_naming_maps`).
 ## Their keys and values borrow IR and analysis text (the `str` entries are views,
 ## not owners), so only the table storage itself is freed here.
 public function release_emitter_tables(e: ref[Emitter]) -> void:
@@ -508,34 +516,6 @@ public function release_emitter_tables(e: ref[Emitter]) -> void:
     e.std_c_backing.release()
     e.array_call_temps.release()
     e.loop_guards.release()
-    e.split_header.release()
-    e.split_data.release()
-    var sui: ptr_uint = 0
-    while sui < e.split_unit_names.len():
-        let name_ptr = e.split_unit_names.get(sui) else:
-            break
-        unsafe: read(name_ptr).release()
-        sui += 1
-    sui = 0
-    while sui < e.split_unit_sources.len():
-        let source_ptr = e.split_unit_sources.get(sui) else:
-            break
-        unsafe: read(source_ptr).release()
-        sui += 1
-    e.split_unit_names.release()
-    e.split_unit_sources.release()
-    let std_c_map = std_c_backing_names
-    if std_c_map != null:
-        var owned = unsafe: read(std_c_map)
-        owned.release()
-        heap.release(std_c_map)
-        std_c_backing_names = null
-    let opaque_map = opaque_backing_names
-    if opaque_map != null:
-        var owned = unsafe: read(opaque_map)
-        owned.release()
-        heap.release(opaque_map)
-        opaque_backing_names = null
 
 
 ## Free an option-struct list: each entry owns the `field_store` vector its
@@ -5040,9 +5020,9 @@ public function render_data_alias(linkage_name: str, alias_name: str) -> str:
     return buf.as_str()
 
 
-## Split-mode declaration for an attributed constant (the definition belongs to
-## the data unit, so every unit sees one `extern` declaration instead of a copy
-## of the storage in the shared header).
+## Multi-unit declaration for an attributed constant.  Its owning module unit
+## emits the single definition; every consumer unit sees only this `extern`
+## declaration.
 public function render_constant_extern(c: ir.Constant) -> str:
     var buf = string.String.create()
     buf.append("extern const ")
@@ -5100,7 +5080,8 @@ public function external_global_signature(g: ir.ExternalGlobal) -> str:
     return buf.as_str()
 
 
-## Split-mode definition: the data unit owns the one external definition.
+## Multi-unit definition: the owning module unit emits the one external
+## storage definition.
 public function render_global_definition(
     e: ref[Emitter],
     g: ir.Global,

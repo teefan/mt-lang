@@ -144,6 +144,75 @@ function compile_imports_to_c(main_source: str, import_name: str, import_source:
 function expect_contains(text: str, needle: str) -> void:
     expect(text.contains_substring(needle), needle)
 
+
+## Assert `text` does not contain `needle`; the failure message names the
+## unexpected text.
+function expect_not_contains(text: str, needle: str) -> void:
+    expect(not text.contains_substring(needle), needle)
+
+
+## Compile a main/import pair to a multi-unit render and return the owned
+## SplitOutput (release with `c_backend.release_split_output`).
+function compile_imports_to_units(
+    main_source: str,
+    import_name: str,
+    import_source: str,
+    export_public: bool,
+) -> c_backend.SplitOutput:
+    var root = fs.create_temporary_directory_in_system_temp("mtc_cb_") else:
+        fatal(c"split unit test: temp dir")
+    defer: cleanup_dir(ref_of(root))
+    if not write_main_file(root.as_str(), main_source):
+        fatal(c"split unit test: write main")
+    var import_file = string.String.from_str(import_name)
+    defer: import_file.release()
+    import_file.append(".mt")
+    if not write_source_file(root.as_str(), import_file.as_str(), import_source):
+        fatal(c"split unit test: write import")
+    var main_path = path_ops.join(root.as_str(), "main.mt")
+    defer: main_path.release()
+    let roots = array[str, 2](root.as_str(), ".")
+    var program = loader.check_program(main_path.as_str(), roots.as_span(), resolver.Platform.linux)
+    defer: program.release()
+    let ir_program = lowering.lower(program)
+    var output = c_backend.create_split_output()
+    c_backend.generate_c_split_with_options(
+        ir_program, false, false, export_public, false, ref_of(output)
+    )
+    return output
+
+
+## Compile one source file to a multi-unit render.
+function compile_to_units(source: str, export_public: bool) -> c_backend.SplitOutput:
+    var root = fs.create_temporary_directory_in_system_temp("mtc_cb_") else:
+        fatal(c"split unit test: temp dir")
+    defer: cleanup_dir(ref_of(root))
+    if not write_main_file(root.as_str(), source):
+        fatal(c"split unit test: write main")
+    var main_path = path_ops.join(root.as_str(), "main.mt")
+    defer: main_path.release()
+    let roots = array[str, 2](root.as_str(), ".")
+    var program = loader.check_program(main_path.as_str(), roots.as_span(), resolver.Platform.linux)
+    defer: program.release()
+    let ir_program = lowering.lower(program)
+    var output = c_backend.create_split_output()
+    c_backend.generate_c_split_with_options(
+        ir_program, false, false, export_public, false, ref_of(output)
+    )
+    return output
+
+
+## Source of the unit owned by `module_name`, or "" when no unit matches.
+function unit_source(output: ref[c_backend.SplitOutput], module_name: str) -> str:
+    var i: ptr_uint = 0
+    while i < output.units.len():
+        let unit_ptr = output.units.get(i) else:
+            break
+        if unsafe: read(unit_ptr).module_name.as_str() == module_name:
+            return unsafe: read(unit_ptr).source.as_str()
+        i += 1
+    return ""
+
 # =============================================================================
 #  Preamble
 # =============================================================================
@@ -1570,3 +1639,101 @@ function test_freestanding_array_copy_uses_runtime_prototypes() -> void:
     expect_contains(text, "void *memcpy(void *, const void *, size_t);")
     expect_contains(text, "memcpy(")
     expect(not text.contains_substring("#include <string.h>"), "freestanding runtime uses std.rt prototypes")
+
+
+@[test]
+function test_split_units_are_self_contained_module_closures() -> void:
+    let main_source = <<-SRC
+        import lib
+
+        function main() -> int:
+            let p = lib.Point(x = 1, y = 2)
+            return lib.point_sum(p)
+    SRC
+    let lib_source = <<-SRC
+        public struct Point:
+            x: int
+            y: int
+
+        struct Secret:
+            a: int
+            b: int
+
+        function hidden_value(s: Secret) -> int:
+            return s.a + s.b
+
+        public function point_sum(p: Point) -> int:
+            return p.x + p.y + hidden_value(Secret(a = 0, b = 0))
+    SRC
+    var output = compile_imports_to_units(main_source, "lib", lib_source, false)
+    defer: c_backend.release_split_output(ref_of(output))
+    expect(output.units.len() == 2, "expected root + lib units")
+    let root_unit = output.units.get(0) else:
+        expect(false, "missing root unit")
+        return
+    expect(unsafe: read(root_unit).is_root, "root unit must come first")
+    expect(unsafe: read(root_unit).module_name.as_str() == "main", "unit 0 must be the root module")
+    let main_c = unit_source(ref_of(output), "main")
+    let lib_c = unit_source(ref_of(output), "lib")
+    expect(main_c.len > 0 and lib_c.len > 0, "missing module unit source")
+    # Each unit is complete on its own and never includes the old shared header.
+    expect_contains(main_c, "int32_t lib_point_sum(lib_Point p);")
+    expect_contains(lib_c, "int32_t lib_point_sum(lib_Point p) {")
+    expect_contains(main_c, "return lib_point_sum(p);")
+    expect_not_contains(main_c, "return p.x + p.y")
+    expect_not_contains(lib_c, "main_main")
+    expect_not_contains(main_c, "#include \"mtc.h\"")
+    # A private helper/type used only by lib's body does not leak into main's
+    # unit, so private changes there cannot force dependent units to recompile.
+    expect_not_contains(main_c, "lib_Secret")
+    expect_not_contains(main_c, "lib_hidden_value")
+    expect_contains(lib_c, "struct lib_Secret")
+    expect_contains(lib_c, "lib_hidden_value")
+
+
+@[test]
+function test_split_units_assign_data_to_one_owner() -> void:
+    let main_source = <<-SRC
+        import lib
+
+        function main() -> int:
+            return int<-lib.answer + int<-lib.counter
+    SRC
+    let lib_source = <<-SRC
+        @[link_name("lib_answer_symbol")]
+        public const answer: uint = 42
+
+        public var counter: uint = 1
+    SRC
+    var output = compile_imports_to_units(main_source, "lib", lib_source, false)
+    defer: c_backend.release_split_output(ref_of(output))
+    let main_c = unit_source(ref_of(output), "main")
+    let lib_c = unit_source(ref_of(output), "lib")
+    expect(main_c.len > 0 and lib_c.len > 0, "missing module unit source")
+    expect_contains(lib_c, "const uint32_t lib_answer = 42;")
+    expect_contains(lib_c, "lib_answer_symbol")
+    expect_contains(lib_c, "uint32_t lib_counter = 1;")
+    expect_contains(main_c, "extern const uint32_t lib_answer;")
+    expect_contains(main_c, "extern uint32_t lib_counter;")
+    expect_not_contains(main_c, "uint32_t lib_counter = 1;")
+    expect_not_contains(main_c, "lib_answer_symbol")
+
+
+@[test]
+function test_split_units_retain_public_library_functions() -> void:
+    let source = <<-SRC
+        public function keep_api() -> int:
+            return 7
+
+        function main() -> int:
+            return 0
+    SRC
+    var executable_output = compile_to_units(source, false)
+    defer: c_backend.release_split_output(ref_of(executable_output))
+    let exe_c = unit_source(ref_of(executable_output), "main")
+    expect_not_contains(exe_c, "main_keep_api")
+    var library_output = compile_to_units(source, true)
+    defer: c_backend.release_split_output(ref_of(library_output))
+    let lib_c = unit_source(ref_of(library_output), "main")
+    expect_contains(lib_c, "int32_t main_keep_api(void) {")
+    expect_contains(lib_c, "return 7;")

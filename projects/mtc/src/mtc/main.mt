@@ -2956,29 +2956,10 @@ function emit_c_one_path(
     return 0
 
 
-## Write a split render as `mtc.h`, `data.c`, and one `unit_<n>.c` per module.
+## Write a multi-unit render as one complete `unit_<n>.c` translation unit per
+## module (root module first; no shared generated header or data unit).
 function write_split_output(output: ref[c_backend.SplitOutput], dir: str) -> int:
     match fs.create_directories(dir):
-        Result.failure as failure:
-            var error = failure.error
-            eprint_line(error.message.as_str())
-            error.release()
-            return 1
-        Result.success:
-            pass
-    var header_path = path_ops.join(dir, "mtc.h")
-    defer: header_path.release()
-    match fs.write_text(header_path.as_str(), output.header.as_str()):
-        Result.failure as failure:
-            var error = failure.error
-            eprint_line(error.message.as_str())
-            error.release()
-            return 1
-        Result.success:
-            pass
-    var data_path = path_ops.join(dir, "data.c")
-    defer: data_path.release()
-    match fs.write_text(data_path.as_str(), output.data.as_str()):
         Result.failure as failure:
             var error = failure.error
             eprint_line(error.message.as_str())

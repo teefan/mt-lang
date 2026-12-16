@@ -206,6 +206,7 @@ function ensure_event_error_enum(ctx: ref[lowering.LoweringContext]) -> types.Ty
             backing_type = int_ty,
             members = members.as_span(),
             is_flags = false,
+            source_module = Option[str].none,
         ))
         ctx.event_error_emitted = true
     return types.named_type(name = "EventError", module_name = "", linkage_name = Option[str].none)

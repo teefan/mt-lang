@@ -226,6 +226,9 @@ public struct EnumDecl:
     backing_type: types.Type
     members: span[EnumMember]
     is_flags: bool
+    ## Declaring module for module-unit partitioning; synthetic builtins (the
+    ## event error enum) carry no owner and fall back to the root unit.
+    source_module: Option[str]
 
 public struct VariantDecl:
     name: str
@@ -236,6 +239,7 @@ public struct VariantDecl:
 public struct StaticAssert:
     condition: ptr[Expr]
     message: ptr[Expr]
+    source_module: Option[str]
 
 public struct Function:
     name: str
@@ -325,6 +329,7 @@ public struct TypeAlias:
     qualified_name: str
     target_type: types.Type
     backing_c_name: Option[str]
+    source_module: Option[str]
 
 
 ## result and a convenient base for incremental assembly.

@@ -11004,3 +11004,53 @@ Verification: bootstrap fixed point; compiler suite 26/0; merged `test/mt`
 differ=0; refactor guard strict ratchet; `-Werror` compiler self-build; QEMU
 smoke passes `BOOT` / `TESTS OK` under GCC/Clang, release/debug, `--split`,
 and KVM/TCG with zero undefined symbols and no generated C `main`.
+
+### Session 317 — cc-style module compilation units
+
+First compiler-codegen slice of the cc-style compilation proposal on top of
+0.34.8.  The frontend still loads/checks/lowers one whole-program IR (no
+serialized `.mti` interfaces yet), but C emission/build is now true per-module
+object compilation:
+
+- **Self-contained module units:** `--split` no longer emits a shared
+  `mtc.h`/`data.c`.  New `c_backend/units.mt` partitions declarations by
+  owning module (root first), computes each unit's closed set of referenced
+  C declarations/types/symbols, and emits one complete C translation unit per
+  unit.  Non-owned function bodies are cleared and non-owned global/attributed
+  constant initializers are replaced with typed zero placeholders so backend
+  pre-scans/collectors never leak dependencies from another unit.  Shared
+  naming tables are installed once per generation (`install_naming_maps`) so
+  single-file and unit `c_type` spellings agree.
+- **Per-unit data ownership:** plain constants become TU-local `static const`
+  copies in referencing units; attributed constants and mutable globals have
+  one storage definition in the owning unit (with the `@[link_name]` alias
+  there) and `extern` declarations in consumers.  Static assertions live in
+  their owning unit.  The root unit receives `*_IMPLEMENTATION` binding flags.
+- **Cache isolation:** the per-TU key is the unit's own generated source plus
+  shared compiler/flags metadata (no program-wide header text).  A private
+  helper/type or body edit recompiles one unit; a public signature/layout edit
+  recompiles only referencing units; identical rebuilds reuse all objects.
+- **Libraries:** `--split` now supports `--kind static` (objects archived with
+  `ar rcs`) and `--kind shared` (`-fPIC` units linked `-shared`).  Library
+  reachability retains every `public` function; executable builds keep the
+  entrypoint-rooted pruning.  WASM still rejects `--split`.
+- **Collector hardening:** task-type collection now recurses through function,
+  nullable, tuple, and imported-type arguments (needed when a unit's own
+  closure mentions `Task[T]` only inside a struct/signature type); enum,
+  static-assert, and type-alias IR carry source modules for ownership.
+- **Tests/docs:** added C-backend tests for self-contained unit closures,
+  private-declaration isolation, single-owner data/extern layout, and library
+  public retention; `tools/split_build.rb` adds 3-module cache-isolation checks
+  (body/private edit `[2,1]`, public layout change `[1,2]`) and static-archive
+  retention; docs updated without changing CLI help/goldens.  Single-file
+  output remains the default reference/fixed-point path; default flip, real
+  per-module frontend compilation/interfaces, and header-hidden visibility are
+  the next cc-style phases.
+
+Verification: bootstrap fixed point; compiler suite 26/0; `test/mt` 221/0;
+`format_lint` 944 files clean; golden CLI 272/272; format/lint/diag differ=0;
+refactor guard strict ratchet; `-Werror` compiler self-build; full
+`tools/split_build.rb` gate (split-built compiler + both suites + cache and
+archive cases); `watch_smoke`; conformance 83/83; QEMU split boots pass
+GCC/Clang, release/debug, and KVM/TCG with `BOOT` / `TESTS OK`, zero undefined
+symbols, and no generated C `main`.

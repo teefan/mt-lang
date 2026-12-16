@@ -239,7 +239,7 @@ function collect_constant_refs_expr(
 ## Functions reachable from the entry points (or, absent entry points, from the
 ## root module's own functions), returned in source order.  Prunes unused
 ## functions so the output matches the Ruby backend.
-public function emitted_functions(program: ir.Program) -> vec.Vec[ir.Function]:
+public function emitted_functions(program: ir.Program, retain_public: bool) -> vec.Vec[ir.Function]:
     var func_names = map_mod.Map[str, bool].create()
     var index_by_name = map_mod.Map[str, ptr_uint].create()
     var i: ptr_uint = 0
@@ -271,6 +271,18 @@ public function emitted_functions(program: ir.Program) -> vec.Vec[ir.Function]:
             unsafe:
                 let f = read(program.functions.data + i)
                 if f.linkage_name.starts_with(prefix.as_str()):
+                    worklist.push(f.linkage_name)
+            i += 1
+
+    # Library/archive builds (`export_public`) retain every public function as
+    # an entry point: a static or shared object must keep its exported API even
+    # when the current executable/package root does not call it.
+    if retain_public:
+        i = 0
+        while i < program.functions.len:
+            unsafe:
+                let f = read(program.functions.data + i)
+                if f.public_export:
                     worklist.push(f.linkage_name)
             i += 1
 

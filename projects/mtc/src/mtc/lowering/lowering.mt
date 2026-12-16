@@ -804,6 +804,7 @@ public function collect_type_aliases(
                 qualified_name = naming.qualified_c_name(ta_analysis.module_name, kn),
                 target_type = qualified_tv,
                 backing_c_name = decl_res_mod.find_decl_c_name_cross(ta_analysis, tv, kn, program.analyses.as_span()),
+                source_module = Option[str].some(value = ta_analysis.module_name),
             ))
         tai += 1
 
@@ -11687,6 +11688,7 @@ public function lower_enum_decl(
         backing_type = backing,
         members = ir_members.as_span(),
         is_flags = is_flags,
+        source_module = Option[str].some(value = ctx.module_name),
     )
 
 
@@ -11923,7 +11925,11 @@ public function lower_static_assert(
         ty = types.Type.ty_str,
         cstring = false,
     ))
-    return ir.StaticAssert(condition = cond_ir, message = message_ir)
+    return ir.StaticAssert(
+        condition = cond_ir,
+        message = message_ir,
+        source_module = Option[str].some(value = ctx.module_name),
+    )
 
 
 ## True when a match scrutinee type is an integer (byte/short/int/long and the

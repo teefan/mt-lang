@@ -164,8 +164,8 @@ public function build(
     # the generated C, so they precede the input in every kind.
     #
     # The `*_IMPLEMENTATION` subset is tracked separately because a split build
-    # must compile the header implementation exactly once: the shared `mtc.h`
-    # includes those headers, so passing the define to every unit would define
+    # must compile the header implementation exactly once: every self-contained
+    # unit includes those headers, so passing the define to every unit would define
     # every raygui/GL helper in every object (`multiple definition` at link).
     var binding_impl_flags = vec.Vec[string.String].create()
     defer: release_owned_strings(ref_of(binding_impl_flags))
@@ -324,10 +324,10 @@ public function build(
             return Result[string.String, string.String].failure(error = message)
 
 
-## Multi-TU build: write the shared header, data unit, and one unit per module,
-## then compile all sources in one cc driver invocation.  This keeps every
-## function external (prototypes in the header) and puts mutable globals in one
-## data unit; single-file output remains the default.
+## cc-style multi-unit build: write one self-contained C translation unit per
+## owning module, compile each to an object (in parallel, with per-unit object
+## cache reuse), then link them (or archive them for `--kind static`).
+## Single-file output remains the default for `emit-c`/fixed-point builds.
 function build_split(
     ir_program: ir.Program,
     output_path: str,
@@ -353,11 +353,6 @@ function build_split(
         return Result[string.String, string.String].failure(
             error = string.String.from_str("--split is not supported for wasm")
         )
-    if kind == BuildKind.kind_static:
-        return Result[string.String, string.String].failure(
-            error = string.String.from_str("--split does not support static archives yet")
-        )
-
     var output = c_backend.create_split_output()
     defer: c_backend.release_split_output(ref_of(output))
     c_backend.generate_c_split_with_options(
@@ -415,10 +410,10 @@ function build_split(
         build_cache.object_prune()
 
     # The shared part of the binding flags is what every unit compiles with;
-    # the header-implementation defines belong to the data unit alone.  Keeping
+    # the header-implementation defines belong to the root unit alone.  Keeping
     # the implementation defines out of the base key means a unit that must not
     # see them can never reuse an object that was compiled with them (the
-    # pre-0.31.2 raygui objects, for example), while the data unit's key gains
+    # pre-0.31.2 raygui objects, for example), while the root unit's key gains
     # the suffix and recompiles.
     var shared_binding_flags = vec.Vec[string.String].create()
     defer: release_owned_strings(ref_of(shared_binding_flags))
@@ -440,7 +435,6 @@ function build_split(
         include_flag,
         ref_of(shared_binding_flags),
         compiler_flags,
-        output.header.as_str(),
     )
     defer: key_base.release()
 
@@ -492,6 +486,54 @@ function build_split(
                 return Result[string.String, string.String].failure(error = failed.error)
             Result.success as compiled_count:
                 compiled = compiled_count.value
+
+    # Static archives skip the C link driver: package the compiled unit
+    # objects directly with `ar`.  This is the cc-style object path for
+    # `--kind static` (previously rejected because the shared data/header
+    # model could not represent independent library objects).
+    if kind == BuildKind.kind_static:
+        if fs.exists(output_path):
+            match fs.remove(output_path):
+                Result.success:
+                    pass
+                Result.failure as stale_failure:
+                    var stale_error = stale_failure.error
+                    var message = string.String.from_str("archiver failed:\n")
+                    message.append(stale_error.message.as_str())
+                    stale_error.release()
+                    return Result[string.String, string.String].failure(error = message)
+        var archive_cmd = vec.Vec[str].create()
+        defer: archive_cmd.release()
+        archive_cmd.push("ar")
+        archive_cmd.push("rcs")
+        archive_cmd.push(output_path)
+        var oi: ptr_uint = 0
+        while oi < object_paths.len():
+            let op = object_paths.get(oi) else:
+                break
+            archive_cmd.push(unsafe: read(op).as_str())
+            oi += 1
+        match process.capture(archive_cmd.as_span()):
+            Result.failure as failure:
+                var error = failure.error
+                let message = string.String.from_str(error.message.as_str())
+                error.release()
+                return Result[string.String, string.String].failure(error = message)
+            Result.success as archived:
+                var archive_result = archived.value
+                defer: archive_result.stdout.release()
+                defer: archive_result.stderr.release()
+                if archive_result.status.exit_code != 0:
+                    var message = string.String.from_str("archiver failed:\n")
+                    message.append(archive_result.stdout.as_str())
+                    message.append(archive_result.stderr.as_str())
+                    return Result[string.String, string.String].failure(error = message)
+        stdio.print_format(
+            c"split: %zu object(s) reused, %zu compiled\n",
+            reused,
+            compiled,
+        )
+        return Result[string.String, string.String].success(value = string.String.from_str(output_path))
 
     var owned_args = vec.Vec[string.String].create()
     defer: release_owned_strings(ref_of(owned_args))
@@ -613,9 +655,9 @@ function prepare_split_objects(
                     source = payload.value
             key.append("base:")
             key.append(read(base_name).as_str())
-            # The data unit (index 0) is the one compiled with the header-
-            # implementation defines; its key must carry them or a stale object
-            # built without them could be reused after this split.
+            # The root module unit (index 0) is the one compiled with the
+            # header-implementation defines; its key must carry them or a stale
+            # object built without them could be reused after this split.
             if ci == 0 and impl_key.len > 0:
                 key.append("\nunit-impl:\n")
                 key.append(impl_key)
@@ -667,9 +709,9 @@ function compile_split_misses(
     defer: batch.release()
 
     # Header-implementation defines (`-DRAYGUI_IMPLEMENTATION`, the GL registry
-    # helpers) reach the data unit only.  Every unit includes the shared header,
-    # and the header includes those binding headers, so putting the defines on
-    # every unit defines every helper in every object (`multiple definition`).
+    # helpers) reach the root unit only.  Every self-contained unit includes the
+    # binding headers it needs, so putting the defines on every unit would
+    # define every helper in every object (`multiple definition`).
     var mi: ptr_uint = 0
     while mi < misses.len():
         let miss_ptr = misses.get(mi) else:
@@ -758,10 +800,9 @@ function compile_split_misses(
 
 ## Key material shared by every object in one split build: compiler identity,
 ## profile/sanitizer/shared flags, include flags and configuration defines, a
-## format version, and the constructed header.  Header-implementation defines
-## are deliberately absent: they belong to the data unit only, and that unit's
-## key adds them (`prepare_split_objects`).  The per-source suffix is added by
-## the caller.
+## format version.  Header-implementation defines are deliberately absent:
+## they belong to the root unit only, and that unit's key adds them
+## (`prepare_split_objects`).  The per-source suffix is added by the caller.
 function split_object_key_base(
     compiler: str,
     is_debug: bool,
@@ -771,7 +812,6 @@ function split_object_key_base(
     include_flag: str,
     binding_flags: ref[vec.Vec[string.String]],
     compiler_flags: ref[vec.Vec[string.String]],
-    header: str,
 ) -> string.String:
     var key = string.String.create()
     key.append("mtc-object-cache-v2\n")
@@ -816,8 +856,6 @@ function split_object_key_base(
         key.append("\ncompiler:")
         key.append(unsafe: read(flag_ptr).as_str())
         i += 1
-    key.append("\nheader:\n")
-    key.append(header)
     return key
 
 
@@ -948,28 +986,6 @@ function write_split_tree(
             return Result[bool, string.String].failure(error = message)
         Result.success:
             pass
-    var header_path = path_ops.join(dir, "mtc.h")
-    match fs.write_text(header_path.as_str(), output.header.as_str()):
-        Result.failure as failure:
-            var error = failure.error
-            let message = string.String.from_str(error.message.as_str())
-            error.release()
-            header_path.release()
-            return Result[bool, string.String].failure(error = message)
-        Result.success:
-            pass
-    header_path.release()
-    var data_path = path_ops.join(dir, "data.c")
-    match fs.write_text(data_path.as_str(), output.data.as_str()):
-        Result.failure as failure:
-            var error = failure.error
-            let message = string.String.from_str(error.message.as_str())
-            error.release()
-            data_path.release()
-            return Result[bool, string.String].failure(error = message)
-        Result.success:
-            pass
-    c_paths.push(data_path)
     var ui: ptr_uint = 0
     while ui < output.units.len():
         let unit_ptr = output.units.get(ui) else:
@@ -1699,8 +1715,8 @@ function link_lib_seen(link_libs: ref[vec.Vec[string.String]], flag: str) -> boo
 
 
 ## Split the binding flags into the part every unit compiles with and the
-## header-implementation defines that only the data unit may see.  The
-## implementation defines are also joined into `impl_key` for the data unit's
+## header-implementation defines that only the root module unit may see.  The
+## implementation defines are also joined into `impl_key` for the root unit's
 ## object-cache key.
 function filter_binding_flags(
     all: ref[vec.Vec[string.String]],

@@ -18,6 +18,18 @@ Current project line: **0.34.8, released** (`main`).  The newest tag is
 
 ## Active work
 
+- **cc-style module units (session 317)**: `--split` now emits one
+  self-contained C translation unit per owning module with no shared generated
+  header or data unit.  Each unit carries only its closed declaration/type set;
+  attributed constants/globals are defined once in their owning unit and
+  declared `extern` (or copied as TU-local `static const`) in consumers; root
+  module units receive binding-implementation defines.  Per-TU cache keys are
+  unit-source based, so private/body edits rebuild one unit and public
+  signature/layout edits rebuild only referencing units.  `--kind static` and
+  `--kind shared` work with `--split`; library builds retain all `public`
+  functions.  Compiler tests cover unit closure, data ownership, library
+  retention, and cache isolation; QEMU split boots pass GCC/Clang,
+  release/debug, KVM/TCG.
 - **Post-0.34.8 OS compiler work (session 316)**: module `var`/`const`
   low-level data attributes (`@[section]`, `@[align]`, `@[used]`, `@[export]`,
   `@[link_name]`) with C aliases and single-copy `--split` attributed

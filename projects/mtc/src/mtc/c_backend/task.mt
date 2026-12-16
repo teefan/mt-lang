@@ -266,6 +266,25 @@ public function collect_task_type(
             if im_bp.name.starts_with("mt_task_"):
                 if not seen.contains(im_bp.name):
                     seen.set(im_bp.name, true)
+            var ai: ptr_uint = 0
+            while ai < im_bp.args.len:
+                collect_task_type(program, seen, elements, unsafe: read(im_bp.args.data + ai))
+                ai += 1
+        types.Type.ty_function as fnty:
+            let fn_bp = unsafe: read(fnty.payload)
+            var fi: ptr_uint = 0
+            while fi < fn_bp.params.len:
+                collect_task_type(program, seen, elements, unsafe: read(fn_bp.params.data + fi))
+                fi += 1
+            collect_task_type(program, seen, elements, unsafe: read(fn_bp.return_type))
+        types.Type.ty_nullable as nl:
+            collect_task_type(program, seen, elements, unsafe: read(nl.base))
+        types.Type.ty_tuple as tup:
+            let tup_bp = unsafe: read(tup.payload)
+            var ti: ptr_uint = 0
+            while ti < tup_bp.elements.len:
+                collect_task_type(program, seen, elements, unsafe: read(tup_bp.elements.data + ti))
+                ti += 1
         _:
             pass
 

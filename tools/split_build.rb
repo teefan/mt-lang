@@ -114,13 +114,13 @@ def cache_case(failures, bin)
     output = File.join(dir, "app")
     out, err, status = capture(bin, "build", "--split", main, "-I", dir, "-o", output)
     first = stats(out + err)
-    unless status.success? && first == [0, 3]
+    unless status.success? && first == [0, 2]
       report_failure(failures, "object-cache-first", "status=#{status.exitstatus} stats=#{first.inspect} #{(out + err).lines.last(6).join}")
       next
     end
     out, err, status = capture(bin, "build", "--split", main, "-I", dir, "-o", output)
     second = stats(out + err)
-    unless status.success? && second == [3, 0]
+    unless status.success? && second == [2, 0]
       report_failure(failures, "object-cache-hit", "status=#{status.exitstatus} stats=#{second.inspect} #{(out + err).lines.last(6).join}")
       next
     end
@@ -130,7 +130,7 @@ def cache_case(failures, bin)
     MT
     out, err, status = capture(bin, "build", "--split", main, "-I", dir, "-o", output)
     third = stats(out + err)
-    unless status.success? && third == [2, 1]
+    unless status.success? && third == [1, 1]
       report_failure(failures, "object-cache-edit", "status=#{status.exitstatus} stats=#{third.inspect} #{(out + err).lines.last(6).join}")
       next
     end
@@ -141,11 +141,173 @@ def cache_case(failures, bin)
   end
 end
 
+def isolation_case(failures, bin)
+  Dir.mktmpdir("mtc-split-isolation-") do |dir|
+    lib = File.join(dir, "lib.mt")
+    other = File.join(dir, "other.mt")
+    main = File.join(dir, "main.mt")
+    output = File.join(dir, "app")
+    File.write(lib, <<~MT)
+      public struct Point:
+          x: int
+          y: int
+
+      struct Secret:
+          a: int
+          b: int
+
+      function secret_value(s: Secret) -> int:
+          return s.a + s.b
+
+      public function point_sum(p: Point) -> int:
+          return p.x + p.y
+
+      public function hidden_sum() -> int:
+          let s = Secret(a = 4, b = 6)
+          return secret_value(s)
+    MT
+    File.write(other, "public function base() -> int:\n    return 10\n")
+    File.write(main, <<~MT)
+      import lib
+      import other
+
+      function main() -> int:
+          let p = lib.Point(x = 1, y = 2)
+          return lib.point_sum(p) + lib.hidden_sum() + other.base()
+    MT
+
+    out, err, status = capture(bin, "build", "--split", main, "-I", dir, "-o", output)
+    first = stats(out + err)
+    unless status.success? && first == [0, 3]
+      report_failure(failures, "isolation-first", "status=#{status.exitstatus} stats=#{first.inspect} #{(out + err).lines.last(6).join}")
+      next
+    end
+    out, err, status = capture(bin, "build", "--split", main, "-I", dir, "-o", output)
+    hit = stats(out + err)
+    unless status.success? && hit == [3, 0]
+      report_failure(failures, "isolation-hit", "status=#{status.exitstatus} stats=#{hit.inspect}")
+      next
+    end
+    File.write(other, "public function base() -> int:\n    return 20\n")
+    out, err, status = capture(bin, "build", "--split", main, "-I", dir, "-o", output)
+    other_edit = stats(out + err)
+    unless status.success? && other_edit == [2, 1]
+      report_failure(failures, "isolation-other-body", "stats=#{other_edit.inspect} #{(out + err).lines.last(6).join}")
+      next
+    end
+    _o, _e, run_status = capture(output)
+    unless run_status.exitstatus == 33
+      report_failure(failures, "isolation-other-run", "exit #{run_status.exitstatus} != 33")
+    end
+    File.write(lib, <<~MT)
+      public struct Point:
+          x: int
+          y: int
+
+      struct Secret:
+          a: int
+          b: int
+
+      function secret_value(s: Secret) -> int:
+          return s.a + s.b + 1
+
+      public function point_sum(p: Point) -> int:
+          return p.x + p.y
+
+      public function hidden_sum() -> int:
+          let s = Secret(a = 4, b = 6)
+          return secret_value(s)
+    MT
+    out, err, status = capture(bin, "build", "--split", main, "-I", dir, "-o", output)
+    private_edit = stats(out + err)
+    unless status.success? && private_edit == [2, 1]
+      report_failure(
+        failures,
+        "isolation-private-change",
+        "private helper change stats=#{private_edit.inspect} expected [2, 1] #{(out + err).lines.last(6).join}"
+      )
+      next
+    end
+    File.write(lib, <<~MT)
+      public struct Point:
+          x: int
+          y: int
+          z: int
+
+      struct Secret:
+          a: int
+          b: int
+
+      function secret_value(s: Secret) -> int:
+          return s.a + s.b + 1
+
+      public function point_sum(p: Point) -> int:
+          return p.x + p.y + p.z
+
+      public function hidden_sum() -> int:
+          let s = Secret(a = 4, b = 6)
+          return secret_value(s)
+    MT
+    File.write(main, <<~MT)
+      import lib
+      import other
+
+      function main() -> int:
+          let p = lib.Point(x = 1, y = 2, z = 3)
+          return lib.point_sum(p) + lib.hidden_sum() + other.base()
+    MT
+    out, err, status = capture(bin, "build", "--split", main, "-I", dir, "-o", output)
+    layout_edit = stats(out + err)
+    unless status.success? && layout_edit == [1, 2]
+      report_failure(
+        failures,
+        "isolation-layout-change",
+        "public layout change stats=#{layout_edit.inspect} expected [1, 2] #{(out + err).lines.last(6).join}"
+      )
+      next
+    end
+    _o, _e, run_status = capture(output)
+    unless run_status.exitstatus == 37
+      report_failure(failures, "isolation-layout-run", "exit #{run_status.exitstatus} != 37")
+    end
+  end
+end
+
+def archive_case(failures, bin)
+  Dir.mktmpdir("mtc-split-archive-") do |dir|
+    lib = File.join(dir, "libonly.mt")
+    archive = File.join(dir, "libonly.a")
+    File.write(lib, <<~MT)
+      public function used() -> int:
+          return 1
+
+      public function exported_only() -> int:
+          return 42
+    MT
+    out, err, status = capture(bin, "build", "--split", lib, "-I", dir, "--kind", "static", "--no-cache", "-o", archive)
+    unless status.success? && File.file?(archive)
+      report_failure(failures, "archive-build", "status=#{status.exitstatus} #{(out + err).lines.last(8).join}")
+      next
+    end
+    members, _merr, mstatus = capture("ar", "t", archive)
+    unless mstatus.success? && members.lines.length >= 1
+      report_failure(failures, "archive-members", "ar t failed: #{members.inspect}")
+      next
+    end
+    symbols, _serr, sstatus = capture("nm", archive)
+    unless sstatus.success? && symbols.match?(/ T libonly_exported_only$/m) && symbols.match?(/ T libonly_used$/m)
+      report_failure(failures, "archive-public-retention", "missing exported public functions in archive")
+    end
+  end
+end
+
 run_case(failures, self_bin, "array_to_span", "conformance/memory/array_to_span.mt")
 run_case(failures, self_bin, "string_builder", "conformance/stdlib/string_builder.mt")
 run_case(failures, self_bin, "defer_order", "conformance/control/defer_order.mt")
 run_case(failures, self_bin, "tuple_literal", "conformance/types/tuple_array_literal.mt")
 cache_case(failures, self_bin)
+isolation_case(failures, self_bin)
+archive_case(failures, self_bin)
 
 unless quick
   Dir.mktmpdir("mtc-split-self-") do |dir|

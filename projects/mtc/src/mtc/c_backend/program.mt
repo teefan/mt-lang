@@ -240,8 +240,6 @@ public function emit_program_bodies(
     slice_span_types: vec.Vec[types.Type],
     use_entry_argv: bool,
 ) -> void:
-    if e.split_mode:
-        e.split_target = 1
     var i: ptr_uint = 0
     if program.external_functions.len > 0:
         while i < program.external_functions.len:
@@ -273,7 +271,7 @@ public function emit_program_bodies(
         while i < funcs.len:
             unsafe:
                 let f = read(funcs.data + i)
-                let force_external = e.split_mode or c_backend.function_attributes_force_external(
+                let force_external = e.unit_mode or c_backend.function_attributes_force_external(
                     c_backend.find_function_attributes(program, f.linkage_name)
                 )
                 c_backend.emit_line(
@@ -341,54 +339,34 @@ public function emit_program_bodies(
     if program.constants.len > 0:
         let emitted_consts = reachability.emitted_constants(program, funcs)
         var ci: ptr_uint = 0
-        if e.split_mode:
-            # Plain constants keep their historical static definitions in the
-            # shared header.  Attributed constants (section/align/used/export/
-            # link_name) must live in exactly one translation unit: declare them
-            # extern in the header and define them in the data unit below.
-            e.split_target = 1
-            ci = 0
-            while ci < emitted_consts.len():
-                let c_ptr = emitted_consts.get(ci) else:
-                    break
-                unsafe:
-                    let c = read(c_ptr)
-                    let attrs = c_backend.find_data_attributes(program, c.linkage_name)
+        while ci < emitted_consts.len():
+            let c_ptr = emitted_consts.get(ci) else:
+                break
+            unsafe:
+                let c = read(c_ptr)
+                let attrs = c_backend.find_data_attributes(program, c.linkage_name)
+                if e.unit_mode:
+                    # Low-level attributed constants have one external definition
+                    # in their owning unit and extern declarations elsewhere;
+                    # plain constants keep a TU-local static copy in each unit
+                    # that references them (matching the historical shared-header
+                    # behavior without creating link-time duplicates).
                     match attrs:
-                        Option.some:
-                            c_backend.emit_line(e, c_backend.render_constant_extern(c))
+                        Option.some as da:
+                            let owner = c_backend.ir_owner(c.source_module, program.module_name)
+                            if owner == e.unit_owner:
+                                c_backend.emit_line(e, c_backend.render_constant(e, c, attrs, true))
+                                if da.value.link_name.len > 0:
+                                    c_backend.emit_line(
+                                        e, c_backend.render_data_alias(c.linkage_name, da.value.link_name)
+                                    )
+                            else:
+                                c_backend.emit_line(e, c_backend.render_constant_extern(c))
                         Option.none:
                             c_backend.emit_line(
                                 e, c_backend.render_constant(e, c, Option[ir.DataAttributes].none, false)
                             )
-                ci += 1
-            e.split_target = 2
-            ci = 0
-            while ci < emitted_consts.len():
-                let c_ptr = emitted_consts.get(ci) else:
-                    break
-                unsafe:
-                    let c = read(c_ptr)
-                    let attrs = c_backend.find_data_attributes(program, c.linkage_name)
-                    match attrs:
-                        Option.some as da:
-                            c_backend.emit_line(e, c_backend.render_constant(e, c, attrs, true))
-                            if da.value.link_name.len > 0:
-                                c_backend.emit_line(
-                                    e, c_backend.render_data_alias(c.linkage_name, da.value.link_name)
-                                )
-                        Option.none:
-                            pass
-                ci += 1
-            e.split_target = 1
-        else:
-            ci = 0
-            while ci < emitted_consts.len():
-                let c_ptr = emitted_consts.get(ci) else:
-                    break
-                unsafe:
-                    let c = read(c_ptr)
-                    let attrs = c_backend.find_data_attributes(program, c.linkage_name)
+                else:
                     c_backend.emit_line(e, c_backend.render_constant(e, c, attrs, false))
                     match attrs:
                         Option.some as da:
@@ -398,36 +376,32 @@ public function emit_program_bodies(
                                 )
                         Option.none:
                             pass
-                ci += 1
+            ci += 1
         # A module import can contribute constants that are all pruned; the
         # host emits no separator when nothing was written.
         if emitted_consts.len() > 0:
             c_backend.emit_line(e, "")
     if program.globals.len > 0:
-        if e.split_mode:
-            e.split_target = 1
-            var gh: ptr_uint = 0
-            while gh < program.globals.len:
+        if e.unit_mode:
+            var gi: ptr_uint = 0
+            while gi < program.globals.len:
                 unsafe:
-                    c_backend.emit_line(e, c_backend.render_global_extern(read(program.globals.data + gh)))
-                gh += 1
-            e.split_target = 2
-            var gd: ptr_uint = 0
-            while gd < program.globals.len:
-                unsafe:
-                    let g = read(program.globals.data + gd)
-                    let attrs = c_backend.find_data_attributes(program, g.linkage_name)
-                    c_backend.emit_line(e, c_backend.render_global_definition(ref_of(e), g, attrs))
-                    match attrs:
-                        Option.some as da:
-                            if da.value.link_name.len > 0:
-                                c_backend.emit_line(
-                                    e, c_backend.render_data_alias(g.linkage_name, da.value.link_name)
-                                )
-                        Option.none:
-                            pass
-                gd += 1
-            e.split_target = 1
+                    let g = read(program.globals.data + gi)
+                    let owner = c_backend.ir_owner(g.source_module, program.module_name)
+                    if owner == e.unit_owner:
+                        let attrs = c_backend.find_data_attributes(program, g.linkage_name)
+                        c_backend.emit_line(e, c_backend.render_global_definition(ref_of(e), g, attrs))
+                        match attrs:
+                            Option.some as da:
+                                if da.value.link_name.len > 0:
+                                    c_backend.emit_line(
+                                        e, c_backend.render_data_alias(g.linkage_name, da.value.link_name)
+                                    )
+                            Option.none:
+                                pass
+                    else:
+                        c_backend.emit_line(e, c_backend.render_global_extern(g))
+                gi += 1
         else:
             var gi: ptr_uint = 0
             while gi < program.globals.len:
@@ -449,8 +423,6 @@ public function emit_program_bodies(
     # Top-level static asserts, evaluated by the C compiler.  Emitted after all
     # type definitions so `sizeof` over user structs sees complete types.
     if program.static_asserts.len > 0:
-        if e.split_mode:
-            e.split_target = 2
         var sai: ptr_uint = 0
         while sai < program.static_asserts.len:
             unsafe:
@@ -458,8 +430,6 @@ public function emit_program_bodies(
                 c_backend.emit_line(e, c_backend.render_static_assert(e, assertion.condition, assertion.message))
             sai += 1
         c_backend.emit_line(e, "")
-        if e.split_mode:
-            e.split_target = 1
 
     # Emit str_buffer runtime helpers if any str_buffer struct is present.
     if c_backend.has_str_buffer_structs(program):
@@ -469,37 +439,27 @@ public function emit_program_bodies(
     if use_entry_argv:
         c_backend.emit_entry_argv_helpers(e)
     i = 0
-    if e.split_mode:
-        e.split_target = 3
     while i < funcs.len:
         unsafe:
             let f = read(funcs.data + i)
-            if e.split_mode:
-                var module_name = program.module_name
-                match f.source_module:
-                    Option.some as owner:
-                        module_name = owner.value
+            let owner = c_backend.ir_owner(f.source_module, program.module_name)
+            if not e.unit_mode or owner == e.unit_owner:
+                let attrs = c_backend.find_function_attributes(program, f.linkage_name)
+                let force_external = e.unit_mode or c_backend.function_attributes_force_external(attrs)
+                c_backend.emit_function(
+                    e,
+                    f,
+                    export_public,
+                    force_external,
+                    attrs,
+                )
+                match attrs:
+                    Option.some as attrs_value:
+                        if attrs_value.value.link_name.len > 0:
+                            c_backend.emit_line(e, "")
+                            c_backend.emit_link_name_wrapper(e, f, attrs_value.value.link_name)
                     Option.none:
                         pass
-                if module_name.len == 0:
-                    module_name = "program"
-                e.split_unit_index = c_backend.split_unit_index_for(e, module_name)
-            let attrs = c_backend.find_function_attributes(program, f.linkage_name)
-            let force_external = e.split_mode or c_backend.function_attributes_force_external(attrs)
-            c_backend.emit_function(
-                e,
-                f,
-                export_public,
-                force_external,
-                attrs,
-            )
-            match attrs:
-                Option.some as attrs_value:
-                    if attrs_value.value.link_name.len > 0:
-                        c_backend.emit_line(e, "")
-                        c_backend.emit_link_name_wrapper(e, f, attrs_value.value.link_name)
-                Option.none:
-                    pass
         if i < funcs.len - 1:
             c_backend.emit_line(e, "")
         i += 1

@@ -199,6 +199,7 @@
     "c_backend.slice": "slice_emitter",
     "c_backend.statement": "statement",
     "c_backend.task": "task_emitter",
+    "c_backend.units": "unit_planner",
     "c_naming": "naming",
     "cli_help": "cli_help",
     "dap.handlers": "handlers",
@@ -1798,8 +1799,8 @@
     ]
   },
   "sizes": {
-    "total_code": 161523,
-    "functions_over_limit": 48,
+    "total_code": 162483,
+    "functions_over_limit": 47,
     "files_over_limit": 16,
     "files": {
       "projects/mtc/src/mtc/bindgen.mt": {
@@ -1845,10 +1846,10 @@
         "max_function": 18
       },
       "projects/mtc/src/mtc/build.mt": {
-        "lines": 3822,
-        "code": 3151,
+        "lines": 3838,
+        "code": 3164,
         "max_line": 153,
-        "max_function": 268
+        "max_function": 270
       },
       "projects/mtc/src/mtc/build_cache.mt": {
         "lines": 826,
@@ -1857,16 +1858,16 @@
         "max_function": 78
       },
       "projects/mtc/src/mtc/c_backend/c_backend.mt": {
-        "lines": 6333,
-        "code": 5115,
+        "lines": 6314,
+        "code": 5086,
         "max_line": 215,
         "max_function": 113
       },
       "projects/mtc/src/mtc/c_backend/driver.mt": {
-        "lines": 328,
-        "code": 280,
+        "lines": 323,
+        "code": 273,
         "max_line": 257,
-        "max_function": 205
+        "max_function": 146
       },
       "projects/mtc/src/mtc/c_backend/equality.mt": {
         "lines": 754,
@@ -1893,16 +1894,16 @@
         "max_function": 102
       },
       "projects/mtc/src/mtc/c_backend/program.mt": {
-        "lines": 509,
-        "code": 457,
+        "lines": 469,
+        "code": 416,
         "max_line": 119,
-        "max_function": 278
+        "max_function": 238
       },
       "projects/mtc/src/mtc/c_backend/reachability.mt": {
-        "lines": 479,
-        "code": 424,
+        "lines": 491,
+        "code": 432,
         "max_line": 119,
-        "max_function": 93
+        "max_function": 105
       },
       "projects/mtc/src/mtc/c_backend/slice.mt": {
         "lines": 297,
@@ -1917,10 +1918,16 @@
         "max_function": 248
       },
       "projects/mtc/src/mtc/c_backend/task.mt": {
-        "lines": 404,
-        "code": 376,
+        "lines": 423,
+        "code": 395,
         "max_line": 121,
         "max_function": 107
+      },
+      "projects/mtc/src/mtc/c_backend/units.mt": {
+        "lines": 1115,
+        "code": 1007,
+        "max_line": 110,
+        "max_function": 138
       },
       "projects/mtc/src/mtc/c_naming.mt": {
         "lines": 480,
@@ -2073,8 +2080,8 @@
         "max_function": 0
       },
       "projects/mtc/src/mtc/ir.mt": {
-        "lines": 389,
-        "code": 239,
+        "lines": 394,
+        "code": 242,
         "max_line": 114,
         "max_function": 27
       },
@@ -2283,8 +2290,8 @@
         "max_function": 330
       },
       "projects/mtc/src/mtc/lowering/events.mt": {
-        "lines": 2133,
-        "code": 1965,
+        "lines": 2134,
+        "code": 1966,
         "max_line": 135,
         "max_function": 329
       },
@@ -2331,8 +2338,8 @@
         "max_function": 87
       },
       "projects/mtc/src/mtc/lowering/lowering.mt": {
-        "lines": 12595,
-        "code": 9362,
+        "lines": 12601,
+        "code": 9368,
         "max_line": 121,
         "max_function": 179
       },
@@ -2673,8 +2680,8 @@
         "max_function": 46
       },
       "projects/mtc/src/mtc/main.mt": {
-        "lines": 4218,
-        "code": 3428,
+        "lines": 4199,
+        "code": 3408,
         "max_line": 277,
         "max_function": 257
       },

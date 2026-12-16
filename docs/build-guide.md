@@ -360,7 +360,7 @@ Common options:
 - `--target TARGET` — select a target profile; currently `x86_64-unknown-none` (implies freestanding, adds `-mno-red-zone`)
 - `--freestanding` — compile and link without a hosted C runtime (implies `-ffreestanding -fno-builtin -nostdlib -nostartfiles -no-pie`; rejected for wasm)
 - `--linker-script PATH` — link with a custom linker script (overrides `build.linker_script` from `package.toml`)
-- `--split` — emit one C unit per module and compile per-TU objects; `--jobs N` bounds the parallel compile (default: CPU count, up to 8), and the object cache reuses unchanged units unless `--no-cache` is given.  The cache keeps one compact key per unit and one shared base blob under the cache root.
+- `--split` — cc-style module compilation: emit one self-contained C translation unit per owning module (root module first, with each unit carrying only its closed set of referenced declarations/types), compile each unit to its own object, and link them (or archive the objects for `--kind static`).  There is no generated shared `mtc.h` or global `data.c`: attributed constants/globals are defined once in their owning unit and declared `extern` in consumers.  `--jobs N` bounds parallel compilation (default: CPU count, up to 8), and the per-TU object cache reuses unchanged units unless `--no-cache` is given.  Cache keys are each unit's own generated source plus shared compiler/flags metadata, so an unrelated module edit does not recompile dependents.  Library builds (`--kind static|shared`) retain every `public` function.  WASM still rejects `--split`.
 - `--no-cache` — skip the build cache, force a full rebuild from source
 - `--bundle` for native package builds when you want a distributable app directory instead of a bare executable
 - `--archive` for native package builds when you also want a `.tar.gz` archive of the bundle; this implies `--bundle`
@@ -466,8 +466,8 @@ other boot data live in named/aligned sections and survive optimization even
 when only assembly or a linker symbol references them.  `@[link_name]` on
 data keeps the internal module-qualified C definition and emits a global alias
 for the exact symbol; `@[export]` exposes the module-prefixed symbol directly.
-In `--split` builds, attributed constants are declared `extern` in the shared
-header and defined once in the data unit.
+In `--split` builds, attributed constants are declared `extern` in consumer
+units and defined once in their owning module unit.
 
 ```mt
 # C-owned boot data referenced by boot.S through exact symbol aliases.
@@ -841,10 +841,10 @@ faster edit-loop driver, build the release path without the fixed-point proof:
 tools/bootstrap.sh --stage 2 --profile release --split --jobs 16
 ```
 
-`--split` compiles one unit per module and links them; it cannot run the
-fixed-point check (which compares single-TU C), so use `--stage 2` or
-`--no-verify`.  See `docs/performance.md` for expected times and the edit-loop
-recipes.
+`--split` compiles one self-contained unit per module and links them (or
+archives them for `--kind static`); it cannot run the fixed-point check (which
+compares single-TU C), so use `--stage 2` or `--no-verify`.  See
+`docs/performance.md` for expected times and the edit-loop recipes.
 
 `mtc build` fetches a missing vendored tree **on demand**: building a program
 that imports a vendored binding (raylib, box2d, sdl3, …) clones only the tree
@@ -890,8 +890,8 @@ options, and the expected missing-model error.
 
 `std.image` uses the header-only stb bindings.  When raylib is not linked, the
 build compiles `STB_IMAGE_IMPLEMENTATION`, `STB_IMAGE_WRITE_IMPLEMENTATION`,
-and `STB_IMAGE_RESIZE2_IMPLEMENTATION` once in the data unit (split builds keep
-the defines out of every other object), and links `-lm` for stb_image's HDR
+and `STB_IMAGE_RESIZE2_IMPLEMENTATION` once in the root module unit (split builds
+keep the defines out of every other object), and links `-lm` for stb_image's HDR
 math.  A raylib-linked build relies on raylib's implementations instead.  To
 force a rebuild after a pin or CMake-option change, remove the matching
 `tmp/vendored-sdcpp-*` directories: the archive-existence probe intentionally
