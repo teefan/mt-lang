@@ -27,6 +27,7 @@ import mtc.c_backend.reachability as reachability
 import mtc.c_backend.equality as equality
 import mtc.c_backend.index_helpers as index_helpers
 import mtc.c_backend.format_string as format_string
+import mtc.c_backend.slice as slice_emitter
 import mtc.c_backend.program as program_emitter
 import mtc.c_backend.task as task_emitter
 import mtc.c_backend.statement as statement
@@ -116,6 +117,11 @@ public struct SplitUnit:
     module_name: string.String
     source: string.String
     is_root: bool
+    ## Newline-delimited `sym:<linkage>` names defined by this unit (functions,
+    ## globals, constants), used to validate persistent unit-source reuse.
+    symbols: string.String
+    ## True when this unit's function bodies reference parallel/task helpers.
+    needs_parallel: bool
 
 ## The multi-unit render product: one self-contained C translation unit per
 ## owning module, with the root module first.
@@ -143,6 +149,7 @@ public function release_split_output(output: ref[SplitOutput]) -> void:
         unsafe:
             read(unit_ptr).module_name.release()
             read(unit_ptr).source.release()
+            read(unit_ptr).symbols.release()
         i += 1
     output.units.release()
     output.runtime_source.release()
@@ -287,16 +294,31 @@ public function generate_c_split_with_options(
         export_public,
         freestanding,
         false,
+        false,
+        false,
+        span[string.String](),
+        span[string.String](),
         output,
     )
 
 
-public function generate_c_split_with_shared_runtime(
+## Multi-unit generation with optional persistent per-module unit-source reuse.
+## `retain_all_functions` keeps every lowered function declaration/body in its
+## owning unit (so module unit symbol sets stay stable across body edits);
+## `override_modules`/`override_sources` substitute cached module C for
+## unchanged modules; `force_parallel_runtime` keeps the shared runtime's
+## task/parallel helper definitions when a cached unit needs them.
+public function generate_c_split_cached(
     input_program: ir.Program,
     emit_line_directives: bool,
     debug_guards: bool,
     export_public: bool,
     freestanding: bool,
+    shared_runtime: bool,
+    retain_all_functions: bool,
+    force_parallel_runtime: bool,
+    override_modules: span[string.String],
+    override_sources: span[string.String],
     output: ref[SplitOutput],
 ) -> void:
     driver.generate_c_units_impl(
@@ -305,7 +327,11 @@ public function generate_c_split_with_shared_runtime(
         debug_guards,
         export_public,
         freestanding,
-        true,
+        shared_runtime,
+        retain_all_functions,
+        force_parallel_runtime,
+        override_modules,
+        override_sources,
         output,
     )
 
@@ -456,13 +482,32 @@ public function emit_preamble(
             emit_fatal_str_helper(e, program.panic_handler)
             emit_line(e, "")
     if use_str_equality:
-        equality.emit_str_equality_helper(e)
+        if e.shared_runtime_helpers:
+            emit_line(e, "bool mt_str_equal(mt_str left, mt_str right);")
+        else:
+            equality.emit_str_equality_helper(e)
         emit_line(e, "")
 
 
 ## Emit the runtime helper set (format, parallel, async memory, builtin, and
 ## foreign-cstr helpers) required by the program.
 public function emit_runtime_helpers(e: ref[Emitter], program: ir.Program, funcs: span[ir.Function]) -> void:
+    if e.shared_runtime_helpers:
+        if uses_format_helpers(program):
+            format_string.emit_format_string_prototypes(e)
+        if uses_async_memory_helpers(program):
+            emit_async_memory_prototypes(e)
+        if uses_builtin_helpers(program):
+            emit_builtin_helper_prototypes(e)
+        if uses_foreign_cstr_helper(funcs):
+            emit_line(e, "const char* mt_foreign_str_to_cstr_temp(mt_str value);")
+        if uses_free_foreign_cstr_helper(funcs):
+            emit_line(e, "void mt_free_foreign_cstr_temp(const char* value);")
+        if uses_foreign_cstr_helper(funcs) or uses_free_foreign_cstr_helper(funcs):
+            emit_line(e, "")
+        if task_emitter.uses_parallel_runtime(program):
+            task_emitter.emit_parallel_helpers(e)
+        return
     if uses_format_helpers(program):
         emit_format_string_helpers(e)
     if task_emitter.uses_parallel_runtime(program):
@@ -482,6 +527,17 @@ public function emit_runtime_helpers(e: ref[Emitter], program: ir.Program, funcs
 public function emit_line(e: ref[Emitter], text: str) -> void:
     emit_append(e, text)
     emit_newline(e)
+
+
+## Emit one helper line.  In shared-runtime definitions (`extern_helpers`),
+## helper functions lose their TU-local `static` linkage so module units can
+## reference the single external definition.
+public function emit_helper_line(e: ref[Emitter], text: str) -> void:
+    if e.extern_helpers and text.starts_with("static "):
+        emit_append(e, text.slice(7, text.len - 7))
+        emit_newline(e)
+        return
+    emit_line(e, text)
 
 
 ## Append raw text to the emitter's active output buffer.
@@ -726,21 +782,29 @@ function emit_fatal_str_helper(e: ref[Emitter], panic_handler: Option[str]) -> v
 ## writes the minimal headers, `mt_str`, the optional panic-handler prototype,
 ## and external definitions for `mt_fatal`, `mt_fatal_str`, `mt_str_index`,
 ## and `mt_str_concat`.
-public function emit_shared_runtime_definitions(e: ref[Emitter], program: ir.Program) -> void:
+public function emit_shared_runtime_definitions(
+    e: ref[Emitter],
+    program: ir.Program,
+    force_parallel_runtime: bool,
+) -> void:
     emit_line(e, "#include <stdint.h>")
     emit_line(e, "#include <stddef.h>")
+    emit_line(e, "#include <stdbool.h>")
     emit_line(e, "#include <string.h>")
-    match program.panic_handler:
-        Option.some:
-            pass
-        Option.none:
-            emit_line(e, "#include <stdio.h>")
-            emit_line(e, "#include <stdlib.h>")
+    emit_line(e, "#include <stdio.h>")
+    emit_line(e, "#include <stdlib.h>")
+    let uses_parallel = task_emitter.uses_parallel_runtime(program) or force_parallel_runtime
+    if uses_parallel:
+        emit_line(e, "#include \"uv.h\"")
     emit_line(e, "")
     emit_line(e, "typedef struct mt_str {")
     emit_line(e, "  char* data;")
     emit_line(e, "  uintptr_t len;")
     emit_line(e, "} mt_str;")
+    emit_line(e, "typedef struct mt_span_str {")
+    emit_line(e, "  mt_str* data;")
+    emit_line(e, "  uintptr_t len;")
+    emit_line(e, "} mt_span_str;")
     emit_line(e, "")
     match program.panic_handler:
         Option.some as handler:
@@ -767,6 +831,28 @@ public function emit_shared_runtime_definitions(e: ref[Emitter], program: ir.Pro
     emit_str_index_helper(e)
     emit_line(e, "")
     emit_str_concat_helper(e)
+    emit_line(e, "")
+    # Shared non-type-specific helper families are emitted once for every
+    # module unit.  They only depend on libc, mt_str, and mt_fatal, so a unit
+    # that uses them links against this object regardless of its concrete
+    # program types.
+    slice_emitter.emit_str_slice_helper(e)
+    format_string.emit_format_string_core(e)
+    format_string.emit_format_string_length_helpers(e)
+    format_string.emit_format_string_append_helpers(e)
+    emit_line(e, "")
+    equality.emit_str_equality_helper(e)
+    emit_line(e, "")
+    emit_async_memory_helpers(e)
+    emit_builtin_helpers(e)
+    emit_foreign_cstr_helper(e)
+    emit_line(e, "")
+    emit_free_foreign_cstr_helper(e)
+    emit_line(e, "")
+    emit_entry_argv_helpers(e)
+    emit_line(e, "")
+    if uses_parallel:
+        task_emitter.emit_parallel_helpers(e)
     e.extern_helpers = false
 
 
@@ -6344,11 +6430,17 @@ public function uses_async_memory_helpers(program: ir.Program) -> bool:
     return false
 
 
+function emit_async_memory_prototypes(e: ref[Emitter]) -> void:
+    emit_line(e, "void* mt_async_alloc(uintptr_t size);")
+    emit_line(e, "void mt_async_free(void* frame);")
+    emit_line(e, "")
+
+
 ## Async frame/env allocation.  The block is a plain checked `calloc`; the
 ## earlier magic/refcount header was never retained (`mt_async_retain` had no
 ## call sites) and `mt_async_free` read the header before the pointer.
 function emit_async_memory_helpers(e: ref[Emitter]) -> void:
-    emit_line(e, "static void* mt_async_alloc(uintptr_t size) {")
+    emit_helper_line(e, "static void* mt_async_alloc(uintptr_t size) {")
     emit_line(e, "  void* frame = calloc(1, size == 0 ? 1 : size);")
     emit_line(e, "  if (frame == NULL) {")
     emit_line(e, "    abort();")
@@ -6356,7 +6448,7 @@ function emit_async_memory_helpers(e: ref[Emitter]) -> void:
     emit_line(e, "  return frame;")
     emit_line(e, "}")
     emit_line(e, "")
-    emit_line(e, "static void mt_async_free(void* frame) {")
+    emit_helper_line(e, "static void mt_async_free(void* frame) {")
     emit_line(e, "  free(frame);")
     emit_line(e, "}")
     emit_line(e, "")
@@ -6376,17 +6468,24 @@ function uses_builtin_helpers(program: ir.Program) -> bool:
     return false
 
 
+function emit_builtin_helper_prototypes(e: ref[Emitter]) -> void:
+    emit_line(e, "int32_t mt_order_func(void const* a, void const* b);")
+    emit_line(e, "bool mt_equal_func(void const* a, void const* b);")
+    emit_line(e, "uint32_t mt_hash_func(void const* value);")
+    emit_line(e, "")
+
+
 function emit_builtin_helpers(e: ref[Emitter]) -> void:
-    emit_line(e, "static int32_t mt_order_func(void const* a, void const* b) {")
+    emit_helper_line(e, "static int32_t mt_order_func(void const* a, void const* b) {")
     emit_line(e, "  intptr_t diff = (char const*)a - (char const*)b;")
     emit_line(e, "  return diff < 0 ? -1 : diff > 0 ? 1 : 0;")
     emit_line(e, "}")
     emit_line(e, "")
-    emit_line(e, "static bool mt_equal_func(void const* a, void const* b) {")
+    emit_helper_line(e, "static bool mt_equal_func(void const* a, void const* b) {")
     emit_line(e, "  return a == b;")
     emit_line(e, "}")
     emit_line(e, "")
-    emit_line(e, "static uint32_t mt_hash_func(void const* value) {")
+    emit_helper_line(e, "static uint32_t mt_hash_func(void const* value) {")
     emit_line(e, "  return (uint32_t)(uintptr_t)value;")
     emit_line(e, "}")
 
@@ -6406,7 +6505,11 @@ public function uses_entry_argv(program: ir.Program) -> bool:
 ## Emit the argv → span[str] entry bridge runtime helpers.  Mirrors Ruby's
 ## mt_entry_argv_to_span_str / mt_free_entry_argv_strs (runtime_helpers.rb).
 public function emit_entry_argv_helpers(e: ref[Emitter]) -> void:
-    emit_line(e, "static mt_span_str mt_entry_argv_to_span_str(int32_t argc, char** argv, mt_str** items_out) {")
+    if e.shared_runtime_helpers:
+        emit_line(e, "mt_span_str mt_entry_argv_to_span_str(int32_t argc, char** argv, mt_str** items_out);")
+        emit_line(e, "void mt_free_entry_argv_strs(mt_str* items);")
+        return
+    emit_helper_line(e, "static mt_span_str mt_entry_argv_to_span_str(int32_t argc, char** argv, mt_str** items_out) {")
     emit_line(e, "  uintptr_t len = argc > 0 ? (uintptr_t)argc : 0;")
     emit_line(e, "  mt_str* items = NULL;")
     emit_line(e, "  uintptr_t index = 0;")
@@ -6424,7 +6527,7 @@ public function emit_entry_argv_helpers(e: ref[Emitter]) -> void:
     emit_line(e, "  return (mt_span_str){ .data = items, .len = len };")
     emit_line(e, "}")
     emit_line(e, "")
-    emit_line(e, "static void mt_free_entry_argv_strs(mt_str* items) {")
+    emit_helper_line(e, "static void mt_free_entry_argv_strs(mt_str* items) {")
     emit_line(e, "  free(items);")
     emit_line(e, "}")
 
@@ -6455,7 +6558,7 @@ function uses_free_foreign_cstr_helper(functions: span[ir.Function]) -> bool:
 ## null-terminated copy of a str value for passing to C foreign functions.
 ## Mirrors Ruby's c_backend/runtime_helpers.rb `mt_foreign_str_to_cstr_temp`.
 function emit_foreign_cstr_helper(e: ref[Emitter]) -> void:
-    emit_line(e, "static const char* mt_foreign_str_to_cstr_temp(mt_str value) {")
+    emit_helper_line(e, "static const char* mt_foreign_str_to_cstr_temp(mt_str value) {")
     emit_line(e, "  if (value.len > UINTPTR_MAX - 1) mt_fatal(\"foreign str temporary size overflow\");")
     emit_line(e, "  char* data = (char*)malloc(value.len + 1);")
     emit_line(e, "  uintptr_t index = 0;")
@@ -6473,7 +6576,7 @@ function emit_foreign_cstr_helper(e: ref[Emitter]) -> void:
 ## str-to-cstr temporary after the foreign call returns.  Mirrors Ruby's
 ## c_backend/runtime_helpers.rb `mt_free_foreign_cstr_temp`.
 function emit_free_foreign_cstr_helper(e: ref[Emitter]) -> void:
-    emit_line(e, "static void mt_free_foreign_cstr_temp(const char* value) {")
+    emit_helper_line(e, "static void mt_free_foreign_cstr_temp(const char* value) {")
     emit_line(e, "  free((void*)value);")
     emit_line(e, "}")
 

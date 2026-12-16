@@ -97,22 +97,35 @@ function cache_root() -> string.String:
 
     return string.String.from_str("/tmp/milk_tea-mtc-cache")
 
-
 ## Content hash of the running mtc executable, so a rebuilt compiler never
 ## reuses output cached by an older one (the foot-gun Ruby's cache documents as
 ## requiring --no-cache).  Falls back to a constant when /proc/self/exe is
 ## unreadable, which degrades to Ruby-equivalent behavior.
-function compiler_identity() -> string.String:
+var cached_compiler_identity_ready: bool = false
+var cached_compiler_identity_text: str = ""
+
+
+## The running executable's content hash, memoized for the process lifetime:
+## watch rebuilds call this repeatedly and re-reading the whole binary each time
+## only churns allocator arenas.  Callers still receive an owned copy.
+public function compiler_identity() -> string.String:
+    if cached_compiler_identity_ready:
+        return string.String.from_str(cached_compiler_identity_text)
+    var computed_text: str = "unknown-exe"
     match fs.read_bytes("/proc/self/exe"):
         Result.success as payload:
             var exe_bytes = payload.value
-            let digest = fnv64_hex(exe_bytes.as_span())
+            var digest = fnv64_hex(exe_bytes.as_span())
             exe_bytes.release()
-            return digest
+            # Deliberately retain the digest buffer for process lifetime; it
+            # backs the cached `str` view.
+            computed_text = digest.as_str()
         Result.failure as failure:
             var read_error = failure.error
             read_error.release()
-            return string.String.from_str("unknown-exe")
+    cached_compiler_identity_text = computed_text
+    cached_compiler_identity_ready = true
+    return string.String.from_str(computed_text)
 
 
 ## Identity of the C compiler (`<cc> --version` output), so switching or
@@ -824,3 +837,236 @@ function evict_bases() -> void:
                     pass
                 Result.failure:
                     pass
+
+# =============================================================================
+#  Persistent per-module generated unit-source cache
+# =============================================================================
+
+## Cached generated C source for one module/unit key plus its metadata block
+## (newline-delimited `symbols=<name>` records and `parallel=0|1`).
+public struct CachedUnitSource:
+    source: string.String
+    metadata: string.String
+
+
+function unit_sources_dir() -> string.String:
+    var root = cache_root()
+    defer: root.release()
+    return path_ops.join(root.as_str(), "unit-sources")
+
+
+function unit_source_entry_base(key: str) -> string.String:
+    return fnv64_hex(text.as_byte_span(key))
+
+
+## Look up a compiled module-unit source keyed by the exact unit context key.
+## Returns none when any file is absent, the stored key differs, or the source
+## content hash no longer matches the metadata header.
+public function unit_source_lookup(key: str) -> Option[CachedUnitSource]:
+    var dir = unit_sources_dir()
+    defer: dir.release()
+    var name = unit_source_entry_base(key)
+    defer: name.release()
+    var source_name = string.String.create()
+    defer: source_name.release()
+    source_name.append(name.as_str())
+    source_name.append(".c")
+    var key_name = string.String.create()
+    defer: key_name.release()
+    key_name.append(name.as_str())
+    key_name.append(".key")
+    var meta_name = string.String.create()
+    defer: meta_name.release()
+    meta_name.append(name.as_str())
+    meta_name.append(".meta")
+    var source_path = path_ops.join(dir.as_str(), source_name.as_str())
+    var key_path = path_ops.join(dir.as_str(), key_name.as_str())
+    var meta_path = path_ops.join(dir.as_str(), meta_name.as_str())
+    if (
+        not fs.is_file(source_path.as_str())
+        or not fs.is_file(key_path.as_str())
+        or not fs.is_file(meta_path.as_str())
+    ):
+        source_path.release()
+        key_path.release()
+        meta_path.release()
+        return Option[CachedUnitSource].none
+    match fs.read_text(key_path.as_str()):
+        Result.failure as failure:
+            var error = failure.error
+            error.release()
+            source_path.release()
+            key_path.release()
+            meta_path.release()
+            return Option[CachedUnitSource].none
+        Result.success as key_payload:
+            var stored_key = key_payload.value
+            let key_matches = stored_key.as_str().equal(key)
+            stored_key.release()
+            if not key_matches:
+                source_path.release()
+                key_path.release()
+                meta_path.release()
+                return Option[CachedUnitSource].none
+    var metadata = string.String.create()
+    match fs.read_text(meta_path.as_str()):
+        Result.failure as failure:
+            var error = failure.error
+            error.release()
+            source_path.release()
+            key_path.release()
+            meta_path.release()
+            metadata.release()
+            return Option[CachedUnitSource].none
+        Result.success as meta_payload:
+            metadata.release()
+            metadata = meta_payload.value
+    # Verify the source content hash recorded in the first metadata line.
+    var stored_hash = string.String.create()
+    var newline = metadata.as_str().find_byte(10)
+    match newline:
+        Option.some as nl:
+            if metadata.as_str().starts_with("v1:") and nl.value > 3:
+                stored_hash.append(metadata.as_str().slice(3, nl.value - 3))
+        Option.none:
+            pass
+    match fs.read_bytes(source_path.as_str()):
+        Result.success as source_payload:
+            var source_bytes = source_payload.value
+            var actual_hash = fnv64_hex(source_bytes.as_span())
+            let hash_ok = stored_hash.as_str().equal(actual_hash.as_str())
+            source_bytes.release()
+            actual_hash.release()
+            if hash_ok:
+                stored_hash.release()
+                # Read the source again as a String after the hash check.
+                match fs.read_text(source_path.as_str()):
+                    Result.success as text_payload:
+                        var source_text = text_payload.value
+                        source_path.release()
+                        key_path.release()
+                        meta_path.release()
+                        # Strip the leading `v1:<hash>\n` header from metadata.
+                        var body = string.String.create()
+                        match newline:
+                            Option.some as nl2:
+                                if nl2.value + 1 < metadata.len:
+                                    body.append(metadata.as_str().slice(nl2.value + 1, metadata.len - nl2.value - 1))
+                            Option.none:
+                                pass
+                        metadata.release()
+                        return Option[CachedUnitSource].some(value = CachedUnitSource(
+                            source = source_text,
+                            metadata = body,
+                        ))
+                    Result.failure as failure:
+                        var error = failure.error
+                        error.release()
+            else:
+                stored_hash.release()
+        Result.failure as failure:
+            var error = failure.error
+            error.release()
+            stored_hash.release()
+    source_path.release()
+    key_path.release()
+    meta_path.release()
+    metadata.release()
+    return Option[CachedUnitSource].none
+
+
+## Store one module unit's generated C source and metadata under `key`.
+## Failures are ignored: the cache is an optimization only.
+public function unit_source_store(key: str, source: str, metadata: str) -> void:
+    var dir = unit_sources_dir()
+    defer: dir.release()
+    match fs.create_directories(dir.as_str()):
+        Result.failure as failure:
+            var error = failure.error
+            error.release()
+            return
+        Result.success:
+            pass
+    var name = unit_source_entry_base(key)
+    defer: name.release()
+    var source_name = string.String.create()
+    defer: source_name.release()
+    source_name.append(name.as_str())
+    source_name.append(".c")
+    var key_name = string.String.create()
+    defer: key_name.release()
+    key_name.append(name.as_str())
+    key_name.append(".key")
+    var meta_name = string.String.create()
+    defer: meta_name.release()
+    meta_name.append(name.as_str())
+    meta_name.append(".meta")
+    var source_path = path_ops.join(dir.as_str(), source_name.as_str())
+    defer: source_path.release()
+    var key_path = path_ops.join(dir.as_str(), key_name.as_str())
+    defer: key_path.release()
+    var meta_path = path_ops.join(dir.as_str(), meta_name.as_str())
+    defer: meta_path.release()
+
+    var source_hash = fnv64_hex(text.as_byte_span(source))
+    defer: source_hash.release()
+    var meta_full = string.String.create()
+    defer: meta_full.release()
+    meta_full.append("v1:")
+    meta_full.append(source_hash.as_str())
+    meta_full.push_byte('\n')
+    meta_full.append(metadata)
+
+    var source_tmp = string.String.create()
+    defer: source_tmp.release()
+    source_tmp.append(source_path.as_str())
+    source_tmp.append(".tmp")
+    match fs.write_text(source_tmp.as_str(), source):
+        Result.failure as failure:
+            var error = failure.error
+            error.release()
+            return
+        Result.success:
+            pass
+    match fs.rename(source_tmp.as_str(), source_path.as_str()):
+        Result.success:
+            pass
+        Result.failure as failure:
+            var error = failure.error
+            error.release()
+            return
+    var key_tmp = string.String.create()
+    defer: key_tmp.release()
+    key_tmp.append(key_path.as_str())
+    key_tmp.append(".tmp")
+    match fs.write_text(key_tmp.as_str(), key):
+        Result.failure as failure:
+            var error = failure.error
+            error.release()
+            return
+        Result.success:
+            pass
+    match fs.rename(key_tmp.as_str(), key_path.as_str()):
+        Result.success:
+            pass
+        Result.failure as failure:
+            var error = failure.error
+            error.release()
+            return
+    var meta_tmp = string.String.create()
+    defer: meta_tmp.release()
+    meta_tmp.append(meta_path.as_str())
+    meta_tmp.append(".tmp")
+    match fs.write_text(meta_tmp.as_str(), meta_full.as_str()):
+        Result.failure as failure:
+            var error = failure.error
+            error.release()
+            return
+        Result.success:
+            pass
+    match fs.rename(meta_tmp.as_str(), meta_path.as_str()):
+        Result.success:
+            pass
+        Result.failure as failure:
+            var error = failure.error
+            error.release()

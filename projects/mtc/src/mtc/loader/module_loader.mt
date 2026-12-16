@@ -26,6 +26,7 @@ import mtc.semantic.analyzer as analyzer
 import mtc.semantic.specializations as specializations
 import mtc.loader.binder as binder
 import mtc.loader.interface as interface_mod
+import mtc.loader.interface_store as interface_store
 import mtc.loader.path_resolver as resolver
 
 ## A parsed module plus the storage its AST borrows from.  `source` and the
@@ -38,6 +39,15 @@ public struct LoadedModule:
     source_file: ast.SourceFile
     parse_diagnostics: vec.Vec[pstate.ParseDiagnostic]
     lex_diagnostics: vec.Vec[token_mod.LexDiagnostic]
+    ## Hash of the original on-disk source (even when the AST was projected
+    ## from a cached `.mti` interface).
+    source_hash: string.String
+    ## True when declarations/analysis came from a serialized interface rather
+    ## than the full implementation source.
+    interface_only: bool
+    ## Recorded from the original source text so a module loaded from a stub
+    ## interface still seeds the format-sink dependency.
+    uses_format_sink: bool
 
 ## A diagnostic aggregated across the whole program, tagged with the source-file
 ## path it occurs in so parse, load, and semantic errors can be reported
@@ -119,6 +129,7 @@ extending LoadedModule:
         this.module_name.release()
         this.path.release()
         this.source.release()
+        this.source_hash.release()
         this.parse_diagnostics.release()
         this.lex_diagnostics.release()
 
@@ -133,6 +144,19 @@ extending LoadDiagnostic:
 extending Program:
     public function module_count() -> ptr_uint:
         return this.modules.len()
+
+    ## True when the module's declaration surface was loaded from a cached
+    ## `.mti` interface rather than parsed/checked from its full source.
+    public function module_is_interface_only(module_name: str) -> bool:
+        var i: ptr_uint = 0
+        while i < this.modules.len():
+            let mp = this.modules.get(i) else:
+                break
+            unsafe:
+                if read(mp).module_name.as_str() == module_name:
+                    return read(mp).interface_only
+            i += 1
+        return false
 
     ## Owning type names: types with a `.release()` method in any loaded module.
     public function owning_type_span() -> span[str]:
@@ -324,6 +348,10 @@ struct LoadRun:
     cache: ptr[ModuleCache]?
     open_docs: ptr[map_mod.Map[string.String, string.String]]?
     dep_paths: vec.Vec[vec.Vec[string.String]]
+    ## When true (fresh build with module cache enabled), unchanged on-disk
+    ## modules are loaded from serialized `.mti` interfaces instead of parsing
+    ## and checking their full source bodies.
+    interface_cache: bool
 
 
 public function create_module_cache() -> ModuleCache:
@@ -412,6 +440,7 @@ function release_module_cache_entry(entry: ref[ModuleCacheEntry], cache: ptr[Mod
     entry.module.module_name.release()
     entry.module.path.release()
     entry.module.source.release()
+    entry.module.source_hash.release()
     if cache != null:
         retire_region(cache, entry.parse_region)
         retire_region(cache, entry.analysis_region)
@@ -1251,6 +1280,21 @@ public function check_program(root_path: str, roots: span[str], platform: resolv
     return check_program_with_source(root_path, roots, platform, "", false, null, null)
 
 
+## Load/check a program using an in-memory cache plus the on-disk `.mti`
+## interface cache: unchanged dependency modules are loaded from their serialized
+## declaration surface (full source not parsed/checked) so incremental builds
+## can reuse cached module artifacts.  `cache` must be non-null.
+public function check_program_with_interface_cache(
+    root_path: str,
+    roots: span[str],
+    platform: resolver.Platform,
+    cache: ptr[ModuleCache]?,
+) -> Program:
+    return check_program_with_source_opts(
+        root_path, roots, platform, "", false, cache, null, true
+    )
+
+
 ## check_program with an explicit root-module source override.  When
 ## `root_source` is non-empty it is parsed as the root module's text instead of
 ## reading the file from disk — the LSP analyses unsaved editor buffers.
@@ -1270,6 +1314,21 @@ public function check_program_with_source(
     require_resolved_imports: bool,
     cache: ptr[ModuleCache]?,
     open_docs: ptr[map_mod.Map[string.String, string.String]]?,
+) -> Program:
+    return check_program_with_source_opts(
+        root_path, roots, platform, root_source, require_resolved_imports, cache, open_docs, false
+    )
+
+
+function check_program_with_source_opts(
+    root_path: str,
+    roots: span[str],
+    platform: resolver.Platform,
+    root_source: str,
+    require_resolved_imports: bool,
+    cache: ptr[ModuleCache]?,
+    open_docs: ptr[map_mod.Map[string.String, string.String]]?,
+    interface_cache: bool,
 ) -> Program:
     # Normalize the module roots to absolute paths once so every resolved
     # module path is absolute and consistent with the Ruby loader.
@@ -1298,6 +1357,7 @@ public function check_program_with_source(
         cache = cache,
         open_docs = open_docs,
         dep_paths = vec.Vec[vec.Vec[string.String]].create(),
+        interface_cache = interface_cache,
     )
     defer: release_load_run(ref_of(run))
 
@@ -1778,8 +1838,7 @@ function modules_use_format_sink(modules: ref[vec.Vec[LoadedModule]]) -> bool:
     while index < modules.len():
         let module_ptr = modules.get(index) else:
             break
-        let source = unsafe: read(module_ptr).source.as_str()
-        if source.contains_substring(".append_format") or source.contains_substring(".assign_format"):
+        if unsafe: read(module_ptr).uses_format_sink:
             return true
         index += 1
     return false
@@ -1903,6 +1962,18 @@ function parse_all(
                     Result.success as payload:
                         source = payload.value
 
+    var module_name_owner = resolver.infer_module_name(key, roots)
+    defer: module_name_owner.release()
+    var original_full_text = string.String.from_str(source.as_str())
+    defer: original_full_text.release()
+    var original_hash = interface_mod.hash_text(original_full_text.as_str())
+    defer: original_hash.release()
+    let uses_format_sink = (
+        original_full_text.as_str().contains_substring(".append_format")
+        or original_full_text.as_str().contains_substring(".assign_format")
+    )
+    let original_content_hash = strings.fnv1a_hash(original_full_text.as_str())
+
     # Cache reuse: identical content means the cached parse — its owned source,
     # the AST, and the captured lex/parse diagnostics — is still current.  The
     # freshly read copy (or the root-source copy) is dropped.  The module's
@@ -1913,7 +1984,7 @@ function parse_all(
         if entry_ptr != null:
             var reused = false
             unsafe:
-                reused = read(entry_ptr).content_hash == strings.fnv1a_hash(source.as_str())
+                reused = read(entry_ptr).content_hash == original_content_hash
             if reused:
                 source.release()
                 owned_path.release()
@@ -1946,6 +2017,83 @@ function parse_all(
                 order.push(index)
                 return
 
+    # Fresh-process frontend cache: an unchanged on-disk module whose serialized
+    # interface matches both the current source hash and resolved path is loaded
+    # from the `.mti` declaration surface (stubbed ordinary bodies), avoiding a
+    # full source parse and semantic check for unchanged dependencies.
+    var loaded_from_interface = false
+    if run.interface_cache and run.cache != null and run.open_docs == null and root_source.len == 0:
+        match interface_store.read_cached_interface(module_name_owner.as_str()):
+            Option.some as cached_iface_ref:
+                var cached_iface = cached_iface_ref.value
+                let interface_matches = (
+                    cached_iface.path.as_str() == key
+                    and cached_iface.source_hash.as_str() == original_hash.as_str()
+                )
+                if interface_matches:
+                    # Interface text is the AST source; parse diagnostics are
+                    # empty for a compiler-generated interface.  Fall back to
+                    # the full source if parsing the stored interface fails.
+                    var interface_source = string.String.from_str(cached_iface.source.as_str())
+                    var iface_parse_region = heap.create_region()
+                    let iface_prev = heap.begin_region(ptr_of(iface_parse_region))
+                    var iface_parse_diags = vec.Vec[pstate.ParseDiagnostic].create()
+                    var iface_lex_diags = vec.Vec[token_mod.LexDiagnostic].create()
+                    let parsed_iface_file = parser.parse_source_reporting(
+                        interface_source.as_str(),
+                        ref_of(iface_parse_diags),
+                        ref_of(iface_lex_diags),
+                    )
+                    let interface_valid = iface_parse_diags.len() == 0 and iface_lex_diags.len() == 0
+                    heap.end_region(iface_prev)
+                    if interface_valid:
+                        interface_mod.release_parsed_interface(ref_of(cached_iface))
+                        source.release()
+                        source = interface_source
+                        on_stack.set(key, true)
+                        let loaded = LoadedModule(
+                            module_name = string.String.from_str(module_name_owner.as_str()),
+                            path = owned_path,
+                            source = source,
+                            source_file = parsed_iface_file,
+                            parse_diagnostics = iface_parse_diags,
+                            lex_diagnostics = iface_lex_diags,
+                            source_hash = string.String.from_str(original_hash.as_str()),
+                            interface_only = true,
+                            uses_format_sink = uses_format_sink,
+                        )
+                        modules.push(loaded)
+                        let index = modules.len() - 1
+                        module_cache_store_module(
+                            run.cache, key, original_content_hash, loaded, iface_parse_region
+                        )
+                        run.dep_paths.push(vec.Vec[string.String].create())
+                        recurse_imports(
+                            parsed_iface_file,
+                            key,
+                            index,
+                            roots,
+                            platform,
+                            root_key,
+                            root_source,
+                            modules,
+                            visited,
+                            on_stack,
+                            order,
+                            diagnostics,
+                            unresolved_import_paths,
+                            run,
+                        )
+                        let _dropped = on_stack.remove(key)
+                        visited.set(key, index)
+                        order.push(index)
+                        return
+                    iface_parse_region.release_all()
+                    interface_source.release()
+                interface_mod.release_parsed_interface(ref_of(cached_iface))
+            Option.none:
+                pass
+
     var parse_diagnostics = vec.Vec[pstate.ParseDiagnostic].create()
     var lex_diagnostics = vec.Vec[token_mod.LexDiagnostic].create()
     # With a cache in use the parse's allocations — token buffers, AST nodes and
@@ -1961,7 +2109,7 @@ function parse_all(
     let source_file = parser.parse_source_reporting(source.as_str(), ref_of(parse_diagnostics), ref_of(lex_diagnostics))
     if run.cache != null:
         heap.end_region(previous_region)
-    let module_name = resolver.infer_module_name(key, roots)
+    let module_name = string.String.from_str(module_name_owner.as_str())
 
     on_stack.set(key, true)
     let loaded = LoadedModule(
@@ -1971,11 +2119,14 @@ function parse_all(
         source_file = source_file,
         parse_diagnostics = parse_diagnostics,
         lex_diagnostics = lex_diagnostics,
+        source_hash = string.String.from_str(original_hash.as_str()),
+        interface_only = loaded_from_interface,
+        uses_format_sink = uses_format_sink,
     )
     modules.push(loaded)
     let index = modules.len() - 1
     if run.cache != null:
-        module_cache_store_module(run.cache, key, strings.fnv1a_hash(source.as_str()), loaded, parse_region)
+        module_cache_store_module(run.cache, key, original_content_hash, loaded, parse_region)
     run.dep_paths.push(vec.Vec[string.String].create())
 
     recurse_imports(

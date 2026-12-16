@@ -11,7 +11,7 @@ import mtc.c_backend.c_backend as c_backend
 
 
 public function emit_str_equality_helper(e: ref[c_backend.Emitter]) -> void:
-    c_backend.emit_line(e, "static bool mt_str_equal(mt_str left, mt_str right) {")
+    c_backend.emit_helper_line(e, "static bool mt_str_equal(mt_str left, mt_str right) {")
     c_backend.emit_line(e, "  if (left.len != right.len) return false;")
     c_backend.emit_line(e, "  for (uintptr_t index = 0; index < left.len; index++) {")
     c_backend.emit_line(e, "    if (left.data[index] != right.data[index]) return false;")

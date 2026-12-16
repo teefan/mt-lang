@@ -253,6 +253,17 @@ function collect_constant_refs_expr(
 ## root module's own functions), returned in source order.  Prunes unused
 ## functions so the output matches the Ruby backend.
 public function emitted_functions(program: ir.Program, retain_public: bool) -> vec.Vec[ir.Function]:
+    return emitted_functions_with_seeds(program, retain_public, span[str]())
+
+
+## Like `emitted_functions`, plus explicit extra entry seeds (used by
+## incremental module-unit builds to traverse public APIs of changed modules
+## whose cached callers no longer expose their call edges).
+public function emitted_functions_with_seeds(
+    program: ir.Program,
+    retain_public: bool,
+    extra_seeds: span[str],
+) -> vec.Vec[ir.Function]:
     var func_names = map_mod.Map[str, bool].create()
     var index_by_name = map_mod.Map[str, ptr_uint].create()
     var i: ptr_uint = 0
@@ -267,6 +278,11 @@ public function emitted_functions(program: ir.Program, retain_public: bool) -> v
     var worklist = vec.Vec[str].create()
 
     var any_seed = false
+    var seed_i: ptr_uint = 0
+    while seed_i < extra_seeds.len:
+        worklist.push(unsafe: read(extra_seeds.data + seed_i))
+        any_seed = true
+        seed_i += 1
     i = 0
     while i < program.functions.len:
         unsafe:

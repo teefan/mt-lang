@@ -9,6 +9,7 @@ import std.string as string
 import std.vec as vec
 
 import mtc.c_backend.c_backend as c_backend
+import mtc.build_cache as build_cache
 import mtc.loader.interface as interface_mod
 import mtc.loader.interface_store as interface_store
 import mtc.loader.module_loader as loader
@@ -304,3 +305,202 @@ function test_independent_interface_lowering_matches_whole_program_ir() -> void:
     var independent_c = c_backend.generate_c(independent.program, false, false, false)
     defer: independent_c.release()
     expect(whole_c.as_str().equal(independent_c.as_str()), "independent C matches whole")
+
+
+@[test]
+function test_interface_loader_reads_unchanged_modules_from_mti() -> void:
+    var root = fs.create_temporary_directory_in_system_temp("mtc_iface_load_") else:
+        expect(false, "temp dir")
+        return
+    defer: cleanup_dir(ref_of(root))
+    let lib_name = "ifacefrontlib"
+    let main_name = "ifacefrontmain"
+    let lib_source = "public function answer(v: int) -> int:\n    return v + 1\n"
+    let main_source = "import ifacefrontlib\n\nfunction main() -> int:\n    return ifacefrontlib.answer(2)\n"
+    expect(write_file(root.as_str(), "ifacefrontlib.mt", lib_source), "write lib")
+    expect(write_file(root.as_str(), "ifacefrontmain.mt", main_source), "write main")
+    let roots = array[str, 1](root.as_str())
+    var main_path = path_ops.join(root.as_str(), "ifacefrontmain.mt")
+    defer: main_path.release()
+    var full = loader.check_program(main_path.as_str(), roots.as_span(), resolver.Platform.linux)
+    defer: full.release()
+    expect_eq(int<-full.diagnostic_count(), 0)
+
+    # Persist serialized interfaces for both modules.
+    var wrote_lib = false
+    var wrote_main = false
+    var i: ptr_uint = 0
+    while i < full.analyses.len():
+        let ap = full.analyses.get(i) else:
+            break
+        let analysis = unsafe: read(ap)
+        var source_hash = interface_mod.hash_text(iface_source_for(find_module_source(analysis.module_name)))
+        var deps = vec.Vec[interface_mod.InterfaceDependency].create()
+        var text = interface_mod.serialize_interface(
+            analysis,
+            analysis.source_path,
+            source_hash.as_str(),
+            deps.as_span(),
+            full.analyses.as_span(),
+        )
+        let written = interface_store.write_interface_text(analysis.module_name, text.as_str())
+        if analysis.module_name == lib_name:
+            wrote_lib = written
+        if analysis.module_name == main_name:
+            wrote_main = written
+        text.release()
+        deps.release()
+        source_hash.release()
+        i += 1
+    expect(wrote_lib, "write lib interface")
+    expect(wrote_main, "write main interface")
+    var lib_iface_path = interface_store.interface_path(lib_name)
+    defer:
+        match fs.remove(lib_iface_path.as_str()):
+            Result.success:
+                pass
+            Result.failure as failure:
+                var error = failure.error
+                error.release()
+        lib_iface_path.release()
+    var main_iface_path = interface_store.interface_path(main_name)
+    defer:
+        match fs.remove(main_iface_path.as_str()):
+            Result.success:
+                pass
+            Result.failure as failure:
+                var error = failure.error
+                error.release()
+        main_iface_path.release()
+
+    var cache = loader.create_module_cache()
+    defer: loader.release_module_cache(ref_of(cache))
+    var cached = loader.check_program_with_interface_cache(
+        main_path.as_str(), roots.as_span(), resolver.Platform.linux, ptr_of(cache)
+    )
+    defer: cached.release()
+    expect_eq(int<-cached.diagnostic_count(), 0)
+    expect(cached.module_is_interface_only(lib_name), "lib loaded from mti")
+    expect(cached.module_is_interface_only(main_name), "main loaded from mti")
+    expect_eq(int<-cache.parse_count, 2)
+
+
+function find_module_source(name: str) -> str:
+    if name == "ifacefrontlib":
+        return "public function answer(v: int) -> int:\n    return v + 1\n"
+    return "import ifacefrontlib\n\nfunction main() -> int:\n    return ifacefrontlib.answer(2)\n"
+
+
+function iface_source_for(text: str) -> str:
+    return text
+
+
+@[test]
+function test_interface_metadata_specializes_generic_layouts_and_opaque() -> void:
+    var root = fs.create_temporary_directory_in_system_temp("mtc_iface_glayout_") else:
+        expect(false, "temp dir")
+        return
+    defer: cleanup_dir(ref_of(root))
+    let mod_name = "ifacegenmod"
+    let source = <<-MT
+public struct Box[T]:
+    value: T
+    tag: int
+
+public variant Outcome[T]:
+    ok(value: T)
+    fail(code: T)
+
+public opaque Handle
+
+public struct Holder:
+    box: Box[int]
+    opt: Option[int]
+    out: Outcome[str]
+    num: Outcome[int]
+    h: Handle
+
+public function make(v: int) -> Holder:
+    return Holder(box = Box[int](value = v, tag = 1), opt = Option[int].some(value = v), out = Outcome[str].ok(value = "x"), num = Outcome[int].ok(value = v), h = zero[Handle])
+MT
+    expect(write_file(root.as_str(), "ifacegenmod.mt", source), "write gen")
+    expect(
+        write_file(root.as_str(), "ifacegenmain.mt", "import ifacegenmod\n\nfunction main() -> int:\n    return 0\n"),
+        "write main",
+    )
+    let roots = array[str, 2](root.as_str(), ".")
+    var main_path = path_ops.join(root.as_str(), "ifacegenmain.mt")
+    defer: main_path.release()
+    var program = loader.check_program(main_path.as_str(), roots.as_span(), resolver.Platform.linux)
+    defer: program.release()
+    expect_eq(int<-program.diagnostic_count(), 0)
+    match find_analysis(program, mod_name):
+        Option.none:
+            expect(false, "gen analysis missing")
+        Option.some as analysis_ref:
+            var source_hash = interface_mod.hash_text(source)
+            defer: source_hash.release()
+            var deps = vec.Vec[interface_mod.InterfaceDependency].create()
+            defer: deps.release()
+            var text = interface_mod.serialize_interface(
+                analysis_ref.value,
+                "/tmp/ifacegenmod.mt",
+                source_hash.as_str(),
+                deps.as_span(),
+                program.analyses.as_span(),
+            )
+            defer: text.release()
+            let meta = text.as_str()
+            expect(
+                meta.contains_substring("layout=struct ifacegenmod_Box_int size=8 align=4"),
+                "concrete generic struct layout",
+            )
+            expect(
+                meta.contains_substring("field=ifacegenmod_Box_int.value offset=0 size=4 align=4"),
+                "concrete generic struct field",
+            )
+            expect(
+                meta.contains_substring("layout=variant ifacegenmod_Outcome_str size=24 align=8"),
+                "concrete generic variant layout",
+            )
+            expect(
+                meta.contains_substring("layout=variant ifacegenmod_Outcome_int size=8 align=4"),
+                "concrete generic variant int layout",
+            )
+            expect(
+                meta.contains_substring("layout=variant std_option_Option_int size=8 align=4"),
+                "prelude option concrete layout",
+            )
+            expect(
+                meta.contains_substring("layout=struct ifacegenmod_Holder size=56 align=8"),
+                "holder layout resolves opaque",
+            )
+            expect(
+                meta.contains_substring("field=ifacegenmod_Holder.h offset=48 size=8 align=8"),
+                "opaque field pointer layout",
+            )
+
+
+@[test]
+function test_unit_source_cache_roundtrip_and_key_mismatch() -> void:
+    let key = "mtc-unit-test-v1\nmodule=probe\nsource=abc\n"
+    let source = "int probe_main(void) { return 0; }\n"
+    let metadata = "parallel=1\nsym:probe_main\n"
+    build_cache.unit_source_store(key, source, metadata)
+    match build_cache.unit_source_lookup(key):
+        Option.some as cached_ref:
+            var cached = cached_ref.value
+            expect(cached.source.as_str() == source, "cached unit source")
+            expect(cached.metadata.as_str() == metadata, "cached unit metadata")
+            cached.source.release()
+            cached.metadata.release()
+        Option.none:
+            expect(false, "unit source cache lookup missed")
+    match build_cache.unit_source_lookup("different-key"):
+        Option.some as unexpected:
+            var cached = unexpected.value
+            cached.source.release()
+            cached.metadata.release()
+            expect(false, "unit source cache matched wrong key")
+        Option.none:
+            pass

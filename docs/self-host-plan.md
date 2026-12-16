@@ -11162,3 +11162,57 @@ Third cc-style slice, closing the frontend/interface gap:
   check; `tools/wasm_smoke.rb` now exercises default object-mode wasm builds;
   updated help/usage strings and golden CLI for `--shared-runtime`, README,
   build guide, performance, plan status, and refactor baseline.
+
+
+### Session 320 — incremental `.mti` frontend loading, per-module unit-C cache, generic layouts, shared helper families
+
+Closes the remaining cc-style caching/frontend gaps and extends helper
+deduplication:
+
+- **Fresh-process interface frontend cache:** `loader/module_loader.mt`
+  gained `LoadedModule` metadata (`source_hash`, `interface_only`,
+  `uses_format_sink`) and `check_program_with_interface_cache`.  On
+  cache-enabled builds, unchanged modules whose `.mti` path and source hash
+  match are parsed/checked from the stored interface declaration source instead
+  of their full implementation source; full source is used whenever the `.mti`
+  is missing/stale, and interface-visible edits cascade through digests.
+  `lowering/driver.mt` reuses `LoadedModule.source_hash` for interface keys and
+  validates cached `.mti` paths.
+- **Persistent per-module generated C unit cache:** `build_cache.mt` adds
+  `<cache root>/unit-sources/` entries keyed by compiler identity, profile/
+  guards, library/freestanding/target/linker-script flags, shared-runtime mode,
+  platform, root module, include headers, all interface digests, module
+  path, and original source hash.  `SplitUnit` records newline-delimited
+  external symbol metadata and a parallel-helper flag; cache-enabled split
+  builds seed public APIs of changed modules and include placeholder unit views
+  for cached modules outside the hybrid reachability walk
+  (`generate_c_split_cached`), substitute cached unit C sources for unchanged
+  modules without emitting them, validate
+  cached surfaces against the freshly lowered hybrid IR (missing symbols require
+  regeneration; generated-unit collisions with cached symbols trigger a full
+  reload/rebuild fallback), and persist generated units only after successful
+  builds.  Build/watch flows compute the plan, reuse hits, force `-luv`/uv
+  includes for cached parallel units, and handle fallback retry.  Compiler
+  identity is memoized per process so watch rebuilds reuse the hash and stay
+  inside the RSS/FD envelope.
+- **Generic/opaque interface layouts:** interface metadata now resolves
+  concrete generic struct/variant forms (including `Option[T]`, `Result[T,E]`,
+  user generic structs/variants, nested type arguments, and prelude variants)
+  by substituting declared type parameters, treats opaque declarations/fields
+  as pointer-sized, and emits concrete `layout=`/`field=` records for generic
+  instances found in signatures/fields/constants/aliases.  Tests cover
+  `Box[int]`, `Outcome[str]`, `Outcome[int]`, `Option[int]`, and an opaque
+  field layout.
+- **Extended shared runtime helpers:** `--shared-runtime` now externalizes
+  `mt_str_slice`, all `mt_format_*` helpers, `mt_async_alloc/free`, builtin
+  callbacks, foreign-cstr temporaries, entry-argv helpers, `mt_str_equal`, and
+  parallel/task helpers (`mt_parallel_for`/`spawn_all`/`detach_run`/`detach_join`)
+  in addition to the four core helpers; units emit prototypes and type
+  declarations only for helpers they use, and symbol/runtime checks cover the
+  extended families.  Type-specialized helpers (span-slice, struct/variant
+  equality, checked index helpers) remain unit-local inline helpers.
+- **Tests/tooling/docs:** expanded `projects/mtc/test/interface_test.mt`
+  (interface loader flag/cache path, concrete generic/opaque layout metadata,
+  unit-source cache roundtrip/key mismatch), extended
+  `tools/split_build.rb` shared-runtime checks and kept quick/full gates;
+  updated README, build guide, performance, plan status, and this ledger.

@@ -378,6 +378,50 @@ def shared_runtime_case(failures, bin)
     if sstatus.success? && symbols.scan(/ T mt_fatal$/).length != 1
       report_failure(failures, "shared-runtime-symbol-count", "mt_fatal not emitted exactly once")
     end
+
+    # Extended helper families (format/slice/string-equality/async/builtin)
+    # live once in runtime.c with external linkage.
+    unless runtime_text.include?("mt_str mt_format_str_make(uintptr_t len) {") &&
+           runtime_text.include?("mt_str mt_str_slice(mt_str text, uintptr_t start, uintptr_t stop) {") &&
+           runtime_text.include?("bool mt_str_equal(mt_str left, mt_str right) {") &&
+           runtime_text.include?("void* mt_async_alloc(uintptr_t size) {")
+      report_failure(failures, "shared-runtime-extended-helpers", "runtime.c lacks extended shared helper definitions")
+    end
+    if runtime_text.include?("static mt_str mt_format_str_make(")
+      report_failure(failures, "shared-runtime-format-static", "format helper still static in runtime.c")
+    end
+  end
+  Dir.mktmpdir("mtc-split-shared-format-") do |dir|
+    format_src = File.join(ROOT, "conformance/stdlib/format_spec.mt")
+    keep = File.join(dir, "keep")
+    output = File.join(dir, "app")
+    out, err, status = capture(
+      bin, "build", format_src, "-I", ROOT, "--no-cache", "--shared-runtime",
+      "--keep-c", keep, "-o", output
+    )
+    unless status.success? && File.file?(output)
+      report_failure(failures, "shared-runtime-format-build", "status=#{status.exitstatus} #{(out + err).lines.last(8).join}")
+      next
+    end
+    _rout, _rerr, run_status = capture(output)
+    unless run_status.exitstatus == 0
+      report_failure(failures, "shared-runtime-format-run", "exit #{run_status.exitstatus} != 0")
+    end
+    runtime_c = File.join(keep, "runtime.c")
+    unit_c = File.join(keep, "unit_0.c")
+    unless File.file?(runtime_c) && File.file?(unit_c)
+      report_failure(failures, "shared-runtime-format-files", "missing runtime.c or unit_0.c")
+      next
+    end
+    runtime_text = File.read(runtime_c)
+    unit_text = File.read(unit_c)
+    unless unit_text.include?("mt_str mt_format_str_make(uintptr_t len);") &&
+           !unit_text.include?("mt_str mt_format_str_make(uintptr_t len) {")
+      report_failure(failures, "shared-runtime-format-prototype", "module unit lacks shared format helper prototype")
+    end
+    unless runtime_text.include?("mt_str mt_format_str_make(uintptr_t len) {")
+      report_failure(failures, "shared-runtime-format-def", "runtime.c missing non-static format helper definition")
+    end
   end
 end
 

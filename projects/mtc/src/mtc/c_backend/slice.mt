@@ -244,7 +244,11 @@ public function emit_slice_helpers(
     span_types: vec.Vec[types.Type],
 ) -> void:
     if has_str:
-        emit_str_slice_helper(e)
+        if e.shared_runtime_helpers:
+            c_backend.emit_line(e, "mt_str mt_str_slice(mt_str text, uintptr_t start, uintptr_t stop);")
+            c_backend.emit_line(e, "")
+        else:
+            emit_str_slice_helper(e)
     if has_str_index:
         if e.shared_runtime_helpers:
             c_backend.emit_line(e, "uint8_t mt_str_index(mt_str text, uintptr_t index);")
@@ -265,13 +269,13 @@ public function emit_slice_helpers(
         i += 1
 
 
-function emit_str_slice_helper(e: ref[c_backend.Emitter]) -> void:
+public function emit_str_slice_helper(e: ref[c_backend.Emitter]) -> void:
     c_backend.emit_line(e, "static bool mt_str_utf8_boundary(mt_str text, uintptr_t index) {")
     c_backend.emit_line(e, "  if (index == 0 || index == text.len) return true;")
     c_backend.emit_line(e, "  return ((uint8_t)text.data[index] & 0xC0) != 0x80;")
     c_backend.emit_line(e, "}")
     c_backend.emit_line(e, "")
-    c_backend.emit_line(e, "static mt_str mt_str_slice(mt_str text, uintptr_t start, uintptr_t stop) {")
+    c_backend.emit_helper_line(e, "static mt_str mt_str_slice(mt_str text, uintptr_t start, uintptr_t stop) {")
     c_backend.emit_line(e, "  if (start > stop || stop > text.len) mt_fatal(\"str slice out of bounds\");")
     c_backend.emit_line(
         e,
@@ -286,10 +290,11 @@ function emit_span_slice_helper(e: ref[c_backend.Emitter], span_ty: types.Type) 
     let span_name = c_backend.any_span_type_name(span_ty)
     let helper_prefix = if c_backend.is_const_span_type(span_ty): "mt_const_span_slice_" else: "mt_span_slice_"
     let helper = strings.join_two(helper_prefix, naming.type_c_key(c_backend.array_element_type(span_ty)))
+    let storage = if e.extern_helpers: "" else: "static inline "
     c_backend.emit_line(
         e,
         strings.join_five(
-            "static inline ",
+            storage,
             span_name,
             " ",
             helper,

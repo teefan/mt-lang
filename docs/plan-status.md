@@ -18,6 +18,33 @@ Current project line: **0.34.8, released** (`main`).  The newest tag is
 
 ## Active work
 
+- **cc-style incremental frontend/unit caches and shared helpers (session 320)**:
+  added `.mti`-backed fresh-process frontend loading: on cache-enabled builds
+  `mtc build` loads unchanged dependency modules from their serialized
+  interface declaration source instead of parsing/checking full implementation
+  bodies (`check_program_with_interface_cache`, per-module `source_hash`,
+  `interface_only`, path/source validation, and format-sink preservation).
+  Added a persistent per-module generated-C unit cache under
+  `<cache root>/unit-sources/` keyed by compiler identity, build config,
+  includes, interface digests, module path, and original source hash; body-only
+  edits reuse cached unit C for unchanged modules, record symbol/parallel
+  metadata, validate against the freshly lowered hybrid IR (falling back to a
+  full reload/rebuild on missing or colliding symbols), seed public APIs of
+  changed modules for hybrid reachability, and include placeholder unit views
+  for cached modules outside that reachability walk.  Extended `--shared-runtime` beyond
+  the four core helpers with string slice (`mt_str_slice`), all format-string
+  helpers, async memory, builtin callbacks, foreign-cstr temporaries,
+  entry-argv helpers, string equality (`mt_str_equal`), and parallel/task
+  helpers (with cached parallel requirements propagated to runtime/link
+  flags).  Interface layout metadata now specializes concrete generic
+  structs/prelude Option/Result and generic variants (including nested type
+  arguments) and treats opaque declarations as pointer-sized fields.  Added
+  loader/unit-cache/metadata tests to
+  `projects/mtc/test/interface_test.mt`, extended
+  `tools/split_build.rb` shared-runtime coverage for extended helper families,
+  and made `compiler_identity` process-memoized so watch rebuilds stay flat.
+  Fresh builds also fall back cleanly to full loading when a cached interface
+  has no persisted unit source.
 - **cc-style interfaces and per-module lowering (session 319)**: added
   serialized per-module `.mti` interfaces under the cache root (`interfaces/`)
   carrying canonical declaration source (ordinary runtime bodies stubbed,

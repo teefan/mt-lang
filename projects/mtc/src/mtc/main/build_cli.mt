@@ -19,6 +19,8 @@ import std.vec as vec
 
 import mtc.lowering.lowering as lowering
 import mtc.lowering.driver as driver_mod
+import mtc.loader.interface as interface_mod
+import mtc.lowering.include_scan as include_scan
 import mtc.loader.module_loader as loader
 import mtc.semantic.analyzer as analyzer
 import mtc.loader.package_manifest as package_manifest
@@ -71,6 +73,234 @@ struct BuildOptions:
     linker_script: Option[str]
 
 
+## Persistent module unit-source plan computed after loading/checking: cached
+## unchanged module units are loaded up front, and per-module keys are retained
+## so newly generated units are stored back after a successful build.
+struct UnitCachePlan:
+    enabled: bool
+    missing_interface_unit: bool
+    force_parallel_runtime: bool
+    override_modules: vec.Vec[string.String]
+    override_sources: vec.Vec[string.String]
+    cached_metadata: vec.Vec[string.String]
+    key_modules: vec.Vec[string.String]
+    key_values: vec.Vec[string.String]
+
+
+function release_unit_cache_plan(plan: ref[UnitCachePlan]) -> void:
+    var i: ptr_uint = 0
+    while i < plan.override_modules.len():
+        let p = plan.override_modules.get(i) else:
+            break
+        unsafe: read(p).release()
+        i += 1
+    i = 0
+    while i < plan.override_sources.len():
+        let p = plan.override_sources.get(i) else:
+            break
+        unsafe: read(p).release()
+        i += 1
+    i = 0
+    while i < plan.cached_metadata.len():
+        let p = plan.cached_metadata.get(i) else:
+            break
+        unsafe: read(p).release()
+        i += 1
+    i = 0
+    while i < plan.key_modules.len():
+        let p = plan.key_modules.get(i) else:
+            break
+        unsafe: read(p).release()
+        i += 1
+    i = 0
+    while i < plan.key_values.len():
+        let p = plan.key_values.get(i) else:
+            break
+        unsafe: read(p).release()
+        i += 1
+    plan.override_modules.release()
+    plan.override_sources.release()
+    plan.cached_metadata.release()
+    plan.key_modules.release()
+    plan.key_values.release()
+
+
+function empty_unit_cache_plan() -> UnitCachePlan:
+    return UnitCachePlan(
+        enabled = false,
+        missing_interface_unit = false,
+        force_parallel_runtime = false,
+        override_modules = vec.Vec[string.String].create(),
+        override_sources = vec.Vec[string.String].create(),
+        cached_metadata = vec.Vec[string.String].create(),
+        key_modules = vec.Vec[string.String].create(),
+        key_values = vec.Vec[string.String].create(),
+    )
+
+
+function build_effective_guards(options: BuildOptions) -> bool:
+    var guards = options.profile_name == "debug"
+    match options.debug_guards:
+        Option.some as override:
+            guards = override.value
+        Option.none:
+            pass
+    return guards
+
+
+function unit_cache_base_key(
+    program: loader.Program,
+    options: BuildOptions,
+    package_opt: Option[package_manifest.PackageBuild],
+) -> string.String:
+    var base = string.String.create()
+    base.append("mtc-unit-source-v1\n")
+    var exe_id = build_cache.compiler_identity()
+    base.append("compiler:")
+    base.append(exe_id.as_str())
+    base.push_byte('\n')
+    exe_id.release()
+    base.append("profile:")
+    base.append(options.profile_name)
+    base.append("\nguards:")
+    base.append(if build_effective_guards(options): "1" else: "0")
+    base.append("\nexport_public:")
+    base.append(if options.kind != build_driver.BuildKind.executable: "1" else: "0")
+    let native = native_build_options(options, package_opt)
+    base.append("\nfreestanding:")
+    base.append(if native.freestanding: "1" else: "0")
+    match native.target:
+        Option.some as target:
+            base.append("\ntarget:")
+            base.append(target.value)
+        Option.none:
+            pass
+    match native.linker_script:
+        Option.some as script:
+            base.append("\nlinker_script:")
+            base.append(script.value)
+        Option.none:
+            pass
+    base.append("\nshared_runtime:")
+    base.append(if options.shared_runtime: "1" else: "0")
+    base.append("\nplatform:")
+    base.append(main.platform_label(options.platform))
+    base.append("\nroot:")
+    base.append(program.root_module_name())
+    base.append("\nincludes:\n")
+    let includes = include_scan.collect_includes(program)
+    var ii: ptr_uint = 0
+    while ii < includes.len:
+        unsafe:
+            base.append(read(includes.data + ii).header)
+        base.push_byte('\n')
+        ii += 1
+    base.append("interfaces:\n")
+    var ai: ptr_uint = 0
+    while ai < program.analyses.len():
+        let ap = program.analyses.get(ai) else:
+            break
+        let analysis = unsafe: read(ap)
+        var digest = interface_mod.compute_interface_digest(analysis, program.analyses.as_span())
+        base.append(analysis.module_name)
+        base.push_byte('=')
+        base.append(digest.as_str())
+        base.push_byte('\n')
+        digest.release()
+        ai += 1
+    return base
+
+
+## Compute the unit-source cache plan for a split build.  When
+## `use_cached_units` is true, unchanged modules with matching cached unit
+## sources become overrides; an interface-only module without a cached unit sets
+## `missing_interface_unit` so the caller reloads full sources.
+function compute_unit_cache_plan(
+    program: loader.Program,
+    options: BuildOptions,
+    package_opt: Option[package_manifest.PackageBuild],
+    use_cached_units: bool,
+) -> UnitCachePlan:
+    var plan = empty_unit_cache_plan()
+    plan.enabled = true
+    var base = unit_cache_base_key(program, options, package_opt)
+    defer: base.release()
+    var mi: ptr_uint = 0
+    while mi < program.modules.len():
+        let mp = program.modules.get(mi) else:
+            break
+        let loaded = unsafe: read(mp)
+        var key = string.String.create()
+        key.append(base.as_str())
+        key.append("module:")
+        key.append(loaded.module_name.as_str())
+        key.append("\npath:")
+        key.append(loaded.path.as_str())
+        key.append("\nsource:")
+        key.append(loaded.source_hash.as_str())
+        key.push_byte('\n')
+        let module_name = string.String.from_str(loaded.module_name.as_str())
+        let key_copy = string.String.from_str(key.as_str())
+        plan.key_modules.push(module_name)
+        plan.key_values.push(key_copy)
+        var cache_hit = false
+        if use_cached_units:
+            match build_cache.unit_source_lookup(key.as_str()):
+                Option.some as cached_ref:
+                    var cached = cached_ref.value
+                    let cached_source_empty = cached.source.len == 0
+                    if cached_source_empty:
+                        # A module with no translation unit in the prior build.
+                        cached.source.release()
+                        cached.metadata.release()
+                    else:
+                        if cached.metadata.as_str().contains_substring("parallel=1\n"):
+                            plan.force_parallel_runtime = true
+                        plan.override_modules.push(string.String.from_str(loaded.module_name.as_str()))
+                        plan.override_sources.push(cached.source)
+                        plan.cached_metadata.push(cached.metadata)
+                        cache_hit = true
+                Option.none:
+                    pass
+        if not cache_hit and loaded.interface_only:
+            plan.missing_interface_unit = true
+        key.release()
+        mi += 1
+    return plan
+
+
+function unit_cache_config_for(plan: ref[UnitCachePlan]) -> build_driver.UnitCacheConfig:
+    if not read(plan).enabled:
+        return build_driver.empty_unit_cache_config()
+    return build_driver.UnitCacheConfig(
+        retain_all_functions = false,
+        force_parallel_runtime = read(plan).force_parallel_runtime,
+        override_modules = read(plan).override_modules.as_span(),
+        override_sources = read(plan).override_sources.as_span(),
+        cached_metadata = read(plan).cached_metadata.as_span(),
+        key_modules = read(plan).key_modules.as_span(),
+        key_values = read(plan).key_values.as_span(),
+        store_sources = true,
+    )
+
+
+## A fallback config that regenerates every unit (still populating the unit
+## cache keys) after an incremental cache plan fails validation.
+function unit_cache_config_regenerate(plan: ref[UnitCachePlan]) -> build_driver.UnitCacheConfig:
+    if not read(plan).enabled:
+        return build_driver.empty_unit_cache_config()
+    return build_driver.UnitCacheConfig(
+        retain_all_functions = false,
+        force_parallel_runtime = read(plan).force_parallel_runtime,
+        override_modules = span[string.String](),
+        override_sources = span[string.String](),
+        cached_metadata = span[string.String](),
+        key_modules = read(plan).key_modules.as_span(),
+        key_values = read(plan).key_values.as_span(),
+        store_sources = true,
+    )
+
+
 ## The post-load build inputs shared by the one-shot path and the watch fork.
 ## All strings are borrowed from the caller's owners, which outlive the build.
 struct BuildRun:
@@ -85,6 +315,8 @@ struct BuildRun:
     output_dir: str
     cache_enabled: bool
     cache_key: str
+    unit_cache: build_driver.UnitCacheConfig
+    skip_lowering_modules: span[string.String]
 
 
 ## Resolve the effective native link/freestanding configuration: CLI flags
@@ -423,6 +655,23 @@ public function build_command(args: span[str]) -> int:
     return build_command_impl(args, null)
 
 
+function load_build_program(
+    effective: str,
+    roots: span[str],
+    platform: resolver.Platform,
+    watch_cache: ptr[loader.ModuleCache]?,
+    disk_cache: ptr[loader.ModuleCache]?,
+    incremental_split: bool,
+) -> loader.Program:
+    if watch_cache != null:
+        return loader.check_program_with_source(
+            effective, roots, platform, "", false, watch_cache, null
+        )
+    if incremental_split:
+        return loader.check_program_with_interface_cache(effective, roots, platform, disk_cache)
+    return loader.check_program(effective, roots, platform)
+
+
 ## Build with an optional persistent module cache.  The watch command uses the
 ## cache for parse/analysis reuse; the one-shot command passes null.
 function build_command_impl(args: span[str], watch_cache: ptr[loader.ModuleCache]?) -> int:
@@ -430,6 +679,8 @@ function build_command_impl(args: span[str], watch_cache: ptr[loader.ModuleCache
     defer: roots.release()
     var owned_roots = vec.Vec[string.String].create()
     defer: owned_roots.release()
+    var disk_cache = loader.create_module_cache()
+    defer: loader.release_module_cache(ref_of(disk_cache))
     var filtered = vec.Vec[str].create()
     defer: filtered.release()
     var program_args = vec.Vec[str].create()
@@ -511,12 +762,13 @@ function build_command_impl(args: span[str], watch_cache: ptr[loader.ModuleCache
     if options.clean_mode:
         return run_build_clean(clean_target.as_str(), build_output.clean_target_is_tree)
 
-    var program = if watch_cache != null:
-        loader.check_program_with_source(
-            effective, roots.as_span(), options.platform, "", false, watch_cache, null
-        )
-    else:
-        loader.check_program(effective, roots.as_span(), options.platform)
+    let incremental_split = (
+        options.split and options.use_cache and options.platform != resolver.Platform.wasm
+    )
+    var program = load_build_program(
+        effective, roots.as_span(), options.platform, watch_cache, ptr_of(disk_cache),
+        incremental_split,
+    )
     defer: program.release()
 
     let error_count = program.diagnostic_error_count()
@@ -527,6 +779,29 @@ function build_command_impl(args: span[str], watch_cache: ptr[loader.ModuleCache
 
     if main.reject_external_root(program):
         return 1
+
+    var unit_plan = if incremental_split:
+        compute_unit_cache_plan(program, options, package_opt, true)
+    else:
+        empty_unit_cache_plan()
+    defer: release_unit_cache_plan(ref_of(unit_plan))
+
+    # An unchanged dependency loaded from `.mti` with no persisted unit source
+    # (first incremental build after an older compiler, partial cache eviction,
+    # or an interrupted build) forces a full reload of the program before
+    # lowering so every module body is available to regenerate its unit.
+    if unit_plan.missing_interface_unit:
+        program.release()
+        program = loader.check_program(effective, roots.as_span(), options.platform)
+        let full_error_count = program.diagnostic_error_count()
+        if full_error_count > 0 or (options.strict_types and program.diagnostic_warning_count() > 0):
+            let _ = main.print_program_diagnostics(ref_of(program))
+        if full_error_count > 0:
+            return 1
+        if main.reject_external_root(program):
+            return 1
+        release_unit_cache_plan(ref_of(unit_plan))
+        unit_plan = compute_unit_cache_plan(program, options, package_opt, true)
 
     let output_dir = path_ops.dirname(output_owner.as_str())
     match fs.create_directories(output_dir):
@@ -570,7 +845,7 @@ function build_command_impl(args: span[str], watch_cache: ptr[loader.ModuleCache
             Option.none:
                 pass
 
-    let prepared = BuildRun(
+    var prepared = BuildRun(
         options = options,
         roots = roots.as_span(),
         package_opt = package_opt,
@@ -582,9 +857,30 @@ function build_command_impl(args: span[str], watch_cache: ptr[loader.ModuleCache
         output_dir = output_dir,
         cache_enabled = cache_enabled,
         cache_key = cache_key.as_str(),
+        unit_cache = unit_cache_config_for(ref_of(unit_plan)),
+        skip_lowering_modules = unit_plan.override_modules.as_span(),
     )
     if watch_cache == null:
-        return finish_build(program, prepared)
+        var status = finish_build(program, prepared)
+        if status == 2 and unit_plan.enabled:
+            # Cache validation found a stale/missing symbol interaction between
+            # the hybrid IR and persisted units: reload full sources and rebuild
+            # every unit once, repopulating the cache under the same keys.
+            program.release()
+            program = loader.check_program(effective, roots.as_span(), options.platform)
+            let full_error_count = program.diagnostic_error_count()
+            if full_error_count > 0 or (options.strict_types and program.diagnostic_warning_count() > 0):
+                let _ = main.print_program_diagnostics(ref_of(program))
+            if full_error_count > 0:
+                return 1
+            if main.reject_external_root(program):
+                return 1
+            release_unit_cache_plan(ref_of(unit_plan))
+            unit_plan = compute_unit_cache_plan(program, options, package_opt, false)
+            prepared.unit_cache = unit_cache_config_for(ref_of(unit_plan))
+            prepared.skip_lowering_modules = unit_plan.override_modules.as_span()
+            status = finish_build(program, prepared)
+        return status
 
     # The watch path keeps parse/analysis in this process and forks the
     # lowering/C/link phase.  The child's IR and compiler buffers die with it,
@@ -596,7 +892,11 @@ function build_command_impl(args: span[str], watch_cache: ptr[loader.ModuleCache
         main.eprint_line("error: fork failed")
         return 1
     if child == 0:
-        let code = finish_build(program, prepared)
+        var code = finish_build(program, prepared)
+        if code == 2 and unit_plan.enabled:
+            prepared.unit_cache = unit_cache_config_regenerate(ref_of(unit_plan))
+            prepared.skip_lowering_modules = span[string.String]()
+            code = finish_build(program, prepared)
         let _ = terminal.flush_stdout()
         let _ = terminal.flush_stderr()
         libc.exit_process(code)
@@ -618,7 +918,12 @@ function finish_build(program: loader.Program, run: BuildRun) -> int:
     var lowering_outcome: lowering.LoweringOutcome
     if run.options.split:
         if run.options.use_cache:
-            lowering_outcome = driver_mod.lower_checked_with_interfaces_persist(program)
+            if run.skip_lowering_modules.len > 0:
+                lowering_outcome = driver_mod.lower_checked_with_interfaces_persist_skip(
+                    program, run.skip_lowering_modules
+                )
+            else:
+                lowering_outcome = driver_mod.lower_checked_with_interfaces_persist(program)
         else:
             lowering_outcome = driver_mod.lower_checked_with_interfaces(program)
     else:
@@ -650,7 +955,7 @@ function finish_build(program: loader.Program, run: BuildRun) -> int:
         run.options.profile_name, run.options.debug_guards, run.options.kind, run.options.platform, native_options,
         run.build_template, run.build_assets,
         run.options.keep_c_path, run.options.split, run.options.shared_runtime, run.options.use_cache,
-        run.options.jobs, not main.cli_is_quiet(),
+        run.options.jobs, not main.cli_is_quiet(), run.unit_cache,
     ):
         Result.success as built:
             var output = built.value
@@ -715,6 +1020,9 @@ function finish_build(program: loader.Program, run: BuildRun) -> int:
             return 0
         Result.failure as failure:
             var message = failure.error
+            if message.as_str() == "__mtc_incremental_retry__":
+                message.release()
+                return 2
             defer: message.release()
             let text = message.as_str()
             stdio.print_format(c"error: %.*s\n", int<-text.len, text.data)
@@ -1773,6 +2081,7 @@ public function run_command(args: span[str]) -> int:
         options.profile_name, options.debug_guards, build_driver.BuildKind.executable, options.platform,
         run_native_options, run_template, run_assets, options.keep_c_path, options.split,
         options.shared_runtime, options.use_cache, options.jobs, false,
+        build_driver.empty_unit_cache_config(),
     ):
         Result.success as built:
             var built_path = built.value

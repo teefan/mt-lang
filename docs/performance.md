@@ -55,23 +55,31 @@ win from the linker or from copying objects; the win is the optimized driver
 and interface-level incremental analysis.
 
 **Know what the warm number means.** Default `--split` builds read one key per
-object and link cached objects; they still load, analyse and emit unit sources
-for the program, but lowering is driven per module from serialized `.mti`
-interfaces (cached interfaces are re-read from `<cache root>/interfaces` when
-the module source hash and interface digest still match).  Each unit source
-contains only its module's declaration closure, so a body/private-layout edit
-recompiles just the owning unit and a public signature/layout edit recompiles
-only units that reference it.  Ordinary function bodies are not part of an
-interface digest, so a body-only dependency edit re-analyzes that module
-without invalidating its dependents.  `--single-file` stores the finished
-binary in the program cache, so an unchanged program is instant (`[cached]`)
-but any source change recompiles one large `-O3`/`-O0` translation unit.  Use
-`--no-cache` in benchmarks, not in the loop.
+object and link cached objects; an unchanged fresh process loads dependency
+declarations from `<cache root>/interfaces/*.mti` (authored when the module was
+built, revalidated by source hash and resolved path) instead of parsing and
+checking full dependency bodies.  Lowering still runs independent per-module
+interface analysis and assembles the whole IR, but ordinary function bodies of
+unchanged modules are stubbed; generated per-module C units are cached under
+`<cache root>/unit-sources/` keyed by module source hash, path, all interface
+digests, build config, includes, and compiler identity.  A body-only edit
+lowers the changed module's full body (unchanged modules use stubbed interface
+analyses), reuses cached unit C for unchanged modules (after validating
+external symbol sets), and recompiles only its object.  A public signature/layout edit changes interface digests, so affected
+modules fall back to full reload/lowering while unchanged objects are still
+reused by the per-TU object cache; a new cross-module specialization that would
+collide with a cached symbol triggers a validated full rebuild.  `--single-file`
+stores the finished binary in the program cache, so an unchanged program is
+instant (`[cached]`) but any source change recompiles one large `-O3`/`-O0`
+translation unit.  Use `--no-cache` in benchmarks, not in the loop.
 
-**Optional helper deduplication.** `--shared-runtime` moves the core runtime
-helpers (fatal/index/concat) into one runtime object instead of repeating them
-in every module unit; it changes no cache semantics (the runtime object is
-keyed by its own generated source like any other object).
+**Optional helper deduplication.** `--shared-runtime` moves shared runtime
+helpers (core fatal/index/concat, string slice, format-string, async memory,
+builtin, foreign-cstr, entry-argv, string equality, and parallel/task helpers)
+into one runtime object instead of repeating them in every module unit; it
+changes no cache semantics (the runtime object is keyed by its own generated
+source like any other object, and cached unit metadata records any parallel
+helper requirement).
 
 **Object-cache bounds.** `build_cache.mt` keeps up to 512 objects and 512 MiB of
 objects, plus the newest 8 base blobs.  A debug `projects/mtc` build is ~231 MB

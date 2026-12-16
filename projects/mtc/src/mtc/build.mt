@@ -47,6 +47,32 @@ public struct NativeBuildOptions:
     extra_sources: span[string.String]
     compiler_flags: span[string.String]
 
+## Persistent per-module C unit-source reuse inputs/outputs for split builds.
+## `override_*` replace unchanged module units with cached C source; `key_*`
+## maps generated unit module names to unit-cache keys for post-build storage.
+public struct UnitCacheConfig:
+    retain_all_functions: bool
+    force_parallel_runtime: bool
+    override_modules: span[string.String]
+    override_sources: span[string.String]
+    cached_metadata: span[string.String]
+    key_modules: span[string.String]
+    key_values: span[string.String]
+    store_sources: bool
+
+
+public function empty_unit_cache_config() -> UnitCacheConfig:
+    return UnitCacheConfig(
+        retain_all_functions = false,
+        force_parallel_runtime = false,
+        override_modules = span[string.String](),
+        override_sources = span[string.String](),
+        cached_metadata = span[string.String](),
+        key_modules = span[string.String](),
+        key_values = span[string.String](),
+        store_sources = false,
+    )
+
 
 ## Build a checked program to `output_path` using `c_compiler`.  `roots` are the
 ## module search roots (as passed on the CLI): the one containing `std/c` supplies
@@ -75,6 +101,7 @@ public function build(
     object_cache: bool,
     jobs: ptr_uint,
     announce_split: bool,
+    unit_cache: UnitCacheConfig,
 ) -> Result[string.String, string.String]:
     let is_wasm = platform == resolver.Platform.wasm
     var effective_native = native
@@ -171,7 +198,9 @@ public function build(
     # every raygui/GL helper in every object (`multiple definition` at link).
     var binding_impl_flags = vec.Vec[string.String].create()
     defer: release_owned_strings(ref_of(binding_impl_flags))
-    var binding_flags = collect_binding_flags(program, roots, ref_of(binding_impl_flags))
+    var binding_flags = collect_binding_flags(
+        program, roots, ref_of(binding_impl_flags), unit_cache.force_parallel_runtime
+    )
     defer: release_owned_strings(ref_of(binding_flags))
 
     # Link libraries declared via `link "..."` directives in external modules
@@ -180,7 +209,7 @@ public function build(
     # wasm and native command shapes; released after the compiler runs.  The
     # vendored `-L` flags must precede the `-l` flags so a vendored static
     # archive wins over a same-named system shared library.
-    var link_flags = collect_link_flags(program)
+    var link_flags = collect_link_flags(program, unit_cache.force_parallel_runtime)
     defer: release_owned_strings(ref_of(link_flags))
     var vendored_flags = collect_vendored_link_flags(program, roots)
     defer: release_owned_strings(ref_of(vendored_flags))
@@ -245,6 +274,7 @@ public function build(
             object_cache,
             jobs,
             announce_split,
+            unit_cache,
         )
 
     var owned_args = vec.Vec[string.String].create()
@@ -370,26 +400,27 @@ function build_split(
     object_cache: bool,
     jobs: ptr_uint,
     announce_split: bool,
+    unit_cache: UnitCacheConfig,
 ) -> Result[string.String, string.String]:
     var output = c_backend.create_split_output()
     defer: c_backend.release_split_output(ref_of(output))
-    if shared_runtime:
-        c_backend.generate_c_split_with_shared_runtime(
-            ir_program,
-            is_debug,
-            guards,
-            kind != BuildKind.executable,
-            native.freestanding,
-            ref_of(output),
-        )
-    else:
-        c_backend.generate_c_split_with_options(
-            ir_program,
-            is_debug,
-            guards,
-            kind != BuildKind.executable,
-            native.freestanding,
-            ref_of(output),
+    c_backend.generate_c_split_cached(
+        ir_program,
+        is_debug,
+        guards,
+        kind != BuildKind.executable,
+        native.freestanding,
+        shared_runtime,
+        unit_cache.retain_all_functions,
+        unit_cache.force_parallel_runtime,
+        unit_cache.override_modules,
+        unit_cache.override_sources,
+        ref_of(output),
+    )
+
+    if not validate_cached_units(ref_of(output), unit_cache, unit_cache.cached_metadata):
+        return Result[string.String, string.String].failure(
+            error = string.String.from_str("__mtc_incremental_retry__")
         )
 
     var split_dir = string.String.create()
@@ -571,6 +602,7 @@ function build_split(
                     message.append(archive_result.stdout.as_str())
                     message.append(archive_result.stderr.as_str())
                     return Result[string.String, string.String].failure(error = message)
+        store_generated_units(ref_of(output), unit_cache)
         if announce_split:
             stdio.print_format(
                 c"split: %zu object(s) reused, %zu compiled\n",
@@ -662,6 +694,7 @@ function build_split(
                 error = string.String.from_str("C compiler not found: ")
             )
 
+    store_generated_units(ref_of(output), unit_cache)
     if announce_split:
         stdio.print_format(
             c"split: %zu object(s) reused, %zu compiled\n",
@@ -671,6 +704,141 @@ function build_split(
     if kind == BuildKind.executable:
         write_debug_map(ir_program, output_path)
     return Result[string.String, string.String].success(value = string.String.from_str(output_path))
+
+
+## Find `needle` among newline-delimited lines of `text`.
+function text_line_contains(text: str, needle: str) -> bool:
+    var pos: ptr_uint = 0
+    while pos <= text.len:
+        var end = pos
+        while end < text.len and text.byte_at(end) != 10:
+            end += 1
+        let line = text.slice(pos, end - pos)
+        if line == needle:
+            return true
+        if end >= text.len:
+            break
+        pos = end + 1
+    return false
+
+
+function module_name_in_list(modules: span[string.String], name: str) -> bool:
+    var i: ptr_uint = 0
+    while i < modules.len:
+        unsafe:
+            if read(modules.data + i).as_str() == name:
+                return true
+        i += 1
+    return false
+
+
+function build_unit_symbol_metadata(unit: c_backend.SplitUnit) -> string.String:
+    var meta = string.String.create()
+    meta.append("parallel=")
+    meta.append(if unit.needs_parallel: "1" else: "0")
+    meta.push_byte('\n')
+    meta.append(unit.symbols.as_str())
+    return meta
+
+
+## Persist generated module-unit C sources and their symbol metadata after a
+## successful split build (skipped for units restored from cache).
+function store_generated_units(output: ref[c_backend.SplitOutput], config: UnitCacheConfig) -> void:
+    if not config.store_sources:
+        return
+    var ui: ptr_uint = 0
+    while ui < output.units.len():
+        let unit_ptr = output.units.get(ui) else:
+            break
+        let unit = unsafe: read(unit_ptr)
+        if module_name_in_list(config.override_modules, unit.module_name.as_str()):
+            ui += 1
+            continue
+        var key: str = ""
+        var ki: ptr_uint = 0
+        while ki < config.key_modules.len and ki < config.key_values.len:
+            var key_module: str
+            var key_value: string.String
+            unsafe:
+                key_module = read(config.key_modules.data + ki).as_str()
+                key_value = read(config.key_values.data + ki)
+            if key_module == unit.module_name.as_str():
+                key = key_value.as_str()
+                break
+            ki += 1
+        if key.len > 0:
+            var metadata = build_unit_symbol_metadata(unit)
+            build_cache.unit_source_store(key, unit.source.as_str(), metadata.as_str())
+            metadata.release()
+        ui += 1
+
+
+## Validate cached unit surfaces against the freshly lowered hybrid IR:
+##   * every symbol the hybrid view assigns to a cached module must already be
+##     defined in its cached unit (no missing synthetics/specializations), and
+##   * no symbol a newly generated unit defines may already be defined by a
+##     cached unit (no duplicate external definitions).
+function validate_cached_units(
+    output: ref[c_backend.SplitOutput],
+    config: UnitCacheConfig,
+    cached_metadata: span[string.String],
+) -> bool:
+    if config.override_modules.len == 0:
+        return true
+    var ci: ptr_uint = 0
+    while ci < output.units.len():
+        let unit_ptr = output.units.get(ci) else:
+            break
+        let unit = unsafe: read(unit_ptr)
+        var matched_override = false
+        var meta_text: str = ""
+        var mi: ptr_uint = 0
+        while mi < config.override_modules.len:
+            let namep = unsafe: read(config.override_modules.data + mi)
+            if namep.as_str() == unit.module_name.as_str():
+                matched_override = true
+                if mi < cached_metadata.len:
+                    unsafe:
+                        meta_text = read(cached_metadata.data + mi).as_str()
+                break
+            mi += 1
+        if matched_override:
+            # Every symbol expected from the hybrid IR view must be defined in
+            # the cached module C.  Symbol metadata lines are `sym:<name>`.
+            var pos: ptr_uint = 0
+            let sym_text = unit.symbols.as_str()
+            while pos <= sym_text.len:
+                var end = pos
+                while end < sym_text.len and sym_text.byte_at(end) != 10:
+                    end += 1
+                let line = sym_text.slice(pos, end - pos)
+                if line.len > 0 and not text_line_contains(meta_text, line):
+                    return false
+                if end >= sym_text.len:
+                    break
+                pos = end + 1
+        else:
+            # A newly generated unit must not collide with any symbol cached
+            # in an unchanged module's unit.
+            var oi: ptr_uint = 0
+            while oi < config.override_modules.len and oi < cached_metadata.len:
+                unsafe:
+                    let cached = read(cached_metadata.data + oi)
+                    var pos: ptr_uint = 0
+                    let own = unit.symbols.as_str()
+                    while pos <= own.len:
+                        var end = pos
+                        while end < own.len and own.byte_at(end) != 10:
+                            end += 1
+                        let line = own.slice(pos, end - pos)
+                        if line.len > 0 and text_line_contains(cached.as_str(), line):
+                            return false
+                        if end >= own.len:
+                            break
+                        pos = end + 1
+                oi += 1
+        ci += 1
+    return true
 
 
 struct SplitPreparation:
@@ -1697,9 +1865,9 @@ function std_c_include_flag(roots: span[str]) -> string.String:
 ## Collect `-l<lib>` flags from every `link "<lib>"` directive in the program's
 ## raw external modules.  Mirrors Ruby's link-library collection.  Also adds
 ## `-luv` when any module uses parallel-for (libuv thread pool).
-function collect_link_flags(program: loader.Program) -> vec.Vec[string.String]:
+function collect_link_flags(program: loader.Program, force_parallel: bool) -> vec.Vec[string.String]:
     var link_libs = vec.Vec[string.String].create()
-    var uses_parallel = false
+    var uses_parallel = force_parallel
     var mi: ptr_uint = 0
     while mi < program.analyses.len():
         let a_ptr = program.analyses.get(mi) else:
@@ -1853,6 +2021,7 @@ function collect_binding_flags(
     program: loader.Program,
     roots: span[str],
     impl_flags: ref[vec.Vec[string.String]],
+    force_libuv: bool,
 ) -> vec.Vec[string.String]:
     var result = vec.Vec[string.String].create()
     var uses_raylib = false
@@ -1870,7 +2039,7 @@ function collect_binding_flags(
     var uses_flecs = false
     var uses_pcre2 = false
     var uses_steamworks = false
-    var uses_libuv = false
+    var uses_libuv = force_libuv
     var uses_stb = false
     var uses_stb_image = false
     var uses_stb_image_write = false

@@ -26,7 +26,7 @@ import mtc.lowering.type_helpers as type_helpers
 
 
 public function lower_checked(program: loader.Program) -> lowering.LoweringOutcome:
-    return lower_checked_impl(program, null, null)
+    return lower_checked_impl(program, null, null, span[string.String]())
 
 
 ## Independent per-module lowering: construct a serialized interface for every
@@ -35,18 +35,36 @@ public function lower_checked(program: loader.Program) -> lowering.LoweringOutco
 ## other module.  Shared program-level tables and final fragment assembly keep
 ## the observable IR identical to the whole-program driver.
 public function lower_checked_with_interfaces(program: loader.Program) -> lowering.LoweringOutcome:
-    return lower_checked_with_interfaces_mode(program, false)
+    return lower_checked_with_interfaces_mode(program, false, span[string.String]())
 
 
 ## Independent per-module lowering that also persists the serialized `.mti`
 ## interfaces into the build cache (`mtc cache` root/interfaces).
 public function lower_checked_with_interfaces_persist(program: loader.Program) -> lowering.LoweringOutcome:
-    return lower_checked_with_interfaces_mode(program, true)
+    return lower_checked_with_interfaces_mode(program, true, span[string.String]())
+
+
+public function lower_checked_with_interfaces_persist_skip(
+    program: loader.Program,
+    interface_only_modules: span[string.String],
+) -> lowering.LoweringOutcome:
+    return lower_checked_with_interfaces_mode(program, true, interface_only_modules)
+
+
+function name_in_skip_list(names: span[string.String], target: str) -> bool:
+    var i: ptr_uint = 0
+    while i < names.len:
+        unsafe:
+            if read(names.data + i).as_str() == target:
+                return true
+        i += 1
+    return false
 
 
 function lower_checked_with_interfaces_mode(
     program: loader.Program,
     persist_interfaces: bool,
+    interface_only_modules: span[string.String],
 ) -> lowering.LoweringOutcome:
     if program.analyses.len() == 0:
         return lower_checked(program)
@@ -62,6 +80,7 @@ function lower_checked_with_interfaces_mode(
         program,
         ptr_of(interface_analyses),
         ptr_of(interface_modules),
+        interface_only_modules,
     )
     interface_analyses.release()
     interface_modules.release()
@@ -83,7 +102,7 @@ function build_interface_analysis_views(
             break
         let loaded = unsafe: read(mp)
         var skey = string.String.from_str(loaded.module_name.as_str())
-        source_hashes.set(skey, interface_mod.hash_text(loaded.source.as_str()))
+        source_hashes.set(skey, interface_mod.hash_text(loaded.source_hash.as_str()))
         smi += 1
     var ai: ptr_uint = 0
     while ai < count:
@@ -153,6 +172,7 @@ function build_interface_analysis_views(
                     if (
                         cached_ref.value.source_hash.as_str() == source_hash.as_str()
                         and cached_ref.value.digest.as_str() == own_digest.as_str()
+                        and cached_ref.value.path.as_str() == analysis.source_path
                     ):
                         parsed_opt = Option[interface_mod.ParsedInterface].some(value = cached_ref.value)
                         used_cached = true
@@ -200,6 +220,9 @@ function build_interface_analysis_views(
                     source_file = iface_file,
                     parse_diagnostics = parse_diags,
                     lex_diagnostics = lex_diags,
+                    source_hash = string.String.from_str(parsed.source_hash.as_str()),
+                    interface_only = false,
+                    uses_format_sink = false,
                 )
                 synthetic_by_name.set(synthetic.module_name.as_str(), synthetic)
             Option.none:
@@ -382,6 +405,7 @@ function lower_checked_impl(
     program: loader.Program,
     interface_analyses: ptr[vec.Vec[analyzer.Analysis]]?,
     interface_modules: ptr[vec.Vec[loader.LoadedModule]]?,
+    interface_only_modules: span[string.String],
 ) -> lowering.LoweringOutcome:
     let count = program.analyses.len()
     if count == 0:
@@ -519,16 +543,24 @@ function lower_checked_impl(
         var target_module_index: ptr_uint = 0
         var saved_analysis = zero[analyzer.Analysis]
         var saved_module = zero[loader.LoadedModule]
+        var skip_full_lowering = name_in_skip_list(interface_only_modules, analysis.module_name)
+        var effective_analysis = analysis
         if interface_analyses != null:
             let ia = unsafe: read(interface_analyses)
             if i < ia.len():
                 let slot = ia.get(i) else:
                     break
-                unsafe:
-                    saved_analysis = read(slot)
-                    read(slot) = analysis
-                swapped_analysis = true
                 active_analyses = ia.as_span()
+                if skip_full_lowering:
+                    # Lower the already-built interface analysis for an
+                    # unchanged cached module; leave the full analysis out of
+                    # the lowered fragment entirely.
+                    effective_analysis = unsafe: read(slot)
+                else:
+                    unsafe:
+                        saved_analysis = read(slot)
+                        read(slot) = analysis
+                    swapped_analysis = true
                 # Replace the matching parse-order loaded module for this owner.
                 var msi: ptr_uint = 0
                 while msi < program.modules.len():
@@ -540,7 +572,12 @@ function lower_checked_impl(
                     msi += 1
             if interface_modules != null:
                 let im = unsafe: read(interface_modules)
-                if target_module_index < im.len() and target_module_index < program.modules.len():
+                active_modules = im.as_span()
+                if (
+                    not skip_full_lowering
+                    and target_module_index < im.len()
+                    and target_module_index < program.modules.len()
+                ):
                     let im_slot = im.get(target_module_index) else:
                         break
                     let orig_slot = program.modules.get(target_module_index) else:
@@ -549,9 +586,8 @@ function lower_checked_impl(
                         saved_module = read(im_slot)
                         read(im_slot) = read(orig_slot)
                     swapped_module = true
-                    active_modules = im.as_span()
         let fragment = monomorphized.lower_module(
-            analysis,
+            effective_analysis,
             ref_of(program_returns),
             ref_of(program_async),
             ref_of(prelude_arm_field_types),
@@ -591,11 +627,11 @@ function lower_checked_impl(
                 error = lowering_error,
             )
         module_fragments.push(fragment)
-        module_analyses.push(analysis)
+        module_analyses.push(effective_analysis)
         var gi_owned: ptr_uint = 0
         while gi_owned < fragment.globals.len:
             var owned_global = unsafe: read(fragment.globals.data + gi_owned)
-            owned_global.source_module = Option[str].some(value = analysis.module_name)
+            owned_global.source_module = Option[str].some(value = effective_analysis.module_name)
             globals.push(owned_global)
             gi_owned += 1
         opaques.append_span(fragment.opaques)
@@ -607,13 +643,13 @@ function lower_checked_impl(
         var ci_owned: ptr_uint = 0
         while ci_owned < fragment.constants.len:
             var owned_constant = unsafe: read(fragment.constants.data + ci_owned)
-            owned_constant.source_module = Option[str].some(value = analysis.module_name)
+            owned_constant.source_module = Option[str].some(value = effective_analysis.module_name)
             constants.push(owned_constant)
             ci_owned += 1
         var fi_owned: ptr_uint = 0
         while fi_owned < fragment.functions.len:
             let owned_function = unsafe: read(fragment.functions.data + fi_owned)
-            function_owner.set(owned_function.linkage_name, analysis.module_name)
+            function_owner.set(owned_function.linkage_name, effective_analysis.module_name)
             fi_owned += 1
         # External-struct layouts for the C backend's equality helpers, deduped
         # across modules (several modules can compare the same raw struct type).

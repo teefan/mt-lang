@@ -484,10 +484,124 @@ function find_decl_named(ap: ptr[analyzer.Analysis]?, name: str) -> Option[ast.D
             ast.Decl.decl_variant as vr:
                 if vr.name == name:
                     return Option[ast.Decl].some(value = d)
+            ast.Decl.decl_opaque as op:
+                if op.name == name:
+                    return Option[ast.Decl].some(value = d)
             _:
                 pass
         i += 1
     return Option[ast.Decl].none
+
+
+function resolve_layout_type(
+    t: types.Type,
+    sub: ptr[map_mod.Map[str, types.Type]]?,
+    depth: int,
+) -> types.Type:
+    if sub == null or depth > 32:
+        return t
+    match t:
+        types.Type.ty_var as v:
+            let concrete = unsafe: read(sub).get(v.name)
+            if concrete != null:
+                return unsafe: read(concrete)
+            return t
+        types.Type.ty_named as na:
+            let np = unsafe: read(na.payload)
+            if np.module_name.len == 0:
+                let concrete = unsafe: read(sub).get(np.name)
+                if concrete != null:
+                    return unsafe: read(concrete)
+            return t
+        types.Type.ty_generic as g:
+            let gp = unsafe: read(g.payload)
+            if gp.args.len == 0:
+                return t
+            var resolved = vec.Vec[types.Type].create()
+            var i: ptr_uint = 0
+            while i < gp.args.len:
+                let original = unsafe: read(gp.args.data + i)
+                resolved.push(resolve_layout_type(original, sub, depth + 1))
+                i += 1
+            return types.generic_type(name = gp.name, args = resolved.as_span())
+        types.Type.ty_imported as im:
+            let ib = unsafe: read(im.payload)
+            if ib.args.len == 0:
+                return t
+            var resolved = vec.Vec[types.Type].create()
+            var i: ptr_uint = 0
+            while i < ib.args.len:
+                let original = unsafe: read(ib.args.data + i)
+                resolved.push(resolve_layout_type(original, sub, depth + 1))
+                i += 1
+            return types.imported_type(
+                module_name = ib.module_name,
+                name = ib.name,
+                args = resolved.as_span(),
+            )
+        types.Type.ty_nullable as nl:
+            let base = unsafe: read(nl.base)
+            let next = resolve_layout_type(base, sub, depth + 1)
+            return types.Type.ty_nullable(base = types.alloc_type(next))
+        types.Type.ty_null as nt:
+            let target = nt.target
+            if target == null:
+                return t
+            let base = unsafe: read(ptr[types.Type]<-target)
+            let next = resolve_layout_type(base, sub, depth + 1)
+            return types.Type.ty_null(target = types.alloc_type(next))
+        types.Type.ty_tuple as tup:
+            let tb = unsafe: read(tup.payload)
+            if tb.elements.len == 0:
+                return t
+            var resolved = vec.Vec[types.Type].create()
+            var i: ptr_uint = 0
+            while i < tb.elements.len:
+                let original = unsafe: read(tb.elements.data + i)
+                resolved.push(resolve_layout_type(original, sub, depth + 1))
+                i += 1
+            return types.tuple_type(elements = resolved.as_span(), field_names = tb.field_names)
+        _:
+            return t
+
+
+function type_params_for_layout_decl(owner: ptr[analyzer.Analysis]?, name: str) -> span[ast.TypeParam]:
+    let ap = owner else:
+        return span[ast.TypeParam]()
+    var i: ptr_uint = 0
+    let decls = unsafe: read(ap).source_file.declarations
+    while i < decls.len:
+        match unsafe: read(decls.data + i):
+            ast.Decl.decl_struct as s:
+                if s.name == name:
+                    return s.type_params
+            ast.Decl.decl_variant as vr:
+                if vr.name == name:
+                    return vr.type_params
+            _:
+                pass
+        i += 1
+    return span[ast.TypeParam]()
+
+
+function substitution_for(
+    owner: ptr[analyzer.Analysis]?,
+    name: str,
+    args: span[types.Type],
+) -> Option[map_mod.Map[str, types.Type]]:
+    if args.len == 0:
+        return Option[map_mod.Map[str, types.Type]].none
+    let params = type_params_for_layout_decl(owner, name)
+    if params.len != args.len:
+        return Option[map_mod.Map[str, types.Type]].none
+    var sub = map_mod.Map[str, types.Type].create()
+    var i: ptr_uint = 0
+    while i < params.len:
+        let param = unsafe: read(params.data + i)
+        let arg = unsafe: read(args.data + i)
+        sub.set(param.name, arg)
+        i += 1
+    return Option[map_mod.Map[str, types.Type]].some(value = sub)
 
 
 function measure_fields(
@@ -497,6 +611,7 @@ function measure_fields(
     analyses: span[analyzer.Analysis],
     current_module: str,
     depth: int,
+    sub: ptr[map_mod.Map[str, types.Type]]?,
 ) -> AbiLayout:
     if depth > 32:
         return unknown_layout()
@@ -507,7 +622,7 @@ function measure_fields(
         var f: analyzer.FieldEntry
         unsafe:
             f = read(fields.data + i)
-        let info = layout_of_type(f.ty, analyses, current_module, depth + 1)
+        let info = layout_of_type(f.ty, analyses, current_module, depth + 1, sub)
         if not info.known:
             return unknown_layout()
         let effective = if packed or info.align <= 0: 1 else: info.align
@@ -550,6 +665,7 @@ function variant_layout(
     analyses: span[analyzer.Analysis],
     current_module: str,
     depth: int,
+    sub: ptr[map_mod.Map[str, types.Type]]?,
 ) -> AbiLayout:
     let a = ap else:
         return unknown_layout()
@@ -576,7 +692,9 @@ function variant_layout(
                             var fi: ptr_uint = 0
                             while fi < pf.len:
                                 let entry = unsafe: read(pf.data + fi)
-                                let info = layout_of_type(entry.ty, analyses, current_module, depth + 1)
+                                let info = layout_of_type(
+                                    entry.ty, analyses, current_module, depth + 1, sub
+                                )
                                 if not info.known:
                                     return unknown_layout()
                                 if arm_align < info.align:
@@ -604,15 +722,41 @@ function variant_layout(
     return unknown_layout()
 
 
+function find_variant_owner(
+    analyses: span[analyzer.Analysis],
+    name: str,
+    arg_count: ptr_uint,
+) -> ptr[analyzer.Analysis]?:
+    var i: ptr_uint = 0
+    while i < analyses.len:
+        var ap: ptr[analyzer.Analysis]
+        unsafe:
+            ap = analyses.data + i
+            let decls = read(ap).source_file.declarations
+            var di: ptr_uint = 0
+            while di < decls.len:
+                match read(decls.data + di):
+                    ast.Decl.decl_variant as vr:
+                        if vr.name == name and vr.type_params.len == arg_count:
+                            return ap
+                    _:
+                        pass
+                di += 1
+        i += 1
+    return null
+
+
 function layout_of_type(
     t: types.Type,
     analyses: span[analyzer.Analysis],
     current_module: str,
     depth: int,
+    sub: ptr[map_mod.Map[str, types.Type]]?,
 ) -> AbiLayout:
     if depth > 32:
         return unknown_layout()
-    match t:
+    let resolved = resolve_layout_type(t, sub, 0)
+    match resolved:
         types.Type.ty_primitive as p:
             return primitive_layout(p.name)
         types.Type.ty_str:
@@ -626,7 +770,7 @@ function layout_of_type(
             let base = unsafe: read(nl.base)
             if layout_pointer_like(base):
                 return AbiLayout(size = 8, align = 8, known = true)
-            let inner = layout_of_type(base, analyses, current_module, depth + 1)
+            let inner = layout_of_type(base, analyses, current_module, depth + 1, null)
             if not inner.known:
                 return unknown_layout()
             let value_offset = align_up(1, inner.align)
@@ -641,7 +785,7 @@ function layout_of_type(
             if gp.name == "array" and gp.args.len == 2:
                 let elem = unsafe: read(gp.args.data + 0)
                 let count_ty = unsafe: read(gp.args.data + 1)
-                let elem_info = layout_of_type(elem, analyses, current_module, depth + 1)
+                let elem_info = layout_of_type(elem, analyses, current_module, depth + 1, null)
                 if not elem_info.known:
                     return unknown_layout()
                 match count_ty:
@@ -661,6 +805,25 @@ function layout_of_type(
                         return AbiLayout(size = align_up(offset, 8), align = 8, known = true)
                     _:
                         return unknown_layout()
+            # Concrete prelude/generic variants (`Option[T]`, `Result[T, E]`).
+            let owner = find_variant_owner(analyses, gp.name, gp.args.len)
+            if owner != null:
+                var sub_opt = substitution_for(owner, gp.name, gp.args)
+                match sub_opt:
+                    Option.some as sub_value:
+                        var sub_map = sub_value.value
+                        let info = variant_layout(
+                            owner,
+                            gp.name,
+                            analyses,
+                            current_module,
+                            depth + 1,
+                            ptr_of(sub_map),
+                        )
+                        sub_map.release()
+                        return info
+                    Option.none:
+                        pass
             return unknown_layout()
         types.Type.ty_imported as im:
             let imp = unsafe: read(im.payload)
@@ -668,6 +831,9 @@ function layout_of_type(
         types.Type.ty_named as na:
             let np = unsafe: read(na.payload)
             return named_layout(np.module_name, np.name, span[types.Type](), analyses, current_module, depth + 1)
+        types.Type.ty_opaque:
+            # Opaque handles and C-backing pointers are pointer-sized.
+            return AbiLayout(size = 8, align = 8, known = true)
         types.Type.ty_tuple as tup:
             let tp = unsafe: read(tup.payload)
             var offset: long = 0
@@ -677,7 +843,7 @@ function layout_of_type(
                 var elem_ty: types.Type
                 unsafe:
                     elem_ty = read(tp.elements.data + i)
-                let info = layout_of_type(elem_ty, analyses, current_module, depth + 1)
+                let info = layout_of_type(elem_ty, analyses, current_module, depth + 1, null)
                 if not info.known:
                     return unknown_layout()
                 offset = align_up(offset, info.align) + info.size
@@ -689,6 +855,12 @@ function layout_of_type(
             return AbiLayout(size = 16, align = 8, known = true)
         types.Type.ty_dyn_vtable:
             return AbiLayout(size = 8, align = 8, known = true)
+        types.Type.ty_var as v:
+            if sub != null:
+                let concrete = unsafe: read(sub).get(v.name)
+                if concrete != null:
+                    return layout_of_type(unsafe: read(concrete), analyses, current_module, depth + 1, null)
+            return unknown_layout()
         _:
             return unknown_layout()
 
@@ -701,44 +873,74 @@ function named_layout(
     current_module: str,
     depth: int,
 ) -> AbiLayout:
+    let owner = find_analysis(analyses, module_name, current_module)
+    var sub_opt: Option[map_mod.Map[str, types.Type]] = Option[map_mod.Map[str, types.Type]].none
     if args.len > 0:
-        return unknown_layout()
+        sub_opt = substitution_for(owner, name, args)
+        match sub_opt:
+            Option.some:
+                pass
+            Option.none:
+                return unknown_layout()
+    var sub_ptr: ptr[map_mod.Map[str, types.Type]]?= null
+    match sub_opt:
+        Option.some as sub_value:
+            sub_ptr = ptr_of(sub_value.value)
+        Option.none:
+            pass
+    var result = unknown_layout()
     let (ap, fields) = find_struct_analysis(analyses, current_module, module_name, name)
     if ap != null and fields.len > 0 or (ap != null and unsafe: read(ap).structs.contains(name)):
         let meta = find_struct_meta(ap, name)
-        return measure_fields(fields, meta.packed, meta.alignment, analyses, current_module, depth + 1)
-    let (up, ufields) = find_union_analysis(analyses, current_module, module_name, name)
-    if up != null and unsafe: read(up).unions.contains(name):
-        var size: long = 0
-        var align: long = 1
-        var i: ptr_uint = 0
-        while i < ufields.len:
-            var entry: analyzer.FieldEntry
-            unsafe:
-                entry = read(ufields.data + i)
-            let info = layout_of_type(entry.ty, analyses, current_module, depth + 1)
-            if not info.known:
-                return unknown_layout()
-            if info.size > size:
-                size = info.size
-            if info.align > align:
-                align = info.align
-            i += 1
-        return AbiLayout(size = align_up(size, align), align = align, known = true)
-    let owner = find_analysis(analyses, module_name, current_module)
-    match find_decl_named(owner, name):
-        Option.some as decl:
-            match decl.value:
-                ast.Decl.decl_enum as e:
-                    return enum_backing_layout(e.backing_type)
-                ast.Decl.decl_flags as fl:
-                    return enum_backing_layout(fl.backing_type)
-                ast.Decl.decl_variant:
-                    return variant_layout(owner, name, analyses, current_module, depth + 1)
-                _:
-                    return unknown_layout()
+        result = measure_fields(
+            fields, meta.packed, meta.alignment, analyses, current_module, depth + 1, sub_ptr
+        )
+    else:
+        let (up, ufields) = find_union_analysis(analyses, current_module, module_name, name)
+        if up != null and unsafe: read(up).unions.contains(name):
+            var size: long = 0
+            var align: long = 1
+            var known = true
+            var i: ptr_uint = 0
+            while i < ufields.len:
+                var entry: analyzer.FieldEntry
+                unsafe:
+                    entry = read(ufields.data + i)
+                let info = layout_of_type(entry.ty, analyses, current_module, depth + 1, sub_ptr)
+                if not info.known:
+                    known = false
+                else:
+                    if info.size > size:
+                        size = info.size
+                    if info.align > align:
+                        align = info.align
+                i += 1
+            if known:
+                result = AbiLayout(size = align_up(size, align), align = align, known = true)
+        else:
+            match find_decl_named(owner, name):
+                Option.some as decl:
+                    match decl.value:
+                        ast.Decl.decl_enum as e:
+                            result = enum_backing_layout(e.backing_type)
+                        ast.Decl.decl_flags as fl:
+                            result = enum_backing_layout(fl.backing_type)
+                        ast.Decl.decl_variant:
+                            result = variant_layout(
+                                owner, name, analyses, current_module, depth + 1, sub_ptr
+                            )
+                        ast.Decl.decl_opaque:
+                            result = AbiLayout(size = 8, align = 8, known = true)
+                        _:
+                            pass
+                Option.none:
+                    pass
+    match sub_opt:
+        Option.some as sub_value:
+            sub_value.value.release()
         Option.none:
-            return unknown_layout()
+            pass
+    return result
 
 
 function enum_backing_layout(backing: ptr[ast.TypeRef]?) -> AbiLayout:
@@ -865,7 +1067,7 @@ function append_metadata(
                 if fields_ptr != null:
                     fields = unsafe: read(fields_ptr)
                 let info = measure_fields(
-                    fields, s.packed, long<-s.alignment, analyses, module_name, 0
+                    fields, s.packed, long<-s.alignment, analyses, module_name, 0, null
                 )
                 var line = layout_line("struct", c_name, info)
                 var full = string.String.create()
@@ -885,7 +1087,7 @@ function append_metadata(
                 var fi: ptr_uint = 0
                 while fi < fields.len:
                     let f = unsafe: read(fields.data + fi)
-                    let finfo = layout_of_type(f.ty, analyses, module_name, 1)
+                    let finfo = layout_of_type(f.ty, analyses, module_name, 1, null)
                     let effective = if s.packed or finfo.align <= 0: 1 else: finfo.align
                     if not s.packed:
                         offset = align_up(offset, effective)
@@ -919,7 +1121,7 @@ function append_metadata(
                 var fi: ptr_uint = 0
                 while fi < fields.len:
                     let f = unsafe: read(fields.data + fi)
-                    let finfo = layout_of_type(f.ty, analyses, module_name, 1)
+                    let finfo = layout_of_type(f.ty, analyses, module_name, 1, null)
                     if not finfo.known:
                         known = false
                     else:
@@ -947,7 +1149,7 @@ function append_metadata(
                 append_enum_meta(meta, module_name, fl.name, fl.backing_type, fl.flags_members)
             ast.Decl.decl_variant as vr:
                 let c_name = naming.qualified_c_name(module_name, vr.name)
-                let info = variant_layout(ptr_of(analysis), vr.name, analyses, module_name, 0)
+                let info = variant_layout(ptr_of(analysis), vr.name, analyses, module_name, 0, null)
                 var line = layout_line("variant", c_name, info)
                 meta.append("layout=")
                 meta.append(line.as_str())
@@ -1041,6 +1243,406 @@ function append_metadata(
                 line.append(" public=")
                 line.append(if ff.visibility: "1" else: "0")
                 append_meta_line(meta, "abi", line.as_str())
+            _:
+                pass
+        i += 1
+    append_generic_layouts(meta, analysis, analyses, module_name)
+
+
+## True when any type argument still contains an unresolved type variable or
+## error, so a concrete generic specialization layout cannot be computed.
+function type_contains_unresolved(t: types.Type, depth: int) -> bool:
+    if depth > 32:
+        return true
+    match t:
+        types.Type.ty_var:
+            return true
+        types.Type.ty_error:
+            return true
+        types.Type.ty_type_meta:
+            return false
+        types.Type.ty_nullable as nl:
+            return type_contains_unresolved(unsafe: read(nl.base), depth + 1)
+        types.Type.ty_generic as g:
+            let gp = unsafe: read(g.payload)
+            var i: ptr_uint = 0
+            while i < gp.args.len:
+                if type_contains_unresolved(unsafe: read(gp.args.data + i), depth + 1):
+                    return true
+                i += 1
+            return false
+        types.Type.ty_imported as im:
+            let ib = unsafe: read(im.payload)
+            var i: ptr_uint = 0
+            while i < ib.args.len:
+                if type_contains_unresolved(unsafe: read(ib.args.data + i), depth + 1):
+                    return true
+                i += 1
+            return false
+        types.Type.ty_tuple as tup:
+            let tb = unsafe: read(tup.payload)
+            var i: ptr_uint = 0
+            while i < tb.elements.len:
+                if type_contains_unresolved(unsafe: read(tb.elements.data + i), depth + 1):
+                    return true
+                i += 1
+            return false
+        _:
+            return false
+
+
+function generic_instance_type_c_name(module_name: str, name: str, args: span[types.Type]) -> string.String:
+    var base = string.String.from_str(name)
+    if module_name == "std.option" and name == "Option":
+        base.release()
+        base = string.String.from_str("std_option_Option")
+    else if module_name == "std.result" and name == "Result":
+        base.release()
+        base = string.String.from_str("std_result_Result")
+    var i: ptr_uint = 0
+    while i < args.len:
+        base.push_byte('_')
+        unsafe:
+            base.append(naming.type_c_key(read(args.data + i)))
+        i += 1
+    if module_name.len > 0 and module_name != "std.option" and module_name != "std.result":
+        let qualified = naming.qualified_c_name(module_name, base.as_str())
+        base.release()
+        return string.String.from_str(qualified)
+    return base
+
+
+function layout_seen_contains(seen: ref[vec.Vec[string.String]], name: str) -> bool:
+    var i: ptr_uint = 0
+    while i < seen.len():
+        let sp = seen.get(i) else:
+            break
+        if unsafe: read(sp).as_str() == name:
+            return true
+        i += 1
+    return false
+
+
+function append_concrete_type_layout(
+    meta: ref[string.String],
+    seen: ref[vec.Vec[string.String]],
+    owner: ptr[analyzer.Analysis]?,
+    module_name: str,
+    name: str,
+    args: span[types.Type],
+    analyses: span[analyzer.Analysis],
+    current_module: str,
+) -> void:
+    if args.len == 0:
+        return
+    var has_unresolved = false
+    var ai: ptr_uint = 0
+    while ai < args.len:
+        if type_contains_unresolved(unsafe: read(args.data + ai), 0):
+            has_unresolved = true
+        ai += 1
+    if has_unresolved:
+        return
+    let owner_ptr = owner else:
+        return
+    var kind = ""
+    match find_decl_named(owner_ptr, name):
+        Option.some as decl_ref:
+            match decl_ref.value:
+                ast.Decl.decl_struct:
+                    kind = "struct"
+                ast.Decl.decl_variant:
+                    kind = "variant"
+                ast.Decl.decl_union:
+                    kind = "union"
+                _:
+                    return
+        Option.none:
+            return
+    var c_name = generic_instance_type_c_name(module_name, name, args)
+    if layout_seen_contains(seen, c_name.as_str()):
+        c_name.release()
+        return
+    seen.push(c_name)
+    let c_name_text = c_name.as_str()
+    if kind == "variant":
+        var sub_opt = substitution_for(owner_ptr, name, args)
+        match sub_opt:
+            Option.some as sub_value:
+                var sub_map = sub_value.value
+                let info = variant_layout(
+                    owner_ptr, name, analyses, current_module, 0, ptr_of(sub_map)
+                )
+                sub_map.release()
+                if not info.known:
+                    return
+                var line = layout_line("variant", c_name_text, info)
+                meta.append("layout=")
+                meta.append(line.as_str())
+                meta.push_byte('\n')
+                line.release()
+                append_generic_variant_arm_layouts(meta, owner_ptr, name, c_name_text)
+            Option.none:
+                pass
+        return
+    if kind == "struct":
+        var sub_opt = substitution_for(owner_ptr, name, args)
+        match sub_opt:
+            Option.some as sub_value:
+                var sub_map = sub_value.value
+                let (ap, fields) = find_struct_analysis(analyses, current_module, module_name, name)
+                if ap == null:
+                    sub_map.release()
+                    return
+                let meta_decl = find_struct_meta(ap, name)
+                let info = measure_fields(
+                    fields, meta_decl.packed, meta_decl.alignment, analyses, current_module, 0,
+                    ptr_of(sub_map),
+                )
+                if not info.known:
+                    sub_map.release()
+                    return
+                var line = layout_line("struct", c_name_text, info)
+                meta.append("layout=")
+                meta.append(line.as_str())
+                meta.append(" packed=")
+                meta.append(if meta_decl.packed: "1" else: "0")
+                meta.append(" explicit_align=")
+                append_long(meta, meta_decl.alignment)
+                meta.append(" fields=")
+                append_ptr_uint_local(meta, fields.len)
+                meta.push_byte('\n')
+                line.release()
+                var offset: long = 0
+                var fi: ptr_uint = 0
+                while fi < fields.len:
+                    let f = unsafe: read(fields.data + fi)
+                    let finfo = layout_of_type(
+                        f.ty, analyses, current_module, 1, ptr_of(sub_map)
+                    )
+                    if not finfo.known:
+                        sub_map.release()
+                        return
+                    let effective = if meta_decl.packed or finfo.align <= 0: 1 else: finfo.align
+                    if not meta_decl.packed:
+                        offset = align_up(offset, effective)
+                    var fl = field_line(c_name_text, f.name, offset, finfo)
+                    meta.append("field=")
+                    meta.append(fl.as_str())
+                    meta.push_byte('\n')
+                    fl.release()
+                    offset += finfo.size
+                    fi += 1
+                sub_map.release()
+            Option.none:
+                pass
+        return
+
+
+function append_generic_variant_arm_layouts(
+    meta: ref[string.String],
+    owner: ptr[analyzer.Analysis]?,
+    name: str,
+    c_name: str,
+) -> void:
+    let ap = owner else:
+        return
+    var i: ptr_uint = 0
+    let decls = unsafe: read(ap).source_file.declarations
+    while i < decls.len:
+        match unsafe: read(decls.data + i):
+            ast.Decl.decl_variant as vr:
+                if vr.name == name:
+                    var vi: ptr_uint = 0
+                    while vi < vr.variant_arms.len:
+                        let arm = unsafe: read(vr.variant_arms.data + vi)
+                        var arm_line = string.String.create()
+                        arm_line.append(c_name)
+                        arm_line.push_byte('.')
+                        arm_line.append(arm.name)
+                        arm_line.append(" fields=")
+                        append_ptr_uint_local(ref_of(arm_line), arm.arm_fields.len)
+                        meta.append("layout=")
+                        meta.append(arm_line.as_str())
+                        meta.push_byte('\n')
+                        arm_line.release()
+                        vi += 1
+                    return
+            _:
+                pass
+        i += 1
+
+
+function collect_generic_layout_from_type(
+    meta: ref[string.String],
+    seen: ref[vec.Vec[string.String]],
+    t: types.Type,
+    analyses: span[analyzer.Analysis],
+    current_module: str,
+    depth: int,
+) -> void:
+    if depth > 24:
+        return
+    match t:
+        types.Type.ty_imported as im:
+            let ib = unsafe: read(im.payload)
+            var ai: ptr_uint = 0
+            while ai < ib.args.len:
+                collect_generic_layout_from_type(
+                    meta, seen, unsafe: read(ib.args.data + ai), analyses, current_module, depth + 1
+                )
+                ai += 1
+            if ib.args.len > 0:
+                let owner = find_analysis(analyses, ib.module_name, current_module)
+                append_concrete_type_layout(
+                    meta, seen, owner, ib.module_name, ib.name, ib.args, analyses, current_module
+                )
+        types.Type.ty_generic as g:
+            let gp = unsafe: read(g.payload)
+            var ai: ptr_uint = 0
+            while ai < gp.args.len:
+                collect_generic_layout_from_type(
+                    meta, seen, unsafe: read(gp.args.data + ai), analyses, current_module, depth + 1
+                )
+                ai += 1
+            if gp.args.len > 0:
+                let owner = find_variant_owner(analyses, gp.name, gp.args.len)
+                if owner != null:
+                    let owner_name = unsafe: read(owner).module_name
+                    append_concrete_type_layout(
+                        meta, seen, owner, owner_name, gp.name, gp.args, analyses, current_module
+                    )
+        types.Type.ty_nullable as nl:
+            collect_generic_layout_from_type(
+                meta, seen, unsafe: read(nl.base), analyses, current_module, depth + 1
+            )
+        types.Type.ty_null as nt:
+            let target = nt.target
+            if target != null:
+                collect_generic_layout_from_type(
+                    meta, seen, unsafe: read(ptr[types.Type]<-target), analyses, current_module, depth + 1
+                )
+        types.Type.ty_tuple as tup:
+            let tb = unsafe: read(tup.payload)
+            var ai: ptr_uint = 0
+            while ai < tb.elements.len:
+                collect_generic_layout_from_type(
+                    meta, seen, unsafe: read(tb.elements.data + ai), analyses, current_module, depth + 1
+                )
+                ai += 1
+        types.Type.ty_function as ft:
+            let fb = unsafe: read(ft.payload)
+            var ai: ptr_uint = 0
+            while ai < fb.params.len:
+                collect_generic_layout_from_type(
+                    meta, seen, unsafe: read(fb.params.data + ai), analyses, current_module, depth + 1
+                )
+                ai += 1
+            collect_generic_layout_from_type(
+                meta, seen, unsafe: read(fb.return_type), analyses, current_module, depth + 1
+            )
+        types.Type.ty_dyn as dy:
+            let db = unsafe: read(dy.payload)
+            var ai: ptr_uint = 0
+            while ai < db.args.len:
+                collect_generic_layout_from_type(
+                    meta, seen, unsafe: read(db.args.data + ai), analyses, current_module, depth + 1
+                )
+                ai += 1
+        _:
+            pass
+
+
+function append_generic_layouts(
+    meta: ref[string.String],
+    analysis: analyzer.Analysis,
+    analyses: span[analyzer.Analysis],
+    module_name: str,
+) -> void:
+    var seen = vec.Vec[string.String].create()
+    defer:
+        var si: ptr_uint = 0
+        while si < seen.len():
+            let sp = seen.get(si) else:
+                break
+            unsafe: read(sp).release()
+            si += 1
+        seen.release()
+    var decls = analysis.source_file.declarations
+    var i: ptr_uint = 0
+    while i < decls.len:
+        match unsafe: read(decls.data + i):
+            ast.Decl.decl_function as f:
+                let sig_ptr = analysis.functions.get(f.name)
+                if sig_ptr != null:
+                    let sig = unsafe: read(sig_ptr)
+                    var pi: ptr_uint = 0
+                    while pi < sig.params.len:
+                        collect_generic_layout_from_type(
+                            meta, ref_of(seen), unsafe: read(sig.params.data + pi).ty,
+                            analyses, module_name, 0,
+                        )
+                        pi += 1
+                    collect_generic_layout_from_type(
+                        meta, ref_of(seen), sig.return_type, analyses, module_name, 0
+                    )
+            ast.Decl.decl_struct as s:
+                let fields_ptr = analysis.structs.get(s.name)
+                if fields_ptr != null:
+                    let fields = unsafe: read(fields_ptr)
+                    var fi: ptr_uint = 0
+                    while fi < fields.len:
+                        collect_generic_layout_from_type(
+                            meta, ref_of(seen), unsafe: read(fields.data + fi).ty,
+                            analyses, module_name, 0,
+                        )
+                        fi += 1
+            ast.Decl.decl_union as u:
+                let fields_ptr = analysis.unions.get(u.name)
+                if fields_ptr != null:
+                    let fields = unsafe: read(fields_ptr)
+                    var fi: ptr_uint = 0
+                    while fi < fields.len:
+                        collect_generic_layout_from_type(
+                            meta, ref_of(seen), unsafe: read(fields.data + fi).ty,
+                            analyses, module_name, 0,
+                        )
+                        fi += 1
+            ast.Decl.decl_variant as vr:
+                var ai: ptr_uint = 0
+                while ai < vr.variant_arms.len:
+                    let arm = unsafe: read(vr.variant_arms.data + ai)
+                    let fields_ptr = analysis.arm_payload_field_types.get(
+                        analyzer.payload_struct_key(vr.name, arm.name)
+                    )
+                    if fields_ptr != null:
+                        let pf = unsafe: read(fields_ptr)
+                        var fi: ptr_uint = 0
+                        while fi < pf.len:
+                            collect_generic_layout_from_type(
+                                meta, ref_of(seen), unsafe: read(pf.data + fi).ty,
+                                analyses, module_name, 0,
+                            )
+                            fi += 1
+                    ai += 1
+            ast.Decl.decl_const as c:
+                let ty_ptr = analysis.value_types.get(c.name)
+                if ty_ptr != null:
+                    collect_generic_layout_from_type(
+                        meta, ref_of(seen), unsafe: read(ty_ptr), analyses, module_name, 0
+                    )
+            ast.Decl.decl_var as v:
+                let ty_ptr = analysis.value_types.get(v.name)
+                if ty_ptr != null:
+                    collect_generic_layout_from_type(
+                        meta, ref_of(seen), unsafe: read(ty_ptr), analyses, module_name, 0
+                    )
+            ast.Decl.decl_type_alias as ta:
+                let ty_ptr = analysis.type_alias_types.get(ta.name)
+                if ty_ptr != null:
+                    collect_generic_layout_from_type(
+                        meta, ref_of(seen), unsafe: read(ty_ptr), analyses, module_name, 0
+                    )
             _:
                 pass
         i += 1

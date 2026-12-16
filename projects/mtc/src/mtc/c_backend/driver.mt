@@ -13,6 +13,7 @@ import mtc.c_backend.program as program_emitter
 import mtc.c_backend.c_backend as c_backend
 import mtc.c_backend.equality as equality
 import mtc.c_backend.slice as slice_emitter
+import mtc.c_backend.task as task_emitter
 import mtc.c_backend.units as unit_planner
 
 
@@ -290,6 +291,76 @@ public function generate_c_impl(
 ## cc-style multi-unit generation: partition declarations by owning module,
 ## compute each unit's declaration closure, and emit one self-contained C
 ## translation unit per module (root module first).
+function empty_unit_view(module_name: str, is_root: bool, program: ir.Program) -> unit_planner.UnitView:
+    return unit_planner.UnitView(
+        module_name = string.String.from_str(module_name),
+        is_root = is_root,
+        funcs = vec.Vec[ir.Function].create(),
+        constants = vec.Vec[ir.Constant].create(),
+        globals = vec.Vec[ir.Global].create(),
+        opaques = vec.Vec[ir.OpaqueDecl].create(),
+        structs = vec.Vec[ir.StructDecl].create(),
+        unions = vec.Vec[ir.UnionDecl].create(),
+        enums = vec.Vec[ir.EnumDecl].create(),
+        variants = vec.Vec[ir.VariantDecl].create(),
+        static_asserts = vec.Vec[ir.StaticAssert].create(),
+        external_functions = vec.Vec[ir.ExternalFunction].create(),
+        external_globals = vec.Vec[ir.ExternalGlobal].create(),
+        function_attributes = vec.Vec[ir.FunctionAttributes].create(),
+        data_attributes = vec.Vec[ir.DataAttributes].create(),
+        monomorphized_variants = vec.Vec[ir.VariantDecl].create(),
+        type_aliases = vec.Vec[ir.TypeAlias].create(),
+    )
+
+
+function override_has_module(override_modules: span[string.String], name: str) -> bool:
+    var i: ptr_uint = 0
+    while i < override_modules.len:
+        unsafe:
+            if read(override_modules.data + i).as_str() == name:
+                return true
+        i += 1
+    return false
+
+
+function unit_symbol_text(
+    view: unit_planner.UnitView,
+    program: ir.Program,
+) -> string.String:
+    var symbols = string.String.create()
+    var fi: ptr_uint = 0
+    while fi < view.funcs.len():
+        let fp = view.funcs.get(fi) else:
+            break
+        let f = unsafe: read(fp)
+        if c_backend.ir_owner(f.source_module, program.module_name) == view.module_name.as_str():
+            symbols.append("sym:")
+            symbols.append(f.linkage_name)
+            symbols.push_byte('\n')
+        fi += 1
+    var ci: ptr_uint = 0
+    while ci < view.constants.len():
+        let cp = view.constants.get(ci) else:
+            break
+        let c = unsafe: read(cp)
+        if c_backend.ir_owner(c.source_module, program.module_name) == view.module_name.as_str():
+            symbols.append("sym:")
+            symbols.append(c.linkage_name)
+            symbols.push_byte('\n')
+        ci += 1
+    var gi: ptr_uint = 0
+    while gi < view.globals.len():
+        let gp = view.globals.get(gi) else:
+            break
+        let g = unsafe: read(gp)
+        if c_backend.ir_owner(g.source_module, program.module_name) == view.module_name.as_str():
+            symbols.append("sym:")
+            symbols.append(g.linkage_name)
+            symbols.push_byte('\n')
+        gi += 1
+    return symbols
+
+
 public function generate_c_units_impl(
     input_program: ir.Program,
     emit_line_directives: bool,
@@ -297,36 +368,109 @@ public function generate_c_units_impl(
     export_public: bool,
     freestanding: bool,
     shared_runtime: bool,
+    retain_all_functions: bool,
+    force_parallel_runtime: bool,
+    override_modules: span[string.String],
+    override_sources: span[string.String],
     output: ref[c_backend.SplitOutput],
 ) -> void:
     let program = merge_program_structs(input_program)
     c_backend.install_naming_maps(program)
-    var global_funcs = reachability.emitted_functions(program, export_public)
+    var global_funcs: vec.Vec[ir.Function]
+    if retain_all_functions:
+        global_funcs = vec.Vec[ir.Function].create()
+        var all_i: ptr_uint = 0
+        while all_i < program.functions.len:
+            unsafe:
+                global_funcs.push(read(program.functions.data + all_i))
+            all_i += 1
+    else:
+        var extra_seeds = vec.Vec[str].create()
+        if override_modules.len > 0:
+            # Interface-only cached callers no longer expose their call edges
+            # to the reachability walk.  Seed every public function of a
+            # changed (non-cached) module so its cached replacement is still
+            # linked, and traverse its body to pull private helpers.
+            var sf: ptr_uint = 0
+            while sf < program.functions.len:
+                let f = unsafe: read(program.functions.data + sf)
+                let owner = c_backend.ir_owner(f.source_module, program.module_name)
+                if f.public_export and not override_has_module(override_modules, owner):
+                    extra_seeds.push(f.linkage_name)
+                sf += 1
+        global_funcs = reachability.emitted_functions_with_seeds(
+            program, export_public, extra_seeds.as_span()
+        )
+        extra_seeds.release()
     var global_consts = reachability.emitted_constants(program, global_funcs.as_span(), export_public)
     var views = unit_planner.build_module_views(
         program, global_funcs.as_span(), global_consts.as_span(), export_public
     )
+    # Every module with a cached C unit must still contribute a unit to the
+    # link, even when the hybrid interface-only reachability walk does not seed
+    # any of its declarations.  Append an empty view placeholder; its cached
+    # source supplies the actual translation unit and symbol metadata.
+    var oi_add: ptr_uint = 0
+    while oi_add < override_modules.len and oi_add < override_sources.len:
+        var wanted: str
+        unsafe:
+            wanted = read(override_modules.data + oi_add).as_str()
+        var found = false
+        var fi_scan: ptr_uint = 0
+        while fi_scan < views.len():
+            let vp = views.get(fi_scan) else:
+                break
+            if unsafe: read(vp).module_name.as_str() == wanted:
+                found = true
+                break
+            fi_scan += 1
+        if not found:
+            views.push(empty_unit_view(
+                wanted, wanted == program.module_name, program
+            ))
+        oi_add += 1
     var vi: ptr_uint = 0
     while vi < views.len():
         let view_ptr = views.get(vi) else:
             break
         let view = unsafe: read(view_ptr)
         let unit_program = unit_planner.view_program(ref_of(view), program)
-        let source = emit_generation(
-            unit_program,
-            view.funcs.as_span(),
-            emit_line_directives,
-            debug_guards,
-            export_public,
-            freestanding,
-            true,
-            view.module_name.as_str(),
-            shared_runtime,
-        )
+        var source = string.String.create()
+        var overridden = false
+        var oi: ptr_uint = 0
+        while oi < override_modules.len and oi < override_sources.len:
+            var namep: str
+            var srcp: string.String
+            unsafe:
+                namep = read(override_modules.data + oi).as_str()
+                srcp = read(override_sources.data + oi)
+            if namep == view.module_name.as_str():
+                source.release()
+                source = string.String.from_str(srcp.as_str())
+                overridden = true
+                break
+            oi += 1
+        if not overridden:
+            source.release()
+            source = emit_generation(
+                unit_program,
+                view.funcs.as_span(),
+                emit_line_directives,
+                debug_guards,
+                export_public,
+                freestanding,
+                true,
+                view.module_name.as_str(),
+                shared_runtime,
+            )
+        let symbols = unit_symbol_text(view, program)
+        let needs_parallel = task_emitter.uses_parallel_runtime(unit_program)
         var unit = c_backend.SplitUnit(
             module_name = string.String.from_str(view.module_name.as_str()),
             source = source,
             is_root = view.is_root,
+            symbols = symbols,
+            needs_parallel = needs_parallel,
         )
         read(output).units.push(unit)
         vi += 1
@@ -335,7 +479,9 @@ public function generate_c_units_impl(
             emit_line_directives, debug_guards, freestanding, false, "", export_public
         )
         runtime_e.extern_helpers = true
-        c_backend.emit_shared_runtime_definitions(ref_of(runtime_e), program)
+        c_backend.emit_shared_runtime_definitions(
+            ref_of(runtime_e), program, force_parallel_runtime
+        )
         let runtime_source = c_backend.trim_string(runtime_e.buffer)
         runtime_e.buffer.release()
         c_backend.release_emitter_tables(ref_of(runtime_e))
