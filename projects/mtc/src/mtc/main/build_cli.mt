@@ -71,6 +71,7 @@ struct BuildOptions:
     freestanding: bool
     target: Option[str]
     linker_script: Option[str]
+    explain: bool
 
 
 ## Persistent module unit-source plan computed after loading/checking: cached
@@ -244,6 +245,7 @@ function compute_unit_cache_plan(
         plan.key_modules.push(module_name)
         plan.key_values.push(key_copy)
         var cache_hit = false
+        var cached_no_unit = false
         if use_cached_units:
             match build_cache.unit_source_lookup(key.as_str()):
                 Option.some as cached_ref:
@@ -253,6 +255,7 @@ function compute_unit_cache_plan(
                         # A module with no translation unit in the prior build.
                         cached.source.release()
                         cached.metadata.release()
+                        cached_no_unit = true
                     else:
                         if cached.metadata.as_str().contains_substring("parallel=1\n"):
                             plan.force_parallel_runtime = true
@@ -262,7 +265,7 @@ function compute_unit_cache_plan(
                         cache_hit = true
                 Option.none:
                     pass
-        if not cache_hit and loaded.interface_only:
+        if not cache_hit and not cached_no_unit and loaded.interface_only:
             plan.missing_interface_unit = true
         key.release()
         mi += 1
@@ -422,6 +425,7 @@ function parse_command_options(
         freestanding = false,
         target = Option[str].none,
         linker_script = Option[str].none,
+        explain = false,
     )
     read(filtered).push(command_name)
     var ai: ptr_uint = 1
@@ -442,6 +446,10 @@ function parse_command_options(
             continue
         if mode == BuildCommandMode.build and arg == "--clean":
             options.clean_mode = true
+            ai += 1
+            continue
+        if mode == BuildCommandMode.build and arg == "--explain":
+            options.explain = true
             ai += 1
             continue
         if arg == "--bundle":
@@ -955,7 +963,7 @@ function finish_build(program: loader.Program, run: BuildRun) -> int:
         run.options.profile_name, run.options.debug_guards, run.options.kind, run.options.platform, native_options,
         run.build_template, run.build_assets,
         run.options.keep_c_path, run.options.split, run.options.shared_runtime, run.options.use_cache,
-        run.options.jobs, not main.cli_is_quiet(), run.unit_cache,
+        run.options.jobs, not main.cli_is_quiet(), run.unit_cache, run.options.explain,
     ):
         Result.success as built:
             var output = built.value
@@ -991,6 +999,9 @@ function finish_build(program: loader.Program, run: BuildRun) -> int:
                         archive_error.release()
                         main.eprint_line(message.as_str())
                         return 1
+            if run.options.explain and not run.options.split:
+                let binary_cache_state = if run.cache_enabled: "miss" else: "off"
+                build_driver.print_single_file_build_plan(run.options.kind, binary_cache_state)
             if not main.cli_is_quiet():
                 if run.options.bundle_mode:
                     stdio.print_format(
@@ -1756,6 +1767,8 @@ function try_cached_build(
                             archive_error.release()
                             main.eprint_line(message.as_str())
                             return Option[int].some(value = 1)
+                if options.explain:
+                    build_driver.print_single_file_build_plan(options.kind, "hit")
                 if not main.cli_is_quiet():
                     if options.bundle_mode:
                         stdio.print_format(
@@ -2081,7 +2094,7 @@ public function run_command(args: span[str]) -> int:
         options.profile_name, options.debug_guards, build_driver.BuildKind.executable, options.platform,
         run_native_options, run_template, run_assets, options.keep_c_path, options.split,
         options.shared_runtime, options.use_cache, options.jobs, false,
-        build_driver.empty_unit_cache_config(),
+        build_driver.empty_unit_cache_config(), false,
     ):
         Result.success as built:
             var built_path = built.value

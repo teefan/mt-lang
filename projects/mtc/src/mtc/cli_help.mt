@@ -122,7 +122,7 @@ public function usage_at(index: ptr_uint) -> UsageEntry:
     if index == 9:
         return UsageEntry(
             command = "build",
-            text = "       mtc build [PATH_OR_PACKAGE] [-o OUTPUT] [--cc COMPILER] [--keep-c C_PATH] [--profile debug|release] [--platform linux|windows|wasm] [--target TARGET] [--freestanding] [--linker-script PATH] [--bundle] [--archive] [--locked] [--frozen] [--no-cache] [--debug-guards|--no-debug-guards] [--strict-types|--permissive-types] [--single-file] [--shared-runtime] [--jobs N] [--verify-ir] [--clean] [-I PATH]",
+            text = "       mtc build [PATH_OR_PACKAGE] [-o OUTPUT] [--cc COMPILER] [--keep-c C_PATH] [--profile debug|release] [--platform linux|windows|wasm] [--target TARGET] [--freestanding] [--linker-script PATH] [--bundle] [--archive] [--locked] [--frozen] [--no-cache] [--debug-guards|--no-debug-guards] [--strict-types|--permissive-types] [--single-file] [--shared-runtime] [--jobs N] [--verify-ir] [--explain] [--clean] [-I PATH]",
         )
     if index == 10:
         return UsageEntry(command = "new", text = "       mtc new NAME")
@@ -134,7 +134,7 @@ public function usage_at(index: ptr_uint) -> UsageEntry:
     if index == 12:
         return UsageEntry(
             command = "watch",
-            text = "       mtc watch PATH [--run] [--interval MS] [--single-file] [--shared-runtime] [--jobs N] [-o OUTPUT] [--cc COMPILER] [--profile debug|release] [--platform linux|windows|wasm] [-I PATH]",
+            text = "       mtc watch PATH [--run] [--interval MS] [--single-file] [--shared-runtime] [--jobs N] [--explain] [-o OUTPUT] [--cc COMPILER] [--profile debug|release] [--platform linux|windows|wasm] [-I PATH]",
         )
     if index == 13:
         return UsageEntry(command = "assets", text = "       mtc assets PATH_OR_PACKAGE [-o OUTPUT]")
@@ -374,6 +374,7 @@ function print_cli_command_help(command: str, to_err: bool) -> bool:
             "     --jobs N                     Compile this many module objects at once (default: CPU count, up to 8).",
         )
         emit_line(to_err, "     --verify-ir                  Verify the lowered IR before C generation.")
+        emit_line(to_err, "     --explain                    Print the per-unit build/cache plan to stdout.")
         emit_line(to_err, "     --clean                      Remove existing build outputs and exit.")
         emit_line(to_err, "     -I, --include-path PATH      Add an extra module root.")
         if to_err:
@@ -462,6 +463,7 @@ function print_cli_command_help(command: str, to_err: bool) -> bool:
             to_err,
             "    --jobs N                     Compile this many module objects at once (default: CPU count, up to 8).",
         )
+        emit_line(to_err, "    --explain                    Print the per-unit build/cache plan for each rebuild.")
         emit_line(to_err, "    -o, --output OUTPUT          Output path for the rebuilt binary.")
         emit_line(to_err, "    --cc COMPILER                C compiler to use (default: $CC or cc).")
         emit_line(to_err, "    --profile PROFILE            debug (default) | release.")

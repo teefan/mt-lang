@@ -102,7 +102,7 @@ function build_interface_analysis_views(
             break
         let loaded = unsafe: read(mp)
         var skey = string.String.from_str(loaded.module_name.as_str())
-        source_hashes.set(skey, interface_mod.hash_text(loaded.source_hash.as_str()))
+        source_hashes.set(skey, string.String.from_str(loaded.source_hash.as_str()))
         smi += 1
     var ai: ptr_uint = 0
     while ai < count:

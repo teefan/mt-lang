@@ -1930,7 +1930,7 @@ function build_runner_file(
         program, ir_program, output_path, options.cc, runner_roots.as_span(), options.sanitize, options.profile,
         Option[bool].some(value = false), build_driver.BuildKind.executable, options.platform, native_options,
         Option[str].none, span[string.String](), Option[str].none, false, false, false, 0, false,
-        build_driver.empty_unit_cache_config(),
+        build_driver.empty_unit_cache_config(), false,
     ):
         Result.success:
             heap_mod.end_region(previous_region)

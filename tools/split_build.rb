@@ -96,6 +96,21 @@ def stats(out)
   [match[1].to_i, match[2].to_i]
 end
 
+def plan_lines(text)
+  text.lines.map(&:chomp).select { |line| line.start_with?("plan: ") }
+end
+
+def expect_plan(failures, name, output, expected)
+  actual = plan_lines(output)
+  return if actual == expected
+
+  report_failure(
+    failures,
+    name,
+    "plan mismatch\nexpected:\n#{expected.join("\n")}\nactual:\n#{actual.join("\n")}\n#{output.lines.last(8).join}"
+  )
+end
+
 def cache_case(failures, bin)
   Dir.mktmpdir("mtc-split-cache-") do |dir|
     lib = File.join(dir, "lib.mt")
@@ -112,34 +127,147 @@ def cache_case(failures, bin)
           return lib.value_#{nonce}()
     MT
     output = File.join(dir, "app")
-    out, err, status = capture(bin, "build", "--split", main, "-I", dir, "-o", output)
+    out, err, status = capture(bin, "build", "--split", main, "-I", dir, "-o", output, "--explain")
     first = stats(out + err)
     unless status.success? && first == [0, 2]
       report_failure(failures, "object-cache-first", "status=#{status.exitstatus} stats=#{first.inspect} #{(out + err).lines.last(6).join}")
       next
     end
-    out, err, status = capture(bin, "build", "--split", main, "-I", dir, "-o", output)
+    expect_plan(
+      failures, "object-cache-first-plan", out + err,
+      [
+        "plan: mode=split kind=executable runtime=off unit-cache=on object-cache=on",
+        "plan: unit main frontend=source lowering=full unit-c=miss object=miss",
+        "plan: unit lib frontend=source lowering=full unit-c=miss object=miss",
+        "plan: totals objects=2 reused=0 compiled=2",
+      ]
+    )
+    out, err, status = capture(bin, "build", "--split", main, "-I", dir, "-o", output, "--explain")
     second = stats(out + err)
     unless status.success? && second == [2, 0]
       report_failure(failures, "object-cache-hit", "status=#{status.exitstatus} stats=#{second.inspect} #{(out + err).lines.last(6).join}")
       next
     end
+    expect_plan(
+      failures, "object-cache-hit-plan", out + err,
+      [
+        "plan: mode=split kind=executable runtime=off unit-cache=on object-cache=on",
+        "plan: unit main frontend=mti lowering=interface unit-c=hit object=hit",
+        "plan: unit lib frontend=mti lowering=interface unit-c=hit object=hit",
+        "plan: totals objects=2 reused=2 compiled=0",
+      ]
+    )
     File.write(lib, <<~MT)
       public function value_#{nonce}() -> int:
           return 2
     MT
-    out, err, status = capture(bin, "build", "--split", main, "-I", dir, "-o", output)
+    out, err, status = capture(bin, "build", "--split", main, "-I", dir, "-o", output, "--explain")
     third = stats(out + err)
     unless status.success? && third == [1, 1]
       report_failure(failures, "object-cache-edit", "status=#{status.exitstatus} stats=#{third.inspect} #{(out + err).lines.last(6).join}")
       next
     end
+    expect_plan(
+      failures, "object-cache-edit-plan", out + err,
+      [
+        "plan: mode=split kind=executable runtime=off unit-cache=on object-cache=on",
+        "plan: unit main frontend=mti lowering=interface unit-c=hit object=hit",
+        "plan: unit lib frontend=source lowering=full unit-c=miss object=miss",
+        "plan: totals objects=2 reused=1 compiled=1",
+      ]
+    )
     _out, _err, run_status = capture(output)
     unless run_status.exitstatus == 2
       report_failure(failures, "object-cache-run", "exit #{run_status.exitstatus} != 2")
     end
+    out, err, status = capture(bin, "build", "--split", main, "-I", dir, "-o", output, "--no-cache", "--explain")
+    unless status.success?
+      report_failure(failures, "explain-no-cache-build", "status=#{status.exitstatus} #{(out + err).lines.last(6).join}")
+      next
+    end
+    expect_plan(
+      failures, "explain-no-cache-plan", out + err,
+      [
+        "plan: mode=split kind=executable runtime=off unit-cache=off object-cache=off",
+        "plan: unit main frontend=source lowering=full unit-c=miss object=miss",
+        "plan: unit lib frontend=source lowering=full unit-c=miss object=miss",
+        "plan: totals objects=2 reused=0 compiled=2",
+      ]
+    )
+    single_output = File.join(dir, "single")
+    out, err, status = capture(bin, "build", "--single-file", main, "-I", dir, "-o", single_output, "--explain")
+    unless status.success?
+      report_failure(failures, "explain-single-build", "status=#{status.exitstatus} #{(out + err).lines.last(6).join}")
+      next
+    end
+    expect_plan(failures, "explain-single-miss-plan", out + err, ["plan: mode=single-file kind=executable binary-cache=miss"])
+    out, err, status = capture(bin, "build", "--single-file", main, "-I", dir, "-o", single_output, "--explain")
+    unless status.success?
+      report_failure(failures, "explain-single-hit-build", "status=#{status.exitstatus} #{(out + err).lines.last(6).join}")
+      next
+    end
+    expect_plan(failures, "explain-single-hit-plan", out + err, ["plan: mode=single-file kind=executable binary-cache=hit"])
   end
 end
+
+def late_module_case(failures, bin)
+  Dir.mktmpdir("mtc-split-late-") do |dir|
+    lib = File.join(dir, "latelib.mt")
+    main = File.join(dir, "latemain.mt")
+    output = File.join(dir, "app")
+    File.write(lib, "public function value() -> int:\n    return 7\n")
+    File.write(main, "import latelib\n\nfunction main() -> int:\n    return 0\n")
+    out, err, status = capture(bin, "build", "--split", main, "-I", dir, "-o", output, "--explain")
+    unless status.success?
+      report_failure(failures, "late-module-first", "status=#{status.exitstatus} #{(out + err).lines.last(8).join}")
+      next
+    end
+    expect_plan(
+      failures, "late-module-first-plan", out + err,
+      [
+        "plan: mode=split kind=executable runtime=off unit-cache=on object-cache=on",
+        "plan: unit latemain frontend=source lowering=full unit-c=miss object=miss",
+        "plan: totals objects=1 reused=0 compiled=1",
+      ]
+    )
+    # A body-only edit now reaches latelib.value(), which had no unit in the
+    # first build; the interface-loaded module must trigger a full-source retry.
+    File.write(main, "import latelib\n\nfunction main() -> int:\n    return latelib.value()\n")
+    out, err, status = capture(bin, "build", "--split", main, "-I", dir, "-o", output, "--explain")
+    unless status.success?
+      report_failure(failures, "late-module-retry", "status=#{status.exitstatus} #{(out + err).lines.last(8).join}")
+      next
+    end
+    expect_plan(
+      failures, "late-module-retry-plan", out + err,
+      [
+        "plan: mode=split kind=executable runtime=off unit-cache=on object-cache=on",
+        "plan: unit latemain frontend=source lowering=full unit-c=miss object=miss",
+        "plan: unit latelib frontend=source lowering=full unit-c=miss object=miss",
+        "plan: totals objects=2 reused=0 compiled=2",
+      ]
+    )
+    _o, _e, run_status = capture(output)
+    unless run_status.exitstatus == 7
+      report_failure(failures, "late-module-run", "exit #{run_status.exitstatus} != 7")
+    end
+    out, err, status = capture(bin, "build", "--split", main, "-I", dir, "-o", output, "--explain")
+    unless status.success?
+      report_failure(failures, "late-module-warm", "status=#{status.exitstatus} #{(out + err).lines.last(8).join}")
+      next
+    end
+    expect_plan(
+      failures, "late-module-warm-plan", out + err,
+      [
+        "plan: mode=split kind=executable runtime=off unit-cache=on object-cache=on",
+        "plan: unit latemain frontend=mti lowering=interface unit-c=hit object=hit",
+        "plan: unit latelib frontend=mti lowering=interface unit-c=hit object=hit",
+        "plan: totals objects=2 reused=2 compiled=0",
+      ]
+    )
+  end
+end
+
 
 def isolation_case(failures, bin)
   Dir.mktmpdir("mtc-split-isolation-") do |dir|
@@ -342,12 +470,18 @@ def shared_runtime_case(failures, bin)
           return int<-s[i] - 97
     MT
     out, err, status = capture(
-      bin, "build", main, "-I", dir, "--no-cache", "--shared-runtime",
+      bin, "build", main, "-I", dir, "--no-cache", "--shared-runtime", "--explain",
       "--keep-c", keep, "-o", output
     )
     unless status.success? && File.file?(output)
       report_failure(failures, "shared-runtime-build", "status=#{status.exitstatus} #{(out + err).lines.last(8).join}")
       next
+    end
+    shared_plan = plan_lines(out + err)
+    unless shared_plan.include?("plan: mode=split kind=executable runtime=on unit-cache=off object-cache=off") &&
+           shared_plan.include?("plan: runtime object=miss") &&
+           shared_plan.include?("plan: totals objects=2 reused=0 compiled=2")
+      report_failure(failures, "shared-runtime-explain", "unexpected plan: #{shared_plan.inspect}")
     end
     _rout, _rerr, run_status = capture(output)
     unless run_status.exitstatus == 1
@@ -431,6 +565,7 @@ run_case(failures, self_bin, "string_builder", "conformance/stdlib/string_builde
 run_case(failures, self_bin, "defer_order", "conformance/control/defer_order.mt")
 run_case(failures, self_bin, "tuple_literal", "conformance/types/tuple_array_literal.mt")
 cache_case(failures, self_bin)
+late_module_case(failures, self_bin)
 isolation_case(failures, self_bin)
 archive_case(failures, self_bin)
 

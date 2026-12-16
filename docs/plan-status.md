@@ -18,6 +18,21 @@ Current project line: **0.34.8, released** (`main`).  The newest tag is
 
 ## Active work
 
+- **Build-plan introspection and incremental cache fixes (session 321)**:
+  added `mtc build --explain` (also forwarded by `mtc watch --explain`), which
+  prints a line-oriented per-unit plan to stdout: a mode/kind/runtime/cache
+  header, per-unit `frontend=mti|source lowering=interface|full
+  unit-c=hit|miss object=hit|miss`, an optional shared-runtime object line, and
+  object totals; single-file builds report `binary-cache=hit|miss|off` and
+  discarded retry attempts print nothing.  Fixed serialized interface source
+  hashing in the lowering driver (was double-hashing the stored source hash, so
+  fresh builds never actually loaded `.mti` declarations), recorded empty
+  unit-source markers for modules with no translation unit (preludes), and
+  added a full-source retry when an interface-loaded module newly produces a
+  unit, so cache-enabled builds now reuse `.mti` frontend surfaces and skip
+  lowering for unchanged modules as intended.  Extended `tools/split_build.rb`
+  and `tools/watch_smoke.rb` to assert plan lines and cache transitions; updated
+  help/usage, golden CLI, README, build guide, and performance notes.
 - **cc-style incremental frontend/unit caches and shared helpers (session 320)**:
   added `.mti`-backed fresh-process frontend loading: on cache-enabled builds
   `mtc build` loads unchanged dependency modules from their serialized

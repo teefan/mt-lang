@@ -404,8 +404,8 @@
   },
   "duplication": {
     "window": 12,
-    "windows": 1389,
-    "duplicated_lines": 9240,
+    "windows": 1385,
+    "duplicated_lines": 9238,
     "fingerprints": [
       "002fb4df97ff948a6090fcfb44207ade01b6bf50",
       "006a5077acff5cfae81f15cb12a86aa4a2ef5c81",
@@ -1284,7 +1284,6 @@
       "a1be5124d1c2907f485573d8fdb02675a114f37f",
       "a1c4d76c85375ca5dafaaa2388ba1d14db0883c3",
       "a1ed80bd92a49b2f549edb043ec2d5a122344b02",
-      "a24057293ad250da76fca63346706702e8e74558",
       "a248dada0db12ceac11778ccc70d2edb3fad2b95",
       "a284011dc8c4c0446ae46ae72bff3a3d8dbbe1e9",
       "a30a95f024fa3f7da0ad58cc8e5f7df74d998f94",
@@ -1422,7 +1421,6 @@
       "baa07b36bbc12b9cf57fa08886c8eec8f2daed44",
       "babd93c89f6fee7c1e6d1e8f858f97a67e3a59f1",
       "bac8bbcc511159b64c0f2a0462b40f8d745bbf55",
-      "bad0ee2c6160490a613826f40511e233ce965723",
       "baeb3b697f15163748e816a885c3cf0dc6ce2a92",
       "baecd2d9ecc876e25d189e9fe0c36f04e02bb718",
       "bb0f254d42a753758c7a2a51382d6f746facc30d",
@@ -1525,7 +1523,6 @@
       "cf4cca954cf9481c78bc994285cdb976bd92cde3",
       "cf71f09f5e8d44b7566d7420df1da84b55cb8428",
       "cfcb68f2e86ddeae0d426b809fad3eddfead8b84",
-      "cfd3a44f1a17262eda5e16cea333b6b0795f2fd2",
       "cfe2b2e1923e6debca2e3a16a71c955694086545",
       "d054a90ae4fc825bc4baa42a8daaccefc993277c",
       "d08f9188754e7b2ad626dd0a7d77c5f2cbc93052",
@@ -1635,7 +1632,6 @@
       "e3c2baa5786e3f750bb8f8cccf28bd35bc7fd975",
       "e3d5c50bd445b8ce76a7351fc0536e01e9bc9ec0",
       "e3d67685b6c70402a8a161306cf2fa243b250b40",
-      "e45b1a8bc5c8915f3155bb4d72d9ea38b71c763c",
       "e467ef1dd947b141b5d97c7c14a2a2138aace144",
       "e4b5ff357e633b129e2eb12f8be671d269f87205",
       "e51a702945e70c409f7afbb48ab4c239ec143baf",
@@ -1799,7 +1795,7 @@
     ]
   },
   "sizes": {
-    "total_code": 166185,
+    "total_code": 166358,
     "functions_over_limit": 53,
     "files_over_limit": 17,
     "files": {
@@ -1846,10 +1842,10 @@
         "max_function": 18
       },
       "projects/mtc/src/mtc/build.mt": {
-        "lines": 4091,
-        "code": 3385,
+        "lines": 4272,
+        "code": 3543,
         "max_line": 153,
-        "max_function": 328
+        "max_function": 363
       },
       "projects/mtc/src/mtc/build_cache.mt": {
         "lines": 1072,
@@ -1936,10 +1932,10 @@
         "max_function": 84
       },
       "projects/mtc/src/mtc/cli_help.mt": {
-        "lines": 842,
-        "code": 789,
-        "max_line": 427,
-        "max_function": 216
+        "lines": 844,
+        "code": 791,
+        "max_line": 439,
+        "max_function": 218
       },
       "projects/mtc/src/mtc/dap/handlers.mt": {
         "lines": 693,
@@ -2710,10 +2706,10 @@
         "max_function": 142
       },
       "projects/mtc/src/mtc/main/build_cli.mt": {
-        "lines": 2313,
-        "code": 2045,
+        "lines": 2326,
+        "code": 2058,
         "max_line": 233,
-        "max_function": 260
+        "max_function": 265
       },
       "projects/mtc/src/mtc/main/check_report.mt": {
         "lines": 232,

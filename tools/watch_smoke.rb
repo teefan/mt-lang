@@ -72,6 +72,12 @@ def last_cache_counts(log)
   matches.empty? ? nil : matches.last.map(&:to_i)
 end
 
+def last_plan_block(log)
+  lines = log.lines.map(&:chomp).select { |line| line.start_with?("plan: ") }
+  start = lines.rindex { |line| line.start_with?("plan: mode=") }
+  start ? lines[start..] : []
+end
+
 def live_watchers(path)
   Dir["/proc/[0-9]*/cmdline"].filter_map do |cmdline|
     pid = File.basename(File.dirname(cmdline))
@@ -101,7 +107,7 @@ Dir.mktmpdir("mtc-watch-gate-") do |dir|
   File.write(log_path, "")
 
   pid = Process.spawn(
-    self_bin, "watch", main, "--interval", "50", "-o", app, "-I", dir,
+    self_bin, "watch", main, "--interval", "50", "-o", app, "-I", dir, "--explain",
     chdir: ROOT, out: log_path, err: [:child, :out], pgroup: true
   )
 
@@ -131,6 +137,12 @@ Dir.mktmpdir("mtc-watch-gate-") do |dir|
     leaf_log = File.read(log_path)
     unless leaf_log.match?(/split: \d+ object\(s\) reused, 1 compiled/)
       failures << "leaf edit did not compile exactly one object: #{leaf_log.lines.grep(/split:/).last.inspect}"
+    end
+    leaf_plan = last_plan_block(leaf_log)
+    unless leaf_plan.include?("plan: unit main frontend=source lowering=interface unit-c=hit object=hit") &&
+           leaf_plan.include?("plan: unit lib frontend=source lowering=full unit-c=miss object=miss") &&
+           leaf_plan.include?("plan: unit core frontend=source lowering=interface unit-c=hit object=hit")
+      failures << "leaf explain plan missing interface reuse/regeneration: #{leaf_plan.inspect}"
     end
 
     # Core edit: an imported module outside the leaf changes.

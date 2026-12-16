@@ -73,6 +73,8 @@ stores the finished binary in the program cache, so an unchanged program is
 instant (`[cached]`) but any source change recompiles one large `-O3`/`-O0`
 translation unit.  Use `--no-cache` in benchmarks, not in the loop.
 
+**Inspect the plan.** `mtc build --explain` prints one `plan:` line per emitted module unit showing `frontend=mti|source`, `lowering=interface|full`, `unit-c=hit|miss`, and `object=hit|miss`, plus the mode/kind/runtime/cache header, optional `--shared-runtime` object line, and object totals; single-file builds print `binary-cache=hit|miss|off`.  `mtc watch --explain` reports the same plan for each rebuild.  Use it to verify which cache layer reused work instead of inferring from object counts.
+
 **Optional helper deduplication.** `--shared-runtime` moves shared runtime
 helpers (core fatal/index/concat, string slice, format-string, async memory,
 builtin, foreign-cstr, entry-argv, string equality, and parallel/task helpers)

@@ -102,6 +102,7 @@ public function build(
     jobs: ptr_uint,
     announce_split: bool,
     unit_cache: UnitCacheConfig,
+    explain: bool,
 ) -> Result[string.String, string.String]:
     let is_wasm = platform == resolver.Platform.wasm
     var effective_native = native
@@ -251,6 +252,7 @@ public function build(
             Result.failure:
                 pass
         return build_split(
+            program,
             ir_program,
             output_path,
             compiler,
@@ -275,6 +277,7 @@ public function build(
             jobs,
             announce_split,
             unit_cache,
+            explain,
         )
 
     var owned_args = vec.Vec[string.String].create()
@@ -372,11 +375,34 @@ public function build(
             return Result[string.String, string.String].failure(error = message)
 
 
+## True when a module loaded from a cached `.mti` interface contributes a
+## translation unit that was not restored from the persisted unit-source cache.
+function output_has_interface_only_unit(
+    program: loader.Program,
+    output: ref[c_backend.SplitOutput],
+    unit_cache: UnitCacheConfig,
+) -> bool:
+    var ui: ptr_uint = 0
+    while ui < read(output).units.len():
+        let unit_ptr = read(output).units.get(ui) else:
+            break
+        let unit = unsafe: read(unit_ptr)
+        let name = unit.module_name.as_str()
+        if (
+            not module_name_in_list(unit_cache.override_modules, name)
+            and program.module_is_interface_only(name)
+        ):
+            return true
+        ui += 1
+    return false
+
+
 ## cc-style multi-unit build: write one self-contained C translation unit per
 ## owning module, compile each to an object (in parallel, with per-unit object
 ## cache reuse), then link them (or archive them for `--kind static`).
 ## Single-file output remains the default for `emit-c`/fixed-point builds.
 function build_split(
+    program: loader.Program,
     ir_program: ir.Program,
     output_path: str,
     compiler: str,
@@ -401,6 +427,7 @@ function build_split(
     jobs: ptr_uint,
     announce_split: bool,
     unit_cache: UnitCacheConfig,
+    explain: bool,
 ) -> Result[string.String, string.String]:
     var output = c_backend.create_split_output()
     defer: c_backend.release_split_output(ref_of(output))
@@ -419,6 +446,14 @@ function build_split(
     )
 
     if not validate_cached_units(ref_of(output), unit_cache, unit_cache.cached_metadata):
+        return Result[string.String, string.String].failure(
+            error = string.String.from_str("__mtc_incremental_retry__")
+        )
+    # An interface-loaded module that now produces a translation unit but was
+    # not restored from a cached unit source would be emitted with stubbed
+    # bodies (e.g., a previously unused module pulled in by a body-only edit).
+    # Retry from full sources; the failed attempt is not persisted.
+    if output_has_interface_only_unit(program, ref_of(output), unit_cache):
         return Result[string.String, string.String].failure(
             error = string.String.from_str("__mtc_incremental_retry__")
         )
@@ -517,6 +552,8 @@ function build_split(
     defer: release_owned_strings(ref_of(object_paths))
     var misses = vec.Vec[SplitMiss].create()
     defer: release_split_misses(ref_of(misses))
+    var object_reused = vec.Vec[bool].create()
+    defer: object_reused.release()
 
     var reused: ptr_uint = 0
     var cache_enabled = false
@@ -528,6 +565,7 @@ function build_split(
         object_cache,
         ref_of(object_paths),
         ref_of(misses),
+        ref_of(object_reused),
         ref_of(base_name),
     ):
         Result.failure as failed:
@@ -603,6 +641,17 @@ function build_split(
                     message.append(archive_result.stderr.as_str())
                     return Result[string.String, string.String].failure(error = message)
         store_generated_units(ref_of(output), unit_cache)
+        if explain:
+            emit_split_build_plan(
+                program,
+                ref_of(output),
+                unit_cache,
+                ref_of(object_reused),
+                reused,
+                compiled,
+                cache_enabled,
+                kind,
+            )
         if announce_split:
             stdio.print_format(
                 c"split: %zu object(s) reused, %zu compiled\n",
@@ -695,6 +744,17 @@ function build_split(
             )
 
     store_generated_units(ref_of(output), unit_cache)
+    if explain:
+        emit_split_build_plan(
+            program,
+            ref_of(output),
+            unit_cache,
+            ref_of(object_reused),
+            reused,
+            compiled,
+            cache_enabled,
+            kind,
+        )
     if announce_split:
         stdio.print_format(
             c"split: %zu object(s) reused, %zu compiled\n",
@@ -704,6 +764,102 @@ function build_split(
     if kind == BuildKind.executable:
         write_debug_map(ir_program, output_path)
     return Result[string.String, string.String].success(value = string.String.from_str(output_path))
+
+
+## Human-readable kind name for `--explain` plan lines.
+function build_kind_text(kind: BuildKind) -> str:
+    if kind == BuildKind.kind_static:
+        return "static"
+    if kind == BuildKind.kind_shared:
+        return "shared"
+    return "executable"
+
+
+## Print the single-file build plan line for `--explain`.
+public function print_single_file_build_plan(kind: BuildKind, binary_cache_state: str) -> void:
+    let kind_text = build_kind_text(kind)
+    stdio.print_format(
+        c"plan: mode=single-file kind=%.*s binary-cache=%.*s\n",
+        int<-kind_text.len,
+        kind_text.data,
+        int<-binary_cache_state.len,
+        binary_cache_state.data,
+    )
+
+
+function plan_reuse_flag(values: ref[vec.Vec[bool]], index: ptr_uint) -> bool:
+    if index >= values.len():
+        return false
+    let flag_ptr = values.get(index) else:
+        return false
+    return unsafe: read(flag_ptr)
+
+
+## Print the per-unit split build plan for `--explain`, after the final
+## validation and compilation succeed (never for a discarded retry attempt).
+function emit_split_build_plan(
+    program: loader.Program,
+    output: ref[c_backend.SplitOutput],
+    unit_cache: UnitCacheConfig,
+    object_reused: ref[vec.Vec[bool]],
+    reused: ptr_uint,
+    compiled: ptr_uint,
+    object_cache_enabled: bool,
+    kind: BuildKind,
+) -> void:
+    let kind_text = build_kind_text(kind)
+    let runtime_text = if read(output).has_runtime: "on" else: "off"
+    let unit_cache_text = if unit_cache.store_sources: "on" else: "off"
+    let object_cache_text = if object_cache_enabled: "on" else: "off"
+    stdio.print_format(
+        c"plan: mode=split kind=%.*s runtime=%.*s unit-cache=%.*s object-cache=%.*s\n",
+        int<-kind_text.len,
+        kind_text.data,
+        int<-runtime_text.len,
+        runtime_text.data,
+        int<-unit_cache_text.len,
+        unit_cache_text.data,
+        int<-object_cache_text.len,
+        object_cache_text.data,
+    )
+    var ui: ptr_uint = 0
+    while ui < read(output).units.len():
+        let unit_ptr = read(output).units.get(ui) else:
+            break
+        let unit = unsafe: read(unit_ptr)
+        let module_name = unit.module_name.as_str()
+        let frontend_text = if program.module_is_interface_only(module_name): "mti" else: "source"
+        let cached_unit = module_name_in_list(unit_cache.override_modules, module_name)
+        let lowering_text = if cached_unit: "interface" else: "full"
+        let unit_c_text = if cached_unit: "hit" else: "miss"
+        let object_text = if plan_reuse_flag(object_reused, ui): "hit" else: "miss"
+        stdio.print_format(
+            c"plan: unit %.*s frontend=%.*s lowering=%.*s unit-c=%.*s object=%.*s\n",
+            int<-module_name.len,
+            module_name.data,
+            int<-frontend_text.len,
+            frontend_text.data,
+            int<-lowering_text.len,
+            lowering_text.data,
+            int<-unit_c_text.len,
+            unit_c_text.data,
+            int<-object_text.len,
+            object_text.data,
+        )
+        ui += 1
+    if read(output).has_runtime:
+        let runtime_object_text = if plan_reuse_flag(object_reused, read(output).units.len()): "hit" else: "miss"
+        stdio.print_format(
+            c"plan: runtime object=%.*s\n",
+            int<-runtime_object_text.len,
+            runtime_object_text.data,
+        )
+    stdio.print_format(
+        c"plan: totals objects=%zu reused=%zu compiled=%zu\n",
+        object_reused.len(),
+        reused,
+        compiled,
+    )
 
 
 ## Find `needle` among newline-delimited lines of `text`.
@@ -771,6 +927,28 @@ function store_generated_units(output: ref[c_backend.SplitOutput], config: UnitC
             build_cache.unit_source_store(key, unit.source.as_str(), metadata.as_str())
             metadata.release()
         ui += 1
+    # Record modules that legitimately produced no translation unit (e.g.
+    # prelude modules contributing only generic/comptime bodies) so a later
+    # interface-only load does not mistake them for evicted unit sources.
+    var ki: ptr_uint = 0
+    while ki < config.key_modules.len and ki < config.key_values.len:
+        var key_module: str
+        var key_value: string.String
+        unsafe:
+            key_module = read(config.key_modules.data + ki).as_str()
+            key_value = read(config.key_values.data + ki)
+        var has_unit = false
+        var scan: ptr_uint = 0
+        while scan < output.units.len():
+            let up = output.units.get(scan) else:
+                break
+            if unsafe: read(up).module_name.as_str() == key_module:
+                has_unit = true
+                break
+            scan += 1
+        if not has_unit:
+            build_cache.unit_source_store(key_value.as_str(), "", "parallel=0\n")
+        ki += 1
 
 
 ## Validate cached unit surfaces against the freshly lowered hybrid IR:
@@ -856,6 +1034,7 @@ function prepare_split_objects(
     object_cache: bool,
     object_paths: ref[vec.Vec[string.String]],
     misses: ref[vec.Vec[SplitMiss]],
+    object_reused: ref[vec.Vec[bool]],
     base_name: ref[string.String],
 ) -> Result[SplitPreparation, string.String]:
     var cache_enabled = object_cache
@@ -915,8 +1094,10 @@ function prepare_split_objects(
             source.release()
         read(object_paths).push(object_path)
         if used_cache:
+            read(object_reused).push(true)
             key.release()
         else:
+            read(object_reused).push(false)
             read(misses).push(SplitMiss(index = ci, key = key))
         ci += 1
     return Result[SplitPreparation, string.String].success(

@@ -11216,3 +11216,44 @@ deduplication:
   unit-source cache roundtrip/key mismatch), extended
   `tools/split_build.rb` shared-runtime checks and kept quick/full gates;
   updated README, build guide, performance, plan status, and this ledger.
+
+
+### Session 321 — build-plan introspection and incremental cache correctness fixes
+
+Added a user-facing explanation of the cc-style build/cache plan and fixed the
+cache bugs it exposed:
+
+- **Build-plan introspection:** `mtc build --explain` (accepted in build mode;
+  `mtc watch --explain` forwards it to each build) prints a line-oriented plan
+  to stdout after the final successful build: `plan: mode=split kind=...
+  runtime=on|off unit-cache=on|off object-cache=on|off`, one `plan: unit
+  <module> frontend=mti|source lowering=interface|full unit-c=hit|miss
+  object=hit|miss` line per emitted module unit, `plan: runtime object=hit|miss`
+  when `--shared-runtime` is active, and `plan: totals objects=... reused=...
+  compiled=...`.  `prepare_split_objects` now records per-object reuse flags;
+  plans are emitted only on success (never from a discarded
+  `__mtc_incremental_retry__` attempt), and print even under `--quiet`.
+  Single-file builds emit `plan: mode=single-file kind=... binary-cache=
+  hit|miss|off` from the binary cache hit path or post-build success path.
+- **Frontend `.mti` cache actually reused:** the interface-driven lowering pass
+  double-hashed `LoadedModule.source_hash` when building its source-hash map,
+  so serialized `.mti` files carried hash-of-hash and the loader's source-hash
+  validation missed on every fresh build.  It now stores the recorded source
+  hash directly, matching the loader and interface tests.
+- **No-unit modules and stale interface retry:** cache-enabled builds record
+  empty unit-source markers for modules that legitimately contribute no
+  translation unit (prelude modules with only generic/comptime bodies), and
+  `compute_unit_cache_plan` treats a validated empty marker as "no unit"
+  instead of forcing a full reload.  If an interface-loaded module later does
+  produce a translation unit without a cached unit source, `build_split`
+  returns the internal retry marker so the one-shot path reloads full sources;
+  this preserves correctness when a body-only edit newly reaches a module whose
+  bodies were stubbed in its `.mti`.  Cache-enabled warm builds now report
+  `frontend=mti`, `lowering=interface`, `unit-c=hit`, and `object=hit` per
+  unchanged unit.
+- **Tests/tooling/docs:** extended `tools/split_build.rb` with exact explain
+  plan assertions across cold/warm/body-edit/no-cache/single-file cases and a
+  shared-runtime plan check; extended `tools/watch_smoke.rb` with `--explain`
+  propagation and leaf-rebuild plan assertions; updated `cli_help.mt` usage and
+  help text, re-recorded `tools/golden/cli.json`, and updated README, build
+  guide, performance, and plan status.
