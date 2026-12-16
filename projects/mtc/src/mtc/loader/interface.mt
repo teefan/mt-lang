@@ -161,22 +161,15 @@ function hex_nibble(b: ubyte) -> Option[ubyte]:
 function append_meta_line(meta: ref[string.String], kind: str, body: str) -> void:
     meta.append(kind)
     meta.push_byte('=')
-    meta.append(body)
-    meta.push_byte('\n')
-
-
-## One-line rendering safe for a header record.
-function one_line(text: str) -> str:
-    var buf = string.String.create()
     var i: ptr_uint = 0
-    while i < text.len:
-        let b = text.byte_at(i)
+    while i < body.len:
+        let b = body.byte_at(i)
         if b == 10 or b == 13:
-            buf.push_byte(' ')
+            meta.push_byte(' ')
         else:
-            buf.push_byte(b)
+            meta.push_byte(b)
         i += 1
-    return buf.as_str()
+    meta.push_byte('\n')
 
 
 function type_text(t: types.Type) -> str:
@@ -874,20 +867,31 @@ function named_layout(
     depth: int,
 ) -> AbiLayout:
     let owner = find_analysis(analyses, module_name, current_module)
-    var sub_opt: Option[map_mod.Map[str, types.Type]] = Option[map_mod.Map[str, types.Type]].none
-    if args.len > 0:
-        sub_opt = substitution_for(owner, name, args)
-        match sub_opt:
-            Option.some:
-                pass
-            Option.none:
-                return unknown_layout()
-    var sub_ptr: ptr[map_mod.Map[str, types.Type]]?= null
-    match sub_opt:
+    if args.len == 0:
+        return named_layout_resolved(
+            owner, module_name, name, analyses, current_module, depth, null
+        )
+    match substitution_for(owner, name, args):
         Option.some as sub_value:
-            sub_ptr = ptr_of(sub_value.value)
+            var sub_map = sub_value.value
+            let result = named_layout_resolved(
+                owner, module_name, name, analyses, current_module, depth, ptr_of(sub_map)
+            )
+            sub_map.release()
+            return result
         Option.none:
-            pass
+            return unknown_layout()
+
+
+function named_layout_resolved(
+    owner: ptr[analyzer.Analysis]?,
+    module_name: str,
+    name: str,
+    analyses: span[analyzer.Analysis],
+    current_module: str,
+    depth: int,
+    sub_ptr: ptr[map_mod.Map[str, types.Type]]?,
+) -> AbiLayout:
     var result = unknown_layout()
     let (ap, fields) = find_struct_analysis(analyses, current_module, module_name, name)
     if ap != null and fields.len > 0 or (ap != null and unsafe: read(ap).structs.contains(name)):
@@ -935,11 +939,6 @@ function named_layout(
                             pass
                 Option.none:
                     pass
-    match sub_opt:
-        Option.some as sub_value:
-            sub_value.value.release()
-        Option.none:
-            pass
     return result
 
 
@@ -1026,7 +1025,8 @@ function append_metadata(
                     params.release()
                     line.append(") -> ")
                     line.append(type_text(sig.return_type))
-                append_meta_line(meta, "abi", one_line(line.as_str()))
+                append_meta_line(meta, "abi", line.as_str())
+                line.release()
             ast.Decl.decl_const as c:
                 var line = string.String.create()
                 line.append("const ")
@@ -1045,8 +1045,9 @@ function append_metadata(
                         analysis.source_file, unsafe: read(value_expr)
                     )
                     line.append(" value=")
-                    line.append(one_line(rendered))
-                append_meta_line(meta, "abi", one_line(line.as_str()))
+                    line.append(rendered)
+                append_meta_line(meta, "abi", line.as_str())
+                line.release()
             ast.Decl.decl_var as v:
                 var line = string.String.create()
                 line.append("var ")
@@ -1059,7 +1060,8 @@ function append_metadata(
                 if type_ptr != null:
                     line.append(" type=")
                     line.append(type_text(unsafe: read(type_ptr)))
-                append_meta_line(meta, "abi", one_line(line.as_str()))
+                append_meta_line(meta, "abi", line.as_str())
+                line.release()
             ast.Decl.decl_struct as s:
                 let c_name = naming.qualified_c_name(module_name, s.name)
                 let fields_ptr = analysis.structs.get(s.name)
@@ -1184,7 +1186,8 @@ function append_metadata(
                     line.append(if ta.visibility: "1" else: "0")
                     line.append(" target=")
                     line.append(type_text(alias_ty))
-                    append_meta_line(meta, "abi", one_line(line.as_str()))
+                    append_meta_line(meta, "abi", line.as_str())
+                    line.release()
             ast.Decl.decl_opaque as op:
                 var line = string.String.create()
                 line.append("opaque ")
@@ -1194,6 +1197,7 @@ function append_metadata(
                 line.append(" public=")
                 line.append(if op.visibility: "1" else: "0")
                 append_meta_line(meta, "abi", line.as_str())
+                line.release()
             ast.Decl.decl_interface as it:
                 var line = string.String.create()
                 line.append("interface ")
@@ -1205,6 +1209,7 @@ function append_metadata(
                 line.append(" methods=")
                 append_ptr_uint_local(ref_of(line), it.interface_methods.len)
                 append_meta_line(meta, "abi", line.as_str())
+                line.release()
             ast.Decl.decl_extending_block as ex:
                 let receiver = ast_formatter.render_type(unsafe: read(ex.type_name))
                 var mi: ptr_uint = 0
@@ -1225,7 +1230,8 @@ function append_metadata(
                     line.append(if m.is_const: "1" else: "0")
                     line.append(" async=")
                     line.append(if m.is_async: "1" else: "0")
-                    append_meta_line(meta, "abi", one_line(line.as_str()))
+                    append_meta_line(meta, "abi", line.as_str())
+                    line.release()
                     mi += 1
             ast.Decl.decl_extern_function as ef:
                 var line = string.String.create()
@@ -1234,6 +1240,7 @@ function append_metadata(
                 line.push_byte('.')
                 line.append(ef.name)
                 append_meta_line(meta, "abi", line.as_str())
+                line.release()
             ast.Decl.decl_foreign_function as ff:
                 var line = string.String.create()
                 line.append("foreign_function ")
@@ -1243,6 +1250,7 @@ function append_metadata(
                 line.append(" public=")
                 line.append(if ff.visibility: "1" else: "0")
                 append_meta_line(meta, "abi", line.as_str())
+                line.release()
             _:
                 pass
         i += 1
@@ -1676,6 +1684,7 @@ function append_enum_meta(
     line.append(" members=")
     append_ptr_uint_local(ref_of(line), members.len)
     append_meta_line(meta, "abi", line.as_str())
+    line.release()
 
 ## -- Serialization ----------------------------------------------------------
 

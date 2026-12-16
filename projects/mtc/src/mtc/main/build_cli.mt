@@ -153,6 +153,7 @@ function unit_cache_base_key(
     program: loader.Program,
     options: BuildOptions,
     package_opt: Option[package_manifest.PackageBuild],
+    module_cache: ptr[loader.ModuleCache]?,
 ) -> string.String:
     var base = string.String.create()
     base.append("mtc-unit-source-v1\n")
@@ -202,7 +203,12 @@ function unit_cache_base_key(
         let ap = program.analyses.get(ai) else:
             break
         let analysis = unsafe: read(ap)
-        var digest = interface_mod.compute_interface_digest(analysis, program.analyses.as_span())
+        let cached_digest = loader.cached_interface_digest(module_cache, analysis.source_path)
+        var digest: string.String
+        if cached_digest.len > 0:
+            digest = string.String.from_str(cached_digest)
+        else:
+            digest = interface_mod.compute_interface_digest(analysis, program.analyses.as_span())
         base.append(analysis.module_name)
         base.push_byte('=')
         base.append(digest.as_str())
@@ -221,10 +227,11 @@ function compute_unit_cache_plan(
     options: BuildOptions,
     package_opt: Option[package_manifest.PackageBuild],
     use_cached_units: bool,
+    module_cache: ptr[loader.ModuleCache]?,
 ) -> UnitCachePlan:
     var plan = empty_unit_cache_plan()
     plan.enabled = true
-    var base = unit_cache_base_key(program, options, package_opt)
+    var base = unit_cache_base_key(program, options, package_opt, module_cache)
     defer: base.release()
     var mi: ptr_uint = 0
     while mi < program.modules.len():
@@ -789,7 +796,7 @@ function build_command_impl(args: span[str], watch_cache: ptr[loader.ModuleCache
         return 1
 
     var unit_plan = if incremental_split:
-        compute_unit_cache_plan(program, options, package_opt, true)
+        compute_unit_cache_plan(program, options, package_opt, true, watch_cache)
     else:
         empty_unit_cache_plan()
     defer: release_unit_cache_plan(ref_of(unit_plan))
@@ -809,7 +816,7 @@ function build_command_impl(args: span[str], watch_cache: ptr[loader.ModuleCache
         if main.reject_external_root(program):
             return 1
         release_unit_cache_plan(ref_of(unit_plan))
-        unit_plan = compute_unit_cache_plan(program, options, package_opt, true)
+        unit_plan = compute_unit_cache_plan(program, options, package_opt, true, watch_cache)
 
     let output_dir = path_ops.dirname(output_owner.as_str())
     match fs.create_directories(output_dir):
@@ -884,7 +891,7 @@ function build_command_impl(args: span[str], watch_cache: ptr[loader.ModuleCache
             if main.reject_external_root(program):
                 return 1
             release_unit_cache_plan(ref_of(unit_plan))
-            unit_plan = compute_unit_cache_plan(program, options, package_opt, false)
+            unit_plan = compute_unit_cache_plan(program, options, package_opt, false, watch_cache)
             prepared.unit_cache = unit_cache_config_for(ref_of(unit_plan))
             prepared.skip_lowering_modules = unit_plan.override_modules.as_span()
             status = finish_build(program, prepared)

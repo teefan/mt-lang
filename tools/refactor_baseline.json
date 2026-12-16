@@ -1795,7 +1795,7 @@
     ]
   },
   "sizes": {
-    "total_code": 166358,
+    "total_code": 166380,
     "functions_over_limit": 53,
     "files_over_limit": 17,
     "files": {
@@ -2208,10 +2208,10 @@
         "max_function": 5
       },
       "projects/mtc/src/mtc/loader/interface.mt": {
-        "lines": 1870,
-        "code": 1691,
+        "lines": 1879,
+        "code": 1701,
         "max_line": 118,
-        "max_function": 257
+        "max_function": 266
       },
       "projects/mtc/src/mtc/loader/interface_store.mt": {
         "lines": 117,
@@ -2220,8 +2220,8 @@
         "max_function": 30
       },
       "projects/mtc/src/mtc/loader/module_loader.mt": {
-        "lines": 2392,
-        "code": 1858,
+        "lines": 2401,
+        "code": 1863,
         "max_line": 120,
         "max_function": 334
       },
@@ -2706,8 +2706,8 @@
         "max_function": 142
       },
       "projects/mtc/src/mtc/main/build_cli.mt": {
-        "lines": 2326,
-        "code": 2058,
+        "lines": 2333,
+        "code": 2065,
         "max_line": 233,
         "max_function": 265
       },

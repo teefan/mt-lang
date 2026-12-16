@@ -1,7 +1,7 @@
 # Planning Status
 
-Current project line: **0.34.8, released** (`main`).  The newest tag is
-`v0.34.8`; the release archive and checksum are in `dist/`.  The affine, drop-hook and owned-teardown work is archived on
+Current project line: **0.35.0, released** (`main`).  The newest tag is
+`v0.35.0`; the release archive and checksum are in `dist/`.  The affine, drop-hook and owned-teardown work is archived on
 `archive/post-0.18`.
 
 ## Authoritative documents
@@ -18,6 +18,21 @@ Current project line: **0.34.8, released** (`main`).  The newest tag is
 
 ## Active work
 
+- **0.35.0 (session 322)**: cc-style module compilation and incremental build
+  cache release bundling the post-0.34.8 work through session 321, plus the
+  release-build interface layout lifetime fix and watch-loop memory fixes.
+  Native/WASM builds default to self-contained per-module C units and per-TU
+  objects (no shared generated header/data unit); `--kind static|shared`
+  library ABI/visibility, serialized `.mti` interfaces, independent per-module
+  lowering, `.mti` frontend and persistent unit-source caches, generic/opaque
+  interface layouts, extended `--shared-runtime` helper deduplication, and
+  `--explain` build plans are included.  Also bundles `std.engine` Phases 0-6
+  (SDL3-backed window/input/events/2D/3D/audio/shadercross), data attributes/
+  external vars/no-main freestanding OS support, and the QEMU smoke fixture.
+  Artifact `dist/mtc-0.35.0-linux-x86_64.tar.gz` (13,531,170 bytes, sha256
+  `1889bdcecfeae9361d58e3e5d262e4e830e224dd17f8d560c33651b2bb69e7e1`)
+  passed release smoke and is tagged as **v0.35.0**.  Version 0.35.0; docs,
+  CLI/format/lint oracles, refactor guard, and bootstrap seed updated.
 - **Build-plan introspection and incremental cache fixes (session 321)**:
   added `mtc build --explain` (also forwarded by `mtc watch --explain`), which
   prints a line-oriented per-unit plan to stdout: a mode/kind/runtime/cache

@@ -11257,3 +11257,45 @@ cache bugs it exposed:
   propagation and leaf-rebuild plan assertions; updated `cli_help.mt` usage and
   help text, re-recorded `tools/golden/cli.json`, and updated README, build
   guide, performance, and plan status.
+
+
+### Session 322 — mtc 0.35.0 release
+
+Feature release bundling the post-0.34.8 work on top of `0.34.8`:
+
+- **Standard library and OS surface:** `std.engine` Phases 0-6 (SDL3-backed
+  handles, clock, input/events, Tier-A context, SDL_GPU device/resources/
+  shaders, batched 2D, 3D renderer/offscreen targets/compute, audio mixer/voices,
+  and vendored `std.c.shadercross`); module-level `var`/`const` data attributes
+  (`@[section]`, `@[align]`, `@[used]`, `@[export]`, `@[link_name]`), ordinary
+  `external var` declarations, and no-main freestanding executable support with
+  the QEMU OS smoke fixture.
+- **cc-style build architecture:** self-contained module compilation units and
+  default native/WASM object mode (`--split`), `--kind static|shared` library
+  ABI with hidden private helpers, serialized `.mti` interfaces and independent
+  per-module lowering with concrete generic/opaque layouts, fresh-process
+  `.mti` frontend loading, persistent generated unit-source caching, cache
+  validation/retry, extended `--shared-runtime` helper deduplication, and
+  `--explain` per-unit build plans.
+- **Release-blocking cache/layout/memory fixes found during release verification:**
+  fixed the serialized interface source-hash double-hash that prevented `.mti`
+  frontend hits on fresh builds, recorded empty unit-source markers for modules
+  without translation units, retried from full sources when an interface-loaded
+  module newly produces a unit, fixed a dangling map pointer in `named_layout`
+  that crashed the optimized release-built compiler during interface layout
+  metadata generation, and fixed watch-loop RSS growth by reusing cached
+  interface digests and releasing interface metadata temporaries.
+- Version **0.35.0**; docs, plan status, CLI oracle (272 cases), changed
+  `cli_help` formatter/linter oracle rows, refactor guard, and bootstrap seed
+  updated.  Artifact `dist/mtc-0.35.0-linux-x86_64.tar.gz` (13,531,170 bytes,
+  sha256 `1889bdcecfeae9361d58e3e5d262e4e830e224dd17f8d560c33651b2bb69e7e1`),
+  clean-path release smoke green, determinism recheck matched; installed
+  locally as `mtc 0.35.0` and tagged as **v0.35.0**.
+
+Verification: bootstrap fixed point; compiler suite 27/0; clean feature-tree
+`test/mt` 221/0; `format_lint` 947 files clean; golden CLI 272/272; format/
+lint/diag parity differ=0; strict-types census 0 warnings; conformance 83/83;
+LSP conformance 39/39; imported bindings clean; docs smoke; refactor guard
+strict ratchet; release split build and release smoke (determinism sha match);
+`watch_smoke --soak 100`; `split_build` full; examples gate; QEMU object and
+`--single-file` boots.

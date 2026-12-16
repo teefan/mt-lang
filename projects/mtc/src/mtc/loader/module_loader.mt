@@ -509,6 +509,15 @@ function module_cache_entry(cache: ptr[ModuleCache]?, path: str) -> ptr[ModuleCa
 ## Store a freshly parsed module, replacing (and releasing) any previous entry
 ## for `path`.  A changed content hash invalidates the old analysis, so it is
 ## dropped with the module.
+## Borrowed interface digest of the cached analysis entry for `path`, if any.
+## Cache-backed build loops reuse it instead of recomputing interface metadata.
+public function cached_interface_digest(cache: ptr[ModuleCache]?, path: str) -> str:
+    let entry_ptr = module_cache_entry(cache, path)
+    if entry_ptr == null:
+        return ""
+    return unsafe: read(entry_ptr).interface_digest.as_str()
+
+
 function module_cache_store_module(
     cache: ptr[ModuleCache]?,
     path: str,
