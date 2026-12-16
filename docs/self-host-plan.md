@@ -10463,3 +10463,47 @@ pass under GCC and Clang; `lsp_conformance` 39/39; `strict_types` 0 warnings;
 `docs_smoke` ok;
 `golden_cli` 272/272 (differ=0); `golden_diag`/`golden_lint`/`golden_format`
 differ=0; `format_lint` 897 files clean; `refactor_guard` baseline refreshed.
+
+### Session 313 — mtc 0.34.7 release
+
+First OS/kernel support release, bundling the OS-readiness fixes (Session 309),
+the low-level language hooks and first-class freestanding builds (Session 311),
+and the booted QEMU/KVM dogfooding plus ASM heredoc highlighting (Session 312):
+
+- **Language/runtime hooks:** GCC/Clang-compatible `atomic[T]` (`__atomic_*`
+  over plain C `T`, implicit-borrow `compare_exchange`), ordinary-module
+  `external function` prototypes, `volatile_read`/`volatile_write` MMIO
+  accesses, `asm(...)`/`<<-ASM` inline assembly with literal `%` escaping, and
+  `@[naked]`/`@[interrupt]`/`@[section("...")]`/function `@[align(N)]`/
+  `@[panic_handler]` lowering with analyzer validation and reachability
+  seeding.  Debug null-pointer traps and split-link compile flags restored;
+  hosted-header include hygiene and `<stddef.h>` base include.
+- **Freestanding build system:** `--freestanding` and `--linker-script PATH`
+  CLI flags; package.toml `[build]` keys `freestanding`, `linker_script`,
+  `sources` (extra `.S`/`.c` inputs), and `compiler_flags` (compile vs link
+  classification); single-unit and `--split` freestanding flags, extra sources,
+  linker script, cache-key separation, and disabled binary caching for
+  customized native options.  `@[panic_handler]` replaces libc-backed
+  `mt_fatal` helpers with handler calls plus `__builtin_trap()`.  Documented
+  `-mno-red-zone`, `-mgeneral-regs-only`, QEMU's ELF32 Multiboot requirement,
+  the 32-bit long-mode entry trampoline, and the non-naked `asm` epilogue rule.
+- **Editor/docs:** vendored x86-64 `source.x86asm` VS Code grammar, embedded
+  `milk-tea-asm` heredoc language for `<<-ASM`/`c<<-ASM`, LSP semantic-token
+  embedded tag, updated language manual/design/README/build guide/hover docs.
+- **Dogfooding:** a freestanding Multiboot kernel with linker script,
+  `boot.S` 32-bit long-mode trampoline, and shim was booted under QEMU 11.1.3
+  with KVM and exercised atomics, volatile global/VGA MMIO, heredoc asm and
+  `@[naked]`, bounds checks, `@[interrupt]` via software `int $0x21`, and
+  `@[panic_handler]`; release/debug/split/strict-Clang and GCC builds passed,
+  and a bounds panic printed `PANIC:array index out of bounds`.
+- Version **0.34.7**; docs, plan status, CLI oracle (272 cases), changed
+  formatter/linter oracle rows, refactor baseline, and bootstrap seed updated.
+  Artifact `dist/mtc-0.34.7-linux-x86_64.tar.gz` (13,366,786 bytes, sha256
+  `16f3f6c0d4ae90d7d84da3fbf34677037354797e087cbb9a9ed3372681647469`), clean
+  path release smoke green; installed locally and tagged as **v0.34.7**.
+
+Verification: bootstrap fixed point with feature commit; compiler suite 26/0;
+`test/mt` 220/0; inline asm/atomic/volatile tests pass under GCC and Clang;
+lsp_conformance 39/39; strict_types 0 warnings; docs_smoke ok; golden CLI
+272/272; golden format/lint/diag differ=0; format_lint clean; refactor guard
+strict ratchet; release split build and release smoke.

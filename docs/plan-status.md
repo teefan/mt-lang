@@ -1,7 +1,7 @@
 # Planning Status
 
-Current project line: **0.34.6, released** (`main`).  The newest tag is
-`v0.34.6`; the archive and checksum are published on GitHub.  The affine, drop-hook and owned-teardown work is archived on
+Current project line: **0.34.7, released** (`main`).  The newest tag is
+`v0.34.7`; the release archive and checksum are in `dist/`.  The affine, drop-hook and owned-teardown work is archived on
 `archive/post-0.18`.
 
 ## Authoritative documents
@@ -18,6 +18,25 @@ Current project line: **0.34.6, released** (`main`).  The newest tag is
 
 ## Active work
 
+- **0.34.7 (session 313)**: first OS/kernel support release, bundling the
+  OS-readiness fixes (session 309), low-level language hooks and freestanding
+  builds (session 311), and booted QEMU/KVM dogfooding plus ASM heredoc
+  highlighting (session 312).  `atomic[T]` uses plain C values with GCC/Clang
+  `__atomic_*` builtins; ordinary-module `external function` declarations emit
+  `extern` prototypes; `volatile_read`/`volatile_write` provide MMIO accesses;
+  debug null traps and split-link flags are restored.  `asm(...)`/`<<-ASM`
+  heredoc inline assembly emits `__asm__ volatile` with literal `%` register
+  escaping; `@[naked]`, `@[interrupt]`, `@[section("...")]`, function
+  `@[align(N)]`, and `@[panic_handler]` lower to C attributes with validation;
+  `--freestanding`/`--linker-script` and package `[build]`
+  `freestanding`/`linker_script`/`sources`/`compiler_flags` drive hosted-free
+  single-unit and split builds.  VS Code/LSP highlight `ASM` heredocs.  A
+  freestanding Multiboot kernel was booted under QEMU/KVM and exercised
+  atomics, volatile VGA MMIO, heredoc asm, `@[interrupt]`, bounds checks, and
+  the panic handler under Clang and GCC.  Artifact
+  `dist/mtc-0.34.7-linux-x86_64.tar.gz` (13,366,786 bytes, sha256
+  `16f3f6c0d4ae90d7d84da3fbf34677037354797e087cbb9a9ed3372681647469`)
+  passed release smoke and is tagged as **v0.34.7**.
 - **0.34.6 (session 301)**: patch release for the three open 0.34.4 tea-suite
   dogfooding defects.  Integer `match` arms using named constants fold to
   literal C case labels, mutable `str_buffer[N] as ptr[char]` foreign arguments
