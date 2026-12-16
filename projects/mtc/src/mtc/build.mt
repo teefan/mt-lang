@@ -2595,8 +2595,11 @@ function vendored_roots(roots: span[str], owned: ref[vec.Vec[string.String]]) ->
     var result = vec.Vec[str].create()
     var i: ptr_uint = 0
     while i < roots.len:
-        unsafe:
-            result.push(read(roots.data + i))
+        let abs_root = loader.absolute_path(unsafe: read(roots.data + i))
+        owned.push(abs_root)
+        let root_ptr = owned.get(owned.len() - 1) else:
+            return result
+        result.push(unsafe: read(root_ptr).as_str())
         i += 1
     owned.push(upstream_sources.data_root_dir(upstream_sources.compiler_root()))
     let data_root = owned.get(owned.len() - 1) else:

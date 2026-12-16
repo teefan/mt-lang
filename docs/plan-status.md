@@ -20,17 +20,18 @@ Current project line: **0.35.0, released** (`main`).  The newest tag is
 
 - **0.35.0 (session 322)**: cc-style module compilation and incremental build
   cache release bundling the post-0.34.8 work through session 321, plus the
-  release-build interface layout lifetime fix and watch-loop memory fixes.
-  Native/WASM builds default to self-contained per-module C units and per-TU
-  objects (no shared generated header/data unit); `--kind static|shared`
-  library ABI/visibility, serialized `.mti` interfaces, independent per-module
-  lowering, `.mti` frontend and persistent unit-source caches, generic/opaque
-  interface layouts, extended `--shared-runtime` helper deduplication, and
-  `--explain` build plans are included.  Also bundles `std.engine` Phases 0-6
-  (SDL3-backed window/input/events/2D/3D/audio/shadercross), data attributes/
-  external vars/no-main freestanding OS support, and the QEMU smoke fixture.
-  Artifact `dist/mtc-0.35.0-linux-x86_64.tar.gz` (13,531,170 bytes, sha256
-  `1889bdcecfeae9361d58e3e5d262e4e830e224dd17f8d560c33651b2bb69e7e1`)
+  release-build interface layout lifetime fix, watch-loop memory fixes, and
+  vendored-build path/CI dependency fixes.  Native/WASM builds default to
+  self-contained per-module C units and per-TU objects (no shared generated
+  header/data unit); `--kind static|shared` library ABI/visibility, serialized
+  `.mti` interfaces, independent per-module lowering, `.mti` frontend and
+  persistent unit-source caches, generic/opaque interface layouts, extended
+  `--shared-runtime` helper deduplication, and `--explain` build plans are
+  included.  Also bundles `std.engine` Phases 0-6 (SDL3-backed window/input/
+  events/2D/3D/audio/shadercross), data attributes/external vars/no-main
+  freestanding OS support, and the QEMU smoke fixture.  Artifact
+  `dist/mtc-0.35.0-linux-x86_64.tar.gz` (13,531,082 bytes, sha256
+  `5aae2c1433008f7289ec353080479fdb3a15ae3b7d7aa8ee860ce4f9f240b926`)
   passed release smoke and is tagged as **v0.35.0**.  Version 0.35.0; docs,
   CLI/format/lint oracles, refactor guard, and bootstrap seed updated.
 - **Build-plan introspection and incremental cache fixes (session 321)**:

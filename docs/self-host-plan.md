@@ -11277,18 +11277,21 @@ Feature release bundling the post-0.34.8 work on top of `0.34.8`:
   `.mti` frontend loading, persistent generated unit-source caching, cache
   validation/retry, extended `--shared-runtime` helper deduplication, and
   `--explain` per-unit build plans.
-- **Release-blocking cache/layout/memory fixes found during release verification:**
-  fixed the serialized interface source-hash double-hash that prevented `.mti`
-  frontend hits on fresh builds, recorded empty unit-source markers for modules
-  without translation units, retried from full sources when an interface-loaded
-  module newly produces a unit, fixed a dangling map pointer in `named_layout`
-  that crashed the optimized release-built compiler during interface layout
-  metadata generation, and fixed watch-loop RSS growth by reusing cached
-  interface digests and releasing interface metadata temporaries.
+- **Release-blocking fixes found during release verification:** fixed the
+  serialized interface source-hash double-hash that prevented `.mti` frontend
+  hits on fresh builds, recorded empty unit-source markers for modules without
+  translation units, retried from full sources when an interface-loaded module
+  newly produces a unit, fixed a dangling map pointer in `named_layout` that
+  crashed the optimized release-built compiler during interface layout metadata
+  generation, fixed watch-loop RSS growth by reusing cached interface digests
+  and releasing interface metadata temporaries, normalized vendored library
+  roots to absolute paths so clean SDL3/SDL_shadercross CMake builds resolve
+  prefixes consistently, and installed the SDL3 X11 development dependencies in
+  CI for engine tests.
 - Version **0.35.0**; docs, plan status, CLI oracle (272 cases), changed
   `cli_help` formatter/linter oracle rows, refactor guard, and bootstrap seed
-  updated.  Artifact `dist/mtc-0.35.0-linux-x86_64.tar.gz` (13,531,170 bytes,
-  sha256 `1889bdcecfeae9361d58e3e5d262e4e830e224dd17f8d560c33651b2bb69e7e1`),
+  updated.  Artifact `dist/mtc-0.35.0-linux-x86_64.tar.gz` (13,531,082 bytes,
+  sha256 `5aae2c1433008f7289ec353080479fdb3a15ae3b7d7aa8ee860ce4f9f240b926`),
   clean-path release smoke green, determinism recheck matched; installed
   locally as `mtc 0.35.0` and tagged as **v0.35.0**.
 
