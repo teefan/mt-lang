@@ -6,6 +6,7 @@
 
 public const DEFAULT_FIXED_DT_SEC: double = 1.0 / 60.0
 public const MAX_FRAME_DT_SEC: double = 0.25
+public const DEFAULT_MAX_STEPS_PER_FRAME: ptr_uint = 8
 
 const NANOSECONDS_PER_SECOND: double = 1000000000.0
 
@@ -17,6 +18,7 @@ public struct Clock:
     interp_alpha: float
     frame_count: ulong
     tick_count: ulong
+    max_steps_per_frame: ptr_uint
 
 
 extending Clock:
@@ -34,6 +36,7 @@ extending Clock:
             interp_alpha = 0.0,
             frame_count = 0,
             tick_count = 0,
+            max_steps_per_frame = DEFAULT_MAX_STEPS_PER_FRAME,
         )
 
     public static function from_tick_hz(tick_hz: double) -> Clock:
@@ -54,6 +57,11 @@ extending Clock:
         this.dt_sec = dt
         this.frame_count += 1
         this.accumulator += dt
+        if (
+            this.max_steps_per_frame > 0
+            and this.accumulator > this.fixed_dt_sec * double<-this.max_steps_per_frame
+        ):
+            this.accumulator = this.fixed_dt_sec * double<-this.max_steps_per_frame
         this.refresh_interp_alpha()
         return dt
 
@@ -71,6 +79,12 @@ extending Clock:
         if fixed_dt_sec <= 0.0:
             fatal(c"clock.set_fixed_dt requires a positive timestep")
         this.fixed_dt_sec = fixed_dt_sec
+        this.refresh_interp_alpha()
+
+    public editable function set_max_steps(steps: ptr_uint) -> void:
+        if steps == 0:
+            fatal(c"clock.set_max_steps requires a positive step cap")
+        this.max_steps_per_frame = steps
         this.refresh_interp_alpha()
 
     editable function refresh_interp_alpha() -> void:

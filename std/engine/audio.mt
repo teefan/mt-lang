@@ -121,34 +121,34 @@ function convert_to_mix(src_spec: sdl.AudioSpec, src_data: const_ptr[ubyte], src
     return Option[PcmData].some(value = PcmData(samples = storage, frame_count = frame_count))
 
 
-function decode_wav(path: str) -> PcmData:
+function decode_wav(path: str) -> Option[PcmData]:
     var spec = zero[sdl.AudioSpec]
     var data: ptr[ubyte] = zero[ptr[ubyte]]
     var length: uint = 0u
     if not sdl.load_wav(path, ptr_of(spec), ptr_of(data), ptr_of(length)):
-        fatal(f"audio.load_wav failed for #{path}: #{sdl.get_error()}")
+        return Option[PcmData].none
     var data_option: ptr[ubyte]?= null
     data_option = data
     let wav_data = data_option else:
-        fatal(f"audio.load_wav returned no data for #{path}")
+        return Option[PcmData].none
     let converted = convert_to_mix(spec, unsafe: const_ptr[ubyte]<-wav_data, int<-length) else:
         sdl.free(unsafe: ptr[void]<-wav_data)
-        fatal(f"audio.load_wav conversion failed for #{path}: #{sdl.get_error()}")
+        return Option[PcmData].none
     sdl.free(unsafe: ptr[void]<-wav_data)
-    return converted
+    return Option[PcmData].some(value = converted)
 
 
-function decode_ogg(path: str) -> PcmData:
+function decode_ogg(path: str) -> Option[PcmData]:
     var channels: int = 0
     var sample_rate: int = 0
     var output_raw: ptr[short] = zero[ptr[short]]
     let decoded = vorbis.decode_filename(path, ptr_of(channels), ptr_of(sample_rate), ptr_of(output_raw))
     if decoded <= 0:
-        fatal(f"audio OGG decode failed for #{path}")
+        return Option[PcmData].none
     var output_option: ptr[short]?= null
     output_option = output_raw
     let output = output_option else:
-        fatal(f"audio OGG decode returned no samples for #{path}")
+        return Option[PcmData].none
     var spec = zero[sdl.AudioSpec]
     spec.format = sdl.AudioFormat.SDL_AUDIO_S16LE
     spec.channels = channels
@@ -156,9 +156,9 @@ function decode_ogg(path: str) -> PcmData:
     let byte_len = decoded * channels * 2
     let converted = convert_to_mix(spec, unsafe: const_ptr[ubyte]<-output, byte_len) else:
         libc.free(unsafe: ptr[void]<-output_raw)
-        fatal(f"audio OGG conversion failed for #{path}")
+        return Option[PcmData].none
     libc.free(unsafe: ptr[void]<-output_raw)
-    return converted
+    return Option[PcmData].some(value = converted)
 
 
 function decode_wav_memory(data: const_span[ubyte]) -> Option[PcmData]:
@@ -357,12 +357,36 @@ extending AudioBackend:
         this.ready = false
 
     public editable function load_wav(path: str) -> handle_mod.Handle[AudioClip]:
-        let pcm = decode_wav(path)
+        let pcm = decode_wav(path) else:
+            return handle_mod.Handle[AudioClip].invalid()
         return this.clips.insert(AudioClip(samples = pcm.samples, frame_count = pcm.frame_count))
 
     public editable function load_ogg(path: str) -> handle_mod.Handle[AudioClip]:
-        let pcm = decode_ogg(path)
+        let pcm = decode_ogg(path) else:
+            return handle_mod.Handle[AudioClip].invalid()
         return this.clips.insert(AudioClip(samples = pcm.samples, frame_count = pcm.frame_count))
+
+    public function has_clip(clip_handle: handle_mod.Handle[AudioClip]) -> bool:
+        return this.clips.contains(clip_handle)
+
+    public function has_stream(stream_handle: handle_mod.Handle[AudioStream]) -> bool:
+        return this.streams.contains(stream_handle)
+
+    public editable function unload_clip(
+        clip_handle: handle_mod.Handle[AudioClip],
+    ) -> bool:
+        let removed = this.clips.remove(clip_handle) else:
+            return false
+        release_pcm_samples(removed.samples)
+        return true
+
+    public editable function unload_stream(
+        stream_handle: handle_mod.Handle[AudioStream],
+    ) -> bool:
+        let removed = this.streams.remove(stream_handle) else:
+            return false
+        release_pcm_samples(removed.samples)
+        return true
 
     public editable function load_clip(path: str) -> handle_mod.Handle[AudioClip]:
         if path.ends_with(".ogg") or path.ends_with(".OGG"):
@@ -412,11 +436,13 @@ extending AudioBackend:
         return this.clips.insert(AudioClip(samples = converted.samples, frame_count = converted.frame_count))
 
     public editable function load_stream_wav(path: str) -> handle_mod.Handle[AudioStream]:
-        let pcm = decode_wav(path)
+        let pcm = decode_wav(path) else:
+            return handle_mod.Handle[AudioStream].invalid()
         return this.streams.insert(AudioStream(samples = pcm.samples, frame_count = pcm.frame_count))
 
     public editable function load_stream_ogg(path: str) -> handle_mod.Handle[AudioStream]:
-        let pcm = decode_ogg(path)
+        let pcm = decode_ogg(path) else:
+            return handle_mod.Handle[AudioStream].invalid()
         return this.streams.insert(AudioStream(samples = pcm.samples, frame_count = pcm.frame_count))
 
     public editable function load_stream(path: str) -> handle_mod.Handle[AudioStream]:

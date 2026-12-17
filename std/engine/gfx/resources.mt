@@ -610,6 +610,55 @@ extending Resources:
             return null
         return this.raw_texture(depth_handle)
 
+    public editable function destroy_texture(
+        device: ref[device_mod.GpuDevice],
+        texture_handle: handle_mod.Handle[Texture],
+    ) -> bool:
+        let removed = this.textures.remove(texture_handle) else:
+            return false
+        let texture = removed
+        if device.is_open():
+            let raw_device = require_raw_device(device)
+            release_texture_slot(raw_device, texture.raw)
+        return true
+
+    public editable function destroy_buffer(
+        device: ref[device_mod.GpuDevice],
+        buffer_handle: handle_mod.Handle[Buffer],
+    ) -> bool:
+        let removed = this.buffers.remove(buffer_handle) else:
+            return false
+        let buffer = removed
+        if device.is_open():
+            let raw_device = require_raw_device(device)
+            release_buffer_slot(raw_device, buffer.raw)
+        return true
+
+    public editable function destroy_sampler(
+        device: ref[device_mod.GpuDevice],
+        sampler_handle: handle_mod.Handle[Sampler],
+    ) -> bool:
+        let removed = this.samplers.remove(sampler_handle) else:
+            return false
+        let sampler = removed
+        if device.is_open():
+            let raw_device = require_raw_device(device)
+            release_sampler_slot(raw_device, sampler.raw)
+        return true
+
+    public editable function destroy_render_target(
+        device: ref[device_mod.GpuDevice],
+        target_handle: handle_mod.Handle[RenderTarget],
+    ) -> bool:
+        let removed = this.render_targets.remove(target_handle) else:
+            return false
+        let target = removed
+        if target.color_texture.raw_id() != 0ul:
+            let _ = this.destroy_texture(device, target.color_texture)
+        if target.has_depth and target.depth_texture.raw_id() != 0ul:
+            let _ = this.destroy_texture(device, target.depth_texture)
+        return true
+
     editable function release_raw_resources(device: ptr[sdl.GPUDevice]) -> void:
         let texture_slots = this.textures.slot_count()
         var slot: ptr_uint = 0

@@ -60,11 +60,17 @@ public struct WatchEntry:
     modified_nanoseconds: ptr_int
     has_baseline: bool
 
+public struct AssetStatus:
+    kind: AssetKind
+    target_raw: ulong
+    state: LoadState
+
 public struct AssetManager:
     queue: ptr[sdl.AsyncIOQueue]?
     files: handle_mod.SlotMap[FileRequest]
     shaders: handle_mod.SlotMap[ShaderAsset]
     watches: vec.Vec[WatchEntry]
+    asset_states: vec.Vec[AssetStatus]
     hot_reload_enabled: bool
     reload_accumulator: float
     next_shader_key: ulong
@@ -131,6 +137,7 @@ extending AssetManager:
             files = handle_mod.SlotMap[FileRequest].create(FILE_REQUEST_TAG),
             shaders = handle_mod.SlotMap[ShaderAsset].create(SHADER_ASSET_TAG),
             watches = vec.Vec[WatchEntry].create(),
+            asset_states = vec.Vec[AssetStatus].create(),
             hot_reload_enabled = hot_reload,
             reload_accumulator = 0.0,
             next_shader_key = SHADER_KEY_BASE + 1ul,
@@ -246,6 +253,11 @@ extending AssetManager:
         this.begin_request(vfs, path, request_handle)
         if this.hot_reload_enabled:
             let _ = this.watch_texture(vfs, path, placeholder)
+        this.asset_states.push(AssetStatus(
+            kind = AssetKind.texture,
+            target_raw = placeholder.raw_id(),
+            state = LoadState.pending,
+        ))
         return placeholder
 
     public editable function audio_load_async(
@@ -265,6 +277,11 @@ extending AssetManager:
         this.begin_request(vfs, path, request_handle)
         if this.hot_reload_enabled:
             let _ = this.watch_audio_clip(vfs, path, placeholder)
+        this.asset_states.push(AssetStatus(
+            kind = AssetKind.audio_clip,
+            target_raw = placeholder.raw_id(),
+            state = LoadState.pending,
+        ))
         return placeholder
 
     public function file_state(
@@ -319,6 +336,86 @@ extending AssetManager:
                 return true
             Option.none:
                 return false
+
+    editable function set_asset_state(kind: AssetKind, target_raw: ulong, state: LoadState) -> void:
+        var index: ptr_uint = 0
+        while index < this.asset_states.len():
+            let entry = this.asset_states.get(index) else:
+                break
+            if unsafe: read(entry).kind == kind and read(entry).target_raw == target_raw:
+                unsafe: read(entry).state = state
+                return
+            index += 1
+        this.asset_states.push(AssetStatus(kind = kind, target_raw = target_raw, state = state))
+
+    public function target_state(kind: AssetKind, target_raw: ulong) -> Option[LoadState]:
+        var index: ptr_uint = 0
+        while index < this.asset_states.len():
+            let entry = this.asset_states.get(index) else:
+                break
+            if unsafe: read(entry).kind == kind and read(entry).target_raw == target_raw:
+                return Option[LoadState].some(value = unsafe: read(entry).state)
+            index += 1
+        return Option[LoadState].none
+
+    public editable function drop_asset_status(kind: AssetKind, target_raw: ulong) -> bool:
+        var index: ptr_uint = 0
+        while index < this.asset_states.len():
+            let entry = this.asset_states.get(index) else:
+                break
+            if unsafe: read(entry).kind == kind and read(entry).target_raw == target_raw:
+                let _ = this.asset_states.swap_remove(index)
+                return true
+            index += 1
+        return false
+
+    editable function finish_asset_request(slot: ptr_uint) -> void:
+        let generation_ptr = this.files.generations.get(slot) else:
+            return
+        let generation = unsafe: read(generation_ptr)
+        let request_handle = handle_mod.Handle[FileRequest].from_parts(
+            uint<-slot,
+            generation,
+            FILE_REQUEST_TAG,
+        )
+        let removed = this.files.remove(request_handle) else:
+            return
+        var finished = removed
+        finished.path.release()
+        finished.data.release()
+
+    public function watch_count() -> ptr_uint:
+        return this.watches.len()
+
+    public editable function drop_watches(target_raw: ulong) -> ptr_uint:
+        var removed_count: ptr_uint = 0
+        var index = this.watches.len()
+        while index > 0:
+            index -= 1
+            let entry = this.watches.get(index) else:
+                break
+            if unsafe: read(entry).target_raw == target_raw:
+                match this.watches.swap_remove(index):
+                    Option.some as payload:
+                        var watch = payload.value
+                        watch.source_path.release()
+                        removed_count += 1
+                    Option.none:
+                        pass
+        return removed_count
+
+    public editable function remove_shader_asset(
+        shader_handle: handle_mod.Handle[ShaderAsset],
+    ) -> bool:
+        let removed = this.shaders.remove(shader_handle) else:
+            return false
+        var asset = removed
+        asset.path.release()
+        asset.vertex_entry.release()
+        asset.fragment_entry.release()
+        asset.source.release()
+        let _ = this.drop_watches(shader_handle.raw_id())
+        return true
 
     public editable function poll() -> void:
         let existing = this.queue
@@ -389,18 +486,13 @@ extending AssetManager:
                                 request.path.as_str(),
                             )
                         if completed:
-                            unsafe:
-                                read(entry_ptr).applied = true
-                                read(entry_ptr).data.release()
-                                read(entry_ptr).data = bytes.Bytes.empty()
-                            if not replaced:
-                                unsafe: read(entry_ptr).state = LoadState.failed
+                            let final_state = if replaced: LoadState.ready else: LoadState.failed
+                            this.set_asset_state(request.kind, request.target_raw, final_state)
+                            this.finish_asset_request(slot)
                     else:
                         if request.state == LoadState.failed:
-                            unsafe:
-                                read(entry_ptr).applied = true
-                                read(entry_ptr).data.release()
-                                read(entry_ptr).data = bytes.Bytes.empty()
+                            this.set_asset_state(request.kind, request.target_raw, LoadState.failed)
+                            this.finish_asset_request(slot)
             slot += 1
 
     editable function capture_mtime(watch_ptr: ptr[WatchEntry], source_path: str) -> bool:
@@ -501,14 +593,17 @@ extending AssetManager:
         let source_cstr = temp.to_cstr(source.as_str())
         let vertex_cstr = temp.to_cstr(vertex_entry)
         let fragment_cstr = temp.to_cstr(fragment_entry)
-        let _ = cache.get_or_compile_hlsl(
+        let compiled = cache.get_or_compile_hlsl(
             device,
             key,
             source_cstr,
             vertex_cstr,
             source_cstr,
             fragment_cstr,
-        )
+        ) else:
+            temp.release()
+            source.release()
+            return handle_mod.Handle[ShaderAsset].invalid()
         temp.release()
         let shader_handle = this.shaders.insert(ShaderAsset(
             key = key,
@@ -597,16 +692,19 @@ extending AssetManager:
                 let source_cstr = temp.to_cstr(source.as_str())
                 let vertex_cstr = temp.to_cstr(asset.vertex_entry.as_str())
                 let fragment_cstr = temp.to_cstr(asset.fragment_entry.as_str())
-                let _ = renderer.drop_shader_pipelines(device, asset.key)
-                let _ = cache.reload_hlsl(
+                let compiled = shaders_mod.compile_hlsl_program_auto(
                     device,
-                    asset.key,
                     source_cstr,
                     vertex_cstr,
                     source_cstr,
                     fragment_cstr,
-                )
+                ) else:
+                    temp.release()
+                    source.release()
+                    return false
                 temp.release()
+                let _ = renderer.drop_shader_pipelines(device, asset.key)
+                cache.replace_pair(device, asset.key, compiled)
                 unsafe:
                     read(entry_ptr).source.release()
                     read(entry_ptr).source = source
@@ -737,3 +835,4 @@ extending AssetManager:
             unsafe: read(item).source_path.release()
             watch_index += 1
         this.watches.release()
+        this.asset_states.release()

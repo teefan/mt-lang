@@ -249,7 +249,7 @@ function compile_stage(
     entrypoint: cstr,
     stage: sc.ShaderStage,
     resource_info: sc.GraphicsShaderResourceInfo,
-) -> ptr[sdl.GPUShader]:
+) -> ptr[sdl.GPUShader]?:
     var hlsl = zero[sc.HLSL_Info]
     hlsl.source = source
     hlsl.entrypoint = entrypoint
@@ -260,10 +260,10 @@ function compile_stage(
 
     var bytecode_size: ptr_uint = 0
     let compiled = sc.compile_spirv_from_hlsl(const_ptr_of(hlsl), ptr_of(bytecode_size)) else:
-        fatal(f"shader compilation failed for #{entrypoint}: #{sdl.get_error()}")
+        return null
     if bytecode_size == 0:
         sdl.free(compiled)
-        fatal(f"shader compilation produced empty bytecode for #{entrypoint}")
+        return null
 
     var spirv = zero[sc.SPIRV_Info]
     spirv.bytecode = unsafe: const_ptr[ubyte]<-compiled
@@ -279,7 +279,7 @@ function compile_stage(
         0u,
     ) else:
         sdl.free(compiled)
-        fatal(f"backend shader creation failed for #{entrypoint}: #{sdl.get_error()}")
+        return null
     sdl.free(compiled)
     return shader
 
@@ -292,29 +292,37 @@ function compile_graphics_hlsl(
     fragment_entrypoint: cstr,
     vertex_resources: sc.GraphicsShaderResourceInfo,
     fragment_resources: sc.GraphicsShaderResourceInfo,
-) -> ShaderPair:
+) -> Option[ShaderPair]:
     if not device.is_open():
-        fatal(c"shader compilation requires an open gpu device")
+        return Option[ShaderPair].none
     let raw_device = device.raw_device() else:
-        fatal(c"shader compilation requires an open gpu device")
+        return Option[ShaderPair].none
     if not sc.init():
-        fatal(f"SDL_shadercross initialization failed: #{sdl.get_error()}")
+        return Option[ShaderPair].none
     let vertex_shader = compile_stage(
         raw_device,
         vertex_source,
         vertex_entrypoint,
         sc.ShaderStage.SDL_SHADERCROSS_SHADERSTAGE_VERTEX,
         vertex_resources,
-    )
+    ) else:
+        sc.quit()
+        return Option[ShaderPair].none
     let fragment_shader = compile_stage(
         raw_device,
         fragment_source,
         fragment_entrypoint,
         sc.ShaderStage.SDL_SHADERCROSS_SHADERSTAGE_FRAGMENT,
         fragment_resources,
-    )
+    ) else:
+        release_single_shader(raw_device, vertex_shader)
+        sc.quit()
+        return Option[ShaderPair].none
     sc.quit()
-    return ShaderPair(vertex = vertex_shader, fragment = fragment_shader)
+    return Option[ShaderPair].some(value = ShaderPair(
+        vertex = vertex_shader,
+        fragment = fragment_shader,
+    ))
 
 
 struct SpirvCompiled:
@@ -322,7 +330,7 @@ struct SpirvCompiled:
     size: ptr_uint
 
 
-function compile_hlsl_spirv(source: cstr, entrypoint: cstr, stage: sc.ShaderStage) -> SpirvCompiled:
+function compile_hlsl_spirv(source: cstr, entrypoint: cstr, stage: sc.ShaderStage) -> Option[SpirvCompiled]:
     var hlsl = zero[sc.HLSL_Info]
     hlsl.source = source
     hlsl.entrypoint = entrypoint
@@ -332,11 +340,11 @@ function compile_hlsl_spirv(source: cstr, entrypoint: cstr, stage: sc.ShaderStag
     hlsl.props = 0u
     var bytecode_size: ptr_uint = 0
     let compiled = sc.compile_spirv_from_hlsl(const_ptr_of(hlsl), ptr_of(bytecode_size)) else:
-        fatal(f"shader compilation failed for #{entrypoint}: #{sdl.get_error()}")
+        return Option[SpirvCompiled].none
     if bytecode_size == 0:
         sdl.free(compiled)
-        fatal(f"shader compilation produced empty bytecode for #{entrypoint}")
-    return SpirvCompiled(data = compiled, size = bytecode_size)
+        return Option[SpirvCompiled].none
+    return Option[SpirvCompiled].some(value = SpirvCompiled(data = compiled, size = bytecode_size))
 
 
 function copy_io_name(source: ptr[char], destination: ptr[char], capacity: ptr_uint) -> ptr_uint:
@@ -420,7 +428,9 @@ public function reflect_hlsl_graphics(
 ) -> Option[ShaderReflection]:
     if not sc.init():
         return Option[ShaderReflection].none
-    let compiled = compile_hlsl_spirv(source, entrypoint, stage)
+    let compiled = compile_hlsl_spirv(source, entrypoint, stage) else:
+        sc.quit()
+        return Option[ShaderReflection].none
     let reflection = reflect_graphics_spirv_raw(
         unsafe: const_ptr[ubyte]<-compiled.data,
         compiled.size,
@@ -440,7 +450,9 @@ public function reflect_hlsl_compute(
         source,
         entrypoint,
         sc.ShaderStage.SDL_SHADERCROSS_SHADERSTAGE_COMPUTE,
-    )
+    ) else:
+        sc.quit()
+        return Option[ComputeShaderReflection].none
     let metadata = sc.reflect_compute_spirv(
         unsafe: const_ptr[ubyte]<-compiled.data,
         compiled.size,
@@ -483,7 +495,7 @@ function create_backend_shader_from_spirv(
     entrypoint: cstr,
     stage: sc.ShaderStage,
     resource_info: sc.GraphicsShaderResourceInfo,
-) -> ptr[sdl.GPUShader]:
+) -> ptr[sdl.GPUShader]?:
     var spirv = zero[sc.SPIRV_Info]
     spirv.bytecode = bytecode
     spirv.bytecode_size = bytecode_size
@@ -496,7 +508,7 @@ function create_backend_shader_from_spirv(
         const_ptr_of(resource_info),
         0u,
     ) else:
-        fatal(f"backend shader creation failed for #{entrypoint}: #{sdl.get_error()}")
+        return null
     return shader
 
 
@@ -505,14 +517,15 @@ function compile_stage_auto(
     source: cstr,
     entrypoint: cstr,
     stage: sc.ShaderStage,
-) -> ptr[sdl.GPUShader]:
-    let compiled = compile_hlsl_spirv(source, entrypoint, stage)
+) -> ptr[sdl.GPUShader]?:
+    let compiled = compile_hlsl_spirv(source, entrypoint, stage) else:
+        return null
     let reflection = reflect_graphics_spirv_raw(
         unsafe: const_ptr[ubyte]<-compiled.data,
         compiled.size,
     ) else:
         sdl.free(compiled.data)
-        fatal(f"shader reflection failed for #{entrypoint}: #{sdl.get_error()}")
+        return null
     let resource_info = resource_info_from_counts(reflection.resources)
     let shader = create_backend_shader_from_spirv(
         raw_device,
@@ -532,27 +545,35 @@ public function compile_hlsl_program_auto(
     vertex_entrypoint: cstr,
     fragment_source: cstr,
     fragment_entrypoint: cstr,
-) -> ShaderPair:
+) -> Option[ShaderPair]:
     if not device.is_open():
-        fatal(c"shader compilation requires an open gpu device")
+        return Option[ShaderPair].none
     let raw_device = device.raw_device() else:
-        fatal(c"shader compilation requires an open gpu device")
+        return Option[ShaderPair].none
     if not sc.init():
-        fatal(f"SDL_shadercross initialization failed: #{sdl.get_error()}")
+        return Option[ShaderPair].none
     let vertex_shader = compile_stage_auto(
         raw_device,
         vertex_source,
         vertex_entrypoint,
         sc.ShaderStage.SDL_SHADERCROSS_SHADERSTAGE_VERTEX,
-    )
+    ) else:
+        sc.quit()
+        return Option[ShaderPair].none
     let fragment_shader = compile_stage_auto(
         raw_device,
         fragment_source,
         fragment_entrypoint,
         sc.ShaderStage.SDL_SHADERCROSS_SHADERSTAGE_FRAGMENT,
-    )
+    ) else:
+        release_single_shader(raw_device, vertex_shader)
+        sc.quit()
+        return Option[ShaderPair].none
     sc.quit()
-    return ShaderPair(vertex = vertex_shader, fragment = fragment_shader)
+    return Option[ShaderPair].some(value = ShaderPair(
+        vertex = vertex_shader,
+        fragment = fragment_shader,
+    ))
 
 
 public function compile_spirv_graphics_program(
@@ -561,19 +582,21 @@ public function compile_spirv_graphics_program(
     vertex_entrypoint: cstr,
     fragment_bytecode: const_span[ubyte],
     fragment_entrypoint: cstr,
-) -> ShaderPair:
+) -> Option[ShaderPair]:
     if not device.is_open():
-        fatal(c"shader compilation requires an open gpu device")
+        return Option[ShaderPair].none
     let raw_device = device.raw_device() else:
-        fatal(c"shader compilation requires an open gpu device")
+        return Option[ShaderPair].none
     if vertex_bytecode.len == 0 or fragment_bytecode.len == 0:
-        fatal(c"SPIR-V shader bytecode must not be empty")
+        return Option[ShaderPair].none
     if not sc.init():
-        fatal(f"SDL_shadercross initialization failed: #{sdl.get_error()}")
+        return Option[ShaderPair].none
     let vertex_reflection = reflect_graphics_spirv_bytes(vertex_bytecode) else:
-        fatal(c"vertex SPIR-V reflection failed")
+        sc.quit()
+        return Option[ShaderPair].none
     let fragment_reflection = reflect_graphics_spirv_bytes(fragment_bytecode) else:
-        fatal(c"fragment SPIR-V reflection failed")
+        sc.quit()
+        return Option[ShaderPair].none
     let vertex_shader = create_backend_shader_from_spirv(
         raw_device,
         vertex_bytecode.data,
@@ -581,7 +604,9 @@ public function compile_spirv_graphics_program(
         vertex_entrypoint,
         sc.ShaderStage.SDL_SHADERCROSS_SHADERSTAGE_VERTEX,
         resource_info_from_counts(vertex_reflection.resources),
-    )
+    ) else:
+        sc.quit()
+        return Option[ShaderPair].none
     let fragment_shader = create_backend_shader_from_spirv(
         raw_device,
         fragment_bytecode.data,
@@ -589,27 +614,35 @@ public function compile_spirv_graphics_program(
         fragment_entrypoint,
         sc.ShaderStage.SDL_SHADERCROSS_SHADERSTAGE_FRAGMENT,
         resource_info_from_counts(fragment_reflection.resources),
-    )
+    ) else:
+        release_single_shader(raw_device, vertex_shader)
+        sc.quit()
+        return Option[ShaderPair].none
     sc.quit()
-    return ShaderPair(vertex = vertex_shader, fragment = fragment_shader)
+    return Option[ShaderPair].some(value = ShaderPair(
+        vertex = vertex_shader,
+        fragment = fragment_shader,
+    ))
 
 
 public function create_compute_pipeline_hlsl(
     device: ref[device_mod.GpuDevice],
     source: cstr,
     entrypoint: cstr,
-) -> ptr[sdl.GPUComputePipeline]:
+) -> ptr[sdl.GPUComputePipeline]?:
     if not device.is_open():
-        fatal(c"compute pipeline creation requires an open gpu device")
+        return null
     let raw_device = device.raw_device() else:
-        fatal(c"compute pipeline creation requires an open gpu device")
+        return null
     if not sc.init():
-        fatal(f"SDL_shadercross initialization failed: #{sdl.get_error()}")
+        return null
     let compiled = compile_hlsl_spirv(
         source,
         entrypoint,
         sc.ShaderStage.SDL_SHADERCROSS_SHADERSTAGE_COMPUTE,
-    )
+    ) else:
+        sc.quit()
+        return null
     let metadata = sc.reflect_compute_spirv(
         unsafe: const_ptr[ubyte]<-compiled.data,
         compiled.size,
@@ -617,7 +650,7 @@ public function create_compute_pipeline_hlsl(
     ) else:
         sdl.free(compiled.data)
         sc.quit()
-        fatal(f"compute shader reflection failed for #{entrypoint}: #{sdl.get_error()}")
+        return null
     var spirv = zero[sc.SPIRV_Info]
     spirv.bytecode = unsafe: const_ptr[ubyte]<-compiled.data
     spirv.bytecode_size = compiled.size
@@ -633,7 +666,7 @@ public function create_compute_pipeline_hlsl(
         sdl.free(compiled.data)
         sdl.free(unsafe: ptr[void]<-metadata)
         sc.quit()
-        fatal(f"compute pipeline creation failed for #{entrypoint}: #{sdl.get_error()}")
+        return null
     sdl.free(compiled.data)
     sdl.free(unsafe: ptr[void]<-metadata)
     sc.quit()
@@ -677,11 +710,11 @@ extending ShaderCache:
         fragment_entrypoint: cstr,
         vertex_resources: sc.GraphicsShaderResourceInfo,
         fragment_resources: sc.GraphicsShaderResourceInfo,
-    ) -> ShaderPair:
+    ) -> Option[ShaderPair]:
         let existing = this.find(key)
         match existing:
             Option.some as payload:
-                return payload.value
+                return Option[ShaderPair].some(value = payload.value)
             Option.none:
                 pass
         let pair = compile_graphics_hlsl(
@@ -692,11 +725,12 @@ extending ShaderCache:
             fragment_entrypoint,
             vertex_resources,
             fragment_resources,
-        )
+        ) else:
+            return Option[ShaderPair].none
         this.entries.push(ShaderCacheEntry(key = key, pair = pair))
-        return pair
+        return Option[ShaderPair].some(value = pair)
 
-    public editable function get_sprite2d(device: ref[device_mod.GpuDevice]) -> ShaderPair:
+    public editable function get_sprite2d(device: ref[device_mod.GpuDevice]) -> Option[ShaderPair]:
         var vertex_resources = zero[sc.GraphicsShaderResourceInfo]
         vertex_resources.num_uniform_buffers = 1u
         var fragment_resources = zero[sc.GraphicsShaderResourceInfo]
@@ -719,11 +753,11 @@ extending ShaderCache:
         vertex_entrypoint: cstr,
         fragment_source: cstr,
         fragment_entrypoint: cstr,
-    ) -> ShaderPair:
+    ) -> Option[ShaderPair]:
         let existing = this.find(key)
         match existing:
             Option.some as payload:
-                return payload.value
+                return Option[ShaderPair].some(value = payload.value)
             Option.none:
                 pass
         let pair = compile_hlsl_program_auto(
@@ -732,9 +766,29 @@ extending ShaderCache:
             vertex_entrypoint,
             fragment_source,
             fragment_entrypoint,
-        )
+        ) else:
+            return Option[ShaderPair].none
         this.entries.push(ShaderCacheEntry(key = key, pair = pair))
-        return pair
+        return Option[ShaderPair].some(value = pair)
+
+    public editable function replace_pair(
+        device: ref[device_mod.GpuDevice],
+        key: ulong,
+        pair: ShaderPair,
+    ) -> void:
+        var index: ptr_uint = 0
+        while index < this.entries.len():
+            let entry = this.entries.get(index) else:
+                break
+            if unsafe: read(entry).key == key:
+                if device.is_open():
+                    let raw_device = device.raw_device() else:
+                        break
+                    release_shader_pair(raw_device, unsafe: read(entry).pair)
+                unsafe: read(entry).pair = pair
+                return
+            index += 1
+        this.entries.push(ShaderCacheEntry(key = key, pair = pair))
 
     public editable function invalidate(device: ref[device_mod.GpuDevice], key: ulong) -> bool:
         var index: ptr_uint = 0
@@ -759,30 +813,19 @@ extending ShaderCache:
         vertex_entrypoint: cstr,
         fragment_source: cstr,
         fragment_entrypoint: cstr,
-    ) -> ShaderPair:
+    ) -> Option[ShaderPair]:
         let pair = compile_hlsl_program_auto(
             device,
             vertex_source,
             vertex_entrypoint,
             fragment_source,
             fragment_entrypoint,
-        )
-        if device.is_open():
-            let raw_device = device.raw_device() else:
-                fatal(c"shader cache reload requires an open gpu device")
-            var index: ptr_uint = 0
-            while index < this.entries.len():
-                let entry = this.entries.get(index) else:
-                    break
-                if unsafe: read(entry).key == key:
-                    release_shader_pair(raw_device, unsafe: read(entry).pair)
-                    unsafe: read(entry).pair = pair
-                    return pair
-                index += 1
-        this.entries.push(ShaderCacheEntry(key = key, pair = pair))
-        return pair
+        ) else:
+            return Option[ShaderPair].none
+        this.replace_pair(device, key, pair)
+        return Option[ShaderPair].some(value = pair)
 
-    public editable function get_mesh3d_lit(device: ref[device_mod.GpuDevice]) -> ShaderPair:
+    public editable function get_mesh3d_lit(device: ref[device_mod.GpuDevice]) -> Option[ShaderPair]:
         var vertex_resources = zero[sc.GraphicsShaderResourceInfo]
         vertex_resources.num_uniform_buffers = 1u
         var fragment_resources = zero[sc.GraphicsShaderResourceInfo]
@@ -798,7 +841,7 @@ extending ShaderCache:
             fragment_resources,
         )
 
-    public editable function get_mesh3d_unlit(device: ref[device_mod.GpuDevice]) -> ShaderPair:
+    public editable function get_mesh3d_unlit(device: ref[device_mod.GpuDevice]) -> Option[ShaderPair]:
         var vertex_resources = zero[sc.GraphicsShaderResourceInfo]
         vertex_resources.num_uniform_buffers = 1u
         var fragment_resources = zero[sc.GraphicsShaderResourceInfo]

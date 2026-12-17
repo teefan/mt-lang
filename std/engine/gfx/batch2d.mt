@@ -632,7 +632,8 @@ extending Batch2D:
         let raw_device = device.raw_device() else:
             fatal(c"batch2d.create requires an open gpu device")
 
-        let shader_pair = cache.get_sprite2d(device)
+        let shader_pair = cache.get_sprite2d(device) else:
+            fatal(c"built-in 2d shaders could not be compiled")
         let vertex_shader = shader_pair.vertex else:
             fatal(c"built-in 2d vertex shader is missing")
         let fragment_shader = shader_pair.fragment else:

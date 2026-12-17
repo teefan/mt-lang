@@ -40,6 +40,7 @@ public struct EngineConfig:
     width: int
     height: int
     tick_hz: double
+    max_fixed_steps: ptr_uint
     frame_arena_bytes: ptr_uint
     debug_gpu: bool
     hot_reload: bool
@@ -54,6 +55,7 @@ extending EngineConfig:
             width = DEFAULT_WIDTH,
             height = DEFAULT_HEIGHT,
             tick_hz = DEFAULT_TICK_HZ,
+            max_fixed_steps = clock_mod.DEFAULT_MAX_STEPS_PER_FRAME,
             frame_arena_bytes = DEFAULT_FRAME_ARENA_BYTES,
             debug_gpu = false,
             hot_reload = false,
@@ -66,6 +68,8 @@ extending EngineConfig:
             fatal(c"engine config requires positive window dimensions")
         if this.tick_hz <= 0.0:
             fatal(c"engine config requires a positive tick rate")
+        if this.max_fixed_steps == 0:
+            fatal(c"engine config requires a positive fixed-step cap")
 
 public struct EngineContext:
     config: EngineConfig
@@ -88,10 +92,12 @@ public struct EngineContext:
 extending EngineContext:
     public static function create(config: EngineConfig) -> EngineContext:
         config.validate()
+        var clock = clock_mod.Clock.from_tick_hz(config.tick_hz)
+        clock.set_max_steps(config.max_fixed_steps)
         return EngineContext(
             config = config,
             frame_arena = arena.create(config.frame_arena_bytes),
-            clock = clock_mod.Clock.from_tick_hz(config.tick_hz),
+            clock = clock,
             input = input_mod.FrameInput.create(),
             window = window_mod.Window.closed(),
             gpu = device_mod.GpuDevice.closed(),
@@ -201,7 +207,8 @@ extending EngineContext:
             float<-dt,
         )
         if this.gpu.is_open():
-            let _ = this.gpu.begin_frame()
+            if not this.gpu.begin_frame():
+                sdl.delay(16u)
             if this.batch2d.is_ready():
                 this.batch2d.begin_frame()
         return true
@@ -326,7 +333,7 @@ extending EngineContext:
         vertex_entrypoint: cstr,
         fragment_source: cstr,
         fragment_entrypoint: cstr,
-    ) -> shaders_mod.ShaderPair:
+    ) -> Option[shaders_mod.ShaderPair]:
         return this.shader_cache.get_or_compile_hlsl(
             ref_of(this.gpu),
             key,
@@ -356,6 +363,56 @@ extending EngineContext:
             path,
         )
 
+    public function texture_state(
+        texture_handle: handle_mod.Handle[resources_mod.Texture],
+    ) -> assets_mod.LoadState:
+        let state = this.assets.target_state(assets_mod.AssetKind.texture, texture_handle.raw_id())
+        match state:
+            Option.some as payload:
+                return payload.value
+            Option.none:
+                pass
+        if this.resources.texture_info(texture_handle).is_none():
+            return assets_mod.LoadState.failed
+        return assets_mod.LoadState.ready
+
+    public editable function texture_release(
+        texture_handle: handle_mod.Handle[resources_mod.Texture],
+    ) -> bool:
+        let _ = this.assets.drop_watches(texture_handle.raw_id())
+        let _ = this.assets.drop_asset_status(assets_mod.AssetKind.texture, texture_handle.raw_id())
+        return this.resources.destroy_texture(ref_of(this.gpu), texture_handle)
+
+    public editable function render_target_release(
+        target_handle: handle_mod.Handle[resources_mod.RenderTarget],
+    ) -> bool:
+        return this.resources.destroy_render_target(ref_of(this.gpu), target_handle)
+
+    public editable function mesh_release(mesh: renderer3d_mod.Mesh) -> void:
+        let _ = this.resources.destroy_buffer(ref_of(this.gpu), mesh.vertex_buffer)
+        let _ = this.resources.destroy_buffer(ref_of(this.gpu), mesh.index_buffer)
+
+    public editable function shader_release(
+        shader_handle: handle_mod.Handle[assets_mod.ShaderAsset],
+    ) -> bool:
+        let key_opt = this.assets.shader_key(shader_handle)
+        var released = false
+        match key_opt:
+            Option.some as payload:
+                let dropped = this.renderer3d.drop_shader_pipelines(
+                    ref_of(this.gpu),
+                    payload.value,
+                )
+                let invalidated = this.shader_cache.invalidate(
+                    ref_of(this.gpu),
+                    payload.value,
+                )
+                released = dropped or invalidated
+            Option.none:
+                pass
+        let removed = this.assets.remove_shader_asset(shader_handle)
+        return released or removed
+
     public editable function file_load_async(
         path: str,
     ) -> handle_mod.Handle[assets_mod.FileRequest]:
@@ -369,6 +426,37 @@ extending EngineContext:
             ref_of(this.vfs),
             path,
         )
+
+    public function audio_clip_state(
+        clip_handle: handle_mod.Handle[audio_mod.AudioClip],
+    ) -> assets_mod.LoadState:
+        let state = this.assets.target_state(
+            assets_mod.AssetKind.audio_clip,
+            clip_handle.raw_id(),
+        )
+        match state:
+            Option.some as payload:
+                return payload.value
+            Option.none:
+                pass
+        if not this.audio.has_clip(clip_handle):
+            return assets_mod.LoadState.failed
+        return assets_mod.LoadState.ready
+
+    public editable function audio_clip_release(
+        clip_handle: handle_mod.Handle[audio_mod.AudioClip],
+    ) -> bool:
+        let _ = this.assets.drop_watches(clip_handle.raw_id())
+        let _ = this.assets.drop_asset_status(
+            assets_mod.AssetKind.audio_clip,
+            clip_handle.raw_id(),
+        )
+        return this.audio.unload_clip(clip_handle)
+
+    public editable function audio_stream_release(
+        stream_handle: handle_mod.Handle[audio_mod.AudioStream],
+    ) -> bool:
+        return this.audio.unload_stream(stream_handle)
 
     public editable function shader_load_file(
         path: str,
@@ -416,16 +504,18 @@ extending EngineContext:
         vertex_entrypoint: cstr,
         fragment_source: cstr,
         fragment_entrypoint: cstr,
-    ) -> shaders_mod.ShaderPair:
-        let _ = this.renderer3d.drop_shader_pipelines(ref_of(this.gpu), key)
-        return this.shader_cache.reload_hlsl(
+    ) -> Option[shaders_mod.ShaderPair]:
+        let pair = shaders_mod.compile_hlsl_program_auto(
             ref_of(this.gpu),
-            key,
             vertex_source,
             vertex_entrypoint,
             fragment_source,
             fragment_entrypoint,
-        )
+        ) else:
+            return Option[shaders_mod.ShaderPair].none
+        let _ = this.renderer3d.drop_shader_pipelines(ref_of(this.gpu), key)
+        this.shader_cache.replace_pair(ref_of(this.gpu), key, pair)
+        return Option[shaders_mod.ShaderPair].some(value = pair)
 
     public editable function mesh_create(
         vertices: const_span[renderer3d_mod.MeshVertex],

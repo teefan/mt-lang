@@ -295,6 +295,17 @@ extending Mesh:
             vertex_count = uint<-vertices.len,
         )
 
+    public editable function release(
+        device: ref[device_mod.GpuDevice],
+        resources: ref[resources_mod.Resources],
+    ) -> void:
+        let _ = resources.destroy_buffer(device, this.vertex_buffer)
+        let _ = resources.destroy_buffer(device, this.index_buffer)
+        this.vertex_buffer = handle_mod.Handle[resources_mod.Buffer].invalid()
+        this.index_buffer = handle_mod.Handle[resources_mod.Buffer].invalid()
+        this.index_count = 0u
+        this.vertex_count = 0u
+
     public static function create_cube(
         device: ref[device_mod.GpuDevice],
         resources: ref[resources_mod.Resources],
@@ -422,16 +433,18 @@ extending Renderer3D:
             index += 1
         let raw_device = device.raw_device() else:
             return -1
-        let lit = cache.get_mesh3d_lit(device)
-        let unlit = cache.get_mesh3d_unlit(device)
+        let lit = cache.get_mesh3d_lit(device) else:
+            return -1
+        let unlit = cache.get_mesh3d_unlit(device) else:
+            return -1
         let lit_vertex = lit.vertex else:
-            fatal(c"3d lit vertex shader is missing")
+            return -1
         let lit_fragment = lit.fragment else:
-            fatal(c"3d lit fragment shader is missing")
+            return -1
         let unlit_vertex = unlit.vertex else:
-            fatal(c"3d unlit vertex shader is missing")
+            return -1
         let unlit_fragment = unlit.fragment else:
-            fatal(c"3d unlit fragment shader is missing")
+            return -1
         let lit_pipeline = create_mesh_pipeline(
             raw_device,
             lit_vertex,
@@ -494,11 +507,12 @@ extending Renderer3D:
             vertex_entrypoint,
             fragment_source,
             fragment_entrypoint,
-        )
+        ) else:
+            return null
         let vertex_shader = pair.vertex else:
-            fatal(c"fullscreen vertex shader is missing")
+            return null
         let fragment_shader = pair.fragment else:
-            fatal(c"fullscreen fragment shader is missing")
+            return null
         let pipeline = create_fullscreen_pipeline(
             raw_device,
             vertex_shader,
@@ -895,7 +909,8 @@ extending Renderer3D:
         source: cstr,
         entrypoint: cstr,
     ) -> handle_mod.Handle[ComputePipelineResource]:
-        let pipeline = shaders_mod.create_compute_pipeline_hlsl(device, source, entrypoint)
+        let pipeline = shaders_mod.create_compute_pipeline_hlsl(device, source, entrypoint) else:
+            return handle_mod.Handle[ComputePipelineResource].invalid()
         return this.compute_pipelines.insert(ComputePipelineResource(raw = pipeline))
 
     public editable function compute_begin(device: ref[device_mod.GpuDevice]) -> void:

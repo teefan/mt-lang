@@ -121,6 +121,27 @@ function test_clock_set_fixed_dt() -> void:
 
 
 @[test]
+function test_clock_caps_fixed_steps_per_frame() -> void:
+    var c = clock.Clock.with_fixed_dt(0.03125)
+    c.set_max_steps(5u)
+    let _ = c.begin_frame(0)
+    let dt = c.begin_frame(1_000_000_000)
+    expect(dt == 0.25)
+    expect(c.accumulator > 0.15624 and c.accumulator < 0.15626)
+    var ticks: ulong = 0
+    while c.step_fixed():
+        ticks += 1
+    expect_eq(ticks, 5ul)
+
+
+@[test]
+@[expect_fatal]
+function test_clock_rejects_zero_max_steps() -> void:
+    var c = clock.Clock.create()
+    c.set_max_steps(0u)
+
+
+@[test]
 function test_clock_from_tick_hz() -> void:
     let c = clock.Clock.from_tick_hz(120.0)
     expect(c.fixed_dt_sec > 0.008333 and c.fixed_dt_sec < 0.008334)

@@ -32,7 +32,7 @@ extending Window:
     ) -> Window:
         if width <= 0 or height <= 0:
             fatal(c"window.create requires positive dimensions")
-        if not sdl.init(sdl.INIT_VIDEO | sdl.INIT_GAMEPAD):
+        if not sdl.init_sub_system(sdl.INIT_VIDEO | sdl.INIT_GAMEPAD):
             fatal(f"window.create could not initialize SDL: #{sdl.get_error()}")
 
         var window_flags: ptr_uint = 0
@@ -73,7 +73,7 @@ extending Window:
         this.inner = null
         this.width = 0
         this.height = 0
-        sdl.quit()
+        sdl.quit_sub_system(sdl.INIT_VIDEO | sdl.INIT_GAMEPAD)
 
     public function size() -> (int, int):
         return (this.width, this.height)

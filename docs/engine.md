@@ -81,7 +81,8 @@ MSL/HLSL/DXIL at runtime.
   HLSL vertex/fragment source through `std.shadercross`, reflecting
   uniform/sampler/storage counts from SPIR-V automatically;
   `compile_hlsl_program_auto` and `compile_spirv_graphics_program` are the
-  uncached forms, and `reflect_hlsl_graphics`/`reflect_graphics_spirv_bytes`
+  uncached forms and return `Option[ShaderPair]` (`None` on compile failure
+  instead of aborting). `reflect_hlsl_graphics`/`reflect_graphics_spirv_bytes`
   expose resource counts plus per-input/per-output metadata (name, location,
   vector type, vector size; `ShaderIOVar.name_str()`), while
   `reflect_hlsl_compute` exposes compute counts and threadgroup dimensions.
@@ -91,8 +92,10 @@ MSL/HLSL/DXIL at runtime.
   lit/unlit 3D shaders, and the fullscreen vertex shader;
   `ShaderCache.invalidate`/`reload_hlsl` and
   `EngineContext.shader_invalidate`/`shader_reload_hlsl` are the hot-reload
-  hooks. `draw_fullscreen_shader(...)` compiles/uses a custom fragment shader
-  and binds a texture+sampler at slot 0 for post-processing.
+  hooks. `reload_hlsl` compiles before replacing the cache entry and returns
+  `Option`; `replace_pair` swaps an already-compiled pair after pipelines are
+  dropped. `draw_fullscreen_shader(...)` compiles/uses a custom fragment
+  shader and binds a texture+sampler at slot 0 for post-processing.
 - **Compute and raw access:** `create_compute_pipeline` compiles a compute
   shader through `SDL_shadercross`; `compute_begin` /
   `compute_begin_with_buffers` (read-write storage buffers),
@@ -151,13 +154,18 @@ MSL/HLSL/DXIL at runtime.
   thread decodes the async bytes with `std.image.load_from_memory(..., 4)` and
   swaps the GPU texture in place through `Resources.replace_rgba_texture`
   (same SlotMap slot/handle, old texture released after swap). Failures leave
-  the placeholder intact and mark the request failed.
+  the placeholder intact and mark the asset failed; `EngineContext.texture_state(handle)`
+  reports `pending`/`ready`/`failed`.
 - `audio_load_async(path)` returns a stable placeholder `AudioClip` handle
   (`frame_count == 0`); completion decodes WAV through `SDL_LoadWAV_IO` or OGG
   through stb_vorbis memory decoding, converts to the mixer format, and replaces
   the clip PCM in place through `AudioBackend.replace_clip_from_bytes`.
+  `EngineContext.audio_clip_state(handle)` exposes the same load state.
+  Completed typed requests are removed from the async request map and tracked
+  in `AssetManager.asset_states` (`target_state`, `drop_asset_status`).
 - `shader_load_file(path, vertex_entry, fragment_entry)` reads one HLSL file,
-  compiles both stages through `ShaderCache.get_or_compile_hlsl`, and is drawn
+  compiles both stages through `ShaderCache.get_or_compile_hlsl` (returning an
+  invalid handle on compile failure instead of aborting), and is drawn
   through `EngineContext.draw_fullscreen_shader_asset`; `shader_key`,
   `shader_source`, and entry accessors expose the asset for custom draw paths.
   Tier-A wrappers exist for `texture_load`, `texture_load_async`, and
@@ -166,18 +174,41 @@ MSL/HLSL/DXIL at runtime.
   polling at 4 Hz (`AssetManager.HOT_RELOAD_INTERVAL = 0.25 s`) for
   OS-backed textures, shader files, and audio clips loaded while enabled.
   Reloads decode/compile first, then swap into the existing handle; texture
-  swaps use `replace_rgba_texture`, shader reloads drop cached pipelines and
-  call `ShaderCache.reload_hlsl`, and audio reloads replace clip PCM. Failed
-  reads/decodes keep the previous live resource and retry on later polls;
-  memory/archive mounts have no mtime and are not watched. An Xvfb + GPU probe
-  verifies placeholder swap, texture/shader reload, and continued drawing under
-  the same handles; audio async loading and audio mtime reload are exercised
-  headlessly in `test/mt/engine_assets_test.mt` alongside the generic async
-  file and context polling tests.
+  swaps use `replace_rgba_texture`, shader reloads compile a new pair before
+  dropping cached pipelines and swapping the cache entry, and audio reloads
+  replace clip PCM. Failed reads/decodes/compiles keep the previous live
+  resource and retry on later polls. Watches are pruned by `drop_watches` when
+  an asset is released; memory/archive mounts have no mtime and are not
+  watched. An Xvfb + GPU probe verifies placeholder swap, texture/shader reload,
+  and continued drawing under the same handles; audio async loading and audio
+  mtime reload are exercised headlessly in `test/mt/engine_assets_test.mt`
+  alongside the generic async file and context polling tests.
 - **Limits:** image decoding covers PNG/JPEG/BMP/TGA through stb_image; audio
   clips remain fully pre-decoded PCM (no true streaming/MP3); ZIP support is
   the stored/deflate subset without encryption, ZIP64, or CRC validation; model
   and external asset formats are not wired yet.
+
+## Resource lifetime and error handling
+
+- Per-resource teardown is available without releasing the whole context:
+  `Resources.destroy_texture`, `destroy_buffer`, `destroy_sampler`, and
+  `destroy_render_target` (which also destroys its owned color/depth
+  textures), `Mesh.release`, and `AudioBackend.unload_clip`/`unload_stream`.
+  `EngineContext` wraps these as `texture_release`, `render_target_release`,
+  `mesh_release`, `shader_release`, `audio_clip_release`, and
+  `audio_stream_release`; releases drop stale handles and hot-reload watches,
+  and remove asset status entries.
+- Sync load errors are recoverable: `AudioBackend.load_clip`/`load_stream`
+  return invalid handles when files are missing or fail to decode, shader
+  compile/cache APIs return `Option`/invalid handles, and
+  `EngineContext.shader_compile_hlsl`/`shader_reload_hlsl` return
+  `Option[ShaderPair]`. Fatal paths remain only for programmer errors such as
+  an uninitialized context or invalid config.
+- `EngineContext.texture_state`/`audio_clip_state` report typed async load
+  state; `AssetManager.target_state`, `watch_count`, `drop_watches`,
+  `drop_asset_status`, and `remove_shader_asset` support explicit cleanup.
+  `test/mt/engine_lifecycle_test.mt` covers recoverable failures, unload
+  invalidation, watch cleanup, and headless state transitions.
 
 ## Invariants
 
@@ -206,6 +237,12 @@ MSL/HLSL/DXIL at runtime.
    `context` aggregate subsystems (avoiding import cycles by passing
    `ref[GpuDevice]`/`ref[Arena]`, never `ref[EngineContext]`, into lower
    layers).
+6. **Bounded frame work:** `Clock` caps fixed substeps per frame
+   (`EngineConfig.max_fixed_steps` / `Clock.set_max_steps`, default 8) so a
+   long stall cannot spiral into unbounded catch-up ticks. Windowed frames
+   that cannot acquire a swapchain (e.g. minimized) return `true` but throttle
+   instead of busy-spinning; `Window` balances SDL video/gamepad subsystem
+   init/quit rather than calling global `SDL_Quit`.
 
 ## Build and verification
 

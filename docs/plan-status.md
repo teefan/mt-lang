@@ -18,6 +18,22 @@ Current project line: **0.35.2, released** (`main`).  The newest tag is
 
 ## Active work
 
+- **std.engine lifecycle and recoverable errors (session 327)**: added
+  per-resource teardown (`Resources.destroy_texture`/`destroy_buffer`/
+  `destroy_sampler`/`destroy_render_target`, `Mesh.release`,
+  `AudioBackend.unload_clip`/`unload_stream`), context release/state wrappers
+  (`texture_state`, `audio_clip_state`, `texture_release`,
+  `audio_clip_release`, `audio_stream_release`, `render_target_release`,
+  `mesh_release`, `shader_release`), and asset cleanup (`watch_count`,
+  `drop_watches`, `drop_asset_status`, `remove_shader_asset`, typed
+  `asset_states` tracking). Shader compilation and cache APIs now return
+  `Option`/invalid handles on failure instead of aborting; sync audio decode
+  failures return invalid handles; shader hot reload compiles before dropping
+  pipelines and swapping the cache, so a broken edit keeps the previous shader.
+  Windows balance SDL subsystem init/quit; `EngineConfig.max_fixed_steps` caps
+  fixed substeps and minimized frames throttle instead of busy-spinning.
+  Added `test/mt/engine_lifecycle_test.mt` and clock cap tests; engine suite
+  green.
 - **0.35.2 (session 326)**: patch release for the NetTea HTTP/API-workbench
   dogfooding findings.  Variant-arm constructors (`V.arm(x = ...)`,
   `Option[T].some(value = ...)`, imported arms) now validate named payload

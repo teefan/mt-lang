@@ -11475,3 +11475,35 @@ refreshed seed); compiler suite 27/0; `test/mt` 228/0; golden CLI 272/272;
 format/lint/diag parity differ=0; `format_lint` 950 files clean; conformance
 83/83; strict-types census 0; imported bindings 31/31; refactor guard strict
 ratchet; release split build and release smoke.
+
+### Session 327 — std.engine resource lifetime, non-fatal errors, and loop hardening
+
+- **Resource lifetime:** `Resources.destroy_texture`/`destroy_buffer`/
+  `destroy_sampler`/`destroy_render_target` (render targets tear down owned
+  color/depth textures), `Mesh.release`, and `AudioBackend.unload_clip`/
+  `unload_stream`; `AudioBackend.has_clip`/`has_stream` probes.
+  `EngineContext` adds `texture_state`, `audio_clip_state`,
+  `texture_release`, `audio_clip_release`, `audio_stream_release`,
+  `render_target_release`, `mesh_release`, and `shader_release`, with stale
+  handle rejection and watch/status cleanup.
+- **Asset manager:** typed async loads record `AssetStatus` entries in
+  `AssetManager.asset_states`, expose `target_state`, drop completed
+  `FileRequest` entries after apply (releasing their path/data), and add
+  `watch_count`, `drop_watches`, `drop_asset_status`, and
+  `remove_shader_asset`.
+- **Recoverable errors:** shader compile helpers (`compile_hlsl_program_auto`,
+  `compile_spirv_graphics_program`, `compile_stage`, compute pipeline) and
+  `ShaderCache` load/reload return `Option`/nullable/valid handles instead of
+  calling `fatal` on compiler errors; sync WAV/OGG decode failures return
+  invalid handles. Shader hot reload compiles a new pair before dropping
+  pipelines and replacing the cache entry (`replace_pair`), preserving the
+  live shader on bad edits.
+- **Loop hardening:** `Clock.max_steps_per_frame` (default 8) /
+  `Clock.set_max_steps` clamp catch-up steps, exposed as
+  `EngineConfig.max_fixed_steps`; minimized GPU frames throttle with a short
+  delay instead of busy-spinning. `Window.create`/`destroy` use
+  `SDL_InitSubSystem`/`SDL_QuitSubSystem` for video/gamepad so audio and other
+  engine subsystems are not torn down globally.
+- **Tests:** added `test/mt/engine_lifecycle_test.mt` (recoverable
+  audio/shader failures, unload invalidation, watch cleanup, headless asset
+  state transitions) and clock cap tests; engine test files green.
