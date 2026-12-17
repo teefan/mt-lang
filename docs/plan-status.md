@@ -18,6 +18,10 @@ Current project line: **0.35.3, released** (`main`).  The newest tag is
 
 ## Active work
 
+- **std.engine immediate-mode UI (session 329 continued)**: added
+  `std.engine.ui` (`Ui` hot/active sequential ids, `panel`, aligned `label`,
+  `button`, and draggable `slider`) with screen-space mouse input, disabled
+  state, catalog registration, docs, and headless input tests.
 - **std.engine text wrapping/alignment (session 329 continued)**: added
   `Font.next_line`/`measure_wrapped` for UTF-8 word wrapping and newline
   iteration, `TextAlign` + `TextDesc.align`/`wrap_width` alignment within a

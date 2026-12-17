@@ -210,6 +210,10 @@ public function std_registry_lookup(name: str) -> Option[StdEntryInfo]:
         category = "Game & Graphics",
         description = "Engine Rect, tint, and descriptor default types.",
     ))
+    if name == "engine.ui": return Option[StdEntryInfo].some(value = StdEntryInfo(
+        category = "Game & Graphics",
+        description = "Immediate-mode screen-space panels, labels, buttons, and sliders.",
+    ))
     if name == "engine.vfs": return Option[StdEntryInfo].some(value = StdEntryInfo(
         category = "Game & Graphics",
         description = "Virtual filesystem mounts and assets:// path resolution.",

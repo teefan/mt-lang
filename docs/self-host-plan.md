@@ -11629,4 +11629,8 @@ guard strict ratchet ok; release split build and release smoke green.
   `Font.next_line`/`measure_wrapped`, `TextAlign` and
   `TextDesc.align`/`wrap_width` line drawing in `Batch2D`, with wrap/newline
   tests.
+- **Immediate-mode UI (session 329 continued):** added `std.engine.ui` with
+  sequential-id hot/active state, panels, aligned/wrapped labels, buttons, and
+  draggable sliders using render-space mouse coordinates, plus headless widget
+  interaction tests, catalog registration, and docs.
 

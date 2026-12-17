@@ -19,6 +19,7 @@ std/engine/window.mt              SDL3 window lifecycle, HiDPI/fullscreen/cursor
 std/engine/events.mt              Pull-based Event/EventQueue from sdl.Event
 std/engine/input.mt               Per-frame input state + action queries
 std/engine/scene.mt               Entity allocator, 2D transform/sprite components, interpolation, render
+std/engine/ui.mt                  Immediate-mode screen-space panels, labels, buttons, sliders
 std/engine/gfx/device.mt          SDL_GPU device, swapchain, command buffer, transfer ring
 std/engine/gfx/resources.mt       Texture/Buffer/Sampler/RenderTarget handles
 std/engine/gfx/shaders.mt         Shadercross compile/reflection + built-in shaders
@@ -86,6 +87,17 @@ convert between them. Closed/headless windows use an identity ratio.
   `draw_scene(alpha)`, and `draw_scene_instance(ref[Scene], alpha)`; Tier-A
   exposes the corresponding wrappers. `examples/engine/reference_game.mt` uses
   the scene layer for player/enemy/bullet transforms and sprite rendering.
+
+## Immediate-mode UI
+
+`std.engine.ui.Ui` is a small sequential-id immediate-mode layer: call
+`ui.begin()` once per frame, then issue widgets in stable order. `panel` draws
+a rounded rect, `label` draws aligned/wrapped text, `button` tracks hover and
+active state across mouse press/release and returns `true` on click (disabled
+buttons ignore input), and `slider` returns the dragged value with the same
+active-state handling. Widgets read `EngineContext.mouse_position_render()`
+and draw on `UI_LAYER`/`UI_TEXT_LAYER`; call `reset_camera()` before UI if a
+`Camera2D` is active so widgets stay in screen space.
 
 ## 3D, render targets, runtime shaders, and compute
 
