@@ -126,7 +126,11 @@ MSL/HLSL/DXIL at runtime.
   future work.
 - **Example:** `examples/engine/template.mt` is the minimal configured
   template (`EngineConfig`, `init_with_config`, hot reload, named constants);
-  `examples/engine/render_target.mt` renders a rotating lit cube
+  `examples/engine/reference_game.mt` is a playable arcade shooter using VFS
+  assets, async texture/audio loads, TTF HUD text, action maps, fixed-step
+  simulation with interpolation, audio buses, and an
+  `MT_ENGINE_SMOKE_FRAMES` exit hook; `examples/engine/render_target.mt`
+  renders a rotating lit cube
   to an offscreen 640x360 `RGBA16F` `RenderTarget` with depth testing and a
   2D corner marker flushed into the same pass, then runs a custom
   Reinhard-tonemap + vignette fragment shader fullscreen over the swapchain
@@ -267,8 +271,10 @@ MSL/HLSL/DXIL at runtime.
   `tools/gates.sh --areas bindings --run`,
   `mtc imported-bindings --all --check`, and
   `tools/rebind_binding.rb shadercross --check`.
-- `examples/engine/*.mt` are compiled by the examples sweep; runtime visual
-  checks require a GPU/window and stay manual/optional (the render-target
-  example has been verified under Xvfb with a captured frame including its
-  2D-in-pass marker, and compute dispatch was verified with a storage-buffer
-  readback probe). Headless unit tests live under `test/mt/engine_*_test.mt`.
+- `examples/engine/*.mt` are compiled by the examples sweep; the
+  `engine_game_smoke` gate builds and runs `examples/engine/reference_game.mt`
+  for 5 frames under Xvfb (deterministic `MT_ENGINE_SMOKE_FRAMES` exit),
+  covering GPU submission, TTF text, VFS assets, and audio setup. Other visual
+  probes (the render-target example's captured frame with its 2D-in-pass
+  marker, compute dispatch storage-buffer readback) remain manual/optional.
+  Headless unit tests live under `test/mt/engine_*_test.mt`.

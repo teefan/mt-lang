@@ -18,6 +18,12 @@ Current project line: **0.35.2, released** (`main`).  The newest tag is
 
 ## Active work
 
+- **std.engine reference game + Xvfb gate (session 327 continued)**:
+  `examples/engine/reference_game.mt` exercises VFS directory mounts, async
+  texture/audio loads, TTF HUD text, action maps, fixed-step simulation with
+  interpolation, audio buses, and enemy sprites; it honors
+  `MT_ENGINE_SMOKE_FRAMES` for deterministic smoke runs. Added letter/digit
+  key constants and the `engine_game_smoke` gate (build + 5 Xvfb frames).
 - **std.engine TTF/UTF-8 text (session 327 continued)**: `std.engine.gfx.text`
   gains `TtfAtlas.build` (stb_truetype packed ranges, default ASCII/Latin),
   `Font.load_ttf` GPU atlas upload, per-glyph UV/offset/advance metrics,

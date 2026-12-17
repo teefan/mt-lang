@@ -11524,6 +11524,11 @@ ratchet; release split build and release smoke.
   advance records, binary-search glyph lookup, `Font.load_ttf` upload through
   `Resources`, `Font.release`, UTF-8 codepoint `measure`/`Batch2D.draw_text`,
   and `EngineContext`/Tier-A `font_load_ttf`/`font_release` wrappers.
+- **Reference game + Xvfb gate (session 327 continued):** added
+  `examples/engine/reference_game.mt` (VFS assets, async loads, TTF HUD,
+  actions, fixed step + interpolation, audio, `MT_ENGINE_SMOKE_FRAMES` smoke
+  hook), letter/digit input constants, and the `engine_game_smoke` gate
+  (build + 5 Xvfb frames) wired into the std/examples gate areas.
 - **Tests:** added `test/mt/engine_lifecycle_test.mt` (recoverable
   audio/shader failures, unload invalidation, watch cleanup, headless asset
   state transitions), clock cap tests, named input/action tests, and
