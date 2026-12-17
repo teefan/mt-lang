@@ -86,6 +86,7 @@ public struct EngineContext:
     events: events_mod.EventQueue
     vfs: vfs_mod.Vfs
     assets: assets_mod.AssetManager
+    catalog: assets_mod.AssetCatalog
     running: bool
 
 
@@ -109,6 +110,7 @@ extending EngineContext:
             events = events_mod.EventQueue.with_capacity(events_mod.DEFAULT_EVENT_CAPACITY),
             vfs = vfs_mod.Vfs.create(),
             assets = assets_mod.AssetManager.create(config.hot_reload),
+            catalog = assets_mod.AssetCatalog.create(),
             running = true,
         )
 
@@ -159,6 +161,7 @@ extending EngineContext:
     public editable function release() -> void:
         this.events.release()
         this.input.release()
+        this.catalog.release()
         this.assets.release()
         this.vfs.release()
         this.renderer3d.release(ref_of(this.gpu))
@@ -477,6 +480,89 @@ extending EngineContext:
         max_distance: float = 100.0,
     ) -> void:
         this.audio.set_voice_listener_3d(voice, source, max_distance)
+
+    public editable function catalog_load_text(text: str) -> bool:
+        return this.catalog.parse(text)
+
+    public editable function catalog_load(path: str) -> bool:
+        match this.vfs.read_text(path):
+            Result.failure:
+                return false
+            Result.success as payload:
+                var text = payload.value
+                defer: text.release()
+                return this.catalog.parse(text.as_str())
+
+    public editable function catalog_texture(
+        name: str,
+    ) -> handle_mod.Handle[resources_mod.Texture]:
+        let locator = this.catalog.find(name) else:
+            return handle_mod.Handle[resources_mod.Texture].invalid()
+        if locator.kind != assets_mod.AssetType.texture:
+            return handle_mod.Handle[resources_mod.Texture].invalid()
+        return this.texture_load(locator.path)
+
+    public editable function catalog_texture_async(
+        name: str,
+    ) -> handle_mod.Handle[resources_mod.Texture]:
+        let locator = this.catalog.find(name) else:
+            return handle_mod.Handle[resources_mod.Texture].invalid()
+        if locator.kind != assets_mod.AssetType.texture:
+            return handle_mod.Handle[resources_mod.Texture].invalid()
+        return this.texture_load_async(locator.path)
+
+    public editable function catalog_audio_clip_async(
+        name: str,
+    ) -> handle_mod.Handle[audio_mod.AudioClip]:
+        let locator = this.catalog.find(name) else:
+            return handle_mod.Handle[audio_mod.AudioClip].invalid()
+        if locator.kind != assets_mod.AssetType.audio_clip:
+            return handle_mod.Handle[audio_mod.AudioClip].invalid()
+        return this.audio_load_async(locator.path)
+
+    public editable function catalog_audio_stream(
+        name: str,
+    ) -> handle_mod.Handle[audio_mod.AudioStream]:
+        let locator = this.catalog.find(name) else:
+            return handle_mod.Handle[audio_mod.AudioStream].invalid()
+        if locator.kind != assets_mod.AssetType.audio_stream:
+            return handle_mod.Handle[audio_mod.AudioStream].invalid()
+        let resolved = this.vfs.resolve_os_path(locator.path)
+        match resolved:
+            Option.some as payload:
+                var os_path = payload.value
+                defer: os_path.release()
+                return this.audio.load_stream(os_path.as_str())
+            Option.none:
+                return this.audio.load_stream(locator.path)
+
+    public editable function catalog_shader_load(
+        name: str,
+        vertex_entry: str,
+        fragment_entry: str,
+    ) -> handle_mod.Handle[assets_mod.ShaderAsset]:
+        let locator = this.catalog.find(name) else:
+            return handle_mod.Handle[assets_mod.ShaderAsset].invalid()
+        if locator.kind != assets_mod.AssetType.shader:
+            return handle_mod.Handle[assets_mod.ShaderAsset].invalid()
+        return this.shader_load_file(locator.path, vertex_entry, fragment_entry)
+
+    public editable function catalog_font_load(
+        name: str,
+        pixel_size: float,
+        ranges: const_span[text_mod.FontRange],
+    ) -> Option[text_mod.Font]:
+        let locator = this.catalog.find(name) else:
+            return Option[text_mod.Font].none
+        if locator.kind != assets_mod.AssetType.font:
+            return Option[text_mod.Font].none
+        match this.vfs.read_bytes(locator.path):
+            Result.failure:
+                return Option[text_mod.Font].none
+            Result.success as payload:
+                var data = payload.value
+                defer: data.release()
+                return this.font_load_ttf(data.as_span(), pixel_size, ranges)
 
     public editable function shader_load_file(
         path: str,

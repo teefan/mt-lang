@@ -230,6 +230,21 @@ convert between them. Closed/headless windows use an identity ratio.
   the stored/deflate subset without encryption, ZIP64, or CRC validation; model
   and external asset formats are not wired yet.
 
+## Named asset catalogs
+
+`std.engine.assets.AssetCatalog` maps logical names to typed asset paths from a
+line-based manifest (`kind name path`, blank lines and `#` comments ignored;
+kinds: `file`, `texture`, `audio_clip`, `audio_stream`, `shader`, `font`).
+Malformed lines or duplicate names clear the catalog and make `parse` return
+`false`. `EngineContext.catalog` owns the catalog; `catalog_load(path)` reads a
+manifest through the VFS, `catalog_load_text(text)` parses inline, and typed
+helpers (`catalog_texture`, `catalog_texture_async`, `catalog_audio_clip_async`,
+`catalog_audio_stream`, `catalog_shader_load`, `catalog_font_load`) resolve a
+name and call the underlying loader (returning invalid/none on missing or
+wrong-kind entries). `AssetCatalog.find(name)` returns a borrowed
+`AssetLocator` (`path`, `kind`) valid until the catalog changes. Tier-A
+wrappers exist for these helpers.
+
 ## Resource lifetime and error handling
 
 - Per-resource teardown is available without releasing the whole context:

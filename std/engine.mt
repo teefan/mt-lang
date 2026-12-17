@@ -295,6 +295,66 @@ public function texture_load_async(path: str) -> handle_mod.Handle[resources_mod
         return context.texture_load_async(path)
 
 
+public function catalog_load_text(text: str) -> bool:
+    let context = require_context()
+    unsafe:
+        return context.catalog_load_text(text)
+
+
+public function catalog_load(path: str) -> bool:
+    let context = require_context()
+    unsafe:
+        return context.catalog_load(path)
+
+
+public function catalog_texture(name: str) -> handle_mod.Handle[resources_mod.Texture]:
+    let context = require_context()
+    unsafe:
+        return context.catalog_texture(name)
+
+
+public function catalog_texture_async(name: str) -> handle_mod.Handle[resources_mod.Texture]:
+    let context = require_context()
+    unsafe:
+        return context.catalog_texture_async(name)
+
+
+public function catalog_audio_clip_async(
+    name: str,
+) -> handle_mod.Handle[audio_mod.AudioClip]:
+    let context = require_context()
+    unsafe:
+        return context.catalog_audio_clip_async(name)
+
+
+public function catalog_audio_stream(
+    name: str,
+) -> handle_mod.Handle[audio_mod.AudioStream]:
+    let context = require_context()
+    unsafe:
+        return context.catalog_audio_stream(name)
+
+
+public function catalog_shader_load(
+    name: str,
+    vertex_entry: str,
+    fragment_entry: str,
+) -> handle_mod.Handle[assets_mod.ShaderAsset]:
+    let context = require_context()
+    unsafe:
+        return context.catalog_shader_load(name, vertex_entry, fragment_entry)
+
+
+public function catalog_font_load(
+    name: str,
+    pixel_size: float,
+    ranges: const_span[text_mod.FontRange],
+) -> Option[text_mod.Font]:
+    let context = require_context()
+    unsafe:
+        return context.catalog_font_load(name, pixel_size, ranges)
+
+
 public function draw_sprite(
     texture: handle_mod.Handle[resources_mod.Texture],
     x: float = 0.0,

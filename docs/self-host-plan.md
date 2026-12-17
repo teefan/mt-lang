@@ -11609,4 +11609,9 @@ guard strict ratchet ok; release split build and release smoke green.
   `Material.texture`/`sampler` with white/linear defaults and texture sampling
   in the built-in lit/unlit 3D fragment shaders; documented the SDL_GPU-only
   platform support matrix.
+- **Named asset catalog (session 329 continued):** added `AssetCatalog` manifest
+  parsing (`kind name path`, comments/blank lines, duplicate and malformed line
+  rejection), borrowed `AssetLocator` lookup, `EngineContext.catalog_load`/
+  `catalog_load_text` and typed catalog loaders for textures, audio, shaders,
+  and fonts, plus Tier-A wrappers and headless tests.
 

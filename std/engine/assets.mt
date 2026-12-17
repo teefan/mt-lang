@@ -65,6 +65,152 @@ public struct AssetStatus:
     target_raw: ulong
     state: LoadState
 
+public enum AssetType: ubyte
+    file = 0
+    texture = 1
+    audio_clip = 2
+    audio_stream = 3
+    shader = 4
+    font = 5
+
+public struct AssetEntry:
+    name: string.String
+    path: string.String
+    kind: AssetType
+
+public struct AssetLocator:
+    path: str
+    kind: AssetType
+
+public struct AssetCatalog:
+    entries: vec.Vec[AssetEntry]
+
+
+function parse_manifest_kind(token: str) -> Option[AssetType]:
+    if token.equal("file"):
+        return Option[AssetType].some(value = AssetType.file)
+    if token.equal("texture"):
+        return Option[AssetType].some(value = AssetType.texture)
+    if token.equal("audio_clip"):
+        return Option[AssetType].some(value = AssetType.audio_clip)
+    if token.equal("audio_stream"):
+        return Option[AssetType].some(value = AssetType.audio_stream)
+    if token.equal("shader"):
+        return Option[AssetType].some(value = AssetType.shader)
+    if token.equal("font"):
+        return Option[AssetType].some(value = AssetType.font)
+    return Option[AssetType].none
+
+
+extending AssetCatalog:
+    public static function create() -> AssetCatalog:
+        return AssetCatalog(entries = vec.Vec[AssetEntry].create())
+
+    public editable function clear() -> void:
+        var index: ptr_uint = 0
+        while index < this.entries.len():
+            let entry = this.entries.get(index) else:
+                break
+            unsafe:
+                read(entry).name.release()
+                read(entry).path.release()
+            index += 1
+        this.entries.clear()
+
+    public editable function release() -> void:
+        this.clear()
+        this.entries.release()
+
+    public function count() -> ptr_uint:
+        return this.entries.len()
+
+    public editable function add(name: str, path: str, kind: AssetType) -> bool:
+        if name.len == 0 or path.len == 0:
+            return false
+        if this.find(name).is_some():
+            return false
+        this.entries.push(AssetEntry(
+            name = string.String.from_str(name),
+            path = string.String.from_str(path),
+            kind = kind,
+        ))
+        return true
+
+    public function find(name: str) -> Option[AssetLocator]:
+        var index: ptr_uint = 0
+        while index < this.entries.len():
+            let entry = this.entries.get(index) else:
+                break
+            let item = unsafe: read(entry)
+            if item.name.as_str().equal(name):
+                return Option[AssetLocator].some(value = AssetLocator(
+                    path = item.path.as_str(),
+                    kind = item.kind,
+                ))
+            index += 1
+        return Option[AssetLocator].none
+
+    public editable function parse(text: str) -> bool:
+        this.clear()
+        var line_start: ptr_uint = 0
+        while line_start <= text.len:
+            var line_end = line_start
+            while line_end < text.len and text.byte_at(line_end) != 10ub:
+                line_end += 1
+            let line = text.slice(line_start, line_end - line_start)
+            var cursor: ptr_uint = 0
+            while cursor < line.len:
+                let value = line.byte_at(cursor)
+                if value == 32ub or value == 9ub or value == 13ub:
+                    cursor += 1
+                else:
+                    break
+            if cursor < line.len and line.byte_at(cursor) != 35ub:
+                let kind_start = cursor
+                while cursor < line.len and line.byte_at(cursor) != 32ub and line.byte_at(cursor) != 9ub:
+                    cursor += 1
+                let kind_token = line.slice(kind_start, cursor - kind_start)
+                while cursor < line.len and (line.byte_at(cursor) == 32ub or line.byte_at(cursor) == 9ub):
+                    cursor += 1
+                let name_start = cursor
+                while cursor < line.len and line.byte_at(cursor) != 32ub and line.byte_at(cursor) != 9ub:
+                    cursor += 1
+                if cursor == name_start:
+                    this.clear()
+                    return false
+                let name_token = line.slice(name_start, cursor - name_start)
+                while cursor < line.len and (line.byte_at(cursor) == 32ub or line.byte_at(cursor) == 9ub):
+                    cursor += 1
+                let path_start = cursor
+                while cursor < line.len and line.byte_at(cursor) != 32ub and line.byte_at(cursor) != 9ub:
+                    cursor += 1
+                if cursor == path_start:
+                    this.clear()
+                    return false
+                let path_token = line.slice(path_start, cursor - path_start)
+                while cursor < line.len:
+                    let value = line.byte_at(cursor)
+                    if value == 32ub or value == 9ub or value == 13ub:
+                        cursor += 1
+                    else:
+                        break
+                if cursor < line.len:
+                    this.clear()
+                    return false
+                let kind_opt = parse_manifest_kind(kind_token)
+                match kind_opt:
+                    Option.some as payload:
+                        if not this.add(name_token, path_token, payload.value):
+                            this.clear()
+                            return false
+                    Option.none:
+                        this.clear()
+                        return false
+            if line_end >= text.len:
+                break
+            line_start = line_end + 1
+        return true
+
 public struct AssetManager:
     queue: ptr[sdl.AsyncIOQueue]?
     files: handle_mod.SlotMap[FileRequest]

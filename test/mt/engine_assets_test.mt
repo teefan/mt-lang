@@ -296,3 +296,52 @@ function test_asset_manager_audio_async_and_hot_reload() -> void:
         return
     expect(final_clip.samples != null)
     expect(context.vfs.unmount(mount_handle))
+
+
+@[test]
+function test_asset_catalog_parsing_and_lookup() -> void:
+    var catalog = assets_mod.AssetCatalog.create()
+    defer: catalog.release()
+    let manifest = (
+        "# named assets\n"
+        "\n"
+        "texture player assets://player.png\n"
+        "audio_clip boom assets://boom.wav\n"
+        "font ui assets://ui.ttf\n"
+    )
+    expect(catalog.parse(manifest))
+    expect_eq(catalog.count(), 3)
+    let player = catalog.find("player") else:
+        expect(false, "find player")
+        return
+    expect(player.kind == assets_mod.AssetType.texture)
+    expect(player.path.equal("assets://player.png"))
+    let ui = catalog.find("ui") else:
+        expect(false, "find ui")
+        return
+    expect(ui.kind == assets_mod.AssetType.font)
+    expect(catalog.find("missing").is_none())
+    expect(not catalog.add("player", "assets://other.png", assets_mod.AssetType.texture))
+    expect(not catalog.parse("texture onlyname\n"))
+    expect_eq(catalog.count(), 0)
+    expect(not catalog.parse("texture dup assets://one.png\ntexture dup assets://two.png\n"))
+    expect_eq(catalog.count(), 0)
+
+
+@[test]
+function test_engine_context_asset_catalog_load() -> void:
+    var config = context_mod.EngineConfig.create()
+    var context = context_mod.EngineContext.create(config)
+    defer: context.release()
+    let manifest = "texture player assets://player.png\nfont ui assets://ui.ttf\n"
+    let manifest_bytes = text_ops.as_byte_span(manifest)
+    let mount = context.vfs.mount_memory("mem://manifest.txt", manifest_bytes).unwrap()
+    expect(context.catalog_load("mem://manifest.txt"))
+    let player = context.catalog.find("player") else:
+        expect(false, "find player")
+        return
+    expect(player.kind == assets_mod.AssetType.texture)
+    expect(player.path.equal("assets://player.png"))
+    let missing_texture = context.catalog_texture("ui")
+    expect(not missing_texture.is_valid())
+    expect(context.vfs.unmount(mount))

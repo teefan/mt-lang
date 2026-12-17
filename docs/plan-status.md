@@ -18,6 +18,11 @@ Current project line: **0.35.3, released** (`main`).  The newest tag is
 
 ## Active work
 
+- **std.engine named asset catalog (session 329 continued)**:
+  `AssetCatalog` parses `kind name path` manifests, rejects duplicates and
+  malformed lines, exposes borrowed `AssetLocator` lookups, and integrates with
+  `EngineContext.catalog_load(_text)` plus typed loaders for textures, audio
+  clips/streams, shaders, and fonts; Tier-A wrappers added.
 - **std.engine listener + textured 3D materials (session 329 continued)**:
   audio listener state (`set_listener_2d`/`set_listener_3d`) and relative
   `set_voice_listener_2d`/`set_voice_listener_3d` positioning with 3D
