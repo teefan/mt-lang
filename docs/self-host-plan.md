@@ -11524,6 +11524,9 @@ ratchet; release split build and release smoke.
   advance records, binary-search glyph lookup, `Font.load_ttf` upload through
   `Resources`, `Font.release`, UTF-8 codepoint `measure`/`Batch2D.draw_text`,
   and `EngineContext`/Tier-A `font_load_ttf`/`font_release` wrappers.
+- **2D sheet/animation helpers (session 327 continued):** added `SpriteSheet`
+  grid frame UV lookup and `SpriteAnimation` timing helpers to `Batch2D`,
+  `EngineContext`/Tier-A `draw_sprite_sheet`, and frame/timing tests.
 - **Reference game + Xvfb gate (session 327 continued):** added
   `examples/engine/reference_game.mt` (VFS assets, async loads, TTF HUD,
   actions, fixed step + interpolation, audio, `MT_ENGINE_SMOKE_FRAMES` smoke

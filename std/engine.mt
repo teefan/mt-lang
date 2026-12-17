@@ -325,6 +325,15 @@ public function draw_sprite_colored(
         context.draw_sprite_scaled(texture, x, y, scale, rotation, color, layer, order)
 
 
+public function draw_sprite_sheet(
+    sheet: batch2d_mod.SpriteSheet,
+    frame_index: uint,
+    desc: batch2d_mod.SpriteDesc,
+) -> void:
+    let context = require_context()
+    context.draw_sprite_sheet(sheet, frame_index, desc)
+
+
 public function draw_rect(
     x: float,
     y: float,

@@ -553,3 +553,42 @@ function test_zero_initialized_descriptor_defaults() -> void:
     let zero_material = zero[renderer3d_mod.Material]
     expect(types_mod.resolve_tint(zero_material.color) == types_mod.WHITE)
     expect(not zero_material.lit)
+
+
+@[test]
+function test_sprite_sheet_and_animation() -> void:
+    let sheet = batch2d_mod.SpriteSheet.create(
+        handle_mod.Handle[resources_mod.Texture].invalid(),
+        16u,
+        16u,
+        4u,
+        2u,
+        2u,
+        1u,
+    )
+    expect_eq(sheet.frame_count(), 8u)
+    let frame_size = sheet.frame_size()
+    expect(frame_size.x == 16.0 and frame_size.y == 16.0)
+    let uv0 = sheet.frame_uv(0u) else:
+        expect(false, "frame 0 uv")
+        return
+    expect(near(uv0.x, 1.0 / 72.0))
+    expect(near(uv0.y, 1.0 / 36.0))
+    expect(near(uv0.z, 17.0 / 72.0))
+    expect(near(uv0.w, 17.0 / 36.0))
+    let uv5 = sheet.frame_uv(5u) else:
+        expect(false, "frame 5 uv")
+        return
+    expect(near(uv5.x, 19.0 / 72.0))
+    expect(near(uv5.y, 19.0 / 36.0))
+    expect(near(uv5.z, 35.0 / 72.0))
+    expect(near(uv5.w, 35.0 / 36.0))
+    expect(sheet.frame_uv(8u).is_none())
+
+    let animation = batch2d_mod.SpriteAnimation.create(2u, 4u, 8.0, true)
+    expect_eq(animation.frame_at(0.0).unwrap(), 2u)
+    expect_eq(animation.frame_at(0.125).unwrap(), 3u)
+    expect_eq(animation.frame_at(0.5).unwrap(), 2u)
+    let non_looping = batch2d_mod.SpriteAnimation.create(2u, 4u, 8.0, false)
+    expect_eq(non_looping.frame_at(0.0).unwrap(), 2u)
+    expect_eq(non_looping.frame_at(1.0).unwrap(), 5u)

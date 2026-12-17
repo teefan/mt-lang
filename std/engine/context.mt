@@ -665,6 +665,21 @@ extending EngineContext:
     public editable function draw_rect(desc: batch2d_mod.RectDesc) -> void:
         this.batch2d.draw_rect(desc)
 
+    public editable function draw_sprite_sheet(
+        sheet: batch2d_mod.SpriteSheet,
+        frame_index: uint,
+        desc: batch2d_mod.SpriteDesc,
+    ) -> void:
+        if not this.batch2d.is_ready():
+            return
+        let framed = sheet.frame_uv(frame_index) else:
+            return
+        var framed_desc = desc
+        framed_desc.uv = framed
+        if framed_desc.size.x == 0.0 and framed_desc.size.y == 0.0:
+            framed_desc.size = sheet.frame_size()
+        this.batch2d.draw_sprite(ref_of(this.resources), sheet.texture, framed_desc)
+
     public editable function draw_circle(desc: batch2d_mod.CircleDesc) -> void:
         this.batch2d.draw_circle(desc)
 

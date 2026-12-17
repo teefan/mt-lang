@@ -18,6 +18,11 @@ Current project line: **0.35.2, released** (`main`).  The newest tag is
 
 ## Active work
 
+- **std.engine 2D sheet/animation helpers (session 327 continued)**:
+  `Batch2D` adds `SpriteSheet` (frame count/size, normalized grid frame UVs
+  with spacing/margin) and `SpriteAnimation` (looping/clamped frame selection
+  from elapsed time), plus `EngineContext.draw_sprite_sheet` and Tier-A
+  `draw_sprite_sheet`; tests cover frame math and animation timing.
 - **std.engine reference game + Xvfb gate (session 327 continued)**:
   `examples/engine/reference_game.mt` exercises VFS directory mounts, async
   texture/audio loads, TTF HUD text, action maps, fixed-step simulation with

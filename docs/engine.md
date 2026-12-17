@@ -58,6 +58,12 @@ MSL/HLSL/DXIL at runtime.
 
 ## 3D, render targets, runtime shaders, and compute
 
+- **2D sprites and sheets:** `Batch2D` batches sprites/rects/circles/lines/text
+  by sort key; `SpriteSheet.create` computes normalized frame UVs for grid
+  atlases (with spacing/margin) and `SpriteAnimation.frame_at` selects looping
+  or clamped frames from elapsed time. `EngineContext.draw_sprite_sheet` and
+  the Tier-A wrapper apply a sheet frame to a `SpriteDesc` (defaulting size to
+  the frame size) before batching.
 - **Render targets:** `Resources.create_render_target` allocates a sampled
   color texture plus optional depth texture and stores a generational
   `Handle[RenderTarget]`; `create_render_target_hdr` selects `RGBA16F` color

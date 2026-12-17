@@ -237,6 +237,104 @@ extending TextDesc:
             pass_id = 0u,
         )
 
+public struct SpriteSheet:
+    texture: handle_mod.Handle[resources_mod.Texture]
+    frame_width: uint
+    frame_height: uint
+    columns: uint
+    rows: uint
+    spacing: uint
+    margin: uint
+
+
+extending SpriteSheet:
+    public static function create(
+        texture: handle_mod.Handle[resources_mod.Texture],
+        frame_width: uint,
+        frame_height: uint,
+        columns: uint,
+        rows: uint,
+        spacing: uint = 0u,
+        margin: uint = 0u,
+    ) -> SpriteSheet:
+        if frame_width == 0u or frame_height == 0u or columns == 0u or rows == 0u:
+            fatal(c"sprite sheet frame size and grid dimensions must be positive")
+        return SpriteSheet(
+            texture = texture,
+            frame_width = frame_width,
+            frame_height = frame_height,
+            columns = columns,
+            rows = rows,
+            spacing = spacing,
+            margin = margin,
+        )
+
+    public function frame_count() -> uint:
+        return this.columns * this.rows
+
+    public function frame_size() -> vec2:
+        return vec2(x = float<-this.frame_width, y = float<-this.frame_height)
+
+    public function frame_uv(frame_index: uint) -> Option[vec4]:
+        if frame_index >= this.frame_count():
+            return Option[vec4].none
+        let column = frame_index % this.columns
+        let row = frame_index / this.columns
+        let frame_w = float<-this.frame_width
+        let frame_h = float<-this.frame_height
+        let spacing_f = float<-this.spacing
+        let margin_f = float<-this.margin
+        let atlas_w = margin_f * 2.0 + float<-this.columns * (frame_w + spacing_f) - spacing_f
+        let atlas_h = margin_f * 2.0 + float<-this.rows * (frame_h + spacing_f) - spacing_f
+        if atlas_w <= 0.0 or atlas_h <= 0.0:
+            return Option[vec4].none
+        let x0 = margin_f + float<-column * (frame_w + spacing_f)
+        let y0 = margin_f + float<-row * (frame_h + spacing_f)
+        return Option[vec4].some(value = vec4(
+            x = x0 / atlas_w,
+            y = y0 / atlas_h,
+            z = (x0 + frame_w) / atlas_w,
+            w = (y0 + frame_h) / atlas_h,
+        ))
+
+public struct SpriteAnimation:
+    first_frame: uint
+    frame_count: uint
+    frame_rate: float
+    looping: bool
+
+
+extending SpriteAnimation:
+    public static function create(
+        first_frame: uint,
+        frame_count: uint,
+        frame_rate: float,
+        looping: bool = true,
+    ) -> SpriteAnimation:
+        if frame_count == 0u or frame_rate <= 0.0:
+            fatal(c"sprite animation requires positive frame count and rate")
+        return SpriteAnimation(
+            first_frame = first_frame,
+            frame_count = frame_count,
+            frame_rate = frame_rate,
+            looping = looping,
+        )
+
+    public function frame_at(elapsed_sec: float) -> Option[uint]:
+        if this.frame_count == 0u:
+            return Option[uint].none
+        var time = elapsed_sec
+        if time < 0.0:
+            time = 0.0
+        let raw = uint<-(time * this.frame_rate)
+        if this.looping:
+            return Option[uint].some(value = this.first_frame + raw % this.frame_count)
+        let last = this.frame_count - 1u
+        var index = raw
+        if index > last:
+            index = last
+        return Option[uint].some(value = this.first_frame + index)
+
 
 struct BatchPipelineSet:
     color_format: sdl.GPUTextureFormat
