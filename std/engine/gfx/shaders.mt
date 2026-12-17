@@ -115,6 +115,8 @@ public const MESH3D_VERTEX_HLSL: cstr = (
 )
 
 public const MESH3D_LIT_FRAGMENT_HLSL: cstr = (
+    c"Texture2D<float4> base_tex : register(t0, space2);\n"
+    c"SamplerState base_sampler : register(s0, space2);\n"
     c"cbuffer Material : register(b0, space3)\n"
     c"{\n"
     c"    float4 base_color;\n"
@@ -131,11 +133,14 @@ public const MESH3D_LIT_FRAGMENT_HLSL: cstr = (
     c"    float3 n = normalize(input.normal);\n"
     c"    float diffuse = saturate(dot(n, normalize(light.xyz)));\n"
     c"    float shade = 0.25 + 0.75 * diffuse * light.w;\n"
-    c"    return float4(base_color.rgb * shade, base_color.a);\n"
+    c"    float4 texel = base_tex.Sample(base_sampler, input.uv);\n"
+    c"    return float4(base_color.rgb * shade, base_color.a) * texel;\n"
     c"}\n"
 )
 
 public const MESH3D_UNLIT_FRAGMENT_HLSL: cstr = (
+    c"Texture2D<float4> base_tex : register(t0, space2);\n"
+    c"SamplerState base_sampler : register(s0, space2);\n"
     c"cbuffer Material : register(b0, space3)\n"
     c"{\n"
     c"    float4 base_color;\n"
@@ -149,7 +154,8 @@ public const MESH3D_UNLIT_FRAGMENT_HLSL: cstr = (
     c"};\n"
     c"float4 main(PSInput input) : SV_Target0\n"
     c"{\n"
-    c"    return base_color;\n"
+    c"    float4 texel = base_tex.Sample(base_sampler, input.uv);\n"
+    c"    return base_color * texel;\n"
     c"}\n"
 )
 
@@ -830,6 +836,7 @@ extending ShaderCache:
         vertex_resources.num_uniform_buffers = 1u
         var fragment_resources = zero[sc.GraphicsShaderResourceInfo]
         fragment_resources.num_uniform_buffers = 1u
+        fragment_resources.num_samplers = 1u
         return this.get_or_compile_graphics(
             device,
             MESH3D_LIT_SHADER_KEY,
@@ -846,6 +853,7 @@ extending ShaderCache:
         vertex_resources.num_uniform_buffers = 1u
         var fragment_resources = zero[sc.GraphicsShaderResourceInfo]
         fragment_resources.num_uniform_buffers = 1u
+        fragment_resources.num_samplers = 1u
         return this.get_or_compile_graphics(
             device,
             MESH3D_UNLIT_SHADER_KEY,

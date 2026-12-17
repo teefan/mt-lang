@@ -175,3 +175,29 @@ function test_audio_backend_voice_stealing() -> void:
     expect_eq(backend.active_voice_count(), audio_mod.VOICE_CAPACITY)
     expect(not backend.is_voice_active(low))
     expect(backend.is_voice_active(replacement))
+
+
+@[test]
+function test_audio_listener_positioning() -> void:
+    var backend = engine_audio.AudioBackend.empty()
+    defer: backend.release()
+    let clip = backend.create_clip_from_pcm(FOUR_FRAMES.as_span(), 48000)
+    let voice = backend.play_clip(clip, audio_mod.BUS_SFX, 1.0, 1.0, 0.0, 5, true)
+    expect(voice.is_valid())
+    let slot = backend.voices.at(voice).unwrap().mixer_slot
+
+    backend.set_listener_2d(vec2(x = 25.0, y = 0.0))
+    backend.set_voice_listener_2d(voice, vec2(x = 50.0, y = 0.0), 100.0)
+    expect(near(backend.mixer.voices[slot].pan, 0.25))
+    expect(near(backend.voices.at(voice).unwrap().position_gain, 0.75))
+
+    backend.set_listener_3d(
+        vec3(x = 0.0, y = 0.0, z = 0.0),
+        vec3(x = 0.0, y = 0.0, z = -1.0),
+        vec3(x = 0.0, y = 1.0, z = 0.0),
+    )
+    backend.set_voice_listener_3d(voice, vec3(x = 50.0, y = 0.0, z = 0.0), 100.0)
+    expect(near(backend.mixer.voices[slot].pan, 0.5))
+    expect(near(backend.voices.at(voice).unwrap().position_gain, 0.5))
+    backend.set_voice_listener_3d(voice, vec3(x = -50.0, y = 0.0, z = 0.0), 100.0)
+    expect(near(backend.mixer.voices[slot].pan, -0.5))

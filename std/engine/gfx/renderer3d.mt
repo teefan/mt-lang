@@ -35,6 +35,8 @@ public struct Material:
     lit: bool
     light_direction: vec3
     light_intensity: float
+    texture: handle_mod.Handle[resources_mod.Texture]
+    sampler: handle_mod.Handle[resources_mod.Sampler]
 
 
 extending Material:
@@ -44,6 +46,8 @@ extending Material:
             lit = true,
             light_direction = vec3(x = 0.45, y = 0.8, z = 0.35),
             light_intensity = 1.0,
+            texture = resources_mod.TEX_WHITE,
+            sampler = resources_mod.SAMPLER_LINEAR,
         )
 
 
@@ -827,6 +831,18 @@ extending Renderer3D:
             return
         let raw_index_buffer = resources.raw_buffer(mesh.index_buffer) else:
             return
+        let material_texture = if material.texture.raw_id() != 0ul:
+            material.texture
+        else:
+            resources_mod.TEX_WHITE
+        let material_sampler = if material.sampler.raw_id() != 0ul:
+            material.sampler
+        else:
+            resources_mod.SAMPLER_LINEAR
+        let raw_material_texture = resources.raw_texture(material_texture) else:
+            return
+        let raw_material_sampler = resources.raw_sampler(material_sampler) else:
+            return
 
         let aspect = if this.active_height > 0u:
             float<-this.active_width / float<-this.active_height
@@ -849,6 +865,10 @@ extending Renderer3D:
         )
 
         sdl.bind_gpu_graphics_pipeline(render_pass, resolved_pipeline)
+        var material_binding = zero[sdl.GPUTextureSamplerBinding]
+        material_binding.texture = raw_material_texture
+        material_binding.sampler = raw_material_sampler
+        sdl.bind_gpu_fragment_samplers(render_pass, 0u, const_ptr_of(material_binding), 1u)
         var vertex_binding = zero[sdl.GPUBufferBinding]
         vertex_binding.buffer = raw_vertex_buffer
         vertex_binding.offset = 0u

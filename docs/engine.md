@@ -97,9 +97,11 @@ convert between them. Closed/headless windows use an identity ratio.
   vertex/index buffers for `MeshVertex` (position/normal/uv, 32 bytes);
   `Mesh.create_cube` builds a 24-vertex, 36-index cube. `Material` selects the
   built-in lit or unlit pipeline (`color`, `light_direction`,
-  `light_intensity`; all-zero color/light normalize to defaults) and
-  `draw_mesh(mesh, material, camera, model)` pushes model/view-projection and
-  material uniforms. `camera.mt` also provides
+  `light_intensity`, `texture`, `sampler`; all-zero color/light and invalid
+  texture/sampler handles normalize to defaults, with white texture and linear
+  sampler) and `draw_mesh(mesh, material, camera, model)` pushes
+  model/view-projection and material uniforms and binds the material texture at
+  fragment slot 0. `camera.mt` also provides
   `mat4_translation`/`mat4_scale`/`mat4_rotation_x/y/z`.
 - **Runtime shaders:** `ShaderCache.get_or_compile_hlsl` compiles
   HLSL vertex/fragment source through `std.shadercross`, reflecting
@@ -132,7 +134,11 @@ convert between them. Closed/headless windows use an identity ratio.
   `gpu_raw_render_pass()` on the façade.
 - **Audio and text:** `std.engine.audio` provides semantic buses,
   clips/streams, voices, pitch/pan, and 2D/3D position panning with linear
-  distance attenuation; `AudioStream` currently stores pre-decoded PCM (true
+  distance attenuation; listener state (`set_listener_2d`,
+  `set_listener_3d(position, forward, up)`) and
+  `set_voice_listener_2d`/`set_voice_listener_3d` position voices relative to
+  the stored listener (3D pan uses the listener's right vector).
+  `AudioStream` currently stores pre-decoded PCM (true
   file streaming and MP3 remain future work). `std.engine.gfx.text` provides
   the embedded ASCII 8x8 bitmap font and runtime TTF atlases:
   `TtfAtlas.build` rasterizes `stb_truetype` ranges (default ranges cover
@@ -279,6 +285,14 @@ convert between them. Closed/headless windows use an identity ratio.
    that cannot acquire a swapchain (e.g. minimized) return `true` but throttle
    instead of busy-spinning; `Window` balances SDL video/gamepad subsystem
    init/quit rather than calling global `SDL_Quit`.
+
+## Platform support
+
+`std.engine` requires SDL3 with an SDL_GPU backend (Vulkan, Metal, or D3D12
+depending on host); there is no OpenGL/software/Web fallback, and GPU device
+creation failure is fatal. Linux is runtime-tested through the
+`engine_game_smoke` Xvfb gate; other platforms should gain equivalent runtime
+gates before claiming parity.
 
 ## Build and verification
 

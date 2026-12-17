@@ -474,6 +474,8 @@ function test_render_target_mesh_material_types() -> void:
     expect(material.color == types_mod.WHITE)
     expect(near(material.light_intensity, 1.0))
     expect(material.light_direction.length_squared() > 0.0)
+    expect_eq(material.texture.raw_id(), resources_mod.TEX_WHITE.raw_id())
+    expect_eq(material.sampler.raw_id(), resources_mod.SAMPLER_LINEAR.raw_id())
 
     var resources = resources_mod.Resources.empty()
     let closed_device = device_mod.GpuDevice.closed()

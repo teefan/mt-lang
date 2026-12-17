@@ -458,6 +458,26 @@ extending EngineContext:
     ) -> bool:
         return this.audio.unload_stream(stream_handle)
 
+    public editable function set_listener_2d(position: vec2) -> void:
+        this.audio.set_listener_2d(position)
+
+    public editable function set_listener_3d(position: vec3, forward: vec3, up: vec3) -> void:
+        this.audio.set_listener_3d(position, forward, up)
+
+    public editable function set_voice_listener_2d(
+        voice: handle_mod.Handle[audio_mod.Voice],
+        source: vec2,
+        max_distance: float = 100.0,
+    ) -> void:
+        this.audio.set_voice_listener_2d(voice, source, max_distance)
+
+    public editable function set_voice_listener_3d(
+        voice: handle_mod.Handle[audio_mod.Voice],
+        source: vec3,
+        max_distance: float = 100.0,
+    ) -> void:
+        this.audio.set_voice_listener_3d(voice, source, max_distance)
+
     public editable function shader_load_file(
         path: str,
         vertex_entry: str,

@@ -10,6 +10,7 @@ import std.audio as audio_mod
 import std.c.libc as libc
 import std.engine.events as events_mod
 import std.engine.handle as handle_mod
+import std.linear_algebra
 import std.math as math
 import std.mem.heap as heap
 import std.sdl3 as sdl
@@ -58,6 +59,10 @@ public struct AudioBackend:
     audio_subsystem: bool
     ready: bool
     attempted: bool
+    listener_2d: vec2
+    listener_3d_position: vec3
+    listener_3d_forward: vec3
+    listener_3d_up: vec3
 
 
 struct PcmData:
@@ -673,6 +678,58 @@ extending AudioBackend:
         let attenuation = if distance >= range: 0.0 else: 1.0 - distance / range
         this.set_voice_position_gain(voice_handle, attenuation)
         var pan = dx / range
+        if pan < -1.0:
+            pan = -1.0
+        if pan > 1.0:
+            pan = 1.0
+        this.set_voice_pan(voice_handle, pan)
+
+    public editable function set_listener_2d(position: vec2) -> void:
+        this.listener_2d = position
+
+    public editable function set_listener_3d(position: vec3, forward: vec3, up: vec3) -> void:
+        var safe_forward = forward
+        if safe_forward.length_squared() <= 0.0000001:
+            safe_forward = vec3(x = 0.0, y = 0.0, z = -1.0)
+        else:
+            safe_forward = safe_forward.normalized()
+        var safe_up = up
+        if safe_up.length_squared() <= 0.0000001:
+            safe_up = vec3(x = 0.0, y = 1.0, z = 0.0)
+        else:
+            safe_up = safe_up.normalized()
+        this.listener_3d_position = position
+        this.listener_3d_forward = safe_forward
+        this.listener_3d_up = safe_up
+
+    public editable function set_voice_listener_2d(
+        voice_handle: handle_mod.Handle[Voice],
+        source: vec2,
+        max_distance: float = 100.0,
+    ) -> void:
+        this.set_voice_position_2d(voice_handle, source, this.listener_2d, max_distance)
+
+    public editable function set_voice_listener_3d(
+        voice_handle: handle_mod.Handle[Voice],
+        source: vec3,
+        max_distance: float = 100.0,
+    ) -> void:
+        var range = max_distance
+        if range <= 0.0:
+            range = DEFAULT_POSITION_RANGE
+        let listener = this.listener_3d_position
+        let dx = source.x - listener.x
+        let dy = source.y - listener.y
+        let dz = source.z - listener.z
+        let distance = float<-math.sqrt(double<-(dx * dx + dy * dy + dz * dz))
+        let attenuation = if distance >= range: 0.0 else: 1.0 - distance / range
+        this.set_voice_position_gain(voice_handle, attenuation)
+        var right = this.listener_3d_forward.cross(this.listener_3d_up)
+        if right.length_squared() <= 0.0000001:
+            right = vec3(x = 1.0, y = 0.0, z = 0.0)
+        else:
+            right = right.normalized()
+        var pan = (dx * right.x + dy * right.y + dz * right.z) / range
         if pan < -1.0:
             pan = -1.0
         if pan > 1.0:

@@ -11603,4 +11603,10 @@ guard strict ratchet ok; release split build and release smoke green.
   input-to-render conversion (identity for closed/headless windows). Added
   descriptor-default and closed-window tests; docs/engine.md documents the
   coordinate spaces.
+- **Listener + textured materials (session 329 continued):** added
+  `AudioBackend` listener state and `set_voice_listener_2d`/`3d` helpers
+  (3D pan from the listener right vector, linear attenuation); added
+  `Material.texture`/`sampler` with white/linear defaults and texture sampling
+  in the built-in lit/unlit 3D fragment shaders; documented the SDL_GPU-only
+  platform support matrix.
 

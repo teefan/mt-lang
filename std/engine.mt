@@ -730,6 +730,38 @@ public function set_voice_position_3d(
         context.audio.set_voice_position_3d(voice, source, listener, max_distance)
 
 
+public function set_listener_2d(position: vec2) -> void:
+    let context = require_context()
+    unsafe:
+        context.set_listener_2d(position)
+
+
+public function set_listener_3d(position: vec3, forward: vec3, up: vec3) -> void:
+    let context = require_context()
+    unsafe:
+        context.set_listener_3d(position, forward, up)
+
+
+public function set_voice_listener_2d(
+    voice: handle_mod.Handle[audio_mod.Voice],
+    source: vec2,
+    max_distance: float = 100.0,
+) -> void:
+    let context = require_context()
+    unsafe:
+        context.set_voice_listener_2d(voice, source, max_distance)
+
+
+public function set_voice_listener_3d(
+    voice: handle_mod.Handle[audio_mod.Voice],
+    source: vec3,
+    max_distance: float = 100.0,
+) -> void:
+    let context = require_context()
+    unsafe:
+        context.set_voice_listener_3d(voice, source, max_distance)
+
+
 public function is_voice_active(voice: handle_mod.Handle[audio_mod.Voice]) -> bool:
     let context = require_context()
     unsafe:

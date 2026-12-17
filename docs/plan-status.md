@@ -18,6 +18,12 @@ Current project line: **0.35.3, released** (`main`).  The newest tag is
 
 ## Active work
 
+- **std.engine listener + textured 3D materials (session 329 continued)**:
+  audio listener state (`set_listener_2d`/`set_listener_3d`) and relative
+  `set_voice_listener_2d`/`set_voice_listener_3d` positioning with 3D
+  right-vector panning; built-in 3D lit/unlit shaders sample a bound material
+  texture/sampler, and `Material` adds `texture`/`sampler` fields with
+  white/linear fallback. Documented the SDL_GPU-only platform support matrix.
 - **std.engine rounded rects + DPI coordinates (session 329)**:
   `RoundedRectDesc`/`Batch2D.draw_rounded_rect` build rounded panels from
   non-overlapping bars plus circle-texture corners; `EngineContext` and Tier-A
