@@ -1,7 +1,9 @@
 {
   "module_name": "std.c.stb_truetype",
   "header_path": "$ROOT/third_party/stb-upstream/stb_truetype.h",
-  "link_libraries": [],
+  "link_libraries": [
+    "m"
+  ],
   "include_directives": [
     "stb_truetype.h"
   ],

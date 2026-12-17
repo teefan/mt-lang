@@ -11302,3 +11302,54 @@ LSP conformance 39/39; imported bindings clean; docs smoke; refactor guard
 strict ratchet; release split build and release smoke (determinism sha match);
 `watch_smoke --soak 100`; `split_build` full; examples gate; QEMU object and
 `--single-file` boots.
+
+### Session 323 — mtc 0.35.1 release
+
+Patch release for the 0.35.0 Tea-suite pin and dogfooding findings:
+
+- **Interface default parameters:** `ast_formatter` declaration parameter
+  rendering now preserves `= default` expressions (functions, methods,
+  attributes, and interface methods), so serialized `.mti` interface sources
+  and interface-driven per-module lowering keep defaults for omitted-argument
+  expansion.  This fixes TopTea failing to compile on 0.35.0 in default object
+  mode (`too few arguments to function ui_draw_area_graph`; `--single-file`
+  worked).  Added `test_interface_preserves_default_parameter_values` checking
+  the interface text and whole-program vs independent-lowering C parity; the
+  canonical formatter golden rows for `examples/language_baseline.mt` and
+  `test/mt/named_arguments_test.mt` refresh for the preserved defaults.
+- **Header-only stb bindings:** `build.mt` now emits
+  `-DSTB_TRUETYPE_IMPLEMENTATION` whenever `std.c.stb_truetype` is used even
+  alongside raylib (raylib bundles its copy with `STBTT_STATIC`, so its local
+  symbols cannot satisfy the binding), and emits
+  `-DSTB_RECT_PACK_IMPLEMENTATION` when `std.c.stb_rect_pack` is used without
+  raylib (raylib exports global `stbrp_*`).  `bindings/raw/stb_truetype.json`
+  declares `link_libraries: ["m"]`, regenerating `std/c/stb_truetype.mt` so
+  standalone programs link the `sqrt`/`cos` references in the header
+  implementation.  Resolves FontTea F1; added standalone link/run tests in
+  `test/mt/stb_truetype_test.mt` and `test/mt/stb_rect_pack_test.mt`.
+- **Concurrent cache safety:** object-cache entries/base blobs, binary-cache
+  binaries/keys/debug-map sidecars, unit-source cache entries, and `.mti`
+  interface files now write unique sibling temp files and rename atomically;
+  `object_store` skips already-valid entries.  Multiple `mtc` processes
+  sharing one cache previously failed linking with `ld: file truncated` when
+  one build copied over an object inode another build was linking (reproduced
+  with 4 parallel DiskTea builds; 16/16 DiskTea and 6/6 TopTea concurrent
+  builds pass afterward).
+- **Tea suite pins:** all eight Tea apps (ClipTea, DiffuseTea, DiskTea,
+  FontTea, PeekTea, SilentContact, SubTea, TopTea) were checked against
+  0.35.0, which surfaced the TopTea default-argument regression and the
+  concurrent cache truncation; all are re-pinned to **0.35.1** after this
+  release (TopTea needs the fix to compile/gate).
+- Version **0.35.1**; docs, plan status, CLI oracle (272 cases), changed
+  formatter golden rows, refactor guard baseline, and bootstrap seed updated.
+  Artifact `dist/mtc-0.35.1-linux-x86_64.tar.gz` (13,531,761 bytes, sha256
+  `dcba636eba2149b627a21d38b0b71944e6b54bf60661298907de7cf18b0d49c8`),
+  clean-path release smoke green; installed locally as `mtc 0.35.1` and
+  tagged as **v0.35.1**.
+
+Verification: bootstrap fixed point (including after seed refresh); compiler
+suite 27/0; `test/mt` 223/0; `golden CLI 272/272`; format/lint/diag parity
+differ=0; `format_lint` 947 files clean; `refactor_guard --check --strict
+--ratchet` ok; `split_build` full; conformance 83/83; strict-types census 0
+warnings; imported bindings 31/31 plus `stb_truetype` rebind check; parallel
+DiskTea/TopTea build stress clean; release split build and release smoke.

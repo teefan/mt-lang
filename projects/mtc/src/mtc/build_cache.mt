@@ -262,19 +262,15 @@ public function store(key: str, binary_path: str) -> void:
         Result.success:
             pass
 
-    var key_path = path_ops.join(entry_dir.as_str(), "key")
-    defer: key_path.release()
-    match fs.write_text(key_path.as_str(), key):
-        Result.failure as key_failure:
-            var key_error = key_failure.error
-            key_error.release()
-            return
-        Result.success:
-            pass
-
     var cached_binary = path_ops.join(entry_dir.as_str(), "binary")
     defer: cached_binary.release()
-    let _copied = copy_binary(binary_path, cached_binary.as_str())
+    if not copy_file_atomic(binary_path, entry_dir.as_str(), cached_binary.as_str(), 493):
+        return
+
+    var key_path = path_ops.join(entry_dir.as_str(), "key")
+    defer: key_path.release()
+    if not write_text_atomic(entry_dir.as_str(), key_path.as_str(), key, 420):
+        return
 
     # Carry the debug-map sidecar with the binary so a cache hit still maps
     # frames (the host skips the map on program-cache hits).
@@ -283,7 +279,9 @@ public function store(key: str, binary_path: str) -> void:
     if fs.is_file(sidecar.as_str()):
         var cached_map = path_ops.join(entry_dir.as_str(), "debug-map.json")
         defer: cached_map.release()
-        let _copied_map = copy_file_with_mode(sidecar.as_str(), cached_map.as_str(), 420)
+        let _copied_map = copy_file_atomic(
+            sidecar.as_str(), entry_dir.as_str(), cached_map.as_str(), 420
+        )
 
 
 ## Copy a cached binary to the requested output path with mode 0755.  Returns
@@ -330,6 +328,81 @@ function copy_file_with_mode(source_path: str, destination_path: str, mode: int)
                     return false
                 Result.success:
                     return true
+
+
+function discard_temporary(path: str) -> void:
+    match fs.remove(path):
+        Result.failure as failure:
+            var error = failure.error
+            error.release()
+        Result.success:
+            pass
+
+
+## Write bytes to a uniquely named sibling temp file and atomically rename it
+## over `destination_path`.  Concurrent builds sharing the cache must never
+## observe or truncate a partially written entry (nor an inode hard-linked
+## into another process's live object).
+function write_bytes_atomic(
+    directory: str,
+    destination_path: str,
+    content: const_span[ubyte],
+    mode: int,
+) -> bool:
+    var staged: string.String
+    match fs.create_temporary_file(directory, "mtc-cache-", ".tmp"):
+        Result.failure as failure:
+            var error = failure.error
+            error.release()
+            return false
+        Result.success as payload:
+            staged = payload.value
+    defer: staged.release()
+    match fs.write_bytes(staged.as_str(), content):
+        Result.failure as failure:
+            var error = failure.error
+            error.release()
+            discard_temporary(staged.as_str())
+            return false
+        Result.success:
+            pass
+    match fs.set_permissions(staged.as_str(), mode):
+        Result.failure as failure:
+            var error = failure.error
+            error.release()
+            discard_temporary(staged.as_str())
+            return false
+        Result.success:
+            pass
+    match fs.rename(staged.as_str(), destination_path):
+        Result.failure as failure:
+            var error = failure.error
+            error.release()
+            discard_temporary(staged.as_str())
+            return false
+        Result.success:
+            return true
+
+
+function write_text_atomic(directory: str, destination_path: str, content: str, mode: int) -> bool:
+    return write_bytes_atomic(directory, destination_path, text.as_byte_span(content), mode)
+
+
+function copy_file_atomic(
+    source_path: str,
+    directory: str,
+    destination_path: str,
+    mode: int,
+) -> bool:
+    match fs.read_bytes(source_path):
+        Result.failure as read_failure:
+            var read_error = read_failure.error
+            read_error.release()
+            return false
+        Result.success as payload:
+            var content = payload.value
+            defer: content.release()
+            return write_bytes_atomic(directory, destination_path, content.as_span(), mode)
 
 
 ## The cache root directory path.
@@ -490,14 +563,10 @@ public function object_base_prepare(base_key: str) -> Option[string.String]:
                 var error = failure.error
                 error.release()
 
-    match fs.write_text(path.as_str(), base_key):
-        Result.failure as failure:
-            var error = failure.error
-            error.release()
-            name.release()
-            return Option[string.String].none
-        Result.success:
-            return Option[string.String].some(value = name)
+    if not write_text_atomic(dir.as_str(), path.as_str(), base_key, 420):
+        name.release()
+        return Option[string.String].none
+    return Option[string.String].some(value = name)
 
 
 public function object_status() -> ObjectCacheStatus:
@@ -641,19 +710,16 @@ public function object_store(key: str, object_path: str) -> void:
     defer: key_name.release()
     key_name.append(name.as_str())
     key_name.append(".key")
+    match object_lookup(key):
+        Option.some as existing:
+            existing.value.release()
+            return
+        Option.none:
+            pass
     var cached_object = path_ops.join(dir.as_str(), object_name.as_str())
     defer: cached_object.release()
-    var linked = false
-    match fs.hardlink(object_path, cached_object.as_str()):
-        Result.success:
-            linked = true
-        Result.failure as failure:
-            var error = failure.error
-            error.release()
-    if not linked:
-        let copied = copy_file_with_mode(object_path, cached_object.as_str(), 420)
-        if not copied:
-            return
+    if not copy_file_atomic(object_path, dir.as_str(), cached_object.as_str(), 420):
+        return
     var key_path = path_ops.join(dir.as_str(), key_name.as_str())
     defer: key_path.release()
     match object_content_hash(object_path):
@@ -666,14 +732,7 @@ public function object_store(key: str, object_path: str) -> void:
             metadata.append("\n")
             metadata.append(key)
             object_digest.value.release()
-            match fs.write_text(key_path.as_str(), metadata.as_str()):
-                Result.failure as failure:
-                    var error = failure.error
-                    error.release()
-                    metadata.release()
-                    return
-                Result.success:
-                    pass
+            let _stored = write_text_atomic(dir.as_str(), key_path.as_str(), metadata.as_str(), 420)
             metadata.release()
     evict_objects()
 
@@ -1017,56 +1076,8 @@ public function unit_source_store(key: str, source: str, metadata: str) -> void:
     meta_full.push_byte('\n')
     meta_full.append(metadata)
 
-    var source_tmp = string.String.create()
-    defer: source_tmp.release()
-    source_tmp.append(source_path.as_str())
-    source_tmp.append(".tmp")
-    match fs.write_text(source_tmp.as_str(), source):
-        Result.failure as failure:
-            var error = failure.error
-            error.release()
-            return
-        Result.success:
-            pass
-    match fs.rename(source_tmp.as_str(), source_path.as_str()):
-        Result.success:
-            pass
-        Result.failure as failure:
-            var error = failure.error
-            error.release()
-            return
-    var key_tmp = string.String.create()
-    defer: key_tmp.release()
-    key_tmp.append(key_path.as_str())
-    key_tmp.append(".tmp")
-    match fs.write_text(key_tmp.as_str(), key):
-        Result.failure as failure:
-            var error = failure.error
-            error.release()
-            return
-        Result.success:
-            pass
-    match fs.rename(key_tmp.as_str(), key_path.as_str()):
-        Result.success:
-            pass
-        Result.failure as failure:
-            var error = failure.error
-            error.release()
-            return
-    var meta_tmp = string.String.create()
-    defer: meta_tmp.release()
-    meta_tmp.append(meta_path.as_str())
-    meta_tmp.append(".tmp")
-    match fs.write_text(meta_tmp.as_str(), meta_full.as_str()):
-        Result.failure as failure:
-            var error = failure.error
-            error.release()
-            return
-        Result.success:
-            pass
-    match fs.rename(meta_tmp.as_str(), meta_path.as_str()):
-        Result.success:
-            pass
-        Result.failure as failure:
-            var error = failure.error
-            error.release()
+    if not write_text_atomic(dir.as_str(), source_path.as_str(), source, 420):
+        return
+    if not write_text_atomic(dir.as_str(), key_path.as_str(), key, 420):
+        return
+    let _stored_meta = write_text_atomic(dir.as_str(), meta_path.as_str(), meta_full.as_str(), 420)

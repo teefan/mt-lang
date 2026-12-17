@@ -80,14 +80,20 @@ public function write_interface_text(module_name: str, text: str) -> bool:
             pass
     var destination = interface_path(module_name)
     defer: destination.release()
-    var temporary = string.String.create()
+    var temporary: string.String
+    match fs.create_temporary_file(root.as_str(), "mti-", ".tmp"):
+        Result.failure as failure:
+            var error = failure.error
+            error.release()
+            return false
+        Result.success as payload:
+            temporary = payload.value
     defer: temporary.release()
-    temporary.append(destination.as_str())
-    temporary.append(".tmp")
     match fs.write_text(temporary.as_str(), text):
         Result.failure as failure:
             var error = failure.error
             error.release()
+            let _removed = fs.remove(temporary.as_str())
             return false
         Result.success:
             pass
@@ -97,6 +103,7 @@ public function write_interface_text(module_name: str, text: str) -> bool:
         Result.failure as failure:
             var error = failure.error
             error.release()
+            let _removed = fs.remove(temporary.as_str())
             return false
 
 

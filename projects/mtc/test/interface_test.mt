@@ -308,6 +308,58 @@ function test_independent_interface_lowering_matches_whole_program_ir() -> void:
 
 
 @[test]
+function test_interface_preserves_default_parameter_values() -> void:
+    var root = fs.create_temporary_directory_in_system_temp("mtc_iface_defaults_") else:
+        expect(false, "temp dir")
+        return
+    defer: cleanup_dir(ref_of(root))
+    let lib_source = "public function scaled(x: int, factor: int = 3) -> int:\n    return x * factor\n"
+    let main_source = "import ifacedeflib\n\nfunction main() -> int:\n    return ifacedeflib.scaled(2) - 6\n"
+    expect(write_file(root.as_str(), "ifacedeflib.mt", lib_source), "write lib")
+    expect(write_file(root.as_str(), "ifacedefmain.mt", main_source), "write main")
+    let roots = array[str, 1](root.as_str())
+    var main_path = path_ops.join(root.as_str(), "ifacedefmain.mt")
+    defer: main_path.release()
+    var program = loader.check_program(main_path.as_str(), roots.as_span(), resolver.Platform.linux)
+    defer: program.release()
+    expect_eq(int<-program.diagnostic_count(), 0)
+
+    match find_analysis(program, "ifacedeflib"):
+        Option.none:
+            expect(false, "lib analysis missing")
+        Option.some as lib_ref:
+            var source_hash = interface_mod.hash_text(lib_source)
+            defer: source_hash.release()
+            var deps = vec.Vec[interface_mod.InterfaceDependency].create()
+            defer: deps.release()
+            var text = interface_mod.serialize_interface(
+                lib_ref.value,
+                "/tmp/ifacedeflib.mt",
+                source_hash.as_str(),
+                deps.as_span(),
+                program.analyses.as_span(),
+            )
+            defer: text.release()
+            expect(
+                text.as_str().contains_substring("factor: int = 3"),
+                "interface source keeps default parameter",
+            )
+
+    var whole = lowering_driver.lower_checked(program)
+    expect(not whole.failed, "whole lowering failed")
+    var independent = lowering_driver.lower_checked_with_interfaces(program)
+    expect(not independent.failed, "independent lowering failed")
+    var whole_c = c_backend.generate_c(whole.program, false, false, false)
+    defer: whole_c.release()
+    var independent_c = c_backend.generate_c(independent.program, false, false, false)
+    defer: independent_c.release()
+    expect(
+        whole_c.as_str().equal(independent_c.as_str()),
+        "independent C fills default arguments like whole-program lowering",
+    )
+
+
+@[test]
 function test_interface_loader_reads_unchanged_modules_from_mti() -> void:
     var root = fs.create_temporary_directory_in_system_temp("mtc_iface_load_") else:
         expect(false, "temp dir")

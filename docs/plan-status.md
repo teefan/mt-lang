@@ -1,7 +1,7 @@
 # Planning Status
 
-Current project line: **0.35.0, released** (`main`).  The newest tag is
-`v0.35.0`; the release archive and checksum are in `dist/`.  The affine, drop-hook and owned-teardown work is archived on
+Current project line: **0.35.1, released** (`main`).  The newest tag is
+`v0.35.1`; the release archive and checksum are in `dist/`.  The affine, drop-hook and owned-teardown work is archived on
 `archive/post-0.18`.
 
 ## Authoritative documents
@@ -18,6 +18,21 @@ Current project line: **0.35.0, released** (`main`).  The newest tag is
 
 ## Active work
 
+- **0.35.1 (session 323)**: patch release for the 0.35.0 pin/dogfooding
+  findings.  Declaration parameter rendering preserves `= default`
+  expressions so serialized `.mti` interface sources and independent
+  per-module lowering fill omitted arguments (TopTea failed to compile in
+  default object mode).  `std.c.stb_truetype` always emits
+  `-DSTB_TRUETYPE_IMPLEMENTATION` (raylib's copy is `STBTT_STATIC`),
+  `std.c.stb_rect_pack` emits `-DSTB_RECT_PACK_IMPLEMENTATION` without raylib,
+  and raw `stb_truetype` links libm, resolving FontTea F1.  Object/binary/
+  unit-source/interface cache writes are atomic via unique sibling temp files
+  and rename (plus already-valid object-store skip), fixing truncated-object
+  link failures from concurrent builds sharing a cache.  Artifact
+  `dist/mtc-0.35.1-linux-x86_64.tar.gz` (13,531,761 bytes, sha256
+  `dcba636eba2149b627a21d38b0b71944e6b54bf60661298907de7cf18b0d49c8`)
+  passed release smoke and is tagged as **v0.35.1**.  Version 0.35.1; docs,
+  CLI/format oracles, refactor guard, and bootstrap seed updated.
 - **0.35.0 (session 322)**: cc-style module compilation and incremental build
   cache release bundling the post-0.34.8 work through session 321, plus the
   release-build interface layout lifetime fix, watch-loop memory fixes, and

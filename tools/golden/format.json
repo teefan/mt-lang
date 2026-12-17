@@ -8255,7 +8255,7 @@
         },
         "examples/language_baseline.mt": {
           "digest": "4d0f8e91d91c02b864e072f624e052594b53b124efe4703dd4fad9bc9f8dd2ac",
-          "sha256": "f3b4a5725d905ac27c3b65dc66212993a9ea4246173562ffa36672eabe1bbde6"
+          "sha256": "39e9473bfa55dfeed0ac79575f70ed12dcb31407ba66c6b245c1c4c13c35711f"
         },
         "examples/memory_stress_test.mt": {
           "digest": "2dc9a59a2f4c50abd0ef6cc80e0a870c2d1d337e08403537bcfc92457be56510",
@@ -11379,7 +11379,7 @@
         },
         "test/mt/named_arguments_test.mt": {
           "digest": "40e2c2ee9beafec6b43ff3ec49a308438673910f3bf096f537ac0a8c590100cb",
-          "sha256": "99747fd9566f7081d128dbb071fed49c33e53739ccd6ba4d0169840c2a136121"
+          "sha256": "e7a9d8dd1bc5d1320369fef0511091fef939a70b4c317b7f1e878da771d1a524"
         },
         "test/mt/net_sync_test.mt": {
           "digest": "a0fa32a5d6e40a318ca7dd31ccacc44a2c32ad637ba0fd464d21053530b05c8b",

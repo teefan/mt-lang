@@ -2225,6 +2225,8 @@ function collect_binding_flags(
     var uses_stb_image = false
     var uses_stb_image_write = false
     var uses_stb_image_resize2 = false
+    var uses_stb_rect_pack = false
+    var uses_stb_truetype = false
     var uses_miniaudio = false
     var uses_rres = false
     var uses_rpng = false
@@ -2280,6 +2282,10 @@ function collect_binding_flags(
             uses_stb_image_write = true
         if analysis.module_name == "std.c.stb_image_resize2":
             uses_stb_image_resize2 = true
+        if analysis.module_name == "std.c.stb_rect_pack":
+            uses_stb_rect_pack = true
+        if analysis.module_name == "std.c.stb_truetype":
+            uses_stb_truetype = true
         if analysis.module_name == "std.c.miniaudio":
             uses_miniaudio = true
         if analysis.module_name == "std.c.rres":
@@ -2429,8 +2435,14 @@ function collect_binding_flags(
         if stb_include.len() > 0:
             result.push(string.String.from_str(strings.join_two("-I", stb_include.as_str())))
         # Header-only bindings need one implementation unit.  Raylib already
-        # embeds the stb readers, writer, and resizer, so define ours only when
-        # raylib is absent.
+        # embeds the stb readers, writer, resizer, and rect packer (with global
+        # symbols for the last), so define ours for those only when raylib is
+        # absent.  Raylib's bundled stb_truetype is compiled with STBTT_STATIC,
+        # so its symbols stay file-local and cannot satisfy std.stb_truetype;
+        # always emit a truetype implementation unit.
+        if uses_stb_truetype:
+            read(impl_flags).push(string.String.from_str("-DSTB_TRUETYPE_IMPLEMENTATION"))
+            result.push(string.String.from_str("-DSTB_TRUETYPE_IMPLEMENTATION"))
         if not uses_raylib:
             if uses_stb_image:
                 read(impl_flags).push(string.String.from_str("-DSTB_IMAGE_IMPLEMENTATION"))
@@ -2441,6 +2453,9 @@ function collect_binding_flags(
             if uses_stb_image_resize2:
                 read(impl_flags).push(string.String.from_str("-DSTB_IMAGE_RESIZE2_IMPLEMENTATION"))
                 result.push(string.String.from_str("-DSTB_IMAGE_RESIZE2_IMPLEMENTATION"))
+            if uses_stb_rect_pack:
+                read(impl_flags).push(string.String.from_str("-DSTB_RECT_PACK_IMPLEMENTATION"))
+                result.push(string.String.from_str("-DSTB_RECT_PACK_IMPLEMENTATION"))
 
     if uses_miniaudio:
         var miniaudio_include = vendored_tree_path(roots, "miniaudio-upstream")

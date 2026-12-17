@@ -524,6 +524,17 @@ function render_param(p: ast.Param) -> str:
     return strings.join_three(p.name, ": ", render_type(p.param_type))
 
 
+## Declaration-site parameter rendering: preserves `= default` expressions so
+## interface sources keep them for cross-module omitted-argument lowering.
+function render_param_decl(f: ref[Formatter], p: ast.Param) -> str:
+    var text = render_param(p)
+    let dv = p.default_value
+    if dv != null:
+        unsafe:
+            text = strings.join_three(text, " = ", render_expr(f, read(dv), 0))
+    return text
+
+
 function render_foreign_param(p: ast.ForeignParam) -> str:
     var prefix = ""
     match p.param_mode:
@@ -554,6 +565,18 @@ function render_param_list(params: span[ast.Param]) -> str:
             buf.append(", ")
         unsafe:
             buf.append(render_param(read(params.data + i)))
+        i += 1
+    return buf.as_str()
+
+
+function render_param_list_decl(f: ref[Formatter], params: span[ast.Param]) -> str:
+    var buf = string.String.create()
+    var i: ptr_uint = 0
+    while i < params.len:
+        if i > 0:
+            buf.append(", ")
+        unsafe:
+            buf.append(render_param_decl(f, read(params.data + i)))
         i += 1
     return buf.as_str()
 
@@ -872,7 +895,7 @@ function emit_decl(f: ref[Formatter], d: ast.Decl) -> void:
                 fun.name,
                 render_type_params(fun.type_params),
             )
-            sig = strings.join_four(sig, "(", render_param_list(fun.method_params), ")")
+            sig = strings.join_four(sig, "(", render_param_list_decl(f, fun.method_params), ")")
             let frt = fun.return_type
             if frt != null:
                 sig = strings.join_three(sig, " -> ", render_type_ptr(frt))
@@ -951,7 +974,7 @@ function emit_decl(f: ref[Formatter], d: ast.Decl) -> void:
                 unsafe:
                     m = read(it.interface_methods.data + mi)
                 emit_attribute_applications(f, m.attributes)
-                emit_line(f, render_interface_method(m))
+                emit_line(f, render_interface_method(f, m))
                 mi += 1
             f.indent -= 1
         ast.Decl.decl_extending_block as ex:
@@ -1015,7 +1038,7 @@ function emit_decl(f: ref[Formatter], d: ast.Decl) -> void:
                 at.name,
             )
             if at.attr_params.len > 0:
-                text = strings.join_four(text, "(", render_param_list(at.attr_params), ")")
+                text = strings.join_four(text, "(", render_param_list_decl(f, at.attr_params), ")")
             emit_line(f, text)
         ast.Decl.decl_when:
             emit_decl_when(f, d)
@@ -1183,7 +1206,7 @@ function emit_enum_like(
     f.indent -= 1
 
 
-function render_interface_method(m: ast.InterfaceMethod) -> str:
+function render_interface_method(f: ref[Formatter], m: ast.InterfaceMethod) -> str:
     var prefix = ""
     if m.is_async:
         prefix = "async "
@@ -1191,7 +1214,7 @@ function render_interface_method(m: ast.InterfaceMethod) -> str:
         prefix = strings.join_two(prefix, "editable function ")
     else:
         prefix = strings.join_two(prefix, "function ")
-    var text = strings.join_four(prefix, m.name, "(", strings.join_two(render_param_list(m.method_params), ")"))
+    var text = strings.join_four(prefix, m.name, "(", strings.join_two(render_param_list_decl(f, m.method_params), ")"))
     let rt = m.return_type
     if rt != null:
         text = strings.join_three(text, " -> ", render_type_ptr(rt))
@@ -1216,7 +1239,7 @@ function render_method_signature(f: ref[Formatter], m: ast.Method) -> str:
     let async_prefix = if m.is_async: "async " else: ""
     var text = strings.join_four(visibility_prefix(f, m.visibility), async_prefix, kind_prefix, const_prefix)
     text = strings.join_four(text, "function ", m.name, render_type_params(m.type_params))
-    text = strings.join_four(text, "(", render_param_list(m.method_params), ")")
+    text = strings.join_four(text, "(", render_param_list_decl(f, m.method_params), ")")
     let rt = m.return_type
     if rt != null:
         text = strings.join_three(text, " -> ", render_type_ptr(rt))
