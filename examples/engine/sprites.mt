@@ -3,7 +3,6 @@ import std.engine.gfx.resources as resources_mod
 import std.math as math
 import std.stdio as stdio
 
-const KEY_ESCAPE: int = 27
 const GRID_COLUMNS: int = 250
 const GRID_ROWS: int = 200
 const SPRITE_COUNT: int = GRID_COLUMNS * GRID_ROWS
@@ -17,7 +16,7 @@ function main() -> int:
     var frames: uint = 0u
     var log_elapsed: double = 0.0
     while engine.begin_frame():
-        if engine.key_pressed(KEY_ESCAPE):
+        if engine.key_pressed(engine.KEY_ESCAPE):
             engine.request_quit()
 
         let dt = engine.dt()

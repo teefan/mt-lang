@@ -10,6 +10,60 @@
 import std.engine.events as events_mod
 import std.input as input
 
+public type ActionId = input.ActionId
+
+public const KEY_ESCAPE: int = 27
+public const KEY_RETURN: int = 13
+public const KEY_BACKSPACE: int = 8
+public const KEY_TAB: int = 9
+public const KEY_SPACE: int = 32
+public const KEY_DELETE: int = 127
+public const KEY_LEFT: int = 0x40000050
+public const KEY_RIGHT: int = 0x4000004F
+public const KEY_DOWN: int = 0x40000051
+public const KEY_UP: int = 0x40000052
+public const KEY_LCTRL: int = 0x400000E0
+public const KEY_LSHIFT: int = 0x400000E1
+public const KEY_LALT: int = 0x400000E2
+public const KEY_F1: int = 0x4000003A
+public const KEY_F2: int = 0x4000003B
+public const KEY_F3: int = 0x4000003C
+public const KEY_F4: int = 0x4000003D
+public const KEY_F5: int = 0x4000003E
+public const KEY_F6: int = 0x4000003F
+public const KEY_F7: int = 0x40000040
+public const KEY_F8: int = 0x40000041
+public const KEY_F9: int = 0x40000042
+public const KEY_F10: int = 0x40000043
+public const KEY_F11: int = 0x40000044
+public const KEY_F12: int = 0x40000045
+public const MOUSE_BUTTON_LEFT: int = 1
+public const MOUSE_BUTTON_MIDDLE: int = 2
+public const MOUSE_BUTTON_RIGHT: int = 3
+public const MOUSE_BUTTON_X1: int = 4
+public const MOUSE_BUTTON_X2: int = 5
+public const GAMEPAD_BUTTON_SOUTH: int = 0
+public const GAMEPAD_BUTTON_EAST: int = 1
+public const GAMEPAD_BUTTON_WEST: int = 2
+public const GAMEPAD_BUTTON_NORTH: int = 3
+public const GAMEPAD_BUTTON_BACK: int = 4
+public const GAMEPAD_BUTTON_GUIDE: int = 5
+public const GAMEPAD_BUTTON_START: int = 6
+public const GAMEPAD_BUTTON_LEFT_STICK: int = 7
+public const GAMEPAD_BUTTON_RIGHT_STICK: int = 8
+public const GAMEPAD_BUTTON_LEFT_SHOULDER: int = 9
+public const GAMEPAD_BUTTON_RIGHT_SHOULDER: int = 10
+public const GAMEPAD_BUTTON_DPAD_UP: int = 11
+public const GAMEPAD_BUTTON_DPAD_DOWN: int = 12
+public const GAMEPAD_BUTTON_DPAD_LEFT: int = 13
+public const GAMEPAD_BUTTON_DPAD_RIGHT: int = 14
+public const GAMEPAD_AXIS_LEFTX: int = 0
+public const GAMEPAD_AXIS_LEFTY: int = 1
+public const GAMEPAD_AXIS_RIGHTX: int = 2
+public const GAMEPAD_AXIS_RIGHTY: int = 3
+public const GAMEPAD_AXIS_LEFT_TRIGGER: int = 4
+public const GAMEPAD_AXIS_RIGHT_TRIGGER: int = 5
+
 public struct FrameInput:
     state: input.InputState
     buffer: input.ActionBuffer
@@ -129,33 +183,33 @@ extending FrameInput:
     public function mouse_delta() -> vec2:
         return vec2(x = this.state.current.mouse_delta_x, y = this.state.current.mouse_delta_y)
 
-    public function action_down(action_id: ptr_uint, map: ref[input.InputMap]) -> bool:
+    public function action_down(action_id: ActionId, map: ref[input.InputMap]) -> bool:
         return map.check_digital_snapshot(action_id, ref_of(this.state.current))
 
-    public function action_pressed(action_id: ptr_uint, map: ref[input.InputMap]) -> bool:
+    public function action_pressed(action_id: ActionId, map: ref[input.InputMap]) -> bool:
         return (
             map.check_digital_snapshot(action_id, ref_of(this.state.current))
             and not map.check_digital_snapshot(action_id, ref_of(this.state.previous))
         )
 
-    public function action_released(action_id: ptr_uint, map: ref[input.InputMap]) -> bool:
+    public function action_released(action_id: ActionId, map: ref[input.InputMap]) -> bool:
         return (
             not map.check_digital_snapshot(action_id, ref_of(this.state.current))
             and map.check_digital_snapshot(action_id, ref_of(this.state.previous))
         )
 
-    public function action_axis(action_id: ptr_uint, map: ref[input.InputMap]) -> float:
+    public function action_axis(action_id: ActionId, map: ref[input.InputMap]) -> float:
         return map.action_axis(action_id, ref_of(this.state.current))
 
     public function action_vector(
-        action_x: ptr_uint,
-        action_y: ptr_uint,
+        action_x: ActionId,
+        action_y: ActionId,
         map: ref[input.InputMap],
     ) -> vec2:
         return map.action_vector(action_x, action_y, ref_of(this.state.current))
 
     public editable function action_pressed_buffered(
-        action_id: ptr_uint,
+        action_id: ActionId,
         map: ref[input.InputMap],
         window_sec: float,
     ) -> bool:
@@ -163,5 +217,5 @@ extending FrameInput:
             this.buffer.record(action_id, window_sec)
         return this.buffer.is_buffered(action_id)
 
-    public editable function consume_action(action_id: ptr_uint) -> bool:
+    public editable function consume_action(action_id: ActionId) -> bool:
         return this.buffer.consume(action_id)

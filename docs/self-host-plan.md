@@ -11511,6 +11511,14 @@ ratchet; release split build and release smoke.
   flag. Previously every self-contained split unit defined `stb_vorbis`
   symbols, so split builds of engine programs failed at link with duplicate
   definitions.
+- **Onboarding surface (session 327 continued):** added named input constants
+  (`KEY_*`, `MOUSE_BUTTON_*`, `GAMEPAD_BUTTON_*`, `GAMEPAD_AXIS_*`) in
+  `std.engine.input`, re-exported from `std.engine`; added `std.input.ActionId`
+  and returned it from `InputMap.add_action`; added
+  `engine.init_with_config(EngineConfig)`, Tier-A wrappers for render targets,
+  meshes, shaders, async asset state, and release helpers; updated engine
+  examples and added `examples/engine/template.mt`.
 - **Tests:** added `test/mt/engine_lifecycle_test.mt` (recoverable
   audio/shader failures, unload invalidation, watch cleanup, headless asset
-  state transitions) and clock cap tests; engine test files green.
+  state transitions), clock cap tests, and named input/action tests; engine
+  test files green.

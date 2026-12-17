@@ -10,6 +10,7 @@
 ## inside `EngineContext`.
 
 import std.engine.audio as audio_mod
+import std.engine.assets as assets_mod
 import std.engine.context as context_mod
 import std.engine.events as events_mod
 import std.engine.gfx.batch2d as batch2d_mod
@@ -17,6 +18,7 @@ import std.engine.gfx.camera as camera_mod
 import std.engine.gfx.renderer3d as renderer3d_mod
 import std.engine.gfx.resources as resources_mod
 import std.engine.handle as handle_mod
+import std.engine.input as engine_input
 import std.engine.types as types_mod
 import std.engine.window as window_mod
 import std.input as input_mod
@@ -38,6 +40,47 @@ public const SWAPCHAIN: handle_mod.Handle[resources_mod.RenderTarget] = handle_m
 ](raw = 0)
 
 public type Color = types_mod.Color
+public type EngineConfig = context_mod.EngineConfig
+
+public const KEY_ESCAPE: int = engine_input.KEY_ESCAPE
+public const KEY_RETURN: int = engine_input.KEY_RETURN
+public const KEY_BACKSPACE: int = engine_input.KEY_BACKSPACE
+public const KEY_TAB: int = engine_input.KEY_TAB
+public const KEY_SPACE: int = engine_input.KEY_SPACE
+public const KEY_DELETE: int = engine_input.KEY_DELETE
+public const KEY_LEFT: int = engine_input.KEY_LEFT
+public const KEY_RIGHT: int = engine_input.KEY_RIGHT
+public const KEY_DOWN: int = engine_input.KEY_DOWN
+public const KEY_UP: int = engine_input.KEY_UP
+public const KEY_LCTRL: int = engine_input.KEY_LCTRL
+public const KEY_LSHIFT: int = engine_input.KEY_LSHIFT
+public const KEY_LALT: int = engine_input.KEY_LALT
+public const MOUSE_BUTTON_LEFT: int = engine_input.MOUSE_BUTTON_LEFT
+public const MOUSE_BUTTON_MIDDLE: int = engine_input.MOUSE_BUTTON_MIDDLE
+public const MOUSE_BUTTON_RIGHT: int = engine_input.MOUSE_BUTTON_RIGHT
+public const MOUSE_BUTTON_X1: int = engine_input.MOUSE_BUTTON_X1
+public const MOUSE_BUTTON_X2: int = engine_input.MOUSE_BUTTON_X2
+public const GAMEPAD_BUTTON_SOUTH: int = engine_input.GAMEPAD_BUTTON_SOUTH
+public const GAMEPAD_BUTTON_EAST: int = engine_input.GAMEPAD_BUTTON_EAST
+public const GAMEPAD_BUTTON_WEST: int = engine_input.GAMEPAD_BUTTON_WEST
+public const GAMEPAD_BUTTON_NORTH: int = engine_input.GAMEPAD_BUTTON_NORTH
+public const GAMEPAD_BUTTON_BACK: int = engine_input.GAMEPAD_BUTTON_BACK
+public const GAMEPAD_BUTTON_GUIDE: int = engine_input.GAMEPAD_BUTTON_GUIDE
+public const GAMEPAD_BUTTON_START: int = engine_input.GAMEPAD_BUTTON_START
+public const GAMEPAD_BUTTON_LEFT_STICK: int = engine_input.GAMEPAD_BUTTON_LEFT_STICK
+public const GAMEPAD_BUTTON_RIGHT_STICK: int = engine_input.GAMEPAD_BUTTON_RIGHT_STICK
+public const GAMEPAD_BUTTON_LEFT_SHOULDER: int = engine_input.GAMEPAD_BUTTON_LEFT_SHOULDER
+public const GAMEPAD_BUTTON_RIGHT_SHOULDER: int = engine_input.GAMEPAD_BUTTON_RIGHT_SHOULDER
+public const GAMEPAD_BUTTON_DPAD_UP: int = engine_input.GAMEPAD_BUTTON_DPAD_UP
+public const GAMEPAD_BUTTON_DPAD_DOWN: int = engine_input.GAMEPAD_BUTTON_DPAD_DOWN
+public const GAMEPAD_BUTTON_DPAD_LEFT: int = engine_input.GAMEPAD_BUTTON_DPAD_LEFT
+public const GAMEPAD_BUTTON_DPAD_RIGHT: int = engine_input.GAMEPAD_BUTTON_DPAD_RIGHT
+public const GAMEPAD_AXIS_LEFTX: int = engine_input.GAMEPAD_AXIS_LEFTX
+public const GAMEPAD_AXIS_LEFTY: int = engine_input.GAMEPAD_AXIS_LEFTY
+public const GAMEPAD_AXIS_RIGHTX: int = engine_input.GAMEPAD_AXIS_RIGHTX
+public const GAMEPAD_AXIS_RIGHTY: int = engine_input.GAMEPAD_AXIS_RIGHTY
+public const GAMEPAD_AXIS_LEFT_TRIGGER: int = engine_input.GAMEPAD_AXIS_LEFT_TRIGGER
+public const GAMEPAD_AXIS_RIGHT_TRIGGER: int = engine_input.GAMEPAD_AXIS_RIGHT_TRIGGER
 
 public const WHITE: types_mod.Color = types_mod.WHITE
 public const BLACK: types_mod.Color = types_mod.BLACK
@@ -99,15 +142,17 @@ public function init(
     height: int = 720,
     tick_hz: double = 60.0,
 ) -> void:
-    if active_context() != null:
-        fatal(c"engine.init called while an engine is already active")
-
     var config = context_mod.EngineConfig.create()
     config.title = title
     config.width = width
     config.height = height
     config.tick_hz = tick_hz
+    init_with_config(config)
 
+
+public function init_with_config(config: context_mod.EngineConfig) -> void:
+    if active_context() != null:
+        fatal(c"engine.init_with_config called while an engine is already active")
     let context = context_mod.EngineContext.create_windowed(config)
     let storage = heap.must_alloc[context_mod.EngineContext](1)
     read(storage) = move_value(context)
@@ -428,33 +473,33 @@ public function gamepad_axis(device: int, axis: int) -> float:
         return context.input.gamepad_axis(device, axis)
 
 
-public function action_down(action_id: ptr_uint, map: ref[input_mod.InputMap]) -> bool:
+public function action_down(action_id: input_mod.ActionId, map: ref[input_mod.InputMap]) -> bool:
     let context = require_context()
     unsafe:
         return context.input.action_down(action_id, map)
 
 
-public function action_pressed(action_id: ptr_uint, map: ref[input_mod.InputMap]) -> bool:
+public function action_pressed(action_id: input_mod.ActionId, map: ref[input_mod.InputMap]) -> bool:
     let context = require_context()
     unsafe:
         return context.input.action_pressed(action_id, map)
 
 
-public function action_released(action_id: ptr_uint, map: ref[input_mod.InputMap]) -> bool:
+public function action_released(action_id: input_mod.ActionId, map: ref[input_mod.InputMap]) -> bool:
     let context = require_context()
     unsafe:
         return context.input.action_released(action_id, map)
 
 
-public function action_axis(action_id: ptr_uint, map: ref[input_mod.InputMap]) -> float:
+public function action_axis(action_id: input_mod.ActionId, map: ref[input_mod.InputMap]) -> float:
     let context = require_context()
     unsafe:
         return context.input.action_axis(action_id, map)
 
 
 public function action_vector(
-    action_x: ptr_uint,
-    action_y: ptr_uint,
+    action_x: input_mod.ActionId,
+    action_y: input_mod.ActionId,
     map: ref[input_mod.InputMap],
 ) -> vec2:
     let context = require_context()
@@ -463,7 +508,7 @@ public function action_vector(
 
 
 public function action_pressed_buffered(
-    action_id: ptr_uint,
+    action_id: input_mod.ActionId,
     map: ref[input_mod.InputMap],
     window_sec: float,
 ) -> bool:
@@ -472,7 +517,7 @@ public function action_pressed_buffered(
         return context.input.action_pressed_buffered(action_id, map, window_sec)
 
 
-public function consume_action(action_id: ptr_uint) -> bool:
+public function consume_action(action_id: input_mod.ActionId) -> bool:
     let context = require_context()
     unsafe:
         return context.input.consume_action(action_id)
@@ -654,3 +699,132 @@ public function effective_bus_gain(bus: int) -> float:
     let context = require_context()
     unsafe:
         return context.audio.effective_bus_gain(bus)
+
+
+public function render_target_create(
+    width: uint,
+    height: uint,
+    color_format: int = FMT_RGBA8,
+    with_depth: bool = true,
+    depth_format: int = FMT_DEPTH32F,
+) -> handle_mod.Handle[resources_mod.RenderTarget]:
+    let context = require_context()
+    unsafe:
+        return context.render_target_create(width, height, color_format, with_depth, depth_format)
+
+
+public function render_target_create_hdr(
+    width: uint,
+    height: uint,
+) -> handle_mod.Handle[resources_mod.RenderTarget]:
+    let context = require_context()
+    unsafe:
+        return context.render_target_create_hdr(width, height)
+
+
+public function render_target_color_texture(
+    target: handle_mod.Handle[resources_mod.RenderTarget],
+) -> handle_mod.Handle[resources_mod.Texture]:
+    let context = require_context()
+    unsafe:
+        return context.render_target_color_texture(target)
+
+
+public function render_target_release(
+    target: handle_mod.Handle[resources_mod.RenderTarget],
+) -> bool:
+    let context = require_context()
+    unsafe:
+        return context.render_target_release(target)
+
+
+public function mesh_create(
+    vertices: const_span[renderer3d_mod.MeshVertex],
+    indices: const_span[uint],
+) -> renderer3d_mod.Mesh:
+    let context = require_context()
+    unsafe:
+        return context.mesh_create(vertices, indices)
+
+
+public function mesh_create_cube() -> renderer3d_mod.Mesh:
+    let context = require_context()
+    unsafe:
+        return context.mesh_create_cube()
+
+
+public function mesh_release(mesh: renderer3d_mod.Mesh) -> void:
+    let context = require_context()
+    unsafe:
+        context.mesh_release(mesh)
+
+
+public function draw_mesh(
+    mesh: renderer3d_mod.Mesh,
+    material: renderer3d_mod.Material,
+    camera: camera_mod.Camera3D,
+    model: mat4,
+) -> void:
+    let context = require_context()
+    unsafe:
+        context.draw_mesh(mesh, material, camera, model)
+
+
+public function shader_load_file(
+    path: str,
+    vertex_entry: str,
+    fragment_entry: str,
+) -> handle_mod.Handle[assets_mod.ShaderAsset]:
+    let context = require_context()
+    unsafe:
+        return context.shader_load_file(path, vertex_entry, fragment_entry)
+
+
+public function draw_fullscreen_shader_asset(
+    shader: handle_mod.Handle[assets_mod.ShaderAsset],
+    texture: handle_mod.Handle[resources_mod.Texture],
+    sampler: handle_mod.Handle[resources_mod.Sampler],
+) -> void:
+    let context = require_context()
+    unsafe:
+        context.draw_fullscreen_shader_asset(shader, texture, sampler)
+
+
+public function shader_release(shader: handle_mod.Handle[assets_mod.ShaderAsset]) -> bool:
+    let context = require_context()
+    unsafe:
+        return context.shader_release(shader)
+
+
+public function texture_state(
+    texture: handle_mod.Handle[resources_mod.Texture],
+) -> assets_mod.LoadState:
+    let context = require_context()
+    return context.texture_state(texture)
+
+
+public function audio_clip_state(
+    clip: handle_mod.Handle[audio_mod.AudioClip],
+) -> assets_mod.LoadState:
+    let context = require_context()
+    return context.audio_clip_state(clip)
+
+
+public function texture_release(
+    texture: handle_mod.Handle[resources_mod.Texture],
+) -> bool:
+    let context = require_context()
+    unsafe:
+        return context.texture_release(texture)
+
+
+public function audio_clip_release(clip: handle_mod.Handle[audio_mod.AudioClip]) -> bool:
+    let context = require_context()
+    unsafe:
+        return context.audio_clip_release(clip)
+
+
+public function audio_stream_release(stream: handle_mod.Handle[audio_mod.AudioStream]) -> bool:
+    let context = require_context()
+    unsafe:
+        return context.audio_stream_release(stream)

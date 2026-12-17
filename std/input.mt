@@ -37,6 +37,8 @@ public const GAMEPAD_BUTTON_CAPACITY: ptr_uint = 32
 public const GAMEPAD_AXIS_CAPACITY: ptr_uint = 8
 public const DEFAULT_DEADZONE: float = 0.2
 
+public type ActionId = ptr_uint
+
 ## Fixed-capacity input state for tests, replays, and deterministic game loops.
 ## Backends fill this snapshot; gameplay code never needs platform callbacks.
 public struct InputSnapshot:
@@ -354,7 +356,7 @@ extending InputMap:
             clamped = 1.0
         this.deadzone = clamped
 
-    public editable function add_action(name: str) -> ptr_uint:
+    public editable function add_action(name: str) -> ActionId:
         let id = this.actions.len()
         let action = InputAction(name = name, bindings = vec.Vec[InputBinding].create())
         this.actions.push(action)

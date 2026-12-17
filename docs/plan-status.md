@@ -18,6 +18,15 @@ Current project line: **0.35.2, released** (`main`).  The newest tag is
 
 ## Active work
 
+- **std.engine onboarding surface (session 327 continued)**: named input
+  constants (`KEY_*`, `MOUSE_BUTTON_*`, `GAMEPAD_BUTTON_*`, `GAMEPAD_AXIS_*`)
+  live in `std.engine.input` and are re-exported from `std.engine`;
+  `std.input.ActionId` names action IDs and `InputMap.add_action` returns it.
+  `engine.init_with_config(EngineConfig)` replaces config-dropping init-only
+  setup, and the Tier-A façade wraps render targets, meshes, shader assets,
+  async asset state, and resource release helpers. Engine examples use
+  returned action IDs and named constants; `examples/engine/template.mt` adds
+  a minimal configured starter with hot reload.
 - **std.engine lifecycle and recoverable errors (session 327)**: added
   per-resource teardown (`Resources.destroy_texture`/`destroy_buffer`/
   `destroy_sampler`/`destroy_render_target`, `Mesh.release`,

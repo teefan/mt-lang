@@ -4,10 +4,10 @@ import std.engine.gfx.camera as camera_mod
 import std.engine.gfx.renderer3d as renderer3d_mod
 import std.engine.gfx.resources as resources_mod
 import std.engine.gfx.shaders as shaders_mod
+import std.engine.input as input_mod
 import std.engine.types as types_mod
 import std.engine.window as window_mod
 
-const KEY_ESCAPE: int = 27
 const POST_SHADER_KEY: ulong = 0x504F535450524F43
 const POST_FRAGMENT_ENTRY: cstr = c"main"
 
@@ -56,7 +56,7 @@ function main() -> int:
 
     var angle: float = 0.4
     while ctx.begin_frame(window_mod.ticks_ns()):
-        if ctx.input.key_pressed(KEY_ESCAPE):
+        if ctx.input.key_pressed(input_mod.KEY_ESCAPE):
             ctx.request_quit()
 
         angle += float<-ctx.dt() * 0.9

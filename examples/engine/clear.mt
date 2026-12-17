@@ -2,7 +2,6 @@ import std.engine as engine
 import std.engine.types as types
 import std.math as math
 
-const KEY_ESCAPE: int = 27
 const COLOR_SPEED: double = 1.5
 const TWO_PI_OVER_THREE: double = 2.0943951023931953
 const FOUR_PI_OVER_THREE: double = 4.1887902047863905
@@ -14,7 +13,7 @@ function main() -> int:
 
     var elapsed: double = 0.0
     while engine.begin_frame():
-        if engine.key_pressed(KEY_ESCAPE):
+        if engine.key_pressed(engine.KEY_ESCAPE):
             engine.request_quit()
 
         elapsed += engine.dt()

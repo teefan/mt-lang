@@ -40,9 +40,15 @@ MSL/HLSL/DXIL at runtime.
 ## API tiers
 
 - **Tier A (prototype):** `std.engine` convenience functions operate on the
-  single thread-local active `EngineContext` created by `init(...)`:
+  single thread-local active `EngineContext` created by `init(...)` or
+  `init_with_config(EngineConfig)`:
   `begin_frame`, `step_fixed`, `end_frame`, `dt`, `draw_sprite`, `draw_text`,
-  `key_down`, `play_sound`, etc.
+  `key_down`, `play_sound`, `render_target_create`, `mesh_create_cube`,
+  `draw_mesh`, `shader_load_file`, `texture_state`, and the release helpers.
+  Named input constants (`KEY_ESCAPE`, `KEY_SPACE`, `KEY_LEFT`,
+  `MOUSE_BUTTON_LEFT`, `GAMEPAD_BUTTON_SOUTH`, `GAMEPAD_AXIS_LEFTX`, etc.)
+  are re-exported from `std.engine` and `std.engine.input`; `InputMap.add_action`
+  returns `std.input.ActionId`.
 - **Tier B (production):** explicit `ref[EngineContext]` APIs plus
   `Camera2D`/`Camera3D`, `RenderTarget`, action maps, audio buses, materials,
   and fixed-timestep simulation.
@@ -112,7 +118,9 @@ MSL/HLSL/DXIL at runtime.
   file streaming and MP3 remain future work). `std.engine.gfx.text` uses the
   embedded ASCII 8x8 bitmap font; `measure` and `draw_text` both skip
   non-printable/non-ASCII bytes, and TTF/MSDF fonts are not wired yet.
-- **Example:** `examples/engine/render_target.mt` renders a rotating lit cube
+- **Example:** `examples/engine/template.mt` is the minimal configured
+  template (`EngineConfig`, `init_with_config`, hot reload, named constants);
+  `examples/engine/render_target.mt` renders a rotating lit cube
   to an offscreen 640x360 `RGBA16F` `RenderTarget` with depth testing and a
   2D corner marker flushed into the same pass, then runs a custom
   Reinhard-tonemap + vignette fragment shader fullscreen over the swapchain

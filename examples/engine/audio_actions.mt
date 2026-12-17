@@ -2,10 +2,6 @@ import std.engine as engine
 import std.input as inp
 import std.stdio as stdio
 
-const KEY_ESCAPE: int = 27
-const KEY_SPACE: int = 32
-const ACT_FIRE: ptr_uint = 0
-
 
 function main() -> int:
     engine.init(title = "examples/engine/audio_actions", width = 960, height = 540)
@@ -13,11 +9,10 @@ function main() -> int:
 
     var map = inp.InputMap.create()
     defer: map.release()
-    let fire_id = map.add_action("fire")
-    let _ = fire_id
-    map.bind_key(ACT_FIRE, KEY_SPACE)
-    map.bind_mouse(ACT_FIRE, 1)
-    map.bind_gamepad(ACT_FIRE, 0, 0)
+    let fire = map.add_action("fire")
+    map.bind_key(fire, engine.KEY_SPACE)
+    map.bind_mouse(fire, engine.MOUSE_BUTTON_LEFT)
+    map.bind_gamepad(fire, 0, engine.GAMEPAD_BUTTON_SOUTH)
 
     let music = engine.load_stream("examples/raylib/resources/target.ogg")
     let shot = engine.load_clip("examples/raylib/resources/sound.wav")
@@ -29,11 +24,11 @@ function main() -> int:
 
     var shots: uint = 0u
     while engine.begin_frame():
-        if engine.key_pressed(KEY_ESCAPE):
+        if engine.key_pressed(engine.KEY_ESCAPE):
             engine.request_quit()
 
-        if engine.action_pressed_buffered(ACT_FIRE, ref_of(map), 0.12):
-            let _ = engine.consume_action(ACT_FIRE)
+        if engine.action_pressed_buffered(fire, ref_of(map), 0.12):
+            let _ = engine.consume_action(fire)
             shots += 1u
             let step = shots % 6u
             let pitch = 0.8 + float<-step * 0.12

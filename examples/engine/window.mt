@@ -2,7 +2,6 @@ import std.engine as engine
 import std.engine.events as events
 import std.stdio as stdio
 
-const KEY_ESCAPE: int = 27
 const TICK_LOG_INTERVAL: ulong = 60
 
 
@@ -12,7 +11,7 @@ function main() -> int:
 
     var ticks: ulong = 0
     while engine.begin_frame():
-        if engine.key_pressed(KEY_ESCAPE):
+        if engine.key_pressed(engine.KEY_ESCAPE):
             engine.request_quit()
 
         while true:
