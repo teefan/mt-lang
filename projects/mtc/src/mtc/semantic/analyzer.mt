@@ -8839,10 +8839,104 @@ function check_format_string_parts(
             part = read(parts.data + i)
         match part:
             ast.FormatStringPart.fmt_expr as fe:
-                let _ty = infer_expr(ctx, scope, fe.expression)
+                let value_ty = infer_expr(ctx, scope, fe.expression)
+                if not format_interpolation_allowed(ctx, value_ty):
+                    var msg = string.String.create()
+                    msg.append("cannot interpolate value of type ")
+                    msg.append(types.type_to_string(value_ty))
+                    msg.append(" in a format string")
+                    report(ctx, expr_source_line(fe.expression), 1, msg.as_str())
             ast.FormatStringPart.fmt_text:
                 pass
         i += 1
+
+
+## Whether `{ty}` is allowed in an f-string interpolation: str, cstr, bool, a
+## numeric primitive, an integer-backed enum or flags, a type implementing the
+## format_len/append_format hook pair, or an unresolved/generic type variable.
+## Aggregate and container types used to fall through to an int cast in C.
+function format_interpolation_allowed(ctx: ref[Context], ty: types.Type) -> bool:
+    if types.contains_error(ty) or types.contains_type_var(ty):
+        return true
+    match ty:
+        types.Type.ty_literal_int:
+            return true
+        types.Type.ty_str:
+            return true
+        types.Type.ty_primitive as p:
+            return p.name == "bool" or p.name == "cstr" or types.is_numeric_name(p.name)
+        types.Type.ty_named as n:
+            if type_has_format_hooks(ctx, ty):
+                return true
+            let n_np = unsafe: read(n.payload)
+            if ctx.variant_types.contains(n_np.name):
+                return false
+            if ctx.structs.contains(n_np.name) or ctx.unions.contains(n_np.name):
+                return false
+            return true
+        types.Type.ty_imported as im:
+            if type_has_format_hooks(ctx, ty):
+                return true
+            let im_bp = unsafe: read(im.payload)
+            let binding_ptr = find_binding(ctx, im_bp.module_name) else:
+                return true
+            let binding = unsafe: read(binding_ptr)
+            if binding.structs.contains(im_bp.name) or binding.unions.contains(im_bp.name):
+                return false
+            let members_ptr = binding.member_names.get(im_bp.name)
+            if members_ptr != null:
+                let members = unsafe: read(members_ptr)
+                if members.len > 0:
+                    let first_member = unsafe: read(members.data)
+                    if binding.variant_arm_fields.contains(payload_struct_key(im_bp.name, first_member)):
+                        return false
+            return true
+        types.Type.ty_variant_arm_payload:
+            return false
+        types.Type.ty_generic as g:
+            let g_bp = unsafe: read(g.payload)
+            if g_bp.name == "Option" or g_bp.name == "Result":
+                return false
+            return (
+                generic_receiver_has_method(ctx, ty, "format_len")
+                and generic_receiver_has_method(ctx, ty, "append_format")
+            )
+        types.Type.ty_tuple:
+            return false
+        types.Type.ty_function:
+            return false
+        types.Type.ty_nullable:
+            return false
+        types.Type.ty_dyn:
+            return false
+        types.Type.ty_dyn_vtable:
+            return false
+        types.Type.ty_opaque:
+            return type_has_format_hooks(ctx, ty)
+        types.Type.ty_null:
+            return false
+        types.Type.ty_event:
+            return false
+        types.Type.ty_handle:
+            return false
+        types.Type.ty_type_meta:
+            return false
+        _:
+            return true
+
+
+function type_has_format_hooks(ctx: ref[Context], ty: types.Type) -> bool:
+    match resolve_method_sig(ctx, ty, "format_len"):
+        Option.some as len_sig:
+            if len_sig.value.method_kind == ast.MethodKind.mk_editable:
+                return false
+            match resolve_method_sig(ctx, ty, "append_format"):
+                Option.some as append_sig:
+                    return append_sig.value.method_kind != ast.MethodKind.mk_editable
+                Option.none:
+                    return false
+        Option.none:
+            return false
 
 
 ## Check a proc literal's body (`proc(x: int) -> bool: …`): the parameters are
@@ -12978,6 +13072,254 @@ function check_construction(
                 pass
         i += 1
     seen.release()
+
+
+## Validate a variant-arm constructor call (`V.arm(x = ...)`,
+## `Option[int].some(value = ...)`) against the arm's payload fields, the way
+## `check_construction` validates a struct literal.  Before this check named
+## arguments were accepted with any type and only failed in generated C.
+public function check_variant_arm_construction(
+    ctx: ref[Context],
+    scope: ref[sscope.Scope],
+    receiver: ptr[ast.Expr],
+    variant_name: str,
+    arm_name: str,
+    args: span[ast.Argument],
+    arg_types: span[types.Type],
+    line: ptr_uint,
+    column: ptr_uint,
+) -> void:
+    var module_name = type_owner_module(ctx, variant_name)
+    var type_args = span[types.Type]()
+    match type_instance_receiver(ctx, scope, receiver):
+        Option.some as instance:
+            match instance.value:
+                types.Type.ty_imported as im:
+                    let im_bp = unsafe: read(im.payload)
+                    module_name = im_bp.module_name
+                    type_args = im_bp.args
+                types.Type.ty_named as n:
+                    let n_np = unsafe: read(n.payload)
+                    module_name = n_np.module_name
+                _:
+                    pass
+        Option.none:
+            pass
+    check_variant_arm_fields(
+        ctx,
+        scope,
+        variant_name,
+        module_name,
+        arm_name,
+        type_args,
+        args,
+        arg_types,
+        line,
+        column,
+    )
+
+
+## Imported module-qualified variant-arm constructors (`lib.Token.ident(...)`,
+## `lib.Option[int].some(...)`): the payload fields and type parameters live on
+## the exporter's `ModuleBinding`.
+public function check_imported_variant_arm_construction(
+    ctx: ref[Context],
+    scope: ref[sscope.Scope],
+    receiver: ptr[ast.Expr],
+    arm_name: str,
+    args: span[ast.Argument],
+    arg_types: span[types.Type],
+    line: ptr_uint,
+    column: ptr_uint,
+) -> void:
+    unsafe:
+        match read(receiver):
+            ast.Expr.expr_member_access as inner:
+                match read(inner.receiver):
+                    ast.Expr.expr_identifier as alias_id:
+                        if scope_get(scope, alias_id.name) != null:
+                            return
+                        let module_name_ptr = ctx.import_aliases.get(alias_id.name) else:
+                            return
+                        let binding_ptr = find_binding(ctx, read(module_name_ptr)) else:
+                            return
+                        let key = payload_struct_key(inner.member_name, arm_name)
+                        if not read(binding_ptr).variant_arm_fields.contains(key):
+                            return
+                        check_variant_arm_fields(
+                            ctx,
+                            scope,
+                            inner.member_name,
+                            read(module_name_ptr),
+                            arm_name,
+                            span[types.Type](),
+                            args,
+                            arg_types,
+                            line,
+                            column,
+                        )
+                    _:
+                        pass
+            ast.Expr.expr_specialization as spec:
+                match read(spec.callee):
+                    ast.Expr.expr_member_access as type_ma:
+                        match read(type_ma.receiver):
+                            ast.Expr.expr_identifier as alias_id:
+                                if scope_get(scope, alias_id.name) != null:
+                                    return
+                                let module_name_ptr = ctx.import_aliases.get(alias_id.name) else:
+                                    return
+                                let binding_ptr = find_binding(ctx, read(module_name_ptr)) else:
+                                    return
+                                let key = payload_struct_key(type_ma.member_name, arm_name)
+                                if not read(binding_ptr).variant_arm_fields.contains(key):
+                                    return
+                                let resolved_args = resolve_type_arguments(ctx, spec.arguments)
+                                check_variant_arm_fields(
+                                    ctx,
+                                    scope,
+                                    type_ma.member_name,
+                                    read(module_name_ptr),
+                                    arm_name,
+                                    resolved_args,
+                                    args,
+                                    arg_types,
+                                    line,
+                                    column,
+                                )
+                            _:
+                                pass
+                    _:
+                        pass
+            _:
+                pass
+
+
+public function check_variant_arm_fields(
+    ctx: ref[Context],
+    scope: ref[sscope.Scope],
+    variant_name: str,
+    module_name: str,
+    arm_name: str,
+    type_args: span[types.Type],
+    args: span[ast.Argument],
+    arg_types: span[types.Type],
+    line: ptr_uint,
+    column: ptr_uint,
+) -> void:
+    let key = payload_struct_key(variant_name, arm_name)
+    var decls: span[types.PayloadField]
+    var params: span[str]
+    if module_name.len == 0 or module_name.equal(ctx.module_name) or prelude_variant_module(variant_name).len > 0:
+        let decls_ptr = ctx.arm_payload_field_types.get(key) else:
+            return
+        let params_ptr = ctx.variant_param_names.get(variant_name) else:
+            return
+        decls = unsafe: read(decls_ptr)
+        params = unsafe: read(params_ptr)
+    else:
+        let binding = find_binding(ctx, module_name) else:
+            return
+        let decls_ptr = unsafe: read(binding).variant_arm_fields.get(key) else:
+            return
+        let tps_ptr = unsafe: read(binding).type_param_names.get(variant_name) else:
+            return
+        decls = unsafe: read(decls_ptr)
+        params = variant_type_param_names(unsafe: read(tps_ptr))
+
+    var subs = map_mod.Map[str, types.Type].create()
+    defer: subs.release()
+    var pi: ptr_uint = 0
+    while pi < params.len and pi < type_args.len:
+        unsafe:
+            subs.set(read(params.data + pi), read(type_args.data + pi))
+        pi += 1
+    var fields = vec.Vec[types.PayloadField].create()
+    defer: fields.release()
+    var fi: ptr_uint = 0
+    while fi < decls.len:
+        let decl = unsafe: read(decls.data + fi)
+        fields.push(types.PayloadField(
+            name = decl.name,
+            ty = substitute_type(decl.ty, ref_of(subs)),
+        ))
+        fi += 1
+
+    var display = string.String.with_capacity(variant_name.len + arm_name.len + 1)
+    defer: display.release()
+    display.append(variant_name)
+    display.push_byte('.')
+    display.append(arm_name)
+
+    var unnamed = false
+    var scan: ptr_uint = 0
+    while scan < args.len:
+        let arg = unsafe: read(args.data + scan)
+        match arg.arg_name:
+            Option.none:
+                unnamed = true
+            Option.some:
+                pass
+        scan += 1
+    if unnamed:
+        report(ctx, line, column, "variant arm construction requires named fields")
+        return
+
+    var seen = map_mod.Map[str, bool].create()
+    defer: seen.release()
+    var i: ptr_uint = 0
+    while i < args.len:
+        let arg = unsafe: read(args.data + i)
+        match arg.arg_name:
+            Option.some as nm:
+                if seen.contains(nm.value):
+                    report(ctx, line, column, duplicate_field_message(display.as_str(), nm.value))
+                seen.set(nm.value, true)
+                var found = false
+                var field_ty: types.Type = types.Type.ty_error
+                var fj: ptr_uint = 0
+                while fj < fields.len():
+                    let field_ptr = fields.get(fj) else:
+                        break
+                    let field = unsafe: read(field_ptr)
+                    if field.name.equal(nm.value):
+                        field_ty = field.ty
+                        found = true
+                        break
+                    fj += 1
+                if not found:
+                    report(ctx, line, column, unknown_member_message("field", display.as_str(), nm.value))
+                else if i < arg_types.len:
+                    let actual = unsafe: read(arg_types.data + i)
+                    mark_own_move(ctx, scope, arg.arg_value, field_ty)
+                    if types.is_raw_pointer(field_ty) and types.is_own_type(actual):
+                        mark_own_transfer(ctx, scope, arg.arg_value)
+                    if (
+                        not types.contains_type_var(field_ty)
+                        and not types.contains_error(field_ty)
+                        and not types.contains_error(actual)
+                    ):
+                        if incompatible_value_with_consts(
+                            ctx,
+                            field_ty,
+                            actual,
+                            arg.arg_value,
+                            ref_of(ctx.const_values),
+                        ):
+                            report(
+                                ctx,
+                                line,
+                                column,
+                                field_type_mismatch_message(
+                                    display.as_str(),
+                                    nm.value,
+                                    field_ty,
+                                    actual,
+                                ),
+                            )
+            Option.none:
+                pass
+        i += 1
 
 
 public function field_type(fields: span[FieldEntry], name: str) -> ptr[types.Type]?:

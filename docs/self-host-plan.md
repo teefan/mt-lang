@@ -11383,3 +11383,43 @@ full `test/mt` 224/0; `strict_c`; examples 326/0; `format_lint` clean;
 differ=0; `golden_diag` files=512 changed=16 unrecorded=37 differ=0;
 `golden_format` modes=3 files=882 changed=79 unrecorded=72 differ=0;
 `refactor_guard --check --strict --ratchet` ok.
+
+### Session 326 — mtc 0.35.2 release
+
+Patch release for the NetTea HTTP/API-workbench dogfooding findings:
+
+- **Variant-arm constructor type checking:** `V.arm(x = ...)` and generic arm
+  constructors now validate named payload fields (required named fields,
+  duplicate/unknown fields, and type compatibility after generic parameter
+  substitution) for local, prelude, imported, and module-qualified arms.
+  Previously variant constructors were unchecked, so mismatches such as
+  `V.a(x = "wrong")` or `Option[span[ubyte]].some(value = const_span_view)`
+  passed `check` and failed in generated C.  Added diagnostics fixtures
+  `variant_arm_field_type.mt`, `variant_arm_const_span.mt` and semantic tests.
+- **Std fixes exposed by the new check:** `std.http.post`/`put`/`patch` and
+  `std.oauth2.exchange_code`/`refresh_access_token` copy their body text into a
+  mutable `bytes.Bytes` before wrapping it in `Option[span[ubyte]]`.
+- **Format-string interpolation types:** interpolation now rejects aggregate,
+  container, nullable, and function types unless the value type implements the
+  `format_len`/`append_format` hook pair; scalar, enum/flags, and `str`/`cstr`
+  rules follow manual §7.  Previously structs fell through to an int cast and
+  failed in C.  Added `format_string_struct.mt` plus semantic tests covering
+  hook and non-hook paths.
+- **`Task[void]` direct wait/run:** generic `T = void` return lowering no
+  longer hoists an expression into a `void __mt_return_value_N` local; returns
+  with defers evaluate the void expression before cleanups, and a direct
+  `Task[T]` passed where `proc() -> Task[T]` is expected is explicitly
+  compatible (no strict-types warning on `aio.run(async_void())`).  Added
+  `test/mt/wait_void_test.mt`.
+- Version **0.35.2**; docs, plan status, CLI oracle (272 cases), refactor
+  guard baseline, and bootstrap seed updated.  Artifact
+  `dist/mtc-0.35.2-linux-x86_64.tar.gz` (13,544,816 bytes, sha256
+  `b794be9556d8ef9d0867232c2858c7594e3db24c71cf52fe48ff5ec1c8eb8d4b`),
+  clean-path release smoke green; installed locally as `mtc 0.35.2` and
+  tagged as **v0.35.2**.
+
+Verification (clean worktree at this commit): bootstrap fixed point (including
+refreshed seed); compiler suite 27/0; `test/mt` 228/0; golden CLI 272/272;
+format/lint/diag parity differ=0; `format_lint` 950 files clean; conformance
+83/83; strict-types census 0; imported bindings 31/31; refactor guard strict
+ratchet; release split build and release smoke.

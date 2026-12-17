@@ -181,7 +181,9 @@ public async function exchange_code(
     )
 
     let header_span = span[http.RequestHeader](data = ptr_of(headers[0]), len = 2)
-    let body_span = text.as_byte_span(form_body.as_str())
+    var body_bytes = bytes.Bytes.copy(text.as_byte_span(form_body.as_str()))
+    defer: body_bytes.release()
+    let body_span = body_bytes.as_span()
 
     let request_result = await http.request(
         config.token_url.as_str(),
@@ -324,7 +326,9 @@ public async function refresh_access_token(
     )
 
     let header_span = span[http.RequestHeader](data = ptr_of(headers[0]), len = 2)
-    let body_span = text.as_byte_span(form_body.as_str())
+    var body_bytes = bytes.Bytes.copy(text.as_byte_span(form_body.as_str()))
+    defer: body_bytes.release()
+    let body_span = body_bytes.as_span()
 
     let request_result = await http.request(
         config.token_url.as_str(),

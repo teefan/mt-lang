@@ -27,9 +27,30 @@ public function check_member_call(
 ) -> types.Type:
     match variant_receiver_name(ctx, scope, receiver, method_name):
         Option.some as variant_name:
+            analyzer.check_variant_arm_construction(
+                ctx,
+                scope,
+                receiver,
+                variant_name.value,
+                method_name,
+                args,
+                arg_types,
+                line,
+                column,
+            )
             mark_variant_arm_moves(ctx, scope, variant_name.value, method_name, args, arg_types)
         Option.none:
             pass
+    analyzer.check_imported_variant_arm_construction(
+        ctx,
+        scope,
+        receiver,
+        method_name,
+        args,
+        arg_types,
+        line,
+        column,
+    )
 
     match imported_static_member(ctx, scope, receiver, method_name, line, column):
         Option.some as imported_static:

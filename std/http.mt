@@ -1184,8 +1184,9 @@ async function request_with_body(
 ) -> Result[Response, Error]:
     var ct = RequestHeader(name = "Content-Type", value = content_type)
     let headers = span[RequestHeader](data = ptr_of(ct), len = 1)
-    let body_bytes = text.as_byte_span(body)
-    return await request(url, method, headers, Option[span[ubyte]].some(value = body_bytes))
+    var body_bytes = bytes.Bytes.copy(text.as_byte_span(body))
+    defer: body_bytes.release()
+    return await request(url, method, headers, Option[span[ubyte]].some(value = body_bytes.as_span()))
 
 
 public async function post(url: str, body: str, content_type: str) -> Result[Response, Error]:

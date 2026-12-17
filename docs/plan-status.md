@@ -1,7 +1,7 @@
 # Planning Status
 
-Current project line: **0.35.1, released** (`main`).  The newest tag is
-`v0.35.1`; the release archive and checksum are in `dist/`.  The affine, drop-hook and owned-teardown work is archived on
+Current project line: **0.35.2, released** (`main`).  The newest tag is
+`v0.35.2`; the release archive and checksum are in `dist/`.  The affine, drop-hook and owned-teardown work is archived on
 `archive/post-0.18`.
 
 ## Authoritative documents
@@ -18,6 +18,22 @@ Current project line: **0.35.1, released** (`main`).  The newest tag is
 
 ## Active work
 
+- **0.35.2 (session 326)**: patch release for the NetTea HTTP/API-workbench
+  dogfooding findings.  Variant-arm constructors (`V.arm(x = ...)`,
+  `Option[T].some(value = ...)`, imported arms) now validate named payload
+  fields (required names, duplicate/unknown fields, and types after generic
+  substitution) instead of passing `check` and failing in generated C.
+  `std.http` post/put/patch and `std.oauth2` token requests build mutable
+  `bytes.Bytes` body spans.  f-string interpolation rejects aggregate,
+  container, nullable, and function types unless the value type implements the
+  `format_len`/`append_format` hook pair.  Generic `T = void` return lowering
+  evaluates `return void_expr()` before defers instead of emitting a `void`
+  temp, and direct `Task[T]` arguments to `proc() -> Task[T]` roots are
+  explicitly compatible (no strict-types warning on `aio.run(async_void())`).
+  Artifact `dist/mtc-0.35.2-linux-x86_64.tar.gz` (13,544,816 bytes, sha256
+  `b794be9556d8ef9d0867232c2858c7594e3db24c71cf52fe48ff5ec1c8eb8d4b`) passed
+  release smoke and is tagged as **v0.35.2**.  Version 0.35.2; docs,
+  CLI/format oracles, refactor guard, and bootstrap seed updated.
 - **std.engine Phase 7 start — VFS (session 324)**: `std.engine.vfs.Vfs`
   provides a generational mount table with longest-prefix virtual path
   resolution, separator/`.`/`..` normalization and escape rejection, OS

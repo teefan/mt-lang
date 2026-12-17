@@ -288,6 +288,14 @@ public function types_explicitly_compatible_with_consts(
         _:
             pass
 
+    # 3c Direct task expression passed where a `proc() -> Task[...]` root is
+    #    expected (`aio.wait(async_fn())`, `aio.run(async_fn())`): the lowering
+    #    bridges the task into a root proc, so this is explicitly compatible and
+    #    must not fall through to the permissive fallback (which strict-types
+    #    would warn about).
+    if task_root_proc_bridge_compatible(expected, actual):
+        return true
+
     # 4  ref[T] ↔ ref[T]: compare referenced pointee types.
     let e_is_ref = types.is_ref_type(expected)
     let a_is_ref = types.is_ref_type(actual)
@@ -538,6 +546,42 @@ function dyn_compatible(expected: types.Type, actual: types.Type) -> bool:
                     return types.type_equals(expected, actual)
                 _:
                     return false
+        _:
+            return false
+
+
+## The inner payload type of a `Task[T]` (generic or imported alias), or none.
+function task_inner_type(t: types.Type) -> Option[types.Type]:
+    match t:
+        types.Type.ty_generic as g:
+            let g_bp = unsafe: read(g.payload)
+            if g_bp.name == "Task" and g_bp.args.len == 1:
+                return Option[types.Type].some(value = unsafe: read(g_bp.args.data + 0))
+            return Option[types.Type].none
+        types.Type.ty_imported as im:
+            let im_bp = unsafe: read(im.payload)
+            if im_bp.name == "Task" and im_bp.args.len == 1:
+                return Option[types.Type].some(value = unsafe: read(im_bp.args.data + 0))
+            return Option[types.Type].none
+        _:
+            return Option[types.Type].none
+
+
+## `proc() -> Task[T]` accepts a direct `Task[T]` expression in `wait`/`run`
+## call positions; the lowering wraps the task in a task-root proc.
+function task_root_proc_bridge_compatible(expected: types.Type, actual: types.Type) -> bool:
+    match expected:
+        types.Type.ty_function as ft:
+            let ft_ft = unsafe: read(ft.payload)
+            if not ft_ft.is_proc or ft_ft.params.len != 0:
+                return false
+            let inner_expected = task_inner_type(unsafe: read(ft_ft.return_type)) else:
+                return false
+            let inner_actual = task_inner_type(actual) else:
+                return false
+            if types.contains_type_var(inner_expected) or types.contains_error(inner_expected):
+                return true
+            return types.type_equals(inner_expected, inner_actual)
         _:
             return false
 

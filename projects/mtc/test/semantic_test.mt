@@ -3815,6 +3815,33 @@ function test_match_on_arm_payload_is_flagged() -> void:
 
 
 @[test]
+function test_variant_arm_constructor_arguments_are_checked() -> void:
+    let source = "variant V:\n    a(x: int)\n    b\n\nfunction main() -> int:\n    let value = V.a(x = \"wrong\")\n    let _ = value\n    return 0\n"
+    expect_flagged(source)
+    expect(
+        has_diagnostic_containing(source, "field V.a.x expects int, got str"),
+        "variant arm field type diagnostic",
+    )
+    let const_source = "variant V:\n    a(values: span[int])\n\nconst VALUES: array[int, 3] = (1, 2, 3)\n\nfunction main() -> int:\n    let view = VALUES.as_span()\n    let value = V.a(values = view)\n    let _ = value\n    return 0\n"
+    expect(
+        has_diagnostic_containing(const_source, "field V.a.values expects span[int], got const_span[int]"),
+        "variant arm const_span diagnostic",
+    )
+
+
+@[test]
+function test_format_string_interpolation_type_is_checked() -> void:
+    let bad_source = "struct Point:\n    x: int\n\nfunction main() -> int:\n    let point = Point(x = 1)\n    let text = f\"point=#{point}\"\n    let _ = text\n    return 0\n"
+    expect_flagged(bad_source)
+    expect(
+        has_diagnostic_containing(bad_source, "cannot interpolate value of type Point in a format string"),
+        "format string aggregate diagnostic",
+    )
+    let hook_source = "import std.string as string\n\nstruct Point:\n    x: int\n\nextending Point:\n    function format_len() -> ptr_uint:\n        return 1\n\n    function append_format(output: ref[string.String]) -> void:\n        let _ = output\n\nfunction main() -> int:\n    let point = Point(x = 1)\n    let text = f\"point=#{point}\"\n    let _ = text\n    return 0\n"
+    expect_clean(hook_source)
+
+
+@[test]
 function test_strict_assignability_warns_on_fallback() -> void:
     # `Box[int]` into a `Box[str]` parameter is accepted only by the permissive
     # negative-only fallback.  `--strict-types` exposes that as a warning (not

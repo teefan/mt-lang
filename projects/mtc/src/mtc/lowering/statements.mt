@@ -100,6 +100,20 @@ public function lower_return_stmt(
                                 Option[ptr[ir.Expr]].some(value = lowered),
                             )
                         return
+                    # A void return with an expression (`return some_void_call()`):
+                    # evaluate the expression for its side effects before cleanups
+                    # instead of dropping it or storing it in a void temp.
+                    if rv != null and types.is_void(ret_ty):
+                        var rvh = rv
+                        if ctx.async_cps_active and async_mod.expr_has_await(rv):
+                            rvh = async_cps.async_hoist_awaits(ctx, output, rv)
+                        let lowered = lowering.lower_expr(ctx, rvh)
+                        if types.is_void(lowering.ir_expr_type(lowered)):
+                            output.push(ir.Stmt.stmt_expression(
+                                expression = lowered,
+                                line = r.line,
+                                source_path = ctx.analysis.source_path,
+                            ))
                     # A void return (or no value): cleanups precede completion.
                     lowering.flush_all_defers(ctx, output)
                     async_cps.async_complete_statements(ctx, output, ret_ty, Option[ptr[ir.Expr]].none)
@@ -246,6 +260,27 @@ public function lower_return_stmt(
                     ctx,
                     ctx.current_fn_return_type,
                 ) and not proc_mod.proc_expr_contains_proc_expr(value)
+                # A generic function specialized with `T = void` can spell
+                # `return void_call()`; evaluate the expression before defers and
+                # return no value.  Hoisting it into a `void __mt_return_value_N`
+                # local emitted invalid C.
+                if (
+                    types.is_void(ctx.current_fn_return_type)
+                    and types.is_void(lowering.ir_expr_type(wrapped_final))
+                ):
+                    output.push(ir.Stmt.stmt_expression(
+                        expression = wrapped_final,
+                        line = r.line,
+                        source_path = ctx.analysis.source_path,
+                    ))
+                    lowering.append_cleanup_stmts(output, ret_cleanups)
+                    lowering.flush_all_defers(ctx, output)
+                    output.push(ir.Stmt.stmt_return(
+                        value = null,
+                        line = r.line,
+                        source_path = ctx.analysis.source_path,
+                    ))
+                    return
                 if ((ret_cleanups.len > 0 or lowering.has_pending_defers(ctx)) and not lowering.cleanup_safe_return_expr(value)) or ret_needs_proc_retain:
                     # The host's hoist declares the temp with the *function's*
                     # return type (`block.rb:508`), not the value's own type
