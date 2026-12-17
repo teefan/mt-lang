@@ -665,6 +665,9 @@ extending EngineContext:
     public editable function draw_rect(desc: batch2d_mod.RectDesc) -> void:
         this.batch2d.draw_rect(desc)
 
+    public editable function draw_rounded_rect(desc: batch2d_mod.RoundedRectDesc) -> void:
+        this.batch2d.draw_rounded_rect(desc)
+
     public editable function draw_sprite_sheet(
         sheet: batch2d_mod.SpriteSheet,
         frame_index: uint,
@@ -731,3 +734,19 @@ extending EngineContext:
 
     public function interp_alpha() -> float:
         return this.clock.interp_alpha
+
+    public function mouse_position_render() -> vec2:
+        let position = this.input.mouse_position()
+        if this.window.is_open():
+            return this.window.logical_to_pixel(position)
+        return position
+
+    public function window_to_render(point: vec2) -> vec2:
+        if this.window.is_open():
+            return this.window.logical_to_pixel(point)
+        return point
+
+    public function render_to_window(point: vec2) -> vec2:
+        if this.window.is_open():
+            return this.window.pixel_to_logical(point)
+        return point

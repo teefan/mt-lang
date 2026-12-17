@@ -356,6 +356,28 @@ public function draw_rect(
         context.draw_rect(desc)
 
 
+public function draw_rounded_rect(
+    x: float,
+    y: float,
+    width: float,
+    height: float,
+    radius: float,
+    color: types_mod.Color,
+    layer: uint = 0u,
+    order: uint = 0u,
+) -> void:
+    let context = require_context()
+    var desc = batch2d_mod.RoundedRectDesc.create()
+    desc.position = vec2(x = x, y = y)
+    desc.size = vec2(x = width, y = height)
+    desc.radius = radius
+    desc.color = color
+    desc.layer = layer
+    desc.order = order
+    unsafe:
+        context.draw_rounded_rect(desc)
+
+
 public function draw_circle(
     x: float,
     y: float,
@@ -487,6 +509,21 @@ public function mouse_position() -> vec2:
     let context = require_context()
     unsafe:
         return context.input.mouse_position()
+
+
+public function mouse_position_render() -> vec2:
+    let context = require_context()
+    return context.mouse_position_render()
+
+
+public function window_to_render(point: vec2) -> vec2:
+    let context = require_context()
+    return context.window_to_render(point)
+
+
+public function render_to_window(point: vec2) -> vec2:
+    let context = require_context()
+    return context.render_to_window(point)
 
 
 public function mouse_delta() -> vec2:

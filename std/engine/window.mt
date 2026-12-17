@@ -92,6 +92,23 @@ extending Window:
             return 1.0
         return sdl.get_window_display_scale(window)
 
+    public function pixel_ratio() -> vec2:
+        let (pixel_width, pixel_height) = this.pixel_size()
+        if pixel_width <= 0 or pixel_height <= 0 or this.width <= 0 or this.height <= 0:
+            return vec2(x = 1.0, y = 1.0)
+        return vec2(
+            x = float<-pixel_width / float<-this.width,
+            y = float<-pixel_height / float<-this.height,
+        )
+
+    public function logical_to_pixel(point: vec2) -> vec2:
+        let ratio = this.pixel_ratio()
+        return vec2(x = point.x * ratio.x, y = point.y * ratio.y)
+
+    public function pixel_to_logical(point: vec2) -> vec2:
+        let ratio = this.pixel_ratio()
+        return vec2(x = point.x / ratio.x, y = point.y / ratio.y)
+
     public function set_title(title: str) -> bool:
         let window = this.inner else:
             return false

@@ -163,6 +163,32 @@ extending RectDesc:
             pass_id = 0u,
         )
 
+public struct RoundedRectDesc:
+    position: vec2
+    size: vec2
+    radius: float
+    color: types_mod.Color
+    layer: uint
+    order: uint
+    blend: uint
+    material: uint
+    pass_id: uint
+
+
+extending RoundedRectDesc:
+    public static function create() -> RoundedRectDesc:
+        return RoundedRectDesc(
+            position = vec2(x = 0.0, y = 0.0),
+            size = vec2(x = 0.0, y = 0.0),
+            radius = 0.0,
+            color = types_mod.WHITE,
+            layer = 0u,
+            order = 0u,
+            blend = BLEND_ALPHA,
+            material = 0u,
+            pass_id = 0u,
+        )
+
 public struct CircleDesc:
     center: vec2
     radius: float
@@ -952,6 +978,170 @@ extending Batch2D:
             desc.blend,
             desc.material,
             desc.pass_id,
+        )
+
+    editable function append_quad_piece(
+        texture_handle: handle_mod.Handle[resources_mod.Texture],
+        position: vec2,
+        size: vec2,
+        pivot: vec2,
+        color: types_mod.Color,
+        layer: uint,
+        order: uint,
+        blend: uint,
+        material: uint,
+        pass_id: uint,
+    ) -> void:
+        if size.x <= 0.0 or size.y <= 0.0:
+            return
+        let instance = SpriteInstance(
+            position = position,
+            size = size,
+            rotation = 0.0,
+            uv_rect = vec4(x = 0.0, y = 0.0, z = 1.0, w = 1.0),
+            color = pack_color(types_mod.resolve_tint(color)),
+            pivot = pivot,
+        )
+        this.append_instance(texture_handle, instance, layer, order, blend, material, pass_id)
+
+    public editable function draw_rounded_rect(desc: RoundedRectDesc) -> void:
+        if not this.ready or desc.size.x <= 0.0 or desc.size.y <= 0.0:
+            return
+        var radius = desc.radius
+        let max_radius = if desc.size.x < desc.size.y: desc.size.x * 0.5 else: desc.size.y * 0.5
+        if radius > max_radius:
+            radius = max_radius
+        if radius <= 0.0:
+            var rect_desc = RectDesc.create()
+            rect_desc.position = desc.position
+            rect_desc.size = desc.size
+            rect_desc.color = desc.color
+            rect_desc.layer = desc.layer
+            rect_desc.order = desc.order
+            rect_desc.blend = desc.blend
+            rect_desc.material = desc.material
+            rect_desc.pass_id = desc.pass_id
+            this.draw_rect(rect_desc)
+            return
+        let x = desc.position.x
+        let y = desc.position.y
+        let width = desc.size.x
+        let height = desc.size.y
+        let inner_width = width - radius * 2.0
+        let inner_height = height - radius * 2.0
+        let color = desc.color
+        let layer = desc.layer
+        let order = desc.order
+        let blend = desc.blend
+        let material = desc.material
+        let pass_id = desc.pass_id
+        this.append_quad_piece(
+            resources_mod.TEX_WHITE,
+            vec2(x = x + radius, y = y),
+            vec2(x = inner_width, y = radius),
+            vec2(x = 0.0, y = 0.0),
+            color,
+            layer,
+            order,
+            blend,
+            material,
+            pass_id,
+        )
+        this.append_quad_piece(
+            resources_mod.TEX_WHITE,
+            vec2(x = x + radius, y = y + height - radius),
+            vec2(x = inner_width, y = radius),
+            vec2(x = 0.0, y = 0.0),
+            color,
+            layer,
+            order,
+            blend,
+            material,
+            pass_id,
+        )
+        this.append_quad_piece(
+            resources_mod.TEX_WHITE,
+            vec2(x = x, y = y + radius),
+            vec2(x = radius, y = inner_height),
+            vec2(x = 0.0, y = 0.0),
+            color,
+            layer,
+            order,
+            blend,
+            material,
+            pass_id,
+        )
+        this.append_quad_piece(
+            resources_mod.TEX_WHITE,
+            vec2(x = x + width - radius, y = y + radius),
+            vec2(x = radius, y = inner_height),
+            vec2(x = 0.0, y = 0.0),
+            color,
+            layer,
+            order,
+            blend,
+            material,
+            pass_id,
+        )
+        this.append_quad_piece(
+            resources_mod.TEX_WHITE,
+            vec2(x = x + radius, y = y + radius),
+            vec2(x = inner_width, y = inner_height),
+            vec2(x = 0.0, y = 0.0),
+            color,
+            layer,
+            order,
+            blend,
+            material,
+            pass_id,
+        )
+        this.append_quad_piece(
+            this.circle_texture,
+            vec2(x = x + radius, y = y + radius),
+            vec2(x = radius * 2.0, y = radius * 2.0),
+            vec2(x = 0.5, y = 0.5),
+            color,
+            layer,
+            order,
+            blend,
+            material,
+            pass_id,
+        )
+        this.append_quad_piece(
+            this.circle_texture,
+            vec2(x = x + width - radius, y = y + radius),
+            vec2(x = radius * 2.0, y = radius * 2.0),
+            vec2(x = 0.5, y = 0.5),
+            color,
+            layer,
+            order,
+            blend,
+            material,
+            pass_id,
+        )
+        this.append_quad_piece(
+            this.circle_texture,
+            vec2(x = x + radius, y = y + height - radius),
+            vec2(x = radius * 2.0, y = radius * 2.0),
+            vec2(x = 0.5, y = 0.5),
+            color,
+            layer,
+            order,
+            blend,
+            material,
+            pass_id,
+        )
+        this.append_quad_piece(
+            this.circle_texture,
+            vec2(x = x + width - radius, y = y + height - radius),
+            vec2(x = radius * 2.0, y = radius * 2.0),
+            vec2(x = 0.5, y = 0.5),
+            color,
+            layer,
+            order,
+            blend,
+            material,
+            pass_id,
         )
 
     public editable function draw_circle(desc: CircleDesc) -> void:

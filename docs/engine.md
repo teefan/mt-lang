@@ -56,10 +56,22 @@ MSL/HLSL/DXIL at runtime.
   `gpu_raw_command_buffer()`/`gpu_raw_cmdbuf()`, and `gpu_raw_render_pass()`
   for custom passes and compute.
 
+## Coordinate spaces
+
+Input mouse coordinates (`mouse_position`, events) are in logical window
+coordinates, while swapchain/render-target sizes and the default `Camera2D`
+viewport are in pixels. `Window.pixel_ratio()` reports the pixel/logical ratio;
+`Window.logical_to_pixel`/`pixel_to_logical` and the `EngineContext`/Tier-A
+`window_to_render`, `render_to_window`, and `mouse_position_render` helpers
+convert between them. Closed/headless windows use an identity ratio.
+
 ## 3D, render targets, runtime shaders, and compute
 
-- **2D sprites and sheets:** `Batch2D` batches sprites/rects/circles/lines/text
-  by sort key; `SpriteSheet.create` computes normalized frame UVs for grid
+- **2D sprites and sheets:** `Batch2D` batches sprites/rects/rounded
+  rects/circles/lines/text by sort key; `RoundedRectDesc`/`draw_rounded_rect`
+  assemble non-overlapping rect bars and circle-texture corners (radius clamped
+  to half the shorter side, zero radius falls back to a plain rect).
+  `SpriteSheet.create` computes normalized frame UVs for grid
   atlases (with spacing/margin) and `SpriteAnimation.frame_at` selects looping
   or clamped frames from elapsed time. `EngineContext.draw_sprite_sheet` and
   the Tier-A wrapper apply a sheet frame to a `SpriteDesc` (defaulting size to

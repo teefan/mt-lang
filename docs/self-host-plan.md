@@ -11591,3 +11591,16 @@ differ=0; `golden_format` modes=3 files=867 changed=94 unrecorded=79 differ=0;
 `format_lint` clean; conformance 83/83; imported bindings 30/30; refactor
 guard strict ratchet ok; release split build and release smoke green.
 
+### Session 329 — std.engine rounded rects and DPI coordinate helpers
+
+- **Rounded rects:** `RoundedRectDesc` and `Batch2D.draw_rounded_rect`
+  assemble non-overlapping rect bars and circle-texture corners with clamped
+  radius and plain-rect fallback; `EngineContext.draw_rounded_rect` and the
+  Tier-A `draw_rounded_rect` wrap it.
+- **DPI coordinates:** `Window.pixel_ratio`, `logical_to_pixel`, and
+  `pixel_to_logical` expose the logical-vs-pixel ratio; `EngineContext`/Tier-A
+  `mouse_position_render`, `window_to_render`, and `render_to_window` provide
+  input-to-render conversion (identity for closed/headless windows). Added
+  descriptor-default and closed-window tests; docs/engine.md documents the
+  coordinate spaces.
+

@@ -18,6 +18,12 @@ Current project line: **0.35.3, released** (`main`).  The newest tag is
 
 ## Active work
 
+- **std.engine rounded rects + DPI coordinates (session 329)**:
+  `RoundedRectDesc`/`Batch2D.draw_rounded_rect` build rounded panels from
+  non-overlapping bars plus circle-texture corners; `EngineContext` and Tier-A
+  wrappers expose it. `Window.pixel_ratio`/`logical_to_pixel`/`pixel_to_logical`
+  and context/Tier-A `window_to_render`/`render_to_window`/`mouse_position_render`
+  define the logical-vs-pixel coordinate contract (identity when closed).
 - **0.35.3 (session 328)**: patch release for the SqlTea/LogTea/ArchiveTea
   and compiler-probes dogfooding findings.  Fixes `fn(...)` function returns
   emitting invalid C declarators, nested `try` expressions in arbitrary

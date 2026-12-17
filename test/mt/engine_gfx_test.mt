@@ -550,6 +550,9 @@ function test_zero_initialized_descriptor_defaults() -> void:
     let zero_rect = zero[batch2d_mod.RectDesc]
     expect_eq(zero_rect.blend, batch2d_mod.BLEND_ALPHA)
     expect(types_mod.resolve_tint(zero_rect.color) == types_mod.WHITE)
+    let zero_rounded = zero[batch2d_mod.RoundedRectDesc]
+    expect_eq(zero_rounded.blend, batch2d_mod.BLEND_ALPHA)
+    expect(types_mod.resolve_tint(zero_rounded.color) == types_mod.WHITE)
     let zero_material = zero[renderer3d_mod.Material]
     expect(types_mod.resolve_tint(zero_material.color) == types_mod.WHITE)
     expect(not zero_material.lit)
