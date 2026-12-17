@@ -202,6 +202,10 @@ public function std_registry_lookup(name: str) -> Option[StdEntryInfo]:
         category = "Game & Graphics",
         description = "Per-frame input state and semantic action queries.",
     ))
+    if name == "engine.scene": return Option[StdEntryInfo].some(value = StdEntryInfo(
+        category = "Game & Graphics",
+        description = "ECS scene with 2D transforms, sprites, hierarchy, and interpolation.",
+    ))
     if name == "engine.types": return Option[StdEntryInfo].some(value = StdEntryInfo(
         category = "Game & Graphics",
         description = "Engine Rect, tint, and descriptor default types.",

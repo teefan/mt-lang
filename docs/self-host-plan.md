@@ -11614,4 +11614,11 @@ guard strict ratchet ok; release split build and release smoke green.
   rejection), borrowed `AssetLocator` lookup, `EngineContext.catalog_load`/
   `catalog_load_text` and typed catalog loaders for textures, audio, shaders,
   and fonts, plus Tier-A wrappers and headless tests.
+- **Scene layer (session 329 continued):** added `std.engine.scene` with
+  `Transform2D`/`Sprite2D` component tables, `EntityAllocator` ownership,
+  parent hierarchy composition with cycle rejection, `begin_tick` world
+  snapshots and interpolated `render_transform`, `Scene.render` sprite
+  submission, `EngineContext` default scene helpers, Tier-A wrappers, std
+  catalog registration, docs, and the reference-game port; added
+  `test/mt/engine_scene_test.mt`.
 

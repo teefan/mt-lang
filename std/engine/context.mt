@@ -24,6 +24,7 @@ import std.engine.gfx.shaders as shaders_mod
 import std.engine.gfx.text as text_mod
 import std.engine.handle as handle_mod
 import std.engine.input as input_mod
+import std.engine.scene as scene_mod
 import std.engine.types as types_mod
 import std.engine.vfs as vfs_mod
 import std.engine.window as window_mod
@@ -87,6 +88,7 @@ public struct EngineContext:
     vfs: vfs_mod.Vfs
     assets: assets_mod.AssetManager
     catalog: assets_mod.AssetCatalog
+    scene: scene_mod.Scene
     running: bool
 
 
@@ -111,6 +113,7 @@ extending EngineContext:
             vfs = vfs_mod.Vfs.create(),
             assets = assets_mod.AssetManager.create(config.hot_reload),
             catalog = assets_mod.AssetCatalog.create(),
+            scene = scene_mod.Scene.create(),
             running = true,
         )
 
@@ -161,6 +164,7 @@ extending EngineContext:
     public editable function release() -> void:
         this.events.release()
         this.input.release()
+        this.scene.release()
         this.catalog.release()
         this.assets.release()
         this.vfs.release()
@@ -773,6 +777,18 @@ extending EngineContext:
 
     public editable function draw_rounded_rect(desc: batch2d_mod.RoundedRectDesc) -> void:
         this.batch2d.draw_rounded_rect(desc)
+
+    public editable function scene_begin_tick() -> void:
+        this.scene.begin_tick()
+
+    public editable function draw_scene(alpha: float = 1.0) -> ptr_uint:
+        return this.scene.render(ref_of(this.batch2d), ref_of(this.resources), alpha)
+
+    public editable function draw_scene_instance(
+        scene: ref[scene_mod.Scene],
+        alpha: float = 1.0,
+    ) -> ptr_uint:
+        return scene.render(ref_of(this.batch2d), ref_of(this.resources), alpha)
 
     public editable function draw_sprite_sheet(
         sheet: batch2d_mod.SpriteSheet,

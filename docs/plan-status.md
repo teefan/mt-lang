@@ -18,6 +18,13 @@ Current project line: **0.35.3, released** (`main`).  The newest tag is
 
 ## Active work
 
+- **std.engine scene layer (session 329 continued)**: added
+  `std.engine.scene` with `EntityAllocator` + `ComponentTable` transforms and
+  sprites, parented 2D transform composition with cycle rejection, fixed-tick
+  world-transform snapshots, interpolation, and Batch2D sprite submission;
+  `EngineContext` owns a default scene with `scene_begin_tick`/`draw_scene`
+  helpers and Tier-A wrappers. Ported `examples/engine/reference_game.mt` to
+  scene entities and added headless scene tests.
 - **std.engine named asset catalog (session 329 continued)**:
   `AssetCatalog` parses `kind name path` manifests, rejects duplicates and
   malformed lines, exposes borrowed `AssetLocator` lookups, and integrates with

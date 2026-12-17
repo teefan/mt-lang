@@ -477,3 +477,8 @@ Session 327 refreshed the baseline for the compiler build-flag fix in
 `build.mt` (+6 code lines: `uses_stb_vorbis` and its root-unit
 `-DSTB_VORBIS_IMPLEMENTATION` flag) and the new engine test files
 (`test_mt` 232 → 235).  No layering, naming, marker, or dead-export changes.
+
+Session 329 refreshed the baseline for the `std.engine.scene` catalog entry in
+`std_catalog.mt` (+4 code lines) and the new scene test file
+(`test_mt` 236 → 237); the CLI oracle was re-recorded for the two `std list`
+cases that include the new module.

@@ -20,6 +20,7 @@ import std.engine.gfx.resources as resources_mod
 import std.engine.gfx.text as text_mod
 import std.engine.handle as handle_mod
 import std.engine.input as engine_input
+import std.engine.scene as scene_mod
 import std.engine.types as types_mod
 import std.engine.window as window_mod
 import std.input as input_mod
@@ -436,6 +437,24 @@ public function draw_rounded_rect(
     desc.order = order
     unsafe:
         context.draw_rounded_rect(desc)
+
+
+public function scene_begin_tick() -> void:
+    let context = require_context()
+    unsafe:
+        context.scene_begin_tick()
+
+
+public function draw_scene(alpha: float = 1.0) -> ptr_uint:
+    let context = require_context()
+    unsafe:
+        return context.draw_scene(alpha)
+
+
+public function draw_scene_instance(scene: ref[scene_mod.Scene], alpha: float = 1.0) -> ptr_uint:
+    let context = require_context()
+    unsafe:
+        return context.draw_scene_instance(scene, alpha)
 
 
 public function draw_circle(

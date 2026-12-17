@@ -18,6 +18,7 @@ std/engine/context.mt             EngineConfig, EngineContext (owns all engine s
 std/engine/window.mt              SDL3 window lifecycle, HiDPI/fullscreen/cursors
 std/engine/events.mt              Pull-based Event/EventQueue from sdl.Event
 std/engine/input.mt               Per-frame input state + action queries
+std/engine/scene.mt               Entity allocator, 2D transform/sprite components, interpolation, render
 std/engine/gfx/device.mt          SDL_GPU device, swapchain, command buffer, transfer ring
 std/engine/gfx/resources.mt       Texture/Buffer/Sampler/RenderTarget handles
 std/engine/gfx/shaders.mt         Shadercross compile/reflection + built-in shaders
@@ -64,6 +65,27 @@ viewport are in pixels. `Window.pixel_ratio()` reports the pixel/logical ratio;
 `Window.logical_to_pixel`/`pixel_to_logical` and the `EngineContext`/Tier-A
 `window_to_render`, `render_to_window`, and `mouse_position_render` helpers
 convert between them. Closed/headless windows use an identity ratio.
+
+## Scene layer
+
+- `std.engine.scene.Scene` owns an `EntityAllocator` and component tables for
+  `Transform2D` and `Sprite2D`, plus a previous-world transform table for
+  interpolation. `spawn`/`spawn_at`/`spawn_sprite` create generational
+  entities; `destroy` removes all components and invalidates stale handles.
+- `Transform2D` carries position, rotation, scale, and an optional parent
+  entity. `set_parent` rejects self/cyclic links (depth bounded by
+  `MAX_TRANSFORM_DEPTH = 16`); `transform()` composes the parent chain into a
+  world transform, `local_transform()` returns the local row. `begin_tick()`
+  snapshots world transforms before fixed-step updates; `render_transform(e, alpha)`
+  interpolates position/rotation/scale between the previous and current world
+  transforms, and `render(batch2d, resources, alpha)` submits every visible
+  `Sprite2D` row (using texture dimensions when size is zero, applying scale,
+  pivot, UV, color, and batch ordering fields) and returns the draw count.
+- `Sprite2D.set_sheet_frame(sheet, frame_index)` applies a `SpriteSheet` frame.
+  `EngineContext` owns a default `scene` with `scene_begin_tick()`,
+  `draw_scene(alpha)`, and `draw_scene_instance(ref[Scene], alpha)`; Tier-A
+  exposes the corresponding wrappers. `examples/engine/reference_game.mt` uses
+  the scene layer for player/enemy/bullet transforms and sprite rendering.
 
 ## 3D, render targets, runtime shaders, and compute
 
