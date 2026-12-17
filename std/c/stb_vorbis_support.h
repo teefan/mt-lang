@@ -1,7 +1,13 @@
 #ifndef MT_STB_VORBIS_SUPPORT_H
 #define MT_STB_VORBIS_SUPPORT_H
 
+#ifdef STB_VORBIS_IMPLEMENTATION
 #include "stb_vorbis.c"
+#else
+#define STB_VORBIS_HEADER_ONLY
+#include "stb_vorbis.c"
+#undef STB_VORBIS_HEADER_ONLY
+#endif
 
 #undef array_size_required
 #undef C

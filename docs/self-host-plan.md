@@ -11504,6 +11504,13 @@ ratchet; release split build and release smoke.
   delay instead of busy-spinning. `Window.create`/`destroy` use
   `SDL_InitSubSystem`/`SDL_QuitSubSystem` for video/gamepad so audio and other
   engine subsystems are not torn down globally.
+- **Split build fix:** `std/c/stb_vorbis_support.h` now includes
+  `stb_vorbis.c` as declarations (`STB_VORBIS_HEADER_ONLY`) unless
+  `STB_VORBIS_IMPLEMENTATION` is set, and `build.mt` tracks
+  `uses_stb_vorbis` and emits that define as a root-unit implementation
+  flag. Previously every self-contained split unit defined `stb_vorbis`
+  symbols, so split builds of engine programs failed at link with duplicate
+  definitions.
 - **Tests:** added `test/mt/engine_lifecycle_test.mt` (recoverable
   audio/shader failures, unload invalidation, watch cleanup, headless asset
   state transitions) and clock cap tests; engine test files green.

@@ -32,8 +32,10 @@ Current project line: **0.35.2, released** (`main`).  The newest tag is
   pipelines and swapping the cache, so a broken edit keeps the previous shader.
   Windows balance SDL subsystem init/quit; `EngineConfig.max_fixed_steps` caps
   fixed substeps and minimized frames throttle instead of busy-spinning.
-  Added `test/mt/engine_lifecycle_test.mt` and clock cap tests; engine suite
-  green.
+  Split builds emit the `stb_vorbis` implementation once through the
+  root-unit `-DSTB_VORBIS_IMPLEMENTATION` flag, fixing duplicate symbols in
+  engine apps. Added `test/mt/engine_lifecycle_test.mt` and clock cap tests;
+  engine suite green.
 - **0.35.2 (session 326)**: patch release for the NetTea HTTP/API-workbench
   dogfooding findings.  Variant-arm constructors (`V.arm(x = ...)`,
   `Option[T].some(value = ...)`, imported arms) now validate named payload

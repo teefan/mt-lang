@@ -2227,6 +2227,7 @@ function collect_binding_flags(
     var uses_stb_image_resize2 = false
     var uses_stb_rect_pack = false
     var uses_stb_truetype = false
+    var uses_stb_vorbis = false
     var uses_miniaudio = false
     var uses_rres = false
     var uses_rpng = false
@@ -2286,6 +2287,8 @@ function collect_binding_flags(
             uses_stb_rect_pack = true
         if analysis.module_name == "std.c.stb_truetype":
             uses_stb_truetype = true
+        if analysis.module_name == "std.c.stb_vorbis":
+            uses_stb_vorbis = true
         if analysis.module_name == "std.c.miniaudio":
             uses_miniaudio = true
         if analysis.module_name == "std.c.rres":
@@ -2443,6 +2446,9 @@ function collect_binding_flags(
         if uses_stb_truetype:
             read(impl_flags).push(string.String.from_str("-DSTB_TRUETYPE_IMPLEMENTATION"))
             result.push(string.String.from_str("-DSTB_TRUETYPE_IMPLEMENTATION"))
+        if uses_stb_vorbis:
+            read(impl_flags).push(string.String.from_str("-DSTB_VORBIS_IMPLEMENTATION"))
+            result.push(string.String.from_str("-DSTB_VORBIS_IMPLEMENTATION"))
         if not uses_raylib:
             if uses_stb_image:
                 read(impl_flags).push(string.String.from_str("-DSTB_IMAGE_IMPLEMENTATION"))
